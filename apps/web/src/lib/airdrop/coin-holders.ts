@@ -119,6 +119,7 @@ export async function holderWallets(holders: CoinHolders, count: HolderCount, se
   if (count === "all" && holders.total === null) throw new Error("Only the largest holders are known");
   const all = count === "all" && holders.launchId !== null;
   const from = all ? await everyHolder(holders.coinType, holders.launchId!, market, wanted) : holders.largest;
+  if (from.length > ALL_HOLDERS_MAX) throw new Error("Too many holders");
   const left = new Set([...holders.services, ...(sender ? [sender] : [])]);
   const wallets = await walletsOnly(from.filter((address) => !left.has(address) && !BURNS.test(address)), node);
   return count === "all" ? wallets : wallets.slice(0, Number(count));

@@ -5,7 +5,10 @@ import { AIRDROP_MAX_RECIPIENTS, type AirdropDraftIssue } from "#web/lib/airdrop
 import type { AirdropForm } from "./use-airdrop.tsx";
 
 /** What Send waits for: the coin, the amount, the first wallet, the rows to fix, or the short addresses to read in full. */
-export type IssueTarget = "coin" | "amount" | "rows" | "fix" | "check";
+export type IssueTarget = "coin" | "amount" | "rows" | "fix" | "check" | "holders";
+
+/** A coin's holders are on their way into the list, or it still holds those of a coin chosen before. */
+export type HoldersHold = "filling" | "other-coin" | null;
 
 const counted = (verb: string, { length }: readonly unknown[], one: string, many: string) => `${verb} ${length.toLocaleString("en-US")} ${length === 1 ? one : many}`;
 
@@ -41,14 +44,16 @@ function draftBlock(form: AirdropForm, goTo: GoTo): ActionBlock | null {
 type SendAction = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "terms" | "onPress">;
 
 /** Sign in, send the draft, resume a stopped airdrop, or start the next one: its button and the quiet line above it. */
-export function sendAction(form: AirdropForm, goTo: GoTo, signIn: () => void): Readonly<{ action: SendAction; note: string | null }> {
+export function sendAction(form: AirdropForm, goTo: GoTo, signIn: () => void, hold: HoldersHold = null): Readonly<{ action: SendAction; note: string | null }> {
   const start = () => void form.start();
   if (form.running) return { action: { verb: "Send airdrop", working: "Sending…", onPress: start }, note: "Keep this tab open until it finishes" };
   if (form.walletLoading) return { action: { verb: "Send airdrop", waiting: "Checking your wallet", onPress: start }, note: null };
   if (!form.viewer.signedIn) return { action: { verb: "Sign in", onPress: signIn }, note: null };
-  if (form.finished) return { action: { verb: "Send another", onPress: () => { form.dismiss(); goTo("rows"); } }, note: form.listed ? "Your next list is ready" : "Add wallets to send another" };
+  if (form.finished) return { action: { verb: "Send another", onPress: () => { form.dismiss(); goTo("rows"); } }, note: form.listed ? "Your next list is ready" : null };
   const noWallet = walletBlock({ ...form, wallet: form.sender });
   if (form.unfinished) return { action: { verb: "Resume", block: noWallet, terms: form.unfinished.id, onPress: start }, note: null };
   const terms = [form.sender, form.coin?.coinType, form.listKey].join(" ");
-  return { action: { verb: "Send airdrop", block: noWallet ?? draftBlock(form, goTo), terms, onPress: start }, note: "You pay the network gas" };
+  if (hold === "filling") return { action: { verb: "Send airdrop", waiting: "Filling the wallets", onPress: start }, note: null };
+  if (hold === "other-coin") return { action: { verb: "Send airdrop", block: { reason: "Choose how many holders", goTo: () => goTo("holders") }, onPress: start }, note: null };
+  return { action: { verb: "Send airdrop", block: noWallet ?? draftBlock(form, goTo), terms, onPress: start }, note: null };
 }

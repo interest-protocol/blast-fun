@@ -122,6 +122,8 @@ export type WalletCoinView = Readonly<{
   iconUrl: string | null;
   /** Blast checked who is behind it, as the read that named it says; a listed coin's own marks are in the catalog. */
   verifiedTeam?: true;
+  /** How many wallets hold it, where a list says so (the airdrop's holders). */
+  holders?: number;
   round: boolean;
   /** A sale coin's presale: where it trades and its multiple since the presale. */
   presale: Readonly<{ presaleId: string; venue: string; trading: boolean; inPresale?: boolean; quoteSymbol?: string; quoteType?: string; multiple: number | null }> | null;

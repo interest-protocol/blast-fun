@@ -71,11 +71,14 @@ function mergeCoins(
 }
 
 // Move module and struct names are case-sensitive; only text searches can be folded.
-function coinSearchTerm(query: string, purpose: "swap" | "vesting"): string {
-  return purpose === "vesting" && query.includes("::")
+function coinSearchTerm(query: string, purpose: PickerPurpose): string {
+  return purpose !== "swap" && query.includes("::")
     ? query.trim()
     : pickerQuery(query);
 }
+
+/** `vesting` accepts every coin, whether or not it trades. `holders` lists only what `listCoins` answers, each with how many hold it. */
+type PickerPurpose = "swap" | "vesting" | "holders";
 
 type Group = Readonly<{ value: string; items: readonly WalletCoinView[] }>;
 
@@ -85,7 +88,7 @@ function eligible(
   purpose = "swap",
 ): boolean {
   return (
-    purpose === "vesting" ||
+    purpose !== "swap" ||
     (coin.metadataAvailable !== false &&
       (canTrade(coin) || (allowPresales && presaleOf(coin) !== null)))
   );
@@ -113,8 +116,7 @@ type TokenPickerProps = Readonly<{
   listHoldings?: HoldingsLoader;
   onPick: (coin: WalletCoinView) => void;
   allowPresales?: boolean;
-  /** Vesting accepts every coin, independently of trading eligibility. */
-  purpose?: "swap" | "vesting";
+  purpose?: PickerPurpose;
   balancesKnown?: boolean;
   /** The wallet's balances are still being read (a failed read is not pending). */
   balancesPending?: boolean;
@@ -223,11 +225,11 @@ function PickerQuickChoices({ allowPresales, current, onPick, purpose, quickChoi
     (coin) => coinPriority(coin.coinType) < preferredCoins().length,
   );
   const chips = mergeCoins(preferred, quickChoices)
-    .filter((coin) => (purpose === "vesting" || visibleInSwapPicker(coin)) && eligible(coin, allowPresales, purpose))
+    .filter((coin) => (purpose !== "swap" || visibleInSwapPicker(coin)) && eligible(coin, allowPresales, purpose))
     .sort((a, b) => coinPriority(a.coinType) - coinPriority(b.coinType));
   if (
     current &&
-    (purpose === "vesting" || visibleInSwapPicker(current)) &&
+    (purpose !== "swap" || visibleInSwapPicker(current)) &&
     eligible(current, allowPresales, purpose) &&
     !chips.some((coin) => coin.coinType === current?.coinType)
   )
@@ -360,7 +362,7 @@ export function TokenPickerBody({
     : wallet;
   const listedWallet = holdings.filter(
     (coin) =>
-      purpose === "vesting" || (visibleInSwapPicker(coin) &&
+      purpose !== "swap" || (visibleInSwapPicker(coin) &&
         (coin.coinType === current?.coinType || !hideSmallBalances ||
           !isSmallBalance(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals, coin.coinType))),
   );
@@ -368,7 +370,7 @@ export function TokenPickerBody({
     const more = remote?.term === term ? [...remote.coins, ...catalogCoins] : catalogCoins;
     return pickerGroups({
       wallet: listedWallet,
-      more: purpose === "vesting" ? more : more.filter(visibleInSwapPicker),
+      more: purpose !== "swap" ? more : more.filter(visibleInSwapPicker),
       seen: remote?.seen,
       pins,
       query,
@@ -414,7 +416,7 @@ export function TokenPickerBody({
             {...SEARCH_KEYBOARD}
             aria-label="Search coins"
             autoComplete="off"
-            maxLength={purpose === "vesting" ? 512 : 200}
+            maxLength={purpose !== "swap" ? 512 : 200}
             placeholder="Search name, ticker or coin type"
             ref={inputRef}
             render={<TextField />}
@@ -424,14 +426,14 @@ export function TokenPickerBody({
           {copyType.hint}
           {query ? <Combobox.Clear keepMounted render={<IconButton size="xs" aria-label="Clear coin search" title="Clear coin search"><CloseIcon /></IconButton>} tabIndex={0} /> : null}
         </FieldGroup>
-        <PickerQuickChoices
+        {purpose === "holders" ? null : <PickerQuickChoices
           allowPresales={allowPresales}
           current={current}
           onPick={onPick}
           purpose={purpose}
           quickChoices={quickChoices}
           wallet={wallet}
-        />
+        />}
         <div className={styles.tpResults} ref={results}>
           <Combobox.List
             aria-label="Coins"
@@ -494,6 +496,7 @@ export function TokenPickerBody({
             holdingsPending={Boolean(listHoldings) && !ownedReady}
             holdingsFailed={Boolean(listHoldings && ownedFailed)}
             query={query}
+            purpose={purpose}
             term={term}
           />
         </div>
@@ -502,18 +505,19 @@ export function TokenPickerBody({
   );
 }
 
-function PickerEmpty({ catalogPending, catalogFailed, hasMore, holdingsPending, holdingsFailed, query, term }: Readonly<{
+function PickerEmpty({ catalogPending, catalogFailed, hasMore, holdingsPending, holdingsFailed, purpose, query, term }: Readonly<{
   catalogPending: boolean;
   catalogFailed: boolean;
   hasMore: boolean;
   holdingsPending: boolean;
   holdingsFailed: boolean;
+  purpose: PickerPurpose;
   query: string;
   term: string;
 }>) {
   const settled = !catalogPending && !catalogFailed && !hasMore && !holdingsPending && !holdingsFailed;
   return <Combobox.Empty>
-    {settled && term !== "" ? <p className={styles.tpEmpty}>{noMatchText(query)}</p> : null}
+    {settled && term !== "" ? <p className={styles.tpEmpty}>{purpose === "holders" ? holdersMissing(term, query) : noMatchText(query)}</p> : null}
   </Combobox.Empty>;
 }
 
@@ -548,12 +552,11 @@ function PickerCoin({
   current: WalletCoinView | null;
   hidden: boolean;
   allowPresales: boolean;
-  purpose: "swap" | "vesting";
+  purpose: PickerPurpose;
   balanceKnown: boolean;
   balancePending: boolean;
   onPick: (coin: WalletCoinView) => void;
 }>) {
-  const figures = pickerFigures(coin, hidden);
   return (
     <Combobox.Item
       disabled={!eligible(coin, allowPresales, purpose)}
@@ -571,17 +574,30 @@ function PickerCoin({
       }}
       value={coin}
     >
-      <CoinLine coin={{ ...coin, name: fullName(coin) }} marks={rowMarks(coin)} note={purpose === "vesting" ? null : pickerNote(coin, allowPresales)} presale={coin.presale?.inPresale} />
+      <CoinLine coin={{ ...coin, name: fullName(coin) }} marks={rowMarks(coin)} note={purpose !== "swap" ? null : pickerNote(coin, allowPresales)} presale={coin.presale?.inPresale} />
       <span className={styles.v}>
-        {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} /> : <>
-          {figures.value === null ? null : <b className="num">{figures.value}</b>}
-          {figures.amount === null ? null : <span className="num">{figures.amount}</span>}
-        </>}
+        <PickerFigures balanceKnown={balanceKnown} balancePending={balancePending} coin={coin} hidden={hidden} purpose={purpose} />
       </span>
       <span className={styles.qtick}>
         {coin.coinType === current?.coinType ? <CheckIcon strokeWidth={2.6} /> : null}
       </span>
     </Combobox.Item>
+  );
+}
+
+function holdersMissing(term: string, query: string): string {
+  return term.startsWith("0x") ? "We don’t have this coin’s holders." : `No coin with a holder list matches “${query.trim()}”.`;
+}
+
+function PickerFigures({ balanceKnown, balancePending, coin, hidden, purpose }: Readonly<{ balanceKnown: boolean; balancePending: boolean; coin: WalletCoinView; hidden: boolean; purpose: PickerPurpose }>) {
+  if (purpose === "vesting") return <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} />;
+  if (purpose === "holders") return <><b className="num">{(coin.holders ?? 0).toLocaleString("en-US")}</b><span>{coin.holders === 1 ? "holder" : "holders"}</span></>;
+  const figures = pickerFigures(coin, hidden);
+  return (
+    <>
+      {figures.value === null ? null : <b className="num">{figures.value}</b>}
+      {figures.amount === null ? null : <span className="num">{figures.amount}</span>}
+    </>
   );
 }
 
@@ -629,7 +645,7 @@ function VestingBalance({ coin, hidden, known, pending }: Readonly<{ coin: Walle
 
 function usePickerHoldings(
   listHoldings: HoldingsLoader | undefined,
-  purpose: "swap" | "vesting",
+  purpose: PickerPurpose,
   ownedPage: number,
   term: string,
   hideSmallBalances: boolean,
@@ -787,7 +803,7 @@ function availableGroups(
   listed: ReturnType<typeof pickerGroups>,
   allowPresales: boolean,
   limit: number,
-  purpose: "swap" | "vesting",
+  purpose: PickerPurpose,
 ): readonly Group[] {
   const available = listed
     .map((group) => ({

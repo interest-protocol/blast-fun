@@ -4,49 +4,62 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import styles from "#web/components/blast-ui/blocks/airdrop/Airdrop.module.css";
-import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
+import { AlertCircleIcon, InfoIcon } from "#web/components/blast-ui/Icons.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitPopover, KitPopoverPanel, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
+import type { HoldersHold } from "#web/components/airdrop/send-action.ts";
 import type { DraftRow } from "#web/lib/airdrop/airdrop-model.ts";
 import { ALL_HOLDERS_MAX, holderWallets, readCoinHolders, type CoinHolders, type HolderCount } from "#web/lib/airdrop/coin-holders.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { WalletCoinPicker } from "../_tools/WalletCoinPicker.tsx";
+import { HolderCoinPicker } from "./HolderCoinPicker.tsx";
 
 /** Holders older than this are read again before they fill the list. */
 const FRESH_MS = 60_000;
 
-type Fill = Readonly<{ count: HolderCount; sender: string | null }>;
-type Filled = Fill & Readonly<{ wallets: readonly string[] }>;
+type Filled = Readonly<{ coinType: string; count: HolderCount; sender: string | null; wallets: readonly string[] }>;
 
-type HoldersFillProps = Readonly<{
+/** The chosen coin's holders, the list they last filled, and what Send waits for. */
+export function useHoldersFill({ sender, off, rows, onFill, onRemove }: Readonly<{
   /** The wallet that sends, left out of the list; null while signed out. */
   sender: string | null;
-  /** The list is being paid. */
-  locked: boolean;
-  /** The sending wallet is not known yet. */
-  walletLoading: boolean;
+  /** The list is being paid, or the sending wallet is not known yet. */
+  off: boolean;
   rows: readonly DraftRow[];
   /** One address to a line, as a file brings them; false when the list took none. */
   onFill: (list: string) => boolean;
-}>;
-
-/** The chosen coin's holders, and the list they last filled. */
-function useHoldersFill({ sender, off, rows, onFill }: Pick<HoldersFillProps, "sender" | "rows" | "onFill"> & Readonly<{ off: boolean }>) {
+  onRemove: (id: number) => void;
+}>) {
   const queries = useAppQueryClient();
   const [coin, setCoin] = useState<WalletCoinView | null>(null);
   const [filled, setFilled] = useState<Filled | null>(null);
-  const [filling, setFilling] = useState<Fill | null>(null);
+  const [filling, setFilling] = useState<Pick<Filled, "count" | "sender"> & Readonly<{ rows: readonly DraftRow[] }> | null>(null);
   const [failed, setFailed] = useState<HolderCount | null>(null);
+  /** Everyone who holds it is left out. */
+  const [nobody, setNobody] = useState(false);
   // The wallets of the last press only, and never over a list changed since, one that is being paid or for another sender.
   const press = useRef(0);
   useLayoutEffect(() => () => { press.current += 1; }, [off, rows, sender]);
+  /** The rows any fill made: whose holder each is, for as long as it keeps its address. Undo brings a row back as itself. */
+  const [made, setMade] = useState<ReadonlyMap<number, Readonly<{ coinType: string; address: string }>>>(new Map());
+  const madeFor = (row: DraftRow) => (made.get(row.id)?.address === row.address ? made.get(row.id)!.coinType : null);
+  const latest = useRef(rows);
+  // A list filled before sign-in, or for another wallet, can hold the wallet that sends now: it goes, once, so Undo can bring it back.
+  const dropped = useRef(new Set<number>());
+  useLayoutEffect(() => {
+    latest.current = rows;
+    const own = off || !sender ? undefined : rows.find((row) => row.address === sender && made.get(row.id)?.address === sender && !dropped.current.has(row.id));
+    if (!own) return;
+    dropped.current.add(own.id);
+    onRemove(own.id);
+  }, [made, off, onRemove, rows, sender]);
   const read = {
     queryKey: ["blast", "public", "airdrop-holders", coin?.coinType],
     queryFn: () => readCoinHolders(coin!.coinType, browserMarketDependencies(null)),
@@ -57,14 +70,22 @@ function useHoldersFill({ sender, off, rows, onFill }: Pick<HoldersFillProps, "s
 
   async function fill(count: HolderCount) {
     const mine = (press.current += 1);
-    const now = { count, sender };
+    const coinType = coin!.coinType;
+    const now = { count, sender, rows };
     setFilling(now);
     setFailed(null);
+    setNobody(false);
     try {
       const known = await queries.fetchQuery(read);
       const wallets = known ? await holderWallets(known, count, sender, browserMarketDependencies(null), createMainnetClient(), () => press.current === mine) : [];
       if (press.current === mine) {
-        if (onFill(wallets.join("\n"))) setFilled({ ...now, wallets });
+        if (wallets.length === 0) setNobody(true);
+        else if (onFill(wallets.join("\n"))) {
+          setFilled({ coinType, count, sender, wallets });
+          // `onFill` has drawn the list, so these are its rows.
+          const now = latest.current.map((row) => [row.id, { coinType, address: row.address }] as const);
+          setMade((before) => new Map([...before, ...now]));
+        }
         else setFailed(count);
       }
     } catch {
@@ -75,36 +96,48 @@ function useHoldersFill({ sender, off, rows, onFill }: Pick<HoldersFillProps, "s
   function choose(next: WalletCoinView) {
     press.current += 1;
     setCoin(next);
-    setFilled(null);
     setFilling(null);
     setFailed(null);
+    setNobody(false);
   }
+  // A change of the list by hand ends a fill, so Send waits only for one that can still replace the list.
+  const pending = filling?.rows === rows && filling.sender === sender ? filling.count : null;
+  // Another coin was chosen since: its name stands over wallets that are not its holders.
+  const others = rows.some((row) => {
+    const holds = madeFor(row);
+    return holds !== null && holds !== coin?.coinType;
+  });
+  const hold: HoldersHold = pending ? "filling" : others ? "other-coin" : null;
   return {
-    coin, choose, fill, filling,
+    coin, choose, fill, pending, hold, off,
+    signedIn: sender !== null,
+    listed: rows.some((row) => row.address !== ""),
     holders: holders.data,
-    reading: (coin !== null && holders.isPending) || filling !== null,
+    reading: (coin !== null && holders.isPending) || pending !== null,
     broken: failed !== null || holders.isError,
-    kept: keptFill(filled, sender, rows),
+    nobody,
+    kept: filled?.coinType === coin?.coinType ? keptFill(filled, sender, rows) : null,
     again: () => void (failed ? fill(failed) : holders.refetch()),
   };
 }
 
 /** The last fill, only while the list is still the one it filled. */
 function keptFill(filled: Filled | null, sender: string | null, rows: readonly DraftRow[]): Filled | null {
-  if (!filled || filled.sender !== sender || rows.length !== filled.wallets.length) return null;
-  return rows.every((row, at) => row.address === filled.wallets[at]) ? filled : null;
+  if (!filled || (filled.sender !== null && filled.sender !== sender)) return null;
+  const wallets = filled.wallets.filter((address) => address !== sender);
+  return rows.length === wallets.length && rows.every((row, at) => row.address === wallets[at]) ? { ...filled, wallets } : null;
 }
 
+export type HoldersFillState = ReturnType<typeof useHoldersFill>;
+
 /** Fills the wallets from a coin's holders: the coin, then how many of its largest. */
-export function HoldersFill({ sender, locked, walletLoading, rows, onFill }: HoldersFillProps) {
-  const hidden = useShellPrefs().amountsHidden;
-  const off = locked || walletLoading;
+export function HoldersFill({ state }: Readonly<{ state: HoldersFillState }>) {
   const [open, setOpen] = useState(false);
-  const { coin, choose, fill, filling, holders, reading, broken, kept, again } = useHoldersFill({ sender, off, rows, onFill });
+  const { coin, choose, fill, off, pending, listed, holders, reading, broken, nobody, kept, again } = state;
   const pick = (count: HolderCount | "") => { if (count) void fill(count); };
   return (
     <div className={styles.holders}>
-      <HoldersCoin coin={coin} off={off} onOpen={() => setOpen(true)} />
+      <HoldersCoin coin={coin} off={off} onOpen={() => setOpen(true)} reading={reading} total={holders === null ? null : holders?.total ?? coin?.holders ?? null} />
       <Seg<HolderCount | "">
         aria-label="How many holders"
         className={styles.holderCount}
@@ -114,15 +147,16 @@ export function HoldersFill({ sender, locked, walletLoading, rows, onFill }: Hol
         items={countItems(holders ?? null, coin?.symbol ?? "")}
         onRepick={pick}
         onValueChange={pick}
-        value={(filling ?? kept)?.count ?? ""}
+        value={pending ?? kept?.count ?? ""}
       />
-      <HoldersNote broken={broken} missing={holders === null} off={off} onAgain={again} reading={reading} text={noteText(coin, holders, kept, sender !== null)} />
-      <WalletCoinPicker open={open} onClose={() => setOpen(false)} owner={sender} current={coin} hidden={hidden} onChoose={choose} />
+      <HoldersNote broken={broken} listed={listed} off={off} onAgain={again} reading={reading} text={noteText(coin, holders, nobody, kept)} />
+      <HolderCoinPicker open={open} onClose={() => setOpen(false)} current={coin} onChoose={choose} />
     </div>
   );
 }
 
-function HoldersCoin({ coin, off, onOpen }: Readonly<{ coin: WalletCoinView | null; off: boolean; onOpen: () => void }>) {
+function HoldersCoin({ coin, off, onOpen, reading, total }: Readonly<{ coin: WalletCoinView | null; off: boolean; onOpen: () => void; reading: boolean; /** How many hold it, when known. */ total: number | null }>) {
+  const count = total === null ? "holders" : `${total.toLocaleString("en-US")} ${total === 1 ? "holder" : "holders"}`;
   return (
     <DisclosureButton
       aria-haspopup="dialog"
@@ -132,28 +166,39 @@ function HoldersCoin({ coin, off, onOpen }: Readonly<{ coin: WalletCoinView | nu
       onClick={onOpen}
       type="button"
     >
-      {coin ? <span className={styles.holdersCoin}><CoinIdentity coin={coin} compact /><span>holders</span></span> : <span>Fill from a coin’s holders</span>}
+      {coin ? <span className={styles.holdersCoin}><CoinIdentity coin={coin} compact />{reading ? <SkeletonLine label="Reading holders" status={false} /> : <span>{count}</span>}</span> : <span>Fill from a coin’s holders</span>}
     </DisclosureButton>
   );
 }
 
-/** The one line under the coin, kept in every state. */
-function HoldersNote({ broken, missing, off, onAgain, reading, text }: Readonly<{ broken: boolean; /** Nobody lists this coin's holders. */ missing: boolean; off: boolean; onAgain: () => void; reading: boolean; text: string }>) {
-  if (reading) return <p className={styles.holdersNote} role="status"><SkeletonLine label="Reading holders" status={false} /></p>;
+/** What stands in the way; it takes no room while nothing does. Reading is only spoken: the coin shows it. */
+function HoldersNote({ broken, listed, off, onAgain, reading, text }: Readonly<{ broken: boolean; /** Wallets stand below, from before. */ listed: boolean; off: boolean; onAgain: () => void; reading: boolean; text: string | null }>) {
+  if (reading || (!broken && text === null)) return <p className={styles.holdersNote} data-idle role="status">{reading ? <span className="sr-only">Reading holders</span> : null}</p>;
   return (
-    <p className={styles.holdersNote} data-tone={broken || missing ? "warn" : undefined} role="status">
-      {broken ? <><AlertCircleIcon aria-hidden="true" />Holders could not load.<KitButton disabled={off} onClick={onAgain} size="xs" type="button" variant="text">Retry</KitButton></> : text}
+    <p className={styles.holdersNote} role="status">
+      <AlertCircleIcon aria-hidden="true" />
+      {broken ? <>Holders could not load.{listed ? " Your list has not changed." : null}<KitButton disabled={off} onClick={onAgain} size="xs" type="button" variant="text">Retry</KitButton></> : text}
     </p>
   );
 }
 
-function noteText(coin: WalletCoinView | null, holders: CoinHolders | null | undefined, kept: Readonly<{ count: HolderCount; wallets: readonly string[] }> | null, signedIn: boolean): string {
+function noteText(coin: WalletCoinView | null, holders: CoinHolders | null | undefined, nobody: boolean, kept: Filled | null): string | null {
   if (coin && holders === null) return `No holder list for ${coin.symbol}. Choose another coin.`;
-  const left = signedIn ? "Pools, known services and your wallet are left out." : "Pools and known services are left out.";
-  if (kept && kept.count !== "all" && kept.wallets.length < Number(kept.count)) return `Only ${kept.wallets.length} fit. ${left}`;
-  if (!coin) return `Optional. ${left}`;
-  if (!holders?.total) return left;
-  return `${holders.total.toLocaleString("en-US")} ${holders.total === 1 ? "holder" : "holders"}. ${left}`;
+  if (nobody) return "No wallets to fill.";
+  return kept && kept.count !== "all" && kept.wallets.length < Number(kept.count) ? `Only ${kept.wallets.length} could be filled.` : null;
+}
+
+/** Who a filled list leaves out, behind a tap. */
+export function HoldersLeftOut({ state: { kept, signedIn } }: Readonly<{ state: HoldersFillState }>) {
+  if (!kept) return null;
+  return (
+    <KitPopover>
+      <KitPopoverTrigger render={<IconButton aria-label="Who is left out" hit size="xs" tone="muted"><InfoIcon /></IconButton>} />
+      <KitPopoverPanel title="Left out">
+        <p className={styles.leftOut}>{signedIn ? "Pools, known services and your wallet." : "Pools and known services."}{kept.count === "all" ? " An exchange’s wallet can still be in the list." : null}</p>
+      </KitPopoverPanel>
+    </KitPopover>
+  );
 }
 
 /** Each count, off with its reason when the coin has fewer holders or nobody can list them all. */
