@@ -6,7 +6,7 @@ import { curveBlock, stepBlock } from "./curve-trade-block";
 
 const calls: string[] = [];
 const log = (name: string) => () => void calls.push(name);
-const paths = { toAmount: log("amount"), openSide: (side: string) => void calls.push(side), refresh: log("refresh"), rereadBalances: log("balances") };
+const paths = { toAmount: log("amount"), refresh: log("refresh"), rereadBalances: log("balances") };
 /** The block's words, whether its press solves it, and everything the press did. */
 function press(block: ReturnType<typeof curveBlock>) {
   if (block === null) return null;
@@ -17,7 +17,7 @@ function press(block: ReturnType<typeof curveBlock>) {
 
 type Conditions = Parameters<typeof curveBlock>[0];
 const ready: Conditions = {
-  side: "buy", unresolved: null, reading: false, problem: null, open: true,
+  reading: false, problem: null, open: true,
   wallet: { signedIn: true, pending: false, problem: null, retry: log("wallet") },
   payment: null, amount: { refusal: null, over: false, unit: "SUI" }, unpriced: false,
 };
@@ -28,8 +28,6 @@ test("a curve trade says the first thing in its way, and no press trades", () =>
   const over = { refusal: null, over: true, unit: "SUI" } as const;
   const empty = { refusal: "empty", over: false, unit: "SUI" } as const;
   const payment = { reason: "Can’t pay with DEEP. Pick another coin", goTo: log("pick") };
-  assert.deepEqual(when({ unresolved: "sell", problem: "Offline" }), ["Check your sell first", "go", "sell"]);
-  assert.equal(when({ unresolved: "buy" }), null, "its own unresolved trade is the step's to say");
   assert.deepEqual(when({ problem: "Offline", amount: over }), ["Trading didn’t load. Try again", "fix", "refresh"]);
   assert.equal(when({ reading: true, open: false, amount: empty }), null, "no reason flashes past while the coin is read");
   assert.equal(when({ wallet: { ...ready.wallet!, pending: true }, amount: over }), null);
@@ -43,13 +41,12 @@ test("a curve trade says the first thing in its way, and no press trades", () =>
   assert.deepEqual(when({ unpriced: true }), ["Try another amount", "go", "amount"]);
 });
 
-test("a started trade: a sent one with no answer is only checked, a refused one is let go before anything else", () => {
-  const actions = { recheck: log("recheck"), cancel: log("cancel") };
+test("a started trade the last check refused is let go before anything else", () => {
+  const actions = { cancel: log("cancel") };
   const step = (state: object) => press(stepBlock(state as ActionState<unknown>, "SUI", actions, paths));
   const refused = (code: string, stage = "preview") => step({ phase: "blocked", block: { code, stage, message: "", details: [] } });
-  assert.deepEqual(step({ phase: "ambiguous" }), ["Check transaction", "fix", "recheck"]);
   assert.deepEqual(refused("insufficient-balance"), ["Not enough SUI", "go", "cancel", "balances", "amount"]);
   assert.deepEqual(refused("insufficient-balance", "simulation"), ["Not enough SUI for the network fee", "go", "cancel", "refresh"]);
   assert.deepEqual(refused("ineligible"), ["Refresh and try again", "fix", "cancel", "refresh"]);
-  for (const phase of ["editing", "review", "signing", "succeeded", "failed", "rejected"]) assert.equal(step({ phase }), null, phase);
+  for (const phase of ["editing", "review", "signing", "ambiguous", "succeeded", "failed", "rejected"]) assert.equal(step({ phase }), null, phase);
 });

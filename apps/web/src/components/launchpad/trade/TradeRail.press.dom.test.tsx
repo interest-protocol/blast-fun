@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment.ts";
 import { installTestDom, secondTap } from "../../../../test/fixtures/social/test-dom.ts";
 import type { CurvePayment } from "./CurvePayment";
+import type { LastTrade } from "./use-open-trade";
 
 installTestDom();
 const { act } = await import("react");
@@ -41,10 +42,10 @@ async function panel(t: TestContext, direction: Side) {
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); host.remove(); });
   const page = (rail: ReactNode) => <AppRouterContext value={{} as never}><LaunchpadSignerProvider kinds={["wallet", "privy"]} renderBridge={() => undefined}>{rail}</LaunchpadSignerProvider></AppRouterContext>;
-  const show = (balances: typeof FULL, payment: Partial<CurvePayment> = {}) => act(async () => root.render(page(
+  const show = (balances: typeof FULL, payment: Partial<CurvePayment> = {}, lastTrade: LastTrade | null = null) => act(async () => root.render(page(
     <TradeRail asset={asset} ready reading={false} problem={null} payment={{ ...NO_PAYMENT, ...payment }}
       estimate={() => ({ receive: "1", minimum: "1", minimumAtomic: MINIMUM })}
-      session={{ controllers, direction, balances, setDirection: log("setDirection"), refresh: log("refresh"), rereadBalances: log("rereadBalances") }} />,
+      session={{ controllers, direction, balances, lastTrade, setDirection: log("setDirection"), refresh: log("refresh"), rereadBalances: log("rereadBalances") }} />,
   )));
   const button = () => host.querySelector<HTMLButtonElement>("button[data-trade]")!;
   return {
@@ -112,18 +113,36 @@ test("a changed trade is approved by its own id, and Cancel only cancels", async
   assert.deepEqual(rail.calls().map(([name]) => name), ["cancel"]);
 });
 
-test("while the other side's trade has no known result, choosing a wallet gives way to it", async (t) => {
+test("while a sent trade has no known result, neither side trades, and its search takes the place of the wallets", async (t) => {
   const rail = await panel(t, "sell");
   await rail.show(FULL);
   const choosing = { phase: "choosing-signer", input: inputOf("sell"), attempt: 1 } as State;
   await rail.set("sell", choosing);
   assert.equal(rail.button(), null, "the wallets stand in the button's place");
   await rail.set("buy", { phase: "ambiguous", input: inputOf("buy"), attempt: 1, digest: "d", reason: "submission-unknown", message: "Check it." } as State);
-  assert.equal(rail.button().textContent, "Check your buy first");
+  assert.equal(rail.button().textContent, "Checking your last buy");
   assert.doesNotMatch(rail.host.textContent!, /Connect Sui wallet/);
   assert.match(rail.host.textContent!, /Cancel/);
   await rail.press();
-  assert.deepEqual(rail.calls(), [["setDirection", "buy"]]);
+  assert.deepEqual(rail.calls(), []);
+});
+
+test("a trade left open by a reload holds the button while it is looked for, then only warns", async (t) => {
+  const rail = await panel(t, "sell");
+  await rail.show(FULL, {}, { side: "buy", now: "checking" });
+  assert.equal(rail.button().textContent, "Checking your last buy");
+  await rail.press();
+  assert.deepEqual(rail.calls(), []);
+  await rail.show(FULL, {}, { side: "buy", now: "unsure" });
+  assert.match(rail.host.textContent!, /Your last buy may still go through\. Check your activity before you buy again\./);
+  await rail.press();
+  assert.deepEqual(rail.calls(), traded("sell"));
+  const saying = (notice: object) => rail.set("sell", { ...editing("sell"), notice } as State);
+  await saying({ tone: "caution", message: "Transaction d is still unresolved.", unresolved: true });
+  assert.doesNotMatch(rail.host.textContent!, /still unresolved/, "one line about the same trade");
+  assert.match(rail.host.textContent!, /Your last buy may still go through/);
+  await saying({ tone: "caution", message: "The wallet did not connect." });
+  assert.match(rail.host.textContent!, /The wallet did not connect\./, "the warning never hides a problem");
 });
 
 test("the wait for the coin that pays is read out as its balance, not as the price", async (t) => {

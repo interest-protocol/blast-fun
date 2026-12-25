@@ -137,7 +137,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     pair, direction, signedIn: viewer.signedIn,
     refusal: parsed.ok ? null : parsed.reason, amountAtoms, balance,
     curve: curveStatus(read),
-    estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, moved: moved || updated,
+    estimate, unpriced: isUnpriced(settled, amountAtoms, bps, estimate), state, lastTrade: session.lastTrade ?? null, moved: moved || updated,
     rows: estimatedRows({ curve, input: { ...state.input, direction, amount }, slippageBps: bps, estimate, signers, pays: curvePays(field, amount, direction, pair.pay.symbol) }),
   });
   const usd = curve === null ? null : curveUsd(direction === "buy" ? amountAtoms : estimate?.out ?? null, curve.quote.decimals, rate);
