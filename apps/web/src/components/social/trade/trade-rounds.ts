@@ -9,6 +9,7 @@ import { withoutDiagnostic } from "#web/lib/errors.ts";
 
 import type { TradeAction } from "../coins/swap-model.ts";
 import type { BatchAsk, BatchEnd, BatchStopped, Landed } from "./batch-send.ts";
+import type { SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeSettlement } from "./trade-kit.ts";
 import { inTime, inTurn, NotSent, pressPrice, STEP_MS, type TurnNews } from "./trade-turns.ts";
 
@@ -118,6 +119,12 @@ const UNSURE = "Couldn’t check the trade. See your activity before trying agai
 const NOT_STARTED = "Nothing was sent. Try again.";
 
 const failed = (message: string): PressEnd => ({ kind: "failed", message });
+
+/** What is kept of a press that is sent, for whoever looks for it later. */
+function sentCoin({ shown: { side, coin, symbol, amount, iconUrl }, priced }: Press): SentTrade["coins"][number] {
+  const trade = priced!.ask.trade;
+  return { side, coin, symbol, amount, iconUrl, launchId: "launch_id" in trade ? trade.launch_id : undefined };
+}
 
 /** Why a coin of a round that Sui refused was not traded. */
 function refusedWhy(press: Press, end: Extract<BatchEnd, { status: "failed" }>, round: readonly Press[]): string {
@@ -280,7 +287,7 @@ function walletRounds(wallet: string) {
       change(round, (out) => ({ ...out, phase: "landing" }));
       for (const { priced } of inside) priced!.signed?.(signed.digest);
       sent = true;
-      const result = await batch.sendBatch(deps, signed, wallet, inside.map(({ shown: { side, coin, symbol, amount, iconUrl } }) => ({ side, coin, symbol, amount, iconUrl })));
+      const result = await batch.sendBatch(deps, signed, wallet, inside.map(sentCoin));
       if (result.status === "failed" && !asks && !again) return inside;
       for (const press of inside) report(round, press, result, inside);
     } catch (error) {

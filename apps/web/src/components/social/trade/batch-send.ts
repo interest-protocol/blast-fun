@@ -4,6 +4,7 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { TRADE_BATCH_PATH, tradeBatchBuildSchema, type BatchTrade, type TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
+import { leaveOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { callSocialApi, exactSocialResponse } from "#web/components/social/social-api.ts";
 import { executeOnFullnode, sendSponsored, signExactly, type Sent, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
@@ -159,19 +160,22 @@ export async function signBatch(deps: BatchDependencies, signer: BatchSigner, bu
 export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wallet: string, coins: SentTrade["coins"]): Promise<BatchEnd> {
   const { bytes, digest, signature, transaction } = batch;
   const sent: SentTrade = { digest, sentAt: Date.now(), coins, objects: ownObjects(bytes) };
-  saveSentTrade(wallet, sent);
+  saveSentTrade(wallet, sent, transaction.payer === "blast");
   const client = deps.client();
   const send = (): Promise<Sent> => transaction.payer === "blast" ? sendSponsored(deps.api, transaction.reservation_id, signature) : executeOnFullnode(client, bytes, signature);
   // One that nobody answers may be on Sui.
   const answer = await inTime(send, STEP_MS, () => new Error("no answer")).catch((): Sent => ({ status: "executed", executed: "unknown" }));
   if (answer.status === "refused") {
-    clearSentTrade(wallet, digest);
+    clearSentTrade(wallet, sent);
     throw stopped(publicErrorCopy(answer.refusal.code), answer.refusal.code, answer.refusal, "unused");
   }
   const shown = await landing(client, sent);
   deps.moved();
-  if (shown === null) return { status: "sent", digest, check: sentTradeCheck(client, wallet, sent, deps.moved) };
-  clearSentTrade(wallet, digest);
+  if (shown === null) {
+    leaveOpenTrade(digest);
+    return { status: "sent", digest, check: sentTradeCheck(client, wallet, sent, deps.moved) };
+  }
+  clearSentTrade(wallet, sent);
   if (shown !== "never" && shown.status.success) return { status: "landed", transaction: shown };
   const error = shown === "never" ? null : shown.status.error;
   return { status: "failed", digest, coin: error && failedCoin(batch, error), busy: error?.$kind === "CongestedObjects" };
@@ -235,7 +239,7 @@ export function sentTradeCheck(client: ClientWithCoreApi, wallet: string, sent: 
     const now = shown === "pending" && await neverRuns(client, sent) ? "failed" : shown;
     if (now === "pending") look = null;
     else {
-      clearSentTrade(wallet, sent.digest);
+      clearSentTrade(wallet, sent);
       settled();
     }
     return now;

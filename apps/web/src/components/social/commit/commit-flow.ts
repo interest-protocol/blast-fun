@@ -14,7 +14,7 @@ import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts
 
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
-import { followTrade, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { followTrade, lastMayLand, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import {
   createMainnetClient,
   requestSponsorship,
@@ -194,9 +194,6 @@ function buildFailure(built: Exclude<ApiResult<unknown>, { status: "ok" }>): Com
   return { status: "failed", message: commitBuildRefusalMessage(built), digest: null, ...(code && { code }) };
 }
 
-/** How long the button waits for a buy whose answer got lost. */
-const LOST_ANSWER_MS = 30_000;
-
 /** How a buy that was sent ended. One whose answer got lost is looked for on Sui itself, so nobody pays twice for one that landed. */
 async function settledBuy({ api, onPhase, client = createMainnetClient }: CommitDependencies, digest: string, executed: "success" | "failure" | "unknown"): Promise<TradeSettlement> {
   if (executed !== "unknown") return executed === "success" ? "confirmed" : "failed";
@@ -283,7 +280,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
     case "pending":
       return {
         status: "pending",
-        message: diagnosticMessage("Your last buy may still go through. Check your activity before you buy again.", { code: "execution_unconfirmed", requestId: sent.requestId }),
+        message: diagnosticMessage(lastMayLand("buy"), { code: "execution_unconfirmed", requestId: sent.requestId }),
         digest,
       };
     case "failed":

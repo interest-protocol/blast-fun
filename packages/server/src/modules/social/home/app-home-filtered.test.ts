@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { AppHomeLaneFilter } from "@blast/core/modules/social/contracts/app-home-filters.ts";
-import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { appHomeColumns, paidLaneCoins } from "@blast/server/modules/social/home/app-home-filtered.ts";
 import type { Candidate } from "@blast/server/modules/social/home/coins.ts";
 
@@ -11,7 +12,7 @@ const CLOCK = 100_000_000_000;
 const MINUTE = 60_000;
 type Row = Readonly<{ cap?: number | null; volume?: number; progress?: number | null; launched?: number | null; verified?: boolean; facts?: Record<string, unknown> }>;
 const row = (coinType: string, { cap = null, volume = 0, progress = null, launched = null, verified = false, facts = {} }: Row) => ({
-  coinType, score: 0, latestMs: null, launchedMs: launched, progressBps: progress, marketCapUsd: cap,
+  coinType, score: 0, latestMs: null, launchedMs: launched, progressBps: progress, marketCapUsd: cap, fdvUsd: cap,
   inputs: { breadth: 1, activity: 1, recency: 1, volume },
   facts: { presale_id: null, tracked_pool_only: false, verified_team: verified, venue: "cetus", pool_id: "0x1", coin_type: coinType, quote_price_usd: null, graduation_target: null, ...facts },
 }) as unknown as Candidate;
@@ -97,6 +98,15 @@ test("each filter keeps the matching coins of every kind, bounds included, and n
   assert.ok(verified.includes("grad-on") && !verified.includes("grad-short"));
 });
 
+test("the verified filter keeps a coin our list verified and drops a coin launched with its ticker", (t) => {
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, verified_team: true } : row)));
+  const copy = `0x${"5a".repeat(32)}::leaf::LEAF`;
+  const all = base([graduate(copy, { volume: 90 }), graduate(listedType("LEAF"), { volume: 10 }), graduate("joey", { volume: 5, verified: true })]);
+  const { graduated } = appHomeColumns({ ...bases, all }, "24h", { graduated: { verified: 1 } });
+  assert.deepEqual(graduated.map(({ coinType }) => coinType).toSorted(), [listedType("LEAF"), "joey"].toSorted());
+});
+
 test("a lane is filtered before it is cut to 20, runs fullest first, and a filter on one lane leaves the others whole", () => {
   const small = Array.from({ length: 30 }, (_, index) => curve(`small-${index}`, 4_000 - index, { launched: index }));
   const columns = appHomeColumns({ ...bases, curves: base([...small, curve("held", 10)]) }, "24h", { new: { min_holders: 25 } }, { holders: new Map([["held", 431]]) });
@@ -119,13 +129,20 @@ test("a board leaves out a sale that failed, a coin that already graduated and a
   assert.deepEqual(columns.new.map(({ coinType }) => coinType), ["fresh-dust"]);
 });
 
+test("New starts with its three fullest open presales; Bonding and a sale past its end keep the order by fill", () => {
+  const sales = [sale("e1", 1), sale("e2", 30), sale("e3", 2), sale("e4", 3), sale("e5", 40, { end_ms: String(CLOCK - 1) }), sale("e6", 60)];
+  const columns = appHomeColumns({ curves: base([curve("full", 4_900), curve("fresh", 50), curve("closing", 9_000)]), all: base([]), sales: base(sales) }, "24h");
+  assert.deepEqual(columns.new.map(({ coinType }) => coinType), ["0xe2::c::C", "0xe4::c::C", "0xe3::c::C", "full", "0xe1::c::C", "fresh"]);
+  assert.deepEqual(columns.graduating.map(({ coinType }) => coinType), ["closing", "0xe6::c::C"]);
+});
+
 test("a lane past 20 rows keeps five seats for its presales, even ones nobody backed yet", () => {
   const curves = base(Array.from({ length: 25 }, (_, index) => curve(`c${index}`, 100 + index)));
   const sales = base(Array.from({ length: 6 }, (_, index) => sale(`d${index}`, 0)));
   const rows = appHomeColumns({ curves, all: base([]), sales }, "24h").new.map(({ coinType }) => coinType);
   assert.equal(rows.length, 20);
-  assert.deepEqual(rows.slice(0, 2), ["c24", "c23"]);
-  assert.deepEqual(rows.slice(-5), ["0xd0::c::C", "0xd1::c::C", "0xd2::c::C", "0xd3::c::C", "0xd4::c::C"]);
+  assert.deepEqual(rows.slice(0, 5), ["0xd0::c::C", "0xd1::c::C", "0xd2::c::C", "c24", "c23"]);
+  assert.deepEqual(rows.slice(-2), ["0xd3::c::C", "0xd4::c::C"]);
 });
 
 test("a catalog pool or an open sale of the same coin leaves its filling curve in Bonding: only a graduated coin moved", () => {

@@ -159,7 +159,7 @@ test("the one page asks for the picture, the name, the ticker, the links, the pa
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
   const supply = card(ready({ advancedOpen: true, advancedTab: "supply" }));
   assert.match(text(supply), /Token supply 1B/);
-  assert.match(supply, /<dt>Blast<\/dt><dd><span>2\.5%<\/span>/);
+  assert.match(supply, /Blast<\/dt><dd>2\.5%<\/dd>/);
   assert.doesNotMatch(text(html), /Coins made|progressbar|Starts at/);
 });
 
@@ -419,7 +419,7 @@ test("a fee error does not invent a first-buy error", () => {
   const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000, first_buy: 1 }, reviewed: true });
   const messages = issuesOf(broken).map((issue) => issue.message);
   assert.ok(messages.some((message) => /Make the shares add up to 100%/.test(message)), "the fees are wrong");
-  assert.ok(!messages.some((message) => /first buy cannot execute/.test(message)), "and the first buy is not");
+  assert.ok(!messages.some((message) => /first buy can't go through/.test(message)), "and the first buy is not");
   assert.match(text(card(broken)), /Fix the fees to launch/);
 });
 

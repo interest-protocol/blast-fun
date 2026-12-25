@@ -1,11 +1,13 @@
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
+import { dropOpenTrade, keepOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
+
 /** What a wallet sent, until Sui says how it ended. Kept past a reload and shared by the browser's tabs. */
 export type SentTrade = Readonly<{
   digest: string;
   sentAt: number;
-  /** The coins it trades, as they are shown (`ShownTrade`). */
-  coins: readonly Readonly<{ side: "buy" | "sell"; coin: string; symbol: string; amount: string; iconUrl?: string | null }>[];
+  /** The coins it trades, as they are shown (`ShownTrade`). `launchId`: the curve one trades on, whose page is told too. */
+  coins: readonly Readonly<{ side: "buy" | "sell"; coin: string; symbol: string; amount: string; iconUrl?: string | null; launchId?: string }>[];
   /** The wallet's own objects it uses, at the version it uses them. */
   objects: readonly Readonly<{ id: string; version: string }>[];
 }>;
@@ -59,11 +61,16 @@ function keep(wallet: string, trades: readonly SentTrade[]): void {
   }
 }
 
-export function saveSentTrade(wallet: string, sent: SentTrade): void {
-  followed.add(sent.digest);
+/** Written before it is sent. `sponsored`: Blast pays its gas. */
+export function saveSentTrade(wallet: string, sent: SentTrade, sponsored: boolean): void {
+  const { digest, coins, sentAt } = sent;
+  followed.add(digest);
   keep(wallet, [...sentTrades(wallet), sent]);
+  for (const { launchId, side } of coins) if (launchId) keepOpenTrade({ launchId, address: wallet }, { digest, side, sponsored, tapped: true }, sentAt);
 }
 
-export function clearSentTrade(wallet: string, digest: string): void {
+/** Its end is known: nobody has to look for it any more, the pages of its coins included. */
+export function clearSentTrade(wallet: string, { digest, coins }: SentTrade): void {
   keep(wallet, sentTrades(wallet).filter((sent) => sent.digest !== digest));
+  for (const { launchId } of coins) if (launchId) dropOpenTrade({ launchId, address: wallet }, digest);
 }

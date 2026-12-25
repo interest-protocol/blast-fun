@@ -63,7 +63,7 @@ test("mixed units compare actual times and use the contract duration bound, with
   assert.equal(validate(valid), true, JSON.stringify(validate.errors));
   const terms = vestingTerms(0, maxMinutes, "milliseconds", "minutes");
   assert.equal(terms.periodDurationMs * terms.periods, BigInt(maxMinutes) * 60_000n);
-  assert.match(vestIssues(draftWith(0, maxMinutes + 1, "milliseconds", "minutes"))[0]!.message, /contract's limit/);
+  assert.match(vestIssues(draftWith(0, maxMinutes + 1, "milliseconds", "minutes"))[0]!.message, /longer than the limit/);
   assert.throws(() => vestingTerms(0, maxMinutes + 1, "milliseconds", "minutes"));
   for (const duration of [0, -1, 1.5, NaN, Infinity]) assert.ok(vestIssues(draftWith(0, duration, "minutes", "minutes")).length);
   for (const cliff of [-1, 0.5, NaN, Infinity]) assert.ok(vestIssues(draftWith(cliff, 5, "minutes", "minutes")).length);

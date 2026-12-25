@@ -114,11 +114,11 @@ test("the shared chart leads, history is open, and participants get an allocatio
   assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("Your position could not load."));
   assert.ok(html.indexOf("Your position could not load.") < html.indexOf("Claim 440,000,000"));
   // Supply leads, as on a curve coin: the supply, then its split as a ring; the sale's record is the next tab.
-  assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Total supply1B KSTL.*Initial allocation100%Presale buyers45%/);
+  assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Total supply1B KSTL.*Initial allocation45%BuyersPresale buyers45%/);
   assert.match(doc.querySelector('#coin-details [role=tabpanel][data-kind="history"]')?.textContent ?? "", /Backers.*Since launch.*Where the money goes.*Raise/);
   // Since launch compares market caps, never per-token prices.
   const since = doc.querySelector('section[aria-label="Since launch"]')?.textContent ?? "";
-  assert.match(since, /Backers’ entry MCap\$[0-9.]+[KMB]?.*MCap now\$[0-9.]+[KMB]?/);
+  assert.match(since, /Entry MCap\$[0-9.]+[KMB]?.*MCap now\$[0-9.]+[KMB]?/);
   assert.doesNotMatch(since, /Presale price|Price now/);
   assert.match(doc.querySelector("#coin-details [role=tablist]")?.textContent ?? "", /Your KSTL/);
   assert.equal(doc.querySelectorAll('#coin-details dl[aria-label="Initial allocation"]').length, 1);
@@ -239,7 +239,7 @@ test("the coin's identity carries its essential facts and actions; the supply is
   assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("A token description"));
   assert.ok(html.indexOf('id="coin-details"') < html.indexOf('A token description'));
   const tokenomics = renderToStaticMarkup(<TokenomicsCard sale={sale.presale} terms={sale.terms!} />);
-  assert.match(tokenomics.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), /Tokenomics 1B KSTL, fixed supply Presale buyers 45% 450M KSTL/);
+  assert.match(tokenomics.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), /Tokenomics 1B KSTL, fixed supply 45% Buyers Presale buyers 45%/);
   client.clear();
 });
 

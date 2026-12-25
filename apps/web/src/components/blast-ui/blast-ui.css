@@ -67,13 +67,7 @@
   --series-3-ink: color-mix(in srgb, var(--series-3) 65%, var(--ink)); --series-4-ink: color-mix(in srgb, var(--series-4) 65%, var(--ink));
   /* How strong a glow in a series hue is: light needs the dark, on a light page it is only a tint. */
   --series-glow: .55;
-  /*
-   * Split shades (allocation bars, fee splits and their keys), by place in the
-   * bar: ink, tint 2, tint 1, tint 3, repeating (splitShades). Tint 1 sits on
-   * ink's side and tints 2 and 3 on the light side, so neighbours alternate
-   * dark and light at 3:1 or more in both themes. Neutral on purpose: a split
-   * reads by order and label, never by hue.
-   */
+  /* Neutral steps between ink and the page: the linked-holders bar and the chart. */
   --ink-tint-1: #48484d; --ink-tint-2: #9a9aa0; --ink-tint-3: #c2c2c8;
   --on-pink: #ffffff; --chip: #f0f0f3;
   --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
@@ -591,8 +585,8 @@ html > body:has(> [data-blast-ui][data-theme="dark"]) {
 /* On html itself: `html:has(…) .toasts` would make the browser restyle the whole page each time anything is added to it. */
 @media (min-width: 761px) {
   html:has([data-shell-dock]) { --dock-clear: 4rem; }
-  /* A coin page keeps its Buy or Sell in that corner, in the ticket or in a narrow page's trade bar: right above it. */
-  html:has([data-coin-trade-dock], [id="coin-trade"] [data-trade-action]) { --dock-clear: 7.75rem; }
+  /* A narrow coin page keeps its Buy and Sell in a bar in that corner: right above it. */
+  html:has([data-coin-trade-dock]) { --dock-clear: 7.75rem; }
 }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
@@ -935,24 +929,9 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   [data-blast-ui] .k-btn[aria-pressed="true"] { outline: 0.125rem solid Highlight; outline-offset: -0.125rem; }
 }
 
-/* Allocation bars and their legend swatches. */
+/* A bar of two sides. */
 [data-blast-ui] [data-cr-split] { flex: 1; min-width: 0; display: flex; gap: 0.125rem; height: 0.625rem; }
 [data-blast-ui] [data-cr-split] i { display: block; height: 100%; min-width: 0.5rem; border-radius: 62.4375rem; }
-[data-blast-ui] .cr-color[data-cr-color="var(--ink)"] { background: var(--ink); }
-[data-blast-ui] .cr-color[data-cr-color="var(--ink-tint-1)"] { background: var(--ink-tint-1); }
-[data-blast-ui] .cr-color[data-cr-color="var(--ink-tint-2)"] { background: var(--ink-tint-2); }
-[data-blast-ui] .cr-color[data-cr-color="var(--ink-tint-3)"] { background: var(--ink-tint-3); }
-[data-blast-ui] .cr-color[data-cr-color="var(--series-1)"] { background: var(--series-1); }
-[data-blast-ui] .cr-color[data-cr-color="var(--series-2)"] { background: var(--series-2); }
-[data-blast-ui] .cr-color[data-cr-color="var(--series-3)"] { background: var(--series-3); }
-[data-blast-ui] .cr-color[data-cr-color="var(--series-4)"] { background: var(--series-4); }
-[data-blast-ui] .cr-color[data-cr-color="var(--faint)"] { background: var(--faint); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-1)"] { background: var(--allocation-color-1); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-2)"] { background: var(--allocation-color-2); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-3)"] { background: var(--allocation-color-3); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-4)"] { background: var(--allocation-color-4); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-5)"] { background: var(--allocation-color-5); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-6)"] { background: var(--allocation-color-6); }
 
 /* Coin marks. */
 .coin-amount { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
@@ -1509,7 +1488,7 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --pink-text: #c298ff;
   --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 
-  & nav [aria-current="page"] svg { color: #14f195; }
+  & nav [aria-current="page"] svg { color: var(--nav-left, #14f195); }
 }
 
 [data-blast-ui][data-blast-ui][data-applied-palette="bitcoin"] {

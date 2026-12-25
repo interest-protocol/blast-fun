@@ -15,6 +15,7 @@ const { forgetTapeNames, learnTapeName, setTapeNamesEnabled, tapeNamesWanted, wa
 const { useKeptTrade } = await import("./use-kept-trade.ts");
 const { popView } = await import("#web/components/blast-ui/blocks/home/desktop/coin.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { SocialAccountContext } = await import("../use-social-account.ts");
 
 type History = ReturnType<typeof useHomeTradeHistory>;
 type Trade = NonNullable<History["latestTrade"]>;
@@ -128,19 +129,26 @@ const cue = (over: Record<string, unknown> = {}) => ({
 } as unknown as Parameters<ReturnType<typeof useHomeTrades>["onTrade"]>[0]);
 
 /** Home as a board runs it: the real path from a stream fill to the tape and the row's pop. */
-async function mountLive(own?: ReadonlySet<string>) {
+type Viewer = Parameters<typeof SocialAccountContext>[0]["value"];
+const viewer = (status: string, own?: ReadonlySet<string>) => ({
+  status, account: own ? { callsign: "me", wallets: [...own].map((address) => ({ address })) } : null,
+}) as unknown as Viewer;
+
+async function mountLive(own?: ReadonlySet<string>, account: Viewer = own ? viewer("ready", own) : null) {
   let live!: ReturnType<typeof useHomeTrades>;
   let history!: History;
   function Board() {
-    history = useHomeTradeHistory(own);
+    history = useHomeTradeHistory();
     live = useHomeTrades([coin], true, history);
     return null;
   }
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  await act(async () => root.render(<Board />));
+  const show = (value: Viewer) => act(async () => root.render(<SocialAccountContext value={value}><Board /></SocialAccountContext>));
+  await show(account);
   return {
+    show,
     get latest() { return live.state.latestTrade; },
     get pops() { return live.state.pops.size; },
     get pop() { return live.state.pops.values().next().value; },
@@ -192,6 +200,13 @@ test("while the viewer hides their money, the pop of their own trade tells none 
   assert.equal(await says({ cursor: "55:1:0:0", side: "sell", actor: MINE_ADDRESS }), "−$2", "and neither is the viewer's, once shown");
   await act(async () => setShellPref("amountsHidden", true));
   assert.equal(said(), "Sell", "the eye hides it from a pop that is still up");
+  // Until the account is read, a trade known by its address may be the viewer's as well.
+  await home.show(viewer("loading"));
+  assert.equal(await says({ cursor: "56:1:0:0", actor: MINE_ADDRESS }), "Buy");
+  await home.show(viewer("error"));
+  assert.equal(said(), "Buy", "a failed read says nothing about whose it is");
+  await home.show(viewer("signed_out"));
+  assert.equal(said(), "+$2", "a visitor owns no trade");
 });
 
 test("a fill the viewer has no receipt for reaches the tape", async () => {

@@ -1,4 +1,4 @@
-import type { MockTimers } from "node:test";
+import type { MockTimers, TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
 import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
@@ -167,6 +167,20 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
 }
 
 const quoteOf = ({ trade }: BatchAsk) => trade.kind === "sale" ? trade.coin_type : trade.quote_id ?? "";
+
+/** The browser's storage, as another page left it. */
+export function browserStorage(t: TestContext, left: Record<string, string> = {}) {
+  const kept: Record<string, string> = { ...left };
+  Object.defineProperties(kept, {
+    getItem: { value: (key: string) => kept[key] ?? null },
+    setItem: { value: (key: string, value: string) => { kept[key] = value; } },
+    removeItem: { value: (key: string) => { delete kept[key]; } },
+  });
+  const before = globalThis.window;
+  globalThis.window = { localStorage: kept } as never;
+  t.after(() => { globalThis.window = before; });
+  return kept;
+}
 
 /** Lets `ms` of pretend time go by, and everything that waits for it happen. */
 export async function pass(timers: MockTimers, ms: number): Promise<void> {

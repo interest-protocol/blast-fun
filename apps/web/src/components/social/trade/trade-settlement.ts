@@ -4,6 +4,17 @@ import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
 import type { PressEnd } from "./trade-rounds.ts";
 
+/** How long a form waits for a trade whose answer got lost. It is free again after that, and says that the trade may still land. */
+export const LOST_ANSWER_MS = 30_000;
+/** What a form says meanwhile, and after it. */
+export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
+export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
+
+/** What a form being filled in has to say. That its last trade may still land has its own words, and never hides a problem. */
+export function formNotice(notice: Readonly<{ message: string; unresolved?: true }> | null, lastTrade: object | null): string | null {
+  return notice === null || (notice.unresolved && lastTrade) ? null : notice.message;
+}
+
 /** How long one look may take: one that hangs must not hold up the next. */
 const LOOK_MS = 10_000;
 
@@ -37,7 +48,7 @@ const FOLLOW_MAX_MS = 5 * 60_000;
  * while `wanted`: a lost connection and a trade that is not coming look the same from here, and by then a look is rare.
  * A form that waits for the answer asks for `forMs` only, and the last look is at its end.
  */
-export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean, forMs = Infinity): Promise<TradeSettlement> {
+export async function followTrade<End extends string>(check: () => Promise<End | "pending">, wanted: () => boolean, forMs = Infinity): Promise<End | "pending"> {
   const end = Date.now() + forMs;
   for (let look = 0; Date.now() < end; look += 1) {
     const wait = Math.min(FOLLOW_MS * 2 ** look, FOLLOW_MAX_MS, end - Date.now());

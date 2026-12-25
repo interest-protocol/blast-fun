@@ -121,12 +121,13 @@ test("an address with letters missing at the end still finds the coin", () => {
   assert.deepEqual(symbols(`0x${"0".repeat(55)}${vault.slice(2, 10)}`, [SNOW]), [], "typed zeros are part of the address");
 });
 
-test("a checked team's mark comes from Home or the search service, never from a saved pick", () => {
+test("a checked team's mark comes from Home, the search service or our coin list, never from a saved pick", () => {
   assert.equal(homeCoinRow({ ...SNOW, verified: true }).verified, true);
   assert.equal(homeCoinRow(SNOW).verified, false);
   const listed = { key: "joey", coinType: "joey", symbol: "JOEY", name: "Joey", price: null, iconUrl: null, presaleId: null, changePct: null };
   assert.equal(listedCoinRow({ ...listed, verifiedTeam: true }, "/coin/joey").verified, true);
   assert.equal(listedCoinRow(listed, "/coin/joey").verified, false);
+  assert.equal(listedCoinRow({ ...listed, coinType: listedType("OLDIE") }, "/coin/oldie").verified, true);
   assert.equal(livePicks([homeCoinRow({ ...SNOW, verified: true })], [], () => undefined)[0]!.verified, false);
 });
 
@@ -275,6 +276,8 @@ test("hotCoinCards keeps Home's order, drops a repeat, and carries the line and 
   assert.equal(cards[0]!.value, "$48.2K");
   // The move means nothing without the window it covers, which Home lets the trader change.
   assert.equal(cards[0]!.label, "AAA coin, AAA, market cap $48.2K, +12.4% over 24 hours");
+  const said = hotCoinCards([{ ...hotCoin("0xa", "AAA"), verified: true }, { ...hotCoin("0xb", "BBB"), verifiedCommunity: true }]);
+  assert.deepEqual(said.map(({ verified, label }) => [verified, label.split(", ")[2]]), [[true, "Verified"], [true, "Verified community"]], "a card says the check it draws");
 });
 
 test("the cards show on the coin topics alone, and never over a typed term", () => {

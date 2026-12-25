@@ -4,9 +4,10 @@ import test, { type TestContext } from "node:test";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
+import { leftOpen } from "#web/components/launchpad/trade/open-trade.ts";
 import { WALLET_SIGN_IN_STORAGE_KEY } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
-import { batchAsk, batchWorld, pass, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { batchAsk, batchWorld, browserStorage, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import "./batch-send.ts";
 import { dropPress, pressTrade, tradeRounds, type PressEnd } from "./trade-rounds.ts";
@@ -29,9 +30,10 @@ function trader(t: TestContext, signer: "privy" | "wallet") {
     turns,
     rounds: () => tradeRounds.getState().get(wallet)!,
     pass: (ms: number) => pass(t.mock.timers, ms),
-    /** One click. Its price is there after `priceMs`; null for one that never comes. `landed` reads its receipt. */
-    press(symbol: string, { priceMs = 300, side = "buy", landed }: Readonly<{ priceMs?: number | null; side?: "buy" | "sell"; landed?: () => never }> = {}) {
-      const ask = world.offer(batchAsk(symbol, side));
+    /** One click. Its price is there after `priceMs`; null for one that never comes. `landed` reads its receipt. `launchId`: the curve it buys on. */
+    press(symbol: string, { priceMs = 300, side = "buy", landed, launchId }: Readonly<{ priceMs?: number | null; side?: "buy" | "sell"; landed?: () => never; launchId?: string }> = {}) {
+      const asked = batchAsk(symbol, side);
+      const ask = world.offer(launchId ? { ...asked, trade: { kind: "curve_buy", coin_type: asked.outCoin, launch_id: launchId, quote_id: `curve-${symbol}`, min_out: `${asked.minOut}` } } : asked);
       const said: PressEnd[] = ends[`${side} ${symbol}`] = [];
       const heard: string[] = turns[`${side} ${symbol}`] = [];
       pressTrade({
@@ -243,6 +245,27 @@ test("a coin nobody can speak for says so in its round", async (t) => {
   await pass(49_000);
   assert.deepEqual(rounds().out?.coins.map(({ state, why }) => [state, why]), [["unknown", "Not finished yet. We keep looking."]]);
 });
+
+for (const [ran, how] of [[RAN_WELL, "confirmed"], [stoppedAt(0), "failed"]] as const) {
+  test(`a round whose answer got lost is looked for, and each of its coins ends as it ${how}`, async (t) => {
+    browserStorage(t);
+    const { wallet, world, ends, rounds, press, pass } = trader(t, "privy");
+    const place = { launchId: normalizeSuiAddress("0x1a"), address: wallet };
+    world.execute = () => Response.json({ error: { code: "execution_unconfirmed", message: "?" } }, { status: 502 });
+    world.outcome = () => null;
+    press("MOON", { launchId: place.launchId });
+    press("NOVA");
+    await pass(40_000);
+    assert.deepEqual([kinds(ends), leftOpen(place)], [[[], []], []], "the round still waits");
+    await pass(9_000);
+    assert.deepEqual(rounds().out?.coins.map(({ symbol, state }) => [symbol, state]), [["MOON", "unknown"], ["NOVA", "unknown"]]);
+    assert.equal(leftOpen(place).length, 1, "the coin's page warns before a second buy");
+    world.outcome = () => ran;
+    const told = Object.values(ends).map(([end]) => end?.kind === "ok" && end.sent ? end.recheck() : assert.fail("not looked for"));
+    assert.deepEqual(await Promise.all(told), [how, how]);
+    assert.deepEqual([leftOpen(place), world.signed.length], [[], 1]);
+  });
+}
 
 test("a coin that was bought stays bought when the receipt of another cannot be read", async (t) => {
   const { ends, rounds, press, pass } = trader(t, "wallet");
