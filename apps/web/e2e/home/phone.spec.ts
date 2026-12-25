@@ -831,7 +831,7 @@ test("phone: Back in every sheet the profile menu opens returns to it, and Close
   const menu = page.getByRole("menu", { name: "Profile menu", exact: true });
   await profile.tap();
   for (const [item, title] of [
-    ["Quick buy settings", "Buy preset"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
+    ["Buy preset", "Buy preset"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
   ] as const) {
     const sheet = page.getByRole("dialog", { name: title, exact: true });
     await menu.getByRole("menuitem", { name: item, exact: true }).tap();

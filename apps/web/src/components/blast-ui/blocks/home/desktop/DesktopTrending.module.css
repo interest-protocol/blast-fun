@@ -360,6 +360,9 @@
 .old { flex: none; color: var(--muted); font-size: .75rem; font-weight: 400; }
 .old::before { content: "· "; }
 
+/* The ticker says which coin it is, so the byline count's "+7 in 5m" gives way to it. */
+.withStats .inlineHolders [data-holder-change] { display: none; }
+
 /* The creator on the row's second line, as on the card: ball, name, and the copy control for a wallet. */
 .withStats .coinSub { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; white-space: nowrap; }
 .withStats .identity { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
