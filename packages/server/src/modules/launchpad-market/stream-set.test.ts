@@ -375,7 +375,7 @@ test("a raise coin listed while the price table is full never grows the read, an
   const clients = Array.from({ length: Math.ceil(all.length / per) }, (_, index) => join(["activity=true", ...all.slice(index * per, (index + 1) * per).map((each) => `price_coin=${each}`)].join("&")));
   const added = LISTED_COIN_ROWS.find((row) => row.symbol === "MEOW")!;
   assert.equal(added.raise_order, null);
-  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row === added ? { ...row, raise_order: 9_999 } : row)));
+  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row === added ? { ...row, raise_order: 255 } : row)));
   assert.equal(createQuoteTypes().has(added.coin_type), true);
   assert.equal(relay.admits([A], [quotes[0]!, others[0]!]), true, "a tab on coins the table reads opens");
   assert.equal(relay.admits([A], [added.coin_type]), false, "the new coin waits for a free place");
