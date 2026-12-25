@@ -13,7 +13,7 @@ import type { SponsoredSigner } from "#web/components/social/sponsored-transacti
 import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
 import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
 import { readTradeSettlement, tradeCheck } from "./trade-settlement";
-import { normalizeStructTag } from "@mysten/sui/utils";
+import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { SOCIAL_TRADE_BASE_COINS, walletTradeGasBudget, type SocialTradeQuote, type TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 import { isOffered, REQUOTE_MARGIN_MS } from "../trades/trade-quote-view";
 import { tradeBalanceMessage } from "./trade-balance";
@@ -46,6 +46,8 @@ export type TradeSendDependencies = Readonly<{
   client: () => ClientWithCoreApi;
   /** The Blast wallet now. */
   wallet: () => Promise<TradeWallet | null>;
+  /** The address the account trades with, as last read; nothing while its wallet drops out for a moment. */
+  activeAddress: () => string | null | undefined;
   /** Exact native SUI, read only when Blast cannot cover the fee. */
   suiBalance: (address: string) => Promise<bigint | null>;
   /** Privy's embedded signer (the sponsored arm), when its bridge is mounted. */
@@ -69,6 +71,12 @@ export type TradeSendDependencies = Readonly<{
 function signerForTrade(wallet: TradeWallet | null, deps: TradeSendDependencies, expectedAddress?: string) {
   if (expectedAddress !== undefined && wallet?.address !== expectedAddress) return null;
   return blastWalletSigner(wallet, deps.embedded, deps.walletSigner);
+}
+
+/** Whether the account still trades with the wallet that pressed. One that drops out for a moment is still the same one. */
+function stillActive(deps: TradeSendDependencies, address: string): boolean {
+  const active = deps.activeAddress();
+  return !active || normalizeSuiAddress(active) === normalizeSuiAddress(address);
 }
 
 function walletFeeOffer(result: TradeFeeRequired, available: bigint | null, input: TradeSendInput, refuse: Refuse): TradeSendResult {
@@ -114,8 +122,10 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
   if (quote.quote_id === null || quote.amount_in === null || quote.min_out === null) return refuse("quote_expired", diagnosticMessage("The quote expired. Refresh it and retry.", { code: "quote_expired" }));
   const { runTrade } = await deps.flow();
   const client = deps.client();
+  // Another wallet of the account ends a trade that was not sent yet. One that was sent still says how it ended.
+  const canSubmit = () => input.canSubmit?.() !== false && stillActive(deps, signer.address);
   const result = await runTrade(
-    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit: input.canSubmit },
+    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit },
     {
       trackPending: input.trackPending,
       quoteId: quote.quote_id,
