@@ -201,6 +201,10 @@ export const socialPresaleTermsSchema = z.strictObject({
     description:
       "R3-90: whether the sale stops at its target (the uncapped phase's hard_cap; the hard cap is then the target); false when it can go over the target; null when the terms read does not carry it.",
   }),
+  hard_cap_from_ms: presaleIntegerSchema.optional().meta({
+    description:
+      "When the sale starts to stop at its target: from then a commitment takes only what is left of it, and the rest comes straight back. Absent without a hard cap, or when the terms read does not carry it; partner v1 does not publish it.",
+  }),
   buyer_vesting: z
     .union([
       z.null(),

@@ -21,7 +21,7 @@ const commitSaleRowSchema = socialPresaleDetailRowSchema.pick({
 }).loose();
 
 const commitTermsSchema = socialPresaleTermsSchema.pick({
-  eligible_uncapped_from_ms: true, public_buy: true, presale_price_usd: true, presale_price_quote: true,
+  eligible_uncapped_from_ms: true, public_buy: true, hard_cap_from_ms: true, presale_price_usd: true, presale_price_quote: true,
 }).extend({ supply: socialPresaleTermsSchema.shape.supply.pick({ total: true }).loose() }).loose();
 
 export const socialCommitSaleReadSchema = z.looseObject({

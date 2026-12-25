@@ -1493,6 +1493,11 @@
             "eligible_uncapped_from_ms": {
               "type": "integer",
               "minimum": 0
+            },
+            "hard_cap_from_ms": {
+              "description": "When the sale starts to stop at its target: from then a commitment takes only what is left of it, and the rest comes straight back. Absent without a hard cap, or when the terms read does not carry it; partner v1 does not publish it.",
+              "type": "integer",
+              "minimum": 0
             }
           },
           "required": [

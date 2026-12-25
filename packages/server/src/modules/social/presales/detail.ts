@@ -384,6 +384,7 @@ export function termsOf(terms: PresaleTerms, row: Pick<SummaryRow, "target_usd" 
     trading_fee_ppm: terms.poolFeePpm ?? null,
     burnable: terms.burnable,
     hard_cap: terms.hardCap,
+    ...(terms.hardCapFromMs === undefined ? {} : { hard_cap_from_ms: terms.hardCapFromMs }),
   };
 }
 

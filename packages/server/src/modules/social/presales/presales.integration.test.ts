@@ -79,7 +79,8 @@ function meridianTerms(presaleId: string): PresaleTerms {
     raise: { poolShare: "187500000000", recipients: [{ address: team, bps: 2300, amount: "57500000000" }], protocol: { bps: 200, amount: "5000000000" } },
     eligibility: { kind: "open" },
     burnable: false,
-    hardCap: false,
+    hardCap: true,
+    hardCapFromMs: NOW + 7_200_000,
     eligibleUncappedFromMs: NOW + 3_600_000,
     // Its Cetus pool's 0.25% tier, as blast-infra's `pool_tier.fee_rate` gives it.
     poolFeePpm: 2_500,
@@ -387,10 +388,8 @@ test("UI-10: a sale page reads its figures, momentum, named backers, theses, rai
     assert.equal(Number(mrdn.terms?.presale_price_usd).toFixed(6), "0.000556");
     assert.equal(Number(mrdn.terms?.launch_price_usd).toFixed(6), "0.000625");
     assert.equal(mrdn.terms?.raise.pool_bps, 7500);
-    assert.equal(mrdn.terms?.eligible_uncapped_from_ms, undefined);
-    const commitRead = await presale(story.presaleIds.MRDN, { [PRESALE_COMMIT_FIELDS_HEADER]: "1" });
-    assert.match(commitRead.headers.get("vary") ?? "", /x-blast-presale-commit-fields/i);
-    assert.equal((await ok<SocialPresaleDetail>(commitRead, "presale-detail", "no-store")).terms?.eligible_uncapped_from_ms, NOW + 3_600_000);
+    // Every reader learns when the sale's rules turn.
+    assert.deepEqual([mrdn.terms?.eligible_uncapped_from_ms, mrdn.terms?.hard_cap_from_ms], [NOW + 3_600_000, NOW + 7_200_000]);
     assert.ok(termsCalls.includes(story.presaleIds.MRDN));
 
     // A trading sale: multiple from its claims (no projection terms), vesting from its schedule.

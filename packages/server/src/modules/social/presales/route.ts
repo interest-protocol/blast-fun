@@ -152,13 +152,6 @@ export function presaleIdParameter(request: Request): string {
   return raw;
 }
 
-function presaleDetailResponse(detail: SocialPresaleDetail, includeCommitFields: boolean): SocialPresaleDetail {
-  if (includeCommitFields || detail.terms?.eligible_uncapped_from_ms === undefined) return detail;
-  const { eligible_uncapped_from_ms, ...terms } = detail.terms;
-  void eligible_uncapped_from_ms;
-  return { ...detail, terms };
-}
-
 export type SocialPresaleRouteDependencies = Readonly<{
   kit: SocialRouteKit;
   /** The read replica in production. Resolved per request. */
@@ -216,9 +209,7 @@ export function createSocialPresaleRoutes(dependencies: SocialPresaleRouteDepend
         const detail = await publicRead(`detail:${presaleId}`, async () => readPresalePage(database(), presaleId, { nowMs: now(), config: await config(), terms }), 0);
         if (!detail) throw new SocialRouteError("not_found");
         recordMetric("social.presales", { route: "detail", terms: detail.terms ? "ok" : "missing", ms: Math.round(performance.now() - started) });
-        const answer = context.json(presaleDetailResponse(detail, context.request.headers.get(PRESALE_COMMIT_FIELDS_HEADER) === "1"));
-        answer.headers.append("Vary", PRESALE_COMMIT_FIELDS_HEADER);
-        return answer;
+        return context.json(detail);
       }),
     }),
     viewer: Object.freeze({

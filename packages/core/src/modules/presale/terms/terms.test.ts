@@ -217,4 +217,7 @@ test("only anyone access publishes a public commitment window", () => {
   const eligible = parsePresaleTerms(ID, { ...BODY, windows, uncapped: { access: "eligible" } });
   assert.equal(eligible.publicBuy, undefined);
   assert.equal(eligible.eligibleUncappedFromMs, windows.uncapped_from_ms);
+  // The cap has its own start, whatever phases the sale has.
+  for (const phases of [{ uncapped }, { uncapped: { access: "eligible" } }, {}]) assert.equal(parsePresaleTerms(ID, { ...BODY, windows, ...phases }).hardCapFromMs, windows.hard_cap_from_ms);
+  assert.equal(parsePresaleTerms(ID, BODY).hardCapFromMs, undefined, "no cap has no start");
 });

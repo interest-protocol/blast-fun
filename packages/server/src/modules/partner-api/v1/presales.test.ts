@@ -17,7 +17,7 @@ test("v1 summaries drop the facepile and the page its tab counts, keeping every 
 });
 
 test("the v1 detail drops web-only terms and leaves published terms", () => {
-  const terms = { hard_cap: "100", launch_price_quote: "0.1", launch_fdv_quote: "1000", trading_fee_ppm: 2500, public_buy: { from_ms: 96, min_atoms: "1", hard_cap_from_ms: 0 }, eligible_uncapped_from_ms: 90 };
+  const terms = { hard_cap: "100", launch_price_quote: "0.1", launch_fdv_quote: "1000", trading_fee_ppm: 2500, public_buy: { from_ms: 96, min_atoms: "1", hard_cap_from_ms: 0 }, eligible_uncapped_from_ms: 90, hard_cap_from_ms: 0 };
   const detail = { presale: { ...summary }, terms, theses: [] };
   assert.deepEqual(v1PresaleDetail(detail), { presale: { ...summary }, terms: { hard_cap: "100", launch_price_quote: "0.1" }, theses: [] });
   assert.deepEqual(v1PresaleDetail({ presale: {}, terms: null }), { presale: {}, terms: null }, "no terms: unchanged");

@@ -54,6 +54,8 @@ export type PresaleTerms = Readonly<{
    * (`hard_cap: null`). Null when the body does not say.
    */
   hardCap: boolean | null;
+  /** When that starts; absent without a hard cap, or when the body does not say. */
+  hardCapFromMs?: number;
   eligibleUncappedFromMs?: number;
   publicBuy?: Readonly<{ from_ms: number; min_atoms: string; hard_cap_from_ms: number | null }>;
   /** Claim-relative buyer vesting; absent on older projection responses. */
@@ -192,6 +194,7 @@ export function parsePresaleTerms(presaleId: string, body: unknown): PresaleTerm
         : { kind: "open" },
     burnable: supply.burnable,
     hardCap: root.hard_cap,
+    ...(root.windows?.hard_cap_from_ms == null ? {} : { hardCapFromMs: root.windows.hard_cap_from_ms }),
     ...(root.windows?.uncapped_from_ms != null && root.uncapped?.access === "eligible"
       ? { eligibleUncappedFromMs: root.windows.uncapped_from_ms }
       : {}),

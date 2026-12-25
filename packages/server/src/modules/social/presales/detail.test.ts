@@ -58,6 +58,11 @@ test("gap 12: the launch FDV in the quote coin is the opening price times every 
   assert.equal(third.launch_fdv_quote, "0.666666");
 });
 
+test("a sale that stops at its target says from when, whatever phases it has", () => {
+  assert.equal(termsOf({ ...terms, hardCapFromMs: 96 }, row, []).hard_cap_from_ms, 96);
+  assert.ok(!("hard_cap_from_ms" in termsOf({ ...terms, hardCap: false }, row, [])));
+});
+
 test("parity: the trading fee is the terms' pool fee tier, null when the projection has none", () => {
   assert.equal(termsOf({ ...terms, poolFeePpm: 2_500 }, row, []).trading_fee_ppm, 2_500);
   assert.equal(termsOf({ ...terms, poolFeePpm: null }, row, []).trading_fee_ppm, null);

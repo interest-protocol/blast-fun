@@ -11,7 +11,7 @@
  * - each detail activity row's `presale`: also `verified_team` (the Known deployer badge);
  * - every list and featured summary: `backers_sample` (the redesign's facepile);
  * - the detail's `terms`: `launch_fdv_quote` (the launch FDV in the raise coin) and `trading_fee_ppm`
- *   (the migration pool's fee), and the web's public and eligible-wallet buying windows;
+ *   (the migration pool's fee), the web's public and eligible-wallet buying windows, and when the hard cap starts;
  * - every sale's `metadata.cover` (each summary's, the detail's `presale`): `source` (the size of
  *   the uploaded image);
  * - each USD price history: `price_as_of_ms` (the Swap freshness check);
@@ -42,7 +42,7 @@ export const V1_UNPUBLISHED = Object.freeze({
   summary: Object.freeze(["backers_sample", "coin_type"]),
   identity: Object.freeze(["coin_type"]),
   activity: Object.freeze(["coin_type", "verified_team"]),
-  terms: Object.freeze(["launch_fdv_quote", "trading_fee_ppm", "public_buy", "eligible_uncapped_from_ms"]),
+  terms: Object.freeze(["launch_fdv_quote", "trading_fee_ppm", "public_buy", "eligible_uncapped_from_ms", "hard_cap_from_ms"]),
   cover: Object.freeze(["source"]),
   creator: Object.freeze(["named_at_creation"]),
   price: Object.freeze(["price_as_of_ms", "opens"]),
