@@ -455,7 +455,9 @@ function tradeSidesView(row: AppHomeCoin, figures: LiveFigures): CoinActivityVie
   return { buys: shortQty(sides.buys), sells: shortQty(sides.sells), label: tradeSidesLabel(sides, window) };
 }
 
-function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
+function recentVolumeView(volume: LiveFigures["recentVolume"], window: HomeTrendingWindow, nowMs: number): CoinActivityView["recentVolume"] {
+  // On the 5m window the coin's volume is this figure already.
+  if (window === "5m") return undefined;
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) < 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
   // A complete count of nothing is a reading, not a gap: a quiet five minutes shows $0, never "no reading yet".
@@ -557,7 +559,7 @@ function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, fir
   if (firstBuy) return { volume: figures.volume, firstBuy: true };
   return {
     volume: figures.volume,
-    recentVolume: recentVolumeView(figures.recentVolume, nowMs),
+    recentVolume: recentVolumeView(figures.recentVolume, figures.volume.window, nowMs),
     liquidity: poolLiquidityView(row),
     tradeSides: tradeSidesView(row, figures),
     ...previewStats(row, figures.volume.window),
@@ -756,7 +758,7 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     ...coinMarks(row.coin_type),
     activity: {
       volume: rankVolume(row.metrics, window),
-      recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
+      recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), window, nowMs),
       trades: trades === null ? undefined : { text: shortQty(trades), label: tradeCountLabel(trades, window) },
       tradeSides: sides && {
         buys: shortQty(sides.buys),
