@@ -522,13 +522,11 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
     }));
     assert.deepEqual(geometry[0], geometry[1], "a Smart Money tag never shifts the wallet or stretches its row");
     assert.deepEqual(geometry[1], geometry[2]);
-    const position = rows.first().getByRole("button", { name: /Inspect full Balance/ });
+    // The row rounds the balance; a press copies it in full.
+    const position = rows.first().getByRole("button", { name: /^Copy full balance: 0\.000001/ });
     assert.match(await position.innerText(), /≈0/);
     await position.click();
-    const exact = page.getByRole("dialog", { name: "Balance", exact: true });
-    await exact.waitFor();
-    assert.match(await exact.innerText(), /0\.000001/);
-    await page.keyboard.press("Escape");
+    await page.waitForFunction(async () => /^0\.000001/.test(await navigator.clipboard.readText()));
     assert.equal(await holders.getByText("One row per wallet.").count(), 0);
   } else {
     await holders.getByRole("columnheader", { name: "Balance" }).waitFor();
