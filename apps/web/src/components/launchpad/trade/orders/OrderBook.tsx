@@ -57,9 +57,7 @@ function ShowLimits({ address }: Readonly<{ address: string }>) {
     } catch { set("failed"); }
   }
   return <EmptyState compact role={state === "failed" ? "alert" : "status"} title={state === "failed" ? "Limits couldn’t load" : "Sign once to see your limits"}
-    action={<KitButton size="sm" status={state === "busy" ? "busy" : "idle"} onClick={() => void show()}>{state === "failed" ? "Try again" : "Show limits"}</KitButton>}>
-    A free signature. Nothing leaves your wallet.
-  </EmptyState>;
+    action={<KitButton size="sm" status={state === "busy" ? "busy" : "idle"} onClick={() => void show()}>{state === "failed" ? "Try again" : "Show limits"}</KitButton>} />;
 }
 
 const known = (type: string) => createQuoteOf(type) ?? coreCoin(type);
@@ -227,10 +225,10 @@ function useOrderView(scope: Scope, chosen: OrderView | null) {
 
 const PAGE_VIEWS = { open: null, past: "past" } as const;
 
-const NONE: Readonly<Record<OrderView, Readonly<{ title: string; how: string }>>> = {
-  DCA: { title: "No DCA running", how: "Open a coin and pick DCA to trade a little at a time." },
-  Limit: { title: "No limits waiting", how: "Open a coin and pick Limit to trade at your price." },
-  past: { title: "No past orders", how: "Finished and cancelled orders show here." },
+const NONE: Readonly<Record<OrderView, string>> = {
+  DCA: "No DCA running",
+  Limit: "No limits waiting",
+  past: "No past orders",
 };
 
 type NoOrdersProps = Pick<ReturnType<typeof useOrderView>, "view" | "orders" | "failed" | "retry" | "locked"> & Readonly<{ address: string; page: boolean; onClear: () => void }>;
@@ -240,8 +238,8 @@ function NoOrders({ address, page, view, orders, failed, retry, locked, onClear 
   if (locked) return <ShowLimits address={address} />;
   if (orders.length) return <NoMatches what="orders" onClear={onClear} />;
   if (failed) return <ActivityError title="Orders couldn’t load" retry={retry} />;
-  const { title, how } = NONE[view];
-  return page ? <EmptyActivity title={title}>{how}</EmptyActivity> : <EmptyState compact title={title} />;
+  const title = NONE[view];
+  return page ? <EmptyActivity title={title} /> : <EmptyState compact title={title} />;
 }
 
 /** Under the rows: what couldn’t load, and the next ones. */

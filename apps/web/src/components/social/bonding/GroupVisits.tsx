@@ -74,7 +74,7 @@ export function VisitEvidence({ report, units, about = false }: Readonly<{
       {countWords(wallets.size, "wallet", "wallets")} <strong data-kind={kind}>{actions[kind].toLowerCase()}</strong>{" "}
       <strong>{quantity(report.totals[kind], units)}</strong>
     </p>)}
-    {report.gross && <span className={styles.note}>Gross trades are shown before fees.</span>}
+    {report.gross && <span className={styles.note}>Before fees</span>}
     {report.events.length ? <>
       <ul>{report.events.slice(0, limit).map(event => <Proof key={event.id} event={event} units={units} now={now} />)}</ul>
       {more && <div ref={end} className={styles.end} aria-hidden="true" />}

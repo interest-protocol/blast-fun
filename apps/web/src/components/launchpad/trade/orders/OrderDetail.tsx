@@ -366,11 +366,11 @@ function Now(execution: Execution) {
 }
 
 function Market(execution: Execution) {
-  const { order, limit, buy, waiting, inCap } = execution;
+  const { order, limit, waiting, inCap } = execution;
   return <>
     {limit?.finished && <div className={styles.axis}>{order.status} · {stamp(limit.finished.timestamp)}<Tx digest={limit.finished.txnDigest} /></div>}
     <Now {...execution} />
-    {waiting && <small>{`You can ${buy ? "buy" : "sell"} at this ${inCap ? "market cap" : "price"} or ${buy ? "lower" : "higher"}.`} Reaching it doesn’t guarantee a trade.{limit?.outputToInputStopLossExchangeRate ? " A stop loss can also trigger a sale." : ""}</small>}
+    {waiting && <small>Reaching {inCap ? "this market cap" : "this price"} doesn’t guarantee a trade</small>}
   </>;
 }
 

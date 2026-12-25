@@ -311,7 +311,7 @@ function CurrentSplit({ vault, memeSymbol, quoteSymbol }: Pick<Props, "memeSymbo
       {quote_bps > ZERO_BPS && <Fact label={sameShare ? "Blast’s share" : `Blast’s share (${quoteSymbol})`}>{bpsPercent(quote_bps)}</Fact>}
       {meme_bps > ZERO_BPS && !sameShare && <Fact label={`Blast’s share (${memeSymbol})`}>{bpsPercent(meme_bps)}</Fact>}
     </dl> : null}
-    <p className={styles.note}>Current split after Blast’s fee</p>
+    <p className={styles.note}>After Blast’s fee</p>
     <SplitRows split={vault.feeSplit} />
   </>;
 }
