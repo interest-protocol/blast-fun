@@ -52,8 +52,9 @@ export async function resolveCoinType(
     [coinType],
   );
   if (!row) return { kind: "not-found", coinType };
-  if (row.presale_id) return { kind: "presale", coinType, presaleId: row.presale_id };
-  if (row.launch_id) return { kind: "launch", coinType, launchId: row.launch_id };
+  const marks = { ...(row.postQuantum && { postQuantum: row.postQuantum }), ...(row.verifiedTeam && { verifiedTeam: true as const }) };
+  if (row.presale_id) return { kind: "presale", coinType, presaleId: row.presale_id, ...marks };
+  if (row.launch_id) return { kind: "launch", coinType, launchId: row.launch_id, ...marks };
   const curated = coreCoin(coinType);
   const metadata = curated ?? (row.metadata_coin_type ? row : await nodeMetadata(coinType));
   if (!metadata) return { kind: "not-found", coinType };
@@ -61,8 +62,7 @@ export async function resolveCoinType(
   const iconUrl = wireIconUrl(row.iconUrl) ?? wireIconUrl("iconUrl" in metadata ? metadata.iconUrl : metadata.logoUrl);
   return {
     kind: "generic", coinType, name: wireText(metadata.name, 128) ?? symbol, symbol,
-    ...(iconUrl ? { iconUrl } : {}), ...(row.postQuantum ? { postQuantum: row.postQuantum } : {}),
-    ...(row.verifiedTeam ? { verifiedTeam: true as const } : {}),
+    ...(iconUrl ? { iconUrl } : {}), ...marks,
   };
 }
 
