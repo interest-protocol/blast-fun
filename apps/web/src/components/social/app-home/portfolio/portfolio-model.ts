@@ -107,8 +107,8 @@ function liveValuation(snapshot: SocialPortfolio, read: HoldingsRead | undefined
 }
 
 /**
- * Reprice a wallet using the values and coin rows from one read. Keep the compact
- * snapshot's 24-hour figure when another read supplies the live dollar total.
+ * Reprice a wallet using the values and coin rows from one read. The 24-hour figure is the
+ * compact snapshot's, moved by the same dollars as the total.
  */
 export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, holdings?: HoldingsRead): PortfolioSummaryState {
   if (state.status !== "ready" || !portfolio) return state;
@@ -128,7 +128,7 @@ export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortf
   const today = portfolio.coin_summary?.move_24h ?? null;
   const total = portfolioValue(summary);
   const base = today === null || total === null ? null : total - today.usd;
-  const move = full || today === null || moved === 0 || base === null || base <= 0
+  const move = today === null || moved === 0 || base === null || base <= 0
     ? today : { usd: today.usd + moved, pct: (today.usd + moved) / base * 100 };
   return {
     status: "ready",
