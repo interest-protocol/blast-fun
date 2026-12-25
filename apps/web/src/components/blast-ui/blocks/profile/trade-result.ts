@@ -76,17 +76,18 @@ export function withTotal(row: Position, coin: PortfolioCoin, asset: PnlAsset | 
   if (!asset) return row.gain ? { ...row, gain: null, gainMissing: { note: "PnL unavailable" } } : row;
   if (asset.total_usd === null || asset.realized_usd === null) return { ...row, gain: null, gainMissing: INCOMPLETE };
   if (asset.tracked_balance !== boughtAtoms(coin).toString()) {
-    return { ...row, gain: null, gainMissing: { ...INCOMPLETE, note: "Blast is still matching this coin's latest trades." } };
+    return { ...row, gain: null, gainMissing: { ...INCOMPLETE, note: "The trades Blast has read don't add up to this balance yet." } };
   }
   const unsold = asset.realized_usd === "0.00" ? row.gain : null;
   // Under a cent the record says $0.00, and the gain on what is left is the whole and more exact.
-  if (unsold && asset.total_usd === "0.00") return row;
+  if (unsold && asset.total_usd === "0.00" && Math.abs(Number(coin.pnl_usd)) < 0.01) return row;
   const { text, tone } = rowFigure(asset.total_usd);
+  const dir = tone ?? "flat";
   return {
     ...row,
     // A coin sold for a gain or a loss is not dust, however little of it is left.
     small: row.small && (unsold !== null || tone === null),
-    gain: { amount: text.replace(/^[+−]/, ""), dir: tone ?? "flat", pct: assetReturn(asset) ?? unsold?.pct },
+    gain: { amount: text.replace(/^[+−]/, ""), dir, pct: assetReturn(asset) ?? (unsold?.dir === dir ? unsold.pct : undefined) },
     gainMissing: undefined,
   };
 }

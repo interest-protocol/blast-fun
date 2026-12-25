@@ -122,6 +122,9 @@ test("a gain under a cent stays exact while nothing is sold, and a coin that mad
   const tiny = { ...KSTL, realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00" };
   const priced = coin("KSTL", "0.06", { coin_type: KSTL.coin_type, balance: KSTL.tracked_balance, decimals: 6, value_usd_exact: "0.0620", basis_usd: "0.06", basis_usd_exact: "0.0636", basis_complete: true, pnl_usd: "0.00" });
   assert.match(row(await mount(<ProfilePositions hidden={false} read={held([priced], [tiny])} />, t), "KSTL")!.textContent!, /−(<\$0\.01|\$0\.00\d+)/);
+  // A price that moved since the record was read: the row keeps the record's figure, which is the one on its card.
+  const moved = coin("KSTL", "120.00", { coin_type: KSTL.coin_type, balance: KSTL.tracked_balance, decimals: 6, basis_usd: "100.00", basis_complete: true, pnl_usd: "20.00" });
+  assert.doesNotMatch(row(await mount(<ProfilePositions hidden={false} read={held([moved], [tiny])} />, t), "KSTL")!.textContent!, /[+−]/);
   const left = coin("KSTL", "0.01", { coin_type: KSTL.coin_type, balance: "5", decimals: 6 });
   const folded = await mount(<ProfilePositions hidden={false} read={held([left], [{ ...KSTL, tracked_balance: "5" }])} />, t);
   assert.match(row(folded, "KSTL")!.textContent!, /\+\$80/);

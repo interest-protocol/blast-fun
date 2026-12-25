@@ -38,7 +38,7 @@ function split(coins: readonly Position[]) {
   return { big, small: coins.filter(coin => coin.small) };
 }
 
-/** The coin's whole PnL under its value, moving with the price. A dash keeps its line when it is not known. */
+/** The coin's whole PnL under its value. A dash keeps its line when it is not known. */
 function Gain({ coin, pending }: Readonly<{ coin: Position; pending: boolean }>) {
   const { gain } = coin;
   const usd = gain ? SIGN[gain.dir] + gain.amount : null;
