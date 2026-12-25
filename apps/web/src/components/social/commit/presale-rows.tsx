@@ -1,8 +1,8 @@
 "use client";
 
-import { qty, shortAddress, timeLeft } from "@blast/core/web/format.ts";
+import { atomsText, qty, shortAddress, timeLeft } from "@blast/core/web/format.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
-import { everyonePhase } from "@blast/core/modules/presale/presentation.ts";
+import { everyonePhase, saleMoney } from "@blast/core/modules/presale/presentation.ts";
 import { capLabel, commitTerms, minimumLabel, type CommitInput, type CommitSale, type CommitTerms } from "@blast/core/modules/social/commit/quote.ts";
 
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
@@ -51,9 +51,14 @@ function accessRows({ detail, input: { viewer, nowMs }, wallet }: Readonly<{ det
 
 /**
  * What the money comes to at the end. Short of its target a sale gives everything back. Nobody can take a commitment
- * out again, so a target once met stays met: then it takes only a part of each payment, and the rest comes back.
+ * out again, so a target once met stays met: then it takes only a part of each payment, and the rest comes back. A
+ * sale that stops at its target takes only what is left of it, and the rest comes back with the buy.
  */
-function outcomeRow({ met, fill }: CommitTerms): FormFact {
+function outcomeRow({ presale }: CommitSaleRead, { accepted, partly, met, fill }: CommitTerms): FormFact {
+  if (partly && accepted > 0n) {
+    const room = saleMoney(presale, atomsText(accepted, presale.quote_decimals), accepted.toString());
+    return { label: "Room left", value: `${room}, rest back at once`, tone: "warn" };
+  }
   if (!met) return { label: TARGET_MISSED, value: FULL_REFUND };
   const percent = fill < 1 ? Math.max(1, Math.min(99, Math.round(fill * 100))) : 100;
   return { label: CLOSED_NOW, ...(percent < 100 ? { value: `${percent}% filled, rest refunded`, tone: "warn" as const } : { value: "100% filled" }) };
@@ -63,7 +68,7 @@ function outcomeRow({ met, fill }: CommitTerms): FormFact {
 export function presaleFacts({ detail, input, terms, held, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; terms: CommitTerms; held: boolean; wallet: string | null }>): FormFact[] {
   return [
     ...accessRows({ detail, input, wallet }),
-    outcomeRow(terms),
+    outcomeRow(detail, terms),
     { label: "Locked", value: input.sale.endMs > input.nowMs ? `Until close, ${timeLeft(input.sale.endMs - input.nowMs)}` : "Until launch" },
     ...(held ? [] : unlockRows(detail.terms?.buyer_vesting)),
   ];

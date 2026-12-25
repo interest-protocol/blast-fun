@@ -4,7 +4,7 @@ import type { CommitFacts } from "./commit-kit";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { atomsValue, qm, qs, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
-import { everyonePhase } from "@blast/core/modules/presale/presentation.ts";
+import { everyonePhase, isCapped } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_ENTRY_ID_PATTERN } from "@blast/core/web/contracts/viewer-state.ts";
@@ -64,7 +64,7 @@ export type CommitSaleRead = Readonly<{
     min_commitment_atoms: string | null;
     wallet_cap_atoms: string | null;
   }>;
-  terms: Readonly<{ eligible_uncapped_from_ms?: number; public_buy?: NonNullable<SocialPresaleDetail["terms"]>["public_buy"]; buyer_vesting?: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; presale_price_usd: string | null; presale_price_quote: string | null; launch_price_usd?: string | null; launch_price_quote?: string | null; supply: Readonly<{ total: string }> }> | null;
+  terms: Readonly<{ eligible_uncapped_from_ms?: number; hard_cap_from_ms?: number; public_buy?: NonNullable<SocialPresaleDetail["terms"]>["public_buy"]; buyer_vesting?: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; presale_price_usd: string | null; presale_price_quote: string | null; launch_price_usd?: string | null; launch_price_quote?: string | null; supply: Readonly<{ total: string }> }> | null;
   vesting: Readonly<{ start_ms: number; cliff_end_ms: number; end_ms: number }> | null;
 }>;
 
@@ -168,11 +168,9 @@ export function commitSaleOf(
     walletCap: publicBuy || presale.allowlisted ? null : coins(presale.wallet_cap_atoms),
     allowlisted: !publicBuy && presale.allowlisted,
     ...(detail.terms?.eligible_uncapped_from_ms === undefined ? {} : { eligibleUncappedFromMs: detail.terms.eligible_uncapped_from_ms }),
-    ...(publicBuy ? {
-      publicBuy: true,
-      hardCapped: publicBuy.hard_cap_from_ms != null && publicBuy.hard_cap_from_ms <= nowMs,
-      remainingAtoms: (BigInt(presale.target_atoms) - BigInt(presale.raised_atoms)).toString(),
-    } : {}),
+    ...(publicBuy ? { publicBuy: true } : {}),
+    hardCapped: isCapped(detail, nowMs),
+    remainingAtoms: (BigInt(presale.target_atoms) - BigInt(presale.raised_atoms)).toString(),
     raised: coins(presale.raised_atoms) ?? 0,
     target: coins(presale.target_atoms) ?? 0,
     presalePrice: decimal(detail.terms?.presale_price_quote ?? null),
@@ -215,14 +213,14 @@ export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: 
   facts = refreshCommitQuote(facts, nowMs);
   const detail = withRaise(facts.detail, newer);
   if (detail !== facts.detail) facts = { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
-  const publicBuy = publicBuyOf(facts.detail, nowMs);
-  if (!facts.sale || !publicBuy) return facts;
-  const hardCapped = publicBuy.hard_cap_from_ms !== null && publicBuy.hard_cap_from_ms <= nowMs;
-  if (facts.sale.publicBuy && facts.sale.hardCapped === hardCapped &&
-      !facts.proof && !facts.viewer.allowlist && !facts.blockers.includes("allowlist_unavailable")) return facts;
+  if (!facts.sale) return facts;
+  const everyone = publicBuyOf(facts.detail, nowMs) !== null;
+  if (facts.sale.hardCapped !== isCapped(facts.detail, nowMs) || (everyone && !facts.sale.publicBuy)) {
+    facts = { ...facts, sale: commitSaleOf(facts.detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
+  }
+  if (!everyone || (!facts.proof && !facts.viewer.allowlist && !facts.blockers.includes("allowlist_unavailable"))) return facts;
   return {
     ...facts,
-    sale: commitSaleOf(facts.detail, { suiUsd: facts.viewer.suiUsd }, nowMs),
     viewer: { ...facts.viewer, allowlist: null },
     proof: null,
     blockers: facts.blockers.filter((reason) => reason !== "allowlist_unavailable"),

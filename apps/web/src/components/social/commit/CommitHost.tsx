@@ -23,7 +23,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { listOnly } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import { commitBlockers, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
-import type { CommitSale } from "@blast/core/modules/social/commit/quote.ts";
+import { acceptedAtoms, type CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import type { SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
@@ -565,10 +565,10 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
     }
     if (confirmed.current.has(result.digest)) return { ok: true, digest: result.digest };
     confirmed.current.add(result.digest);
-    const receipt = contributionReceipt(target, result.amount);
-    // What landed is the built commitment (the swap's sealed `min_out` for a routed one), never the amount asked.
-    const landed = { atoms: BigInt(result.amount), decimals: target.quoteDecimals ?? COMMIT_COIN_DECIMALS[target.quoteCoin] ?? 0 };
-    showConfirmation(receipt, result.digest, from.onConfirmed, sourceEntryId === null ? null : through, input, landed);
+    // What landed is the built commitment (the swap's sealed `min_out` for a routed one), never the amount asked, less
+    // what a capped sale hands back.
+    const landed = { atoms: acceptedAtoms(target, BigInt(result.amount)), decimals: target.quoteDecimals ?? COMMIT_COIN_DECIMALS[target.quoteCoin] ?? 0 };
+    showConfirmation(contributionReceipt(target, landed.atoms.toString()), result.digest, from.onConfirmed, sourceEntryId === null ? null : through, input, landed);
     recordLandedBuy(queries, target, BigInt(before) + landed.atoms);
     moved(target.presaleId);
     return { ok: true, digest: result.digest };

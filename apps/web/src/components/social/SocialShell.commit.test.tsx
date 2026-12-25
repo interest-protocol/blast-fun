@@ -22,7 +22,7 @@ const execution = registerHooks({
       source: `export async function runCommitFor(input) {
         return input.blockers.length
           ? { status: "failed", message: "Nothing was sent.", digest: null }
-          : { status: "sent", amount: input.input.quoteAtoms, digest: input.input.swapQuoteId ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKm" : input.input.quoteAtoms === "1000000000000" ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj" : "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" };
+          : { status: "sent", amount: input.input.quoteAtoms, digest: input.sale.hardCapped ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKk" : input.input.swapQuoteId ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKm" : input.input.quoteAtoms === "1000000000000" ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj" : "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" };
       }`,
     };
     return nextLoad(url, context);
@@ -85,7 +85,14 @@ test("a homepage presale purchase confirms success through the real shell host, 
   assert.ok("jsx" in routedToast);
   const routed = renderToStaticMarkup(routedToast.jsx).replaceAll("&nbsp;", "\u00a0");
   assert.match(routed, /Paid 23\.54\u00a0SUI → 50\.05\u00a0TSUI · ALON presale · through Mira’s thesis/);
+  // A sale that stops at its target kept only what was left of it: the rest is back in the wallet.
+  const { presale, terms } = ALON_READ;
+  const nearlyFull = { ...ALON_READ, presale: { ...presale, raised_atoms: String(BigInt(presale.target_atoms) - 4_000_000_000n) }, terms: { ...terms!, hard_cap_from_ms: presale.start_ms } };
+  await host.send({ ...facts, detail: nearlyFull, sale: commitSaleOf(nearlyFull, { suiUsd: null }) }, input);
+  const partly = sonner.getToasts().at(-1)!;
+  assert.ok("jsx" in partly);
+  assert.match(renderToStaticMarkup(partly.jsx), /\b4 TSUI to the ALON presale/);
   const refused = await host.send({ ...facts, blockers: ["presale_not_deployed"] }, input);
   assert.equal(refused.status, "refused");
-  assert.equal(sonner.getToasts().length, before + 3, "a refusal must not show success");
+  assert.equal(sonner.getToasts().length, before + 4, "a refusal must not show success");
 });

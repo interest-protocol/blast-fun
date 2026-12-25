@@ -438,6 +438,23 @@ test("the anyone route starts at its exact boundary and ends at close", () => {
   assert.equal(commitRoute({ ...sale, publicFromMs: null }, 100n), "allowlisted");
 });
 
+// The contract takes only what is left of the target and hands the rest back in the same transaction.
+test("a sale that stops at its target sells what is left of it, whoever may buy", () => {
+  const capped: CommitSale = { ...MERIDIAN, quoteDecimals: 6, raised: 99_000, target: 100_000, presalePrice: 0.01, hardCapped: true, remainingAtoms: "1000000000" };
+  const bought = (sale: CommitSale, quote: number) => { const { met, tokens, fill, accepted } = commitTerms(sale, quote); return [met, tokens, Math.round(fill * 100), accepted]; };
+  assert.deepEqual(bought(capped, 5_000), [true, 100_000, 100, 1_000_000_000n]);
+  assert.deepEqual(bought(capped, 1_000), [true, 100_000, 100, 1_000_000_000n]);
+  assert.deepEqual(bought(capped, 999), [false, 99_900, 100, 999_000_000n]);
+  assert.deepEqual(bought({ ...capped, hardCapped: false }, 5_000), [true, 480_769, 96, 5_000_000_000n], "without its cap it takes all of it and shares the coins out");
+  assert.deepEqual(bought({ ...capped, raised: 150_000, remainingAtoms: "-50000000000" }, 5_000), [true, 0, 67, 0n], "full since before its cap began");
+
+  const last = panel({ sale: { ...capped, remainingAtoms: "4000000" }, typed: "4" });
+  assert.equal(commitRefusal(last), null, "the buy that fills it may be under the minimum");
+  assert.equal(commitRefusal({ ...last, typed: "3" }), "min");
+  assert.equal(commitRefusal({ ...last, typed: "3", viewer: { ...KAI, committed: 7 } }), null, "the minimum counts what the wallet already has in");
+  assert.equal(commitRefusal({ ...last, sale: { ...capped, remainingAtoms: "0" } }), "full");
+});
+
 test("a new day-five buyer can fill the last two MIST exactly", () => {
   const sale = { ...DRIFTWOOD, publicBuy: true, hardCapped: true, quoteDecimals: 9,
     target: 60_000, raised: 59_999.999999998, remainingAtoms: "2", minCommitment: 1.083560581 };

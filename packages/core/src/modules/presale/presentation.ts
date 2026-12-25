@@ -68,6 +68,14 @@ export function fundingAmount(raisedAtoms: string, targetAtoms: string) {
   return { relationship, percentage, progress: Math.min(100, Number(percent ?? 0n) / 100) };
 }
 
+/** Whether an open sale still takes money, from what its read says. */
+function takingText(detail: SocialPresaleDetail, relationship: ReturnType<typeof fundingAmount>["relationship"], nowMs: number): string {
+  if (relationship === "unknown") return "Check commitment availability";
+  if (relationship === "below" || detail.terms?.hard_cap === false) return "Commitments open";
+  if (isCapped(detail, nowMs)) return "Raise is full";
+  return cappedFrom(detail) === null ? "Check commitment availability" : "Commitments open";
+}
+
 export function fundingState(detail: SocialPresaleDetail, nowMs: number) {
   const { presale: sale, terms } = detail;
   const { relationship, percentage, progress } = fundingAmount(sale.raised_atoms, sale.target_atoms);
@@ -76,11 +84,7 @@ export function fundingState(detail: SocialPresaleDetail, nowMs: number) {
   const open = sale.phase === "open" && nowMs < sale.end_ms;
   const phase = sale.phase === "open" && !open ? "closed" : sale.phase;
   const label = { unknown: "Target unavailable", below: `${percentage} of target`, reached: "Target reached", oversubscribed: "Oversubscribed" }[relationship];
-  let participation = PHASE_LABEL[phase];
-  if (open) {
-    participation = "Commitments open";
-    if (relationship === "unknown" || (relationship !== "below" && !oversubscription)) participation = "Check commitment availability";
-  }
+  const participation = open ? takingText(detail, relationship, nowMs) : PHASE_LABEL[phase];
   return { relationship, percentage, progress, oversubscription, open, phase, label, participation };
 }
 
@@ -337,12 +341,12 @@ type Terms = NonNullable<SocialPresaleDetail["terms"]>;
 /** The part of a sale's read that says who may buy: the page's detail and the buy forms' smaller read both carry it. */
 type BuyRules = Readonly<{
   presale: Pick<SocialPresaleDetail["presale"], "phase" | "end_ms" | "allowlisted">;
-  terms: Readonly<Pick<Terms, "public_buy" | "eligible_uncapped_from_ms">> | null;
+  terms: Readonly<Pick<Terms, "public_buy" | "eligible_uncapped_from_ms" | "hard_cap_from_ms">> | null;
 }>;
 
 /** A later phase starts inside the sale's window: one that closed before it never had it. */
-function hasStarted(sale: BuyRules["presale"], fromMs: number | undefined, nowMs: number): boolean {
-  return fromMs !== undefined && sale.phase !== "pending" && fromMs <= nowMs && fromMs < sale.end_ms;
+function hasStarted(sale: BuyRules["presale"], fromMs: number | null | undefined, nowMs: number): boolean {
+  return fromMs != null && sale.phase !== "pending" && fromMs <= nowMs && fromMs < sale.end_ms;
 }
 
 /**
@@ -359,10 +363,24 @@ export function listOnly(detail: BuyRules, nowMs: number): boolean {
   return detail.presale.allowlisted && everyonePhase(detail, nowMs) === null;
 }
 
-/** When an open sale's rules turn next by the clock alone: anyone may buy, the limits lift, or it closes. */
-export function nextSaleTurn({ presale, terms }: BuyRules, nowMs: number): number | null {
+/**
+ * From when a sale stops at its target, or null: it takes more and shares the coins out, or its read does not say. Once
+ * capped it takes only what is left of the target and hands the rest straight back, and a full one takes nothing.
+ */
+export function cappedFrom({ terms }: Pick<BuyRules, "terms">): number | null {
+  return terms?.hard_cap_from_ms ?? terms?.public_buy?.hard_cap_from_ms ?? null;
+}
+
+/** Whether the sale stops at its target at `nowMs`. The page and every buy form ask this one. */
+export function isCapped(detail: BuyRules, nowMs: number): boolean {
+  return hasStarted(detail.presale, cappedFrom(detail), nowMs);
+}
+
+/** When an open sale's rules turn next by the clock alone: anyone may buy, the limits lift, its cap begins, or it closes. */
+export function nextSaleTurn(detail: BuyRules, nowMs: number): number | null {
+  const { presale, terms } = detail;
   if (presale.phase !== "open") return null;
-  const turns = [terms?.public_buy?.from_ms, terms?.eligible_uncapped_from_ms, presale.end_ms].filter((at): at is number => at !== undefined && at > nowMs);
+  const turns = [terms?.public_buy?.from_ms, terms?.eligible_uncapped_from_ms, cappedFrom(detail), presale.end_ms].filter((at): at is number => at != null && at > nowMs);
   return turns.length === 0 ? null : Math.min(...turns);
 }
 

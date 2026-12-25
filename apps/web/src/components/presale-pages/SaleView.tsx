@@ -89,7 +89,7 @@ import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
-import { PHASE_LABEL, barStage, everyonePhase, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, nextSaleTurn, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
+import { PHASE_LABEL, barStage, cappedFrom, everyonePhase, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, nextSaleTurn, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
@@ -857,8 +857,8 @@ function WhoCanJoinRows({ detail, now }: Readonly<{ detail: SocialPresaleDetail;
 function FundingRuleRows({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const { presale: sale, terms } = detail;
   const capped = terms?.hard_cap ?? sale.hard_cap ?? null;
-  const capFrom = terms?.public_buy?.hard_cap_from_ms;
-  const capStartsLater = capFrom != null && capFrom > sale.start_ms;
+  const capFrom = cappedFrom(detail);
+  const capStartsLater = capFrom !== null && capFrom > sale.start_ms;
   const aboveTarget = isOversubscribed(sale);
   return (
     <>

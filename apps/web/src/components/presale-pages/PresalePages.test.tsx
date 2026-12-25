@@ -134,8 +134,13 @@ test("a delayed funding cap preserves the allocation and refund terms above targ
       },
     },
   };
-  const words = text(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />));
-  assert.match(words, /Funding cap 250,000 USDC from .*? Above target Shared out, rest refunded/);
+  const { public_buy, ...terms } = detail.terms;
+  // The list's own caps lift with it, and no phase is open to everyone: the sale says for itself when its cap begins.
+  const listed = { ...detail, terms: { ...terms, hard_cap_from_ms: public_buy.hard_cap_from_ms } };
+  for (const sale of [detail, listed]) {
+    const words = text(renderToStaticMarkup(<SaleView detail={sale} nowMs={FIXTURE_NOW} viewerEntry={null} />));
+    assert.match(words, /Funding cap 250,000 USDC from .*? Above target Shared out, rest refunded/);
+  }
   const cancelled = { ...detail, presale: { ...detail.presale, phase: "cancelled" as const } };
   const refund = text(renderToStaticMarkup(<SaleView detail={cancelled} nowMs={FIXTURE_NOW} viewerEntry={null} />));
   assert.match(refund, /Sale cancelled\. Everyone can claim a full refund\./);

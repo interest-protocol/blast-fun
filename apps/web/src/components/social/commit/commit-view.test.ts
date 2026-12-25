@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { commitAmounts, commitRefusal } from "@blast/core/modules/social/commit/quote.ts";
+import { commitAmounts, commitRefusal, raiseIsFull } from "@blast/core/modules/social/commit/quote.ts";
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
@@ -106,6 +106,8 @@ test("§4: a USDC sale is quoted in dollars, and the reads' USD becomes the sale
     minCommitment: 10,
     walletCap: 25_000,
     allowlisted: false,
+    hardCapped: false,
+    remainingAtoms: "65779000000",
     raised: 184_221,
     target: 250_000,
     presalePrice: 0.000_556,
@@ -318,6 +320,29 @@ test("an open dialog drops the leaf cap on day five and uses the public minimum"
   assert.equal(opened.viewer.allowlist, null);
   assert.deepEqual(opened.blockers, ["wallet_missing"]);
   assert.equal(commitFactsAt(opened, from_ms + 1), opened);
+});
+
+test("a sale is capped from its own moment, with or without a phase for everyone", () => {
+  const from = START + 1_000;
+  const full = sale({ raised_atoms: "250000000000" });
+  const capped = (terms: Partial<NonNullable<CommitSaleRead["terms"]>>, nowMs: number, over: Partial<CommitSaleRead["presale"]> = {}) => {
+    const read = commitSaleOf({ ...full, presale: { ...full.presale, ...over }, terms: { ...full.terms!, ...terms } }, { suiUsd: null }, nowMs)!;
+    return [read.hardCapped, raiseIsFull(read)];
+  };
+  assert.deepEqual([capped({ hard_cap_from_ms: from }, from - 1), capped({ hard_cap_from_ms: from }, from)], [[false, false], [true, true]]);
+  assert.deepEqual(capped({ hard_cap_from_ms: from }, from, { allowlisted: true, raised_atoms: "249999999999" }), [true, false], "one atom left");
+  assert.deepEqual(capped({ public_buy: { from_ms: from + 9, min_atoms: "1", hard_cap_from_ms: from } }, from), [true, true], "a server that says it only in the public phase");
+  assert.deepEqual(capped({}, from), [false, false]);
+
+  // An open form turns at that moment, and keeps the wallet's place on the list.
+  const detail = { ...full, presale: { ...full.presale, allowlisted: true }, terms: { ...full.terms!, hard_cap_from_ms: from } };
+  const allowlist = { on: true, cap: 25 };
+  const before = commitSaleOf(detail, { suiUsd: null }, from - 1)!;
+  const cached = { detail, sale: before, wallet: null, proof: null, viewer: commitViewerOf({ wallet: null, sale: before, entry: null, allowlist }), blockers: [] };
+  assert.equal(commitFactsAt(cached, from - 1), cached);
+  const turned = commitFactsAt(cached, from);
+  assert.deepEqual([raiseIsFull(turned.sale!), turned.sale!.allowlisted, turned.viewer.allowlist], [true, true, allowlist]);
+  assert.equal(commitFactsAt(turned, from + 1), turned);
 });
 
 test("a full wallet can commit again when the eligible-only cap lifts", () => {

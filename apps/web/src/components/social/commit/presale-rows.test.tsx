@@ -34,17 +34,22 @@ test("a list sale's form says anyone can join from its second phase on, also onc
 // The contract pays out only a sale that ends with its target; one atom short, everyone gets everything back.
 test("what a buy comes to is a full refund until the raise, with the buy in it, has its target", () => {
   const target = BigInt(ALON_READ.presale.target_atoms);
-  const outcome = (raised: bigint, quote: number) => {
-    const detail = { ...ALON_READ, presale: { ...ALON_READ.presale, raised_atoms: String(raised) } };
+  const outcome = (raised: bigint, quote: number, hard_cap_from_ms?: number) => {
+    const detail = { ...ALON_READ, presale: { ...ALON_READ.presale, raised_atoms: String(raised) }, terms: { ...ALON_READ.terms!, hard_cap_from_ms } };
     const sale = commitSaleOf(detail, { suiUsd: null }, ALON_NOW)!;
     const input: CommitInput = { sale, viewer: commitViewerOf({ sale, wallet: null, entry: null, allowlist: null }), typed: String(quote), payWith: "SUI", blockers: [], why: "", whyError: null, nowMs: ALON_NOW };
-    return words(presaleFacts({ detail, input, terms: commitTerms(sale, quote), held: false, wallet: null })).filter((row) => row.startsWith("If "));
+    return words(presaleFacts({ detail, input, terms: commitTerms(sale, quote), held: false, wallet: null })).slice(0, 1);
   };
   const two = 2_000_000_000n;
   assert.deepEqual(outcome(0n, 2), ["If target missed: Full refund"]);
   assert.deepEqual(outcome(target - two - 1n, 2), ["If target missed: Full refund"], "one atom short with the buy in it");
   assert.deepEqual(outcome(target - two, 2), ["If it closed now: 100% filled"], "the buy itself brings the target");
   assert.deepEqual(outcome(target * 4n, 0), ["If it closed now: 25% filled, rest refunded"]);
+  // A sale that stops at its target never takes the rest: it hands it back with the buy.
+  assert.deepEqual(outcome(target - two / 2n, 2, ALON_NOW), ["Room left: 1 TSUI, rest back at once"]);
+  assert.deepEqual(outcome(target - two, 2, ALON_NOW), ["If it closed now: 100% filled"]);
+  assert.deepEqual(outcome(target - two - 1n, 2, ALON_NOW), ["If target missed: Full refund"]);
+  assert.deepEqual(outcome(target - two / 2n, 2, ALON_NOW + 1), ["If it closed now: 99% filled, rest refunded"], "before its cap begins it takes everything");
 });
 
 test("a commitment gets its coins only with the target met, and once the sale has ended short of it, its money back", () => {

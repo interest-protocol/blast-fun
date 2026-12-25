@@ -58,6 +58,7 @@ test("a sale's limit per wallet is the one that holds now: a list's own caps unt
 test("an open sale's rules turn at each phase and at its end, and an upcoming one waits for the server", () => {
   const sale = listSale({ public_buy: { from_ms: FIXTURE_NOW + 1_000, min_atoms: "1", hard_cap_from_ms: null } });
   assert.deepEqual([FIXTURE_NOW, FIXTURE_NOW + 1_000, sale.presale.end_ms].map((now) => nextSaleTurn(sale, now)), [FIXTURE_NOW + 1_000, sale.presale.end_ms, null]);
+  assert.equal(nextSaleTurn(listSale({ hard_cap_from_ms: FIXTURE_NOW + 7 }), FIXTURE_NOW), FIXTURE_NOW + 7, "its cap begins");
   const pending = { ...sale, presale: { ...sale.presale, phase: "pending" as const } };
   assert.equal(nextSaleTurn(pending, FIXTURE_NOW), null);
   assert.equal(everyonePhase(pending, FIXTURE_NOW + 1_000), null);

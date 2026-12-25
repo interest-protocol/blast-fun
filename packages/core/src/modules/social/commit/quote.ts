@@ -1,3 +1,4 @@
+import { atomsValue } from "@blast/core/lib/format.ts";
 import { commitOffLine, type CommitBlocker } from "@blast/core/modules/social/contracts/commit.ts";
 
 /**
@@ -46,6 +47,7 @@ export type CommitSale = Readonly<{
   allowlisted: boolean;
   eligibleUncappedFromMs?: number;
   publicBuy?: boolean;
+  /** The sale stops at its target now (`isCapped`): it takes only `remainingAtoms`, what is left of it. */
   hardCapped?: boolean;
   remainingAtoms?: string;
   /** Raised and target, in the quote coin. */
@@ -202,28 +204,43 @@ export function presetAmount(value: string, input: Pick<CommitInput, "viewer" | 
 }
 
 export type CommitTerms = Readonly<{
+  /** Quote atoms the sale takes of the commitment, and whether it hands the rest straight back. */
+  accepted: bigint;
+  partly: boolean;
   /** Whether the raise has its target with this commitment in it. A sale that ends short of it sells nothing and gives all the money back. */
   met: boolean;
   /** Sale tokens the commitment buys if the sale closed now, or at most once its target is met; null without a price. */
   tokens: number | null;
   /** `after / target`. */
   multiple: number;
-  /** The share of the commitment that is filled, 0 to 1. */
+  /** The share of what the sale takes that is filled, 0 to 1. */
   fill: number;
   /** The commitment's share of the raise, as a percentage. */
   share: number;
 }>;
 
+/** What the sale takes of `offered` atoms, as the contract does: all of them, or once capped what is left of its target. */
+export function acceptedAtoms({ hardCapped, remainingAtoms }: Pick<CommitSale, "hardCapped" | "remainingAtoms">, offered: bigint): bigint {
+  if (!hardCapped || remainingAtoms === undefined) return offered;
+  const left = BigInt(remainingAtoms);
+  if (left <= 0n) return 0n;
+  return offered < left ? offered : left;
+}
+
 /** The allocation maths of FEATURE-MAP §4, in the sale's own coin. */
 export function commitTerms(sale: CommitSale, quote: number): CommitTerms {
-  const after = sale.raised + quote;
+  const decimals = sale.quoteDecimals ?? 9;
+  const offered = toAtoms(quote, decimals);
+  const accepted = acceptedAtoms(sale, offered);
+  const partly = accepted < offered;
+  const taken = partly ? atomsValue(accepted, decimals)! : quote;
+  const after = sale.raised + taken;
   const multiple = sale.target > 0 ? after / sale.target : 0;
   const fill = multiple > 1 ? 1 / multiple : 1;
-  const decimals = sale.quoteDecimals ?? 9;
-  const met = sale.target > 0 && toAtoms(sale.raised, decimals) + toAtoms(quote, decimals) >= toAtoms(sale.target, decimals);
-  const share = Math.max(sale.target, after) > 0 ? (quote / Math.max(sale.target, after)) * 100 : 0;
-  const tokens = sale.presalePrice && sale.presalePrice > 0 ? Math.round((quote * fill) / sale.presalePrice) : null;
-  return { met, tokens, multiple, fill, share };
+  const met = sale.target > 0 && (partly || toAtoms(sale.raised, decimals) + accepted >= toAtoms(sale.target, decimals));
+  const share = Math.max(sale.target, after) > 0 ? (taken / Math.max(sale.target, after)) * 100 : 0;
+  const tokens = sale.presalePrice && sale.presalePrice > 0 ? Math.round((taken * fill) / sale.presalePrice) : null;
+  return { accepted, partly, met, tokens, multiple, fill, share };
 }
 
 /**
@@ -281,20 +298,16 @@ export function capLabel(input: Pick<CommitInput, "sale" | "viewer" | "payWith" 
 }
 
 /**
- * Whether `quoteAmount` (in the sale's coin) is under the sale's minimum. A
- * public buy counts the wallet's whole position, in atoms, and lets the buy
- * that fills what is left through.
+ * Whether `quoteAmount` (in the sale's coin) is under the sale's minimum. It
+ * counts the wallet's whole position, in atoms, and lets the buy that fills a
+ * capped sale through, as the contract does.
  */
-function belowMinimum(input: CommitInput, quoteAmount: number): boolean {
-  const { sale, viewer } = input;
+function belowMinimum({ sale, viewer }: CommitInput, quoteAmount: number): boolean {
   if (sale.minCommitment === null) return false;
-  if (!sale.publicBuy) return quoteAmount < sale.minCommitment - 1e-9;
   const decimals = sale.quoteDecimals ?? 9;
   const offered = toAtoms(quoteAmount, decimals);
-  const remaining = BigInt(sale.remainingAtoms ?? "0");
-  const fillsRemaining = sale.hardCapped && remaining > 0n && offered >= remaining;
-  const position = offered + toAtoms(viewer.committed, decimals);
-  return !fillsRemaining && position < toAtoms(sale.minCommitment, decimals);
+  if (sale.hardCapped && sale.remainingAtoms !== undefined && offered >= BigInt(sale.remainingAtoms)) return false;
+  return offered + toAtoms(viewer.committed, decimals) < toAtoms(sale.minCommitment, decimals);
 }
 
 /**
