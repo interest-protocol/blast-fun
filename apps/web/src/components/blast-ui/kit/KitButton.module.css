@@ -19,7 +19,8 @@
 
 /* Working: the words keep their place unseen, so nothing moves, and the ring stands in the middle. Both wait --t4, so a quick
    answer never flashes a ring. That wait moves nothing, so it opts back in past the keyboard's and reduced motion's cuts. */
-:global([data-blast-ui] .k-btn).loading.loading { color: transparent; animation: words-hold var(--t4) step-end !important; }
+/* Three times the class, to win over the pink button's colour under a chosen palette. */
+:global([data-blast-ui] .k-btn[aria-busy="true"]).loading.loading.loading { color: transparent; animation: words-hold var(--t4) step-end !important; }
 .loading > :not(.ring) { opacity: 0; animation: parts-hold var(--t4) step-end !important; }
 .loading > :global(.k-ico.k-ico) { display: block; }
 .ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); animation: ring-wait var(--t4) step-end !important; }
