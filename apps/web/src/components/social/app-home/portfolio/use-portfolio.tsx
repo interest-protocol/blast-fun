@@ -488,10 +488,10 @@ const noHoldingsPrices: LivePrices = new Map();
 
 /** The newest read came without its prices. The last full one keeps the total until the next is in; without one there is no total. */
 function unpricedFigures(read: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, full: Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number }>): PortfolioSummaryState {
-  const { portfolio: holdings, updatedAt, summaryUpdatedAt } = full;
+  const { portfolio: holdings } = full;
   // `holdings` is the short read itself once the full one failed.
   if (!holdings || holdings === portfolio || walletUnpriced(holdings)) return withoutSubtotal(liveSummary(read, portfolio, prices, coinKey, full));
-  if (updatedAt >= summaryUpdatedAt) return liveSummary(read, portfolio, prices, coinKey, full);
+  // By itself: beside a short read that knows no price it would not count, and the part-total would be back.
   return liveSummary({ status: "ready", summary: shellPortfolioSummary(holdings, new Map()) }, holdings, prices, coinKey);
 }
 

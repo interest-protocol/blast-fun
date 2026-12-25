@@ -95,6 +95,12 @@ test("a wallet whose prices are not in yet loads, and never shows its presale mo
   assert.equal(seen().phone?.total, "$303.26");
 });
 
+test("a full read counts too when the short one priced nothing at all", async (t) => {
+  const { seen, answer } = await home(t, { ...short, prices_as_of_ms: null } as unknown as SocialPortfolio);
+  await answer(Response.json(full));
+  assert.deepEqual([seen().phone?.total, seen().phone?.hasUnpricedAssets], ["$303.26", undefined]);
+});
+
 test("when the prices cannot be read there is no total, neither $0 nor the presale money alone", async (t) => {
   const { seen, answer } = await home(t, short);
   await answer(Response.json({ error: { code: "service_unavailable", message: "Try again." } }, { status: 503 }));

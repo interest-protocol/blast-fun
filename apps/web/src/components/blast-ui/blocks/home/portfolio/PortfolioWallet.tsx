@@ -103,11 +103,12 @@ function PendingRows({ rows }: Readonly<{ rows: readonly number[] }>) {
   );
 }
 
-/** The line under the total: the day's move, its place while the wallet loads, or that the total is an older one. */
-function WalletMove({ loading, outdated, today }: Readonly<{ loading: boolean; outdated: boolean; today: PortfolioWalletProps["today"] }>) {
+/** The line under the total: the day's move, its place while the wallet loads (`held`: and after it, in a sheet that opened loading), or that the total is an older one. */
+function WalletMove({ loading, held, outdated, today }: Readonly<{ loading: boolean; held: boolean; outdated: boolean; today: PortfolioWalletProps["today"] }>) {
   if (loading) return <span aria-hidden="true" className="k-delta" data-dir="flat"><SkeletonText>+0.0% 24h</SkeletonText></span>;
   if (outdated) return <span className="k-delta" data-dir="flat">{OUTDATED}</span>;
-  return today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null;
+  if (today) return <Delta dir={today.dir} num text={`${today.text} 24h`} />;
+  return held ? <span aria-hidden="true" className="k-delta">{"\u00a0"}</span> : null;
 }
 
 /**
@@ -126,7 +127,7 @@ export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, ac
           <WalletTotal loading={loading} starred={note !== null || outdated} total={total} />
           <BalancesEye className={styles.eye} />
         </div>
-        <WalletMove loading={loading} outdated={outdated} today={today} />
+        <WalletMove held={reserveRows} loading={loading} outdated={outdated} today={today} />
       </div>
       {note ? <p className={clsx("k-row-sub", styles.note)}>* {note}</p> : null}
       <WalletScope loading={loading} wallet={activeWallet} />
