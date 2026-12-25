@@ -214,7 +214,35 @@ test("a live trade on a coin quiet for weeks opens its candle at today's dollars
   const live = await show([old], trade);
   assert.deepEqual(live, { candles: [bought, [.9, .945, .9, .945]], tag: .945, lines }, "no reload, no fall from $1.20");
   assert.deepEqual(await show([old, small], null), live);
-  assert.deepEqual(await show([old, small], null, "0.8"), { candles: [bought, [.9, .945, .84, .84]], tag: .84, lines }, "only the hour still open follows a tick of the quote coin");
+  assert.deepEqual(await show([old, small], null, "0.8"), { ...live, tag: .84 }, "a tick of the quote coin moves the tag, and no candle");
+});
+
+test("today's candle closes at the dollars of the last trade in the coin's list, as the tag, and only a trade moves it", async t => {
+  const { WalletTradesProvider, usePublishWalletTrades } = await import("#web/components/launchpad/activity/wallet-trades.tsx");
+  const DAY = 86_400_000;
+  const today = NOW - NOW % DAY;
+  t.mock.method(Date, "now", () => NOW);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // SUI went from $0.80 to $1.00 over the day's ten trades: $0.90 on average, $1.00 for the last.
+  const row = { position: "10:0:1:0", checkpoint: 10, digest: "d", kind: "venue_buy", source: "cetus:0x1", actor: "0x2", lifecycle: null, amounts: { quote: 2_000_000_000n } } as const;
+  const rows = [{ ...row, timestampMs: NOW - 1_000, volumeUsd: "2" }, { ...row, position: "9:0:1:0", timestampMs: NOW - 9_000_000, volumeUsd: "1.6" }];
+  const Published = ({ children }: { children: React.ReactNode }) => { usePublishWalletTrades(rows); return children; };
+  const sources = [{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1d", migration: null, candles: [
+    { bucketStart: today, open: "2", high: "3", low: "2", close: "3", volumeQuote: 10_000_000_000n, volumeUsd: "9", trades: 10 },
+  ] } }] as DrawnSeries[];
+  const show = async (quoteUsd: string) => {
+    await act(async () => root.render(<WalletTradesProvider deployer={null}><Published>
+      <KLineCoinChart sources={sources} interval="1d" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </Published></WalletTradesProvider>));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    await waitFor(() => chart.getDataList().length === 1, "today's candle", 2_000);
+    const { open, close } = chart.getDataList()[0]!;
+    return { open, close, tag: chart.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value };
+  };
+  assert.deepEqual(await show("1"), { open: 1.8, close: 3, tag: 3 });
+  assert.deepEqual(await show("0.8"), { open: 1.8, close: 3, tag: 3 * .8 });
 });
 
 test("returning from a suspended coin load restores volume, trader levels and graduation together", async t => {

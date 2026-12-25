@@ -22,7 +22,7 @@ import {
   axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { atPeak, barReader, dollarBars, opensAtTrade, preciseDollars, provenHigh, type DollarPeak } from "./candle-bars.ts";
+import { atPeak, barReader, dollarBars, opensAtTrade, preciseDollars, provenHigh, withLastTrade, type DollarPeak } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -986,6 +986,7 @@ type PendingTrade = CandleTrade & Readonly<{ rate?: number }>;
 function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null, tradeUsd?: string | null) {
   const convert = useMemo(() => barReader(memeDecimals, quoteDecimals, interval), [memeDecimals, quoteDecimals, interval]);
   const history = useMemo(() => convert(sources), [convert, sources]);
+  const listed = useWalletTrades();
   // Read whether or not its line is on: a switch never changes a candle.
   const allTimeHigh = useContext(AllTimeHigh);
   const bucket = useBucketStart(interval);
@@ -1017,9 +1018,9 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     const paid = bars.at(-1)?.close ?? null;
     if (!poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd) return { bars, priceNow: paid };
     const now = Number(quoteUsd);
-    const drawn = dollarBars(bars, now, coins, interval, bucket);
+    const drawn = dollarBars(withLastTrade(bars, listed, interval, quoteDecimals), now, coins, interval, bucket);
     return { bars: atPeak(drawn, interval, plotPeak(allTimeHigh, memeDecimals, coins)), priceNow: paid && paid * now };
-  }, [bars, memeDecimals, quoteDecimals, quoteUsd, coins, interval, bucket, allTimeHigh]);
+  }, [bars, listed, memeDecimals, quoteDecimals, quoteUsd, coins, interval, bucket, allTimeHigh]);
 }
 
 /** The coin's dollar high on the plot's scale, or null when it is not known there. */

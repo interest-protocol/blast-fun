@@ -15,16 +15,15 @@ function priced(timestamp: number, close: number, rate?: number, open = close): 
   return { timestamp, open, high: Math.max(open, close), low: Math.min(open, close), close, volume: 1, ...(rate && { rate, trades: 5 }) };
 }
 
-test("each bar is worth what the quote coin was worth then, and the newest what it is worth now", () => {
+test("each bar is worth what the quote coin was worth then, the newest too", () => {
   // The coin rose 4% in SUI while SUI rose from $0.50 to $0.60: every bar is up in dollars.
   const history = [priced(0, 1, .5), priced(1, .98, .55, 1), priced(2, 1.04, .58, .98)];
   const drawn = openBars(history, .6);
-  assert.deepEqual(drawn.map(({ close }) => Number(close.toFixed(4))), [.5, .539, .624]);
+  assert.deepEqual(drawn.map(({ close }) => Number(close.toFixed(4))), [.5, .539, .6032]);
   assert.deepEqual(drawn.slice(1).map(({ open }, index) => open === drawn[index]!.close), [true, true], "a bar opens where the last one closed, in dollars");
   assert.deepEqual(drawn.map(barTone), ["flat", "up", "up"]);
-  // A tick of the quote coin moves the newest bar only.
-  const ticked = openBars(history, .61);
-  assert.deepEqual(barChanges(drawn, ticked), { kind: "update", bars: [ticked[2]], kept: ticked });
+  // A tick of the quote coin is on the price tag, and moves no bar.
+  assert.deepEqual(openBars(history, .61), drawn);
   // A market cap counts the coins in circulation; without them every bar uses the rate now.
   assert.equal(openBars(history, 600, 1000)[0]!.close, 500);
   assert.equal(openBars(history, 600, null)[0]!.close, 600);
@@ -48,7 +47,7 @@ test("live trades without a dollar price never move a closed bar", () => {
   const second = openBars([...history, priced(2, 1.2, undefined, 1.1), priced(3, 1.3, undefined, 1.2)], .55);
   assert.equal(barChanges(first, second).kind, "update", "a new bar joins without a redraw");
   const ticked = openBars([...history, priced(2, 1.2, undefined, 1.1), priced(3, 1.3, undefined, 1.2)], .56);
-  assert.deepEqual(barChanges(second, ticked), { kind: "update", bars: [ticked[3]], kept: ticked });
+  assert.deepEqual(barChanges(second, ticked), { kind: "update", bars: [], kept: ticked });
 });
 
 test("a high the bar only inherited from its open is worth what the open was", () => {
@@ -58,16 +57,38 @@ test("a high the bar only inherited from its open is worth what the open was", (
   assert.equal(Number(traded!.high.toFixed(4)), 13.2, "a high that traded counts at its own time's rate");
 });
 
-test("a tick of the quote coin moves where the newest bar closes, not the high it traded at", () => {
-  const [, bar] = openBars([priced(0, 8, 1), { ...priced(1, 7, 1), high: 10 }], 1.2);
-  assert.deepEqual([bar!.high, Number(bar!.close.toFixed(4))], [10, 8.4]);
+test("the newest bar closes at the dollars of its last trade, not at what the quote coin is worth now", () => {
+  // SUI rose from $0.90 to $1.10 through a busy day, $1 on average. The last trade paid $1.10.
+  const busy = { ...priced(1, 7, 1, 8), high: 10, low: 6, closing: 1.1 };
+  const drawn = (now: number, running = 1) => dollarBars([priced(0, 8, .9), busy], now, 1, "1d", running)[1]!;
+  assert.deepEqual([drawn(1.1).high, Number(drawn(1.1).close.toFixed(4))], [10, 7.7], "as the price tag while it trades");
+  assert.deepEqual(drawn(1.4), drawn(1.1), "then the quote coin moves alone");
+  assert.equal(drawn(1.4, 99).close, 7, "a finished bar has its own average, as every older one");
+});
+
+test("one buy on Monday stays as it was while the quote coin moves, before and after its day and week end", () => {
+  for (const interval of ["1d", "1w"] as const) for (const buys of [1, 5]) {
+    const buy = { ...priced(0, 6_000, 1.11), trades: buys };
+    for (const now of [1.11, 1, .6, 2]) for (const running of [0, 999 * HOUR]) {
+      const [bar] = dollarBars([buy], now, 1, interval, running);
+      assert.deepEqual([bar!.open, bar!.high, bar!.low, bar!.close].map(Math.round), [6_660, 6_660, 6_660, 6_660], `${interval}, ${buys} buys, $${now}`);
+      assert.equal(barTone(bar!), "flat");
+    }
+  }
 });
 
 test("the newest bar with a trade's dollars missing draws no false low", () => {
   const partly = (rate: number) => ({ ...priced(1, 9, rate, 10), volume: 2 });
   assert.equal(openBars([priced(0, 10, 1), partly(.5)], 1)[1]!.low, 9);
-  assert.equal(openBars([partly(.5)], 1)[0]!.low, 9, "with no bar before it");
+  assert.equal(openBars([{ ...partly(.5), closing: 1 }], 2)[0]!.low, 9, "with no bar before it, its last trade says so");
+  assert.equal(openBars([partly(.5)], 1)[0]!.low, 4.5, "nothing says so: today's rate can be another day's");
   assert.equal(openBars([priced(0, 10, 1), { ...partly(.8), low: 5 }], .8)[1]!.low, 4, "a real fall in the quote coin");
+});
+
+test("a bar without a dollar price of its own takes its last trade's", () => {
+  const stored = { ...priced(400 * HOUR, 1.1, undefined, 1), closing: .9 };
+  const [, bar] = dollarBars([priced(0, 1, 1.11), stored], .8, 1, "1h", 999 * HOUR);
+  assert.deepEqual([bar!.open, bar!.close].map((value) => Number(value.toFixed(4))), [.9, .99], "a graduated presale's candle, once somebody trades");
 });
 
 test("a live trade keeps the rate it arrived with once its bar closes", () => {
@@ -81,7 +102,7 @@ test("a finished candle keeps the dollars it traded at, and the next trade does 
   const drawn = (bars: readonly Bar[], hoursLater: number) => dollarBars(bars, 1, 1, "1h", hoursLater * HOUR)
     .map((bar) => [Math.round(bar.open), Math.round(bar.close), barTone(bar)]);
   assert.deepEqual(drawn([buy], 100), [[6_660, 6_660, "flat"]]);
-  assert.deepEqual(drawn([buy], 0), [[6_660, 6_000, "down"]], "its own hour, still open, ends on the price now");
+  assert.deepEqual(drawn([buy], 0), [[6_660, 6_660, "flat"]], "its own hour too, still open");
   const next = priced(100 * HOUR, 6_020, 1, 6_000);
   assert.deepEqual(drawn([buy, next], 100), [[6_660, 6_660, "flat"], [6_000, 6_020, "up"]], "a small buy after the quiet days is a small rise");
   assert.deepEqual(drawn([buy, { ...next, timestamp: HOUR }], 100), [[6_660, 6_660, "flat"], [6_660, 6_020, "down"]], "side by side, a candle still opens where the last one closed");

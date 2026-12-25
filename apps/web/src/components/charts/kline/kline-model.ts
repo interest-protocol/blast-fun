@@ -131,7 +131,7 @@ export function foldTrade(bars: readonly Bar[], interval: CandleInterval, { time
   const start = candleBucketStart(interval, timestampMs);
   const last = bars.at(-1);
   if (last && start < last.timestamp) return null;
-  const dollars = rate && { rate, trades: 1 };
+  const dollars = rate && { rate, trades: 1, closing: rate };
   if (last && start === last.timestamp) return joinBars(last, { ...flatBar(start, price), volume, ...dollars });
   const open = last?.close ?? price;
   return { timestamp: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume, ...dollars };
