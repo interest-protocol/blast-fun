@@ -5,7 +5,6 @@ import test from "node:test";
 import { COMMIT_BLOCKERS, commitAvailabilityOf, commitBlockers, commitOffLine } from "@blast/core/modules/social/contracts/commit.ts";
 import { commitAvailability, commitRoute, toAtoms } from "@blast/server/modules/social/commit/chain.ts";
 import {
-  allocationLine,
   balanceLine,
   capLabel,
   coinAmount,
@@ -96,7 +95,7 @@ test("T-028: the default panel is the gate's, down to the button's words", () =>
   );
   const terms = commitTerms(MERIDIAN, 50);
   assert.equal(terms.tokens, 90_000);
-  assert.equal(allocationLine(terms), "Under target · you get 100%");
+  assert.equal(terms.met, false);
   assert.equal(shareLine(terms), "0.02%");
   assert.deepEqual(commitPrimary(input), { label: "Blast $50", disabled: false, action: "commit" });
   assert.equal(commitRefusal(input), null);
@@ -298,12 +297,11 @@ test("T-028: the amount box takes digits and one dot with at most two decimals",
 });
 
 test("T-028-AC-3: the terms are the viewer's own, and oversubscription is shown as the reference words it", () => {
-  // Under target.
-  assert.equal(allocationLine(commitTerms(MERIDIAN, 50)), "Under target · you get 100%");
+  assert.equal(commitTerms(MERIDIAN, 50).met, false);
   // Over target: 1.3x oversubscribed gives ~77%.
   const nearly: CommitSale = { ...MERIDIAN, raised: 300_000 };
   const over = commitTerms(nearly, 25_000);
-  assert.equal(allocationLine(over), "1.3× oversubscribed · you'd get ~77%");
+  assert.deepEqual([over.met, over.multiple, Math.round(over.fill * 100)], [true, 1.3, 77]);
   assert.equal(shareLine(commitTerms(MERIDIAN, 1)), "<0.01%");
   // Without a price nothing is claimed about the tokens.
   assert.equal(commitTerms({ ...MERIDIAN, presalePrice: null }, 50).tokens, null);

@@ -239,19 +239,19 @@ test("the window over a post follows the raise while it is open, and keeps the f
     <AppRouterContext value={router}><SocialAccountContext value={{ status: "signed_out", account: null, refresh() {} }}>
       <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "test-access-token"}><ToastProvider><Host /></ToastProvider></SocialViewerProvider>
     </SocialAccountContext></AppRouterContext>)));
-  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "Filled now")?.nextElementSibling?.textContent;
+  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "If it closed now")?.nextElementSibling?.textContent;
   const raise = (raised_atoms: string) => act(async () => { client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, raise: {}, backers: {}, presale: { ...ALON_READ.presale, raised_atoms } }); });
   await act(async () => host.overlays.openCommitTo?.(ALON_ID, null));
   const amount = await waitFor(() => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]'), "the amount field");
   await act(async () => { setInputValue(amount, "10"); amount.dispatchEvent(testEvent("input")); });
-  assert.equal(filled(), "100%");
+  assert.equal(filled(), undefined);
   await raise("200000000000000");
-  await waitFor(() => filled() === "25%, rest refunded", "the raise of the public read");
+  await waitFor(() => filled() === "25% filled, rest refunded", "the raise of the public read");
   assert.equal(amount.value, "10", "what was typed stays");
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
   let told = "";
   t.after(new QueryObserver<typeof ALON_READ>(client, { queryKey: queryKeys.presales.detail(ALON_ID), enabled: false }).subscribe(({ data }) => { told = data?.presale.raised_atoms ?? ""; }));
   await raise("500000000000000");
   await waitFor(() => told === "500000000000000", "every reader of the sale to hear of the new raise");
-  assert.equal(filled(), "25%, rest refunded", "a window on its way out keeps its figures");
+  assert.equal(filled(), "25% filled, rest refunded", "a window on its way out keeps its figures");
 });

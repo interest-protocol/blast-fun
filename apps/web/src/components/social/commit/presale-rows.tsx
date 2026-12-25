@@ -32,7 +32,10 @@ export function unlockRows(vesting: NonNullable<CommitSaleRead["terms"]>["buyer_
   ];
 }
 
-const REFUND: FormFact = { label: "If target missed", value: "Full refund" };
+const FULL_REFUND = "Full refund";
+/** Only for a sale that has its target: under the amount it gets, and on the row of what is filled. */
+export const CLOSED_NOW = "If it closed now";
+export const TARGET_MISSED = "If target missed";
 
 /** Who may buy, which wallet that was checked for, and when everyone may. A sale that never had a list has nothing to say here. */
 function accessRows({ detail, input: { viewer, nowMs }, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; wallet: string | null }>): FormFact[] {
@@ -46,19 +49,23 @@ function accessRows({ detail, input: { viewer, nowMs }, wallet }: Readonly<{ det
   ];
 }
 
-/** Past its target a sale takes only a part of each payment, and the rest comes back. */
-function filledRow({ fill }: CommitTerms): FormFact {
+/**
+ * What the money comes to at the end. Short of its target a sale gives everything back. Nobody can take a commitment
+ * out again, so a target once met stays met: then it takes only a part of each payment, and the rest comes back.
+ */
+function outcomeRow({ met, fill }: CommitTerms): FormFact {
+  if (!met) return { label: TARGET_MISSED, value: FULL_REFUND };
   const percent = fill < 1 ? Math.max(1, Math.min(99, Math.round(fill * 100))) : 100;
-  return { label: "Filled now", ...(percent < 100 ? { value: `${percent}%, rest refunded`, tone: "warn" as const } : { value: "100%" }) };
+  return { label: CLOSED_NOW, ...(percent < 100 ? { value: `${percent}% filled, rest refunded`, tone: "warn" as const } : { value: "100% filled" }) };
 }
 
 /** What a commitment made now comes to. `held`: the trader already has one, whose own rows say when it unlocks. `wallet`: the address it comes from. */
 export function presaleFacts({ detail, input, terms, held, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; terms: CommitTerms; held: boolean; wallet: string | null }>): FormFact[] {
   return [
     ...accessRows({ detail, input, wallet }),
-    filledRow(terms),
+    outcomeRow(terms),
     { label: "Locked", value: input.sale.endMs > input.nowMs ? `Until close, ${timeLeft(input.sale.endMs - input.nowMs)}` : "Until launch" },
-    ...(held ? [] : [...unlockRows(detail.terms?.buyer_vesting), REFUND]),
+    ...(held ? [] : unlockRows(detail.terms?.buyer_vesting)),
   ];
 }
 
@@ -84,14 +91,14 @@ export function presaleDetails({ detail, input, page }: Readonly<{ detail: Commi
   ];
 }
 
-/** What a commitment gets, and when. */
-export function heldRows({ detail, sale, committed }: Readonly<{ detail: CommitSaleRead; sale: CommitSale; committed: number }>): FormFact[] {
-  const { fill } = commitTerms(sale, 0);
+/** What a commitment gets, and when. `ended`: the sale takes no more, so a missed target is certain. */
+export function heldRows({ detail, sale, committed, ended = false }: Readonly<{ detail: CommitSaleRead; sale: CommitSale; committed: number; ended?: boolean }>): FormFact[] {
+  const { fill, met } = commitTerms(sale, 0);
+  if (ended && !met) return [{ label: "You get", value: FULL_REFUND }];
   const coin = saleCoin(detail);
   const tokens = sale.presalePrice ? Math.round((committed * fill) / sale.presalePrice) : null;
   return [
-    { label: "You get", value: tokens === null ? null : <CoinAmount amount={`≈ ${qty(tokens)}`} coinType={coin.coinType} iconUrl={coin.iconUrl} own symbol={coin.symbol} /> },
+    { label: met ? "You get" : "If target met", value: tokens === null ? null : <CoinAmount amount={`≈ ${qty(tokens)}`} coinType={coin.coinType} iconUrl={coin.iconUrl} own symbol={coin.symbol} /> },
     ...unlockRows(detail.terms?.buyer_vesting),
-    REFUND,
   ];
 }

@@ -96,7 +96,7 @@ test("the terms are rows on screen before anything is typed, and the button hold
   assert.equal(amount.value, "");
   assert.equal(action.textContent, "Enter an amount");
   assert.ok(isOff(action));
-  assert.match(container.textContent!, /You pay.*You get.*Thesis.*Filled now.*Locked.*Tokens unlock.*If target missedFull refund.*Network fee.*Details/s);
+  assert.match(container.textContent!, /You pay.*You get.*Thesis.*If target missedFull refund.*Locked.*Tokens unlock.*Network fee.*Details/s);
   await act(async () => { setInputValue(amount, "1"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.match(action.textContent!, /^Minimum is /, "the existing minimum still applies");
   assert.ok(isOff(action));

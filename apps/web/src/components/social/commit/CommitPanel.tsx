@@ -422,7 +422,7 @@ function CommitInputs({ controls }: Controls) {
   const mine = held === null ? null : <HeldCommitment committed={held} detail={detail} sale={sale} />;
   // Its limit is spent: there is no amount left to set, only what the trader has.
   if (allocationUsed) return <><OtherCoin coin={saleCoin(detail)} onChange={onChangeCoin} />{mine}</>;
-  const { tokens } = commitTerms(input.sale, amounts.quote);
+  const { met, tokens } = commitTerms(input.sale, amounts.quote);
   return <>
     <AmountField
       {...decimalFieldProps((text) => setTyped(sanitizeAmount(text, payCoin.decimals)))}
@@ -438,7 +438,7 @@ function CommitInputs({ controls }: Controls) {
       trailing={<PaymentCoinSelector accepted={quoteCoin} busy={off} coins={walletCoins} onOpenChange={setPicking} onPick={pickPayment} open={picking} selected={payCoin} />}
       value={typed}
     />
-    <AllocationOutput coin={saleCoin(detail)} onChangeCoin={onChangeCoin} tokens={amounts.quote > 0 && tokens !== null ? qty(tokens) : null} />
+    <AllocationOutput coin={saleCoin(detail)} met={met} onChangeCoin={onChangeCoin} tokens={amounts.quote > 0 && tokens !== null ? qty(tokens) : null} />
     {mine}
   </>;
 }

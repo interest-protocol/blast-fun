@@ -169,10 +169,10 @@ function ownCommitted(detail: SocialPresaleDetail, mine: Mine): Parameters<typeo
   return sale && committed ? { detail, sale, committed } : null;
 }
 
-/** What a commitment to a closed sale gets, while it settles: the same rows it had while the sale was open. */
+/** What a commitment to a closed sale gets, while it settles: the rows it had while the sale was open, or its money back. */
 function ClosedCommitment({ detail, mine }: Readonly<{ detail: SocialPresaleDetail; mine: Mine }>) {
   const own = ownCommitted(detail, mine);
-  return own && <FactRows rows={heldRows(own)} />;
+  return own && <FactRows rows={heldRows({ ...own, ended: true })} />;
 }
 
 /** When a listed or open-sale viewer can buy; the countdown itself is the main card's. */

@@ -83,7 +83,7 @@ test("graduated sales leave the shell rail empty for the shared coin ticket", ()
 
 test("an open sale's box waits as the whole purchase form, without the trading form placeholder", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("mrdn")} kit={null} nowMs={FIXTURE_NOW} />));
-  assert.match(text(html), /You pay .*You get .*If it closed now.*You committed 100 USDC .*Tokens unlock.*If target missed Full refund Thesis Optional Filled now.*Locked.*Network fee.*Buy allocation.*Loading presale terms/);
+  assert.match(text(html), /You pay .*You get .*You committed 100 USDC If target met ≈ .*Tokens unlock.*Thesis Optional If target missed.*Locked.*Network fee.*Buy allocation.*Loading presale terms/);
   assert.doesNotMatch(html, /aria-label="Loading trading form"/);
 });
 
@@ -110,8 +110,9 @@ test("UI-10: the sale page shows the design's figures, backers and terms", () =>
   assert.doesNotMatch(words, /\$[\d,.]+[kKMB]? USDC/, "no figure carries two units");
 
   // While the sale is open the form itself holds the viewer's commitment; once it closes the box does.
-  const member = renderToStaticMarkup(signedIn(<SideBox detail={mrdn} entry={viewer} now={mrdn.presale.end_ms + 1} />));
-  assert.match(text(member), /You committed 100 USDC You get ≈ .* If target missed/);
+  const ended = (raised_atoms: string) => text(renderToStaticMarkup(signedIn(<SideBox detail={{ ...mrdn, presale: { ...mrdn.presale, raised_atoms } }} entry={viewer} now={mrdn.presale.end_ms + 1} />)));
+  assert.match(ended(mrdn.presale.target_atoms), /You committed 100 USDC You get ≈ [\d,]+ MRDN Tokens unlock — $/);
+  assert.match(ended(String(BigInt(mrdn.presale.target_atoms) - 1n)), /You committed 100 USDC You get Full refund $/, "one atom short of its target, a sale that ended gives everything back");
 });
 
 test("a delayed funding cap preserves the allocation and refund terms above target", () => {

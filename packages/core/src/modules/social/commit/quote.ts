@@ -202,7 +202,9 @@ export function presetAmount(value: string, input: Pick<CommitInput, "viewer" | 
 }
 
 export type CommitTerms = Readonly<{
-  /** Sale tokens the commitment buys if the sale closed now; null without a price. */
+  /** Whether the raise has its target with this commitment in it. A sale that ends short of it sells nothing and gives all the money back. */
+  met: boolean;
+  /** Sale tokens the commitment buys if the sale closed now, or at most once its target is met; null without a price. */
   tokens: number | null;
   /** `after / target`. */
   multiple: number;
@@ -217,9 +219,11 @@ export function commitTerms(sale: CommitSale, quote: number): CommitTerms {
   const after = sale.raised + quote;
   const multiple = sale.target > 0 ? after / sale.target : 0;
   const fill = multiple > 1 ? 1 / multiple : 1;
+  const decimals = sale.quoteDecimals ?? 9;
+  const met = sale.target > 0 && toAtoms(sale.raised, decimals) + toAtoms(quote, decimals) >= toAtoms(sale.target, decimals);
   const share = Math.max(sale.target, after) > 0 ? (quote / Math.max(sale.target, after)) * 100 : 0;
   const tokens = sale.presalePrice && sale.presalePrice > 0 ? Math.round((quote * fill) / sale.presalePrice) : null;
-  return { tokens, multiple, fill, share };
+  return { met, tokens, multiple, fill, share };
 }
 
 /**
@@ -403,13 +407,6 @@ export function balanceLine(input: Pick<CommitInput, "viewer" | "payWith">): str
   return input.payWith !== "USDC"
     ? `Balance ${coinMoney(payBalance(input).coin, input.payWith)}`
     : `Balance ${coinMoney(input.viewer.usdc, "USDC", 2)}`;
-}
-
-/** The allocation row's words. */
-export function allocationLine(terms: CommitTerms): string {
-  return terms.multiple > 1
-    ? `${terms.multiple.toFixed(1)}× oversubscribed · you'd get ~${Math.round(terms.fill * 100)}%`
-    : "Under target · you get 100%";
 }
 
 /** The share row's words. */

@@ -14,6 +14,7 @@ import type { WalletCoinView } from "../coins/coin-model.ts";
 import { BUY_VERB } from "./commit-button.ts";
 import { routedPayment, saleQuoteCoin } from "./commit-payment.ts";
 import { commitDock, panelClass, type CommitPlace } from "./commit-place.tsx";
+import { CLOSED_NOW, TARGET_MISSED } from "./presale-rows.tsx";
 import { SaleRaiseLoading } from "./SaleRaise.tsx";
 
 /*
@@ -21,16 +22,18 @@ import { SaleRaiseLoading } from "./SaleRaise.tsx";
  * while its sale is read as it is once it is ready.
  */
 
+const BlankLine = () => <span aria-hidden="true">{"\u00a0"}</span>;
+
 /** The dollars of an amount, or a blank line as tall. */
 export function DollarLine({ usd }: Readonly<{ usd: string | null }>) {
-  return usd === null ? <span aria-hidden="true">{"\u00a0"}</span> : <span>{usd}</span>;
+  return usd === null ? <BlankLine /> : <span>{usd}</span>;
 }
 
 export type SaleCoinMark = ComponentProps<typeof TradeCoin>["coin"];
 
-/** What the amount buys at the raise as it stands. */
-export function AllocationOutput({ tokens, coin, onChangeCoin }: Readonly<{ tokens: string | null; coin?: SaleCoinMark; onChangeCoin?: () => void }>) {
-  return <AmountOutput fit label="You get" sub={<span>If it closed now</span>} trailing={coin ? <BoughtCoin coin={coin} onChange={onChangeCoin} /> : null} value={tokens === null ? "0" : `≈ ${tokens}`} zero={tokens === null} />;
+/** What the amount buys at the raise as it stands. `met`: whether the raise has its target with the amount in it; unknown until the sale is read. */
+export function AllocationOutput({ tokens, met, coin, onChangeCoin }: Readonly<{ tokens: string | null; met?: boolean; coin?: SaleCoinMark; onChangeCoin?: () => void }>) {
+  return <AmountOutput fit label="You get" sub={met === undefined ? <BlankLine /> : <span>{met ? CLOSED_NOW : "At most, if the target is met"}</span>} trailing={coin ? <BoughtCoin coin={coin} onChange={onChangeCoin} /> : null} value={tokens === null ? "0" : `≈ ${tokens}`} zero={tokens === null} />;
 }
 
 function BoughtCoin({ coin, onChange }: Readonly<{ coin: SaleCoinMark; onChange?: () => void }>) {
@@ -44,13 +47,13 @@ export function OtherCoin({ coin, onChange }: Readonly<{ coin?: SaleCoinMark; on
 
 /**
  * The rows the form will have, before their figures. `routed`: another coin pays, so a swap goes first and has its own.
- * A commitment already there (`held`) says for itself when its tokens unlock and how it comes back.
+ * A commitment already there (`held`) says for itself when its tokens unlock.
  */
 function unreadFacts({ held, routed }: Readonly<{ held: boolean; routed: boolean }>) {
   const labels = [
     ...(routed ? ["You commit at least"] : []),
-    "Filled now", "Locked",
-    ...(held ? [] : ["Tokens unlock", "If target missed"]),
+    TARGET_MISSED, "Locked",
+    ...(held ? [] : ["Tokens unlock"]),
     ...(routed ? ["Blast fee"] : []),
     "Network fee",
   ];

@@ -5,7 +5,7 @@ import { ALON_NOW, ALON_READ } from "../../../../test/fixtures/social/commit/alo
 import { commitTerms, type CommitInput } from "@blast/core/modules/social/commit/quote.ts";
 import { commitSaleOf, commitViewerOf } from "./commit-view.ts";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
-import { presaleFacts, unlockRows } from "./presale-rows.tsx";
+import { heldRows, presaleFacts, unlockRows } from "./presale-rows.tsx";
 
 const WEEK = 604_800_000;
 const words = (rows: readonly FormFact[]) => rows.map(({ label, value }) => `${label}: ${String(value)}`);
@@ -29,4 +29,30 @@ test("a list sale's form says anyone can join from its second phase on, also onc
   };
   assert.deepEqual([joins({}, from_ms - 1), joins({}, from_ms), joins({}, detail.presale.end_ms + 1)], ["Who can join: Allowlist only", "Who can join: Anyone", "Who can join: Anyone"]);
   assert.equal(joins({ allowlisted: false }, from_ms), undefined);
+});
+
+// The contract pays out only a sale that ends with its target; one atom short, everyone gets everything back.
+test("what a buy comes to is a full refund until the raise, with the buy in it, has its target", () => {
+  const target = BigInt(ALON_READ.presale.target_atoms);
+  const outcome = (raised: bigint, quote: number) => {
+    const detail = { ...ALON_READ, presale: { ...ALON_READ.presale, raised_atoms: String(raised) } };
+    const sale = commitSaleOf(detail, { suiUsd: null }, ALON_NOW)!;
+    const input: CommitInput = { sale, viewer: commitViewerOf({ sale, wallet: null, entry: null, allowlist: null }), typed: String(quote), payWith: "SUI", blockers: [], why: "", whyError: null, nowMs: ALON_NOW };
+    return words(presaleFacts({ detail, input, terms: commitTerms(sale, quote), held: false, wallet: null })).filter((row) => row.startsWith("If "));
+  };
+  const two = 2_000_000_000n;
+  assert.deepEqual(outcome(0n, 2), ["If target missed: Full refund"]);
+  assert.deepEqual(outcome(target - two - 1n, 2), ["If target missed: Full refund"], "one atom short with the buy in it");
+  assert.deepEqual(outcome(target - two, 2), ["If it closed now: 100% filled"], "the buy itself brings the target");
+  assert.deepEqual(outcome(target * 4n, 0), ["If it closed now: 25% filled, rest refunded"]);
+});
+
+test("a commitment gets its coins only with the target met, and once the sale has ended short of it, its money back", () => {
+  const held = (raised: string, ended: boolean) => {
+    const detail = { ...ALON_READ, presale: { ...ALON_READ.presale, raised_atoms: raised } };
+    return heldRows({ detail, sale: commitSaleOf(detail, { suiUsd: null }, ALON_NOW)!, committed: 2, ended }).map(({ label, value }) => (typeof value === "string" ? `${label}: ${value}` : label));
+  };
+  const { target_atoms } = ALON_READ.presale;
+  assert.deepEqual([held("0", false)[0], held(target_atoms, false)[0], held(target_atoms, true)[0]], ["If target met", "You get", "You get"]);
+  assert.deepEqual(held("0", true), ["You get: Full refund"]);
 });

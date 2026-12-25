@@ -77,7 +77,7 @@ test("OA-24: the commit sheet docks its one primary button to the bottom edge, u
   const html = commitDialog();
   assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="k-glass-thick sheet hasDock trade" open=""/);
   const dock = html.indexOf('<div class="dock">');
-  const order = ['class="mhead"', "You pay", "You get", "Filled now", "If target missed"].map((part) => html.indexOf(part));
+  const order = ['class="mhead"', "You pay", "You get", "If target missed", "Locked"].map((part) => html.indexOf(part));
   assert.ok(order.every((at, index) => at > (order[index - 1] ?? -1) && at < dock), `the coin, the amounts, then the terms, all over the button: ${order}, ${dock}`);
   assert.match(html.slice(dock), /id="go-/);
 

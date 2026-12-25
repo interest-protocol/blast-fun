@@ -73,7 +73,7 @@ for (const [pays, coin] of [["the presale's own coin", TSUI], ["another coin", P
   // The labels and controls on screen, in order: the same ones in the same places, whatever they say yet. A closed section takes no room.
   const rows = () => [...container.querySelectorAll("[data-transaction-form] :is(dt, label, button, input)")].filter((row) => !row.closest("[inert], [hidden]")).map((row) => row.tagName === "BUTTON" || row.tagName === "INPUT" ? row.tagName : row.textContent);
   const waiting = rows();
-  assert.ok(waiting.includes("Filled now"));
+  assert.ok(waiting.includes("If target missed"));
   assert.ok([...container.querySelectorAll('[role="status"]')].some((status) => status.textContent === "Loading presale terms"));
   await act(async () => { read.resolve(factsOf()); });
   await settle();
@@ -240,7 +240,8 @@ test("Buy estimates nothing before an amount, says its terms as rows, and sends 
   assert.equal(goOf(container).textContent, "Enter an amount");
   assert.ok([...form.querySelectorAll("[aria-expanded]")].every((each) => each.getAttribute("aria-expanded") === "false"));
   const row = (label: string) => [...form.querySelectorAll("dt")].find((term) => term.textContent === label)?.nextElementSibling?.textContent;
-  assert.equal(row("Filled now"), "100%");
+  assert.equal(row("If it closed now"), undefined, "nothing is raised yet");
+  assert.match(form.textContent!, /At most, if the target is met/);
   assert.equal(row("If target missed"), "Full refund");
   assert.match(row("Locked") ?? "", /^Until close, /);
   assert.ok(row("Tokens unlock"), "when the tokens come is said before the press");
@@ -272,19 +273,20 @@ test("the raise the page reads moves the open form's figures, and the form asks 
     client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, raise: {}, backers: {}, presale: { ...ALON_READ.presale, raised_atoms } });
     await settle();
   };
-  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "Filled now")?.nextElementSibling?.textContent;
+  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "If it closed now")?.nextElementSibling?.textContent;
   await render(true);
   await typeAmount(container, "10");
-  assert.equal(filled(), "100%");
+  assert.equal(filled(), undefined, "short of its target, no part of it is filled");
+  assert.match(container.textContent!, /At most, if the target is met.*If target missedFull refund/);
   assert.match(container.textContent!, /≈ 90,000/);
   await raise("200000000000000");
-  assert.equal(filled(), "25%, rest refunded", "four times the target is raised");
+  assert.equal(filled(), "25% filled, rest refunded", "four times the target is raised");
   assert.match(container.textContent!, /≈ 22,\d{3}/);
   await raise("100000000000000");
-  assert.equal(filled(), "25%, rest refunded", "an older read never takes the raise back");
+  assert.equal(filled(), "25% filled, rest refunded", "an older read never takes the raise back");
   await render(false);
   await raise("500000000000000");
-  assert.equal(filled(), "25%, rest refunded", "a window on its way out keeps its figures");
+  assert.equal(filled(), "25% filled, rest refunded", "a window on its way out keeps its figures");
   assert.equal(reads, 1);
   assert.equal(client.getQueryState(queryKeys.presales.detail(ALON_ID))?.fetchStatus, "idle");
 });

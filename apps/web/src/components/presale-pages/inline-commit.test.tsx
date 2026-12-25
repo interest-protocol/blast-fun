@@ -138,8 +138,8 @@ test("OA-43: signed in under the commit host, the open sale's box is the dialog'
   assert.equal(panel?.getAttribute("data-key"), MRDN);
   assert.equal(reads.length, 1, "one quote read on arrival");
   assert.equal(primary(root)?.textContent, "Enter an amount", "a fresh box is empty: no default amount to type into (#1012)");
-  for (const label of ["You pay", "You get", "If it closed now", "Filled now", "If target missed"]) assert.ok(root.textContent?.includes(label), label);
-  assert.match(panel!.querySelector("[data-held-commitment]")?.textContent ?? "", /You committed100 USDCYou get≈ .*MRDNTokens unlock.*If target missedFull refund/, "what the viewer has in it stands in the same form, in the sale's coin");
+  for (const label of ["You pay", "You get", "At most, if the target is met", "If target missed"]) assert.ok(root.textContent?.includes(label), label);
+  assert.match(panel!.querySelector("[data-held-commitment]")?.textContent ?? "", /^You committed100 USDCIf target met≈ .*MRDNTokens unlock/, "what the viewer has in it stands in the same form, in the sale's coin");
   assert.equal(button(root, /Blast in$/), undefined, "no Blast in button beside it");
   assert.ok(panel?.contains(primary(root) as unknown as Node));
 });
@@ -326,6 +326,6 @@ test("the box is laid out the same while the sale is read as once it is ready", 
     .map((element) => element.tagName === "DT" || element.tagName === "LABEL" ? element.textContent : element.tagName);
   const ready = await mount(t, kit);
   const waiting = await mount(t, null);
-  assert.ok(rows(ready).includes("Filled now"), "the terms are read");
+  assert.ok(rows(ready).includes("If target missed"), "the terms are read");
   assert.deepEqual(rows(waiting), rows(ready));
 });
