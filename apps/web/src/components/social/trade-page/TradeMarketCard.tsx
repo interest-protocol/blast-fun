@@ -35,6 +35,7 @@ import { CoinIdentityHeader } from "../bonding/CoinHeaderParts.tsx";
 import { rowMarks, type WalletCoinView } from "../coins/coin-model.ts";
 import { PoolChart } from "../coins/PoolChartEntry.tsx";
 import type { MarketView } from "./trade-market-view.ts";
+import { useChartlessPrice } from "./use-pool-price.ts";
 
 /** Beside the price there is room for two. The rest is on the coin's own page. */
 const HEADER_FACTS: ReadonlySet<string> = new Set(["Holders", "24h volume"]);
@@ -84,6 +85,8 @@ export function TradeMarketPrice({ coin, view, ...market }: Omit<CardProps, "ret
 }
 
 function OpenPrice(props: OpenProps) {
+  const { view: { poolKey, coinType, launch }, expected } = props;
+  useChartlessPrice(poolKey, coinType, launch && expected);
   const { price, frame } = useOpenMarket(props);
   return <PriceFrame {...frame}><MarketPrice {...price} /></PriceFrame>;
 }

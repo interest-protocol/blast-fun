@@ -101,10 +101,11 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
 
   return <div className={styles.page} data-trade-page="">
     <div className={styles.top}>{guest ? <p className={styles.total}>Trade</p> : <MoneyLine orders={orders} portfolio={portfolio} switching={switching} />}</div>
-    {phone ? <PhoneTrade {...formProps} guest={guest} nowMs={now} held={held} holdings={holdings} onForm={onForm} onType={page.pickType} orders={orders} portfolio={portfolio} switching={switching}
+    {/* The provider says orders have a place here, so the coin's price is shared with their form. */}
+    {phone ? <CoinPositionProvider><PhoneTrade {...formProps} guest={guest} nowMs={now} held={held} holdings={holdings} onForm={onForm} onType={page.pickType} orders={orders} portfolio={portfolio} switching={switching}
       onOpen={(type, side, named) => { if (named) setPicked(named); page.open(type, side); }}
       price={<TradeMarketPrice coin={coin} expected={expected} onMoved={() => void market.refetch()} view={view} />}
-      ordersOf={(type, showing) => <OrderList address={address} guest={guest} showing={showing} type={type} />} />
+      ordersOf={(type, showing) => <OrderList address={address} guest={guest} showing={showing} type={type} />} /></CoinPositionProvider>
     : <CoinPositionProvider><ActiveWalletAlone value><PositionActions value={<PositionButtons held={held} onFill={fill} />}>
       <div className={styles.layout} data-below={below}>
         <Types held={held} now={now} onPick={page.pickType} orders={orders} type={state.type} />
@@ -125,7 +126,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
         </div>
         <div className={clsx("k-card m", fade.surface, styles.portfolio)} id="trade-list-portfolio-panel" inert={held}>
           <section aria-label="Coins" className={styles.panel}>
-            <Seg aria-label="Coins shown" items={COIN_LISTS} onValueChange={setCoins} value={coins} />
+            <Seg aria-label="Coins shown" className={styles.coinLists} items={COIN_LISTS} onValueChange={setCoins} value={coins} />
             {coins === "following" ? <FollowedCoins guest={guest} nowMs={now} onPick={pickFollowed} picked={state.coin} />
               : <WalletCoins guest={guest} onPick={page.openCoin} picked={state.coin} portfolio={portfolio} switching={switching} />}
           </section>

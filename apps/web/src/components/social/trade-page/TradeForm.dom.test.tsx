@@ -46,12 +46,14 @@ async function open(t: TestContext) {
   const quoted = Promise.withResolvers<void>();
   const traded = Promise.withResolvers<TradeSendResult>();
   const sale = { phase: "open" };
+  /** The price for a press is late, after the one on screen. */
+  let held = false;
   window.history.replaceState(null, "", `/trade?coin=${KESTREL.coinType}`);
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
     if (path.includes("/trades/quote")) {
       const body = JSON.parse(String(init?.body)) as SocialTradeQuoteRequest;
-      await quoted.promise;
+      if (held) await quoted.promise;
       return Response.json(fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()));
     }
     if (path.includes(`/presales/${ALON_ID}`)) return Response.json({ ...ALON_READ, presale: { ...ALON_READ.presale, start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000, phase: sale.phase } });
@@ -90,6 +92,7 @@ async function open(t: TestContext) {
     },
     press: async (verb: string) => {
       await waitFor(() => button().textContent === verb && button().getAttribute("aria-disabled") !== "true", `${verb}, not ${button().textContent}`, 5_000);
+      held = true;
       await act(async () => { button().focus(); button().click(); });
     },
     row: () => act(async () => container.querySelector<HTMLElement>("[data-row]")!.click()),

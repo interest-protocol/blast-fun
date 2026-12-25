@@ -276,17 +276,24 @@ test("a sale on a curve signs the typed coin and the least SUI the slippage allo
 
 const PAID_IN_ANOTHER = { quoteType: kestrel.coinType, quoteMetadata: { id: "0x9", name: kestrel.name, symbol: kestrel.symbol, decimals: 9, description: "", iconUrl: null } };
 
-for (const [side, request] of [["buy", { to: toad }], ["sell", { from: toad }]] as const) {
-  test(`a ${side} on a curve paid in another coin leads to the coin's page, with or without an amount`, async (t) => {
-    const { enter, press, pressable, dialog, signed, quotes, sent, left } = await open(t, { ...request }, true, PAID_IN_ANOTHER);
-    await waitFor(() => pressable("Open TOAD’s page"), "the way to its page", 5_000);
-    await enter("2.5");
-    assert.doesNotMatch(dialog.textContent!, /No market yet/);
-    await press("Open TOAD’s page");
-    assert.deepEqual(left, ["closed", coinPagePath(TRADE_MEME_TYPE)]);
-    assert.deepEqual([signed.length, quotes.length, sent.length], [0, 0, 0], "nothing priced, signed or sent");
-  });
-}
+test("a buy on a curve paid in another coin leads to the coin's page, with or without an amount", async (t) => {
+  const { enter, press, pressable, dialog, signed, quotes, sent, left } = await open(t, { to: toad }, true, PAID_IN_ANOTHER);
+  await waitFor(() => pressable("Open TOAD’s page"), "the way to its page", 5_000);
+  await enter("2.5");
+  assert.doesNotMatch(dialog.textContent!, /No market yet/);
+  await press("Open TOAD’s page");
+  assert.deepEqual(left, ["closed", coinPagePath(TRADE_MEME_TYPE)]);
+  assert.deepEqual([signed.length, quotes.length, sent.length], [0, 0, 0], "nothing priced, signed or sent");
+});
+
+test("a sale on a curve paid in another coin signs for that coin, and says so", async (t) => {
+  const { trade, dialog, signed, quotes, sent } = await open(t, { from: toad }, true, PAID_IN_ANOTHER);
+  await waitFor(() => dialog.textContent!.includes(kestrel.symbol), "the coin the sale pays out", 5_000);
+  await trade("1200", "Sell TOAD");
+  await waitFor(() => signed.length, "a signature", 5_000);
+  assert.deepEqual(curveCall(signed[0]!), { call: "sell", coins: [TRADE_MEME_TYPE, normalizeStructTag(kestrel.coinType)], numbers: [at3Percent(previewSell(tradeFixtureCurve(), 1_200_000_000_000n, 200n).quoteOutNet), 1_200_000_000_000n] });
+  assert.deepEqual([signed.length, quotes.length, sent.length], [1, 0, 0], "one signature, and nothing asked of the aggregator");
+});
 
 /** On 2026-12-25 the window itself had the ring after a pick, and the header's portfolio button behind it one too. */
 for (const [how, launch, shows] of [["SUI", {}, "Blast curve"], ["another coin", PAID_IN_ANOTHER, "Open TOAD’s page"]] as const) {

@@ -15,7 +15,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { pastDcaOrders, pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
 import { capAt, capText, everySpan, moveText, shortSpan, type OrderMarket, type OrderSide } from "./order-math.ts";
-import { publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
+import { useMarketFigures, useOrderSigner, usePublishedMarket } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
 
 const OrderHistory = lazy(() => import("./OrderBook.tsx"));
@@ -27,7 +27,7 @@ type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: num
  * returns the wallet's open orders for the position slot. Pages without a
  * position slot get neither.
  */
-export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quotePerToken, quoteUsd, units }: Readonly<{
+export function useCoinOrdersLink({ coinType, quoteType, capUsd, quotePerToken, quoteUsd, units }: Readonly<{
   coinType: string | null;
   /** The coin the page's market ticket pays with; orders trade against it too. */
   quoteType: string | null | undefined;
@@ -38,21 +38,8 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
   units: Units | null;
 }>): ReactNode {
   const placed = useHasOrdersPlace();
-  const coinType = pageCoin;
-  const cap = Number(capUsd);
-  const perToken = Number(quotePerToken);
-  const usd = quoteUsd === null ? null : Number(quoteUsd);
   const rateLate = useCoinPriceCurrency()?.late === true;
-  const live = placed && !rateLate && coinType !== null && Boolean(quoteType) && units !== null && cap > 0 && perToken > 0;
-  const quoteSymbol = units?.quoteSymbol ?? "";
-  const quoteDecimals = units?.quoteDecimals ?? 0;
-  useEffect(() => {
-    if (!coinType) return;
-    publishMarket(coinType, live && quoteType
-      ? { observed: Date.now(), cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } }
-      : null);
-  }, [coinType, live, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
-  useEffect(() => () => { if (coinType) publishMarket(coinType, null); }, [coinType]);
+  usePublishedMarket({ coinType, quote: units && { coinType: quoteType, symbol: units.quoteSymbol, decimals: units.quoteDecimals }, capUsd, quotePerToken, quoteUsd }, placed && !rateLate);
   if (!placed || !coinType || !units) return null;
   return <CoinOrdersPlacement><WalletOrders coinType={coinType} units={units} /></CoinOrdersPlacement>;
 }

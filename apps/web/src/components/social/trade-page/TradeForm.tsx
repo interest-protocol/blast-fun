@@ -137,7 +137,7 @@ function NoMarketYet({ type, side, coin, view, retry, closed, onSwap, docked }: 
   else if (retry) block = { reason: "The price did not load. Try again", fix: () => void retry() };
   else if (late) block = { reason: `No price for ${coin.symbol} right now` };
   return <div aria-labelledby={`trade-order-tab-${side}`} className={styles.noMarket} id={`trade-order-panel-${side}`} role="tabpanel">
-    <TradeDock docked={docked}><MainAction block={block} onPress={() => undefined} verb={actionVerb(type, side)} waiting="Reading the price" /></TradeDock>
+    <TradeDock docked={docked}><MainAction data-trade="" block={block} onPress={() => undefined} verb={actionVerb(type, side)} waiting="Reading the price" /></TradeDock>
   </div>;
 }
 

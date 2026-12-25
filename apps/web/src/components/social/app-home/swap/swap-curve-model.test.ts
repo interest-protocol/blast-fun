@@ -65,12 +65,11 @@ test("route: curve with a launch, pending while it is looked up, swap otherwise"
   assert.deepEqual(curveRoute({ ...base, candidate: null, selection: null }), { kind: "swap" });
 });
 
-test("a coin whose curve is paid in another coin leads to its page; one still read, one without a market and one that left its curve do not", () => {
+test("a buy on a curve paid in another coin leads to its page, and a sale stays; one still read, one without a market and one that left its curve do not", () => {
   const selection = keepCurveSelection(null, MOON_TYPE, LAUNCH, { pending: true, launchId: null });
   const read = { enabled: true, selection, migrated: new Set<string>(), otherQuote: new Set([MOON_TYPE]) };
-  for (const pair of [{ pay: suiCoin(), get: MOON }, { pay: MOON, get: suiCoin() }]) {
-    assert.deepEqual(curveRoute({ ...read, candidate: curveCandidate(pair) }), { kind: "page", coin: MOON });
-  }
+  assert.deepEqual(curveRoute({ ...read, candidate: curveCandidate({ pay: suiCoin(), get: MOON }) }), { kind: "page", coin: MOON });
+  assert.deepEqual(curveRoute({ ...read, candidate: curveCandidate({ pay: MOON, get: suiCoin() }) }), { kind: "curve", launchId: LAUNCH, direction: "sell", coin: MOON });
   const candidate = curveCandidate({ pay: suiCoin(), get: MOON });
   assert.equal(curveRoute({ ...read, candidate, migrated: new Set([MOON_TYPE]) }).kind, "swap", "it trades in a pool now");
   const none = new Set<string>();
