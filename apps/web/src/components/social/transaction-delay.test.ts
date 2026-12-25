@@ -15,13 +15,13 @@ function install(t: TestContext, enabled: boolean | undefined) {
   return { account, shown, unavailable, remove };
 }
 
-/** Presses a key on the page; `behind` lists the keys that reached the form behind the countdown. */
+/** Presses a key on the page, or sends the repeat of one held down; `behind` lists the keys that reached the form behind the countdown. */
 function keyboard(t: TestContext) {
   const behind: string[] = [];
   const hear = (event: Event) => { behind.push((event as KeyboardEvent).key); };
   document.body.addEventListener("keydown", hear);
   t.after(() => document.body.removeEventListener("keydown", hear));
-  const press = (key: string) => document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+  const press = (key: string, repeat = false) => document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key, repeat, bubbles: true }));
   return { behind, press };
 }
 
@@ -113,6 +113,26 @@ test("Escape before the countdown is drawn stops the trade that is being built, 
   trade.built();
   assert.equal(await trade.sent, false);
   assert.deepEqual(shown, [], "no countdown");
+});
+
+test("an Escape held down stops one thing and never closes the form: only the next press is the form's", async (t) => {
+  const { shown } = install(t, true);
+  const { behind, press } = keyboard(t);
+  const next = pressed("Buy");
+  const counting = beforeTransaction("Swap");
+  press("Escape");
+  press("Escape", true);
+  press("Escape", true);
+  assert.equal(await counting, false);
+  assert.deepEqual(behind, []);
+  next.built();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(shown.at(-1)?.action, "Buy", "the other trade was not stopped by the repeat");
+  shown.at(-1)!.proceed();
+  assert.equal(await next.sent, true);
+  press("Escape");
+  press("Escape", true);
+  assert.deepEqual(behind, ["Escape", "Escape"]);
 });
 
 test("after a trade that failed while it was built, Escape is the form's", async (t) => {

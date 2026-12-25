@@ -87,11 +87,16 @@ export function installTransactionDelay(
     });
   };
   // Escape stops the countdown first, also before its window has the focus or is drawn: the form behind would close
-  // and the trade still go out.
+  // and the trade still go out. Held down, the key repeats: that press has done its work and is not the form's.
+  let stopping = false;
   const stopOnEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || (!pending && building.size === 0)) return;
+    if (event.key !== "Escape") return;
+    const repeats = stopping && event.repeat;
+    stopping = repeats || pending !== null || building.size > 0;
+    if (!stopping) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (repeats) return;
     if (pending) pending.cancel();
     else {
       for (const press of building) press.abort();
