@@ -468,6 +468,14 @@ test("T-028: a failed execute says what happened to the money, and every refusal
   assert.equal(commitRefusalMessage({ status: "refused", code: "who_knows", retryAfterSeconds: null }), "That didn’t go through. Nothing was sent. Code: request_failed.");
 });
 
+test("row 249: a second buy that is held back says when it may go, on the trader's own clock", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 14, 20, 30) });
+  const held = (retryAfterSeconds: number | null) => commitRefusalMessage({ status: "refused", code: "payment_pending", retryAfterSeconds });
+  assert.match(held(690), /^Your last buy is not confirmed yet\. Try again at 14:32\. /);
+  assert.match(held(691), /^Your last buy is not confirmed yet\. Try again at 14:33\. /, "never a minute too early");
+  assert.match(held(null), /^Your last buy is not confirmed yet\. Try again in a few minutes\. /);
+});
+
 test("T-024-AC-3 (AC-096): the registration helper never throws and never waits past its ceiling", async () => {
   const slow = { getAccessToken: async () => null, fetch: (() => new Promise<Response>(() => undefined)) as typeof globalThis.fetch };
   const started = Date.now();

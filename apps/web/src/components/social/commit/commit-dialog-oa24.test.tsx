@@ -73,16 +73,13 @@ function commitDialog(): string {
   );
 }
 
-test("OA-24: the commit sheet docks its one primary button to the bottom edge; the presale link stays in its scrollable body", () => {
+test("OA-24: the commit sheet docks its one primary button to the bottom edge, under the terms as rows", () => {
   const html = commitDialog();
   assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="k-glass-thick sheet hasDock trade" open=""/);
-  // The dock keeps the primary action and lock/refund terms visible together.
-  const bodyEnd = html.indexOf('<div class="dock">');
-  // The coin's head stays while the rest scrolls, so nothing passes under the close button.
-  assert.ok(html.indexOf('class="mhead"') < html.indexOf('class="purchaseBody"'));
-  assert.ok(html.indexOf('class="purchaseBody"') < html.indexOf('class="sheetLink"'));
-  assert.ok(html.indexOf('class="sheetLink"') < bodyEnd);
-  assert.match(html.slice(bodyEnd), /<p class="commitTerms">Locked until close\. Unallocated payment refunded; full refund if the target is missed\.<\/p>/);
+  const dock = html.indexOf('<div class="dock">');
+  const order = ['class="mhead"', "You pay", "You get", "Filled now", "If target missed"].map((part) => html.indexOf(part));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? -1) && at < dock), `the coin, the amounts, then the terms, all over the button: ${order}, ${dock}`);
+  assert.match(html.slice(dock), /id="go-/);
 
   assert.equal(html.match(/class="dock"/g)?.length, 1);
   // The sale sheet (every state but open) has no panel, so no dock.

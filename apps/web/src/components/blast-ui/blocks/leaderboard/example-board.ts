@@ -1,7 +1,6 @@
 import type {
   SmartMoneyFill,
   SmartMoneyPage,
-  SmartMoneyScore,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
 import type {
   HomeTrader,
@@ -12,6 +11,7 @@ import type {
   HomeTraderResults,
   TraderHeldCoin,
   TraderResultList,
+  TraderSale,
   TraderSoldCoin,
 } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { accountPlayer, type AccountPlayer, type Player } from "./scores.ts";
@@ -65,56 +65,22 @@ export const sale: SmartMoneyFill = {
   smart: true,
 };
 
-// An account's read names no wallet: each shared wallet's score and every
-// sale carry the account's callsign and a null address.
-export const accountScore: SmartMoneyScore = {
-  wallet: null,
-  callsign: "mira",
-  avatarUrl: null,
-  smart: true,
-  realizedUsd: "654.22",
-  buys: 3,
-  sells: 2,
-  wins: 1,
-  losses: 1,
-};
+// An account's sale carries its callsign and no wallet.
 export const accountSale: SmartMoneyFill = {
   ...sale,
   wallet: null,
   callsign: "mira",
 };
-/** One page of an account's sales of one coin, from two shared wallets. */
-export function accountSample(callsign: string, next: string | null = null): SmartMoneyPage {
-  const own = { wallet: null, callsign };
-  const sales = [
-    accountSale,
-    {
-      ...accountSale,
-      position: "1:2:3:6",
-      timestampMs: sale.timestampMs - 86_400_000,
-      usd: "520.00",
-      costUsd: "400.00",
-      profitUsd: "120.00",
-      returnPct: "30",
-    },
-  ];
-  return {
-    ...sample,
-    wallets: [
-      { ...accountScore, ...own },
-      {
-        ...accountScore,
-        ...own,
-        realizedUsd: "120.00",
-        buys: 1,
-        sells: 1,
-        losses: 0,
-      },
-    ],
-    trades: sales.map((t) => ({ ...t, ...own })),
-    next,
-  };
-}
+/** One single sale behind a coin's line, `n` days before the newest. */
+export const traderSale = (n: number, pnl_usd: string): TraderSale => ({
+  position: "1:2:3:" + n,
+  digest: sale.digest,
+  timestamp_ms: sale.timestampMs - n * 86_400_000,
+  amount: "1000000000000",
+  cost_usd: "400.00",
+  sold_usd: (400 + Number(pnl_usd)).toFixed(2),
+  pnl_usd,
+});
 
 const coin = (symbol: string, n: number, pnl_usd: string) => ({
   coin_type: "0x" + String(n).repeat(64) + "::" + symbol.toLowerCase() + "::" + symbol,
