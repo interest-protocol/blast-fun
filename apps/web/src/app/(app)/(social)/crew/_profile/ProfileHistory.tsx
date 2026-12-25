@@ -103,7 +103,7 @@ function HistoryBody({ address }: Readonly<{ address?: string }>) {
   if (hidden) return <TransactionsFrame empty={AMOUNTS_HIDDEN} />;
   if (status === "loading") return <TransactionsFrame />;
   if (status === "error") return <TransactionsFrame empty={<ActivityError title="Wallets couldn’t load" retry={refresh}>
-    <DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /></ActivityError>} />;
+    <DiagnosticText message={message ?? diagnosticMessage("Something went wrong on our side.")} /></ActivityError>} />;
   if (status !== "ready" || !scope) return <TransactionsFrame empty={<EmptyState title="Connect a wallet to see transactions" />} />;
   return <WalletHistory key={scope} scope={scope} address={address} />;
 }
@@ -128,7 +128,7 @@ function WalletHistory({ scope, address }: Readonly<{ scope: string; address?: s
   let empty = <EmptyActivity title="No activity yet" />;
   if (searching && events.length) empty = <NoMatches what="transactions" onClear={clear} />;
   else if (history.isError) empty = <ActivityError title="Transactions couldn’t load" retry={history.hasNextPage ? undefined : () => readAgain(history)}>
-    <DiagnosticText message={publicErrorMessage(history.error, "History unavailable.")} /></ActivityError>;
+    <DiagnosticText message={publicErrorMessage(history.error, "Something went wrong on our side.")} /></ActivityError>;
   return <DataList action columns={HISTORY_COLUMNS.transactions} empty={empty} items={shown} itemKey={event => event.id} label="Transactions" pending={pending}
     row={event => <HistoryRow event={event} icon={icons.get(event.coin_type)} nowMs={now ?? 0} />}
     search={field(!pending)}
