@@ -195,12 +195,13 @@
 .wellSlot { container-type: inline-size; min-width: 0; }
 
 /*
- * On a phone the well and the last line span the avatar column (2.5rem and its .75rem gap), so the
- * figures stay beside the coin at 320 and the buy keeps its place on the well's edge.
+ * On a phone the well and the last line span the picture's column, so the figures stay beside the
+ * coin at 320 and the buy keeps its place on the well's edge. The kit's picture and gap are 40px and
+ * 12px at every text size, so the way back is px too.
  */
 @media (max-width: 760px) {
   .wellSlot,
-  .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
+  .tail { margin-inline-start: calc(-40px - 12px); }
   /* Without a well a stamped row's last line starts with the words. */
   .stampedRow:not(:has(.wellSlot)) .tail { margin-inline-start: 0; }
 }
@@ -326,11 +327,11 @@
 
 .footer > * { flex-shrink: 0; }
 
-/* They hold the left edge, so Buy and then Sell arrive on the right without moving them. */
+/* They hold the left edge, their first icon on it, so Buy and then Sell arrive on the right without moving them. */
 .actions {
   display: flex;
   align-items: center;
-  margin-inline: -.75rem auto;
+  margin-inline: -12px auto;
   color: var(--ink);
 }
 
@@ -400,7 +401,7 @@
 .tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 1; }
 .tiles .wellSlot,
 .tiles .main > .words + .tail { margin-block-start: auto; }
-.tiles :is(.wellSlot, .tail) { margin-inline-start: calc(-2.5rem - 0.75rem); }
+.tiles :is(.wellSlot, .tail) { margin-inline-start: calc(-40px - 12px); }
 /* The buttons' touch areas reach into the card's own edge. They keep one line: the buy, the widest, gives way. */
 .tiles .tail { flex-wrap: nowrap; margin-block-end: -0.25rem; }
 .tiles .footer { flex-wrap: nowrap; min-width: 0; }
@@ -457,6 +458,7 @@
 /* Small phones: tighter action padding keeps the actions and the buy on one line (targets stay 44px). */
 @media (max-width: 360px) {
   [data-blast-ui] .actions :global(.hp-act) { min-width: 44px; padding-inline: 0.5rem; justify-content: center; }
+  [data-blast-ui] .actions > :global(.hp-act):first-child { padding-inline-start: 12px; justify-content: flex-start; }
 }
 
 /* Profile lists sit directly on the canvas. Keep day margins inside each measured row. */

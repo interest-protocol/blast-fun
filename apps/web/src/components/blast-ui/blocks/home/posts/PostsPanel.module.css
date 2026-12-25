@@ -43,7 +43,7 @@
 /* Each grid card answers to its own width, even on a wide grid. */
 .grid :global(.hp) { container-type: inline-size; }
 
-.avatar { width: 2.5rem; height: 2.5rem; }
+.avatar { width: 40px; height: 40px; }
 .well { width: 100%; height: 4rem; }
 .actions { width: 4.5rem; height: 1.125rem; margin-inline-start: .75rem; }
 .buy { width: 6rem; height: 2.25rem; margin-block: .25rem; }
