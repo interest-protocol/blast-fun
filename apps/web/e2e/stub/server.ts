@@ -19,7 +19,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
-import { coinMarketRoutes } from "./coin-market.ts";
+import { coinMarketRoutes, setBusyChart } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
@@ -307,6 +307,7 @@ async function control(request: Request, path: string): Promise<Response> {
       resetTheses();
       resetFullnode();
       setPortfolioEmpty(false);
+      setBusyChart(null);
       return json({ ok: true });
     case "mode":
       if (body.mode !== undefined) board.freeze = body.mode === "freeze";
@@ -325,6 +326,7 @@ async function control(request: Request, path: string): Promise<Response> {
     case "log": return json({ requests: ctx.log });
     case "trades": return json({ trades: tradeLog });
     case "fullnode": return json({ unanswered });
+    case "busy-chart": setBusyChart(String(body.symbol)); return json({ ok: true });
     case "portfolio": setPortfolioEmpty(Boolean(body.empty)); return json({ empty: Boolean(body.empty) });
     default: return json({ error: "unknown control" }, 404);
   }

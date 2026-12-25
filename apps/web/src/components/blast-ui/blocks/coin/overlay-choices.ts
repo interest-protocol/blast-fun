@@ -4,8 +4,8 @@ import { TRADE_MIN_USD } from "@blast/core/modules/launchpad-contract/trade-size
 /** The minimum trade sizes the chart offers, in USD; 0 is All. The rest are the ones the trades read answers to. */
 export const MIN_TRADE_SIZES = [0, ...TRADE_MIN_USD] as const;
 export type MinTradeSize = (typeof MIN_TRADE_SIZES)[number];
-/** Dev dust buys used to cover the candles: a fresh chart draws trades of $10 or more. */
-export const DEFAULT_MIN_TRADE: MinTradeSize = 10;
+/** A fresh chart marks trades of $100 or more, so a busy coin shows who matters and not everyone (Jose, 2026-12-25). */
+export const DEFAULT_MIN_TRADE: MinTradeSize = 100;
 export const minTradeLabel = (min: MinTradeSize) => min === 0 ? "All" : `$${min}`;
 export type MinTradeChoice = Readonly<{ value: MinTradeSize; set: (value: MinTradeSize) => void }>;
 

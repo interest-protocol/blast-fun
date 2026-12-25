@@ -36,6 +36,8 @@ export const stub = {
   boost: (symbol: string, forMs = 3_600_000) => call<{ ok: true }>("boost", { symbol, forMs }),
   /** Change a launch's reserves with a purchase by another wallet on the stub chain. */
   advanceCurve: (symbol: string, quoteAmount: bigint) => call<{ moved: true }>("advance-curve", { symbol, quoteAmount: quoteAmount.toString() }),
+  /** Two days of hourly candles with 120 trades by 25 wallets on a graduated coin's 1h chart, until the next reset. */
+  busyChart: (symbol: string) => call<{ ok: true }>("busy-chart", { symbol }),
   state: () => call<{ mode: StubMode; autoTicker: boolean; checkpoint: number; coins: StubCoinState[] }>("state"),
   /** Backend requests the app made through its relay since the last reset ("GET /api/social/me", ...). */
   log: () => call<{ requests: string[] }>("log").then((r) => r.requests),

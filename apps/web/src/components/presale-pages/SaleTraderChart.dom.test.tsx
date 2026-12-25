@@ -95,7 +95,7 @@ test("no candle moves when trader markers appear, leave or are switched off", as
     })),
   } }];
   const trader = `0x${"a".repeat(64)}`;
-  const swap: PersonTrade = { id: "swap", timestampMs: at + 1_000, address: trader, side: "buy", usd: 25, labels: [] };
+  const swap: PersonTrade = { id: "swap", timestampMs: at + 1_000, address: trader, side: "buy", usd: 125, labels: [] };
   const client = createTestQueryClient();
   const container = document.createElement("div");
   document.body.append(container);
@@ -153,7 +153,7 @@ test("a buy on the newest candle leaves the name of the entry level readable", a
       bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
     })),
   } }];
-  const trades: readonly PersonTrade[] = [{ id: "newest", timestampMs: start + 11 * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 25, labels: [] }];
+  const trades: readonly PersonTrade[] = [{ id: "newest", timestampMs: start + 11 * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 125, labels: [] }];
   const client = createTestQueryClient();
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -258,7 +258,7 @@ test("the grouped trader marker opens wallet actions and public profiles", async
     </ChartPeopleTrades>
   ))));
   await show(trades);
-  const group = await waitFor(() => container.querySelector<HTMLButtonElement>('button[aria-label^="+"]'), "the grouped trader marker", 2_000);
+  const group = await waitFor(() => container.querySelector<HTMLElement>('[data-traders="10"]'), "the grouped trader marker", 2_000);
   assert.ok(group);
   await act(async () => group.click());
   const list = await waitFor(() => document.querySelector('ul[aria-label="Traders"]'), "the trader list", 2_000);
@@ -275,14 +275,14 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   const wallets = () => [...list.querySelectorAll("a[target=_blank]")].map((link) => link.getAttribute("href"));
   const initialWallets = wallets();
   const initialLabel = group.getAttribute("aria-label");
-  assert.match(initialLabel ?? "", /^\+10,/);
+  assert.match(initialLabel ?? "", /^Buy · 10 traders · 10 trades · \$1\.2K total/);
   assert.equal(list.querySelectorAll("time[datetime]").length, 10);
   copy.focus();
   await show(trades.slice(0, -1));
-  await waitFor(() => group.getAttribute("aria-label")?.startsWith("+9,"), "the live group count", 2_000);
+  await waitFor(() => group.getAttribute("aria-label")?.startsWith("Buy · 9 traders"), "the live group count", 2_000);
   assert.deepEqual(wallets(), initialWallets, "the open wallet list stays stable when the marker shrinks");
   assert.equal(document.activeElement, copy);
-  assert.match(list.closest('[role="dialog"]')?.textContent ?? "", /10 more traders/);
+  assert.match(list.closest('[role="dialog"]')?.textContent ?? "", /10 traders · 10 trades/);
 
   await show(refreshedTrades);
   assert.deepEqual(wallets(), initialWallets);

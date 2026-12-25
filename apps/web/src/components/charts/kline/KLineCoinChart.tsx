@@ -142,7 +142,7 @@ function chartSpacing({ phone, volumePane, priceHeight, showReadout, showPrint }
 }>) {
   // Room at both ends of the prices for a trader's bubble and its gap, held whether or not one is drawn: turning an
   // overlay on, or a trade arriving, never moves a candle (Jose, 2026-12-23). A phone holds only the high and low
-  // labels' clearance, and a bubble with no room beyond its candle takes the candle's other side (`stackColumn`).
+  // labels' clearance, and a bubble with no room beyond its candle takes the candle's other side (`layoutBubbles`).
   // On a phone, also room under the lowest price for the floor volume bars, so they never sit on a candle.
   const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
