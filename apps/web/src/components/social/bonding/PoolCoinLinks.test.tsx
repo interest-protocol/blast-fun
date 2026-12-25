@@ -10,8 +10,7 @@ const { createRoot } = await import("react-dom/client");
 const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
 const { ChartMarketCapSupply } = await import("#web/components/launchpad/chart/chart-market-cap.ts");
 const { CoinPriceCurrencyProvider } = await import("#web/components/launchpad/chart/CoinPriceCurrency.tsx");
-const { QueryProvider } = await import("#web/lib/query/provider.tsx");
-const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { PoolCoinLinks } = await import("./PoolCoinLinks.tsx");
 
 const COIN = {
@@ -34,14 +33,16 @@ function mountLinks(t: test.TestContext) {
   const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
   return {
-    /** The page with what it has read; a page without `supply` still reads it. */
-    show: ({ read, supply, quote = USDC }: Page) => act(async () => root.render(<QueryProvider client={client}>
-      <CoinPriceCurrencyProvider quoteType={quote.type} quoteSymbol={quote.symbol}>
-        <ChartMarketCapSupply value={supply}>
-          <PoolCoinLinks coin={{ ...COIN, quoteSymbol: quote.symbol }} units={{ memeDecimals: 6, quoteDecimals: 6 }} read={read} priced follow={null} />
-        </ChartMarketCapSupply>
-      </CoinPriceCurrencyProvider>
-    </QueryProvider>)),
+    /** The page with what it has read, its quote coin's rate included; a page without `supply` still reads it. */
+    show: async ({ read, supply, quote = USDC }: Page) => {
+      await act(async () => root.render(withQueryClient(client,
+        <CoinPriceCurrencyProvider quoteType={quote.type} quoteSymbol={quote.symbol}>
+          <ChartMarketCapSupply value={supply}>
+            <PoolCoinLinks coin={{ ...COIN, quoteSymbol: quote.symbol }} units={{ memeDecimals: 6, quoteDecimals: 6 }} read={read} priced follow={null} />
+          </ChartMarketCapSupply>
+        </CoinPriceCurrencyProvider>)));
+      await act(async () => settleQueries(client));
+    },
     openCard: () => act(async () => container.querySelector<HTMLButtonElement>('button[aria-label^="Share card"]')!.click()),
     lead: () => /(?:Market cap|Price) [^,]+/.exec(document.querySelector('[role="dialog"] svg[role="img"]')!.getAttribute("aria-label")!)![0],
   };

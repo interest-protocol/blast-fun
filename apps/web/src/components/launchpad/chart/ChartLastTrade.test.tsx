@@ -221,11 +221,11 @@ test("while the viewer hides their balances, a trade that is or may be theirs sa
     const source = { trade, poolKey: "curve", receivedAt: null, decimals: 9, symbol: "SUI" } as const;
     await act(() => root.render(<SocialAccountContext value={viewer}>
       <ChartTradeContext value={{ ...source, placement: "headline" }}><ChartLastTrade placement="headline" /></ChartTradeContext>
-      <ChartTradeContext value={source}><ChartLastTrade /></ChartTradeContext>
+      <ChartTradeContext value={{ ...source, placement: "candle" }}><ChartLastTrade placement="candle" /></ChartTradeContext>
     </SocialAccountContext>));
-    return ["[data-solid-activity]", "[data-trade-cue]"].map(part => host.querySelector(part)?.textContent);
+    return ["headline", "candle"].map(place => host.querySelector(`[data-chart-last-trade="${place}"] [data-solid-activity]`)?.textContent);
   }
-  const amounts = ["Buy +2\u00a0SUI", "Buy · 2\u00a0SUI"];
+  const amounts = ["Buy +2\u00a0SUI", "Buy +2\u00a0SUI"];
   const words = ["Buy", "Buy"];
   assert.deepEqual(await read(account("ready", mine), mine), words);
   assert.deepEqual(await read(account("ready", mine), null), words, "nobody said whose trade it is");

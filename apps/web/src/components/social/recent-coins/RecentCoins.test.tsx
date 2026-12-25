@@ -146,7 +146,7 @@ test("the way back names the coin whose page was left, a presale's as well, and 
   const visit = async (path: string, coin: typeof first) => {
     window.history.replaceState(null, "", path);
     await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={session("back")}>
-      <CoinPageRanges value={{}}><RecentCoins {...coin} tabs /></CoinPageRanges>
+      <CoinPageRanges value={{}}><RecentCoins {...coin} /></CoinPageRanges>
     </SocialAccountContext></QueryProvider>));
   };
   await visit("/presale/0xone", first);
@@ -389,7 +389,7 @@ test("an 8-letter name has room in a coin tab, resting and while editing", () =>
   assert.deepEqual(Object.fromEntries(limits), {
     "max-inline-size .chip b": ["8ch"],
     "grid-template-columns .chip a": ["1.125rem minmax(7ch, auto)"],
-    "grid-template-columns .tabs [data-browsing] .chip a": ["1.125rem minmax(0, 1fr)"],
-    "max-inline-size .tabs [data-browsing] .chip b": ["100%"],
+    "grid-template-columns .recent [data-browsing] .chip a": ["1.125rem minmax(0, 1fr)"],
+    "max-inline-size .recent [data-browsing] .chip b": ["100%"],
   });
 });
