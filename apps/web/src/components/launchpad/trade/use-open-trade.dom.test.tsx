@@ -11,15 +11,16 @@ import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts
 import { fixturePrivySigner, fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
-import { createCurveTradeControllers, followPendingTrade, leaveTrades } from "./curve-trade-provider-model";
-import { dropOpenTrade, followTapTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } from "./open-trade";
-import { readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 
 installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+// After the test browser is there: a stop signal made before it is not one of its own.
+const { createCurveTradeControllers, followPendingTrade, leaveTrades } = await import("./curve-trade-provider-model");
+const { dropOpenTrade, followTapTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("./open-trade");
 const { useOpenTrade } = await import("./use-open-trade");
+const { readTradeSettlement } = await import("#web/components/social/trade/trade-settlement.ts");
 type LastTrade = import("./use-open-trade").LastTrade;
 
 const signer = fixtureWalletSigner();
