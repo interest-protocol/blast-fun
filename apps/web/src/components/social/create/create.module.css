@@ -20,7 +20,7 @@
 :global([data-blast-ui]) .cr-csv-header { padding: 1.5rem var(--sheet-px) 1.3125rem; display: flex; flex-direction: column; gap: 0.8125rem; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .cr-csv-header p { margin: 0; }
 :global([data-blast-ui]) .cr-csv-header [tabindex="-1"]:focus { outline: none; box-shadow: none; }
-:global([data-blast-ui]) .cr-csv-header h2 + p { margin-top: 0.5rem; font-size: 0.8125rem; }
+:global([data-blast-ui]) .cr-csv-header div > p { margin-top: 0.5rem; font-size: 0.8125rem; }
 :global([data-blast-ui]) .cr-csv-filename { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :global([data-blast-ui]) .cr-csv-summary { display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.875rem; line-height: 1.5; }
 :global([data-blast-ui]) .cr-csv-summary span { color: var(--muted); }

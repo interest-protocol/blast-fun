@@ -14,7 +14,7 @@
 .note { font-size: .875rem; font-weight: 400; color: var(--muted); }
 
 .rows { display: grid; margin: 0; padding: 0; list-style: none; }
-.rows > li + li { border-block-start: 1px solid var(--hair); }
+.rows > li:not(:first-child) { border-block-start: 1px solid var(--hair); }
 .rows > li { min-inline-size: 0; padding-block: .75rem; }
 .rows > li:last-child { padding-block-end: 0; }
 
