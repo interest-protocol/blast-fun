@@ -90,10 +90,11 @@ function withdrawAction({ verb, block, waiting, working, ready }: WithdrawFormVi
   return { verb, waiting: "Checking your settings", working };
 }
 
-/** The form's coin. A send can take all of it out of the wallet, and the form stays on it until that send has ended. */
-function formCoin(held: WalletCoinView | null, sending: Ready | null, unconfirmed: Unconfirmed | null): WalletCoinView | null {
+/** The coin on `own`'s form. A send can take all of it out of the wallet, and the form stays on it until that send has ended. */
+function formCoin(own: string, coins: readonly WalletCoinView[] | null, key: string | null, sending: Ready | null, unconfirmed: Unconfirmed | null): WalletCoinView | null {
+  const held = coins?.find((each) => each.key === key) ?? null;
   if (unconfirmed) return held ?? { ...unconfirmed.ready.coin, atoms: 0n, amount: 0, value: 0 };
-  return sending?.coin ?? held;
+  return sending?.own === own ? sending.coin : held;
 }
 
 /**
@@ -174,7 +175,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   // Only the wallet that sent it can ask after it. Another one fills in its own form meanwhile.
   const unconfirmed = sent?.ready.own === own ? sent : null;
   const typed = unconfirmed?.ready ?? { coin: { key: coinKey }, amount, to };
-  const coin = formCoin(coins?.find((each) => each.key === typed.coin.key) ?? null, sending?.own === own ? sending : null, unconfirmed);
+  const coin = formCoin(own, coins, typed.coin.key, sending, unconfirmed);
   if (coin === null) {
     const rows = coins === null ? null : heldCoins(coins, query);
     const held = coins !== null && coins.some((each) => each.atoms > 0n);
