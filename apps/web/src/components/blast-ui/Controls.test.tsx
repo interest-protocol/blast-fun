@@ -265,8 +265,8 @@ test("kit actions block repeat clicks and allow a focused explanation only when 
   const click = () => { actions++; };
   const explain = () => { hints++; };
   await act(async () => root.render(<>
-    <KitButton status="busy" onClick={click} onUnavailablePress={explain}>Save</KitButton>
-    <KitButton status="done" onClick={click}>Sent</KitButton>
+    <KitButton loading onClick={click} onUnavailablePress={explain}>Save</KitButton>
+    <KitButton done onClick={click}>Sent</KitButton>
     <KitIcon aria-label="Refresh" busy onClick={click}><svg /></KitIcon>
     <KitButton aria-disabled onClick={click} onUnavailablePress={explain}>Check form</KitButton>
   </>));

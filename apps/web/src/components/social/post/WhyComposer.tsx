@@ -89,7 +89,7 @@ export function WhyComposer({ entryId, kind, onPosted }: Readonly<{
       <ThesisCard head={<><ThesisCardTitle>{whyPrompt(kind)}</ThesisCardTitle><IconButton size="xs" aria-label="Cancel" onClick={close}><CloseIcon /></IconButton></>}>
         <ThesisField text={text} onText={(next) => { setText(next); setRefusal(null); }} label={whyPrompt(kind)} placeholder="Add a note"
           disabled={posting} failure={refusal} fieldRef={field} onSubmit={() => void post()} onEscape={close}
-          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void post()} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
+          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void post()} loading={posting}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
     </form>
   );

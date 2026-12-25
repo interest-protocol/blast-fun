@@ -11,6 +11,7 @@ import { shortAddress } from "@blast/core/lib/format.ts";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { GoogleLogo, HelmetMark, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
@@ -135,10 +136,10 @@ export function SignInContent({
         key={id}
         onClick={() => onMethod?.(method)}
         size="xl"
-        status={isWaiting ? "busy" : "idle"}
+        aria-busy={isWaiting}
         variant={method === "x" ? "ink" : "default"}
       >
-        {isWaiting ? null : icon}
+        {isWaiting ? <Spinner /> : icon}
         <span className={styles.methodLabel}>{label}</span>
       </KitButton>
     );

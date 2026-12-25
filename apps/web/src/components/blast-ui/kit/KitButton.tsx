@@ -1,6 +1,5 @@
 "use client";
 
-import { LoadingIndicator } from "../LoadingIndicator.tsx";
 import { ActionButton, type ActionButtonPresses } from "./ActionButton.tsx";
 import clsx from "clsx";
 import { IntentLink, RouteLink } from "../NavigationLink.tsx";
@@ -28,7 +27,7 @@ type KitButtonLook = {
   wrap?: boolean;
   /** `.start`: content to the left, for a wide row-like button. */
   start?: boolean;
-  /** A leading icon from `Icons.tsx`. Give it `className="k-ico"` when the button can be busy or done, so the ring or check replaces it. */
+  /** A leading icon from `Icons.tsx`. Give it `className="k-ico"` when the button can be done, so the check replaces it. */
   icon?: ReactNode;
   /** The desktop hotkey chip after the label; the shortcut itself goes in `aria-keyshortcuts`. */
   hotkey?: string;
@@ -67,12 +66,16 @@ export type KitButtonProps = Omit<
   ComponentPropsWithRef<"button">,
   "style" | "children"
 > &
-  KitButtonLook & ActionButtonPresses & (
-    /** Show a ring while busy and a check on completion. Both block additional presses. */
-    | { status?: "idle" | "busy" | "done"; loading?: never; loadingLabel?: never }
-    /** Label the pending state when it needs a spoken explanation. */
-    | { status?: never; loading: boolean; loadingLabel: string }
-  );
+  KitButtonLook & ActionButtonPresses & {
+    /** Working: a ring takes the words' place and the button keeps its size. Presses wait. */
+    loading?: boolean;
+    /** What it is doing, read out and named while it works ("Claiming"). */
+    loadingLabel?: string;
+    /** Leaves with the trade page's files, which still pass it: `busy` is `loading`. */
+    status?: "idle" | "busy";
+    /** It worked: a check before the words. Presses do nothing. */
+    done?: boolean;
+  };
 
 /**
  * The board's labelled action (`.k-btn`). A native button; an unavailable
@@ -90,8 +93,9 @@ export function KitButton({
   icon,
   hotkey,
   status,
-  loading,
+  loading = status === "busy",
   loadingLabel,
+  done = false,
   className,
   children,
   type = "button",
@@ -101,19 +105,21 @@ export function KitButton({
     <ActionButton
       {...props}
       focusableDisabled={!props.disabled && (!loading || props["aria-disabled"] !== undefined)}
-      aria-busy={loading || status === "busy" || props["aria-busy"] || undefined}
-      aria-disabled={status === "done" || props["aria-disabled"] || undefined}
+      aria-busy={loading || props["aria-busy"] || undefined}
+      aria-disabled={done || props["aria-disabled"] || undefined}
+      aria-label={loading && loadingLabel ? loadingLabel : props["aria-label"]}
       className={classes(
         { variant, danger, size, block, wrap, start },
-        status === "done",
-        className,
+        done,
+        clsx(loading && styles.loading, className),
       )}
       type={type}
     >
-      {status === "busy" ? <Spinner weight="thin" /> : null}
-      {status === "done" ? <CheckIcon className={clsx("k-ok", styles.success)} /> : null}
+      {loading ? <span className={styles.ring}><Spinner /></span> : null}
+      {done ? <CheckIcon className={clsx("k-ok", styles.success)} /> : null}
       {icon}
-      {loading ? <LoadingIndicator label={loadingLabel}>{children}</LoadingIndicator> : children}
+      {children}
+      {loading && loadingLabel ? <span aria-label={loadingLabel} className="vh" role="status">{loadingLabel}</span> : null}
       {hotkey ? <KeyChip>{hotkey}</KeyChip> : null}
     </ActionButton>
   );

@@ -42,9 +42,9 @@ export function HomeRetry({ className, failed, fetching, name, onRetry, waiting 
   return <KitButton
     aria-disabled={waiting || undefined}
     aria-label={waiting ? `Retry ${name} (waiting)` : fetching ? `Retry ${name} (loading)` : `Retry ${name}`}
-    className={clsx(className, retryStyles.delayedSpinner)}
+    className={className}
     onClick={() => void onRetry()}
     size="sm"
-    status={fetching && !waiting ? "busy" : "idle"}
+    loading={fetching && !waiting}
   >Retry</KitButton>;
 }

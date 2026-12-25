@@ -35,7 +35,7 @@ function UnavailableCoin({ id }: Readonly<{ id: string }>) {
   const follow = useWatchStar({ presale_id: id, name: "this coin" }, true);
   return <li className={styles.unavailable}>
     <span title={id}>{id.slice(0, 7)}…{id.slice(-6)}</span>
-    <KitButton size="lg" onClick={follow.toggle} disabled={follow.waiting || !follow.on} status={follow.pending ? "busy" : "idle"}>
+    <KitButton size="lg" onClick={follow.toggle} disabled={follow.waiting || !follow.on} loading={follow.pending}>
       {follow.retry ? "Retry My coins" : "Unfollow coin"}
     </KitButton>
   </li>;

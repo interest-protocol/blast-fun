@@ -35,7 +35,6 @@ button:global(.k-btn).main.waiting:global(:is([data-blast-ui] *)) {
 
 @media (prefers-reduced-motion: reduce) {
   .ring { animation: ring-wait var(--t4) step-end !important; }
-  .ring > :global(.k-spin) { animation: none !important; }
 }
 
 /* Beside the first word, also when the reason takes two lines. */

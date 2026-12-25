@@ -179,13 +179,13 @@ export function MainAction({ verb, block, waiting, working, done, onPress, buys 
       data-cursor={buys && act?.kind === "trade" ? "buy" : undefined}
       className={clsx(styles.main, (look === "blocked" || look === "wrong" || look === "waiting") && styles.blocked, look === "waiting" && styles.waiting, className)}
       size="xl"
-      status={look === "done" ? "done" : "idle"}
+      done={look === "done"}
       variant={look ? VARIANTS[look] : "primary"}
       wrap
     >
       <span className={clsx("num", styles.words)} ref={shown}>
         {look === "wrong" ? <AlertCircleIcon strokeWidth={2.2} className={styles.warning} /> : null}
-        {busy ? <span className={styles.ring}><Spinner weight="thin" /></span> : null}
+        {busy ? <span className={styles.ring}><Spinner /></span> : null}
         {words}
       </span>
     </KitButton>

@@ -1,7 +1,6 @@
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SpinnerRow } from "#web/components/blast-ui/kit/Spinner.tsx";
 
-import styles from "#web/components/blast-ui/blocks/home/HomeRetry.module.css";
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 
 export type ListEndProps = Readonly<{
@@ -40,10 +39,9 @@ export function ListEnd({ more, shown, marginPx, label, pending = false, retry, 
       aria-disabled={blocked || undefined}
       aria-label={waiting ? "Try again (waiting)" : undefined}
       block
-      className={styles.delayedSpinner}
       onClick={retry}
       size="lg"
-      status={pending && !waiting ? "busy" : undefined}
+      loading={pending && !waiting}
       variant="text"
     >Try again</KitButton>;
   }

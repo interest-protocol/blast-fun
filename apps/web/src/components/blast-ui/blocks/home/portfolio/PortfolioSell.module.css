@@ -7,8 +7,6 @@
   from { max-inline-size: 2.75rem; }
   to { min-inline-size: 0; max-inline-size: 0; padding-inline: 0; margin-inline-start: -.25rem; }
 }
-.sellTrigger[aria-busy="true"] .sellLabel { visibility: hidden; }
-.sellTrigger > :global(.k-spin) { position: absolute; inset: 0; margin: auto; pointer-events: none; }
 
 /* The surface is Home's kit popup (BlastMenu `surface="kit"`); the presets are kit.css's `.mm-i` rows. */
 .sellMenu { min-inline-size: 7.5rem; }

@@ -157,7 +157,7 @@ function Composer({ coinType, shows, symbol, tall = false, request, onPosted }: 
       <ThesisCard open head={<><Me /><span className={styles.shows} id={position}>{shows}</span></>}>
         <ThesisField tall={tall} text={posted ?? text} onText={(next) => { setText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
           describedBy={position} disabled={settled} failure={failure} onSubmit={() => void submit()}
-          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
+          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} loading={posting}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
     </form>
   );

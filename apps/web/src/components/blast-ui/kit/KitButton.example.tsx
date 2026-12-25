@@ -97,7 +97,7 @@ const examples: KitExample[] = [
     height: 80,
     render: () => (
       <div className={styles.row}>
-        <KitButton size="xl" status="busy" variant="primary">
+        <KitButton size="xl" loading variant="primary">
           <span className="num">Buy</span>
         </KitButton>
       </div>
@@ -110,7 +110,7 @@ const examples: KitExample[] = [
     height: 80,
     render: () => (
       <div className={styles.row}>
-        <KitButton size="xl" status="done" variant="primary">
+        <KitButton size="xl" done variant="primary">
           <span className="num">Bought</span>
         </KitButton>
       </div>
