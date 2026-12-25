@@ -154,6 +154,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, [active, own, undoAccount, undo]);
 
+  // Closing Withdraw while one waits to be confirmed: its form goes, so its toast stays until it is read.
+  const left = useRef({ sent, onResult });
+  useLayoutEffect(() => { left.current = { sent, onResult }; });
+  useLayoutEffect(() => {
+    if (!active) return;
+    return () => {
+      const { sent: waiting, onResult: tell } = left.current;
+      // A check that is still out tells its own answer.
+      if (waiting && !held.current) tell(waiting.result, waiting.ready.amountText, false);
+    };
+  }, [active]);
+
   const name = dotSuiName(to);
   useEffect(() => {
     if (name === null) return;

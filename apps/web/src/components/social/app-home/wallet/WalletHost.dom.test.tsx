@@ -267,7 +267,10 @@ for (const [late, checks] of [["by the next press", 0], ["only by a second check
     const { button, close, fill, press, text } = await withdrawal(t);
     const first = await press();
     await waitFor(() => button().textContent === "Check withdrawal", "the way to check it");
+    const receipt = () => toasts().find(({ id }) => id === `withdraw:${DIGEST}`)?.duration;
+    assert.notEqual(receipt(), Infinity, "the form itself says it");
     await close();
+    assert.equal(receipt(), Infinity, "with the form gone, its message stays until it is read");
     await fill();
     assert.equal(button().textContent, "Withdraw 1 SUI");
     const asked = { requestId: first.requestId, knownDigest: DIGEST };
