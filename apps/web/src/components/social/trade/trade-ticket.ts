@@ -115,7 +115,7 @@ export type TradeTicketCta = Readonly<{
 export const WAITING = { session: "Restoring your session", balance: "Checking your balance", price: "Finding the best price" } as const;
 
 /** The one-press fix for a balance that could not be read. */
-export const BALANCE_FAILED = "Balance didn’t load. Try again";
+export const BALANCE_FAILED = "Balance couldn’t load. Try again";
 
 /** The coin takes no trades: no amount and no wallet changes that. */
 export const NOT_TRADING: TradeBlock = { reason: "This coin isn’t trading right now", tone: "wrong" };

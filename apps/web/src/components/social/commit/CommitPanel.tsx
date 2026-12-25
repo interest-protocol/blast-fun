@@ -406,7 +406,7 @@ const minAtoms = (a: bigint, b: bigint) => (a < b ? a : b);
 function PayBalance({ controls: { balance, balancePending, member, payCoin, walletCoinsState, wrong } }: Controls) {
   if (balancePending) return <TradeBalance pending />;
   if (!member) return <TradeBalance />;
-  if (walletCoinsState !== "ready" || balance.status === "unavailable") return <TradeBalance>Balance didn’t load</TradeBalance>;
+  if (walletCoinsState !== "ready" || balance.status === "unavailable") return <TradeBalance>Balance couldn’t load</TradeBalance>;
   if (balance.status === "loading") return <TradeBalance pending />;
   return <TradeBalance figure={balanceFigure(payCoin.atoms, payCoin.decimals)} tone={wrong ? "down" : null} unit={payCoin.symbol} />;
 }

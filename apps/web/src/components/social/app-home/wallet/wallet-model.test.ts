@@ -96,7 +96,7 @@ test("the button names each mistake, before what is still missing, and none can 
     [{ coin: usdc, amount: "0.001", to: "0x12" }, ["Use a 0x address or name.sui", "wrong", "to"]],
     [{ amount: "1", to: OWN }, ["That is your own address", "wrong", "to"]],
     [{ amount: "1", to: "pal.sui", lookup: lookup("missing") }, ["No wallet uses that name", "wrong", "to"]],
-    [{ amount: "1", to: "pal.sui", lookup: lookup("error") }, ["That name didn’t load. Try again", "name"]],
+    [{ amount: "1", to: "pal.sui", lookup: lookup("error") }, ["That name couldn’t load. Try again", "name"]],
   ] satisfies [Partial<WithdrawInput>, string[]][]) {
     assert.deepEqual(reason(over), expected);
     const { ready, line, amountBad, toBad } = form(over);

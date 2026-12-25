@@ -84,7 +84,7 @@ test("the button says why a payment in another coin cannot go through, and each 
   assert.deepEqual(press({ selected: deep, status: "no-route" }), ["Can’t pay with DEEP. Pick another coin", "pick"]);
   assert.deepEqual(press({ status: "temporary-error" }), ["Price didn’t load. Try again", "refresh"]);
   assert.deepEqual(press({ status: "expired" }), ["Get a new price", "refresh"]);
-  assert.deepEqual(press({ balance: { status: "unavailable", retry: () => void calls.push("balance") } }), ["Balance didn’t load. Try again", "balance"]);
+  assert.deepEqual(press({ balance: { status: "unavailable", retry: () => void calls.push("balance") } }), ["Balance couldn’t load. Try again", "balance"]);
   assert.equal(block({ balance: { status: "unavailable", retry: null } }), null, "nothing to read again");
 });
 

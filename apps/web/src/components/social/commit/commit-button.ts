@@ -47,7 +47,7 @@ export function commitButton(state: CommitButtonState, paths: CommitButtonPaths)
   if (state.balance.status === "loading") return { ...base, waiting: "Checking your balance" };
   if (state.balance.status === "unavailable") {
     const { retry } = state.balance;
-    return { ...base, block: retry ? { reason: BALANCE_FAILED, fix: retry } : { reason: "Balance didn’t load", tone: "wrong" } };
+    return { ...base, block: retry ? { reason: BALANCE_FAILED, fix: retry } : { reason: "Balance couldn’t load", tone: "wrong" } };
   }
   if (refusal === "insufficient" || state.short) return { ...base, block: { reason: `Add ${state.input.payWith}`, fix: paths.deposit } };
   return base;

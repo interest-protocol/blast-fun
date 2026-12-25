@@ -86,7 +86,7 @@ function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): Walle
 /** A form that is ready still waits for the account's Undo choice: sending without it would skip an Undo the trader asked for. */
 function withdrawAction({ verb, block, waiting, working, ready }: WithdrawFormView, preference: WithdrawalPreference) {
   if (ready === null || preference.status === "ready") return { verb, block, waiting, working };
-  if (preference.status === "error") return { verb, block: { reason: "Settings didn’t load. Try again", fix: preference.retry }, working };
+  if (preference.status === "error") return { verb, block: { reason: "Settings couldn’t load. Try again", fix: preference.retry }, working };
   return { verb, waiting: "Checking your settings", working };
 }
 

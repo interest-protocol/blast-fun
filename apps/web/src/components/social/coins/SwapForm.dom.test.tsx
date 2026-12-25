@@ -624,7 +624,7 @@ test("a balance that did not load stands on the button, and the press reads only
     </SocialViewerProvider>,
   )));
   const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
-  await waitFor(() => button.textContent === "Balance didn’t load. Try again", "the failed read on the button");
+  await waitFor(() => button.textContent === "Balance couldn’t load. Try again", "the failed read on the button");
   up = true;
   asked.length = 0;
   await act(async () => button.click());

@@ -209,7 +209,7 @@ test("a late opt-in and a failed settings read never start an immediate send", a
   await press();
   const retry = t.mock.fn();
   await render({ status: "error", retry });
-  assert.equal(button().textContent, "Settings didn’t load. Try again");
+  assert.equal(button().textContent, "Settings couldn’t load. Try again");
   await press();
   assert.equal(retry.mock.callCount(), 1);
   assert.equal(send.mock.callCount(), 0);
@@ -272,7 +272,7 @@ test("a name that did not load is looked up again from the button, and only a pr
   assert.ok(isOff(button()));
   await waitFor(() => lookups.length === asked + 1, "the first lookup");
   await act(async () => lookups[asked]!.fail());
-  assert.equal(button().textContent, "That name didn’t load. Try again");
+  assert.equal(button().textContent, "That name couldn’t load. Try again");
   await press();
   assert.equal(button().textContent, "Withdraw 2 SUI");
   assert.ok(isOff(button()));
