@@ -10,20 +10,12 @@ import { test } from "node:test";
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
 import { board as leaderboard } from "../../src/components/blast-ui/blocks/leaderboard/example-board.ts";
-import { COINS, CURVE_COIN, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
-
-async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
-  const end = Date.now() + timeout;
-  while (!(await check())) {
-    if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : await what()}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
 const retainedBoard = (page: Page) => page.getByRole("button", { name: "Service status: Showing last available launches" });

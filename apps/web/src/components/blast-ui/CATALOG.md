@@ -2761,7 +2761,7 @@ The contents of Home's Search dialog: topic tabs, the grouped results as a listb
 
 [blocks/home/swap/SwapDialog.tsx](blocks/home/swap/SwapDialog.tsx) · examples [blocks/home/swap/SwapDialog.example.tsx](blocks/home/swap/SwapDialog.example.tsx) · `/dev/ui#blocks/home/swap/SwapDialog`
 
-Home's Swap dialog.
+Home's Swap dialog: the swap's steps in the one window part.
 
 | Example | Title | Frame |
 | --- | --- | --- |

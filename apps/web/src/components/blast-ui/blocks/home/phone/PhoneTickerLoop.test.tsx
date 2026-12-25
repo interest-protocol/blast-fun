@@ -67,7 +67,7 @@ async function strip(t: TestContext, leaders: readonly PhoneTickerLeader[]) {
   host.setAttribute("data-blast-ui", "");
   const root = createRoot(host);
   const show = (coins: readonly PhoneTickerLeader[], buy: PhoneTickerBuy | null = null) => act(async () => root.render(
-    <PaidPlaces keys={PAID}><PhoneTicker buy={buy} leaders={coins} onHold={(held) => { holds.push(held); }} /></PaidPlaces>));
+    <PaidPlaces keys={PAID}><PhoneTicker buy={buy} leaders={coins} onRetry={() => {}} onHold={(held) => { holds.push(held); }} /></PaidPlaces>));
   t.after(async () => {
     await act(async () => root.unmount());
     host.remove();
@@ -315,6 +315,17 @@ test("a mouse that lets go beside the strip ends its hold", async (t) => {
   await act(async () => { list().querySelector("a")!.dispatchEvent(testEvent("pointerdown", { pointerType: "mouse" })); });
   assert.deepEqual(holds, [true]);
   await act(async () => { document.body.dispatchEvent(testEvent("pointerup", { pointerType: "mouse" })); });
+  await wait(250);
+  assert.deepEqual(holds, [true, false]);
+});
+
+test("Retry that goes away under a resting finger lets the order go once the finger leaves", async (t) => {
+  const { holds, host, show, wait } = await strip(t, []);
+  const retry = host.querySelector("button")!;
+  await act(async () => { retry.dispatchEvent(testEvent("touchstart", { touches: [{ target: retry }] })); });
+  await show(coins(10));
+  assert.equal(retry.isConnected, false);
+  await act(async () => { retry.dispatchEvent(testEvent("touchend", { touches: [] })); });
   await wait(250);
   assert.deepEqual(holds, [true, false]);
 });

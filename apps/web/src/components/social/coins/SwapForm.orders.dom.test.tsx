@@ -318,6 +318,25 @@ test("a limit sell asks Aftermath for exactly what the ticket shows, and a refus
   assert.equal(signed.length, 0);
 });
 
+/** At $1.6M the coin costs $0.002: a limit buy waits 25% lower, a limit sell twice as high, each for a week; a DCA runs five times, an hour apart. */
+const WEEK = { expiryDurationMs: 604_800_000 };
+const HOURLY = { frequencyMs: 3_600_000, tradesAmount: 5, delayTimeMs: 0, maxAllowableSlippageBps: 100 };
+const SPENDS_USD = { allocateCoinType: usd.coinType, allocateCoinAmount: "90000000n", buyCoinType: coin.coinType, isSponsoredTx: false };
+const SPENDS_COIN = { allocateCoinType: coin.coinType, allocateCoinAmount: "5000000000000n", buyCoinType: usd.coinType, isSponsoredTx: false };
+// One host draws the ticket for a coin on its curve ("rail") and for one in a pool ("swap"): the same figures must ask for the same order.
+for (const host of ["rail", "swap"] as const) for (const [tab, side, amount, order] of [
+  ["Limit", "buy", "90", { ...SPENDS_USD, ...WEEK, outputToInputExchangeRate: 1 / 0.0015 }],
+  ["Limit", "sell", "5000", { ...SPENDS_COIN, ...WEEK, outputToInputExchangeRate: 0.004 }],
+  ["DCA", "buy", "90", { ...SPENDS_USD, ...HOURLY, coinPerTradeAmount: "18000000n" }],
+  ["DCA", "sell", "5000", { ...SPENDS_COIN, ...HOURLY, coinPerTradeAmount: "1000000000000n" }],
+] as const) test(`${tab} ${side} asks for exactly the order on the ticket: ${host}`, async (t) => {
+  const { asked, signers, address } = orderDesk(t, refused);
+  const { type, press } = await openTicket(t, { tab, side, signers, host });
+  await type("amount", amount);
+  await press("[data-trade]");
+  assert.deepEqual(asked, [{ walletAddress: address, ...order }]);
+});
+
 // Astra, 2026-12-23: pressed at a $3.2M target, the cap moved before the release, and a $4M target was sent.
 for (const [how, begin, end] of [
   ["the mouse", DOWN, UP],

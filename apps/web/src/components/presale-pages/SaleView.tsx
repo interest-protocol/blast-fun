@@ -93,7 +93,8 @@ import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState,
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
-import { chartedPoolKey, usePresalePoolRead } from "./presale-pool-read.ts";
+import { chartedPoolKey } from "#web/components/launchpad/coin/coin-chart-options.ts";
+import { usePresalePoolRead } from "./presale-pool-read.ts";
 import { CoinOpenedAtProvider } from "./coin-opened-at.tsx";
 import { checkStatsOf, type CheckSource } from "#web/components/social/bonding/coin-checks.ts";
 import { useCheckLinks, useCheckVerdict } from "#web/components/social/bonding/use-coin-checks.ts";

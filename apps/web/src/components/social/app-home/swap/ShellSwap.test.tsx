@@ -27,7 +27,7 @@ const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { createCommitQuotes } = await import("../../commit/commit-quote.ts");
 const { commitSaleOf, commitViewerOf } = await import("../../commit/commit-view.ts");
 
-async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap />) {
+async function mount(t: TestContext, signedIn: boolean, phone = false, surface = <ShellSwap home={false} />) {
   const match = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => query === SHELL_PHONE_QUERY ? { ...match(query), matches: phone } : match(query));
   const reads: string[] = [];
@@ -107,7 +107,7 @@ test("desktop guests use Home's sign-in gate without mounting a second trade sur
 /** On 2026-12-23 S opened Swap on Home alone; on a coin page nothing heard it. */
 test("the trader's own Swap key opens Swap outside Home, never while typing", async t => {
   t.after(() => saveDesktopPrefs({ keys: DEFAULT_HOTKEYS }));
-  await mount(t, true, false, <><ShellSwap /><input aria-label="Amount" /></>);
+  await mount(t, true, false, <><ShellSwap home={false} /><input aria-label="Amount" /></>);
   const press = (key: string, target: EventTarget = document.body, modifiers = {}) => act(async () => {
     target.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers }));
   });
@@ -256,7 +256,7 @@ async function mountPresale(t: TestContext) {
   } };
   t.after(() => { quotes.dispose(); quotesClient.clear(); });
   const toasts: string[] = [];
-  const swap = await mount(t, true, true, <ToastRoute show={(title) => { toasts.push(title); }}><FeedOverlaysProvider value={{ commitKit: kit }}><ShellSwap /></FeedOverlaysProvider></ToastRoute>);
+  const swap = await mount(t, true, true, <ToastRoute show={(title) => { toasts.push(title); }}><FeedOverlaysProvider value={{ commitKit: kit }}><ShellSwap home={false} /></FeedOverlaysProvider></ToastRoute>);
   t.mock.method(globalThis, "fetch", walletReads([sui]).wrap(globalThis.fetch));
   await swap.open();
   await act(async () => findButton("Select coin")!.click());

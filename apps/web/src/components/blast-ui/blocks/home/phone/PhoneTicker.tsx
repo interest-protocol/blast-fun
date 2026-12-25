@@ -231,9 +231,19 @@ function useRowHold(onHold: (held: boolean) => void) {
     },
     onTouchCancel: lift,
     onTouchEnd: lift,
-    onTouchStart: () => {
+    onTouchStart: ({ target }: TouchEvent<HTMLElement>) => {
       touching.current = true;
       report(true);
+      // What leaves the row under the finger, as Retry does once the Top 10 is there, still hears the finger go; the row does not.
+      const lifted = new AbortController();
+      const gone = () => {
+        lifted.abort();
+        if ((target as Node).isConnected) return;
+        touching.current = false;
+        settle();
+      };
+      target.addEventListener("touchend", gone, { signal: lifted.signal });
+      target.addEventListener("touchcancel", gone, { signal: lifted.signal });
     },
   };
   return { handlers, glide };

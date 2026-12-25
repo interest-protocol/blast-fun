@@ -20,7 +20,8 @@ import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInte
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
-import { coinChartOptions, coinScreenSlots, type CoinActionSlots, type ThesesSlot } from "#web/components/launchpad/coin/CoinSlots.tsx";
+import { coinChartOptions } from "#web/components/launchpad/coin/coin-chart-options.ts";
+import { coinScreenSlots, type CoinActionSlots, type ThesesSlot } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
 import { canWidenPool, readChartSnapshot, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";

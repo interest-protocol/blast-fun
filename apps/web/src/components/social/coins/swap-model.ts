@@ -624,27 +624,18 @@ export function salePair(action: TradeAction): SwapPair {
   return action.side === "sell" ? { in: key, out: cash } : { in: action.payKey ?? action.pay ?? cash, out: key };
 }
 
-/**
- * The plain swap's pair (Blast mode's dock `Swap`): the gate's
- * `bxDrawerCoin('trade')`, whose `coinFlow` sells USDC for SUI (`inK: 'usdc'`,
- * `outK: 'sui'`) until either side is picked.
- */
-export const PLAIN_SWAP_PAIR: SwapPair = Object.freeze({ in: "usdc", out: "sui" });
-
 /** The sale coin's wallet key; SUI's is "sui" and USDC's "usdc", like their balance rows, so each swaps against the other. */
 function saleKey({ coin }: TradeAction): string {
   return coin.presale_id ?? walletCoinKey(coin.coin_type);
 }
 
 /**
- * What the shell's `openTrade` opens: with no argument the plain swap; with a
- * sale page's Buy or Sell (`encodeTradeAction`) that sale's pair, and its coin
- * for the picker (the wallet may not hold it); anything else, nothing.
- * `screen` is the trade screen it opens on: a Buy or Sell keeps the sale's
- * coin in focus, so the screen is named for it (OA-48); the plain swap has none.
+ * What the shell's `openTrade` opens: a Buy or Sell of one coin (`encodeTradeAction`), its pair, and
+ * the coin for the picker (the wallet may not hold it); anything else, nothing. `screen` is the trade
+ * screen it opens on: it keeps the coin in focus, so the screen is named for it (OA-48). A swap with
+ * no coin chosen is the Swap window (`app-home/swap`).
  */
-export function tradeOpening(argument: string | undefined): Readonly<{ pair: SwapPair; action: TradeAction | null; screen: CoinScreen }> | null {
-  if (argument === undefined) return { pair: PLAIN_SWAP_PAIR, action: null, screen: { kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out } };
+export function tradeOpening(argument: string | undefined): Readonly<{ pair: SwapPair; action: TradeAction; screen: CoinScreen }> | null {
   const action = decodeTradeAction(argument);
   if (action === null) return null;
   const pair = salePair(action);

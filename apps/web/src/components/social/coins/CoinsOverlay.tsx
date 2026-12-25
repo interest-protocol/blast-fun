@@ -78,7 +78,7 @@ export function CoinsOverlay() {
   useShellAction("openAllCoins", () => open({ kind: "all" }));
   function openTrade(argument: string | undefined) {
     const trade = tradeOpening(argument);
-    if (trade) open(trade.screen, trade.action ? [tradableCoinView(trade.action.coin)] : []);
+    if (trade) open(trade.screen, [tradableCoinView(trade.action.coin)]);
   }
 
   useShellAction("openTrade", (argument) => {
