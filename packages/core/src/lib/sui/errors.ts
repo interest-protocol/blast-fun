@@ -36,12 +36,27 @@ const SUI_ERROR_NAMES: readonly (readonly [RegExp, string])[] = [
   // `src/client/core-resolver.ts`: no coin is left to pay for gas.
   [/^No valid gas coins found for the transaction\./, "SuiNoGasCoins"],
   [/^Could not resolve gas payment/, "SuiNoGasCoins"],
-  // `src/client/core-resolver.ts`: an input object the node could not load.
-  [/^The following input objects are invalid: /, "SuiInputObjectUnavailable"],
-  [/^Failed to fetch object: /, "SuiInputObjectUnavailable"],
   // `src/client/errors.ts`: a transaction lookup that found nothing.
   [/^Transaction [1-9A-HJ-NP-Za-km-z]{32,44} not found$/, "SuiTransactionNotFound"],
 ];
+
+/**
+ * An input object the node could not load: it has not got it, or not at the
+ * version the transaction names. Said of what an earlier transaction has just
+ * made, it means the node has not caught up.
+ */
+const OBJECT_UNAVAILABLE: readonly RegExp[] = [
+  // `src/client/core-resolver.ts`.
+  /^The following input objects are invalid: /,
+  /^Failed to fetch object: /,
+  // The fullnode's own words, which `src/grpc/core.ts` passes on. Measured on mainnet, 2026-12-25.
+  /^Object 0x[0-9a-f]+ not found$/i,
+  /^provided version doesn't match for object 0x/i,
+  /Could not find the referenced object 0x/i,
+  /because object 0x[0-9a-f]+ .* is unavailable for consumption/i,
+];
+
+const isObjectUnavailable = (error: Error): boolean => OBJECT_UNAVAILABLE.some((pattern) => pattern.test(error.message));
 
 /**
  * `SimulationError` always assigns `executionError`, set or not, so the
@@ -51,6 +66,7 @@ const SUI_ERROR_NAMES: readonly (readonly [RegExp, string])[] = [
 const isSimulationError = (error: Error): boolean => "executionError" in error;
 
 function suiErrorName(error: Error): string | null {
+  if (isObjectUnavailable(error)) return "SuiInputObjectUnavailable";
   if (isSimulationError(error)) return "SuiSimulationError";
   return SUI_ERROR_NAMES.find(([pattern]) => pattern.test(error.message))?.[1] ?? null;
 }
@@ -79,6 +95,15 @@ export function withNamedSuiErrors<T>(work: Promise<T>): Promise<T> {
   return work.catch((error: unknown) => {
     throw nameSuiError(error);
   });
+}
+
+/** Whether `error`, or anything in its cause chain, is the node lacking an object a transaction takes. */
+export function nodeLacksObject(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && current instanceof Error; depth += 1, current = current.cause) {
+    if (isObjectUnavailable(current)) return true;
+  }
+  return false;
 }
 
 /** The coin, wallet and held amount in the SDK's balance wording, when it names them. */

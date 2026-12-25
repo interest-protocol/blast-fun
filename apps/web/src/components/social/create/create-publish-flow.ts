@@ -324,7 +324,7 @@ function publishRefusal(code: string, error: Readonly<Record<string, unknown>>, 
     case "budget_exceeded":
       return sponsorLimit(error.reason);
     case "service_unavailable":
-      return "Publishing is temporarily unavailable. Retry in a few minutes.";
+      return error.reason === "step_saved" ? "This step is taking longer than usual. Resume to go on." : "Publishing is temporarily unavailable. Retry in a few minutes.";
     default:
       return "Publishing was refused.";
   }
