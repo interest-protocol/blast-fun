@@ -246,7 +246,7 @@ export function TradeRail<Input extends TradeInput>({
   });
   const rows = curveQuoteRows({
     estimate: shownEstimate, asset, direction, rate, slippageBps: state.input.slippageBps, signers: useLaunchpadSigners(),
-    priceChanged: state.phase === "review", bonded, payment: payment.details,
+    priceChanged: state.phase === "review", bonded: bonded ?? null, payment: payment.details,
   });
   const usd = railUsd(figures, asset, direction, state.input.amount, received, amountAsset);
   return (
