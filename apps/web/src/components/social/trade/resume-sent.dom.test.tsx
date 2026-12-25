@@ -3,6 +3,7 @@ import test from "node:test";
 
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { batchWorld, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
@@ -15,7 +16,7 @@ const { resumeSentTrades } = await import("./resume-sent.ts");
 const { adoptSentTrades } = await import("./sent-trades.ts");
 const { keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
 
-const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
+const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " ")).join(" / ");
 
 test("trades sent before a reload say how they ended, each on its own coin, and once, also with the page of one open", async (t) => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));

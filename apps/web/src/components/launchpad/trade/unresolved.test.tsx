@@ -11,6 +11,7 @@ import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerPro
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
 import { gateWhileUnresolved, unresolvedTrade } from "./curve-trade-provider-model";
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 
@@ -126,10 +127,10 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   const confirmed = controllers.buy.getState();
   assert.equal(confirmed.phase, "succeeded");
   const notification = await waitFor(() => container.querySelector("[data-sonner-toast]"), "the confirmed buy toast", 750);
-  assert.match(notification.textContent!, /Bought\s+TOAD/);
+  assert.match(wordsOf(notification), /Bought\s+TOAD/);
   assert.equal(notification.querySelector("a")?.href, confirmed.explorerUrl);
   await act(async () => receiptRead.resolve());
-  await waitFor(() => /Bought .* TOAD for 10 SUI/.test(notification.textContent?.replace(/\s+/g, " ") ?? ""), "the same toast to show the verified fill", 750);
+  await waitFor(() => /Bought .* TOAD for 10 SUI/.test(wordsOf(notification).replace(/\s+/g, " ")), "the same toast to show the verified fill", 750);
   assert.ok(notification.querySelector('image[href="/blast-ui/coins/sui.svg"]'));
   assert.equal(container.querySelectorAll("[data-sonner-toast]").length, 1);
   assert.equal(fixture.calls.execute, 1);
@@ -146,7 +147,7 @@ test("confirmed curve buys and sells show one toast each and late receipts only 
   }, "the sell review", 750);
   await act(async () => controllers.sell.approve(review.review.id));
   const sellToast = await waitFor(() => [...container.querySelectorAll("[data-sonner-toast]")].find(
-    (toast) => /Sold\s+TOAD/.test(toast.textContent ?? ""),
+    (toast) => /Sold\s+TOAD/.test(wordsOf(toast)),
   ), "the confirmed sell toast", 750);
   await act(async () => sellToast.querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click());
   await waitFor(() => !sellToast.isConnected, "the sell toast to close", 750);
@@ -241,7 +242,7 @@ test("a curve confirmation follows its signer across navigation and stays out of
       if (late) {
         await waitFor(() => buy.getState().phase === "ambiguous", "the buy Sui does not show yet", 750);
         const sent = await waitFor(() => container.querySelector("[data-sonner-toast]"), "the sent toast", 750);
-        assert.doesNotMatch(sent.textContent!, /Bought/);
+        assert.doesNotMatch(wordsOf(sent), /Bought/);
         fixture.state.confirmation = "checkpointed";
         receipt.resolve();
       }
@@ -252,7 +253,7 @@ test("a curve confirmation follows its signer across navigation and stays out of
         assert.equal(container.querySelectorAll("[data-sonner-toast]").length, 0);
       } else {
         const toast = await waitFor(() => [...container.querySelectorAll("[data-sonner-toast]")].find(
-          (shown) => /Bought\s+TOAD/.test(shown.textContent ?? ""),
+          (shown) => /Bought\s+TOAD/.test(wordsOf(shown)),
         ), "the buy toast", 750);
         assert.equal(container.querySelectorAll("[data-sonner-toast]").length, 1);
         if (scenario === "switch before receipt") {
@@ -262,8 +263,8 @@ test("a curve confirmation follows its signer across navigation and stays out of
           assert.equal(state.phase, "succeeded");
           if (state.phase !== "succeeded") return assert.fail();
           await waitFor(() => session.completed[state.digest], "the verified buy receipt", 750);
-          assert.match(toast.textContent!, /Bought\s+TOAD/);
-          assert.doesNotMatch(toast.textContent!, / for /);
+          assert.match(wordsOf(toast), /Bought\s+TOAD/);
+          assert.doesNotMatch(wordsOf(toast), / for /);
         }
       }
     });
