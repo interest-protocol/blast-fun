@@ -108,7 +108,8 @@
 .action {
   position: sticky;
   z-index: 2;
-  bottom: 0;
+  /* `--dock-lift`: how much of the window's foot a page's own bar covers. */
+  bottom: max(0px, var(--dock-lift, 0px) - .75rem);
   display: flex;
   flex-direction: column;
   margin: -.5rem calc(var(--sheet-px, 1.5rem) * -1) -.75rem;
