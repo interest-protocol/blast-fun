@@ -16,7 +16,7 @@ export function ErrorFallback({ error, retry }: ErrorFallbackProps) {
       page
       heading={1}
       role="alert"
-      title="This page could not load"
+      title="This page couldn’t load"
       action={<>
         <KitButton variant="primary" onClick={again}>Try again</KitButton>
         <KitButtonLink href="/">Back to Home</KitButtonLink>

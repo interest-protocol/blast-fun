@@ -277,7 +277,7 @@ export function CreatorEarnings({
         </p>
       ) : null}
       {read.status === "error" ? (
-        <EmptyState action={<KitButton onClick={read.retry}>Try again</KitButton>} role="alert" title="Creator earnings could not load">
+        <EmptyState action={<KitButton onClick={read.retry}>Try again</KitButton>} role="alert" title="Creator earnings couldn’t load">
           {read.error}
         </EmptyState>
       ) : null}

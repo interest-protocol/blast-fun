@@ -72,7 +72,7 @@ function DepositQr({ qr, problem }: Required<Pick<WalletDepositProps, "qr" | "pr
   return (
     <div className={clsx(styles.qr, styles.problem)}>
       <p className="ws-line" data-err="true" role="alert"><DiagnosticText message={problem.message} /></p>
-      <KitButton onClick={problem.onRetry} size="sm" variant="line">Retry</KitButton>
+      <KitButton onClick={problem.onRetry} size="sm" variant="line">Try again</KitButton>
     </div>
   );
 }

@@ -82,7 +82,7 @@ function WalletRecord({ address, nowMs, page, retry, month, receipts, readAt = n
         : <TradesFrame pending /> : null}
       {section === "theses" ? <PublicAccount address={address} failed="Theses did not load">{(callsign) => <ProfileTheses callsign={callsign} />}</PublicAccount> : null}
       {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={scope} /> : null}
-      {section === "calls" ? <PublicAccount address={address} failed="Calls could not load">
+      {section === "calls" ? <PublicAccount address={address} failed="Calls couldn’t load">
         {(callsign) => <ProfileCalls callsign={callsign ?? ""} key={callsign} loading={callsign === null} nowMs={nowMs} />}
       </PublicAccount> : null}
     </ActivityTabs>

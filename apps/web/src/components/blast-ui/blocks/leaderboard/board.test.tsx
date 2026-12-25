@@ -631,7 +631,7 @@ test("a trader who sold nothing opens on Holding, one with nothing says so, and 
 
   await click(host.querySelector('[aria-label="Trades for @kai"]')!);
   const alert = await waitFor(() => host.querySelector('[role="alert"]'), "failure");
-  assert.match(alert.textContent!, /Can’t load trades/);
+  assert.match(alert.textContent!, /Trades couldn’t load/);
   down = false;
   await click(alert.querySelector("button")!);
   await waitFor(() => host.querySelector('section[aria-label="Trades by @kai"]'), "second try");

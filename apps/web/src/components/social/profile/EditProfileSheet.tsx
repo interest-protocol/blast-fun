@@ -588,7 +588,7 @@ export function EditProfileSheet({
         setEdit(body);
       },
       (error: unknown) => {
-        if (read === reading.current) setLoadError({ message: publicErrorMessage(error, "Your profile could not load."), retry: true });
+        if (read === reading.current) setLoadError({ message: publicErrorMessage(error, "Your profile couldn’t load."), retry: true });
       },
     );
   }

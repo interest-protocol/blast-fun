@@ -502,7 +502,7 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />
-      {form.linkFailed && !coin ? <span className={createStyles.fieldError}>The linked coin could not load. Select it to continue.</span> : null}
+      {form.linkFailed && !coin ? <span className={createStyles.fieldError}>The linked coin couldn’t load. Select it to continue.</span> : null}
       <AmountField form={form} />
       {coin?.metadataAvailable === false ? (
         <p>

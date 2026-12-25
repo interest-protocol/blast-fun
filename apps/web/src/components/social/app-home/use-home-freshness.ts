@@ -3,7 +3,7 @@ import { DELAY_DETAIL, delayLead, isFeedDelayed } from "../feed-format.ts";
 import type { AsOf } from "@blast/core/web/contracts/items.ts";
 
 export function useHomeFreshness(source: string, stamp: AsOf | null | undefined, refreshFailed = false, active = true) {
-  useServiceNotice(active && refreshFailed ? source + " could not refresh. Showing the last available data." : null);
+  useServiceNotice(active && refreshFailed ? source + " couldn’t refresh. Showing the last available data." : null);
   useServiceNotice(active && stamp && isFeedDelayed(stamp) ? source + " · " + delayLead(stamp.lag_ms) + " " + DELAY_DETAIL : null);
 }
 

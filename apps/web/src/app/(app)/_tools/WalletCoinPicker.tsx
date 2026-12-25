@@ -53,7 +53,7 @@ export function WalletCoinPicker({ open, onClose, owner, current, hidden, onChoo
       close();
     } catch {
       if (selection.current === request) {
-        setError("Coin details could not load. Select the coin again to retry.");
+        setError("Coin details couldn’t load. Select the coin again to retry.");
         setSelecting(false);
       }
     }
@@ -64,7 +64,7 @@ export function WalletCoinPicker({ open, onClose, owner, current, hidden, onChoo
         <div className={clsx(pickerStyles.swapDialog, styles.body)}>
           {balances.isError ? (
             <p role="alert">
-              Your coins could not load.{" "}
+              Your coins couldn’t load.{" "}
               <KitButton variant="line" size="sm" onClick={() => void balances.refetch()} type="button">
                 Retry
               </KitButton>

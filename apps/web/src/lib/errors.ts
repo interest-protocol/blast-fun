@@ -68,7 +68,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   authentication_unavailable: "Sign-in could not be checked. Sign in again and retry.",
   request_cancelled: "The request was cancelled.",
   invalid_response: "Something went wrong. Try again.",
-  page_unavailable: "This page could not load. Try again.",
+  page_unavailable: "This page couldn’t load. Try again.",
   publish_failed: "Publishing could not finish.",
   publish_in_progress: "This draft is publishing in another tab. Finish there first.",
   draft_undo_unavailable: "That coin isn’t open for Undo any more.",
@@ -79,7 +79,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   wallet_confirmation_incomplete: "Wallet confirmation didn’t finish. Nothing was sent. Try again.",
   bridge_quote_expired: "That quote expired. Try again.",
   bridge_send_failed: "The bridge could not be sent. Try again.",
-  bridge_balance_failed: "Your balance could not load. Try again.",
+  bridge_balance_failed: "Your balance couldn’t load. Try again.",
   bridge_wallet_wrong_chain: "Your wallet is on another network. Switch it and try again.",
   withdraw_build_failed: "The withdrawal could not be prepared. Try again.",
   // Coin names (`contracts/coin-names.ts`): the buying route's refusals and the sheet's own states.

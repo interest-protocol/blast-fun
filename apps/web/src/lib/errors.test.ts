@@ -24,8 +24,8 @@ test("known failures carry safe codes and validated support references", () => {
 
 
 test("unknown public codes use the caller's safe recovery copy", () => {
-  assert.equal(publicErrorCopy("secret_provider_code", "Prices could not load. Try again."), "Prices could not load. Try again.");
-  assert.equal(publicErrorCopy(null, "Prices could not load. Try again."), "Prices could not load. Try again.");
+  assert.equal(publicErrorCopy("secret_provider_code", "Prices couldn’t load. Try again."), "Prices couldn’t load. Try again.");
+  assert.equal(publicErrorCopy(null, "Prices couldn’t load. Try again."), "Prices couldn’t load. Try again.");
   // The paused sheet's banner says only what failed; the note under the steps says "saved", the button says retry.
   assert.deepEqual(splitDiagnostic(diagnosticMessage(publicErrorCopy("publish_failed"), { code: "publish_failed" })), { text: "Publishing could not finish.", detail: "Code: publish_failed." });
 });

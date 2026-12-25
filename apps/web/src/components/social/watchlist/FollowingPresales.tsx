@@ -48,7 +48,7 @@ export function FollowingList({ items, status, changes, nowMs, onRetry, errorMes
   const { field, matches, searching, clear } = useListSearch("profile:presales:saved", "Followed presales");
   const pending = status === "loading" && !items.length;
   let empty = <EmptyActivity title="No followed presales yet" />;
-  if (status === "error" && !items.length) empty = <ActivityError title="Followed presales could not load" retry={onRetry}>
+  if (status === "error" && !items.length) empty = <ActivityError title="Followed presales couldn’t load" retry={onRetry}>
     {errorMessage ? <DiagnosticText message={errorMessage} /> : null}</ActivityError>;
   else if (searching && items.length) empty = <NoMatches what="presales" onClear={clear} />;
   return <DataList columns={PRESALE_COLUMNS.saved} empty={empty} label="Followed presales" pending={pending} search={field(!pending)}

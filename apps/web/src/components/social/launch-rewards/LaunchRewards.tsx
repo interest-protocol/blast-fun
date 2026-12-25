@@ -188,7 +188,7 @@ function List<Row>({
   if (pages.status === "loading") return <LaunchRewardsSkeleton {...skeleton} />;
   if (pages.status === "error") {
     return (
-      <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title={errorTitle ?? `${subject} could not load`}>
+      <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title={errorTitle ?? `${subject} couldn’t load`}>
         {errorTitle ? null : <>Nothing changed: {describeReason(pages.failed ?? "unreachable")}. Try again in a moment.</>}
       </EmptyState>
     );
@@ -435,7 +435,7 @@ function CreatorRights({ reads, claims }: Readonly<{ reads: ReturnType<typeof us
       {rows.map((row) => <CreatorRight key={row.launchId} row={row} claims={claims} wallet={reads.address} />)}
       {rows.length === 0 && failure === null && pending ? <CreatorRightsSkeleton label={LISTS.rights.loading} /> : null}
       {failure !== null ? (
-        <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title={`${LISTS.rights.title} could not load`}>
+        <EmptyState action={<KitButton onClick={retry}>Try again</KitButton>} role="alert" title={`${LISTS.rights.title} couldn’t load`}>
           Nothing changed: {describeReason(failure)}. Try again in a moment.
         </EmptyState>
       ) : null}

@@ -260,7 +260,7 @@ test("failed account verification in Calls stays stopped until explicit retry", 
       await act(async () => settleQueries(client));
       const panel = host.querySelector('[role="tabpanel"]:not([hidden])')!;
       assert.equal(checks, reads);
-      assert.match(panel.textContent ?? "", /Calls could not load/);
+      assert.match(panel.textContent ?? "", /Calls couldn’t load/);
       const retry = [...panel.querySelectorAll("button")].find(button => button.textContent === "Try again")!;
       if (reads === 1) await act(async () => retry.click());
     }

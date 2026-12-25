@@ -334,7 +334,7 @@ function Chart(execution: Execution) {
     {market.isPending ? <SkeletonRows count={4} label="Loading market prices" /> :
       <Plot order={order} prices={prices} selected={selected} select={select} market={points} current={current} now={now} figure={figure}
         measure={inCap ? "Market cap" : `${asset.symbol} price in ${quote.symbol}`} />}
-    {market.isError && !market.data && <div className={styles.note}>Price chart did not load <KitButton onClick={() => void market.refetch()}>Retry</KitButton></div>}
+    {market.isError && !market.data && <div className={styles.note}>Price chart did not load <KitButton onClick={() => void market.refetch()}>Try again</KitButton></div>}
     <SelectedTrade {...execution} />
   </>;
 }
@@ -411,7 +411,7 @@ export function OrderDetail({ order, address }: Readonly<{ order: Order; address
   const asset = useAsset(order.asset);
   const quote = useAsset(order.quote);
   if (asset.isError || quote.isError) return <><div className={styles.note}>Coin units unavailable
-    <KitButton onClick={() => { void asset.refetch(); void quote.refetch(); }}>Retry</KitButton></div>
+    <KitButton onClick={() => { void asset.refetch(); void quote.refetch(); }}>Try again</KitButton></div>
     {order.active && <Cancel order={order} address={address} reserved="Funds" />}</>;
   if (!asset.data || !quote.data) return <SkeletonRows count={6} label="Loading order" />;
   return <Result address={address} order={order} asset={asset.data} quote={quote.data} />;

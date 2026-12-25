@@ -134,7 +134,7 @@ function ConnectionList({ query, tab, q, search, setSearch, clear, own, visit, r
     {...connectionList(tab)}
     empty={empty}
     end={stale || query.hasNextPage ? <>
-      {stale ? <MissingRows text="New people could not load." retry={reread} /> : null}
+      {stale ? <MissingRows text="New people couldn’t load." retry={reread} /> : null}
       {query.hasNextPage ? <MoreRows key={visit + q} query={query} /> : null}
     </> : undefined}
     itemKey={account => account.callsign}

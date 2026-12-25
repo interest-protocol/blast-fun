@@ -45,7 +45,7 @@ export function useCountingHolders(coinType: string, enabled: boolean): boolean 
 export function CurrentMap({ coinType, units }: Readonly<{ coinType: string; units: LinkedUnits }>) {
   const read = useMapHolders(coinType, true);
   if (read.isError) return <EmptyState role="alert" title="Holders couldn’t load"
-    action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
+    action={<KitButton onClick={() => void read.refetch()}>Try again</KitButton>} />;
   if (!read.data) return <SkeletonRegion label="Loading holders"><SkeletonText>Top holders</SkeletonText></SkeletonRegion>;
   if (!read.data.holders.length && countsHolders(coinType)) return <EmptyState title={COUNTING_HOLDERS} />;
   return <CurrentHolderMap holders={read.data.holders} units={{ ...units, decimals: read.data.decimals ?? units.decimals }} />;

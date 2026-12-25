@@ -368,7 +368,7 @@ test("UI-20: the form stays visible for every session state but a failed load", 
     assert.match(failed, /Your draft couldn’t load/);
     assert.doesNotMatch(failed, /data-sec=|<fieldset|Continue to|aria-label="Publishing"/, `no form on ${step}`);
   }
-  assert.match(view(ready({ phase: "error", errorMessage: "Your account could not load. Try again." })), /Your account could not load\. Try again\./, "a sentence that says more than the title stays");
+  assert.match(view(ready({ phase: "error", errorMessage: "Your account couldn’t load. Try again." })), /Your account couldn’t load\. Try again\./, "a sentence that says more than the title stays");
   const loading = view(ready({ phase: "loading" }));
   assert.match(loading, /<fieldset[^>]*aria-busy="true"[^>]*disabled=""[^>]*inert=""/);
   assert.deepEqual([...loading.matchAll(/data-sec="([a-z]+)"/g)].map((match) => match[1]), ["token"]);

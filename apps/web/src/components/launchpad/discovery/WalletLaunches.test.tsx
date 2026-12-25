@@ -64,7 +64,7 @@ test("a wallet's launches are discovery rows linking to their coins, every lifec
   assert.match(container.textContent ?? "", /Live/);
 });
 
-test("an empty list is said only after a read that answered empty; a failed read says it could not load, never empty", async (t) => {
+test("an empty list is said only after a read that answered empty; a failed read says it couldn’t load, never empty", async (t) => {
   const empty = await mount(async () => ({ section: { state: "empty", provenance } }), t);
   assert.match(empty.textContent ?? "", /Launch a coin/);
   let answer: WalletLaunchesResponse | null = null;

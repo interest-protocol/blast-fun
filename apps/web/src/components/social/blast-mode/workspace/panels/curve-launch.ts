@@ -73,7 +73,7 @@ export async function readCurvePool(launchId: string, signal: AbortSignal): Prom
     marketReads(signal),
   );
   signal.throwIfAborted();
-  if (read.status === "unavailable" || read.data.kind !== "answer") throw new Error("The launch's curve could not load.");
+  if (read.status === "unavailable" || read.data.kind !== "answer") throw new Error("The launch's curve couldn’t load.");
   const { launch, quoteUsd } = read.data.value;
   if (launch.launchId !== launchId) throw new Error("The curve read answered for another launch.");
   const { quoteDecimals, memeDecimals } = launch.economics.inputs;

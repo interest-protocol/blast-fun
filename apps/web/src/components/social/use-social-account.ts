@@ -108,7 +108,7 @@ export function useSocialAccountRead(enabled = true, accountSeed?: PrivyAccountS
       initialData,
       queryFn: async ({ signal }) => {
         const result = await fetchSocialAccount({ getAccessToken: async () => authenticated ? tokenSource.current() : null, signal });
-        if (result.status === "error") throw new PublicError(publicErrorCopy(result.code, "Your account could not load. Try again."), result);
+        if (result.status === "error") throw new PublicError(publicErrorCopy(result.code, "Your account couldn’t load. Try again."), result);
         return result;
       },
       // One answer per ask: a failed read clears through the client's outage recheck (`recheckFailed`), not a retry ladder.
@@ -139,7 +139,7 @@ export function useSocialAccountRead(enabled = true, accountSeed?: PrivyAccountS
   // A refresh keeps the same user's last answer until the new one arrives, so
   // the shell and the page do not fall back to loading in between.
   const message = state.status === "error"
-    ? fetched?.message ?? publicErrorMessage(query.error, "Your account could not load. Try again.")
+    ? fetched?.message ?? publicErrorMessage(query.error, "Your account couldn’t load. Try again.")
     : undefined;
   return useMemo(() => ({
     status: state.status,

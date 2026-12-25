@@ -39,7 +39,7 @@ export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: numb
   usePayoutToasts(rewards.view?.latest ?? null, hidden);
   const mode = claimsMode(hydrated && !viewer.sessionPending, viewer.signedIn, status, account);
   if (mode === "error") {
-    return <ClaimsLoadError message={message} retry={refresh} title="Your account could not load" />;
+    return <ClaimsLoadError message={message} retry={refresh} title="Your account couldn’t load" />;
   }
 
 

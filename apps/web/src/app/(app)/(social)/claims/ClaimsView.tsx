@@ -149,6 +149,6 @@ function ClaimsAllocations({ data, nowMs, claims }: Readonly<{ data: ClaimsViewD
 
 function PendingHoldings({ failed, message, retry }: Readonly<{ failed: boolean; message?: string; retry?: () => void }>) {
   return failed ? (
-    <ClaimsLoadError message={message} retry={retry} title="Your holdings could not load" />
+    <ClaimsLoadError message={message} retry={retry} title="Your holdings couldn’t load" />
   ) : <DataList action columns={PRESALE_COLUMNS.backed} inset itemKey={String} items={[]} label="Presales to claim" pending row={() => null} />;
 }

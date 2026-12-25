@@ -1912,7 +1912,7 @@ for (const unavailable of ["loading", "error", "pending"] as const) for (const d
       await pauseForDraftSave();
       assert.equal(requestsWhileUnknown, 0);
       assert.deepEqual(createStore.guestRecovery().choice, { ownerId: account.account_id, disposition }, "unknown account identity must not clear the last authoritative choice");
-      if (unavailable === "error") assert.match(screen.container.querySelector('[role="alert"]')?.textContent ?? "", /Your account could not load/);
+      if (unavailable === "error") assert.match(screen.container.querySelector('[role="alert"]')?.textContent ?? "", /Your account couldn’t load/);
       identityAvailable = true;
       await screen.render(true);
       assert.equal(screen.container.querySelector("[data-guest-recovery]") === null, true);

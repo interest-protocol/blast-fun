@@ -75,7 +75,7 @@ export function useWalletCoins(key = ""): WalletCoinsRead {
   const coins = useMemo(() => (data && data.coins !== null ? walletCoinViews(data) : null), [data]);
   if (!signedIn) return { status: "none", coins: NO_COINS, retry };
   // A failed read, or a wallet the fullnode could not read, is the error state; a re-read keeps the last answer showing.
-  if (coins === null && (isError || data !== undefined)) return { status: "error", coins: NO_COINS, retry, message: publicErrorMessage(query.error, "Your wallet could not load. Nothing changed.", "service_unavailable") };
+  if (coins === null && (isError || data !== undefined)) return { status: "error", coins: NO_COINS, retry, message: publicErrorMessage(query.error, "Your wallet couldn’t load. Nothing changed.", "service_unavailable") };
   if (coins === null) return { status: "loading", coins: NO_COINS, retry };
   const total = data?.listing?.value_usd;
   return { status: "ready", coins, retry, value: total == null ? null : Number(total) };

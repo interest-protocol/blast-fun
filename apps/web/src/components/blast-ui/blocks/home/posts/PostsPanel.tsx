@@ -93,6 +93,6 @@ function PostList({ frame, grid, posts, handlers, onTrades, loading, empty, onRe
   }
   if (loading) return <PostPlaceholders grid={grid} count={4} label="Loading trades" />;
   if (!empty) return null;
-  if (onRetry) return <EmptyState action={<KitButton onClick={onRetry} size="lg">Retry</KitButton>} role="alert" title={empty} />;
+  if (onRetry) return <EmptyState action={<KitButton onClick={onRetry} size="lg">Try again</KitButton>} role="alert" title={empty} />;
   return <HomeEmpty title={empty} />;
 }

@@ -281,7 +281,7 @@ function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
 }>) {
   const details = error instanceof PublicError ? error : { code: "request_failed" };
   if (profile && !hasRows) {
-    return <EmptyState role="alert" title="Theses could not load" action={<KitButton onClick={retry} size="sm">Try again</KitButton>}>
+    return <EmptyState role="alert" title="Theses couldn’t load" action={<KitButton onClick={retry} size="sm">Try again</KitButton>}>
       {diagnosticMessage("Check your connection and try again.", details)}
     </EmptyState>;
   }

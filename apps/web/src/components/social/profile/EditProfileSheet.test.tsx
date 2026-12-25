@@ -399,7 +399,7 @@ test("while its read loads, the sheet holds every row's place", async (t) => {
 });
 
 test("a failed profile read shows its diagnostic without enabling a save", async (t) => {
-  await mount(t, null, null, undefined, "Your profile could not load. Close this and try again. Code: service_unavailable. Reference: profile-read-213.");
+  await mount(t, null, null, undefined, "Your profile couldn’t load. Close this and try again. Code: service_unavailable. Reference: profile-read-213.");
   assert.match(sheet().innerHTML, /Code: service_unavailable/);
   assert.match(sheet().innerHTML, /Reference: profile-read-213/);
   blockedBy("Your profile can’t be edited here");
@@ -408,7 +408,7 @@ test("a failed profile read shows its diagnostic without enabling a save", async
 
 test("a profile that did not load is read again from the button", async (t) => {
   let reads = 0;
-  await mount(t, null, null, undefined, "Your profile could not load.", undefined, undefined, () => void reads++);
+  await mount(t, null, null, undefined, "Your profile couldn’t load.", undefined, undefined, () => void reads++);
   blockedBy("Your profile didn’t load. Try again");
   await click(main());
   assert.equal(reads, 1);

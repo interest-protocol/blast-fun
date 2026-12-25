@@ -174,7 +174,7 @@ test("wallet loading, setup, errors and visitors keep the forms visible with una
     assert.doesNotMatch(guest, /860|412\.38/);
   }
   const error = render([{ kind: "pick", mode: "withdraw" }], { wallet: { status: "error" } });
-  assert.match(text(error), /Your wallet could not load\. Try again/);
+  assert.match(text(error), /Your wallet couldn’t load\. Try again/);
   // The code stays off the trader's screen, on the element for a support report (TRUE-6).
   assert.doesNotMatch(text(error), /Code:/);
   assert.match(error, /data-diagnostic="Code: service_unavailable\."/);
@@ -238,7 +238,7 @@ test("until the wallet read lands the swap says nothing about the fee, so it nev
   // Withdraw promises no payer before the read: a placeholder while it loads, no fee line without a wallet to read.
   const fee = (wallet: CoinSheetWallet) => render([{ kind: "wd", key: "sui" }], { wallet }).match(/<dt>Network fee<\/dt><dd>(.*?)<\/dd>/)?.[1] ?? "";
   assert.match(fee({ status: "loading" }), /^<span aria-hidden="true"/, "loading shows a placeholder");
-  for (const wallet of [{ status: "visitor" }, { status: "error", message: "Your wallet could not load." }] as const) {
+  for (const wallet of [{ status: "visitor" }, { status: "error", message: "Your wallet couldn’t load." }] as const) {
     assert.doesNotMatch(render([{ kind: "wd", key: "sui" }], { wallet }), /Network fee/, `${wallet.status}: no empty fee line`);
   }
   assert.equal(fee(READY), "Paid by Blast");

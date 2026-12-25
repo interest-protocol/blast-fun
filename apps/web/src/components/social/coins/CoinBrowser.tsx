@@ -35,7 +35,7 @@ export function CoinBrowser({ coins, mode, load, state, onState, children, owned
       load(state.page, state.search.trim(), mode, controller.signal).then(result => {
         if (!controller.signal.aborted) setRemote({ key, result });
       }).catch(error => {
-        if (!controller.signal.aborted) setRemote({ key, error: publicErrorMessage(error, "Your coins could not load. Try again.") });
+        if (!controller.signal.aborted) setRemote({ key, error: publicErrorMessage(error, "Your coins couldn’t load. Try again.") });
       });
     }, state.search ? 200 : 0);
     return () => { controller.abort(); cancelRead(); };

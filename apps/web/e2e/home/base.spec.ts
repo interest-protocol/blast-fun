@@ -19,7 +19,7 @@ const KINDS = Object.entries(ONE_OF_EACH_KIND);
 const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
 // The words follow what is late: the first list, then the stream, then the list's own refresh.
 const retainedBoard = (page: Page) => page.getByRole("button", {
-  name: /^Service status: (Showing last available launches|Syncing · Prices may be delayed|Launches could not refresh\. Showing the last available data\.)$/,
+  name: /^Service status: (Showing last available launches|Syncing · Prices may be delayed|Launches couldn’t refresh\. Showing the last available data\.)$/,
 });
 const livePrices = (page: Page) => page.getByRole("dialog").getByText("Live", { exact: true });
 

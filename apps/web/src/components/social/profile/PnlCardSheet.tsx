@@ -80,7 +80,7 @@ function VisitorActions({ plays, image, video, recording, failed, retry }: Reado
 
 /** The trades did not load, so the still card stands there. Said where the playing card has its controls. */
 function Unread({ retry }: Readonly<{ retry: () => unknown }>) {
-  return <><p className={styles.pnlUnread} role="alert">The trades could not load.</p><RetryButton line retry={retry} /></>;
+  return <><p className={styles.pnlUnread} role="alert">The trades couldn’t load.</p><RetryButton line retry={retry} /></>;
 }
 
 function CardPreview({ card, failed, image, notice, replay }: Readonly<{

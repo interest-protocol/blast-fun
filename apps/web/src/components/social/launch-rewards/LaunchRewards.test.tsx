@@ -107,7 +107,7 @@ test("empty is said only after a read that answered empty; a failed read offers 
   assert.match(empty, /^Launch fees0 to claim/);
   const down = await mount("down", t);
   // The error says why, then how to recover.
-  assert.match(down, /Launch fees could not loadNothing changed: live data could not answer\. Try again in a moment\./);
+  assert.match(down, /Launch fees couldn’t loadNothing changed: live data could not answer\. Try again in a moment\./);
   assert.doesNotMatch(down, /No launch fees yet/);
   assert.match(down, /^Launch feesNot checked/, "a failed read is not a zero");
 });
@@ -127,7 +127,7 @@ test("with several wallets each row names its wallet in one section; empty is ne
   assert.equal(document.querySelectorAll("details").length, 1, "one Launch fees section, not one per wallet");
   // The second wallet's read fails here: one empty wallet is not "no launch fees".
   const partial = await mount("empty", t, { addresses: [WALLET, WALLET.replace(/a1$/, "a2")] });
-  assert.match(partial, /Launch fees could not load/);
+  assert.match(partial, /Launch fees couldn’t load/);
   assert.doesNotMatch(partial, /No launch fees yet/);
   assert.match(partial, /^Launch feesNot checked/);
 });
@@ -352,7 +352,7 @@ test("LP-17: no section only after every read answered empty; a pending read is 
   await act(async () => walletless.container.remove());
 
   const down = await mountRights(t, { wallet: [COIN_FIXTURE.launchId], account: "down", capHeld: false }, { claims: fakeClaims().claims });
-  assert.match(down.container.textContent ?? "", /Creator caps could not loadNothing changed: live data could not answer\. Try again in a moment\./);
+  assert.match(down.container.textContent ?? "", /Creator caps couldn’t loadNothing changed: live data could not answer\. Try again in a moment\./);
   assert.equal(rightsButtons().length, 1, "the wallet's launch is still offered");
   await act(async () => down.container.remove());
 
@@ -360,7 +360,7 @@ test("LP-17: no section only after every read answered empty; a pending read is 
     let retried = 0;
     const retry = () => void (retried += 1);
     const failed = await mountRights(t, { wallet: [], account: [], capHeld: false }, failing === "account" ? { account: { status: "failed", retry } } : { wallet: { status: "failed", retry } });
-    assert.match(failed.container.textContent ?? "", /Creator caps could not load/, failing);
+    assert.match(failed.container.textContent ?? "", /Creator caps couldn’t load/, failing);
     const button = [...failed.container.querySelectorAll("button")].find((candidate) => candidate.textContent === "Try again")!;
     await act(async () => button.click());
     assert.equal(retried, 1, failing);
@@ -476,13 +476,13 @@ test("verified X caps follow launch fees in their own section, merge once with w
   assert.ok(rightsButtons().every(button => button.closest("details")?.id === "claims-caps"));
   const sections = [...result.container.querySelectorAll("details")].map(section => section.id);
   assert.ok(sections.includes("claims-fees") && sections.indexOf("claims-fees") < sections.indexOf("claims-caps"), "optional caps cannot shift launch fees");
-  assert.doesNotMatch(result.container.textContent ?? "", /could not load creator caps/i);
+  assert.doesNotMatch(result.container.textContent ?? "", /couldn’t load creator caps/i);
   for (const wallet of [{ status: "loading" }, { status: "failed", retry: noop }] as const) {
     const { container } = await mountRights(t, { wallet: [], account: [], capHeld: false }, { claims, account, wallet });
     assert.doesNotMatch(container.textContent ?? "", /Wallet required|Set up wallet/);
     assert.equal(container.querySelector("[data-claim=claim_creator_caps]"), null);
     if (wallet.status === "loading") assert.ok(container.querySelector('[aria-label="Loading creator caps"]'));
-    else assert.match(container.textContent ?? "", /Creator caps could not load/);
+    else assert.match(container.textContent ?? "", /Creator caps couldn’t load/);
   }
   const other = await mountRights(t, { wallet: [], account: [], capHeld: false },
     { claims, account, wallet: { status: "ready", address: null } });

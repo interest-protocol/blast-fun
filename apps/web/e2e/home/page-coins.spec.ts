@@ -26,7 +26,7 @@ test("every page brings the coin list, a 404 too", async (t) => {
     if (heading) await page.locator("h1", { hasText: heading }).waitFor();
     const coins = await page.locator("#listed-coins").evaluateAll((all) => all.map((one) => (JSON.parse(one.textContent || "[]") as unknown[]).length));
     assert.ok(coins.length === 1 && coins[0]! > 0, `${path}: ${coins.length} lists, ${coins[0]} coins`);
-    assert.equal(await page.getByText("This page could not load").count(), 0, path);
+    assert.equal(await page.getByText("This page couldn’t load").count(), 0, path);
   }
   assert.deepEqual(broken, []);
 });

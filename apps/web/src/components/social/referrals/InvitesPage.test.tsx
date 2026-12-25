@@ -202,7 +202,7 @@ test("Invites shares the owner’s referral link and lists people and payments l
   failed = true;
   await refresh();
   assert.equal(rows().length, 3, "a failed refresh keeps the payments");
-  assert.match(list().textContent!, /New payments could not load/);
+  assert.match(list().textContent!, /New payments couldn’t load/);
   failed = false;
   empty = true;
   await refresh();
