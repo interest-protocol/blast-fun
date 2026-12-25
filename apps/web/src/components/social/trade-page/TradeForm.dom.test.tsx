@@ -6,6 +6,7 @@ import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/soci
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ } from "../../../../test/fixtures/social/commit/alon.ts";
+import type { MarketView } from "./trade-market-view.ts";
 import type { TradeSendInput, TradeSendResult } from "../trade/trade-kit.ts";
 
 const KESTREL = FIXTURE_COINS[2]!;
@@ -28,7 +29,13 @@ const { TradeForm } = await import("./TradeForm.tsx");
 const { useTradeCoin } = await import("./use-trade-coin.ts");
 const { useTradePage } = await import("./use-trade-page.ts");
 
+const { publishMarket } = await import("#web/components/launchpad/trade/orders/order-store.ts");
+const { suiCoin } = await import("../app-home/swap/swap-dialog-model.ts");
+
 const ignore = () => undefined;
+const SUI = suiCoin();
+/** Where the coin trades: a pool paid in SUI. */
+const KESTREL_VIEW = { coinType: KESTREL.coinType, poolKey: "pool", decimals: 9, quote: SUI, launch: null, major: false, supply: null, graduation: null } satisfies MarketView;
 
 /** The page's state and its form, with a wallet to change. The chart and the lists around them are not here. */
 function Page({ owner }: Readonly<{ owner: string }>) {
@@ -37,7 +44,7 @@ function Page({ owner }: Readonly<{ owner: string }>) {
   const { coin } = useTradeCoin(state.coin, KNOWN);
   return <>
     <button data-row="" onClick={() => openCoin(coinKey(LUMEN.coinType)!)}>Lumen</button>
-    <TradeForm balances={null} closed={false} coin={coin} onForm={({ type, side }) => followForm(type, side)} onHeld={setHeld} onSide={ignore} onSwap={() => pickType("swap")} retry={null} state={state} view={undefined} />
+    <TradeForm balances={null} closed={false} coin={coin} onForm={({ type, side }) => followForm(type, side)} onHeld={setHeld} onSide={ignore} onSwap={() => pickType("swap")} retry={null} state={state} view={state.coin === coinKey(KESTREL.coinType) ? KESTREL_VIEW : undefined} />
   </>;
 }
 
@@ -155,4 +162,22 @@ test("a limit on a coin still in presale says so and leads to its form, which is
   await waitFor(() => !page.container.querySelector(`a[href="/presale/${ALON_ID}"]`) && page.pays() === "", "an ordinary swap with nothing typed", 5_000);
   await page.back(`type=limit&coin=${ALON.coinType}`);
   await waitFor(() => page.title() === "Limit order" && !page.button().textContent!.includes("presale"), "a limit that waits for its price", 5_000);
+});
+
+test("an amount goes from Swap to Limit and back, but text an order refuses never becomes a number in Swap", async (t) => {
+  const page = await open(t);
+  await act(async () => publishMarket(KESTREL.coinType, { observed: Date.now(), cap: 20_000, quotePerToken: 0.1, quoteUsd: 3, quote: SUI }));
+  t.after(() => publishMarket(KESTREL.coinType, null));
+  await page.type("2.5");
+  await page.back(`type=limit&coin=${KESTREL.coinType}`);
+  await waitFor(() => page.title() === "Limit order" && page.pays() === "2.5", "the amount typed in Swap", 5_000);
+  await page.type("1,00");
+  await waitFor(() => page.button().textContent!.includes("Remove the comma"), "why it cannot be placed", 5_000);
+  await page.back(`coin=${KESTREL.coinType}`);
+  await waitFor(() => page.title() === "Swap" && page.pays() === "", "an empty swap", 5_000);
+  await page.type("4");
+  await page.back(`type=limit&coin=${KESTREL.coinType}`);
+  await waitFor(() => page.title() === "Limit order" && page.pays() === "4", "the amount typed last", 5_000);
+  await page.render(`0x${"3".repeat(64)}`);
+  await waitFor(() => page.pays() === "", "nothing of the last wallet in a limit", 5_000);
 });
