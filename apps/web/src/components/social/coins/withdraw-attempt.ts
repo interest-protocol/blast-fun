@@ -122,6 +122,25 @@ export function withdrawAttempt(key: string, last: WithdrawAttempt | null): With
   return current ?? { key, requestId: crypto.randomUUID(), digest: null };
 }
 
+export const STILL_SENDING = "Your earlier withdrawal is still being sent, so nothing new was sent. If this stays, reload the page.";
+/** The withdrawals on their way from this tab without a digest yet, whichever window sent them. */
+const sending = new Set<string>();
+
+/**
+ * Runs `send`, or answers null without running it while the same withdrawal is still on its way: a closed window forgets
+ * that one, and it would go out twice. An attempt with a digest sends nothing new, so it always runs.
+ */
+export async function sendOnce<Result>({ key, digest }: WithdrawAttempt, send: () => Promise<Result>): Promise<Result | null> {
+  if (digest !== null) return send();
+  if (sending.has(key)) return null;
+  sending.add(key);
+  try {
+    return await send();
+  } finally {
+    sending.delete(key);
+  }
+}
+
 /** Keeps the digest this attempt is sending, or with `null` forgets it: nothing was sent. */
 export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string | null, reservation = attempt.reservation): void {
   attempt.digest = digest;
