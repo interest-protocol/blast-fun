@@ -4,9 +4,10 @@ import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { FIXTURE_NOW as NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
+import type { LaunchChange } from "#web/components/social/bonding/sale-checks.ts";
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 import { SaleFirstScreen } from "./SaleFirstScreen.tsx";
-import { saleScreen, type LaunchGain, type SaleScreen } from "./sale-screen.ts";
+import { saleScreen, type SaleScreen } from "./sale-screen.ts";
 
 const detail = fixtureDetail("mrdn");
 const shown = saleScreen({ detail: { ...detail, terms: { ...detail.terms!, buyer_vesting: null } }, access: { kind: "open", range: null, tokens: null, afterList: false }, signedIn: true, mine: null }, NOW);
@@ -24,7 +25,7 @@ async function mounted(t: TestContext) {
 }
 /** What stands on the page, tags away. */
 const text = (html: string) => html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
-const gain = (dir: LaunchGain["dir"], percent: number): LaunchGain => ({ dir, percent, text: `${percent}%` });
+const gain = (dir: LaunchChange["dir"], percent: number): LaunchChange => ({ dir, bps: percent * 100, pct: `${percent}%` });
 /** The step's direction and its height as drawn, or null when the line stays level. */
 const step = (html: string) => /class="step" data-dir="(up|down)"[^>]*height="([\d.]+)rem"/.exec(html)?.slice(1).map((part) => (Number.isNaN(Number(part)) ? part : Number(part) * 16)) ?? null;
 

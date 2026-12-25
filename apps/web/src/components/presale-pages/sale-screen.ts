@@ -2,7 +2,7 @@ import { fundingState, isCapped, listOnly, saleExact, tinySaleFunding, walletLim
 import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 import { NO_VALUE, NOT_OPEN_YET, opensAt } from "@blast/core/web/format.ts";
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
-import { launchChange } from "#web/components/social/bonding/sale-checks.ts";
+import { launchChange, type LaunchChange } from "#web/components/social/bonding/sale-checks.ts";
 import { STOPPED } from "#web/components/social/commit/commit-button.ts";
 import { saleMcaps } from "#web/components/social/commit/commit-view.ts";
 import { unlockSpan } from "#web/components/social/commit/presale-rows.tsx";
@@ -43,8 +43,6 @@ export type Words = string | Readonly<{ before: string; to: number; after: strin
 /** What the main button does: takes the amount, opens the sign-in, asks the list again or waits for its answer, or says why nobody can press it. */
 export type SaleAction = Readonly<{ kind: "buy" }> | Readonly<{ kind: "sign_in" | "retry" | "waiting" | "blocked"; words: Words }>;
 
-export type LaunchGain = Readonly<{ dir: "up" | "down" | "flat"; text: string; percent: number }>;
-
 /** One buying stretch on the line. `go`: the viewer may buy in it, `off`: not in this one, `next`: it has not begun. */
 type Stretch = Readonly<{ name: string | null; tone: "go" | "off" | "next" }>;
 
@@ -52,7 +50,8 @@ export type SaleLine = Readonly<{
   entryLabel: string;
   entry: string | null;
   launch: string | null;
-  gain: LaunchGain | null;
+  /** Where trading starts against what buyers pay. */
+  gain: LaunchChange | null;
   stretches: readonly Stretch[];
   /** Only its allowlist may buy, so the stretches may have names: they keep a line of their own for every viewer. */
   names: boolean;
@@ -206,12 +205,6 @@ function actionOf(state: SaleState, { detail: { presale }, access }: SaleScreenI
   return blocked(opens === null ? NOT_OPEN_YET : { before: "Opens in ", to: opens, after: "" });
 }
 
-/** Where trading starts against what buyers pay, in whole percents: cut and never rounded up, so a loss reads as large as a gain. Under one percent it keeps its tenth. */
-export function launchGain(terms: SocialPresaleDetail["terms"]): LaunchGain | null {
-  const change = launchChange(terms);
-  return change && { dir: change.dir, text: change.pct.replace(/^(.[1-9]\d*)\.\d+%$/, "$1%"), percent: change.bps / 100 };
-}
-
 /** When a buyer's own coins come: a lock starts at each buyer's own claim, so it has a length and no date. */
 function lockText(vesting: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]): string | null {
   if (vesting === null) return null;
@@ -292,7 +285,7 @@ export function saleScreen(given: SaleScreenInput, nowMs: number): SaleScreen {
     line: launches ? {
       entryLabel: buying ? "Market cap you buy at" : "Presale market cap",
       ...saleMcaps(detail),
-      gain: launchGain(detail.terms),
+      gain: launchChange(detail.terms),
       stretches: stretchesOf(tone, state, access),
       names: access !== ANYONE && buying && listOnly(detail, nowMs),
       at: placeOf(state, input, nowMs),

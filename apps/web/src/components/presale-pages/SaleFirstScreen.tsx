@@ -7,7 +7,8 @@ import { NO_VALUE } from "@blast/core/web/format.ts";
 import { LockIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import type { LaunchGain, SaleFill, SaleLine, SaleScreen, Words } from "./sale-screen";
+import type { LaunchChange } from "#web/components/social/bonding/sale-checks.ts";
+import type { SaleFill, SaleLine, SaleScreen, Words } from "./sale-screen";
 import styles from "./SaleFirstScreen.module.css";
 import { useWords } from "./use-sale-screen";
 
@@ -27,11 +28,13 @@ function Answer({ screen: { state, title, sub, warns }, now }: Readonly<{ screen
 
 /** The line's thickness, the corner's radius and the step's least and largest height, in pixels at the page's size. */
 const LINE = 2.5, CORNER = 6, LEAST_STEP = 12, LARGEST_STEP = 60;
+/** A step of 20% is 35 pixels high. */
+const STEP_PER_BPS = .0175;
 const rem = (pixels: number) => `${pixels / 16}rem`;
 
 /** The jump from what buyers pay to where trading starts: as high as it is large, down as well as up. */
-function Step({ gain: { dir, percent } }: Readonly<{ gain: LaunchGain }>) {
-  const height = Math.round(Math.max(LEAST_STEP, Math.min(LARGEST_STEP, Math.abs(percent) * 1.75)));
+function Step({ gain: { dir, bps } }: Readonly<{ gain: LaunchChange }>) {
+  const height = Math.round(Math.max(LEAST_STEP, Math.min(LARGEST_STEP, Math.abs(bps) * STEP_PER_BPS)));
   const [from, to, turn] = dir === "down" ? [LINE / 2, height + LINE / 2, CORNER] : [height + LINE / 2, LINE / 2, -CORNER];
   return <svg className={styles.step} data-dir={dir} fill="none" height={rem(height + LINE)} strokeWidth={LINE} viewBox={`0 0 ${CORNER * 2} ${height + LINE}`} width={rem(CORNER * 2)}>
     <path d={`M0 ${from}Q${CORNER} ${from} ${CORNER} ${from + turn}V${to - turn}Q${CORNER} ${to} ${CORNER * 2} ${to}`} />
@@ -46,8 +49,8 @@ function dotAt(at: number, stretches: number): string {
 }
 
 /** The two figures share one size, the largest at which the longer one fits its half of a phone. */
-function figuresLength(launch: string, gain: LaunchGain | null): "long" | "medium" | undefined {
-  const words = gain ? `${launch} ${gain.text}` : launch;
+function figuresLength(launch: string, gain: LaunchChange | null): "long" | "medium" | undefined {
+  const words = gain ? `${launch} ${gain.pct}` : launch;
   const length = words.length - (words.match(/[.,]/g)?.length ?? 0) / 2;
   if (length > 14) return "long";
   return length > 10.5 ? "medium" : undefined;
@@ -60,7 +63,7 @@ function Line({ line: { entryLabel, entry, launch, gain, stretches, names, at, l
   return <div className={styles.line} data-tone={tone}>
     <dl data-length={figuresLength(launch ?? NO_VALUE, gain)}>
       <div><dt>{entryLabel}</dt><dd>{entry ?? NO_VALUE}</dd></div>
-      <div><dt>Trading starts at</dt><dd>{launch ?? NO_VALUE}{gain ? <> <span data-dir={gain.dir}>{gain.text}</span></> : null}</dd></div>
+      <div><dt>Trading starts at</dt><dd>{launch ?? NO_VALUE}{gain ? <> <span data-dir={gain.dir}>{gain.pct}</span></> : null}</dd></div>
     </dl>
     <div aria-hidden="true" className={styles.drawing} data-level={step ? undefined : ""}>
       <div>

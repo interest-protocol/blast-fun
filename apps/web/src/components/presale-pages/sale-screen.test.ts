@@ -4,7 +4,7 @@ import test from "node:test";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import { FIXTURE_NOW as NOW, fixtureDetail, fixtureViewerEntry } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { saleAccess, type SaleAccessReads } from "./sale-access.ts";
-import { launchGain, saleScreen, type SaleScreen } from "./sale-screen.ts";
+import { saleScreen, type SaleScreen } from "./sale-screen.ts";
 
 /*
  * The five cases of the approved design (Jose, 2026-12-25), and every state between them. Meridian raises 250,000 USDC,
@@ -111,21 +111,19 @@ test("buyers' coins are locked: the lock says how long after their own claim, an
   assert.equal(screen(sale({}, { buyer_vesting: undefined })).line?.lock, "Your coins: lock unknown");
 });
 
-test("the start against the entry is a whole percent, cut, and a loss reads as large as a gain", () => {
-  const gain = (entry: string | null, launch: string | null) => launchGain({ ...base.terms!, presale_price_quote: entry, launch_price_quote: launch });
-  assert.deepEqual([gain("0.0148", "0.0121")?.text, gain("867", "975")?.text, gain("2", "3.3")?.text, gain("62.5", "75")?.text], ["−18%", "+12%", "+65%", "+20%"]);
-  assert.deepEqual([gain("1", "5.499")?.text, gain("1", "0.0601")?.text, gain("1", "13.349")?.text], ["+449%", "−93%", "+1,234%"]);
-  assert.deepEqual([gain("1", "0.995")?.text, gain("1", "1.0099")?.text], ["−0.5%", "+0.9%"], "a real move under one percent is never 0%");
-  assert.deepEqual([gain("1", "1"), gain("0.333333333", "0.333333334")], [{ dir: "flat", text: "0%", percent: 0 }, { dir: "flat", text: "0%", percent: 0 }]);
-  assert.deepEqual([gain(null, "1"), gain("1", null), launchGain(null)], [null, null, null], "a missing price is no figure");
+test("the start against the entry: a loss reads as large as a gain, a rounding is none, a missing price is no figure", () => {
+  const gain = (entry: string | null, launch: string | null) => screen(sale({}, { presale_price_quote: entry, launch_price_quote: launch })).line!.gain;
+  assert.deepEqual([gain("0.0148", "0.0121")?.pct, gain("62.5", "75")?.pct, gain("1", "0.0601")?.pct, gain("1", "13.349")?.pct], ["−18%", "+20%", "−93%", "+1,234%"]);
+  assert.deepEqual(gain("0.333333333", "0.333333334"), { dir: "flat", pct: "0%", bps: 0 });
+  assert.deepEqual([gain(null, "1"), gain("1", null)], [null, null]);
 });
 
 test("no price: both market caps in the sale's coin, the same percent; no terms: no figure at all", () => {
   const sui = fixtureDetail("drft");
   const priced = screen(sui).line!;
   const unpriced = screen({ ...sui, terms: { ...sui.terms!, presale_price_usd: null, launch_price_usd: null } }).line!;
-  assert.deepEqual([priced.entry, priced.launch, priced.gain?.text], ["$760K", "$855K", "+12%"]);
-  assert.deepEqual([unpriced.entry, unpriced.launch, unpriced.gain?.text], ["222K SUI", "250K SUI", "+12%"]);
+  assert.deepEqual([priced.entry, priced.launch, priced.gain?.pct], ["$760K", "$855K", "+12%"]);
+  assert.deepEqual([unpriced.entry, unpriced.launch, unpriced.gain?.pct], ["222K SUI", "250K SUI", "+12%"]);
   const { entry, launch, gain, lock } = screen({ ...base, terms: null }).line!;
   assert.deepEqual([entry, launch, gain, lock], [null, null, null, null]);
 });
