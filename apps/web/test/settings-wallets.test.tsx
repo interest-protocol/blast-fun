@@ -19,7 +19,7 @@ const none = () => undefined;
 // The widest figures an address can have.
 const WALLETS = (["embedded", "slush", "external"] as const).map((kind, index) => ({ address: `0x${"d8".repeat(31)}0${index}`, kind, linked_at_ms: 1 }));
 const page = renderToStaticMarkup(
-  <SettingsView callsign="kai" celebrate explorer="suiscan" mode="account" onCelebrate={none} buyAlerts onBuyAlerts={none} cursorGlow={false} onCursorGlow={none}
+  <SettingsView callsign="kai" celebrate explorer="suiscan" mode="account" onCelebrate={none} buyAlerts onBuyAlerts={none} oneBuy={false} onOneBuy={none} cursorGlow={false} onCursorGlow={none}
     onExplorer={none} onLinkWallet={none} onUnlinkWallet={none} onLogOut={none} onNotification={none} onRetry={none} onSignIn={none} onTransactionDelay={none}
     settings={null} wallets={WALLETS} />,
 );
