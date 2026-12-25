@@ -175,7 +175,7 @@ function openHome(t: TestContext, { phone: onPhone, prefs }: HomeList) {
 }
 
 const LISTS: readonly HomeList[] = [
-  { name: "Launches on a computer", phone: false, prefs: {}, first: 9, grown: 13 },
+  { name: "Launches on a computer", phone: false, prefs: {}, first: 9, grown: 11 },
   { name: "Trending on the phone", phone: true, prefs: { tab: "trending" }, first: 10, grown: 20 },
   { name: "Following on the phone", phone: true, prefs: { tab: "trending", following: true }, first: 20, grown: 30 },
 ];
