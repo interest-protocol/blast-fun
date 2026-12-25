@@ -10,10 +10,10 @@ function memory(entries: Record<string, string> = {}) {
 }
 
 test("UI-07: device preferences: Celebrations and buy alerts on, Suiscan by default; junk and blocked storage read as defaults", () => {
-  assert.deepEqual(DEFAULT_DEVICE_PREFS, { celebrate: true, explorer: "suiscan", buyAlerts: true, cursorGlow: false });
-  assert.deepEqual(DEVICE_PREF_KEYS, { celebrate: "blast.celebrate", explorer: "blast.explorer", buyAlerts: "blast.buyAlerts", cursorGlow: "blast.cursorGlow" });
+  assert.deepEqual(DEFAULT_DEVICE_PREFS, { celebrate: true, explorer: "suiscan", buyAlerts: true, cursorGlow: false, oneBuy: false });
+  assert.deepEqual(DEVICE_PREF_KEYS, { celebrate: "blast.celebrate", explorer: "blast.explorer", buyAlerts: "blast.buyAlerts", cursorGlow: "blast.cursorGlow", oneBuy: "blast.oneBuy" });
   assert.deepEqual(readDevicePrefs(null), DEFAULT_DEVICE_PREFS);
-  assert.deepEqual(readDevicePrefs(memory({ "blast.celebrate": "false", "blast.explorer": '"suivision"', "blast.buyAlerts": "false", "blast.cursorGlow": "true" })), { celebrate: false, explorer: "suivision", buyAlerts: false, cursorGlow: true });
+  assert.deepEqual(readDevicePrefs(memory({ "blast.celebrate": "false", "blast.explorer": '"suivision"', "blast.buyAlerts": "false", "blast.cursorGlow": "true", "blast.oneBuy": "true" })), { celebrate: false, explorer: "suivision", buyAlerts: false, cursorGlow: true, oneBuy: true });
   assert.deepEqual(readDevicePrefs(memory({ "blast.celebrate": "{", "blast.explorer": '"etherscan"' })), DEFAULT_DEVICE_PREFS);
   const throwing = { getItem: () => { throw new Error("SecurityError"); }, setItem: () => { throw new Error("QuotaExceeded"); }, removeItem: () => { throw new Error("SecurityError"); } };
   assert.deepEqual(readDevicePrefs(throwing), DEFAULT_DEVICE_PREFS);

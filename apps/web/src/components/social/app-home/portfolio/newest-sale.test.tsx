@@ -5,6 +5,7 @@ import test from "node:test";
 import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { forgetTrades } from "../../../../../test/fixtures/social/forget-trades.ts";
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { Portfolio } from "./use-portfolio.tsx";
 
@@ -50,7 +51,7 @@ test("a Sell button kept from an earlier update sells the way the page would sel
   client.setQueryData(portfolioQuery(async () => null, undefined, false, WALLET).queryKey, wallet);
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   t.after(async () => {
-    await act(async () => { root.unmount(); ownTrades.setState(new Map(), true); });
+    await act(async () => { root.unmount(); forgetTrades(); });
     client.clear();
   });
   const quickBuys = createQuickBuys();

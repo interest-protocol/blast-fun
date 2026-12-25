@@ -2,14 +2,16 @@
 
 import clsx from "clsx";
 import { use, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useStore } from "zustand";
 
-import { ownTradeOf, ownTrades, TRADE_COIN, useBoughtAt, useOwnTrade, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { ownTradeOf, ownTrades, pressedTrades, TRADE_COIN, useBoughtAt, useOwnTrade, type CoinTrade } from "#web/components/blast-feel/trade-show.ts";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
+import { currentDevicePrefs, useDevicePrefs } from "../../../device-prefs.ts";
 import { useShellPrefs } from "../../../use-shell-prefs.ts";
 import { usePaidCoin } from "../PaidMark.tsx";
-import { boughtCoin, BUY_MODE_COIN, notDoneView, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
+import { boughtCoin, BUY_MODE_COIN, coveredNow, notDoneView, ownTradeView, pressedCoin, tradeWords, type BuyModeCoin, type BuyModeView } from "./buy-mode.ts";
 import { BuyModeFaces, type BuyModeRegister } from "./buy-mode-faces.ts";
 import styles from "./BuyMode.module.css";
 
@@ -37,7 +39,7 @@ function standsAt(root: Element): Readonly<{ left: number; top: number }> {
 type Look = Readonly<{ is: "hold" | "wait" | "done" | "note" | "failed"; side?: "buy" | "sell"; step?: number; covers?: NonNullable<BuyModeView> }>;
 
 /** The press comes first, then the trade. Only what must be read covers the coin: a trade on its way leaves the figures in sight. */
-function lookOf(says: BuyModeView, trade: OwnTrade | undefined): Look | null {
+function lookOf(says: BuyModeView, trade: CoinTrade | undefined): Look | null {
   if (says) return "note" in says ? { is: "note", covers: says } : { is: "hold", side: says.side, step: says.step, covers: says };
   if (!trade) return null;
   const { side, end } = trade;
@@ -53,6 +55,9 @@ function Face({ coin: read, register }: Readonly<{ coin: BuyModeCoin; register: 
   const trade = useOwnTrade(wallet, coinType);
   const coin = boughtCoin(read, useBoughtAt(wallet, coinType));
   const { held } = coin;
+  // A buy of any coin can leave too little for this one.
+  const covers = useStore(pressedTrades, () => coveredNow(coin));
+  const { buy } = pressedCoin(coin, trade, useDevicePrefs().oneBuy, covers);
   const latest = useRef(coin);
   const setAt = useRef(Number.POSITIVE_INFINITY);
   const look = lookOf(says, trade);
@@ -70,14 +75,17 @@ function Face({ coin: read, register }: Readonly<{ coin: BuyModeCoin; register: 
   useLayoutEffect(() => {
     const root = element.current?.parentElement;
     if (!root) return;
-    const now = () => pressedCoin(latest.current, ownTradeOf(ownTrades.getState(), latest.current.wallet, latest.current.coinType));
+    const now = () => {
+      const { current } = latest;
+      return pressedCoin(current, ownTradeOf(ownTrades.getState(), current.wallet, current.coinType), currentDevicePrefs().oneBuy, coveredNow(current));
+    };
     const remove = register(root, { coin: now, box: () => standsAt(root), setAt: () => setAt.current, show: setSays });
     return () => {
       remove();
       for (const name of [BUY_MODE_COIN, TRADE_COIN, "data-held", "data-own-trade"]) root.removeAttribute(name);
     };
   }, [register]);
-  const marks = { [BUY_MODE_COIN]: coin.buy.blocked ? "" : "buys", [TRADE_COIN]: coinType, "data-held": held === false ? "no" : null, "data-own-trade": trade && tradeIs(trade) };
+  const marks = { [BUY_MODE_COIN]: buy.blocked ? "" : "buys", [TRADE_COIN]: coinType, "data-held": held === false ? "no" : null, "data-own-trade": trade && tradeIs(trade) };
   // The coin around it is not this component's to draw, and its picture and name follow these.
   useLayoutEffect(() => {
     const root = element.current?.parentElement;
@@ -136,7 +144,7 @@ export function TradeLight() {
 }
 
 /** A trade on its way, or just done, as the parts of a coin show it; null when they show nothing. */
-function tradeIs({ end }: OwnTrade): "wait" | "done" | null {
+function tradeIs({ end }: CoinTrade): "wait" | "done" | null {
   if (!end) return "wait";
   return end === "confirmed" ? "done" : null;
 }
