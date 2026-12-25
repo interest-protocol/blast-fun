@@ -19,7 +19,7 @@ const REFUSED = /Redis operation unavailable/;
 /** One connection to a Redis on loopback. `answer` gets every command after the opening ones: a reply, or null for none. */
 async function connection(
   t: TestContext,
-  purpose: "quota" | "private-replay",
+  purpose: "cache" | "quota" | "private-replay",
   answer: (socket: Socket) => string | null,
 ) {
   t.mock.method(console, "info", () => undefined);
@@ -86,11 +86,30 @@ test("a command nobody called repeatable is refused on a reset connection, and t
   assert.equal(await redis.execute(["INCR", "count"]), 1);
 });
 
-test("a private replay proof is never sent twice, whatever its caller allows", async (t) => {
-  const { redis, seen } = await connection(t, "private-replay", losing([2], "+OK\r\n"));
-  await redis.execute(["SET", "proof-1", "1", "NX"]);
+test("a private replay proof is claimed once more on a new connection, and stays refused when the lost claim did run", async (t) => {
+  for (const [ran, answer] of [[false, "OK"], [true, null]] as const) {
+    let commands = 0;
+    const { redis, seen } = await connection(t, "private-replay", (socket) => {
+      commands++;
+      if (commands === 2) {
+        socket.resetAndDestroy();
+        return null;
+      }
+      return commands === 3 && ran ? "$-1\r\n" : "+OK\r\n";
+    });
+    await redis.execute(["SET", "proof-1", "1", "NX"]);
 
-  await assert.rejects(redis.execute(["SET", "proof-2", "1", "NX"], { repeatable: true }), REFUSED);
+    assert.equal(await redis.execute(["SET", "proof-2", "1", "NX"], { repeatable: true }), answer);
+    assert.deepEqual(seen(), { commands: 3, connections: 2 });
+  }
+});
+
+test("a cache command is never sent twice, whatever its caller allows: its reader goes to the source", async (t) => {
+  const { redis, seen } = await connection(t, "cache", losing([2]));
+  await redis.warm();
+  await redis.execute(["GET", "page"]);
+
+  await assert.rejects(redis.execute(["GET", "page"], { repeatable: true }), REFUSED);
   assert.equal(seen().commands, 2);
 });
 

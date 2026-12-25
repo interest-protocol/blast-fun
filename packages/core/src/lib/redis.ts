@@ -8,7 +8,7 @@ import { recordMetric, timed } from "./metrics.ts";
 import { processSingleton } from "./process-singleton.ts";
 
 type SendOptions = Readonly<{
-  /** Running it twice is no looser than once, so the quota connection sends it once more when it was lost. */
+  /** Running it twice is no looser than once, so it is sent once more when its connection was lost. The cache never does: its reader has the source. */
   repeatable?: boolean;
 }>;
 
@@ -210,9 +210,9 @@ export function createRedisConnection(
     try {
       return await send(arguments_);
     } catch (error) {
-      // The lost command may have run. A private replay proof stays spent and refused.
+      // The lost command may have run.
       const again =
-        purpose === "quota" &&
+        purpose !== "cache" &&
         options?.repeatable &&
         error instanceof RedisConnectionLost;
       if (!again) throw error;
