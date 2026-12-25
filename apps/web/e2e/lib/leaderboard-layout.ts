@@ -11,14 +11,17 @@ export async function assertLeaderboardLayout(page: Page) {
     await page.locator("[data-shell-dock]").waitFor();
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  // A phone's list keeps the page gutter on both sides. A wider one ends where the trading dock ends.
+  // A phone's list keeps the page gutter on both sides. A wider one is a reading page's column, 67.5rem at most,
+  // centred over the trading dock.
   const edges = await fourth.evaluate((node) => {
     const row = node.getBoundingClientRect();
-    const gutter = 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const lane = window.matchMedia("(max-width: 760px)").matches
-      ? { left: gutter, right: document.documentElement.clientWidth - gutter }
-      : document.querySelector("[data-shell-dock]")!.getBoundingClientRect();
-    return { left: row.left - lane.left, right: row.right - lane.right };
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const dock = document.querySelector("[data-shell-dock]")?.getBoundingClientRect();
+    const space = window.matchMedia("(max-width: 760px)").matches
+      ? { left: 0.75 * rem, right: document.documentElement.clientWidth - 0.75 * rem }
+      : { left: dock!.left, right: dock!.right };
+    const spare = Math.max(0, space.right - space.left - 67.5 * rem) / 2;
+    return { left: row.left - space.left - spare, right: row.right - space.right + spare };
   });
   assert.ok(
     Math.abs(edges.left) < 2 && Math.abs(edges.right) < 2,
