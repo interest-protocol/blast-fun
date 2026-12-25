@@ -209,6 +209,15 @@ test("buyer vesting is read before any buyer claims and invalid terms fail close
   for (const value of [{ cliff_delay_ms: "1", period_duration_ms: "0", periods: "5" }, { cliff_delay_ms: "6", period_duration_ms: "1", periods: "5" }, { cliff_delay_ms: "0", period_duration_ms: "18446744073709551615", periods: "2" }]) assert.throws(() => parsePresaleTerms(ID, { ...BODY, participant_vesting: value }));
 });
 
+test("each token recipient's lock is read before launch, and one the reader cannot read is unknown, not unlocked", () => {
+  const [recipient] = BODY.supply.recipients;
+  const withVesting = (vesting: unknown) => parsePresaleTerms(ID, { ...BODY, supply: { ...BODY.supply, recipients: [{ ...recipient, vesting }] } }).supply.recipients[0]!;
+  assert.deepEqual(withVesting({ terms: { cliff_delay_ms: "60000", period_duration_ms: "60000", periods: "5" }, schedule: null }).lock, { cliffMs: "60000", durationMs: "300000" });
+  assert.equal(withVesting(null).lock, null);
+  assert.equal("lock" in withVesting(undefined), false);
+  assert.equal("lock" in withVesting({ terms: { cliff_delay_ms: "6", period_duration_ms: "1", periods: "5" }, schedule: null }), false);
+});
+
 test("only anyone access publishes a public commitment window", () => {
   const windows = { ...BODY.windows, uncapped_from_ms: BODY.windows.start_ms + 100, hard_cap_from_ms: BODY.windows.start_ms };
   const uncapped = { access: { anyone: { min_commitment: "1083560581" } } };

@@ -12,6 +12,7 @@
  * - every list and featured summary: `backers_sample` (the redesign's facepile);
  * - the detail's `terms`: `launch_fdv_quote` (the launch FDV in the raise coin) and `trading_fee_ppm`
  *   (the migration pool's fee), the web's public and eligible-wallet buying windows, and when the hard cap starts;
+ * - each of the terms' token recipients: `lock` (how its tokens unlock, for the website's Risk);
  * - every sale's `metadata.cover` (each summary's, the detail's `presale`): `source` (the size of
  *   the uploaded image);
  * - each USD price history: `price_as_of_ms` (the Swap freshness check);
@@ -43,6 +44,7 @@ export const V1_UNPUBLISHED = Object.freeze({
   identity: Object.freeze(["coin_type"]),
   activity: Object.freeze(["coin_type", "verified_team"]),
   terms: Object.freeze(["launch_fdv_quote", "trading_fee_ppm", "public_buy", "eligible_uncapped_from_ms", "hard_cap_from_ms"]),
+  tokenRecipient: Object.freeze(["lock"]),
   cover: Object.freeze(["source"]),
   creator: Object.freeze(["named_at_creation"]),
   price: Object.freeze(["price_as_of_ms", "opens"]),
@@ -95,12 +97,20 @@ function v1Creator(creator: unknown): unknown {
   return creator.named_at_creation === false ? { ...published, account: null } : published;
 }
 
+/** The terms less what v1 does not publish, each token recipient's own fields too. */
+function v1Terms(terms: unknown): unknown {
+  if (!isObject(terms)) return terms;
+  const published = without(terms, V1_UNPUBLISHED.terms) as Json;
+  if (!isObject(terms.supply) || !Array.isArray(terms.supply.recipients)) return published;
+  const recipients = terms.supply.recipients.map((recipient) => without(recipient, V1_UNPUBLISHED.tokenRecipient));
+  return { ...published, supply: { ...terms.supply, recipients } };
+}
+
 /** The detail: its sale, its creator, its terms and its activity less what v1 does not publish. */
 export function v1PresaleDetail(body: unknown): unknown {
   if (!isObject(body)) return body;
-  const terms = isObject(body.terms) ? without(body.terms, V1_UNPUBLISHED.terms) : body.terms;
   const activity = Array.isArray(body.activity) ? body.activity.map(v1Activity) : null;
-  return { ...body, presale: v1Sale(without(body.presale, V1_UNPUBLISHED.identity)), terms, ...("creator" in body ? { creator: v1Creator(body.creator) } : {}), ...(activity ? { activity } : {}) };
+  return { ...body, presale: v1Sale(without(body.presale, V1_UNPUBLISHED.identity)), terms: v1Terms(body.terms), ...("creator" in body ? { creator: v1Creator(body.creator) } : {}), ...(activity ? { activity } : {}) };
 }
 
 /** Keep the published v1 price history shape. OHLCV answers pass through. */

@@ -68,3 +68,13 @@ test("parity: the trading fee is the terms' pool fee tier, null when the project
   assert.equal(termsOf({ ...terms, poolFeePpm: null }, row, []).trading_fee_ppm, null);
   assert.equal(termsOf(terms, row, []).trading_fee_ppm, null, "terms built without the field: unknown");
 });
+
+test("the team's lock reaches the page before launch, and an unknown one is left out", () => {
+  const recipient = { address: `0x${"7e".repeat(32)}`, bps: 1900, amount: "380000000000" };
+  const recipients = [{ ...recipient, lock: { cliffMs: "60000", durationMs: "300000" } }, { ...recipient, lock: null }, recipient];
+  assert.deepEqual(termsOf({ ...terms, supply: { ...terms.supply, recipients } }, row, []).supply.recipients, [
+    { ...recipient, vesting: null, lock: { cliff_ms: "60000", duration_ms: "300000" } },
+    { ...recipient, vesting: null, lock: null },
+    { ...recipient, vesting: null },
+  ]);
+});

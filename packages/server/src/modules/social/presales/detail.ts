@@ -1,6 +1,6 @@
 import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import type { PresaleTerms } from "@blast/core/modules/presale/terms/index.ts";
+import type { PresaleTerms, PresaleTermsLock, PresaleTermsRecipient } from "@blast/core/modules/presale/terms/index.ts";
 import type { SocialConfig } from "@blast/core/modules/social/contracts/config.ts";
 import type { AsOf, FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 import {
@@ -351,9 +351,12 @@ function perToken(usd: number, tokenAtoms: string, decimals: number): string | n
   return Number.isFinite(price) && price > 0 ? usdPerTokenFormat.format(price) : null;
 }
 
+const lockOf = (lock: PresaleTermsLock | null) => lock && { cliff_ms: lock.cliffMs, duration_ms: lock.durationMs };
+
 /** The projection's terms for the page: shares, each recipient's vesting, the presale and launch prices, and the pool's fee. */
 export function termsOf(terms: PresaleTerms, row: Pick<SummaryRow, "target_usd" | "sale_decimals" | "quote_decimals" | "raise_target">, schedules: readonly VestingRow[]): SocialPresaleTerms {
-  const recipient = (share: "token" | "raise") => (entry: PresaleTerms["supply"]["recipients"][number]) => ({ ...entry, vesting: vestingSpan(schedules.filter((schedule) => schedule.beneficiary === entry.address && schedule.share === share)) });
+  const recipient = (share: "token" | "raise") => ({ address, bps, amount }: PresaleTermsRecipient) => ({ address, bps, amount, vesting: vestingSpan(schedules.filter((schedule) => schedule.beneficiary === address && schedule.share === share)) });
+  const tokenRecipient = recipient("token");
   const target = row.target_usd === null ? 0 : Number(row.target_usd);
   const poolBps = ratioBps(terms.raise.poolShare, terms.raiseTarget === "0" ? "1" : terms.raiseTarget);
   // The quote atoms the pool gets at the target: the terms' own `poolShare`, exact (scaled, floored to whole
@@ -365,14 +368,14 @@ export function termsOf(terms: PresaleTerms, row: Pick<SummaryRow, "target_usd" 
       total: terms.supply.total,
       participants: terms.supply.participants,
       liquidity: terms.supply.liquidity,
-      recipients: terms.supply.recipients.map(recipient("token")),
+      recipients: terms.supply.recipients.map((entry) => ({ ...tokenRecipient(entry), ...(entry.lock === undefined ? {} : { lock: lockOf(entry.lock) }) })),
       protocol: terms.supply.protocol,
     },
     raise: { pool_bps: poolBps, recipients: terms.raise.recipients.map(recipient("raise")), protocol: terms.raise.protocol },
     eligibility: terms.eligibility,
     ...(terms.publicBuy ? { public_buy: terms.publicBuy } : {}),
     ...(terms.eligibleUncappedFromMs === undefined ? {} : { eligible_uncapped_from_ms: terms.eligibleUncappedFromMs }),
-    ...(terms.participantVesting === undefined ? {} : { buyer_vesting: terms.participantVesting === null ? null : { cliff_ms: terms.participantVesting.cliffMs, duration_ms: terms.participantVesting.durationMs } }),
+    ...(terms.participantVesting === undefined ? {} : { buyer_vesting: lockOf(terms.participantVesting) }),
     presale_price_usd: perToken(target, terms.supply.participants.amount, row.sale_decimals),
     launch_price_usd: perToken((target * poolBps) / 10_000, terms.supply.liquidity.amount, row.sale_decimals),
     presale_price_quote: quotePerToken(BigInt(row.raise_target), row.quote_decimals, terms.supply.participants.amount, row.sale_decimals),

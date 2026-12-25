@@ -1190,6 +1190,32 @@
                             "additionalProperties": false
                           }
                         ]
+                      },
+                      "lock": {
+                        "description": "How this recipient's tokens unlock after launch, set when the sale was created; null pays them out at launch. Absent when the terms read does not say, which never means unlocked.",
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "cliff_ms": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]*)$"
+                              },
+                              "duration_ms": {
+                                "type": "string",
+                                "pattern": "^(0|[1-9][0-9]*)$"
+                              }
+                            },
+                            "required": [
+                              "cliff_ms",
+                              "duration_ms"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
                       }
                     },
                     "required": [

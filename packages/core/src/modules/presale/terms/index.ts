@@ -26,6 +26,10 @@ import { MAX_PARTICIPANTS } from "@interest-protocol/blast-sdk/presale";
 
 export type PresaleTermsShare = Readonly<{ bps: number; amount: string }>;
 export type PresaleTermsRecipient = Readonly<{ address: string; bps: number; amount: string }>;
+/** How tokens unlock, counted from the claim: nothing before the cliff, everything after the duration. */
+export type PresaleTermsLock = Readonly<{ cliffMs: string; durationMs: string }>;
+/** `lock` is fixed when the sale is created: null pays the tokens out at launch, absent is unknown. */
+export type PresaleTermsTokenRecipient = PresaleTermsRecipient & Readonly<{ lock?: PresaleTermsLock | null }>;
 
 export type PresaleTerms = Readonly<{
   presaleId: string;
@@ -35,7 +39,7 @@ export type PresaleTerms = Readonly<{
     total: string;
     participants: PresaleTermsShare;
     liquidity: PresaleTermsShare;
-    recipients: readonly PresaleTermsRecipient[];
+    recipients: readonly PresaleTermsTokenRecipient[];
     protocol: PresaleTermsShare;
   }>;
   raise: Readonly<{
@@ -59,7 +63,7 @@ export type PresaleTerms = Readonly<{
   eligibleUncappedFromMs?: number;
   publicBuy?: Readonly<{ from_ms: number; min_atoms: string; hard_cap_from_ms: number | null }>;
   /** Claim-relative buyer vesting; absent on older projection responses. */
-  participantVesting?: Readonly<{ cliffMs: string; durationMs: string }> | null;
+  participantVesting?: PresaleTermsLock | null;
   /**
    * The migration pool's swap fee in millionths (`pool_tier.fee_rate`, the CLMM tier reserved before the sale's
    * creation and fixed with it: 2,500 is 0.25%). Null for an Aftermath sale (its venue carries none), a tier not
@@ -101,6 +105,11 @@ const vestingSchema = z
       BigInt(durationMs) <= U64_MAX &&
       BigInt(cliffMs) <= BigInt(durationMs),
   );
+// A lock this cannot read is unknown. It must neither hide the sale's other terms nor pass for "no lock".
+const tokenRecipientSchema = recipientSchema
+  .extend({ vesting: z.object({ terms: vestingSchema }).nullish().catch(undefined) })
+  .transform(({ vesting, ...recipient }) =>
+    vesting === undefined ? recipient : { ...recipient, lock: vesting && vesting.terms });
 const termsSchema = z.object({
   presale_id: z.string(),
   raise: z.object({
@@ -113,7 +122,7 @@ const termsSchema = z.object({
     total: atomsSchema(),
     participants: shareSchema,
     liquidity: shareSchema,
-    recipients: recipientsSchema,
+    recipients: z.array(tokenRecipientSchema).max(64),
     protocol: shareSchema,
     burnable: z.boolean().nullable().catch(null),
   }),
