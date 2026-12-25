@@ -7,6 +7,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { flushSync } = await import("react-dom");
+const { default: Link } = await import("next/link");
 const { captureLists, initialListContent, savedList, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
 const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))); });
 
@@ -340,7 +341,7 @@ test("a scroll finds its scroller once, not at every event, and the next scroll 
   });
   function List() {
     const ref = useListRestoration("home:scrolled", null, () => {}, { restoreOnMount: "history-traversal" });
-    return <div ref={ref}><a data-list-row="bcat" href="/coin/bcat">BCAT</a></div>;
+    return <div ref={ref}><Link data-list-row="bcat" href="/coin/bcat">BCAT</Link></div>;
   }
   await act(async () => root.render(<List />));
   await frame();
