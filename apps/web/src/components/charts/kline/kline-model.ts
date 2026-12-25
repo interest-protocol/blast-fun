@@ -10,11 +10,11 @@ export type { Bar } from "./candle-bars.ts";
  * unit (USD when `quoteUsd` is known). A bucket both sources hold (the migration bucket)
  * becomes one bar: the curve's open, the venue's close, the wider range, both volumes.
  * Live carries the last close from before its window as a flat bar at the window start,
- * so a quiet coin still shows its price. The newest bar counts as still open.
+ * so a quiet coin still shows its price.
  */
 export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval): readonly Bar[] {
   const bars = barReader(memeDecimals, quoteDecimals, interval)(sources);
-  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m", bars.at(-1)?.timestamp ?? 0) : bars;
+  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m") : bars;
 }
 
 /** The chart fills at most this many of the newest buckets; older quiet buckets stay out. */

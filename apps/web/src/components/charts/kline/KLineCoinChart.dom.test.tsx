@@ -228,12 +228,12 @@ test("today's candle closes at the dollars of the last trade in the coin's list,
   // SUI went from $0.80 to $1.00 over the day's ten trades: $0.90 on average, $1.00 for the last.
   const row = { position: "10:0:1:0", checkpoint: 10, digest: "d", kind: "venue_buy", source: "cetus:0x1", actor: "0x2", lifecycle: null, amounts: { quote: 2_000_000_000n } } as const;
   const rows = [{ ...row, timestampMs: NOW - 1_000, volumeUsd: "2" }, { ...row, position: "9:0:1:0", timestampMs: NOW - 9_000_000, volumeUsd: "1.6" }];
-  const Published = ({ children }: { children: React.ReactNode }) => { usePublishWalletTrades(rows); return children; };
+  const Published = ({ list, newest, children }: { list: typeof rows; newest: boolean; children: React.ReactNode }) => { usePublishWalletTrades(list, null, newest); return children; };
   const sources = [{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1d", migration: null, candles: [
     { bucketStart: today, open: "2", high: "3", low: "2", close: "3", volumeQuote: 10_000_000_000n, volumeUsd: "9", trades: 10 },
   ] } }] as DrawnSeries[];
-  const show = async (quoteUsd: string) => {
-    await act(async () => root.render(<WalletTradesProvider deployer={null}><Published>
+  const show = async (quoteUsd: string, list = rows, visit = { id: 1, newest: true }) => {
+    await act(async () => root.render(<WalletTradesProvider key={visit.id} deployer={null}><Published list={list} newest={visit.newest}>
       <KLineCoinChart sources={sources} interval="1d" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
     </Published></WalletTradesProvider>));
     const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
@@ -243,6 +243,9 @@ test("today's candle closes at the dollars of the last trade in the coin's list,
   };
   assert.deepEqual(await show("1"), { open: 1.8, close: 3, tag: 3 });
   assert.deepEqual(await show("0.8"), { open: 1.8, close: 3, tag: 3 * .8 });
+  assert.deepEqual(await show("0.8", []), { open: 1.8, close: 3, tag: 3 * .8 }, "the list no longer says it, and nobody traded");
+  const linked = await show("0.8", rows.slice(1), { id: 2, newest: false });
+  assert.equal(linked.close, 3 * .9, "a list opened at an older trade names no last trade: the day's average");
 });
 
 test("returning from a suspended coin load restores volume, trader levels and graduation together", async t => {

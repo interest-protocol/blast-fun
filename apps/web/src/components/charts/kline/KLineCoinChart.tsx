@@ -22,7 +22,7 @@ import {
   axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { atPeaks, barReader, dollarBars, opensAtTrade, preciseDollars, provenHigh, withLastTrade, type DollarPeak } from "./candle-bars.ts";
+import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -44,7 +44,7 @@ import { ChartTouchInspection } from "./chart-inspection.ts";
 import { bindChartTouch } from "./chart-touch.ts";
 import { MinTrade, marksNote, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
-import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { useNewestTrades, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useCirculating } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { AllTimeHigh, type LifetimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { ChartLegend } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
@@ -986,7 +986,7 @@ type PendingTrade = CandleTrade & Readonly<{ rate?: number }>;
 function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null, tradeUsd?: string | null) {
   const convert = useMemo(() => barReader(memeDecimals, quoteDecimals, interval), [memeDecimals, quoteDecimals, interval]);
   const history = useMemo(() => convert(sources), [convert, sources]);
-  const listed = useWalletTrades();
+  const trades = useNewestTrades();
   // Read whether or not its line is on: a switch never changes a candle.
   const allTimeHigh = useContext(AllTimeHigh);
   const bucket = useBucketStart(interval);
@@ -1014,13 +1014,18 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     });
     return filled(foldTrades(history, interval, unseen));
   }, [history, interval, quietTo, memeDecimals, quoteDecimals, sources, pending]);
+  const now = poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd ? Number(quoteUsd) : null;
+  const [kept, setKept] = useState<KeptClosings>(() => new Map());
+  const closed = useMemo(() => now && coins ? withClosings(bars, kept, { trades, interval, quoteDecimals, now: now / coins, running: bucket }) : bars,
+    [bars, kept, trades, interval, quoteDecimals, now, coins, bucket]);
+  const keeps = keepClosings(kept, closed);
+  if (keeps !== kept) setKept(keeps);
   return useMemo(() => {
     const paid = bars.at(-1)?.close ?? null;
-    if (!poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd) return { bars, priceNow: paid };
-    const now = Number(quoteUsd);
-    const drawn = dollarBars(withLastTrade(bars, listed, interval, quoteDecimals), now, coins, interval, bucket);
+    if (now === null) return { bars, priceNow: paid };
+    const drawn = dollarBars(closed, now, coins, interval);
     return { bars: atPeaks(drawn, interval, plotPeaks(allTimeHigh, memeDecimals, coins)), priceNow: paid && paid * now };
-  }, [bars, listed, memeDecimals, quoteDecimals, quoteUsd, coins, interval, bucket, allTimeHigh]);
+  }, [bars, closed, memeDecimals, now, coins, interval, allTimeHigh]);
 }
 
 /** The coin's dollar highs of this visit on the plot's scale, oldest first. None when they are not known there. */

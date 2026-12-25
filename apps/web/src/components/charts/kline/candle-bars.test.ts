@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { atPeaks, dollarBars, dollarPeak, provenHigh, tradedHigh, type Bar } from "./candle-bars.ts";
+import { atPeaks, dollarBars, dollarPeak, keepClosings, provenHigh, tradedHigh, withClosings, type Bar, type KeptClosings } from "./candle-bars.ts";
 import { barChanges, barTone, fillGaps, foldTrades } from "./kline-model.ts";
 
 const HOUR = 3_600_000;
 
+type Interval = Parameters<typeof dollarBars>[3];
+
+/** A chart through one visit, as it draws the bars each time: `running` is when the bucket now open started. */
+function visit(interval: Interval, coins: number | null = 1) {
+  let kept: KeptClosings = new Map();
+  return (bars: readonly Bar[], now: number, running = bars.at(-1)!.timestamp) => {
+    const known = withClosings(bars, kept, { trades: [], interval, quoteDecimals: 9, now: now / (coins ?? 1), running });
+    kept = keepClosings(kept, known);
+    return dollarBars(known, now, coins, interval);
+  };
+}
+
 /** The bars side by side, the newest still open. */
 function openBars(bars: readonly Bar[], now: number, coins: number | null = 1) {
-  return dollarBars(bars, now, coins, "1s", bars.at(-1)!.timestamp);
+  return visit("1s", coins)(bars, now);
 }
 
 /** One bar of several trades, with the dollars per quote coin its volume gives. */
@@ -52,9 +64,14 @@ test("live trades without a dollar price never move a closed bar", () => {
 
 test("a buy whose dollars are not known yet is drawn at today's rate after quiet days, not at the old one", () => {
   const history = [priced(0, 6_000, 1.11), priced(100 * HOUR, 6_020, undefined, 6_000)];
-  const [old, buy] = dollarBars(history, 1, 1, "1h", 100 * HOUR);
-  assert.deepEqual([old!, buy!].map(({ open, close }) => [open, close].map(Math.round)), [[6_660, 6_660], [6_000, 6_020]]);
-  assert.equal(barTone(buy!), "up");
+  const draw = visit("1h");
+  const values = (bars: readonly Bar[]) => bars.map(({ open, close }) => [open, close].map(Math.round));
+  const drawn = [[6_660, 6_660], [6_000, 6_020]];
+  assert.deepEqual(values(draw(history, 1)), drawn);
+  assert.equal(barTone(draw(history, 1)[1]!), "up");
+  assert.deepEqual(values(draw(history, 1.2)), drawn, "a tick of the quote coin");
+  assert.deepEqual(values(draw(history, 1.2, 101 * HOUR)), drawn, "its hour ended");
+  assert.deepEqual(values(draw([...history, priced(200 * HOUR, 6_020, 1.2)], 1.2)).slice(0, 2), drawn, "the next buy came");
 });
 
 test("a high the bar only inherited from its open is worth what the open was", () => {
@@ -67,17 +84,37 @@ test("a high the bar only inherited from its open is worth what the open was", (
 test("the newest bar closes at the dollars of its last trade, not at what the quote coin is worth now", () => {
   // SUI rose from $0.90 to $1.10 through a busy day, $1 on average. The last trade paid $1.10.
   const busy = { ...priced(1, 7, 1, 8), high: 10, low: 6, closing: 1.1 };
-  const drawn = (now: number, running = 1) => dollarBars([priced(0, 8, .9), busy], now, 1, "1d", running)[1]!;
-  assert.deepEqual([drawn(1.1).high, Number(drawn(1.1).close.toFixed(4))], [10, 7.7], "as the price tag while it trades");
-  assert.deepEqual(drawn(1.4), drawn(1.1), "then the quote coin moves alone");
-  assert.equal(drawn(1.4, 99).close, 7, "a finished bar has its own average, as every older one");
+  const before = priced(0, 8, .9);
+  const draw = visit("1d");
+  const drawn = draw([before, busy], 1.1)[1]!;
+  assert.deepEqual([drawn.high, Number(drawn.close.toFixed(4))], [10, 7.7], "as the price tag while it trades");
+  assert.deepEqual(draw([before, busy], 1.4)[1], drawn, "then the quote coin moves alone");
+  // The day ends, the server's own candle takes its place, and somebody trades again: no trade of that day, so no move.
+  const stored = { ...busy, closing: undefined };
+  assert.deepEqual(draw([before, busy], 1.4, 2)[1], drawn, "its day ended");
+  assert.deepEqual(draw([before, stored], 1.4, 2)[1], drawn, "the server's candle");
+  const next = draw([before, stored, priced(2, 7, 1.4)], 1.4);
+  assert.deepEqual(next.slice(1).map(({ open, close }) => [open, close].map((value) => Number(value.toFixed(4)))), [[7.2, 7.7], [7.7, 9.8]], "the next day's trade");
+  assert.equal(draw([before, { ...stored, close: 6.5 }], 1.4, 2)[1]!.close, 6.5, "a trade this visit missed");
+  assert.equal(visit("1d")([before, stored], 1.4, 2)[1]!.close, 7, "after a reload it has its own average, as every older one");
+});
+
+test("a second trade at the same price closes the candle at its own dollars, not at the first one's", () => {
+  const first = { ...priced(0, 7, 1), closing: 1 };
+  const draw = visit("1d");
+  assert.equal(draw([first], 1)[0]!.close, 7);
+  // SUI is up 5% when the next trade comes, at the same price in SUI.
+  const second = { ...first, volume: 2, rate: 1.025, trades: 2, closing: 1.05 };
+  assert.equal(draw([second], 1.05)[0]!.close, 7 * 1.05);
+  const stored = { ...second, closing: undefined };
+  assert.equal(draw([stored], 1.4, 1)[0]!.close, 7 * 1.05, "and is what the visit keeps");
 });
 
 test("one buy on Monday stays as it was while the quote coin moves, before and after its day and week end", () => {
   for (const interval of ["1d", "1w"] as const) for (const buys of [1, 5]) {
     const buy = { ...priced(0, 6_000, 1.11), trades: buys };
     for (const now of [1.11, 1, .6, 2]) for (const running of [0, 999 * HOUR]) {
-      const [bar] = dollarBars([buy], now, 1, interval, running);
+      const [bar] = visit(interval)([buy], now, running);
       assert.deepEqual([bar!.open, bar!.high, bar!.low, bar!.close].map(Math.round), [6_660, 6_660, 6_660, 6_660], `${interval}, ${buys} buys, $${now}`);
       assert.equal(barTone(bar!), "flat");
     }
@@ -94,19 +131,19 @@ test("the newest bar with a trade's dollars missing draws no false low", () => {
 
 test("a bar without a dollar price of its own takes its last trade's", () => {
   const stored = { ...priced(400 * HOUR, 1.1, undefined, 1), closing: .9 };
-  const [, bar] = dollarBars([priced(0, 1, 1.11), stored], .8, 1, "1h", 999 * HOUR);
+  const [, bar] = dollarBars([priced(0, 1, 1.11), stored], .8, 1, "1h");
   assert.deepEqual([bar!.open, bar!.close].map((value) => Number(value.toFixed(4))), [.9, .99], "a graduated presale's candle, once somebody trades");
 });
 
 test("a live trade keeps the rate it arrived with once its bar closes", () => {
   const live = foldTrades([priced(0, 1, .5)], "1m", [{ timestampMs: 60_000, price: 2, volume: 1, rate: .6 }, { timestampMs: 60_001, price: 3, volume: 1, rate: .8 }, { timestampMs: 120_000, price: 3, volume: 1, rate: .8 }]);
-  assert.equal(openBars(live, .9)[1]!.close, 3 * .7);
+  assert.equal(openBars(live, .9)[1]!.close, 3 * .8);
 });
 
 test("a finished candle keeps the dollars it traded at, and the next trade does not draw the quote coin's move", () => {
   // MUD, 25 Dec: one buy of 2 SUI at $6.66K, then nobody for days while SUI fell. It was drawn as a red fall to $6.12K.
   const buy = priced(0, 6_000, 1.11);
-  const drawn = (bars: readonly Bar[], hoursLater: number) => dollarBars(bars, 1, 1, "1h", hoursLater * HOUR)
+  const drawn = (bars: readonly Bar[], hoursLater: number) => visit("1h")(bars, 1, hoursLater * HOUR)
     .map((bar) => [Math.round(bar.open), Math.round(bar.close), barTone(bar)]);
   assert.deepEqual(drawn([buy], 100), [[6_660, 6_660, "flat"]]);
   assert.deepEqual(drawn([buy], 0), [[6_660, 6_660, "flat"]], "its own hour too, still open");
@@ -116,19 +153,21 @@ test("a finished candle keeps the dollars it traded at, and the next trade does 
 });
 
 test("a quiet Live second repeats the last trade's dollars: the quote coin's move is on the price tag, on no candle", () => {
-  const live = (now: number) => dollarBars(fillGaps([priced(0, 1, 1.1)], "1s", 3_000), now, 1, "1s", 3_000);
+  const live = (now: number) => dollarBars(fillGaps([priced(0, 1, 1.1)], "1s", 3_000), now, 1, "1s");
   assert.deepEqual(live(1.2).map(({ open, close }) => [open, close]), Array(4).fill([1.1, 1.1]));
   assert.deepEqual(live(1.2), live(1));
+  const busy = fillGaps([{ ...priced(0, 1, 1.1), closing: 1.2 }], "1s", 2_000);
+  assert.deepEqual(dollarBars(busy, 1, 1, "1s").map(({ close }) => close), [1.2, 1.2, 1.2], "the last of that second's trades");
   const traded = [...fillGaps([priced(0, 1, 1.1)], "1s", 3_000), priced(4_000, 1, 1)];
-  assert.deepEqual(dollarBars(traded, 1, 1, "1s", 4_000).slice(-2).map(({ open, close }) => [open, close]), [[1.1, 1.1], [1, 1]], "nor on the next trade");
+  assert.deepEqual(dollarBars(traded, 1, 1, "1s").slice(-2).map(({ open, close }) => [open, close]), [[1.1, 1.1], [1, 1]], "nor on the next trade");
   const unpriced = fillGaps([{ ...priced(0, 1), volume: 0 }], "1s", 2_000);
-  assert.deepEqual(dollarBars(unpriced, 1.2, 1, "1s", 2_000).map(({ close }) => close), [1.2, 1.2, 1.2], "no trade in reach to say what it was worth");
+  assert.deepEqual(dollarBars(unpriced, 1.2, 1, "1s").map(({ close }) => close), [1.2, 1.2, 1.2], "no trade in reach to say what it was worth");
 });
 
 test("a coin paid in dollars is drawn as it traded, quiet days or not", () => {
   const paid = [{ ...priced(0, 5, 1), high: 6, low: 4 }, { ...priced(HOUR, 7, 1, 5), high: 8 }, { ...priced(200 * HOUR, 6, 1, 7), low: 5 }];
   const values = (bars: readonly Bar[]) => bars.map(({ open, high, low, close }) => [open, high, low, close]);
-  for (const running of [200, 900]) assert.deepEqual(values(dollarBars(paid, 1, 1, "1h", running * HOUR)), values(paid));
+  for (const running of [200, 900]) assert.deepEqual(values(visit("1h")(paid, 1, running * HOUR)), values(paid));
 });
 
 test("rounding is no move", () => {
@@ -165,14 +204,14 @@ test("a day's candle tops out at the dollar high the line is drawn at, and no ca
   assert.deepEqual(highs(longer, "1d", [peak, third]), [7.21, 7.21, 7.4, 5]);
   assert.deepEqual(highs(longer, "1d", [peak, third, fourth]), [7.21, 7.21, 7.4, 8]);
   // A redrawn older bar reloads the whole chart: the high of a coin paid in dollars differs from its candle's in the last digits only.
-  const [top] = dollarBars([{ ...priced(0, 5, 1), high: 6, low: 4 }], 1, 1, "1d", 0);
+  const [top] = dollarBars([{ ...priced(0, 5, 1), high: 6, low: 4 }], 1, 1, "1d");
   for (const usd of [6 * (1 - 1e-15), 6 * (1 + 1e-15)]) assert.equal(atPeaks([top!], "1d", [{ usd, at: 0 }])[0], top);
 });
 
 test("the high on screen is a trade's or the price now, never a quiet bar repriced since", () => {
   const live = openBars([{ ...priced(0, 10), volume: 0 }, priced(1, 7, 1.2, 10)], 1.2);
   assert.equal(tradedHigh(live, true), 7 * 1.2, "a close carried into Live from before the quote coin rose");
-  const reopened = dollarBars([priced(0, 10, 1), priced(100 * HOUR, 7, 1.2, 10)], 1.2, 1, "1h", 100 * HOUR);
+  const reopened = dollarBars([priced(0, 10, 1), priced(100 * HOUR, 7, 1.2, 10)], 1.2, 1, "1h");
   assert.deepEqual([reopened[1]!.open, tradedHigh(reopened, true)], [12, 10], "an open after quiet days, at today's rate");
   assert.equal(tradedHigh(openBars([priced(0, 9, 1, 12), priced(1, 9, 1)], 1), true), 12, "Live's first second opened at a trade");
   assert.equal(provenHigh([priced(0, 7)], true, true, 10.5), 10.5, "the price now, above every trade");
