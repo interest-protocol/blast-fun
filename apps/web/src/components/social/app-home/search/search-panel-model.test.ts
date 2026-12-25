@@ -367,6 +367,17 @@ test("a full Sui address opens a public wallet without an account or a saved rec
   }
 });
 
+test("coins found for a pasted address stand below its wallet; for any other text they stand above people", () => {
+  const address = `0x${"3c".repeat(32)}`;
+  const input = { topic: "all" as const, coins: rows(2, "c"), people: [], recents: [], posts: rows(1, "q"), answered: true };
+  const wallet = `people/w:${address}`;
+  assert.deepEqual(panelRowIds(panelGroups({ ...input, raw: address })), [wallet, "coins/c:0", "coins/c:1", "posts/q:0"]);
+  assert.deepEqual(panelRowIds(panelGroups({ ...input, raw: address, answered: false })), [wallet, "coins/c:0", "coins/c:1"]);
+  for (const raw of ["kai", `${address}::coin::COIN`]) {
+    assert.deepEqual(panelRowIds(panelGroups({ ...input, raw, people: rows(1, "p") })), ["coins/c:0", "coins/c:1", "people/p:0", "posts/q:0"], raw);
+  }
+});
+
 test("two JOEYs use their own market cap or no figure, never the other coin or the unit price", () => {
   const coinType = "0x" + "ab".repeat(32) + "::joey::JOEY";
   const second = "0x" + "cd".repeat(32) + "::joey::JOEY";

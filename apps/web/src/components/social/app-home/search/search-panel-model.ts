@@ -322,7 +322,7 @@ export function recentRows(picks: readonly SearchPanelRow[], topic: SearchTopic)
 /**
  * The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. In All,
  * people and theses wait for the answer: whatever stood there before it would be pushed away from under a finger. A
- * pasted wallet is known at once, so its row does not wait.
+ * pasted address is known at once, so its wallet stands first and the coins that come in later go below it.
  */
 export function panelGroups({ raw, topic, recents, coins, people, posts, answered }: PanelInput): SearchPanelGroup[] {
   const term = searchTerm(raw);
@@ -330,9 +330,10 @@ export function panelGroups({ raw, topic, recents, coins, people, posts, answere
   const limit = coinRowLimit(topic);
   const groups: SearchPanelGroup[] = [];
   if (!term) groups.push({ id: "recent", title: "Recent", rows: recentRows(recents, topic) });
-  if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins });
   const below = answered || !all;
-  if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, below ? people : []).slice(0, all ? 3 : limit) });
+  const coinGroup = { id: "coins", title: "Coins", rows: term && (all || topic === "coins") ? coins : [] };
+  const peopleGroup = { id: "people", title: "People", rows: all || topic === "people" ? withWallet(raw, below ? people : []).slice(0, all ? 3 : limit) : [] };
+  groups.push(...(searchedAddress(raw) ? [peopleGroup, coinGroup] : [coinGroup, peopleGroup]));
   if (below && (all || topic === "posts")) groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
 }
