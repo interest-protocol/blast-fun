@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { CreatorEarning } from "@blast/core/modules/social/contracts/creator-earnings.ts";
 import type { Claims } from "../claim/use-claims";
@@ -88,7 +89,7 @@ test("each launch shows only what can be collected or claimed, no Details; a ref
     /Claim creator allocations|Amounts estimated|Collected so far|Details|Fee share/,
   );
   assert.equal(container.querySelector('[aria-label="CC earnings details"]'), null);
-  assert.match(container.textContent!, /<0.000001 CC/);
+  assert.match(wordsOf(container), /<0.000001 CC/);
   await update({ ...base, refreshing: true });
   assert.equal(
     container
@@ -96,7 +97,7 @@ test("each launch shows only what can be collected or claimed, no Details; a ref
       .getAttribute("aria-busy"),
     "true",
   );
-  assert.match(container.textContent!, /<0.000001 CC/);
+  assert.match(wordsOf(container), /<0.000001 CC/);
   await update({ ...base, refreshFailed: true });
   assert.match(
     container.querySelector('[role="alert"]')!.textContent!,
@@ -192,8 +193,8 @@ test("zero and unavailable reads remain distinct, with local actionable failure 
     earnings: [{ ...row, collect: null, residuals: null, collection_status: "empty" }],
   });
   const zeroAmounts = container.querySelector('[class="value"]')!;
-  assert.match(zeroAmounts.textContent!, /0 CC/);
-  assert.match(zeroAmounts.textContent!, /0 SUI/);
+  assert.match(wordsOf(zeroAmounts), /0 CC/);
+  assert.match(wordsOf(zeroAmounts), /0 SUI/);
   // No leftovers: the row is left out rather than saying so.
   assert.doesNotMatch(container.textContent!, /Launch leftovers/);
   const collect = container.querySelector<HTMLButtonElement>('[data-claim="collect_fees"]')!;
@@ -204,7 +205,7 @@ test("zero and unavailable reads remain distinct, with local actionable failure 
   assert.equal(collect.disabled, false, "collection becomes available when fees arrive");
   await update({ ...base, status: "loading", earnings: [] });
   assert.ok(container.querySelector('[aria-label="Loading creator earnings"]'));
-  assert.doesNotMatch(container.textContent!, /Nothing to claim|0 CC/);
+  assert.doesNotMatch(wordsOf(container), /Nothing to claim|0 CC/);
 });
 
 test("fee help remains available and Claim preserves its vault binding without the removed copy", async () => {

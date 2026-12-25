@@ -112,7 +112,7 @@ function CoinSection({ form, locked }: Readonly<{ form: AirdropForm; locked: boo
         onClick={() => setOpen(true)}
         type="button"
       >
-        {coin ? <CoinIdentity showInitial coin={coin} /> : <span>{empty}</span>}
+        {coin ? <CoinIdentity coin={coin} /> : <span>{empty}</span>}
       </DisclosureButton>
       {coin ? <CoinFacts symbol={coin.symbol} decimals={coin.metadataAvailable === false ? null : coin.decimals} coinType={coin.coinType} balance={balanceFact(form, hidden)} /> : null}
       <WalletCoinPicker open={open} onClose={() => setOpen(false)} owner={form.sender} current={coin} hidden={hidden} onChoose={form.chooseCoin} />

@@ -64,7 +64,7 @@ const NUMBER_SPOTS: readonly Spot[] = [
     file: "src/components/social/commit/SaleRaise.tsx",
     kind: "count",
     seconds: "default",
-    marks: [/<TweenNum format=\{usdc\} value=\{raisedUsd\} \/>/, /<CoinTweenNum count=\{count\} \/>/, /<TweenNum format=\{wholeCount\} value=\{sale\.participants\} \/> backers/],
+    marks: [/<TweenNum format=\{usdc\} value=\{raisedUsd\} \/>/, /<CoinTweenNum count=\{count\} \/>/, /<TweenNum format=\{wholeCount\} value=\{sale\.participants\} \/> \{sale\.participants === 1 \? "backer" : "backers"\}/],
   },
   // ---- roll (roll) ----
   {

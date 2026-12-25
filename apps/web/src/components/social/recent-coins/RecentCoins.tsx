@@ -47,7 +47,7 @@ function CoinChip({ coin, current, pinned, move, remove }: ChipProps) {
   return <li className={styles.chip} data-current={current || undefined}>
     <RouteLink href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}
       destinationCoin={current || !move?.name ? undefined : { symbol, name: move.name, kind: move.kind, address: coinType, logo: coin.iconUrl }}>
-      <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
+      <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} />
       {pinned && !current && <PinIcon filled strokeWidth={2} />}
       <b dir="auto">{symbol}</b>
       <span data-direction={direction}>{text ?? <SkeletonBox className={styles.loading} />}</span>

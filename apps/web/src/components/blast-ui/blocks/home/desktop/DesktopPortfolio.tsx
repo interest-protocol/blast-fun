@@ -58,7 +58,7 @@ export type DesktopPortfolioCoin = Readonly<{
   name: string;
   logo?: string | null;
   tone?: TileTone;
-  /** The coin type, so two coins with one ticker get their own tint. */
+  /** The coin type, so two coins with one ticker get their own picture. */
   toneKey?: string;
   /** Our coin list's check or the team's, as on every other list. */
   verified?: boolean;

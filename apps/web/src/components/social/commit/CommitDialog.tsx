@@ -49,7 +49,7 @@ function SaleHead({ detail, nowMs }: Readonly<{ detail: CommitSaleRead; nowMs: n
   const sale = detail.presale;
   return (
     <div className={styles.mhead}>
-      <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} />
+      <ArtworkMark coinType={sale.coin_type} symbol={sale.symbol} src={sale.icon_url} fallbackId={sale.presale_id} />
       <span className={styles.t}>
         <b>{sale.name}</b>
         <span>

@@ -138,6 +138,7 @@ export function PayoutRow({
             key: payout.sourceId,
             iconUrl: payout.iconUrl,
             round: false,
+            symbol: payout.symbol,
           }}
           size={40}
         />
@@ -321,7 +322,7 @@ export function CoinGroup({
         variant="ghost"
       >
         <CoinMark
-          coin={{ key: coin.sourceId, iconUrl: coin.iconUrl, round: false }}
+          coin={{ key: coin.sourceId, iconUrl: coin.iconUrl, round: false, symbol: coin.symbol }}
           size={40}
         />
         <span className={styles.t}>
@@ -454,7 +455,7 @@ export function RewardsSideCard({
         target="_blank"
       >
         <CoinMark
-          coin={{ key: last.sourceId, iconUrl: last.iconUrl, round: false }}
+          coin={{ key: last.sourceId, iconUrl: last.iconUrl, round: false, symbol: last.symbol }}
           size={34}
         />
         <span className={styles.sideT}>

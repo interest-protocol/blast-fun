@@ -23,6 +23,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { Ticker } from "../../../Ticker.tsx";
+import { coinInitial } from "../../../coin-artwork-identity.ts";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
@@ -175,7 +176,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
           onError={() => images.fail(url)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, url, images.fail)} />
       ) : (
-        <span aria-hidden="true">{[...coin.symbol][0] ?? ""}</span>
+        <span aria-hidden="true">{coinInitial(coin.symbol)}</span>
       )}
       {spark ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}

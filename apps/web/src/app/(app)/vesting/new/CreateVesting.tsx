@@ -498,7 +498,7 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
         onClick={() => setOpen(true)}
         type="button"
       >
-        {coin ? <CoinIdentity showInitial coin={coin} /> : form.linking ? <SkeletonLine label="Resolving coin details" /> : <span>Select coin</span>}
+        {coin ? <CoinIdentity coin={coin} /> : form.linking ? <SkeletonLine label="Resolving coin details" /> : <span>Select coin</span>}
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />

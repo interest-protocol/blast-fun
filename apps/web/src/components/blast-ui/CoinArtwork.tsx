@@ -2,16 +2,15 @@
 
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 
-import { coinArtworkIdentity } from "./coin-artwork-identity";
+import { coinArtworkIdentity, coinHue } from "./coin-artwork-identity";
 import { coinBrand } from "./coin-brand";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { artworkColors } from "./artwork-colors.ts";
-import { IdentityGradient } from "./IdentityGradient";
+import { CoinFace } from "./CoinFace.tsx";
 import { coinLogoUrl, useCoinImages } from "./coin-images";
 
 /** One image policy and deterministic fallback across every coin surface. */
-export function CoinArtwork({ coinType, fallbackId, initial, network = "mainnet", src, detail, lazy, size = 34 }: Readonly<{
-  coinType?: string; fallbackId: string; initial?: string; network?: string; src: string | null; size?: number; detail?: boolean; lazy?: boolean;
+export function CoinArtwork({ coinType, fallbackId, symbol, network = "mainnet", src, detail, lazy, size = 34 }: Readonly<{
+  coinType?: string; fallbackId: string; /** Its first letter stands on the generated picture. */ symbol?: string; network?: string; src: string | null; size?: number; detail?: boolean; lazy?: boolean;
 }>) {
   const images = useCoinImages();
   const brand = coinBrand(coinType ?? fallbackId, network);
@@ -34,18 +33,8 @@ export function CoinArtwork({ coinType, fallbackId, initial, network = "mainnet"
   if (identity === coinArtworkIdentity(CREATE_TEST_SUI_QUOTE_TYPE, "", "mainnet"))
     return <span data-coin-monogram="">T</span>;
   return <svg aria-hidden="true" data-generated="" height={size} width={size} viewBox="0 0 1 1">
-    <IdentityGradient identity={identity} />
-    {initial && <CoinInitial symbol={initial} />}
+    <CoinFace hue={coinHue(coinType, fallbackId, network)} symbol={symbol} />
   </svg>;
-}
-
-/** Shared with exported cards. One glyph keeps long tickers within their mark. */
-export function CoinInitial({ symbol }: Readonly<{ symbol: string }>) {
-  const letter = Array.from(symbol.trim().replace(/^\$/, "").toUpperCase())[0] ?? "?";
-  return <g transform="scale(.01)">
-    <rect width="100" height="100" fill={artworkColors.black} opacity=".28" />
-    <text x="50" y="69" fontSize="54" fontWeight="750" textAnchor="middle" fill={artworkColors.white}>{letter}</text>
-  </g>;
 }
 
 /** An image that finished before React attached its handlers: shown when it decoded to pixels, else a failure. */
