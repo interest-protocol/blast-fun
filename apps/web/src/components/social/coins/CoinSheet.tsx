@@ -61,6 +61,7 @@ import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibil
 import { useLiveTradeCoin } from "./use-live-trade-coin.ts";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
 import { PresaleForm } from "../commit/PresaleForm";
+import { useWhileActive } from "../commit/use-while-active.ts";
 import { presaleOf } from "./pay-route";
 import type { CommitDraft } from "../commit/CommitPanel";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
@@ -294,9 +295,12 @@ function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
 
 /**
  * The wallet failure as the trader reads it: what happened, with "Try again" beside it (trader-arcade TRUE-6).
- * The diagnostic code stays on the element for a support report, off the trader's screen.
+ * The diagnostic code stays on the element for a support report, off the trader's screen. A read that fails while the
+ * window closes, as after a buy, adds nothing to it.
  */
-function WalletFailure({ wallet, onRetry }: Readonly<{ wallet: Extract<CoinSheetWallet, { status: "error" }>; onRetry: () => void }>) {
+function WalletFailure({ wallet: read, open, onRetry }: Pick<CoinSheetProps, "wallet" | "open" | "onRetry">) {
+  const wallet = useWhileActive(read, open);
+  if (wallet.status !== "error") return null;
   const { text, detail } = splitDiagnostic(wallet.message ?? diagnosticMessage("Your wallet could not load.", { code: "service_unavailable" }));
   return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <KitButton onClick={onRetry} size="xs">Try again</KitButton></p>;
 }
@@ -518,7 +522,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
     // OA-48: named for the action that opened it (`Buy KSTL`, `Sell KSTL`, `Trade`); the flip and the picker re-name it at once.
     const sale = presaleOf(outCoin);
     if (sale) return <>
-      <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy ${outCoin.symbol}`} />
+      <CoinHead canBack={canBack} coin={outCoin} id={props.titleId} pending={purchasePending} onBack={() => back()} onChangeCoin={() => go({ kind: "pickt", side: "out" })} title={`Buy $${outCoin.symbol}`} />
       <PresaleForm active={props.open} closes={!props.inline} coin={outCoin} draft={purchaseDrafts[outCoin.key]} onClose={props.onClose} onDraftChange={savePurchaseDraft} onPendingChange={onPendingChange} payCoin={inCoin} sale={sale} />
     </>;
     return (
@@ -589,7 +593,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
     }
   };
   const fixedFlow = shown.kind === "pickt" || (shown.kind === "trade" && presaleOf(outCoin) !== null);
-  return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, coinScreenClassName(shown, outCoin, bridge))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}{props.wallet.status === "error" ? <WalletFailure wallet={props.wallet} onRetry={props.onRetry} /> : null}</div>;
+  return <div className={clsx(styles.screen, styles.reveal, fixedFlow && styles.flow, coinScreenClassName(shown, outCoin, bridge))} data-coin-ready="" data-coin-screen={shown.kind} data-coin-flow={fixedFlow ? "" : undefined} data-sheet-step="">{content()}<WalletFailure onRetry={props.onRetry} open={props.open} wallet={props.wallet} /></div>;
 }
 
 /**

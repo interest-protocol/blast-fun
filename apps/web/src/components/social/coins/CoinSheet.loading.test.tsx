@@ -304,7 +304,7 @@ test("a confirmed presale buy closes the coin window, and a failed read behind i
   await act(async () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] [id^="go-"]')!.click());
   assert.equal(dismissed, 1, "a confirmed buy closes its window");
   await act(async () => root.render(render({ status: "error" }, false)));
-  assert.equal(container.querySelector('[role="alert"]'), null);
+  assert.equal(container.querySelector('[role="alert"]')?.textContent, undefined);
   assert.doesNotMatch(container.textContent!, /could not load|could not be confirmed|didn’t load|Not enough|Choose another coin/);
 });
 

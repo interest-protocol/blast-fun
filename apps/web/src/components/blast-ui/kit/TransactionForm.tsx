@@ -164,7 +164,7 @@ function Details({ rows, waiting, open: held, onOpen }: Readonly<{ rows: readonl
   const [own, setOwn] = useState(false);
   const open = held ?? own;
   return <>
-    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.toggle} onClick={() => { setOwn(!open); onOpen?.(!open); }} variant="ghost">Details</DisclosureButton>
+    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.toggle} disabled={rows.length === 0} onClick={() => { setOwn(!open); onOpen?.(!open); }} variant="ghost">Details</DisclosureButton>
     <Collapse id={id} open={open}><FactRows rows={rows} waiting={waiting} /></Collapse>
   </>;
 }

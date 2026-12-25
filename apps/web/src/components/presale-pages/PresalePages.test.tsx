@@ -83,7 +83,7 @@ test("graduated sales leave the shell rail empty for the shared coin ticket", ()
 
 test("an open sale's box waits as the whole purchase form, without the trading form placeholder", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("mrdn")} kit={null} nowMs={FIXTURE_NOW} />));
-  assert.match(text(html), /You pay .*You get .*If it closed now.*Thesis Optional.*Filled now.*Locked.*Tokens unlock.*If target missed.*Network fee.*Buy allocation.*Loading presale terms/);
+  assert.match(text(html), /You pay .*You get .*If it closed now.*You committed 100 USDC .*Tokens unlock.*If target missed Full refund Thesis Optional Filled now.*Locked.*Network fee.*Buy allocation.*Loading presale terms/);
   assert.doesNotMatch(html, /aria-label="Loading trading form"/);
 });
 

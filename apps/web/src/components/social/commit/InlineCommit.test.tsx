@@ -261,7 +261,10 @@ test("the raise the page reads moves the open form's figures, and the form asks 
   const render = (active: boolean) => act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
     <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ active, initialPayCoin: TSUI.coinType }} fallback={<p>Loading presale terms…</p>} />
   </SocialViewerProvider>)));
-  const raise = (raised_atoms: string) => act(async () => { client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, raise: {}, backers: {}, presale: { ...ALON_READ.presale, raised_atoms } }); });
+  const raise = async (raised_atoms: string) => {
+    client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, raise: {}, backers: {}, presale: { ...ALON_READ.presale, raised_atoms } });
+    await settle();
+  };
   const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "Filled now")?.nextElementSibling?.textContent;
   await render(true);
   await typeAmount(container, "10");

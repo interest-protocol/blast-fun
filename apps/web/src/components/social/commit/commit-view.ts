@@ -194,10 +194,15 @@ function refreshCommitQuote(facts: CommitFacts, nowMs: number): CommitFacts {
   };
 }
 
-/** The facts with the raise of a newer read of the same sale. Nothing leaves an open sale, so the larger raise is the newer one. */
-function withRaise(facts: CommitFacts, newer: CommitSaleRead | undefined, nowMs: number): CommitFacts {
+/** Whether one read of a sale is older than another. Nothing leaves an open sale, so the smaller raise is the older one. */
+export function isOlderRead(read: CommitSaleRead, other: CommitSaleRead): boolean {
   const raised = ({ presale }: CommitSaleRead) => atomsValue(presale.raised_atoms, presale.quote_decimals) ?? 0;
-  if (!newer || raised(newer) <= raised(facts.detail)) return facts;
+  return raised(read) < raised(other);
+}
+
+/** The facts with the raise of a newer read of the same sale. */
+function withRaise(facts: CommitFacts, newer: CommitSaleRead | undefined, nowMs: number): CommitFacts {
+  if (!newer || !isOlderRead(facts.detail, newer)) return facts;
   const { raised_atoms, raised_usd, fill_bps, participants } = newer.presale;
   const detail = { ...facts.detail, presale: { ...facts.detail.presale, raised_atoms, raised_usd, fill_bps, participants } };
   return { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };

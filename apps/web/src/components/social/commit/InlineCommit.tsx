@@ -16,7 +16,7 @@ import { presaleDetailQuery } from "../queries";
 import { useCommitClock } from "./commit-clock";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import type { QuoteSnapshot } from "./commit-quote";
-import { commitFactsAt, viaEntryOf } from "./commit-view";
+import { commitFactsAt, isOlderRead, viaEntryOf } from "./commit-view";
 import { panelClass, type CommitPlace } from "./commit-place.tsx";
 import { CommitPanel, type CommitDraft, type CommitPanelProps } from "./CommitPanel";
 import { PresalePageLink } from "./PresalePageLink";
@@ -88,10 +88,17 @@ type InlineCommitPurchase = Readonly<{
 
 const placeOf = (purchase: InlineCommitPurchase | undefined): CommitPlace => (purchase ? purchase.place ?? "window" : "page");
 
-/** The sale as the page or window around the form last read it. The form only listens: it asks the server for nothing. */
+/**
+ * The sale as the page or window around the form last read it. The form only listens: it asks the server for nothing.
+ * An answer older than the one on screen, and one that comes while the window closes, change nothing.
+ */
 function useSaleAround(presaleId: string, active: boolean): SocialPresaleDetail | undefined {
   const { data } = useQuery({ ...presaleDetailQuery(presaleId), enabled: false }, useAppQueryClient());
-  return useWhileActive(isSaleDetail(data, presaleId) ? data : undefined, active);
+  const [held, setHeld] = useState<SocialPresaleDetail>();
+  const shown = held?.presale.presale_id === presaleId ? held : undefined;
+  if (!active || data === shown || !isSaleDetail(data, presaleId) || (shown && isOlderRead(data, shown))) return shown;
+  setHeld(data);
+  return data;
 }
 
 const stillReading = ({ facts, loading, failed }: QuoteSnapshot<CommitFacts>) => facts === null && (loading || !failed);

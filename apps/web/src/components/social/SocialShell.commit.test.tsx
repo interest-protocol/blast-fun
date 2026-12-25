@@ -57,6 +57,9 @@ test("a homepage presale purchase confirms success through the real shell host, 
     wallet: { address: `0x${"a".repeat(64)}`, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 0 },
   };
   const input = { payWith: "TSUI", pay: 10, quote: 10, usd: 0, why: "", quoteAtoms: "10000000000", paymentSymbol: "TSUI" };
+  // The page the trader buys from: anywhere but the presale's own, the message leads there.
+  Object.assign(globalThis, { window: { location: { pathname: "/" } } });
+  t.after(() => Reflect.deleteProperty(globalThis, "window"));
   const before = sonner.getToasts().length;
   const sent = await host.send(facts, input);
   assert.equal(sent.status, "sent");
@@ -66,6 +69,7 @@ test("a homepage presale purchase confirms success through the real shell host, 
   const message = renderToStaticMarkup(toast.jsx);
   assert.match(message, /Contribution confirmed/);
   assert.match(message, /10 TSUI.*ALON/);
+  assert.match(message, /View presale/);
   assert.match(message, /href="https:\/\/suiscan.xyz\/mainnet\/tx\/4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"/);
   assert.equal(toast.duration, 10_000, "long enough to open the explorer");
   let confirmed = false;
