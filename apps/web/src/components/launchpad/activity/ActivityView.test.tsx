@@ -742,9 +742,9 @@ test("recent trades show only a matched curve sell’s return, including two fil
   assert.deepEqual(badges(), [], "a stale activity page cannot keep a cached return");
 });
 
-for (const { kind, title, older } of [
-  { kind: "curve_buy", title: "a trade far down the list names its trader too, from the answers the chart reads", older: ["15:0:1:0", "14:0:1:0"] },
-  { kind: "venue_buy", title: "a pool's swaps, which the server cannot find one by one, share a read", older: [2] },
+for (const { kind, title, older, fresh, minuteOld } of [
+  { kind: "curve_buy", title: "a trade far down the list names its trader too, from the answers the chart reads", older: ["15:0:1:0", "14:0:1:0"], fresh: ["30:0:1:0"], minuteOld: ["30:0:1:0"] },
+  { kind: "venue_buy", title: "a pool's swaps, which no two tabs can share, are read together, and only once they are a minute old", older: [2], fresh: [], minuteOld: [1] },
 ] as const) test(title, async (t) => {
   const state = activity("live");
   const buy = { ...state.view!.rows.find((item) => item.kind === "curve_buy")!, kind };
@@ -763,7 +763,7 @@ for (const { kind, title, older } of [
       requests.push(position);
       return Response.json(named(rows.find((row) => row.position === position)!.actor));
     }
-    const traders = parseTraderProfilesRequest(url, buy.timestampMs)!;
+    const traders = parseTraderProfilesRequest(url, Date.now())!;
     requests.push(traders.length);
     return Response.json(Object.fromEntries(traders.map((trader) => [traderProfileKey(trader), named(trader.address)])));
   });
@@ -802,6 +802,20 @@ for (const { kind, title, older } of [
   await act(async () => settleQueries(client));
   assert.deepEqual(requests, [4, ...older], "a new trade pushes the others down without a new read");
   assert.equal(names()[6], "@dev");
+
+  // Five trades at once: the first of them is below the newest four before a shared read names it.
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now });
+  requests.length = 0;
+  const burst = [4, 3, 2, 1, 0].map((index) => ({ ...buy, position: `${30 + index}:0:1:0`, actor: actorOf(8), timestampMs: now }));
+  const pass = async (ms: number) => act(async () => { t.mock.timers.tick(ms); await new Promise(setImmediate); });
+  await show({ ...shown, view: { ...shown.view, rows: [...burst, ...rows] } });
+  await pass(1_000);
+  await pass(58_000);
+  assert.deepEqual(requests, fresh);
+  await pass(1_000);
+  await pass(4_000);
+  assert.deepEqual(requests, minuteOld);
 });
 
 test("recent trades link only named event-time profiles and retain wallet identities", () => {
