@@ -50,7 +50,7 @@ async function publicJsonResponse<Body>(
   const parsed = parseSocialResponse(contract, body);
   if (parsed) return { data: parsed.data, headers: response.headers };
   throw options.invalidResponse?.() ?? new QueryTransientError(
-    "Something went wrong on our side. Try again.",
+    "Something went wrong on our side.",
     response.status,
     responseDiagnostic(response).requestId,
     "invalid_response",

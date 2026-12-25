@@ -44,7 +44,7 @@ export class QueryRefusal extends PublicError {
   readonly retryAfterSeconds: number | null;
   readonly requestId: string | undefined;
   constructor(code: string, options: Readonly<{ httpStatus?: number | null; retryAfterSeconds?: number | null; requestId?: string }> = {}) {
-    super(QUERY_REFUSAL_MESSAGES.get(code) ?? "Something went wrong on our side. Try again.", { ...options, code });
+    super(QUERY_REFUSAL_MESSAGES.get(code) ?? "Something went wrong on our side.", { ...options, code });
     this.name = "QueryRefusal";
     this.httpStatus = options.httpStatus ?? null;
     this.retryAfterSeconds = options.retryAfterSeconds ?? null;

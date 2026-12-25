@@ -89,7 +89,7 @@ test("shared query failures keep the server reference in the message and result"
   assert.match(new QueryRefusal("service_unavailable").message, /temporarily unavailable.*Try again soon.*Code: service_unavailable/);
   assert.match(new QueryRefusal("rate_limited").message, /Too many requests.*Try again later.*Code: rate_limited/);
   assert.equal(new QueryRefusal("constructor").code, "request_failed");
-  assert.equal(new QueryRefusal("constructor").message, "Something went wrong on our side. Try again. Code: request_failed.");
+  assert.equal(new QueryRefusal("constructor").message, "Something went wrong on our side. Code: request_failed.");
 });
 
 test("keys: id lists are sorted and de-duplicated; prefixes nest", () => {
