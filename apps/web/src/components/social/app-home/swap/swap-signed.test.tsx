@@ -136,6 +136,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
       return Response.json(walletRead(asker));
     }
     if (path.includes("/me/portfolio")) return Response.json(READY_PORTFOLIO);
+    if (path.includes("/trades/coins?")) return Response.json({ coins: [toad], next_cursor: null });
     return Response.json({}, { status: 503 });
   });
   const watched = (trader: Trader) => ({ ...trader.signer, signTransaction: async (bytes: Uint8Array) => {
@@ -227,6 +228,8 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
       await draw(true);
       await draw();
     },
+    /** The answer to which launch a picked coin belongs to. */
+    launchFound: () => act(async () => { client.setQueryData(queryKeys.workspace.curveLaunch("mainnet", TRADE_MEME_TYPE), TRADE_LAUNCH_ID); }),
     /** The trader closes the window, and opens it again for another coin. */
     reopen: async (next: SwapOpen) => {
       opened = null;
@@ -271,16 +274,43 @@ test("a sale on a curve signs the typed coin and the least SUI the slippage allo
   assert.deepEqual([signed.length, quotes.length, sent.length], [1, 0, 0], "one signature, and nothing asked of the aggregator");
 });
 
+const PAID_IN_ANOTHER = { quoteType: kestrel.coinType, quoteMetadata: { id: "0x9", name: kestrel.name, symbol: kestrel.symbol, decimals: 9, description: "", iconUrl: null } };
+
 for (const [side, request] of [["buy", { to: toad }], ["sell", { from: toad }]] as const) {
   test(`a ${side} on a curve paid in another coin leads to the coin's page, with or without an amount`, async (t) => {
-    const quoteMetadata = { id: "0x9", name: kestrel.name, symbol: kestrel.symbol, decimals: 9, description: "", iconUrl: null };
-    const { enter, press, pressable, dialog, signed, quotes, sent, left } = await open(t, { ...request }, true, { quoteType: kestrel.coinType, quoteMetadata });
+    const { enter, press, pressable, dialog, signed, quotes, sent, left } = await open(t, { ...request }, true, PAID_IN_ANOTHER);
     await waitFor(() => pressable("Open TOAD’s page"), "the way to its page", 5_000);
     await enter("2.5");
     assert.doesNotMatch(dialog.textContent!, /No market yet/);
     await press("Open TOAD’s page");
     assert.deepEqual(left, ["closed", coinPagePath(TRADE_MEME_TYPE)]);
     assert.deepEqual([signed.length, quotes.length, sent.length], [0, 0, 0], "nothing priced, signed or sent");
+  });
+}
+
+/** On 2026-12-25 the window itself had the ring after a pick, and the header's portfolio button behind it one too. */
+for (const [how, launch, shows] of [["SUI", {}, "Blast curve"], ["another coin", PAID_IN_ANOTHER, "Open TOAD’s page"]] as const) {
+  test(`a coin picked with Enter, on a curve paid in ${how}, leaves the keyboard in the amount and never behind the window`, async (t) => {
+    const behind = document.body.appendChild(document.createElement("button"));
+    t.after(() => behind.remove());
+    behind.focus();
+    const swap = await open(t, {}, true, launch);
+    let ringed = 0;
+    behind.addEventListener("focus", () => { ringed += 1; });
+    await swap.amountField();
+    const select = [...swap.dialog.querySelectorAll("button")].find((button) => button.textContent === "Select coin")!;
+    await act(async () => { select.focus(); select.click(); });
+    const search = swap.dialog.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
+    await waitFor(() => document.activeElement === search, "the keyboard in the search");
+    await act(async () => { setInputValue(search, "toad"); search.dispatchEvent(testEvent("input")); });
+    await waitFor(() => swap.dialog.querySelector('[aria-label^="TOAD"]'), "the coin in the list", 5_000);
+    await act(async () => { search.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+    await waitFor(() => !swap.dialog.querySelector('[aria-label="Search coins"]'), "the form again");
+    await swap.launchFound();
+    await waitFor(() => swap.dialog.textContent!.includes(shows), shows, 5_000);
+    const amount = await swap.amountField();
+    await waitFor(() => document.activeElement === amount, "the keyboard in the amount");
+    assert.equal(ringed, 0, "nothing behind the window got the keyboard");
   });
 }
 

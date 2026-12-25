@@ -337,6 +337,13 @@ async function mountPresale(t: TestContext, { phone = true, ...given }: PresaleC
   return { ...swap, form, go, buy, launch, sends, toasts, swapAmount };
 }
 
+test("a presale picked in Swap has the keyboard at its own form, not on the window or its Close", async t => {
+  const { form } = await mountPresale(t, { phone: false });
+  await waitFor(form, "the presale's form");
+  await waitFor(() => document.activeElement?.closest('[role="dialog"]') && document.activeElement !== document.querySelector('[role="dialog"]'), "the keyboard in the window");
+  assert.ok(document.activeElement!.contains(form()), `on ${document.activeElement!.getAttribute("aria-label")}`);
+});
+
 test("a presale is bought from Swap's own window, once, and a confirmed buy closes it", async t => {
   const { buy, go, sends } = await mountPresale(t);
   await buy("10");
