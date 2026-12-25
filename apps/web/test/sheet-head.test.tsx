@@ -205,6 +205,24 @@ test("Bridge's button stays in view in a short window and over the keyboard, cle
   }
 });
 
+/** On 2026-12-25 a phone wider than 390 px lost the line round the sheet beside the button: one rem is more there than the sheet's side. */
+test("the ground under a sheet's button stops at the line round the sheet, on a large phone too", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const { parts: { phones, bridging }, styles } = await styledSheets();
+  const page = await browser.newPage();
+  for (const [name, sheet] of [["Withdraw", phones.Withdraw], ["Bridge", bridging("phone", "100")]] as const) {
+    const html = await draw(sheet);
+    for (const width of [390, 440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const css of cssOrders(styles)) {
+        await showMarkup(page, html, css);
+        assert.deepEqual(await page.evaluate(readGround), { left: 1, right: 1 }, `${name} at ${width} px`);
+      }
+    }
+  }
+});
+
 test("Deposit opens at its title while the address is still being read", async () => {
   const { PhoneWalletFlowSheet } = await import("../src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx");
   const { WalletDeposit } = await import("../src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx");
@@ -271,6 +289,13 @@ function readBridge() {
   window.scrollTop = window.scrollHeight;
   const recent = [...window.querySelectorAll('[aria-label="Recent bridges"] button, [aria-expanded]')];
   return { ...opened, coinEnd, details: recent.length > 0 && recent.every(hit) };
+}
+
+/** From the sheet's sides to the ground under its button. Run in the page. */
+function readGround() {
+  const sheet = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+  const ground = document.querySelector("[data-ws-dock]")!.getBoundingClientRect();
+  return { left: ground.left - sheet.left, right: sheet.right - ground.right };
 }
 
 /** From the sheet's top to the middle of its handle, title and buttons, and whether each button answers over 44 px. */

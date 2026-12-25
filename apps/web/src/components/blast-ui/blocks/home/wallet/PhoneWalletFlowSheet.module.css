@@ -1,3 +1,6 @@
+/* The kit sheet's own sides, in its unit, which the docked button's ground reaches. One rem is wider on a large phone. */
+.sheet { --sheet-px: 16px; }
+
 /*
  * Bridge keeps one height: the form with its rate, a picker, a bridge on its way and Recent landing late
  * all change what is inside. A sheet stands on the screen's foot, so each change would move its top and
