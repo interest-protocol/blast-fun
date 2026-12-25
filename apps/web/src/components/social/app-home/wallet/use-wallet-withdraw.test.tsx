@@ -137,8 +137,8 @@ test("a pending withdrawal stays checkable after its exact balance falls to zero
   assert.deepEqual([form().amount, form().to], ["5", "0x" + "b".repeat(64)]);
   assert.ok(host.querySelector<HTMLInputElement>("#ws-wd-amt")!.readOnly);
   // Sui says nothing, then the check itself breaks off, then it has landed.
-  send.mock.mockImplementationOnce(pending);
-  send.mock.mockImplementationOnce(async () => { throw new Error("connection lost"); });
+  send.mock.mockImplementationOnce(pending, 1);
+  send.mock.mockImplementationOnce(async () => { throw new Error("connection lost"); }, 2);
   for (let check = 1; check <= 3; check += 1) {
     assert.equal(button().textContent, "Check withdrawal");
     await press();
