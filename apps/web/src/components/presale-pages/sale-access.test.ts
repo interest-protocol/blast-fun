@@ -36,6 +36,7 @@ test("a listed wallet can buy up to its leaf's cap, priced in tokens", () => {
     kind: "listed",
     wallet: "0xab12…cd34",
     cap: "500\u00a0USDC",
+    capAtoms: "500000000",
     tokens: "≈\u00a0500,000\u00a0SABL at $0.001 each",
   });
 });
@@ -50,6 +51,7 @@ test("a SUI sale's cap and token count run in SUI, never through the dollar pric
     kind: "listed",
     wallet: "0xab12…cd34",
     cap: "500\u00a0SUI",
+    capAtoms: "500000000000",
     tokens: "≈\u00a0500,000\u00a0SABL at 0.001\u00a0SUI each",
   });
   // Open, 25 to 20,000 SUI a wallet: 25,000 to 20M tokens, whatever the dollar figures say.

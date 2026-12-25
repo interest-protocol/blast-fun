@@ -1,4 +1,7 @@
 .trigger { width:100%; justify-content:space-between; text-align:left; touch-action:manipulation; }
+.label, .value { font-size:0.9375rem; }
+.label { color:var(--muted); font-weight:400; }
+.value { margin-inline-start:auto; color:var(--ink); font-weight:500; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .panel {
   height: var(--collapsible-panel-height);
   overflow: hidden;

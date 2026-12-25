@@ -15,7 +15,7 @@ type Sale = SocialPresaleDetail["presale"];
  * list could not be read.
  */
 export type SaleAccess =
-  | Readonly<{ kind: "listed"; wallet: string; cap: string; tokens: string | null }>
+  | Readonly<{ kind: "listed"; wallet: string; cap: string; capAtoms: string; tokens: string | null }>
   | Readonly<{ kind: "not_listed"; wallet: string; publicFrom: number | null }>
   | Readonly<{ kind: "signed_out"; wallets: number | null; publicFrom: number | null }>
   /** `afterList`: only its allowlist could buy before. */
@@ -82,7 +82,7 @@ function leafAccess(sale: Sale, address: string, leaf: ApiResult<AllowlistLeaf>,
   const parsed = quoteCoin ? allowlistLeafOf(leaf.body, address, quoteCoin, sale.quote_decimals) : null;
   if (!parsed) return { kind: "unknown", wallet, code: "invalid_response" };
   // A USDC sale's money reads from dollars (one per coin), a SUI sale's from its atoms.
-  return { kind: "listed", wallet, cap: unbroken(saleMoney(sale, String(parsed.cap), leaf.body.wallet_cap)), tokens: listedTokens(sale, parsed.cap) };
+  return { kind: "listed", wallet, cap: unbroken(saleMoney(sale, String(parsed.cap), leaf.body.wallet_cap)), capAtoms: leaf.body.wallet_cap, tokens: listedTokens(sale, parsed.cap) };
 }
 
 /** The box's state from the sale and the viewer's reads. */

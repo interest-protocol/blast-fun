@@ -179,6 +179,7 @@ A compact date or time label; hover shows the exact UTC timestamp and a press co
 | `disclosure-mounted` | Keep content mounted | both |
 | `disclosure-flush` | Flush with the card's rows | both |
 | `disclosure-quiet` | Secondary facts in a card | both |
+| `disclosure-value` | A fact and what is behind it | both |
 | `disclosure-inline` | Quiet line among text | both |
 
 ### DockSkeleton
