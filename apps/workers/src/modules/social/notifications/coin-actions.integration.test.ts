@@ -334,7 +334,7 @@ test("following a coin and its dev: each event reaches each follower once, besid
     assert.deepEqual(page.items.map((item) => [item.title, item.sub]), [
       ["Meridian bonded", "Now trading on Bluefin"],
       ["Mira airdropped 3 MRDN to 3 wallets", "Meridian’s dev"],
-      ["Mira claimed the creator caps of Meridian", "Meridian’s dev"],
+      ["Mira claimed the creator rights of Meridian", "Meridian’s dev"],
       ["Mira claimed 5,000 USDC in creator fees from Meridian", "Meridian’s dev"],
       ["Mira claimed 0.25 MRDN from vesting", "Meridian’s dev"],
       ["Mira sold $100 of Meridian", "Meridian’s dev"],

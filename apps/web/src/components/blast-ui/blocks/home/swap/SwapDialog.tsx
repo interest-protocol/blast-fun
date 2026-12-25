@@ -449,7 +449,7 @@ function PickerStatus({ empty, feedback, scope, onReset }: Readonly<{
   if (waiting && feedback?.message) return (
     <div className="sw-none">
       <div role="alert"><DiagnosticText message={feedback.message} /></div>
-      <KitButton onClick={feedback.retry} size="sm" status={feedback.fetching ? "busy" : "idle"}>Try again</KitButton>
+      <KitButton size="sm" onClick={feedback.retry} status={feedback.fetching ? "busy" : "idle"}>Try again</KitButton>
     </div>
   );
   if (waiting) return <SkeletonRows count={3} label={searching ? "Searching coins" : "Loading markets"} />;
@@ -483,13 +483,13 @@ function TrendingPickerFeedback({ feedback, hasRows, onRetry }: Readonly<{
       {onRetry ? (
         <KitButton
           aria-disabled={waiting || undefined}
-          aria-label="Retry Trending"
+          aria-label="Try again: Trending"
           className={retryStyles.delayedSpinner}
           onClick={() => void onRetry()}
           size="sm"
           status={fetching && !waiting ? "busy" : "idle"}
         >
-          Retry
+          Try again
         </KitButton>
       ) : null}
     </div>

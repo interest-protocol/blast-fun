@@ -94,7 +94,7 @@
   --display: var(--font-bricolage, "Bricolage Grotesque"), var(--font);
   /* Retired corner roles (2026-10-27): 7 inner, 10 control, 14 tile and large action, 22 card. Pages outside Home V2
      still read them until each moves to the scale above; spacing-scale.test.ts keeps them out of Home V2. */
-  --r-sm: 0.875rem; --r-md: 1.375rem; --r-lg: 2.125rem;
+  --r-sm: 0.875rem; --r-md: 1.375rem;
   --r-button: 0.625rem; --r-button-lg: 0.875rem;
   /* A thumb or chip inside a 3px-padded track or field: the button radius minus the padding. */
   --r-inner: 0.4375rem;
@@ -479,8 +479,6 @@ body[data-sheet-open] { overflow: hidden; }
    so it is never clipped, cut to an ellipsis or pushed past its card. */
 [data-blast-ui] .ticker { min-width: 0; overflow-wrap: anywhere; }
 [data-blast-ui] .mono { font-family: var(--mono); font-size: max(.92em, var(--text-2xs)); letter-spacing: -.01em; }
-/* An error's code, on its own quieter line under the sentence (DiagnosticText): muted, 5.62:1 on the card, 5.15:1 on the warning tint. */
-[data-blast-ui] .err-code { display: block; margin-top: 0.125rem; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
 [data-blast-ui] .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-blast-ui] .up { color: var(--up); }
 [data-blast-ui] .down { color: var(--down); }
@@ -885,40 +883,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   box-shadow: inset 0 0 0 0.125rem var(--ink);
 }
 
-/* Preference rows share the kit switch behavior and keep the hit area inside each row. */
-[data-blast-ui] button.k-sw.settings {
-  width: 2.75rem;
-  height: max(44px, 2.75rem);
-  background: transparent;
-  box-shadow: none;
-}
-[data-blast-ui] button.k-sw.settings::after { inset: 0; }
-[data-blast-ui] .k-sw.settings::before {
-  inset: calc(50% - .875rem) 0;
-  background: var(--hair-2);
-  opacity: 1;
-  box-shadow: none;
-}
-[data-blast-ui] .k-sw.settings[aria-checked="false"]::before {
-  box-shadow: inset 0 0 0 1px var(--muted);
-}
-[data-blast-ui] button.k-sw.settings .k-th {
-  /* Center with layout so CSS minification can't fold it into the state transform. */
-  inset: 0;
-  margin: auto;
-  transform: translateX(-.5rem);
-  width: 1.375rem;
-  height: 1.375rem;
-  background: var(--ink);
-  box-shadow: none;
-}
-[data-blast-ui] .k-sw.settings[aria-checked="true"]::before { background: var(--ink); }
-[data-blast-ui] button.k-sw.settings[aria-checked="true"] .k-th { background: var(--bg); transform: translateX(.5rem); }
-@media (hover: hover) and (pointer: fine) and (forced-colors: none) {
-  [data-blast-ui] .k-sw.settings:not(:disabled):hover::before { background: color-mix(in srgb, var(--hair-2) 85%, var(--ink)); }
-  [data-blast-ui] .k-sw.settings[aria-checked="true"]:not(:disabled):hover::before { background: var(--ink-2); }
-}
-
 /* System paints keep the track, selection, knob and keyboard focus distinct. */
 @media (forced-colors: active) {
   [data-blast-ui] .k-sw[role="switch"] {
@@ -930,9 +894,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   [data-blast-ui] button.k-sw[role="switch"] .k-th { background: ButtonText; }
   [data-blast-ui] button.k-sw[aria-checked="true"] .k-th { background: HighlightText; }
   [data-blast-ui] .k-sw[role="switch"]:focus-visible { outline: 0.125rem solid Highlight; outline-offset: 0.1875rem; }
-  [data-blast-ui] .k-sw.settings[role="switch"]::before { background: ButtonFace; outline: 1px solid ButtonText; }
-  [data-blast-ui] .k-sw.settings[aria-checked="true"]::before { background: Highlight; }
-  [data-blast-ui] button.k-sw.settings[aria-checked="true"] .k-th { background: HighlightText; }
   [data-blast-ui] .k-btn[aria-pressed="true"] { outline: 0.125rem solid Highlight; outline-offset: -0.125rem; }
 }
 
@@ -1181,6 +1142,10 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --c-seg-edge: #26262c;
   --c-selection: #29292f;
   --c-fill: var(--c-selection);
+  /* A button's fill and a skeleton's tint are worked out at the page root, so in a light theme they were light here too. */
+  --c-btn-hi: var(--c-selection);
+  --c-btn-lo: var(--c-seg-edge);
+  --ink-tint-10: rgba(255, 255, 255, 0.1);
   --board-tint-8: rgba(255, 255, 255, 0.08);
   --board-violet-ink: #c9beff;
   --board-cyan-ink: #9be5f7;

@@ -15,7 +15,7 @@ import { liveCoin, liveSummary } from "../app-home/portfolio/portfolio-model";
 
 export function position(coin: PortfolioCoin, hidden: boolean): Position {
   const view = portfolioCoinOf(coin, hidden);
-  const missing = hidden || view.gain || neverBought(coin) ? view.gainMissing : { note: "Gain requires a current price and complete cost." };
+  const missing = hidden || view.gain || neverBought(coin) ? view.gainMissing : { note: "No price or cost for this coin yet." };
   return { ...view, coinType: coin.coin_type, small: !hidden && isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type), cost: coin.basis_complete ? view.cost : null, gainMissing: missing, usd: hidden ? null : holdingUsd(coin) };
 }
 

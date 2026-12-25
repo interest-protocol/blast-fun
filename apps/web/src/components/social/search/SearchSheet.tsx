@@ -476,7 +476,9 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
           aria-expanded={groups.length > 0}
           aria-keyshortcuts="/"
           aria-label="Search"
+          autoCapitalize="none"
           autoComplete="off"
+          autoCorrect="off"
           className={styles.field}
           enterKeyHint="go"
           onChange={(event) => {
@@ -506,7 +508,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
         <SearchPendingStatus hasResults={groups.length > 0} loading={loading} openingCoin={openingCoin} />
         {answered ? <SearchFeedback answer={answer} groups={groups} raw={raw} peopleOnly={peopleOnly} coinOnly={coinOnly} clear={() => fill("")} /> : null}
         {failed ? (
-          <EmptyState action={<KitButton onClick={retry} size="xs">Try again</KitButton>} role="alert" title="Search isn’t available right now">
+          <EmptyState action={<KitButton size="sm" onClick={retry}>Try again</KitButton>} role="alert" title="Search isn’t available right now">
             {publicErrorMessage(read.error, "Try again shortly.", "service_unavailable")}
           </EmptyState>
         ) : null}

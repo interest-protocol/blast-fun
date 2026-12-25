@@ -89,7 +89,7 @@ export async function readSocialAccount(input: AccountRequest): Promise<SocialAc
     }
   } catch (error) {
     if (input.signal?.aborted) throw error;
-    return { ...SOCIAL_ACCOUNT_ERROR, code: "network_unavailable", message: diagnosticMessage("Your account could not load. Check your connection and retry.", { code: "network_unavailable" }) };
+    return { ...SOCIAL_ACCOUNT_ERROR, code: "network_unavailable", message: diagnosticMessage("Your account couldn’t load. Check your connection and retry.", { code: "network_unavailable" }) };
   }
   if (response.status === 401) return SOCIAL_ACCOUNT_SIGNED_OUT;
   const body: unknown = await response.json().catch(() => null);

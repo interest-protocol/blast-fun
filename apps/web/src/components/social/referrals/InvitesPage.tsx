@@ -81,7 +81,7 @@ function InviteLink({ callsign, getAccessToken }: Viewer) {
   if (!link.data && link.isError) {
     return (
       <EmptyState
-        action={<KitButton loading={link.isFetching} loadingLabel="Retrying invite link" onClick={() => void link.refetch()} size="sm">Try again</KitButton>}
+        action={<KitButton size="sm" loading={link.isFetching} loadingLabel="Retrying invite link" onClick={() => void link.refetch()}>Try again</KitButton>}
         framed
         role="alert"
         title={LINK_UNAVAILABLE}

@@ -398,10 +398,10 @@ test("cancellation authority loading, unknown, failure and denial stay distinct"
   await update({ status: "success", fetchStatus: "idle" });
   assert.equal(message(), "Cancellation permissions are unknown.");
   await update({ status: "error", error: new Error("unavailable") });
-  assert.equal(message(), "Unable to check cancellation permissions.");
+  assert.equal(message(), "Couldn’t check if you can cancel.");
   assert.ok(
     [...host.querySelectorAll("button")].some(
-      (button) => button.textContent === "Retry authority check",
+      (button) => button.textContent === "Try again",
     ),
   );
   assert.equal(

@@ -64,10 +64,6 @@
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
-.address {
-  font: 0.75rem/1.25rem var(--mono);
-  overflow-wrap: anywhere;
-}
 .error {
   padding: 0.75rem;
   background: var(--down-soft);

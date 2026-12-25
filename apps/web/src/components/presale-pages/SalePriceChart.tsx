@@ -44,7 +44,7 @@ export function SalePriceChart({ sale, trade, note, embedded, enabled = true, wi
 function PriceHistory({ points, loading, failed, fetching, hasHistory, retry, quoteSymbol }: Readonly<{ points: SocialPriceHistory["points"]; loading: boolean; failed: boolean; fetching: boolean; hasHistory: boolean; retry?: () => void; quoteSymbol?: string }>) {
   if (failed) {
     const action = retry ? <KitButton aria-label={fetching ? "Retrying price history" : "Retry price history"} loading={fetching} loadingLabel="Retrying price history" onClick={retry} size="xs">Retry history</KitButton> : null;
-    return <EmptyState action={action} role="alert" title="Price history could not load" />;
+    return <EmptyState action={action} role="alert" title="Price history couldn’t load" />;
   }
   if (points.length >= 2) return <ClientOnly><PricePlot points={points} quoteSymbol={quoteSymbol} /></ClientOnly>;
   // The empty plot frame (its axes and gridlines) is the skeleton: the chart draws into the same box.

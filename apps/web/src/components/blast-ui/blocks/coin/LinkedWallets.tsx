@@ -48,10 +48,10 @@ type MapProps = BodyProps & Readonly<{ sources: NonNullable<LinksRead["distribut
 function DistributionBody({ read, units, sources }: MapProps) {
   const { snapshot, pending, failed, retry } = sources;
   if (snapshot) return <>
-    {failed && <div role="alert">Refresh failed. Showing the last snapshot. <KitButton onClick={retry}>Retry</KitButton></div>}
+    {failed && <div role="alert">Refresh failed. Showing the last snapshot. <KitButton onClick={retry}>Try again</KitButton></div>}
     <DistributionMap namesActive={sources.active} snapshot={snapshot} units={units} dev={read.dev ?? null} />
   </>;
-  if (failed) return <EmptyState role="alert" title="Distribution history couldn’t load" action={<KitButton onClick={retry}>Retry</KitButton>} />;
+  if (failed) return <EmptyState role="alert" title="Distribution history couldn’t load" action={<KitButton onClick={retry}>Try again</KitButton>} />;
   if (pending) return <SkeletonRegion label="Loading distributions"><SkeletonText>Distribution history</SkeletonText></SkeletonRegion>;
   return <EmptyState title="Distribution history is unavailable for this coin" />;
 }
@@ -88,7 +88,7 @@ function Ownership({ read, units, initial, onShown }: BodyProps) {
   if (links) return <LinkedHolders links={links} units={{ ...units, mainnet: read.mainnet }} updatedAt={read.updatedAt} names={read.names} dev={read.dev} initial={initial} onShown={onShown} days={read.days} />;
   if (read.uncovered) return <EmptyState title="Connected wallets aren’t available for this coin yet" />;
   if (read.failed) {
-    return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
+    return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Try again</KitButton>} />;
   }
   // The answer's own frame, headline, map well and rows, so nothing moves when the read lands.
   return <SkeletonRegion label="Loading linked wallets" className={styles.frame}><div className={styles.view} aria-hidden="true">

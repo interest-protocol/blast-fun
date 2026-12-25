@@ -69,9 +69,9 @@ function Backed({ nowMs }: Readonly<{ nowMs: number }>) {
   const pending = backing.waiting || (backing.ready && (me.status === "loading" || me.status === "none"));
   const positions = me.status === "ready" ? me.value.positions : [];
   let empty = <EmptyActivity title="No backed presales yet" />;
-  if (backing.failed) empty = <ReadError title="Your wallet could not load" retry={backing.retry} />;
+  if (backing.failed) empty = <ReadError title="Your wallet couldn’t load" retry={backing.retry} />;
   else if (backing.none) empty = <EmptyState title="Connect a wallet to see your backed presales" />;
-  else if (me.status === "error") empty = <ReadError title="Backed presales could not load" message={me.message} retry={me.retry} />;
+  else if (me.status === "error") empty = <ReadError title="Backed presales couldn’t load" message={me.message} retry={me.retry} />;
   else if (searching && positions.length) empty = <NoMatches what="presales" onClear={clear} />;
   return <DataList action columns={PRESALE_COLUMNS.backed} empty={empty} filter={picker} label="Backed presales" pending={pending} search={field(!pending)}
     items={positions.filter(({ presale }) => matches(...wordsOf(presale)))} itemKey={({ presale }) => presale.presale_id}
@@ -88,7 +88,7 @@ function Created() {
   const pending = me.status === "loading" || me.status === "none";
   const created = me.status === "ready" ? me.value.created : [];
   let empty = <EmptyActivity title="No created presales yet" />;
-  if (me.status === "error") empty = <ReadError title="Created presales could not load" message={me.message} retry={me.retry} />;
+  if (me.status === "error") empty = <ReadError title="Created presales couldn’t load" message={me.message} retry={me.retry} />;
   else if (searching && created.length) empty = <NoMatches what="presales" onClear={clear} />;
   return <DataList columns={PRESALE_COLUMNS.created} empty={empty} label="Created presales" pending={pending} search={field(!pending)}
     items={created.filter(presale => matches(...wordsOf(presale)))} itemKey={presale => presale.presale_id}
@@ -127,7 +127,7 @@ function Record({ callsign }: Readonly<{ callsign: string }>) {
   const retry = () => Promise.all(failed.map(read => read.retry()));
   let empty = <EmptyActivity title="No presale record yet" />;
   if (all.length) empty = <NoMatches what="presales" onClear={searching ? clear : undefined} />;
-  else if (failed.length) empty = <ReadError title="Presale record could not load" message={failed.find(read => read.status === "error")?.message} retry={retry} />;
+  else if (failed.length) empty = <ReadError title="Presale record couldn’t load" message={failed.find(read => read.status === "error")?.message} retry={retry} />;
   return <DataList columns={PRESALE_COLUMNS.record} empty={empty} label="Presale record" pending={pending} search={field(!pending)}
     items={all.filter(({ presale }) => matches(...wordsOf(presale)))} itemKey={({ presale }) => presale.presale_id} row={entry => entry.row}
     end={failed.length > 0 && all.length > 0 ? <MissingRows retry={retry} /> : undefined} virtual={all.length > 60} />;

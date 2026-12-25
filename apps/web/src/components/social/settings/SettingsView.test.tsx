@@ -130,14 +130,14 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Mouse glow", "false"], ["Celebrations", "true"], ["Prevent double buys", "false"]]);
   assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 8);
   assert.match(loading, /box fieldSize/);
-  assert.match(loading, /class="k-sw settings"/);
+  assert.match(loading, /class="k-sw"/);
   // The page's own answer says how many wallets are coming, so the groups below keep their place.
   const rows = (html: string) => html.split('class="walletIcon"').length - 1;
   const waiting = (walletCount?: number) => rows(view({ mode: "loading", settings: null, walletCount }));
   const visitor = rows(view({ mode: "visitor" }));
   assert.deepEqual([waiting(0), waiting(), waiting(3)], [visitor, visitor + 1, rows(view())]);
   const error = view({ mode: "error", settings: null });
-  assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button[^>]*>Try again<\/button>/);
+  assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body"><span data-diagnostic="Code: request_failed\.">Nothing was changed\. Check your connection, then try again\.<\/span><\/p><div class="action"><button[^>]*>Try again<\/button>/);
   assert.deepEqual(headings(error), ORDER);
   assert.match(error, /Log out @kaimoreno/);
 });

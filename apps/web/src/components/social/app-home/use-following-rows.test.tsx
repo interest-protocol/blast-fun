@@ -139,14 +139,14 @@ test("a failed half with nothing in the other is a failure, never an empty list"
   assert.deepEqual([list.now.trending.state, list.now.launches.keys, list.now.launches.failed], ["loading", null, false], "a retry under way says nothing yet");
 });
 
-test("Launches offers Retry when your followed coins did not load and your people bought nothing", async (t) => {
+test("Launches offers Try again when your followed coins did not load and your people bought nothing", async (t) => {
   const down: Read[] = ["keys"];
   const list = await open(t, { keys: [OWN], down });
   await list.people(1, []);
   const alert = () => document.querySelector('[role="alert"]')?.textContent;
-  assert.match(alert() ?? "", /Following unavailable.*Retry.*Clear filters/);
+  assert.match(alert() ?? "", /Following couldn’t load.*Try again.*Clear filters/);
   down.length = 0;
-  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Retry Following"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Try again: Following"]')!.click());
   assert.equal(alert(), undefined);
   assert.deepEqual(names(list.now.launches.keys), ["own"], "the coins you follow are read again");
 });

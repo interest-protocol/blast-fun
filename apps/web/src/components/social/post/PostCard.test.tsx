@@ -159,7 +159,7 @@ test("§3.2 rocket: a visitor's links to sign-in; a signed-in viewer's is a togg
   assert.equal(rocketLabel(0), "Rocket");
 });
 
-test("unknown kinds render nothing; the permalink page shows the one card with a way home, or why it could not load", () => {
+test("unknown kinds render nothing; the permalink page shows the one card with a way home, or why it couldn’t load", () => {
   assert.equal(card(feedItem({ kind: "launch_buy" })), "");
   const page = at(<PostPage postId="fixture" loaded={{ post: { item: feedItem(), as_of: { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 } }, nowMs: FIXTURE_NOW }} />);
   assert.match(page, /aria-label="Back to Home"[^>]*href="\/">/);

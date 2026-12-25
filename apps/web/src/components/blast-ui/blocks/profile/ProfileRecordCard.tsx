@@ -41,7 +41,7 @@ export type RecordPeriod = Readonly<{
 }>;
 
 function readFailure(read: Loadable<unknown>) {
-  return read.status === "error" ? read.message ?? diagnosticMessage("Trading record unavailable.") : null;
+  return read.status === "error" ? read.message ?? diagnosticMessage("Trading record couldn’t load.") : null;
 }
 
 /** A period's figures in a card's shape: its unrealized part is the change over the period. */
@@ -145,7 +145,7 @@ function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnTyp
 }
 
 function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void, onLink?: MouseEventHandler<HTMLAnchorElement>) {
-  if (failed) return <><DiagnosticText message={failed} /> {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
+  if (failed) return <span className={styles.recFailed}><span><DiagnosticText message={failed} /></span>{retry ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : "Refresh the page to try again."}</span>;
   if (syncing) return "Syncing wallet history…";
   return onLink ? <>Not linked to your account, so your total leaves it out. <KitButtonLink id="profile-record-link" href="#settings" onClick={onLink} size="xs" variant="text">Link it in Settings</KitButtonLink></> : null;
 }

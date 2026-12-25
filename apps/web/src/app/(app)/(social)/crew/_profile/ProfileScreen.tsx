@@ -11,7 +11,6 @@ import hoverTipStyles from "#web/components/blast-ui/kit/HoverTip.module.css";
 import { VERIFIED_CHECK_PATH } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { Tag } from "#web/components/blast-ui/kit/Tag.tsx";
-import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { CopyLabel, CopyStatus, useCopy } from "#web/components/blast-ui/CopyButton.tsx";
 import { PencilIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -72,7 +71,7 @@ function ShareButton({ onShare }: Readonly<{ onShare: ShareAction }>) {
   const phone = usePhoneLayout();
   const { copied, copy } = useCopy(async () => await onShare(phone) === "copied", "Copying is blocked here. Copy the address from the bar.");
   return <>
-    <KitButton aria-label={copied ? "Link copied" : "Share"} className={toolbar.action} onClick={() => void copy()} size="lg" variant="line">
+    <KitButton aria-label={copied ? "Link copied" : "Share"} onClick={() => void copy()} size="sm">
       <CopyLabel center copied={copied} done="Copied">Share</CopyLabel>
     </KitButton>
     <CopyStatus copied={copied} />
@@ -89,20 +88,22 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   onShare: ShareAction;
 }>) {
   return <>
-    {own ? <KitButton aria-label="Edit profile" className={toolbar.action} id={EDIT_PROFILE_BUTTON} onClick={() => onEdit()} size="lg" variant="line">Edit</KitButton>
-      : preview ? <KitButton className={toolbar.action} data-main="" onClick={onPreview} size="lg" variant="line">Exit preview</KitButton>
-      : <ProfileFollow callsign={callsign} size="lg" />}
+    {own ? <KitButton aria-label="Edit profile" id={EDIT_PROFILE_BUTTON} onClick={() => onEdit()} size="sm">Edit</KitButton>
+      : preview ? <KitButton data-main="" onClick={onPreview} size="sm">Exit preview</KitButton>
+      : <ProfileFollow callsign={callsign} />}
     <ShareButton onShare={onShare} />
-    {own ? <KitButton className={toolbar.action} onClick={onPreview} size="lg" title="See your page as others do" variant="line">Preview</KitButton> : null}
+    {own ? <KitButton onClick={onPreview} size="sm" title="See your page as others do">Preview</KitButton> : null}
   </>;
 }
 
-/** Where else to find them. Yours offers the ones you can add until you add one. */
-function linksOf({ x_handle, links }: ProfileScreenProfile, own: boolean, onEdit: EditAction) {
-  const add = own && !links;
+const addLinks = (onEdit: EditAction) => <KitButton icon={<PlusIcon />} onClick={() => onEdit("links")} size="sm" variant="line">Add links</KitButton>;
+
+/** Where else to find them. Yours offers the ones you can add until you add one, beside "Add a bio" while you have neither. */
+function linksOf({ bio, x_handle, links }: ProfileScreenProfile, own: boolean, onEdit: EditAction) {
+  const add = own && !links && !!bio;
   return x_handle || links || add ? <>
     <ProfileLinks links={links} x={x_handle} />
-    {add ? <KitButton icon={<PlusIcon />} onClick={() => onEdit("links")} size="sm" variant="line">Add links</KitButton> : null}
+    {add ? addLinks(onEdit) : null}
   </> : null;
 }
 
@@ -113,10 +114,13 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
 }
 
 /** Who they are, in their words. Yours is one press away until you write it, once we know you have none. */
-function bioOf({ bio }: ProfileScreenProfile, own: boolean, loading: Loading, onEdit: EditAction) {
+function bioOf({ bio, links }: ProfileScreenProfile, own: boolean, loading: Loading, onEdit: EditAction) {
   if (bio) return bio;
   if (own && loading === "profile") return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
-  return own ? <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add a bio</KitButton> : null;
+  return own ? <>
+    <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add a bio</KitButton>
+    {links ? null : addLinks(onEdit)}
+  </> : null;
 }
 
 function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{

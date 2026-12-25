@@ -33,7 +33,7 @@ test("market boundaries retain indexed venues and reject incomplete nested reads
   body = { ...market, windows: {} };
   await assert.rejects(
     fetchCoinMarket(coinType, signal),
-    /unreadable response/,
+    /Something went wrong on our side/,
   );
   body = {
     coin_type: coinType,
@@ -58,7 +58,7 @@ test("market boundaries retain indexed venues and reject incomplete nested reads
   body = { ...(body as object), holders: [{}] };
   await assert.rejects(
     fetchCoinHolders(coinType, signal),
-    /unreadable response/,
+    /Something went wrong on our side/,
   );
   body = {
     coin_type: coinType,

@@ -86,7 +86,7 @@ function publishNote(waiting: boolean, stage: number, failed: boolean, fee: bigi
 const publishStep = (stage: number) => stage >= 3 ? "Finalizing coin…" : "Publishing on Sui…";
 
 function retryVerb(stage: number, cancelled: boolean): string {
-  if (stage === 3) return "Retry finalization";
+  if (stage === 3) return "Try again";
   return cancelled ? "Cancelled. Resume publishing" : "Resume publishing";
 }
 

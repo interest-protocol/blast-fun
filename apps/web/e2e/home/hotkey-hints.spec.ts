@@ -53,13 +53,13 @@ test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async 
   await guide.getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
 });
 
-test("desktop: Buy preset toggles Quick Buy Settings without moving or applying an edit", async (t) => {
+test("desktop: the Buy preset button toggles its window without moving or applying an edit", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", signedIn: true });
   await row("MOON").waitFor();
   await page.locator('[data-header-balance="ready"]').waitFor();
   const dock = page.locator("[data-shell-dock]");
   const preset = dock.getByRole("button", { name: /Buy preset/ });
-  const settings = page.getByRole("heading", { name: "Quick Buy Settings" });
+  const settings = page.getByRole("heading", { name: "Buy preset" });
   const amount = page.getByRole("textbox", { name: /Custom buy amount/ });
   const original = await preset.innerText();
   // Measure layout independently of the shared button's press animation.
@@ -121,7 +121,7 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   await press("Escape");
   await page.locator("#pf-sheet").waitFor({ state: "hidden" });
   await press("t");
-  const settings = page.getByRole("heading", { name: "Quick Buy Settings" });
+  const settings = page.getByRole("heading", { name: "Buy preset" });
   await settings.waitFor();
   await press("Escape");
   await settings.waitFor({ state: "hidden" });

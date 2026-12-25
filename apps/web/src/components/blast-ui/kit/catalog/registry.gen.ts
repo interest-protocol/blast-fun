@@ -224,9 +224,7 @@ import blocksLeaderboardArt from "#web/components/blast-ui/blocks/leaderboard/ar
 import blocksLeaderboardEffects from "#web/components/blast-ui/blocks/leaderboard/effects.example.tsx";
 import blocksLeaderboardTrades from "#web/components/blast-ui/blocks/leaderboard/trades.example.tsx";
 import blocksProfileClaimsLoadError from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.example.tsx";
-import blocksProfileClaimsSection from "#web/components/blast-ui/blocks/profile/ClaimsSection.example.tsx";
 import blocksProfileCoinResultSheet from "#web/components/blast-ui/blocks/profile/CoinResultSheet.example.tsx";
-import blocksProfileCreatorCaps from "#web/components/blast-ui/blocks/profile/CreatorCaps.example.tsx";
 import blocksProfileHistoryRow from "#web/components/blast-ui/blocks/profile/HistoryRow.example.tsx";
 import blocksProfilePnlCardButton from "#web/components/blast-ui/blocks/profile/PnlCardButton.example.tsx";
 import blocksProfilePnlReplayCard from "#web/components/blast-ui/blocks/profile/PnlReplayCard.example.tsx";
@@ -484,9 +482,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksLeaderboardEffects, { component: "effects", path: "src/components/blast-ui/blocks/leaderboard/effects.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTrades, { component: "trades", path: "src/components/blast-ui/blocks/leaderboard/trades.tsx", layer: 3 }),
   ...withSource(blocksProfileClaimsLoadError, { component: "ClaimsLoadError", path: "src/components/blast-ui/blocks/profile/ClaimsLoadError.tsx", layer: 3 }),
-  ...withSource(blocksProfileClaimsSection, { component: "ClaimsSection", path: "src/components/blast-ui/blocks/profile/ClaimsSection.tsx", layer: 3 }),
   ...withSource(blocksProfileCoinResultSheet, { component: "CoinResultSheet", path: "src/components/blast-ui/blocks/profile/CoinResultSheet.tsx", layer: 3 }),
-  ...withSource(blocksProfileCreatorCaps, { component: "CreatorCaps", path: "src/components/blast-ui/blocks/profile/CreatorCaps.tsx", layer: 3 }),
   ...withSource(blocksProfileHistoryRow, { component: "HistoryRow", path: "src/components/blast-ui/blocks/profile/HistoryRow.tsx", layer: 3 }),
   ...withSource(blocksProfilePnlCardButton, { component: "PnlCardButton", path: "src/components/blast-ui/blocks/profile/PnlCardButton.tsx", layer: 3 }),
   ...withSource(blocksProfilePnlReplayCard, { component: "PnlReplayCard", path: "src/components/blast-ui/blocks/profile/PnlReplayCard.tsx", layer: 3 }),

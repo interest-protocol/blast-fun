@@ -693,9 +693,10 @@ function Body({
   if (error)
     return (
       <EmptyState
+        framed
         role="alert"
         title={error}
-        action={<KitButton onClick={retry}>Try again</KitButton>}
+        action={<KitButton size="sm" onClick={retry}>Try again</KitButton>}
       />
     );
   if (!data) return <StandingsSkeleton podium={standings.podium} />;
@@ -732,7 +733,7 @@ function boardView(draft: string, query: BoardQuery, loaded?: Loaded, failedQuer
   const current = !!loaded && same(loaded.query, query);
   const failed = !!failedQuery && same(failedQuery, query) && query.search === search;
   const error = failed && !current
-    ? loaded ? "Can’t load accounts" : "Can’t load rankings"
+    ? loaded ? "Accounts couldn’t load" : "Rankings couldn’t load"
     : undefined;
   const podium = data ? !data.search && data.page === 1 : !search;
   const showTools = !!(search || query.search) || (loaded ? loaded.data.global_total > 0 : !failed);
@@ -873,7 +874,7 @@ export function Leaderboard({
         )}
         {failed && data && current && (
           <div className={styles.missed} role="alert">
-            Couldn’t refresh <KitButton onClick={again}>Try again</KitButton>
+            Couldn’t refresh <KitButton size="sm" onClick={again}>Try again</KitButton>
           </div>
         )}
         <Body

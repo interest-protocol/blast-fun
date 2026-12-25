@@ -67,8 +67,8 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   network_unavailable: "Blast could not be reached. Check your connection and try again.",
   authentication_unavailable: "Sign-in could not be checked. Sign in again and retry.",
   request_cancelled: "The request was cancelled.",
-  invalid_response: "Blast returned an unreadable response. Try again.",
-  page_unavailable: "This page could not load. Try again.",
+  invalid_response: "Something went wrong on our side. Try again.",
+  page_unavailable: "This page couldn’t load. Try again.",
   publish_failed: "Publishing could not finish.",
   publish_in_progress: "This draft is publishing in another tab. Finish there first.",
   draft_undo_unavailable: "That coin isn’t open for Undo any more.",
@@ -79,7 +79,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   wallet_confirmation_incomplete: "Wallet confirmation didn’t finish. Nothing was sent. Try again.",
   bridge_quote_expired: "That quote expired. Try again.",
   bridge_send_failed: "The bridge could not be sent. Try again.",
-  bridge_balance_failed: "Your balance could not load. Try again.",
+  bridge_balance_failed: "Your balance couldn’t load. Try again.",
   bridge_wallet_wrong_chain: "Your wallet is on another network. Switch it and try again.",
   withdraw_build_failed: "The withdrawal could not be prepared. Try again.",
   // Coin names (`contracts/coin-names.ts`): the buying route's refusals and the sheet's own states.
@@ -168,8 +168,6 @@ export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic =
   return `${message} Code: ${code}${reason}.${reference}`;
 }
 
-/** Outcomes the sentence already says in full. Their code tells nobody more, unless it comes with a server's reference. */
-const SAID_IN_FULL = /^Code: (?:rejected|wallet_rejected|request_cancelled|execution_unconfirmed)\.$/;
 const DIAGNOSTIC = / Code: [\w/:-]+\.(?: Reference: [\w-]+\.)?/g;
 
 /** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
@@ -178,15 +176,13 @@ export function withoutDiagnostic(message: string): string {
 }
 
 /**
- * A diagnostic message split for display (docs/errors.md keeps the code and
- * reference visible): the plain sentence, and the "Code: …" tail for a muted
- * second line. Detail is null when the message carries no code, or one that repeats the sentence.
+ * A diagnostic message split for display: the plain sentence, and the "Code: …" tail
+ * that stays in the page for support, off screen (docs/errors.md). Detail is null when the message carries no code, or one that repeats the sentence.
  */
 export function splitDiagnostic(message: string): Readonly<{ text: string; detail: string | null }> {
   const at = message.search(DIAGNOSTIC);
   if (at < 0) return { text: message, detail: null };
-  const detail = message.slice(at + 1);
-  return { text: message.slice(0, at), detail: SAID_IN_FULL.test(detail) ? null : detail };
+  return { text: message.slice(0, at), detail: message.slice(at + 1) };
 }
 
 /** Marks fixed local text as safe to show after an async flow throws. */

@@ -147,14 +147,12 @@ test("UI-01 (OA-8): the shell's viewer from `me`: verified means X is linked", (
 });
 
 test("only pages with a populated right rail reserve a desktop column", () => {
-  for (const path of ["/", "/create", "/presale", "/competitions", "/competitions/sui-week", "/claims", "/wallet/0x1", "/@kai/followers", "/crew/kai/following", "/p/123", "/sign-in"]) {
+  for (const path of ["/", "/create", "/presale", "/competitions", "/competitions/sui-week", "/claims", "/invites", "/wallet/0x1", "/@kai/followers", "/crew/kai/following", "/p/123", "/sign-in"]) {
     const catalog = shell({ aside: <p>Presale rail</p> }, path);
     assert.match(catalog, /data-no-aside="true"/);
     assert.doesNotMatch(catalog, /Presale rail/);
   }
-  for (const path of ["/presale/project", "/invites"]) {
-    assert.match(shell({ aside: <p>Page rail</p> }, path), /Page rail/);
-  }
+  assert.match(shell({ aside: <p>Page rail</p> }, "/presale/project"), /Page rail/);
 });
 
 test("the public leaderboard has its own rail selection and the full page column", () => {

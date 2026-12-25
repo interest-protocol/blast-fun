@@ -183,7 +183,7 @@ test("coin actions: each action reads as one line with its amount; an unnamed de
   assert.deepEqual(lines(coin({ action: "creator_fees", q: "12500000000", qd: 9, qs: "SUI", dev: true })),
     ["Mira claimed 12.5 SUI in creator fees from Meridian", "Meridian’s dev"]);
   assert.equal(coin({ action: "creator_fees", dev: true }).title, "Mira claimed creator fees from Meridian");
-  assert.equal(coin({ action: "creator_caps", dev: true }).title, "Mira claimed the creator caps of Meridian");
+  assert.equal(coin({ action: "creator_caps", dev: true }).title, "Mira claimed the creator rights of Meridian");
   assert.equal(coin({ action: "vest", m: "1200000000000000", md: 9, dev: true }).title, "Mira locked 1.2M MRDN in vesting");
   assert.equal(coin({ action: "vest_claim", m: "50000000000000", md: 9 }).title, "Mira claimed 50,000 MRDN from vesting");
   assert.equal(coin({ action: "airdrop", m: "3000000000", md: 9, n: 3 }).title, "Mira airdropped 3 MRDN to 3 wallets");

@@ -33,7 +33,7 @@ function realizedOf(record: SocialPnl | undefined, coinType: string) {
   return asset?.realized_usd ? pnlFigure(asset.realized_usd) : null;
 }
 
-const FAILED = "Positions could not load.";
+const FAILED = "Positions couldn’t load.";
 
 /** Why there is no row, in the list's own frame. */
 function emptyHoldings(holdings: Holdings, own: boolean) {

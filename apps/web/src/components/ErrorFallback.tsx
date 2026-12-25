@@ -3,7 +3,6 @@
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { pageCoinsJson } from "#web/lib/page-coins.ts";
-import styles from "./ErrorFallback.module.css";
 
 export type ErrorFallbackProps = Readonly<{ error: Error & { digest?: string }; retry: () => void }>;
 
@@ -17,14 +16,13 @@ export function ErrorFallback({ error, retry }: ErrorFallbackProps) {
       page
       heading={1}
       role="alert"
-      title="This page could not load"
+      title="This page couldn’t load"
       action={<>
         <KitButton variant="primary" onClick={again}>Try again</KitButton>
         <KitButtonLink href="/">Back to Home</KitButtonLink>
       </>}
     >
-      Your saved drafts are still available.
-      <span className={styles.code}>Code: page_unavailable.{reference ? ` Reference: ${reference}.` : ""}</span>
+      <span data-diagnostic={"Code: page_unavailable." + (reference ? ` Reference: ${reference}.` : "")}>Try again in a moment.</span>
     </EmptyState>
   );
 }

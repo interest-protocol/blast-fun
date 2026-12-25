@@ -1,22 +1,20 @@
 import { splitDiagnostic } from "#web/lib/errors.ts";
 
 /**
- * An error as people read it: the sentence, then its code (`Code:
- * launch_failed.`) on a quieter line of its own (`.err-code`). Inline errors can use this for support (docs/errors.md).
+ * An error as people read it: the sentence alone. Its code and reference (`Code: launch_failed.`) stay on the
+ * element as `data-diagnostic`, where a support check or browser capture reads them (docs/errors.md).
  */
 export function DiagnosticText({ message }: Readonly<{ message: string }>) {
   const { text, detail } = splitDiagnostic(message);
-  return <>{text}{detail !== null ? <span className="err-code">{` ${detail}`}</span> : null}</>;
+  return detail === null ? <>{text}</> : <span data-diagnostic={detail}>{text}</span>;
 }
 
 /**
- * Under a title that already says what failed (a draft that couldn't load):
- * only the code line (`Code: …. Reference: ….`) when the sentence is the
- * screen's `generic` one, which would repeat the title (TS-2); a sentence that
- * says more (the account could not load, a code's own copy) stays above it.
+ * The line under a failure title that already says what the caller's `generic` sentence says: any other sentence
+ * (a service's "Too many requests…") stays, the repeated one is only its hidden code.
  */
 export function DiagnosticCode({ message, generic }: Readonly<{ message: string; generic: string }>) {
   const { text, detail } = splitDiagnostic(message);
   if (text && text !== generic) return <DiagnosticText message={message} />;
-  return detail !== null ? <span className="err-code">{detail}</span> : null;
+  return detail === null ? null : <span data-diagnostic={detail} hidden />;
 }

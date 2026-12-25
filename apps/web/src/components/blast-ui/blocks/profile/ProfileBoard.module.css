@@ -97,6 +97,7 @@
 .handle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 /* Their bio reads as a statement, in ink, right under the name. */
 .bio { min-width: 0; margin-block-start: .75rem; max-width: 62ch; font-size: 1rem; line-height: 1.5rem; color: var(--ink); overflow-wrap: anywhere; }
+.bio:has(> button) { display: flex; flex-wrap: wrap; gap: .5rem; }
 /* Where else to find them, and who follows them: one line where it fits. */
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; min-width: 0; margin-block-start: .5rem; }
 .links, .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; min-width: 0; font-size: .875rem; line-height: 1.25rem; }
@@ -147,6 +148,7 @@
 /* A range with no figure says why in the headline's place, at reading size. */
 .recStatus { margin: 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
 .recNote { margin: .25rem 0 0; font-size: .8125rem; line-height: 1.25rem; color: var(--on-art-muted); }
+.recFailed { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 
 /* What made the figure: three coins, or the days of a range. */
 .aside { grid-area: 2 / 2; align-self: center; inline-size: 100%; min-inline-size: 13rem; display: grid; gap: .125rem; font-variant-numeric: tabular-nums; }

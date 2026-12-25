@@ -241,7 +241,7 @@ test("coin search keeps skeletons until the answer arrives, then shows empty or 
     await act(async () => new Promise((resolve) => setTimeout(resolve, 220)));
     await act(async () => { if (fail) answer.reject(new Error("offline")); else answer.resolve([]); });
     assert.equal(container.querySelector('[aria-label="Loading more coins"]'), null);
-    assert.match(container.textContent, fail ? /More coins could not load\. Try searching again\. Code: service_unavailable\./ : /No coins match “xyz”/);
+    assert.match(container.textContent, fail ? /More coins couldn’t load\. Try searching again\. Code: service_unavailable\./ : /No coins match “xyz”/);
   }
 });
 
@@ -262,12 +262,12 @@ test("picker keeps resolved coins, search, chips and known balances when a refre
   assert.match(results!.textContent!, /Remote coin/);
   await act(async () => root.render(render(second)));
   await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
-  await act(async () => { next.reject(new PublicError("More coins could not load. Try searching again.", { code: "service_unavailable", requestId: "more-coins-reference" })); });
+  await act(async () => { next.reject(new PublicError("More coins couldn’t load. Try searching again.", { code: "service_unavailable", requestId: "more-coins-reference" })); });
   assert.equal(container.querySelector("input"), input);
   assert.equal(container.querySelector('[aria-label="Common coins"]'), chips);
   assert.equal(container.querySelector(".tpResults"), results);
   assert.match(results!.textContent!, /Remote coin/);
-  assert.match(container.textContent, /More coins could not load\. Try searching again\. Code: service_unavailable\. Reference: more-coins-reference\./);
+  assert.match(container.textContent, /More coins couldn’t load\. Try searching again\. Code: service_unavailable\. Reference: more-coins-reference\./);
   assert.match(container.querySelector('[aria-label="Coins"]')!.textContent!, /USDC/);
 });
 
@@ -315,7 +315,7 @@ test("a confirmed presale buy closes the coin window, and a failed read behind i
   assert.equal(dismissed, 1, "a confirmed buy closes its window");
   await act(async () => root.render(render({ status: "error" }, false)));
   assert.equal(container.querySelector('[role="alert"]')?.textContent, undefined);
-  assert.doesNotMatch(container.textContent!, /could not load|could not be confirmed|didn’t load|Not enough|Choose another coin/);
+  assert.doesNotMatch(container.textContent!, /couldn’t load|could not be confirmed|didn’t load|Not enough|Choose another coin/);
 });
 
 test("a searched holding outside the initial wallet page opens its withdrawal form", async (t) => {

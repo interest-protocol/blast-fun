@@ -82,7 +82,7 @@ function Ranking({ symbol, own, tags, smartRule, theses, spans, changed, data, s
   </div>;
   if (counting) return <><HoldersSkeleton /><p className={styles.tapeEmpty}>{COUNTING_HOLDERS}.</p>{ending}</>;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
-  if (!data) return <p role="status">Holders could not load. {recovery}</p>;
+  if (!data) return <p role="status">Holders couldn’t load. {recovery}</p>;
   return <>
     <HoldersTape symbol={symbol} own={own} tags={tags} smartRule={smartRule} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
     emptyNote="No holders reported." />

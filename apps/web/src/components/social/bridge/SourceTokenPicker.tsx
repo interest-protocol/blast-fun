@@ -121,7 +121,7 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
         </div>
         {loading ? <SkeletonLine label="Loading tokens" /> : null}
         {catalog.isError && !catalog.isFetching ? (
-          <EmptyState action={<KitButton onClick={() => { void catalog.refetch(); }} size="xs">Try again</KitButton>} compact role="alert" title={<DiagnosticText message={TOKENS_FAILED_TEXT} />} />
+          <EmptyState action={<KitButton size="sm" onClick={() => { void catalog.refetch(); }}>Try again</KitButton>} compact role="alert" title={<DiagnosticText message={TOKENS_FAILED_TEXT} />} />
         ) : null}
         {catalog.isSuccess && !catalog.isFetching && options.length === 0 ? <EmptyState compact icon={<SearchIcon />} role="status" title="No tokens found"
           action={search.trim() && <KitButton onClick={() => { setSearch(""); input.current?.focus(); }}>Clear search</KitButton>}>

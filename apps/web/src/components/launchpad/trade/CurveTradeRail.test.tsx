@@ -53,5 +53,5 @@ test("without a released deployment the rail says so and offers nothing to sign"
 
 test("Home's can't-buy message keeps its sentence in the status and its code on the line under it", () => {
   const html = renderToStaticMarkup(<TradeUnavailableNotice reason={diagnosticMessage(publicErrorCopy("trade_coin_mismatch"), { code: "trade_coin_mismatch" })} />);
-  assert.match(html, /This coin can’t be bought here\. Open its page to trade\.<\/span><span class="err-code">Code: trade_coin_mismatch\.<\/span><\/p>/);
+  assert.match(html, /This coin can’t be bought here\. Open its page to trade\.<\/span><\/p>/);
 });

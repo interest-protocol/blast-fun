@@ -241,7 +241,7 @@ test("a failed balance read of the coin you receive shows no balance, an old pri
   const [, receive] = screen.panels();
   assert.doesNotMatch(receive!, /Balance/);
   assert.match(receive!, /SUI $/, "the unknown dollar value is blank, never a dash");
-  assert.doesNotMatch(screen.container.textContent!, /\$8\.00|Low payout|could not load/);
+  assert.doesNotMatch(screen.container.textContent!, /\$8\.00|Low payout|couldn’t load/);
   assert.equal(isOff(screen.swap()), false);
 });
 

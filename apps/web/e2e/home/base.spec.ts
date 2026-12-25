@@ -19,7 +19,7 @@ const KINDS = Object.entries(ONE_OF_EACH_KIND);
 const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
 // The words follow what is late: the first list, then the stream, then the list's own refresh.
 const retainedBoard = (page: Page) => page.getByRole("button", {
-  name: /^Service status: (Showing last available launches|Syncing · Prices may be delayed|Launches could not refresh\. Showing the last available data\.)$/,
+  name: /^Service status: (Showing last available launches|Syncing · Prices may be delayed|Launches couldn’t refresh\. Showing the last available data\.)$/,
 });
 const livePrices = (page: Page) => page.getByRole("dialog").getByText("Live", { exact: true });
 
@@ -32,8 +32,8 @@ const selectedTab = async (page: Page) =>
 test("desktop: Launches offers Retry when only one lane comes through", async (t) => {
   const home = await openHome(t, { frame: "desktop", homeHttpUnavailable: true, laneMode: "new-only" });
   await home.row("MOON").waitFor();
-  await home.page.getByText("Home did not load", { exact: true }).first().waitFor();
-  const retry = home.page.getByRole("button", { name: "Retry Launches", exact: true });
+  await home.page.getByText("Home couldn’t load", { exact: true }).first().waitFor();
+  const retry = home.page.getByRole("button", { name: "Try again: Launches", exact: true });
   await retry.waitFor();
   const newRead = home.page.waitForRequest((request) => new URL(request.url()).pathname === "/api/app/home");
   await retry.click();
@@ -862,10 +862,10 @@ for (const frame of FRAMES) {
     const list = tab.locator("[data-list-row]");
     await stub.rank(["AUG", "MOON"]);
     // Daily rankings use server eligibility. A socket alone cannot confirm a filtered row.
-    await page.getByRole("button", { name: "Service status: Trending unavailable" }).waitFor();
+    await page.getByRole("button", { name: "Service status: Trending couldn’t load" }).waitFor();
     assert.equal(await list.count(), 0);
     recover = true;
-    await page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" }).click();
+    await page.getByRole("button", { name: frame === "phone" ? /Try again: Trending/ : "Try again" }).click();
     await list.first().waitFor();
     const lag = "Live data is 3 min behind.";
     const dot = page.getByRole("button", { name: /Service status: Trending .*3 min behind/ });
@@ -1490,8 +1490,8 @@ test("phone: the profile menu's quick-buy amount sets the one-tap pill", async (
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: "Quick Buy Settings" }).click();
-  const sheet = home.page.getByRole("dialog", { name: "Quick Buy Settings" });
+  await home.page.getByRole("menuitem", { name: "Buy preset" }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Buy preset" });
   await sheet.getByRole("textbox", { name: "Amount" }).fill("3");
   await sheet.getByRole("button", { name: "Done" }).click();
   await sheet.waitFor({ state: "hidden" });
@@ -1578,9 +1578,9 @@ for (const frame of FRAMES) {
       await page.keyboard.press("Escape");
     }
     await rejected;
-    const notice = page.locator('button[aria-description*="Filters failed. Showing all."]');
+    const notice = page.locator('button[aria-description*="Filters couldn’t load. Showing all."]');
     await notice.waitFor({ timeout: 5000 });
-    assert.equal(await page.getByText("Filters failed. Showing all.", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("Filters couldn’t load. Showing all.", { exact: true }).count(), 0);
     await home.row("PICO").waitFor();
     if (frame === "desktop") {
       await page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: "Grid" }).click();
@@ -1590,8 +1590,8 @@ for (const frame of FRAMES) {
 
     rejectFilter = false;
     const retried = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
-    await page.getByRole("button", { name: "Retry New filters", exact: true }).click();
-    await page.getByRole("button", { name: "Retry New filters (loading)", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Try again: New filters", exact: true }).click();
+    await page.getByRole("button", { name: "Try again: New filters (loading)", exact: true }).waitFor();
     await home.row("PICO").waitFor();
     retryGate.resolve();
     await retried;
@@ -1609,7 +1609,7 @@ for (const frame of FRAMES) {
     assert.equal(await home.row("PICO").count(), 0, "a refresh failure keeps the last filtered result");
     rejectFilter = false;
     const fresh = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
-    await page.getByRole("button", { name: "Retry New filters", exact: true }).click();
+    await page.getByRole("button", { name: "Try again: New filters", exact: true }).click();
     await fresh;
     await stale.waitFor({ state: "hidden" });
   });
@@ -1618,7 +1618,7 @@ for (const frame of FRAMES) {
 test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
-  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Quick Buy Settings", exact: true }) });
+  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Buy preset", exact: true }) });
   const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
   await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
@@ -1646,7 +1646,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1000000000");
   await pop.getByRole("button", { name: "Done", exact: true }).click();
   const error = pop.getByRole("alert");
-  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
+  await error.locator('[data-diagnostic^="Code: invalid_preset_amount."]').waitFor();
   assert.equal(await custom.getAttribute("aria-invalid"), "true");
   assert.equal(await custom.getAttribute("aria-describedby"), await error.getAttribute("id"));
   assert.equal(await custom.inputValue(), "1000000000");
@@ -1655,7 +1655,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1.2.3");
   await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
-  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
+  await error.locator('[data-diagnostic^="Code: invalid_preset_amount."]').waitFor();
   assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5");
 
   await custom.fill("1,234.50");

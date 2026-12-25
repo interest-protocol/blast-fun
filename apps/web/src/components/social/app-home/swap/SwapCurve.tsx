@@ -183,7 +183,7 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
 /** A curve that could not be read is asked for again from the button. */
 function withRetry(controls: SwapControls, { read, retryRoute }: Readonly<{ read: SelectedCurveRead; retryRoute: (() => void) | null }>): SwapControls {
   if (read.status === "ok" || read.status === "reading" || controls.locked || retryRoute === null) return controls;
-  return { ...controls, cta: { label: "Retry", enabled: true, busy: false, action: "retry" }, press: retryRoute };
+  return { ...controls, cta: { label: "Try again", enabled: true, busy: false, action: "retry" }, press: retryRoute };
 }
 
 type Controller = ReturnType<typeof useCurveTrade>["controllers"]["buy"];

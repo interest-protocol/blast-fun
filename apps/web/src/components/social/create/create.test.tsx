@@ -360,7 +360,7 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
 test("UI-20: the form stays visible for every session state but a failed load", () => {
   assert.match(view(ready({ phase: "visitor" })), />Sign in to save your draft<\/p>.*<a href="\/sign-in">Sign in<\/a>/s);
   assert.match(view(ready({ phase: "error" })), /role="alert"><p class="[^"]*">Your draft couldn’t load<\/p>.*Try again<\/button>/s);
-  assert.match(view(ready({ phase: "error" })), /<span class="err-code">Code: request_failed\.<\/span>/, "the draft-load error is its title and the code line only");
+  assert.match(view(ready({ phase: "error" })), /<span data-diagnostic="Code: request_failed\." hidden=""><\/span>/, "the draft-load error is its title, its code kept for support");
   assert.doesNotMatch(view(ready({ phase: "error" })), /Check your connection/);
   for (const step of ["token", "raise", "details", "review"] as const) {
     // A draft that could not load replaces the step (as Launch does): nothing to fill in or continue.
@@ -368,7 +368,7 @@ test("UI-20: the form stays visible for every session state but a failed load", 
     assert.match(failed, /Your draft couldn’t load/);
     assert.doesNotMatch(failed, /data-sec=|<fieldset|Continue to|aria-label="Publishing"/, `no form on ${step}`);
   }
-  assert.match(view(ready({ phase: "error", errorMessage: "Your account could not load. Try again." })), /Your account could not load\. Try again\./, "a sentence that says more than the title stays");
+  assert.match(view(ready({ phase: "error", errorMessage: "Your account couldn’t load. Try again." })), /Your account couldn’t load\. Try again\./, "a sentence that says more than the title stays");
   const loading = view(ready({ phase: "loading" }));
   assert.match(loading, /<fieldset[^>]*aria-busy="true"[^>]*disabled=""[^>]*inert=""/);
   assert.deepEqual([...loading.matchAll(/data-sec="([a-z]+)"/g)].map((match) => match[1]), ["token"]);

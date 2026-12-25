@@ -1123,7 +1123,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
       </div>
       <div className={styles.amountPresets}>
         {balanceFailed ? (
-          <KitButton disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance} size="xs" variant="text">Try again</KitButton>
+          <KitButton size="sm" disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance}>Try again</KitButton>
         ) : <SendPresets amount={amount} balance={balance} busy={busy} onAmount={onAmount} token={token} />}
       </div>
     </div>

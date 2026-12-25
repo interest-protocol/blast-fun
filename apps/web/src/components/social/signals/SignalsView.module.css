@@ -33,7 +33,7 @@
 .older { display: grid; justify-items: center; gap: .25rem; padding-block: .5rem; }
 .older > p { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
 
-[data-blast-ui] .do.do { inline-size: 5rem; padding-inline: 0; gap: .25rem; }
+[data-blast-ui] .do.do { inline-size: 4.5rem; padding-inline: 0; gap: .25rem; }
 [data-blast-ui] .bolt.bolt { color: var(--pink-ink); }
 .bolt[data-short] { opacity: .6; }
 .invites { display: grid; place-items: center; border-radius: var(--rd-m); background: var(--board-tint-8); color: var(--ink-2); }
@@ -45,7 +45,7 @@
   /* A long ticker is cut before the money is. */
   .narrow { display: flex; min-inline-size: 0; }
   .narrow > * { white-space: pre; }
-  .narrow > :first-child { min-inline-size: 1.5rem; overflow: hidden; text-overflow: ellipsis; }
+  .narrow > :first-child { min-inline-size: 1ch; overflow: hidden; text-overflow: ellipsis; }
   .narrow > :last-child { flex: none; }
 }
 

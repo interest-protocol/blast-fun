@@ -419,9 +419,9 @@ export function CantLoad({ again }: { again: () => void }) {
   return (
     <EmptyState
       role="alert"
-      title="Can’t load trades"
+      title="Trades couldn’t load"
       compact
-      action={<KitButton onClick={again}>Try again</KitButton>}
+      action={<KitButton size="sm" onClick={again}>Try again</KitButton>}
     />
   );
 }

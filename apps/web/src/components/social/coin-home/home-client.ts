@@ -254,7 +254,7 @@ type FollowingTape = Extract<HomeFollowingResponse, { mode: "tape" }>;
 
 async function followingRead<Mode extends HomeFollowingResponse["mode"]>(getAccessToken: Token, body: HomeFollowingRequest, mode: Mode, signal?: AbortSignal, marketDetails = false): Promise<Extract<HomeFollowingResponse, { mode: Mode }>> {
   const answer = unwrapApiResult(await fetchHomeFollowing({ getAccessToken, signal }, body, marketDetails));
-  if (answer.mode !== mode) throw new QueryTransientError("The Following read returned an unreadable response. Try again.", null, undefined, "invalid_response");
+  if (answer.mode !== mode) throw new QueryTransientError("Something went wrong on our side.", null, undefined, "invalid_response");
   return answer as Extract<HomeFollowingResponse, { mode: Mode }>;
 }
 

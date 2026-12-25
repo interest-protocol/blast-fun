@@ -129,7 +129,7 @@ function Places({ guest, notificationsHref, onQuickBuySettings, profileHref, unr
   return <>
     {!guest && notificationsHref ? <MenuLink href={notificationsHref} icon={<BellIcon size={20} />} label="Signals" unread={unread} /> : null}
     {!guest && onQuickBuySettings ? (
-      <MenuButton aria-label="Quick buy settings" icon={<CoinsIcon size={20} />} label="Quick buy" onClick={onQuickBuySettings} />
+      <MenuButton icon={<CoinsIcon size={20} />} label="Buy preset" onClick={onQuickBuySettings} />
     ) : null}
     <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
     {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}

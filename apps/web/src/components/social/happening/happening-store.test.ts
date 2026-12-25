@@ -204,5 +204,5 @@ test("Happening rejects malformed nested tape rows at the response boundary", as
   mock.method(globalThis, "fetch", async () => Response.json(body));
   assert.deepEqual(await fetchHappening(), body);
   mock.method(globalThis, "fetch", async () => Response.json({ ...body, tape: [{}] }));
-  await assert.rejects(fetchHappening(), /unreadable response/);
+  await assert.rejects(fetchHappening(), /Something went wrong on our side/);
 });

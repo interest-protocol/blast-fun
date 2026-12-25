@@ -267,7 +267,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
 function BrowsingHistory({ tab }: Readonly<{ tab: Tab }>) {
   const user = useHistoryOwner();
   const account = useContext(SocialAccountContext);
-  if (account?.status === "error") return <BrowsingFrame tab={tab} empty={<ActivityError title="Couldn’t load your account" retry={() => account.refresh()} />} />;
+  if (account?.status === "error") return <BrowsingFrame tab={tab} empty={<ActivityError title="Your account couldn’t load" retry={() => account.refresh()} />} />;
   if (!user) return <BrowsingFrame tab={tab} />;
   return <BrowsingList key={user.owner + tab} user={user} tab={tab} />;
 }

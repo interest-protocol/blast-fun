@@ -1,4 +1,5 @@
 "use client";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 
@@ -74,7 +75,7 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
           </span>
         </div> : null}
         {pending && review ? <p role="status">Submitted. Awaiting confirmation.{txUrl ? <> <a href={txUrl} target="_blank" rel="noreferrer">View original transaction</a></> : null}</p> : null}
-        {error ? <p className={styles.error} key="error" role="alert">{error}</p> : cancelled ? <p className={styles.muted} key="cancelled" role="status">{cancelled}</p> : null}
+        {error ? <p className={styles.error} key="error" role="alert"><DiagnosticText message={error} /></p> : cancelled ? <p className={styles.muted} key="cancelled" role="status">{cancelled}</p> : null}
         {!pending && <LockSummary review={review} />}
         <MainAction verb={pending ? "Check transaction status" : "Create vesting in wallet"} working={wallet.busy ? wallet.phase : null}
           terms={review.attempt.digest} onPress={() => void create()} />

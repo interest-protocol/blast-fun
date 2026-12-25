@@ -27,7 +27,7 @@ function readMarketJson<Body>(path: string, what: string, contract: SocialRespon
   return publicJson(path, what, contract, {
     signal: publicReadSignal(signal),
     notFound: () => new WorkspaceDataUnavailable("Market coverage is unavailable for this asset."),
-    invalidResponse: () => new Error(`${what} returned an unreadable response.`),
+    invalidResponse: () => new Error("Something went wrong on our side."),
   });
 }
 

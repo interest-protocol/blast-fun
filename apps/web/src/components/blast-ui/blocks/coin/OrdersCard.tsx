@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useState, type ReactNode } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -63,7 +64,7 @@ export function OrdersCard({ rows, history, limitHidden = false, onShowLimit, on
   return <section data-coin-surface="" className={quiet ? styles.quiet : styles.card} aria-label="Your orders" aria-busy={rows === null || undefined}>
     <OrdersHead count={count} history={history} loading={rows === null} onNew={onNew} quiet={quiet} />
     {rows === null || quiet ? null : <OrdersList rows={rows} limitHidden={limitHidden} onShowLimit={onShowLimit} onCancel={onCancel} onNew={onNew} initialOpen={initialOpen} initialConfirming={initialConfirming} />}
-    {error && <p className={styles.note} role="alert">{error}</p>}
+    {error && <p className={styles.note} role="alert"><DiagnosticText message={error} /></p>}
   </section>;
 }
 

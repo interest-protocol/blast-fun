@@ -256,7 +256,7 @@ test("a refused V1 candle read shows its diagnostic and skips retries without Ab
   });
   await act(async () => settleQueries(client));
   const alert = container.querySelector('[role="alert"]');
-  assert.match(alert?.textContent ?? "", /Code: not_found\. Reference: v1-candles-fixture\./);
+  assert.match(alert?.innerHTML ?? "", /Code: not_found\. Reference: v1-candles-fixture\./);
   assert.doesNotMatch(alert?.textContent ?? "", /Untrusted upstream text/);
   const error = client.getQueryCache().find({ queryKey: ["pool-candles"], exact: false })?.state.error;
   assert.ok(error);
@@ -737,7 +737,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await act(async () => activityTab("Top traders").click());
   const ranking = container.querySelector('[data-activity-panel="top"]');
   assert.match(ranking?.textContent ?? "", /Traders unavailable/);
-  const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Retry");
+  const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Try again");
   assert.ok(retryTraders);
   refuseGapRead = false;
   await act(async () => { retryTraders.click(); await settleQueries(client); });

@@ -13,7 +13,7 @@ export class VestingSubmissionPendingError extends Error {}
  */
 export class WalletRejectedError extends Error {
   constructor(options?: ErrorOptions) {
-    super("You rejected it in your wallet. Nothing was sent. Retry when you’re ready.", options);
+    super("You rejected it in your wallet. Nothing was sent. Try again when you’re ready.", options);
     this.name = "WalletRejectedError";
   }
 }

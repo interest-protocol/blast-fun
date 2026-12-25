@@ -298,7 +298,8 @@
   :global([data-blast-ui]) .withStats.byPrice { --t-liq: ; }
   :global([data-blast-ui]) .withStats.byPrice :global(.tr-liq) { display: none; }
 }
-@container (740px < width <= 1120px) {
+/* The second change gives a coin its name back on a 1280 px laptop, which showed four letters of it. */
+@container (740px < width <= 1180px) {
   :global([data-blast-ui]) .withStats { --t-c2: ; }
   :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-c2) { display: none; }
 }
@@ -360,6 +361,9 @@
 .old { flex: none; color: var(--muted); font-size: .75rem; font-weight: 400; }
 .old::before { content: "· "; }
 
+/* The ticker says which coin it is, so the byline count's "+7 in 5m" gives way to it. */
+.withStats .inlineHolders [data-holder-change] { display: none; }
+
 /* The creator on the row's second line, as on the card: ball, name, and the copy control for a wallet. */
 .withStats .coinSub { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; white-space: nowrap; }
 .withStats .identity { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -370,8 +374,8 @@
 @container (width <= 840px) {
   .otherMove { display: inline; }
 }
-/* The trader-stat table hides that column from 1120px down (above), so it speaks the move there too. */
-@container (width <= 1120px) {
+/* The trader-stat table hides that column from 1180px down (above), so it speaks the move there too. */
+@container (width <= 1180px) {
   .withStats .otherMove { display: inline; }
 }
 

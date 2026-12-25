@@ -58,7 +58,7 @@ export function useSettingsRecord(client: QueryClient, accountId: string | null,
       },
       (error: unknown) => {
         if (controller.signal.aborted || client.getQueryData(query.queryKey)) return;
-        setLoaded({ accountId, status: "error", message: publicErrorMessage(error, "Your settings could not load. Try again.") });
+        setLoaded({ accountId, status: "error", message: publicErrorMessage(error, "Your settings couldn’t load. Try again.") });
       },
     );
     return () => controller.abort();

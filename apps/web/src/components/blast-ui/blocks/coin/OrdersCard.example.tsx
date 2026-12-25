@@ -8,7 +8,7 @@ const examples: KitExample[] = [
   { id: "orders-open", title: "Three open orders", frame: "both", render: () => <OrdersExample state="open" /> },
   { id: "orders-detail", title: "One order open", frame: "both", render: () => <OrdersExample state="detail" /> },
   { id: "orders-cancel", title: "Confirming a cancel", frame: "both", render: () => <OrdersExample state="confirm" /> },
-  { id: "orders-error", title: "Orders could not load", frame: "both", render: () => <OrdersExample state="error" /> },
+  { id: "orders-error", title: "Orders couldn’t load", frame: "both", render: () => <OrdersExample state="error" /> },
 ];
 
 export default examples;

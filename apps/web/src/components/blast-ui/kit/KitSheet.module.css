@@ -44,7 +44,7 @@
 [data-blast-ui] :global(.k-head.rf-hd).tall { align-items: start; }
 [data-blast-ui] .tall :global(.k-title) { display: flex; align-items: center; min-block-size: 2.25rem; margin-block-end: -.25rem; }
 
-/* The narrowest phones: "Quick Buy Settings" keeps its one line. Each button's touch area already holds it off. */
+/* The narrowest phones: "Buy preset" keeps its one line. Each button's touch area already holds it off. */
 @media (max-width: 374px) {
   [data-blast-ui] :global(.k-head.rf-hd).round { column-gap: 0; }
 }

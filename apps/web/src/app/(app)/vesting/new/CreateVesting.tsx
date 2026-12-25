@@ -8,6 +8,7 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { SmoothHeight, useStateReveal } from "#web/components/blast-ui/kit/form-motion.tsx";
+import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { AnimatePresence, domAnimation, LazyMotion, m, useIsPresent } from "motion/react";
@@ -502,7 +503,7 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />
-      {form.linkFailed && !coin ? <span className={createStyles.fieldError}>The linked coin could not load. Select it to continue.</span> : null}
+      {form.linkFailed && !coin ? <span className={createStyles.fieldError}>The linked coin couldn’t load. Select it to continue.</span> : null}
       <AmountField form={form} />
       {coin?.metadataAvailable === false ? (
         <p>
@@ -521,8 +522,12 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
     </section>
   );
 }
+const SHARES = ["25", "50", "75", "max"] as const;
+
 function AmountField({ form }: Readonly<{ form: CreationForm }>) {
   const { draft, coin, balance, update } = form;
+  const shareAtoms = (share: (typeof SHARES)[number]) => !coin || !balance ? ZERO_ATOMS
+    : share === "max" ? maxVestingAtoms(coin.coinType, balance.atoms, true) : vestingPortionAtoms(coin.coinType, balance.atoms, Number(share) as 25 | 50 | 75, true);
   return (
     <>
       <label htmlFor="vesting-total">Amount to lock</label>
@@ -540,62 +545,8 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
         </span>
       </FieldGroup>
       <div className={createStyles.amountFooter}>
-        <div className={createStyles.portions} role="group" aria-label="Amount shortcuts">
-          {([25, 50, 75] as const).map((percent) => {
-            const atoms =
-              coin && balance
-                ? vestingPortionAtoms(
-                    coin.coinType,
-                    balance.atoms,
-                    percent,
-                    true,
-                  )
-                : ZERO_ATOMS;
-            return (
-              <KitButton
-                variant="line" size="sm"
-                disabled={atoms === ZERO_ATOMS}
-                key={percent}
-                onClick={() =>
-                  update({
-                    total: formatVestingAmount(atoms, coin?.decimals ?? 0),
-                  })
-                }
-                type="button"
-              >
-                {percent}%
-              </KitButton>
-            );
-          })}
-          <KitButton
-            variant="line" size="sm"
-            disabled={
-              !coin ||
-              !balance ||
-              maxVestingAtoms(
-                coin.coinType,
-                balance.atoms,
-                true,
-              ) === ZERO_ATOMS
-            }
-            onClick={() => {
-              if (coin && balance)
-                update({
-                  total: formatVestingAmount(
-                    maxVestingAtoms(
-                      coin.coinType,
-                      balance.atoms,
-                      true,
-                    ),
-                    coin.decimals,
-                  ),
-                });
-            }}
-            type="button"
-          >
-            Max
-          </KitButton>
-        </div>
+        <Presets aria-label="Amount shortcuts" onPick={(share) => update({ total: formatVestingAmount(shareAtoms(share), coin?.decimals ?? 0) })}
+          options={SHARES.map((share) => ({ value: share, label: share === "max" ? "Max" : `${share}%`, off: shareAtoms(share) === ZERO_ATOMS }))} surface="toolbar" />
       </div>
       <FieldError form={form} field="total" />
     </>

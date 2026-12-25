@@ -59,7 +59,7 @@ test("owners fetch unpublished artwork with their social credentials; visitors s
       await act(async () => motion.finishAll());
       const dialog = document.querySelector('[role="dialog"]')!;
       assert.match(dialog.querySelector('[role="status"]')!.textContent!, refusal === "auth" || refusal === "401" ? /Sign in again/ : refusal === "offline" ? /Code: request_failed/ : /Code: invalid_response/);
-      const retry = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent === "Retry card")!;
+      const retry = Array.from(dialog.querySelectorAll("button")).find((button) => button.textContent === "Try again")!;
       assert.equal(retry.disabled, false, "a failed read clears busy and permits retry");
       assert.equal(dialog.querySelector("a"), null, "failed or invalid artwork cannot be downloaded");
     }
@@ -92,7 +92,7 @@ test("owners fetch unpublished artwork with their social credentials; visitors s
         const loadingDialog = document.querySelector('[role="dialog"]')!;
         assert.ok(loadingDialog.querySelector('[role="status"][aria-label="Loading crew card"][aria-busy="true"]'), "pending artwork shows an accessible card preview skeleton");
         assert.equal(loadingDialog.querySelector("img"), null);
-        assert.equal(Array.from(loadingDialog.querySelectorAll("button")).some((button) => /Retry card|Loading card/.test(button.textContent!)), false, "retry controls appear only after the read settles");
+        assert.equal(Array.from(loadingDialog.querySelectorAll("button")).some((button) => /Try again|Loading card/.test(button.textContent!)), false, "retry controls appear only after the read settles");
         await act(async () => { finishCardRead!(); });
         pendingCardRead = undefined;
         assert.equal(loadingDialog.querySelector('[aria-busy="true"]'), null, "the card replaces its skeleton after loading");
@@ -101,7 +101,7 @@ test("owners fetch unpublished artwork with their social credentials; visitors s
         assert.equal(read.init?.cache, own ? "no-store" : "default");
         assert.equal(new Headers(read.init?.headers).get("authorization"), own ? "Bearer owner-token" : null);
         const dialog = document.querySelector('[role="dialog"]')!;
-        assert.equal(Array.from(dialog.querySelectorAll("button")).some((button) => /Reload card|Retry card/.test(button.textContent!)), false, "success shows the card without a reload or retry action");
+        assert.equal(Array.from(dialog.querySelectorAll("button")).some((button) => /Reload card|Try again/.test(button.textContent!)), false, "success shows the card without a reload or retry action");
         assert.equal(document.activeElement, dialog, "loading opens with focus inside the dialog");
         assert.equal(Array.from(dialog.querySelectorAll("a")).some((link) => link.textContent === "Download PNG"), own);
         if (own) assert.equal(dialog.querySelector("a")!.getAttribute("download"), "blast-season-zero-kai.png");

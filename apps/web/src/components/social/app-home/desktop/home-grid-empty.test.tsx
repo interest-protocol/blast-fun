@@ -39,7 +39,7 @@ function DesktopGrid({ pending = false, failed = false, prefs = APP_HOME_DEFAULT
     initialData: pending ? undefined : { window: "24h", clock_ms: 0, columns: board, as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 } },
   }, new QueryClient());
   return <LaunchesPanel
-    personal={{ held: false, followed: false, reason: null, members: null, readIds: new Set(), clear: noop, controls: <></>, key: "", notice: failed ? <>Positions unavailable</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
+    personal={{ held: false, followed: false, reason: null, members: null, readIds: new Set(), clear: noop, controls: <></>, key: "", notice: failed ? <>Positions couldn’t load</> : null, waiting: false, failed, active: failed, filter: (lanes) => lanes }}
     balances={null}
     buyMode={buyMode}
     board={pending ? null : board}
@@ -84,7 +84,7 @@ test("an empty desktop Launches grid uses one quiet lane message", () => {
 
 test("a failed personal filter never claims the lane is empty", () => {
   const html = renderToStaticMarkup(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><DesktopGrid failed /></PresetPrefsProvider>);
-  assert.match(html, /Positions unavailable/);
+  assert.match(html, /Positions couldn’t load/);
   assert.doesNotMatch(html, mascot);
   assert.doesNotMatch(html, /No match/);
 });
@@ -125,7 +125,7 @@ test("the phone's loading rows and Retry stand inside the lane, so a swipe on th
   const { document } = installTestDom();
   document.body.innerHTML = html;
   const lane = document.querySelector('.ln-pg > [aria-label="Bonding"]')!;
-  assert.ok(lane.querySelector('[aria-label="Loading more coins"]'));
+  assert.ok(lane.querySelector('[aria-label="Loading coins"]'));
   assert.ok(lane.querySelector("button"));
   assert.equal(html.match(/<button>/g)!.length, 1, "Retry stands once, in the shown lane");
 });

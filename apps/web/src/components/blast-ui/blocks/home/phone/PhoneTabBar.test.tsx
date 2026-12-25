@@ -62,7 +62,7 @@ test("an account failure exposes retry without opening a stale wallet or sign-in
       <PhoneHeader accountState="loading" homeHref="/" onRetryAccount={() => {}} switchingWallet={switching} wallet={null} />,
     );
     const phone = new JSDOM(html).window.document.querySelector("[data-shell-topbar]")!;
-    assert.equal(!!phone.querySelector('[aria-label="Retry loading account"]'), !switching);
+    assert.equal(!!phone.querySelector('[aria-label="Try again: your account"]'), !switching);
     assert.equal(phone.querySelector('[data-header-sign-in], [aria-haspopup="dialog"]'), null);
   }
 });

@@ -63,7 +63,13 @@
 .inset { margin-inline: -.75rem; }
 
 .empty { flex: 1; display: grid; align-content: center; }
+/* On a phone the middle of an empty list can sit under the bottom bar, so its message and button stand at the top. */
+@media (max-width: 760px) {
+  .empty { align-content: start; padding-block: 1.5rem; }
+}
 .end { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.25rem; margin-block-start: auto; }
+/* A section's note stands right under its rows. */
+.frame[data-short] > .end { margin-block-start: 0; }
 
 /* On the narrowest phones an amount stays whole and the name is cut. */
 @container data-list (width < 22rem) {

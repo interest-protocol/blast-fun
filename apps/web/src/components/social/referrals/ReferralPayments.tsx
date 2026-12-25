@@ -69,7 +69,7 @@ export function ReferralPayments({ callsign, getAccessToken }: Readonly<{ callsi
     action
     columns={INVITE_COLUMNS.payments}
     empty={empty}
-    end={receipts.isError && payments.length ? <MissingRows text="New payments could not load." retry={reread} /> : undefined}
+    end={receipts.isError && payments.length ? <MissingRows text="New payments couldn’t load." retry={reread} /> : undefined}
     itemKey={paid => paid.id}
     items={payments.filter(paid => matches(paid.symbol, paid.coin_type, paid.when))}
     label={INVITE_LABELS.payments}

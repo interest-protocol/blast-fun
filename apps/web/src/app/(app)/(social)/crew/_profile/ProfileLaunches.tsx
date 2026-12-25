@@ -72,7 +72,7 @@ export function ProfileLaunches({ wallets, nowMs, withheld = false }: Readonly<{
     pending={pending}
     search={field(!pending)}
     empty={withheld ? <Withheld what="Launches" />
-      : wallets.failed || failed ? <ActivityError title="Launches could not load" retry={() => wallets.failed ? wallets.retry() : failed && readAgain(failed)} />
+      : wallets.failed || failed ? <ActivityError title="Launches couldn’t load" retry={() => wallets.failed ? wallets.retry() : failed && readAgain(failed)} />
       : launches.length ? <NoMatches what="launches" onClear={clear} />
       : <EmptyActivity title="No launches yet" />}
     end={reads.some(read => read.data?.more) ? <span>Latest 50 per wallet</span> : undefined}

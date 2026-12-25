@@ -96,7 +96,7 @@ function Results({ read, query, visible, now, wallet, reset }: Readonly<{
   const identities = useVestingNames(visible);
   if (read.isError && !read.isFetchNextPageError) {
     if (read.error.message === "Invalid search") return <EmptyState title="Check your search">Use a ticker, full coin type or complete Sui address.</EmptyState>;
-    return <ClaimsLoadError title="Vestings unavailable" retry={() => void read.refetch()} />;
+    return <ClaimsLoadError title="Vestings couldn’t load" retry={() => void read.refetch()} />;
   }
   if (read.isPending || visible.length) return <VestingList rows={read.data && visible} now={now} wallet={wallet} explore {...identities} />;
   if (!read.data?.pages[0]?.schedules.length) return <EmptyState title={query ? "No matching Blast schedules" : "No vestings yet"} />;
@@ -124,7 +124,7 @@ function More({ read, visible }: Readonly<{ read: ReturnType<typeof useDirectory
   }, [fetchNextPage, isFetchNextPageError, isFetching, visible]);
   return <div ref={marker} className={styles.more}>
     <KitButton onClick={() => void fetchNextPage({ cancelRefetch: false })} loading={isFetching} loadingLabel="Loading vestings">
-      {isFetchNextPageError ? "Retry loading more" : "Load more"}
+      {isFetchNextPageError ? "Try again" : "Load more"}
     </KitButton>
   </div>;
 }

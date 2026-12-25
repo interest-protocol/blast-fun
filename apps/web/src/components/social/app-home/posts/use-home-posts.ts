@@ -107,7 +107,7 @@ function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled
 
 function feedMessage(loaded: boolean, failed: boolean, count: number) {
   if (loaded) return count ? null : "No trades yet";
-  return failed ? "Trades did not load" : null;
+  return failed ? "Trades couldn’t load" : null;
 }
 
 /** Where the loaded pages end. They follow the feed's rank, which lifts a big post or one with a why above its time (`for-you.ts`). */

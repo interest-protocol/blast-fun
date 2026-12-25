@@ -282,7 +282,7 @@ function Quiet({ leaders, pending, startHref, onRetry, retrying, covered, held, 
   if (onRetry || startHref) {
     return (
       <div className={clsx("tk-hit", styles.quiet)} {...handlers}>
-        {onRetry ? <KitButton disabled={retrying} onClick={onRetry} size="lg" variant="text">Retry Top 10</KitButton>
+        {onRetry ? <><span className={styles.quietLabel}>Top 10</span><KitButton size="sm" aria-label="Try again: Top 10" disabled={retrying} onClick={onRetry}>Try again</KitButton></>
           : <Link className={clsx(kitSlots.press, styles.start)} href={startHref!}>Launch a coin</Link>}
       </div>
     );
