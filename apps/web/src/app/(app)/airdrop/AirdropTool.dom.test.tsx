@@ -85,6 +85,7 @@ async function open(t: TestContext) {
   });
   const type = (selector: string, value: string) => act(async () => {
     const field = container.querySelector<HTMLInputElement>(selector)!;
+    field.focus();
     setInputValue(field, value);
     field.dispatchEvent(testEvent("input"));
   });

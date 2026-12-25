@@ -63,7 +63,7 @@ export function useOlderSignals({ accountId, kind, cursor, fresh, getAccessToken
       const pages = read.data?.pages ?? [];
       const last = pages.at(-1);
       if (last && signalItems(last, pages.length).some(adds)) return true;
-      if (!last || !read.hasNextPage) return { back: null };
+      if (!last || last.next_cursor === null) return { back: null };
       back = last.from_ms;
     }
     return { back };
