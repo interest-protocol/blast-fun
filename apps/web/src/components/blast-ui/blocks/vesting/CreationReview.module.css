@@ -4,6 +4,7 @@
 .modal .bodyFrame { flex: 1 1 auto; }
 .bodyFrame { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.5rem; }
 .scrollHint { color: var(--muted); font-size: 0.75rem; text-align: center; line-height: 1rem; }
+.scrollHint:not([data-more]) { visibility: hidden; }
 .body {
   min-height: 0;
   overflow-y: auto;

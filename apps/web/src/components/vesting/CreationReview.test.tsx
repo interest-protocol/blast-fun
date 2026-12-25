@@ -31,7 +31,7 @@ test("review prioritizes schedule, retains separate roles and shows UTC directly
   assert.doesNotMatch(html, /Europe\/Lisbon|23:30/);
   assert.match(html, /2026-10-17 22:30 UTC/);
   assert.match(html, /2026-11-16 22:30 UTC/);
-  for (const label of ["Recipient wallet", "Refund wallet", "Who can cancel", "Whoever holds the CancelCap can cancel", "Paid by Blast"]) assert.ok(html.includes(label));
+  for (const label of ["Recipient wallet", "Refund wallet", "Who can cancel", "Whoever holds the cancellation key can cancel", "Paid by Blast"]) assert.ok(html.includes(label));
   assert.doesNotMatch(html, /Show exact UTC timestamps/);
   assert.doesNotMatch(html, /aria-expanded="true"/);
 });

@@ -980,7 +980,7 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
             <details className={createStyles.disclosure}>
               <DisclosureSummary inline>What happens if you cancel</DisclosureSummary>
               <p>
-                Unlocked coins go to the recipient. The rest goes back to the refund wallet. Whoever holds the CancelCap can cancel.
+                Unlocked coins go to the recipient. The rest goes back to the refund wallet. Whoever holds the cancellation key can cancel.
               </p>
             </details>
           </div>

@@ -142,12 +142,12 @@ function ReviewBody({ review }: Readonly<{ review: CreationReviewState }>) {
           <ReviewIdentifier label="Who can cancel" value={intent.cancelCapRecipient!} />
         </div>
         <ReviewDisclosure label="What happens if you cancel">
-          <p>Unlocked coins go to the recipient. The rest goes back to the refund wallet. Whoever holds the CancelCap can cancel.</p>
+          <p>Unlocked coins go to the recipient. The rest goes back to the refund wallet. Whoever holds the cancellation key can cancel.</p>
         </ReviewDisclosure>
       </> : null}
     </section>
     </div>
-  </div><span className={styles.scrollHint}>{more ? "Scroll for more ↓" : null}</span></div>;
+  </div><span className={styles.scrollHint} data-more={more || undefined}>Scroll for more ↓</span></div>;
 }
 
 function ScheduleRow({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
