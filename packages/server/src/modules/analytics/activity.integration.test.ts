@@ -1022,7 +1022,7 @@ test("records through the generated relay and signed gateway without trusting tr
             async execute(args) {
               assert.deepEqual(
                 [args[0], ...args.slice(3)],
-                ["SET", "NX", "EX", "30"],
+                ["SET", "NX", "EX", "60"],
               );
               if (seen.has(args[1]!)) return null;
               seen.add(args[1]!);

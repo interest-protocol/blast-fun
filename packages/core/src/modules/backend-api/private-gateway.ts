@@ -17,7 +17,8 @@ import { HOP_BY_HOP_HEADERS } from "./hop-by-hop.ts";
 
 const DOMAIN = "blast.private-relay.v1";
 const PREFIX = "x-blast-private-";
-export const PRIVATE_PROOF_TTL_SECONDS = 30;
+/** Outlives a proof checked at the last moment (17 s) whose upload (10 s) and claim, sent twice (5 s), come after it. */
+export const PRIVATE_PROOF_TTL_SECONDS = 60;
 const MAX_AGE_MS = 15_000;
 const FUTURE_SKEW_MS = 2_000;
 export type PrivateProof = Readonly<{
