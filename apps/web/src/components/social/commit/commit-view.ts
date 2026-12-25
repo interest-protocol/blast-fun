@@ -215,7 +215,7 @@ export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: 
   if (detail !== facts.detail) facts = { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
   if (!facts.sale) return facts;
   const everyone = publicBuyOf(facts.detail, nowMs) !== null;
-  if (facts.sale.hardCapped !== isCapped(facts.detail, nowMs) || (everyone && !facts.sale.publicBuy)) {
+  if ((facts.sale.hardCapped ?? false) !== isCapped(facts.detail, nowMs) || (everyone && !facts.sale.publicBuy)) {
     facts = { ...facts, sale: commitSaleOf(facts.detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
   }
   if (!everyone || (!facts.proof && !facts.viewer.allowlist && !facts.blockers.includes("allowlist_unavailable"))) return facts;

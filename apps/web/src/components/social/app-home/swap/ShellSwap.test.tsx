@@ -255,14 +255,14 @@ test("picking a coin still in presale leaves Swap's quote for that presale", asy
   assert.ok(!reads.some(url => url.includes("/trades/quote")), "a presale is never asked for a quote");
 });
 
-type PresaleCase = Readonly<{ phone?: boolean; presale?: Partial<typeof ALON_READ.presale>; sale?: Partial<CommitSale>; viewer?: Partial<CommitViewer> }>;
+type PresaleCase = Readonly<{ phone?: boolean; presale?: Partial<typeof ALON_READ.presale>; terms?: Partial<NonNullable<typeof ALON_READ.terms>>; sale?: Partial<CommitSale>; viewer?: Partial<CommitViewer> }>;
 
 /** Swap with RAISE picked, a presale paid in SUI, over a kit that records its sends and answers when the test says. */
 async function mountPresale(t: TestContext, { phone = true, ...given }: PresaleCase = {}) {
   const presaleId = `0x${"7a".repeat(32)}`;
   const sale = { ...ALON_READ.presale, presale_id: presaleId, symbol: "RAISE", name: "Raise", price_usd: null, quote_symbol: "SUI", quote_type: SUI_COIN_TYPE,
     start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000, wallet_cap_atoms: null, min_commitment_atoms: null, ...given.presale };
-  const detail = { ...ALON_READ, presale: sale };
+  const detail = { ...ALON_READ, presale: sale, terms: { ...ALON_READ.terms!, ...given.terms } };
   const sui = { ...TSUI, key: "sui", coinType: SUI_COIN_TYPE, symbol: "SUI", name: "Sui" };
   const quotesClient = createTestQueryClient();
   const quotes = createCommitQuotes<CommitFacts>({ client: quotesClient, read: async () => {
@@ -320,7 +320,7 @@ const coinList = () => document.querySelector('[aria-label="Search coins"]');
 /** On 2026-12-25 a wallet off the allowlist could not pick another coin: the refusal had turned the whole form off. */
 const REFUSED: Readonly<Record<string, PresaleCase & Readonly<{ says: string }>>> = {
   "not on the allowlist": { presale: { allowlisted: true }, viewer: { allowlist: { on: false, cap: null } }, says: "You’re not on the allowlist" },
-  "a full raise": { sale: { hardCapped: true, remainingAtoms: "0" }, says: "Raise is full" },
+  "a full raise": { presale: { raised_atoms: ALON_READ.presale.target_atoms }, terms: { hard_cap_from_ms: 0 }, says: "Raise is full" },
   "a spent wallet limit": { sale: { walletCap: 5 }, viewer: { committed: 5 }, says: "Wallet limit reached" },
   "an ended sale": { presale: { end_ms: Date.now() - 1000 }, says: "This presale has ended." },
 };
