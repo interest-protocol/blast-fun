@@ -28,7 +28,7 @@ import { Bricolage_Grotesque, Geist_Mono } from "next/font/google";
 export { geist } from "./geist-font.ts";
 
 // Not asked for ahead of the styles: the first picture waits for the styles, and a phone's connection is shared.
-// It loads as soon as text uses it, over a fallback of the same width.
+// It loads as soon as text uses it, over a fallback of about the same width.
 export const geistMono = Geist_Mono({
   subsets: ["latin"],
   weight: "variable",
