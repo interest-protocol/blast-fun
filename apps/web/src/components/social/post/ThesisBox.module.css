@@ -1,5 +1,5 @@
-/* The one thesis box: a head over the words and their button. */
-[data-blast-ui] .card { gap: 0.5rem; }
+/* The one thesis box: a head over the words and their button. Its inset is the kit's thesis row's, in px at every text size. */
+[data-blast-ui] .card { gap: 0.5rem; padding-inline: 16px !important; }
 /* A matte card, like the theses it joins, until it is used. */
 [data-blast-ui] .card:not(:has([aria-invalid="true"])) { background: var(--card); }
 [data-blast-ui] .card:not(:hover, :has([aria-invalid="true"])) { box-shadow: none; }
