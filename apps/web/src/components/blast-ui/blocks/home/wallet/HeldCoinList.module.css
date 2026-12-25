@@ -5,6 +5,8 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+/* The room beside the rows is for their scrollbar. A message stands in the middle. */
+.message { scrollbar-gutter: auto; }
 
 [data-blast-ui] .results :global(.ws-cl) {
   max-block-size: none;

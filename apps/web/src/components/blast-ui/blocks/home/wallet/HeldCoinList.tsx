@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useRef, type ReactNode } from "react";
 
 import { EmptyState } from "../../../EmptyState.tsx";
@@ -91,7 +92,7 @@ export function HeldCoinList({ query, onQuery, rows, onPick, note, emptyAction, 
           value={query}
         />
       </FieldBox>
-      <div className={styles.results} data-ws-results="" ref={results}>
+      <div className={clsx(styles.results, note && styles.message)} data-ws-results="" ref={results}>
         {rows === null ? (
           <div className="k-sk-visual"><SkeletonCoins /></div>
         ) : (
