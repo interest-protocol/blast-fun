@@ -33,6 +33,7 @@ import { usePortfolioSales, type SellJob } from "./use-portfolio-sales.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { recheckFailed } from "#web/lib/query/client.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 import { useWalletSuiName } from "../../account-wallets";
@@ -589,6 +590,7 @@ function useFullRead({ token, demand, address, summary, summaryUpdatedAt }: Hold
     enabled: (query) => wanted && (!query.state.data || query.state.dataUpdatedAt < (summaryUpdatedAt ?? 0) || catchingUp(query.state.data)),
     // The full read may still lag the summary. Retry until it catches up while the board needs it.
     refetchInterval: (query) => {
+      if (query.state.status === "error") return recheckFailed(query);
       if (!catchingUp(query.state.data)) return false;
       return query.state.data?.wallet_sync?.status === "stale" ? 60_000 : 5_000;
     },
