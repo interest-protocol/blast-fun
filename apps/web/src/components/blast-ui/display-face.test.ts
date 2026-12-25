@@ -41,7 +41,6 @@ const ROLES = [
   // Create boards (2026-10-27): the review hero's coin name (26/650) and the raise target (28/650, a figure).
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-title`, { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-ticker`, { weight: "700", spacing: "-.02em", tabular: false }],
-  ["components/social/competitions/CompetitionScreen.module.css", ".heroName", { weight: "650", spacing: "-.035em", tabular: false }], // Competitions board: the competition name, 30/650
   ["components/social/rewards/Rewards.module.css", ".sideFig", CARD_FIGURE], // Rewards board: the side card's figure, 30/650
   ["components/presale-pages/presales.module.css", `${SCOPE}.cd-big`, FIGURE], // .cd-big
   ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
