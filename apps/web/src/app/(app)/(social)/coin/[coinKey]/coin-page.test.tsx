@@ -94,8 +94,8 @@ registerHooks({
               if (coinType === ${JSON.stringify(COIN_FIXTURE.coinType)}) return { kind: "launch", coinType, launchId: ${JSON.stringify(COIN_FIXTURE.launchId)} };
               if (coinType === ${JSON.stringify(SALE_TYPE)}) return { kind: "presale", coinType, presaleId: ${JSON.stringify(SALE_ID)} };
               if (coinType === ${JSON.stringify(SUI_COIN_TYPE)}) return { kind: "generic", coinType, name: "Sui", symbol: "SUI" };
-              if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png", postQuantum: ${JSON.stringify(MARK)} };
-              if (coinType === ${JSON.stringify(MARKED_TYPE)}) return { kind: "generic", coinType, name: "Brook", symbol: "BROOK", postQuantum: ${JSON.stringify(MARK)} };
+              if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png", postQuantum: ${JSON.stringify(MARK)}, verifiedTeam: true };
+              if (coinType === ${JSON.stringify(MARKED_TYPE)}) return { kind: "generic", coinType, name: "Brook", symbol: "BROOK", postQuantum: ${JSON.stringify(MARK)}, verifiedTeam: true };
               if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "Harbor Token", symbol: "HARBOR" };
               return { kind: "not-found", coinType };
             },
@@ -337,11 +337,12 @@ test("a known coin without a tracked market says it has no chart yet and offers 
   }
 });
 
-test("a coin outside the catalog keeps its own picture and quantum mark, and offers no Buy", async () => {
+test("a coin outside the catalog keeps its own picture, check and quantum mark, and offers no Buy", async () => {
   const markup = renderToStaticMarkup(await CoinPage(params(encodeURIComponent(OUTSIDE_TYPE))));
   const dom = JSDOM.fragment(markup);
   assert.match(dom.querySelector("[data-coin-identity] img")?.getAttribute("src") ?? "", /outside\.png/);
   assert.match(dom.querySelector("h1 a.coinPostQuantumLink")?.getAttribute("href") ?? "", new RegExp(`${MARK}$`));
+  assert.ok(dom.querySelector('h1 [aria-label="Verified"]'));
   assert.match(dom.querySelector("[data-empty-state]")?.textContent ?? "", /^No price or chart yet/);
   assert.equal(dom.querySelector('button[aria-label^="Buy"]'), null);
 });
@@ -540,9 +541,10 @@ test("a community coin shows its mark and a Cetus chart without a deployer badge
   assert.equal(marketDexName(dom), "Cetus");
 });
 
-test("a tracked coin's quantum mark is in the first markup, before any market read", async () => {
+test("a tracked coin's check and quantum mark are in the first markup, before any market read", async () => {
   const dom = JSDOM.fragment(renderToStaticMarkup(await CoinPage(params(encodeURIComponent(MARKED_TYPE)))));
   assert.equal(dom.querySelector("h1 a.coinPostQuantumLink")?.getAttribute("href")?.endsWith(MARK), true);
+  assert.ok(dom.querySelector('h1 [aria-label="Verified"]'));
 });
 
 test("a community coin links to its post-quantum publication, when it has one", async () => {
