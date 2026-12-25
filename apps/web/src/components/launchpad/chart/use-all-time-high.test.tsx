@@ -44,6 +44,12 @@ test("the dollar high is the best day in dollars, which can differ from the best
   assert.equal(high(), null);
 });
 
+test("a pool that is refused, or whose history names another migration, is a coin without a high; only an outage is asked again", () => {
+  const without = (reason: string) => lifetimeHigh({ pools: [["curve:0x1", { section: { state: "unavailable", reason }, page: null }]] }, 4 * DAY);
+  for (const answer of ["refused:invalid_parameter", "migration-history-mismatch"]) assert.equal(without(answer), null);
+  for (const outage of ["unreachable", "not_ready", "refused:not_found"]) assert.throws(() => without(outage), outage);
+});
+
 test("the first price is the chart's first open at that day's dollars, and a curve's is its launch price", () => {
   const days = [{ ...candle(1, "4", "2"), open: "3" }, candle(2, "9", "5")];
   const first = (source: string) => lifetimeHigh({ pools: [pool(source, days)] as unknown as ChartSnapshot["pools"] }, 4 * DAY, { opening: { timestampMs: DAY, price: "1" } })?.firstUsd;
@@ -138,10 +144,14 @@ test("a coin paired with a dollar coin has its dollars when its trades came with
 
 const sample = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-curve.json", import.meta.url), "utf8"));
 
-for (const { title, failures, soon, later } of [
-  { title: "a history that failed once is asked again at once", failures: 1, soon: [undefined, 8], later: [undefined, 8] },
-  { title: "a history that stays out is asked again until it answers, never kept as no high", failures: 4, soon: [undefined, null], later: [undefined, null, 8] },
+for (const { title, status = 503, code = "not_ready", failures, soon, later = soon, reads } of [
+  { title: "a history that failed once is asked again at once", failures: 1, soon: [undefined, 8], reads: [2, 2] },
+  { title: "a history that stays out is asked again until it answers, never kept as no high", failures: 4, soon: [undefined, null], later: [undefined, null, 8], reads: [2] },
+  { title: "a refused pool is asked once", status: 400, code: "invalid_parameter", failures: Infinity, soon: [undefined, null], reads: [1, 1] },
+  { title: "a pool not known yet is asked again until it is", status: 404, code: "not_found", failures: 2, soon: [undefined, 8], reads: [3, 3] },
+  { title: "a pool that stays unknown is asked four times at most", status: 404, code: "not_found", failures: Infinity, soon: [undefined], later: [undefined, null], reads: [3, 4] },
 ]) test(title, async (t) => {
+  t.mock.method(Math, "random", () => 0);
   const client = makeQueryClient();
   const { act, render, unmount } = await mount(client);
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
@@ -153,7 +163,7 @@ for (const { title, failures, soon, later } of [
   const answer = async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     const interval = url.searchParams.get("interval");
-    if (interval === "1d" && ++asked <= failures) return new Response(null, { status: 503 });
+    if (interval === "1d" && ++asked <= failures) return Response.json({ error: { code, message: "no" } }, { status });
     // One quote coin of volume at $2, in atoms: the high in dollars is twice its price.
     const day = sample.candles[0].bucket_start - sample.candles[0].bucket_start % DAY;
     const candles = [{ ...sample.candles[0], bucket_start: day, interval, high: "4", close: "4", volume_quote: "1", volume_usd: "2" }];
@@ -183,9 +193,11 @@ for (const { title, failures, soon, later } of [
   };
   await after(3);
   assert.deepEqual(said, soon);
-  assert.equal(asked, 2, "one more try, then a pause");
+  assert.equal(asked, reads[0], "the tries at once, then a pause");
   await after(60);
   assert.deepEqual(said, later, "the header does not flicker while it is asked again");
+  // How often an outage is asked again is `recheckFailed`, with its own test.
+  if (reads.length > 1) assert.equal(asked, reads[1]);
   await unmount();
 });
 

@@ -6,7 +6,7 @@ import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { barReader, dollarHighs, dollarOpen, dollarPeak, firstRate, opensAtTrade, preciseDollars, type Bar, type DollarPeak } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
-import { QueryTransientError } from "#web/lib/query/client.ts";
+import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
@@ -70,17 +70,23 @@ export async function readCandlePage(poolKey: string, request: CandleRequest, de
   return read.status === "unavailable" || read.data.kind === "refused" ? null : read.data.value;
 }
 
+/** Throws where a pool's missing history is worth asking for again: an outage, or a pool the market read does not know yet. */
+function throwIfAskedAgain(reason: string): void {
+  if (reason === "refused:not_found") throw new QueryRefusal("not_found", { httpStatus: 404 });
+  if (!reason.startsWith("refused:") && reason !== "migration-history-mismatch") throw new QueryTransientError();
+}
+
 /**
  * The highest and the first price in a lifetime read. A page cut short by its limit cannot prove a lifetime high, so the
- * answer is null rather than the high of what arrived. A pool that did not answer, or that the market read does not know
- * yet, proves nothing: that is an error, which is asked again, never a saved "no high". A curve opens at its launch
- * price (`opening`), before its first trade, as its chart does.
+ * answer is null rather than the high of what arrived. So is a pool that is refused or whose history names another
+ * migration. One that did not answer proves nothing: that is an error, never a saved "no high". A curve opens at its
+ * launch price (`opening`), before its first trade, as its chart does.
  */
 export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, { opening, quoteType }: Pick<ChartSource, "opening" | "quoteType"> = {}): Lifetime | null {
   const request = chartRequest(LIFETIME, now);
   const history: DrawnSeries[] = [];
   for (const [, { section, page }] of snapshot.pools) {
-    if (section.state === "unavailable") throw new QueryTransientError();
+    if (section.state === "unavailable") throwIfAskedAgain(section.reason);
     if (section.state === "empty") continue;
     if (!page || pageTruncated(page, request)) return null;
     history.push({ source: page.source, page });
@@ -160,13 +166,16 @@ function withHighsBefore(known: Lifetime | null | undefined, now: Lifetime | nul
   return replaceEqualDeep(known, before ? { ...now, before } : now);
 }
 
+/** A new coin's pool is known within seconds. One that stays unknown is not asked for again. */
+const UNKNOWN_POOL_RETRIES = 3;
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
 /**
  * The chart folds newer highs in from its own candles, so the daily read can be minutes old. Each write to the cache,
  * a read's or a raise, goes through `withHighsBefore`.
  */
 const LIFETIME_CACHE = {
-  staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false,
+  staleTime: 5 * 60_000, gcTime: 10 * 60_000, refetchOnWindowFocus: false,
+  retry: (failures: number, error: Error) => failures < (error instanceof QueryRefusal ? UNKNOWN_POOL_RETRIES : 1),
   structuralSharing: (known: unknown, now: unknown) => withHighsBefore(known as Lifetime | null | undefined, now as Lifetime | null),
 } as const;
 
