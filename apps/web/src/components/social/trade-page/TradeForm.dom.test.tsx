@@ -86,7 +86,7 @@ async function open(t: TestContext) {
   const render = (owner: string) => act(async () => root.render(withQueryClient(client, (
     <AppRouterContext value={{} as never}><SearchParamsContext value={new URLSearchParams(window.location.search)}>
       <SocialViewerProvider signedIn getAccessToken={async () => null}>
-        <FeedOverlaysProvider value={{ tradeKit: { send } } as never}><LaunchpadSignerSourceProvider source={signers}><Page owner={owner} /></LaunchpadSignerSourceProvider></FeedOverlaysProvider>
+        <FeedOverlaysProvider value={{ tradeKit: { send } } as never}><LaunchpadSignerSourceProvider source={signers.source}><Page owner={owner} /></LaunchpadSignerSourceProvider></FeedOverlaysProvider>
       </SocialViewerProvider>
     </SearchParamsContext></AppRouterContext>
   ))));
