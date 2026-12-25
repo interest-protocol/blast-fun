@@ -37,15 +37,23 @@ const FULL_REFUND = "Full refund";
 export const CLOSED_NOW = "If it closed now";
 export const TARGET_MISSED = "If target missed";
 
-/** Who may buy, which wallet that was checked for, and when everyone may. A sale that never had a list has nothing to say here. */
-function accessRows({ detail, input: { viewer, nowMs }, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; wallet: string | null }>): FormFact[] {
+/**
+ * Who may buy, which wallet that was checked for, and when everyone may. A sale that never had a list has nothing to say
+ * here. The rows of one that did stay when it opens to everyone and only change their words: the button is below them.
+ */
+function accessRows({ detail, input: { viewer: { allowlist }, nowMs }, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; wallet: string | null }>): FormFact[] {
   if (!detail.presale.allowlisted) return [];
-  if (everyonePhase(detail, nowMs)) return [{ label: "Who can join", value: "Anyone" }];
-  const opensMs = detail.terms?.public_buy?.from_ms;
+  const walletRow = (label: string): FormFact[] => (wallet ? [{ label, value: shortAddress(wallet) }] : []);
+  if (everyonePhase(detail, nowMs)) return [
+    { label: "Who can join", value: "Anyone" },
+    ...walletRow("Your wallet"),
+    { label: "Open to everyone", value: "Now" },
+  ];
+  const opensMs = detail.terms?.public_buy?.from_ms ?? 0;
   return [
-    { label: "Who can join", value: viewer.allowlist?.on ? "Allowlist, you’re on it" : "Allowlist only", tone: viewer.allowlist?.on === false ? "warn" : undefined },
-    ...(viewer.allowlist && wallet ? [{ label: "Wallet checked", value: shortAddress(wallet) }] : []),
-    ...(opensMs !== undefined && opensMs > nowMs ? [{ label: "Open to everyone", value: `In ${timeLeft(opensMs - nowMs)}` }] : []),
+    { label: "Who can join", value: allowlist?.on ? "Allowlist, you’re on it" : "Allowlist only", tone: allowlist?.on === false ? "warn" : undefined },
+    ...walletRow(allowlist ? "Wallet checked" : "Your wallet"),
+    ...(opensMs > nowMs ? [{ label: "Open to everyone", value: `In ${timeLeft(opensMs - nowMs)}` }] : []),
   ];
 }
 
@@ -85,12 +93,20 @@ export function saleTermRows(detail: CommitSaleRead): FormFact[] {
   return [...mcapRows(detail), ...unlockRows(detail.terms?.buyer_vesting)];
 }
 
+/** The least and the most one wallet may put in, where the sale sets one. A sale that opens to everyone later keeps both rows from the start: the button is below them. */
+function limitRows(detail: CommitSaleRead, input: CommitInput): FormFact[] {
+  const minimum = minimumLabel(input), limit = capLabel(input);
+  if (detail.terms?.public_buy) return [
+    { label: "Minimum", value: minimum ?? (input.sale.minCommitment === null ? "None" : null) },
+    { label: "Wallet limit", value: limit ?? (everyonePhase(detail, input.nowMs) ? "None" : null) },
+  ];
+  return [...(minimum ? [{ label: "Minimum", value: minimum }] : []), ...(limit ? [{ label: "Wallet limit", value: limit }] : [])];
+}
+
 /** The rest of the terms. `page`: the way to the presale's own page, left out on that page. */
 export function presaleDetails({ detail, input, page }: Readonly<{ detail: CommitSaleRead; input: CommitInput; page?: Readonly<{ onOpen: () => void }> }>): FormFact[] {
-  const minimum = minimumLabel(input), limit = capLabel(input);
   return [
-    ...(minimum ? [{ label: "Minimum", value: minimum }] : []),
-    ...(limit ? [{ label: "Wallet limit", value: limit }] : []),
+    ...limitRows(detail, input),
     ...mcapRows(detail),
     ...(page ? [{ label: "All terms", value: <KitButtonLink href={`/presale/${detail.presale.presale_id}`} intent onClick={page.onOpen} size="xs" variant="text">Presale page</KitButtonLink> }] : []),
   ];

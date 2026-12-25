@@ -421,8 +421,10 @@ test("the buy box of a list sale opens to everyone by itself, and says so where 
   await pass(1_000);
   assert.equal(row("Who can join"), "Allowlist only");
   assert.equal(isOff(goOf(container)), true);
+  const rows = container.querySelectorAll("dt").length;
   await pass(1_000);
   assert.equal(row("Who can join"), "Anyone");
+  assert.equal(container.querySelectorAll("dt").length, rows, "the button under the pointer stays where it is");
   await typeAmount(container, "2");
   assert.equal(goOf(container).textContent, "Buy allocation · 2 TSUI");
   assert.equal(isOff(goOf(container)), false);
