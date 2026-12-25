@@ -55,6 +55,15 @@ test("under a dollar the sale says its cents, as the rows do", () => {
   assert.equal(sellAllFigure({ coins: coinsOf(held(MEME, "0.15")), estimates, payout: "usdc", payoutUsd: 1 }), "~$0.14");
 });
 
+test("the button never says less than its list: with no price for a coin that has a worth, it says nothing", () => {
+  // The browser found no route. The list asks our server, which may sell RUG for $45.
+  const estimates = new Map<string, SellAllEstimate>([[MEME, priced(38_900_000n)], [RUG, { status: "unread", serverMay: true }]]);
+  const figure = (rug: string | null) => sellAllFigure({ coins: coinsOf(held(MEME, "40"), held(RUG, rug)), estimates, payout: "usdc", payoutUsd: 1 });
+  assert.equal(figure("45"), null);
+  assert.equal(figure(null), "~$38", "a coin nobody prices, as most coins sent to a wallet unasked, does not take the figure away");
+  assert.equal(figure("0.05"), "~$38", "nor does one too small to sell");
+});
+
 test("a coin that cannot be sold has no tick and says why; one that loses over 10%, or an unknown part, waits for the trader", () => {
   const [meme, dust] = coinsOf(held(MEME, "40"), held(RUG, "0.05"));
   assert.deepEqual(words([meme!], { status: "none" }), [[null, "No market"]]);
