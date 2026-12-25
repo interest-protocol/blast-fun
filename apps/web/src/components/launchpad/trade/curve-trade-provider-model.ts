@@ -68,7 +68,7 @@ export function createCurveTradeControllers({
   captureReceipt,
   onTurn,
 }: Readonly<{
-  canSubmit?: () => boolean;
+  canSubmit?: (direction: TradeDirection) => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   launchId: string;
@@ -82,7 +82,7 @@ export function createCurveTradeControllers({
     const commit = direction === "buy" ? commitSignedBuy(commitOutcome) : null;
     let sent: Readonly<{ digest: string; address: string }> | null = null;
     const controller: ActionController<CurveTradeInput> = createActionController({
-      canSubmit,
+      canSubmit: () => canSubmit?.(direction) !== false,
       adapter: onFreshCurve ? {
         ...adapter,
         async readFresh(context) {
@@ -116,6 +116,17 @@ export function createCurveTradeControllers({
     return controller;
   };
   return { buy: create("buy"), sell: create("sell") };
+}
+
+/** Who was asked for the open signature. One that comes back after they left is never sent. */
+export function signatureOwner() {
+  let here = () => true;
+  return {
+    asked(stillHere: () => boolean) {
+      here = stillHere;
+    },
+    isHere: () => here(),
+  };
 }
 
 /**

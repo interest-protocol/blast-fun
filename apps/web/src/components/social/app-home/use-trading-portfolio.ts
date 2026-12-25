@@ -226,6 +226,11 @@ export function useHomeWalletPortfolio(enabled = true, demandHoldings = false) {
 
 /** Trading controls stay unavailable until the signing wallet's indexed balances are ready. */
 export function useHomeTradingPortfolio(enabled = true) {
-  const { portfolio } = useHomeWalletPortfolio(enabled);
-  return portfolio?.wallet_sync?.status === "ready" ? portfolio : null;
+  return useHomeTradingWallet(enabled).portfolio;
+}
+
+/** The account, its signing wallet and that wallet's balances once they are ready. The address changes at once with the wallet. */
+export function useHomeTradingWallet(enabled = true) {
+  const { accountId, address, portfolio } = useHomeWalletPortfolio(enabled);
+  return { accountId, address, portfolio: portfolio?.wallet_sync?.status === "ready" ? portfolio : null };
 }

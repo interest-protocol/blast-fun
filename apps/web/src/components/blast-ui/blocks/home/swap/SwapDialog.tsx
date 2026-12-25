@@ -5,7 +5,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 
 import { focusForTyping } from "../focus-for-typing.ts";
@@ -152,14 +152,12 @@ export type PickerFeedback = Readonly<{
   retry: () => void;
 }>;
 
-export type SwapDialogProps = Readonly<{
-  selectAmountOnOpen?: boolean;
-  pickerFeedback?: PickerFeedback;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+/** A swap without the window it stands in: what it shows and what each press does. */
+export type SwapSteps = Readonly<{
   view: SwapDialogView;
-  /** In place of the swap form, for a coin with no market to swap on: a presale's own form, which docks its button with `swapDock`. */
+  /** In place of the swap form, for a coin with no market to swap on: a presale's own form, which docks its own button. */
   form?: ReactNode;
+  pickerFeedback?: PickerFeedback;
   onAmount: (text: string) => void;
   onPreset: (pick: AmountPick) => void;
   onSlippage: (draft: string) => void;
@@ -173,6 +171,12 @@ export type SwapDialogProps = Readonly<{
   onChoose: (key: string, side: SwapSide) => void;
   onFlip: () => void;
   onPress: () => void;
+}>;
+
+export type SwapDialogProps = SwapSteps & Readonly<{
+  selectAmountOnOpen?: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }>;
 
 /** Where the form's focus opens: a mouse or a keyboard goes to the amount; a finger does not, so no keyboard covers the form. */
@@ -190,13 +194,32 @@ function PriceLine({ price }: Pick<SwapDialogView, "price">) {
   </div>;
 }
 
-/**
- * Home's Swap dialog. The form holds the amounts and trade controls; the picker offers
- * search, base coins and groups of eligible markets.
- */
-export function SwapDialog({ open, onOpenChange, view, form, selectAmountOnOpen, ...on }: SwapDialogProps) {
+/** Home's Swap dialog: the swap's steps in the one window part. */
+export function SwapDialog({ open, onOpenChange, selectAmountOnOpen, ...steps }: SwapDialogProps) {
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
+  const { view, onBack } = steps;
+  const picking = view.picker !== null;
+  return (
+    <KitWindow onOpenChange={onOpenChange} open={open}>
+      <KitWindowPopup
+        className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
+        initialFocus={picking ? queryRef : (type) => formFocus(type, payRef.current, selectAmountOnOpen)}
+        onBack={picking ? onBack : undefined}
+        sub={picking ? undefined : <PriceLine price={view.price} />}
+        title={view.title}
+      >
+        <SwapStep {...steps} payRef={payRef} queryRef={queryRef} />
+      </KitWindowPopup>
+    </KitWindow>
+  );
+}
+
+/**
+ * The step in front, with no window of its own: the form holds the amounts and trade controls; the
+ * picker offers search, base coins and groups of eligible markets.
+ */
+function SwapStep({ payRef, queryRef, view, form, ...on }: SwapSteps & Readonly<{ payRef: RefObject<HTMLInputElement | null>; queryRef: RefObject<HTMLInputElement | null> }>) {
   const formRef = useRef<HTMLDivElement>(null);
   const payId = useId();
   const picking = view.picker !== null;
@@ -208,35 +231,19 @@ export function SwapDialog({ open, onOpenChange, view, form, selectAmountOnOpen,
       return;
     }
     (picking ? queryRef.current : payRef.current ?? formRef.current)?.focus();
-  }, [picking]);
-  return (
-    <KitWindow onOpenChange={onOpenChange} open={open}>
-      <KitWindowPopup
-        className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
-        initialFocus={picking ? queryRef : (type) => formFocus(type, payRef.current, selectAmountOnOpen)}
-        onBack={picking ? on.onBack : undefined}
-        sub={picking ? undefined : <PriceLine price={view.price} />}
-        title={view.title}
-      >
-        {view.picker ? (
-          <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
-        ) : form ? (
-          <div className={styles.form} ref={formRef} tabIndex={-1}>{form}</div>
-        ) : (
-          <FormStep on={on} payId={payId} payRef={payRef} view={view} />
-        )}
-      </KitWindowPopup>
-    </KitWindow>
-  );
+  }, [picking, payRef, queryRef]);
+  if (view.picker) return <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />;
+  if (form) return <div className={styles.form} ref={formRef} tabIndex={-1}>{form}</div>;
+  return <FormStep on={on} payId={payId} payRef={payRef} view={view} />;
 }
 
-type FormActions = Pick<SwapDialogProps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onDetailsOpen">;
+type FormActions = Pick<SwapSteps, "onAmount" | "onPreset" | "onPick" | "onChoose" | "onFlip" | "onPress" | "onSlippage" | "onDetailsOpen">;
 
 function FormStep({ view, on, payId, payRef }: Readonly<{
   view: SwapDialogView;
   on: FormActions;
   payId: string;
-  payRef: React.RefObject<HTMLInputElement | null>;
+  payRef: RefObject<HTMLInputElement | null>;
 }>) {
   const { pay, get, flip, action, slippage } = view;
   const slippageRef = useRef<HTMLInputElement>(null);
@@ -349,7 +356,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
   onQueryEnter: () => void;
   onTrendingRetry?: () => Promise<void>;
   onChoose: (key: string, side: SwapSide) => void;
-  queryRef: React.RefObject<HTMLInputElement | null>;
+  queryRef: RefObject<HTMLInputElement | null>;
 }>) {
   const listRef = useRef<HTMLDivElement>(null);
   const queryId = useId();
