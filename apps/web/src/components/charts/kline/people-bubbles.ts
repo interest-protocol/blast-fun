@@ -232,8 +232,11 @@ export const GAP = .25;
 export const RING = 2;
 /** Empty px between two marks, or a mark and its dollars. */
 const SPACING = 2;
-/** Px the trade count reaches past the ring, up and to the right. */
+/** Px the trade count reaches past the ring, up and to the right; each figure after the first adds its own width. */
 const BADGE = 4;
+const FIGURE = 7;
+/** The trade count as a mark shows it; null for a single trade. */
+export const countText = (trades: number) => trades < 2 ? null : trades > 99 ? "99+" : String(trades);
 /** Marks in view at most: past this the smallest groups join their neighbours, so the chart shows the big trades and not a crowd. */
 export const MOST_MARKS = { wide: 20, narrow: 10 } as const;
 /** A mark's dollars stand beside it from this total on. */
@@ -368,12 +371,18 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   foldSmallest(dev, Math.max(2, Math.min(Math.floor(most / 4), most - own.length)));
   foldSmallest(crowd, Math.max(2, most - own.length - dev.length));
   // Only the mark moves in from the plot's edge; its trades and their candle stay where they are.
-  for (const group of groups.flat()) group.x = clamp(group.x, edge, width - edge);
+  for (const group of groups.flat()) group.x = clamp(group.x, edge, width - Math.max(edge, face / 2 + RING + countReach(group)));
 
   const plot = new Plot(height, size, face, drawn);
   // The viewer's and the dev's marks take the place nearest the candle, then the biggest ones.
   for (const group of [own, dev, crowd].flatMap((kind) => kind.toSorted((a, b) => worth(b) - worth(a)))) plot.add(group, 2 * reach);
   return plot.marks(width);
+}
+
+/** Px a group's count reaches past its ring to the right. */
+function countReach({ members }: Pick<Group, "members">) {
+  const count = countText(tradeTotals(members.map(({ person }) => person)).trades);
+  return count ? BADGE + (count.length - 1) * FIGURE : 0;
 }
 
 const worth = (group: Group) => tradeTotals(group.members.map(({ person }) => person)).usd;
@@ -449,7 +458,7 @@ class Plot {
   }
 
   marks(width: number): Bubble[] {
-    const boxes: NameBox[] = this.#placed.map((mark) => this.#drawn(mark));
+    const boxes = this.#placed.map((mark) => this.#drawn(mark));
     const dollars = new Map<Group, Bubble["dollars"]>();
     const totals = new Map(this.#placed.map((mark) => [mark, worth(mark)]));
     for (const mark of this.#placed.toSorted((a, b) => totals.get(b)! - totals.get(a)!)) {
@@ -468,20 +477,21 @@ class Plot {
   }
 
   /** The space a mark holds at `y`: its touch target, ring and count. */
-  #box(x: number, y: number): NameBox {
-    return { left: x - this.#half, right: x + this.#half, top: y - this.#up, bottom: y + this.#half };
+  #box(group: Group, y: number): NameBox {
+    const { x } = group;
+    return { left: x - this.#half, right: x + Math.max(this.#half, this.#face / 2 + RING + countReach(group)), top: y - this.#up, bottom: y + this.#half };
   }
 
   /** What is drawn of a mark, for the words beside it. */
-  #drawn({ x, y }: Readonly<{ x: number; y: number }>): NameBox {
-    const half = this.#face / 2 + RING;
-    return { left: x - half, right: x + half + BADGE, top: y - half - BADGE, bottom: y + half };
+  #drawn(mark: Group & Spot): NameBox {
+    const { x, y } = mark, half = this.#face / 2 + RING;
+    return { left: x - half, right: x + half + countReach(mark), top: y - half - BADGE, bottom: y + half };
   }
 
   /** Next to its candle: on its own side, then on the other; words and event pins give way before a trade does. */
   #beside(group: Group): Spot | null {
     const home: Way = group.side === "buy" ? 1 : -1;
-    const taken = [...this.#pins, ...this.#placed.map(({ x, y }) => this.#box(x, y))];
+    const taken = [...this.#pins, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
     for (const blocked of this.#soft.length ? [[...taken, ...this.#soft], taken] : [taken]) {
       for (const way of [home, -home as Way]) {
         const y = this.#slide(group, way, blocked);
@@ -495,13 +505,13 @@ class Plot {
   #slide(group: Group, way: Way, blocked: readonly NameBox[]): number | null {
     const { x } = group, half = this.#face / 2 + RING;
     const own = group.members.map(({ point }) => point);
-    const under = [...drawnUnder(own, group.candle, half, this.#halfBar), ...drawnUnder([...own, ...this.#spans], x, half, this.#halfBar)];
+    const under = [...drawnUnder(own, group.candle, half, this.#halfBar), ...drawnUnder([...own, ...this.#spans], x, half, this.#halfBar, countReach(group))];
     const clear = this.#face * GAP + half;
     const highest = this.#top + this.#half, lowest = this.#height - this.#half;
     const start = way > 0 ? Math.max(highest, ...under.map(({ bottom }) => bottom + clear)) : Math.min(lowest, ...under.map(({ top }) => top - clear));
     let y = start;
     for (const box of blocked.toSorted((a, b) => way > 0 ? a.top - b.top : b.bottom - a.bottom)) {
-      if (boxesTouch(this.#box(x, y), box)) y = way > 0 ? box.bottom + this.#up + SPACING : box.top - this.#half - SPACING;
+      if (boxesTouch(this.#box(group, y), box)) y = way > 0 ? box.bottom + this.#up + SPACING : box.top - this.#half - SPACING;
     }
     // Two more marks may stand between this one and its candle: the viewer's and the dev's.
     const strayed = Math.abs(y - start) > 2 * (this.#half + this.#up + SPACING) + LABEL.height;
@@ -511,17 +521,17 @@ class Plot {
   /** The free place nearest the candle's own side, over the candles. */
   #anywhere(group: Group): Spot | null {
     const way: Way = group.side === "buy" ? 1 : -1;
-    const taken = [...this.#pins, ...this.#placed.map(({ x, y }) => this.#box(x, y))];
+    const taken = [...this.#pins, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
     const highest = this.#top + this.#half, lowest = this.#height - this.#half;
     const places = [highest, lowest, ...taken.flatMap((box) => [box.bottom + this.#up + SPACING, box.top - this.#half - SPACING])]
-      .filter((y) => y >= highest && y <= lowest && !taken.some((box) => boxesTouch(this.#box(group.x, y), box)));
+      .filter((y) => y >= highest && y <= lowest && !taken.some((box) => boxesTouch(this.#box(group, y), box)));
     if (!places.length) return null;
     return { y: way > 0 ? Math.max(...places) : Math.min(...places), way };
   }
 
   /** Room for a mark's dollars: right of it, left of it, then past it, away from the candle. */
-  #labelSpot({ x, y, way }: Group & Spot, text: number, width: number, taken: readonly NameBox[]): NameBox | null {
-    const mark = this.#drawn({ x, y });
+  #labelSpot(placed: Group & Spot, text: number, width: number, taken: readonly NameBox[]): NameBox | null {
+    const { x, y, way } = placed, mark = this.#drawn(placed);
     const middle = y - LABEL.height / 2, outside = way > 0 ? mark.bottom + SPACING : mark.top - SPACING - LABEL.height;
     const spots = [[mark.right + SPACING, middle], [mark.left - SPACING - text, middle], [x - text / 2, outside]] as const;
     const candles = this.#spans.map((span) => ({ left: span.x - this.#halfBar - 1, right: span.x + this.#halfBar + 1, top: span.top - 1, bottom: span.bottom + 1 }));
@@ -534,9 +544,9 @@ class Plot {
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-/** The candles within `reach` px either side of `x`, counting each body (`halfBar` px either side of the bar). */
-function drawnUnder(spans: readonly BarSpan[], x: number, reach: number, halfBar: number): BarSpan[] {
-  const from = x - reach - halfBar, to = x + reach + halfBar;
+/** The candles within `reach` px either side of `x` and `past` px more to the right, counting each body (`halfBar` px either side of the bar). */
+function drawnUnder(spans: readonly BarSpan[], x: number, reach: number, halfBar: number, past = 0): BarSpan[] {
+  const from = x - reach - halfBar, to = x + reach + past + halfBar;
   return spans.filter((span) => span.x >= from && span.x <= to);
 }
 

@@ -29,7 +29,7 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, isFollowed, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeTotals, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, isFollowed, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
@@ -327,14 +327,16 @@ function visibleSpans(chart: Chart): BarSpan[] {
 
 /** A trader's face with its side's ring, the trades it stands for, and what kind of trader it is. */
 function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number; trades: number }>) {
-  // The dev's tag wins the corner: it is the one a trader asks about first.
-  const badge = person.labels.includes("deployer") ? "deployer" : person.labels[0];
+  const count = countText(trades);
+  // The dev's tag wins the corner: it is the one a trader asks about first. A counted mark keeps its face free of the
+  // other tags; its card has them.
+  const badge = person.labels.includes("deployer") ? "deployer" : count ? undefined : person.labels[0];
   const corner = badge && <ConceptCorner concepts={[badge]} />;
   return <>
     {who.anonymous ? <span className={styles.anonymous}><UserIcon /></span>
       : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
-    {trades > 1 && <span className={styles.count} aria-hidden="true">{trades > 99 ? "99+" : trades}</span>}
-    {corner && (trades > 1 ? <span className={styles.lowCorner}>{corner}</span> : corner)}
+    {count && <span className={styles.count} aria-hidden="true">{count}</span>}
+    {corner && (count ? <span className={styles.lowCorner}>{corner}</span> : corner)}
   </>;
 }
 
@@ -527,11 +529,11 @@ function GroupCard({ rows, side }: Readonly<{ rows: readonly Row[]; side: Person
             <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />
             <span className={styles.groupProfileName}>{who.name}</span>
           </KitButtonLink>}
-          {(person.own || person.followed) && <span className={styles.you}>{person.own ? "You" : "Following"}</span>}
+          {person.own && <span className={styles.you}>You</span>}
           {person.address !== null && <TraderWallet address={person.address} />}
           {person.trades.length < 2 && <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>}
-          {person.labels.length > 0 && <span className={styles.cardLabels}>
-            {person.labels.map(label => WALLET_LABELS[label]).join(" · ")}
+          {(person.followed || person.labels.length > 0) && <span className={styles.cardLabels}>
+            {[...person.followed && !person.own ? ["Following"] : [], ...person.labels.map(label => WALLET_LABELS[label])].join(" · ")}
           </span>}
         </div>
         <div className={styles.groupTrade}>

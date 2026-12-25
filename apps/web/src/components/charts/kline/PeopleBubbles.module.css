@@ -43,11 +43,11 @@
 .anonymous { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border-radius: 50%; background: var(--raised); color: var(--muted); }
 .anonymous svg { inline-size: 62%; block-size: 62%; }
 
-/* How many trades one mark stands for, in its side's colour on the face's top right corner; more figures grow over the face. */
+/* How many trades one mark stands for, in its side's colour on the face's top right corner; more figures grow away from the face. */
 .count {
   position: absolute;
   inset-block-start: -.375rem;
-  inset-inline-end: -.375rem;
+  inset-inline-start: calc(100% - .5625rem);
   min-inline-size: .9375rem;
   padding-inline: .1875rem;
   box-sizing: border-box;
@@ -157,6 +157,11 @@
 .groupIdentity > .you { grid-area: 1 / 2; align-self: center; margin-inline-start: .5rem; }
 .groupProfileName { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groupTrade { display: grid; gap: .125rem; text-align: end; line-height: 1.2; }
+/* On a phone the wallet's line and its buttons need the row's whole width: the amount goes under them. */
+@media (max-width: 760px) {
+  .cardPeople > li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: .25rem; }
+  .groupTrade { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: baseline; }
+}
 .groupIdentity > time, .groupTrade > span { color: var(--muted); font-size: .75rem; }
 .cardTrades:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--r-inner); }
 .cardLabels { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; color: var(--ink-2); font-size: .75rem; }

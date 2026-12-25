@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 import type { Page } from "playwright-core";
 
 import { COINS, openHome, stub, type Frame } from "../lib/home.ts";
@@ -71,13 +72,25 @@ const chartPlace = (page: Page, nudge = 0) => page.evaluate(async (by) => {
   };
 }, nudge);
 
+/** The place the chart comes to rest: the header still takes in its first live price just after the page has loaded. */
+async function settled(page: Page) {
+  let place = await chartPlace(page);
+  for (let quiet = 0, tries = 0; quiet < 4 && tries < 40; tries++) {
+    await page.waitForTimeout(250);
+    const next = await chartPlace(page);
+    quiet = isDeepStrictEqual(next, place) ? quiet + 1 : 0;
+    place = next;
+  }
+  return place;
+}
+
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame} chart stays where it is while cards open, layers switch, the size changes and a trade arrives`, async (t) => {
     const { page } = await openBusyCoin(t, frame);
     const marks = page.locator("[data-traders]");
     const card = page.getByRole("dialog");
     assert.ok(await marks.count() <= (frame === "phone" ? 10 : 20), "a busy chart stays calm");
-    const before = await chartPlace(page);
+    let before = await settled(page);
     const still = async (step: string) => assert.deepEqual(await chartPlace(page), before, step);
     await still("nothing pressed");
 
@@ -109,6 +122,12 @@ for (const frame of ["desktop", "phone"] as const) {
       await still("and closed by key");
     }
 
+    if (frame === "phone") {
+      // The menu is behind Chart tools, under the plot: the page stands there from here on.
+      await page.getByRole("button", { name: "Chart tools" }).click();
+      await page.getByRole("button", { name: /^Overlays/ }).first().scrollIntoViewIfNeeded();
+      before = await settled(page);
+    }
     const menu = page.getByRole("button", { name: /^Overlays/ }).first();
     /** The menu covers the chart on a phone, so each step is measured with it closed again. */
     const change = async (step: string, act: () => Promise<void>) => {
