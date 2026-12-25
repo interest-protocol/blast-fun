@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createQuoteTypes } from "@blast/core/modules/social/contracts/create.ts";
+import { LISTED_COIN_ROWS } from "../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { MarketStreamRelay, type MarketSubscription } from "./stream-relay.ts";
 import type { RelaySocket } from "./stream-relay.ts";
 import type { DisplayPriceReader } from "./display-price-feed.ts";
@@ -327,6 +329,25 @@ test("a client dropped by a refused presale pong during set joins no pool", (t) 
   holder.sub.stop();
 });
 
+// This fails if a coin the list just gained starts topics its socket was not cleared for, or one it lost keeps them.
+test("a set starts only the allowed topics of its coins, and frees those of a coin that left the list", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  const { relay, sockets, join, hello } = harness();
+  const client = join("activity=true");
+  hello(sockets[0]!);
+  const leaf = LISTED_COIN_ROWS.find((row) => row.symbol === "LEAF")!;
+  const watch = { pools: [A], priceCoins: [leaf.coin_type], presale: null, tradeCues: true };
+  client.sub.set(watch, new Set([A]));
+  assert.equal(topics(relay), 1, "A alone");
+  client.sub.set(watch);
+  assert.equal(topics(relay), 3, "and the coin's pool and tape");
+  installCoinCatalog(LISTED_COIN_ROWS.filter((row) => row !== leaf));
+  client.sub.set(watch, new Set([A]));
+  assert.equal(topics(relay), 1);
+  client.sub.stop();
+});
+
 // This fails if a coin page's quote coin counts toward the shared price table: a full table would then refuse the
 // page's pool stream with it, since the relay admits a socket's pools and coins together.
 test("a full price table still admits a pool with Create's quote coin, and refuses any other coin", (t) => {
@@ -338,6 +359,31 @@ test("a full price table still admits a pool with Create's quote coin, and refus
   assert.equal(relay.admits([A], [coin("9")]), false, "the table is full for any other coin");
   assert.equal(relay.admits([A], [SUI_COIN_TYPE, USDC_COIN_TYPE]), true, "a coin page's pool and quote coins open");
   for (const client of clients) client.sub.stop();
+});
+
+// This fails if a new raise coin makes one price read pass blast-infra's 128 coins, which would stop every price, or if
+// a full table then refuses the tabs whose coins it already reads.
+test("a raise coin listed while the price table is full never grows the read, and keeps the tabs on coins it reads", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  t.after(() => installCoinCatalog(LISTED_COIN_ROWS));
+  const reads: number[] = [];
+  const { relay, join } = harness({ prices: async (coins) => ({ checkpoint: reads.push(coins.length), prices: [] }) });
+  const quotes = [...createQuoteTypes()];
+  const others = Array.from({ length: MARKET_STREAM_BUDGET.maxPriceCoins - quotes.length }, (_, index) => `0x${(0x1000 + index).toString(16).padStart(64, "0")}::coin::COIN`);
+  const all = [...quotes, ...others];
+  const per = MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
+  const clients = Array.from({ length: Math.ceil(all.length / per) }, (_, index) => join(["activity=true", ...all.slice(index * per, (index + 1) * per).map((each) => `price_coin=${each}`)].join("&")));
+  const added = LISTED_COIN_ROWS.find((row) => row.symbol === "MEOW")!;
+  assert.equal(added.raise_order, null);
+  installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row === added ? { ...row, raise_order: 255 } : row)));
+  assert.equal(createQuoteTypes().has(added.coin_type), true);
+  assert.equal(relay.admits([A], [quotes[0]!, others[0]!]), true, "a tab on coins the table reads opens");
+  assert.equal(relay.admits([A], [added.coin_type]), false, "the new coin waits for a free place");
+  t.mock.timers.tick(1_000);
+  await new Promise(setImmediate);
+  assert.deepEqual(reads, [128]);
+  for (const client of clients) client.sub.stop();
+  assert.equal(relay.admits([A], [added.coin_type]), true);
 });
 
 test("a heartbeat tells price tabs our data's time while prices are quiet, and others stay empty", async (t) => {

@@ -55,7 +55,9 @@ How long the browser waits after each code is in `live-socket-source.ts`.
   socket gets presale frames but no `presale_checkpoint` hint. At most 8 KiB and 10 a minute. Send `discovery` or `home_lanes` only
   after the `hello` advertises them. Answer: `event: set` with
   `{"seq","ok":true,"held"}` or `{"seq","ok":false,"reason","retry_ms","held"}`,
-  where `reason` is `rate`, `per_ip`, `churn` or `busy`. A refusal keeps the
+  where `reason` is `rate`, `per_ip`, `churn`, `busy` or `coin`. `coin` refuses
+  only the `swap_coin`, which this server does not list yet: the rest of the set
+  streams, and the browser asks again after `retry_ms`. A refusal keeps the
   socket open and `held` is what it streams now, except that the next `set` past the
   rate, with no `set` under the rate in between, closes 1008.
 
