@@ -25,6 +25,7 @@ import {
   rememberPick,
   searchTerm,
   showsHot,
+  standingCoins,
   topicKey,
 } from "./search-panel-model.ts";
 
@@ -80,6 +81,26 @@ test("Home's coins and the found ones make one list: the service's order, Home's
   assert.deepEqual(matches.map(nameOf), ["WARCAT", "BCAT", "Cat on Home", "Catnip"]);
   assert.deepEqual(matches.map((match) => "home" in match), [false, false, true, true]);
   assert.deepEqual(coinMatches([homeOnly, home, SNOW], [], "cat").map(nameOf), ["Catnip", "Cat on Home"], "Home's own matches show before the answer");
+});
+
+test("coins on screen stay where they stand; the best others come below, twice the page at most", () => {
+  const named = (...symbols: string[]) => symbols.map((symbol) => ({ home: coin(symbol, symbol) }));
+  const symbols = (rows: ReturnType<typeof standingCoins>) => rows.map((row) => ("home" in row ? row.home : row.found).symbol);
+  assert.deepEqual(symbols(standingCoins([], named("A", "B", "C"), 2)), ["A", "B"]);
+  assert.deepEqual(symbols(standingCoins(named("A", "B"), named("C", "B", "D", "A"), 2)), ["A", "B", "C"], "D is not among the best two");
+  assert.deepEqual(symbols(standingCoins(named("A", "B", "C"), named("D", "E"), 2)), ["A", "B", "C", "D"]);
+  const [live] = standingCoins(named("A"), [{ home: coin("A", "A", { marketCap: "$60K" }) }], 2);
+  assert.equal(live && "home" in live && live.home.marketCap, "$60K", "a row in its place still shows the newest figures");
+});
+
+test("a coin that leaves Home while its row is on screen keeps the row, its page, check and quantum mark", () => {
+  const gone = coin("SNOW", "Snowball", { verified: true, postQuantum: "proof" });
+  const [row] = standingCoins([{ home: gone }], [], 4);
+  assert.ok(row && "found" in row);
+  assert.equal(row.href, gone.href);
+  const drawn = listedCoinRow(row.found, row.href);
+  assert.deepEqual([drawn.key, drawn.name, drawn.sub, drawn.verified, drawn.postQuantum], [homeCoinRow(gone).key, "Snowball", "SNOW", true, "proof"]);
+  assert.equal(drawn.figures, undefined, "its last figures are not kept as if they were live");
 });
 
 test("a coin on Home keeps the check the search service gave it", () => {
@@ -177,21 +198,21 @@ test("a thesis row says who, what, why and when, and links the post", () => {
 const rows = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ ...homeCoinRow(SNOW), key: `${prefix}:${i}` }));
 
 test("groups: nothing typed shows Recent, People, Theses and never Home's coins; a term drops Recent and names Coins", () => {
-  const input = { recents: rows(5, "c"), coins: rows(9, "c"), people: rows(9, "p"), posts: rows(9, "q") };
+  const input = { recents: rows(5, "c"), coins: rows(4, "c"), people: rows(9, "p"), posts: rows(9, "q"), answered: true };
   const idle = panelGroups({ raw: "", topic: "all", ...input });
   assert.deepEqual(idle.map((g) => [g.title, g.rows.length]), [["Recent", 3], ["People", 3], ["Theses", 3]]);
   const typed = panelGroups({ raw: "s", topic: "all", ...input });
   assert.deepEqual(typed.map((g) => [g.title, g.rows.length]), [["Coins", 4], ["People", 3], ["Theses", 3]]);
   const coinsOnly = panelGroups({ raw: "s", topic: "coins", ...input });
-  assert.deepEqual(coinsOnly.map((g) => [g.title, g.rows.length]), [["Coins", 8]]);
+  assert.deepEqual(coinsOnly.map((g) => [g.title, g.rows.length]), [["Coins", 4]]);
   const people = panelGroups({ raw: "", topic: "people", ...input, recents: [{ ...homeCoinRow(SNOW), key: "p:kai" }, homeCoinRow(SNOW)] });
   assert.deepEqual(people.map((g) => [g.title, g.rows.length]), [["Recent", 1], ["People", 8]], "Recent keeps the topic's own picks");
-  assert.deepEqual(panelGroups({ raw: "zzzz", topic: "all", recents: [], coins: [], people: [], posts: [] }), [], "nothing matched");
+  assert.deepEqual(panelGroups({ raw: "zzzz", topic: "all", recents: [], coins: [], people: [], posts: [], answered: true }), [], "nothing matched");
   assert.equal(panelRowIds(idle).length, 9);
 });
 
 test("a row's id holds its group, so a late group shifts the index but not the lit result", () => {
-  const input = { recents: [], coins: rows(2, "c"), people: rows(2, "p"), posts: rows(2, "q") };
+  const input = { recents: [], coins: rows(2, "c"), people: rows(2, "p"), posts: rows(2, "q"), answered: true };
   const early = panelRowIds(panelGroups({ raw: "s", topic: "all", ...input, coins: [] }));
   const late = panelRowIds(panelGroups({ raw: "s", topic: "all", ...input }));
   const lit = early[1]!;
@@ -199,6 +220,15 @@ test("a row's id holds its group, so a late group shifts the index but not the l
   assert.equal(late.indexOf(lit), 3, "the coins arrived above it; the same person stays lit");
   const both = panelRowIds([{ id: "recent", title: "Recent", rows: rows(1, "c") }, { id: "coins", title: "Trending", rows: rows(1, "c") }]);
   assert.equal(new Set(both).size, 2, "a coin under Recent and Trending is two rows");
+});
+
+test("In All, people and theses wait for the answer, typed or not; under their own tab they have nothing above them", () => {
+  const input = { recents: rows(1, "c"), coins: rows(1, "c"), people: rows(1, "p"), posts: rows(1, "q"), answered: false };
+  const titles = (raw: string, topic: Parameters<typeof panelGroups>[0]["topic"]) => panelGroups({ raw, topic, ...input }).map((group) => group.title);
+  assert.deepEqual(titles("s", "all"), ["Coins"]);
+  assert.deepEqual(titles("", "all"), ["Recent"]);
+  assert.deepEqual(titles("s", "people"), ["People"]);
+  assert.deepEqual(titles("s", "posts"), ["Theses"]);
 });
 
 test("Alt+1..4 pick the topics, read from the key's code; other keys do not", () => {
@@ -297,7 +327,7 @@ test("the highlight walks the Hot cards first, then the rows", () => {
 test("a full Sui address opens a public wallet without an account or a saved recent", () => {
   const raw = ` 0x${"3C".repeat(32)} `;
   const address = raw.trim().toLowerCase();
-  const input = { raw, coins: [], people: [], recents: [], posts: [] };
+  const input = { raw, coins: [], people: [], recents: [], posts: [], answered: true };
   for (const topic of ["all", "people"] as const) {
     const groups = panelGroups({ ...input, topic });
     const row = groups[0]?.rows[0];

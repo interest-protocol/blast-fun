@@ -36,26 +36,29 @@ afterEach(async () => {
   globalThis.fetch = realFetch;
 });
 
-/** Types "cat", lights CATNIP (Home's second match), presses Enter, then lands the coins answer. Returns the links opened. */
-async function heldEnter(answer: readonly object[]): Promise<string[]> {
-  let asked = false;
+type Answer = Readonly<{ coins?: readonly object[]; people?: readonly string[]; posts?: readonly string[]; fails?: boolean }>;
+
+/** The open panel with "zap" typed over Home's coins and the theses in memory; `land` lets the coins and people answer. */
+async function typedSearch(home: readonly HomeCoinView[], { coins = [], people = [], posts = [], fails = false }: Answer) {
   let land = () => {};
   const landed = new Promise<void>((resolve) => { land = resolve; });
+  const asOf = { checkpoint: 1, timestamp_ms: FIXTURE_NOW, lag_ms: 0 };
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url.includes("/trades/coins")) {
-      asked = true;
-      await landed;
-      return Response.json({ coins: answer, next_cursor: null });
+    if (url.includes("/social/feed")) {
+      const items = posts.map((text, n) => feedItem({ entry_id: `a:${5000 - n}:1:0:0`, why: { why_id: `00000000-0000-4000-8000-00000000000${n}`, text } }));
+      return Response.json({ items, next_cursor: null, as_of: asOf });
     }
-    if (url.includes("/search")) return Response.json({ query: "cat", presales: [], people: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
-    return Response.json({}, { status: 503 });
+    if (!url.includes("q=zap")) return Response.json({}, { status: 503 });
+    await landed;
+    if (fails) return Response.json({}, { status: 400 });
+    if (url.includes("/trades/coins")) return Response.json({ coins, next_cursor: null });
+    return Response.json({ query: "zap", presales: [], people: people.map((callsign) => ({ callsign, display_name: null, avatar_url: null, verified: false })), as_of: asOf });
   }) as typeof fetch;
 
-  const queries = createTestQueryClient({ queries: { gcTime: 60_000 } });
-  const container = document.createElement("div");
+  const queries = createTestQueryClient({ queries: { gcTime: 60_000, retry: false } });
+  const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
-  document.body.append(container);
   const root = createRoot(container);
   const opened: string[] = [];
   const record = (event: Event) => {
@@ -72,39 +75,103 @@ async function heldEnter(answer: readonly object[]): Promise<string[]> {
   };
   await act(async () => root.render(withQueryClient(queries,
     <AppRouterContext value={router}><SocialViewerProvider callsign={null} signedIn={false}>
-      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => [homeCoin("CAT", 1), homeCoin("CATNIP", 2)]} nowMs={0} />
+      <HomeSearch external={{ opener: null, onClosed: () => undefined }} coins={() => home} nowMs={FIXTURE_NOW} />
     </SocialViewerProvider></AppRouterContext>)));
   const field = await waitFor(() => document.querySelector<HTMLInputElement>("input[role=combobox]"), "the search field");
-  const rows = () => [...document.querySelectorAll("[role=option]")].map((row) => row.textContent ?? "");
-  const press = (key: string, repeat = false) => act(async () => { field.dispatchEvent(new window.KeyboardEvent("keydown", { key, repeat, bubbles: true, cancelable: true })); });
+  const theses = () => queries.getQueryCache().getAll().some(({ queryKey, state }) => JSON.stringify(queryKey).includes("feed") && state.data !== undefined);
+  if (posts.length) await waitFor(theses, "the theses in memory");
   await act(async () => {
-    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(field, "cat");
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(field, "zap");
     field.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
-  await press("ArrowDown");
-  await press("Enter");
-  assert.deepEqual(opened, [], "Enter waits for the answer");
+  return {
+    opened,
+    rows: () => [...document.querySelectorAll("[role=option]")].map((row) => row.getAttribute("href")!),
+    press: (key: string, init: KeyboardEventInit = {}) => act(async () => { field.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })); }),
+    land: () => act(async () => land()),
+  };
+}
+
+const ZAP = homeCoin("ZAP", 1);
+const ZAPPER = homeCoin("ZAPPER", 2);
+const pageOf = (n: number) => `/coin/${encodeURIComponent(found("", n).coin_type)}`;
+
+test("a thesis comes with the coins and people it stands under, never before them", async () => {
+  const answer = { people: ["zaplady"], posts: ["The zap never sold"] };
+  const search = await typedSearch([], answer);
+  assert.deepEqual(search.rows(), [], "nothing that would be pushed down is offered yet");
+  assert.ok(document.querySelector("[role=listbox][aria-busy=true]"), "the panel says it is loading");
+  await search.land();
+  const [person, thesis, ...more] = await waitFor(() => search.rows().length ? search.rows() : null, "the answer");
+  assert.equal(person, "/@zaplady");
+  assert.match(thesis ?? "", /^\/p\//);
+  assert.deepEqual(more, []);
+});
+
+test("the theses still come when the coins and people could not be read, and at once under Theses", async () => {
+  const failed = await typedSearch([], { posts: ["The zap never sold"], fails: true });
+  await failed.land();
+  assert.match((await waitFor(() => failed.rows()[0], "the thesis")), /^\/p\//);
+  await close!();
+  const search = await typedSearch([], { posts: ["The zap never sold"] });
+  await search.press("4", { altKey: true, code: "Digit4" });
+  assert.match(search.rows()[0] ?? "", /^\/p\//);
+});
+
+test("coins on screen keep their places when the answer lands; the new ones come below", async () => {
+  const search = await typedSearch([ZAPPER], { coins: [found("ZAP", 3), { ...found("ZAPPY", 4), verified_team: true }] });
+  assert.deepEqual(search.rows(), ["/coin/ZAPPER"]);
+  await search.land();
+  await waitFor(() => search.rows().length > 1, "the answer");
+  assert.deepEqual(search.rows(), ["/coin/ZAPPER", pageOf(4), pageOf(3)]);
+});
+
+test("Enter held for a row opens that row, however many coins the answer ranks above it", async () => {
+  const search = await typedSearch([ZAP, ZAPPER], { coins: [3, 4, 5, 6].map((n) => found(`ZAPX${n}`, n)) });
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  assert.deepEqual(search.opened, [], "Enter waits for the answer");
   // The pointer crosses the first row meanwhile: that must not move what Enter was pressed on.
   await act(async () => {
     for (const type of ["pointermove", "mousemove", "mouseover"]) {
       document.querySelector("[role=option]")!.dispatchEvent(new window.MouseEvent(type, { bubbles: true }));
     }
   });
-  assert.equal(document.querySelector('[role=option][aria-selected="true"]')?.getAttribute("href"), "/coin/CAT");
-  await press("Enter", true);
-  await waitFor(() => asked, "the coins read");
-  await act(async () => land());
-  // Opening a row closes the panel, and its rows go with it.
-  await waitFor(() => opened.length || rows().some((row) => row.includes("CATX3")), "the answer");
-  return opened;
-}
-
-test("Enter held for a row opens that row, wherever the answer puts it", async () => {
-  assert.deepEqual(await heldEnter([found("CATX3", 3)]), ["/coin/CATNIP"]);
+  assert.equal(document.querySelector('[role=option][aria-selected="true"]')?.getAttribute("href"), "/coin/ZAP");
+  await search.press("Enter", { repeat: true });
+  await search.land();
+  await waitFor(() => search.opened.length, "the row");
+  assert.deepEqual(search.opened, ["/coin/ZAPPER"]);
 });
 
-test("Enter held for a row the answer pushes out opens nothing", async () => {
-  assert.deepEqual(await heldEnter([3, 4, 5, 6].map((n) => found(`CATX${n}`, n))), []);
+test("Enter held on the first row opens it, unless the answer names the typed ticker better", async () => {
+  const same = await typedSearch([ZAPPER], { coins: [{ ...found("ZAPPY", 4), verified_team: true }] });
+  await same.press("Enter");
+  await same.land();
+  await waitFor(() => same.opened.length, "the row");
+  assert.deepEqual(same.opened, ["/coin/ZAPPER"], "a checked coin with another ticker takes no press");
+  await close!();
+  for (const [first, better] of [[ZAPPER, found("ZAP", 3)], [ZAP, { ...found("ZAP", 3), verified_team: true }]] as const) {
+    const search = await typedSearch([first], { coins: [better] });
+    await search.press("Enter");
+    await search.land();
+    await waitFor(() => search.rows().length > 1, "the answer");
+    assert.deepEqual(search.opened, [], `${first.symbol}: the trader picks`);
+    await close!();
+  }
+  const only = await typedSearch([], { coins: [found("ZAP", 3)] });
+  await only.press("Enter");
+  await only.land();
+  await waitFor(() => only.opened.length, "the answer's own row");
+  assert.deepEqual(only.opened, [pageOf(3)], "with nothing on screen, the answer's first row is the one");
+});
+
+test("Enter held while the coins cannot be read opens nothing: the row on screen may be a copy", async () => {
+  const search = await typedSearch([ZAP], { posts: ["The zap never sold"], fails: true });
+  await search.press("Enter");
+  await search.land();
+  await waitFor(() => search.rows().length > 1, "the thesis, once the read has failed");
+  assert.deepEqual(search.opened, []);
 });
 
 test("without Trending the panel never offers the screen's own coins as it, and a failed read can be asked again", async () => {

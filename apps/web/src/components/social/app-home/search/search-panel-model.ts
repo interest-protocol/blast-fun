@@ -77,6 +77,37 @@ export function coinMatches(coins: readonly HomeCoinView[], found: readonly Sear
   return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
 }
 
+const coinOf = (match: CoinMatch) => ("home" in match ? match.home.address : match.found.coinType);
+
+/**
+ * The coins on screen for one term: each stays where it first stood, and what the answer or a live change of Home
+ * brings comes below, so a tap never lands on a row that has just moved in. The best `limit` always show.
+ */
+export function standingCoins(standing: readonly CoinMatch[], ranked: readonly CoinMatch[], limit: number): CoinMatch[] {
+  const now = new Map(ranked.map((match) => [coinOf(match), match]));
+  const placed = new Set(standing.map(coinOf));
+  return [
+    ...standing.map((match) => now.get(coinOf(match)) ?? offHome(match)),
+    ...ranked.slice(0, limit).filter((match) => !placed.has(coinOf(match))),
+  ].slice(0, 2 * limit);
+}
+
+/** A coin that Home stopped listing: its figures are then read as a found coin's are. */
+function offHome(match: CoinMatch): CoinMatch {
+  if (!("home" in match)) return match;
+  const { verified, postQuantum, href } = match.home;
+  return { found: { ...pickedListing(homeCoinRow(match.home))!, verifiedTeam: verified, ...(postQuantum && { postQuantum }) }, href };
+}
+
+/**
+ * Enter was pressed on the first coin before the answer, and the answer names the typed ticker better: the coin itself
+ * instead of one that only holds the letters, or a checked one instead of a copy. The trader then picks between them.
+ */
+export function namesTickerBetter(coins: readonly SearchPanelRow[], pressed: SearchPanelRow, term: string): boolean {
+  const fit = (row: SearchPanelRow) => (row.sub.toLowerCase() === term ? 2 : 0) + (row.verified || row.verifiedCommunity ? 1 : 0);
+  return coins.some((row) => fit(row) >= 2 && fit(row) > fit(pressed));
+}
+
 /** Some Home rows do not know the coin's marks: the search service does. */
 function withMarks(coin: HomeCoinView, listing?: SearchCoinListing): HomeCoinView {
   const postQuantum = listing?.postQuantum ?? coin.postQuantum;
@@ -236,6 +267,8 @@ export type PanelInput = Readonly<{
   coins: readonly SearchPanelRow[];
   people: readonly SearchPanelRow[];
   posts: readonly SearchPanelRow[];
+  /** The coins and people the term asks for are read, or could not be. */
+  answered: boolean;
 }>;
 
 /** Match the original input before searchTerm strips a leading @ or $. Wallets stay out of saved picks. */
@@ -266,16 +299,20 @@ export function recentRows(picks: readonly SearchPanelRow[], topic: SearchTopic)
     .slice(0, 3);
 }
 
-/** The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. */
-export function panelGroups({ raw, topic, recents, coins, people, posts }: PanelInput): SearchPanelGroup[] {
+/**
+ * The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. In All,
+ * people and theses wait for the answer: whatever stood there before it would be pushed away from under a finger.
+ */
+export function panelGroups({ raw, topic, recents, coins, people, posts, answered }: PanelInput): SearchPanelGroup[] {
   const term = searchTerm(raw);
   const all = topic === "all";
   const limit = coinRowLimit(topic);
   const groups: SearchPanelGroup[] = [];
   if (!term) groups.push({ id: "recent", title: "Recent", rows: recentRows(recents, topic) });
-  if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins.slice(0, limit) });
-  if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
-  if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
+  if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins });
+  const below = answered || !all;
+  if (below && (all || topic === "people")) groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
+  if (below && (all || topic === "posts")) groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
 }
 
