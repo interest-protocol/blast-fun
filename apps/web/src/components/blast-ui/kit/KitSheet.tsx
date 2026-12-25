@@ -144,10 +144,14 @@ export function KitSheetPopup({ variant, layout, wide, onTop = false, className,
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
   const [scrim, setScrim] = useState<HTMLElement | null>(null);
   const actions = use(SheetActions);
+  const drawn = useRef(layout);
 
   useEffect(() => {
+    // The first drawing leaves the focus to `initialFocus`, which stays away once it is anywhere inside.
+    if (drawn.current === layout) return;
+    drawn.current = layout;
     // Switching headers removes a focused Close button. Keep focus in the modal.
-    if (layout && sheet?.hasAttribute("data-open") && document.activeElement === document.body) {
+    if (sheet?.hasAttribute("data-open") && document.activeElement === document.body) {
       sheet.focus({ preventScroll: true });
     }
   }, [layout, sheet]);

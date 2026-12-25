@@ -2,12 +2,13 @@
 
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { Fragment, lazy, Suspense, useEffect, useState, type LazyExoticComponent } from "react";
+import { Fragment, lazy, Suspense, useEffect, useEffectEvent, useState, type LazyExoticComponent } from "react";
 
 import type { PortfolioWalletProps } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx";
 import { SellAllSheet } from "#web/components/blast-ui/blocks/home/portfolio/SellAllSheet.tsx";
 import { PhoneWalletSheet } from "#web/components/blast-ui/blocks/home/wallet/PhoneWalletSheet.tsx";
 import { WalletDeposit } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
+import { useWalletReturnFocus, type WalletReturnFocus } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
@@ -53,9 +54,15 @@ function WalletWait({ tab }: Readonly<{ tab: WalletTab }>) {
 }
 
 /** Only a failed or hanging download reaches this. A page that lost its code for good needs a reload. */
-function WalletUnavailable({ place }: Readonly<{ place: WalletPlace }>) {
+function WalletUnavailable({ finalFocus, place }: Readonly<{ finalFocus: WalletReturnFocus; place: WalletPlace }>) {
+  // Its loading window left for this, and gave the focus to nobody.
+  const giveBack = useEffectEvent(() => {
+    const opener = finalFocus();
+    if (opener !== true) opener.focus({ preventScroll: true });
+  });
   useEffect(() => {
     closeWallet(place);
+    giveBack();
     showToast("Your wallet couldn’t load", { tone: "error", action: { label: "Reload page", onClick: () => window.location.reload() }, id: "wallet-code" });
   }, [place]);
   return null;
@@ -92,6 +99,7 @@ export function WalletHost({ frame, portfolio = null, sellAll = null, place = "s
   const router = useRouter();
   const signedIn = viewer.signedIn && !viewer.sessionPending;
   const open = opened !== null && signedIn;
+  const finalFocus = useWalletReturnFocus(open);
 
   // A visitor's wallet opener leads to sign-in.
   useEffect(() => {
@@ -122,8 +130,8 @@ export function WalletHost({ frame, portfolio = null, sellAll = null, place = "s
       <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio} />
       <SellAllSheet onBack={toWallet} open={opened === "sell-all"}><SellAllPage live={opened === "sell-all"} onBack={toWallet} phone source={sellAll} /></SellAllSheet>
     </>}
-    <Suspense fallback={<WalletFrame frame={frame} panel={(tab) => <WalletWait tab={tab} />} place={place} view={view} />}>
-      <Wallet active={active} frame={frame} place={place} view={view} />
+    <Suspense fallback={<WalletFrame finalFocus={finalFocus} frame={frame} panel={(tab) => <WalletWait tab={tab} />} place={place} view={view} />}>
+      <Wallet active={active} finalFocus={finalFocus} frame={frame} place={place} view={view} />
     </Suspense>
   </Fragment>;
 }

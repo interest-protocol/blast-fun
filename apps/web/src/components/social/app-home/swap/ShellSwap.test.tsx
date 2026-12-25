@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts";
+import { slowCode } from "../../../../../test/fixtures/social/slow-code.ts";
 import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -10,6 +11,8 @@ import { ALON_READ, TSUI } from "../../../../../test/fixtures/social/commit/alon
 import { ACCESS_TOKEN, WALLET_FACTS, walletReads } from "../../../../../test/fixtures/social/commit/wallet-reads.ts";
 import type { CommitSale, CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 import type { CommitFacts, CommitKit } from "../../commit/commit-kit.ts";
+
+const tradingCode = slowCode({ loader: "swap-aggregator-code.ts", load: "loadAggregator", warm: "warmAggregator", code: new URL("./SwapAggregator.tsx", import.meta.url) });
 
 const { document, window } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
@@ -94,6 +97,35 @@ async function mount(t: TestContext, signedIn: boolean, phone = false, surface =
 function findButton(label: string) {
   return [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent.includes(label));
 }
+
+const amountField = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]');
+
+function SwapButton() {
+  const run = useShellActions();
+  return <button onClick={() => run("openHomeSwap")} type="button">Swap</button>;
+}
+
+// First in this file: afterwards the trading code is here.
+test("opened before its code is here, Swap keeps the keyboard in the amount and gives it back to its button once, on closing", async t => {
+  const code = Promise.withResolvers<void>();
+  tradingCode.arrives = code.promise;
+  t.after(() => code.resolve());
+  const { close } = await mount(t, true, false, <><ShellSwap home={false} /><SwapButton /></>);
+  const opener = findButton("Swap")!;
+  opener.focus();
+  let returned = 0;
+  opener.addEventListener("focus", () => { returned += 1; });
+  await act(async () => opener.click());
+  await waitFor(() => document.activeElement === amountField(), "the keyboard in the amount while the trading code is on its way");
+  assert.equal(amountField()!.readOnly, true);
+  code.resolve();
+  await waitFor(() => amountField()?.readOnly === false, "the trading code");
+  await waitFor(() => document.activeElement === amountField(), "the keyboard in the amount");
+  assert.equal(returned, 0, "the button behind the window never got the keyboard");
+  await close();
+  await waitFor(() => document.activeElement === opener, "the keyboard back on the button");
+  assert.equal(returned, 1);
+});
 
 test("desktop guests use Home's sign-in gate without mounting a second trade surface", async t => {
   const { open, signIn, reads, trade, explicit } = await mount(t, false);

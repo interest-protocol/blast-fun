@@ -15,6 +15,7 @@ import { CoinLine } from "../../../CoinLine.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
+import { noReturn } from "../../../kit/dialog-parts.ts";
 import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { ClockIcon, CoinCaretIcon, SearchIcon, TrendIcon, WalletIcon } from "../../../Icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
@@ -204,6 +205,7 @@ export function SwapDialog({ open, onOpenChange, selectAmountOnOpen, ...steps }:
     <KitWindow onOpenChange={onOpenChange} open={open}>
       <KitWindowPopup
         className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
+        finalFocus={open ? noReturn : undefined}
         initialFocus={picking ? queryRef : (type) => formFocus(type, payRef.current, selectAmountOnOpen)}
         onBack={picking ? onBack : undefined}
         sub={picking ? undefined : <PriceLine price={view.price} />}

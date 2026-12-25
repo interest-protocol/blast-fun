@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { WalletDeposit, type AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
+import type { WalletReturnFocus } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -162,7 +163,13 @@ function needsWalletAddress(view: MoneyView, frame: WalletHostProps["frame"]) {
 }
 
 /** One opening of the wallet. Its code is loaded apart from the shell (`WalletHost`), on first use. */
-export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: MoneyView }>): ReactNode {
+export function OpenWallet({ active, finalFocus, frame, place, view }: Readonly<{
+  active: boolean;
+  finalFocus: WalletReturnFocus;
+  frame: WalletHostProps["frame"];
+  place: WalletPlace;
+  view: MoneyView;
+}>): ReactNode {
   const viewer = useSocialViewer();
   const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
@@ -281,7 +288,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
   return (
     <>
       {bridge}
-      <WalletFrame activeWallet={activeWallet} frame={frame} panel={panel} place={place} view={view} />
+      <WalletFrame activeWallet={activeWallet} finalFocus={finalFocus} frame={frame} panel={panel} place={place} view={view} />
     </>
   );
 }
