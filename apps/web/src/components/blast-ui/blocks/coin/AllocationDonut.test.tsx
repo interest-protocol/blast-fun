@@ -13,11 +13,17 @@ const portions = (buyers: number, pool: number, team = 0, treasury = 0): readonl
   { key: "treasury", name: "Treasury", tone: "other", bps: treasury },
 ];
 const draw = (parts: readonly AllocationPortion[]) => JSDOM.fragment(renderToStaticMarkup(<AllocationDonut label="Token split" portions={parts} />));
-const arcs = (dom: DocumentFragment) => [...dom.querySelectorAll("circle[data-shade]")].map((arc) => ({
-  shade: arc.getAttribute("data-shade"),
-  start: 0 - Number(arc.getAttribute("stroke-dashoffset")),
-  length: Number(arc.getAttribute("stroke-dasharray")!.split(" ")[0]),
-}));
+/** Every arc: where it starts on the ring as it is seen, from the top, and on the circle it is cut from. */
+const arcs = (dom: DocumentFragment) => [...dom.querySelectorAll("circle[data-shade]")].map((arc) => {
+  const cut = 0 - Number(arc.getAttribute("stroke-dashoffset"));
+  const turn = Number(/^rotate\((\S+) 60 60\)$/.exec(arc.getAttribute("transform")!)![1]);
+  return {
+    shade: arc.getAttribute("data-shade"),
+    cut,
+    start: Math.round((cut + ((turn + 90) * WHOLE) / 360) * 1000) / 1000 + 0,
+    length: Number(arc.getAttribute("stroke-dasharray")!.split(" ")[0]),
+  };
+});
 const middle = (dom: DocumentFragment) => [...dom.querySelector("svg + span")!.children].map((part) => part.textContent);
 
 test("the largest share is in the middle, with its name, and every part keeps its line", () => {
@@ -44,6 +50,13 @@ test("a tiny share shows wherever it stands: no arc is painted over by the next"
       const next = drawn[index + 1]?.start ?? WHOLE + 0.001;
       assert.ok(length >= 40 && start + length <= next, JSON.stringify(drawn));
     });
+  }
+});
+
+test("no arc starts or ends where two quarters of the circle meet, which leaves a notch", () => {
+  const offQuarters = (place: number) => Math.abs(place - Math.round(place / 2500) * 2500);
+  for (const parts of [portions(5000, 2500, 2500), portions(2580, 2420, 5000), portions(4500, 3000, 2500)]) {
+    for (const { cut, length } of arcs(draw(parts))) assert.ok(offQuarters(cut) > 0.4 && offQuarters(cut + length) > 0.4, `${cut} to ${cut + length}`);
   }
 });
 
