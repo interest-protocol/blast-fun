@@ -12,7 +12,7 @@ import { claimOwnTrade, dropOwnTrade } from "../own-trades.ts";
 import { showManyEnded, showManySold, showNoneSold } from "../trade-receipt-toast.tsx";
 import { saleKey } from "./portfolio-model.ts";
 import { REASON_WORDS, type SellAllPick, type SellAllSource } from "./sell-all-model.ts";
-import type { usePortfolioSales } from "./use-portfolio-sales.tsx";
+import type { ManySale, usePortfolioSales } from "./use-portfolio-sales.tsx";
 
 export type SellAllRun = Readonly<{
   sellAll: (input: SellAllInput) => Promise<SellAllEnd>;
@@ -23,11 +23,14 @@ export type SellAllRun = Readonly<{
   sameViewer: () => boolean;
 }>;
 
+/** The message of a sale under way, for a trader who left its page. */
+export const showSaleStarted = ({ id, coins }: Pick<ManySale, "id" | "coins">) => showManySold({ id, coins: coins.length, status: "pending", digest: null });
+
 /** Why each coin that stayed did, by coin type, and what stopped the sale. */
 export type SellAllResult = Readonly<{ kept: ReadonlyMap<string, TradeBatchReason>; stopped: SaleStop | null }>;
 
 /**
- * One press of Sell all, from its toast to its receipt. It outlives the page it was pressed on: the shell's queue
+ * One press of Sell all, to its receipt. Until then its page says how it goes (`SellAllPanel`). It outlives the page it was pressed on: the shell's queue
  * holds the coins, so no other Sell can take them meanwhile. Null when another account has taken over.
  */
 export async function runSellAll({ sellAll, queue, source, payout, picks, sameViewer }: SellAllRun): Promise<SellAllResult | null> {
@@ -43,14 +46,13 @@ export async function runSellAll({ sellAll, queue, source, payout, picks, sameVi
 
   const id = `sell-all:${crypto.randomUUID()}`;
   const claimOf = (coinType: string) => `${id}:${coinType}`;
-  const sale = { owner, payout, coins: ours.map(({ coin }) => coin.coinType) };
+  const sale = { id, owner, payout, coins: ours.map(({ coin }) => coin.coinType) };
   const onStep = (step: SellAllStep) => {
     queue.setManySale({ ...sale, step });
     // The live tape leaves these sales to the receipt.
     if (step.phase === "selling") for (const coinType of sale.coins) claimOwnTrade(claimOf(coinType), coinType, "sell");
   };
   queue.setManySale({ ...sale, step: null });
-  showManySold({ id, coins: ours.length, status: "pending", digest: null });
   const end = await sellAll({
     payout, slippageBps, walletAddress: address, onStep,
     coins: ours.map(({ coin: { coinType, symbol, atoms }, estimate: { minOut, launchId } }) => ({ coinType, symbol, atoms, minOut, ...(launchId ? { launchId } : {}) })),

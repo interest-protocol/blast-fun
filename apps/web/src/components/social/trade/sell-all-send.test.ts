@@ -68,12 +68,32 @@ test("a no in the wallet sends nothing and says so calmly", async () => {
   assert.deepEqual([end.stopped?.kind, end.sold, world.sent], ["cancelled", [], []]);
 });
 
-test("a sale that failed on Sui sold nothing, and names the coin it failed on", async () => {
-  const { world, sell } = seller("0xd5");
-  world.outcome = () => stoppedAt(1);
+test("a coin that fails on Sui stays, and the others are sold without it", async () => {
+  const { world, steps, sell } = seller("0xe0");
+  world.answer = (build) => world.requests.length === 1 ? without(build, { later: [KITE] }) : build;
+  world.outcome = (digest) => digest === world.signed[0] ? stoppedAt(1) : RAN_WELL;
   const end = await sell();
-  assert.deepEqual([end.sold, end.received, end.kept], [[], 0n, new Map([[NOVA, "try_again"]])]);
-  assert.ok(end.stopped?.kind === "failed" && end.stopped.digest === world.sent[0]);
+  assert.deepEqual([end.sold, end.received, end.kept, end.stopped], [[MOON, KITE], 95n, new Map([[NOVA, "try_again"]]), null]);
+  assert.deepEqual(world.requests, [[MOON, NOVA, KITE], [MOON, KITE]]);
+  assert.deepEqual(steps.map(({ sold }) => sold), [0, 0, 0, 0, 0, 0], "the failed transaction sold nothing");
+});
+
+test("200 coins go out sixteen at a time, and each step says how many are sold", async () => {
+  const { world, input, steps } = seller("0xe1");
+  const coins = Array.from({ length: 200 }, (_, at) => fixtureCoinType(`C${at}`));
+  world.answer = (build) => without(build, { later: build.trades.slice(16).map((trade) => trade.coin_type) });
+  const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: coins.map((coinType) => ({ coinType, symbol: "C", atoms: "7", minOut: 30n })) });
+  assert.deepEqual([end.sold, end.stopped, world.sent.length], [coins, null, 13]);
+  assert.deepEqual(steps.filter(({ phase }) => phase === "selling").map(({ sold }) => sold), Array.from({ length: 13 }, (_, at) => at * 16));
+});
+
+test("a sale that keeps failing on Sui stops at the third time, and names the coins it failed on", async () => {
+  const { world, input } = seller("0xd5");
+  world.outcome = () => stoppedAt(1);
+  const names = ["MOON", "NOVA", "KITE", "FOG", "LEAF"];
+  const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: names.map((symbol) => ({ coinType: fixtureCoinType(symbol), symbol, atoms: "7", minOut: 30n })) });
+  assert.deepEqual([end.sold, end.received, [...end.kept.keys()]], [[], 0n, ["NOVA", "KITE", "FOG"].map(fixtureCoinType)]);
+  assert.ok(end.stopped?.kind === "failed" && end.stopped.digest === world.sent[2]);
   assert.match(end.stopped.message, /You still have your coins/);
 });
 

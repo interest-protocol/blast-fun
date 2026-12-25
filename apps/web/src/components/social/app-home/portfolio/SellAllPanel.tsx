@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
@@ -11,6 +11,7 @@ import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { headerAmount } from "#web/components/blast-ui/header-figures.ts";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { useLaunchpadChain } from "#web/components/launchpad/trade/use-launchpad-chain.ts";
 
@@ -22,7 +23,7 @@ import type { QuickPay } from "../app-home-model";
 import { sheetDollars } from "../desktop/desktop-home-model";
 import type { CurveChain } from "./sell-all-estimate.ts";
 import { lossBps, payoutDollars, saleDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
-import { runSellAll } from "./sell-all-run.ts";
+import { runSellAll, showSaleStarted } from "./sell-all-run.ts";
 import { usePortfolioSales, type ManySale } from "./use-portfolio-sales.tsx";
 import { useSellAllPrices } from "./use-sell-all-prices.ts";
 
@@ -120,9 +121,17 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const { rows, places, ordered, payoutUsd, askAgain } = useRows({ source, payout, curves, live, running, choices });
   // A sale can end after its page has closed: it then leaves the screen as it is.
   const onScreen = useRef(false);
+  // The button says how the sale goes, so its message only shows once the page is away.
+  const pageOpens = useEffectEvent(() => { if (running) dismissToast(running.id); });
+  const pageLeaves = useEffectEvent(() => { if (running) showSaleStarted(running); });
   useLayoutEffect(() => {
-    onScreen.current = live;
-    return () => { onScreen.current = false; };
+    if (!live) return undefined;
+    onScreen.current = true;
+    pageOpens();
+    return () => {
+      onScreen.current = false;
+      pageLeaves();
+    };
   }, [live]);
 
   const picks = sellAllPicks(rows);
@@ -166,8 +175,8 @@ function blockOf(coins: number, ticked: number): ActionBlock | null {
   return ticked === 0 ? { reason: "Pick a coin" } : null;
 }
 
-function workingWords({ step }: ManySale): string {
-  if (step?.phase !== "signing" || !step.asks) return "Selling…";
+function workingWords({ step, coins }: ManySale): string {
+  if (step?.phase !== "signing" || !step.asks) return step?.sold ? `Sold ${step.sold} of ${coins.length}…` : "Selling…";
   return step.more || step.sale > 1 ? `Confirm sale ${step.sale} in your wallet…` : "Confirm in your wallet…";
 }
 

@@ -26,6 +26,8 @@ export type SellAllStep = Readonly<{
   sale: number;
   /** Coins wait for one more after it. */
   more: boolean;
+  /** How many coins the transactions before it sold. */
+  sold: number;
   /** The trader's own wallet asks before it signs; a Blast wallet does not. */
   asks: boolean;
 }>;
@@ -58,6 +60,8 @@ export type SaleStop =
 
 /** How long a sale Sui does not show holds up the next one. Both would sell the same coins, so at most one of them lands. */
 const HELD_UP_MS = 3 * 60_000;
+/** After this many transactions that failed on Sui the trader decides. Each names its coin, which then stays. */
+const FAILURES_MAX = 3;
 const NOT_STARTED = "The sale could not start. Check your connection and try again.";
 const STILL_GOING = "Your last sale is still going through. Try again in a minute.";
 
@@ -89,9 +93,14 @@ export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllI
     if ("refused" in deps) throw new BatchStopped(deps.refused);
     const { signer, asks } = await batchSigner(deps, input.walletAddress);
     let waiting = input.coins;
+    let failures = 0;
     for (let sale = 1; waiting.length > 0; sale += 1) {
       // A sale shares the wallet's line with every other trade: its coins, and the gas a wallet may have to pay itself.
-      const { next, landed } = await inTurn(signer.address, null, () => sellOnce(deps, input, { coins: waiting, kept, signer, step: { sale, asks } }));
+      const { next, landed, failed } = await inTurn(signer.address, null, () => sellOnce(deps, input, { coins: waiting, kept, signer, step: { sale, asks, sold: sold.length } }));
+      if (failed) {
+        failures += 1;
+        if (failures >= FAILURES_MAX || next.length === 0) throw failed;
+      }
       if (landed) {
         received += paidIn(landed.transaction, signer.address, input.payout);
         digest = landed.transaction.digest;
@@ -105,9 +114,12 @@ export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllI
   return { sold, received, digest, kept, stopped };
 }
 
-type OneSale = Readonly<{ coins: readonly SaleCoin[]; kept: Map<string, TradeBatchReason>; signer: BatchSigner; step: Pick<SellAllStep, "sale" | "asks"> }>;
+type OneSale = Readonly<{ coins: readonly SaleCoin[]; kept: Map<string, TradeBatchReason>; signer: BatchSigner; step: Pick<SellAllStep, "sale" | "asks" | "sold"> }>;
 
-/** One transaction, from its prices to its end, and the coins that wait for the next one. A coin that stays goes into `kept`. */
+/**
+ * One transaction, from its prices to its end, and the coins that wait for the next one. A coin that stays goes into
+ * `kept`. `failed`: Sui ran it, sold nothing and named the coin, so the others can go without that one.
+ */
 async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, kept, signer, step }: OneSale) {
   const asked = new Map(coins.slice(0, TRADE_BATCH_MAX).map((coin) => [normalizeStructTag(coin.coinType), coin]));
   const rest = coins.slice(TRADE_BATCH_MAX);
@@ -119,7 +131,7 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   const next = [...build.later.map(own), ...rest];
   if (next.length >= coins.length) throw stoppedBy(publicErrorCopy("service_unavailable"), "service_unavailable");
   const { transaction, trades } = build;
-  if (transaction === null) return { next, landed: null };
+  if (transaction === null) return { next, landed: null, failed: null };
 
   const now = { more: next.length > 0, ...step };
   const batch = await signBatch(deps, signer, { ...build, transaction }, () => input.onStep?.({ phase: "signing", ...now }), "Sell all");
@@ -129,11 +141,14 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   const end = await sendBatch(deps, batch, signer.address, sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId })), { sellAll: true });
   if (end.status === "sent") throw new SaleStopped({ kind: "unsettled", coins: types, digest: end.digest, check: end.check });
   if (end.status === "failed") {
-    // The next press leaves out the coin it failed on, unless the trader ticks it again.
-    if (end.coin) kept.set(own(end.coin).coinType, "try_again");
-    throw stoppedBy(SALE_FAILED, "execution_failed", end.digest);
+    const failed = stoppedBy(SALE_FAILED, "execution_failed", end.digest);
+    if (!end.coin) throw failed;
+    // The coin it failed on stays, unless the trader ticks it again.
+    const at = own(end.coin);
+    kept.set(at.coinType, "try_again");
+    return { next: [...sells.filter((coin) => coin !== at), ...next], landed: null, failed };
   }
-  return { next, landed: { transaction: end.transaction, coins: types } };
+  return { next, landed: { transaction: end.transaction, coins: types }, failed: null };
 }
 
 const stoppedBy = (message: string, code: string, digest?: string) => new SaleStopped({ kind: "failed", message: diagnosticMessage(message, { code }), ...(digest ? { digest } : {}) });

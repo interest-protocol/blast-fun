@@ -151,38 +151,44 @@ function ReportShown({ onShown }: Readonly<{ onShown: () => void }>) {
 /** Between two toasts, and between the lowest one and the button it clears. */
 const GAP = 8;
 
+/** What a message never covers: the coin page's Buy or Sell, and what a form in a drawer or sheet pays with its button. */
+const CLEARED = [["--over-button", "#coin-trade [data-trade]"], ["--over-foot", "[data-toast-clear]"]] as const;
+/** The boxes whose size says that one of those moved. */
+const CLEARED_BOXES = "#coin-trade, [data-toast-clear]";
+
 /**
  * The messages keep their corner on a coin page, where Buy or Sell can stand in it: while they would cover that
  * button they stand right over it. Measured, since the card's height and the window's decide where the button is.
  */
 function clearTradeButton(list: HTMLElement): void {
-  list.style.removeProperty("--over-button");
+  for (const [over] of CLEARED) list.style.removeProperty(over);
   const toasts = [...list.querySelectorAll<HTMLElement>('[data-sonner-toast]:not([data-removed="true"], [data-visible="false"])')];
   const stack = list.getBoundingClientRect();
   const top = stack.bottom - toasts.reduce((sum, toast) => sum + toast.offsetHeight + GAP, 0);
-  for (const button of document.querySelectorAll("#coin-trade [data-trade]")) {
-    const { width, left, right, top: above, bottom } = button.getBoundingClientRect();
-    if (width > 0 && right > stack.left && left < stack.right && bottom > top && above < stack.bottom) {
-      list.style.setProperty("--over-button", `${Math.ceil(window.innerHeight - above) + GAP}px`);
-      return;
+  for (const [over, what] of CLEARED) {
+    for (const button of document.querySelectorAll(what)) {
+      const { width, left, right, top: above, bottom } = button.getBoundingClientRect();
+      if (width > 0 && right > stack.left && left < stack.right && bottom > top && above < stack.bottom) {
+        list.style.setProperty(over, `${Math.ceil(window.innerHeight - above) + GAP}px`);
+        break;
+      }
     }
   }
 }
 
 /**
- * While a message shows, the button can come under it: the page scrolls, the window or the card changes size, or the
- * trader opens another page. Looked at once a frame. Returns how to stop.
+ * While a message shows, the button can come under it: the page scrolls, the window or the card changes size, a form
+ * slides in, or the trader opens another page. Looked at once a frame. Returns how to stop.
  */
 function keepClear(list: HTMLElement): () => void {
   let frame = 0;
-  let card: HTMLElement | null = null;
+  let boxes: readonly Element[] = [];
   const look = () => {
     clearTradeButton(list);
-    const now = document.getElementById("coin-trade");
-    if (now === card) return;
-    if (card) sizes.unobserve(card);
-    if (now) sizes.observe(now);
-    card = now;
+    const now = [...document.querySelectorAll(CLEARED_BOXES)];
+    for (const box of boxes) if (!now.includes(box)) sizes.unobserve(box);
+    for (const box of now) if (!boxes.includes(box)) sizes.observe(box);
+    boxes = now;
   };
   const moved = () => {
     cancelAnimationFrame(frame);
@@ -193,11 +199,13 @@ function keepClear(list: HTMLElement): () => void {
   sizes.observe(document.body);
   window.addEventListener("scroll", moved, { capture: true, passive: true });
   window.addEventListener("resize", moved);
+  window.addEventListener("transitionend", moved);
   return () => {
     cancelAnimationFrame(frame);
     sizes.disconnect();
     window.removeEventListener("scroll", moved, { capture: true });
     window.removeEventListener("resize", moved);
+    window.removeEventListener("transitionend", moved);
   };
 }
 

@@ -22,8 +22,8 @@ const PRICE_EVERY_MS = 25_000;
 const PRICE_WITHIN_MS = 12_000;
 /** Where a coin trades changes once, when it leaves its curve, and a closed curve reads it again. */
 const PLAN_FOR_MS = 5 * 60_000;
-/** A full wallet asks for its prices a few at a time, as a page of quotes does. */
-const AT_ONCE = 6;
+/** A full wallet asks for its prices a few at a time: at 0.7 seconds each, 200 coins take twelve. */
+const AT_ONCE = 12;
 
 let asking = 0;
 const waiting: (() => void)[] = [];
@@ -49,7 +49,7 @@ export type SellAllPrices = Readonly<{
   estimates: ReadonlyMap<string, SellAllEstimate>;
   /** The payout coin in dollars. */
   payoutUsd: number | null;
-  /** Asks our server again for these coins: a sale kept them, so its price for them was old. */
+  /** Asks again for these coins where no newer price comes by itself: a sale kept them, so the price was old. */
   askAgain: (coinTypes: readonly string[]) => void;
 }>;
 
@@ -57,7 +57,8 @@ export type SellAllPrices = Readonly<{
  * What each coin brings in the payout coin, asked from the browser and only while `live`. The button asks nothing of our
  * server, and once per coin, and again when a trade changes how much of it is held: every trader who opens the
  * portfolio has it. The list keeps asking. A coin the browser has no route for is asked of our server there, once each
- * time the list opens: that price stands until a sale refuses it.
+ * time the list opens: that price stands until a sale refuses it. So does the price of dust, which only the list asks
+ * for: a wallet can hold hundreds of such coins.
  */
 export function useSellAllPrices({ source, payout, curves, live, shownOn }: Readonly<{ source: SellAllSource; payout: QuickPay; curves: CurveChain | null; live: boolean; shownOn: "button" | "list" }>): SellAllPrices {
   const client = useAppQueryClient();
@@ -83,7 +84,7 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
     return answerInTime(() => estimateSale(pricing, coin, signal), PRICE_WITHIN_MS, "This price took too long.");
   });
   // A coin's part of its worth needs the payout coin's rate.
-  const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && !isDust(coin);
+  const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && (list || !isDust(coin));
 
   const reads = useQueries({
     queries: coins.map((coin) => {
@@ -95,8 +96,8 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
         enabled: wanted(coin),
         // The list opens with the button's prices already in.
         ...(button?.data?.status === "priced" ? { initialData: button.data, initialDataUpdatedAt: button.dataUpdatedAt } : {}),
-        // A coin nothing buys, or one left to our server, is not asked for again and again.
-        refetchInterval: (query) => !list || query.state.data?.status === "none" || forServer(query.state.data) ? false : pollInterval(PRICE_EVERY_MS, query),
+        // Dust, a coin nothing buys, or one left to our server, is not asked for again and again.
+        refetchInterval: (query) => !list || isDust(coin) || query.state.data?.status === "none" || forServer(query.state.data) ? false : pollInterval(PRICE_EVERY_MS, query),
         staleTime: PRICE_EVERY_MS,
         retry: false,
       });
@@ -126,7 +127,10 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
     if (estimate) estimates.set(coinType, estimate);
   });
   const askAgain = (coinTypes: readonly string[]) => {
-    for (const coinType of coinTypes) void client.resetQueries({ queryKey: queryKeys.me.sellAllServerPrices(opening, coinType) });
+    const again = new Set(coinTypes);
+    for (const coinType of again) void client.resetQueries({ queryKey: queryKeys.me.sellAllServerPrices(opening, coinType) });
+    // No other price of dust comes by itself.
+    for (const coin of coins) if (again.has(coin.coinType) && isDust(coin)) void client.resetQueries({ queryKey: queryKeys.me.sellAllPrice("list", payout, slippageBps, coin.coinType, coin.atoms) });
   };
   return { estimates, payoutUsd, askAgain };
 }

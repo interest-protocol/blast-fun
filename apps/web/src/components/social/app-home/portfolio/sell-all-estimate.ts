@@ -32,6 +32,7 @@ export type SellAllPricing = Readonly<{
 
 type Leg = Readonly<{ out: bigint; impactBps: number | null }>;
 const NONE: SellAllEstimate = { status: "none" };
+const TOO_SMALL: SellAllEstimate = { status: "none", small: true };
 const UNREAD: SellAllEstimate = { status: "unread" };
 const NO_ROUTE_HERE: SellAllEstimate = { status: "unread", serverMay: true };
 
@@ -52,7 +53,7 @@ async function curveLeg({ client, manifest }: CurveChain, launchId: string, coin
     };
   } catch {
     // It rounds to nothing, or the curve holds too little to pay it.
-    return NONE;
+    return TOO_SMALL;
   }
 }
 
@@ -65,7 +66,7 @@ async function poolLeg({ kit, asks, slippageBps }: SellAllPricing, from: Estimat
   if (unavailable_reason === "no_pool" || unavailable_reason === "not_tradable") return NONE;
   if (unavailable_reason !== null || amount_out === null) return UNREAD;
   const out = BigInt(amount_out);
-  return out > 0n ? { out, impactBps: price_impact_bps } : NONE;
+  return out > 0n ? { out, impactBps: price_impact_bps } : TOO_SMALL;
 }
 
 /** The whole sale in the payout coin, once the coin's curve has paid `sale` in `from`. */
@@ -78,7 +79,7 @@ async function paidIn(pricing: SellAllPricing, from: EstimateCoin, to: EstimateC
 
 function priced(sale: Leg, coin: SellAllCoin, { payout, slippageBps, payoutUsd }: SellAllPricing, launchId?: string): SellAllEstimate {
   const least = minOut(sale.out, slippageBps);
-  if (least <= 0n) return NONE;
+  if (least <= 0n) return TOO_SMALL;
   const paid = payoutDollars(sale.out, payout, payoutUsd);
   const share = coin.usd && paid !== null ? paid / coin.usd : null;
   // A route's impact leaves out fees and a coin's own sell burn; what the coin is worth can be unknown.

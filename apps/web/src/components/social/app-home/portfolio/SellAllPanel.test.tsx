@@ -9,6 +9,7 @@ import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts"
 import { batchWorld } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { SellAllCoin, SellAllSource } from "./sell-all-model.ts";
+import type { ManySale } from "./use-portfolio-sales.tsx";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -21,6 +22,7 @@ const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfo
 const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { priceQuery } = await import("../../prices/price-client.ts");
 const { SellAllFigure, SellAllPanel } = await import("./SellAllPanel.tsx");
+const { toast } = await import("sonner");
 
 // The query code was loaded before the test's page, and sets no repeat on a server.
 environmentManager.setIsServer(() => false);
@@ -70,10 +72,11 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
       if (left <= 0) return;
     }
   };
-  const show = async (part: "button" | "list") => {
+  const show = async (part: "button" | "list" | "none", running: ManySale | null = null) => {
     await act(async () => root.render(
       <QueryProvider client={client}><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><FeedOverlaysProvider value={{ tradeKit: kit }}>
-        {part === "button" ? <SellAllFigure source={source} /> : <SellAllPanel live onBack={() => undefined} payout={payout} phone={false} running={null} source={source} />}
+        {part === "button" ? <SellAllFigure source={source} /> : null}
+        {part === "list" ? <SellAllPanel live onBack={() => undefined} payout={payout} phone={false} running={running} source={source} /> : null}
       </FeedOverlaysProvider></ShellPortfolioProvider></QueryProvider>,
     ));
     await pass(5_000);
@@ -139,4 +142,37 @@ test("a sale that brings less than a dollar says its cents on the button and bes
   assert.equal(container.textContent, " for ~$0.91");
   await show("list");
   assert.match(container.textContent ?? "", /You get~\$0\.91 · 1\.02 SUI/);
+});
+
+test("200 coins of dust: the button asks for none, the list once each, and again only for one a sale kept", async (t) => {
+  const coins = Array.from({ length: 200 }, (_, index) => ({ ...coin(index + 1), usd: 0.05 }));
+  const { container, routes, world, pass, show } = shelf(t, coins, (request) => routed(request, 30_000n));
+  await show("button");
+  assert.deepEqual([routes, container.textContent], [[], ""]);
+  await show("list");
+  await pass(65_000);
+  assert.equal(routes.length, 200);
+  world.answer = (build) => ({ ...build, trades: [], transaction: null, left_out: build.trades.map(({ coin_type }, at) => ({ coin_type, reason: at === 0 ? "price_moved" : "no_market" })) });
+  const sell = [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes("Sell 200 coins"));
+  await act(async () => sell!.click());
+  await pass(5_000);
+  assert.deepEqual(world.requests.map(({ length }) => length), [100, 100], "a call names a hundred at most");
+  assert.equal(new Set(routes.slice(200)).size, 200, "each was asked for once more");
+});
+
+test("a sale under way: its page says how many are sold, and a message takes over once the page is left", async (t) => {
+  const { container, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
+  t.after(() => toast.dismiss());
+  const running: ManySale = { id: "sell-all:1", owner: `account:${WALLET}`, payout: "usdc", coins: [coin(1).coinType, coin(2).coinType], step: { phase: "preparing", sale: 2, more: false, asks: false, sold: 1 } };
+  const messages = () => toast.getToasts().map(({ id }) => id).filter((id) => id === running.id);
+  await show("list", running);
+  assert.match(container.textContent ?? "", /Sold 1 of 2…/);
+  assert.deepEqual(messages(), []);
+  await show("none");
+  assert.deepEqual(messages(), ["sell-all:1"]);
+  await show("list", running);
+  assert.deepEqual(messages(), []);
+  await show("list");
+  await show("none");
+  assert.deepEqual(messages(), [], "the sale has ended");
 });

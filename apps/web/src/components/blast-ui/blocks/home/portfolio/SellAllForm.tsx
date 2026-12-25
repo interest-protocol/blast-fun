@@ -57,7 +57,7 @@ export function SellAllForm({ sold, kept, loading, onPick, phone = false, facts,
           {kept.map(row)}
         </ul>
       )}
-      <div className={styles.foot}>
+      <div className={styles.foot} data-toast-clear="">
         <TransactionForm aria-label="Sell all" facts={facts} locked={locked} {...form} />
       </div>
     </div>
