@@ -75,6 +75,7 @@ test("paying with another coin, its route is said on the button and never commit
   assert.deepEqual(route("quoting", true), ["Not enough WAL", "amount"], "a known shortfall does not wait for a route");
   assert.deepEqual(route("no-route"), ["No route. Try another coin", "coins"]);
   assert.deepEqual(route("unsupported"), ["Pay with another coin", "coins"]);
+  assert.deepEqual(route("unsupported", true), ["Pay with another coin", "coins"], "less of a coin that cannot pay is no way on");
   assert.deepEqual(route("insufficient-balance"), ["Not enough WAL", "amount"]);
   assert.deepEqual(route("expired"), ["Quote expired. Refresh it", "refresh"]);
   assert.deepEqual(route("temporary-error"), ["Couldn’t get a price. Try again", "refresh"]);
