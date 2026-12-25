@@ -124,7 +124,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
       await rowOf(home, CURVE_COIN).getByRole("button").first().click({ timeout: 30_000 });
       form = windowOf(home, `Sell ${CURVE_COIN}`);
     } else await form.getByRole("button", { name: "Swap sell and receive coins" }).click({ timeout: 45_000 });
-    const amount = form.getByRole("textbox", { name: "You pay", exact: true });
+    const amount = form.getByRole("textbox", { name: "You sell", exact: true });
     await form.getByRole("button", { name: `Pay with ${CURVE_COIN}. Change coin` }).waitFor({ timeout: 20_000 });
     await amount.fill("1000");
     await leastOut(form, "SUI").waitFor({ timeout: 20_000 });
