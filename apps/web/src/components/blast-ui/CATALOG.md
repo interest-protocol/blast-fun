@@ -850,6 +850,7 @@ The one main button of a form or sheet: full width, 48px, pink when a press acts
 | `mainaction-ready` | Ready | both |
 | `mainaction-fill` | Something is missing: a press goes to the field | both |
 | `mainaction-wrong` | What was entered cannot go through | both |
+| `mainaction-locked` | Only time opens it | both |
 | `mainaction-fix` | A press solves it | both |
 | `mainaction-long` | A long reason takes a second line | both |
 | `mainaction-waiting` | Waiting for a balance | both |
