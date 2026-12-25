@@ -308,27 +308,33 @@ export function sourceThroughName(item: FeedItem | null, viewerCallsign: string 
   return personName(actor).split(" ")[0] ?? actor.callsign;
 }
 
-/** What the whole coin is worth at the backers' price, and at the price its pool opens with. */
+/**
+ * What the whole coin is worth at the backers' price, and at the price its pool opens with: in dollars for every sale
+ * (Jose, 2026-12-25), both at the one price of the read. While that coin has no price both read in the coin, so the two
+ * always compare.
+ */
 export function saleMcaps(detail: CommitSaleRead): Readonly<{ entry: string | null; launch: string | null }> {
-  return {
-    entry: saleMcap(detail, detail.terms?.presale_price_usd ?? null, detail.terms?.presale_price_quote ?? null),
-    launch: saleMcap(detail, detail.terms?.launch_price_usd ?? null, detail.terms?.launch_price_quote ?? null),
-  };
+  const { terms } = detail;
+  const inCoin = { entry: coinMcap(detail, terms?.presale_price_quote), launch: coinMcap(detail, terms?.launch_price_quote) };
+  const inDollars = { entry: dollarMcap(detail, terms?.presale_price_usd), launch: dollarMcap(detail, terms?.launch_price_usd) };
+  const unpriced = (inCoin.entry !== null && inDollars.entry === null) || (inCoin.launch !== null && inDollars.launch === null);
+  return unpriced ? inCoin : inDollars;
 }
 
-/** A per-token price times the total supply, compact: in dollars for a USDC sale, in the coin for any other (R3-40, `qs`), exact from the atoms. */
-function saleMcap(detail: CommitSaleRead, priceUsd: string | null, priceQuote: string | null): string | null {
-  const quote = quoteOf(detail.presale);
-  const total = detail.terms?.supply.total ?? null;
-  if (readsInCoin(quote)) {
-    const coinPrice = exactDecimal(priceQuote);
-    return coinPrice === null || total === null || !/^(0|[1-9][0-9]*)$/.test(total)
-      ? null
-      : qs({ symbol: quote.symbol, decimals: coinPrice.scale + detail.presale.sale_decimals }, { usd: null, atoms: (coinPrice.n * BigInt(total)).toString() });
-  }
-  const price = decimal(priceUsd);
-  const supply = atomsValue(total, detail.presale.sale_decimals);
+/** A dollar price per token times the total supply, compact. */
+function dollarMcap({ presale, terms }: CommitSaleRead, priceUsd: string | null | undefined): string | null {
+  const price = decimal(priceUsd ?? null);
+  const supply = atomsValue(terms?.supply.total ?? null, presale.sale_decimals);
   return price === null || supply === null ? null : short(price * supply);
+}
+
+/** A price per token in the sale's coin times the total supply, compact and exact from the atoms. Null for a sale in dollars. */
+function coinMcap({ presale, terms }: CommitSaleRead, priceQuote: string | null | undefined): string | null {
+  const quote = quoteOf(presale);
+  const price = exactDecimal(priceQuote);
+  const total = terms?.supply.total;
+  if (!readsInCoin(quote) || price === null || !total || !U64.test(total)) return null;
+  return qs({ symbol: quote.symbol, decimals: price.scale + presale.sale_decimals }, { usd: null, atoms: (price.n * BigInt(total)).toString() });
 }
 
 /**

@@ -218,13 +218,21 @@ test("§4: the viewer's balances and own commitment come from the reads, in the 
   assert.deepEqual(walletCoin(wallet([{ ...coins[0]!, decimals: null }]), COMMIT_COIN_TYPES.USDC), { amount: 0, usdPrice: null });
 });
 
-test("a sale's two market caps read in dollars, and are unknown while its terms are unread", () => {
+test("a sale's two market caps read in dollars, whatever coin it raises, and are unknown while its terms are unread", () => {
   assert.deepEqual(saleMcaps(sale()), { entry: "$556K", launch: "$625K" });
+  assert.deepEqual(saleMcaps(suiRead()), { entry: "$760K", launch: "$855K" });
   assert.deepEqual(saleMcaps(sale({}, { terms: null })), { entry: null, launch: null });
 });
 
-test("R3-40: a SUI-quoted sale's dialog reads in SUI — market caps and the target a pending sale needs — with no price needed", () => {
-  assert.deepEqual(saleMcaps(suiRead()), { entry: "222K SUI", launch: "250K SUI" });
+test("without a price both market caps read in the sale's coin, never one in dollars beside one in SUI", () => {
+  const terms = suiRead().terms!;
+  assert.deepEqual(saleMcaps(suiRead({ terms: { ...terms, presale_price_usd: null, launch_price_usd: null } })), { entry: "222K SUI", launch: "250K SUI" });
+  assert.deepEqual(saleMcaps(suiRead({ terms: { ...terms, launch_price_usd: null } })), { entry: "222K SUI", launch: "250K SUI" });
+  // A launch price nobody knows is unknown in both: the entry keeps its dollars.
+  assert.deepEqual(saleMcaps(suiRead({ terms: { ...terms, launch_price_usd: null, launch_price_quote: null } })), { entry: "$760K", launch: null });
+});
+
+test("R3-40: the target a pending SUI-quoted sale needs reads in SUI, with no price needed", () => {
   assert.match(saleDialogLine(sale({ phase: "pending", quote_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, target_atoms: "100000000000000" }), START), /Needs 100,000 SUI to succeed\./);
 });
 
