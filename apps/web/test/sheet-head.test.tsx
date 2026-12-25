@@ -186,7 +186,8 @@ test("a field in use stays in view when the keyboard opens and when the part und
 type Typing = Readonly<{ name: string; field: number; height: number; keyboard: number; /** The form once its address is found. */ found: string | null }>;
 
 async function typeOverKeyboard(page: Page, { name, field, height, keyboard, found }: Typing) {
-  await page.addScriptTag({ content: `${keyboardCode}\n${inUse.toString()}` });
+  // Safari before 17.4 has no `checkVisibility`, and the field must stay in view there too.
+  await page.addScriptTag({ content: `delete Element.prototype.checkVisibility;\n${keyboardCode}\n${inUse.toString()}` });
   const open = await page.evaluate(openKeyboard, { field, height, keyboard });
   assert.ok(open.top >= 0 && open.bottom >= 0, `the ${name} is in view: ${JSON.stringify(open)}`);
   if (found === null) return;

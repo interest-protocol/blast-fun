@@ -12,10 +12,13 @@ function scrollerOf(field: HTMLElement, layer: HTMLElement): HTMLElement | null 
   return null;
 }
 
+/** Safari has `checkVisibility` from 17.4. */
+const drawn = (node: HTMLElement) => node.checkVisibility?.() ?? node.getClientRects().length > 0;
+
 /** The bar at the foot that comes after the field, if the sheet has one. */
 function dockAfter(field: HTMLElement, layer: HTMLElement): HTMLElement | undefined {
   return [...layer.querySelectorAll<HTMLElement>(DOCK)]
-    .find((dock) => dock.checkVisibility() && Boolean(field.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING));
+    .find((dock) => drawn(dock) && Boolean(field.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING));
 }
 
 /** Scrolls the sheet just enough to show the whole field: under its top edge and above the bar at its foot. */
