@@ -9,7 +9,7 @@ import { useOptionalLaunchpadSigners } from "../../transaction/LaunchpadSignerPr
 import { useCoinTradeWallet } from "../CoinTradeSignerProvider.tsx";
 import { sameCoin } from "./aftermath-orders.ts";
 import type { OrderMarket, OrderSide } from "./order-math.ts";
-import { publishSigner, useMarketFigures } from "./order-store.ts";
+import { publishSigner, useTicketMarket } from "./order-store.ts";
 
 export type TicketMode = "market" | "limit" | "dca";
 const MODES = ["market", "limit", "dca"] as const;
@@ -34,7 +34,7 @@ type TradedAsset = Readonly<{ symbol: string; decimals: number; coinType?: strin
  */
 export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinType?: string | null }> | null | undefined, direction: OrderSide, setDirection: (side: OrderSide) => void) {
   const coinType = asset?.coinType ?? known?.coinType ?? null;
-  const figures = useMarketFigures(coinType);
+  const figures = useTicketMarket(coinType);
   const [mode, setMode] = useState<TicketMode>(() => takeTradeModeRequest()?.mode ?? "market");
   const [held, setHeld] = useState<Readonly<{ market: OrderMarket; side: OrderSide }> | null>(null);
   const placed = held !== null;
@@ -47,7 +47,7 @@ export function useOrderTabs(asset: TradedAsset | null, known: Readonly<{ coinTy
   const signers = usePublishedSigner(asset !== null);
   // The page's cap is read in its own quote, so the ticket must pay in that same coin; with no wallet session above, nothing could sign.
   const live: OrderMarket | null = signers && asset && coinType && figures && sameCoin(figures.quote.coinType, asset.quote.coinType)
-    ? { coinType, symbol: asset.symbol, decimals: asset.decimals, quoteType: figures.quote.coinType, quoteSymbol: figures.quote.symbol, quoteDecimals: figures.quote.decimals, cap: figures.cap, quotePerToken: figures.quotePerToken, quoteUsd: figures.quoteUsd }
+    ? { coinType, symbol: asset.symbol, decimals: asset.decimals, quoteType: figures.quote.coinType, quoteSymbol: figures.quote.symbol, quoteDecimals: figures.quote.decimals, cap: figures.cap, quotePerToken: figures.quotePerToken, quoteUsd: figures.quoteUsd, late: figures.late }
     : null;
   const market = held?.market ?? live;
   const side = held?.side ?? direction;

@@ -119,6 +119,8 @@ export type ShellActionName =
   | "openWalletUnlink"
   | "openHomeSearch"
   | "openHomeSwap"
+  /** Swap pressed on Home before Home has loaded: the shell's own copy of the same window. */
+  | "openEarlySwap"
   /** The Swap key pressed over the open portfolio. */
   | "openSwapByKey"
   | "openSearch"
@@ -133,7 +135,7 @@ export type ShellActionName =
   | "openCoin"
   // Coins (UI-14 §14.2): the whole list, which is a screen and not a coin.
   | "openAllCoins"
-  // Coins (R3-33/R3-34): the trade screen for a sale's coin, Buy or Sell (a sale page's phone bar); with no argument the plain swap.
+  // Coins (R3-33/R3-34): the trade screen for one coin, Buy or Sell; a swap with no coin chosen is `openHomeSwap`.
   | "openTrade"
   | "openAccountMenu"
   // The phone's Profile menu: the way back from the sheets only it opens.

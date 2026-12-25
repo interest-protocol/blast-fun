@@ -77,6 +77,7 @@ import kitSeg from "#web/components/blast-ui/kit/Seg.example.tsx";
 import kitSortButton from "#web/components/blast-ui/kit/SortButton.example.tsx";
 import kitSparkline from "#web/components/blast-ui/kit/Sparkline.example.tsx";
 import kitSpinner from "#web/components/blast-ui/kit/Spinner.example.tsx";
+import kitSteadyForm from "#web/components/blast-ui/kit/SteadyForm.example.tsx";
 import kitSwitch from "#web/components/blast-ui/kit/Switch.example.tsx";
 import kitTag from "#web/components/blast-ui/kit/Tag.example.tsx";
 import kitTile from "#web/components/blast-ui/kit/Tile.example.tsx";
@@ -335,6 +336,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitSortButton, { component: "SortButton", path: "src/components/blast-ui/kit/SortButton.tsx", layer: 2 }),
   ...withSource(kitSparkline, { component: "Sparkline", path: "src/components/blast-ui/kit/Sparkline.tsx", layer: 2 }),
   ...withSource(kitSpinner, { component: "Spinner", path: "src/components/blast-ui/kit/Spinner.tsx", layer: 2 }),
+  ...withSource(kitSteadyForm, { component: "SteadyForm", path: "src/components/blast-ui/kit/SteadyForm.tsx", layer: 2 }),
   ...withSource(kitSwitch, { component: "Switch", path: "src/components/blast-ui/kit/Switch.tsx", layer: 2 }),
   ...withSource(kitTag, { component: "Tag", path: "src/components/blast-ui/kit/Tag.tsx", layer: 2 }),
   ...withSource(kitTile, { component: "Tile", path: "src/components/blast-ui/kit/Tile.tsx", layer: 2 }),

@@ -10,7 +10,7 @@ const { createRoot } = await import("react-dom/client");
 const { CurrencyContext } = await import("#web/components/blast-ui/blocks/coin/price-currency.ts");
 const { CoinPositionProvider } = await import("#web/components/blast-ui/blocks/coin/CoinPosition.tsx");
 const { useCoinOrdersLink, useFillNotices } = await import("./coin-orders.tsx");
-const { useMarketFigures } = await import("./order-store.ts");
+const { useMarketFigures, useTicketMarket } = await import("./order-store.ts");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 
 const COIN = "0x5::coin::COIN";
@@ -18,20 +18,26 @@ const UNITS = { symbol: "COIN", memeDecimals: 6, quoteDecimals: 9, quoteSymbol: 
 
 function Page() {
   useCoinOrdersLink({ coinType: COIN, quoteType: "0x2::sui::SUI", capUsd: "20000", quotePerToken: "0.1", quoteUsd: "3", units: UNITS });
-  return <output>{useMarketFigures(COIN)?.cap ?? "none"}</output>;
+  const ticket = useTicketMarket(COIN);
+  return <output>{`${useMarketFigures(COIN)?.cap ?? "none"}, ticket ${ticket?.cap ?? "none"}${ticket?.late ? " late" : ""}`}</output>;
 }
 
 // This fails if an order's limit or minimum can be worked out from a dollar rate that only stands in during a drop.
-test("the ticket gets no market while the dollar rate is late", async () => {
+test("while the dollar rate is late the page has no figures, and an open ticket's are marked late", async () => {
   const container = document.createElement("div");
   const root = createRoot(container);
   const show = (late: boolean) => act(async () => root.render(
     <CurrencyContext value={{ late } as CoinPriceCurrency}><CoinPositionProvider><Page /></CoinPositionProvider></CurrencyContext>,
   ));
-  await show(false);
-  assert.equal(container.querySelector("output")?.textContent, "20000");
+  const said = () => container.querySelector("output")?.textContent;
   await show(true);
-  assert.equal(container.querySelector("output")?.textContent, "none");
+  assert.equal(said(), "none, ticket none", "a page that opens late never had figures");
+  await show(false);
+  assert.equal(said(), "20000, ticket 20000");
+  await show(true);
+  assert.equal(said(), "none, ticket 20000 late");
+  await show(false);
+  assert.equal(said(), "20000, ticket 20000", "the same figures count again once the rate is back");
   await act(async () => root.unmount());
 });
 

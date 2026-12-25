@@ -28,7 +28,7 @@ import { inTime, STEP_MS } from "./trade-turns.ts";
 /** One trade, and what the trader agreed to: the server may answer no other. */
 export type BatchAsk = Readonly<{ trade: BatchTrade; inCoin: string; amountIn: bigint; outCoin: string; minOut: bigint }>;
 
-export type BatchDependencies = Pick<TradeSendDependencies, "api" | "client" | "wallet" | "embedded" | "walletSigner" | "moved"> & Readonly<{
+export type BatchDependencies = Pick<TradeSendDependencies, "api" | "client" | "wallet" | "stillActive" | "embedded" | "walletSigner" | "moved"> & Readonly<{
   /** The account that pressed is still the one signed in. */
   canSubmit: () => boolean;
 }>;
@@ -78,7 +78,7 @@ const sameCoin = (a: string, b: string) => normalizeStructTag(a) === normalizeSt
 
 /** The server's transaction of these trades, refused unless each is just what was asked, from this wallet. */
 export async function askForBatch(deps: BatchDependencies, asks: readonly BatchAsk[], sender: string): Promise<TradeBatchBuild> {
-  checkAccount(deps);
+  checkAccount(deps, sender);
   const answer = await beforeSending(() => callSocialApi(deps.api, TRADE_BATCH_PATH, { method: "POST", body: { trades: asks.map((ask) => ask.trade) } }, exactSocialResponse(tradeBatchBuildSchema)));
   if (answer.status !== "ok") throw stopped(publicErrorCopy(answer.code), answer.code ?? "request_failed", answer);
   const { body } = answer;
@@ -128,8 +128,9 @@ async function bytesToSign(deps: BatchDependencies, transaction: BatchTransactio
   throw stopped(TRADE_BYTES_UNEXPECTED, "invalid_response");
 }
 
-function checkAccount(deps: BatchDependencies): void {
-  if (accountSwitchPending() || deps.api.signal?.aborted || !deps.canSubmit()) throw stopped("Your account changed. Nothing was sent.", "wallet_changed");
+/** Until it is sent: another account, or another wallet of this one, ends it. */
+function checkAccount(deps: BatchDependencies, address: string): void {
+  if (accountSwitchPending() || deps.api.signal?.aborted || !deps.canSubmit() || !deps.stillActive(address)) throw stopped("Your account changed. Nothing was sent.", "wallet_changed");
 }
 
 function checkAge({ expires_at_ms }: BatchTransaction): void {
@@ -141,7 +142,7 @@ export async function signBatch(deps: BatchDependencies, signer: BatchSigner, bu
   const { transaction, trades } = build;
   const bytes = await bytesToSign(deps, transaction, signer);
   if (!await beforeTransaction(action, deps.api.signal)) throw new BatchStopped(TRADE_NOT_SIGNED, "cancelled");
-  checkAccount(deps);
+  checkAccount(deps, signer.address);
   checkAge(transaction);
   asking();
   const sign = () => signExactly(signer, bytes, deps.api.signal);
@@ -151,7 +152,7 @@ export async function signBatch(deps: BatchDependencies, signer: BatchSigner, bu
     if (signed.reason === "mismatch") throw stopped(TRADE_BYTES_CHANGED, "invalid_response");
     throw new BatchStopped(publicErrorMessage(signed.error, "Your wallet could not sign. Reconnect it and retry. Nothing was sent.", "sign_failed"));
   }
-  checkAccount(deps);
+  checkAccount(deps, signer.address);
   checkAge(transaction);
   return { bytes, digest: TransactionDataBuilder.getDigestFromBytes(bytes), signature: signed.signature, transaction, trades };
 }

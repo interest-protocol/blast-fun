@@ -20,7 +20,7 @@ import { pressTrade, type PressEnd } from "../trade/trade-rounds";
 import { useWarmThesisTurn } from "../theses/use-theses";
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import { encodeTradeAction } from "../coins/swap-model";
-import { useCaptureViewerScope, useSignInGate, useSocialViewer } from "../SignInGate";
+import { useCaptureViewerScope, useOpenSignIn, useSocialViewer } from "../SignInGate";
 import type { RowBuy } from "./phone-home-model";
 import { showBuyResult, type QuickBuyJob } from "./quick-buy-result";
 import { showTapEnd } from "../trade/trade-settlement";
@@ -93,7 +93,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   // The first render draws a guest's Buy for everyone (`walletPending` is false): a press on it still waits for the session.
   const pressWaits = walletPending || viewer.sessionPending === true;
   const captureViewer = useCaptureViewerScope();
-  const gate = useSignInGate();
+  const openSignIn = useOpenSignIn();
   const router = useRouter();
   /**
    * Sign-in waits for the signed-out viewer to render: the sheet ignores an open while it still sees a
@@ -144,10 +144,6 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     if (!viewer.signedIn) dismissToast("quick-buy-wallet");
   }, [viewer.signedIn]);
 
-  const openSignIn = () => {
-    if (!run("openSignIn")) router.push(gate.signInHref);
-  };
-
   /**
    * No wallet on this account signs here even after a reconnect: a fresh sign-in pairs one again.
    * Signs out only the viewer who saw the notice, and opens sign-in once the signed-out viewer has
@@ -188,9 +184,8 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     if (viewer.signedIn || signInBy.current === 0) return;
     const due = Date.now() <= signInBy.current;
     signInBy.current = 0;
-    // The shell's sign-in sheet; the click path falls back to the sign-in page when none is mounted.
-    if (due) run("openSignIn");
-  }, [viewer.signedIn, run]);
+    if (due) openSignIn();
+  }, [viewer.signedIn, openSignIn]);
 
   const tap: QuickBuyTap = (buy, coin) => {
     const walletAddress = coin.walletAddress ?? address;

@@ -140,6 +140,21 @@ test("only the wallet that pressed signs, and nothing goes out once its account 
   assert.deepEqual(world.signed, [], "changed while the server built: no wallet opens");
 });
 
+test("another wallet of the account ends a round only before it is sent, and one that drops out for a moment ends nothing", async () => {
+  const sending = async (world: World) => sendBatch(world.deps, await signed(world), WALLET, COINS);
+  const swapped = worldOf();
+  swapped.sign = async () => { swapped.active = OTHER; };
+  assert.equal(await why(sending(swapped)), "failed");
+  assert.deepEqual(swapped.sent, []);
+  const away = worldOf();
+  away.sign = async () => { away.active = null; };
+  assert.equal((await sending(away)).status, "landed");
+  const late = worldOf();
+  const { execute } = late;
+  late.execute = (digest) => { late.active = OTHER; return execute(digest); };
+  assert.equal((await sending(late)).status, "landed", "it says how it ended");
+});
+
 test("a signature that came after the prices ran out is never sent", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const world = worldOf("wallet");

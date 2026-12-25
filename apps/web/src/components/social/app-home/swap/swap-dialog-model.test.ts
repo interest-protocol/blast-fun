@@ -6,6 +6,7 @@ import test from "node:test";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
+import { openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
 import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, portfolioCoinViews, quickPicks, suiCoin, swapKind, swapTitle, usdFigure, usdcCoin, withRecent,
@@ -54,6 +55,11 @@ test("recent keeps four, newest first, without repeats", () => {
   const list = ["A", "B", "C", "D", "E"].map((s) => coin(s)).reduce(withRecent, [] as readonly WalletCoinView[]);
   assert.deepEqual(list.map((c) => c.symbol), ["E", "D", "C", "B"]);
   assert.deepEqual(withRecent(list, list[2]!).map((c) => c.symbol), ["C", "E", "D", "B"]);
+});
+
+test("a recent coin keeps nothing of what a wallet held of it", () => {
+  const [kept] = withRecent([], { ...coin("A"), atoms: 5n, amount: 5, value: 10 });
+  assert.deepEqual([kept!.atoms, kept!.amount, kept!.value], [0n, 0, null]);
 });
 
 test("picker groups eligible markets by category and keeps base shortcuts separate", () => {
@@ -205,6 +211,41 @@ test("the button: select, enter, not enough, busy, done", () => {
   assert.deepEqual(bought, { verb: "Buy STONE", done: "Bought" });
   assert.deepEqual([canPress(busy), canPress(bought)], [false, false], "one press, one trade");
   assert.equal(actionView({ pay: suiCoin(), get: usdcCoin() }, idle).action.verb, "Swap");
+});
+
+const NOTHING_PICKED = { pay: suiCoin(), get: null };
+const PRESALE = { ...tradeCoin("RAISE"), presale_id: `0x${"7a".repeat(32)}`, in_presale: true, quote_symbol: "USDC", quote_type: usdcCoin().coinType } as const;
+
+test("a coin still in presale is found and says so, wherever the picker offers something to buy", () => {
+  const raise = tradableCoinView(PRESALE);
+  const list = { side: "get", query: "raise", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: [raise], hidden: false } as const;
+  const row = pickerView(list).groups[0]!.rows[0]!;
+  assert.deepEqual([row.presale, row.top, row.sub, row.label], [true, null, "", "RAISE, RAISE, in presale"]);
+  assert.deepEqual(openPresaleOf(pickedCoin(raise.coinType, NOTHING_PICKED, list)), { presaleId: PRESALE.presale_id, venue: "", trading: false, inPresale: true, quoteSymbol: "USDC", quoteType: usdcCoin().coinType, multiple: null });
+  const recent = pickerView({ ...list, query: "", recent: [raise], results: null }).groups.find(({ id }) => id === "recent");
+  assert.equal(recent?.rows[0]?.presale, true, "one already looked at still says so");
+  // The wallet's own read of a held coin does not say it is in presale; the coins route's answer does.
+  const held = { ...raise, atoms: 5_000_000n, value: 2, presale: null };
+  assert.equal(openPresaleOf(pickedCoin(raise.coinType, NOTHING_PICKED, { ...list, held: [held] }))?.presaleId, PRESALE.presale_id);
+});
+
+test("a coin whose presale has not opened, or is over, is found and says it does not trade; a fresh search clears the mark of one that launched", () => {
+  const list = { side: "get", query: "raise", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], hidden: false } as const;
+  const waiting = tradableCoinView({ ...PRESALE, in_presale: false });
+  const row = pickerView({ ...list, results: [waiting] }).groups[0]!.rows[0]!;
+  assert.deepEqual([row.presale, row.sub, row.label], [undefined, "Not trading", "RAISE, RAISE, not trading"]);
+  assert.equal(presaleOf(pickedCoin(waiting.coinType, NOTHING_PICKED, { ...list, results: [waiting] }))?.presaleId, PRESALE.presale_id);
+  // Picked while it was in presale; the search says it trades now.
+  const launched = { ...tradeCoin("RAISE"), presale_id: PRESALE.presale_id };
+  const picked = pickedCoin(waiting.coinType, NOTHING_PICKED, { ...list, recent: [tradableCoinView(PRESALE)], held: [{ ...tradableCoinView(PRESALE), atoms: 5n }], results: [tradableCoinView(launched)] });
+  assert.equal(presaleOf(picked), null);
+});
+
+test("a presale pays for nothing, so only one the trader holds is offered to pay with", () => {
+  const raise = tradableCoinView(PRESALE);
+  const list = { side: "pay", query: "raise", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: [raise], hidden: false } as const;
+  assert.deepEqual(pickerView(list).groups, []);
+  assert.equal(pickerView({ ...list, held: [{ ...raise, atoms: 1n }] }).groups[0]?.rows.length, 1);
 });
 
 test("an unread balance or an unpriced amount shows nothing, never a dash", () => {

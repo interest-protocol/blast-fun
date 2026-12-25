@@ -83,6 +83,7 @@ function summary(signer: LaunchpadSigner | null): SignerSummary | null {
  */
 export function createActionController<Input, Fresh>({
   adapter,
+  canSubmit,
   chain,
   signers,
   input,
@@ -92,6 +93,7 @@ export function createActionController<Input, Fresh>({
   restart,
 }: Readonly<{
   adapter: LaunchpadActionAdapter<Input, Fresh>;
+  canSubmit?: () => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   input: Input;
@@ -183,7 +185,7 @@ export function createActionController<Input, Fresh>({
     };
     // After a wait the wallet may be another one.
     const stillHere = () => {
-      if (held && account.aborted) throw new NotSent(LEFT);
+      if (held && (account.aborted || canSubmit?.() === false)) throw new NotSent(LEFT);
     };
     await inTurn(signing.address, adapter.spends?.(current.input, signing) ?? null, async () => {
       stillHere();
@@ -240,7 +242,7 @@ export function createActionController<Input, Fresh>({
       notifyReceipt = undefined;
     }
     const result = await signAndSubmitOnce({
-      canSubmit: () => !account.aborted,
+      canSubmit: () => !account.aborted && canSubmit?.() !== false,
       client: chain.client,
       signer,
       review,

@@ -26,6 +26,7 @@ import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
 import { useWarmThesisTurn } from "../theses/use-theses.ts";
+import { useCaptureActiveWallet } from "../use-active-wallet.ts";
 import { loadResume, loadSigning, loadTrade } from "./load-trade";
 import { anySentTrade } from "./sent-trades";
 import type { TradeSendDependencies } from "./trade-send";
@@ -72,6 +73,7 @@ export type TradeHostValue = Readonly<{ tradeKit: TradeKit; node: ReactNode }>;
 export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {}): TradeHostValue {
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
+  const captureWallet = useCaptureActiveWallet();
   const run = useShellActions();
   const toast = useToast();
   const feel = useFeelSound();
@@ -128,6 +130,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
     const press = (account: string) => {
       const shell = latest.current;
       const sameViewer = captureViewer();
+      const stillActive = captureWallet();
       const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(walletIdentityQuery(account, api.getAccessToken)));
       // Overlap the embedded signer import with the wallet read and transaction build.
       if (privy.current) void loadPrivyKey().catch(() => undefined);
@@ -141,6 +144,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
           const identity = await wallet;
           return account === latest.current.readyViewer ? identity : null;
         },
+        stillActive,
         // The withdraw sheet's embedded signer signs bytes and executes nothing: the sponsored arm.
         embedded: (address: string) => {
           const embedded = privy.current?.signer(address) ?? null;
@@ -209,7 +213,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         return { ...signing(SuiGrpcClient, walletCommitSigner), canSubmit: sameViewer };
       },
     };
-  }, [api, captureViewer, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn]);
+  }, [api, captureViewer, captureWallet, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn]);
 
   // A trade sent before the page was loaded again still says on its coin how it ended.
   useEffect(() => {

@@ -3,13 +3,13 @@
 import { useContext, useMemo, useState } from "react";
 import { hashKey, useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
-import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useExplorerUrl } from "../../use-wallet-explorer.ts";
 import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../Skeleton.tsx";
 import { Seg } from "../../kit/Seg.tsx";
+import type { CardSale } from "./feed.ts";
 import { saleReplay } from "./sale-replay.ts";
 import { usePnlCardImage, type CardImage } from "../profile/use-pnl-card-image.tsx";
 import { PnlReplayArt, PnlReplayCard } from "../profile/PnlReplayCard.tsx";
@@ -19,7 +19,7 @@ import { SaleStoryContext, useTradeOwner, type CardOwner } from "./card-session"
 import type { Player } from "./scores";
 import styles from "./Leaderboard.module.css";
 
-type Props = Readonly<{ p: CardOwner; t: SmartMoneyFill }>;
+type Props = Readonly<{ p: CardOwner; t: CardSale }>;
 const formats = [{ value: "video", label: "Video" }, { value: "png", label: "PNG" }] as const;
 
 export function TradeCard({ p, t }: Props) {
@@ -28,7 +28,7 @@ export function TradeCard({ p, t }: Props) {
     : <WalletCard p={p} t={t} />;
 }
 
-function WalletCard({ p, t }: { p: Player; t: SmartMoneyFill }) {
+function WalletCard({ p, t }: { p: Player; t: CardSale }) {
   const { label, resolving, shorten } = useCardIdentity(p.wallet, p.callsign);
   const txUrl = useExplorerUrl("tx", t.digest);
   return <Receipt p={p} t={t} label={shorten(label)} resolving={resolving} shareUrl={txUrl} />;

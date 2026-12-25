@@ -318,6 +318,18 @@ test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", ()
   assert.deepEqual(cta({ failed: true }), { label: "Swap", enabled: false, action: null, busy: false, block: CANT_TRADE });
 });
 
+test("a coin that no quote can come for says why on the button, and never waits for a price", () => {
+  const raise: WalletCoinView = { ...LUMN, symbol: "RAISE", presale: { presaleId: "0x7a", venue: "", trading: false, inPresale: true, multiple: null, quoteSymbol: "USDC", quoteType: USDC_COIN_TYPE } };
+  const over: WalletCoinView = { ...raise, symbol: "OVER", presale: { presaleId: "0x7b", venue: "", trading: false, multiple: null } };
+  const waiting = { snapshot: { ...IDLE_TRADE_QUOTE, key: "k", loading: true } } as const;
+  const said = (inCoin: WalletCoinView, outCoin: WalletCoinView, extra = {}) => cta({ ...waiting, inCoin, outCoin, ...extra });
+  assert.deepEqual(said(SUI, raise).block, { reason: "RAISE is still in presale", tone: "wrong", field: "get" });
+  assert.deepEqual(said(raise, SUI).block, { reason: "Sell RAISE after its presale", tone: "wrong" });
+  assert.equal(said(over, SUI).block?.reason, "OVER isn’t trading right now");
+  assert.equal(said(SUI, raise, { atoms: null }).block?.reason, "RAISE is still in presale", "before an amount too: none would bring a quote");
+  assert.equal(said(SUI, USDC).block, undefined);
+});
+
 test("R3-33-AC-8: the toast is `Traded 100 USDC for 250 SUI` with the route under it, from what filled", () => {
   const trade = {
     trade_id: "t", status: "confirmed", side: "buy", in_coin: USDC_COIN_TYPE, out_coin: SUI_COIN_TYPE, amount_in: "100000000", amount_out: "250100000000",
@@ -414,22 +426,20 @@ test("R3-34: a sale page's Buy and Sell name its coin and side; anything else is
   assert.equal(view.price, 0.0021);
 });
 
-test("the dock's Swap: `openTrade` with no argument is the plain swap, USDC for SUI (the gate's `bxDrawerCoin('trade')`); a sale's action its pair; anything else nothing", () => {
-  assert.deepEqual(tradeOpening(undefined), { pair: { in: "usdc", out: "sui" }, action: null, screen: { kind: "trade", key: "usdc", out: "sui" } });
+test("`openTrade` opens the pair of a sale's action, and nothing without one", () => {
   const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: "0.0021", presale_id: "0xabc" };
   assert.deepEqual(tradeOpening(encodeTradeAction({ side: "buy", coin })), {
     pair: { in: "usdc", out: "0xabc" },
     action: { side: "buy", coin },
     screen: { kind: "trade", key: "usdc", out: "0xabc", focus: "0xabc" },
   });
-  for (const bad of ["", "{", JSON.stringify({ side: "hold", coin })]) assert.equal(tradeOpening(bad), null, bad);
+  for (const bad of [undefined, "", "{", JSON.stringify({ side: "hold", coin })]) assert.equal(tradeOpening(bad), null, bad);
 });
 
-test("OA-48: a sale's Buy and Sell open the trade screen with the sale's coin in focus; the plain swap has none", () => {
+test("OA-48: a sale's Buy and Sell open the trade screen with the sale's coin in focus", () => {
   const coin = { coin_type: KSTL.coinType, symbol: "KSTL", name: "Kestrel", decimals: 9, icon_url: null, usd_price: "0.0021", presale_id: "kstl" };
   assert.deepEqual(tradeOpening(encodeTradeAction({ side: "sell", coin }))!.screen, { kind: "trade", key: "kstl", out: "usdc", focus: "kstl" });
   assert.deepEqual(tradeOpening(encodeTradeAction({ side: "buy", coin }))!.screen, { kind: "trade", key: "usdc", out: "kstl", focus: "kstl" });
-  assert.equal("focus" in tradeOpening(undefined)!.screen, false);
 });
 
 test("Home's ⚡ on a swap opens Buy paying SUI or USDC with its amount and slippage; junk extras are dropped, a Sell carries none", () => {

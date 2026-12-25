@@ -1,9 +1,8 @@
 import { createContext, useContext } from "react";
-import type { SaleStory } from "./feed";
+import type { CardSale, SaleStory } from "./feed";
 import type { Player, AccountPlayer } from "./scores";
-import type { SmartMoneyFill } from "@blast/core/modules/social/contracts/smart-money.ts";
 
-type ReadSaleStory = (t: SmartMoneyFill, signal: AbortSignal) => Promise<SaleStory | null>;
+type ReadSaleStory = (t: CardSale, signal: AbortSignal) => Promise<SaleStory | null>;
 export const SaleStoryContext = createContext<ReadSaleStory | null>(null);
 
 type ShareAccount = {
@@ -16,7 +15,7 @@ export const TradeOwnerContext = createContext<ShareAccount | null>(null);
 export type CardOwner = Player | Pick<AccountPlayer, "callsign" | "wallet" | "avatarUrl" | "rank" | "pnlUsd">;
 
 /** Publishing is owner-only. Anyone may save an attributed public receipt. */
-export function useTradeOwner(p: CardOwner, t: SmartMoneyFill) {
+export function useTradeOwner(p: CardOwner, t: CardSale) {
   const account = useContext(TradeOwnerContext);
   if (!account) return null;
   if (p.wallet === null)

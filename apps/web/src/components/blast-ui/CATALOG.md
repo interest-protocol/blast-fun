@@ -978,6 +978,16 @@ The board's pending ring (`.k-spin`): an 18 px quarter-open arc in the text colo
 | `spinner-row` | Loading more, phone lane card | phone |
 | `spinner-row-feed` | Loading more posts, desktop feed | desktop |
 
+### SteadyForm
+
+[kit/SteadyForm.tsx](kit/SteadyForm.tsx) · examples [kit/SteadyForm.example.tsx](kit/SteadyForm.example.tsx) · `/dev/ui#kit/SteadyForm`
+
+The form of a window that closes once its payment is confirmed: the message in the corner tells the rest.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `steady-form` | A window's form, live and on its way out | both |
+
 ### Switch
 
 [kit/Switch.tsx](kit/Switch.tsx) · examples [kit/Switch.example.tsx](kit/Switch.example.tsx) · `/dev/ui#kit/Switch`
@@ -2749,7 +2759,7 @@ The contents of Home's Search dialog: topic tabs, the grouped results as a listb
 
 [blocks/home/swap/SwapDialog.tsx](blocks/home/swap/SwapDialog.tsx) · examples [blocks/home/swap/SwapDialog.example.tsx](blocks/home/swap/SwapDialog.example.tsx) · `/dev/ui#blocks/home/swap/SwapDialog`
 
-Home's Swap dialog.
+Home's Swap dialog: the swap's steps in the one window part.
 
 | Example | Title | Frame |
 | --- | --- | --- |

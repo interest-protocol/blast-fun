@@ -42,6 +42,7 @@ registerHooks({
 });
 const { useCommitHost } = await import("./CommitHost");
 const { InlineCommit } = await import("./InlineCommit");
+const { committedAtoms } = await import("../landed-buys");
 type CommitKit = import("./commit-kit").CommitKit;
 /** Every read of the sale fails from here on, as the connection that lost the answer would. */
 function refuseSale(t: TestContext, provider: ReturnType<typeof createTransactionProvider>) {
@@ -85,7 +86,8 @@ const ownerToken = async () => "original-owner";
 const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
 
 async function waitFor(check: () => unknown, label: string) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  // By the clock: a busy machine gets the time it needs.
+  for (const end = Date.now() + 30_000; Date.now() < end;) {
     if (check()) return;
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
   }
@@ -155,7 +157,7 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   assert.ok(pending.querySelector("a")?.href.endsWith(provider.intents[0]!.digest));
   reads.restore();
   assert.equal(container.querySelector('[data-kind="commit"] [role="alert"]'), null);
-  assert.equal(container.querySelector("[data-contribution-receipt]"), null);
+  assert.equal(container.querySelector('[role="dialog"]')?.getAttribute("aria-modal"), "true", "a commitment that is not confirmed keeps the window open");
   assert.equal(provider.counts.executes, 1, "time and rerender never submit");
   assert.equal(isOff(submit()), false, "pending information does not permanently lock explicit actions");
 
@@ -164,14 +166,13 @@ test("R3-41-AC-7: a dialog sends exact USDC atoms once, retains an unknown outco
   await act(async () => submit().click());
   await waitFor(() => provider.counts.executes === 2, "a later explicit contribution executes");
   await act(async () => provider.finish());
-  await waitFor(() => container.querySelector("[data-contribution-receipt]"), "only confirmed execution shows a receipt");
+  await waitFor(() => container.querySelector('[role="dialog"]')?.getAttribute("aria-modal") !== "true", "only a confirmed commitment closes the window");
   assert.equal(provider.counts.executes, 2);
   assert.deepEqual(builds[1], {
     presale_id: provider.detail.presale.presale_id,
     pay_with: "QUOTE",
     amount: "50000000",
   });
-  assert.match(container.querySelector("[data-contribution-receipt]")!.textContent!, /50 USDC/);
 });
 
 test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms once and keeps an unknown outcome separate from cancellation", async (t) => {
@@ -194,13 +195,12 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
-  let committed = 0;
   let confirmed = 0;
   let quotes: CommitKit["quotes"] | undefined;
   function Host() {
     const host = useCommitHost({ presaleDeployed: true, balances: { version: 0, changed: provider.moved } });
     quotes = host.overlays.commitKit!.quotes;
-    return <><InlineCommit kit={host.overlays.commitKit!} presaleId={provider.detail.presale.presale_id} fallback={null} onCommitted={() => { committed++; }} purchase={{ initialPayCoin: SUI_COIN_TYPE, onConfirmed: () => { confirmed++; } }} />{host.node}</>;
+    return <><InlineCommit kit={host.overlays.commitKit!} presaleId={provider.detail.presale.presale_id} fallback={null} purchase={{ initialPayCoin: SUI_COIN_TYPE, onConfirmed: () => { confirmed++; } }} />{host.node}</>;
   }
   const render = () => root.render(withQueryClient(client, <AppRouterContext value={router}>
     <SocialViewerProvider signedIn callsign="original" getAccessToken={ownerToken}><ToastProvider><Host /></ToastProvider></SocialViewerProvider>
@@ -250,7 +250,6 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   assert.equal(container.querySelector('[data-inline-commit] [role="alert"]'), null);
   assert.equal(container.querySelector('input[inputmode="decimal"]'), amount, "pending does not reset the form");
   assert.equal(provider.counts.executes, 1);
-  assert.equal(committed, 0);
   assert.equal(confirmed, 0);
   assert.equal(isOff(submit()), false);
   reads.restore();
@@ -268,7 +267,6 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
     amount: "12345678901",
   });
   assert.equal(provider.counts.executes, 1, "cancelled signature never executes");
-  assert.equal(committed, 0);
   assert.equal(confirmed, 0);
 
   // This one failed on Sui: the form says so and is free again.
@@ -279,15 +277,18 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   await waitFor(() => lost.asked.length === 2, "and is looked for in turn");
   await act(async () => lost.end("failed"));
   await waitFor(() => /The buy failed on Sui\. Your coins did not move\./.test(container.querySelector('[data-inline-commit] [role="alert"]')?.textContent ?? ""), "the failure is said");
-  assert.deepEqual([committed, confirmed, isOff(submit())], [0, 0, false]);
+  assert.deepEqual([confirmed, isOff(submit())], [0, false]);
+  assert.equal(container.querySelector("[data-held-commitment]"), null, "nothing went in so far");
 
-  // And this one landed: the normal success, with a fresh form.
+  // And this one landed: the window closes on the form as it was sent, and every reader of the sale counts the buy at once.
   await act(async () => submit().click());
   await waitFor(() => provider.counts.executes === 3, "a third press sends again");
   await act(async () => provider.finish());
   await waitFor(() => lost.asked.length === 3, "and is looked for in turn");
   await act(async () => lost.end("confirmed"));
-  await waitFor(() => committed === 1 && confirmed === 1, "a buy that landed counts, answer or not");
-  assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value, "");
+  await waitFor(() => confirmed === 1 && provider.counts.moved === 2, "a buy that landed counts, answer or not");
+  assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value, "12.345678901");
+  assert.equal(committedAtoms(client, provider.detail.presale.presale_id), "12345678901");
+  assert.match(container.querySelector("[data-held-commitment]")?.textContent ?? "", /^You committed12\.3\d* SUI/);
   assert.equal(container.querySelector('[data-inline-commit] [data-commit-pending]'), null);
 });

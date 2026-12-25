@@ -11,17 +11,15 @@ import type {
   HomeTrader,
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
-import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
+import type { HomeTraderResults, TraderCoinSales, TraderSoldCoin } from "@blast/core/modules/social/contracts/trader-results.ts";
 import {
   account,
   accountResults,
-  accountSale,
-  accountSample,
   board,
   longResults,
   miraResults,
   sale,
+  traderSale,
 } from "./example-board.ts";
 import type { BoardQuery } from "./feed.ts";
 import type { LiveCoins } from "./Leaderboard.tsx";
@@ -384,15 +382,16 @@ test("a failure belongs to its query: first load, refresh and a new page", async
 // Answers the reads of single sales; the profile read for an X handle fails.
 function mockSales(
   t: test.TestContext,
-  answer: (args: URLSearchParams) => SmartMoneyPage | Promise<SmartMoneyPage>,
+  answer: (coin: string) => TraderCoinSales | null,
 ) {
   const asked: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: string | URL) => {
     const url = new URL(String(input), "http://127.0.0.1");
-    if (!url.pathname.includes("smart-money"))
-      return new Response("{}", { status: 404 });
-    asked.push(String(url.searchParams));
-    return Response.json(await answer(url.searchParams));
+    const coin = url.searchParams.get("coin");
+    if (!coin || !url.searchParams.has("results")) return new Response("{}", { status: 404 });
+    asked.push(url.pathname + url.search);
+    const sales = answer(coin);
+    return Response.json(sales, { status: sales ? 200 : 503 });
   });
   return asked;
 }
@@ -503,39 +502,85 @@ test("a trader without a picture gets the first letter of the name shown", async
 });
 
 test("a coin's line opens its own sales and leaves the other lines as they are", async (t) => {
-  const asked = mockSales(t, (args) => {
-    // Sales that make another result than ORBIT's line.
-    if (args.get("coin") !== sale.coin) return accountSample("mira");
-    return args.has("before")
-      // The same cursor again ends the history instead of looping.
-      ? { ...accountSample("mira", "cursor-1"), trades: [{ ...accountSale, position: "1:2:3:7", profitUsd: "120.00" }] }
-      : { ...accountSample("mira", "cursor-1"), trades: [accountSale] };
-  });
-  const host = await mount(t, async () => board);
+  const answers: Record<string, TraderCoinSales | null> = {
+    SUI: { total: 2, sales: [traderSale(0, "684.52"), traderSale(1, "120.00")] },
+    // The server sends the newest sales of a long list.
+    ORBIT: { total: 60, sales: Array.from({ length: 7 }, (_, n) => traderSale(n, "10.00")) },
+    LUNA: null,
+  };
+  const asked = mockSales(t, (coin) => answers[coin.split("::")[2]!]!);
+  let results = miraResults;
+  const host = await mount(t, async () => ({ ...board, clock_ms: board.clock_ms + skew }), async () => results);
   const history = await openTrades(host, "Mira", "mira");
   assert.deepEqual(asked, [], "nothing is read before a coin is opened");
   const toggle = (symbol: string) => history.querySelector('[aria-label="Sales of ' + symbol + '"]')!;
 
   await click(toggle("SUI"));
-  const sales = await waitFor(() => history.querySelector('section[aria-label="Sales of $SUI"] article')?.parentElement, "sales");
+  const sales = await waitFor(() => history.querySelector('section[aria-label="Sales of $SUI"] article')?.closest("section"), "sales");
   assert.equal(toggle("SUI").getAttribute("aria-controls"), sales.id);
-  assert.deepEqual(rows(sales), ["$SUI sale"]);
+  assert.deepEqual(rows(sales), ["$SUI sale", "$SUI sale"]);
+  assert.match(sales.querySelector("article")!.textContent!, /Cost \$400.*Sold \$1\.1K.*171\.13%Card$/);
   assert.ok(sales.querySelector('[aria-label="Open SUI trade card"]'));
-  const coin = encodeURIComponent(sale.coin);
-  assert.deepEqual(asked, ["callsign=mira&coin=" + coin + "&outcome=all"]);
-  await click(buttonNamed(sales, "Load older sales")!);
-  await waitFor(() => rows(sales).length === 2, "older sales");
-  assert.equal(asked[1], "callsign=mira&coin=" + coin + "&outcome=all&before=cursor-1");
-  assert.equal(buttonNamed(sales, "Load older sales"), undefined);
-  assert.doesNotMatch(sales.textContent!, /not listed/, "both sales together make the line's result");
+  assert.deepEqual(asked, ["/api/social/home/traders?results=mira&coin=" + encodeURIComponent(sale.coin)]);
 
   await click(toggle("ORBIT"));
-  await waitFor(() => /The sales of this coin are not listed one by one/.test(history.textContent!), "no single sales");
-  assert.equal(history.querySelector('section[aria-label="Sales of $ORBIT"] article') === null, true);
-  assert.deepEqual(rows(sales).length, 2, "the coin opened before stays open");
+  const long = await waitFor(() => history.querySelector('section[aria-label="Sales of $ORBIT"] article')?.closest("section"), "a long list");
+  assert.equal(rows(long).length, 5);
+  await click(buttonNamed(long, "Show newest 7")!);
+  assert.equal(rows(long).length, 7);
+  assert.match(long.textContent!, /7 of 60 sales/);
+  assert.equal(rows(sales).length, 2, "the coin opened before stays open");
+
+  // A new sale of the coin reads its list again, and the list stays while it does.
+  answers.SUI = { total: 3, sales: [2, 1, 0].map((n) => traderSale(n, "1.00")) };
+  const [orbit, sui] = miraResults.wins.coins;
+  results = { ...miraResults, wins: { ...miraResults.wins, coins: [orbit!, { ...sui!, amount: sui!.amount + "0", sales: 3 }] } };
+  await refreshNow();
+  await waitFor(() => rows(sales).length === 3, "the new sale");
+  assert.equal(asked.length, 3, "only that coin is read again");
   await click(tab(history, "Losses"));
   await click(tab(history, "Wins"));
   assert.equal(history.querySelector('section[aria-label^="Sales of"]') === null, true);
+
+  await click(tab(history, "Losses"));
+  await click(toggle("LUNA"));
+  const again = await waitFor(() => buttonNamed(history, "Try again"), "a failed read");
+  answers.LUNA = { total: 0, sales: [] };
+  await click(again);
+  await waitFor(() => /The sales of this coin are not listed one by one/.test(history.textContent!), "a history too long to list");
+});
+
+test("an open list behind its line is read once more, and says so when it cannot be read", async (t) => {
+  const wait = globalThis.setTimeout;
+  const later: (() => void)[] = [];
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => (ms === 10_000 ? later.push(run) : wait(run, ms)));
+  let answer: TraderCoinSales | null = { total: 2, sales: [traderSale(1, "1.00"), traderSale(0, "1.00")] };
+  const asked = mockSales(t, () => answer);
+  const [orbit, line] = miraResults.wins.coins;
+  const withLine = (more: Partial<TraderSoldCoin>) => ({ ...miraResults, wins: { ...miraResults.wins, coins: [orbit!, { ...line!, sales: 2, ...more }] } });
+  let results = withLine({});
+  const host = await mount(t, async () => ({ ...board, clock_ms: board.clock_ms + skew }), async () => results);
+  const history = await openTrades(host, "Mira", "mira");
+  await click(history.querySelector('[aria-label="Sales of SUI"]')!);
+  const sales = await waitFor(() => history.querySelector('section[aria-label="Sales of $SUI"] article')?.closest("section"), "sales");
+  const icon_url = "https://cdn.blast.fun/other.png";
+  results = withLine({ icon_url });
+  await refreshNow();
+  assert.deepEqual([asked.length, later.length], [1, 0], "another picture of the coin is no new sale");
+
+  // The line counts a third sale. The server still gives the answer it kept.
+  results = withLine({ icon_url, amount: line!.amount + "0", sales: 3 });
+  await refreshNow();
+  await waitFor(() => asked.length === 2, "the new sale's read");
+  answer = null;
+  await act(async () => later[0]!());
+  const again = await waitFor(() => buttonNamed(sales, "Try again"), "the failed read");
+  assert.equal(rows(sales).length, 2, "the last list stays");
+  answer = { total: 3, sales: [2, 1, 0].map((n) => traderSale(n, "1.00")) };
+  await click(again);
+  await waitFor(() => rows(sales).length === 3, "the whole list");
+  assert.equal(buttonNamed(sales, "Try again"), undefined);
+  assert.deepEqual([asked.length, later.length], [4, 1]);
 });
 
 test("the lists follow each refresh of the board until the row closes, and a refresh without lists keeps them", async (t) => {

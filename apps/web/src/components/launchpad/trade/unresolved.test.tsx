@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CURVE_PAYMENT_PATH } from "@blast/core/modules/launchpad-coin/curve-payment.ts";
+
 import { createActionController, type ActionController, type SignerSource } from "../transaction/controller";
-import { fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { fixturePrivySigner, fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { sponsorCurveTrade } from "../../../../test/fixtures/launchpad/trade/sponsor.ts";
 import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerProvider";
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
@@ -264,6 +268,74 @@ test("a curve confirmation follows its signer across navigation and stays out of
       }
     });
   }
+});
+
+test("a buy still open in the wallet is not sent once its trader left, also when a sell was pressed after it", async (t) => {
+  const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+  const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { document } = installTestDom();
+  const fixture = createTradeFixtureChain();
+  // An embedded wallet: Blast pays its fee, so a buy and a sell spend different coins and both can be open at once.
+  const embedded = { ...fixturePrivySigner(), accessToken: async () => "fixture-access-token" };
+  let sent = 0;
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) === CURVE_PAYMENT_PATH) return Response.json(await sponsorCurveTrade(fixture, embedded.address, SUI_COIN_TYPE, JSON.parse(String(init?.body))));
+    if (String(url).endsWith("/execute")) sent += 1;
+    return Response.json({}, { status: 503 });
+  });
+  fixture.state.meme[embedded.address] = 5_000_000_000_000_000n;
+  const approval = Promise.withResolvers<void>();
+  let asked = 0;
+  const signer = { ...embedded, signTransaction: async (bytes: Uint8Array) => {
+    asked += 1;
+    if (asked > 1) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+    await approval.promise;
+    return embedded.signTransaction(bytes);
+  } };
+  const signers: SignerSource = { kinds: ["privy"], current: () => signer, connect: async () => signer };
+  const chain = { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" as const };
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    approval.resolve();
+    await act(async () => root.unmount());
+    container.remove();
+  });
+  let session!: CurveTradeSession;
+  function Trade() {
+    session = useCurveTrade();
+    return null;
+  }
+  const render = (account: string) => act(async () => root.render(
+    <SocialViewerProvider signedIn accountId={account}>
+      <ToastProvider>
+        <LaunchpadSignerSourceProvider source={signers}>
+          <CurveTradeProvider chain={chain} launchId={TRADE_LAUNCH_ID} report={() => {}} commitOutcome={() => {}} reportOutcome={() => {}}>
+            <Trade />
+          </CurveTradeProvider>
+        </LaunchpadSignerSourceProvider>
+      </ToastProvider>
+    </SocialViewerProvider>,
+  ));
+  await render("first");
+  const { buy, sell } = session.controllers;
+  const press = (controller: ActionController<CurveTradeInput>, amount: string) => act(async () => {
+    controller.edit({ ...controller.getState().input, amount });
+    controller.submit({ confirmInWallet: true });
+  });
+  await press(buy, "10");
+  await waitFor(() => asked === 1, "the buy's signature request", 5_000);
+  await press(sell, "1000");
+  await waitFor(() => sell.getState().phase === "rejected", "the sell refused in the wallet", 5_000);
+  await render("second");
+  await act(async () => approval.resolve());
+  await waitFor(() => buy.getState().phase !== "signing", "the end of the buy", 5_000);
+  const end = buy.getState();
+  assert.match(end.phase === "failed" ? end.message : end.phase, /Your account changed\. Nothing was submitted/);
+  assert.equal(sent, 0);
 });
 
 const settle = async (turns = 300) => {

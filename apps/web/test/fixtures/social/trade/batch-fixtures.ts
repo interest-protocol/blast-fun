@@ -65,6 +65,8 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     moved: 0,
     /** The account that pressed is still signed in. */
     here: true,
+    /** The wallet it trades with now; null while that drops out. */
+    active: wallet as string | null,
     /** What it answers; a promise for one that takes its time, or never comes. */
     answer: (build: TradeBatchBuild): unknown => build,
     /** The wallet's own gas is looked up. Throws when it cannot pay. */
@@ -162,6 +164,7 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     walletSigner: (address) => ({ fee: "wallet", address, signTransaction: async (bytes) => ({ signature: await sign(bytes), bytes: toBase64(bytes) }) }),
     moved: () => { world.moved += 1; },
     canSubmit: () => world.here,
+    stillActive: (address) => world.active === null || world.active === address,
   };
   return Object.assign(world, { deps });
 }
