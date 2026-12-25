@@ -7,7 +7,7 @@ import { explorerTransactionUrl } from "@blast/core/lib/explorer.ts";
 import { AirdropTransactions } from "#web/components/blast-ui/blocks/airdrop/AirdropProgress.tsx";
 import { runSummary } from "#web/components/blast-ui/blocks/airdrop/airdrop-status.ts";
 import { AirdropSummary } from "#web/components/blast-ui/blocks/airdrop/AirdropSummary.tsx";
-import { WalletRows } from "#web/components/blast-ui/blocks/airdrop/WalletRows.tsx";
+import { WalletRows, type RowsRequest } from "#web/components/blast-ui/blocks/airdrop/WalletRows.tsx";
 import styles from "#web/components/blast-ui/blocks/airdrop/Airdrop.module.css";
 import { CoinFacts, type BalanceFact } from "#web/components/blast-ui/blocks/vesting/CoinFacts.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
@@ -44,13 +44,19 @@ export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) 
   const form = useAirdrop(concurrency);
   // Sending, or stopped part-way: the list is the airdrop's and stays as it is.
   const locked = form.running || !!form.listed;
-  const [fixRequest, setFixRequest] = useState(0);
+  const [request, setRequest] = useState<RowsRequest | null>(null);
   /** Takes the trader to what Send waits for. */
   function goTo(target: IssueTarget) {
     const land = () => landOnField(document.querySelector<HTMLElement>(TARGETS[target]));
-    if (target === "fix") setFixRequest((count) => count + 1);
-    // The rows to fix, or the next list, have to be drawn first.
-    if (target === "fix" || form.finished) requestAnimationFrame(land);
+    if (target === "fix") setRequest({ view: "fix" });
+    if (target === "check") {
+      // Safari leaves the focus in the field when a button is pressed, and a row being typed into keeps its caution back.
+      document.querySelector<HTMLElement>(`#${WALLETS_ID} :focus`)?.blur();
+      form.rows.writeOut();
+      setRequest({ view: "check", ids: new Set(form.parsed.unwritten) });
+    }
+    // The rows to fix or to check, or the next list, have to be drawn first.
+    if (target === "fix" || target === "check" || form.finished) requestAnimationFrame(land);
     else land();
   }
   return (
@@ -60,7 +66,7 @@ export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) 
         {/* Not a disabled fieldset: a locked list can still be searched, paged and copied from. */}
         <div className={styles.fields}>
           <CoinSection form={form} locked={locked} />
-          <RecipientsSection form={form} locked={locked} fixRequest={fixRequest} onFix={() => goTo("fix")} />
+          <RecipientsSection form={form} locked={locked} request={request} onFix={() => goTo("fix")} />
         </div>
         <aside className={clsx("card", styles.summary)} aria-label="Airdrop summary">
           <Summary form={form} />
@@ -80,6 +86,7 @@ const TARGETS: Readonly<Record<IssueTarget, string>> = {
   amount: "#airdrop-amount",
   rows: `#${WALLETS_ID} input[aria-label^="Wallet address"]`,
   fix: `#${WALLETS_ID} [aria-invalid="true"]`,
+  check: `#${WALLETS_ID} [data-kind]`,
 };
 
 function CoinSection({ form, locked }: Readonly<{ form: AirdropForm; locked: boolean }>) {
@@ -122,7 +129,7 @@ function balanceFact(form: AirdropForm, hidden: boolean): BalanceFact {
   return { status: "ready", exact: exactAmount(form.balance.atoms, form.decimals) };
 }
 
-function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form: AirdropForm; locked: boolean; fixRequest: number; onFix: () => void }>) {
+function RecipientsSection({ form, locked, request, onFix }: Readonly<{ form: AirdropForm; locked: boolean; request: RowsRequest | null; onFix: () => void }>) {
   const file = useRef<HTMLInputElement>(null);
   const each = useRef<HTMLDivElement>(null);
   const { coin, list, listed, rows } = form;
@@ -164,6 +171,7 @@ function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form:
               {parsed.issues.length.toLocaleString("en-US")} to fix
             </KitButton>
           ) : null}
+          {parsed.notWallets ? <span className={styles.caution}>{parsed.notWallets.toLocaleString("en-US")} not {parsed.notWallets === 1 ? "a wallet" : "wallets"}</span> : null}
           {parsed.repeated ? <span>{parsed.repeated.toLocaleString("en-US")} {parsed.repeated === 1 ? "repeat" : "repeats"} merged</span> : null}
         </span>
         <KitButton disabled={locked} size="sm" type="button" variant="line" onClick={() => file.current?.click()}>Upload CSV</KitButton>
@@ -173,7 +181,7 @@ function RecipientsSection({ form, locked, fixRequest, onFix }: Readonly<{ form:
         amounts={list.mode === "listed"}
         disabled={locked}
         each={list.mode === "same" ? list.amount : null}
-        fixRequest={fixRequest}
+        request={request}
         notes={parsed.notes}
         onAdd={rows.add}
         onChange={rows.change}

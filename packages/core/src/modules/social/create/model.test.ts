@@ -122,7 +122,7 @@ test("each check of the design, with its message", () => {
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, address: "0x12" }, base.token_recipients[1]!] }),
-    ["split:token_recipients.0.address:Not a Sui address: Team"],
+    ["split:token_recipients.0.address:62 characters missing: Team"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, cliff: 13 }, base.token_recipients[1]!] }),
@@ -148,7 +148,7 @@ test("the contract's own limits the design leaves to the chain (OA-13)", () => {
   assert.deepEqual(messages({ ...base, target: 20_000_000_000 }).slice(0, 1), ["raise:target:Use at most $10B"]);
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, address: addr("0") }, base.token_recipients[1]!] }),
-    ["split:token_recipients.0.address:Zero address: Team"],
+    ["split:token_recipients.0.address:Not a wallet: Team"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, duration: 121, cliff: 0 }, base.token_recipients[1]!] }),

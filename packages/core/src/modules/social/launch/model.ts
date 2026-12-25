@@ -9,7 +9,7 @@ import { launchMaxAmount, validLaunchAmount } from "../contracts/launch-amount.t
 import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { NOT_AN_ADDRESS, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle, normalizeSaleLink, normalizeSaleTagline, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
@@ -274,8 +274,8 @@ export function launchVenueTiers(rules: Pick<LaunchRules, "cetus_tiers" | "bluef
 }
 
 const SYMBOL = /^[A-Z][A-Z0-9_]*$/;
-/** A wallet the contract pays: a full address, never 0x0 (`errors::invalid_destination`). */
-const payable = (address: string): boolean => isWholeSuiAddressInput(address) && !/^0x0{64}$/i.test(address);
+/** What is wrong with a wallet the contract pays: it takes a full address, never 0x0 (`errors::invalid_destination`). */
+const recipientWalletIssue = (address: string): string | null => address ? payeeProblem(address) : "Add this wallet's Sui address";
 
 /**
  * Everything left to fix before the launch can be published, in the form's
@@ -306,7 +306,8 @@ function validateLaunchSplit(draft: LaunchDraft, rules: LaunchRules, add: AddLau
   if (draft.curve_bps < 1) add("split", "curve_bps", "Curve needs a share");
   if (draft.pool_bps < 1) add("split", "pool_bps", "Pool needs a share");
   draft.recipients.forEach((row, index) => {
-    if (!payable(row.address.trim())) add("split", `recipients.${index}.address`, "Add this wallet's Sui address");
+    const walletIssue = recipientWalletIssue(row.address.trim());
+    if (walletIssue) add("split", `recipients.${index}.address`, walletIssue);
     if (!(row.bps > 0)) add("split", `recipients.${index}.bps`, "Give this wallet a share");
   });
   const limit = launchRecipientLimit(draft, rules);
@@ -336,7 +337,7 @@ export function launchCreatorFeeRecipient(draft: CreatorFeeInput):
   }
   const input = draft.creator_fee_recipient.trim();
   if (!input) return { kind: "publishing_wallet" };
-  if (payable(input)) return { kind: "address", address: input.toLowerCase() };
+  if (payeeProblem(input) === null) return { kind: "address", address: input.toLowerCase() };
   if (/^@[a-z0-9_]{1,15}$/i.test(input)) return { kind: "x", handle: input.slice(1) };
   return { kind: "invalid" };
 }
@@ -354,7 +355,11 @@ export function launchFeeTotalBps(draft: Pick<LaunchDraft, "creator_fee_bps" | "
 function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
   if (launchCreatorFeeRecipient(draft).kind === "invalid") {
     if (draft.creator_fee_recipient === undefined) add("fees", "creator_x_handle", "Enter a valid X handle");
-    else add("fees", "creator_fee_recipient", "Enter a full Sui address or an @handle");
+    else {
+      const input = draft.creator_fee_recipient.trim();
+      const problem = payeeProblem(input) ?? NOT_AN_ADDRESS;
+      add("fees", "creator_fee_recipient", problem === NOT_AN_ADDRESS && !input.startsWith("0x") ? "Enter a full Sui address or an @handle" : problem);
+    }
   }
   const feeTotal = launchFeeTotalBps(draft);
   // Not the total again: every screen that shows this error shows the total
@@ -365,7 +370,8 @@ function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
   const seen = new Set<string>();
   draft.fee_recipients.forEach((row, index) => {
     const address = row.address.trim().toLowerCase();
-    if (!payable(address)) add("fees", `fee_recipients.${index}.address`, "Add this wallet's Sui address");
+    const walletIssue = recipientWalletIssue(address);
+    if (walletIssue) add("fees", `fee_recipients.${index}.address`, walletIssue);
     else if (seen.has(address)) add("fees", `fee_recipients.${index}.address`, "Each fee recipient needs its own wallet");
     seen.add(address);
     if (!(row.bps > 0)) add("fees", `fee_recipients.${index}.bps`, "Give this wallet a share");

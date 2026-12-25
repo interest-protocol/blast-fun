@@ -22,6 +22,7 @@ import { cx, createSlots } from "./cx";
 import { fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
 import type { SignLabel } from "./create-review-model";
 import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
+import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } from "#web/lib/sui-address-input.ts";
 
 /**
@@ -81,7 +82,10 @@ function CrAddressIn({ value, onValue, onLeave, addressError, addressNote, showL
     setLongInput(null);
     onValue(address);
   });
-  const error = destination.name ? (showLookupError ? destination.error : null) : addressError && (destination.refusal ?? addressError);
+  // The draft holds nothing while the text is too long for it, so its own message would ask for an address that is there.
+  const longError = longInput && wholeSuiAddressProblem(longInput);
+  const typedError = addressError && (destination.refusal ?? longError ?? addressError);
+  const error = destination.name ? (showLookupError ? destination.error : null) : typedError;
   const description = [error ? `cr-error-${path}` : null, describedBy].filter(Boolean).join(" ") || undefined;
 
   return <div className={cx(className)}>

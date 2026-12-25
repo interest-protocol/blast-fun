@@ -44,3 +44,8 @@ function unreadableProblem(text: string): string {
   if (/^0x[0-9a-f]+(?:…|\.{2,3})[0-9a-f]+$/i.test(text)) return "Paste the full address, not the short one";
   return NOT_AN_ADDRESS;
 }
+
+/** The same for a field that pays a wallet: nobody has 0x0, so what is sent there is gone. */
+export function payeeProblem(value: string): string | null {
+  return /^0x0{64}$/i.test(value.trim()) ? "Not a wallet" : wholeSuiAddressProblem(value);
+}

@@ -6,6 +6,8 @@ import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createStore } from "zustand/vanilla";
 
+import type { BlastModeBarProps } from "../src/components/blast-ui/blocks/home/desktop/BlastModeBar.tsx";
+import type { Round, Rounds } from "../src/components/blast-ui/blocks/home/desktop/blast-mode-rounds.ts";
 import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled-page.ts";
 
 /** One load for the file: a module gives its sheet up once. */
@@ -26,7 +28,7 @@ function barOf([{ BlastModeBar }, , , , { useKitPopoverTrigger }]: Loaded) {
   return function Bar(over: Partial<ComponentProps<typeof BlastModeBar>>) {
     const presetTrigger = useKitPopoverTrigger();
     return <BlastModeBar {...still} amount="2" balances={{ SUI: "4.2", USDC: "2.36" }}
-      draft={null} onAmount={none} onDraft={none} onExit={none} onPay={none} pay="SUI" presetTrigger={presetTrigger} wallet="" {...over} />;
+      draft={null} onAmount={none} onDraft={none} onExit={none} onPay={none} onTakeOut={none} pay="SUI" presetTrigger={presetTrigger} rounds={{ out: null, next: null }} wallet="" {...over} />;
   };
 }
 
@@ -128,5 +130,76 @@ test("every part of the bar has its room at every width, whatever the amount and
       });
       assert.deepEqual(seen, { inside: true, apart: true, chosen: true, exit: true }, `${amount} at ${width}px`);
     }
+  }
+});
+
+/** Where the coins stand in the bar, and which of them a press can take out. Run in the page. */
+function measureCoins() {
+  // Measured once the coins are in: they grow into their places.
+  for (const motion of document.getAnimations()) if (motion.effect?.getComputedTiming().endTime !== Infinity) motion.finish();
+  const bar = document.querySelector('[aria-label="Blast mode"]')!;
+  const box = (element: Element) => element.getBoundingClientRect();
+  const shows = (part: Element) => part.checkVisibility({ checkOpacity: true }) && box(part).width > 0;
+  const several = [...bar.querySelectorAll("[data-rounds] *")].filter(shows).map(box);
+  const sell = shows(bar.querySelector("[data-sell]")!);
+  const words = [...bar.querySelectorAll("[data-rounds] [data-end] + *")].some(shows);
+  const said = [bar.querySelector('[role="radiogroup"]')!, bar.querySelector("[data-sell]")!].filter(shows).map(box);
+  return {
+    sell,
+    words,
+    first: box(bar.querySelector("[data-rounds] [data-end]")!).left,
+    last: box(bar.querySelector("[data-rounds] [data-end]")!).right,
+    left: Math.min(...several.map(({ left }) => left)) - Math.max(...said.map(({ right }) => right)),
+    right: box(bar.querySelector("[aria-keyshortcuts=Escape]")!).left - Math.max(...several.map(({ right }) => right)),
+    // A press in the middle, and at the bar's upper and lower edge, hits the coin's own button.
+    taken: [...bar.querySelectorAll<HTMLElement>('[aria-label^="Take"]')].filter((button) => {
+      const { left, width: wide } = box(button);
+      const { top, bottom } = box(bar);
+      return [top + 2, (top + bottom) / 2, bottom - 2].every((y) => button.contains(document.elementFromPoint(left + wide / 2, y)));
+    }).length,
+  };
+}
+
+/** The bar with each of the rounds, at every width. */
+async function measureRounds({ page, Bar, shell, styles }: NonNullable<Awaited<ReturnType<typeof open>>>, states: Readonly<Record<string, Rounds>>, own: Partial<BlastModeBarProps>) {
+  const [css] = cssOrders(styles);
+  const seen = [];
+  for (const [state, rounds] of Object.entries(states)) {
+    await showMarkup(page, renderToStaticMarkup(<div className={shell.shell}><main className={shell.main}><Bar rounds={rounds} {...own} /></main></div>), css!);
+    for (const width of [761, 880, 1024, 1140, 1240, 1300, 1440, 1728, 2560]) {
+      await page.setViewportSize({ width, height: 723 });
+      seen.push({ state, width, gathers: rounds.next?.coins.length ?? 0, ...await page.evaluate(measureCoins) });
+    }
+  }
+  return seen;
+}
+
+test("several quick trades stand clear of what the bar says at every width, whatever the balances, and every gathering coin can be taken out", async (t) => {
+  const home = await open(t);
+  if (!home) return;
+  const coins = (state: Round["coins"][number]["state"], count = 3, from = 0) => Array.from({ length: count }, (_, at) => ({ id: from + at, state, side: "buy" as const, coin: `C${from + at}`, symbol: `C${from + at}` }));
+  const round = (phase: Round["phase"], of: Round["coins"], walletName: string | null = null): Round => ({ id: of[0]!.id, phase, asks: walletName !== null, walletName, coins: of });
+  const asking = (count: number) => round("signing", coins("buying", count), "A Wallet With A Very Long Name");
+  const next = (count: number) => round("gathering", coins("waiting", count, 8));
+  const three = {
+    "3 gathering": { out: null, next: next(3) }, "3 on their way": { out: round("landing", coins("buying")), next: null }, "3 bought": { out: round("done", coins("bought")), next: null },
+    "2 of 3 bought": { out: round("done", [...coins("bought", 2), ...coins("not_bought", 1, 2)]), next: null },
+  };
+  const more = {
+    "4 gathering": { out: null, next: next(4) }, "8 gathering": { out: null, next: next(8) }, "8 on their way": { out: asking(8), next: null },
+    "12 gathering": { out: null, next: next(12) }, "3 and 2": { out: asking(3), next: next(2) }, "3 and 5": { out: asking(3), next: next(5) }, "8 and 8": { out: asking(8), next: next(8) }, "8 and 12": { out: asking(8), next: next(12) },
+  };
+  const large = { amount: "123456.25", balances: { SUI: "123,456.78", USDC: "1,234,567.89" } };
+  // Only below this width, or beyond eight, may the first of many be counted: "+5" and the last three.
+  for (const [own, small] of [[{}, 1024], [large, 1240]] as const) {
+    const seen = await measureRounds(home, { ...three, ...more }, own);
+    assert.deepEqual(seen.filter(({ left, right }) => left < 4 || right < 4), [], "nothing stands over anything else");
+    assert.deepEqual(seen.filter(({ taken, gathers, width }) => taken !== gathers && !(taken === 3 && (gathers > 8 || width < small && gathers > 4))), [], "every gathering coin can be taken out, of more than eight the last three");
+    const moved = (place: "first" | "last", of: typeof seen) => of.filter((here) => of.some((other) => other.width === here.width && Math.abs(other[place] - here[place]) > .5));
+    assert.deepEqual(moved("first", seen.filter(({ state }) => state in three)), [], "nothing moves from the first press to the check");
+    const [withWords, without] = [true, false].map((words) => seen.filter((row) => row.state.endsWith("gathering") && row.words === words));
+    assert.deepEqual([...moved("last", withWords!), ...moved("last", without!)], [], "a coin more grows the row to the left, and moves it once at most: where the words go");
+    assert.deepEqual(withWords!.filter(({ width, gathers }) => without!.some((row) => row.width === width && row.gathers < gathers)), [], "words that went do not come back with a coin more");
+    if (own !== large) assert.deepEqual(seen.filter(({ sell, state, width }) => !sell && width >= 1240 && (state in three || ["4 gathering", "3 and 2", "8 on their way"].includes(state))), [], "up to five pictures leave Sell where it is");
   }
 });

@@ -11,6 +11,7 @@ import { NO_PAYMENT } from "../../../../test/fixtures/launchpad/trade/no-payment
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
+import type { TradeSideRequest } from "./coin-trade-visibility.ts";
 import type { SignerSource } from "#web/components/launchpad/transaction/controller.ts";
 import type { LaunchpadSigner } from "#web/components/launchpad/transaction/signer.ts";
 
@@ -30,6 +31,7 @@ const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { TradeRail } = await import("#web/components/launchpad/trade/TradeRail.tsx");
 const { SwapForm } = await import("./SwapForm");
 const { CoinSheet } = await import("./CoinSheet");
+const { CoinTradeRequest } = await import("./coin-trade-visibility.ts");
 
 const usd = FIXTURE_COINS[0]!;
 const sui = FIXTURE_COINS[1]!;
@@ -244,7 +246,7 @@ test("a DCA to another wallet names it in full, and that it cannot be reversed",
   await press('[role="switch"][id$="-order-recipient-on"]');
   await type("amount", "100");
   await type("recipient", "0xabc");
-  assert.equal(text("[data-trade]"), "Enter a full Sui wallet address");
+  assert.equal(text("[data-trade]"), "61 characters missing");
   assert.equal(row("All proceeds go to"), null, "half an address is nowhere to send money");
   await type("recipient", address);
   assert.deepEqual([row("All proceeds go to"), row("Once sent")], [address, "Cannot be reversed"]);
@@ -694,7 +696,10 @@ for (const [holds, atoms, pays, says] of [["SUI", "140000000000", "SUI", "Place 
   });
 }
 
-/** A coin page's own Buy, open for a wallet that holds `usdc` and `atoms` of SUI; the balances it asked for come back with it. */
+/**
+ * A coin page's own Buy, open for a wallet that holds `usdc` and `atoms` of SUI; the balances it asked for come back
+ * with it. `pressBuy` is the page's bottom Buy button.
+ */
 async function openBuy(t: test.TestContext, held: Readonly<{ usdc: string; atoms: string }>, traded = coin) {
   let now = { address: ME, ...held };
   suiWallet(t, () => ({ address: now.address, usd: now.usdc, traded: "0", sui: now.atoms }), { down: false });
@@ -708,25 +713,30 @@ async function openBuy(t: test.TestContext, held: Readonly<{ usdc: string; atoms
   document.body.appendChild(container);
   const root = createRoot(container);
   const client = createTestQueryClient();
+  let request: TradeSideRequest | null = null;
   t.after(async () => {
     await act(async () => root.unmount());
     client.clear();
     container.remove();
   });
   const show = async () => {
-    await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="pilot" getAccessToken={async () => "token"}>
+    await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="pilot" getAccessToken={async () => "token"}><CoinTradeRequest value={request}>
     <CoinSheet first={{ kind: "trade", key: usd.key, out: traded.key, focus: traded.key }} session={1} inline open
       wallet={{ status: "ready", address: now.address, fee: "wallet", coins: [usd, sui] }} extraCoins={[traded]}
       trading={{ signedIn: true, walletAddress: now.address, onSignIn: () => undefined, listCoins: async () => [],
         requestQuote: async () => ({ status: "error" }), trade: async () => assert.fail("opening the ticket trades nothing") }}
       onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
-  </SocialViewerProvider>)));
+  </CoinTradeRequest></SocialViewerProvider>)));
     // USDC is read first, and SUI only once there is none.
     await act(async () => settleQueries(client));
     await act(async () => settleQueries(client));
   };
   await show();
-  return { container, asked, switchTo: (wallet: typeof now) => { now = wallet; return show(); } };
+  return {
+    container, asked,
+    switchTo: (wallet: typeof now) => { now = wallet; return show(); },
+    pressBuy: () => { request = { side: "buy" }; return show(); },
+  };
 }
 
 // Seen on the dev site on 24 Dec 2026: Market opened on USDC with 0 beside a wallet full of SUI.
@@ -740,6 +750,28 @@ for (const [holds, usdc, atoms, pays] of [["SUI only", "0", "140000000000", "SUI
 // Fable, 2026-12-24: the first wallet's SUI counted as the trader's own choice, so the next wallet opened on a coin it had none of.
 test("another wallet of the account starts Buy on what that wallet holds", async (t) => {
   const { container, switchTo } = await openBuy(t, { usdc: "0", atoms: "140000000000" });
+  await switchTo({ address: OTHER, usdc: "310000000", atoms: "0" });
+  assert.ok(container.querySelector('[aria-label="Change sell token (USDC)"]'), container.textContent!);
+});
+
+test("an amount typed for one wallet keeps its coin when the account moves to another", async (t) => {
+  const { container, switchTo } = await openBuy(t, { usdc: "0", atoms: "140000000000" });
+  const amount = container.querySelector<HTMLInputElement>("input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(amount, "5");
+    amount.dispatchEvent(new window.Event("input", { bubbles: true }));
+  });
+  await switchTo({ address: OTHER, usdc: "310000000", atoms: "0" });
+  assert.equal(container.querySelector<HTMLInputElement>("input")!.value, "5");
+  assert.ok(container.querySelector('[aria-label="Change sell token (SUI)"]'), "5 SUI never turns into 5 USDC");
+});
+
+test("Buy pressed over the coin picker goes back to the wallet's own coin, and the next wallet still chooses its own", async (t) => {
+  const { container, pressBuy, switchTo } = await openBuy(t, { usdc: "0", atoms: "140000000000" });
+  await act(async () => container.querySelector<HTMLElement>('[aria-label="Change sell token (SUI)"]')!.click());
+  assert.ok(container.querySelector('[aria-label="Search coins"]'), "the picker is open");
+  await pressBuy();
+  assert.ok(container.querySelector('[aria-label="Change sell token (SUI)"]'), container.textContent!);
   await switchTo({ address: OTHER, usdc: "310000000", atoms: "0" });
   assert.ok(container.querySelector('[aria-label="Change sell token (USDC)"]'), container.textContent!);
 });

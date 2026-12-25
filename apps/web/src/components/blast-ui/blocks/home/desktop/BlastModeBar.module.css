@@ -1,5 +1,5 @@
-.bar, .trade { --tone: var(--pink-accent); --tone-hi: var(--pink-text); }
-.bar[data-side="sell"], .trade[data-side="sell"] { --tone: var(--ink); --tone-hi: var(--ink); }
+.bar { --tone: var(--pink-accent); --tone-hi: var(--pink-text); }
+.bar[data-side="sell"] { --tone: var(--ink); --tone-hi: var(--ink); }
 
 /* One closed line round the whole window, over the header, the menu and the bar and under everything that opens (48 and
    up). Its corners are rounder than a Mac window's own, so those never cut it. */
@@ -28,12 +28,12 @@
 /* The dock's own place and size. It measures itself: the least needed part goes first. */
 .bar {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) repeat(3, auto) minmax(0, 1fr) auto;
   align-items: center;
   block-size: 3.25rem;
   padding-inline: .5rem;
   border-radius: var(--rd-f);
-  container-type: inline-size;
+  container: blast-bar / inline-size;
   color: var(--ink);
   font-size: .875rem;
   font-variant-numeric: tabular-nums;
@@ -44,7 +44,7 @@
   animation: arrive .18s var(--ease-std);
 }
 .bar b { font-weight: 600; }
-.bar > :is(.who, .acts, .end) { position: relative; }
+.bar > :is(.who, .act, .hold, .room, .exit) { position: relative; grid-row: 1; }
 .skin {
   position: absolute;
   inset: 0;
@@ -58,8 +58,9 @@
 .who { display: flex; align-items: center; gap: .75rem; }
 .bolt { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--rd-m); background: var(--pink-accent); color: var(--on-pink); }
 .bolt svg { inline-size: 1.25rem; block-size: 1.25rem; }
-.acts { display: flex; align-items: center; justify-self: center; gap: clamp(1rem, 2.6cqw, 2rem); }
-.act, .hold { display: flex; align-items: center; gap: .5rem; }
+.act, .hold { display: flex; align-items: center; gap: .5rem; grid-column: 3; transition: opacity .16s; }
+.act[data-sell] { grid-column: 4; margin-inline-start: clamp(1rem, 2.6cqw, 2rem); }
+.hold { grid-column: 5; margin-inline-start: clamp(1rem, 2.6cqw, 2rem); }
 
 .mouse { flex: none; }
 .mouse .body { fill: var(--ink-tint-6); stroke: var(--ink-2); stroke-width: 1.5; }
@@ -76,7 +77,6 @@
 .act[data-none] .mouse { opacity: .5; }
 .act[data-none] .mouse path[data-on] { fill: var(--ink-tint-24); }
 
-.hold { transition: opacity .16s; }
 .steps { display: flex; align-items: flex-end; gap: .125rem; }
 .steps i { inline-size: .25rem; block-size: .5rem; border-radius: var(--rd-xs); background: var(--muted); transition: background-color .12s; }
 .steps i:nth-child(2) { block-size: .625rem; }
@@ -111,29 +111,21 @@
 [data-blast-ui] .pays > button { gap: .25rem; padding-inline: .5rem; }
 [data-blast-ui] .pays > button::after { content: ""; position: absolute; inset: -.75rem 0; }
 
-.end { display: flex; align-items: center; justify-self: end; }
-.exit.exit { position: relative; justify-content: space-between; min-inline-size: 7.5rem; border-radius: var(--rd-m); background: var(--ink-tint-10); box-shadow: none; }
-.trades { position: absolute; inset-inline-end: calc(100% + 1rem); display: flex; align-items: center; gap: .75rem; }
-.trade { --rd-edge: 1rem; position: relative; display: grid; place-items: center; inline-size: 1.375rem; block-size: 1.375rem; border-radius: 50%; animation: enter .25s var(--ease-std); }
-.trade[data-end="failed"] { --tone: var(--down); --tone-hi: var(--down); }
-.trade[data-end="unknown"] { --tone: var(--muted); }
-.picture.picture.picture { --k-s: 1.375rem; --k-r: 50%; font-size: .75rem; }
-.trade > svg { inset: -.25rem; inline-size: calc(100% + .5rem); block-size: calc(100% + .5rem); }
-.closed { position: absolute; inset: -.25rem; border: .125rem solid var(--tone); border-radius: 50%; }
-.mark { position: absolute; inset: auto -.5rem -.25rem auto; display: grid; place-items: center; inline-size: 1rem; block-size: 1rem; border-radius: 50%; background: var(--tone); color: var(--on-pink); animation: enter .3s cubic-bezier(.3, 1.6, .5, 1); }
-.trade:not([data-end="confirmed"][data-side="buy"]) .mark { color: var(--bg); }
-.mark svg { inline-size: .625rem; block-size: .625rem; stroke-width: 4; }
-@keyframes enter { from { opacity: 0; transform: scale(.8); } }
+/* Where the trades on their way stand: from "Hold" to Exit, all of it that is free. What shows of them asks this room. */
+.room { grid-column: 5 / 7; display: flex; align-items: center; justify-content: flex-end; min-inline-size: 0; padding-inline: .5rem 1rem; container: blast-room / inline-size; pointer-events: none; }
+.exit.exit { position: relative; grid-column: 7; justify-content: space-between; min-inline-size: 7.5rem; border-radius: var(--rd-m); background: var(--ink-tint-10); box-shadow: none; }
 
 @media (hover: hover) {
   .exit.exit:hover, [data-blast-ui] .round.round:hover:not(:disabled) { background: var(--ink-tint-16); }
 }
-/* No room for both: the trades on their way take the place of "Hold". */
-@container (width < 70rem) { .hold[data-waits] { opacity: 0; } }
-@container (width < 58.75rem) { .trades b { display: none; } .trade:nth-last-child(n + 3) { display: none; } }
-/* Each coin shows its own trade. */
-@container (width < 53.75rem) { .hold, .trades { display: none; } }
-@container (width < 48.75rem) {
+/* No room for both: the trades on their way take the place of "Hold", several of them at every width, and many the place of "Sell" too. */
+.bar[data-waits]:not([data-waits="one"]) > .hold { opacity: 0; }
+@container blast-bar (width < 108rem) { .bar:is([data-waits="many"], [data-waits="most"]) > [data-sell] { opacity: 0; } .bar:is([data-waits="many"], [data-waits="most"]) > .room { grid-column-start: 4; } }
+@container blast-bar (width < 70rem) { .bar[data-waits] > .hold { opacity: 0; } }
+@container blast-bar (width < 67rem) { .bar[data-waits="some"] > [data-sell] { opacity: 0; } .bar[data-waits="some"] > .room { grid-column-start: 4; } }
+@container blast-bar (width < 64rem) { .bar[data-waits="few"] > [data-sell] { opacity: 0; } .bar[data-waits="few"] > .room { grid-column-start: 4; } }
+@container blast-bar (width < 53.75rem) { .hold { display: none; } }
+@container blast-bar (width < 48.75rem) {
   .who b { display: none; }
   .exit.exit { min-inline-size: 0; }
   [data-blast-ui] .pays.pays { grid-auto-columns: auto; }

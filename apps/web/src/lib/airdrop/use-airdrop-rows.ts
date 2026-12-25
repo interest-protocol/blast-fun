@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 // react-doctor-disable-next-line react-doctor/no-flush-sync -- A file must be drawn before the next key or press reaches the list; this page has no view transitions.
 import { flushSync } from "react-dom";
 
-import { applyLoad, applyPaste, isFilled, isListPaste, rowsFromText, type AirdropMode, type DraftRow, type RowsDraft } from "#web/lib/airdrop/airdrop-model.ts";
+import { applyLoad, applyPaste, isFilled, isListPaste, rowsFromText, writtenOut, type AirdropMode, type DraftRow, type RowsDraft } from "#web/lib/airdrop/airdrop-model.ts";
 
 /** A file over this size is not a wallet list (10,000 rows of address and amount fit in about 1 MB). */
 export const MAX_LIST_BYTES = 2_000_000;
@@ -54,6 +54,8 @@ export function useAirdropRows(initial: RowsDraft = EMPTY, initialUndo: string |
     change(id: number, patch: Partial<Pick<DraftRow, "address" | "amount">>) {
       edit((now) => ({ ...now, rows: now.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) }));
     },
+    /** Writes every short system address out in full. */
+    writeOut: () => edit((now) => ({ ...now, rows: now.rows.map((row) => ({ ...row, address: writtenOut(row.address) })) })),
     remove(id: number) {
       const empty = newRow();
       setList((now) => {
