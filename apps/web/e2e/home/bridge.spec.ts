@@ -165,6 +165,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await sheet.getByText("MetaMask · 0x1111…1111").waitFor({ timeout: 10_000 });
     await sheet.getByText("Balance 450").waitFor({ timeout: 10_000 });
     assert.equal((await primary(sheet).innerText()).trim(), "Enter an amount", "with a wallet the button asks for an amount");
+    // A press this soon after Connect is the second tap of a double tap, which the button ignores (kit/double-tap.ts).
+    await sheet.page().waitForTimeout(600);
     await primary(sheet).click();
     await sheet.locator("#ws-br-amt:focus").waitFor({ timeout: 5_000 });
     assert.equal(await wallets(sheet).count(), 0, "with a wallet the button no longer opens the list");
@@ -178,7 +180,7 @@ for (const frame of ["desktop", "phone"] as const) {
     assert.equal(await fromCoin(sheet).getAttribute("aria-label"), "From ETH on Base. Change");
     await sheet.locator("#ws-br-amt").fill("0.01");
     await sheet.locator("output").filter({ hasText: /^24\.7\d+$/ }).waitFor({ timeout: 15_000 });
-    assert.match(await sheet.locator(".ws-rt").innerText(), /Fast\s*~35s/);
+    assert.match(await sheet.locator(".ws-rt").innerText(), /^Mayan · Fast MCTP\s*~35s/);
     assert.equal(await sheet.getByRole("button", { name: /SUI SUI|ETH ETH/ }).count(), 0, "announce each rate unit once");
     assert.equal(await sheet.getByRole("button", { name: /SUI.*ETH.*Details|ETH.*SUI.*Details/ }).count(), 1);
     assert.equal(asked.quotes.length, 1, "one quote for the settled amount");
@@ -204,7 +206,12 @@ for (const frame of ["desktop", "phone"] as const) {
     await sheet.locator("#ws-br-amt").fill("0.0001");
     const line = sheet.locator("#ws-br-line[data-err=true]");
     await line.waitFor({ timeout: 15_000 });
-    assert.doesNotMatch(await line.innerText(), /Code:/);
+    // The sentence is plain. The code support asks for stands under it, on its own quieter line (docs/errors.md).
+    const code = await line.locator(".err-code").textContent();
+    assert.match(code ?? "", /^\s*Code: /);
+    const sentence = ((await line.textContent()) ?? "").replace(code!, "").trim();
+    assert.match(sentence, /\w+.*\.$/);
+    assert.doesNotMatch(sentence, /Code:|AMOUNT_TOO_SMALL|\n/);
     assert.equal(await sheet.locator("output").first().innerText(), "0");
   });
 
@@ -256,7 +263,8 @@ for (const frame of ["desktop", "phone"] as const) {
     const moving = await catalogFrame(t, frame, MOVING[frame]);
     await moving.sheet.locator(".ws-st[data-s=move]").waitFor();
     assert.equal(await moving.sheet.locator(".ws-stt").innerText(), "On the way");
-    assert.match((await moving.sheet.locator(".ws-sts").textContent()) ?? "", /31\.231 SUI · 0:12 left/);
+    assert.equal(await moving.sheet.locator(".ws-sts").textContent(), "Bridging · ~0:12 left");
+    assert.match((await moving.sheet.locator(".ws-st strong[data-arrived=false]").textContent()) ?? "", /^≈ 31\.231\sSUI$/);
     assert.equal((await primary(moving.sheet).innerText()).trim(), "Bridge more");
     const link = moving.sheet.locator("a.ws-ex");
     assert.equal(await link.getAttribute("target"), "_blank");
@@ -265,10 +273,16 @@ for (const frame of ["desktop", "phone"] as const) {
     const done = await catalogFrame(t, frame, DONE[frame]);
     await done.sheet.locator(".ws-st[data-s=done]").waitFor();
     assert.equal(await done.sheet.locator(".ws-stt").innerText(), "Arrived");
-    assert.equal(await done.sheet.locator(".ws-sts").textContent(), "+31.231 SUI in your Blast wallet");
-    assert.equal(await done.sheet.locator('.ws-sts img[title="SUI"]').evaluate((img) => (img as HTMLImageElement).naturalWidth > 0), true);
-    assert.deepEqual(await done.sheet.locator(".ws-q dt").allInnerTexts(), ["Sent", "Got", "Fee", "Took"]);
-    assert.equal(await done.sheet.locator(".ws-q dd[data-g=true]").textContent(), "31.231 SUI on Sui");
+    assert.equal(await done.sheet.locator(".ws-sts").textContent(), "In your Blast wallet");
+    const got = done.sheet.locator(".ws-st strong[data-arrived=true]");
+    assert.match((await got.textContent()) ?? "", /^31\.231\sSUI$/);
+    assert.equal(await got.locator('img[title="SUI"]').evaluate((img) => (img as HTMLImageElement).naturalWidth > 0), true);
+    // What was sent and what came stand side by side, each under its chain; the fee and the time are rows under them.
+    const sides = done.sheet.locator(".ws-st div:has(> strong)");
+    assert.equal(await sides.count(), 2);
+    assert.match(await sides.first().innerText(), /^Base\s+100\s+USDC/);
+    assert.match(await sides.last().innerText(), /^Sui\s+31\.231\s+SUI/);
+    assert.deepEqual(await done.sheet.locator(".ws-st .ws-rows dt").allInnerTexts(), ["Estimated fee", "Took"]);
     assert.equal((await primary(done.sheet).innerText()).trim(), "Done");
   });
 }
