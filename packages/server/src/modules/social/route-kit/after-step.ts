@@ -23,7 +23,7 @@ export async function waitForStep(client: ClientWithCoreApi, digest: string, sig
 }
 
 /** Pauses between builds, 2.25 s in all. The steps refused on 2026-12-20 and 23 went through 0.6 and 0.8 s later. */
-const REBUILD_PAUSES_MS = [150, 300, 600, 1_200];
+export const REBUILD_PAUSES_MS = [150, 300, 600, 1_200];
 
 export type FollowingStep = Readonly<{ flow: "launch" | "presale"; step: string; signal: AbortSignal }>;
 

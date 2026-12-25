@@ -64,6 +64,7 @@ import {
 import { launchCreatorFeeRecipient, launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { buildAfterStep } from "@blast/server/modules/social/route-kit/after-step.ts";
+import { liveOwnedRefs, type OwnedObjectRefs } from "@blast/server/modules/social/route-kit/owned-refs.ts";
 import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -191,7 +192,7 @@ export type SocialLaunchRoutesDependencies = Readonly<{
    * and aborted still bumped both, and only the node knows their versions now.
    * Without it the references must equal the published ones, as before.
    */
-  ownedObjectRefs?: (objectIds: readonly string[], signal: AbortSignal) => Promise<readonly (Readonly<{ object_id: string; version: string; digest: string; owner: string }> | null)[]>;
+  ownedObjectRefs?: OwnedObjectRefs;
   postQuantumPublisher?: PostQuantumPublisher | null;
   /** The publisher's terms at the price the admin website set. Without it they are the publisher's own. */
   postQuantumTerms?: (terms: LaunchPostQuantumTerms) => Promise<LaunchPostQuantumTerms>;
@@ -1255,23 +1256,10 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return built;
   }
 
-  /**
-   * The ticket and sealed cap as the node holds them now, each owned by the
-   * creator. One that is gone or held elsewhere is refused (`not_owned`): a
-   * launch that consumed the ticket has nothing left to build.
-   */
+  /** The ticket and sealed cap as the node holds them now (`liveOwnedRefs`). */
   async function liveCreationRefs(context: Context, coin: LaunchPublishCoin, creator: string): Promise<LaunchPublishCoin> {
     const ids = [coin.ticket!.object_id, coin.sealed_treasury_cap!.object_id];
-    const refs = await dependencies.ownedObjectRefs!(ids, context.request.signal).catch(() => {
-      throw new SocialRouteError("service_unavailable");
-    });
-    const [ticket, sealed] = ids.map((objectId, index) => {
-      const ref = refs[index];
-      if (!ref || normalizeSuiAddress(ref.object_id) !== normalizeSuiAddress(objectId) || normalizeSuiAddress(ref.owner) !== creator) {
-        throw new SocialRouteError("invalid_request", { extra: { field: "coin", reason: "not_owned" } });
-      }
-      return { object_id: objectId, version: ref.version, digest: ref.digest };
-    });
+    const [ticket, sealed] = await liveOwnedRefs(dependencies.ownedObjectRefs!, ids, creator, context.request.signal);
     return { ...coin, ticket, sealed_treasury_cap: sealed };
   }
 
