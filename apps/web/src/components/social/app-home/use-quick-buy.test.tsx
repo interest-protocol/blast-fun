@@ -11,6 +11,7 @@ import type { QuickBuyTap } from "./use-quick-buy";
 
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
+const { toast } = await import("sonner");
 const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { renderToString } = await import("react-dom/server");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
@@ -119,7 +120,11 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   // Another account never sees a trade the last one left on its way.
   taps.portfolio!(buy, { ...at, key: NOVA });
   await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "a buy on its way");
+  taps.portfolio!(buy, { ...at, key: NOVA });
+  await waitFor(() => words().includes("Already buying NOVA"), "and a second press on it");
   await page(false, "other");
+  // At once, not when that buy ends: one that is already sent can take a minute.
+  assert.deepEqual(toast.getToasts().map(({ id }) => String(id)).filter((id) => /^(trade-press:|already-trading)/.test(id)), []);
   await waitFor(() => !words().includes("Buying"), "it closes with the change of account");
   answer(new Error("offline"));
   await waitFor(() => [...tradeRounds.getState().values()].every(({ out, next }) => out === null && next === null), "the end of that buy");

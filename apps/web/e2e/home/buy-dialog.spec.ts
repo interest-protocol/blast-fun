@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
-import { aggregatorDown, CURVE_COIN, eventually, leastOut, openHome, PRESALE_COIN, readLeastOut, stub, typeSlippage } from "../lib/home.ts";
+import { CURVE_COIN, eventually, leastOut, openHome, PRESALE_COIN, readLeastOut, stub, typeSlippage } from "../lib/home.ts";
 
 /** "212266.5" of a coin of nine decimals, in atoms. */
 const atomsOf = (text: string) => { const [whole, part = ""] = text.split("."); return BigInt(whole! + part.padEnd(9, "0")); };
@@ -126,7 +126,6 @@ test("desktop: a graduated coin buys on the swap", async (t) => {
 
 test("desktop: Shift+Enter on the ⚡ opens the buy dialog", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await aggregatorDown(home.page);
   await home.row("AUG").waitFor();
   await home.row("AUG").hover();
   const bolt = home.buyButton("AUG");

@@ -39,9 +39,9 @@ export const stub = {
   state: () => call<{ mode: StubMode; autoTicker: boolean; checkpoint: number; coins: StubCoinState[] }>("state"),
   /** Backend requests the app made through its relay since the last reset ("GET /api/social/me", ...). */
   log: () => call<{ requests: string[] }>("log").then((r) => r.requests),
-  /** The trade routes' calls since the last reset, oldest first: quote, create, sponsor (a withdrawal's gas), execute
-   *  (signed bytes received), settle, transfer (a withdrawal recorded). */
-  trades: () => call<{ trades: { kind: "quote" | "create" | "sponsor" | "execute" | "settle" | "transfer"; symbol: string | null; at: number }[] }>("trades").then((r) => r.trades),
+  /** The trade routes' calls since the last reset, oldest first: quote, create, batch (each trade of a built one), sponsor
+   *  (a withdrawal's gas), execute (signed bytes received), settle, transfer (a withdrawal recorded). */
+  trades: () => call<{ trades: { kind: "quote" | "create" | "batch" | "sponsor" | "execute" | "settle" | "transfer"; symbol: string | null; at: number }[] }>("trades").then((r) => r.trades),
   /** Sui node methods the app asked for that the stub's fullnode does not answer, since the last reset. */
   fullnodeUnanswered: () => call<{ unanswered: string[] }>("fullnode").then((r) => r.unanswered),
   /** The viewer's portfolio and wallet holdings empty (true) or the seed holdings (false; reset restores them). */
