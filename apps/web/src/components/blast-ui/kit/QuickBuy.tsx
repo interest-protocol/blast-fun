@@ -43,7 +43,7 @@ export type QuickBuyProps = Readonly<{
   disabled?: boolean;
   /** A press signs a trade: while the signing wallet loads it shows the waiting look. */
   signs?: boolean;
-  /** Presale Buy opens a review sheet. The caller retains the signing decision. */
+  /** A coin still in presale: the press opens its form, so the button says "Join" and names no amount. */
   presale?: boolean;
   /**
    * Desktop only: the words of the styled tip shown on hover and keyboard focus. Without them the
@@ -78,9 +78,8 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
       data-quick-buy=""
       onClickCapture={hearBuy}
       onOffClick={hearBuy}
-      data-cursor={signs && wait === null && !busy && !disabled ? "buy" : undefined}
-      data-wallet-pending={wait !== null || undefined}
-      data-unavailable={wait !== null || disabled || undefined}
+      {...pressLook({ signs, busy, disabled, waiting: wait !== null })}
+      aria-haspopup={presale ? "dialog" : undefined}
       aria-label={label}
       className={quickBuyClass(form, amount)}
       onClick={onClick}
@@ -88,12 +87,21 @@ export function QuickBuy({ form, amount, coin, label, busy = false, disabled, ro
       type="button"
     >
       {form === "phone-card" ? <CardAmount amount={amount} coin={coin} routed={routed} busy={busy} presale={presale} /> : <>
-        <QuickBuyContent amount={amount} coin={coin} routed={routed} form={form} />
+        <QuickBuyContent amount={amount} coin={coin} routed={routed} form={form} presale={presale} />
         <Spinner />
       </>}
     </ActionButton>
   );
   return shown ? <><HoverTip {...shown} belowQuote={belowQuote}>{button}</HoverTip>{hint}</> : button;
+}
+
+/** What the button and the mouse over it show of a press now: a buy, or none. */
+function pressLook({ signs, busy, disabled, waiting }: Pick<QuickBuyProps, "signs" | "busy" | "disabled"> & Readonly<{ waiting: boolean }>) {
+  return {
+    "data-cursor": signs && !waiting && !busy && !disabled ? "buy" : undefined,
+    "data-wallet-pending": waiting || undefined,
+    "data-unavailable": waiting || disabled || undefined,
+  };
 }
 
 function quickBuyClass(form: QuickBuyProps["form"], amount: string | undefined) {
@@ -113,12 +121,14 @@ function useQuickBuyTip(form: QuickBuyProps["form"], label: string, tip: QuickBu
 
 function CardAmount({ amount, coin, routed, busy, presale }: Pick<QuickBuyProps, "amount" | "coin" | "routed" | "busy" | "presale">) {
   return <span><LoadingIndicator label={presale ? "Opening presale" : "Buying"} loading={busy}>
-    <BuyWords amount={amount} coin={coin} routed={routed} />
+    {presale ? "Join" : <BuyWords amount={amount} coin={coin} routed={routed} />}
   </LoadingIndicator></span>;
 }
 
-function QuickBuyContent({ amount, coin, routed, form }: Pick<QuickBuyProps, "amount" | "coin" | "routed" | "form">) {
+function QuickBuyContent({ amount, coin, routed, form, presale }: Pick<QuickBuyProps, "amount" | "coin" | "routed" | "form" | "presale">) {
   const desktop = form === "desktop";
+  // No bolt: that mark is a buy in one press.
+  if (presale) return <span className={styles.in} data-form={desktop ? "desktop" : "phone"}><span className={styles.words}>Join</span></span>;
 
   return (
     <span className={styles.in} data-form={desktop ? "desktop" : "phone"}>

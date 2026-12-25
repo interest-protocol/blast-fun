@@ -1262,6 +1262,12 @@ test("coin preview groups matching history and trade amounts apart from holder s
   assert.match(sections()[1]!.textContent!, /Priced volume\$10Buy volume\$10$/);
   await render({ ...coin, activity: undefined, spark: undefined });
   assert.deepEqual(headings(), ["Holder snapshot"]);
+
+  // Still in presale: no market and no holders, so the card tells the raise.
+  await render({ ...coin, activity: undefined, spark: undefined, holders: null, priceUsd: null, progress: 42.4,
+    presale: { raised: "$4.2K", target: "$10K", backers: 12, clock: "6h left", allowlisted: true } });
+  assert.deepEqual(headings(), ["Presale"]);
+  assert.match(sections()[0]!.textContent!, /Raised\$4\.2K · 42%Target\$10KStatus6h leftBackers12Open toAllowlist$/);
 });
 
 test("Home grades a live bonding curve even if the Home row says migrated, with or without Top 10", async t => {

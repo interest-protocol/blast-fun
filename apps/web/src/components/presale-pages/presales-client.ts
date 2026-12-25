@@ -1,6 +1,6 @@
 "use client";
 
-import { pollInterval } from "#web/lib/query/polling.ts";
+import { pollInterval, type AnsweredQuery } from "#web/lib/query/polling.ts";
 import { isPresaleViewerResponse, socialPresaleViewerResponseSchema } from "@blast/core/web/contracts/presale-schemas.ts";
 
 import { useQuery } from "@tanstack/react-query";
@@ -92,17 +92,28 @@ function spreadFallback(everyMs: number | false, read: Parameters<typeof pollInt
   return everyMs === FALLBACK_READ_MS ? pollInterval(everyMs, read) : everyMs;
 }
 
+type SaleRead = AnsweredQuery & Readonly<{ state: Readonly<{ data?: unknown }> }>;
+
+/** When a page or window that shows a sale reads it again: at its deadline, and by the clock while no hint can say it moved. */
+export function useSaleInterval(id: string): (read: SaleRead) => number | false {
+  const hints = tabActivityHints();
+  const connected = useSyncExternalStore(hints?.subscribeConnection ?? noSubscription, hints?.connected ?? disconnected, disconnected);
+  return (read) => isSaleDetail(read.state.data, id) ? spreadFallback(saleReadEveryMs(read.state.data.presale, Date.now(), connected), read) : false;
+}
+
 /** The server seeds one shared query; mutations, infra hints and deadlines refresh it. */
 export function useSaleDetailRead(detail: SocialPresaleDetail, nowMs: number) {
   const client = useAppQueryClient();
-  const hints = tabActivityHints();
-  const connected = useSyncExternalStore(hints?.subscribeConnection ?? noSubscription, hints?.connected ?? disconnected, disconnected);
   const id = detail.presale.presale_id;
+  const interval = useSaleInterval(id);
   const query = useSeededQuery(
     {
       ...presaleDetailQuery(id),
       enabled: true,
-      refetchInterval: (read) => (isSaleDetail(read.state.data, id) ? read.state.data.presale.phase === "trading" && read.state.data.terms?.buyer_vesting ? pollInterval(30_000, read) : spreadFallback(saleReadEveryMs(read.state.data.presale, Date.now(), connected), read) : false),
+      refetchInterval: (read) => {
+        const sale = read.state.data;
+        return isSaleDetail(sale, id) && sale.presale.phase === "trading" && sale.terms?.buyer_vesting ? pollInterval(30_000, read) : interval(read);
+      },
     },
     detail,
     nowMs,

@@ -318,6 +318,18 @@ test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", ()
   assert.deepEqual(cta({ failed: true }), { label: "Swap", enabled: false, action: null, busy: false, block: CANT_TRADE });
 });
 
+test("a coin that no quote can come for says why on the button, and never waits for a price", () => {
+  const raise: WalletCoinView = { ...LUMN, symbol: "RAISE", presale: { presaleId: "0x7a", venue: "", trading: false, inPresale: true, multiple: null, quoteSymbol: "USDC", quoteType: USDC_COIN_TYPE } };
+  const over: WalletCoinView = { ...raise, symbol: "OVER", presale: { presaleId: "0x7b", venue: "", trading: false, multiple: null } };
+  const waiting = { snapshot: { ...IDLE_TRADE_QUOTE, key: "k", loading: true } } as const;
+  const said = (inCoin: WalletCoinView, outCoin: WalletCoinView, extra = {}) => cta({ ...waiting, inCoin, outCoin, ...extra });
+  assert.deepEqual(said(SUI, raise).block, { reason: "RAISE is still in presale", tone: "wrong", field: "get" });
+  assert.deepEqual(said(raise, SUI).block, { reason: "Sell RAISE after its presale", tone: "wrong" });
+  assert.equal(said(over, SUI).block?.reason, "OVER isn’t trading right now");
+  assert.equal(said(SUI, raise, { atoms: null }).block?.reason, "RAISE is still in presale", "before an amount too: none would bring a quote");
+  assert.equal(said(SUI, USDC).block, undefined);
+});
+
 test("R3-33-AC-8: the toast is `Traded 100 USDC for 250 SUI` with the route under it, from what filled", () => {
   const trade = {
     trade_id: "t", status: "confirmed", side: "buy", in_coin: USDC_COIN_TYPE, out_coin: SUI_COIN_TYPE, amount_in: "100000000", amount_out: "250100000000",
