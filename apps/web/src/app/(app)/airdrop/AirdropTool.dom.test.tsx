@@ -284,10 +284,10 @@ test("a second browser cannot start an airdrop while the first one hangs, and is
   assert.ok(page.button("Send airdrop"), "the list is still a draft");
   assert.equal(readSavedRun(SENDER), null);
 
-  air.server = (ask) => (ask.replaces === other.run_id ? { status: "go" } : { status: "unfinished", ...other });
+  air.server = (ask) => (ask.replaces === other.run_id ? { status: "go" } : { status: "paid_before", ...other });
   await page.press("Send airdrop");
   await waitFor(() => page.button("Send anyway"), "the question");
-  assert.match(page.container.textContent!, /stopped after 1 of 2 batches/);
+  assert.match(page.container.textContent!, /has paid 1 of 2 batches/);
   assert.deepEqual(air.paid, []);
   await page.press("Send anyway");
   await waitFor(() => page.button("Send another"), "the airdrop paid");
@@ -302,4 +302,26 @@ test("an airdrop sends nothing while the server cannot be asked", async (t) => {
   await page.press("Send airdrop");
   await waitFor(() => /Couldn't check/.test(page.container.textContent!), "why nothing was sent");
   assert.deepEqual(air.paid, []);
+});
+
+test("an airdrop a newer one took over can be cleared, also with a batch that has no answer", async (t) => {
+  keep(1, { batches: [{ bytes: "AA==", signature: "s", digest: "d", lastEpoch: "901" }, {}] });
+  const page = await open(t);
+  assert.equal(page.button("Start over"), undefined, "its batch may still land");
+  air.server = () => ({ status: "replaced" });
+  await page.press("Resume");
+  await waitFor(() => page.button("Start over"), "the way on");
+  await page.press("Start over");
+  await waitFor(() => readSavedRun(SENDER) === null, "the airdrop cleared");
+  assert.deepEqual(air.paid, []);
+});
+
+test("a browser that saw its last airdrop paid is not asked about it", async (t) => {
+  const paid = keep(1, { batches: [{ digest: "d", outcome: "success" }, { digest: "e", outcome: "success" }] });
+  const page = await open(t);
+  if (page.button("Send another")) await page.press("Send another");
+  await page.draft(wallet(1));
+  await page.press("Send airdrop");
+  await waitFor(() => air.paid.length === 1, "the next airdrop paid");
+  assert.deepEqual(air.asks.map(({ replaces }) => replaces), [paid.id, paid.id]);
 });

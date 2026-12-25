@@ -57,9 +57,10 @@ export type AirdropDeps = Readonly<{
   addressBalances(): Promise<Readonly<{ coin: bigint; sui: bigint }>>;
   /**
    * Asks the server whether `send` may go out, and has it written down; without one, whether any could. Throws
-   * {@link AirdropHeld} unless it says yes: another browser may have an airdrop of this wallet under way.
+   * {@link AirdropHeld} unless it says yes: another browser may have an airdrop of this wallet under way. Returns the transaction that already paid
+   * this batch, when there is one.
    */
-  claim(send: Readonly<{ batch: number; digest: string }> | null): Promise<void>;
+  claim(send: Readonly<{ batch: number; digest: string }> | null): Promise<string | null>;
   sign(bytes: Uint8Array): Promise<string>;
   /** Sends signed bytes; `unknown` when no answer says whether it ran. */
   execute(bytes: Uint8Array, signature: string): Promise<ChainStatus>;
@@ -83,14 +84,17 @@ export class AirdropStopped extends Error {}
 export class AirdropHeld extends AirdropStopped {
   /** False when it gave no answer: it may have written the batch down, so only the same bytes may go out for it. */
   readonly refused: boolean;
-  /** The unfinished airdrop in the way, for the sender to leave behind. */
-  readonly unfinished: string | null;
-  constructor(message: string, refused: boolean, unfinished: string | null = null) {
+  /** The earlier airdrop that paid wallets, for the sender to leave behind. */
+  readonly earlier: string | null;
+  constructor(message: string, refused: boolean, earlier: string | null = null) {
     super(message);
     this.refused = refused;
-    this.unfinished = unfinished;
+    this.earlier = earlier;
   }
 }
+
+/** A later airdrop took this one's place: it may send nothing more, and none of its batches can still land. */
+export class AirdropReplaced extends AirdropHeld {}
 
 export function runRecipients(run: Pick<AirdropRun, "recipients">): Recipient[] {
   return run.recipients.map(([address, atoms]) => ({ address, atoms: BigInt(atoms) }));
@@ -281,14 +285,25 @@ export async function runAirdrop(initial: AirdropRun, deps: AirdropDeps): Promis
   async function deliver(index: number, bytes: Uint8Array, signature: string, fresh = false): Promise<boolean> {
     deps.update(index, "sending");
     const record = run.batches[index]!;
+    let paid: string | null;
     try {
-      await deps.claim({ batch: index, digest: record.digest! });
+      let askedAt: number;
+      // A yes is good for a moment: a laptop that slept on it asks again, because the server may have given the batch up.
+      do {
+        askedAt = Date.now();
+        paid = await deps.claim({ batch: index, digest: record.digest! });
+      } while (paid === null && Date.now() - askedAt > CLAIM_GOOD_FOR_MS);
     } catch (error) {
       // Bytes that never left and that the server does not know are let go; any others stay, to go out as they are.
       const unknown = fresh && error instanceof AirdropHeld && error.refused;
       if (unknown) setRecord(index, {});
       deps.update(index, unknown ? "waiting" : "unconfirmed");
       throw error;
+    }
+    if (paid !== null) {
+      setRecord(index, { digest: paid, outcome: "success" });
+      deps.update(index, "sent");
+      return true;
     }
     let status = await deps.execute(bytes, signature);
     if (status === "unknown" || status === "missing") status = await settle(record.digest!);
@@ -311,6 +326,8 @@ export async function runAirdrop(initial: AirdropRun, deps: AirdropDeps): Promis
   }
 }
 
+/** Well under the ten minutes after which the server believes a node that has not seen the batch. */
+const CLAIM_GOOD_FOR_MS = 60_000;
 const SETTLE_WAITS_MS = [800, 1_500, 2_500, 4_000];
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export const NOT_SAVED = "This browser couldn't save the airdrop's progress, so nothing more was sent. Free up storage or leave private browsing, then Resume.";

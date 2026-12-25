@@ -21,7 +21,7 @@ type Fake = Readonly<{
 }>;
 
 /** A chain where every batch resolves from address balances, so each later batch can run in parallel. */
-function fake(options: Partial<{ execute: (digest: string, call: number) => ChainStatus; status: (digest: string) => ChainStatus; sign: (call: number) => Promise<string>; epoch: bigint; claim: (batch: number | null, sent: number) => void }> = {}): Fake {
+function fake(options: Partial<{ execute: (digest: string, call: number) => ChainStatus; status: (digest: string) => ChainStatus; sign: (call: number) => Promise<string>; epoch: bigint; claim: (batch: number | null, sent: number) => string | null | void }> = {}): Fake {
   const signed: number[] = [];
   const sent: string[] = [];
   const saved: AirdropRun[] = [];
@@ -31,7 +31,7 @@ function fake(options: Partial<{ execute: (digest: string, call: number) => Chai
   const deps: AirdropDeps = {
     async claim(send) {
       claims.push(send && send.batch);
-      options.claim?.(send && send.batch, sent.length);
+      return options.claim?.(send && send.batch, sent.length) ?? null;
     },
     async build(tx) {
       built.push(tx);
@@ -192,4 +192,20 @@ test("a signed batch the server refuses is let go, and one it gave no answer on 
   const chain = fake();
   assert.equal(runDone(await runAirdrop(unanswered, chain.deps)), true);
   assert.equal(chain.sent[0], unanswered.batches[0]!.digest);
+});
+
+test("a yes that went stale while the laptop slept is asked for again before anything goes out", async (t) => {
+  let now = 1_790_000_000_000;
+  t.mock.method(Date, "now", () => now);
+  const asleep = fake({ claim: (batch, sent) => { if (batch === 0 && sent === 0 && asleep.claims.length === 2) now += 11 * 60_000; } });
+  await runAirdrop(START(), { ...asleep.deps, concurrency: 1 });
+  assert.deepEqual(asleep.claims, [null, 0, 0, 1, 2]);
+});
+
+test("a batch the server knows as paid is recorded as paid and not sent again", async () => {
+  const paid = fake({ claim: (batch) => (batch === 0 ? "earlier" : null) });
+  const run = await runAirdrop(START(), paid.deps);
+  assert.equal(runDone(run), true);
+  assert.equal(run.batches[0]!.digest, "earlier");
+  assert.equal(paid.sent.length, run.batches.length - 1);
 });
