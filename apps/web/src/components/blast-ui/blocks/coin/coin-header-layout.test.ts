@@ -166,3 +166,19 @@ test("a presale's picture and name stand where a coin's do", () => {
   assert.equal(value(css, ".presaleHead .identity .coinName", "flex-wrap", wider), "nowrap");
   assert.equal(value(css, ".presaleHead .identity .coinNameText", "text-overflow", wider), "ellipsis");
 });
+
+/** On 2026-12-25 a Smart Money tag stood before the copy icon and pushed it 33px aside, and a wide figure moved it too. */
+test("a phone's copy icons stand in one column, with or without a tag", () => {
+  const columns: string[] = [];
+  const copy: string[] = [];
+  const phone = ({ parent }: postcss.Rule) => (parent as postcss.AtRule).params?.startsWith("coin-activity (width < ");
+  css.walkRules((rule) => {
+    if (!phone(rule)) return;
+    if (rule.selector === ".holderGrid.tapeRow") rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+    if (/\.holderCopy$/.test(rule.selector)) rule.walkDecls((decl) => { copy.push(`${rule.selector} ${decl.prop}: ${decl.value}`); });
+  });
+  assert.equal(columns.length, 3);
+  for (const value of columns) assert.doesNotMatch(value, /auto|content/, "a row's own figures never size its columns");
+  // Last in the name's column and against its end, so whatever stands before it takes its room from the name.
+  assert.deepEqual(copy, ["[data-blast-ui] .holderGrid .holderCopy order: 1", "[data-blast-ui] .holderGrid .holderCopy margin-inline-start: auto"]);
+});

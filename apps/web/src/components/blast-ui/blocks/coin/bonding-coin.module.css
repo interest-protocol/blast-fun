@@ -1030,7 +1030,8 @@
     overflow: hidden;
   }
   .holderGrid.tapeRow {
-    grid-template-columns: 2.5rem minmax(0, 1fr) minmax(4.75rem, max-content) 2.75rem;
+    /* No column is as wide as its own figures, so the copy icon stands in one column down the list. */
+    grid-template-columns: 2.5rem minmax(0, 1fr) 6.25rem 2.75rem;
     min-block-size: 4.5rem;
     gap: 0 .25rem;
     padding: 0;
@@ -1061,7 +1062,7 @@
     grid-area: 1 / 3;
     justify-self: end;
     display: block;
-    max-inline-size: 6.25rem;
+    max-inline-size: 100%;
     color: var(--ink);
     text-align: end;
     font-variant-numeric: tabular-nums;
@@ -1107,12 +1108,11 @@
 }
 /* A phone gives the explorer arrow's column to the name: the address still copies beside it, and a wallet's own page links there. */
 @container coin-activity (width < 24rem) {
-  .holderGrid.tapeRow { grid-template-columns: 2.5rem minmax(0, 1fr) minmax(4.75rem, max-content); }
+  .holderGrid.tapeRow { grid-template-columns: 2.5rem minmax(0, 1fr) 6.25rem; }
   .holderGrid .holderDetails .explorer { display: none; }
 }
 @container coin-activity (width < 21rem) {
   .holderGrid.tapeRow { grid-template-columns: 2rem minmax(0, 1fr) 4.75rem; column-gap: .125rem; font-size: .875rem; }
-  .holderGrid .mobilePosition { max-inline-size: 4.75rem; }
   .mobilePosition .balanceUnit { display: none; }
   .holderGrid .who button:not(.holderCopy, .walletTags) { font-size: .8125rem; letter-spacing: -.015em; }
   .holderGrid .mobilePosition button > span > span { font-size: .75rem; }
@@ -2036,7 +2036,8 @@
 }
 @container coin-activity (width < 34rem) {
   .holderGrid .holderName > :first-child { display: inline-flex; }
-  .holderGrid .holderCopy { order: 1; margin-inline-start: 0; }
+  /* Last and at the end of the row's name column: a tag takes its room from the name. */
+  [data-blast-ui] .holderGrid .holderCopy { order: 1; margin-inline-start: auto; }
   .holderGrid .who[data-tagged] { gap: .25rem; }
   .holderGrid .walletTags { padding: 0; touch-action: manipulation; }
   .holderGrid .walletTags > :not(:first-child) { display: none; }
