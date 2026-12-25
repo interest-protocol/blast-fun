@@ -18,7 +18,7 @@ import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/
 
 import { NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
 import { withoutCoinPictures } from "../../../../test/fixtures/generated-picture.ts";
-import { installTestDom, recordClipboardWrites } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import {
   activityKey,
   afterFlow,
@@ -29,6 +29,7 @@ import {
   type FlowState,
   type ListState,
 } from "./activity-model";
+import { profileAt, rememberProfiles } from "#web/components/charts/kline/people-bubbles.ts";
 import { WalletTradesProvider, useLatestActivityTrade, useWalletSellReturns } from "./wallet-trades";
 import { ActivityView, TradeList, type ActivityViewProps } from "./ActivityView";
 import { CoinActivity } from "./LaunchpadActivity";
@@ -739,6 +740,57 @@ test("recent trades show only a matched curve sell’s return, including two fil
   assert.deepEqual(badges(), [], "an amount mismatch hides the badge");
   await show(shown, { ...shown, latest: { kind: "failed", reason: "unreachable" } });
   assert.deepEqual(badges(), [], "a stale activity page cannot keep a cached return");
+});
+
+test("a trade far down the list names its trader too, from the answers the chart reads", async (t) => {
+  const state = activity("live");
+  const buy = state.view!.rows.find((item) => item.kind === "curve_buy")!;
+  // The dev bought sixth from the top. The chart said @dev, the list "Wallet ending …": it asked about the newest four only.
+  const actorOf = (index: number) => `0x${String(index).repeat(64)}`;
+  const rows = [1, 2, 3, 4, 5, 6, 7].map((index) => ({ ...buy, position: `${20 - index}:0:1:0`, actor: actorOf(index), timestampMs: buy.timestampMs - index }));
+  const dev = rows[5]!, below = rows[6]!;
+  const shown = { ...state, view: { ...state.view!, rows } };
+  const requests: number[] = [];
+  t.mock.method(globalThis, "fetch", async (resource: string) => {
+    const traders = parseTraderProfilesRequest(new URL(resource, "https://blast.fun"), buy.timestampMs)!;
+    requests.push(traders.length);
+    return Response.json(Object.fromEntries(traders.map((trader) => [traderProfileKey(trader), trader.address === dev.actor ? { callsign: "dev", avatarUrl: null } : null])));
+  });
+  const { document } = installTestDom();
+  // Every row is on screen but the last.
+  class Screen extends IntersectionObserver {
+    readonly report: IntersectionObserverCallback;
+    constructor(report: IntersectionObserverCallback) { super(report); this.report = report; }
+    override observe(target: Element) {
+      const isIntersecting = target.getAttribute("data-stat") !== below.position;
+      queueMicrotask(() => this.report([{ target, isIntersecting } as IntersectionObserverEntry], this));
+    }
+  }
+  t.mock.property(globalThis, "IntersectionObserver", Screen);
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  const show = (activity: ListState<ActivityRow>) => act(async () => {
+    root.render(withQueryClient(client, activityElement({ compact: true, activity, confirmedActivity: activity })));
+  });
+  const names = () => [...container.querySelectorAll('[aria-label="Recent trades"] > li')].map((row) => row.querySelector(".sr")?.textContent);
+  await show(shown);
+  await waitFor(() => names()[5] === "@dev", "the dev's name");
+  assert.deepEqual(requests, [4, 2], "one read for the newest, one for the rest on screen");
+  assert.equal(names()[4], `Wallet ending ${actorOf(5).slice(-4)}`, "a wallet nobody is named by keeps its address");
+  const seen = rememberProfiles(new Map(), client.getQueryCache().findAll({ queryKey: ["trader-profiles"] }).map((query) => query.state.data));
+  assert.equal(profileAt(seen, dev.actor, dev.timestampMs)?.callsign, "dev", "the chart reads the same answer");
+  await show({ ...shown, view: { ...shown.view, rows: [{ ...buy, position: "21:0:1:0" }, ...rows] } });
+  await act(async () => settleQueries(client));
+  assert.deepEqual(requests, [4, 2], "a new trade pushes the others down without a new read");
+  assert.equal(names()[6], "@dev");
 });
 
 test("recent trades link only named event-time profiles and retain wallet identities", () => {

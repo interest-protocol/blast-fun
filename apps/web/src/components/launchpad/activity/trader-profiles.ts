@@ -6,10 +6,11 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery } from "@tanstack/react-query";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
-  ACTIVITY_ID_PATTERN, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
-  type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
+  ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
+  type TraderProfile, type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
 } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { batched } from "#web/lib/batched.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { recentTrades } from "./recent-trades";
@@ -21,6 +22,35 @@ export const TRADER_PROFILES_QUERY = "trader-profiles";
 
 export async function loadTraderProfiles(traders: readonly TraderProfileRequest[], signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<TraderProfiles> {
   return (await loadTradeDetails(traders, signal, request)).profiles;
+}
+
+function traderQueryKey(trader: TraderProfileRequest) {
+  return [TRADER_PROFILES_QUERY, "trade", traderProfileKey(trader)];
+}
+
+function oneAnswer(trader: TraderProfileRequest, answers: TraderProfiles): TraderProfiles {
+  const key = traderProfileKey(trader);
+  return { [key]: answers[key] ?? null };
+}
+
+/** Rows that come into view together share reads. One read takes `RECENT_TRADES_LIMIT` traders at most. */
+const loadTrader = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+  const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+  return (trader) => oneAnswer(trader, answers);
+});
+
+/**
+ * Who made one trade older than the newest few, asked for once, when its row is first seen. The answer is about the
+ * trade's own time, so it stands for the visit. The chart reads it too (`TRADER_PROFILES_QUERY`), so a wallet has one
+ * name in both places.
+ */
+export function useTraderProfile(row: Pick<ActivityRow, "actor" | "timestampMs">, seen: boolean): TraderProfile | null {
+  const trader = { address: row.actor ?? "", timestampMs: row.timestampMs };
+  const { data } = useQuery({
+    queryKey: traderQueryKey(trader), queryFn: () => loadTrader(trader),
+    enabled: seen && row.actor !== null, staleTime: Infinity, retry: false,
+  }, useAppQueryClient());
+  return data?.[traderProfileKey(trader)] ?? null;
 }
 
 /** One bounded read for names and sell results. An older API rejects the optional cursor. */
@@ -89,10 +119,12 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
   const listening = useLiveListening();
   const query = useQuery({
     queryKey: [TRADER_PROFILES_QUERY, launchId, active],
-    queryFn: async ({ signal }) => ({
-      ...await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)])),
-      positions: traders.flatMap(({ position }) => position ?? []),
-    }),
+    queryFn: async ({ signal }) => {
+      const details = await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+      // A new trade pushes the last of these down the list: it keeps its answer there, and is not asked for again.
+      for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
+      return { ...details, positions: traders.flatMap(({ position }) => position ?? []) };
+    },
     enabled: active && traders.length > 0,
     retry: false,
     gcTime: 0,
