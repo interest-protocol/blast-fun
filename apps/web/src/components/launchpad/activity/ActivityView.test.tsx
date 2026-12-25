@@ -9,7 +9,7 @@ import { COIN_FIXTURE, curvePoolBody } from "../../../../../../packages/core/tes
 import { activityAnchor, isActivityTrade, parseClassifiedActivityPage, parseCurveFlow, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { LaunchLifecycle } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { parseTraderProfilesRequest, traderProfileKey, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { parseTraderProfilesRequest, parseTradeTraderRequest, traderProfileKey, type TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { explorerAccountUrl } from "@blast/core/lib/explorer.ts";
@@ -742,19 +742,30 @@ test("recent trades show only a matched curve sell’s return, including two fil
   assert.deepEqual(badges(), [], "a stale activity page cannot keep a cached return");
 });
 
-test("a trade far down the list names its trader too, from the answers the chart reads", async (t) => {
+/** The name reads this page sent: a shared one says how many wallets it named, a trade's own says which trade. */
+for (const { kind, title, older } of [
+  { kind: "curve_buy", title: "a trade far down the list names its trader too, from the answers the chart reads", older: ["15:0:1:0", "14:0:1:0"] },
+  { kind: "venue_buy", title: "a pool's swaps, which the server cannot find one by one, share a read", older: [2] },
+] as const) test(title, async (t) => {
   const state = activity("live");
-  const buy = state.view!.rows.find((item) => item.kind === "curve_buy")!;
+  const buy = { ...state.view!.rows.find((item) => item.kind === "curve_buy")!, kind };
   // The dev bought sixth from the top. The chart said @dev, the list "Wallet ending …": it asked about the newest four only.
   const actorOf = (index: number) => `0x${String(index).repeat(64)}`;
   const rows = [1, 2, 3, 4, 5, 6, 7].map((index) => ({ ...buy, position: `${20 - index}:0:1:0`, actor: actorOf(index), timestampMs: buy.timestampMs - index }));
   const dev = rows[5]!, below = rows[6]!;
   const shown = { ...state, view: { ...state.view!, rows } };
-  const requests: number[] = [];
+  const requests: (number | string)[] = [];
+  const named = (address: string | null) => address === dev.actor ? { callsign: "dev", avatarUrl: null } : null;
   t.mock.method(globalThis, "fetch", async (resource: string) => {
-    const traders = parseTraderProfilesRequest(new URL(resource, "https://blast.fun"), buy.timestampMs)!;
+    const url = new URL(resource, "https://blast.fun");
+    const position = parseTradeTraderRequest(url);
+    if (position) {
+      requests.push(position);
+      return Response.json(named(rows.find((row) => row.position === position)!.actor));
+    }
+    const traders = parseTraderProfilesRequest(url, buy.timestampMs)!;
     requests.push(traders.length);
-    return Response.json(Object.fromEntries(traders.map((trader) => [traderProfileKey(trader), trader.address === dev.actor ? { callsign: "dev", avatarUrl: null } : null])));
+    return Response.json(Object.fromEntries(traders.map((trader) => [traderProfileKey(trader), named(trader.address)])));
   });
   const { document } = installTestDom();
   // Every row is on screen but the last.
@@ -783,13 +794,13 @@ test("a trade far down the list names its trader too, from the answers the chart
   const names = () => [...container.querySelectorAll('[aria-label="Recent trades"] > li')].map((row) => row.querySelector(".sr")?.textContent);
   await show(shown);
   await waitFor(() => names()[5] === "@dev", "the dev's name");
-  assert.deepEqual(requests, [4, 2], "one read for the newest, one for the rest on screen");
+  assert.deepEqual(requests, [4, ...older], "one read for the newest, then the rest on screen");
   assert.equal(names()[4], `Wallet ending ${actorOf(5).slice(-4)}`, "a wallet nobody is named by keeps its address");
   const seen = rememberProfiles(new Map(), client.getQueryCache().findAll({ queryKey: ["trader-profiles"] }).map((query) => query.state.data));
   assert.equal(profileAt(seen, dev.actor, dev.timestampMs)?.callsign, "dev", "the chart reads the same answer");
   await show({ ...shown, view: { ...shown.view, rows: [{ ...buy, position: "21:0:1:0" }, ...rows] } });
   await act(async () => settleQueries(client));
-  assert.deepEqual(requests, [4, 2], "a new trade pushes the others down without a new read");
+  assert.deepEqual(requests, [4, ...older], "a new trade pushes the others down without a new read");
   assert.equal(names()[6], "@dev");
 });
 
