@@ -37,7 +37,7 @@ const examples: KitExample[] = [
     render: () => (
       <KitPopover defaultOpen>
         <KitPopoverTrigger aria-label="Why is gain unavailable?">$200.00</KitPopoverTrigger>
-        <KitPopoverNote>Gain requires a current price and complete cost.</KitPopoverNote>
+        <KitPopoverNote>No price or cost for this coin yet.</KitPopoverNote>
       </KitPopover>
     ),
   },

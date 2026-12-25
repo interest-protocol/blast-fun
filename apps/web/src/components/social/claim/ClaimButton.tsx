@@ -130,7 +130,7 @@ export function useToastedClaims(
           tone: "error",
           sub: view.digest ? "Check your transaction on Sui before claiming again." : claimRefusalDescription(view.code),
           transaction: view.digest ? { digest: view.digest, status: "pending" } : undefined,
-          action: retry ? { label: "Retry", onClick: retry } : undefined,
+          action: retry ? { label: "Try again", onClick: retry } : undefined,
         });
       }
       if (view.state !== "done") return;

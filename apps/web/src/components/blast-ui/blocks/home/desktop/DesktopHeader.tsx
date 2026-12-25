@@ -161,7 +161,7 @@ export function DesktopHeader({
                   <span aria-hidden="true" className={portfolioStyles.pillSkeleton} data-header-balance="" />
                   <span className={styles.retry} data-header-wallet="" data-header-profile="">
                     <HeaderWalletFeedback error accountError={accountFailure.message} />
-                    <KitButton aria-label="Retry loading account" onClick={accountFailure.retry} size="sm" variant="text">Retry</KitButton>
+                    <KitButton aria-label="Retry loading account" onClick={accountFailure.retry} size="sm" variant="text">Try again</KitButton>
                   </span>
                 </> : accountState === "guest" || accountState === "guest-pending" ? (
                   <>

@@ -22,7 +22,7 @@ export function ErrorFallback({ error, retry }: ErrorFallbackProps) {
         <KitButtonLink href="/">Back to Home</KitButtonLink>
       </>}
     >
-      <span data-diagnostic={"Code: page_unavailable." + (reference ? ` Reference: ${reference}.` : "")}>Your saved drafts are still available.</span>
+      <span data-diagnostic={"Code: page_unavailable." + (reference ? ` Reference: ${reference}.` : "")}>Try again in a moment.</span>
     </EmptyState>
   );
 }

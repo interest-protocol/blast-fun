@@ -43,7 +43,7 @@ export function ThesisPages({ read, more = "Show more", children }: Readonly<{ r
       {children}
       {read.hasNextPage ? (
         <KitButton className={styles.more} aria-disabled={read.isFetchingNextPage || undefined} loading={read.isFetchingNextPage} loadingLabel="Loading more theses" onClick={onMore}>
-          {read.isFetchNextPageError ? "Retry" : more}
+          {read.isFetchNextPageError ? "Try again" : more}
         </KitButton>
       ) : null}
     </div>
@@ -74,13 +74,13 @@ export function OlderTheses({ read, rows, under }: Readonly<{
 function RetryTheses({ read, size }: Readonly<{ read: FailingRead; size?: "sm" }>) {
   return (
     <KitButton aria-disabled={read.isFetching || undefined} loading={read.isFetching} loadingLabel="Loading theses" onClick={() => { read.refetch(); }} size={size}>
-      Retry
+      Try again
     </KitButton>
   );
 }
 
 export function ThesesUnavailable({ read }: Readonly<{ read: FailingRead }>) {
-  return <EmptyState role="alert" title="Theses did not load" action={<RetryTheses read={read} />} />;
+  return <EmptyState role="alert" title="Theses couldn’t load" action={<RetryTheses read={read} />} />;
 }
 
 /** Older theses that could not be read, said under the ones that were. */

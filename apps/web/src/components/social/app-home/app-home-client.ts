@@ -49,7 +49,7 @@ export function filteredLaunchesQuery(path: string) {
     queryKey: [...queryKeys.appHome(APP_HOME_LAUNCHES_WINDOW), path] as const,
     queryFn: async ({ signal }) => cleanLaunches(await publicJson(path, "Launches", contract, {
       signal: publicReadSignal(signal),
-      networkError: () => new QueryTransientError("Filters did not load. Check your connection and try again."),
+      networkError: () => new QueryTransientError("Filters couldn’t load. Check your connection and try again."),
     })),
     staleTime: PUBLIC_STALE_MS,
     refetchInterval: 30_000,

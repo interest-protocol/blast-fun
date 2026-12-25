@@ -14,7 +14,7 @@ const claim = (id: string, of: ReturnType<typeof coin>, name: string, detail: st
   ({ key: id, isNew: false, mark: markOf(of), name, detail, usd, floor, href: "/claims", act: { kind: "open" } });
 const CLAIMS = [
   claim("fees", COINS.FERRO, "Creator fees", "12.5 SUI + 3.1M FERRO", 41, true), claim("tokens", COINS.PUFF, "Presale tokens", "You put in $26", null, true),
-  claim("caps", COINS.JOEY, "Creator caps", "Your right to its fees", null), claim("vesting", COINS.BRRR, "Vesting", "1.2M BRRR", 26),
+  claim("caps", COINS.JOEY, "Creator rights", "Earn its fees, edit its details", null), claim("vesting", COINS.BRRR, "Vesting", "1.2M BRRR", 26),
 ];
 const own = (key: string, ago: number, fields: OwnSignal): SignalItem => ({ group: "you", key, at: NOW - ago, isNew: false, own: fields });
 const YOURS = [

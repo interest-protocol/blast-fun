@@ -18,7 +18,7 @@ import "#web/components/blast-ui/blocks/home/RowSignals.module.css";
 // React retains a failed import. Reload the document on explicit retry so
 // the browser can request the desktop bundle again after a connection loss.
 function DesktopUnavailable() {
-  return <EmptyState framed role="alert" title="Home did not load"
+  return <EmptyState framed role="alert" title="Home couldn’t load"
     action={<KitButton size="sm" onClick={() => window.location.reload()}>Reload</KitButton>} />;
 }
 

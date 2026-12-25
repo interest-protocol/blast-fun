@@ -2742,7 +2742,7 @@ The Theses tab's panel: people's theses, then the trades newest first, their new
 | `posts-panel-phone-new` | Three new trades waiting | phone |
 | `posts-panel-phone-open` | A thesis open with its replies | phone |
 | `posts-panel-phone-loading` | First page loading | phone |
-| `posts-panel-phone-empty` | Trades did not load | phone |
+| `posts-panel-phone-empty` | Trades couldn’t load | phone |
 | `posts-panel-phone-live` | Live: the first coin trades every two seconds | phone |
 
 ### PostsRail

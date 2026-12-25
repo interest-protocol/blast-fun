@@ -32,7 +32,7 @@ const selectedTab = async (page: Page) =>
 test("desktop: Launches offers Retry when only one lane comes through", async (t) => {
   const home = await openHome(t, { frame: "desktop", homeHttpUnavailable: true, laneMode: "new-only" });
   await home.row("MOON").waitFor();
-  await home.page.getByText("Home did not load", { exact: true }).first().waitFor();
+  await home.page.getByText("Home couldn’t load", { exact: true }).first().waitFor();
   const retry = home.page.getByRole("button", { name: "Retry Launches", exact: true });
   await retry.waitFor();
   const newRead = home.page.waitForRequest((request) => new URL(request.url()).pathname === "/api/app/home");
@@ -862,7 +862,7 @@ for (const frame of FRAMES) {
     const list = tab.locator("[data-list-row]");
     await stub.rank(["AUG", "MOON"]);
     // Daily rankings use server eligibility. A socket alone cannot confirm a filtered row.
-    await page.getByRole("button", { name: "Service status: Trending unavailable" }).waitFor();
+    await page.getByRole("button", { name: "Service status: Trending couldn’t load" }).waitFor();
     assert.equal(await list.count(), 0);
     recover = true;
     await page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" }).click();
@@ -1578,9 +1578,9 @@ for (const frame of FRAMES) {
       await page.keyboard.press("Escape");
     }
     await rejected;
-    const notice = page.locator('button[aria-description*="Filters failed. Showing all."]');
+    const notice = page.locator('button[aria-description*="Filters couldn’t load. Showing all."]');
     await notice.waitFor({ timeout: 5000 });
-    assert.equal(await page.getByText("Filters failed. Showing all.", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("Filters couldn’t load. Showing all.", { exact: true }).count(), 0);
     await home.row("PICO").waitFor();
     if (frame === "desktop") {
       await page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: "Grid" }).click();
@@ -1646,7 +1646,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1000000000");
   await pop.getByRole("button", { name: "Done", exact: true }).click();
   const error = pop.getByRole("alert");
-  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
+  await error.locator('[data-diagnostic^="Code: invalid_preset_amount."]').waitFor();
   assert.equal(await custom.getAttribute("aria-invalid"), "true");
   assert.equal(await custom.getAttribute("aria-describedby"), await error.getAttribute("id"));
   assert.equal(await custom.inputValue(), "1000000000");
@@ -1655,7 +1655,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1.2.3");
   await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
-  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
+  await error.locator('[data-diagnostic^="Code: invalid_preset_amount."]').waitFor();
   assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5");
 
   await custom.fill("1,234.50");

@@ -75,7 +75,7 @@ type HeaderAccountProps = Pick<PhoneHeaderProps, "accountState" | "wallet" | "sw
 function HeaderAccount({ wallet, accountState, switchingWallet, walletOpen = false, onWallet, onSignIn, onRetryAccount }: HeaderAccountProps) {
   if (onRetryAccount && !switchingWallet) {
     return <BoardAction surface="account" {...touchPress} aria-label="Retry loading account" onClick={onRetryAccount}>
-      <span className="mp-v">Retry account</span>
+      <span className="mp-v">Try again</span>
     </BoardAction>;
   }
   // A balance that came with the page is there before the account is: it opens the wallet sheet as soon as the account answers.

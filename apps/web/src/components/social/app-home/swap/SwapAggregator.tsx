@@ -40,7 +40,7 @@ export function AggregatorSwap({ pair, field, slippageBps, active, onField, onFl
   return children({
     ...controls,
     quoteError: controls.quoteError ?? controls.routeError,
-    cta: { label: "Retry", enabled: true, busy: false, action: "retry" },
+    cta: { label: "Try again", enabled: true, busy: false, action: "retry" },
     press: retryRoute,
   });
 }

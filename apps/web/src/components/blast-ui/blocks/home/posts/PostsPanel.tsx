@@ -87,7 +87,7 @@ function PostList({ frame, grid, posts, handlers, onTrades, loading, empty, onRe
     return (
       <PostRows grid={grid}>
         {posts.map((post) => <Post handlers={handlers} key={post.id} onTrades={onTrades} post={post} />)}
-        {onRetry ? <KitButton onClick={onRetry} size="sm">Retry trades</KitButton> : null}
+        {onRetry ? <KitButton onClick={onRetry} size="sm">Try again</KitButton> : null}
       </PostRows>
     );
   }

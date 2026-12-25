@@ -74,7 +74,7 @@ export function HomeTheses({ theses, coinOf, ...place }: ThesisPlace & ThesisMar
 function NoTheses({ order, read }: Readonly<{ order: ThesisOrder; read: ThesesRead }>) {
   const run = useShellActions();
   if (hasFailed(read)) {
-    return <EmptyState role="alert" title="Theses did not load"
+    return <EmptyState role="alert" title="Theses couldn’t load"
       action={<KitButton loading={read.isFetching} loadingLabel="Loading theses" onClick={() => void read.refetch()} size="lg">Try again</KitButton>} />;
   }
   if (order !== "following") return <HomeEmpty title="No theses yet" />;

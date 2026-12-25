@@ -144,7 +144,7 @@ test("Launches offers Retry when your followed coins did not load and your peopl
   const list = await open(t, { keys: [OWN], down });
   await list.people(1, []);
   const alert = () => document.querySelector('[role="alert"]')?.textContent;
-  assert.match(alert() ?? "", /Following unavailable.*Retry.*Clear filters/);
+  assert.match(alert() ?? "", /Following couldn’t load.*Try again.*Clear filters/);
   down.length = 0;
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Retry Following"]')!.click());
   assert.equal(alert(), undefined);

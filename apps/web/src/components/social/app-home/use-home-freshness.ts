@@ -9,6 +9,6 @@ export function useHomeFreshness(source: string, stamp: AsOf | null | undefined,
 
 export function useTrendingFreshness(page: { rankStale: boolean; data?: { as_of: AsOf }; failed: boolean; retry?: () => void; compact: readonly unknown[] }) {
   useHomeFreshness("Trending", page.data?.as_of, !!page.data && !!page.retry);
-  const failure = page.compact.length ? "Live rankings. Market details unavailable." : "Trending unavailable";
+  const failure = page.compact.length ? "Market details couldn’t load." : "Trending couldn’t load";
   useServiceNotice(page.rankStale ? "Showing last available rankings" : page.failed ? failure : null);
 }

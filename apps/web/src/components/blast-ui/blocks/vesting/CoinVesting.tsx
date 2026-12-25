@@ -108,7 +108,7 @@ export function VestingPanel({ open, children, vestCoin, wallet, error, pending,
   return <>
     <CoinSchedules {...figures} wallet={wallet} />
     {figures.partial && <KitButton size="lg" loading={!!loading} loadingLabel="Loading schedules" onClick={more}>
-      {moreFailed ? "Retry loading more" : "Load more"}
+      {moreFailed ? "Try again" : "Load more"}
     </KitButton>}
   </>;
 }

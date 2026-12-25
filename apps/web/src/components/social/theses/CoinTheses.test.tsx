@@ -203,8 +203,8 @@ test("a launch's coin has the same box and list over its older theses, which sta
 
 test("a list that fails with nothing older says so beside Retry, which keeps its focus", async (t) => {
   const { container, routes, count } = await tab(t, { theses: { status: 503, body: null } });
-  assert.match(text(await waitFor(() => container.querySelector("[role=alert]"), "the failure")), /Theses did not load/);
-  const retry = button(container, "Retry")!;
+  assert.match(text(await waitFor(() => container.querySelector("[role=alert]"), "the failure")), /Theses couldn’t load/);
+  const retry = button(container, "Try again")!;
   retry.focus();
   const asked = count("theses");
   await act(async () => retry.click());

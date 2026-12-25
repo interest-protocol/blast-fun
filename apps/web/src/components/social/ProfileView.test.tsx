@@ -157,7 +157,7 @@ test("without a record the card says so and never reads $0.00; what is owed stil
   assert.doesNotMatch(claims, /PnL card/);
   const failed = text(screen({ read: { ...NONE, pnl: { status: "error" } } }));
   assert.doesNotMatch(failed, /No trading record yet|\$0\.00/);
-  assert.match(failed, /Trading record unavailable\./);
+  assert.match(failed, /Trading record couldn’t load\./);
   const quiet = { ...PROFILE_PNL, assets: [], totals: { total_usd: "0.00", realized_usd: "0.00", unrealized_usd: "0.00" } };
   assert.match(text(screen({ read: { ...NONE, pnl: { status: "ready", value: quiet } } })), /\$0\.00.*No trades yet/, "a wallet that never traded made nothing, which is a result");
 });

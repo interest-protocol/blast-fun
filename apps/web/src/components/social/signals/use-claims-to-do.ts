@@ -146,9 +146,9 @@ type Target = Extract<ToDo["act"], { kind: "claim" }>["target"];
 export const claimView = (claims: Claims, target: Target) => claims.view(target.key, target.vesting?.claimed, target.collection?.received);
 
 /** The one word on a claim's button. A sent claim is never pressed again: its transaction may still land. */
-export function claimWord(view: ReturnType<typeof claimView>): "Claim" | "Claimed" | "Retry" | "Sent" {
+export function claimWord(view: ReturnType<typeof claimView>): "Claim" | "Claimed" | "Try again" | "Sent" {
   if (view.state === "done") return "Claimed";
   if (view.state !== "failed") return "Claim";
   if (view.digest) return "Sent";
-  return claimCanRetry(view) ? "Retry" : "Claim";
+  return claimCanRetry(view) ? "Try again" : "Claim";
 }

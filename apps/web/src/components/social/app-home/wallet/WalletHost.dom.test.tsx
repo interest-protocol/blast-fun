@@ -97,7 +97,7 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
     close: () => act(async () => closeWallet("sheet")),
     timeUp: (ms = WAIT_MS) => act(async () => timers.get(ms)?.()),
     text: () => document.body.textContent ?? "",
-    retry: () => button(page === "bridge" ? "Try again" : "Retry"),
+    retry: () => button("Try again"),
     /** The page can be used: Bridge asks for the other wallet, Deposit shows the address. */
     ready: () => page === "bridge" ? isOff(button("Connect Base wallet") ?? null) === false : document.body.textContent?.includes(ADDRESS),
   };

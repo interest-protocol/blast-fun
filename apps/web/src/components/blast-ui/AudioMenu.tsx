@@ -19,7 +19,7 @@ import { usePhoneLayout } from "./use-shell-prefs.ts";
 
 function Music({ control }: Readonly<{ control: RefObject<HTMLButtonElement | null> }>) {
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
-  const action = music === "failed" ? "Retry" : music === "paused" ? "Resume" : music === "blocked" ? "Play" : null;
+  const action = music === "failed" ? "Try again" : music === "paused" ? "Resume" : music === "blocked" ? "Play" : null;
   const title = <strong>Cozy Vinyl Groove</strong>;
   return <div className={styles.track}>
     <span aria-hidden="true" className={styles.record} data-playing={music === "playing"} />

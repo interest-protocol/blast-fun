@@ -101,7 +101,7 @@ test("an account's card names its callsign, rank and board figure, with no SuiNS
   assert.doesNotMatch(art.textContent!, /0x/);
   assert.doesNotMatch(art.outerHTML, /0x/);
   assert.equal(client.getQueryCache().getAll().length, 1, "only the sale's own trades");
-  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
+  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Try again"));
   assert.equal(button(host, "Post on X"), undefined);
 
   // A stale or hidden board figure leaves the line out.
@@ -132,19 +132,19 @@ test("anyone can download an attributed receipt, only the owner can post it", as
     ...own,
     callsign: "kai",
   });
-  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
+  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Try again"));
   assert.equal(button(host, "Post on X"), undefined);
   await render(
     <TradeCard p={mira} t={{ ...accountSale, wallet: winner.wallet }} />,
     own,
   );
   assert.equal(host.querySelector('[aria-label="Download trade card"]'), null);
-  assert.equal(button(host, "Retry export"), undefined);
+  assert.equal(button(host, "Try again"), undefined);
   assert.equal(button(host, "Post on X"), undefined);
 
   await render(<TradeCard p={mira} t={accountSale} />, own);
   // The DOM fixture has no canvas encoder. Anyone can retry when export fails.
-  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Retry export"));
+  assert.ok(host.querySelector('[aria-label="Download trade card"]') ?? button(host, "Try again"));
   assert.ok(button(host, "Post on X"));
   await act(async () => {
     button(host, "Post on X")!.dispatchEvent(testEvent("click"));

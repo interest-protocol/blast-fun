@@ -639,7 +639,7 @@ function useHoldings(input: HoldingsInput) {
   const loaded = data ?? (isError ? summary : null);
   const holdings = address && summary ? finished ?? loaded : null;
   const positions = usePositions({ confirmed, holdings, holdingsReady, isError, summary, wanted, reading: demand.read, address });
-  const holdingsError = isError ? publicErrorMessage(error, "Positions unavailable.") : undefined;
+  const holdingsError = isError ? publicErrorMessage(error, "Positions couldn’t load.") : undefined;
   return { holdingsError, holdings, walletAt: walletReadAt(finished, data, isError), owned: demand.prices ? holdings ?? summary : null, dataUpdatedAt, holdingsReady, confirmed, holdingsPending: wanted && !holdings, positions };
 }
 

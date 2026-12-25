@@ -22,7 +22,7 @@ function FollowReadStatus({ callsign, failed, onRetry, size }: Readonly<{ callsi
     onClick={onRetry}
     size={size}
     variant="line"
-  >{failed ? "Retry status" : <SkeletonText>Following</SkeletonText>}</KitButton>;
+  >{failed ? "Try again" : <SkeletonText>Following</SkeletonText>}</KitButton>;
 }
 
 /** Follow's markup for a state (§3.3, 40 high), without the viewer wiring. */

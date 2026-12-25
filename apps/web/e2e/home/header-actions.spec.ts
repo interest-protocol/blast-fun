@@ -419,8 +419,8 @@ test("Launch: an account read failure leaves the header aligned and retryable", 
   await page.reload({ waitUntil: "domcontentloaded" });
   const retry = page.getByRole("button", { name: "Retry loading account" });
   await retry.waitFor();
-  const failure = page.locator('[data-header-wallet][role="status"]').filter({ hasText: "Account unavailable" });
-  await failure.getByText(/Code: service_unavailable/).waitFor();
+  const failure = page.locator('[data-header-wallet][role="status"]').filter({ hasText: "Your account couldn’t load" });
+  await failure.locator('[data-diagnostic*="Code: service_unavailable"]').waitFor();
   await nextPaint(page);
   assertStable(await framesOf(page), settled, { signedInReload: true });
   await retry.click();

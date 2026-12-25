@@ -23,7 +23,7 @@ export type AgentSignStep =
 
 const DONE_TITLE = {
   success: "Successful",
-  failure: "Sui ran it and it failed",
+  failure: "It didn’t go through",
   unknown: "Sui hasn’t shown it yet",
 } as const;
 

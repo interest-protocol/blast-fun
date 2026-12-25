@@ -41,7 +41,7 @@ export type RecordPeriod = Readonly<{
 }>;
 
 function readFailure(read: Loadable<unknown>) {
-  return read.status === "error" ? read.message ?? diagnosticMessage("Trading record unavailable.") : null;
+  return read.status === "error" ? read.message ?? diagnosticMessage("Trading record couldn’t load.") : null;
 }
 
 /** A period's figures in a card's shape: its unrealized part is the change over the period. */

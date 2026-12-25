@@ -78,7 +78,7 @@ function Receipt({ p, t, label, resolving, shareUrl }: Props & { label: string; 
     </SkeletonRegion>}
     {playable && <Seg fit aria-label="Card format" items={formats} value={format} onValueChange={setFormat} />}
     <div className={styles.artFit}>{video ? <PnlReplayCard replay={replay} /> : <PnlReplayArt replay={replay} progress={loadingReplay ? 0 : 1} />}</div>
-    {story.isError && <KitButton size="sm" onClick={() => void story.refetch()}>Retry video</KitButton>}
+    {story.isError && <KitButton size="sm" onClick={() => void story.refetch()}>Try again</KitButton>}
     {attributed && <ExportActions owner={!!owner} key={hashKey([owner, t.position, replay, pending])} initialReplay={replay} url={shareUrl}
       video={video} pending={pending} />}
   </div>;
@@ -102,7 +102,7 @@ function ExportActions({ owner, initialReplay, url, video, pending }: Readonly<{
 }
 
 function DownloadButton({ download, failed, retry }: Readonly<{ download: CardImage | null; failed: boolean; retry: () => void }>) {
-  if (failed) return <KitButton onClick={retry}>Retry export</KitButton>;
+  if (failed) return <KitButton onClick={retry}>Try again</KitButton>;
   if (!download) return <KitButton variant="primary" aria-label="Download trade card" status="busy" disabled>Download</KitButton>;
   return <KitButtonLink variant="primary" prefetch={false} download={download.file.name} href={download.url}>
     {download.file.type === "video/mp4" ? "Download video" : "Download PNG"}

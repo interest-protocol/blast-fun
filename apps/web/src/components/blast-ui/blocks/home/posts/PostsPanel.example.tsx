@@ -62,8 +62,8 @@ const examples: KitExample[] = [
   },
   { id: "posts-panel-phone-open", title: "A thesis open with its replies", frame: "phone", height: 844, render: () => phone({ open: "p1", draft: "Same" }) },
   { id: "posts-panel-phone-loading", title: "First page loading", frame: "phone", height: 844, render: () => phone({ posts: [], more: false, loading: true }) },
-  { id: "posts-panel-phone-empty", title: "Trades did not load", frame: "phone", height: 844,
-    render: () => phone({ posts: [], more: false, empty: "Trades did not load" }) },
+  { id: "posts-panel-phone-empty", title: "Trades couldn’t load", frame: "phone", height: 844,
+    render: () => phone({ posts: [], more: false, empty: "Trades couldn’t load" }) },
   { id: "posts-panel-phone-live", title: "Live: the first coin trades every two seconds", frame: "phone", height: 844,
     render: () => <PhoneStage><StageSection><LivePostsExample defs={false} frame="phone" posts={PHONE_POSTS} /></StageSection></PhoneStage> },
 ];

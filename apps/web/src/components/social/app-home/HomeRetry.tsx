@@ -18,7 +18,7 @@ export function LaunchesFilterFailure({ failed, fetching, hasRows, lane, onRetry
   stale: boolean;
   onRetry: () => Promise<unknown>;
 }>) {
-  const message = stale ? "Showing older filter results." : hasRows ? "Filters failed. Showing all." : "Filters unavailable.";
+  const message = stale ? "Showing older filter results." : hasRows ? "Filters couldn’t load. Showing all." : "Filters couldn’t load.";
   useServiceNotice(failed ? lane + " · " + message : null);
   if (!failed) return null;
   return <div className={retryStyles.filterNotice}>
@@ -46,5 +46,5 @@ export function HomeRetry({ className, failed, fetching, name, onRetry, waiting 
     onClick={() => void onRetry()}
     size="sm"
     status={fetching && !waiting ? "busy" : "idle"}
-  >Retry</KitButton>;
+  >Try again</KitButton>;
 }
