@@ -957,7 +957,8 @@
 .serviceBeside { display: inline-flex; flex: none; }
 .holderDetails .explorer { flex: none; color: var(--ink-2); }
 .holderGrid .holderDetails .explorer::before { content: none; }
-.holderDetails .explorer:is(:hover, :focus-visible) { color: var(--pink-text); }
+.holderDetails .explorer:focus-visible { color: var(--pink-text); }
+@media (hover: hover) and (pointer: fine) { .holderDetails .explorer:hover { color: var(--pink-text); } }
 .holderGrid.tapeHead .cRank, .holderGrid .rank { text-align: center; }
 /* The rank is the label. The row already paints the hover surface. */
 .holderGrid .rank button { inline-size: 2.75rem; font: inherit; color: var(--ink-2); }
@@ -2238,6 +2239,11 @@
 /* A label that opens its explanation: reads as the label, with a dotted underline as the hint. */
 .explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
+/* A finger opens the note from the figure below the name as well: 44px high, and clear of the row under it. */
+@media (max-width: 760px), (pointer: coarse) {
+  .marketStats [data-market-fact] .explained { position: relative; }
+  .marketStats [data-market-fact] .explained::before { content: ""; position: absolute; inset: -.25rem -.25rem -1.5rem; min-inline-size: 2.75rem; }
+}
 /* Three figures share a phone's row, so each name keeps to one line. */
 @media (max-width: 760px) { .stats .labelRule { display: none; } }
 
