@@ -24,7 +24,7 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
-import { clearWithdrawReceipt, rememberWithdrawDigest, withdrawAttempt, type WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
+import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
@@ -226,23 +226,26 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     // Only the account and wallet that sent it can ask after it.
     if (check && check.key !== key) return unconfirmed(check);
     const current: WithdrawAttempt = check ? { ...check } : withdrawAttempt(key, attempt.current);
-    attempt.current = current;
-    const signal = accountSwitchSignal;
-    const modules = await loadWithdrawal().catch(() => null);
-    if (!modules) return stopped("Withdraw couldn’t load. Try again.", "service_unavailable");
-    if (signal.aborted || accountSwitchPending()) return stopped(WALLET_NOT_READY, "blast_wallet_missing");
-    const [{ runWithdraw }, { createMainnetClient }] = modules;
-    if (!client.current) client.current = createMainnetClient();
-    // With a digest it only settles that one. Without `check` such a digest is an earlier press's, for the same coin, amount and address.
-    const known = current.digest;
-    const result = await runWithdraw(
-      { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(current, digest, reservation) },
-      { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
-    ).catch((error: unknown): WithdrawResult => {
-      if (current.digest === null) throw error;
-      return { status: "pending", digest: current.digest, transfer: null };
+    const result = await sendOnce(current, async (): Promise<WithdrawSendResult> => {
+      attempt.current = current;
+      const signal = accountSwitchSignal;
+      const modules = await loadWithdrawal().catch(() => null);
+      if (!modules) return stopped("Withdraw couldn’t load. Try again.", "service_unavailable");
+      if (signal.aborted || accountSwitchPending()) return stopped(WALLET_NOT_READY, "blast_wallet_missing");
+      const [{ runWithdraw }, { createMainnetClient }] = modules;
+      if (!client.current) client.current = createMainnetClient();
+      // With a digest it only settles that one. Without `check` such a digest is an earlier press's, for the same coin, amount and address.
+      const known = current.digest;
+      const result = await runWithdraw(
+        { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(current, digest, reservation) },
+        { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
+      ).catch((error: unknown): WithdrawResult => {
+        if (current.digest === null) throw error;
+        return { status: "pending", digest: current.digest, transfer: null };
+      });
+      return finishWithdrawal(result, current, { signer: signer.address, coinType: coin.coinType, earlier: check ? check.earlier : known !== null });
     });
-    return finishWithdrawal(result, current, { signer: signer.address, coinType: coin.coinType, earlier: check ? check.earlier : known !== null });
+    return result ?? { status: "failed", message: STILL_SENDING, digest: null };
   };
 
   const withdrawing = active && view === "withdraw";

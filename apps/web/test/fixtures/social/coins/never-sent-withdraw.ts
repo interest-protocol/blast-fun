@@ -6,16 +6,18 @@ const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
 const presses: Readonly<{ requestId: string; knownDigest?: string | null }>[] = [];
 /** What the next sends answer, in order. */
 const answers: (() => WithdrawResult | Promise<WithdrawResult>)[] = [];
+/** While on, a send hangs before it has a digest, as on a slow network or in the wallet. */
+const early = { on: false };
 
 /** Import before a screen that withdraws: its send gets a digest, then turns out never to have left, unless `answers` says otherwise. `presses` is what each press asked for. */
 Object.assign(globalThis, {
   neverSentWithdraw: async (deps: WithdrawDependencies, { requestId }: WithdrawRequest): Promise<WithdrawResult> => {
     presses.push({ requestId, knownDigest: deps.knownDigest });
-    if (!deps.knownDigest) deps.onDigest?.(DIGEST, { id: "reservation", sendByMs: 1 });
+    if (!deps.knownDigest && !early.on) deps.onDigest?.(DIGEST, { id: "reservation", sendByMs: 1 });
     return answers.shift()?.() ?? { status: "failed", message: "Not sent", digest: null, neverSent: true };
   },
 });
 const url = `data:text/javascript,${encodeURIComponent("export const runWithdraw = (...input) => globalThis.neverSentWithdraw(...input);")}`;
 registerHooks({ resolve: (specifier, context, next) => /\/withdraw-flow(\.ts)?$/.test(specifier) ? { shortCircuit: true, url } : next(specifier, context) });
 
-export { answers, DIGEST, presses };
+export { answers, DIGEST, early, presses };
