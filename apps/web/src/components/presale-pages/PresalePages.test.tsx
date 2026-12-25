@@ -73,7 +73,7 @@ test("a newly migrated Bluefin sale shows its claimable amount before any price 
   assert.equal(text(renderToStaticMarkup(signedIn(<SideBox claims={claims} detail={vesting} entry={refunded} now={FIXTURE_NOW} />))).trim(), "Refund claimed.", "no tokens start no schedule");
   // A wallet read that failed says so and can be asked again, instead of a claim without a button.
   const unread = { ...claims, supports: () => false, retryWallet: () => undefined };
-  assert.match(text(renderToStaticMarkup(signedIn(<SideBox claims={unread} detail={detail} entry={entry} now={FIXTURE_NOW} />))), /Ready to claim .*Try again Your wallet didn’t load\./);
+  assert.match(text(renderToStaticMarkup(signedIn(<SideBox claims={unread} detail={detail} entry={entry} now={FIXTURE_NOW} />))), /Ready to claim .*Try again Your wallet couldn’t load\./);
 });
 
 test("graduated sales leave the shell rail empty for the shared coin ticket", () => {
@@ -156,7 +156,7 @@ test("an ended sale says the viewer has no commitment only once their position i
     assert.equal(text(box(key, "ready")).trim(), "You didn’t buy in this sale.");
     assert.match(box(key, "loading"), /aria-busy="true"/);
     assert.doesNotMatch(box(key, "loading").replace(/<[^>]*aria-hidden="true"[^>]*>[^<]*/g, ""), /You didn’t buy|000/, "a placeholder, not an answer");
-    assert.equal(text(box(key, "error")).trim(), "What you put in is unavailable.");
+    assert.equal(text(box(key, "error")).trim(), "What you put in couldn’t load.");
     assert.doesNotMatch(box(key, "error"), /role="alert"|<button/, "the main column owns the alert and its one Try again");
   }
   const backed = fixtureDetail("mrdn");
@@ -264,6 +264,6 @@ test("buyer vesting distinguishes the initial escrow claim from releases to the 
   assert.match(otherWallet, /Another linked wallet/);
   assert.doesNotMatch(otherWallet, /Start vesting|Ready to vest/);
   const unavailable = text(render({ ...mine, claim_wallet_participated: true, claimable_tokens: null } as unknown as typeof mine));
-  assert.match(unavailable, /Your vesting amount is unavailable/);
+  assert.match(unavailable, /Your vesting amount couldn’t load/);
   assert.doesNotMatch(unavailable, /Start vesting/);
 });

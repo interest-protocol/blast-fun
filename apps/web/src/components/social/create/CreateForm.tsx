@@ -207,10 +207,10 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
         <CrField error={<CrErr message={form.shown("supply")} path="supply" />} help="Minted once when you publish. No one can mint more." helpId={`${ids}-supply-help`} htmlFor={`${ids}-supply`} label="Total supply">
           <Field describedBy={`${ids}-supply-help`} form={form} id={`${ids}-supply`} label="Total supply" max={createMaxSupply(draft.decimals) * 10} path="supply" suf={<CoinUnit state={form.state} />} type="int" />
         </CrField>
-        <CrField help={<EitherText on={draft.burnable} yes="Holders can burn theirs, so it can only go down." no="It never changes." />} label="After launch">
+        <CrField label="After launch">
           <CrSeg label="Supply after launch" onChange={(burnable) => edit({ burnable })} options={[[false, "Fixed"], [true, "Burn only"]]} value={draft.burnable} />
         </CrField>
-        <CrField error={<CrErr message={form.shown("decimals")} path="decimals" />} help="Most coins use 9." label="Decimals">
+        <CrField error={<CrErr message={form.shown("decimals")} path="decimals" />} label="Decimals">
           <CrSeg label="Coin decimals" onChange={(decimals) => edit({ decimals })} options={CREATE_DECIMALS.map((decimals) => [decimals, String(decimals)] as const)} value={draft.decimals} />
         </CrField>
       </div>
@@ -383,7 +383,7 @@ function PoolFeeField({ form }: Readonly<{ form: Form }>) {
   const tiers = draft.venue === "cetus" ? cetusTiersForQuote(draft.quote_type, form.state.cetusTiers)
     : venueTiers("bluefin").filter(([spacing, fee]) => bluefinTierSupported(form.state.bluefinOptions, spacing, fee));
   return (
-    <CrField error={<CrErr message={form.shown("pool_fee")} path="pool_fee" />} help={tiers.length === 0 ? "No pool fee works with this raise coin." : "What traders pay on each swap."} htmlFor={id} label="Pool fee">
+    <CrField error={<CrErr message={form.shown("pool_fee")} path="pool_fee" />} help={tiers.length === 0 ? "No pool fee works with this raise coin." : undefined} htmlFor={id} label="Pool fee">
       <SelectField aria-describedby={form.shown("pool_fee") ? "cr-error-pool_fee" : undefined} aria-label="Pool fee" data-f="pool_fee" disabled={tiers.length === 0} id={id} onChange={(event) => edit({ pool_fee: Number(event.currentTarget.value) })} size="lg" value={draft.pool_fee}>
         {!tiers.some(([, fee]) => fee === draft.pool_fee) ? <option disabled value={draft.pool_fee}>{ppmPct(draft.pool_fee)} (unavailable)</option> : null}
         {tiers.map(([, fee]) => (
@@ -477,7 +477,7 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
             <CrField help={<EitherText on={liftsFromStart(draft)} yes="As long as the sale, so no maximum ever applies." no="From then on a wallet has no maximum." />} label="Starts">
               <CrSeg label="When limits lift" onChange={(lift_hours) => edit({ lift_hours })} options={CREATE_LIFT_HOURS.map((hours) => [hours, LIFT_LABELS[hours]!] as const)} value={draft.lift_hours} />
             </CrField>
-            <CrField help={anyone ? "Any wallet can join then." : "Only wallets that could already join."} label="Open to">
+            <CrField label="Open to">
               <CrSeg label="Who can join once limits lift" onChange={(lift_access) => edit({ lift_access })} options={[["eligible", open ? "Same wallets" : "Allowlist"], ["anyone", "Anyone"]]} value={draft.lift_access} />
             </CrField>
           </div>

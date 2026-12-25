@@ -300,7 +300,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
   const id = useId();
   const name = row.account ? personName(row.account, "@") : shortAddress(row.wallet);
   const quote = quoteOf(sale);
-  const committed = qm(quote, { usd: row.commitment_usd, atoms: row.commitment_atoms }, readsInCoin(quote) ? 2 : 0) ?? "Unavailable";
+  const committed = qm(quote, { usd: row.commitment_usd, atoms: row.commitment_atoms }, readsInCoin(quote) ? 2 : 0) ?? "Couldn’t load";
   const share = `${(row.share_bps / 100).toFixed(2)}%`;
   const time = row.last_commit_ms === null ? NO_VALUE : ago(row.last_commit_ms, now);
   return <>

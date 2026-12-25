@@ -102,17 +102,17 @@ test("the shared chart leads, history is open, and participants get an allocatio
   const html = renderToStaticMarkup(withQueryClient(client, <SaleView
     detail={sale}
     nowMs={FIXTURE_NOW}
-    position={<div role="alert">Your position could not load.</div>}
+    position={<div role="alert">Your position couldn’t load.</div>}
     tradingClaims={<ButtonBase>Claim 440,000,000 KSTL</ButtonBase>}
     viewerEntry={fixtureViewerEntry("kstl")}
   />));
-  assert.match(html, /role="alert">Your position could not load/);
+  assert.match(html, /role="alert">Your position couldn’t load/);
   const doc = JSDOM.fragment(html);
   assert.ok(doc.querySelector("[data-coin-chart-header] [data-coin-identity]"));
   assert.equal(doc.querySelectorAll("[data-follow-button]").length, 0, "a listed presale uses the coin header's icon");
   assert.equal(doc.querySelectorAll('button[aria-label^="Follow $"]').length, 1);
-  assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("Your position could not load."));
-  assert.ok(html.indexOf("Your position could not load.") < html.indexOf("Claim 440,000,000"));
+  assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("Your position couldn’t load."));
+  assert.ok(html.indexOf("Your position couldn’t load.") < html.indexOf("Claim 440,000,000"));
   // Supply leads, as on a curve coin: the supply, then its split as a ring; the sale's record is the next tab.
   assert.match(doc.querySelector("#coin-details [role=tabpanel]:not([hidden])")?.textContent ?? "", /Total supply1B KSTL.*Initial allocation45%BuyersPresale buyers45%/);
   assert.match(doc.querySelector('#coin-details [role=tabpanel][data-kind="history"]')?.textContent ?? "", /Backers.*Since launch.*Where the money goes.*Raise/);
@@ -273,5 +273,5 @@ test("chart timestamps and explanatory captions are omitted while empty and fail
     assert.doesNotMatch(render(data), /Last observation|Last checked|Observation time unavailable|Indexed pool prices|executable quotes|Refreshes every/);
   }
   assert.match(render(null), /Chart starts with the next trade/);
-  assert.match(render(history, true), /Price history could not load/);
+  assert.match(render(history, true), /Price history couldn’t load/);
 });

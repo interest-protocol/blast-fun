@@ -62,7 +62,7 @@ function QuoteAmount({ sale, atoms }: Readonly<{
   atoms: string | bigint;
 }>) {
   const amount = exactAtoms(atoms, sale.quote_decimals);
-  if (!amount) return "Unavailable";
+  if (!amount) return "Couldn’t load";
   return <CoinAmount amount={groupedExact(amount, amount.scale)} coinType={sale.quote_type} symbol={sale.quote_symbol} />;
 }
 
@@ -132,7 +132,7 @@ function NoCommitmentBox({ gate, position }: Pick<SideBoxContext, "gate" | "posi
     </div>
   );
   // The main column owns the failed read's alert and its one Try again.
-  if (position === "error") return <div className={SIDE_BOX}><p className={cx("plain flush")}>What you put in is unavailable.</p></div>;
+  if (position === "error") return <div className={SIDE_BOX}><p className={cx("plain flush")}>What you put in couldn’t load.</p></div>;
   return (
     <div aria-busy={!ready || undefined} className={SIDE_BOX}>
       <p className={cx("plain flush one-line")} role="status">{ready ? "You didn’t buy in this sale." : <SkeletonText>You didn’t buy in this sale.</SkeletonText>}</p>
@@ -282,7 +282,7 @@ function SaleClaimButton(props: Omit<Parameters<typeof ClaimButton>[0], "claims"
   return (
     <>
       <KitButton loading={walletRetrying === true} loadingLabel="Loading your wallet" onClick={retryWallet} size="lg">Try again</KitButton>
-      <p className={cx("plain flush")} role="alert">Your wallet didn’t load.</p>
+      <p className={cx("plain flush")} role="alert">Your wallet couldn’t load.</p>
     </>
   );
 }
@@ -306,7 +306,7 @@ function BuyerVestingHolding({ sale, mine, claims, refundToastText }: SideBoxCon
   if (mine.claimed && mine.claimed_tokens === "0") return <div className={SIDE_BOX}><p className={cx("plain flush")}>Refund claimed.</p></div>;
   if (mine.claim_wallet_claimed ?? mine.claimed) return <div className={SIDE_BOX}><p className={cx("plain flush")} role="status">Your vesting has started. Its balances are updating.</p></div>;
   if (mine.claimable_tokens === "0") return hasOverflowClaim(sale, mine) ? <OverflowRefundDue claims={claims} mine={mine} sale={sale} /> : null;
-  if (mine.claimable_tokens == null) return <div className={SIDE_BOX}><p className={cx("plain flush")}>Your vesting amount is unavailable.</p></div>;
+  if (mine.claimable_tokens == null) return <div className={SIDE_BOX}><p className={cx("plain flush")}>Your vesting amount couldn’t load.</p></div>;
   return (
     <ClaimBox amount={<AllocationAmount amount={exactAtoms(mine.claimable_tokens, sale.sale_decimals)} sale={sale} />} claims={claims} label="Start vesting"
       note={dueNote("Claiming starts your vesting", hasOverflowClaim(sale, mine))} sale={sale}
@@ -332,7 +332,7 @@ function VestingSchedule({ sale, vesting }: Readonly<{ sale: SocialPresaleDetail
 function AllocationAmount({ sale, amount, exact = true, label = "allocation" }: Readonly<{
   sale: SocialPresaleDetail["presale"]; amount: Exact | null; exact?: boolean; label?: string;
 }>) {
-  if (amount === null) return "Unavailable";
+  if (amount === null) return "Couldn’t load";
   const short = <SaleTokenAmount amount={compactTokens(amount)} sale={sale} />;
   return exact ? <CopyValue label={label} value={`${groupedExact(amount, amount.scale)} ${sale.symbol}`}>{short}</CopyValue> : short;
 }

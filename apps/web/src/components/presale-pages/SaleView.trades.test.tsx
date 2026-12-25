@@ -365,7 +365,8 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
     settle: () => act(async () => settleQueries(client)),
     panel: () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent ?? "",
     filter: () => container.querySelector<HTMLButtonElement>('button[role="switch"]'),
-    button: (name: string) => [...container.querySelectorAll("button")].find((button) => button.textContent === name),
+    /** The trades' own button: the price and the holders have a "Try again" too. */
+    button: (name: string) => [...container.querySelectorAll<HTMLButtonElement>('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) button')].find((button) => button.textContent === name),
     async emit(checkpoint: number, usd: string, actor = address) {
       await act(async () => socket.emit("presale", {
         type: "presale_trade", presale_id: ID, cursor: `${checkpoint}:0:4294967295:0`, kind: "trade_buy",

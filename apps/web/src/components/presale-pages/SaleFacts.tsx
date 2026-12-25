@@ -49,7 +49,7 @@ export function TeamVestingRow({ detail }: DetailProps) {
     mixed: "Differs by wallet",
     loading: "",
     error: "Couldn’t load",
-    unavailable: "Unavailable",
+    unavailable: "Couldn’t load",
   }[state.kind];
   return (
     <div>

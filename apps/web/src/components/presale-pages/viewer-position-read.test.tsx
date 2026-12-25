@@ -25,12 +25,12 @@ test("personal position exposes pending, error, retry, successful empty and fail
   await act(async () => root.render(<QueryProvider client={client}><SocialViewerProvider signedIn accountId="fixture"><Probe /></SocialViewerProvider></QueryProvider>));
   assert.ok(host.querySelector('[aria-label="Loading your position"]'));
   await act(async () => response.resolve(Response.json({ error: { code: "service_unavailable" } }, { status: 503 })));
-  await waitFor(() => /Your position could not load/.test(host.textContent!), "the load error");
+  await waitFor(() => /Your position couldn’t load/.test(host.textContent!), "the load error");
   globalThis.fetch = async () => Response.json({ presales: { [id]: { following: [], following_total_usd: "0.00", following_total_atoms: "0", mine: null } }, rows: null });
   await act(async () => host.querySelector<HTMLButtonElement>("button")!.click());
   await waitFor(() => host.textContent === "" && !host.querySelector('[aria-label="Loading your position"]'), "the successful empty position after Retry");
   fail = true;
   globalThis.fetch = async () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
   await act(async () => client.refetchQueries({ queryKey: presaleViewerQuery(token, [id]).queryKey, exact: true }));
-  await waitFor(() => /could not refresh. Showing previous details/.test(host.textContent!), "the failed refresh over cached details");
+  await waitFor(() => /couldn’t refresh. These are the last figures we have/.test(host.textContent!), "the failed refresh over cached details");
 });

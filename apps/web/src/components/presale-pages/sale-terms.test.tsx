@@ -132,7 +132,7 @@ test("buyer totals are visible outside trading history, including completed rele
   assert.equal(html.match(/>Buyer vesting<\/h2>/g)?.length, 1);
   assert.match(text(html), /Schedules 251 In vesting ≈ 900.00M KSTL Released ≈ 250.00M KSTL Still to come ≈ 650.00M KSTL/);
   const unavailable = text(render({ ...base, buyer_vesting, terms: null }));
-  assert.match(unavailable, /buyer schedule is unavailable/);
+  assert.match(unavailable, /buyer schedule couldn’t load/);
   assert.match(unavailable, /Released ≈ 250.00M KSTL/);
   const disabled = text(render({ ...base, terms: { ...base.terms!, buyer_vesting: null } }));
   assert.doesNotMatch(disabled, /No buyer vesting/);
