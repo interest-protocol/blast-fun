@@ -63,6 +63,7 @@ import {
 } from "@blast/core/modules/social/contracts/launch.ts";
 import { launchCreatorFeeRecipient, launchIssues, launchVenueTiers, LaunchDraftShapeError, parseLaunchDraft, parseStoredLaunchDraft, sameLaunchDraft, type LaunchDraft, type LaunchRules, type LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
+import { buildAfterStep } from "@blast/server/modules/social/route-kit/after-step.ts";
 import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { sponsorAccountKey, type SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
@@ -160,6 +161,8 @@ export type SocialLaunchRoutesDependencies = Readonly<{
   readLandedPlan?: (row: SupersededPlanRow, signal: AbortSignal) => Promise<LandedPlanRead>;
   resolveCreatorX: (handle: string, signal: AbortSignal) => Promise<string | null>;
   canAssignCreatorX: (signal: AbortSignal) => Promise<boolean>;
+  /** Until the node that builds the steps shows this one, or its time is up (`waitForStep`). */
+  stepShown: (digest: string, signal: AbortSignal) => Promise<void>;
   /** Pins all wallet gas references before any publication plan is returned. */
   preparePublication: (transaction: Transaction) => Promise<Readonly<{ transaction: string; digest: string }>>;
   /** Null while unknown; only a confirmed failure permits replacing pinned bytes. */
@@ -1208,6 +1211,14 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
     return persisted;
   }
 
+  /** What a step takes is made by the one before it, which the creator's wallet has only just seen land. */
+  async function stepBeforeShown(context: Context, publication: LaunchPublication | null, step: (typeof LAUNCH_PUBLISH_STEPS)[number]): Promise<void> {
+    if (step === "publish_coin" || !publication) return;
+    const { publish_coin: published, register_currency: registered } = publication.steps;
+    const before = step === "create_launch" ? registered ?? published : published;
+    if (before) await dependencies.stepShown(before.digest, context.request.signal);
+  }
+
   /**
    * The coin a step is built on. `register_currency` must name the published
    * references exactly. `create_launch` must name the published ticket and
@@ -1753,12 +1764,17 @@ export function createSocialLaunchRoutes(dependencies: SocialLaunchRoutesDepende
         if (reusable) return context.json(reusable);
         if (issues.length > 0) throw new SocialRouteError("draft_incomplete", { extra: { issue_count: issues.length } });
         const held = await assertLaunchAffordable(context, draft, fundingRules, creator, fee, step, routing);
+        await stepBeforeShown(context, row.publication, step);
         const coin = await verifiedCoin(context, row, step, body.coin, creator);
         const recipient = step === "publish_coin" ? await publicationRecipient(context, row, draft, creator) : null;
-        const transaction = await launchStepTransaction({ step, deployment, draft, rules: current, logoUrl: row.logoUrl!, creator,
-          creatorRecipient: recipient?.selection ?? null, template: dependencies.template, coin, sponsored: fee === "sponsored", ...feesAtLaunch(postQuantum, launchFee), routing: buildRouting });
-        await assertRoutedRuns(context, transaction, creator, buildRouting, buildRefusal(step, fee, creator, draft, fundingRules, held, routing));
-        const executable = await executablePlan(context, transaction, step, fee, creator, draft, fundingRules, held, routing, buildRouting);
+        const { template } = dependencies;
+        const build = async () => {
+          const transaction = await launchStepTransaction({ step, deployment, draft, rules: current, logoUrl: row.logoUrl!, creator,
+            creatorRecipient: recipient?.selection ?? null, template, coin, sponsored: fee === "sponsored", ...feesAtLaunch(postQuantum, launchFee), routing: buildRouting });
+          await assertRoutedRuns(context, transaction, creator, buildRouting, buildRefusal(step, fee, creator, draft, fundingRules, held, routing));
+          return executablePlan(context, transaction, step, fee, creator, draft, fundingRules, held, routing, buildRouting);
+        };
+        const executable = await (step === "publish_coin" ? build() : buildAfterStep({ flow: "launch", step, signal: context.request.signal }, build));
         const plan: LaunchPublishPlan = { draft_id: row.draftId, version: row.version,
           deployment_fingerprint: fingerprint,
           launchpad_original_package_id: launchpadDeployment(deployment).originalPackageId,
