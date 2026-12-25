@@ -72,6 +72,7 @@ test("the first price counts at the first trade's own quarter hour, not at its d
   const opened = await atFirstTrade(lifetimeHigh(flat, 4 * DAY), flat.pools, async () => ({ source: "venue", interval: "15m", candles: [quarter(80, "5")] }) as never);
   assert.equal(opened?.usd, opened?.firstUsd, "the high is never under the first price");
   assert.equal(opened?.firstUsd?.toPrecision(6), usd(3 * .005));
+  assert.equal(opened?.usdAt, quarter(80, "5").bucketStart, "and then it was reached at that trade");
   assert.equal(await first([pool("venue", day)], new Error("down")), usd(3 * .004), "the day's average stands in");
   assert.equal(await first([pool("venue", day)], []), usd(3 * .004));
   asked.length = 0;
@@ -93,9 +94,10 @@ test("the dollar high comes from the hours of the best days, not from a day's av
       return (answered.includes(day) ? { source: "venue", interval, candles: hours[day] } : null) as never;
     }, quoteType);
   };
-  assert.equal(await peak([2, 3]), 9.5 * .0015, "the day that was second by its average");
+  hours[3]!.unshift(candle(2.9, "1", "1"));
+  assert.deepEqual(await peak([2, 3]), { usd: 9.5 * .0015, at: 3 * DAY }, "the hour of the day that was second by its average");
   assert.deepEqual(asked, [2, 3], "a day far under the best is not read");
-  assert.equal(await peak([2]), 9.5 * .002, "a day that does not answer keeps its average");
+  assert.deepEqual(await peak([2]), { usd: 9.5 * .002 }, "a day that does not answer keeps its average, and no hour");
   assert.equal(await peak([2, 3], USDC_COIN_TYPE), null);
   assert.deepEqual(asked, [], "a dollar coin's days already say it");
 });
@@ -107,12 +109,12 @@ test("the hours are read down to the first day that cannot beat them, at most ei
     // Each day a little under the one before by its average, and each really traded at `share` of it.
     const highs = Array.from({ length: count }, (_, index) => 10 - index * .1);
     const pools = [pool("venue", highs.map((price, index) => candle(index + 1, String(price), "2")))] as unknown as ChartSnapshot["pools"];
-    const usd = await peakUsd(lifetimeHigh({ pools }, (count + 1) * DAY), pools, async (_, { interval, from }) => {
+    const reached = await peakUsd(lifetimeHigh({ pools }, (count + 1) * DAY), pools, async (_, { interval, from }) => {
       const day = from! / DAY;
       asked.push(day);
       return { source: "venue", interval, candles: [candle(day, String(highs[day - 1]), String(2 * share))] } as never;
     });
-    return usd?.toFixed(5);
+    return reached?.usd.toFixed(5);
   };
   assert.equal(await peak(6, .975), "0.01950");
   assert.deepEqual(asked, [1, 2, 3], "9.7 at its average is under the 9.75 the first day proved");
@@ -145,7 +147,8 @@ async function mount(client: QueryClient) {
   };
 }
 
-test("a trade above the high counts at the quote coin's price now, and the price the page opened with does not", async () => {
+test("a trade above the high counts at the quote coin's price now, and the price the page opened with does not", async (t) => {
+  t.mock.method(Date, "now", () => 5);
   const client = new QueryClient();
   const { render, unmount } = await mount(client);
   function Header({ price, quoteUsd }: Readonly<{ price: string; quoteUsd: number | null }>) {
@@ -159,8 +162,8 @@ test("a trade above the high counts at the quote coin's price now, and the price
   client.setQueryData(key, { price: "10", usd: .01 });
   assert.deepEqual(await at("12", .002), { price: "12", usd: .01 }, "its last trade can be hours old");
   assert.deepEqual(await at("12", .003), { price: "12", usd: .01 }, "a tick of the quote coin is no trade");
-  assert.deepEqual(await at("11", .003), { price: "12", usd: 11 * .003 });
-  assert.deepEqual(await at("13", null), { price: "13", usd: 11 * .003 }, "no rate");
+  assert.deepEqual(await at("11", .003), { price: "12", usd: 11 * .003, usdAt: 5 });
+  assert.deepEqual(await at("13", null), { price: "13", usd: 11 * .003, usdAt: 5 }, "no rate");
   await unmount();
 });
 
@@ -172,20 +175,21 @@ test("each live trade raises the high at the quote coin's price of its arrival, 
     useRaiseHighByTrade("0x1::a::A", trade, quoteUsd, 3, data !== undefined);
     return null;
   }
-  const trade = (cursor: string, price: string | null) => ({ poolKey: "cetus:0x1", receivedAt: 1, trade: { cursor, price } }) as unknown as CandleTrade;
+  const trade = (cursor: string, price: string | null) => ({ poolKey: "cetus:0x1", receivedAt: 1, trade: { cursor, price, timestampMs: Number(cursor) } }) as unknown as CandleTrade;
   const at = async (sent: CandleTrade | null, quoteUsd: string | null) => {
     await render(<Chart trade={sent} quoteUsd={quoteUsd} />);
     return client.getQueryData(key);
   };
+  const reached = (price: string, usd: number, usdAt: number) => ({ price, usd, usdAt });
   assert.equal(await at(trade("1", "11"), "1"), undefined, "a trade before the lifetime read answers");
   await act(async () => { client.setQueryData(key, { price: "10", usd: .01 }); });
   await waitFor(() => client.getQueryData<LifetimeHigh>(key)?.usd === 11 * .001, "it is held against the high that arrived after it");
-  assert.deepEqual(await at(trade("2", "20"), "2"), { price: "20", usd: 20 * .002 }, "the spike");
-  assert.deepEqual(await at(trade("3", "9"), "2"), { price: "20", usd: 20 * .002 }, "the fall");
-  assert.deepEqual(await at(trade("3", "9"), "5"), { price: "20", usd: 20 * .002 }, "a tick of the quote coin is no trade");
-  assert.deepEqual(await at(trade("4", "19"), "3"), { price: "20", usd: 19 * .003 }, "a dollar high under the high in the quote coin");
-  assert.deepEqual(await at(trade("5", "30"), null), { price: "30", usd: 19 * .003 }, "no rate");
-  assert.deepEqual(await at(trade("6", null), "9"), { price: "30", usd: 19 * .003 }, "no price");
+  assert.deepEqual(await at(trade("2", "20"), "2"), reached("20", 20 * .002, 2), "the spike");
+  assert.deepEqual(await at(trade("3", "9"), "2"), reached("20", 20 * .002, 2), "the fall");
+  assert.deepEqual(await at(trade("3", "9"), "5"), reached("20", 20 * .002, 2), "a tick of the quote coin is no trade");
+  assert.deepEqual(await at(trade("4", "19"), "3"), reached("20", 19 * .003, 4), "a dollar high under the high in the quote coin");
+  assert.deepEqual(await at(trade("5", "30"), null), reached("30", 19 * .003, 4), "no rate");
+  assert.deepEqual(await at(trade("6", null), "9"), reached("30", 19 * .003, 4), "no price");
   await unmount();
 });
 
@@ -206,19 +210,19 @@ test("a new dollar high in the chart's candles stays after its candle leaves the
   assert.equal(await after(candle(1, "6", "2")), undefined, "the candles are on screen before the lifetime read answers");
   await act(async () => { client.setQueryData(key, { price: "10", usd: .01 }); });
   await waitFor(() => client.getQueryData<LifetimeHigh>(key)?.usd === 6 * .002, "the candles raise the high that arrived after them");
-  assert.deepEqual(await after(candle(1, "9", "1")), { price: "10", usd: 6 * .002 }, "nothing higher");
-  assert.deepEqual(await after(candle(1, "9", "1"), candle(2, "8", "2")), { price: "10", usd: .016 }, "a dollar high under the high in the quote coin");
-  assert.deepEqual(await after(candle(3, "7", "1")), { price: "10", usd: .016 }, "its candle left the range");
-  assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: .016 }, "no dollar price in the range");
+  assert.deepEqual(await after(candle(1, "9", "1")), { price: "10", usd: 6 * .002, usdAt: DAY }, "nothing higher");
+  assert.deepEqual(await after(candle(1, "9", "1"), candle(2, "8", "2")), { price: "10", usd: .016, usdAt: 2 * DAY }, "a dollar high under the high in the quote coin");
+  assert.deepEqual(await after(candle(3, "7", "1")), { price: "10", usd: .016, usdAt: 2 * DAY }, "its candle left the range");
+  assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: .016, usdAt: 2 * DAY }, "no dollar price in the range");
   client.setQueryData(key, { price: "10", usd: .016, par: .002 });
-  assert.deepEqual(await after(candle(4, "9", null)), { price: "10", usd: 9 * .002, par: .002 }, "a history counted at par raises at par");
-  assert.deepEqual(await after(candle(4, "9", "2")), { price: "10", usd: 9 * .002 }, "a recorded price, even an equal one, ends the count at par");
-  assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: 9 * .002 });
+  assert.deepEqual(await after(candle(4, "9", null)), { price: "10", usd: 9 * .002, usdAt: 4 * DAY, par: .002 }, "a history counted at par raises at par");
+  assert.deepEqual(await after(candle(4, "9", "2")), { price: "10", usd: 9 * .002, usdAt: 4 * DAY }, "a recorded price, even an equal one, ends the count at par");
+  assert.deepEqual(await after(candle(4, "20", null)), { price: "10", usd: 9 * .002, usdAt: 4 * DAY });
   client.setQueryData(key, { price: "10", usd: .016 });
   const fell = { ...candle(5, "9", "3"), low: "6", close: "6" };
-  assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003 }, "Live opened at a close carried in from before");
-  assert.deepEqual(await draw("1s", undefined, [fell]), { price: "10", usd: 9 * .003 }, "Live's whole tape opens at a trade");
-  assert.deepEqual(await draw("1m", undefined, [candle(6, "8", "2")], .01), { price: "10", usd: 9 * .003 }, "a higher one was saved after this chart rendered");
-  assert.deepEqual(await draw("1d", undefined, [candle(7, "30", "3")]), { price: "10", usd: 9 * .003 }, "a day's average rate names no price anybody paid");
+  assert.deepEqual(await draw("1s", { timestampMs: fell.bucketStart, price: "9" }, [fell]), { price: "10", usd: 6 * .003, usdAt: 5 * DAY }, "Live opened at a close carried in from before");
+  assert.deepEqual(await draw("1s", undefined, [fell]), { price: "10", usd: 9 * .003, usdAt: 5 * DAY }, "Live's whole tape opens at a trade");
+  assert.deepEqual(await draw("1m", undefined, [candle(6, "8", "2")], .01), { price: "10", usd: 9 * .003, usdAt: 5 * DAY }, "a higher one was saved after this chart rendered");
+  assert.deepEqual(await draw("1d", undefined, [candle(7, "30", "3")]), { price: "10", usd: 9 * .003, usdAt: 5 * DAY }, "a day's average rate names no price anybody paid");
   await unmount();
 });

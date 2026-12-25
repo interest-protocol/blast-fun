@@ -223,8 +223,28 @@ export function dollarHighs(bars: readonly Bar[], openTraded: boolean): readonly
   return rates.length ? tradedHighs(barsAt(bars, rates, rates, 0), openTraded) : [];
 }
 
-/** The highest the bars traded at in dollars, each at its own time's price. Null when none has a dollar price. */
-export function dollarHigh(bars: readonly Bar[], openTraded: boolean): number | null {
+/** A coin's dollar high and the hour it was reached, when a read said it that nearly. */
+export type DollarPeak = Readonly<{ usd: number; at?: number }>;
+
+/** The highest the bars traded at in dollars, each at its own time's price, and the bar that did. Null when none has a dollar price. */
+export function dollarPeak(bars: readonly Bar[], openTraded: boolean): Required<DollarPeak> | null {
   const highs = dollarHighs(bars, openTraded);
-  return highs.length ? highestOf(highs) : null;
+  if (!highs.length) return null;
+  const usd = highestOf(highs);
+  return { usd, at: bars[highs.indexOf(usd)]!.timestamp };
+}
+
+/**
+ * Dollar bars that agree with the high's line, which is drawn at `peak`. Bars longer than an hour count their high at an
+ * average rate (`preciseDollars`), so the one the peak was in could end under the line, and another over it. That one
+ * takes the peak, and no other stands above it. A bar always reaches its own open and close.
+ */
+export function atPeak(bars: readonly Bar[], interval: CandleInterval, peak: DollarPeak | null): readonly Bar[] {
+  if (!peak || preciseDollars(interval)) return bars;
+  const reached = peak.at === undefined ? null : candleBucketStart(interval, peak.at);
+  return bars.map((bar) => {
+    const traded = bar.timestamp === reached ? peak.usd : Math.min(bar.high, peak.usd);
+    const high = Math.max(traded, bar.open, bar.close);
+    return high === bar.high ? bar : { ...bar, high };
+  });
 }

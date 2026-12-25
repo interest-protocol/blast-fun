@@ -22,7 +22,7 @@ import {
   axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { barReader, dollarBars, opensAtTrade, preciseDollars, provenHigh } from "./candle-bars.ts";
+import { atPeak, barReader, dollarBars, opensAtTrade, preciseDollars, provenHigh, type DollarPeak } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -46,6 +46,7 @@ import { MinTrade, marksNote, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useCirculating } from "#web/components/launchpad/chart/chart-market-cap.ts";
+import { AllTimeHigh, type LifetimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { ChartLegend } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
 import styles from "./KLineCoinChart.module.css";
 
@@ -985,6 +986,8 @@ type PendingTrade = CandleTrade & Readonly<{ rate?: number }>;
 function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, { memeDecimals, quoteDecimals, quoteUsd, coins }: PlotUnits, trade?: CandleTrade | null, tradeUsd?: string | null) {
   const convert = useMemo(() => barReader(memeDecimals, quoteDecimals, interval), [memeDecimals, quoteDecimals, interval]);
   const history = useMemo(() => convert(sources), [convert, sources]);
+  // Read whether or not its line is on: a switch never changes a candle.
+  const allTimeHigh = useContext(AllTimeHigh);
   const bucket = useBucketStart(interval);
   const [pending, setPending] = useState<readonly PendingTrade[]>([]);
   const [seen, setSeen] = useState(trade);
@@ -1014,8 +1017,15 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     const paid = bars.at(-1)?.close ?? null;
     if (!poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd) return { bars, priceNow: paid };
     const now = Number(quoteUsd);
-    return { bars: dollarBars(bars, now, coins, interval, bucket), priceNow: paid && paid * now };
-  }, [bars, memeDecimals, quoteDecimals, quoteUsd, coins, interval, bucket]);
+    const drawn = dollarBars(bars, now, coins, interval, bucket);
+    return { bars: atPeak(drawn, interval, plotPeak(allTimeHigh, memeDecimals, coins)), priceNow: paid && paid * now };
+  }, [bars, memeDecimals, quoteDecimals, quoteUsd, coins, interval, bucket, allTimeHigh]);
+}
+
+/** The coin's dollar high on the plot's scale, or null when it is not known there. */
+function plotPeak(high: LifetimeHigh | null, memeDecimals: number | null, coins: number | null): DollarPeak | null {
+  if (!high?.usd || memeDecimals === null || !coins) return null;
+  return { usd: high.usd * 10 ** memeDecimals * coins, at: high.usdAt };
 }
 
 /** The start of the bucket now in, moving on at each bucket boundary: a candle is finished then, trade or no trade. */

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dollarBars, dollarHigh, provenHigh, tradedHigh, type Bar } from "./candle-bars.ts";
+import { atPeak, dollarBars, dollarPeak, provenHigh, tradedHigh, type Bar } from "./candle-bars.ts";
 import { barChanges, barTone, fillGaps, foldTrades } from "./kline-model.ts";
 
 const HOUR = 3_600_000;
@@ -36,7 +36,7 @@ test("a bar whose trades partly had no dollar price takes the last whole rate", 
   assert.deepEqual(rates(priced(0, 1, .5), priced(1, 1, .3), priced(2, 1, .52)), [.5, .5, .52], "one bar counted short");
   assert.deepEqual(rates(priced(0, 1, 1), priced(1, 1, .8), priced(2, 1, 1)), [1, 1, 1], "a fifth of one bar's dollars missing");
   assert.deepEqual(rates(priced(0, 1, 1), { ...priced(1, 1, .8), trades: 1 }, priced(2, 1, 1)), [1, .8, 1], "one trade's dollars are never partly missing");
-  assert.deepEqual([1, 1e-9].map((unit) => dollarHigh([priced(0, 1, unit), { ...priced(1, 1, .9 * unit), high: 10 }, priced(2, 1, unit)], true)! / unit).map((high) => Number(high.toFixed(6))), [9, 9], "a tenth under is whole in any unit");
+  assert.deepEqual([1, 1e-9].map((unit) => dollarPeak([priced(0, 1, unit), { ...priced(1, 1, .9 * unit), high: 10 }, priced(2, 1, unit)], true)!.usd / unit).map((high) => Number(high.toFixed(6))), [9, 9], "a tenth under is whole in any unit");
   assert.deepEqual(rates(priced(0, 1, 9), { ...priced(1, 1), volume: 0 }, priced(2, 1, 6)), [9, 9, 6], "a real fall across a quiet stretch");
   assert.deepEqual(rates(priced(0, 1, 8.5), priced(1, 1), priced(2, 1, 8.8)), [8.5, 8.5, 8.8], "whole rates each side of a bar without one");
   assert.deepEqual(rates(priced(0, 1), priced(1, 1)), [9, 9], "no dollar price at all");
@@ -102,12 +102,27 @@ test("rounding is no move", () => {
 });
 
 test("the dollar high counts each bar's trades at its own rate, never an open carried in from before", () => {
-  assert.equal(dollarHigh([priced(0, 3, 1), priced(1, 2, 4), priced(2, 1, 4)], true), 8, "the best day in dollars, not in the quote coin");
+  const dollarHigh = (...from: Parameters<typeof dollarPeak>) => dollarPeak(...from)?.usd;
+  assert.deepEqual(dollarPeak([priced(0, 3, 1), priced(1, 2, 4), priced(2, 1, 4)], true), { usd: 8, at: 1 }, "the best day in dollars, not in the quote coin");
   assert.equal(dollarHigh([priced(0, 10, 1), priced(1, 7, 1.2, 10)], true), 10);
   assert.equal(dollarHigh([priced(0, 5, 1, 10)], true), 10, "a coin that opened at its high");
   assert.equal(dollarHigh([priced(0, 5, 1, 10)], false), 5, "a range whose first bar opens at a close from before it");
   assert.equal(dollarHigh([{ ...priced(0, 10), volume: 0 }, priced(1, 7, 1.2, 10)], false), 7 * 1.2, "a close carried into a quiet range");
-  assert.equal(dollarHigh([priced(0, 3)], true), null, "no dollar price in any day");
+  assert.equal(dollarPeak([priced(0, 3)], true), null, "no dollar price in any day");
+});
+
+test("a day's candle tops out at the dollar high the line is drawn at, and no candle stands over it", () => {
+  const DAY = 24 * HOUR;
+  const day = (index: number, open: number, close: number, high: number) => ({ ...priced(index * DAY, close, 1, open), high });
+  // At the day's average rate the best trade reads 6.90, though it was paid 7.21; another day reads over both.
+  const days = [day(1, 5, 6, 6.9), day(2, 6, 4, 7.5), day(3, 4, 3, 4)];
+  const highs = (...from: Parameters<typeof atPeak>) => atPeak(...from).map(({ high }) => high);
+  assert.deepEqual(highs(days, "1d", { usd: 7.21, at: DAY + 5 * HOUR }), [7.21, 7.21, 4]);
+  assert.deepEqual(highs([day(1, 5, 6, 8), day(2, 6, 9, 9.5)], "1d", { usd: 7, at: DAY }), [7, 9], "never under its own body");
+  assert.equal(atPeak(days, "1d", { usd: 7.21, at: DAY })[2], days[2], "a candle that stays the same is the same bar");
+  assert.deepEqual(highs(days, "1d", { usd: 7.21 }), [6.9, 7.21, 4], "an hour nobody could read names no candle");
+  assert.equal(atPeak(days, "1h", { usd: 7.21, at: DAY }), days, "an hour's candle says its own high");
+  assert.equal(atPeak(days, "1d", null), days);
 });
 
 test("the high on screen is a trade's or the price now, never a quiet bar repriced since", () => {
