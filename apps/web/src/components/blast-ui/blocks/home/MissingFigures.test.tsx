@@ -694,6 +694,18 @@ test("every desktop card keeps the same stat cells, and a word only over a figur
   assert.deepEqual(reasons, [["—", "No market cap read for Paper Moon yet"], ["—", "Price change over the last 24 hours: no reading yet"]]);
 });
 
+test("a desktop card on the 5m window has one five-minute volume", async (t) => {
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const coin = { ...NEW_GRID[0]!, holders: 12, activity: { ...BUSY_ACTIVITY, volume: { text: "$25", label: "$25 volume in 5 minutes", window: "5m" as const } } };
+  await act(async () => root.render(<ul><DesktopCoinCard coin={coin} quickBuy={null} onQuickBuy={() => {}} /></ul>));
+  const labels = [...container.querySelectorAll(".cell > .label")].map((label) => label.textContent);
+  assert.equal(labels.filter((label) => label === "Vol 5m").length, 1, labels.join());
+});
+
 test("a desktop card's word for a missing move opens its reason outside the coin link", async (t) => {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");

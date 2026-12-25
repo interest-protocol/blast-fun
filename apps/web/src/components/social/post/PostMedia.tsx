@@ -36,13 +36,14 @@ export function PresaleMark({
   src,
   presaleId,
   coinType,
+  symbol,
   size = 44,
   badge = false,
-}: Readonly<{ src: string | null; presaleId: string; coinType?: string; size?: 72 | 44 | 34 | 20 | 18; badge?: boolean }>) {
+}: Readonly<{ src: string | null; presaleId: string; coinType?: string; symbol: string; size?: 72 | 44 | 34 | 20 | 18; badge?: boolean }>) {
   return (
     // R3-07: every mark also carries its own key (`mk-<key>`), so one coin's mark can be styled on its own.
     <span aria-hidden="true" className={clsx(styles.mk, markSize[size], `mk-${presaleId}`)}>
-      <CoinArtwork fallbackId={presaleId} coinType={coinType} size={size} src={src} />
+      <CoinArtwork fallbackId={presaleId} coinType={coinType} symbol={symbol} size={size} src={src} />
       {badge ? (
         <span className={styles.badge} title="Posted by Blast">
           <HelmetMark />

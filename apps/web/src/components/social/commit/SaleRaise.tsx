@@ -35,7 +35,7 @@ export function SaleRaise({ detail, followed = 0 }: Readonly<{ detail: CommitSal
       <ProgressBar pct={Math.min(100, pct)} stage={sheetBarStage(sale.phase)} />
       <div className={styles.legend}>
         <span>
-          <TweenNum format={wholeCount} value={sale.participants} /> backers{followed > 0 ? ` · ${followed} you follow` : ""}
+          <TweenNum format={wholeCount} value={sale.participants} /> {sale.participants === 1 ? "backer" : "backers"}{followed > 0 ? ` · ${followed} you follow` : ""}
         </span>
         <span>{pct}% of target</span>
       </div>

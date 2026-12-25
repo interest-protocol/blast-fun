@@ -186,7 +186,7 @@ function recordAside({ waiting, value, slice, failed }: ReturnType<typeof record
   if (!best.length && !claim && !none) return null;
   return <RecordBest claim={claim} trades={best.map(asset => ({
     key: asset.coin_type, symbol: asset.symbol, tone: "up" as const,
-    mark: <CoinMark showInitial size={22} coin={{ key: asset.coin_type, coinType: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />,
+    mark: <CoinMark size={22} coin={{ key: asset.coin_type, coinType: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />,
     text: pnlFigure(asset.total_usd, false, true).text,
   }))} />;
 }

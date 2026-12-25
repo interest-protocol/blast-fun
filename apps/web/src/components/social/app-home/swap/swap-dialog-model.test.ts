@@ -9,7 +9,7 @@ import { tradableCoinView } from "../../coins/swap-model.ts";
 import { openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
 import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import {
-  actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, portfolioCoinViews, quickPicks, suiCoin, swapKind, swapTitle, usdFigure, usdcCoin, withRecent,
+  actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, portfolioCoinViews, quickPicks, suiCoin, swapCoinOf, swapKind, swapTitle, usdFigure, usdcCoin, withRecent,
   type ControlsState, type SwapMarket,
 } from "./swap-dialog-model.ts";
 
@@ -97,6 +97,23 @@ test("picker search: results, else the no-match state once the route answered", 
   assert.deepEqual(found.groups.map((g) => [g.title, g.rows.map((r) => r.coin.symbol)]), [["Results", ["STONE"]]]);
   assert.equal(pickerView({ side: "get", query: "zzz", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: null, hidden: false }).empty, false, "still asking");
   assert.equal(pickerView({ side: "get", query: "zzz", current: null, opposite: null, recent: [], held: [], markets: [], trending: [], results: [], hidden: false }).empty, true);
+});
+
+test("a search lists the checked coin above its copy on Home, each with its own figures", () => {
+  const copy = market("MOON", "+9%");
+  const real = { ...tradeCoin("MOON"), coin_type: `0x${"77".repeat(32)}::moon::MOON`, verified_team: true as const };
+  const view = pickerView({
+    side: "get", query: "moon", current: null, opposite: null, recent: [], held: [], markets: [copy], trending: [], hidden: false,
+    results: [tradableCoinView(real)], resultFigures: [{ coin: real, marketCap: "$2M", price: null, change: null }],
+  });
+  assert.deepEqual(view.groups[0]!.rows.map(({ coin, top }) => [coin.key, coin.verified, top]), [[real.coin_type, true, "$2M"], [copy.coin.coin_type, false, "$40.6K"]]);
+});
+
+test("a checked coin from Home's lists keeps its check on the side you sell", () => {
+  const checked = { ...market("STONE", "+2%"), verified: true };
+  const pair = { pay: suiCoin(), get: null };
+  const picked = pickedCoin(STONE.coinType, pair, { held: [], recent: [], markets: [checked], results: null })!;
+  assert.equal(swapCoinOf(choosePair({ pay: suiCoin(), get: picked }, "get", suiCoin()).pair.pay).verified, true);
 });
 
 test("ineligible local search matches leave space for eligible server results in order", () => {

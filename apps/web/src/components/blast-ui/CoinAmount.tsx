@@ -29,7 +29,7 @@ export function CoinAmount({ amount, symbol, coinType, iconUrl, named = false, o
   return (
     <span className="coin-amount" title={symbol}>
       {shown}
-      <CoinMark coin={{ key: coinType ?? `coin-${symbol}`, coinType: coinType ?? undefined, iconUrl: url ?? null }} size={16} />
+      <CoinMark coin={{ key: coinType ?? `coin-${symbol}`, coinType: coinType ?? undefined, symbol, iconUrl: url ?? null }} size={16} />
       <span className={named ? undefined : "sr-only"}> {symbol}</span>
     </span>
   );

@@ -104,6 +104,10 @@ test("the preview's figures are the design's crTerms", () => {
 test("each check of the design, with its message", () => {
   const base = filled();
   assert.deepEqual(messages({ ...base, symbol: "M" }), ["token:symbol:Use 2 to 10 letters or digits"]);
+  for (const symbol of ["100X", "67", "4CHAN"]) assert.deepEqual(messages({ ...base, symbol }), ["token:symbol:Start with a letter"], symbol);
+  assert.deepEqual(messages({ ...base, symbol: "NEW" }), ["token:symbol:Sui uses this word itself"]);
+  assert.deepEqual(messages({ ...base, symbol: "ADDRESS" }), [], "a word of the launch's package alone");
+  assert.deepEqual(messages({ ...base, symbol: "X100" }), []);
   assert.deepEqual(messages({ ...base, supply: 0 }), ["token:supply:Set a supply"]);
   assert.deepEqual(messages({ ...base, target: 0 }), ["raise:target:Set a target"]);
   assert.deepEqual(messages({ ...base, min_commitment: 30_000 }), ["join:min_commitment:The minimum is above the maximum"]);

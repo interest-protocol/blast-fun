@@ -70,7 +70,7 @@ One image policy and deterministic fallback across every coin surface.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-artwork-logo` | Issuer artwork | both |
-| `coin-artwork-initial` | Export fallback | both |
+| `coin-artwork-initial` | No logo | both |
 
 ### CoinMark
 
@@ -1024,7 +1024,7 @@ The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pi
 
 [kit/Tile.tsx](kit/Tile.tsx) · examples [kit/Tile.example.tsx](kit/Tile.example.tsx) · `/dev/ui#kit/Tile`
 
-The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the square, or else the ticker's first letter on one of four tints.
+The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the square, or else the ticker's first letter on the coin's generated art.
 
 | Example | Title | Frame |
 | --- | --- | --- |

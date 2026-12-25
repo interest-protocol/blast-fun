@@ -75,7 +75,7 @@ function LaunchTitle({ launch }: Readonly<{ launch: SearchLaunch }>) {
   return (
     <>
       <span className={styles.icon}>
-        <MetadataIcon src={launch.iconUrl} identity={launch.coinType} size={32} />
+        <MetadataIcon src={launch.iconUrl} identity={launch.coinType} symbol={launch.symbol} size={32} />
       </span>
       <span className={styles.symbol} data-missing={launch.symbol === null || undefined}>{launch.symbol ?? "No ticker"}</span>
       <span className={styles.lifecycle}>{LIFECYCLE_LABELS[launch.lifecycle]}</span>

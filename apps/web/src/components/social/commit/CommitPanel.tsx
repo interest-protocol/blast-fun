@@ -38,7 +38,7 @@ import { CHECKING_LAST_BUY } from "./commit-input";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
 import { ownCommitment, type CommitSaleRead } from "./commit-view";
 import { commitDock, panelClass, type CommitPlace } from "./commit-place.tsx";
-import { AllocationOutput, DollarLine } from "./CommitFormParts.tsx";
+import { AllocationOutput, DollarLine, OtherCoin } from "./CommitFormParts.tsx";
 import { CommitPendingNotice } from "./CommitPendingNotice";
 import { PaymentCoinSelector } from "./PaymentCoinSelector";
 import { HeldCommitment } from "./HeldCommitment.tsx";
@@ -267,7 +267,7 @@ function useOwnCommitment(sale: CommitSale, member: boolean, active: boolean): R
 
 const NO_COINS: readonly WalletCoinView[] = [];
 
-/** Nothing the trader sets here changes these, so there is nothing to set: the button says which it is. */
+/** No amount changes these, so none can be set: the button says which it is. Another coin can still be picked. */
 const SHUT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["closed", "full", "allowlist"]);
 /** What the trader typed cannot go: the field turns red with the button. */
 const WRONG_AMOUNT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["min", "cap", "insufficient"]);
@@ -372,7 +372,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
     if (amountRef) amountRef.current = element;
   };
   return {
-    id, whyId, primaryId, detail, sale, place, onDetails, onChangeCoin, member, wallet: walletAddress ?? null, action, busy, locked: busy || SHUT.has(refusal), refused, pending,
+    id, whyId, primaryId, detail, sale, place, onDetails, onChangeCoin, member, wallet: walletAddress ?? null, action, busy, off: busy || SHUT.has(refusal), refused, pending,
     input, amounts, typed, setTyped, attachAmount, wrong: insufficient || WRONG_AMOUNT.has(refusal), held: held > 0 ? held : null, allocationUsed,
     routed, payment, payCoin, quoteCoin, walletCoins, walletCoinsState, walletFee, balance, balancePending: session.sessionPending === true || (session.signedIn && walletCoinsState === "loading"),
     picking, setPicking, pickPayment, why, setWhy, whyError, thesisOpen, setThesisOpen,
@@ -382,9 +382,9 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
 type Controls = Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>;
 
 /** The trader's own percents and Max of the pay coin's spendable balance, as on every trade ticket. */
-function CommitPresets({ controls: { payCoin, walletFee, routed, input, typed, setTyped, busy, member, balance } }: Controls) {
+function CommitPresets({ controls: { payCoin, walletFee, routed, input, typed, setTyped, off, member, balance } }: Controls) {
   const textOf = presetText(payCoin, walletFee, routed ? null : input);
-  return <AmountPresets disabled={busy || !member || balance.status !== "ready" || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => setTyped(textOf?.(pick) ?? "")}
+  return <AmountPresets disabled={off || !member || balance.status !== "ready" || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => setTyped(textOf?.(pick) ?? "")}
     selected={(percents) => textOf ? typedPreset(typed, (text) => parseAtoms(text, payCoin.decimals), textOf, percents) : null} />;
 }
 
@@ -418,23 +418,24 @@ function payDollars({ routed, payment, amounts }: Controls["controls"]): string 
 }
 
 function CommitInputs({ controls }: Controls) {
-  const { id, primaryId, detail, sale, input, amounts, typed, setTyped, attachAmount, wrong, held, allocationUsed, busy, payCoin, quoteCoin, walletCoins, picking, setPicking, pickPayment, onChangeCoin } = controls;
+  const { id, primaryId, detail, sale, input, amounts, typed, setTyped, attachAmount, wrong, held, allocationUsed, off, payCoin, quoteCoin, walletCoins, picking, setPicking, pickPayment, onChangeCoin } = controls;
   const mine = held === null ? null : <HeldCommitment committed={held} detail={detail} sale={sale} />;
-  // Its limit is spent: there is nothing left to set, only what the trader has.
-  if (allocationUsed) return mine;
+  // Its limit is spent: there is no amount left to set, only what the trader has.
+  if (allocationUsed) return <><OtherCoin coin={saleCoin(detail)} onChange={onChangeCoin} />{mine}</>;
   const { tokens } = commitTerms(input.sale, amounts.quote);
   return <>
     <AmountField
       {...decimalFieldProps((text) => setTyped(sanitizeAmount(text, payCoin.decimals)))}
       aria-describedby={wrong ? primaryId : undefined}
       aria-invalid={wrong || undefined}
+      disabled={off}
       fit
       id={`${id}-amount`}
       label="You pay"
       ref={attachAmount}
       sub={<><DollarLine usd={payDollars(controls)} /><CommitPresets controls={controls} /></>}
       top={<PayBalance controls={controls} />}
-      trailing={<PaymentCoinSelector accepted={quoteCoin} busy={busy} coins={walletCoins} onOpenChange={setPicking} onPick={pickPayment} open={picking} selected={payCoin} />}
+      trailing={<PaymentCoinSelector accepted={quoteCoin} busy={off} coins={walletCoins} onOpenChange={setPicking} onPick={pickPayment} open={picking} selected={payCoin} />}
       value={typed}
     />
     <AllocationOutput coin={saleCoin(detail)} onChangeCoin={onChangeCoin} tokens={amounts.quote > 0 && tokens !== null ? qty(tokens) : null} />
@@ -443,11 +444,11 @@ function CommitInputs({ controls }: Controls) {
 }
 
 /** The thesis that goes out with the contribution. */
-function CommitThesis({ controls: { id, whyId, why, setWhy, whyError, busy, thesisOpen, setThesisOpen } }: Controls) {
+function CommitThesis({ controls: { id, whyId, why, setWhy, whyError, off, thesisOpen, setThesisOpen } }: Controls) {
   return (
-    <FormSection id={`${id}-thesis`} label="Thesis" onToggle={() => setThesisOpen(!thesisOpen)} open={thesisOpen} value={why.trim() === "" ? "Optional" : "Added"} warning={whyError ? "Check thesis" : undefined}>
+    <FormSection disabled={off} id={`${id}-thesis`} label="Thesis" onToggle={() => setThesisOpen(!thesisOpen)} open={thesisOpen} value={why.trim() === "" ? "Optional" : "Added"} warning={whyError ? "Check thesis" : undefined}>
       <ThesisCard head={<ThesisCardTitle>Why are you in?</ThesisCardTitle>}>
-        <ThesisField disabled={busy} fieldId={whyId} label="Why are you in?" onText={setWhy} placeholder="Add a note" text={why} />
+        <ThesisField disabled={off} fieldId={whyId} label="Why are you in?" onText={setWhy} placeholder="Add a note" text={why} />
       </ThesisCard>
     </FormSection>
   );
@@ -466,7 +467,7 @@ function paymentRows({ routed, payment, payCoin, quoteCoin, walletFee }: Control
 }
 
 function CommitForm({ controls }: Controls) {
-  const { detail, sale, input, amounts, held, allocationUsed, routed, payment, place, onDetails, action, locked, refused, pending, wallet } = controls;
+  const { detail, sale, input, amounts, held, allocationUsed, routed, payment, place, onDetails, action, busy, refused, pending, wallet } = controls;
   const { least, costs, swap } = paymentRows(controls);
   const cancelled = refused?.cancelled ? refused.message : null;
   return (
@@ -478,7 +479,7 @@ function CommitForm({ controls }: Controls) {
       error={refused && !refused.cancelled ? refused.message : null}
       facts={[...least, ...presaleFacts({ detail, input, terms: commitTerms(input.sale, amounts.quote), held: held !== null, wallet }), ...costs]}
       inputs={<CommitInputs controls={controls} />}
-      locked={locked}
+      locked={busy}
       notice={pending ? <CommitPendingNotice pending={pending} /> : cancelled}
       settings={allocationUsed ? undefined : <CommitThesis controls={controls} />}
       waiting={routed && payment.loading}

@@ -6,6 +6,7 @@
 import { exactAtoms, exactNumber, exactText, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -343,6 +344,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
+    ...coinMarks(coin.coin_type, coin.verified_team),
     icon: coin.icon_url ?? null,
     amount: hidden ? HIDDEN_AMOUNT : amountWithReceived(units(coin.balance), received === null ? null : units(received)),
     usd: hidden || usd === null ? null : cents(usd),

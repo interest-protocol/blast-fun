@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 import type { LaunchMatch, SearchResponse, ThesisMatch } from "@blast/core/modules/launchpad-search/contracts.ts";
+import { withoutCoinPictures } from "../../../../test/fixtures/generated-picture.ts";
 import { LaunchpadSearch } from "./LaunchpadSearch.tsx";
 import { SearchResults } from "./SearchResults.tsx";
 import { afterSearch, type SearchView } from "./search-model.ts";
@@ -62,7 +63,7 @@ function render(state: SearchView) {
 }
 
 function text(html: string) {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  return withoutCoinPictures(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 test("groups render in the served order, each labelled, exact matches marked in words", () => {

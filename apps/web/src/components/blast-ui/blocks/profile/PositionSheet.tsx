@@ -50,7 +50,7 @@ export function PositionSheet({ coin, open, onClose, onClosed, realized, share, 
 }>) {
   return <CoinResultSheet
     title={`$${coin.symbol}`}
-    mark={<CoinMark showInitial size={55} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo ?? null }} />}
+    mark={<CoinMark size={55} coin={{ key: coin.toneKey ?? coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.logo ?? null }} />}
     label="Value"
     value={coin.value || NO_VALUE}
     result={<PositionGain coin={coin} />}

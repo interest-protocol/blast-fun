@@ -516,7 +516,7 @@ function CoinFace({ coin }: Readonly<{ coin: SwapCoin }>) {
     // eslint-disable-next-line @next/next/no-img-element
     return <img alt="" className="sw-ci" height={28} onError={() => images.fail(url)} ref={(image) => settledImage(image, url, images.fail)} referrerPolicy="no-referrer" src={url} width={28} />;
   }
-  return <Tile decorative face={coin.tone === undefined} symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
+  return <Tile decorative symbol={coin.symbol} tone={coin.tone} toneKey={coin.key} />;
 }
 
 /** An amount's dollars, or nothing when there is no price: the line keeps its height, so nothing moves when one arrives. */

@@ -25,7 +25,7 @@ export function CoinRow({ coin, ...row }: Readonly<{ coin: RowCoin }> & Omit<Dat
   return <DataRow
     {...row}
     copy={coinCopy(type, symbol)}
-    mark={<CoinMark showInitial size={40} coin={{ key: key ?? type ?? symbol, coinType: type ?? undefined, symbol, iconUrl: icon }} />}
+    mark={<CoinMark size={40} coin={{ key: key ?? type ?? symbol, coinType: type ?? undefined, symbol, iconUrl: icon }} />}
     name={symbol}
     title={row.title ?? name ?? undefined}
     verified={marks.verifiedCommunity ? "community" : marks.verified}

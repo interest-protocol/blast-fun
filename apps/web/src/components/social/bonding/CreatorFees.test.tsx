@@ -8,6 +8,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import type { ClaimPath } from "#web/components/social/claim/claims.ts";
 import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const capOwner = normalizeSuiAddress("0x2");
@@ -139,7 +140,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
     await act(async () => settleQueries(client));
   }
 
-  const totals = () => [...(panel()?.querySelectorAll("dl > div") ?? [])].map(row => row.textContent);
+  const totals = () => [...(panel()?.querySelectorAll("dl > div") ?? [])].map(wordsOf);
   const quoteRow = () => panel()?.querySelector("dl > div:first-child dd")?.textContent;
   await render();
   assert.equal(feeReads, 0, "the ledger adds no requests above the chart");
@@ -238,7 +239,11 @@ test("presale rewards distinguish holder reserves from a residual creator balanc
   const { renderToStaticMarkup } = await import("react-dom/server");
   const sale = { symbol: "NOGAS", quote_symbol: "USDSUI", sale_decimals: 9, quote_decimals: 6 };
   const vault = { creator: 0n, holders: 10000n, ownerMeme: 500n, ownerQuote: 15969n, rewardsMeme: 114056336922934n, rewardsQuote: 1344798n };
-  const text = (node: ReactElement) => renderToStaticMarkup(node).replace(/<[^>]+>/g, "");
+  const text = (node: ReactElement) => {
+    const drawn = document.createElement("div");
+    drawn.innerHTML = renderToStaticMarkup(node);
+    return wordsOf(drawn);
+  };
   const holders = text(<VaultRewards sale={sale} vault={vault} />);
   assert.match(holders, /^Holder rewards100% of feesTo pay out1\.34 USDSUI114,056\.33 NOGASHow payouts work/);
   // A creator without a share keeps only dust; it waits behind the payout details.

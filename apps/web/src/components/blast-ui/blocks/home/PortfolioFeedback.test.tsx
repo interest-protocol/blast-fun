@@ -76,6 +76,30 @@ test("the desktop portfolio exposes the displayed quantity and the dollar balanc
   }
 });
 
+test("a held coin wears its check in the drawer and in the phone's sheet, in sight and aloud", async () => {
+  const { root, container, dispose } = mountHome();
+  try {
+    const cat = { key: "cat", symbol: "CAT", name: "Paper Cat", gain: null, verifiedCommunity: true };
+    const stone = { key: "stone", symbol: "STONE", name: "Stone Cut", gain: null, verified: false };
+    await act(async () => root.render(<>
+      <DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{
+        total: "$44.00", today: null, open: true,
+        coins: [{ ...cat, value: "$20", href: "/coin/cat" }, { ...stone, value: "$24", href: "/coin/stone" }],
+        page: null, onPage: noop, onSell: noop, onBuy: noop,
+      }} />
+      <PortfolioWallet balances={[{ ...cat, gain: undefined, amount: "12", usd: "$20.00" }, { ...stone, gain: undefined, amount: "9", usd: "$24.00" }]} today={null} total="$44.00" />
+    </>));
+    const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
+    const drawer = ["cat", "stone"].map((key) => dialog.querySelector(`a[href="/coin/${key}"]`));
+    assert.deepEqual(drawer.map((row) => row?.getAttribute("aria-label")), ["Paper Cat, Verified community, worth $20. Open coin", "Stone Cut, worth $24. Open coin"]);
+    assert.deepEqual(drawer.map((row) => row?.querySelectorAll(".k-vb").length), [1, 0]);
+    const sheet = [...container.querySelectorAll(".wl-bal")];
+    assert.deepEqual(sheet.map((row) => row.querySelector(".k-vb")?.getAttribute("aria-label") ?? null), ["Verified community", null]);
+  } finally {
+    await dispose();
+  }
+});
+
 test("the portfolio button keeps the priced dollars, percentage and token balances together", async () => {
   const { root, container, dispose } = mountHome();
   const view = { page: null, onPage: noop, onSell: noop, onBuy: noop, coins: [] };

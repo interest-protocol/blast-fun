@@ -16,7 +16,7 @@ export function AmountUnit({ unit, onAccent = false }: Readonly<{ unit: AmountUn
   const drop = onAccent && coinBrand(unit.coinType ?? unit.id)?.shape === "glyph";
   return (
     <span className={styles.unit}>
-      {drop ? <SuiDropIcon className={styles.drop} /> : <CoinArtwork coinType={unit.coinType} fallbackId={unit.id} src={unit.iconUrl ?? null} size={16} />}
+      {drop ? <SuiDropIcon className={styles.drop} /> : <CoinArtwork coinType={unit.coinType} fallbackId={unit.id} symbol={unit.symbol} src={unit.iconUrl ?? null} size={16} />}
       <span className="sr-only"> {unit.symbol}</span>
     </span>
   );

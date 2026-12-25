@@ -19,7 +19,8 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
-import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
+import { coinInitial } from "../../../coin-artwork-identity.ts";
+import { bondingPercent, tileFace, tileTone } from "../../../kit/Tile.tsx";
 import { CardBonding, CardHeadline, SaleHeadline } from "../CardFigures.tsx";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { PresaleTag } from "../PresaleTag.tsx";
@@ -146,14 +147,15 @@ function CardActions({ expanded, coin, quickBuy, sell, busy, onQuickBuy }: Reado
 function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop | null }>) {
   const images = useCoinImages();
   const logo = coinLogoUrl(coin.logo, coin.key, images.failed);
+  const face = logo || coin.tone ? null : tileFace(coin.key);
   return (
-    <span aria-hidden="true" className={clsx("lg-img", styles.img)} data-tone={coin.tone ?? tileTone(coin.key)}>
+    <span aria-hidden="true" className={clsx("lg-img", styles.img, face?.className)} data-face={face?.["data-face"]} data-tone={face ? undefined : (coin.tone ?? tileTone(coin.key))}>
       {logo ? (
         // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
         <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" loading="lazy" key={logo} referrerPolicy="no-referrer" src={logo}
           onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, logo, images.fail)} />
-      ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
+      ) : <span className="lg-l">{coinInitial(coin.symbol)}</span>}
       {logo && hasSpark(coin.spark) ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {hasSpark(coin.spark) ? <Sparkline form="image" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}

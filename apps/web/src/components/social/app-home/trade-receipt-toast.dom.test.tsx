@@ -3,6 +3,7 @@ import test from "node:test";
 
 import type { PressEnd } from "../trade/trade-rounds.ts";
 import type { RowBuy } from "./phone-home-model.ts";
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
@@ -22,7 +23,7 @@ const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts
 
 const NOVA = { coinType: "0xc01::nova::NOVA", symbol: "NOVA" };
 const BUY = { action: { coin: { coin_type: NOVA.coinType, symbol: "NOVA", icon_url: null } }, amount: "2", pill: { coin: "SUI" } } as unknown as RowBuy;
-const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " "));
+const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " "));
 const says = (text: string) => words().some((each) => each.includes(text));
 
 const root = createRoot(document.body.appendChild(document.createElement("div")));

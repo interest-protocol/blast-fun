@@ -307,6 +307,8 @@ function publishRefusal(code: string, error: Readonly<Record<string, unknown>>, 
       .safeParse(Array.isArray(error.issues) ? error.issues[0] : undefined);
     if (issue.success) return issue.data.message;
   }
+  // The creation took the coin's cap out of the wallet: it may have run where nobody saw it answer.
+  if (error.reason === "not_owned") return "This coin’s presale may already be on-chain from an earlier try. Retry in a minute to finish it.";
   switch (code) {
     case "publish_unavailable":
       return publishOffLine(CREATE_PUBLISH_BLOCKERS.filter((reason) => Array.isArray(error.reasons) && error.reasons.includes(reason)), false);

@@ -35,20 +35,25 @@ test("the viewer's own small trade shows when the feed names them by callsign in
   assert.deepEqual(shown.map(row => row.id), ["kai"]);
 });
 
-test("the filter says whether it hid a trade", () => {
+test("the filter says whether it hid a trade, and whether it kept one of unknown size", () => {
   const mine = trade(1, "buy", { address: ME.toUpperCase().replace("0X", "0x") });
   const dev = trade(2, "sell", { labels: ["deployer"] });
-  const { shown, hidden } = filterPersonTrades([trade(5), trade(20), mine, dev, trade(null)], 10, new Set([ME]));
+  const { shown, hidden, unsized } = filterPersonTrades([trade(5), trade(20), mine, dev, trade(null)], 10, new Set([ME]));
   assert.deepEqual(shown.map(row => row.usd), [20, 1, 2, null]);
-  assert.equal(hidden, true);
+  assert.deepEqual([hidden, unsized], [true, true]);
+  const always = [trade(null, "buy", { address: ME }), trade(null, "sell", { labels: ["deployer"] })];
+  assert.equal(filterPersonTrades(always, 10, new Set([ME])).unsized, false, "these two show at any size");
   assert.equal(filterPersonTrades([trade(5)], 0, new Set([ME])).hidden, false, "All hides nothing");
 });
 
 test("the note says what the marks leave out at every size, and nothing when they leave out nothing", () => {
-  assert.equal(marksNote(false, 10, null), null);
-  assert.deepEqual(marksNote(true, 10, null), { text: "Trades under $10 hidden", short: null, under: 10 });
-  assert.deepEqual(marksNote(false, 50, "Dec 3"), { text: "Trades of $50 or more since Dec 3", short: "Since Dec 3", under: 50 });
-  assert.deepEqual(marksNote(false, 0, "09:12"), { text: "Trades since 09:12", short: "Since 09:12", under: null });
+  const all = { hidden: false, unsized: false };
+  assert.equal(marksNote(all, 10, null), null);
+  assert.deepEqual(marksNote({ ...all, hidden: true }, 10, null), { text: "Trades under $10 hidden", short: null, under: 10 });
+  assert.deepEqual(marksNote(all, 50, "Dec 3"), { text: "Trades of $50 or more since Dec 3", short: "Since Dec 3", under: 50 });
+  assert.deepEqual(marksNote(all, 0, "09:12"), { text: "Trades since 09:12", short: "Since 09:12", under: null });
+  assert.equal(marksNote({ ...all, unsized: true }, 50, "Dec 3")?.text, "Trades of $50 or more, or of unknown size, since Dec 3");
+  assert.equal(marksNote({ ...all, unsized: true }, 0, "Dec 3")?.text, "Trades since Dec 3");
 });
 
 // 2 SUI (9 decimals) for 1,000 coins (6 decimals): 0.002 SUI a coin. At $3 a SUI and 1B coins circulating, a $6M cap.

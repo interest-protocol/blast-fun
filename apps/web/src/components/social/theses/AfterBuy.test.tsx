@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { LISTED_COIN } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -115,7 +116,7 @@ test("of the messages of trades only a buy that went through has the link, and t
   await act(async () => showTradeReceipt({ id: "buy", coin, side: "buy", status: "confirmed", digest: digest("b"), paid: "2 SUI" }));
   await waitFor(() => link() !== undefined, "the link on the buy");
   const bought = link()!.closest("[data-sonner-toast]")!;
-  assert.match(bought.textContent, /Bought\s+MANIFEST/);
+  assert.match(wordsOf(bought), /Bought\s+MANIFEST/);
   await act(async () => link()!.click());
   assert.deepEqual(thesisWindow.getState(), { open: true, coin, Picker: null, viewer: "did:jose" });
   await waitFor(() => !bought.isConnected, "the message to close");

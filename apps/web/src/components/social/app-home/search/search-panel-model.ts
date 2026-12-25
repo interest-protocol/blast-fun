@@ -151,13 +151,17 @@ export function showsHot(term: string, topic: SearchTopic): boolean {
   return term === "" && (topic === "all" || topic === "coins");
 }
 
+/** A found coin's market cap, and its move with what it covers when that is less than a day. */
+export function listedFigures(market: DatedMarket | null) {
+  const move = changeView(market?.change_24h_bps ?? null);
+  const period = market ? shorterPeriod(market, "24h", market.readAtMs) : undefined;
+  return { cap: searchMarketCap(market), change: move && { ...move, ...(period && { period }) } };
+}
+
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
 export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: DatedMarket): SearchPanelRow {
   const match = market && matchesListing(coin, market) ? market : null;
-  const cap = searchMarketCap(match);
-  const move = changeView(match?.change_24h_bps ?? null);
-  const period = match ? shorterPeriod(match, "24h", match.readAtMs) : undefined;
-  const change = move && { ...move, ...(period && { period }) };
+  const { cap, change } = listedFigures(match);
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
@@ -210,7 +214,7 @@ export function postRow(post: ThesisView, nowMs: number): SearchPanelRow {
   const face: SearchPanelRow["face"] = lead.kind === "account"
     ? { kind: "person", name: lead.name || lead.callsign, src: lead.avatarUrl, toneKey: lead.callsign }
     : lead.kind === "presale"
-      ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.presale_id }
+      ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.coin_type ?? lead.presale.presale_id }
       : { kind: "person", name: lead.short, toneKey: lead.short };
   return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, text: post.why, ago: when, label: `Thesis by ${who}, ${title}: ${post.why}, ${when}` };
 }

@@ -23,19 +23,28 @@ export function clearsMinimum({ usd, side, dev, own }: Sized, min: MinTradeSize)
   return usd >= min;
 }
 
-/** The trades that clear `min`, and whether any was left off. `own` and `callsign` are the viewer's (`isOwnTrade`). */
+/**
+ * The trades that clear `min`, whether any was left off, and whether any stayed only because its size is unknown.
+ * `own` and `callsign` are the viewer's (`isOwnTrade`).
+ */
 export function filterPersonTrades(trades: readonly PersonTrade[], min: MinTradeSize, own: ReadonlySet<string>, callsign?: string) {
-  const shown = trades.filter(trade => clearsMinimum({ usd: trade.usd, side: trade.side, dev: trade.labels.includes("deployer"), own: isOwnTrade(trade, own, callsign) }, min));
-  return { shown, hidden: shown.length < trades.length };
+  const clears = (trade: PersonTrade, usd: number | null) =>
+    clearsMinimum({ usd, side: trade.side, dev: trade.labels.includes("deployer"), own: isOwnTrade(trade, own, callsign) }, min);
+  const shown = trades.filter(trade => clears(trade, trade.usd));
+  return { shown, hidden: shown.length < trades.length, unsized: shown.some(trade => trade.usd === null && !clears(trade, 0)) };
 }
 
 /**
  * What the marks leave out, in one line: the trades under the size filter, and every trade before `since`, the day or
  * time the marks begin. It names no count: the page reads only the marked trades, so it cannot know how many it hid.
+ * `unsized`: some marks are of trades with no known size, so the line does not call them all big.
  */
-export function marksNote(hidden: boolean, min: MinTradeSize, since: string | null): LegendNote | null {
+export function marksNote({ hidden, unsized }: Readonly<{ hidden: boolean; unsized: boolean }>, min: MinTradeSize, since: string | null): LegendNote | null {
   const under = min === 0 ? null : min;
-  if (since) return { text: under ? `Trades of $${under} or more since ${since}` : `Trades since ${since}`, short: `Since ${since}`, under };
+  if (since) {
+    const orUnknown = unsized ? ", or of unknown size," : "";
+    return { text: under ? `Trades of $${under} or more${orUnknown} since ${since}` : `Trades since ${since}`, short: `Since ${since}`, under };
+  }
   return hidden && under ? { text: `Trades under $${under} hidden`, short: null, under } : null;
 }
 

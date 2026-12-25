@@ -86,7 +86,7 @@ function wordsOf(item: Row) {
 function LikedCoin({ symbol, artwork }: Pick<HistoryLike, "symbol" | "artwork">) {
   if (!symbol && !artwork) return NO_VALUE;
   return <span className={styles.liked}>
-    <CoinMark size={18} showInitial coin={{
+    <CoinMark size={18} coin={{
       key: artwork?.presaleId ?? "unknown", coinType: artwork?.coinType ?? undefined,
       iconUrl: artwork?.iconUrl ?? null, symbol: symbol ?? undefined,
     }} />

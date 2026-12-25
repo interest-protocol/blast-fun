@@ -16,7 +16,7 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { ChartCoin } from "./chart-coin.ts";
 import { clearsMinimum, type MinTradeSize } from "./marker-filter.ts";
-import type { PersonTrade } from "./people-bubbles.ts";
+import { dollarsNow, type PersonTrade } from "./people-bubbles.ts";
 
 /** Where the chart's coin keeps its trades. `pools` are the chart's own: a trade there was paid in the chart's quote coin. */
 export type TradesFrom = Readonly<{ source: TradeSource; expected: ExpectedDeployment | null; pools: readonly string[] }>;
@@ -99,19 +99,26 @@ export function useSizedTrades(from: TradesFrom | null, min: MinTradeSize, enabl
   };
 }
 
-/** The read's trades as the chart marks them. A trade on another pool may be paid in another coin, so only its dollars are kept. */
-export function sizedPersonTrades({ trades }: Pick<SizedTradesPage, "trades">, deployer: string | null, pools: readonly string[]): PersonTrade[] {
+/** The chart's quote coin: its decimals and its price now. */
+type QuoteRate = Readonly<{ decimals: number | null; usd: string | null }>;
+
+/**
+ * The read's trades as the chart marks them, sized as the tape's are (`personTrades`): a trade served without dollars
+ * takes the quote coin's price now, but the deployer's stays unknown. A trade on another pool may be paid in another
+ * coin, so only its dollars are kept.
+ */
+export function sizedPersonTrades({ trades }: Pick<SizedTradesPage, "trades">, deployer: string | null, pools: readonly string[], rate: QuoteRate): PersonTrade[] {
   const charted = new Set(pools);
   return trades.flatMap((trade): PersonTrade[] => {
     if (!trade.trader || trade.coinSwapAlternate) return [];
     const labels: WalletLabel[] = [];
     if (trade.trader === deployer) labels.push("deployer");
     if (trade.whale) labels.push("whale");
-    return [{
-      id: trade.cursor, address: trade.trader, timestampMs: trade.timestampMs, side: trade.side, labels,
-      usd: trade.volumeUsd === null ? null : servedUsd(trade.volumeUsd, trade.quoteAmount),
-      quote: charted.has(trade.poolKey) ? trade.quoteAmount : null, meme: trade.memeAmount,
-    }];
+    const quote = charted.has(trade.poolKey) ? trade.quoteAmount : null;
+    let usd: number | null = null;
+    if (trade.volumeUsd !== null) usd = servedUsd(trade.volumeUsd, trade.quoteAmount);
+    else if (trade.trader !== deployer) usd = dollarsNow(quote, rate.decimals, rate.usd);
+    return [{ id: trade.cursor, address: trade.trader, timestampMs: trade.timestampMs, side: trade.side, usd, labels, quote, meme: trade.memeAmount }];
   });
 }
 
@@ -145,17 +152,19 @@ function heldSince(tape: readonly PersonTrade[], kept: readonly PersonTrade[], f
  * long as the chart shows its candle. A trade the tape holds keeps the tape's row, which knows its trader's name.
  * `sinceMs` is where those marks begin; null when they go back to the first trade, or nothing has answered yet.
  */
-export function useWiderTrades(tape: readonly PersonTrade[], min: MinTradeSize, enabled: boolean) {
+export function useWiderTrades(tape: readonly PersonTrade[], min: MinTradeSize, enabled: boolean, { decimals, usd }: QuoteRate) {
   const from = useContext(ChartTradesFrom);
   const coin = useContext(ChartCoin);
   const deployer = useLaunchWallet();
   const { trades: read, reachMs, failed } = useSizedTrades(from, min, enabled);
   const kept = useKeptTrades(tape, min, coin ?? sourceKey(from));
+  // Only a list with an unpriced trade follows the live rate: any other would be drawn again on every tick for nothing.
+  const rate = read?.some(trade => trade.volumeUsd === null) ? usd : null;
   const trades = useMemo(() => {
     if (!enabled || !from) return tape;
-    const older = read ? sizedPersonTrades({ trades: read }, deployer, from.pools) : NO_TRADES;
+    const older = read ? sizedPersonTrades({ trades: read }, deployer, from.pools, { decimals, usd: rate }) : NO_TRADES;
     return [...new Map([...older, ...kept, ...tape].map(trade => [trade.id, trade])).values()];
-  }, [enabled, from, tape, kept, read, deployer]);
+  }, [enabled, from, tape, kept, read, deployer, decimals, rate]);
   const sinceMs = Math.max(reachMs ?? 0, heldSince(tape, kept, failed));
   return { trades, sinceMs: enabled && sinceMs > 0 ? sinceMs : null };
 }

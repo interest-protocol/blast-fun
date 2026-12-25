@@ -12,6 +12,7 @@ import type { CommitFacts, CommitKit } from "./commit-kit";
 import type { QuoteSnapshot } from "./commit-quote";
 import { commitFactsAt, viaEntryOf } from "./commit-view";
 import { panelClass, type CommitPlace } from "./commit-place.tsx";
+import { OtherCoin, type SaleCoinMark } from "./CommitFormParts";
 import { CommitPanel, type CommitDraft, type CommitPanelProps } from "./CommitPanel";
 import { PresalePageLink } from "./PresalePageLink";
 import { SaleRaise } from "./SaleRaise";
@@ -73,6 +74,8 @@ type InlineCommitPurchase = Readonly<{
   draft?: CommitPanelProps["draft"];
   onDraftChange?: CommitPanelProps["onDraftChange"];
   onDetails?: () => void;
+  /** The coin being bought, and the way to another: both stay when the sale's read fails. */
+  coin?: SaleCoinMark;
   onChangeCoin?: () => void;
   place?: CommitPlace;
   onPendingChange?: (pending: boolean) => void;
@@ -95,7 +98,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
 }>) {
   const purchase = purchaseState !== undefined;
   const { initialPayCoin, initialPaymentCoin, draft, onDraftChange,
-    onDetails, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
+    onDetails, coin, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
   const place = placeOf(purchaseState);
   const frame = place === "window" ? styles.windowRead : undefined;
   const surface = useRef<HTMLDivElement>(null);
@@ -121,7 +124,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
   const sale = facts?.sale ?? null;
   if (stillReading(snapshot)) return <div className={frame} aria-busy="true" data-presale-state="loading">{fallback}</div>;
   const notice = pressedFor === presaleId ? null : presaleReadNotice(snapshot, nowMs);
-  if (notice) return <CommitReadNotice held={held} notice={notice} onDetails={onDetails} onRetry={() => void quotes.refresh(presaleId)} place={place} presaleId={presaleId} />;
+  if (notice) return <CommitReadNotice coin={<OtherCoin coin={coin} onChange={onChangeCoin} />} held={held} notice={notice} onDetails={onDetails} onRetry={() => void quotes.refresh(presaleId)} place={place} presaleId={presaleId} />;
   if (sale === null || facts === null) return null;
 
   const blast: CommitPanelProps["onBlast"] = async (input, onPhase) => {
@@ -181,15 +184,17 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
 }
 
 /** The sale did not come, or cannot be bought into: its words, and one way on. */
-function CommitReadNotice({ notice, place, held, presaleId, onDetails, onRetry }: Readonly<{
+function CommitReadNotice({ notice, place, coin, held, presaleId, onDetails, onRetry }: Readonly<{
   notice: ReadNotice;
   place: CommitPlace;
+  coin: ReactNode;
   held?: ReactNode;
   presaleId: string;
   onDetails?: () => void;
   onRetry: () => void;
 }>) {
   return <div className={panelClass(place)} data-presale-state={notice.state}>
+    {coin}
     {held}
     <div className={styles.readNotice}>
       <p role="status">{notice.message}</p>

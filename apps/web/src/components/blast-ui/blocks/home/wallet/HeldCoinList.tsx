@@ -14,7 +14,7 @@ import { kitSlots } from "../../../kit/board-slots.ts";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import styles from "./HeldCoinList.module.css";
 
-/** A coin's mark: SUI and USDC draw their local logo; any other coin its tile (logo or letter on a tint). */
+/** A coin's mark: SUI and USDC draw their local logo; any other coin its tile (logo, or letter on its generated art). */
 export type HeldCoinMark = Readonly<{
   symbol: string;
   pay: PayCoin | null;

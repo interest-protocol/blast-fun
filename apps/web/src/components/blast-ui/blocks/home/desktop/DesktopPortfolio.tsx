@@ -21,6 +21,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import { QuickBuy, type QuickBuyTip } from "../../../kit/QuickBuy.tsx";
+import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import toolbar from "../../../kit/Toolbar.module.css";
 import scrimStyles from "../../../kit/overlay-scrim.module.css";
@@ -31,6 +32,7 @@ import { walletLabel } from "../phone/wallet-label.ts";
 import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
+import { verifiedText } from "../../../verified-text.ts";
 import { BalancesEye } from "../portfolio/BalancesEye.tsx";
 import { PortfolioSell, type PortfolioSellPct } from "../portfolio/PortfolioSell.tsx";
 import { SellAllButton, type SellAllOffer } from "../portfolio/SellAll.tsx";
@@ -57,8 +59,11 @@ export type DesktopPortfolioCoin = Readonly<{
   name: string;
   logo?: string | null;
   tone?: TileTone;
-  /** The coin type, so two coins with one ticker get their own tint. */
+  /** The coin type, so two coins with one ticker get their own picture. */
   toneKey?: string;
+  /** Our coin list's check or the team's, as on every other list. */
+  verified?: boolean;
+  verifiedCommunity?: boolean;
   /** The presale it was sold in. */
   presaleId?: string | null;
   /** Its coin page. Left out for the wallet's own SUI and USDC: cash has no coin page to open. */
@@ -484,9 +489,10 @@ const boughtOnly = (received: string) => `Gain on the bought coins. ${received} 
 /** Everything the row says about one coin: what it is, what it is worth, and its gain or why there is none. */
 function rowSaid(coin: DesktopPortfolioCoin, missing: GainMissing): string {
   const { gain } = coin;
-  if (!coin.value) return coin.amount ? `${coin.name}, ${coin.amount}.` : coin.name;
+  const name = [coin.name, verifiedText(coin)].filter(Boolean).join(", ");
+  if (!coin.value) return coin.amount ? `${name}, ${coin.amount}.` : name;
   const amount = !coin.cost && coin.amount ? `${coin.amount}, ` : "";
-  const holding = `${coin.name}, ${amount}worth ${coin.value}`;
+  const holding = `${name}, ${amount}worth ${coin.value}`;
   const received = coin.received ? ` ${boughtOnly(coin.received)}` : "";
   if (gain) return `${holding}, ${gain.dir === "flat" ? "flat" : gain.dir} ${gain.amount}${gain.pct ? ` (${gain.pct})` : ""}.${received}`;
   return `${holding}.${missing.note ? ` ${missing.note}` : ""}`;
@@ -504,7 +510,7 @@ function CoinCell({ coin, said }: Readonly<{ coin: DesktopPortfolioCoin; said: s
     <>
       <Tile decorative src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey ?? coin.symbol} />
       <span aria-hidden="true" className="pf-cn">
-        <b>{coin.symbol}</b>
+        <b>{coin.symbol}{verifiedText(coin) ? <> <VerifiedMark labelled={false} /></> : null}</b>
         {coin.name && coin.name.toLowerCase() !== coin.symbol.toLowerCase() ? <span className={styles.coinName}>{coin.name}</span> : null}
       </span>
     </>

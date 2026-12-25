@@ -8,8 +8,9 @@
  * curve controller instead (`SwapCurve.tsx`), the path quick buy uses: the aggregator has no pool for it.
  *
  * Requests: none while not `active`. Then, the identity read (cached 5 s) and the V1 controller's quotes
- * (the browser's route while typing, one sealed server quote per press); a search asks the coins
- * route once per settled query (250 ms) and shares the V1 picker's one-minute cache. The picker and
+ * (the browser's route while typing, one sealed server quote per press); a search is the header's
+ * (`search-client.ts`, one cache for both), asked once typing settles (250 ms), then one read of the
+ * figures of the coins it found. The picker and
  * desktop quick picks share Home's Trending read. Away from Home the open picker also reads
  * the cached board once for New and Graduated, without Home's polling. A coin with no launch id from its opener asks the
  * shared curve-launch read once (cached per coin); a curve coin reads its launch from Sui once per
@@ -18,10 +19,9 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { lazy, Suspense, use, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
-import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS } from "@blast/core/web/contracts/trades.ts";
+import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/amount.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useReadWhileOpen } from "#web/lib/use-read-while-open.ts";
 import { swapDock } from "#web/components/blast-ui/blocks/home/swap/swap-dock.tsx";
@@ -34,12 +34,13 @@ import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch.ts";
 import { priceText, type WalletCoinView } from "../../coins/coin-model.ts";
 import { presaleOf, type OpenPresale } from "../../coins/pay-route.ts";
-import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import { useLiveTradeCoin } from "../../coins/use-live-trade-coin.ts";
 import type { CommitDraft } from "../../commit/CommitPanel.tsx";
 import { PresalePageLink } from "../../commit/PresalePageLink.tsx";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
+import { createSearchClient } from "../../search/search-client.ts";
+import { useListedMarkets } from "../../search/use-listed-markets.ts";
 import { appHomeQuery } from "../app-home-client.ts";
 import { LAUNCHES_WINDOW, liveFigures } from "../app-home-model.ts";
 import { boardCoins } from "../desktop/desktop-home-model.ts";
@@ -49,11 +50,11 @@ import { useTrendingRead } from "../use-trending-read.ts";
 import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPickCoin, canPress, choosePair, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
-  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, unheldCoin, usdFigure,
-  type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
+  pickedCoin, pickerView, portfolioCoinViews, quickPicks, SEARCH_ROWS, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, unheldCoin, usdFigure,
+  type CoinFigures, type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
 import { loadAggregator } from "./swap-aggregator-code.ts";
-import { trendingSwapMarkets } from "./swap-market-model.ts";
+import { foundFigures, trendingSwapMarkets } from "./swap-market-model.ts";
 import { curveCandidate, curveRoute, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin, type CurveRoute } from "./swap-curve-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
@@ -390,14 +391,28 @@ function waitingControls(pair: SwapPair): SwapControls {
   };
 }
 
+const NOTHING_FOUND: readonly SocialTradeCoin[] = [];
+
+/** The figures of the coins a search found, for as many as the list shows. */
+function useFoundFigures(found: readonly SocialTradeCoin[], active: boolean): readonly CoinFigures[] {
+  const asked = useMemo(() => found.slice(0, SEARCH_ROWS).map((coin) => ({ coin, coinType: coin.coin_type, presaleId: coin.presale_id })), [found]);
+  const { marketFor } = useListedMarkets(asked, active);
+  return asked.flatMap(({ coin, ...ask }) => {
+    const market = marketFor(ask);
+    return market ? [foundFigures(coin, market)] : [];
+  });
+}
+
 function usePickerSearch({ picking, active, marketFeedback }: ViewState) {
   const query = picking?.query.trim() ?? "";
   const settled = useSettledQuery(query, active && picking !== null);
   const search = useSearchResults(settled, active && query === settled);
-  const searchResults = query === settled && (search.isSuccess || search.data?.length) ? search.data ?? null : null;
+  const found = query === settled && (search.isSuccess || search.data?.length) ? search.data : undefined;
+  const searchResults = useMemo(() => found?.map(tradableCoinView) ?? null, [found]);
+  const resultFigures = useFoundFigures(found ?? NOTHING_FOUND, active);
   const pickerFeedbackState = query === "" ? marketFeedback
     : query === settled && !search.isSuccess ? pickerFeedback(search, "Search didn’t load.") : undefined;
-  return { searchResults, pickerFeedbackState };
+  return { searchResults, resultFigures, pickerFeedbackState };
 }
 
 /** `choosable`: a locked form whose missing coin can still be chosen. */
@@ -407,7 +422,7 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
   const choosingLocked = controls.locked || controls.waiting;
   const canPick = (side: SwapSide) => !choosingLocked || (choosable && side === "get" && pair.get === null);
 
-  const { searchResults, pickerFeedbackState } = usePickerSearch(state);
+  const { searchResults, resultFigures, pickerFeedbackState } = usePickerSearch(state);
 
   const pairFor = (side: SwapSide) => ({
     current: side === "pay" ? pair.pay.coinType : pair.get?.coinType ?? null,
@@ -429,7 +444,8 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
   };
 
   const kind = swapKind(pair);
-  const market = pair.get ? available.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
+  const marketOf = (coin: WalletCoinView | null) => available.find((each) => each.coin.coin_type === coin?.coinType);
+  const market = marketOf(pair.get);
   const price = useBuyPrice(active && kind === "buy" && !sale ? pair.get : null, market);
   const { action, error, notice } = actionView(pair, controls);
   const shownAmount = controls.successful ? "" : field.typed;
@@ -437,8 +453,8 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
     title: swapTitle(pair, picking?.side ?? null),
     payLabel: kind === "sell" ? "You sell" : "You pay",
     price,
-    picker: picking === null ? null : pickerView({ ...pairFor(picking.side), side: picking.side, query: picking.query, recent, held, markets, trending, trendingFeedback: state.trendingFeedback, results: searchResults, hidden: amountsHidden }),
-    pay: payView(pair, controls, shownAmount, amountsHidden),
+    picker: picking === null ? null : pickerView({ ...pairFor(picking.side), side: picking.side, query: picking.query, recent, held, markets, trending, trendingFeedback: state.trendingFeedback, results: searchResults, resultFigures, hidden: amountsHidden }),
+    pay: payView(pair, controls, marketOf(pair.pay), shownAmount, amountsHidden),
     get: getSide(pair, controls.panels, market, amountTyped(shownAmount), picks, controls.successful),
     flip: { off: pair.get === null || choosingLocked },
     locked: choosingLocked,
@@ -501,16 +517,11 @@ function slippageView(
   };
 }
 
-/** Keep failed searches distinct from a successful empty answer. */
+const coinSearch = createSearchClient();
+
+/** The header's own search, so both find the same coins. A failed one stays distinct from one that found nothing. */
 function useSearchResults(query: string, active: boolean) {
-  return useQuery({
-    queryKey: queryKeys.tradeCoins(query, null),
-    queryFn: ({ signal }) => fetchListedTradeCoins({ q: query }, signal),
-    staleTime: 60_000,
-    retry: false,
-    enabled: active && query !== "",
-    select: (page) => page.coins.map(tradableCoinView),
-  }, useAppQueryClient());
+  return useQuery({ ...coinSearch.coinsQuery(query), enabled: active && query !== "" }, useAppQueryClient());
 }
 
 function amountTyped(text: string): boolean {
@@ -518,9 +529,9 @@ function amountTyped(text: string): boolean {
 }
 
 /** The pay line: what the trader typed, their balance (or a skeleton while it is read) and its dollar worth. */
-function payView(pair: SwapPair, controls: SwapControls, typed: string, hidden: boolean): SwapDialogView["pay"] {
+function payView(pair: SwapPair, controls: SwapControls, market: SwapMarket | undefined, typed: string, hidden: boolean): SwapDialogView["pay"] {
   return {
-    coin: swapCoinOf(pair.pay),
+    coin: swapCoinOf(pair.pay, market?.verified ?? false),
     amount: typed,
     balance: payBalance(controls.shownCoin ?? controls.inCoin, controls.inBalanceShown, hidden),
     balancePending: controls.inBalancePending,

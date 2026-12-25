@@ -44,7 +44,7 @@ export function BoostForm({ coin, price, hours, places, until, signedIn, step, p
     <FieldGroup variant="amount" className={styles.name}>
       <span className={styles.prefix}>{until ? "Boosted until" : "On Trending, Top 10 and Launches"}</span>
       <span className={styles.line}>
-        <CoinMark coin={{ ...coin, round: false }} size={32} showInitial />
+        <CoinMark coin={{ ...coin, round: false }} size={32} />
         <b className={styles.value}>{until ?? places}</b>
       </span>
     </FieldGroup>

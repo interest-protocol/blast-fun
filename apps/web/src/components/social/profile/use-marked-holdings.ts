@@ -2,7 +2,6 @@
 
 import { useShellPrefs, setShellPref } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
-import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { Position } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { useMemo } from "react";
 import { neverBought } from "#web/lib/bought-part.ts";
@@ -17,7 +16,7 @@ import { liveCoin, liveSummary } from "../app-home/portfolio/portfolio-model";
 export function position(coin: PortfolioCoin, hidden: boolean): Position {
   const view = portfolioCoinOf(coin, hidden);
   const missing = hidden || view.gain || neverBought(coin) ? view.gainMissing : { note: "Gain requires a current price and complete cost." };
-  return { ...view, coinType: coin.coin_type, verified: coinMarks(coin.coin_type, coin.verified_team).verified, small: !hidden && isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type), cost: coin.basis_complete ? view.cost : null, gainMissing: missing, usd: hidden ? null : holdingUsd(coin) };
+  return { ...view, coinType: coin.coin_type, small: !hidden && isSmallBalance(coin.balance, coin.decimals ?? null, coin.coin_type), cost: coin.basis_complete ? view.cost : null, gainMissing: missing, usd: hidden ? null : holdingUsd(coin) };
 }
 
 const NO_COINS: readonly PortfolioCoin[] = [];

@@ -17,6 +17,7 @@ import { shortAddress } from "@blast/core/lib/format.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 
 import { NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { withoutCoinPictures } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom, recordClipboardWrites } from "../../../../test/fixtures/social/test-dom.ts";
 import {
   activityKey,
@@ -91,7 +92,7 @@ function render(overrides: Partial<ActivityViewProps> = {}, deployer: string | n
 }
 
 function text(html: string) {
-  return html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+  return withoutCoinPictures(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 }
 
 /** The activity table row of `position`, each cell's text by its column header. */
