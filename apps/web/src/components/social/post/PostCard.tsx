@@ -13,14 +13,14 @@ import { ThesisPost, ThesisTag, type ThesisAction } from "#web/components/blast-
 import { ThesisActions, ThesisProof } from "#web/components/blast-ui/blocks/coin/ThesisActions.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import type { FeedItem, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
+import type { FeedItem, FeedItemPresale, FeedItemWhy } from "@blast/core/web/contracts/items.ts";
 
 import { encodeTradeAction } from "../coins/swap-model";
 import { fetchTradeCoins } from "../coins/swap-client";
 import { heldTargetOfItem, useHeldBlast } from "../commit/use-held-blast";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useFeedOverlays } from "../feed-ui/shell-bridge";
-import { presaleHref } from "../feed-ui/shell-bridge-model";
+import { presaleHref, saleCoin } from "../feed-ui/shell-bridge-model";
 import { useSocialViewer } from "../SignInGate";
 import { useBoundaryClock } from "../use-boundary-clock";
 import { useCoinMoves } from "./coin-moves";
@@ -139,6 +139,9 @@ function wellStats(post: PostView): ThesisStat[] {
   return [{ label: "At", value: at }, { label: "Since", value: body.now?.text ?? null, tone: body.now ? (body.now.up ? "up" : "down") : "flat" }];
 }
 
+/** Where a sale's links lead, and the coin they pass on. */
+const saleLink = (presale: FeedItemPresale) => ({ href: presaleHref(presale.presale_id), destinationCoin: saleCoin(presale) });
+
 /** The coin behind the thesis, in the one well: the trade's price and the move since, or a call's price now and result. */
 function wellOf(post: PostView): ReactNode {
   const body = post.body;
@@ -146,7 +149,7 @@ function wellOf(post: PostView): ReactNode {
   if (!presale) return null;
   const stats = wellStats(post);
   return (
-    <PositionWell compact href={presaleHref(presale.presale_id)} label={[`$${presale.symbol}`, presale.name].join(", ")}
+    <PositionWell compact {...saleLink(presale)} label={[`$${presale.symbol}`, presale.name].join(", ")}
       position={{
         mark: <PresaleMark coinType={presale.coin_type} presaleId={presale.presale_id} symbol={presale.symbol} size={34} src={presale.icon_url} />,
         title: <span className="ticker">{`$${presale.symbol}`}</span>,
@@ -166,10 +169,10 @@ function thesisIdentity(post: PostView, item: FeedItem, callsign?: string) {
     end: post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : undefined,
     well: wellOf(post),
   };
-  const href = presaleHref(coin.presale_id);
+  const link = saleLink(coin);
   return {
-    avatar: <Link aria-label={coin.name} className={styles.lead} href={href}><PresaleMark coinType={coin.coin_type} presaleId={coin.presale_id} symbol={coin.symbol} size={34} src={coin.icon_url} /></Link>,
-    author: <Link href={href}>{coin.name} · {"$"}{coin.symbol}</Link>,
+    avatar: <Link {...link} aria-label={coin.name} className={styles.lead}><PresaleMark coinType={coin.coin_type} presaleId={coin.presale_id} symbol={coin.symbol} size={34} src={coin.icon_url} /></Link>,
+    author: <Link {...link}>{coin.name} · {"$"}{coin.symbol}</Link>,
     verified: coin.verified_team === true,
     well: profileStats(post),
   };
@@ -194,7 +197,7 @@ function Lead({ post }: Readonly<{ post: PostView }>) {
   }
   if (lead.kind === "presale") {
     return (
-      <Link aria-label={lead.presale.name} className={styles.lead} href={presaleHref(lead.presale.presale_id)}>
+      <Link aria-label={lead.presale.name} className={styles.lead} {...saleLink(lead.presale)}>
         <PresaleMark badge coinType={lead.presale.coin_type} presaleId={lead.presale.presale_id} symbol={lead.presale.symbol} size={34} src={lead.presale.icon_url} />
       </Link>
     );
@@ -232,7 +235,7 @@ function Time({ post, nowMs }: Readonly<{ post: PostView; nowMs: number }>) {
 function Author({ post }: Readonly<{ post: PostView }>) {
   const header = post.header;
   if (header.kind === "account") return <Link href={header.path}>{header.name}</Link>;
-  if (header.kind === "presale") return <Link href={presaleHref(header.presale.presale_id)}>{header.presale.name}</Link>;
+  if (header.kind === "presale") return <Link {...saleLink(header.presale)}>{header.presale.name}</Link>;
   return <span className="mono">{header.short}</span>;
 }
 
