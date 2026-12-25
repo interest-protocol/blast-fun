@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Chip } from "../../kit/Chip.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
-import { FieldBox, FieldBoxInput } from "../../kit/Field.tsx";
+import { FieldBox, FieldBoxInput, SEARCH_KEYBOARD } from "../../kit/Field.tsx";
 import { SelectField } from "../../kit/FormFields.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
 import { CloseIcon, SearchIcon } from "../../Icons.tsx";
@@ -31,7 +31,7 @@ export function VestingFilters({ tab, lock, dev, query, counts, more, onTab, onL
     }}>
       <FieldBox element="div" size="md" className={toolbar.control}>
         <IconButton type="submit" aria-label="Search vestings" square><SearchIcon /></IconButton>
-        <FieldBoxInput aria-label="Ticker, coin type, wallet or schedule ID" placeholder="Search"
+        <FieldBoxInput {...SEARCH_KEYBOARD} aria-label="Ticker, coin type, wallet or schedule ID" placeholder="Search"
           value={draft} onChange={event => setDraft(event.currentTarget.value)} maxLength={512} enterKeyHint="search" />
         {(draft || query) && <IconButton type="button" aria-label="Clear search" square
           onClick={() => { setDraft(""); onSearch(""); }}><CloseIcon size={18} /></IconButton>}

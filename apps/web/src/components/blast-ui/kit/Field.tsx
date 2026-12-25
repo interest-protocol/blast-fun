@@ -114,9 +114,12 @@ export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "
   line?: boolean;
 };
 
+/** A phone keyboard for finding things: no capital first letter, no corrected ticker, and a Search key. */
+export const SEARCH_KEYBOARD = { autoCapitalize: "none", autoCorrect: "off", enterKeyHint: "search", spellCheck: false } as const;
+
 /** The input inside a `FieldBox`; the box gives it its look. Name it with `aria-label` or a `FieldGroup` label. */
 export function FieldBoxInput({ line = false, className, ...props }: FieldBoxInputProps) {
-  return <input {...props} className={clsx(line && styles.line, className) || undefined} type={props.type ?? "text"} />;
+  return <input {...(props.type === "search" && SEARCH_KEYBOARD)} {...props} className={clsx(line && styles.line, className) || undefined} type={props.type ?? "text"} />;
 }
 
 export type FieldGroupProps = {

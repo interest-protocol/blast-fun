@@ -484,7 +484,9 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
           aria-expanded={groups.length > 0}
           aria-keyshortcuts="/"
           aria-label="Search"
+          autoCapitalize="none"
           autoComplete="off"
+          autoCorrect="off"
           className={styles.field}
           enterKeyHint="go"
           onChange={(event) => {
