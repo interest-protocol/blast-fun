@@ -24,7 +24,7 @@ export function PnlCardButton({ snapshot, coin = false, row = false, label, text
     start(() => setCard(result));
   }
   return <>
-    {row ? <KitButton aria-haspopup="dialog" aria-label={label ?? "PnL card"} className={toolbar.action} disabled={!renderDialog} icon={<ShareIcon />} onClick={open} size="sm" title={label} variant="line"><span>PnL card</span></KitButton> : <KitButton className={toolbar.action} aria-label={label} aria-haspopup="dialog" disabled={!renderDialog} onClick={open} size="sm" status={pending ? "busy" : "idle"} variant={coin ? undefined : "line"}>
+    {row ? <KitButton aria-haspopup="dialog" aria-label={label ?? "PnL card"} disabled={!renderDialog} icon={<ShareIcon />} onClick={open} size="sm" title={label} variant="line"><span>PnL card</span></KitButton> : <KitButton className={toolbar.action} aria-label={label} aria-haspopup="dialog" disabled={!renderDialog} onClick={open} size="sm" status={pending ? "busy" : "idle"} variant={coin ? undefined : "line"}>
       {text ?? (coin ? "Coin card" : "PnL card")}
     </KitButton>}
     <Suspense fallback={null}>

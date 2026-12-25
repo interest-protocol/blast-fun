@@ -56,12 +56,12 @@
 /* A button before the figures. The figures after it keep one width, so the buttons stand in one column down the list. */
 .beside { flex: none; position: relative; z-index: 1; display: flex; }
 .beside + .figure { min-inline-size: 8.5rem; }
-/* Where there is no room for its words it is its icon, with a press area of 44 px. */
+/* Where there is no room for its words it is its icon, and the coin's address stays on the page or sheet the row opens. */
 @container data-list (width < 34rem) {
   [data-blast-ui] .beside > button { inline-size: 2.25rem; padding-inline: 0; }
-  [data-blast-ui] .beside > button::after { content: ""; position: absolute; inset: -.25rem; }
   .beside > button > span { display: none; }
   .beside + .figure { min-inline-size: 7rem; }
+  [data-blast-ui] .rows:has(.beside) .copy { display: none; }
 }
 
 /* The first rows of a section are as tall as they are: nothing under them is waiting to line up. */
