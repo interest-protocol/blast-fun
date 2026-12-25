@@ -25,7 +25,8 @@ import { TRADE_NAMES, type TradePageState, type TradeSide, type TradeType } from
 import { formPair, pairOn } from "./trade-pair.ts";
 import styles from "./trade-page.module.css";
 
-const TITLES: Readonly<Record<TradeType, string>> = { swap: "Swap", limit: "Limit order", dca: "DCA" };
+export const ORDER_TITLES = { limit: "Limit order", dca: "DCA" } as const;
+const TITLES: Readonly<Record<TradeType, string>> = { swap: "Swap", ...ORDER_TITLES };
 
 type FormProps = Readonly<{
   state: TradePageState;
@@ -107,25 +108,26 @@ function SwapForm({ coin, side, amounts, recent, onRecent, onForm, onHeld }: Pic
 /** How long a market cap may take before the form says there is none. */
 const CAP_WAIT_MS = 10_000;
 
-function OrderForm({ type, side, amounts, coin, view, retry, closed, balances, onHeld, onSide, onSwap }: Pick<FormProps, "view" | "retry" | "closed" | "balances" | "onHeld" | "onSide" | "onSwap"> & Pick<TradePageState, "side" | "amounts"> & Readonly<{
-  type: "limit" | "dca"; coin: WalletCoinView;
+/** `docked`: it stands in a phone's window, which has the title and holds the button at its foot. */
+export function OrderForm({ type, side, amounts, coin, view, retry, closed, balances, onHeld, onSide, onSwap, docked = false }: Pick<FormProps, "view" | "retry" | "closed" | "balances" | "onHeld" | "onSide" | "onSwap"> & Pick<TradePageState, "side" | "amounts"> & Readonly<{
+  type: "limit" | "dca"; coin: WalletCoinView; docked?: boolean;
 }>) {
   // A sale's pool has no price before it trades.
   const asset = view && !view.major && !presaleOf(coin) ? { coinType: view.coinType, symbol: coin.symbol, decimals: view.decimals, quote: view.quote } : null;
   const { locked, ...orders } = useHeldOrder(asset, asset?.coinType ?? null, side);
   useHold(locked, onHeld);
   return <>
-    <FormTitle type={type} />
+    {docked ? null : <FormTitle type={type} />}
     <CoinTradeCard id="trade-order" onSide={onSide} side={orders.side} sideLocked={locked}>
-      <OrderHost amounts={amounts} balances={balances} coin={{ key: coin.coinType, coinType: coin.coinType, iconUrl: coin.iconUrl, symbol: coin.symbol }} docked={false} id="trade-order" orders={{ ...orders, mode: type }}>
-        <NoMarketYet closed={closed} coin={coin} key={coin.coinType} onSwap={onSwap} retry={retry} side={orders.side} type={type} view={view} />
+      <OrderHost amounts={amounts} balances={balances} coin={{ key: coin.coinType, coinType: coin.coinType, iconUrl: coin.iconUrl, symbol: coin.symbol }} docked={docked} id="trade-order" orders={{ ...orders, mode: type }}>
+        <NoMarketYet closed={closed} docked={docked} coin={coin} key={coin.coinType} onSwap={onSwap} retry={retry} side={orders.side} type={type} view={view} />
       </OrderHost>
     </CoinTradeCard>
   </>;
 }
 
 /** An order waits for a market cap, so without one the form keeps its place and its button says why. It never becomes a trade at the price of now. */
-function NoMarketYet({ type, side, coin, view, retry, closed, onSwap }: Pick<FormProps, "view" | "retry" | "closed" | "onSwap"> & Readonly<{ type: "limit" | "dca"; side: TradeSide; coin: WalletCoinView }>) {
+function NoMarketYet({ type, side, coin, view, retry, closed, onSwap, docked }: Pick<FormProps, "view" | "retry" | "closed" | "onSwap"> & Readonly<{ docked: boolean; type: "limit" | "dca"; side: TradeSide; coin: WalletCoinView }>) {
   const late = useLate(CAP_WAIT_MS);
   const none = view === null || view?.major;
   let block: ActionBlock | null = null;
@@ -135,7 +137,7 @@ function NoMarketYet({ type, side, coin, view, retry, closed, onSwap }: Pick<For
   else if (retry) block = { reason: "The price did not load. Try again", fix: () => void retry() };
   else if (late) block = { reason: `No price for ${coin.symbol} right now` };
   return <div aria-labelledby={`trade-order-tab-${side}`} className={styles.noMarket} id={`trade-order-panel-${side}`} role="tabpanel">
-    <TradeDock docked={false}><MainAction block={block} onPress={() => undefined} verb={actionVerb(type, side)} waiting="Reading the price" /></TradeDock>
+    <TradeDock docked={docked}><MainAction block={block} onPress={() => undefined} verb={actionVerb(type, side)} waiting="Reading the price" /></TradeDock>
   </div>;
 }
 

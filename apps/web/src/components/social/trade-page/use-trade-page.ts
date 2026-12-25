@@ -61,6 +61,7 @@ export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; un
     state: current,
     pickType: (type: TradeType) => press(pickType(current, type)),
     openCoin: (coin: string) => press(openCoin(current, coin)),
+    open: (coin: string, side: TradeSide) => press(openSide(current, coin, side)),
     openSide: (side: TradeSide) => { if (coin !== null) press(openSide(current, coin, side)); },
     /** The form changed its own coin or side. */
     followForm: (coin: string, side: TradeSide) => go(followForm(current, coin, side)),

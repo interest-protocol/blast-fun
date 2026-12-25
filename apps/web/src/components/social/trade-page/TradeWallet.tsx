@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
@@ -99,9 +99,11 @@ function Coins({ portfolio, switching, picked, onPick }: WalletProps & Picking) 
 
 /** The wallet's coins, dearest first, then its cash. A press takes the coin to the chart and the form; it never trades. */
 export function PortfolioCard({ guest, ...props }: WalletProps & Picking & Readonly<{ guest: boolean }>) {
-  return <Panel title="Portfolio">
-    {guest ? <SignInToSee what="your coins" /> : <><Coins {...props} />{props.switching ? null : <Cash {...props} />}</>}
-  </Panel>;
+  return <Panel title="Portfolio"><WalletCoins guest={guest} {...props} /></Panel>;
+}
+
+export function WalletCoins({ guest, ...props }: ComponentProps<typeof PortfolioCard>) {
+  return guest ? <SignInToSee what="your coins" /> : <><Coins {...props} />{props.switching ? null : <Cash {...props} />}</>;
 }
 
 export function Panel({ title, children }: Readonly<{ title: string; children: ReactNode }>) {

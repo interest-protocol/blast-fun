@@ -1,0 +1,38 @@
+/* The Trade page on a phone: types, one list, and one row over the shell's bar. */
+.page { display: flex; flex-direction: column; min-block-size: calc(100svh - 14rem); padding-block-end: 4rem; }
+
+.types {
+  position: sticky;
+  z-index: 3;
+  inset-block-start: var(--stick-top, 4rem);
+  display: flex;
+  margin-inline: calc(-1 * var(--page-gutter, 0.75rem));
+  padding-inline: var(--page-gutter, 0.75rem);
+  background: var(--bg);
+  box-shadow: inset 0 -1px 0 var(--hair);
+}
+
+/* The whole space under the types can be swiped, a short list's too. */
+.lane { display: flex; flex: 1 0 auto; flex-direction: column; padding-block-start: 0.5rem; touch-action: pan-x pan-y; }
+
+.reach {
+  position: fixed;
+  z-index: 35;
+  inset-inline: max(0.75rem, env(safe-area-inset-left, 0px)) max(0.75rem, env(safe-area-inset-right, 0px));
+  inset-block-end: calc(var(--shell-phone-nav-height, 4.5rem) + 0.5rem);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0.5rem;
+}
+.reach[data-single] { grid-template-columns: minmax(0, 1fr); }
+.reach .lists { inline-size: 100%; }
+.count { margin-inline-start: 0.375rem; color: var(--ink-2); font-size: 0.8125rem; font-weight: 500; }
+/* On the narrowest phones the two lists keep their words. */
+@media (width < 23.5rem) { .reach:not([data-single]) { grid-template-columns: 1.3fr 1fr; } }
+
+/* The last rows scroll clear of the row and the bar. */
+.page :is(a, button, input, [tabindex]) { scroll-margin-block-end: calc(var(--shell-phone-nav-height, 4.5rem) + 4.5rem); }
+
+.coin { display: flex; margin-block-end: 0.75rem; }
+.picker { display: flex; flex-direction: column; block-size: min(34rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); min-block-size: 0; }

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { lazy, Suspense, use, useRef, useState, type ComponentType } from "react";
+import { lazy, Suspense, use, useRef, useState, type ComponentProps, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
@@ -19,6 +19,7 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
 import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.tsx";
 import { useOpenOrders, type OpenOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { portfolioCoinViews } from "../app-home/swap/swap-dialog-model.ts";
@@ -30,6 +31,7 @@ import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-walle
 import { useShellMoney } from "../ShellDesktopHeader.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { useAccountSwitchPending } from "../use-header-account-state.ts";
+import { PhoneTrade, type Showing } from "./PhoneTrade.tsx";
 import { TradeForm } from "./TradeForm.tsx";
 import { TradeMarketCard } from "./TradeMarketCard.tsx";
 import { marketView, type MarketView } from "./trade-market-view.ts";
@@ -87,10 +89,16 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
     form.current?.querySelector("input")?.focus();
   };
   const listed = state.type !== "swap";
+  const phone = usePhoneLayout();
+  const formProps = { balances, closed, coin, onHeld: setHeld, retry: retryCoin ?? retryMarket, state, view, onSide: (side: TradeSide) => { if (state.coin !== null) page.followForm(state.coin, side); } };
+  const onForm: ComponentProps<typeof TradeForm>["onForm"] = (on) => { setPicked(on.coin); page.followForm(on.type, on.side); };
 
   return <div className={styles.page} data-trade-page="">
     <div className={styles.top}>{guest ? <p className={styles.total}>Trade</p> : <MoneyLine orders={orders} portfolio={portfolio} switching={switching} />}</div>
-    <CoinPositionProvider><ActiveWalletAlone value><PositionActions value={<PositionButtons held={held} onFill={fill} />}>
+    {phone ? <PhoneTrade {...formProps} guest={guest} held={held} holdings={holdings} onForm={onForm} onType={page.pickType} orders={orders} portfolio={portfolio} switching={switching}
+      onOpen={(type, side, named) => { if (named) setPicked(named); page.open(type, side); }}
+      ordersOf={(type, showing) => <OrderList address={address} guest={guest} showing={showing} type={type} />} />
+    : <CoinPositionProvider><ActiveWalletAlone value><PositionActions value={<PositionButtons held={held} onFill={fill} />}>
       <div className={styles.layout} data-below={listed ? below : undefined}>
         <Types held={held} now={now} onPick={page.pickType} orders={orders} type={state.type} />
         <div className={styles.view}>
@@ -106,15 +114,14 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
           </> : null}
         </div>
         <div className={styles.trade} ref={form}>
-          <TradeForm balances={balances} closed={closed} coin={coin} onForm={(on) => { setPicked(on.coin); page.followForm(on.type, on.side); }} onHeld={setHeld}
-            onSide={(side) => { if (state.coin !== null) page.followForm(state.coin, side); }} onSwap={() => page.pickType("swap")} retry={retryCoin ?? retryMarket} state={state} view={view} />
+          <TradeForm {...formProps} onForm={onForm} onSwap={() => page.pickType("swap")} />
           <CoinPositionSlot orders={false} />
         </div>
         <div className={clsx("k-card m", fade.surface, styles.portfolio)} id="trade-list-portfolio-panel" inert={held}>
           <PortfolioCard guest={guest} onPick={page.openCoin} picked={state.coin} portfolio={portfolio} switching={switching} />
         </div>
       </div>
-    </PositionActions></ActiveWalletAlone></CoinPositionProvider>
+    </PositionActions></ActiveWalletAlone></CoinPositionProvider>}
   </div>;
 }
 
@@ -174,12 +181,19 @@ const BELOW_NAMES: Readonly<Record<Below, string>> = { orders: "Orders", portfol
 const LISTS = { limit: { kind: "Limit", title: "Limit orders", what: "your limit orders" }, dca: { kind: "DCA", title: "DCA orders", what: "your DCA orders" } } as const;
 
 /** The wallet's orders of the type in the form, for every coin. */
-function Orders({ type, address, guest, onPick, picked }: Readonly<{
-  type: keyof typeof LISTS; address: string | undefined; guest: boolean; onPick: (coinType: string) => void; picked: string | null;
-}>) {
-  const { kind, title, what } = LISTS[type];
-  let list = <OrdersFrame />;
-  if (guest) list = <SignInToSee what={what} />;
-  else if (address) list = <Suspense fallback={<OrdersFrame />}><OrderBook address={address} kind={kind} onPick={onPick} picked={picked ?? undefined} /></Suspense>;
-  return <Panel title={title}>{list}</Panel>;
+function Orders(props: ListProps & Required<Pick<ListProps, "onPick">>) {
+  return <Panel title={LISTS[props.type].title}><OrderList {...props} /></Panel>;
+}
+
+type ListProps = Readonly<{
+  type: keyof typeof LISTS; address: string | undefined; guest: boolean;
+  /** A press on a row takes its coin to the chart and the form. Without it, it opens the order. */
+  onPick?: (coinType: string) => void; picked?: string | null; showing?: Showing;
+}>;
+
+function OrderList({ type, address, guest, onPick, picked, showing }: ListProps) {
+  const { kind, what } = LISTS[type];
+  if (guest) return <SignInToSee what={what} />;
+  if (!address) return <OrdersFrame />;
+  return <Suspense fallback={<OrdersFrame />}><OrderBook address={address} kind={kind} onPick={onPick} picked={picked ?? undefined} showing={showing} /></Suspense>;
 }

@@ -105,6 +105,8 @@ function progress({ dca, status }: Order, target: string | null, now: number) {
 
 /** A page with a chart and a form of its own: a row takes its coin there, so a button opens the order. */
 type Picking = Readonly<{ onPick?: (coinType: string) => void; /** The coin the page is on. */ picked?: string }>;
+/** A page that switches between open and past itself. */
+type Showing = Readonly<{ showing?: "open" | "past" }>;
 
 function OrderRow({ order, now, onOpen, onPick, picked }: Readonly<{ order: Order; now: number; onOpen: () => void }> & Picking) {
   const { buy, active, kind } = order;
@@ -241,11 +243,11 @@ function NoOrders({ address, page, view, orders, failed, retry, locked, onClear 
 }
 
 /** One wallet's orders: the DCAs running, the limits waiting, then what is over. */
-function Orders({ address, coinType, kind, page = false, start = null, ...picking }: Scope & Picking & Readonly<{ page?: boolean; start?: OrderView | null }>) {
+function Orders({ address, coinType, kind, page = false, start = null, showing, ...picking }: Scope & Picking & Showing & Readonly<{ page?: boolean; start?: OrderView | null }>) {
   const [list, set] = useState<ListState>({ view: start, query: "", shown: PAGE, read: PAGE });
   const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
   useListContent(page ? "profile:orders" : null, list, set, { restoreOnMount: true });
-  const read = useOrderView({ address, coinType, kind }, list.view);
+  const read = useOrderView({ address, coinType, kind }, showing === "past" ? showing : showing ? null : list.view);
   const { view, orders, pending, failed, retry } = read;
   const { found, more, reading } = useSearch(orders, list, change);
   const now = useClock();
@@ -256,7 +258,7 @@ function Orders({ address, coinType, kind, page = false, start = null, ...pickin
       empty={<NoOrders {...read} address={address} page={page} onClear={() => change({ query: "" })} />}
       items={found.slice(0, list.shown)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} {...picking} />}
       search={coinType ? undefined : { placeholder: "Search orders", value: list.query, onChange: pending ? undefined : text => change({ query: text }) }}
-      filter={<ListSwitch aria-label="Orders shown" items={kind ? kindViews(kind) : ORDER_VIEWS} value={view} onValueChange={next => change({ view: next, read: PAGE })} />}
+      filter={showing ? undefined : <ListSwitch aria-label="Orders shown" items={kind ? kindViews(kind) : ORDER_VIEWS} value={view} onValueChange={next => change({ view: next, read: PAGE })} />}
       end={stale || more || reading ? <>
         {stale ? <MissingRows text="Some orders could not load." retry={retry} /> : null}
         {more || reading ? <MoreButton loading={reading} onMore={() => more?.()} /> : null}
@@ -289,7 +291,7 @@ function DrawerOrders({ address }: Readonly<{ address: string }>) {
   return <OrdersPanel address={address} trigger={<OrdersLine note={openNote(data, isError)} />} />;
 }
 
-export default function OrderBook({ coinType, address, drawer, kind, ...picking }: Partial<Scope> & Picking & Readonly<{ drawer?: boolean }>) {
+export default function OrderBook({ coinType, address, drawer, kind, ...picking }: Partial<Scope> & Picking & Showing & Readonly<{ drawer?: boolean }>) {
   const { amountsHidden } = useShellPrefs();
   const current = useActiveWallet(!address && !amountsHidden);
   if (amountsHidden) return <small>Amounts hidden</small>;

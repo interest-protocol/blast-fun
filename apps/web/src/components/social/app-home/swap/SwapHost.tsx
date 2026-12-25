@@ -3,7 +3,7 @@
 /*
  * The Swap window: what opens and closes it, around the one swap session (`SwapSession.tsx`).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ComponentProps } from "react";
 
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { SwapDialog } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
@@ -19,7 +19,7 @@ import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 type SwapOpener = SwapOpen & Readonly<{ fromShortcut?: boolean }>;
 type SwapRequest = SwapOpener & Readonly<{ id: number }>;
-export type SwapHostProps = Readonly<{
+export type SwapHostProps = Pick<ComponentProps<typeof SwapSession>, "amounts" | "onPair"> & Readonly<{
   request: SwapRequest | null;
   onClose: () => void;
   /** Reads the eligible board rows with live figures, for the picker and the bought coin's price, while the dialog is open. */
@@ -56,7 +56,7 @@ export function useSwapActions(open: (what?: SwapOpener) => void) {
   useShellAction("openSwapByKey", () => open({ fromShortcut: true }));
 }
 
-export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded }: SwapHostProps) {
+export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded, amounts, onPair }: SwapHostProps) {
   // The last request stays drawn while the dialog closes; a new one starts afresh.
   const [shown, setShown] = useState(request);
   if (request !== null && request !== shown) setShown(request);
@@ -67,7 +67,7 @@ export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_
   if (shown === null) return null;
   const selectAmount = (coin: unknown) => typedIn === shown.id ? false : shown.fromShortcut ? coin === null : undefined;
   return (
-    <SwapSession key={shown.id} active={request !== null} desktopQuickPicks={desktopQuickPicks} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit}>
+    <SwapSession key={shown.id} active={request !== null} amounts={amounts} onPair={onPair} desktopQuickPicks={desktopQuickPicks} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit}>
       {(steps) => <SwapDialog {...steps} onAmount={(text) => { setTypedIn(shown.id); steps.onAmount(text); }} onOpenChange={(open) => { if (!open) onClose(); }} open={request !== null} selectAmountOnOpen={selectAmount(steps.view.get.coin)} />}
     </SwapSession>
   );
