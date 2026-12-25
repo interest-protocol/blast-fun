@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
+import { dropOpenTrade, followTapTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
 import { NOT_SENT } from "#web/components/social/app-home/quick-buy-model.ts";
@@ -12,7 +13,7 @@ import { atomsGrouped, atomsValue, qty } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
 import type { SellJob, SellOutcome, SellRunner } from "./SellRunner.tsx";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
-import { followTrade, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
+import { showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
 
 const importSellRunner = () => import("./SellRunner.tsx");
 type PendingSale = Readonly<{ job: SellJob; digest: string | null; recheck: () => Promise<TradeSettlement> }>;
@@ -122,6 +123,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     if (pendingSales.current.get(key) !== pending) return;
     const { job, digest } = pending;
     pendingSales.current.delete(key);
+    dropOpenTrade({ launchId: job.launchId, address: job.walletAddress }, digest);
     const onShown = () => {
       free?.();
       job.show(status, SALE_FAILED);
@@ -153,7 +155,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
       const pending = { job, digest: outcome.digest, recheck: outcome.recheck ?? pendingStatus };
       pendingSales.current.set(key, pending);
       const waiting = () => job.isCurrentViewer() && pendingSales.current.get(key) === pending;
-      if (outcome.recheck) void followTrade(outcome.recheck, waiting).then((status) => {
+      if (outcome.recheck) void followTapTrade(outcome.digest, outcome.recheck, waiting).then((status) => {
         // Settled from the drawer meanwhile: its words have ended.
         if (pendingSales.current.get(key) !== pending) return;
         if (status !== "pending" && job.isCurrentViewer()) settlePending(key, pending, status);

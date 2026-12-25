@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { useState } from "react";
 
-import { installTestDom, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, recordAnimations, testEvent, type TestElement } from "../../../../test/fixtures/social/test-dom.ts";
 import { LINK_MESSAGES, type LinkOutcome, type LinkWalletChoice } from "./link-wallet-flow";
 
 /**
@@ -135,7 +135,7 @@ test("OA-31: Escape while signing, then the wallet links mid-close: the sheet le
   assert.equal(calls.closes.length, 1, "one exit");
   assert.deepEqual(calls.linked, [LINKED], "and the link reached the page (its toast and the read of `me`)");
   assert.equal(linkSheet(), null);
-  assert.equal(document.body.style.overflow, "");
+  assert.ok(!pageHeld());
   assert.ok(document.activeElement === $("[data-link]"), "focus is back on Link a wallet");
 });
 
@@ -143,17 +143,17 @@ test("OA-31: the link sheet shares the sheets' scroll lock: opened while another
   await mount(t);
   await click($("[data-other]"));
   await settle();
-  assert.equal(document.body.style.overflow, "hidden");
+  assert.ok(pageHeld());
   // The other sheet starts to close and, before its motion ends, the link sheet opens.
   await click($("[data-other-close]"));
   await click($("[data-link]"));
-  assert.equal(document.body.style.overflow, "hidden");
+  assert.ok(pageHeld());
   await settle();
-  assert.equal(document.body.style.overflow, "hidden", "the link sheet is open");
+  assert.ok(pageHeld(), "the link sheet is open");
   await escape();
   await settle();
   assert.equal(linkSheet(), null);
-  assert.equal(document.body.style.overflow, "", "nothing is open, so nothing holds the page");
+  assert.ok(!pageHeld(), "nothing is open, so nothing holds the page");
 });
 
 test("OA-28 M2: Escape while a wallet signs closes the sheet even though focus fell to <body> (the picked button is disabled)", async (t) => {
@@ -212,11 +212,11 @@ test("OA-31 (open while closing): asked for again while it leaves, a fresh link 
   await settle();
   assert.deepEqual(calls.linked, [LINKED]);
   assert.ok(linkSheet() === fresh, "and the fresh sheet stays");
-  assert.equal(document.body.style.overflow, "hidden");
+  assert.ok(pageHeld());
   await escape();
   await settle();
   assert.equal(linkSheet(), null);
-  assert.equal(document.body.style.overflow, "");
+  assert.ok(!pageHeld());
 });
 
 test("when the wallet list cannot load, the sheet says so and Try again asks for it again", async (t) => {

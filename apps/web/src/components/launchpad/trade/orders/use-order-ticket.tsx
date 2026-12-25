@@ -189,8 +189,10 @@ function spentBalance(side: OrderSide, swapping: boolean, payBalance: bigint | n
 
 const sideBalance = (side: OrderSide, balances: Balances) => (side === "buy" ? balances.quote : balances.meme);
 
-const orderBlock = (mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: OrderFunds): OrderBlock | null =>
-  mode === "limit" ? limitBlock(market, drafts.limitDraft, funds) : dcaBlock(market, drafts.dcaDraft, funds);
+function orderBlock(mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: OrderFunds): OrderBlock | null {
+  if (market.late) return { reason: "Waiting for the price", field: "amount" };
+  return mode === "limit" ? limitBlock(market, drafts.limitDraft, funds) : dcaBlock(market, drafts.dcaDraft, funds);
+}
 
 /** Whether `amount` of the order's own coin places the order as it is set. */
 const orderFunded = (mode: OrderMode, market: OrderMarket, { limitDraft, dcaDraft }: OrderForm, amount: bigint) =>

@@ -33,6 +33,7 @@ registerHooks({
     // The node's answer about a lost buy is the test's; the look itself is the real one, without its waits.
     if (context.parentURL?.endsWith("/commit/commit-flow.ts") && specifier.endsWith("/trade-settlement.ts")) return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(`
       import { followTrade as follow } from ${JSON.stringify(import.meta.resolve("../trade/trade-settlement.ts"))};
+      export * from ${JSON.stringify(import.meta.resolve("../trade/trade-settlement.ts"))};
       export const followTrade = (check, wanted) => follow(check, wanted, 1);
       export const readTradeSettlement = (_client, digest) => globalThis.commitSettlementFixture(digest);
     `)}` };

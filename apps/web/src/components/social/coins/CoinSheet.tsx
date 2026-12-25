@@ -65,6 +65,7 @@ import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
 import { canTrade, pairFor, pickedPair, tradeHeading, type SwapPair, sheetWalletFee } from "./swap-model";
 import { useTradeSideRequest, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { SwapForm, type CoinSheetTrading } from "./SwapForm";
+import { TradeDock } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { useCommitKit } from "../feed-ui/shell-bridge";
 import { CommitReceipt } from "../commit/CommitReceipt";
 import type { ContributionReceipt } from "../commit/commit-receipt";
@@ -240,9 +241,15 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
       : initial;
   });
   const [opening] = useState(trade.pair);
-  const start = useBuyStart(props, opening, trade.pair !== opening || trade.field.typed !== "", firstIsPurchase);
-  const startPair = (pair: SwapPair): SwapPair => start !== null && pair.in === opening.in ? { ...pair, in: start } : pair;
-  if (start !== null && trade.pair === opening) setTrade({ ...trade, pair: startPair(opening) });
+  /** The pair this hook put in the ticket. A new wallet decides it again, unless the trader has chosen a coin or typed an amount by then. */
+  const [placed, setPlaced] = useState(opening);
+  const chosen = trade.pair !== placed || trade.field.typed !== "";
+  const payWith = useBuyStart(props, opening, chosen, firstIsPurchase) ?? opening.in;
+  if (placed.in !== payWith) {
+    const pair = { ...placed, in: payWith };
+    setPlaced(pair);
+    if (!chosen) setTrade({ ...trade, pair });
+  }
   /** Coins picked from the picker's list that the wallet does not hold: the trade names them by key. */
   const [picked, setPicked] = useState<readonly WalletCoinView[]>([]);
   const [returnFocus, setReturnFocus] = useState<string | null>(null);
@@ -289,7 +296,10 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
     if (!props.inline || !initial.focus) return;
     const { pair, focus } = initial;
     const reverse = (pair.in === focus) !== (side === "sell");
-    setTrade({ ...initial, pair: startPair(reverse ? { in: pair.out, out: pair.in } : pair), field: EMPTY_TRADE_AMOUNT });
+    const asked = reverse ? { in: pair.out, out: pair.in } : pair;
+    const next = asked.in === opening.in ? { ...asked, in: payWith } : asked;
+    if (asked.in === opening.in) setPlaced(next);
+    setTrade({ ...initial, pair: next, field: EMPTY_TRADE_AMOUNT });
     if (canBack) {
       setStack(current => current.slice(0, 1));
       setReturnFocus(null);
@@ -1051,8 +1061,12 @@ function WithdrawForm({
         }}
       />
       <WithdrawTerms coinType={coin.coinType} fee={fee} known={address !== null} pending={listingPending} />
-      <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
-        funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+      <TradeDock docked>
+        <div className={styles.withdrawEnd}>
+          <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
+            funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+        </div>
+      </TradeDock>
     </>
   );
 }
