@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test, { type TestContext } from "node:test";
+import type { ReactNode } from "react";
 
 import { BLAST_DEPLOYMENTS } from "@interest-protocol/blast-sdk/deployments";
 import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad";
@@ -25,15 +26,15 @@ type Trader = Readonly<{ session: string; signer: LaunchpadSigner; seal: string 
 const FIRST: Trader = { session: "first", signer, seal: "" };
 // It pays its own network fee, as the first one does: nothing here answers for the sponsor.
 const NEXT: Trader = { session: "next", signer: { ...fixturePrivySigner(), kind: "wallet" }, seal: "-next" };
-const node = { chain: null as unknown };
+const page = { chain: null as unknown, connected: (): LaunchpadSigner | null => null, SignerProvider: null as unknown };
 const curveWallet = (trader: Trader | null, pending = false) => ({ signedIn: trader !== null || pending, pending, identity: trader ? `${trader.session}:${trader.signer.address}` : "", address: trader?.signer.address ?? null, network: "mainnet", problem: null, retry() {} });
 const sessions = globalThis as unknown as { swapSignedWallet: ReturnType<typeof curveWallet> };
 sessions.swapSignedWallet = curveWallet(FIRST);
-Object.assign(globalThis, { swapSignedTest: node });
+Object.assign(globalThis, { swapSignedTest: page });
 // The node and the wallet are the only things faked: the route, the quote, the review and the bytes are the site's.
 const fakes: Readonly<Record<string, string>> = {
   "use-launchpad-chain": "export const useLaunchpadChain = () => globalThis.swapSignedTest.chain;",
-  CoinTradeSignerProvider: "export const CoinTradeSignerProvider = ({ children }) => children; export const useCoinTradeWallet = () => globalThis.swapSignedWallet;",
+  CoinTradeSignerProvider: "export const CoinTradeSignerProvider = (props) => globalThis.swapSignedTest.SignerProvider(props); export const useCoinTradeWallet = () => globalThis.swapSignedWallet;",
 };
 registerHooks({ resolve(specifier, context, next) {
   const fake = fakes[/([^/]+?)(?:\.tsx?)?$/.exec(specifier)?.[1] ?? ""];
@@ -45,12 +46,14 @@ const { document } = installTestDom();
 // The test page has no locks of its own: trades of one wallet stand in line by them.
 Object.defineProperty(navigator, "locks", { configurable: true, value: locks });
 const motion = recordAnimations();
-const { act } = await import("react");
+const { act, useLayoutEffect, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { LaunchpadSignerSourceProvider } = await import("#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx");
 const { CurveTradeSetupContext } = await import("#web/components/launchpad/trade/curve-trade-context.ts");
+const { createSessionSignerSource } = await import("#web/components/launchpad/trade/session-signer.ts");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { SocialViewerProvider } = await import("../../SignInGate.tsx");
@@ -63,6 +66,15 @@ const tradeCoin = (coin: Readonly<{ coinType: string; symbol: string }>, launch_
   ({ coin_type: coin.coinType, symbol: coin.symbol, name: coin.symbol, decimals: 9, icon_url: null, usd_price: null, presale_id: null, ...(launch_id ? { launch_id } : {}) });
 const toad = tradeCoin({ coinType: TRADE_MEME_TYPE, symbol: "TOAD" }, TRADE_LAUNCH_ID);
 const config = { network: "mainnet" as const, mode: "production" as const, baseUrl: "http://127.0.0.1:1", manifest: BLAST_DEPLOYMENTS.mainnet! };
+
+/** As the site's: every form asks its own signer source, which names no wallet once the form is gone. */
+function SignerProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const [session] = useState(createSessionSignerSource);
+  useLayoutEffect(() => session.update(page.connected()));
+  useLayoutEffect(() => () => session.update(null), [session]);
+  return <LaunchpadSignerSourceProvider source={session.source}>{children}</LaunchpadSignerSourceProvider>;
+}
+page.SignerProvider = SignerProvider;
 
 /** Holds an answer until the test lets it go. */
 function gate() {
@@ -81,11 +93,12 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   const signed: Uint8Array[] = [];
   const quotes: SocialTradeQuoteRequest[] = [];
   const sent: TradeSendInput[] = [];
+  const toasts: string[] = [];
   const gates = { quote: gate(), balance: gate(), signature: gate(), trade: gate() };
   let here: Trader | null = FIRST;
   sessions.swapSignedWallet = curveWallet(FIRST);
   const chain = createTradeFixtureChain({ meme: { [FIRST.signer.address]: 5_000_000_000_000n, [NEXT.signer.address]: 5_000_000_000_000n } });
-  node.chain = { client: chain.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" };
+  page.chain = { client: chain.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" };
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
     // Every answer is about whoever asked, also when it comes after they left.
@@ -113,8 +126,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
     return trader.signer.signTransaction(bytes);
   } });
   const wallets = new Map([FIRST, NEXT].map((trader) => [trader.signer, watched(trader)]));
-  const connected = () => (sessions.swapSignedWallet.address === null || here === null ? null : wallets.get(here.signer)!);
-  const source = { kinds: ["wallet"] as const, current: connected, connect: async () => connected() ?? Promise.reject(new Error("No wallet here")) };
+  page.connected = () => (sessions.swapSignedWallet.address === null || here === null ? null : wallets.get(here.signer)!);
   const tradeKit = { send: async (ask: TradeSendInput) => { sent.push(ask); await gates.trade.passed; return { status: "traded" }; } };
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
@@ -128,7 +140,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   });
   // What the first wallet holds is already on the page when the window opens.
   client.setQueryData(portfolioQuery(token, undefined, true, FIRST.signer.address).queryKey, READY_PORTFOLIO);
-  const opened = { ...request, id: 1 };
+  let opened: (SwapOpen & Readonly<{ id: number }>) | null = { ...request, id: 1 };
   /** Draws the page for whoever is here. The window is never taken away, but another wallet gets a new form in it. */
   const draw = async (reading = false) => {
     await act(async () => root.render(withQueryClient(client, (
@@ -138,7 +150,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
           : { status: "ready", account: { account_id: here.session, wallets: [{ kind: "embedded", address: here.signer.address }] } as never, refresh() {} }}>
           <FeedOverlaysProvider value={{ tradeKit: tradeKit as never } as never}>
             <CurveTradeSetupContext value={curves ? { availability: { status: "available", config }, connection: { privyAppId: null, nonce: "" } } : null}>
-              <LaunchpadSignerSourceProvider source={source}><SwapHost request={opened} onClose={() => {}} /></LaunchpadSignerSourceProvider>
+              <ToastRoute show={(title) => { toasts.push(title); }}><SwapHost request={opened} onClose={() => {}} /></ToastRoute>
             </CurveTradeSetupContext>
           </FeedOverlaysProvider>
         </SocialAccountContext>
@@ -169,7 +181,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   };
   const enter = async (amount: string) => type(await amountField(), amount);
   return {
-    signed, quotes, sent, gates, chain, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
+    signed, quotes, sent, toasts, gates, chain, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
     get dialog() { return dialog(); },
     /** Types `amount` and a slippage of 3%, waits for the button named `verb` and presses it. */
     trade: async (amount: string, verb: string) => {
@@ -198,6 +210,14 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
       await draw(true);
       sessions.swapSignedWallet = curveWallet(FIRST);
       await draw();
+    },
+    /** The trader closes the window, and opens it again for another coin. */
+    reopen: async (next: SwapOpen) => {
+      opened = null;
+      await draw();
+      opened = { ...next, id: 2 };
+      await draw();
+      await waitFor(() => document.querySelector('[role="dialog"]'), "the window again", 5_000);
     },
     /** The same account, with another of its wallets active. */
     relink: async (trader: Trader) => {
@@ -342,6 +362,20 @@ test("a wallet that drops out for a moment keeps its form, and the trade open in
   assert.equal(swap.pressable("Buy TOAD"), false, "one press is one trade");
   gates.signature.open();
   await waitFor(() => /Bought/.test(swap.dialog.textContent!), "the trade", 5_000);
+  assert.deepEqual([signed.length, chain.calls.execute], [1, 1]);
+});
+
+test("a curve trade open in the wallet is sent, and says so in the corner, when its trader closed the window", async (t) => {
+  const swap = await open(t, { to: toad }, true);
+  const { signed, toasts, gates, chain } = swap;
+  await swap.enter("2.5");
+  gates.signature.hold();
+  await swap.click("Buy TOAD");
+  await waitFor(() => signed.length, "the signature request", 5_000);
+  await swap.reopen({ to: tradeCoin(kestrel) });
+  assert.match(swap.dialog.textContent!, /KSTL/, "another form took its place");
+  gates.signature.open();
+  await waitFor(() => toasts.includes("Bought TOAD"), "the message in the corner", 5_000);
   assert.deepEqual([signed.length, chain.calls.execute], [1, 1]);
 });
 

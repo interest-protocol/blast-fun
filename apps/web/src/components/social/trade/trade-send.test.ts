@@ -98,7 +98,7 @@ function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolea
   }) as typeof globalThis.fetch;
   const sponsored: CommitSigner = { fee: "sponsored", address: ADDRESS, signTransaction: async (bytes) => { signed.push(bytes); return "c2lnbmF0dXJl"; } };
   const deps: TradeSendDependencies = {
-    activeAddress: () => ADDRESS,
+    stillActive: () => true,
     api: { getAccessToken: async () => "privy-token", fetch },
     client: () =>
       ({

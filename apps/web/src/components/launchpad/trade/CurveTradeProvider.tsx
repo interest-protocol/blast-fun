@@ -30,6 +30,7 @@ import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import { useWarmThesisTurn } from "#web/components/social/theses/use-theses.ts";
+import { useCaptureActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { TurnNews } from "#web/components/social/trade/trade-turns.ts";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
@@ -150,6 +151,7 @@ export function CurveTradeProvider({
   const signers = useLaunchpadSigners();
   const queries = useAppQueryClient();
   const captureToast = useCaptureSignerToast(signers);
+  const captureWallet = useCaptureActiveWallet();
   const warmThesisTurn = useWarmThesisTurn();
   const wallet = useCoinTradeWallet();
   const walletIdentity = wallet?.identity ?? "standalone";
@@ -183,12 +185,14 @@ export function CurveTradeProvider({
     captureReceipt(direction, signer, controller) {
       if (direction === "buy") warmThesisTurn();
       const show = captureToast(signer);
+      const stillActive = captureWallet();
       signatures[direction].asked(() => {
         // Only an open signature has an owner: the next press may be another wallet's.
         if (controller.getState().phase !== "signing") return true;
-        // A wallet that drops out for a moment is still the same one: only another one, or the viewer leaving, ends it.
+        // A wallet that drops out for a moment is still the same one, and a form that is gone names none: only another
+        // wallet, or the viewer leaving, ends it.
         const address = signers.current()?.address ?? signer.address;
-        return show.sameViewer() && address === signer.address;
+        return show.sameViewer() && address === signer.address && stillActive(signer.address);
       });
       let followed = false;
       return ({ digest, explorerUrl, status }) => {
