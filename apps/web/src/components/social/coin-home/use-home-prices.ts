@@ -54,12 +54,15 @@ export function useHomePrices(coins: readonly Pick<HomeCoin, "lifecycle" | "coin
   useEffect(() => {
     if (!subscriptionKey) return;
     const priceCoins = subscriptionKey.split("|");
-    const receive = (frame: StreamPriceFrame) => setLatest((previous) => observeFrame(previous, priceCoins, frame));
+    // The stream is up, and other coins took the place of a row's: its last price stays until the list's next read.
+    let crowded = false;
+    const receive = ({ lapsed, ...frame }: StreamPriceFrame) =>
+      setLatest((previous) => observeFrame(previous, priceCoins, lapsed && !crowded ? { ...frame, lapsed } : frame));
     const subscription = tabMarketStream()?.subscribe({
       pools: [],
       priceCoins,
       expected: null,
-      listener: { state: () => {}, prices: receive, ...(tradeCues ? { tradeCue: (cue) => receiveCue(cue) } : {}) },
+      listener: { state: (state) => { crowded = state === "over_budget"; }, prices: receive, ...(tradeCues ? { tradeCue: (cue) => receiveCue(cue) } : {}) },
     });
     return () => subscription?.stop();
   }, [subscriptionKey, tradeCues]);
