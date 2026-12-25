@@ -3,7 +3,7 @@
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CheckIcon, CoinsIcon, LockIcon, PeopleIcon, RefundIcon, RocketIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CoinsIcon, LockIcon, PeopleIcon, RefundIcon, RocketIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinPromoteLink, LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
@@ -245,11 +245,9 @@ function BackersTable({
       </div>
       <div className={cx("bfilters")}>
         <ButtonBase aria-pressed={followingOnly} className={cx(presaleSlots.overlay, followingOnly && presaleSlots.on)} onClick={() => onFilter("following")}>
-          <CheckIcon strokeWidth={2.6} />
           Following only
         </ButtonBase>
         <ButtonBase aria-pressed={overOneK} className={cx(presaleSlots.overlay, overOneK && presaleSlots.on)} onClick={() => onFilter("big")}>
-          <CheckIcon strokeWidth={2.6} />
           Over $1K
         </ButtonBase>
       </div>
