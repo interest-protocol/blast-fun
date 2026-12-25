@@ -6,11 +6,11 @@ import { useMemo } from "react";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
 import { marketClock } from "../coin-home/market-batch.ts";
-import { listedMarketBatches, matchesListing, type DatedMarket, type SearchCoin, type SearchCoinListing } from "./search-model.ts";
+import { listedMarketBatches, matchesListing, type DatedMarket, type ListedMarketAsk, type SearchCoin } from "./search-model.ts";
 
 /** Both search surfaces share the market-detail cache and the same exact identity check.
  * Callers pass only the coins they show, so looking up both type and sale id needs no secondary index. */
-export function useListedMarkets(listed: readonly SearchCoinListing[], enabled: boolean) {
+export function useListedMarkets(listed: readonly ListedMarketAsk[], enabled: boolean) {
   const batches = useMemo(() => listedMarketBatches(listed), [listed]);
   const reads = useQueries({ queries: batches.map(ids => ({
     ...coinsByIdsQuery(ids, "24h", 1, "market"), enabled,

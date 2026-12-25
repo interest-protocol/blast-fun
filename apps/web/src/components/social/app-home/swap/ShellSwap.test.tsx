@@ -214,6 +214,24 @@ test("remote search failures keep local matches selectable and offer a retry", a
   assert.match(matches(), /USDC/);
 });
 
+/** On 2026-12-25 Swap said "No matching coins" for TARD, a coin on its curve that Home's Most traded listed. */
+test("Swap's search finds a coin on its curve, with its check, and says nothing is there only once answered", async t => {
+  const { open, reads, coins } = await mount(t, false, true);
+  await open();
+  await act(async () => findButton("Select coin")!.click());
+  const input = document.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;
+  await act(async () => { setInputValue(input, "tard"); input.dispatchEvent(testEvent("input")); });
+  const asked = await waitFor(() => reads.find(url => url.includes("/trades/coins?")), "coin request");
+  const query = new URL(asked, "https://blast.test").searchParams;
+  assert.deepEqual([query.get("q"), query.get("include_launch"), query.get("sort")], ["tard", "1", "volume"]);
+  assert.doesNotMatch(document.body.textContent, /No matching coins/);
+  coins.resolve(Response.json({ coins: [{
+    coin_type: `0x${"6c".repeat(32)}::tard::TARD`, launch_id: `0x${"6d".repeat(32)}`, symbol: "TARD", name: "Tard", decimals: 9,
+    icon_url: null, usd_price: null, presale_id: null, verified_team: true,
+  }], next_cursor: null }));
+  await waitFor(() => document.querySelector('[aria-label="TARD, Tard, Verified"]'), "the curve coin in the list");
+});
+
 /** On 2026-12-24 a presale coin picked in Swap waited forever for a price nobody can give. */
 test("picking a coin still in presale leaves Swap's quote for that presale", async t => {
   const { open, reads, coins } = await mount(t, false, true);

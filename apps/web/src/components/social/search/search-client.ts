@@ -1,5 +1,5 @@
 import { responseError, PublicError, responseDiagnostic } from "#web/lib/errors.ts";
-import { QueryObserver, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { QueryObserver, queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { normalizeSearchQuery, socialSearchPath, socialSearchResponseSchema, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
@@ -101,6 +101,16 @@ export function createSearchClient(
       }
       const hit = coinMemory.get(term);
       return hit && clock() - hit.at < MEMORY_MS ? hit.coins : null;
+    },
+    /** The same read for a list that watches it and says when it failed. A term the route cannot read finds nothing. */
+    coinsQuery(raw: string) {
+      const term = coinTerm(raw);
+      return queryOptions({
+        queryKey: coinsKey(term ?? raw),
+        queryFn: ({ signal }): Promise<readonly SocialTradeCoin[]> => term === null ? Promise.resolve([]) : readCoins(term, signal),
+        staleTime: MEMORY_MS,
+        retry: false,
+      });
     },
     /** Reads the sale coins for `raw` (more than the group shows, for `realCoinsFirst`); none on any failure or a term the route cannot read. */
     async coins(raw: string, signal?: AbortSignal): Promise<readonly SocialTradeCoin[]> {
