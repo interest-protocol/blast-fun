@@ -35,6 +35,7 @@ import { SALE_COVER_IMAGE, draftCoverFolder, readCoverUpload, storeCover, type S
 import type { SaleEditorSource } from "@blast/server/modules/social/sales/editor.ts";
 import { publicCover, publicSaleMetadata, readStoredSaleMetadata, writeSaleMetadata, type SaleMetadataChange } from "@blast/server/modules/social/sales/store.ts";
 import { normalizeSaleTagline } from "@blast/core/modules/social/sales/validate.ts";
+import { buildAfterStep } from "@blast/server/modules/social/route-kit/after-step.ts";
 import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createPresaleTransaction, publishAvailability, registerCurrencyTransaction, type CoinTemplate, type FeePolicySource } from "@blast/server/modules/social/create/chain.ts";
 import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
@@ -308,8 +309,12 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     if (sponsored) {
       // Privy accounts and external wallet sessions can both use sponsorship.
       if (!context.caller) throw new SocialRouteError("unauthorized");
-      if (!dependencies.sponsorCreation || !plan.transaction) throw new SocialRouteError("service_unavailable");
-      const sponsorship = await dependencies.sponsorCreation({ caller: context.caller, sender: creator, transaction: Transaction.from(plan.transaction), ip: context.client.rateKey, signal: context.request.signal }).catch((error: unknown) => {
+      const { caller, request: { signal } } = context;
+      const { sponsorCreation } = dependencies;
+      const { kind, transaction } = plan;
+      if (!sponsorCreation || !transaction) throw new SocialRouteError("service_unavailable");
+      const sponsor = () => sponsorCreation({ caller, sender: creator, transaction: Transaction.from(transaction), ip: context.client.rateKey, signal });
+      const sponsorship = await (kind === "publish_coin" ? sponsor() : buildAfterStep({ flow: "presale", step: kind, signal }, sponsor)).catch((error: unknown) => {
         if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited")) {
           throw new SocialRouteError("rate_limited", { extra: error.extra, retryAfterSeconds: error.retryAfterSeconds ?? undefined });
         }
@@ -606,7 +611,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
               }
               const issue = await raiseIssue(draft);
               if (issue && !(await approvedPublication(context, row, stepInput, coin))) refuseRaise(issue);
-            }),
+            }, context.request.signal),
             presale_package: {
               package_id: identity.presale.packageId,
               original_package_id: identity.presale.originalPackageId,
@@ -673,6 +678,7 @@ async function stepPlan(
   body: Record<string, unknown>,
   input: StepInput,
   authorizeCreation: (coin: PublicationCoin) => Promise<void>,
+  signal: AbortSignal,
 ): Promise<CreatePublishPlan["steps"][number]> {
   const rawCoin = body.coin;
   if (body.step === "publish_coin") {
@@ -700,21 +706,20 @@ async function stepPlan(
       sealedTreasuryCap: { objectId: objectIdOf(sealedCap.object_id), version: sealedCap.version, digest: sealedCap.digest },
     };
     await authorizeCreation(publicationCoin);
-    const tx = createPresaleTransaction({
-      identity: input.identity,
-      args: input.args,
-      creator: input.creator,
-      coin: {
-        ...publicationCoin,
-        currency: { objectId: objectIdOf(currency.object_id), initialSharedVersion: decimalOf(currency.initial_shared_version) },
-      },
-    });
-    tx.setSenderIfNotSet(input.creator);
+    const shared = { objectId: objectIdOf(currency.object_id), initialSharedVersion: decimalOf(currency.initial_shared_version) };
+    const creation = () => {
+      const tx = createPresaleTransaction({ identity: input.identity, args: input.args, creator: input.creator, coin: { ...publicationCoin, currency: shared } });
+      tx.setSenderIfNotSet(input.creator);
+      return tx;
+    };
     const { presaleFee } = input;
-    if (!presaleFee) return { kind: "create_presale", transaction: await tx.toJSON() };
-    addTreasuryPayment(tx, { treasury: presaleFee.treasury, amountMist: presaleFee.amountMist });
+    if (!presaleFee) return { kind: "create_presale", transaction: await creation().toJSON() };
     // The node picks the creator's coins here, so the sponsored bytes and the ones the browser checks are the same.
-    const transaction = await tx.toJSON({ client: presaleFee.client }).catch((error: unknown) => {
+    const transaction = await buildAfterStep({ flow: "presale", step: "create_presale", signal }, () => {
+      const tx = creation();
+      addTreasuryPayment(tx, { treasury: presaleFee.treasury, amountMist: presaleFee.amountMist });
+      return tx.toJSON({ client: presaleFee.client });
+    }).catch((error: unknown) => {
       if (shortOfSui(error)) refusePresaleFee();
       throw error;
     });

@@ -133,6 +133,8 @@ test("a refused launch step says what happened and what to do, and never credits
   assert.equal(refusalMessage("dry_run_failed", {}), "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.");
   assert.equal(refusalMessage("rate_limited", { reason: "daily_limit" }), "You’ve reached today’s launch limit. Try again after 00:00 UTC.");
   assert.equal(refusalMessage("budget_exceeded", {}), "Launching is limited right now. Try again shortly.");
+  // The coin exists and only its next step has to wait: that is not a failure.
+  assert.equal(refusalMessage("service_unavailable", { reason: "step_saved" }), "This step is taking longer than usual. Resume to go on.");
   // The creator pays launch gas (owner ruling 2026-12-05), so no launch copy offers a Blast-paid fee.
   for (const code of ["insufficient_gas", "dry_run_failed", "rate_limited", "budget_exceeded", "service_unavailable", "anything_else"]) {
     assert.doesNotMatch(refusalMessage(code, {}), /Blast-paid|Blast pays|we pay/i);
