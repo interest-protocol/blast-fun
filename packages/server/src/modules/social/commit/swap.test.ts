@@ -226,13 +226,14 @@ test("a sponsor refusal of a swap-and-commit answers in the commit route's words
     ["rate_limited", 429, "rate_limited"],
     ["budget_exceeded", 429, "rate_limited"],
     ["dry_run_failed", 409, "commit_unavailable"],
+    ["payment_pending", 409, "payment_pending"],
     ["service_unavailable", 503, "service_unavailable"],
     ["not_embedded_wallet", 409, "blast_wallet_missing"],
   ] as const) {
-    const { build } = await routeFixture(PRIVY, async () => { throw new PresaleRouteError(code, code === "rate_limited" || code === "budget_exceeded" ? { retryAfterSeconds: 7 } : {}); });
+    const { build } = await routeFixture(PRIVY, async () => { throw new PresaleRouteError(code, ["rate_limited", "budget_exceeded", "payment_pending"].includes(code) ? { retryAfterSeconds: 7 } : {}); });
     const response = await build();
     assert.equal(response.status, status, code);
-    if (published === "rate_limited") assert.equal(response.headers.get("retry-after"), "7");
+    if (published === "rate_limited" || published === "payment_pending") assert.equal(response.headers.get("retry-after"), "7");
     if (published === "service_unavailable") assert.ok(Number(response.headers.get("retry-after")) > 0);
     const body = await response.json();
     assert.equal(body.error.code, published, code);

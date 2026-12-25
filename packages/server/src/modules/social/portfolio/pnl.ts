@@ -44,6 +44,9 @@ function launchIdentity(item: AssetMetadata): Pick<PnlAsset, "presale_id" | "lau
   return { presale_id: item.presale_id, ...(item.launch_id ? { launch_id: item.launch_id } : {}) };
 }
 
+/** The bought part of every sale of one launch: its atoms, their cost in 10⁻¹⁸ dollars, how many sales and when the last was. A sale over several pools is one. */
+type SoldCoins = Readonly<{ atoms: bigint; cost: bigint; count: number; last_ms: number | null }>;
+
 /**
  * A ledger after its last row: all that a new price or balance needs. It holds no rows, so the leaderboard keeps one
  * for every account (`trader-histories.ts`) and reads a wallet's history again only when there is something new in it.
@@ -57,6 +60,10 @@ export type PnlHistory = Readonly<{
   unaccounted: ReadonlySet<string>;
   /** What left a launch's cost or realized result unknown, for the launches where something did. */
   gaps: ReadonlyMap<string, HistoryGap>;
+  /** What was sold, by launch. */
+  sold: ReadonlyMap<string, SoldCoins>;
+  /** When the bought coins held now were first bought, by launch. */
+  boughtMs: ReadonlyMap<string, number>;
   /** Whether receipts settled the ledger: what it says is held must then be the wallet's whole balance. */
   settled: boolean;
   /** How many rows it was made from. */
@@ -86,19 +93,38 @@ function gapOpenedBy(row: CostBasisRow, before: HistoryGap | undefined): History
 }
 
 export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof createBasisAccumulator>[0]): PnlHistory {
-  const { apply, coins, presales, saleCoins } = createBasisAccumulator(observer);
+  const sold = new Map<string, SoldCoins>();
+  const boughtMs = new Map<string, number>();
+  let rowMs: number | null = null;
+  const { apply, coins, presales, saleCoins } = createBasisAccumulator({
+    ...observer,
+    onBuy: (...buy) => observer?.onBuy(...buy),
+    onSale: (coin, cost, gain, atoms) => {
+      observer?.onSale(coin, cost, gain, atoms);
+      if (atoms === 0n) return;
+      const before = sold.get(coin.asset_id) ?? { atoms: 0n, cost: 0n, count: 0, last_ms: null };
+      const sameSale = rowMs !== null && rowMs === before.last_ms;
+      sold.set(coin.asset_id, { atoms: before.atoms + atoms, cost: before.cost + cost, count: before.count + (sameSale ? 0 : 1), last_ms: rowMs });
+    },
+  });
+  const holdsBought = (id: string) => (coins.get(id)?.tracked ?? 0n) > 0n;
   const gaps = new Map<string, HistoryGap>();
   for (const row of ledger.rows) {
     const id = row.asset_id;
     const hadGap = hasGap(coins.get(id));
+    const held = holdsBought(id);
+    rowMs = row.timestamp_ms === undefined ? null : Number(row.timestamp_ms);
     apply(row);
     if (!hadGap && hasGap(coins.get(id))) gaps.set(id, gapOpenedBy(row, gaps.get(id)));
+    // Coins that only come back were bought before they left.
+    const cameBack = row.kind === "pnl_transfer_in" && boughtMs.has(id);
+    if (rowMs !== null && !held && !cameBack && holdsBought(id)) boughtMs.set(id, rowMs);
   }
   const unaccounted = new Set(ledger.rows.flatMap((row) => row.accounting_complete === false ? [row.asset_id] : []));
   for (const id of ledger.uncoveredAssets ?? []) unaccounted.add(id);
   return {
     book: { coins, presales, saleCoins, truncated: ledger.truncated }, assetIds: pnlAssetIds(ledger), heldAssets: ledger.heldAssets ?? [],
-    unaccounted, gaps,
+    unaccounted, gaps, sold, boughtMs,
     settled: ledger.uncoveredAssets !== undefined, rows: ledger.rows.length,
     observation: ledger.observation, overLimit: ledger.overLimit, unread: ledger.unread,
   };

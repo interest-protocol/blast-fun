@@ -38,7 +38,9 @@ import {
   ORIGIN,
   SPONSOR,
   token,
+  unansweredBuysOf,
 } from "./route-fixtures.ts";
+import { refuseWhileUnanswered } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 
 /** Fixed net gas parts: 1,000,000 + 2,000,000 − 980,000. */
 export const GAS = {
@@ -160,19 +162,27 @@ export function memoryExecutions() {
   const rows: Stored[] = [];
   const hidden = new Set<string>();
   const store: SponsorExecutionStore = {
+    unansweredBuys: async (...asked) => unansweredBuysOf(rows, ...asked),
     async find(id, privyDid) {
       const row = rows.find(
         (candidate) => candidate.id === id && candidate.privyDid === privyDid,
       );
       return row && !hidden.has(id) ? { ...row } : null;
     },
-    async submit(id, privyDid, now) {
+    async submit(id, privyDid, now, buy) {
+      if (buy) refuseWhileUnanswered(unansweredBuysOf(rows, buy.sender, buy.presaleId, now), buy.answered, now);
       const row = rows.find(
         (candidate) => candidate.id === id && candidate.privyDid === privyDid,
       );
       if (!row || row.state !== "reserved" || row.expiresAt <= now)
         return false;
       Object.assign(row, { state: "submitted", submittedAt: now });
+      return true;
+    },
+    async putBack(id) {
+      const row = rows.find((candidate) => candidate.id === id);
+      if (!row || row.state !== "submitted") return false;
+      Object.assign(row, { state: "reserved", submittedAt: null });
       return true;
     },
     async expire(id, privyDid, now) {

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
+
 import { chainPayment } from "./chain-payment.ts";
-import { PAYMENT_SETTLES_WITHIN_MS } from "./orders.ts";
 
 const expiresAt = new Date("2026-12-23T10:00:00Z");
 const reservation = { id: "00000000-0000-4000-8000-000000000001", digest: "9".repeat(44), expiresAt };
