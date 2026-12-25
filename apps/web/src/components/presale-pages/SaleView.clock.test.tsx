@@ -88,7 +88,7 @@ test("the page and its side box close within a second of the sale's end", async 
   await page.pass(3 * SECOND - 1);
   assert.equal(page.says()[0], "Anyone can buy", "still open a moment before the end");
   await page.pass(1);
-  assert.deepEqual([page.says(), box()], [["Target missed", "All money goes back"], "Did you buy?"]);
+  assert.deepEqual([page.says(), box()], [["Sale ended", "Checking the final total"], "Did you buy?"], "its read is from before the end, so a last buy may be missing");
   assert.doesNotMatch(page.text("[data-sale-page]"), / left/);
 });
 
@@ -104,7 +104,7 @@ test("a list sale opens to everyone on the page by itself, in one redraw, at the
   assert.deepEqual(page.says(), ["Anyone can buy", "59m 57s left"]);
   assert.equal(draws.page - before, 1);
   await page.pass(HOUR);
-  assert.equal(page.says()[0], "Target missed", "the page still closes after its second phase");
+  assert.equal(page.says()[0], "Sale ended", "the page still closes after its second phase");
 });
 
 test("an upcoming sale keeps waiting for the server after its start time passes", async (t) => {

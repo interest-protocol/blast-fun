@@ -280,13 +280,13 @@ test("the raise the page reads moves the open form's figures, and the form asks 
   assert.match(container.textContent!, /At most, if the target is met.*If target missedFull refund/);
   assert.match(container.textContent!, /≈ 90,000/);
   await raise("200000000000000");
-  assert.equal(filled(), "25% filled, rest refunded", "four times the target is raised");
+  assert.equal(filled(), "24% filled, rest refunded", "four times the target is raised, and the typed amount on top: 24.99%, cut");
   assert.match(container.textContent!, /≈ 22,\d{3}/);
   await raise("100000000000000");
-  assert.equal(filled(), "25% filled, rest refunded", "an older read never takes the raise back");
+  assert.equal(filled(), "24% filled, rest refunded", "an older read never takes the raise back");
   await render(false);
   await raise("500000000000000");
-  assert.equal(filled(), "25% filled, rest refunded", "a window on its way out keeps its figures");
+  assert.equal(filled(), "24% filled, rest refunded", "a window on its way out keeps its figures");
   assert.equal(reads, 1);
   assert.equal(client.getQueryState(queryKeys.presales.detail(ALON_ID))?.fetchStatus, "idle");
 });

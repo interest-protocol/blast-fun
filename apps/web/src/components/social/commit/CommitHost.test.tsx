@@ -246,12 +246,12 @@ test("the window over a post follows the raise while it is open, and keeps the f
   await act(async () => { setInputValue(amount, "10"); amount.dispatchEvent(testEvent("input")); });
   assert.equal(filled(), undefined);
   await raise("200000000000000");
-  await waitFor(() => filled() === "25% filled, rest refunded", "the raise of the public read");
+  await waitFor(() => filled() === "24% filled, rest refunded", "the raise of the public read");
   assert.equal(amount.value, "10", "what was typed stays");
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
   let told = "";
   t.after(new QueryObserver<typeof ALON_READ>(client, { queryKey: queryKeys.presales.detail(ALON_ID), enabled: false }).subscribe(({ data }) => { told = data?.presale.raised_atoms ?? ""; }));
   await raise("500000000000000");
   await waitFor(() => told === "500000000000000", "every reader of the sale to hear of the new raise");
-  assert.equal(filled(), "25% filled, rest refunded", "a window on its way out keeps its figures");
+  assert.equal(filled(), "24% filled, rest refunded", "a window on its way out keeps its figures");
 });
