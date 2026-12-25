@@ -3,6 +3,7 @@ import { useId, type MouseEvent } from "react";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -67,6 +68,7 @@ function AgentSignFacts({ action, sender, gasText }: Pick<Props, "action" | "sen
 
 function AgentSignDone({ step }: Readonly<{ step: Extract<AgentSignStep, { phase: "done" }> }>) {
   return <EmptyState
+    icon={step.executed === "success" ? <CheckIcon size={20} /> : undefined}
     title={DONE_TITLE[step.executed]}
     role={step.executed === "success" ? undefined : "alert"}
     action={step.explorer ? <KitButtonLink href={step.explorer} target="_blank" rel="noreferrer">View transaction</KitButtonLink> : undefined}
