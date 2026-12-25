@@ -22,6 +22,9 @@ const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SearchParamsContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
+const { LaunchpadSignerSourceProvider } = await import("#web/components/launchpad/transaction/LaunchpadSignerProvider.tsx");
+const { createSessionSignerSource } = await import("#web/components/launchpad/trade/session-signer.ts");
 const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
@@ -72,6 +75,8 @@ async function open(t: TestContext) {
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   const client = createTestQueryClient();
+  // It names no wallet: an order is drawn, and none can be signed.
+  const signers = createSessionSignerSource();
   t.after(async () => {
     await act(async () => root.unmount());
     client.clear();
@@ -81,7 +86,7 @@ async function open(t: TestContext) {
   const render = (owner: string) => act(async () => root.render(withQueryClient(client, (
     <AppRouterContext value={{} as never}><SearchParamsContext value={new URLSearchParams(window.location.search)}>
       <SocialViewerProvider signedIn getAccessToken={async () => null}>
-        <FeedOverlaysProvider value={{ tradeKit: { send } } as never}><Page owner={owner} /></FeedOverlaysProvider>
+        <FeedOverlaysProvider value={{ tradeKit: { send } } as never}><LaunchpadSignerSourceProvider source={signers}><Page owner={owner} /></LaunchpadSignerSourceProvider></FeedOverlaysProvider>
       </SocialViewerProvider>
     </SearchParamsContext></AppRouterContext>
   ))));
@@ -90,7 +95,10 @@ async function open(t: TestContext) {
   const button = () => container.querySelector<HTMLButtonElement>("[data-trade]")!;
   return {
     sent, quoted, traded, render, button, container,
-    launch: () => act(async () => { sale.phase = "trading"; await client.invalidateQueries(); }),
+    launch: () => act(async () => {
+      sale.phase = "trading";
+      client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, presale: { ...ALON_READ.presale, phase: "trading", price_usd: null } });
+    }),
     title: () => container.querySelector("h2")?.textContent,
     pays: () => field()?.value,
     type: async (text: string) => {
