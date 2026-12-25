@@ -5,10 +5,14 @@ import type { SocialTradeQuoteRequest } from "@blast/core/modules/social/contrac
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { ALON_ID, ALON_READ } from "../../../../test/fixtures/social/commit/alon.ts";
 import type { TradeSendInput, TradeSendResult } from "../trade/trade-kit.ts";
 
 const KESTREL = FIXTURE_COINS[2]!;
 const LUMEN = FIXTURE_COINS[3]!;
+/** A coin whose presale is open, as the picker names it. */
+const ALON = { ...LUMEN, key: ALON_ID, coinType: ALON_READ.presale.sale_token, symbol: "ALON", name: "Alon", presale: { presaleId: ALON_ID, venue: "", trading: false, inPresale: true, multiple: null } };
+const KNOWN = [...FIXTURE_COINS, ALON];
 const WALLET = `0x${"1".repeat(64)}`;
 
 const { document, window } = installTestDom(`http://127.0.0.1/trade?coin=${KESTREL.coinType}`);
@@ -21,6 +25,7 @@ const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { TradeForm } = await import("./TradeForm.tsx");
+const { useTradeCoin } = await import("./use-trade-coin.ts");
 const { useTradePage } = await import("./use-trade-page.ts");
 
 const ignore = () => undefined;
@@ -28,11 +33,11 @@ const ignore = () => undefined;
 /** The page's state and its form, with a wallet to change. The chart and the lists around them are not here. */
 function Page({ owner }: Readonly<{ owner: string }>) {
   const [held, setHeld] = useState(false);
-  const { state, openCoin, followForm } = useTradePage({ owner, held });
-  const coin = FIXTURE_COINS.find(({ coinType }) => coinKey(coinType) === state.coin) ?? null;
+  const { state, openCoin, followForm, pickType } = useTradePage({ owner, held });
+  const { coin } = useTradeCoin(state.coin, KNOWN);
   return <>
     <button data-row="" onClick={() => openCoin(coinKey(LUMEN.coinType)!)}>Lumen</button>
-    <TradeForm balances={null} closed={false} coin={coin} onForm={({ type, side }) => followForm(type, side)} onHeld={setHeld} onSide={ignore} retry={null} state={state} view={undefined} />
+    <TradeForm balances={null} closed={false} coin={coin} onForm={({ type, side }) => followForm(type, side)} onHeld={setHeld} onSide={ignore} onSwap={() => pickType("swap")} retry={null} state={state} view={undefined} />
   </>;
 }
 
@@ -40,6 +45,7 @@ async function open(t: TestContext) {
   const sent: TradeSendInput[] = [];
   const quoted = Promise.withResolvers<void>();
   const traded = Promise.withResolvers<TradeSendResult>();
+  const sale = { phase: "open" };
   window.history.replaceState(null, "", `/trade?coin=${KESTREL.coinType}`);
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
@@ -48,6 +54,7 @@ async function open(t: TestContext) {
       await quoted.promise;
       return Response.json(fixtureQuote(body, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now()));
     }
+    if (path.includes(`/presales/${ALON_ID}`)) return Response.json({ ...ALON_READ, presale: { ...ALON_READ.presale, start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000, phase: sale.phase } });
     if (path.includes("balance_coin")) return Response.json({ address: WALLET, coin_type: new URL(path, "https://blast.test").searchParams.get("balance_coin"), atoms: "412380000000", as_of_ms: Date.now() });
     if (path.includes("identity=1")) return Response.json({ address: WALLET, signer: "wallet", fee: "sponsored", coins: null, as_of_ms: 1 });
     return Response.json({}, { status: 503 });
@@ -74,6 +81,7 @@ async function open(t: TestContext) {
   const button = () => container.querySelector<HTMLButtonElement>("[data-trade]")!;
   return {
     sent, quoted, traded, render, button, container,
+    launch: () => act(async () => { sale.phase = "trading"; await client.invalidateQueries(); }),
     title: () => container.querySelector("h2")?.textContent,
     pays: () => field()?.value,
     type: async (text: string) => {
@@ -130,4 +138,18 @@ test("a typed amount waits for its coin to come back, and is gone with its walle
   await waitFor(() => page.pays() === "2.5", "what was typed for this coin", 5_000);
   await page.render(`0x${"2".repeat(64)}`);
   await waitFor(() => page.pays() === "", "a form with nothing of the last wallet in it", 5_000);
+});
+
+test("a limit on a coin still in presale says so and leads to its form, which is an ordinary swap once it trades", async (t) => {
+  const page = await open(t);
+  await page.back(`type=limit&coin=${ALON.coinType}`);
+  await waitFor(() => page.button().textContent === "ALON is still in presale", "why no limit can be placed", 5_000);
+  await act(async () => page.button().click());
+  await waitFor(() => page.title() === "Swap", "the Swap type", 5_000);
+  // No commit kit here, so the presale's page stands in for its form.
+  await waitFor(() => page.container.querySelector(`a[href="/presale/${ALON_ID}"]`), "the presale's own way in", 5_000);
+  await page.launch();
+  await waitFor(() => !page.container.querySelector(`a[href="/presale/${ALON_ID}"]`) && page.pays() === "", "an ordinary swap with nothing typed", 5_000);
+  await page.back(`type=limit&coin=${ALON.coinType}`);
+  await waitFor(() => page.title() === "Limit order" && !page.button().textContent!.includes("presale"), "a limit that waits for its price", 5_000);
 });

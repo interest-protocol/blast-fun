@@ -19,6 +19,7 @@ import { withRecent } from "../app-home/swap/swap-dialog-model.ts";
 import { warmAggregator } from "../app-home/swap/swap-aggregator-code.ts";
 import { SwapSession } from "../app-home/swap/SwapSession.tsx";
 import type { WalletCoinView } from "../coins/coin-model.ts";
+import { openPresaleOf, presaleOf } from "../coins/pay-route.ts";
 import type { MarketView } from "./trade-market-view.ts";
 import { TRADE_NAMES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
 import { formPair, pairOn } from "./trade-pair.ts";
@@ -42,6 +43,8 @@ type FormProps = Readonly<{
   onForm: (on: ReturnType<typeof pairOn>) => void;
   /** Buy or Sell on a limit or a DCA. */
   onSide: (side: TradeSide) => void;
+  /** To the Swap type, where a coin in presale has its form. */
+  onSwap: () => void;
 }>;
 
 /** The one form of the page, by type. What was typed waits in `state.amounts` while another form stands here. */
@@ -104,28 +107,30 @@ function SwapForm({ coin, side, amounts, recent, onRecent, onForm, onHeld }: Pic
 /** How long a market cap may take before the form says there is none. */
 const CAP_WAIT_MS = 10_000;
 
-function OrderForm({ type, side, amounts, coin, view, retry, closed, balances, onHeld, onSide }: Pick<FormProps, "view" | "retry" | "closed" | "balances" | "onHeld" | "onSide"> & Pick<TradePageState, "side" | "amounts"> & Readonly<{
+function OrderForm({ type, side, amounts, coin, view, retry, closed, balances, onHeld, onSide, onSwap }: Pick<FormProps, "view" | "retry" | "closed" | "balances" | "onHeld" | "onSide" | "onSwap"> & Pick<TradePageState, "side" | "amounts"> & Readonly<{
   type: "limit" | "dca"; coin: WalletCoinView;
 }>) {
-  const asset = view && !view.major ? { coinType: view.coinType, symbol: coin.symbol, decimals: view.decimals, quote: view.quote } : null;
+  // A sale's pool has no price before it trades.
+  const asset = view && !view.major && !presaleOf(coin) ? { coinType: view.coinType, symbol: coin.symbol, decimals: view.decimals, quote: view.quote } : null;
   const { locked, ...orders } = useHeldOrder(asset, asset?.coinType ?? null, side);
   useHold(locked, onHeld);
   return <>
     <FormTitle type={type} />
     <CoinTradeCard id="trade-order" onSide={onSide} side={orders.side} sideLocked={locked}>
       <OrderHost amounts={amounts} balances={balances} coin={{ key: coin.coinType, coinType: coin.coinType, iconUrl: coin.iconUrl, symbol: coin.symbol }} docked={false} id="trade-order" orders={{ ...orders, mode: type }}>
-        <NoMarketYet closed={closed} coin={coin} key={coin.coinType} retry={retry} side={orders.side} type={type} view={view} />
+        <NoMarketYet closed={closed} coin={coin} key={coin.coinType} onSwap={onSwap} retry={retry} side={orders.side} type={type} view={view} />
       </OrderHost>
     </CoinTradeCard>
   </>;
 }
 
 /** An order waits for a market cap, so without one the form keeps its place and its button says why. It never becomes a trade at the price of now. */
-function NoMarketYet({ type, side, coin, view, retry, closed }: Pick<FormProps, "view" | "retry" | "closed"> & Readonly<{ type: "limit" | "dca"; side: TradeSide; coin: WalletCoinView }>) {
+function NoMarketYet({ type, side, coin, view, retry, closed, onSwap }: Pick<FormProps, "view" | "retry" | "closed" | "onSwap"> & Readonly<{ type: "limit" | "dca"; side: TradeSide; coin: WalletCoinView }>) {
   const late = useLate(CAP_WAIT_MS);
   const none = view === null || view?.major;
   let block: ActionBlock | null = null;
-  if (closed) block = { reason: "Orders are not open here yet" };
+  if (presaleOf(coin)) block = { reason: openPresaleOf(coin) ? `${coin.symbol} is still in presale` : `${coin.symbol} isn’t trading right now`, fix: onSwap };
+  else if (closed) block = { reason: "Orders are not open here yet" };
   else if (none) block = { reason: `No ${TRADE_NAMES[type]} for ${coin.symbol}` };
   else if (retry) block = { reason: "The price did not load. Try again", fix: () => void retry() };
   else if (late) block = { reason: `No price for ${coin.symbol} right now` };

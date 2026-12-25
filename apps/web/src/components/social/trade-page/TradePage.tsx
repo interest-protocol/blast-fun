@@ -25,6 +25,7 @@ import { portfolioCoinViews } from "../app-home/swap/swap-dialog-model.ts";
 import { useHomeTradingPortfolio } from "../app-home/use-trading-portfolio.ts";
 import { ActiveWalletAlone } from "../bonding/HolderLine.tsx";
 import type { WalletCoinView } from "../coins/coin-model.ts";
+import { presaleOf } from "../coins/pay-route.ts";
 import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-wallet-coin-balance.ts";
 import { useShellMoney } from "../ShellDesktopHeader.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
@@ -71,7 +72,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
   const [picked, setPicked] = useState<WalletCoinView | null>(null);
   const holdings = portfolioCoinViews(useHomeTradingPortfolio(true));
   const { coin, retry: retryCoin } = useTradeCoin(state.coin, picked ? [picked, ...holdings] : holdings);
-  const market = useTradeMarket(state.coin, expected);
+  const market = useTradeMarket(state.coin, expected, presaleOf(coin) !== null);
   const view = state.coin !== null && market.data ? marketView(state.coin, market.data) : undefined;
   const retryMarket = market.isError && !market.data ? () => void market.refetch() : null;
 
@@ -106,7 +107,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
         </div>
         <div className={styles.trade} ref={form}>
           <TradeForm balances={balances} closed={closed} coin={coin} onForm={(on) => { setPicked(on.coin); page.followForm(on.type, on.side); }} onHeld={setHeld}
-            onSide={(side) => { if (state.coin !== null) page.followForm(state.coin, side); }} retry={retryCoin ?? retryMarket} state={state} view={view} />
+            onSide={(side) => { if (state.coin !== null) page.followForm(state.coin, side); }} onSwap={() => page.pickType("swap")} retry={retryCoin ?? retryMarket} state={state} view={view} />
           <CoinPositionSlot orders={false} />
         </div>
         <div className={clsx("k-card m", fade.surface, styles.portfolio)} id="trade-list-portfolio-panel" inert={held}>

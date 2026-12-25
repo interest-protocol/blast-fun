@@ -7,10 +7,13 @@ import { browserMarketDependencies } from "#web/components/launchpad/blast-infra
 import { readTradeMarket } from "#web/components/launchpad/trade/trade-market.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-/** Where the page's coin trades and what its chart reads. A graduation asks again (`refetch`); otherwise it rarely changes. */
-export function useTradeMarket(coinType: string | null, expected: ExpectedDeployment | null) {
+/**
+ * Where the page's coin trades and what its chart reads. A graduation asks again (`refetch`), and so does a presale that
+ * starts to trade (`presale`); otherwise it rarely changes.
+ */
+export function useTradeMarket(coinType: string | null, expected: ExpectedDeployment | null, presale: boolean) {
   return useQuery({
-    queryKey: ["trade-market", coinType, expected?.deployment ?? null],
+    queryKey: ["trade-market", coinType, expected?.deployment ?? null, presale],
     queryFn: ({ signal }) => readTradeMarket(coinType ?? "", browserMarketDependencies(expected), signal),
     enabled: coinType !== null,
     staleTime: 60_000,

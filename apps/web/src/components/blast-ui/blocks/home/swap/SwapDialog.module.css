@@ -40,7 +40,7 @@
 
   /* Held at its top, where its usual height puts it in the middle: a message or an open row grows it downward, and the
      button stays under the pointer. `translate` takes back the kit's own centering. Named three times to outrank the sheet's height. */
-  [data-blast-ui] .dialog.dialog.dialog {
+  [data-blast-ui] .dialog.dialog.dialog:not(.panel) {
     --dialog-top: max(var(--blast-space-4), 50% - 17.75rem);
     top: var(--dialog-top);
     translate: 0 50%;

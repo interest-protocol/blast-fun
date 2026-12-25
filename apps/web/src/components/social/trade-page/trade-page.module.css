@@ -31,7 +31,8 @@
 .view, .trade { display: flex; flex-direction: column; gap: 1rem; }
 
 /* One row where the page is narrow, one column beside the chart where it is wide. */
-.types { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.25rem; }
+[data-blast-ui] .page .types { display: grid; padding: 0.5rem; }
+.types { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.25rem; }
 .type {
   display: flex;
   align-items: center;
