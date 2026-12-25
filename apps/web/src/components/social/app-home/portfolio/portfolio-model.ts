@@ -114,6 +114,11 @@ export function withoutSubtotal(state: PortfolioSummaryState): PortfolioSummaryS
   return { status: "ready", summary: { ...state.summary, total_usd: null, known_value_usd: undefined, known_breakdown: undefined, today: null } };
 }
 
+/** The figures of a read that could not be repeated: they stay, and say that they are old. */
+export function outdatedFigures(state: PortfolioSummaryState): PortfolioSummaryState {
+  return state.status === "ready" ? { status: "ready", summary: { ...state.summary, outdated: true } } : state;
+}
+
 type HoldingsRead = Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number | undefined }>;
 
 /** A full wallet read can price its own rows when it is as new as the short read, or newer. */

@@ -158,13 +158,29 @@ test("a wallet without a total opens to quantities and funding actions", async (
     assert.doesNotMatch(pill?.textContent ?? "", /Portfolio/);
     await act(async () => pill?.click());
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
-    assert.equal(dialog.querySelector(".big[data-base-ui-tooltip-trigger]")?.textContent, "$0.00*");
+    assert.equal(dialog.querySelector(".big[data-base-ui-tooltip-trigger]")?.textContent, "—*", "an unknown total never reads as an empty wallet");
     assert.equal(dialog.querySelector(".pf-val")?.textContent, "12 MOON");
     assert.equal(dialog.querySelector('a[href="/coin/moon"]')?.getAttribute("aria-label"), "Paper Moon, 12 MOON. Open coin");
     assert.match(dialog.textContent!, /Deposit.*Withdraw/);
   } finally {
     await dispose();
   }
+});
+
+test("an older total says so in the pill, the drawer and the phone's sheet", async (t) => {
+  const { root, container, dispose } = mountHome();
+  t.after(dispose);
+  const today = { dir: "up", amount: "1%" } as const;
+  await act(async () => root.render(<DesktopBalance header={{ value: "$303", outdated: true, today: null }} tokens={tokens} onWallet={noop} portfolio={{
+    total: "$303.26", outdated: true, today, open: true, coins: [], page: null, onPage: noop, onSell: noop, onBuy: noop,
+  }} />));
+  assert.equal(container.querySelector("[data-total]")?.textContent, "$303*");
+  assert.match(container.querySelector("[data-header-balance]")?.getAttribute("aria-label") ?? "", /Not up to date\./);
+  const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
+  assert.equal(dialog.querySelector(".big")?.textContent, "$303.26*");
+  assert.equal(dialog.querySelector(".k-delta")?.textContent, "Not up to date");
+  await act(async () => root.render(<PortfolioWallet total="$303.26" outdated today={{ text: "+1%", dir: "up" }} balances={[]} />));
+  assert.deepEqual([container.querySelector(".wl-v")?.textContent, container.querySelector(".wl-tot > .k-delta")?.textContent], ["$303.26*", "Not up to date"]);
 });
 
 test("the desktop portfolio marks the list busy before revealing the decorative rows", async () => {

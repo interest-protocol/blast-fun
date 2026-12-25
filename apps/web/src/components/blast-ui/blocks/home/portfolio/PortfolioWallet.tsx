@@ -6,7 +6,7 @@ import { Fragment, useState, type ReactNode } from "react";
 
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../../Skeleton.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
-import { UNAVAILABLE_NOTE, UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
+import { NO_TOTAL, OUTDATED, UNAVAILABLE_NOTE, UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
@@ -44,6 +44,8 @@ export type PortfolioWalletProps = Readonly<{
   /** Everything you hold in dollars ("$14,251.38"), or null when no value is known. */
   total: string | null;
   hasUnpricedAssets?: boolean;
+  /** The last refresh failed, so the total is an older one. It says so in the move's place. */
+  outdated?: boolean;
   activeWallet?: HomeWallet;
   /** Today's move ("+$96"), null while unknown. */
   today: Readonly<{ text: string; dir: DeltaDir }> | null;
@@ -61,9 +63,6 @@ export type PortfolioWalletProps = Readonly<{
 }>;
 
 export const LOADING_WALLET: PortfolioWalletProps = Object.freeze({ total: null, today: null, balances: [], holdingsPending: true, loading: true });
-
-/** Without a total the header's own sign, never a figure that reads as an empty wallet. */
-const NO_TOTAL = "—";
 
 const COINS = [0, 1, 2];
 const CASH_AND_COINS = [...COINS, 3, 4];
@@ -107,7 +106,7 @@ function PendingRows({ rows }: Readonly<{ rows: readonly number[] }>) {
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today, presaleFunds, balances, sellAll, holdingsPending, loading = false, orders, children, onSellAll }: PortfolioWalletProps & Readonly<{ onSellAll?: () => void }>) {
+export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, activeWallet, today, presaleFunds, balances, sellAll, holdingsPending, loading = false, orders, children, onSellAll }: PortfolioWalletProps & Readonly<{ onSellAll?: () => void }>) {
   // Reserve the pending rows for this opening only. A known small wallet still opens compact.
   const [reserveRows] = useState(Boolean(holdingsPending));
   const firstHeld = balances.findIndex((balance) => !balance.pay);
@@ -117,10 +116,11 @@ export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today,
       <div className="wl-tot">
         <h2 className="vh" id="wl-t">Wallet</h2>
         <div className={styles.total}>
-          <WalletTotal loading={loading} starred={note !== null} total={total} />
+          <WalletTotal loading={loading} starred={note !== null || outdated} total={total} />
           <BalancesEye className={styles.eye} />
         </div>
-        {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
+        {outdated ? <span className="k-delta" data-dir="flat">{OUTDATED}</span> : null}
+        {today && !outdated ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
       {note ? <p className={clsx("k-row-sub", styles.note)}>* {note}</p> : null}
       <WalletScope loading={loading} wallet={activeWallet} />

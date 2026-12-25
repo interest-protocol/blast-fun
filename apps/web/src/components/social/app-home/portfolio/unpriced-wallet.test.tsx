@@ -38,19 +38,20 @@ const small = { ...short, balances: { ...SUI_HELD, sui: { atoms: "20000000", usd
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier !== "../use-trading-portfolio" || !context.parentURL?.endsWith("/use-portfolio.tsx")) return next(specifier, context);
-    const stub = `const read = () => ({ accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: globalThis.shortRead, shellState: null, summaryUpdatedAt: 0, refresh() {}, retryHoldings() {} });
+    const stub = `const read = () => ({ accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: globalThis.shortRead, shellState: globalThis.shellRead ?? null, outdated: globalThis.outdatedRead === true, summaryUpdatedAt: 0, refresh() {}, retryHoldings() {} });
       export const useHomeWalletPortfolio = read;
       export const homeWallet = (address) => ({ address, label: "me" });`;
     return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
   },
 });
 const { usePortfolio } = await import("./use-portfolio.tsx");
+const { headerWallet } = await import("#web/components/blast-ui/header-figures.ts");
 hooks.deregister();
 
 const token = async () => "token";
 
-async function home(t: TestContext, shortRead: SocialPortfolio) {
-  Object.assign(globalThis, { shortRead });
+async function home(t: TestContext, shortRead: SocialPortfolio | null, state: Readonly<{ shellRead?: unknown; outdatedRead?: boolean }> = {}) {
+  Object.assign(globalThis, { shellRead: null, outdatedRead: false, ...state, shortRead });
   let answer!: (response: Response) => void;
   let reads = 0;
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
@@ -100,4 +101,21 @@ test("when the prices cannot be read there is no total, neither $0 nor the presa
 test("a really small balance shows at once", async (t) => {
   const { seen, reads } = await home(t, small);
   assert.deepEqual([seen().phone?.total, reads()], ["$0.06", 0]);
+});
+
+test("a wallet that cannot be read has no total anywhere", async (t) => {
+  const { seen } = await home(t, null, { shellRead: { status: "unavailable" } });
+  assert.deepEqual([seen().phone?.total, seen().desktop, headerWallet(seen().state, false).value], [null, null, null]);
+});
+
+test("a truly empty wallet says $0.00", async (t) => {
+  const none = { atoms: "0", usd: "0.00" };
+  const { seen } = await home(t, { ...small, balances: { sui: none, usdc: none } } as unknown as SocialPortfolio);
+  assert.deepEqual([seen().phone?.total, seen().phone?.outdated, seen().desktop?.empty, headerWallet(seen().state, false).value], ["$0.00", undefined, true, "$0"]);
+});
+
+test("a refresh that failed keeps the last total and says it is old, in all three places", async (t) => {
+  const { seen } = await home(t, small, { outdatedRead: true });
+  assert.deepEqual([seen().phone?.total, seen().phone?.outdated, seen().desktop?.total, seen().desktop?.outdated], ["$0.06", true, "$0.06", true]);
+  assert.deepEqual(headerWallet(seen().state, false), { value: "<$1", outdated: true, today: null });
 });

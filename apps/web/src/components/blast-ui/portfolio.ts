@@ -10,6 +10,8 @@ export type PortfolioSummary = Readonly<{
   known_value_usd?: number;
   /** Holdings were read successfully, but at least one held asset has no USD valuation. */
   unpriced_assets?: true;
+  /** The last refresh failed: these are the figures of the read before it. */
+  outdated?: true;
   /** Today's move; null unless every input is known. */
   today: TodayMove | null;
   /** The same categories as the Portfolio page; absent until its read arrives. */
@@ -23,13 +25,21 @@ export type PortfolioSummary = Readonly<{
 /** One pay coin in the wallet: its amount in whole coins and its dollar value (null without a price). */
 export type WalletCoin = Readonly<{ units: number; usd: number | null }>;
 
-/** Display only. Keep missing valuations null in all calculations and spoken amounts. */
-export const UNAVAILABLE_USD = "$0.00";
+/** A total nobody knows. Never a figure: "$0.00" reads as an empty wallet. */
+export const NO_TOTAL = "—";
 export const UNAVAILABLE_NOTE = "Portfolio value unavailable.";
 export const UNPRICED_NOTE = "Some assets are unpriced.";
+export const OUTDATED = "Not up to date";
 
+/** Why a total has its star, in a sentence; null for a total that is whole and new. */
+export function totalNote({ hasUnpricedAssets, outdated }: Readonly<{ hasUnpricedAssets?: boolean; outdated?: boolean }>): string | null {
+  if (outdated) return `${OUTDATED}.`;
+  return hasUnpricedAssets ? UNPRICED_NOTE : null;
+}
+
+/** The total, or what is known of it. Nothing priced yet is unknown, not zero. */
 export function portfolioValue(summary: PortfolioSummary): number | null {
-  return summary.total_usd ?? summary.known_value_usd ?? null;
+  return summary.total_usd ?? (summary.known_value_usd || null);
 }
 
 export type PortfolioSummaryState =

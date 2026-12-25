@@ -29,7 +29,7 @@ import { T3 } from "../../../motion-tokens.ts";
 import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
 import { walletLabel } from "../phone/wallet-label.ts";
-import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE } from "../../../portfolio.ts";
+import { NO_TOTAL, OUTDATED, totalNote, UNAVAILABLE_NOTE } from "../../../portfolio.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { verifiedText } from "../../../verified-text.ts";
@@ -99,6 +99,8 @@ export type DesktopPortfolioProps = Readonly<{
   /** The total or priced subtotal in dollars. Null when no holdings can be priced. */
   total: string | null;
   hasUnpricedAssets?: boolean;
+  /** The last refresh failed, so the total is an older one. It says so in the move's place. */
+  outdated?: boolean;
   sellSlippagePct?: number;
   /** The 24-hour move as a percent ("2.1%"); null while unknown. */
   today: DesktopMove | null;
@@ -200,7 +202,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
   return (
     // The drawer portals to the Blast UI root, so it covers the window and not the header.
     <Dialog.Root onOpenChange={setOpen} onOpenChangeComplete={settled} open={shown}>
-      <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : portfolio.hasUnpricedAssets ? UNPRICED_NOTE : "Open portfolio"}>
+      <HoverTip say={portfolio.total === null ? UNAVAILABLE_NOTE : totalNote(portfolio) ?? "Open portfolio"}>
         <Dialog.Trigger aria-keyshortcuts={portfolio.hotkey ? keyShortcuts(portfolio.hotkey) : undefined}
           aria-label={`Portfolio ${balanceSaid(portfolio)} ${holdingsLabel(header, tokens)} ${shown ? "Close" : "Open"} portfolio.`}
           className={clsx("k-chip num", styles.pill, toolbar.action)} data-balance="" data-header-balance={portfolio.empty ? "empty" : "ready"} ref={pill}>
@@ -240,9 +242,10 @@ function usePageReset(open: boolean, page: WalletPage | null, onPage: ((next: Wa
   }, [open]);
 }
 
-function balanceSaid({ total, today, todayUsd, hasUnpricedAssets }: DesktopPortfolioProps) {
+function balanceSaid({ total, today, todayUsd, ...marks }: DesktopPortfolioProps) {
   if (total === HIDDEN_AMOUNT) return "hidden.";
-  const note = hasUnpricedAssets ? `. ${UNPRICED_NOTE}` : ".";
+  const why = totalNote(marks);
+  const note = why ? `. ${why}` : ".";
   return `${total ?? "value unavailable"}${todaySaid(today, todayUsd)}${note}`;
 }
 
@@ -260,7 +263,7 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
   useFeedbackReveal(header.value ?? "", amount);
   return (
     <>
-      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{header.value ?? "—"}{header.hasUnpricedAssets ? "*" : null}</span>
+      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{header.value ?? NO_TOTAL}{totalNote(header) ? "*" : null}</span>
       {tokens ? <>
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={header.today?.dir} data-fx={today ? flash(today) : undefined}>
           {header.today?.text ?? "—%"}
@@ -280,13 +283,15 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
 
 /** The drawer's headline: the total, big, and the 24-hour move in dollars and percent. */
 function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
-  const { total, today, todayUsd } = portfolio;
-  const [whole, cents] = splitCents(total ?? UNAVAILABLE_USD);
-  const amount = <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{total === null || portfolio.hasUnpricedAssets ? "*" : null}</span>;
+  const { total, today, todayUsd, outdated } = portfolio;
+  const why = total === null ? UNAVAILABLE_NOTE : totalNote(portfolio);
+  const [whole, cents] = splitCents(total ?? NO_TOTAL);
+  const amount = <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{why ? "*" : null}</span>;
   return (
     <div className={styles.hero}>
-      {total === null || portfolio.hasUnpricedAssets ? <HoverTip say={total === null ? UNAVAILABLE_NOTE : UNPRICED_NOTE}>{amount}</HoverTip> : amount}
-      {today ? (
+      {why ? <HoverTip say={why}>{amount}</HoverTip> : amount}
+      {outdated ? <span aria-hidden="true" className={clsx("k-delta", styles.today)} data-dir="flat">{OUTDATED}</span> : null}
+      {today && !outdated ? (
         <span aria-hidden="true" className={clsx("k-delta num", styles.today)} data-dir={today.dir} data-fx={flash(today)}>
           {ARROW[today.dir]} {todayUsd ? `${SIGN[today.dir]}${todayUsd} · ` : ""}{today.amount} 24h
         </span>

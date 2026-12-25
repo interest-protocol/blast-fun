@@ -77,6 +77,7 @@ import {
   sellAtoms,
   unsold,
   walletBalances,
+  outdatedFigures,
   walletUnpriced,
   withoutSubtotal,
   presaleFundsNote,
@@ -186,7 +187,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const chain = useCurveChain();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
-  const { accountId, address, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings, holdingsMessage } = useHomeWalletPortfolio(true, input.rowTrades);
+  const { accountId, address, portfolio, shellState, summaryUpdatedAt, outdated, refresh, retryHoldings, holdingsMessage } = useHomeWalletPortfolio(true, input.rowTrades);
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
@@ -199,7 +200,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
   const { state, coins, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, readAt, walletAt } = usePortfolioFigures({
-    portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
+    portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
   });
   useEffect(() => {
     if (owner && holdingsReady && snapshot && spent.size) reconcile(owner, snapshot, readAt);
@@ -485,10 +486,11 @@ function readyCommitments(portfolio: SocialPortfolio | null) {
 const wideDock = mediaStore("(min-width: 970px)");
 const noHoldingsPrices: LivePrices = new Map();
 
-function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token, readAgain }: Readonly<{
+function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions, board, token, readAgain }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
   summaryUpdatedAt: number;
+  outdated: boolean;
   address: string | undefined;
   open: boolean;
   rowTrades: boolean;
@@ -515,8 +517,9 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
     if (unpriced && holdingsPending) return PORTFOLIO_LOADING;
     const live = liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt });
     // `holdings` is the short read itself once the full one failed.
-    return unpriced && holdings === portfolio ? withoutSubtotal(live) : live;
-  }, [read, portfolio, prices, holdings, holdingsPending, unpriced, dataUpdatedAt, summaryUpdatedAt]);
+    const whole = unpriced && holdings === portfolio ? withoutSubtotal(live) : live;
+    return outdated ? outdatedFigures(whole) : whole;
+  }, [read, portfolio, prices, holdings, holdingsPending, unpriced, outdated, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);
@@ -534,6 +537,7 @@ function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonl
     // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? null,
     hasUnpricedAssets: figures?.hasUnpricedAssets,
+    outdated: figures?.outdated,
     activeWallet,
     orders,
     sellAll,
