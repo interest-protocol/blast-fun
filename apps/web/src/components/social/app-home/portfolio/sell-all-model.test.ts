@@ -49,8 +49,8 @@ test("between two asks the button's figure follows the coin's live price", () =>
   assert.equal(sellAllFigure({ coins: coinsOf(held(MEME, "20")), estimates, payout: "usdc", payoutUsd: 1 }), "~$19");
 });
 
-test("under a dollar the sale says its cents, as the rows do", () => {
-  assert.deepEqual([null, 0, 0.004, 0.918, 1, 38.9, 1_020.5].map(saleDollars), [null, null, "<$0.01", "~$0.92", "~$1", "~$38", "~$1,020"]);
+test("under a dollar the sale says its cents, rounded down as every figure of it", () => {
+  assert.deepEqual([null, 0, 0.004, 0.009, 0.01, 0.29, 0.918, 0.996, 1, 38.9, 1_020.5].map(saleDollars), [null, null, "<$0.01", "<$0.01", "~$0.01", "~$0.29", "~$0.91", "~$0.99", "~$1", "~$38", "~$1,020"]);
   const estimates = new Map([[MEME, priced(140_000n)]]);
   assert.equal(sellAllFigure({ coins: coinsOf(held(MEME, "0.15")), estimates, payout: "usdc", payoutUsd: 1 }), "~$0.14");
 });

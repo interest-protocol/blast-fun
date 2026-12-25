@@ -180,11 +180,13 @@ export function payoutDollars(atoms: bigint, payout: QuickPay, rate: number | nu
   return rate === null ? null : Number(atoms) / 10 ** quickPayCoin(payout).decimals * rate;
 }
 
-/** What a sale pays, as the button and the list both say it: "~$1,020", its cents under a dollar, and nothing without a figure. */
+/** What a sale pays, as the button and the list both say it, rounded down: "~$1,020", its cents under a dollar, and nothing without a figure. */
 export function saleDollars(usd: number | null): string | null {
   if (usd === null || usd <= 0) return null;
-  const text = usd < 1 ? balanceDollars(usd) : headerDollars(usd);
-  return text === null || text.startsWith("<") ? text : `~${text}`;
+  if (usd < 0.01) return "<$0.01";
+  // The small part keeps a whole cent whole: 0.29 * 100 is 28.999999999999996.
+  const text = usd < 1 ? balanceDollars(Math.floor(usd * 100 + 1e-6) / 100) : headerDollars(usd);
+  return text === null ? null : `~${text}`;
 }
 
 /**

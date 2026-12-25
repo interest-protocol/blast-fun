@@ -136,7 +136,7 @@ test("a sale that brings less than a dollar says its cents on the button and bes
   const now = Date.now();
   client.setQueryData(priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey, { price_usd: "0.9", price_as_of_ms: now, points: [] } as unknown as SocialPriceHistory);
   await show("button");
-  assert.equal(container.textContent, " for ~$0.92");
+  assert.equal(container.textContent, " for ~$0.91");
   await show("list");
-  assert.match(container.textContent ?? "", /You get~\$0\.92 · 1\.02 SUI/);
+  assert.match(container.textContent ?? "", /You get~\$0\.91 · 1\.02 SUI/);
 });
