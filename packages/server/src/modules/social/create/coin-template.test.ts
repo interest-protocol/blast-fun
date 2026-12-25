@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { BLAST_DEPLOYMENTS, presaleDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { buildMemePackageBytecode } from "@interest-protocol/blast-sdk/launchpad/template";
+import { buildPresaleCoinPackageBytecode } from "@interest-protocol/blast-sdk/presale";
 import { deserialize } from "@mysten/move-bytecode-template";
 import { fromBase64 } from "@mysten/sui/utils";
 import { bcs } from "@mysten/sui/bcs";
 
-import { isCoinPackageWord } from "@blast/core/modules/social/create/reserved-coins.ts";
+import { COIN_PACKAGE_WORDS } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { presaleCoinTemplate } from "@blast/server/modules/social/create/coin-template.ts";
-import { launchMemeTemplate } from "@blast/server/modules/social/launch/meme-template.ts";
 
 for (const decimals of [6, 9]) {
   test(`the ${decimals}-decimal presale coin publishes the processed logo with a sealed treasury`, async () => {
@@ -36,19 +37,27 @@ for (const decimals of [6, 9]) {
   });
 }
 
-test("no coin can be built with a ticker that starts with a digit or is a word of its own package, and the forms know every such word", async () => {
+test("a ticker is refused exactly when its own coin package cannot be built with it", async () => {
   const deployment = presaleDeployment(BLAST_DEPLOYMENTS.mainnet!);
-  const coin = { name: "Meridian", symbol: "MRDN", description: "", iconUrl: "", decimals: 9 };
-  for (const symbol of ["100X", "NEW"]) await assert.rejects(presaleCoinTemplate.bytecode({ ...coin, symbol }, deployment), { name: "RangeError" }, symbol);
-  const presale = await presaleCoinTemplate.bytecode(coin, deployment);
-  const launch = await launchMemeTemplate.bytecode({
-    ...coin, burnable: false, sellBurnBps: "0", creatorRecipient: { kind: "address", address: `0x${"c".repeat(64)}` },
-    launchpadOriginalPackageId: deployment.originalPackageId, coreOriginalPackageId: deployment.core.originalPackageId,
-  });
-  // A presale's ticker is 2 to 10 letters or digits; a launch's may hold "_".
-  for (const [bytes, ticker] of [[presale.modules[0]!, /^[a-z][a-z0-9]{1,9}$/], [launch, /^[a-z][a-z0-9_]{0,31}$/]] as const) {
-    const words = (deserialize(fromBase64(bytes)).identifiers as string[]).filter((word) => ticker.test(word) && word !== "mrdn");
-    assert.ok(words.includes("new"));
-    assert.deepEqual(words.filter((word) => !isCoinPackageWord(word)), []);
+  const coin = { name: "Meridian", description: "", iconUrl: "", decimals: 9 };
+  const packages = [
+    // A presale's ticker is 2 to 10 letters or digits; a launch's may hold "_".
+    { kind: "presale", ticker: /^[a-z][a-z0-9]{1,9}$/, build: (symbol: string) => buildPresaleCoinPackageBytecode({ ...coin, symbol, metadataCapRecipient: null }, deployment) },
+    { kind: "launch", ticker: /^[a-z][a-z0-9_]{0,31}$/, build: (symbol: string) => buildMemePackageBytecode({
+      ...coin, symbol, burnable: false, sellBurnBps: 0n, creatorRecipient: { kind: "address", address: `0x${"c".repeat(64)}` },
+    }, deployment) },
+  ] as const;
+  const every = new Set(Object.values(COIN_PACKAGE_WORDS).flatMap((words) => [...words]));
+  for (const { kind, ticker, build } of packages) {
+    const identifiers = deserialize(await build("MRDN")).identifiers as string[];
+    assert.deepEqual(identifiers.filter((word) => /^[A-Z][A-Z0-9_]*$/.test(word)), ["MRDN"], "the ticker is its only name in capitals");
+    // Every word of either package, and the names the SDK's two templates have before the ticker replaces them.
+    const refused: string[] = [];
+    for (const word of new Set([...every, ...identifiers.map((name) => name.toLowerCase()), "meme", "presale_coin"])) {
+      if (!ticker.test(word)) continue;
+      await build(word.toUpperCase()).catch((error: Error) => { assert.equal(error.name, "RangeError", word); refused.push(word); });
+    }
+    assert.deepEqual(refused.sort(), [...COIN_PACKAGE_WORDS[kind]], kind);
+    await assert.rejects(build("100X"), { name: "RangeError" });
   }
 });

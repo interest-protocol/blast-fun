@@ -290,7 +290,7 @@ function validateLaunchCoin(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
   if (!draft.name.trim()) add("coin", "name", "Add a name");
   if (!draft.symbol) add("coin", "symbol", "Add a ticker");
   else if (!SYMBOL.test(draft.symbol)) add("coin", "symbol", "Start the ticker with a letter; use letters, digits or _");
-  else if (isCoinPackageWord(draft.symbol)) add("coin", "symbol", COIN_PACKAGE_WORD_ISSUE);
+  else if (isCoinPackageWord("launch", draft.symbol)) add("coin", "symbol", COIN_PACKAGE_WORD_ISSUE);
   if (!rules.meme_decimals.includes(draft.decimals)) add("coin", "decimals", `Decimals must be ${rules.meme_decimals.join(" or ")}`);
   if (draft.sell_burn_bps > LAUNCH_MAX_SELL_BURN_BPS) add("coin", "sell_burn_bps", "Sell burn can be at most 50%");
 
