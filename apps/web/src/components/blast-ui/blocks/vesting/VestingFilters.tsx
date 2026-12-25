@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Chip } from "../../kit/Chip.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
-import { FieldBox, FieldBoxInput, SEARCH_KEYBOARD } from "../../kit/Field.tsx";
+import { FieldBox, FieldBoxInput } from "../../kit/Field.tsx";
+import { SEARCH_KEYBOARD } from "../../kit/search-keyboard.ts";
 import { SelectField } from "../../kit/FormFields.tsx";
 import toolbar from "../../kit/Toolbar.module.css";
 import { CloseIcon, SearchIcon } from "../../Icons.tsx";
