@@ -109,7 +109,7 @@ function Face({ coin: read, register }: Readonly<{ coin: BuyModeCoin; register: 
 /** Whatever covers the coin shows its picture, so it is clear which coin it is about. */
 function Say({ coin, view }: Readonly<{ coin: BuyModeCoin; view: NonNullable<BuyModeView> }>) {
   const hydrated = useHydrated();
-  const picture = <span className={styles.big}><Tile className={styles.tile} decorative face src={coin.logo} symbol={coin.symbol} toneKey={coin.key} /></span>;
+  const picture = <span className={styles.big}><Tile className={styles.tile} decorative face src={coin.logo} symbol={coin.symbol} toneKey={coin.coinType || coin.key} /></span>;
   if ("note" in view) return <span className={styles.say}>{picture}<span className={styles.note}>{view.note}</span></span>;
   // The mark of the pay coin takes the room of two letters.
   return <span className={styles.say} style={hydrated ? { "--letters": view.text.length } as CSSProperties : undefined}>{picture}<Words view={view} /></span>;
