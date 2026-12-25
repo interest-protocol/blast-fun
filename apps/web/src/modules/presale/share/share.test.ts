@@ -189,6 +189,23 @@ test("an image failure logs a safe label without the provider message or payload
   assert.doesNotMatch(lines.join(""), /private-provider-token|https:\/\/provider/);
 });
 
+test("a picture is not waited for longer than five seconds", { timeout: 5_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let finish!: () => void;
+  const drawn = new Promise<void>((resolve) => { finish = resolve; });
+  const route = testImageRoute({ readSale: async () => sale, logo: absent, cover: absent, render: async () => { await drawn; return Buffer.from("png"); } });
+  const first = route(sale.presale_id);
+  await new Promise((resolve) => setImmediate(resolve));
+  const other = route(`0x${"b".repeat(64)}`);
+  await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(5_000);
+  assert.equal((await other).status, 503);
+  assert.equal((await other).headers.get("retry-after"), "5");
+  finish();
+  assert.equal((await first).status, 200);
+  assert.equal((await route(`0x${"b".repeat(64)}`)).status, 200, "the next one is drawn");
+});
+
 test("a transient artwork failure retries, and another sale's picture waits for the drawing before it", { timeout: 5_000 }, async () => {
   let renders = 0;
   let finish: (() => void) | undefined;

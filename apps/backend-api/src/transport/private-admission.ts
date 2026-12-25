@@ -23,7 +23,6 @@ const limits = {
  * milliseconds. So a picture that finds no place waits for one, a few of them at a time.
  */
 const PICTURE_WAIT_MS = 3_000;
-const MAX_WAITING_PICTURES = 16;
 
 function privateResourceLane(route: PrivateRouteContract): PrivateResourceLane | undefined {
   switch (route.id) {
@@ -47,6 +46,8 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
   const inflight = { quote: 0, trade: 0, upload: 0, render: 0, allowlist: 0, "long-work": 0 };
   let total = 0;
   let waitingPictures = 0;
+  // Each one that waits holds an ordinary place, so a small copy lets fewer wait.
+  const maxWaitingPictures = Math.min(16, Math.floor(ordinaryCapacity / 4));
   const capacity = Math.min(8, Math.max(2, Math.floor(ordinaryCapacity / 2)));
   // Leave two permits for other work. Allocate the rest to quotes and trades alternately,
   // quotes first, until their reservations (one per worker and two trades) fill.
@@ -68,7 +69,7 @@ export function createPrivateAdmission(ordinaryCapacity: number) {
   }
 
   async function waitForPicturePlace(signal: AbortSignal): Promise<void> {
-    if (waitingPictures >= MAX_WAITING_PICTURES) {
+    if (waitingPictures >= maxWaitingPictures) {
       return;
     }
     const until = performance.now() + PICTURE_WAIT_MS;

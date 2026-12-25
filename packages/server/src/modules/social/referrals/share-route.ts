@@ -24,7 +24,8 @@ export function createReferralImageRoute(deps: Readonly<{
       const key = JSON.stringify(inviter);
       const cached = images.get(key);
       const image = cached ? { bytes: cached, transient: false } : await flights.run(key, async () => {
-        // Whoever asks for a shared link's picture never asks again: wait for the drawing before it.
+        // Whoever asks for a shared link's picture never asks again: wait for the drawing before it. A visitor
+        // who leaves does not end the wait, since others may wait for the same picture.
         const release = await slots.acquire(5_000);
         try {
           const avatar = await deps.avatar(inviter.avatarUrl);

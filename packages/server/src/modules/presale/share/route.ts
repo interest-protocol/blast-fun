@@ -32,7 +32,8 @@ export function createPresaleShareImageRoute(dependencies: Dependencies) {
       if (!sale) return new Response(null, { status: 404, headers });
       const key = `${presaleId}:${presaleShareRevision(sale)}`;
       const bytes = images.get(key) ?? await flights.run(key, async () => {
-        // Whoever asks for a shared link's picture never asks again: wait for the drawing before it.
+        // Whoever asks for a shared link's picture never asks again: wait for the drawing before it. A visitor
+        // who leaves does not end the wait, since others may wait for the same picture.
         const release = await slots.acquire(5_000);
         try {
           const [logo, cover] = await settledAll([dependencies.logo(sale.icon_url), dependencies.cover(sale.metadata?.cover?.url ?? null)]);
