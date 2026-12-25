@@ -10,6 +10,8 @@ import { diagnosticMessage } from "./errors.ts";
 import { isEnterSubmit } from "./ime-enter.ts";
 
 export const SUI_ADDRESS_PLACEHOLDER = "0x… or name.sui";
+/** What every address field answers when what was typed is neither. */
+export const SUI_ADDRESS_WANTED = "Use a 0x address or name.sui";
 export const SUI_NAME_LOOKUP_LABEL = "Looking up SuiNS name";
 
 export const SUI_NAME_LOOKUP_ERROR_CODE = "service_unavailable";
@@ -40,7 +42,7 @@ export function dotSuiName(value: string): string | null {
 }
 
 export async function resolveSuiName(value: string): Promise<string | null> {
-  const name = suiName(value);
+  const name = dotSuiName(value);
   if (!name) return null;
   const pending = inFlight.get(name);
   if (pending) return pending;
@@ -89,7 +91,7 @@ export function useSuiAddressLookup(value: string, onResolved: (address: string)
   });
   useLayoutEffect(() => () => { active.current = null; }, []);
 
-  const name = suiName(value) !== null;
+  const name = dotSuiName(value) !== null;
   const status = state?.value === value ? state.status : "idle";
 
   function invalidate() {
@@ -98,7 +100,7 @@ export function useSuiAddressLookup(value: string, onResolved: (address: string)
   }
 
   function lookup(input: string = value) {
-    if (!suiName(input) || active.current?.value === input) return;
+    if (!dotSuiName(input) || active.current?.value === input) return;
     const request = { value: input, status: "pending" } as const;
     active.current = request;
     setState(request);
@@ -129,5 +131,8 @@ export function useSuiAddressLookup(value: string, onResolved: (address: string)
 
   const confirmation = status === "resolved" ? `SuiNS name resolved to ${value}.` : "";
 
-  return { name, status, error, confirmation, lookup, invalidate, onKeyDown };
+  /** For a name with an @: what the field says in place of its own words. It is never looked up. */
+  const refusal = value.includes("@") ? SUI_ADDRESS_WANTED : null;
+
+  return { name, refusal, status, error, confirmation, lookup, invalidate, onKeyDown };
 }

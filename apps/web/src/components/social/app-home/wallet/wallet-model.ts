@@ -7,7 +7,7 @@ import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { HeldCoinMark, HeldCoinRow } from "#web/components/blast-ui/blocks/home/wallet/HeldCoinList.tsx";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { dotSuiName } from "#web/lib/sui-address-input.ts";
+import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-input.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
 import { maxWithdrawAtoms, USDC_MIN_WITHDRAW_ATOMS, type WalletCoinView } from "../../coins/coin-model.ts";
@@ -220,7 +220,7 @@ function recipientOf(input: WithdrawInput): Recipient {
 /** Why the address typed cannot be sent to; null while it is empty, looked up or good. */
 function recipientBlock({ typed, mine, isHex, lookup }: Recipient, { focus, retryName }: WithdrawPaths): ActionBlock | null {
   const wrong = (reason: string): ActionBlock => ({ reason, tone: "wrong", goTo: () => focus("to") });
-  if (typed && !isHex && lookup === null) return wrong("Use a 0x address or name.sui");
+  if (typed && !isHex && lookup === null) return wrong(SUI_ADDRESS_WANTED);
   if (mine) return wrong("That is your own address");
   if (lookup === "missing") return wrong("No wallet uses that name");
   if (lookup === "error") return { reason: "That name didn’t load. Try again", fix: retryName };

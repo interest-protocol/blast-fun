@@ -230,7 +230,10 @@ function SwapStep({ payRef, queryRef, view, form, ...on }: SwapSteps & Readonly<
       first.current = false;
       return;
     }
-    (picking ? queryRef.current : payRef.current ?? formRef.current)?.focus();
+    const field = picking ? queryRef.current : payRef.current;
+    if (field) field.focus();
+    // A form of its own can be taller than a short phone: scrolled to, it would leave its title behind.
+    else formRef.current?.focus({ preventScroll: true });
   }, [picking, payRef, queryRef]);
   if (view.picker) return <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />;
   if (form) return <div className={styles.form} ref={formRef} tabIndex={-1}>{form}</div>;
