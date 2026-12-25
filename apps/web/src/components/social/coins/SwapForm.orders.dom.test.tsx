@@ -832,8 +832,8 @@ test("the ticket goes back to the amount its press ordered, whatever was picked 
 // Astra, 2026-12-23: the next wallet had the order's own coin, and was held to the last one's swap.
 test("a refused swap is never held against another wallet", async (t) => {
   const { view, switchTo } = await routed(t, "Limit", "4900000n", () => assert.fail("no swap"), () => assert.fail("no order"));
-  await switchTo({ address: OTHER, usd: "100000000", sui: "0" });
-  assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", "Place limit buy", null], `it pays 10 ${usd.symbol} of its own`);
+  await switchTo({ address: OTHER, usd: "100000000", sui: "1000000000" });
+  assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", "Place limit buy", null], `it pays 10 ${usd.symbol} of its own, with SUI for the gas`);
   await switchTo(inSui(ME));
   assert.deepEqual([view.field("amount").value, view.text("[data-trade]"), view.text('[role="alert"]')], ["10", `Not enough ${usd.symbol}`, null], `nor against the same wallet once the 10 are ${usd.symbol}`);
 });
