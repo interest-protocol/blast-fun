@@ -3,7 +3,7 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { PoolPrice } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
-import { LAUNCH_AMOUNT_DECIMALS, launchCreatorFeeRecipient, pct, type LaunchDraft, type LaunchFigures } from "@blast/core/modules/social/launch/model.ts";
+import { LAUNCH_AMOUNT_DECIMALS, launchCreatorFeeRecipient, type LaunchDraft, type LaunchFigures } from "@blast/core/modules/social/launch/model.ts";
 import { fieldNumber, NO_VALUE } from "@blast/core/web/format.ts";
 
 export function creatorRecipientLabel(draft: LaunchDraft): string | null {
@@ -45,33 +45,13 @@ function structName(coinType: string): string {
 }
 
 /**
- * A share the curve projects (sold, unsold), in whole percent: `39%`. Shares
- * the creator or the contracts set keep `pct`, which reads them as set.
+ * How the price moves from the curve's last trade into the pool, in whole percent; "Same" within half a percent. Both
+ * market caps count the same coins, so they move as the price does. Null when it cannot be worked out.
  */
-export function share(bps: number): string {
-  return `${Math.round(bps / 100)}%`;
-}
-
-/** The pool opens within half a percent of the curve's last price: one figure says both (TS-2). */
-export function poolOpensAtGraduation(pool: number, terminal: number): boolean {
-  return Math.abs(Math.round((pool / terminal - 1) * 10_000)) < 50;
-}
-
-/**
- * How the price moves from the curve's last trade into the pool, and why the market cap can fall more than that:
- * unsold coins leave the supply at graduation, burned or locked. Null when it cannot be worked out.
- */
-export function poolPrice(figures: Pick<LaunchFigures, "poolAtCurveSupply" | "terminal"> | null, unsoldBps: number, burnable: boolean): PoolPrice | null {
+export function poolPrice(figures: Pick<LaunchFigures, "pool" | "terminal"> | null): PoolPrice | null {
   if (!figures) return null;
-  const { poolAtCurveSupply: pool, terminal } = figures;
-  const gap = share(Math.abs(Math.round((pool / terminal - 1) * 10_000)));
-  const same = poolOpensAtGraduation(pool, terminal);
-  const lower = !same && pool < terminal;
-  const price = same ? "Same" : `${gap} ${lower ? "lower" : "higher"}`;
-  if (unsoldBps === 0) return { price, lower };
-  const gone = burnable ? "burned" : "locked";
-  const why = same
-    ? `Unsold coins are ${gone} at graduation, so the market cap drops while the price stays the same.`
-    : `The pool opens ${gap} ${lower ? "below" : "above"} the last curve price, and unsold coins are ${gone}, which lowers the market cap.`;
-  return { price, lower, supply: `${unsoldBps < 50 ? pct(unsoldBps) : share(unsoldBps)} ${gone}`, why };
+  const bps = Math.round((figures.pool / figures.terminal - 1) * 10_000);
+  if (Math.abs(bps) < 50) return { price: "Same" };
+  const lower = bps < 0;
+  return { price: `${Math.round(Math.abs(bps) / 100)}% ${lower ? "lower" : "higher"}`, lower };
 }
