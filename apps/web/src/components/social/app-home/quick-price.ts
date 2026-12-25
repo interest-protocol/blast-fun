@@ -6,7 +6,8 @@ import { previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad"
 import { minimumOut } from "@blast/core/lib/bps.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuote, type SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
-import { headerToken } from "#web/components/blast-ui/header-figures.ts";
+import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
+import { headerAmount } from "#web/components/blast-ui/header-figures.ts";
 import { noteOwnTrade } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { completedTradeIn, type CompletedTrade } from "#web/components/launchpad/trade/completed-trade.ts";
 import { readCurve, type Curve } from "#web/components/launchpad/trade/curve-read.ts";
@@ -126,9 +127,9 @@ async function poolSale(kit: TradeKit, { coin, payout, atoms, slippageBps }: Sel
   return { ask, landed: (transaction) => received(swapped(transaction, coin.coin_type, outCoin), payout) };
 }
 
-/** What a sale brought in, as short as a balance: `1.2 USDC`. */
+/** What a sale brought in. */
 function received(atoms: bigint | undefined, coin: QuickPay): Readonly<{ received?: string }> {
-  return atoms === undefined ? {} : { received: `${headerToken(atoms.toString(), coin === "sui" ? 9 : 6)} ${coin.toUpperCase()}` };
+  return atoms === undefined ? {} : { received: headerAmount(atoms, quickPayCoin(coin)) };
 }
 
 /** The router's receipt of one swap: `router::ConfirmSwapEventV3`, in Move field order. */

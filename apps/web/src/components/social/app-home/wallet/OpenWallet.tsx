@@ -35,7 +35,7 @@ import { useWalletWithdraw, type SentAttempt, type WithdrawalPreference, type Wi
 import { qrPath } from "./wallet-model.ts";
 import { WalletFrame } from "./WalletFrame.tsx";
 import type { WalletHostProps } from "./WalletHost.tsx";
-import { closeWallet, showWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
+import { closeWallet, showWallet, type MoneyView, type WalletPlace } from "./wallet-store.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
@@ -157,12 +157,12 @@ function DepositPanel({ address, problem }: Readonly<{ address: string | null; p
 }
 
 /** Bridge names the wallet from the header's own read; the others read it here. */
-function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
+function needsWalletAddress(view: MoneyView, frame: WalletHostProps["frame"]) {
   return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
 }
 
 /** One opening of the wallet. Its code is loaded apart from the shell (`WalletHost`), on first use. */
-export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: WalletView }>): ReactNode {
+export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: MoneyView }>): ReactNode {
   const viewer = useSocialViewer();
   const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();

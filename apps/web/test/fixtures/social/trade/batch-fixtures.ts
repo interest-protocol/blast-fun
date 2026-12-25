@@ -62,6 +62,8 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     /** The digests the wallet was asked to sign, and those that were sent. */
     signed: [] as string[],
     sent: [] as string[],
+    /** The coin objects each signed transaction takes, at their versions. */
+    spends: [] as unknown[],
     moved: 0,
     /** The account that pressed is still signed in. */
     here: true,
@@ -153,6 +155,7 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
   } as unknown as ClientWithCoreApi;
   const sign = async (bytes: Uint8Array) => {
     world.signed.push(TransactionDataBuilder.getDigestFromBytes(bytes));
+    world.spends.push(TransactionDataBuilder.fromBytes(bytes).inputs.flatMap((input) => input.Object?.ImmOrOwnedObject ?? []));
     await world.sign();
     return "c2lnbmF0dXJl";
   };

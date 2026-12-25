@@ -331,7 +331,7 @@ export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean):
 }
 
 /** A holding's dollars; a value served as a sub-cent zero keeps its exact figure. */
-function heldUsd(coin: PortfolioCoin): number | null {
+export function heldUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
 }
 

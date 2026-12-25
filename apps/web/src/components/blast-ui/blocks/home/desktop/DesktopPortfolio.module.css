@@ -160,6 +160,8 @@
 }
 /* Space, not a line, between cash and your coins. */
 .gap { margin-top: 0.75rem; }
+/* Sell all lines up with Deposit, Withdraw and Bridge. */
+.sellAll { padding-inline: 0.5rem; }
 /* A figure we cannot measure (a coin with no price, a buy made outside Blast): muted, and the cell
    says why under the cursor. Scoped past the kit's `.pf-val b`, which paints its figures in ink. */
 [data-blast-ui] .row.row .none { color: var(--muted); }

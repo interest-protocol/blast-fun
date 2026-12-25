@@ -47,6 +47,6 @@ function PhoneControls({ current, trading, strip }: Readonly<{ current: "launch"
   return <>
     <PhoneFrame current={current} ticker={strip && <ShellTicker />} onSwap={() => run("openHomeSwap")} portfolio={portfolio.state} />
     <QuickBuySheet />
-    <WalletHost frame="phone" portfolio={portfolio.phone} />
+    <WalletHost frame="phone" portfolio={portfolio.phone} sellAll={portfolio.sellAll} />
   </>;
 }

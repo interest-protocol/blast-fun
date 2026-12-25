@@ -1,0 +1,132 @@
+"use client";
+
+import { queryOptions, useQueries } from "@tanstack/react-query";
+import { useState } from "react";
+
+import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
+import { answerInTime } from "#web/lib/answer-in-time.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { pollInterval } from "#web/lib/query/polling.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
+import { useTradeKit } from "../../feed-ui/shell-bridge";
+import { useQuoteUsdState } from "../../prices/use-quote-usd.ts";
+import type { QuickPay } from "../app-home-model";
+import { estimateSale, type CurveChain } from "./sell-all-estimate.ts";
+import type { SellPlan } from "./portfolio-model.ts";
+import { isDust, type SellAllCoin, type SellAllEstimate, type SellAllSource } from "./sell-all-model.ts";
+
+/** A sale signs the price on screen, so the open list reads it again this often. */
+const PRICE_EVERY_MS = 25_000;
+/** One slow coin never holds the others: it stays, with "No price". */
+const PRICE_WITHIN_MS = 12_000;
+/** Where a coin trades changes once, when it leaves its curve, and a closed curve reads it again. */
+const PLAN_FOR_MS = 5 * 60_000;
+/** A full wallet asks for its prices a few at a time, as a page of quotes does. */
+const AT_ONCE = 6;
+
+let asking = 0;
+const waiting: (() => void)[] = [];
+
+async function inTurn<Answer>(ask: () => Promise<Answer>): Promise<Answer> {
+  if (asking >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
+  else asking += 1;
+  try {
+    return await ask();
+  } finally {
+    const next = waiting.shift();
+    if (next) next();
+    else asking -= 1;
+  }
+}
+
+const UNREAD: SellAllEstimate = { status: "unread" };
+/** The browser has no route for it, and our server may. */
+const forServer = (estimate: SellAllEstimate | undefined) => estimate?.status === "unread" && estimate.serverMay === true;
+
+export type SellAllPrices = Readonly<{
+  /** What each coin brings now, by coin type; none while it is read. */
+  estimates: ReadonlyMap<string, SellAllEstimate>;
+  /** The payout coin in dollars. */
+  payoutUsd: number | null;
+  /** Asks our server again for these coins: a sale kept them, so its price for them was old. */
+  askAgain: (coinTypes: readonly string[]) => void;
+}>;
+
+/**
+ * What each coin brings in the payout coin, asked from the browser and only while `live`. The button asks nothing of our
+ * server, and once per coin, and again when a trade changes how much of it is held: every trader who opens the
+ * portfolio has it. The list keeps asking. A coin the browser has no route for is asked of our server there, once each
+ * time the list opens: that price stands until a sale refuses it.
+ */
+export function useSellAllPrices({ source, payout, curves, live, shownOn }: Readonly<{ source: SellAllSource; payout: QuickPay; curves: CurveChain | null; live: boolean; shownOn: "button" | "list" }>): SellAllPrices {
+  const client = useAppQueryClient();
+  const kit = useTradeKit();
+  const { rate, pending } = useQuoteUsdState(SOCIAL_TRADE_BASE_COINS[payout], { live: true });
+  const payoutUsd = rate === null ? null : Number(rate);
+  const list = shownOn === "list";
+  const [opening] = useState(() => Date.now());
+  // The button may have asked hours ago: a list never opens on a price that old.
+  const since = list ? opening - PRICE_EVERY_MS : 0;
+  const { coins, slippageBps } = source;
+  const readPlan = (coin: SellAllCoin, fresh = false) => client.fetchQuery({
+    queryKey: queryKeys.me.sellAllPlan(coin.coinType),
+    queryFn: () => source.plan(coin.coinType, fresh),
+    staleTime: fresh ? 0 : PLAN_FOR_MS,
+  });
+  /** Asks nothing. A coin the page knows nothing of is looked for in the pools, and one that left its curve just now is left out. */
+  const knownPlan = async ({ coinType }: SellAllCoin, fresh = false): Promise<SellPlan> => fresh ? { route: "none", why: "" } : source.known(coinType) ?? { route: "swap" };
+  const ask = (asks: "browser" | "server", coin: SellAllCoin, signal: AbortSignal) => inTurn(() => {
+    signal.throwIfAborted();
+    if (!kit) return Promise.resolve(UNREAD);
+    const pricing = { payout, slippageBps, payoutUsd, kit, asks, plan: list ? readPlan : knownPlan, curves };
+    return answerInTime(() => estimateSale(pricing, coin, signal), PRICE_WITHIN_MS, "This price took too long.");
+  });
+  // A coin's part of its worth needs the payout coin's rate.
+  const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && !isDust(coin);
+
+  const reads = useQueries({
+    queries: coins.map((coin) => {
+      const keyOn = (where: "button" | "list") => queryKeys.me.sellAllPrice(where, payout, slippageBps, coin.coinType, coin.atoms);
+      const button = list && source.known(coin.coinType) ? client.getQueryState<SellAllEstimate>(keyOn("button")) : undefined;
+      return queryOptions({
+        queryKey: keyOn(shownOn),
+        queryFn: ({ signal }): Promise<SellAllEstimate> => ask("browser", coin, signal),
+        enabled: wanted(coin),
+        // The list opens with the button's prices already in.
+        ...(button?.data?.status === "priced" ? { initialData: button.data, initialDataUpdatedAt: button.dataUpdatedAt } : {}),
+        // A coin nothing buys, or one left to our server, is not asked for again and again.
+        refetchInterval: (query) => !list || query.state.data?.status === "none" || forServer(query.state.data) ? false : pollInterval(PRICE_EVERY_MS, query),
+        staleTime: PRICE_EVERY_MS,
+        retry: false,
+      });
+    }),
+  }, client);
+  const browserPrice = (index: number) => {
+    const read = reads[index];
+    const known = read && read.dataUpdatedAt >= since ? read.data : undefined;
+    return known ?? (read?.isError ? UNREAD : undefined);
+  };
+  const leftToServer = (index: number) => list && forServer(browserPrice(index));
+
+  const answers = useQueries({
+    queries: coins.map((coin, index) => queryOptions({
+      queryKey: queryKeys.me.sellAllServerPrice(opening, coin.coinType, payout, slippageBps, coin.atoms),
+      queryFn: ({ signal }): Promise<SellAllEstimate> => ask("server", coin, signal),
+      enabled: wanted(coin) && leftToServer(index),
+      staleTime: Infinity,
+      retry: false,
+    })),
+  }, client);
+
+  const estimates = new Map<string, SellAllEstimate>();
+  coins.forEach(({ coinType }, index) => {
+    const answer = answers[index];
+    const estimate = leftToServer(index) ? answer?.data ?? (answer?.isError ? UNREAD : undefined) : browserPrice(index);
+    if (estimate) estimates.set(coinType, estimate);
+  });
+  const askAgain = (coinTypes: readonly string[]) => {
+    for (const coinType of coinTypes) void client.resetQueries({ queryKey: queryKeys.me.sellAllServerPrices(opening, coinType) });
+  };
+  return { estimates, payoutUsd, askAgain };
+}
