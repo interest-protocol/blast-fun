@@ -5,6 +5,9 @@
  * flat on one matte surface and part on a hairline, as Home's lanes do.
  */
 
+/* The kit's columns, inset and picture in rem: a phone's text grows with its width, and what reaches back under the picture grows with it. */
+[data-blast-ui] .row:global(.hp) { grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 0.75rem; padding-inline: 1rem; }
+[data-blast-ui] .avatar :global(:is(.k-av, .k-tile)) { --k-s: 2.5rem; }
 [data-blast-ui] .main:global(.hp-main) { gap: 0.5rem; }
 .avatar { display: flex; }
 
@@ -195,13 +198,12 @@
 .wellSlot { container-type: inline-size; min-width: 0; }
 
 /*
- * On a phone the well and the last line span the picture's column, so the figures stay beside the
- * coin at 320 and the buy keeps its place on the well's edge. The kit's picture and gap are 40px and
- * 12px at every text size, so the way back is px too.
+ * On a phone the well and the last line span the avatar column (2.5rem and its .75rem gap), so the
+ * figures stay beside the coin at 320 and the buy keeps its place on the well's edge.
  */
 @media (max-width: 760px) {
   .wellSlot,
-  .tail { margin-inline-start: calc(-40px - 12px); }
+  .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
   /* Without a well a stamped row's last line starts with the words. */
   .stampedRow:not(:has(.wellSlot)) .tail { margin-inline-start: 0; }
 }
@@ -331,7 +333,7 @@
 .actions {
   display: flex;
   align-items: center;
-  margin-inline: -12px auto;
+  margin-inline: -.75rem auto;
   color: var(--ink);
 }
 
@@ -401,7 +403,7 @@
 .tiles .main:has([data-foot]) .clamp { -webkit-line-clamp: 1; }
 .tiles .wellSlot,
 .tiles .main > .words + .tail { margin-block-start: auto; }
-.tiles :is(.wellSlot, .tail) { margin-inline-start: calc(-40px - 12px); }
+.tiles :is(.wellSlot, .tail) { margin-inline-start: calc(-2.5rem - 0.75rem); }
 /* The buttons' touch areas reach into the card's own edge. They keep one line: the buy, the widest, gives way. */
 .tiles .tail { flex-wrap: nowrap; margin-block-end: -0.25rem; }
 .tiles .footer { flex-wrap: nowrap; min-width: 0; }
@@ -458,7 +460,7 @@
 /* Small phones: tighter action padding keeps the actions and the buy on one line (targets stay 44px). */
 @media (max-width: 360px) {
   [data-blast-ui] .actions :global(.hp-act) { min-width: 44px; padding-inline: 0.5rem; justify-content: center; }
-  [data-blast-ui] .actions > :global(.hp-act):first-child { padding-inline-start: 12px; justify-content: flex-start; }
+  [data-blast-ui] .actions > :global(.hp-act):first-child { padding-inline-start: 0.75rem; justify-content: flex-start; }
 }
 
 /* Profile lists sit directly on the canvas. Keep day margins inside each measured row. */
