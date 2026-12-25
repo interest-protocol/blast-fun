@@ -1,7 +1,7 @@
 import type { MockTimers, TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
-import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
+import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
@@ -131,7 +131,7 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
         await world.look("transaction", signal);
         const status = digest === world.coin.usedBy ? RAN_WELL : world.outcome(digest);
         if (status) return shown(digest, status);
-        throw new Error("not found");
+        throw new TransactionError("notFound", digest);
       },
       async getObject({ signal }: { signal?: AbortSignal }) {
         await world.look("object", signal);

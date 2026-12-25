@@ -10,6 +10,9 @@ export const LOST_ANSWER_MS = 30_000;
 export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
 export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
 
+/** The end of a one-tap trade nobody can speak for. It never says "not bought": a second try could pay twice. */
+export const NOBODY_KNOWS = { kind: "failed", message: "Couldn’t check the trade. See your activity before trying again.", unsure: true } as const satisfies PressEnd;
+
 /** What a form being filled in has to say. That its last trade may still land has its own words, and never hides a problem. */
 export function formNotice(notice: Readonly<{ message: string; unresolved?: true }> | null, lastTrade: object | null): string | null {
   return notice === null || (notice.unresolved && lastTrade) ? null : notice.message;

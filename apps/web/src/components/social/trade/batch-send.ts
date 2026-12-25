@@ -4,7 +4,7 @@ import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { TRADE_BATCH_PATH, tradeBatchBuildSchema, type BatchTrade, type TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
-import { leaveOpenTrade } from "#web/components/launchpad/trade/open-trade.ts";
+import { lastMoment, leaveOpenTrade, lookAtTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { callSocialApi, exactSocialResponse } from "#web/components/social/social-api.ts";
 import { executeOnFullnode, sendSponsored, signExactly, type Sent, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
@@ -15,7 +15,7 @@ import { accountSwitchPending } from "../account-selection.ts";
 import { blastWalletSigner } from "../commit/commit-signers.ts";
 import { TRADE_BYTES_CHANGED, TRADE_BYTES_UNEXPECTED, TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
 import { clearSentTrade, saveSentTrade, type SentTrade } from "./sent-trades.ts";
-import type { TradeSettlement } from "./trade-kit.ts";
+import type { TradeLook } from "./trade-kit.ts";
 import { WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send.ts";
 import { readTradeSettlement } from "./trade-settlement.ts";
 import { inTime, STEP_MS } from "./trade-turns.ts";
@@ -42,7 +42,7 @@ export type BatchEnd =
   /** Sui refused it whole: nothing in it was traded. `coin`: the trade it failed on, when Sui names one. */
   | Readonly<{ status: "failed"; digest: string; coin: string | null; busy: boolean }>
   /** It may still land; `check` finds out. */
-  | Readonly<{ status: "sent"; digest: string; check: () => Promise<TradeSettlement> }>;
+  | Readonly<{ status: "sent"; digest: string; check: () => Promise<TradeLook> }>;
 
 /** The batch ended before anything reached Sui. The message is for the trader. */
 export class BatchStopped extends Error {
@@ -159,8 +159,9 @@ export async function signBatch(deps: BatchDependencies, signer: BatchSigner, bu
 /** Sends a signed batch and waits for Sui, for as long as the wallet's next trades can wait. */
 export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wallet: string, coins: SentTrade["coins"]): Promise<BatchEnd> {
   const { bytes, digest, signature, transaction } = batch;
-  const sent: SentTrade = { digest, sentAt: Date.now(), coins, objects: ownObjects(bytes) };
-  saveSentTrade(wallet, sent, transaction.payer === "blast");
+  const sponsored = transaction.payer === "blast";
+  const sent: SentTrade = { digest, sentAt: Date.now(), sponsored, coins, objects: ownObjects(bytes) };
+  saveSentTrade(wallet, sent);
   const client = deps.client();
   const send = (): Promise<Sent> => transaction.payer === "blast" ? sendSponsored(deps.api, transaction.reservation_id, signature) : executeOnFullnode(client, bytes, signature);
   // One that nobody answers may be on Sui.
@@ -231,12 +232,17 @@ async function neverRuns(client: ClientWithCoreApi, { digest, objects }: SentTra
   return false;
 }
 
-/** Finds out how a sent batch ended, one look at a time whoever asks, and then forgets it. */
-export function sentTradeCheck(client: ClientWithCoreApi, wallet: string, sent: SentTrade, settled: () => void): () => Promise<TradeSettlement> {
-  let look: Promise<TradeSettlement> | null = null;
-  const read = async () => {
-    const shown = await readTradeSettlement(client, sent.digest).catch(() => "pending" as const);
-    const now = shown === "pending" && await neverRuns(client, sent) ? "failed" : shown;
+/**
+ * Finds out how a sent batch ended, one look at a time whoever asks, and then forgets it. One that Sui no longer knows
+ * is `gone`, not failed: a node may have dropped it, and only `neverRuns` is proof that nothing was traded.
+ */
+export function sentTradeCheck(client: ClientWithCoreApi, wallet: string, sent: SentTrade, settled: () => void): () => Promise<TradeLook> {
+  const untilMs = lastMoment(sent.sentAt, sent.sponsored);
+  let look: Promise<TradeLook> | null = null;
+  const read = async (): Promise<TradeLook> => {
+    const shown = await lookAtTrade(() => readTradeSettlement(client, sent.digest), untilMs).catch(() => "pending" as const);
+    const open = shown === "pending" || shown === "gone";
+    const now = open && await neverRuns(client, sent) ? "failed" : shown;
     if (now === "pending") look = null;
     else {
       clearSentTrade(wallet, sent);

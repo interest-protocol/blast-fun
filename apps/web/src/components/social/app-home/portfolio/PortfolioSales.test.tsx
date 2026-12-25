@@ -60,6 +60,12 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     assert.equal(unsold("50", queue!.spent.get(key)), "50", "a later deposit of the original amount is fully available");
     await act(() => queue!.onSettled(job, { kind: "ok", sent: true, digest: "third", recheck: async () => "confirmed" }));
     await waitFor(() => queue!.pendingSale(key) === undefined, "a sent sale settles on its own, so the next press sells");
+    const shown: string[] = [];
+    await act(() => queue!.reconcile(owner, [], 101));
+    await act(() => queue!.onSettled({ ...job, show: (how) => { shown.push(how); } }, { kind: "ok", sent: true, digest: "fourth", recheck: async () => "gone" }));
+    await waitFor(() => queue!.pendingSale(key) === undefined, "nobody waits for a sale Sui does not know");
+    await waitFor(() => shown.length > 0, "its end");
+    assert.deepEqual([shown, unsold("50", queue!.spent.get(key))], [["unknown"], "50"], "what the wallet holds can be sold");
     closePage();
     assert.equal(drawer.isOwner(owner), false);
   } finally {

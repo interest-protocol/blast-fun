@@ -13,6 +13,7 @@ const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { tradeToastId } = await import("./own-trades.ts");
 const { alreadyTrading, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
 const { showBuyResult } = await import("./quick-buy-result.ts");
+const { NOBODY_KNOWS } = await import("../trade/trade-settlement.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { BUY_MODE_COIN } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
@@ -113,6 +114,15 @@ test("a buy paid with another coin says what left the wallet, also when Sui conf
   assert.deepEqual(ended, []);
   await waitFor(() => ended.length > 0, "the answer of Sui", 6_000);
   assert.deepEqual([ended, asked], [[["confirmed", "12.4 USDC"]], 1]);
+});
+
+test("a sent buy nobody can speak for any more says so, and never that it did not happen", async () => {
+  const ended: unknown[] = [];
+  const job = { buy: BUY, toast: "quick-buy:nobody-knows", isCurrentViewer: () => true, show: (...end: unknown[]) => ended.push(end) } as unknown as Parameters<typeof showBuyResult>[0];
+  showBuyResult(job, { kind: "ok", sent: true, digest: "7".repeat(44), paid: "9 SUI", recheck: async () => "gone" }, () => {});
+  await waitFor(() => ended.length > 0, "the end", 6_000);
+  assert.deepEqual(ended, [["unknown", NOBODY_KNOWS.message]]);
+  await waitFor(() => says(`NOVA: ${NOBODY_KNOWS.message}`) && !says("Buying NOVA for 9 SUI"), "it takes the place of Buying");
 });
 
 test("a sale that fails on Sui takes the place of Selling, and reports itself too", async () => {

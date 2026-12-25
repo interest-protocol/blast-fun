@@ -10,6 +10,7 @@ import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
 import type { PressEnd } from "../trade/trade-rounds.ts";
+import { NOBODY_KNOWS } from "../trade/trade-settlement.ts";
 import { coinTellsTrade } from "../trade-flights.ts";
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "./own-trades.ts";
 import type { RowBuy } from "./phone-home-model";
@@ -183,4 +184,10 @@ export function showFailedTrade({ id, coin, digest, message, onShown }: Pick<Rec
   dropOwnTrade(receiptId);
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   showToast(message, { tone: "error", id: receiptId, transaction: { digest, status: "confirmed" }, onShown });
+}
+
+/** A one-tap trade that was sent, and nobody can say any more how it ended: its toast says so. Sui does not know it, so there is no link. */
+export function showLostTrade({ id, coin, digest, onShown }: Pick<Receipt, "id" | "coin" | "onShown"> & Readonly<{ digest: string }>) {
+  if (hasActiveToast(id)) dismissToast(id);
+  showToast(`${coin.symbol}: ${NOBODY_KNOWS.message}`, { tone: "neutral", id: tradeToastId(digest, coin.coinType), onShown });
 }

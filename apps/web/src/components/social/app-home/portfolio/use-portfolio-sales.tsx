@@ -6,13 +6,13 @@ import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ShellPortfolio } from "#web/components/social/shell-portfolio-context-model.ts";
-import { FAILED_ON_SUI, notTraded, showFailedTrade, showNotTraded, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
+import { FAILED_ON_SUI, notTraded, showFailedTrade, showLostTrade, showNotTraded, showTradeReceipt } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { atomsGrouped, atomsValue, qty } from "@blast/core/web/format.ts";
 import { saleKey, spend, type Spent } from "./portfolio-model.ts";
-import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
+import type { TradeLook } from "#web/components/social/trade/trade-kit.ts";
 import type { PressEnd } from "#web/components/social/trade/trade-rounds.ts";
-import { followTrade, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
+import { followTrade, NOBODY_KNOWS, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
 import type { QuickPay } from "../app-home-model.ts";
 
 /** One preset press: the coin, how it trades, and exactly what it sells. */
@@ -34,7 +34,7 @@ export type SellJob = Readonly<{
   toast: string;
 }>;
 
-type PendingSale = Readonly<{ job: SellJob; digest: string; recheck: () => Promise<TradeSettlement> }>;
+type PendingSale = Readonly<{ job: SellJob; digest: string; recheck: () => Promise<TradeLook> }>;
 
 type Reservation = Spent & Readonly<{ owner: string; coin: string; readAt: number }>;
 
@@ -104,17 +104,20 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     });
   }, []);
 
-  /** A sent sale has settled: the coin can be sold again, and its toast says how it ended. */
-  const settlePending = useCallback((key: string, pending: PendingSale, status: "confirmed" | "failed", free?: () => void) => {
+  /** A sent sale has settled, or nobody can say more: the coin can be sold again, and its toast says how it ended. */
+  const settlePending = useCallback((key: string, pending: PendingSale, status: Exclude<TradeLook, "pending">, free?: () => void) => {
     if (pendingSales.current.get(key) !== pending) return;
     const { job, digest } = pending;
     pendingSales.current.delete(key);
     const onShown = () => {
       free?.();
-      job.show(status, FAILED_ON_SUI);
+      if (status === "gone") job.show("unknown", NOBODY_KNOWS.message);
+      else job.show(status, FAILED_ON_SUI);
     };
-    setSpent((current) => status === "failed" ? releaseSale(current, job) : new Map(current));
+    // Only a sale that landed took the coins: after any other end the wallet's balance is what there is to sell.
+    setSpent((current) => status === "confirmed" ? new Map(current) : releaseSale(current, job));
     refresh();
+    if (status === "gone") return showLostTrade({ ...saleReceipt(job, "pending", digest), onShown });
     if (status === "confirmed") showTradeReceipt({ ...saleReceipt(job, "confirmed", digest), onShown });
     else showFailedTrade({ ...saleReceipt(job, "confirmed", digest), message: diagnosticMessage(notTraded("sell", job.coin.symbol, FAILED_ON_SUI), { code: "execution_failed" }), onShown });
   }, [refresh]);

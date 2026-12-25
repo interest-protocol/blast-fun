@@ -45,6 +45,8 @@ export type TradeSendInput = Readonly<{
 }>;
 
 export type TradeSettlement = "confirmed" | "failed" | "pending";
+/** `gone`: its time is over and Sui does not know it, so nobody can say more. */
+export type TradeLook = TradeSettlement | "gone";
 
 export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */

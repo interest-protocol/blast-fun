@@ -9,7 +9,7 @@ import { adoptSentTrades, anySentTrade, clearSentTrade, saveSentTrade, type Sent
 const DAY = 24 * 60 * 60_000;
 const digest = (letter: string) => letter.repeat(43);
 const sent = (letter: string, sentAt = Date.now()): SentTrade => ({
-  digest: digest(letter), sentAt, coins: [{ side: "buy", coin: "0xa::moon::MOON", symbol: "MOON", amount: "1 SUI" }], objects: [{ id: "0xc0", version: "7" }],
+  digest: digest(letter), sentAt, sponsored: true, coins: [{ side: "buy", coin: "0xa::moon::MOON", symbol: "MOON", amount: "1 SUI" }], objects: [{ id: "0xc0", version: "7" }],
 });
 
 test("a trade sent before a reload is handed out once, and gone once it settled", (t) => {
@@ -25,8 +25,8 @@ test("a trade sent before a reload is handed out once, and gone once it settled"
 test("a trade this page sent is its own to follow, and the page after a reload finds it", (t) => {
   const kept = browserStorage(t);
   const [first, second] = [sent("B"), sent("C")];
-  saveSentTrade("0x3", first, true);
-  saveSentTrade("0x3", second, true);
+  saveSentTrade("0x3", first);
+  saveSentTrade("0x3", second);
   assert.deepEqual(adoptSentTrades("0x3"), []);
   assert.deepEqual(JSON.parse(kept["blast:sent-trades:0x3"]!), [first, second]);
 });
@@ -42,7 +42,7 @@ test("a browser that blocks storage sends trades all the same", (t) => {
   const before = globalThis.window;
   globalThis.window = { get localStorage(): Storage { throw new Error("blocked"); } } as never;
   t.after(() => { globalThis.window = before; });
-  saveSentTrade("0x6", sent("F"), true);
+  saveSentTrade("0x6", sent("F"));
   assert.equal(anySentTrade(), false);
   clearSentTrade("0x6", sent("F"));
   assert.deepEqual(adoptSentTrades("0x6"), []);
@@ -53,7 +53,7 @@ test("the page of each curve coin knows of a lost one-tap trade, and is free aga
   const [moon] = sent("G").coins;
   const trade: SentTrade = { ...sent("G"), coins: [{ ...moon!, launchId: "0x1a" }, { ...moon!, side: "sell", launchId: "0x1b" }, moon!] };
   const open = () => ["0x1a", "0x1b"].map((launchId) => leftOpen({ launchId, address: "0x7" }).map(({ side, tapped }) => [side, tapped]));
-  saveSentTrade("0x7", trade, true);
+  saveSentTrade("0x7", trade);
   assert.deepEqual(open(), [[], []], "the round itself still waits for it");
   leaveOpenTrade(trade.digest);
   assert.deepEqual(open(), [[["buy", true]], [["sell", true]]]);

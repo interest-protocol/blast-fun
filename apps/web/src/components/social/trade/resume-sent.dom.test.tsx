@@ -44,3 +44,22 @@ test("trades sent before a reload say how they ended, each on its own coin, and 
   assert.equal(window.localStorage.getItem(`blast:sent-trades:${wallet}`), null);
   assert.deepEqual([adoptSentTrades(wallet), toldByPage], [[], []]);
 });
+
+test("a trade Sui no longer knows after its last moment is let go: its coin says once that nobody can say", async (t) => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
+  t.after(async () => act(async () => root.unmount()));
+  const wallet = normalizeSuiAddress("0xf2");
+  const place = { launchId: normalizeSuiAddress("0x1b"), address: wallet };
+  const [digest, sentAt] = ["D".repeat(43), Date.now() - 16 * 60_000];
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
+    { digest, sentAt, sponsored: true, coins: [{ side: "buy", coin: fixtureCoinType("LOST"), symbol: "LOST", amount: "1 SUI", launchId: place.launchId }], objects: [] },
+  ]));
+  keepOpenTrade(place, { digest, side: "buy", sponsored: true, tapped: true }, sentAt);
+  const world = batchWorld(wallet);
+  world.outcome = () => null;
+  void resumeSentTrades({ batch: async () => world.deps });
+  await waitFor(() => /LOST: Couldn’t check the trade\. See your activity before trying again\./.test(words()) && !/Buying LOST/.test(words()), "the coin's end");
+  assert.doesNotMatch(words(), /LOST not bought|Bought LOST/);
+  assert.deepEqual(Object.keys(window.localStorage).filter((key) => /sent-trades|open-trade/.test(key)), [], "a reload finds nothing to look for");
+});

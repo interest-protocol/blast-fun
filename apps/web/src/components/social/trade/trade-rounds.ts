@@ -10,7 +10,8 @@ import { withoutDiagnostic } from "#web/lib/errors.ts";
 import type { TradeAction } from "../coins/swap-model.ts";
 import type { BatchAsk, BatchEnd, BatchStopped, Landed } from "./batch-send.ts";
 import type { SentTrade } from "./sent-trades.ts";
-import type { TradeKit, TradeSettlement } from "./trade-kit.ts";
+import type { TradeKit, TradeLook } from "./trade-kit.ts";
+import { NOBODY_KNOWS } from "./trade-settlement.ts";
 import { inTime, inTurn, NotSent, pressPrice, STEP_MS, type TurnNews } from "./trade-turns.ts";
 
 /**
@@ -70,7 +71,7 @@ export type PressEnd =
   /** `paid`: when that was not the amount pressed. `received`: what a sale brought in. */
   | Readonly<{ kind: "ok"; sent: false; digest: string; paid?: string; received?: string }>
   /** Sui does not show it yet, and `recheck` finds out. */
-  | Readonly<{ kind: "ok"; sent: true; digest: string; paid?: string; recheck: () => Promise<TradeSettlement> }>
+  | Readonly<{ kind: "ok"; sent: true; digest: string; paid?: string; recheck: () => Promise<TradeLook> }>
   /** `unsure`: it may have been sent, and nobody could say. */
   | Readonly<{ kind: "failed"; message: string; unsure?: true }>
   /** The trader said no: nothing was sent. */
@@ -115,7 +116,6 @@ const WHY = {
 const WALLET_OPEN = "Your wallet was still open on the trades before it.";
 const ROUND_SLOW = "The trades before it took too long.";
 const TAKEN_OUT = "You took it out.";
-const UNSURE = "Couldn’t check the trade. See your activity before trying again.";
 const NOT_STARTED = "Nothing was sent. Try again.";
 
 const failed = (message: string): PressEnd => ({ kind: "failed", message });
@@ -373,7 +373,7 @@ function isStopped(error: unknown): error is BatchStopped {
 
 function stoppedEnd(stopped: BatchStopped | null, sent: boolean): PressEnd {
   if (stopped) return { kind: stopped.why === "cancelled" ? "cancelled" : "failed", message: stopped.message };
-  return sent ? { kind: "failed", message: UNSURE, unsure: true } : failed(NOT_STARTED);
+  return sent ? NOBODY_KNOWS : failed(NOT_STARTED);
 }
 
 const wallets = new Map<string, ReturnType<typeof walletRounds>>();
