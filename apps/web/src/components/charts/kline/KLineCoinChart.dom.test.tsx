@@ -325,7 +325,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   assert.equal(written("6,343,495"), "6,343,495", "a price keeps all its digits");
 });
 
-test("on a dollar chart of days, a trade or a tick of the quote coin draws no line again; a new high does, and its candle ends at it", async t => {
+test("on a dollar chart of days, a trade or a tick of the quote coin draws no line again; a new high does, and only today's candle follows it", async t => {
   const { KeyLevels } = await import("./key-levels.ts");
   const { AllTimeHigh } = await import("../../launchpad/chart/use-all-time-high.ts");
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
@@ -333,11 +333,13 @@ test("on a dollar chart of days, a trade or a tick of the quote coin draws no li
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const DAY = 86_400_000;
   const today = NOW - NOW % DAY;
+  const read = { usd: 8e-9, at: today - 2 * 3_600_000 };
   const show = async (close: string, quoteUsd: string, usd: number, on = true) => {
+    const high = usd === read.usd ? { usdAt: read.at } : { usdAt: today + 3_600_000, before: [read] };
     const candles = [today - DAY, today].map((bucketStart, index) => ({
       bucketStart, open: "2", high: "3", low: "1", close: index ? close : "2", volumeQuote: 1_000_000_000n, volumeUsd: "2", trades: 1,
     }));
-    await act(async () => root.render(<AllTimeHigh value={{ price: "3", usd, usdAt: today - 2 * 3_600_000 }}><KeyLevels value={on ? [{ id: "ath", price: "3", usd }] : []}>
+    await act(async () => root.render(<AllTimeHigh value={{ price: "3", usd, ...high }}><KeyLevels value={on ? [{ id: "ath", price: "3", usd }] : []}>
       <KLineCoinChart sources={[{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1d", migration: null, candles } }] as DrawnSeries[]}
         interval="1d" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
     </KeyLevels></AllTimeHigh>));
@@ -345,18 +347,21 @@ test("on a dollar chart of days, a trade or a tick of the quote coin draws no li
     const lines = chart.getOverlays({ groupId: "key-levels" });
     assert.equal(lines.length, on ? 1 : 0);
     const bars = chart.getDataList();
-    return { id: lines[0]?.id, value: lines[0]?.points[0]!.value, last: bars.at(-1)?.close, top: bars[0]?.high };
+    return { id: lines[0]?.id, value: lines[0]?.points[0]!.value, last: bars.at(-1)?.close, tops: bars.map((bar) => bar.high) };
   };
   const first = await show("2", "2", 8e-9);
-  assert.deepEqual([first.value, first.top], [8, 8], "the day of the high would end at $6 by its average rate");
-  assert.equal((await show("2", "2", 8e-9, false)).top, 8, "a switch never changes a candle");
+  assert.deepEqual([first.value, first.tops[0]], [8, 8], "the day of the high would end at $6 by its average rate");
+  assert.deepEqual((await show("2", "2", 8e-9, false)).tops, first.tops, "a switch never changes a candle");
+  const reloads = t.mock.method(init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!, "resetData");
   const again = await show("2", "2", 8e-9);
   const traded = await show("2.5", "2", 8e-9);
   assert.notEqual(traded.last, first.last, "the trade moved the last candle");
   assert.deepEqual([traded.id, traded.value], [again.id, 8]);
   assert.deepEqual((await show("2.5", "2.2", 8e-9)).id, again.id, "a tick of the quote coin");
   const higher = await show("2.5", "2.2", 9e-9);
-  assert.ok(higher.id !== again.id && higher.value! > 8.9 && higher.top === higher.value, "a new high moves both");
+  assert.notEqual(higher.id, again.id, "a new high moves the line");
+  assert.deepEqual([higher.value, ...higher.tops].map((value) => Number(value!.toFixed(6))), [9, 8, 9], "and today's candle, not the old high's");
+  assert.equal(reloads.mock.callCount(), 0, "nothing reloads the chart");
 });
 
 test("a shared candle only shows arrows for the group on the pin", async t => {

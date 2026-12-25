@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { atPeak, dollarBars, dollarPeak, provenHigh, tradedHigh, type Bar } from "./candle-bars.ts";
+import { atPeaks, dollarBars, dollarPeak, provenHigh, tradedHigh, type Bar } from "./candle-bars.ts";
 import { barChanges, barTone, fillGaps, foldTrades } from "./kline-model.ts";
 
 const HOUR = 3_600_000;
@@ -143,16 +143,23 @@ test("a day's candle tops out at the dollar high the line is drawn at, and no ca
   const day = (index: number, open: number, close: number, high: number) => ({ ...priced(index * DAY, close, 1, open), high });
   // At the day's average rate the best trade reads 6.90, though it was paid 7.21; another day reads over both.
   const days = [day(1, 5, 6, 6.9), day(2, 6, 4, 7.5), day(3, 4, 3, 4)];
-  const highs = (...from: Parameters<typeof atPeak>) => atPeak(...from).map(({ high }) => high);
-  assert.deepEqual(highs(days, "1d", { usd: 7.21, at: DAY + 5 * HOUR }), [7.21, 7.21, 4]);
-  assert.deepEqual(highs([day(1, 5, 6, 8), day(2, 6, 9, 9.5)], "1d", { usd: 7, at: DAY }), [7, 9], "never under its own body");
-  assert.equal(atPeak(days, "1d", { usd: 7.21, at: DAY })[2], days[2], "a candle that stays the same is the same bar");
-  assert.deepEqual(highs(days, "1d", { usd: 7.21 }), [6.9, 7.21, 4], "an hour nobody could read names no candle");
-  assert.equal(atPeak(days, "1h", { usd: 7.21, at: DAY }), days, "an hour's candle says its own high");
-  assert.equal(atPeak(days, "1d", null), days);
+  const highs = (...from: Parameters<typeof atPeaks>) => atPeaks(...from).map(({ high }) => high);
+  const peak = { usd: 7.21, at: DAY + 5 * HOUR };
+  assert.deepEqual(highs(days, "1d", [peak]), [7.21, 7.21, 4]);
+  assert.deepEqual(highs([day(1, 5, 6, 8), day(2, 6, 9, 9.5)], "1d", [{ usd: 7, at: DAY }]), [7, 9], "never under its own body");
+  assert.equal(atPeaks(days, "1d", [peak])[2], days[2], "a candle that stays the same is the same bar");
+  assert.deepEqual(highs(days, "1d", [{ usd: 7.21 }]), [6.9, 7.21, 4], "an hour nobody could read names no candle");
+  assert.equal(atPeaks(days, "1h", [peak]), days, "an hour's candle says its own high");
+  assert.equal(atPeaks(days, "1d", []), days);
+  // Live trades raise the high on day 3, and again on day 4: only the candle still running follows each.
+  const third = { usd: 7.4, at: 3 * DAY + HOUR }, fourth = { usd: 8, at: 4 * DAY + HOUR };
+  const longer = [...days, day(4, 3, 5, 5)];
+  assert.deepEqual(highs(days, "1d", [peak, third]), [7.21, 7.21, 7.4]);
+  assert.deepEqual(highs(longer, "1d", [peak, third]), [7.21, 7.21, 7.4, 5]);
+  assert.deepEqual(highs(longer, "1d", [peak, third, fourth]), [7.21, 7.21, 7.4, 8]);
   // A redrawn older bar reloads the whole chart: the high of a coin paid in dollars differs from its candle's in the last digits only.
   const [top] = dollarBars([{ ...priced(0, 5, 1), high: 6, low: 4 }], 1, 1, "1d", 0);
-  for (const usd of [6 * (1 - 1e-15), 6 * (1 + 1e-15)]) assert.equal(atPeak([top!], "1d", { usd, at: 0 })[0], top);
+  for (const usd of [6 * (1 - 1e-15), 6 * (1 + 1e-15)]) assert.equal(atPeaks([top!], "1d", [{ usd, at: 0 }])[0], top);
 });
 
 test("the high on screen is a trade's or the price now, never a quiet bar repriced since", () => {

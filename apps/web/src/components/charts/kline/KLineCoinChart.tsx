@@ -22,7 +22,7 @@ import {
   axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
-import { atPeak, barReader, dollarBars, opensAtTrade, preciseDollars, provenHigh, withLastTrade, type DollarPeak } from "./candle-bars.ts";
+import { atPeaks, barReader, dollarBars, opensAtTrade, preciseDollars, provenHigh, withLastTrade, type DollarPeak } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
 import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
@@ -1019,14 +1019,15 @@ function useLiveBars(sources: readonly DrawnSeries[], interval: CandleInterval, 
     if (!poolPrices(memeDecimals, quoteDecimals, quoteUsd).usd) return { bars, priceNow: paid };
     const now = Number(quoteUsd);
     const drawn = dollarBars(withLastTrade(bars, listed, interval, quoteDecimals), now, coins, interval, bucket);
-    return { bars: atPeak(drawn, interval, plotPeak(allTimeHigh, memeDecimals, coins)), priceNow: paid && paid * now };
+    return { bars: atPeaks(drawn, interval, plotPeaks(allTimeHigh, memeDecimals, coins)), priceNow: paid && paid * now };
   }, [bars, listed, memeDecimals, quoteDecimals, quoteUsd, coins, interval, bucket, allTimeHigh]);
 }
 
-/** The coin's dollar high on the plot's scale, or null when it is not known there. */
-function plotPeak(high: LifetimeHigh | null, memeDecimals: number | null, coins: number | null): DollarPeak | null {
-  if (!high?.usd || memeDecimals === null || !coins) return null;
-  return { usd: high.usd * 10 ** memeDecimals * coins, at: high.usdAt };
+/** The coin's dollar highs of this visit on the plot's scale, oldest first. None when they are not known there. */
+function plotPeaks(high: LifetimeHigh | null, memeDecimals: number | null, coins: number | null): readonly DollarPeak[] {
+  if (!high?.usd || memeDecimals === null || !coins) return [];
+  const scale = 10 ** memeDecimals * coins;
+  return [...high.before ?? [], { usd: high.usd, at: high.usdAt }].map(({ usd, at }) => ({ usd: usd * scale, at }));
 }
 
 /** The start of the bucket now in, moving on at each bucket boundary: a candle is finished then, trade or no trade. */

@@ -271,15 +271,20 @@ export function dollarPeak(bars: readonly Bar[], openTraded: boolean): Required<
 }
 
 /**
- * Dollar bars that agree with the high's line, which is drawn at `peak`. Bars longer than an hour count their high at an
- * average rate (`preciseDollars`), so the one the peak was in could end under the line, and another over it. That one
- * takes the peak, and no other stands above it. A bar always reaches its own open and close.
+ * Dollar bars that agree with the high's line. Bars longer than an hour count their high at an average rate
+ * (`preciseDollars`), so the one the high was in could end under the line, and another over it. That one takes the high,
+ * and no other stands above it. A bar always reaches its own open and close.
+ *
+ * `peaks` is each high the visit saw, oldest first: the line is at the last one. A bar goes by the last peak up to its
+ * own time, or by the first, so one that ended before the high was raised stays as it was drawn.
  */
-export function atPeak(bars: readonly Bar[], interval: CandleInterval, peak: DollarPeak | null): readonly Bar[] {
-  if (!peak || preciseDollars(interval)) return bars;
-  const reached = peak.at === undefined ? null : candleBucketStart(interval, peak.at);
+export function atPeaks(bars: readonly Bar[], interval: CandleInterval, peaks: readonly DollarPeak[]): readonly Bar[] {
+  if (!peaks.length || preciseDollars(interval)) return bars;
+  const reached = peaks.map(({ at }) => at === undefined ? -Infinity : candleBucketStart(interval, at));
   return bars.map((bar) => {
-    const traded = bar.timestamp === reached ? peak.usd : Math.min(bar.high, peak.usd);
+    const last = Math.max(0, reached.findLastIndex((start) => start <= bar.timestamp));
+    const { usd } = peaks[last]!;
+    const traded = reached[last] === bar.timestamp ? usd : Math.min(bar.high, usd);
     const high = Math.max(traded, bar.open, bar.close);
     // The same bar where nothing moved: an older bar that changes reloads the whole chart.
     return sameDollars(high, bar.high) ? bar : { ...bar, high };

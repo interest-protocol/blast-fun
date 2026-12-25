@@ -8,11 +8,11 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { waitFor } from "../../../../test/fixtures/social/test-dom.ts";
-import type { ChartSnapshot } from "./chart-client";
+import type { ChartPoolRead, ChartSnapshot } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
 import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
 import { makeQueryClient } from "#web/lib/query/client.ts";
-import { atFirstTrade, lifetimeHigh, peakUsd, useAllTimeHigh, useRaiseAllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade, useSharedLifetimeUsd, type LifetimeHigh } from "./use-all-time-high.ts";
+import { atFirstTrade, lifetimeHigh, peakUsd, useAllTimeHigh, usePoolAllTimeHigh, useRaiseAllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade, useSharedLifetimeUsd, type LifetimeHigh } from "./use-all-time-high.ts";
 
 function Shown() {
   const high = useSharedLifetimeUsd("0x1::a::A", "usd");
@@ -245,6 +245,37 @@ test("each live trade raises the high at the quote coin's price of its arrival, 
   assert.deepEqual(await at(trade("4", "19"), "3"), reached("20", 19 * .003, 4), "a dollar high under the high in the quote coin");
   assert.deepEqual(await at(trade("5", "30"), null), reached("30", 19 * .003, 4), "no rate");
   assert.deepEqual(await at(trade("6", null), "9"), reached("30", 19 * .003, 4), "no price");
+  await unmount();
+});
+
+test("a visit keeps the highs it saw before the one now: the first read's, and the last of each hour that raised it", async () => {
+  const client = new QueryClient();
+  const { act, render, unmount } = await mount(client);
+  const HOUR = 3_600_000;
+  let read = 7;
+  function Chart({ trade }: Readonly<{ trade: CandleTrade | null }>) {
+    const lifetime = usePoolAllTimeHigh("0x1::a::A", "cetus:0x1", undefined, true, {
+      chart: async () => ({ ...pool("venue", [candle(1, String(read), "1000")])[1] as ChartPoolRead, readAt: 9 * DAY }),
+      candles: async () => null,
+    });
+    useRaiseHighByTrade("0x1::a::A", trade, "1", 0, lifetime !== null);
+    return null;
+  }
+  const seen = async (price: string | null, at = 0) => {
+    await render(<Chart trade={price ? { poolKey: "cetus:0x1", receivedAt: 1, trade: { cursor: String(at), price, timestampMs: at } } as unknown as CandleTrade : null} />);
+    await waitFor(() => client.getQueryData(key) !== undefined, "the read");
+    const { usd, usdAt, before } = client.getQueryData<LifetimeHigh>(key)!;
+    return [...before ?? [], { usd, at: usdAt }].map((peak) => [peak.usd, peak.at === undefined ? null : peak.at / HOUR]);
+  };
+  const first = [7, null];
+  assert.deepEqual(await seen(null), [first]);
+  assert.deepEqual(await seen("8", 216 * HOUR), [first, [8, 216]]);
+  assert.deepEqual(await seen("9", 216.5 * HOUR), [first, [9, 216.5]], "the same hour");
+  assert.deepEqual(await seen("8", 217 * HOUR), [first, [9, 216.5]], "no higher");
+  assert.deepEqual(await seen("10", 218 * HOUR), [first, [9, 216.5], [10, 218]]);
+  read = 12;
+  await act(async () => { await client.refetchQueries({ queryKey: key }); });
+  assert.deepEqual(await seen(null), [first, [9, 216.5], [10, 218], [12, null]], "read again");
   await unmount();
 });
 

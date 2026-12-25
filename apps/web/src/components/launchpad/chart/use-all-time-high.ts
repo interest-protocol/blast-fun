@@ -1,6 +1,6 @@
 import { createContext, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { notifyManager, useQuery } from "@tanstack/react-query";
-import { readPoolCandles, type CandleRequest, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { notifyManager, replaceEqualDeep, useQuery } from "@tanstack/react-query";
+import { candleBucketStart, readPoolCandles, type CandleRequest, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { barReader, dollarHighs, dollarOpen, dollarPeak, firstRate, opensAtTrade, preciseDollars, type Bar, type DollarPeak } from "#web/components/charts/kline/candle-bars.ts";
@@ -50,6 +50,8 @@ export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">> & Readonly<
   usdAt?: number;
   /** The dollars per quote atom the whole history counts at, when no trade in it recorded its dollars. */
   par?: number;
+  /** The dollar highs the visit saw before this one, oldest first: the first read's, then the last of each hour. */
+  before?: readonly DollarPeak[];
 }>;
 
 /** What the lifetime read answers: the high, and the dollars per coin atom the chart's first bar opened at, with its time when a read said it nearer than a day. */
@@ -147,9 +149,26 @@ async function nearerLifetime(snapshot: Pick<ChartSnapshot, "pools">, now: numbe
   return lifetime && peak ? reaching({ ...lifetime, usd: peak.usd, usdAt: peak.at }, { usd: lifetime.firstUsd ?? 0, at: lifetime.firstAt }) : lifetime;
 }
 
+const hourOf = (at: number | undefined) => at === undefined ? null : candleBucketStart("1h", at);
+
+/** The lifetime now, with the highs it has passed since the visit's first read: a finished candle stays drawn to those. */
+function withHighsBefore(known: Lifetime | null | undefined, now: Lifetime | null): Lifetime | null {
+  if (!known?.usd || !now?.usd) return now;
+  let { before } = known;
+  const replaced = before !== undefined && hourOf(known.usdAt) === hourOf(now.usdAt);
+  if (now.usd > known.usd && !replaced) before = [...before ?? [], { usd: known.usd, at: known.usdAt }];
+  return replaceEqualDeep(known, before ? { ...now, before } : now);
+}
+
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
-/** The chart folds newer highs in from its own candles, so the daily read can be minutes old. */
-const LIFETIME_CACHE = { staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false } as const;
+/**
+ * The chart folds newer highs in from its own candles, so the daily read can be minutes old. Each write to the cache,
+ * a read's or a raise, goes through `withHighsBefore`.
+ */
+const LIFETIME_CACHE = {
+  staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false,
+  structuralSharing: (known: unknown, now: unknown) => withHighsBefore(known as Lifetime | null | undefined, now as Lifetime | null),
+} as const;
 
 /** The coin's all-time high and first price from its daily history: one cached read per pool per coin, shared by every caller. */
 export function useAllTimeHigh(coinType: string, source: ChartSource, dependencies: MarketDataDependencies, enabled = false) {
