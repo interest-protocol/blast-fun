@@ -8,9 +8,10 @@
  *    then beats the base whatever the chunk order, and there is no layer order for chunk order to decide.
  * 2. The other global (non-module) sheets never size elements through an unscoped element selector: a `button` or `img`
  *    rule there reaches every page and fights the kit and the modules on specificity ties.
- * 3. Only the root layout and the page that stands in for it load the global sheets. Beside a component, one of them comes
- *    after a module on the pages that import that module first, and then Next may put it after every module: the kit's ring
- *    beat the Home row's own and ran into the coin's name.
+ * 3. Only shared-sheets.ts imports the global sheets, and every file directly in `app/` imports it first. Those files are
+ *    part of every page, and Next links the not-found page's sheets even before the layout's. Next also packs sheets of
+ *    different pages together, so one component's sheet ahead of the kit there pulls others with it: the kit's ring beat
+ *    the Home row's own and ran into the coin's name.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -115,11 +116,17 @@ test("global sheets outside the base layer never size elements through an unscop
   assert.deepEqual(offenders, []);
 });
 
-test("global sheets load with the root layout, so no page meets one of its own sheets first", () => {
+test("the global sheets come first on every page", () => {
   const importers = readdirSync(SRC, { recursive: true, encoding: "utf8" })
-    .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.") && !file.startsWith("app/dev/"))
+    .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test."))
     .filter((file) => /^import "[^"]*(?<!\.module)\.css";/m.test(readFileSync(join(SRC, file), "utf8")));
-  assert.deepEqual(importers.sort(), ["app/global-error.tsx", "app/layout.tsx"]);
+  assert.deepEqual(importers, ["app/shared-sheets.ts"]);
+
+  const app = join(SRC, "app");
+  const late = readdirSync(app)
+    .filter((file) => file.endsWith(".tsx") && !file.includes(".test."))
+    .filter((file) => /^import .*/m.exec(readFileSync(join(app, file), "utf8"))?.[0] !== 'import "./shared-sheets.ts";');
+  assert.deepEqual(late, []);
 });
 
 test("the size check catches the #381 shape and passes scoped and keyframe rules", () => {

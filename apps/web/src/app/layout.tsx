@@ -1,3 +1,5 @@
+import "./shared-sheets.ts";
+
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { connection } from "next/server";
@@ -10,17 +12,6 @@ import { keepListedCoins } from "#web/lib/listed-coins.server.ts";
 import { GateAwareFetch } from "#web/components/api-gate/GateAwareFetch.tsx";
 import { DisclosureMotion } from "#web/components/blast-ui/DisclosureMotion.tsx";
 import { geist } from "#web/components/blast-ui/geist-font.ts";
-import "@fontsource/vt323/400.css";
-import "./globals.css";
-// The shared sheets load here, never beside a component, so every page's own sheet comes after them (global-css-cascade.test.ts).
-// library-csp.css holds the UI libraries' static styles (OA-28, ui-libraries.md): what base-ui would otherwise write inline.
-// sonner's own sheet is the `<style>` it inserts when its module loads, which the CSP allows by its hash (OA-30).
-import "#web/components/ui-libraries/library-csp.css";
-import "#web/components/blast-ui/blast-ui.css";
-import "#web/components/blast-ui/kit/kit.css";
-import "#web/components/blast-ui/cursor-images.gen.css";
-import "#web/components/blast-ui/cursors.css";
-import "#web/components/blast-ui/coin-motion.css";
 
 export const metadata: Metadata = siteMetadata();
 
