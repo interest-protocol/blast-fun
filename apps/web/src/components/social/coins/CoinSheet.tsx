@@ -201,6 +201,15 @@ function availableCoinScreen(screen: CoinScreen, coins: readonly WalletCoinView[
   return screen;
 }
 
+/** The coin a wallet's Buy starts on once its balances are read: SUI to spend beside no USDC, null for USDC, undefined while unread. */
+function buyStartCoin(usdc: WalletCoinBalance, sui: WalletCoinBalance): WalletCoinView | null | undefined {
+  if (usdc.status !== "ready") return undefined;
+  if (usdc.atoms !== ZERO_ATOMS) return null;
+  if (sui.status !== "ready") return undefined;
+  const coin = { ...PUBLIC_BASE_COINS.find((base) => base.key === "sui")!, atoms: sui.atoms };
+  return spendableAtoms(coin) > ZERO_ATOMS ? coin : null;
+}
+
 /**
  * A coin page's Buy opens on USDC. A wallet with none, and SUI to spend, starts on SUI, as Limit and DCA do. Decided
  * once, and never under an amount or a coin the trader chose. A presale's ticket (`purchase`) picks its own coin.
@@ -209,10 +218,8 @@ function useBuyStart({ inline, open, trading }: Pick<CoinSheetProps, "inline" | 
   const asks = Boolean(inline && open && trading.signedIn && !trading.sessionPending && !purchase) && opening.in === "usdc" && opening.out !== "sui";
   const usdc = useWalletCoinBalance(trading.walletAddress, USDC_COIN_TYPE, asks);
   const none = usdc.status === "ready" && usdc.atoms === ZERO_ATOMS;
-  const read = useWalletCoinBalance(trading.walletAddress, SUI_COIN_TYPE, asks && none);
-  const sui = read.status === "ready" ? { ...PUBLIC_BASE_COINS.find((coin) => coin.key === "sui")!, atoms: read.atoms } : undefined;
-  const decided = usdc.status === "ready" && !none ? null : sui && (spendableAtoms(sui) > ZERO_ATOMS ? sui : null);
-  return useSettledPayDefault(decided, chosen, trading.walletAddress ?? "").coin?.key ?? null;
+  const sui = useWalletCoinBalance(trading.walletAddress, SUI_COIN_TYPE, asks && none);
+  return useSettledPayDefault(buyStartCoin(usdc, sui), chosen, trading.walletAddress ?? "").coin?.key ?? null;
 }
 
 function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline" | "open" | "trading" | "walletDraft" | "pageTrade"> & Readonly<{ titleId: string }>, firstIsPurchase: boolean) {
