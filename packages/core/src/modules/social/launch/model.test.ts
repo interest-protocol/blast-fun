@@ -230,6 +230,18 @@ test("recipients are paid in tokens only, and 0x0 is refused as the contract doe
   assert.equal(args.allocationPlan.lpQuoteBps, 9_850n);
 });
 
+test("a payout address that cannot be paid says what is wrong with it", () => {
+  const wallet = `0x${"ab".repeat(32)}`;
+  const said = (address: string) => launchIssues(finished({ curve_bps: 7_000, recipients: [{ label: "Team", address, bps: 1_000 }], creator_fee_recipient: address }), { rules: RULES, logoUrl: LOGO })
+    .filter((issue) => /address|creator_fee_recipient/.test(issue.path)).map((issue) => issue.message);
+  assert.deepEqual(said(wallet), []);
+  assert.deepEqual(said("0x2"), ["63 characters missing", "63 characters missing"]);
+  assert.deepEqual(said(`0x${"0".repeat(64)}`), ["Not a wallet", "Not a wallet"]);
+  assert.deepEqual(said(wallet.slice(0, -2)), ["2 characters missing", "2 characters missing"]);
+  assert.deepEqual(said(wallet.slice(2)), ["Add 0x in front", "Add 0x in front"]);
+  assert.deepEqual(said("nope"), ["Not a Sui address", "Enter a full Sui address or an @handle"]);
+});
+
 test("venues follow the quote coin", () => {
   const usdc = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
   const rules = { ...RULES, quotes: [...RULES.quotes, usdc] };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { AIRDROP_MAX_RECIPIENTS, batchesOf, draftIssue, applyLoad, applyPaste, commonAmount, isListPaste, largestFirst, listedRows, parseRows, pasteRows, rowsFromText, sameAmountAtoms, totalAtoms, type DraftRow } from "./airdrop-model.ts";
+import { AIRDROP_MAX_RECIPIENTS, batchesOf, draftIssue, applyLoad, applyPaste, commonAmount, isListPaste, largestFirst, listedRows, parseRows, pasteRows, rowsFromText, sameAmountAtoms, totalAtoms, writtenOut, type DraftRow } from "./airdrop-model.ts";
 
 const A = `0x${"a".repeat(64)}`;
 const B = `0x${"B".repeat(64)}`;
@@ -87,11 +87,11 @@ test("the same amount: addresses only, repeats sent once and noted on the repeat
 });
 
 test("amounts per wallet: repeats added together; each bad row says what to fix", () => {
-  const list = parseRows(rows([A, "1.5"], [b, "2"], [A, "0.25"], ["0x123", "1"], [b], [b, "1 2"], [b, "1.1234567"], ["kai.sui", "1"], ["", "4"], ["", ""]), "listed", 6, null);
+  const list = parseRows(rows([A, "1.5"], [b, "2"], [A, "0.25"], [A.slice(0, -2), "1"], [b], [b, "1 2"], [b, "1.1234567"], ["kai.sui", "1"], ["", "4"], ["", ""]), "listed", 6, null);
   assert.deepEqual(list.recipients, [{ address: A, atoms: 1_750_000n }, { address: b, atoms: 2_000_000n }]);
   assert.equal(list.repeated, 1);
   assert.deepEqual(list.issues, [
-    { id: 3, reason: "Not a Sui address" },
+    { id: 3, reason: "2 characters missing" },
     { id: 4, reason: "Add an amount" },
     { id: 5, reason: "One amount per wallet" },
     { id: 6, reason: "Amount must be above 0 with at most 6 decimals" },
@@ -99,6 +99,21 @@ test("amounts per wallet: repeats added together; each bad row says what to fix"
     { id: 8, reason: "Add the wallet address" },
   ]);
   assert.equal(list.notes.get(2)?.text, "Repeat, amounts added together");
+});
+
+test("a system address is sent in full and called what it is; Send waits while one stands short, typed or pasted, and 0x0 is refused", () => {
+  const framework = `0x${"2".padStart(64, "0")}`;
+  assert.deepEqual(["0x2", "0X2", B, A.slice(0, -2)].map(writtenOut), [framework, framework, B, A.slice(0, -2)], "only a system address is ever written out");
+  const pasted = rowsFromText(`${B}\n0x7a3f\n0x0\n0x2\n0x7a3f0b3d\n0x${"0".repeat(64)}`, 0).rows;
+  assert.equal(pasted[1]!.address, "0x7a3f", "as it was pasted");
+  const { unwritten, issues } = parseRows(pasted, "same", 6, 5n);
+  assert.deepEqual([unwritten, issues], [[1, 3], [{ id: 2, reason: "Not a wallet" }, { id: 4, reason: "56 characters missing" }, { id: 5, reason: "Not a wallet" }]]);
+  const read = (...typed: string[]) => parseRows(rows(...typed.map((address): [string] => [address])), "same", 6, 5n);
+  const list = read(framework, A, "0x2");
+  assert.deepEqual(list.recipients.map((to) => to.address), [framework, A]);
+  assert.deepEqual([list.notes.get(0), list.notes.get(2)?.kind, list.notWallets], [{ kind: "caution", text: "Not a wallet. Coins sent here can’t come back." }, "repeat", 1]);
+  const issue = (typed: string) => draftIssue({ coinChosen: true, mode: "same", sameAtoms: 5n, list: read(typed), balanceAtoms: null });
+  assert.deepEqual([issue("0x2"), issue(framework), issue(B)], ["unwritten", null, null]);
 });
 
 test("batches keep send order and the last one carries the remainder", () => {

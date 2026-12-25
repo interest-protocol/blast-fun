@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { exactDecimal, groupedExact, numShortExact } from "@blast/core/lib/exact-amount.ts";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import { pctText } from "@blast/core/lib/format.ts";
 import { MAX_VESTING_DURATION_MS } from "@interest-protocol/blast-sdk";
@@ -156,8 +156,6 @@ export function nearestTierFee(venue: CreateVenue, fee: number): number {
 // ---- formats the messages use ----
 
 const count = (value: number) => value.toLocaleString("en-US");
-
-const ZERO_ADDRESS = /^0x0{64}$/i;
 
 export const sumBps = (shares: readonly { bps: number }[]): number => shares.reduce((sum, share) => sum + (share.bps || 0), 0);
 
@@ -442,8 +440,8 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
   function recipientAddressIssue(address: string, label: string, seen: ReadonlySet<string>): string | null {
     const whose = label ? `: ${label}` : "";
     if (!address) return `Add ${label ? `${label}'s` : "a"} Sui address`;
-    if (!isWholeSuiAddressInput(address)) return `Not a Sui address${whose}`;
-    if (ZERO_ADDRESS.test(address)) return `Zero address${whose}`;
+    const problem = payeeProblem(address);
+    if (problem) return `${problem}${whose}`;
     return seen.has(address) ? `Wallet used twice${whose}` : null;
   }
 

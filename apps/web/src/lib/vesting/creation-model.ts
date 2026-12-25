@@ -9,6 +9,7 @@ import {
   parseVestingAmount,
   type CreateVesting,
 } from "@blast/core/modules/vesting/model.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-input.ts";
 const DAY = 86_400_000n;
 export type Release = Readonly<{ key: string; date: string; amount: string }>;
@@ -212,6 +213,11 @@ function addressAction(field: keyof typeof ADDRESS_ACTIONS, address: string): [a
   return [SUI_ADDRESS_WANTED, false];
 }
 
+function addressMessage(address: string, problem: string): string {
+  if (!address || dotSuiName(address) !== null) return "Enter a full Sui address: 0x followed by 64 hexadecimal characters.";
+  return problem;
+}
+
 export function createIntent(
   input: CreationInput,
   now = BigInt(Date.now()),
@@ -220,15 +226,8 @@ export function createIntent(
   const addresses: (keyof typeof ADDRESS_ACTIONS)[] = input.cancelable ? ["beneficiary", "refund", "capRecipient"] : ["beneficiary"];
   for (const field of addresses) {
     const address = input[field].trim();
-    if (
-      !/^0x[\da-f]{64}$/i.test(address) ||
-      /^0x0{64}$/i.test(address)
-    )
-      throw new CreationFieldError(
-        field,
-        "Enter a full Sui address: 0x followed by 64 hexadecimal characters.",
-        ...addressAction(field, address),
-      );
+    const problem = payeeProblem(address);
+    if (problem) throw new CreationFieldError(field, addressMessage(address, problem), ...addressAction(field, address));
   }
   return createVestingSchema.parse({
     action: "create",

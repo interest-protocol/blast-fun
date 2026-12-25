@@ -29,6 +29,10 @@
 [data-blast-ui] .all.all { margin-inline-end: -.5rem; padding-inline: .5rem; gap: .25rem; font-size: .875rem; color: var(--ink-2); }
 .all::after { content: ""; position: absolute; inset: -.375rem 0; }
 
+/* The button stands where it stood when a line comes under it. */
+.older { display: grid; justify-items: center; gap: .25rem; padding-block: .5rem; }
+.older > p { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
+
 [data-blast-ui] .do.do { inline-size: 5rem; padding-inline: 0; gap: .25rem; }
 [data-blast-ui] .bolt.bolt { color: var(--pink-ink); }
 .bolt[data-short] { opacity: .6; }
