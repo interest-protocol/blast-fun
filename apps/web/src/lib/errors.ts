@@ -169,7 +169,7 @@ export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic =
 }
 
 /** Outcomes the sentence already says in full. Their code tells nobody more, unless it comes with a server's reference. */
-const SAID_IN_FULL = /^Code: (?:rejected|wallet_rejected|request_cancelled|execution_unconfirmed)\.$/;
+const SAID_IN_FULL = /^Code: (?:rejected|wallet_rejected|request_cancelled|execution_unconfirmed|insufficient[_-]balance)\.$/;
 const DIAGNOSTIC = / Code: [\w/:-]+\.(?: Reference: [\w-]+\.)?/g;
 
 /** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
