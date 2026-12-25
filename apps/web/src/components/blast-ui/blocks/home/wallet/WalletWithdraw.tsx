@@ -25,9 +25,9 @@ const WITHDRAW_FIELD = { query: "ws-wd-q", amount: "ws-wd-amt", to: "ws-wd-to" }
 const LINE_ID = "ws-wd-line";
 const ACTION_ID = "ws-wd-go";
 
-/** Focuses one of the Withdraw fields once it is on screen. */
+/** Focuses one of the Withdraw fields on screen. From a press that brings it there, use `changeStep`. */
 export function focusWithdrawField(field: keyof typeof WITHDRAW_FIELD) {
-  requestAnimationFrame(() => document.getElementById(WITHDRAW_FIELD[field])?.focus());
+  document.getElementById(WITHDRAW_FIELD[field])?.focus();
 }
 
 export type WithdrawPreset = 25 | 50 | 75 | 100;

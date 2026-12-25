@@ -330,6 +330,16 @@ export async function pressDuring(button: HTMLElement, change: () => Promise<voi
   await send("click");
 }
 
+/** jsdom lets the focused element leave the page in silence. A browser says it lost the focus, and an open window then takes it. */
+export function sayFocusLeaves(t: TestContext) {
+  const { removeChild } = Node.prototype;
+  t.mock.method(Node.prototype, "removeChild", function leave<T extends Node>(this: Node, child: T): T {
+    const { activeElement } = document;
+    if (activeElement !== document.body && child.contains(activeElement)) activeElement?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    return removeChild.call(this, child) as T;
+  });
+}
+
 export function recordClipboardWrites(t: TestContext) {
   const writes: string[] = [];
   const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");

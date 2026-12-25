@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { flushSync } from "react-dom";
 import { useStore } from "zustand";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
+import { changeStep } from "#web/components/blast-ui/kit/dialog-parts.ts";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { useToast, type ToastCoin } from "#web/components/blast-ui/Toasts.tsx";
 import { useHasMouse } from "#web/components/ui-libraries/browser-prefs.ts";
@@ -35,11 +35,7 @@ export function ThesisWindow() {
   /** The step's field. On a touch screen the keyboard waits for a tap on it. */
   const field = () => hasMouse ? step.current?.querySelector<HTMLElement>("input, textarea") : null;
 
-  function go(next: ToastCoin | null) {
-    flushSync(() => pickThesisCoin(next));
-    // The control just pressed left with its step. At once: a moment later the window itself takes the focus it lost.
-    field()?.focus();
-  }
+  const go = (next: ToastCoin | null) => changeStep(() => pickThesisCoin(next), () => field()?.focus());
 
   function posted() {
     closeThesisWindow();

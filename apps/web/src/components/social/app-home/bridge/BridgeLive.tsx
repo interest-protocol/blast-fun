@@ -12,6 +12,7 @@ import {
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import { focusBridgeField } from "#web/components/blast-ui/blocks/home/bridge/bridge-fields.ts";
 import type { AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
+import { changeStep } from "#web/components/blast-ui/kit/dialog-parts.ts";
 import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 
 import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
@@ -374,10 +375,13 @@ function Inbound({ panel, card, flippedRef, blast, onDone, addressProblem }: Dir
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {
       const done = shownRow && panel.watched[shownRow.hash]?.state === "done";
-      send.clearTransfer();
-      panel.go(FORM);
-      if (done) onDone?.();
-      else focusAmount();
+      const toForm = () => {
+        send.clearTransfer();
+        panel.go(FORM);
+      };
+      if (!done) return changeStep(toForm, focusAmount);
+      toForm();
+      onDone?.();
     },
   };
 
@@ -621,9 +625,10 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone, addressProble
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {
       const done = shownRow && panel.watched[shownRow.hash]?.state === "done";
-      panel.go(FORM);
-      if (done) onDone?.();
-      else focusAmount();
+      const toForm = () => panel.go(FORM);
+      if (!done) return changeStep(toForm, focusAmount);
+      toForm();
+      onDone?.();
     },
   };
 

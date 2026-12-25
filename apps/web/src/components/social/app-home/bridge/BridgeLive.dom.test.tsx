@@ -943,6 +943,9 @@ test("a bridge on its way shows and is followed at once; past ones land together
   await waitFor(() => rows().length === 3, "all three");
   await waitFor(() => /Couldn’t check/.test(rows()[1]?.textContent ?? ""), "a status that cannot be read");
   assert.match(rows()[2]?.textContent ?? "", /18\.66/);
+  await panel.click(rows()[1] ?? null);
+  await panel.click(panel.primary());
+  assert.ok(dom.document.activeElement === panel.q("#ws-br-amt"), "Bridge more goes on in the amount, before the window takes the focus");
 });
 
 test("progress never rewinds within a receipt and resets for another transfer", async (t) => {
