@@ -259,9 +259,9 @@ for (const [how, result, words] of [
   });
 }
 
-for (const [late, checks] of [["by the next press", []], ["only by a later check", [pending]]] as const) {
+for (const [late, checks] of [["by the next press", 0], ["only by a second check", 1]] as const) {
   test(`an equal withdrawal says that nothing new was sent, once the first has landed ${late}`, async (t) => {
-    answers.push(pending, ...checks, sent, sent);
+    answers.push(...Array.from({ length: 1 + checks }, () => pending), sent, sent);
     const { button, close, fill, press, text } = await withdrawal(t);
     const first = await press();
     await waitFor(() => button().textContent === "Check withdrawal", "the way to check it");
@@ -269,7 +269,7 @@ for (const [late, checks] of [["by the next press", []], ["only by a later check
     await fill();
     assert.equal(button().textContent, "Withdraw 1 SUI");
     const asked = { requestId: first.requestId, knownDigest: DIGEST };
-    for (const _check of checks) {
+    for (let check = 0; check < checks; check += 1) {
       assert.deepEqual(await press(), asked);
       await waitFor(() => /Your earlier withdrawal is still confirming, so nothing new was sent\./.test(text()), "that it is the first one");
       assert.equal(button().textContent, "Check withdrawal");
