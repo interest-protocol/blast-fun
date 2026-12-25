@@ -117,7 +117,7 @@ export function useCurvePayment(
         });
       },
     }),
-    details: route && ready && quote ? routeRows({ ...route, quote, symbol: curve?.symbol }) : [],
+    details: route ? routeRows({ ...route, quote: ready ? quote : null, symbol: curve?.symbol }) : [],
     ...prefillSaid(
       buy ? prefilled.notice : null,
       route && paymentBlock({ status, quote, selected: route.selected, balance: payBalance, needed: neededAtoms(body) }, paths),
@@ -447,13 +447,13 @@ export function paymentBlock({ status, quote, selected, balance, needed }: Reado
   }
 }
 
-/** What a payment in another coin does, once its price is ready. */
-function routeRows({ quote, selected, accepted, symbol }: Readonly<{ quote: SocialTradeQuote; selected: WalletCoinView; accepted: WalletCoinView; symbol?: string }>): FormFact[] {
-  const fee = BigInt(quote.blast_fee_amount ?? "0");
+/** What a payment in another coin does. The rows are there before its price is, so a new amount moves nothing. */
+function routeRows({ quote, selected, accepted, symbol }: Readonly<{ quote: SocialTradeQuote | null; selected: WalletCoinView; accepted: WalletCoinView; symbol?: string }>): FormFact[] {
+  const fee = quote?.blast_fee_amount ?? null;
   return [
     { label: "Payment", value: `${selected.symbol} → ${accepted.symbol} → ${symbol}` },
     { label: "Swap and buy", value: "Complete together" },
-    ...(fee > 0n ? [{ label: "Routing fee", value: `${atomsGrouped(fee, accepted.decimals)} ${accepted.symbol}` }] : []),
+    { label: "Routing fee", value: fee && `${atomsGrouped(BigInt(fee), accepted.decimals)} ${accepted.symbol}` },
     { label: `Extra ${accepted.symbol}`, value: "Comes back" },
   ];
 }
