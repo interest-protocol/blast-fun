@@ -24,6 +24,8 @@ export const KEPT = new Set([
   "src/components/social/blast-mode/workspace/model.ts",
   // The Trade page's market read, proven by its test for every kind of coin; the page that opens it is the next pull request, which removes this line.
   "src/components/launchpad/trade/trade-market.ts",
+  // Only the Competitions pages drew it. They are off the site for now (Jose, 2026-12-25) and come back from keep/competitions.
+  "src/components/blast-ui/ShellAvatar.tsx",
 ]);
 
 const isEntry = (file) => (NEXT_FILE.test(file) || OTHER_ENTRY.test(file)) && !TEST.test(file) && !CATALOG.test(file);

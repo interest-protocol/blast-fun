@@ -31,6 +31,8 @@ const nextConfig = (phase: string): NextConfig => ({
       { source: "/closed", destination: "/", permanent: true },
       // Presales have no list page: each is a row on Home until it trades (Jose, 2026-12-22).
       { source: "/presale", destination: "/", permanent: false },
+      // Competitions are off the site for now (Jose, 2026-12-25); the pages are kept on the branch keep/competitions.
+      { source: "/competitions/:path*", destination: "/", permanent: false },
       // The previous site's coin addresses: a coin type opens its coin page, a retired ID gets its not-found page.
       { source: "/token/:key", destination: "/coin/:key", permanent: true },
       { source: "/meme/:key", destination: "/coin/:key", permanent: true },

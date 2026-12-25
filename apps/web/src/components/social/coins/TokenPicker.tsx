@@ -11,7 +11,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
 import clsx from "clsx";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CoinRowsLoading } from "./CoinRowsLoading";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 
@@ -119,9 +119,6 @@ type TokenPickerProps = Readonly<{
   /** Additional context-specific shortcuts, including a presale’s accepted asset. */
   quickChoices?: readonly WalletCoinView[];
   catalogCoins?: readonly WalletCoinView[];
-  /** Temporary live-event choices; retain normal eligibility and canonical-type deduplication. */
-  featuredCoins?: readonly WalletCoinView[];
-  children?: ReactNode;
 }>;
 
 function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string, cursor: string | null, revision: number) {
@@ -212,10 +209,9 @@ export function TokenPicker(props: TokenPickerProps) {
   );
 }
 
-function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, purpose, quickChoices, wallet }: Readonly<{
+function PickerQuickChoices({ allowPresales, current, onPick, purpose, quickChoices, wallet }: Readonly<{
   allowPresales: boolean;
   current: TokenPickerProps["current"];
-  featuredCoins: readonly WalletCoinView[];
   onPick: TokenPickerProps["onPick"];
   purpose: NonNullable<TokenPickerProps["purpose"]>;
   quickChoices: readonly WalletCoinView[];
@@ -224,15 +220,9 @@ function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, pur
   const preferred = withPreferredCoins(wallet).filter(
     (coin) => coinPriority(coin.coinType) < preferredCoins().length,
   );
-  const featuredTypes = new Set(featuredCoins.map((coin) => coin.coinType));
-  const featuredOrder = new Map([...featuredTypes].map((type, index) => [type, index]));
-  const chips = mergeCoins(mergeCoins(preferred, quickChoices), featuredCoins)
+  const chips = mergeCoins(preferred, quickChoices)
     .filter((coin) => (purpose === "vesting" || visibleInSwapPicker(coin)) && eligible(coin, allowPresales, purpose))
-    .sort((a, b) =>
-      (featuredOrder.get(a.coinType) ?? featuredOrder.size) -
-        (featuredOrder.get(b.coinType) ?? featuredOrder.size) ||
-      coinPriority(a.coinType) - coinPriority(b.coinType),
-    );
+    .sort((a, b) => coinPriority(a.coinType) - coinPriority(b.coinType));
   if (
     current &&
     (purpose === "vesting" || visibleInSwapPicker(current)) &&
@@ -252,7 +242,6 @@ function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, pur
             coin.coinType === current?.coinType && styles.on,
           )}
           key={coin.key}
-          data-competition={featuredTypes.has(coin.coinType) || undefined}
           onClick={() => onPick(coin)}
         >
           <CoinMark coin={coin} size={18} />
@@ -284,9 +273,7 @@ export function TokenPickerBody({
   balancesKnown = false,
   balancesPending = false,
   quickChoices = [],
-  featuredCoins = [],
   catalogCoins = [],
-  children,
 }: TokenPickerProps) {
   const { hideSmallBalances } = useShellPrefs();
   const [query, setQuery] = useState("");
@@ -437,13 +424,11 @@ export function TokenPickerBody({
         <PickerQuickChoices
           allowPresales={allowPresales}
           current={current}
-          featuredCoins={featuredCoins}
           onPick={onPick}
           purpose={purpose}
           quickChoices={quickChoices}
           wallet={wallet}
         />
-        {children}
         <div className={styles.tpResults} ref={results}>
           <Combobox.List
             aria-label="Coins"
