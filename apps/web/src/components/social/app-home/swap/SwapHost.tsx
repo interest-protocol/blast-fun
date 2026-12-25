@@ -64,7 +64,7 @@ export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_
   useEffect(() => idleCode(warmAggregator), []);
   if (shown === null) return null;
   return (
-    <SwapSession key={shown.id} active={request !== null} desktopQuickPicks={desktopQuickPicks} markets={markets} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit}>
+    <SwapSession key={shown.id} active={request !== null} desktopQuickPicks={desktopQuickPicks} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit}>
       {(steps) => <SwapDialog {...steps} onOpenChange={(open) => { if (!open) onClose(); }} open={request !== null} selectAmountOnOpen={shown.fromShortcut && steps.view.get.coin === null} />}
     </SwapSession>
   );

@@ -12,8 +12,11 @@ const motion = recordAnimations();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { useCommitHost } = await import("./CommitHost");
 const { SwapHost } = await import("../app-home/swap/SwapHost");
+
+const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
 
 function Presale() {
   const { node, overlays } = useCommitHost({ presaleDeployed: true });
@@ -45,14 +48,14 @@ for (const kind of ["presale", "curve", "swap"]) {
     const root = createRoot(container);
     t.after(async () => { hooks.deregister(); await act(async () => root.unmount()); client.clear(); container.remove(); });
     let closed = false;
-    await act(async () => root.render(withQueryClient(client, <>
+    await act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}>
       <p>Home</p>
       {kind === "presale" ? <Presale /> : (
         <CurveTradeSetupContext value={kind === "swap" ? null : { availability: { status: "available", config }, connection: { privyAppId: null, nonce: "" } }}>
           <SwapHost request={{ to, id: 1 }} onClose={() => { closed = true; }} />
         </CurveTradeSetupContext>
       )}
-    </>)));
+    </AppRouterContext>)));
     if (kind === "presale") await act(async () => container.querySelector("button")!.click());
     await act(async () => motion.finishAll());
     assert.match(container.textContent, /Reload page/);
