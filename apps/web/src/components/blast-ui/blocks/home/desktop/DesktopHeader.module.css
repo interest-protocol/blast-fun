@@ -2,6 +2,8 @@
 @media (prefers-reduced-transparency: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
   .bar:global(.bar)::before { background: var(--bg-tint-94); }
 }
+/* Home scrolls a whole board under the bar, and a blur is drawn again for every frame of it. Solid looks the same. */
+:global([data-home]) .bar:global(.bar)::before { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
 /*
  * Three tracks: an empty gutter, the live buy pill, then money and you. Both gutters are `1fr`, so
  * grid sizes them alike and the pill sits in the middle of the bar, not in the room left over beside
