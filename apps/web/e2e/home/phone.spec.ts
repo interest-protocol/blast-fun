@@ -736,7 +736,7 @@ test("phone: the shared header keeps Sound and notifications in the profile menu
   const header = page.locator("[data-shell-topbar]");
   const profile = page.locator("[data-shell-tabbar]").getByRole("button", { name: /^Your profile/ });
   await profile.waitFor();
-  assert.equal(await header.getByRole("button", { name: /^Sound,/ }).count(), 0);
+  assert.equal(await header.getByRole("button", { name: "Sound", exact: true }).count(), 0);
   assert.equal(await header.getByLabel(/^Signals/).count(), 0);
   const target = await profile.boundingBox();
   assert.ok(target && target.width >= 44 && target.height >= 44);
@@ -753,7 +753,7 @@ test("phone: the shared header keeps Sound and notifications in the profile menu
 
 test("phone: the shared header offers guest Sound on narrow screens with a mouse", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", path: "/settings", reducedMotion: true });
-  const speaker = page.getByRole("button", { name: /^Sound,/ });
+  const speaker = page.getByRole("button", { name: "Sound", exact: true });
   const profile = page.locator("[data-shell-tabbar]").getByRole("button", { name: "Profile menu" });
   await speaker.waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -868,7 +868,7 @@ test("phone: Sound fits a small screen and restores focus", async (t) => {
   await row("MOON").first().waitFor();
   await page.setViewportSize({ width: 320, height: 568 });
   const profile = page.getByRole("button", { name: "Profile menu" });
-  assert.equal(await page.getByRole("button", { name: /^Sound,/ }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Sound", exact: true }).count(), 0);
   await profile.click();
   const sound = page.getByRole("menuitem", { name: "Sound", exact: true });
   await sound.click();
@@ -912,15 +912,15 @@ test("coin trading stays reachable as the tablet rail stacks", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", path: `/coin/${encodeURIComponent(COINS.MOON!.coinType)}`, reducedMotion: true });
   const dock = page.locator("[data-coin-trade-dock]");
   const ticket = page.locator('section[aria-label="Trade"]');
-  for (const width of [3440, 1512, 980, 979, 820, 761, 760, 390, 320, 768, 1024]) {
+  for (const width of [3440, 1512, 1280, 1279, 980, 820, 761, 760, 390, 320, 768, 1024]) {
     const height = width === 320 ? 568 : 844;
     await page.setViewportSize({ width, height });
-    const target = width < 980 ? dock : ticket;
+    const target = width < 1280 ? dock : ticket;
     await target.waitFor({ state: "visible" });
-    assert.equal(await (width < 980 ? ticket : dock).isVisible(), false);
+    assert.equal(await (width < 1280 ? ticket : dock).isVisible(), false);
     const box = await target.boundingBox();
     assert.ok(box && box.y >= 0 && box.y < height - 44 && box.x >= 0 && box.x + box.width <= width, `trade at ${width}`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `overflow at ${width}`);
-    if (width < 980) assert.deepEqual(await dock.locator("button").allTextContents(), ["Buy", "Sell"]);
+    if (width < 1280) assert.deepEqual(await dock.locator("button").allTextContents(), ["Buy", "Sell"]);
   }
 });
