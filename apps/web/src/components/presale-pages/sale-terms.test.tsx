@@ -40,8 +40,8 @@ test("Details says what the first screen leaves out, one figure a row", () => {
 
 test("what could not be read has no row and promises nothing", () => {
   const unread = facts({ ...mrdn, presale: { ...mrdn.presale, hard_cap: null }, terms: null }).map((row) => row.split(":")[0]);
-  for (const label of ["Launches by", "Above target", "Closes when full", "Your coins", "Pool liquidity", "Trading fee", "Holders get", "Supply"]) assert.ok(!unread.includes(label), label);
-  assert.equal(fact(withTerms({ hard_cap: null }), "Closes when full"), null);
+  for (const label of ["Launches by", "Above target", "Stops at target", "Your coins", "Pool liquidity", "Trading fee", "Holders get", "Supply"]) assert.ok(!unread.includes(label), label);
+  assert.equal(fact(withTerms({ hard_cap: null }), "Stops at target"), null);
 });
 
 test("a cancelled sale's Details have no launch, no lock and no target rule", () => {
@@ -54,11 +54,11 @@ test("a cap that starts later says from when, and what happens to money past the
   // The list's own cap lifts with it where no phase is open to everyone: the sale says for itself when its cap begins.
   for (const terms of [{ public_buy: { from_ms: mrdn.presale.start_ms, min_atoms: "1", hard_cap_from_ms: from } }, { hard_cap_from_ms: from }]) {
     const detail = withTerms({ hard_cap: true, ...terms });
-    assert.match(fact(detail, "Closes when full")!, /^From /);
+    assert.match(fact(detail, "Stops at target")!, /^From /);
     assert.equal(fact(detail, "Above target before then"), "Shared out, rest refunded");
     assert.equal(fact({ ...detail, presale: { ...detail.presale, ...over } }, "Above target"), "Shared out, rest refunded");
   }
-  assert.equal(fact(withTerms({ hard_cap: true }), "Closes when full"), "Yes");
+  assert.equal(fact(withTerms({ hard_cap: true }), "Stops at target"), "Yes");
 });
 
 test("a list sale says how many are on its list, then that anyone may join", () => {

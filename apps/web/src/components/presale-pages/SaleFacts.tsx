@@ -86,7 +86,7 @@ export function WhoCanJoinRows({ detail, now }: DetailProps & Readonly<{ now: nu
 /** Past the target everyone gets their share of the tokens, and the rest of their money comes back. */
 const OVERFLOW = "Shared out, rest refunded";
 
-/** Whether a sale stops at its target, and what happens to money past it. */
+/** Whether a sale stops at its target, and what happens to money past it. A full one may still run to its end: whether it closes early is another term, which the read leaves out. */
 export function FundingRuleRows({ detail }: DetailProps) {
   const { presale: sale, terms } = detail;
   const capped = terms?.hard_cap ?? sale.hard_cap ?? null;
@@ -95,7 +95,7 @@ export function FundingRuleRows({ detail }: DetailProps) {
   const overflows = isOversubscribed(sale) || capped === false;
   return (
     <>
-      {capped === true && <Row icon={<ShieldIcon />} label="Closes when full">{capStartsLater ? <>From <DateStamp at={capFrom} label="time it starts to close when full" /></> : "Yes"}</Row>}
+      {capped === true && <Row icon={<ShieldIcon />} label="Stops at target">{capStartsLater ? <>From <DateStamp at={capFrom} label="time it starts to stop at its target" /></> : "Yes"}</Row>}
       {overflows ? <Row icon={<PieIcon />} label="Above target">{OVERFLOW}</Row> : null}
       {!overflows && capped === true && capStartsLater ? <Row icon={<PieIcon />} label="Above target before then">{OVERFLOW}</Row> : null}
     </>
