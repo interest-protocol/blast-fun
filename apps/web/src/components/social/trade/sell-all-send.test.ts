@@ -54,9 +54,18 @@ test("coins that all stay do not stop the ones that wait behind them", async () 
   assert.deepEqual([end.sold, end.kept.size, end.stopped, world.signed.length], [[KITE], 2, null, 1]);
 });
 
+test("the coins past the hundred one request holds are sold in the next sale", async () => {
+  const { world, input } = seller("0xe1");
+  const coins = Array.from({ length: 101 }, (_, at) => ({ coinType: fixtureCoinType(`C${at}`), symbol: `C${at}`, atoms: "7", minOut: 30n }));
+  const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, coins });
+  assert.deepEqual([end.stopped, world.requests.map((asked) => asked.length)], [null, [100, 1]]);
+  assert.deepEqual(end.sold, coins.map(({ coinType }) => coinType));
+});
+
 test("a server that puts every coin off is not asked for ever", async () => {
   const { world, sell } = seller("0xd3");
-  world.answer = (build) => without(build, { later: [MOON, NOVA, KITE] });
+  // A page that went on asking would get its sale at the third.
+  world.answer = (build) => world.requests.length > 2 ? build : without(build, { later: [MOON, NOVA, KITE] });
   assert.equal((await sell()).stopped?.kind, "failed");
   assert.equal(world.requests.length, 1);
 });
@@ -87,10 +96,10 @@ test("a sale Sui does not show yet blocks the next one for three minutes, and on
   assert.ok(stopped?.kind === "unsettled");
   assert.deepEqual([stopped.coins, sold], [[MOON, NOVA, KITE], []], "nobody says it sold");
 
+  world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
   assert.match(((await sell()).stopped as { message: string }).message, /last sale is still going through/);
   assert.equal(world.requests.length, 1, "a second press asks for nothing while the first may land");
 
-  world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
   t.mock.timers.tick(2 * 60_000);
   assert.match(((await sell()).stopped as { message: string }).message, /last sale is still going through/);
 
@@ -119,13 +128,14 @@ test("a buy of the same coin that Sui does not show yet holds up no sale", async
   assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
 });
 
-test("a sale of a coin on its curve is kept with its curve, so the coin's own page hears of it", async (t) => {
+test("a sale of a coin on its curve names the curve to the server and keeps it, so the coin's own page hears of it", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const { address, world, input } = seller("0xd9");
   world.outcome = () => null;
   const selling = sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.map((coin) => coin.symbol === "MOON" ? { ...coin, launchId: "0x1a" } : coin) });
   await pass(t.mock.timers, 50_000);
   await selling;
+  assert.deepEqual(world.curves, [["0x1a", undefined, undefined]]);
   assert.deepEqual(sentTrades(address)[0]?.coins.map(({ launchId }) => launchId), ["0x1a", undefined, undefined]);
 });
 
