@@ -14,7 +14,7 @@ const ASK_TIMEOUT_MS = 2_500;
 
 type Context = Pick<SocialRequestContext, "transaction">;
 type OpenSend = Readonly<{ digest: string; sent_at_ms: string }>;
-type Run = Readonly<{ run_id: string; batches: number; closed: boolean; landed: number; waiting: boolean }>;
+type Run = Readonly<{ run_id: string; batches: number; closed: boolean; landed: number; waiting: boolean; paid: string | null }>;
 
 /**
  * Asks Sui about the batches that stand in this send's way, and keeps every final answer. A batch is `never_sent` only
@@ -57,7 +57,8 @@ export async function claimAirdropSend(context: Context, ask: AirdropSendRequest
     const { rows: runs } = await social.read<Run>(
       `SELECT r.run_id::text, r.batches, r.closed_at_ms IS NOT NULL AS closed,
           (count(DISTINCT s.batch) FILTER (WHERE s.state = 'executed'))::int AS landed,
-          COALESCE(bool_or(s.state = 'sent' AND s.sent_at_ms > $3::bigint AND (r.run_id <> $2::uuid OR (s.batch = $4 AND s.digest <> $5))), false) AS waiting
+          COALESCE(bool_or(s.state = 'sent' AND s.sent_at_ms > $3::bigint AND (r.run_id <> $2::uuid OR (s.batch = $4 AND s.digest <> $5))), false) AS waiting,
+          max(s.digest) FILTER (WHERE s.state = 'executed' AND r.run_id = $2::uuid AND s.batch = $4) AS paid
          FROM social_airdrop_runs r LEFT JOIN social_airdrop_sends s ON s.run_id = r.run_id
         WHERE r.sender = $1 AND (r.closed_at_ms IS NULL OR r.run_id = $2::uuid)
         GROUP BY r.run_id ORDER BY r.started_at_ms DESC`,
@@ -66,13 +67,15 @@ export async function claimAirdropSend(context: Context, ask: AirdropSendRequest
     const own = runs.find((run) => run.run_id === runId);
     if (own?.closed) return { status: "replaced" };
     if (own && own.batches !== batches) throw new SocialRouteError("invalid_request");
-    const told = (status: "waiting" | "unfinished", run: Run) => ({ status, run_id: run.run_id, sent: run.landed, batches: run.batches });
+    const told = (status: "waiting" | "paid_before", run: Run) => ({ status, run_id: run.run_id, sent: run.landed, batches: run.batches });
+    // The browser lost sight of it and signed another: that one would pay the same wallets again.
+    if (send && own?.paid && own.paid !== send.digest) return { status: "paid", digest: own.paid };
     const waiting = runs.find((run) => run.waiting);
     if (waiting) return told("waiting", waiting);
     const others = runs.filter((run) => run !== own);
-    // One that paid nobody, or everybody, is no reason to ask.
-    const unfinished = others.find((run) => run.landed > 0 && run.landed < run.batches && run.run_id !== replaces);
-    if (unfinished) return told("unfinished", unfinished);
+    // One that paid everybody is asked about too: its sender may only have seen it hang.
+    const paidBefore = others.find((run) => run.landed > 0 && run.run_id !== replaces);
+    if (paidBefore) return told("paid_before", paidBefore);
     if (!send) return { status: "go" };
 
     if (others.length) {

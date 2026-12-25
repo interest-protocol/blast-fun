@@ -17,20 +17,22 @@ export const airdropSendRequest = z.strictObject({
   batches: z.number().int().min(1).max(100),
   /** The signed batch about to go out. Without it the answer only says whether one could, before the wallet is asked. */
   send: z.strictObject({ batch: z.number().int().min(0), digest: socialDigestSchema }).optional(),
-  /** The unfinished airdrop the sender was told about and chose to leave. */
+  /** The earlier airdrop the sender knows of and leaves behind. */
   replaces: socialRequestIdSchema.optional(),
 });
 export type AirdropSendRequest = z.infer<typeof airdropSendRequest>;
 
-/** The airdrop in the way: how many of its batches paid their wallets. */
+/** The airdrop in the way: how many of its batches are known to have paid their wallets. */
 const earlier = { run_id: socialRequestIdSchema, sent: z.number().int(), batches: z.number().int() };
 
 export const airdropSendResponse = z.discriminatedUnion("status", [
   z.object({ status: z.literal("go") }),
   /** A batch of it may still land. */
   z.object({ status: z.literal("waiting"), ...earlier }),
-  /** It paid some wallets and stopped: only the sender knows whether this is the same list. */
-  z.object({ status: z.literal("unfinished"), ...earlier }),
+  /** It paid wallets, some or all: only the sender knows whether this is the same list. */
+  z.object({ status: z.literal("paid_before"), ...earlier }),
+  /** This very batch already paid its wallets, in the transaction named here. */
+  z.object({ status: z.literal("paid"), digest: socialDigestSchema }),
   /** A later airdrop took this one's place. */
   z.object({ status: z.literal("replaced") }),
 ]);

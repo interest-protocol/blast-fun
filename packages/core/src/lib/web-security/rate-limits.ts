@@ -109,6 +109,7 @@ export const SOCIAL_RATE_BUCKETS = [
   "social_create_logo",
   "social_watchlist",
   "social_transfer",
+  "social_airdrop",
   "social_trade_quote",
   "social_claim",
   "social_commit",
@@ -569,6 +570,9 @@ const SOCIAL_RATE_POLICIES: Readonly<Record<SocialRateBucket, RatePolicy>> = Obj
   // withdrawal is two calls (record, then its digest) plus a few settle
   // retries; settling reads a fullnode, so a few dozen per ten minutes.
   social_transfer: socialPolicy("social_transfer", "account", 60, 600),
+  // Airdrops (`contracts/airdrops.ts`): one ask per press and one per batch, per
+  // account. The largest airdrop is 20 batches, and each may be resumed.
+  social_airdrop: socialPolicy("social_airdrop", "account", 240, 600),
   // Promoted coins (`contracts/promotions.ts`): buying a paid spot and settling
   // it, per IP. Four spots exist and each lasts a day, so a real buyer makes a
   // handful of calls; buying dry-runs on a fullnode, and the eligibility read

@@ -11,18 +11,21 @@ import { findPresaleTransaction } from "@blast/server/modules/sponsor/runtime.ts
 import { claimAirdropSend, settleEarlierSends } from "./sends.ts";
 
 /** Asked by the airdrop page before the wallet signs, and again right before each batch goes out. */
-async function send(context: SocialRequestContext): Promise<Response> {
+export async function send(
+  context: SocialRequestContext,
+  { walletOf, find }: Readonly<{ walletOf: typeof blastWalletOf; find: typeof findPresaleTransaction }> = { walletOf: blastWalletOf, find: findPresaleTransaction },
+): Promise<Response> {
   if (!context.caller) throw new SocialRouteError("unauthorized");
   const ask = await readSocialJsonWithSchema(context.request, airdropSendRequest);
   // Only a wallet's own account may hold its airdrops back.
-  const wallet = await blastWalletOf(context.caller);
+  const wallet = await walletOf(context.caller);
   if (wallet === null || normalizeSuiAddress(wallet) !== ask.sender) throw new SocialRouteError("invalid_request");
-  await settleEarlierSends(context, ask, findPresaleTransaction);
+  await settleEarlierSends(context, ask, find);
   return context.json(await claimAirdropSend(context, ask, Date.now()));
 }
 
 export function airdropRoutes() {
   return processSingleton("social.airdrop-routes", () => ({
-    send: sharedSocialRouteKit().route({ name: `POST ${AIRDROP_SEND_PATH}`, auth: "account", bucket: "social_transfer", cache: "private" }, send),
+    send: sharedSocialRouteKit().route({ name: `POST ${AIRDROP_SEND_PATH}`, auth: "account", bucket: "social_airdrop", cache: "private" }, (context) => send(context)),
   }));
 }

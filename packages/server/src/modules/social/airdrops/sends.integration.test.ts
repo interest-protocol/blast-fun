@@ -79,7 +79,7 @@ test("a hanging airdrop holds back the same wallet's next one, whichever browser
   sui.set(lost, { missingAtMs: NOW + SEND_SETTLES_WITHIN_MS });
   assert.deepEqual(await ask({ run_id: second }), { ...held, sent: 1 });
   sui.set(lost, { missingAtMs: NOW + SEND_SETTLES_WITHIN_MS + 1 });
-  const stopped = { status: "unfinished", run_id: first, sent: 1, batches: 2 };
+  const stopped = { status: "paid_before", run_id: first, sent: 1, batches: 2 };
   assert.deepEqual(await ask({ run_id: second }), stopped, "it paid some wallets, so its sender is asked");
   assert.deepEqual(await ask({ run_id: second, replaces: randomUUID() }), stopped, "a yes to another airdrop is no yes to this one");
   assert.deepEqual(await ask({ run_id: second, replaces: first }), { status: "go" });
@@ -115,13 +115,15 @@ test("an airdrop that ended, that paid nobody, or that never gets an answer lock
       if (answer) sui.set(each, answer);
     }
   };
-  await send(randomUUID(), [SUCCESS, SUCCESS]);
-  await send(randomUUID(), [FAILURE]);
+  const paid = randomUUID();
+  await send(paid, [SUCCESS, SUCCESS]);
+  assert.deepEqual(await ask({ run_id: randomUUID() }), { status: "paid_before", run_id: paid, sent: 2, batches: 2 }, "its sender may only have seen it hang");
+  await send(randomUUID(), [FAILURE], NOW, paid);
   const silent = randomUUID();
   await send(silent, [SUCCESS, null]);
   const over = NOW + AIRDROP_ANSWER_WAIT_MS;
   assert.equal((await ask({ run_id: randomUUID() }, over - 1)).status, "waiting");
-  assert.equal((await ask({ run_id: randomUUID() }, over)).status, "unfinished");
+  assert.equal((await ask({ run_id: randomUUID() }, over)).status, "paid_before");
   await send(randomUUID(), [SUCCESS, SUCCESS], over, silent);
 }));
 
@@ -129,7 +131,10 @@ test("a batch that failed on Sui goes out again as a new transaction, and foreig
   const [run_id, failed] = [randomUUID(), digest()];
   await ask({ run_id, send: { batch: 0, digest: failed } });
   sui.set(failed, FAILURE);
-  assert.deepEqual(await ask({ run_id, send: { batch: 0, digest: digest() } }), { status: "go" });
+  const again = digest();
+  assert.deepEqual(await ask({ run_id, send: { batch: 0, digest: again } }), { status: "go" });
+  sui.set(again, SUCCESS);
+  assert.deepEqual(await ask({ run_id, send: { batch: 0, digest: digest() } }), { status: "paid", digest: again }, "a batch that paid is not sent as a third one");
   const invalid = (error: unknown) => error instanceof SocialRouteError && error.code === "invalid_request";
   const other = `0x${"6f".repeat(32)}`;
   await assert.rejects(ask({ run_id, sender: other, send: { batch: 0, digest: digest() } }), invalid, "another wallet's airdrop");

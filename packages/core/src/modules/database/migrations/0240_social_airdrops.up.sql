@@ -11,7 +11,7 @@ CREATE TABLE social_airdrop_runs (
   -- Set once a later airdrop took over: this one may send nothing more.
   closed_at_ms BIGINT
 );
-CREATE INDEX social_airdrop_runs_open ON social_airdrop_runs (sender) WHERE closed_at_ms IS NULL;
+CREATE UNIQUE INDEX social_airdrop_runs_open ON social_airdrop_runs (sender) WHERE closed_at_ms IS NULL;
 
 CREATE TABLE social_airdrop_sends (
   digest TEXT PRIMARY KEY,
