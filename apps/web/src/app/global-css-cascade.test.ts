@@ -3,11 +3,14 @@
  * unrelated import can flip it: #381 added a font import to the root layout, blast-ui.css moved ahead of globals.css,
  * and the base `button { min-height: 2.8rem }` beat the kit's equal-specificity reset, so every Home button grew to 45px.
  *
- * Two rules keep the cascade order-proof:
+ * Three rules keep the cascade order-proof:
  * 1. globals.css, the base sheet, lives in one cascade layer, and no other sheet declares a layer. Every unlayered sheet
  *    then beats the base whatever the chunk order, and there is no layer order for chunk order to decide.
  * 2. The other global (non-module) sheets never size elements through an unscoped element selector: a `button` or `img`
  *    rule there reaches every page and fights the kit and the modules on specificity ties.
+ * 3. Only the root layout and the page that stands in for it load the global sheets. Beside a component, one of them comes
+ *    after a module on the pages that import that module first, and then Next may put it after every module: the kit's ring
+ *    beat the Home row's own and ran into the coin's name.
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -110,6 +113,13 @@ test("global sheets outside the base layer never size elements through an unscop
     .filter((file) => file !== BASE && !file.endsWith(".module.css"))
     .flatMap((file) => unscopedSizeRules(readFileSync(file, "utf8")).map((rule) => `${relative(SRC, file)}: ${rule}`));
   assert.deepEqual(offenders, []);
+});
+
+test("global sheets load with the root layout, so no page meets one of its own sheets first", () => {
+  const importers = readdirSync(SRC, { recursive: true, encoding: "utf8" })
+    .filter((file) => /\.tsx?$/.test(file) && !file.includes(".test.") && !file.startsWith("app/dev/"))
+    .filter((file) => /^import "[^"]*(?<!\.module)\.css";/m.test(readFileSync(join(SRC, file), "utf8")));
+  assert.deepEqual(importers.sort(), ["app/global-error.tsx", "app/layout.tsx"]);
 });
 
 test("the size check catches the #381 shape and passes scoped and keyframe rules", () => {
