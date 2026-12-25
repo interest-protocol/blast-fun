@@ -153,7 +153,7 @@ export function saleClaimTarget(
 }
 
 export type ClaimOutcome =
-  | Readonly<{ status: "confirmed"; digest: string }>
+  | Readonly<{ status: "confirmed"; digest: string; /** A creator-rights claim that paid the coin's fees too. */ fees?: true }>
   | Readonly<{ status: "failed"; code: string; requestId?: string; digest?: string }>;
 
 /**
@@ -175,7 +175,7 @@ export type ClaimView =
   | Readonly<{ state: "idle" }>
   | Readonly<{ state: "claiming" }>
   | Readonly<{ state: "failed"; code: string; message: string; digest?: string }>
-  | Readonly<{ state: "done"; digest: string }>;
+  | Readonly<{ state: "done"; digest: string; fees?: true }>;
 
 export const CLAIM_IDLE: ClaimView = Object.freeze({ state: "idle" });
 
@@ -294,7 +294,7 @@ export function failureShort(code: string | null): string {
 
 /** The view after a path answered (or threw). */
 export function claimSettled(outcome: ClaimOutcome | null): ClaimView {
-  if (outcome !== null && outcome.status === "confirmed") return { state: "done", digest: outcome.digest };
+  if (outcome !== null && outcome.status === "confirmed") return { state: "done", digest: outcome.digest, ...(outcome.fees && { fees: true }) };
   const code = publishedClaimCode(outcome === null ? null : outcome.code);
   const digest = outcome?.status === "failed" ? outcome.digest : undefined;
   return {

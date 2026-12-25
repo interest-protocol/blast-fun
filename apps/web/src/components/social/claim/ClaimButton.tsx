@@ -135,7 +135,7 @@ export function useToastedClaims(
         });
       }
       if (view.state !== "done") return;
-      showResult(target.done.title, { sub: target.done.sub, transaction: { digest: view.digest, status: "confirmed" } });
+      showResult(view.fees ? "Creator fees and rights claimed" : target.done.title, { sub: target.done.sub, transaction: { digest: view.digest, status: "confirmed" } });
     },
     [onSettled, toast, toastRefusals],
   );

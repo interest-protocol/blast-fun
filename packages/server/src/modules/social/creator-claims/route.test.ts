@@ -96,6 +96,7 @@ type Options = Readonly<{
   fees?: boolean;
   /** The claim with those fees in it aborts. */
   feesAbort?: boolean;
+  feesUnreadable?: boolean;
   sponsor?: (request: CreatorCapsSponsorRequest) => Promise<never>;
   /** The account's wallets, as `readAccountAddresses` lists them. */
   wallets?: readonly string[];
@@ -174,6 +175,7 @@ function harness(options: Options = {}) {
     },
     async kind(input) {
       built.push(input);
+      if (input.fees && options.feesUnreadable) throw new Error("the vault did not answer");
       const fees = input.fees && options.fees === true;
       return { kindBytes: new Uint8Array(fees ? [1, 2, 3, 4] : [1, 2, 3]), fees };
     },
@@ -284,6 +286,7 @@ test("an account recipient's claim carries an attestation the contract verifies,
       transaction_kind_bytes: "AQID",
       sponsored: "r-1",
       attestation_expires_at_ms: NOW + CREATOR_CLAIM_ATTESTATION_MS,
+      fees_claimed: false,
     },
   );
   assert.deepEqual(h.sponsored.map((r) => [r.caller, r.sender, [...r.kindBytes]]), [[{ kind: "privy", did: DID, subject: DID }, EMBEDDED, [1, 2, 3]]]);
@@ -439,6 +442,11 @@ test("the fees a launch already holds come with its caps, and fees that abort ne
   assert.equal((await paused.caps({ launch_id: LAUNCH_ID })).status, 200);
   assert.deepEqual(paused.built.map(({ fees }) => fees), [true, false]);
   assert.deepEqual(paused.sponsored.map(({ kindBytes }) => [...kindBytes]), [[1, 2, 3]]);
+
+  const unreadable = harness({ feesUnreadable: true });
+  const answer = await unreadable.caps({ launch_id: LAUNCH_ID });
+  assert.deepEqual([answer.status, (await answer.json()).fees_claimed], [200, false]);
+  assert.deepEqual(unreadable.sponsored.map(({ kindBytes }) => [...kindBytes]), [[1, 2, 3]]);
 });
 
 test("the signer reads a Sui Ed25519 private key, stays off while unset, and refuses another scheme", () => {

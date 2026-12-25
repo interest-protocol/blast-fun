@@ -27,7 +27,7 @@ const copy = {
   consent: ["Connect your private chat?", "Allow wallet balance checks and alerts. AI chat uses your Blast account credits. With this link alone, Telegram can’t trade or transfer funds.", "Continue to Telegram"],
   pending: ["Connect Telegram", "Check the bot name and tap Start. Enter the code from your own private chat within five minutes.", ""],
   unconfirmed: ["Connection unconfirmed", "Telegram may already be connected. Check the status before trying again.", "Check status"],
-  cancel: ["Cancel Telegram link", "Checking whether this wallet is still connected.", "Retry cancellation"],
+  cancel: ["Cancel Telegram link", "Checking whether this wallet is still connected.", "Try again"],
   linked: ["Telegram connected", "Send /balance in your private chat. Disconnect to stop alerts and AI chat.", "Disconnect"],
   retry: ["Connection unavailable", "", "Check connection"],
   missing: ["Blast wallet required", "Sign in to Blast with an account that already has a Sui wallet.", ""],

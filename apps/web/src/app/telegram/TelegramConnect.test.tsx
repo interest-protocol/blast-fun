@@ -143,7 +143,7 @@ for (const activationWon of [false, true]) {
     await click("Cancel link");
     assert.equal(view.querySelector("a"), null);
     assert.match(view.textContent!, /Cancellation unconfirmed/);
-    await click("Retry cancellation");
+    await click("Try again");
     assert.match(view.textContent!, activationWon ? /Telegram connected/ : /Connect your private chat/);
     assert.deepEqual(attempts, Array(2).fill({ action: "cancel", challenge }));
   });

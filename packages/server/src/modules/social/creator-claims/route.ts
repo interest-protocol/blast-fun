@@ -227,11 +227,13 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
         const built = await reads.kind({ launch, claimant, attestation, fees }, { signal });
         return { ...built, simulation: await reads.simulate(built.kindBytes, claimant, { signal }) };
       };
-      let claim = await dryRun(true);
-      // Fees that cannot be claimed now (a paused vault) never keep the creator from the caps.
-      if (claim.simulation.status === "failure" && claim.fees) {
-        recordMetric("social.creator_caps", { outcome: "fees_left_out", reason: claim.simulation.reason, ...labels });
-        claim = await dryRun(false);
+      // Fees that cannot be claimed or read now (a paused vault, a node's bad answer) never keep the creator from the caps.
+      const withFees = await dryRun(true).catch(() => null);
+      const feesRefused = withFees === null || (withFees.simulation.status === "failure" && withFees.fees);
+      const claim = feesRefused ? await dryRun(false) : withFees;
+      if (feesRefused && claim.simulation.status === "success") {
+        const reason = withFees?.simulation.status === "failure" ? withFees.simulation.reason : "unreadable";
+        recordMetric("social.creator_caps", { outcome: "fees_left_out", reason, ...labels });
       }
       const { kindBytes, simulation } = claim;
       if (simulation.status === "failure") {
@@ -249,6 +251,7 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
         transaction_kind_bytes: toBase64(kindBytes),
         sponsored,
         attestation_expires_at_ms: signed?.expiresAtMs ?? null,
+        fees_claimed: claim.fees,
       } satisfies CreatorCapsClaim);
     },
   );

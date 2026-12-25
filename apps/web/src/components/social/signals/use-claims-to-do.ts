@@ -126,7 +126,7 @@ export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: 
   const rightKeys = new Set(caps.coins.map(row => creatorCapsClaimTarget({ launchId: row.launchId, name: "" }).key).filter(key => !withFees.has(key)));
   const walletReads = wallet !== null && (fees.state.status === "loading" || presales.status === "loading");
   const retries = failedReads({ claims, fees, presales, earnings, caps, unlocks });
-  const more = [...(fees.state.next ? [fees.more] : []), ...(earnings.more ? [earnings.loadMore] : [])];
+  const more = [...(fees.state.next ? [fees.more] : []), ...(earnings.more ? [earnings.loadMore] : []), ...(caps.more ? [caps.more] : [])];
   return {
     rows, claims, rateOf,
     /** Those of `rows` that pay nothing yet: a new launch's creator rights. */
@@ -136,7 +136,7 @@ export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: 
     failed: retries.length > 0,
     retry: () => { for (const again of retries) again(); },
     more: more.length ? () => { for (const next of more) next(); } : null,
-    loadingMore: fees.state.loadingMore || earnings.loadingMore,
+    loadingMore: fees.state.loadingMore || earnings.loadingMore || caps.loadingMore,
   };
 }
 

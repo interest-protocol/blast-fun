@@ -6,7 +6,7 @@ import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { CLAIMS_PATH, profileCallsignOf, showProfileSection } from "#web/components/blast-ui/nav.ts";
 import { useClaimsController } from "../claim/use-claims";
 import { walletIdentityScope } from "../queries";
-import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useInfiniteQuery, type InfiniteData, type UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { creatorCapsHref, creatorCapsNotice } from "#web/components/blast-ui/blocks/profile/creator-caps.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -22,23 +22,32 @@ import type { PendingCreatorClaim } from "#web/modules/launchpad-contract/browse
 import { readAccountCreatorClaimsPage, readWalletCreatorClaimsPage, type RewardsPage } from "../launch-rewards/launch-rewards-client";
 
 function currentClaims(query: ClaimsQuery | null) {
-  return query?.isSuccess && !query.isFetching && query.data.kind === "rows" ? query.data.rows : [];
+  return query?.data && (!query.isFetching || query.isFetchingNextPage) ? query.data.pages.flatMap(page => page.rows) : [];
 }
 
 // A background check of a known empty result should not bring the loader back.
-function checkingClaims(query: UseQueryResult<RewardsPage<PendingCreatorClaim>>) {
-  return query.isFetching && (!query.isFetchedAfterMount || (query.data?.kind === "rows" && query.data.rows.length > 0));
+function checkingClaims(query: ClaimsQuery) {
+  return query.isFetching && !query.isFetchingNextPage && (!query.isFetchedAfterMount || (query.data?.pages.some(page => page.rows.length > 0) ?? false));
 }
 
 function unanswered(query: ClaimsQuery | null) {
-  return query !== null && !query.isFetching && (query.isError || query.data?.kind === "failed");
+  return query !== null && !query.isFetching && query.isError;
 }
 
 function assignedClaims(account: ReturnType<typeof useCreatorInbox>) {
   return account.status === "ready" ? account.assigned?.state.rows ?? [] : [];
 }
 
-type ClaimsQuery = UseQueryResult<RewardsPage<PendingCreatorClaim>>;
+type ClaimsPage = Extract<RewardsPage<PendingCreatorClaim>, { kind: "rows" }>;
+type ClaimsQuery = UseInfiniteQueryResult<InfiniteData<ClaimsPage>>;
+
+async function answered(read: Promise<RewardsPage<PendingCreatorClaim>>): Promise<ClaimsPage> {
+  const page = await read;
+  if (page.kind === "failed") throw new Error(page.reason);
+  return page;
+}
+
+const pages = { initialPageParam: null as string | null, getNextPageParam: (last: ClaimsPage) => last.next } as const;
 
 // An empty history is inconclusive while a live reminder can still arrive.
 function checkingReminders(account: ReturnType<typeof useCreatorInbox>, wallet: ClaimsQuery | null, commitment: ClaimsQuery | null) {
@@ -64,21 +73,21 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
     refetchOnWindowFocus: true,
     retry: false,
   } as const;
-  const byWallet = useQuery({
-    ...options,
+  const byWallet = useInfiniteQuery({
+    ...options, ...pages,
     queryKey: queryKeys.me.creatorNotices(accountId, wallet, "wallet"),
     enabled: !!wallet,
-    queryFn: () => readWalletCreatorClaimsPage(wallet!, null, browserMarketDependencies(null)),
+    queryFn: ({ pageParam }) => answered(readWalletCreatorClaimsPage(wallet!, pageParam, browserMarketDependencies(null))),
   }, client);
-  const byAccount = useQuery({
-    ...options,
+  const byAccount = useInfiniteQuery({
+    ...options, ...pages,
     queryKey: queryKeys.me.creatorNotices(accountId, walletIdentityScope(viewer), "account"),
     enabled: active && !!commitment,
-    queryFn: () => readAccountCreatorClaimsPage(commitment!, null, browserMarketDependencies(null)),
+    queryFn: ({ pageParam }) => answered(readAccountCreatorClaimsPage(commitment!, pageParam, browserMarketDependencies(null))),
   }, client);
   const scope = JSON.stringify([accountId, walletIdentityScope(viewer), wallet]);
   if (!active || identity.isError || identity.isPending) return {
-    coins: [], scope, setup: false, pending: active && identity.isPending,
+    coins: [], scope, more: null, loadingMore: false, setup: false, pending: active && identity.isPending,
     failed: active && identity.isError, retry: () => void client.refetchQueries({ queryKey: queryKeys.me.creatorNoticeRoot(), type: "active" }),
   };
   const walletQuery = wallet ? byWallet : null;
@@ -92,9 +101,16 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
   const retry = () => {
     if (account.status === "failed") account.retry();
     if (account.status === "ready" && account.assigned?.state.status === "error") account.assigned.retry();
-    for (const query of [walletQuery, accountQuery]) if (unanswered(query)) void query!.refetch();
+    for (const query of [walletQuery, accountQuery]) if (unanswered(query)) void (query!.isFetchNextPageError ? query!.fetchNextPage() : query!.refetch());
   };
-  return { coins, scope, setup: !wallet, pending, failed, retry };
+  const assigned = account.status === "ready" ? account.assigned : undefined;
+  const next = [
+    ...[walletQuery, accountQuery].flatMap(query => query?.hasNextPage ? [() => void query.fetchNextPage()] : []),
+    ...(assigned?.state.next ? [assigned.more] : []),
+  ];
+  const more = next.length ? () => { for (const read of next) read(); } : null;
+  const loadingMore = [walletQuery, accountQuery].some(query => query?.isFetchingNextPage) || !!assigned?.state.loadingMore;
+  return { coins, scope, setup: !wallet, pending, failed, retry, more, loadingMore };
 }
 
 /** Like vesting, this is a live entitlement, not an unread event that can outlive its claim. */

@@ -843,7 +843,7 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
           variant="text" size="sm"
           onClick={() => void eligibility.refetch()}
         >
-          Retry authority check
+          Try again
         </KitButton>
       ) : null}
     </>

@@ -401,7 +401,7 @@ test("cancellation authority loading, unknown, failure and denial stay distinct"
   assert.equal(message(), "Couldn’t check if you can cancel.");
   assert.ok(
     [...host.querySelectorAll("button")].some(
-      (button) => button.textContent === "Retry authority check",
+      (button) => button.textContent === "Try again",
     ),
   );
   assert.equal(
