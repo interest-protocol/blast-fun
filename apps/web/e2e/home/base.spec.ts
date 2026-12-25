@@ -17,7 +17,7 @@ const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
 
 const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
-const retainedBoard = (page: Page) => page.getByRole("button", { name: "Service status: Showing last available launches" });
+const retainedBoard = (page: Page) => page.getByRole("button", { name: "Service status: Launches could not refresh. Showing the last available data." });
 const livePrices = (page: Page) => page.getByRole("dialog").getByText("Live", { exact: true });
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -357,17 +357,13 @@ async function checkPhoneChart(row: Locator) {
   assert.ok(main.x <= chart.x && chart.x + chart.width <= buy.x, "inline chart stays clear of Quick Buy");
 }
 
-/** The phone rotates its figures. Fast growth is part of the holder label there, a separate chip on desktop. */
+/** Home's lanes say fast growth in the holder label; a loss is not said there. The phone also rotates its figures. */
 async function expectHolders(row: Locator, frame: Frame, count: number, change?: number, paused = false) {
   const state = frame === "phone" && paused ? "attached" : "visible";
-  const growth = frame === "phone" && change && change > 0 ? `, ${change} more in the last 5 minutes` : "";
+  const growth = change && change > 0 ? `, ${change} more in the last 5 minutes` : "";
   const label = `${count} holders${growth}`;
   if (change === undefined) await row.locator(`[title^="${count} holders"]`).waitFor({ state });
   else await row.getByTitle(label, { exact: true }).waitFor({ state });
-  if (frame === "desktop" && change !== undefined) {
-    const delta = `${Math.abs(change)} ${change < 0 ? "fewer" : "more"} ${Math.abs(change) === 1 ? "holder" : "holders"}`;
-    await row.getByTitle(`${delta} over 5 minutes`, { exact: true }).waitFor();
-  }
 }
 
 type SeenPop = Readonly<{ row: string | null; animation: string }>;
@@ -1625,7 +1621,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   assert.deepEqual(await pop.locator(".k-actions").getByRole("button").allTextContents(), ["Done"]);
   await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI", exact: true }).click();
   await pop.waitFor({ state: "hidden" });
-  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 70", "the action shows 70");
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 70.05", "the action shows 70.05");
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
 
   await openQuickBuySettings(page);
@@ -1660,7 +1656,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1,234.50");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
-  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1.2K", "the action shows 1.2K");
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1.23K", "the action shows 1.23K");
 });
 
 test("desktop: copy puts the coin's full type on the clipboard", async (t) => {

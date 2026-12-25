@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
-import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, readLeastOut, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
+import { aggregatorDown, CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, passDoubleTap, readLeastOut, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
 import { STUB_URL, stub } from "../lib/stub.ts";
 import { COINS, launchIdOf, POOL_COIN } from "../stub/board.ts";
 
@@ -29,14 +29,6 @@ const SUI = "0x2::sui::SUI";
 const rail = (page: Page) => page.getByRole("navigation", { name: "Primary" });
 const swapDialog = (page: Page) => page.getByRole("dialog").filter({ visible: true }).first();
 const sameType = (a: string, b: string) => a.replace(/^0x0*/, "") === b.replace(/^0x0*/, "");
-
-/**
- * STUB (ours): the swap's browser estimate asks the Cetus aggregator, which the loopback harness does not serve.
- * It answers "unavailable", and the dialog quotes from the backend as it does when the aggregator is down.
- */
-async function aggregatorDown(home: Home): Promise<void> {
-  await home.page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
-}
 
 /** Opens Swap from the rail and picks `symbol` on the receive side by searching for it. */
 async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: ReturnType<typeof swapDialog>) => Promise<void>): Promise<Page> {
@@ -62,7 +54,7 @@ const quotedOut = async (home: Home, symbol: string) => Number(await readLeastOu
 test("desktop: Swap opens from the rail, a cash row in the portfolio and key S", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
-  await aggregatorDown(home);
+  await aggregatorDown(home.page);
   await home.row("AUG").waitFor();
   await waitForPress(page);
   const heading = () => swapDialog(page).getByRole("heading", { name: "Swap" });
@@ -95,7 +87,7 @@ test("desktop: Swap opens from the rail, a cash row in the portfolio and key S",
 
 test("desktop: each side can browse and search for coins", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await aggregatorDown(home);
+  await aggregatorDown(home.page);
   const page = await swapFor(home, "AUG");
   const dialog = swapDialog(page);
 
@@ -129,7 +121,7 @@ for (const scenario of ["no_pool", "quote request failure", "no_pool with a cach
   test(`desktop: Retry discovers a picker coin's curve after ${scenario}`, async (t) => {
     const home = await openHome(t, { frame: "desktop", signedIn: true });
     const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
-    await aggregatorDown(home);
+    await aggregatorDown(home.page);
     const summaryDown = scenario === "no_pool with a cached launch";
     if (summaryDown) {
       const first = swapDialog(await swapFor(home, CURVE_COIN));
@@ -230,7 +222,7 @@ for (const initial of ["an unreadable launch", "another coin's migrated launch"]
 test("desktop: a missing curve summary leaves the chosen sell coin and amount on the aggregator", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
-  await aggregatorDown(home);
+  await aggregatorDown(home.page);
   let failedReads = 0;
   await home.page.route((url) => url.pathname.includes("/market/coins/")
     && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), (route) => {
@@ -262,7 +254,7 @@ test("desktop: a missing curve summary leaves the chosen sell coin and amount on
 
 test("desktop: flip swaps the coins; the quote follows the amount", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await aggregatorDown(home);
+  await aggregatorDown(home.page);
   const page = await swapFor(home, "AUG");
   const dialog = swapDialog(page);
   const ten = await quotedOut(home, "AUG");
@@ -281,7 +273,7 @@ test("desktop: flip swaps the coins; the quote follows the amount", async (t) =>
 
 test("desktop: the signing request carries the right coins and amount; success and reject", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await aggregatorDown(home);
+  await aggregatorDown(home.page);
   const aug = (await stub.state()).coins.find((coin) => coin.symbol === POOL_COIN)!;
   const created: { amount_in: string; quote_id: string }[] = [];
   const quoted = new Map<string, { in_coin: string; out_coin: string; amount_in: string | null }>();
@@ -369,6 +361,7 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
 
   await slippage.fill("2");
   await amount.fill("999999999");
+  await passDoubleTap(page);
   await dialog.getByRole("button", { name: "Not enough SUI", exact: true }).click();
   assert.equal(await isFocused(amount), true, "a press goes to the amount");
   assert.deepEqual(await geometry(), ready, "insufficient balance leaves the action in place");
@@ -405,7 +398,7 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
 
 test("desktop: a curve Swap receipt arrives after closing and reopening the dialog", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
-  await aggregatorDown(home);
+  await aggregatorDown(home.page);
   const page = await swapFor(home, CURVE_COIN);
   const dialog = swapDialog(page);
   await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
@@ -435,7 +428,7 @@ test("desktop: a curve Swap receipt arrives after closing and reopening the dial
 
 test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
-  await aggregatorDown(home);
+  await aggregatorDown(home.page);
   const page = await swapFor(home, CURVE_COIN);
   const dialog = swapDialog(page);
   await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
@@ -451,6 +444,9 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
 test("desktop: signed out, Swap opens sign-in", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await home.row("AUG").waitFor();
+  // Before the session is known, Swap opens its window: a trader who is signed in does not wait for that.
+  await waitForPress(home.page);
+  await home.page.locator('[data-header-account="guest"]').waitFor({ timeout: 30_000 });
   await rail(home.page).getByRole("button", { name: /^Swap/ }).click();
   // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
   await home.page.getByRole("heading", { name: "Join Blast" }).waitFor();
@@ -461,7 +457,7 @@ test("desktop: signed out, Swap opens sign-in", async (t) => {
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: transaction delay lets you cancel a swap before the wallet signs`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true, transactionDelay: true });
-    await aggregatorDown(home);
+    await aggregatorDown(home.page);
     const symbol = frame === "phone" ? CURVE_COIN : "AUG";
     const page = await swapFor(home, symbol);
     const dialog = swapDialog(page);
@@ -472,10 +468,15 @@ for (const frame of ["desktop", "phone"] as const) {
     await countdown.waitFor({ timeout: 15_000 });
     const cancel = countdown.getByRole("button", { name: "Cancel", exact: true });
     if (frame === "phone") await cancel.tap();
-    else await page.keyboard.press("Escape");
+    else {
+      // Escape belongs to the window with the focus.
+      await cancel.and(page.locator(":focus")).waitFor();
+      await page.keyboard.press("Escape");
+    }
     await countdown.waitFor({ state: "hidden" });
     await buy.waitFor();
     assert.equal(home.wallet.requests().length, 0);
+    await passDoubleTap(page);
     await buy.click();
     await countdown.waitFor({ timeout: 15_000 });
     await countdown.getByText(/ in 1s$/).waitFor();

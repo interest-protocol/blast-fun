@@ -13,7 +13,7 @@ import type { Locator, Page, Request } from "playwright-core";
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
-import { COINS, openHome, waitForDesktopToolbar } from "../lib/home.ts";
+import { COINS, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -1055,6 +1055,7 @@ test("desktop: Trending quick actions stay beside the coin name and Quick Buy se
     return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
   });
   await launchRow("AUG").waitFor();
+  await waitForPress(page);
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const table = page.getByRole("table", { name: /^Trending coins/ });
   const buy = table.getByRole("button", { name: "Quick buy 2 SUI of August", exact: true });
@@ -1077,13 +1078,14 @@ test("desktop: Trending quick actions stay beside the coin name and Quick Buy se
       return {
         besideName: body.left >= link.right && Math.abs(body.top + body.height / 2 - link.top - link.height / 2) <= 1,
         fitsCell: body.right <= cell.right + 1,
-        sellBesideBuy: sell.left >= body.right && sell.y === body.y && sell.height === body.height && sell.right <= cell.right + 1,
+        // With a mouse Sell has its own place under Buy, beside the byline, so the name keeps its room (#1171).
+        sellUnderBuy: Math.abs(sell.top - body.bottom - 4) <= 1 && sell.height === body.height && sell.right <= cell.right + 1 && sell.bottom <= surface.bottom,
         padding: Math.min(content.left - body.left, body.right - content.right),
         rowInset: Math.min(body.top - surface.top, surface.bottom - body.bottom),
       };
     });
     assert.ok(layout.besideName && layout.fitsCell, `the button stays on the coin name line at ${width}px`);
-    assert.ok(layout.sellBesideBuy, "Sell fits beside Buy at " + width + "px");
+    assert.ok(layout.sellUnderBuy, `Sell fits under Buy at ${width}px`);
     assert.ok(layout.rowInset >= 5, `the button clears the row highlight at ${width}px`);
     assert.ok(layout.padding >= 7, `the button content has padding on both sides at ${width}px`);
   }

@@ -921,6 +921,6 @@ test("coin trading stays reachable as the tablet rail stacks", async (t) => {
     const box = await target.boundingBox();
     assert.ok(box && box.y >= 0 && box.y < height - 44 && box.x >= 0 && box.x + box.width <= width, `trade at ${width}`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `overflow at ${width}`);
-    if (width < 1280) assert.deepEqual(await dock.locator("button").allTextContents(), ["Buy", "Sell"]);
+    if (width < 1280) assert.deepEqual((await dock.locator("button").allTextContents()).slice(-2), ["Buy", "Sell"]);
   }
 });

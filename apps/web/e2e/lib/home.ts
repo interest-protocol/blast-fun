@@ -477,6 +477,9 @@ export async function waitForPress(page: Page) {
   await page.waitForFunction(() => document.querySelectorAll("[data-phone-home], [data-desktop-home]").length === 1, undefined, { timeout: 30_000 });
 }
 
+/** The site takes a press on a main button within half a second of another for the second tap of a double tap, and ignores it. */
+export const passDoubleTap = (page: Page) => page.waitForTimeout(600);
+
 /** The server paints the toolbar before it handles input. Its ref measures the row on mount. */
 export async function waitForDesktopToolbar(page: Page) {
   await page.locator('[data-desktop-home][style*="--home-tabs-height"]').waitFor({ timeout: 30_000 });
@@ -501,6 +504,14 @@ export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): 
     return toast.isVisible();
   }, () => `a toast like ${text}; toasts seen: ${JSON.stringify([...seen])}`, timeout);
   return { text: (await toast.innerText()).trim(), type: await toast.getAttribute("data-type") };
+}
+
+/**
+ * STUB (ours): the swap's browser estimate asks the Cetus aggregator, which the loopback harness does not serve.
+ * It answers "unavailable", and the dialog quotes from the backend as it does when the aggregator is down.
+ */
+export async function aggregatorDown(page: Page): Promise<void> {
+  await page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
 }
 
 /** The least a quote brings, every digit of it: the "You get at least" row's figure, which a press copies. */
@@ -529,7 +540,8 @@ export async function typeSlippage(form: Locator, percent: string): Promise<Loca
 export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignRequest, explorer: SocialExplorer = SOCIAL_EXPLORERS[0]) {
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: text }).filter({ visible: true }).last();
   await toast.waitFor({ timeout: 15_000 });
-  await toast.locator("[data-coin-mark]").waitFor();
+  // A sale draws a picture only for a coin that has one; the pretend coins have none.
+  if (!text.source.startsWith("Sold")) await toast.locator("[data-coin-mark]").waitFor();
   const link = toast.getByRole("link", { name: "View transaction" });
   const digest = TransactionDataBuilder.getDigestFromBytes(Buffer.from(signed.bytes, "base64"));
   const expected = explorerTransactionUrl(explorer, digest);
