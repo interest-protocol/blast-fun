@@ -229,8 +229,8 @@ export function useHomeTradingPortfolio(enabled = true) {
   return useHomeTradingWallet(enabled).portfolio;
 }
 
-/** The signing wallet and its balances once they are ready. The address changes at once with the wallet. */
+/** The account, its signing wallet and that wallet's balances once they are ready. The address changes at once with the wallet. */
 export function useHomeTradingWallet(enabled = true) {
-  const { address, portfolio } = useHomeWalletPortfolio(enabled);
-  return { address, portfolio: portfolio?.wallet_sync?.status === "ready" ? portfolio : null };
+  const { accountId, address, portfolio } = useHomeWalletPortfolio(enabled);
+  return { accountId, address, portfolio: portfolio?.wallet_sync?.status === "ready" ? portfolio : null };
 }

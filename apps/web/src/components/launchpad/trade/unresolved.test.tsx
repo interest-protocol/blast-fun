@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { CURVE_PAYMENT_PATH } from "@blast/core/modules/launchpad-coin/curve-payment.ts";
+
 import { createActionController, type ActionController, type SignerSource } from "../transaction/controller";
 import { fixturePrivySigner, fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { sponsorCurveTrade } from "../../../../test/fixtures/launchpad/trade/sponsor.ts";
 import { LaunchpadSignerSourceProvider } from "../transaction/LaunchpadSignerProvider";
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 import { CurveTradeProvider, useCurveTrade, type CurveTradeSession } from "./CurveTradeProvider";
@@ -273,8 +277,14 @@ test("a buy still open in the wallet is not sent once its trader left, also when
   const { createRoot } = await import("react-dom/client");
   const { document } = installTestDom();
   const fixture = createTradeFixtureChain();
-  // An embedded wallet: a buy and a sell spend different coins, so both can be open at once.
-  const embedded = fixturePrivySigner();
+  // An embedded wallet: Blast pays its fee, so a buy and a sell spend different coins and both can be open at once.
+  const embedded = { ...fixturePrivySigner(), accessToken: async () => "fixture-access-token" };
+  let sent = 0;
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) === CURVE_PAYMENT_PATH) return Response.json(await sponsorCurveTrade(fixture, embedded.address, SUI_COIN_TYPE, JSON.parse(String(init?.body))));
+    if (String(url).endsWith("/execute")) sent += 1;
+    return Response.json({}, { status: 503 });
+  });
   fixture.state.meme[embedded.address] = 5_000_000_000_000_000n;
   const approval = Promise.withResolvers<void>();
   let asked = 0;
@@ -323,7 +333,7 @@ test("a buy still open in the wallet is not sent once its trader left, also when
   await render("second");
   await act(async () => approval.resolve());
   await waitFor(() => buy.getState().phase !== "signing", "the end of the buy", 5_000);
-  assert.equal(fixture.calls.execute, 0);
+  assert.equal(sent, 0);
 });
 
 const settle = async (turns = 300) => {

@@ -116,9 +116,9 @@ type ViewState = SwapSessionProps & Readonly<{
  */
 export function SwapSession(props: SwapSessionProps) {
   const { request, active, onTraded } = props;
-  const { address, portfolio } = useHomeTradingWallet(active);
+  const { accountId, address, portfolio } = useHomeTradingWallet(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
-  const { pair, setPair, field, setField, turn } = usePair({ request, held, address, active });
+  const { pair, setPair, field, setField, turn } = usePair({ request, held, accountId, address, active });
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const { markets, marketFeedback } = usePickerMarkets(props.markets, active && picking !== null);
@@ -172,25 +172,32 @@ export function SwapSession(props: SwapSessionProps) {
 }
 
 /** The two coins and the amount. The trader sets them, and a wallet that leaves changes them too. */
-function usePair({ request, held, address, active }: Pick<ViewState, "request" | "held" | "active"> & Readonly<{ address: string | undefined }>) {
+function usePair({ request, held, active, ...trader }: Pick<ViewState, "request" | "held" | "active"> & Trader) {
   const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
-  const { left, another, turn } = useWalletTurn(address, active);
+  const { left, another, turn } = useWalletTurn(trader, active);
   // The coins stay. What the last wallet held, and a Max of it, say nothing about the next one.
   if (left) setPair({ ...pair, pay: unheldCoin(pair.pay), get: pair.get && unheldCoin(pair.get) });
   if (another || (left && field.mode !== "typed")) setField(typedAmount("", pair.pay.decimals));
   return { pair, setPair, field, setField, turn };
 }
 
+type Trader = Readonly<{ accountId: string | undefined; address: string | undefined }>;
+
+const isAnother = (last: string | undefined, now: string | undefined) => last !== undefined && now !== undefined && last !== now;
+
 /**
  * Whose turn it is: the form is built again for `another` wallet, so what became of the last one's press never shows on it.
+ * Another account is known a moment before its wallet, and has its turn from then on: what it types meanwhile stays.
  * A wallet that has `left` for a moment and comes back is still the same one, and so is its form.
  */
-function useWalletTurn(address: string | undefined, active: boolean) {
-  const [{ here, last, turn }, setWallet] = useState({ here: address, last: address, turn: 0 });
-  if (!active || here === address) return { left: false, another: false, turn };
-  const another = address !== undefined && last !== undefined && last !== address;
-  setWallet({ here: address, last: address ?? last, turn: another ? turn + 1 : turn });
+function useWalletTurn({ accountId, address }: Trader, active: boolean) {
+  const [{ here, last, turn }, setWallet] = useState({ here: address, last: { accountId, address }, turn: 0 });
+  const anotherAccount = isAnother(last.accountId, accountId);
+  if (!active || (here === address && !anotherAccount)) return { left: false, another: false, turn };
+  const another = anotherAccount || isAnother(last.address, address);
+  const known = anotherAccount ? { accountId, address } : { accountId: accountId ?? last.accountId, address: address ?? last.address };
+  setWallet({ here: address, last: known, turn: another ? turn + 1 : turn });
   return { left: here !== undefined, another, turn };
 }
 
