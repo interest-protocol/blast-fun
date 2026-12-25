@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
-import { beforeTransaction, installTransactionDelay, transactionDelayEnabled, type DelayedTransaction } from "./transaction-delay.ts";
+import { beforeTransaction, fromPress, installTransactionDelay, transactionDelayEnabled, type DelayedTransaction } from "./transaction-delay.ts";
 
 const { document, window } = installTestDom();
 
@@ -13,6 +13,26 @@ function install(t: TestContext, enabled: boolean | undefined) {
   const remove = installTransactionDelay(enabled, (request) => shown.push(request), unavailable, account.signal);
   t.after(remove);
   return { account, shown, unavailable, remove };
+}
+
+/** Presses a key on the page; `behind` lists the keys that reached the form behind the countdown. */
+function keyboard(t: TestContext) {
+  const behind: string[] = [];
+  const hear = (event: Event) => { behind.push((event as KeyboardEvent).key); };
+  document.body.addEventListener("keydown", hear);
+  t.after(() => document.body.removeEventListener("keydown", hear));
+  const press = (key: string) => document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+  return { behind, press };
+}
+
+/** A transaction pressed now and at its countdown once `built` is called. */
+function pressed(action: string) {
+  const ready = Promise.withResolvers<void>();
+  const sent = fromPress(async (press) => {
+    await ready.promise;
+    return beforeTransaction(action, undefined, press);
+  });
+  return { built: () => ready.resolve(), sent };
 }
 
 test("only explicit opt-in delays signing and off is synchronous", (t) => {
@@ -63,11 +83,7 @@ for (const reason of ["abort", "account", "unmount", "hidden", "pagehide"] as co
 
 test("Escape stops the countdown before the form behind it hears the key", async (t) => {
   const { shown } = install(t, true);
-  const behind: string[] = [];
-  const hear = (event: Event) => { behind.push((event as KeyboardEvent).key); };
-  document.body.addEventListener("keydown", hear);
-  t.after(() => document.body.removeEventListener("keydown", hear));
-  const press = (key: string) => document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key, bubbles: true }));
+  const { behind, press } = keyboard(t);
 
   const result = beforeTransaction("Swap");
   press("Tab");
@@ -84,6 +100,68 @@ test("Escape stops the countdown before the form behind it hears the key", async
   assert.equal(await sent, true);
   press("Escape");
   assert.deepEqual(behind, ["Tab", "Escape", "Escape"], "a trade that went out leaves Escape alone");
+});
+
+test("Escape before the countdown is drawn stops the trade that is being built, and the form behind stays open", async (t) => {
+  const { shown } = install(t, true);
+  const { behind, press } = keyboard(t);
+  const trade = pressed("Swap");
+  press("Escape");
+  press("Escape");
+  trade.built();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual([shown, behind], [[], []], "no countdown, and an impatient second Escape is not the form's either");
+  assert.equal(await trade.sent, false);
+  press("Escape");
+  assert.deepEqual(behind, ["Escape"], "with nothing left to stop, Escape is the form's");
+});
+
+test("after a trade that failed while it was built, Escape is the form's", async (t) => {
+  install(t, true);
+  const { behind, press } = keyboard(t);
+  await assert.rejects(fromPress(async () => { throw new Error("no price"); }));
+  press("Escape");
+  assert.deepEqual(behind, ["Escape"]);
+});
+
+test("Escape stops the countdown on screen, not the trade that is still being built", async (t) => {
+  const { shown } = install(t, true);
+  const { press } = keyboard(t);
+  const next = pressed("Buy");
+  const counting = beforeTransaction("Swap");
+  press("Escape");
+  assert.equal(await counting, false);
+  next.built();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(shown.at(-1)?.action, "Buy");
+  shown.at(-1)!.proceed();
+  assert.equal(await next.sent, true);
+});
+
+test("once the countdown is over, Escape is the form's while the wallet asks", async (t) => {
+  const { shown } = install(t, true);
+  const { behind, press } = keyboard(t);
+  const wallet = Promise.withResolvers<void>();
+  const sent = fromPress(async (own) => {
+    const go = await beforeTransaction("Swap", undefined, own);
+    await wallet.promise;
+    return go;
+  });
+  shown[0]!.proceed();
+  press("Escape");
+  wallet.resolve();
+  assert.equal(await sent, true);
+  assert.deepEqual(behind, ["Escape"]);
+});
+
+test("with the countdown off, Escape closes the form and the trade goes on", async (t) => {
+  install(t, false);
+  const { behind, press } = keyboard(t);
+  const trade = pressed("Swap");
+  press("Escape");
+  trade.built();
+  assert.equal(await trade.sent, true);
+  assert.deepEqual(behind, ["Escape"]);
 });
 
 test("Escape right at the start of the countdown stops Sell all: the wallet is never asked", async (t) => {

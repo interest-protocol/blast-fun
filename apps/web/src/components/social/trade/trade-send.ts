@@ -10,7 +10,8 @@ import type { CommitSigner } from "../commit/commit-flow";
 import { blastWalletSigner } from "../commit/commit-signers";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
-import type { TradeResult, runTrade as RunTrade } from "../trades/trade-flow";
+import { TRADE_NOT_SIGNED, type TradeResult, type runTrade as RunTrade } from "../trades/trade-flow";
+import type { TransactionPress } from "../transaction-delay.ts";
 import type { TradeSendInput, TradeSendResult, TradeSettlement } from "./trade-kit";
 import { readTradeSettlement, tradeCheck } from "./trade-settlement";
 import { normalizeStructTag } from "@mysten/sui/utils";
@@ -41,6 +42,8 @@ type TradeWallet = Pick<SocialWallet, "address" | "signer">;
 
 export type TradeSendDependencies = Readonly<{
   api: SocialApiOptions;
+  /** The press this trade came from: Escape stops it until its countdown is on screen. */
+  press?: TransactionPress;
   /** Mainnet, for a trade the wallet pays for. */
   client: () => ClientWithCoreApi;
   /** The Blast wallet now. */
@@ -95,8 +98,12 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
   if (signer === null) return refuse("signer-unavailable", diagnosticMessage(WALLET_NOT_READY, { code: "signer-unavailable" }));
   const spends = input.acceptFee ? [input.quote.in_coin, SOCIAL_TRADE_BASE_COINS.sui] : [input.quote.in_coin];
   try {
-    return await inTurn(signer.address, spends, () => sendInTurn(deps, input, signer, refuse));
+    return await inTurn(signer.address, spends, async () => {
+      deps.press?.signal.throwIfAborted();
+      return sendInTurn(deps, input, signer, refuse);
+    }, undefined, deps.press?.signal);
   } catch (error) {
+    if (deps.press?.signal.aborted) return refuse("rejected", diagnosticMessage(TRADE_NOT_SIGNED, { code: "rejected" }));
     if (error instanceof NotSent) return refuse("not_sent", diagnosticMessage(error.message, { code: "not_sent" }));
     throw error;
   }
@@ -110,7 +117,7 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
   // Another wallet of the account ends a trade that was not sent yet. One that was sent still says how it ended.
   const canSubmit = () => input.canSubmit?.() !== false && deps.stillActive(signer.address);
   const result = await runTrade(
-    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit },
+    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit, press: deps.press },
     {
       trackPending: input.trackPending,
       quoteId: quote.quote_id,
