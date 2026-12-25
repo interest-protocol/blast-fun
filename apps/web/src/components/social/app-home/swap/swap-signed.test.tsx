@@ -26,7 +26,7 @@ type Trader = Readonly<{ session: string; signer: LaunchpadSigner; seal: string 
 const FIRST: Trader = { session: "first", signer, seal: "" };
 // It pays its own network fee, as the first one does: nothing here answers for the sponsor.
 const NEXT: Trader = { session: "next", signer: { ...fixturePrivySigner(), kind: "wallet" }, seal: "-next" };
-const page = { chain: null as unknown, signerOf: (_address: string): LaunchpadSigner | null => null, SignerProvider: null as unknown, useWallet: null as unknown };
+const page: { chain: unknown; signerOf: (address: string) => LaunchpadSigner | null; SignerProvider: unknown; useWallet: unknown } = { chain: null, signerOf: () => null, SignerProvider: null, useWallet: null };
 Object.assign(globalThis, { swapSignedTest: page });
 // The node and the wallet are the only things faked: the route, the quote, the review and the bytes are the site's.
 const fakes: Readonly<Record<string, string>> = {
@@ -68,7 +68,8 @@ const config = { network: "mainnet" as const, mode: "production" as const, baseU
 /** What the session's one wallet read answers. It names the signer, the balances on screen and the wallet a late signature is checked against. */
 const walletRead = (trader: Trader) => ({ address: trader.signer.address, signer: "wallet" as const, fee: "sponsored" as const, coins: null, as_of_ms: 1 });
 const TradeWallet = createContext<unknown>(null);
-page.useWallet = () => use(TradeWallet);
+const useTradeWallet = () => use(TradeWallet);
+page.useWallet = useTradeWallet;
 /** As the site's: every form asks its own signer source, which names no wallet once the form is gone. */
 function SignerProvider({ children }: Readonly<{ children: ReactNode }>) {
   const viewer = useSocialViewer();
