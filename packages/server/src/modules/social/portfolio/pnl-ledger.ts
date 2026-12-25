@@ -5,6 +5,7 @@ import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { ACCOUNTING_COMPLETE_SQL, ACCOUNTING_FLOW_JOIN_SQL, COST_BASIS_KINDS, COST_BASIS_ROWS_PER_WALLET, type CostBasisLedger } from "./cost-basis.ts";
 import { compareInteger, mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "./pnl-balance-ledger.ts";
+import { readListedTrades } from "./listed-basis.ts";
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
 import { ROUTE_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 import {
@@ -366,10 +367,16 @@ export async function readSettledBasis(db: ReadableDatabase, addresses: readonly
     if (wallet.sync.status !== "ready") return null;
     // Only the portfolio route passes a snapshot and reports its checkpoint.
     const scope = presaleIds ? { presales: new Set(presaleIds) } : "basis";
-    const settled = await readPnlLedger(db, addresses, wallet, scope, snapshot ? "as-of" : "current");
+    const [settled, listed] = await Promise.all([
+      readPnlLedger(db, addresses, wallet, scope, snapshot ? "as-of" : "current"),
+      presaleIds ? [] : readListedTrades(db, addresses),
+    ]);
     const ids = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h.coin_type]));
     const key = (id: string) => ids.get(id) ?? id;
-    return { ...settled, rows: settled.rows.map(row => ({ ...row, asset_id: key(row.asset_id) })),
+    const rows = settled.rows.map(row => ({ ...row, asset_id: key(row.asset_id) }));
+    // The receipts stay the only word on a launched coin that is listed too.
+    const launched = new Set(wallet.holdings.filter(h => h.launch_id ?? h.presale_id).map(h => h.coin_type));
+    return { ...settled, rows: [...rows, ...listed.filter(row => !launched.has(row.asset_id))],
       uncoveredAssets: new Set(Array.from(settled.uncoveredAssets ?? [], key)) };
   } catch {
     recordMetric("social.cost_basis", { outcome: "unavailable" });
