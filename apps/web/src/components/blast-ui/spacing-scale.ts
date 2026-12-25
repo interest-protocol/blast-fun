@@ -31,6 +31,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--(rail|rail-track|aside|page-max|shell-dock-clearance|dock-clear|toast-foot|coin-plot-(top|estimate)|home-measure|home-gutter-(left|right)|header-gutter)$/, "layout"],
   // The pin measures the header stack above a card. Its fade stops measure distances down the card.
   [/^--(card-pin|fade-start|fade-end|home-board-fill|tabs-min|search-min)$/, "layout"],
+  // Where a window is held: half its usual height over the middle.
+  [/^--dialog-top$/, "layout"],
   // The height every coin tab shares, a share of the screen.
   [/^--activity-block$/, "layout"],
   [/^--(coin-heading-height|coin-history-height|phone-(history|status)-height|launch-height|plot-height)$/, "size"],
