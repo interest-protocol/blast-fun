@@ -55,6 +55,7 @@ import kitField from "#web/components/blast-ui/kit/Field.example.tsx";
 import kitFigures from "#web/components/blast-ui/kit/Figures.example.tsx";
 import kitFormFields from "#web/components/blast-ui/kit/FormFields.example.tsx";
 import kitFullscreenPanel from "#web/components/blast-ui/kit/FullscreenPanel.example.tsx";
+import kitGoldGradient from "#web/components/blast-ui/kit/GoldGradient.example.tsx";
 import kitHoverTip from "#web/components/blast-ui/kit/HoverTip.example.tsx";
 import kitIconButton from "#web/components/blast-ui/kit/IconButton.example.tsx";
 import kitKeyChip from "#web/components/blast-ui/kit/KeyChip.example.tsx";
@@ -76,6 +77,7 @@ import kitSeg from "#web/components/blast-ui/kit/Seg.example.tsx";
 import kitSortButton from "#web/components/blast-ui/kit/SortButton.example.tsx";
 import kitSparkline from "#web/components/blast-ui/kit/Sparkline.example.tsx";
 import kitSpinner from "#web/components/blast-ui/kit/Spinner.example.tsx";
+import kitSteadyForm from "#web/components/blast-ui/kit/SteadyForm.example.tsx";
 import kitSwitch from "#web/components/blast-ui/kit/Switch.example.tsx";
 import kitTag from "#web/components/blast-ui/kit/Tag.example.tsx";
 import kitTile from "#web/components/blast-ui/kit/Tile.example.tsx";
@@ -193,6 +195,7 @@ import blocksHomePhoneTrendingBar from "#web/components/blast-ui/blocks/home/pho
 import blocksHomePortfolioBalancesEye from "#web/components/blast-ui/blocks/home/portfolio/BalancesEye.example.tsx";
 import blocksHomePortfolioPortfolioSell from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.example.tsx";
 import blocksHomePortfolioPortfolioWallet from "#web/components/blast-ui/blocks/home/portfolio/PortfolioWallet.example.tsx";
+import blocksHomePortfolioSellAll from "#web/components/blast-ui/blocks/home/portfolio/SellAll.example.tsx";
 import blocksHomePostsDesktopPost from "#web/components/blast-ui/blocks/home/posts/DesktopPost.example.tsx";
 import blocksHomePostsPhonePost from "#web/components/blast-ui/blocks/home/posts/PhonePost.example.tsx";
 import blocksHomePostsPostBuy from "#web/components/blast-ui/blocks/home/posts/PostBuy.example.tsx";
@@ -213,7 +216,6 @@ import blocksLaunchLaunchBalance from "#web/components/blast-ui/blocks/launch/La
 import blocksLaunchLaunchOverview from "#web/components/blast-ui/blocks/launch/LaunchOverview.example.tsx";
 import blocksLaunchLaunchPair from "#web/components/blast-ui/blocks/launch/LaunchPair.example.tsx";
 import blocksLaunchLaunchUnit from "#web/components/blast-ui/blocks/launch/LaunchUnit.example.tsx";
-import blocksLaunchPaymentLines from "#web/components/blast-ui/blocks/launch/PaymentLines.example.tsx";
 import blocksLeaderboardFace from "#web/components/blast-ui/blocks/leaderboard/Face.example.tsx";
 import blocksLeaderboardLeaderboard from "#web/components/blast-ui/blocks/leaderboard/Leaderboard.example.tsx";
 import blocksLeaderboardTradeCard from "#web/components/blast-ui/blocks/leaderboard/TradeCard.example.tsx";
@@ -313,6 +315,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitFigures, { component: "Figures", path: "src/components/blast-ui/kit/Figures.tsx", layer: 2 }),
   ...withSource(kitFormFields, { component: "FormFields", path: "src/components/blast-ui/kit/FormFields.tsx", layer: 2 }),
   ...withSource(kitFullscreenPanel, { component: "FullscreenPanel", path: "src/components/blast-ui/kit/FullscreenPanel.tsx", layer: 2 }),
+  ...withSource(kitGoldGradient, { component: "GoldGradient", path: "src/components/blast-ui/kit/GoldGradient.tsx", layer: 2 }),
   ...withSource(kitHoverTip, { component: "HoverTip", path: "src/components/blast-ui/kit/HoverTip.tsx", layer: 2 }),
   ...withSource(kitIconButton, { component: "IconButton", path: "src/components/blast-ui/kit/IconButton.tsx", layer: 2 }),
   ...withSource(kitKeyChip, { component: "KeyChip", path: "src/components/blast-ui/kit/KeyChip.tsx", layer: 2 }),
@@ -334,6 +337,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitSortButton, { component: "SortButton", path: "src/components/blast-ui/kit/SortButton.tsx", layer: 2 }),
   ...withSource(kitSparkline, { component: "Sparkline", path: "src/components/blast-ui/kit/Sparkline.tsx", layer: 2 }),
   ...withSource(kitSpinner, { component: "Spinner", path: "src/components/blast-ui/kit/Spinner.tsx", layer: 2 }),
+  ...withSource(kitSteadyForm, { component: "SteadyForm", path: "src/components/blast-ui/kit/SteadyForm.tsx", layer: 2 }),
   ...withSource(kitSwitch, { component: "Switch", path: "src/components/blast-ui/kit/Switch.tsx", layer: 2 }),
   ...withSource(kitTag, { component: "Tag", path: "src/components/blast-ui/kit/Tag.tsx", layer: 2 }),
   ...withSource(kitTile, { component: "Tile", path: "src/components/blast-ui/kit/Tile.tsx", layer: 2 }),
@@ -451,6 +455,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomePortfolioBalancesEye, { component: "BalancesEye", path: "src/components/blast-ui/blocks/home/portfolio/BalancesEye.tsx", layer: 3 }),
   ...withSource(blocksHomePortfolioPortfolioSell, { component: "PortfolioSell", path: "src/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx", layer: 3 }),
   ...withSource(blocksHomePortfolioPortfolioWallet, { component: "PortfolioWallet", path: "src/components/blast-ui/blocks/home/portfolio/PortfolioWallet.tsx", layer: 3 }),
+  ...withSource(blocksHomePortfolioSellAll, { component: "SellAll", path: "src/components/blast-ui/blocks/home/portfolio/SellAll.tsx", layer: 3 }),
   ...withSource(blocksHomePostsDesktopPost, { component: "DesktopPost", path: "src/components/blast-ui/blocks/home/posts/DesktopPost.tsx", layer: 3 }),
   ...withSource(blocksHomePostsPhonePost, { component: "PhonePost", path: "src/components/blast-ui/blocks/home/posts/PhonePost.tsx", layer: 3 }),
   ...withSource(blocksHomePostsPostBuy, { component: "PostBuy", path: "src/components/blast-ui/blocks/home/posts/PostBuy.tsx", layer: 3 }),
@@ -471,7 +476,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksLaunchLaunchOverview, { component: "LaunchOverview", path: "src/components/blast-ui/blocks/launch/LaunchOverview.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchPair, { component: "LaunchPair", path: "src/components/blast-ui/blocks/launch/LaunchPair.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchUnit, { component: "LaunchUnit", path: "src/components/blast-ui/blocks/launch/LaunchUnit.tsx", layer: 3 }),
-  ...withSource(blocksLaunchPaymentLines, { component: "PaymentLines", path: "src/components/blast-ui/blocks/launch/PaymentLines.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardFace, { component: "Face", path: "src/components/blast-ui/blocks/leaderboard/Face.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardLeaderboard, { component: "Leaderboard", path: "src/components/blast-ui/blocks/leaderboard/Leaderboard.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTradeCard, { component: "TradeCard", path: "src/components/blast-ui/blocks/leaderboard/TradeCard.tsx", layer: 3 }),

@@ -16,9 +16,8 @@ import { useBoundaryClock } from "../use-boundary-clock";
 import { createStore, issuesOf, type CreateState } from "./create-store";
 import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CreateForm } from "./CreateForm";
-import { CreatePublish } from "./CreatePublish";
 import { CreateReview } from "./CreateReview";
-import { CreateSummary } from "./CreateSummary";
+import { CreateReviewForm } from "./CreateReviewForm.tsx";
 import { goToStep, useStepLocation } from "./create-navigation";
 import { CREATE_STEPS, STEP_LABEL, stepDone, stepHash, issueStep, type CreateStep } from "./create-steps";
 import { cx, createSlots } from "./cx";
@@ -139,10 +138,7 @@ export function CreateView({
         ) : (
           <div className={clsx(kitSlots.card, styles.panel)}>
             <CreateForm allowlistActions={allowlistActions} issues={issues} onCover={onCover} onCoverRemove={onCoverRemove} onList={onList} onLogo={onLogo} state={state} />
-            {state.step === "review" ? <>
-              <CreateSummary issues={issues} state={state} />
-              <CreatePublish issues={issues} onPublish={onPublish} state={state} />
-            </> : null}
+            {state.step === "review" ? <CreateReviewForm issues={issues} onPublish={onPublish} state={state} /> : null}
           </div>
         )}
         {state.phase === "visitor" ? <EmptyState action={signIn} framed title="Sign in to save your draft" /> : null}

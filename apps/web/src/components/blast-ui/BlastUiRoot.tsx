@@ -1,18 +1,9 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
-// The UI libraries' static styles (OA-28, ui-libraries.md): what base-ui would
-// otherwise write inline. sonner's own sheet is the `<style>` it inserts when
-// its module loads, which the CSP allows by its hash (OA-30).
-import "#web/components/ui-libraries/library-csp.css";
 import { LibraryProviders } from "#web/components/ui-libraries/LibraryProviders.tsx";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 
-import "./blast-ui.css";
-import "./kit/kit.css";
-import "./cursor-images.gen.css";
-import "./cursors.css";
-import "./coin-motion.css";
 import { CursorGlow } from "./CursorGlow.tsx";
 import { defaultTheme } from "./default-theme.ts";
 import { bricolage, geist, geistMono } from "./fonts";

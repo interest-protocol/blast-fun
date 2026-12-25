@@ -53,6 +53,6 @@ export function realCoinsFirst<Coin>(coins: readonly Coin[], term: string, read:
  * The catalog coins people look for here by name: Blast's own first launches with a verified team, and the verified
  * communities. On any other catalog coin a check alone lifts nothing, or they would push every launch off the page.
  */
-function leadsLaunches(coin: ListedCoin): boolean {
+export function leadsLaunches(coin: ListedCoin): boolean {
   return (coin.kind === "blast_v1" && coin.verifiedTeam === true) || coin.verifiedCommunity === true;
 }

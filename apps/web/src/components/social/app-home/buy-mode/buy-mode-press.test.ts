@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { BUY_MODE_COIN, type BuyModeCoin, type BuyModeFaceHandle, type BuyModeNews, type BuyModeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { BUY_MODE_COIN, SETTLE_MS, type BuyModeCoin, type BuyModeFaceHandle, type BuyModeNews, type BuyModeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { FEEL_HOLD_ARM_MS, FEEL_HOLD_STEP_MS } from "#web/components/blast-feel/feel-hold.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
-import { BuyModePress, CANCELED, CHANGED, CLICK_AGAIN, LEAVE_FIRST, LONGEST_HOLD_MS, MOUSE_ONLY, PAGE_MOVED, SCROLL_MS, SENT_MS, SETTLE_MS, UNREAD_STEP_MS } from "./buy-mode-press.ts";
+import { BuyModePress, CANCELED, CHANGED, CLICK_AGAIN, LEAVE_FIRST, LONGEST_HOLD_MS, MOUSE_ONLY, PAGE_MOVED, SCROLL_MS, SENT_MS, UNREAD_STEP_MS } from "./buy-mode-press.ts";
 
 const { document, window } = installTestDom();
 
@@ -252,7 +252,9 @@ test("while a trade of the coin is on its way no press on it is told to click ag
     page.state.terms = "0xme,trade";
     between(page);
     page.up(page.faces.has(page.cat.element) ? page.cat.element : page.page, LEFT);
-    if (page.state.buyBlocked === already) assert.equal(page.cat.says(), already, name);
+    // The coin that took the place can have a trade on its way of its own: that is not what was pressed.
+    const words = name === "another coin in its place" ? CHANGED : already;
+    if (page.state.buyBlocked === already) assert.equal(page.cat.says(), words, name);
     assert.deepEqual(page.sent, [], name);
   }
   for (const before of [

@@ -1,12 +1,17 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchSignal } from "#web/components/social/account-selection.ts";
-import type { BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
+import { inTurn, NotSent, pressPrice, type TurnNews } from "#web/components/social/trade/trade-turns.ts";
+import { diagnosticMessage } from "#web/lib/errors.ts";
+import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
 
 import {
   initialActionState,
   reduceAction,
   type ActionEvent,
+  type ActionPhase,
   type ActionState,
+  type FreshReview,
+  type PreflightBlockCode,
   type ReconciliationOutcome,
   type SignerKind,
   type SignerSummary,
@@ -52,6 +57,12 @@ type ActionReceipt = Readonly<{
 
 export type CaptureReceipt = (signer: LaunchpadSigner) => ((receipt: ActionReceipt) => void) | undefined;
 
+const LEFT = "Your wallet changed. Nothing was sent.";
+const NOT_PREPARED = "Blast could not prepare this transaction. Nothing was sent. Try again.";
+
+/** The phases in which an action uses the wallet's coins, from its build until Sui says how it ended. */
+const USING_COINS: ReadonlySet<ActionPhase> = new Set(["preflighting", "signing", "reconciling"]);
+
 function showReceipt(notify: ReturnType<CaptureReceipt>, receipt: ActionReceipt) {
   try {
     notify?.(receipt);
@@ -88,12 +99,12 @@ export function createActionController<Input, Fresh>({
   input: Input;
   newReviewId?: () => string;
   /**
-   * Optional: told the signed transaction's digest and the input it was
+   * Optional: told the signed transaction's digest, its review and the input it was
    * reviewed for, once per signature, after the wallet returns a valid
    * signature and before the transaction is submitted. It is not awaited and
    * a throw is ignored, so it never delays or changes the submission.
    */
-  onSigned?: (signed: Readonly<{ digest: string; input: Input }>) => void;
+  onSigned?: (signed: Readonly<{ digest: string; input: Input; review: FreshReview }>) => void;
   /** Captures feedback at signing, so a receipt can appear after a view unsubscribes. */
   captureReceipt?: CaptureReceipt;
   /**
@@ -147,25 +158,65 @@ export function createActionController<Input, Fresh>({
     // account. Its return value is valid for this first, unsigned review only.
     if (connectedForAttempt !== current.attempt) signer = signers.current();
     connectedForAttempt = null;
-    if (!signer) {
-      dispatch({
-        type: "preflight-resolved",
-        attempt: current.attempt,
-        outcome: {
-          status: "blocked",
-          block: { stage: "signer", code: "signer-unavailable", message: "Connect a wallet, then review again.", details: [] },
-        },
-      });
-      return;
+    if (!signer) return block(current.attempt, "signer-unavailable", "Connect a wallet, then review again.");
+    // A preview alone never waits in line or starts a countdown.
+    if (current.purpose === "review") return resolvePreflight(current, signer);
+    try {
+      await signInTurn(current, signer);
+    } catch (error) {
+      block(current.attempt, "ineligible", error instanceof NotSent ? error.message : NOT_PREPARED);
     }
-    // Reprice and simulate after the optional pause. A preview alone never starts a countdown.
-    if (current.purpose !== "review") {
+  }
+
+  function block(attempt: number, code: PreflightBlockCode, message: string) {
+    dispatch({ type: "preflight-resolved", attempt, outcome: { status: "blocked", block: { stage: "signer", code, message: diagnosticMessage(message, { code }), details: [] } } });
+  }
+
+  /** Prepares an action once the wallet's trades before it are over, and keeps its place in line until it is over too. */
+  async function signInTurn(current: Extract<ActionState<Input>, { phase: "preflighting" }>, signing: LaunchpadSigner) {
+    let held: Promise<Input> | undefined;
+    const unpriced = new AbortController();
+    const hold = async (input: Input) => adapter.hold?.({ client: chain.client, deployment: defineBlastDeployment(chain.manifest), signer: signing, input }) ?? input;
+    const tell = (now: TurnNews) => {
+      if (now !== "waiting") return;
+      held = pressPrice(() => hold(current.input));
+      // Without the price of its press it is never sent, so it does not wait either.
+      held.catch((error: unknown) => unpriced.abort(error));
+    };
+    // After a wait the wallet may be another one.
+    const stillHere = () => {
+      if (held && (account.aborted || canSubmit?.() === false)) throw new NotSent(LEFT);
+    };
+    await inTurn(signing.address, adapter.spends?.(current.input, signing) ?? null, async () => {
+      stillHere();
+      // Reprice and simulate after the optional pause.
       const permission = beforeTransaction("Transaction", account);
       if (permission !== true && !await permission) {
         dispatch({ type: "delay-cancelled", attempt: current.attempt });
         return;
       }
-    }
+      const input = await held ?? current.input;
+      // Reading a price takes a moment too, and what follows takes a place at the sponsor.
+      stillHere();
+      await resolvePreflight({ ...current, input }, signing);
+      await doneWithCoins();
+    }, tell, unpriced.signal);
+  }
+
+  /** Resolves once the action has landed, failed or been given up. */
+  function doneWithCoins(): Promise<void> {
+    return new Promise((resolve) => {
+      const look = () => {
+        if (USING_COINS.has(state.phase)) return;
+        listeners.delete(look);
+        resolve();
+      };
+      listeners.add(look);
+      look();
+    });
+  }
+
+  async function resolvePreflight(current: Extract<ActionState<Input>, { phase: "preflighting" }>, signer: LaunchpadSigner) {
     const result = await runFreshPreflight({ chain, signer, adapter, input: current.input, reviewId: newReviewId() });
     if (result.outcome.status === "ready") {
       deployment = result.deployment;
@@ -199,7 +250,7 @@ export function createActionController<Input, Fresh>({
         onSigned &&
         ((digest) => {
           try {
-            onSigned({ digest, input: current.input });
+            onSigned({ digest, input: current.input, review });
           } catch {
             // The hook is optional; the submission goes ahead.
           }

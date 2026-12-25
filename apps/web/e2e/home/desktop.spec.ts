@@ -13,7 +13,7 @@ import type { Locator, Page, Request } from "playwright-core";
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
-import { COINS, openHome, waitForDesktopToolbar } from "../lib/home.ts";
+import { COINS, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -490,45 +490,20 @@ test("desktop: the ⚡ Preset's amount, pay coin and slippage reach the buy requ
 for (const [pay, currency, amount, balance] of [
   ["sui", "SUI", "200", "140.10"],
   ["usdc", "USDC", "50", "25.00"],
-] as const) test(`desktop: Quick Buy is visibly unavailable when the ${currency} balance is short`, async (t) => {
-  const { page, row } = await openHome(t, {
+] as const) test(`desktop: Quick Buy offers another coin when ${currency} is short`, async (t) => {
+  const { row } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
     cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amounts: { sui: "200", usdc: "50" }, pay })) },
   });
-
-  const tradeRequests: Request[] = [];
-  await page.route(/\/api\/social\/trades(?:\/[^?]*)?$/, (route) => {
-    tradeRequests.push(route.request());
-    return route.abort();
-  });
-
-  for (const symbol of ["MOON", "AUG"] as const) {
+  for (const [symbol, name] of [["MOON", "Paper Moon"], ["AUG", "August"]] as const) {
     const coin = row(symbol);
     await coin.hover();
-    // The pill is also unavailable while the wallet loads; wait for the balance reason.
-    // The reason is the button's name; on desktop a styled tip stands in for the browser's title.
-    const buy = coin.locator('button.k-qbuy[data-unavailable="true"][aria-label^="You have"]');
+    const buy = coin.getByRole("button", { name: `Quick buy ${amount} ${currency} of ${name}, paid with another coin. You have ${balance} ${currency}`, exact: true });
     await buy.waitFor({ timeout: 30_000 });
-    assert.equal(await buy.getAttribute("aria-label"), `You have ${balance} ${currency}, this buy needs ${amount}`);
-    const mark = buy.getByRole("img", { name: currency });
-    assert.equal(await mark.getAttribute("src"), `/blast-ui/coins/${currency.toLowerCase()}.svg`);
-    assert.equal(await mark.evaluate((node) => getComputedStyle(node).filter), "grayscale(1)");
-    await buy.hover();
-    const hover = await buy.evaluate((node) => {
-      const { color, filter } = getComputedStyle(node);
-      const bolt = node.querySelector("svg");
-      const boltStyle = bolt && getComputedStyle(bolt);
-      return { cursor: boltStyle?.cursor, filter, mutedBolt: boltStyle?.color === color };
-    });
-    assert.match(hover.cursor ?? "", /not-allowed$/);
-    assert.equal(hover.filter, "none");
-    assert.equal(hover.mutedBolt, true);
-    await buy.click();
-    await page.locator("[data-sonner-toast]").filter({ hasText: `Not enough ${currency}.` }).waitFor();
+    assert.equal(await buy.innerText(), `Buy ${amount}`);
+    assert.equal(await buy.getAttribute("data-unavailable"), null);
   }
-  assert.equal(await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).count(), 0);
-  assert.deepEqual(tradeRequests, []);
 });
 
 test("desktop: sound downloads nothing until it is on, and a saved opt-in waits for the first click", async (t) => {
@@ -1080,6 +1055,7 @@ test("desktop: Trending quick actions stay beside the coin name and Quick Buy se
     return route.fulfill({ status: 503, json: { error: { code: "service_unavailable", message: "e2e: nothing is sent" } } });
   });
   await launchRow("AUG").waitFor();
+  await waitForPress(page);
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const table = page.getByRole("table", { name: /^Trending coins/ });
   const buy = table.getByRole("button", { name: "Quick buy 2 SUI of August", exact: true });
@@ -1102,14 +1078,15 @@ test("desktop: Trending quick actions stay beside the coin name and Quick Buy se
       return {
         besideName: body.left >= link.right && Math.abs(body.top + body.height / 2 - link.top - link.height / 2) <= 1,
         fitsCell: body.right <= cell.right + 1,
-        sellBesideBuy: sell.left >= body.right && sell.y === body.y && sell.height === body.height && sell.right <= cell.right + 1,
+        // With a mouse Sell has its own place under Buy, beside the byline, so the name keeps its room (#1171).
+        sellUnderBuy: Math.abs(sell.top - body.bottom - 4) <= 1 && sell.height === body.height && sell.right <= cell.right + 1 && sell.bottom <= surface.bottom,
         padding: Math.min(content.left - body.left, body.right - content.right),
-        rowInset: Math.min(body.top - surface.top, surface.bottom - body.bottom),
+        rowInset: Math.min(body.top - surface.top, surface.bottom - sell.bottom),
       };
     });
     assert.ok(layout.besideName && layout.fitsCell, `the button stays on the coin name line at ${width}px`);
-    assert.ok(layout.sellBesideBuy, "Sell fits beside Buy at " + width + "px");
-    assert.ok(layout.rowInset >= 5, `the button clears the row highlight at ${width}px`);
+    assert.ok(layout.sellUnderBuy, `Sell fits under Buy at ${width}px`);
+    assert.ok(layout.rowInset >= 1, `Buy and Sell stay inside the row highlight at ${width}px`);
     assert.ok(layout.padding >= 7, `the button content has padding on both sides at ${width}px`);
   }
 

@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { CREATE_QUOTE_TYPE, createQuotes, CREATE_SUI_QUOTE_TYPE, CREATE_TEST_SUI_QUOTE_TYPE, type CreateAllowlistSummary, type CreateDraft } from "@blast/core/modules/social/contracts/create.ts";
-import { allowlistReachIssue, blankDraft, CREATE_DEFAULT_FEE_POLICY, DraftShapeError, draftIssues, draftQuote, draftShort, draftTerms, nearestTierFee, niceRound, switchDraftQuote, parseDraft, pctText, reviewButtonLabel } from "@blast/core/modules/social/create/model.ts";
+import { allowlistReachIssue, blankDraft, CREATE_DEFAULT_FEE_POLICY, DraftShapeError, draftIssues, draftQuote, draftShort, draftTerms, nearestTierFee, niceRound, switchDraftQuote, parseDraft, reviewButtonLabel } from "@blast/core/modules/social/create/model.ts";
+import { pctText } from "@blast/core/lib/format.ts";
 import { clearCoinCatalog, installCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { minimumPresaleTarget } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { createIssues, presaleArgs, quoteAtoms, tokenAtoms, usdcAtoms, vestingTerms } from "@blast/core/modules/social/create/presale-args.ts";
@@ -71,7 +72,7 @@ test("existing coin identities block review and publish arguments for names and 
       for (const value of [identity, ` ${identity.toUpperCase()} `, identity.toLowerCase(), identity.split("").join("\u200b"), identity.replace(/[A-Za-z]/g, (char) => String.fromCharCode(char.charCodeAt(0) + 0xfee0))]) {
         const draft = { ...filled(), [path]: value };
         const label = path === "name" ? "name" : "ticker";
-        const issue = { section: "token", path, message: `This ${label} is reserved for an existing coin. Choose another ${label}.` };
+        const issue = { section: "token", path, message: `This ${label} belongs to another coin` };
         assert.deepEqual(draftIssues(draft, context), [issue], `${path}: ${value}`);
         assert.deepEqual(createIssues(draft, context), [issue]);
         assert.throws(() => presaleArgs(draft, { ...context, creator: addr("c0"), logoUrl: null }), /draft has issues/);
@@ -109,9 +110,9 @@ test("each check of the design, with its message", () => {
   assert.deepEqual(messages({ ...base, symbol: "X100" }), []);
   assert.deepEqual(messages({ ...base, supply: 0 }), ["token:supply:Set a supply"]);
   assert.deepEqual(messages({ ...base, target: 0 }), ["raise:target:Set a target"]);
-  assert.deepEqual(messages({ ...base, min_commitment: 30_000 }), ["join:min_commitment:The minimum is above the limit per wallet"]);
+  assert.deepEqual(messages({ ...base, min_commitment: 30_000 }), ["join:min_commitment:The minimum is above the maximum"]);
   assert.deepEqual(messages({ ...base, max_wallets: 70_000 }), ["join:max_wallets:Allow 1 to 65,536 wallets"]);
-  assert.deepEqual(messages({ ...base, max_wallets: 1_000 }), ["join:reach:At the minimum, 1,000 wallets raise only $10K"]);
+  assert.deepEqual(messages({ ...base, max_wallets: 1_000 }), ["join:reach:These wallets can only raise $10K"]);
   assert.deepEqual(messages({ ...base, eligibility: "allowlist" }), ["join:allowlist:Upload the allowlist"]);
   assert.deepEqual(messages({ ...base, buyers_bps: 4_000 }), ["split:split_total:The shares make 95%, not 100%"]);
   assert.deepEqual(messages({ ...base, holders_bps: 4_000 }), ["fees:fee_total:The shares make 90%, not 100%"]);
@@ -121,11 +122,11 @@ test("each check of the design, with its message", () => {
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [base.token_recipients[0]!, { ...base.token_recipients[1]!, address: addr("a1") }] }),
-    ["split:token_recipients.1.address:Treasury repeats another address"],
+    ["split:token_recipients.1.address:Wallet used twice: Treasury"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, address: "0x12" }, base.token_recipients[1]!] }),
-    ["split:token_recipients.0.address:Team's address isn't a Sui address"],
+    ["split:token_recipients.0.address:62 characters missing: Team"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, cliff: 13 }, base.token_recipients[1]!] }),
@@ -133,7 +134,7 @@ test("each check of the design, with its message", () => {
   );
   assert.deepEqual(
     messages({ ...base, lift: true, lift_access: "anyone", lift_max_wallets: 20_000 }),
-    ["join:lift_max_wallets:Allow at least 30,000 wallets, as many as before"],
+    ["join:lift_max_wallets:Allow at least 30,000 wallets"],
   );
   assert.deepEqual(
     messages({ ...base, lift: true, lift_access: "anyone", lift_max_wallets: 70_000 }),
@@ -141,7 +142,7 @@ test("each check of the design, with its message", () => {
   );
   assert.deepEqual(
     messages({ ...base, lift: true, lift_access: "anyone", lift_max_wallets: 30_000, lift_min: 5 }),
-    ["join:lift_reach:At the minimum, the open slots raise only $150K"],
+    ["join:lift_reach:These wallets can only raise $150K"],
   );
 });
 
@@ -151,7 +152,7 @@ test("the contract's own limits the design leaves to the chain (OA-13)", () => {
   assert.deepEqual(messages({ ...base, target: 20_000_000_000 }).slice(0, 1), ["raise:target:Use at most $10B"]);
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, address: addr("0") }, base.token_recipients[1]!] }),
-    ["split:token_recipients.0.address:Team's address can't be zero"],
+    ["split:token_recipients.0.address:Not a wallet: Team"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, duration: 121, cliff: 0 }, base.token_recipients[1]!] }),
@@ -217,7 +218,7 @@ test("an allowlist read in the browser, before the server has its root, waits fo
 test("an allowlist draft with an open-to-anyone phase counts only the slots beyond the list", () => {
   const allowlist = { allowlist_id: "00000000-0000-4000-8000-000000000001", root: "ab".repeat(32), leaf_count: 1_000, min_cap: 100, max_cap: 5_000, quote_type: CREATE_QUOTE_TYPE };
   const draft = { ...filled(), eligibility: "allowlist" as const, allowlist_id: allowlist.allowlist_id, lift: true, lift_access: "anyone" as const, lift_max_wallets: 2_000, lift_min: 100 };
-  assert.deepEqual(messages(draft, allowlist), ["join:lift_reach:At the minimum, the open slots raise only $100K"]);
+  assert.deepEqual(messages(draft, allowlist), ["join:lift_reach:These wallets can only raise $100K"]);
   const reaching = { ...draft, lift_min: 250 };
   assert.deepEqual(messages(reaching, allowlist), []);
   const args = presaleArgs(reaching, { fees, allowlist, creator: addr("c0"), logoUrl: null });
@@ -411,8 +412,8 @@ test("R3-25-AC-1 / AC-2: a draft's links and quote: optional on a save, a pasted
     "site: Website isn't a web address",
     "docs_url: Docs isn't a web address",
     "audit_url: Audit report isn't a web address",
-    "x_handle: X handles are up to 15 letters, digits or _",
-    "telegram: Telegram names are 5 to 32 letters, digits or _",
+    "x_handle: X: up to 15 letters, digits or _",
+    "telegram: Telegram: 5 to 32 letters, digits or _",
   ]);
 });
 
@@ -462,7 +463,7 @@ test("R3-42: a SUI draft parses, checks and publishes in SUI: its issues name SU
   assert.deepEqual(draftQuote(sui), createQuotes()[0]);
   assert.equal(draftShort(sui, 120_000), "120K SUI");
   assert.deepEqual([0.27421, 2.4689, 99.5, 412.4].map((amount) => draftShort(sui, amount)), ["0.2742 SUI", "2.47 SUI", "99.5 SUI", "412 SUI"], "a small amount never rounds to 0 or loses half its worth");
-  assert.deepEqual(messages(sui), ["join:reach:At the minimum, 10 wallets raise only 30 SUI"]);
+  assert.deepEqual(messages(sui), ["join:reach:These wallets can only raise 30 SUI"]);
   assert.deepEqual(messages({ ...sui, target: 20_000_000_000 }).slice(0, 1), ["raise:target:Use at most 10B SUI"]);
   const reaching = { ...sui, max_wallets: 40_000 };
   const args = presaleArgs(reaching, { fees, allowlist: null, creator: addr("c0"), logoUrl: null });
@@ -488,7 +489,7 @@ test("an allowlist that cannot reach the target is stopped before the first sign
   const draft = { ...filled(), target: 50_000, eligibility: "allowlist" as const, allowlist_id: list.allowlist_id };
   const reach = (target: number, over: Partial<CreateDraft> = {}, capped: CreateAllowlistSummary | null = list) => allowlistReachIssue({ ...draft, target, ...over }, capped)?.message;
   assert.equal(reach(50_000), undefined);
-  assert.equal(reach(50_001), "At the most, 10 wallets raise only $50K");
+  assert.equal(reach(50_001), "The list only raises $50K");
   assert.equal(reach(50_001, { lift: true }), undefined, "anyone can join near the end");
   assert.equal(reach(50_001, { eligibility: "open" }), undefined);
   assert.equal(reach(50_001, {}, null), undefined);

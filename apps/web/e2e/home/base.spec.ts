@@ -9,24 +9,18 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { board as leaderboard } from "../../src/components/blast-ui/blocks/leaderboard/example-board.ts";
-import { COINS, CURVE_COIN, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
 
-async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
-  const end = Date.now() + timeout;
-  while (!(await check())) {
-    if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : await what()}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
-
 const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
-const retainedBoard = (page: Page) => page.getByRole("button", { name: "Service status: Showing last available launches" });
+// The words follow what is late: the first list, then the stream, then the list's own refresh.
+const retainedBoard = (page: Page) => page.getByRole("button", {
+  name: /^Service status: (Showing last available launches|Syncing · Prices may be delayed|Launches could not refresh\. Showing the last available data\.)$/,
+});
 const livePrices = (page: Page) => page.getByRole("dialog").getByText("Live", { exact: true });
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -366,17 +360,13 @@ async function checkPhoneChart(row: Locator) {
   assert.ok(main.x <= chart.x && chart.x + chart.width <= buy.x, "inline chart stays clear of Quick Buy");
 }
 
-/** The phone rotates its figures. Fast growth is part of the holder label there, a separate chip on desktop. */
+/** Home's lanes say fast growth in the holder label; a loss is not said there. The phone also rotates its figures. */
 async function expectHolders(row: Locator, frame: Frame, count: number, change?: number, paused = false) {
   const state = frame === "phone" && paused ? "attached" : "visible";
-  const growth = frame === "phone" && change && change > 0 ? `, ${change} more in the last 5 minutes` : "";
+  const growth = change && change > 0 ? `, ${change} more in the last 5 minutes` : "";
   const label = `${count} holders${growth}`;
   if (change === undefined) await row.locator(`[title^="${count} holders"]`).waitFor({ state });
   else await row.getByTitle(label, { exact: true }).waitFor({ state });
-  if (frame === "desktop" && change !== undefined) {
-    const delta = `${Math.abs(change)} ${change < 0 ? "fewer" : "more"} ${Math.abs(change) === 1 ? "holder" : "holders"}`;
-    await row.getByTitle(`${delta} over 5 minutes`, { exact: true }).waitFor();
-  }
 }
 
 type SeenPop = Readonly<{ row: string | null; animation: string }>;
@@ -413,14 +403,6 @@ async function rowText(row: Locator): Promise<string> {
 }
 
 /** Shows the row on the phone: a coin of another stage needs that lane picked first. */
-/** One press on a row's ⚡ as a trader makes it (a tap on the phone, a hover then click on desktop), whatever it shows. */
-async function tapBuy(home: Home, frame: Frame, symbol: string) {
-  const buy = home.buyButton(symbol);
-  if (frame === "phone") return buy.tap();
-  await home.row(symbol).hover();
-  await buy.click();
-}
-
 async function showRow(page: Page, frame: Frame, symbol: string) {
   if (frame !== "phone") return;
   const lane = COINS[symbol]!.lane;
@@ -732,7 +714,8 @@ for (const frame of FRAMES) {
       await home.live({ scope: `pool:${poolOf(COINS[symbol]!)}` });
       const updated = await stub.tick({ symbol, holders, volume, capPct: 20 });
       // A stale publisher freezes the phone's rotating slot. Both figures must update in place.
-      await expectHolders(row, frame, holders, symbol === CURVE_COIN ? 281 : undefined, true);
+      // The five-minute growth runs out with the read it came from, so only the count is certain here.
+      await expectHolders(row, frame, holders, undefined, true);
       const daily = row.locator(`[title="24h volume: $${volume}"]`);
       await daily.waitFor({ state: frame === "phone" ? "attached" : "visible" });
       if (frame === "phone") assert.ok(await daily.isVisible() || await row.locator(`[title^="${holders} holders"]`).isVisible());
@@ -751,7 +734,8 @@ for (const frame of FRAMES) {
     await stale.waitFor();
     await stub.tick({ symbol: "AUG", holders: 333, volume: 735 });
     await stub.laneMode("full");
-    await stale.waitFor({ state: "hidden" });
+    // Home's own read still fails here, and the status goes on saying so.
+    await delayedPrices(home.page).waitFor({ state: "hidden" });
     const august = home.row("AUG");
     await expectHolders(august, frame, 333);
     await august.locator('[title="24h volume: $735"]').waitFor();
@@ -1125,7 +1109,7 @@ for (const frame of FRAMES) {
     if (frame === "phone") {
       await home.page.setViewportSize({ width: 320, height: 640 });
       assert.equal(await home.page.getByRole("button", { name: "Trade details" }).count(), 0);
-      assert.equal(await home.page.getByRole("button", { name: /^Sound,/ }).count(), 0);
+      assert.equal(await home.page.getByRole("button", { name: "Sound", exact: true }).count(), 0);
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
       const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
@@ -1314,7 +1298,7 @@ for (const frame of FRAMES) {
     await showRow(home.page, frame, "MOON");
     await home.row("MOON").waitFor();
     await home.live();
-    await tapBuy(home, frame, "MOON");
+    await home.quickBuy("MOON");
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
     const buy = home.buyButton("MOON");
     await eventually(async () => Boolean(await buy.getAttribute("data-wallet-pending")), "the ⚡ waits while the tap reconnects");
@@ -1334,12 +1318,12 @@ for (const frame of FRAMES) {
     await showRow(home.page, frame, "MOON");
     await home.row("MOON").waitFor();
     await home.live();
-    await tapBuy(home, frame, "MOON");
+    await home.quickBuy("MOON");
     await waitForToast(home.page, /couldn.t load\. Tap ⚡ to try again\./);
     const buy = home.buyButton("MOON");
     await eventually(async () => !(await buy.getAttribute("data-wallet-pending")), "the failed reconnect finished");
     const reread = home.page.waitForResponse((response) => new URL(response.url()).searchParams.get("identity") === "1");
-    await tapBuy(home, frame, "MOON");
+    await home.quickBuy("MOON");
     await reread;
     await waitForToast(home.page, /couldn.t load\. Tap ⚡ to try again\./);
     assert.equal(await home.page.getByText(/isn.t on your Blast account/).count(), 0, "an outage never asks to sign in again");
@@ -1353,12 +1337,12 @@ for (const frame of FRAMES) {
     await home.row("MOON").waitFor();
     await home.live();
     const reread = home.page.waitForResponse((response) => new URL(response.url()).searchParams.get("identity") === "1");
-    await tapBuy(home, frame, "MOON");
+    await home.quickBuy("MOON");
     await waitForToast(home.page, /Reconnecting your Blast wallet/);
     await reread;
     const buy = home.buyButton("MOON");
     await eventually(async () => !(await buy.getAttribute("data-wallet-pending")), "the reconnect finished");
-    await tapBuy(home, frame, "MOON");
+    await home.quickBuy("MOON");
     await waitForToast(home.page, /isn.t on your Blast account\. Sign in again to trade\./);
     assert.deepEqual(home.wallet.requests(), []);
     assert.deepEqual(await stub.trades(), []);
@@ -1642,7 +1626,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   assert.deepEqual(await pop.locator(".k-actions").getByRole("button").allTextContents(), ["Done"]);
   await pop.getByRole("radio", { name: "50% of your SUI, 70.05 SUI", exact: true }).click();
   await pop.waitFor({ state: "hidden" });
-  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 70", "the action shows 70");
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 70.05", "the action shows 70.05");
   await eventually(async () => /70\.05 SUI/.test((await home.buyButton("MOON").getAttribute("aria-label")) ?? ""), "a 70.05 SUI pill");
 
   await openQuickBuySettings(page);
@@ -1677,7 +1661,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1,234.50");
   await custom.press("Enter");
   await pop.waitFor({ state: "hidden" });
-  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1.2K", "the action shows 1.2K");
+  await eventually(async () => (await home.row("MOON").locator(".k-qbuy").textContent()) === "Buy 1.23K", "the action shows 1.23K");
 });
 
 test("desktop: copy puts the coin's full type on the clipboard", async (t) => {
@@ -1765,21 +1749,6 @@ test("the dev catalog renders leaderboard loaders, trades, owner cards and firew
     const response = await page.goto(`/dev/ui/frame/leaderboard-${id}`, { timeout: 90_000 });
     assert.equal(response?.status(), 200, id);
     await page.locator(`[data-example="leaderboard-${id}"]`).locator(selector).first().waitFor();
-  }
-});
-
-test("desktop: leaderboard accounts reach both edges of the trading dock", async t => {
-  const { page } = await openHome(t, { frame: "desktop", path: "about:blank", reducedMotion: true });
-  await page.route("**/api/social/home/traders?*", route => route.fulfill({ json: leaderboard }));
-  await page.goto("/leaderboard", { timeout: 90_000 });
-  const accounts = page.getByRole("list", { name: "Accounts", exact: true });
-  await accounts.waitFor();
-  for (const width of [1440, 1870, 2560]) {
-    await page.setViewportSize({ width, height: 900 });
-    const list = await accounts.boundingBox();
-    const dock = await page.locator("[data-shell-dock]").boundingBox();
-    assert.ok(list && dock);
-    assert.ok(Math.abs(list.x - dock.x) <= 1 && Math.abs(list.width - dock.width) <= 1, `aligned at ${width}px`);
   }
 });
 

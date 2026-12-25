@@ -20,8 +20,7 @@ export type { ShellActionName } from "./nav.ts";
  *
  * An action may take one argument: `openCoin`
  * the coin's key (UI-14), `openTrade` the side and the sale's coin
- * (`coins/swap-model.ts` `encodeTradeAction`, R3-34; none opens the plain
- * swap, USDC for SUI: Blast mode's dock Swap).
+ * (`coins/swap-model.ts` `encodeTradeAction`, R3-34).
  */
 
 /** A registered action: the argument is the caller's (a coin key), or none. */

@@ -6,17 +6,17 @@ import { track } from "@vercel/analytics";
 import { commitSignedOutcome, type VerifiedOutcomeReport } from "#web/modules/launchpad-telemetry/client.ts";
 import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
 import type { ActionState } from "../transaction/action-machine";
-import { followTrade, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { followTrade, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import { createActionController, type ActionController, type CaptureReceipt, type SignerSource } from "../transaction/controller";
 
 import type { LaunchpadChain } from "../transaction/preflight";
 import type { LaunchpadSigner } from "../transaction/signer";
 import { DEFAULT_SLIPPAGE_BPS, freshTrade } from "./amount";
 import { readCompletedTrade, withRoutedPayment, type CompletedTrade } from "./completed-trade";
-import type { Curve } from "./curve-read";
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 
 import { completionDiagnostics, createCurveDiagnosticsReporter, curveDiagnostics, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
+import { dropOpenTrade, keepOpenTrade, leaveOpenTrade } from "./open-trade";
 import { commitSignedBuy, reportCompletedBuy, signingPrivySession } from "./outcomes";
 
 /** Curve diagnostics through the site's analytics: closed lists only, never blocking. */
@@ -37,6 +37,14 @@ export function unresolvedTrade<Input = CurveTradeInput>(
   return null;
 }
 
+/** The forms of these controllers have gone. A trade of theirs with no known end is left for the next form of the coin. */
+export function leaveTrades(controllers: Controllers): void {
+  for (const { getState } of [controllers.buy, controllers.sell]) {
+    const state = getState();
+    if (state.phase === "ambiguous") leaveOpenTrade(state.digest);
+  }
+}
+
 export type Controllers = Readonly<Record<TradeDirection, ActionController<CurveTradeInput>>>;
 
 export type Succeeded = Extract<ActionState<CurveTradeInput>, { phase: "succeeded" }>;
@@ -45,62 +53,93 @@ export type Succeeded = Extract<ActionState<CurveTradeInput>, { phase: "succeede
  * Both directions' controllers for one launch. The Buy's controller commits
  * each signed digest as this browser's own (`commitOutcome`, by default
  * `commitSignedOutcome`) after the signature and before the submission,
- * without waiting for it; a Sale commits nothing.
+ * without waiting for it; a Sale commits nothing. Both are kept in this browser
+ * from the signature until their end is known (`open-trade.ts`).
  */
 export function createCurveTradeControllers({
   canSubmit,
   chain,
   signers,
   launchId,
-  onFreshCurve,
   commitOutcome = commitSignedOutcome,
   captureReceipt,
 }: Readonly<{
-  canSubmit?: () => boolean;
+  canSubmit?: (direction: TradeDirection) => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   launchId: string;
-  onFreshCurve?: (curve: Curve) => void;
   commitOutcome?: (outcome: OutcomeReport) => void;
   captureReceipt?: (direction: TradeDirection, signer: LaunchpadSigner, controller: ActionController<CurveTradeInput>) => ReturnType<CaptureReceipt>;
 }>): Controllers {
   const create = (direction: TradeDirection) => {
-    const adapter = curveTradeAdapter(direction);
+    const commit = direction === "buy" ? commitSignedBuy(commitOutcome) : null;
+    let sent: Readonly<{ digest: string; address: string }> | null = null;
     const controller: ActionController<CurveTradeInput> = createActionController({
-      canSubmit,
-      adapter: onFreshCurve ? {
-        ...adapter,
-        async readFresh(context) {
-          const fresh = await adapter.readFresh(context);
-          if (fresh.value) onFreshCurve(fresh.value.curve);
-          return fresh;
-        },
-      } : adapter,
+      canSubmit: () => canSubmit?.(direction) !== false,
+      adapter: curveTradeAdapter(direction),
       chain,
       signers,
       input: { launchId, direction, amount: "", slippageBps: DEFAULT_SLIPPAGE_BPS },
       restart: freshTrade,
       captureReceipt: (signer) => captureReceipt?.(direction, signer, controller),
-      ...(direction === "buy" ? { onSigned: commitSignedBuy(commitOutcome) } : {}),
+      onSigned: (signed) => {
+        const { digest, review } = signed;
+        sent = { digest, address: review.signer.address };
+        keepOpenTrade({ launchId, address: sent.address }, { digest, side: direction, sponsored: review.sponsorReservationId !== undefined });
+        commit?.(signed);
+      },
+    });
+    controller.subscribe(() => {
+      const { phase } = controller.getState();
+      if (!sent || (phase !== "succeeded" && phase !== "failed" && phase !== "editing")) return;
+      const { digest, address } = sent;
+      sent = null;
+      // Free again with no answer: the trade stays open.
+      if (phase === "editing") leaveOpenTrade(digest);
+      else dropOpenTrade({ launchId, address }, digest);
     });
     return controller;
   };
   return { buy: create("buy"), sell: create("sell") };
 }
 
+/** Who was asked for the open signature. One that comes back after they left is never sent. */
+export function signatureOwner() {
+  let here = () => true;
+  return {
+    asked(stillHere: () => boolean) {
+      here = stillHere;
+    },
+    isHere: () => here(),
+  };
+}
+
 /**
- * Looks for a trade Sui did not show in time until it settles, also after its form closed; the controller then says how
- * it ended. It stops when the controller knows, or when `wanted` says the trader is no longer here.
+ * Looks for a trade Sui did not show in time, also after its form closed; the controller then says how it ended. After
+ * half a minute, or once `wanted` says the trader is no longer here, the form is free again: the trade itself stays
+ * open in this browser, and `onLeftOpen` goes on looking, whether a form is there or not.
  */
-export function followPendingTrade(client: ClientWithCoreApi, controller: ActionController<CurveTradeInput>, digest: string, wanted: () => boolean): void {
+export function followPendingTrade(client: ClientWithCoreApi, controller: ActionController<CurveTradeInput>, digest: string, wanted: () => boolean, onLeftOpen: () => void): void {
   const waiting = () => {
     const now = controller.getState();
-    return wanted() && (now.phase === "ambiguous" || now.phase === "reconciling") && now.digest === digest;
+    return (now.phase === "ambiguous" || now.phase === "reconciling") && now.digest === digest;
   };
+  const free = () => {
+    if (!waiting()) stop();
+    else if (controller.getState().phase === "ambiguous") {
+      controller.acknowledge();
+      onLeftOpen();
+    }
+  };
+  let stop = () => {};
   void followTrade(async () => {
     if (await readTradeSettlement(client, digest) !== "pending") controller.recheck();
     return "pending";
-  }, waiting);
+  }, () => wanted() && waiting(), LOST_ANSWER_MS).then(() => {
+    // A look that is under way ends first.
+    stop = controller.subscribe(free);
+    free();
+  });
 }
 
 /**

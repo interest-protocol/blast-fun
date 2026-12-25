@@ -154,8 +154,8 @@ function Amounts({ row, units }: Readonly<{ row: ActivityRow; units: ActivityUni
     <dl className={styles.amounts}>
       {entries.map(({ key, label, unit, hideLabel, direction }) => {
         const asset = unitOf(units, unit);
-        const { coinType, iconUrl, decimals } = asset;
-        const mark = !received && coinType ? <CoinMark coin={{ key: coinType, coinType, iconUrl: iconUrl ?? null }} size={16} /> : null;
+        const { coinType, iconUrl, decimals, symbol } = asset;
+        const mark = !received && coinType ? <CoinMark coin={{ key: coinType, coinType, symbol, iconUrl: iconUrl ?? null }} size={16} /> : null;
         const fee = received && (unit === "quote" || unit === "meme") ? row.fees?.[unit] : undefined;
         return (
           <div key={key}>

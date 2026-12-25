@@ -1,7 +1,7 @@
 import { parseAtoms } from "../trade/trade-ticket.ts";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { NOT_AN_ADDRESS, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { coinDisplay } from "./coin-display";
-import { coinNameMatches, coinPriority, coreCoin, curatedIdentity, preferredCoins, fromCatalog, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, coinNameMatches, coinPriority, coreCoin, curatedIdentity, fromCatalog, hasOddCharacter, listedTwin, preferredCoins, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { atomsValue, dollarsText, multiple, px, qty, servedUsd, signPct, usd } from "@blast/core/web/format.ts";
 import type { SocialTransferFee, SocialWallet, SocialWalletCoin } from "@blast/core/web/contracts/coins.ts";
@@ -120,6 +120,8 @@ export type WalletCoinView = Readonly<{
   /** The balance in USD, or null without a price. */
   value: number | null;
   iconUrl: string | null;
+  /** Blast checked who is behind it, as the read that named it says; a listed coin's own marks are in the catalog. */
+  verifiedTeam?: true;
   round: boolean;
   /** A sale coin's presale: where it trades and its multiple since the presale. */
   presale: Readonly<{ presaleId: string; venue: string; trading: boolean; inPresale?: boolean; quoteSymbol?: string; quoteType?: string; multiple: number | null }> | null;
@@ -145,6 +147,19 @@ export function emptyCoinView(coin: ListedCoin): WalletCoinView {
     atoms: 0n, amount: 0, price: coin.coinType === USDC_COIN_TYPE ? 1 : null, value: null,
     iconUrl: coin.logoUrl, round: true, presale: null,
   };
+}
+
+/** What a list says about who is behind a coin: its check, or for an unlisted one without it why its ticker cannot be trusted. */
+export function rowMarks({ coinType, symbol, verifiedTeam }: Pick<WalletCoinView, "coinType" | "symbol" | "verifiedTeam">) {
+  const { verified: byTeam, verifiedCommunity: community = false } = coinMarks(coinType, verifiedTeam);
+  const verified = byTeam || community;
+  return { community, verified, warning: verified ? undefined : tickerWarning(coinType, symbol) };
+}
+
+function tickerWarning(coinType: string, symbol: string): string | undefined {
+  const twin = listedTwin(coinType, symbol);
+  if (twin) return `This is not the ${twin.symbol} listed on Blast`;
+  return !coreCoin(coinType) && hasOddCharacter(symbol) ? "This ticker has a character that is not A to Z or a number" : undefined;
 }
 
 /** A coin type's own name when nothing else names it: `0x2::sui::SUI` → `SUI`, `0x…::lp::LP<A, B>` → `LP`. */
@@ -183,6 +198,7 @@ export function coinView(coin: SocialWalletCoin): WalletCoinView {
     value: holdingValue(coin),
     iconUrl: coin.icon_url,
     round: key === "usdc" || key === "sui",
+    ...(coin.verified_team && { verifiedTeam: true as const }),
     presale: coin.presale
       ? {
         presaleId: coin.presale.presale_id,
@@ -310,9 +326,13 @@ export function canonicalRecipient(value: string): string {
 export const WITHDRAW_HINT = "Double-check it. Transfers can’t be reversed.";
 /** The hint before the first keystroke (the same words; curly apostrophe, SH-7). */
 export const WITHDRAW_HINT_INITIAL = "Double-check it. Transfers can’t be reversed.";
-export const WITHDRAW_BAD_ADDRESS = "Enter a full Sui address or a SuiNS name.";
 /** OA-13: the Blast wallet itself as the recipient. */
 export const WITHDRAW_OWN_ADDRESS = "That’s your Blast wallet. Send to another address.";
+
+/** A SuiNS name reads as no address until it is looked up: its line says what the field takes. */
+function recipientError(address: string, problem: string | null): string | null {
+  return problem === NOT_AN_ADDRESS && !/^0x/i.test(address) ? "Enter a full Sui address or a SuiNS name." : problem;
+}
 
 export type WithdrawCheck = Readonly<{
   ready: boolean;
@@ -348,10 +368,12 @@ export function withdrawCheck(input: Readonly<{
   const atoms = parseAtoms(input.amountText, coin.decimals);
   const v = numIn(input.amountText);
   const address = input.to.trim();
-  const ok = isWholeSuiAddressInput(address);
+  const problem = payeeProblem(address);
+  const ok = problem === null;
   const own = ok && input.own !== null && canonicalRecipient(address) === input.own;
-  const bad = (address !== "" && !ok) || own;
-  const message = own ? WITHDRAW_OWN_ADDRESS : bad ? WITHDRAW_BAD_ADDRESS : input.touched ? WITHDRAW_HINT : WITHDRAW_HINT_INITIAL;
+  const error = own ? WITHDRAW_OWN_ADDRESS : address && recipientError(address, problem);
+  const bad = Boolean(error);
+  const message = error || (input.touched ? WITHDRAW_HINT : WITHDRAW_HINT_INITIAL);
   const value = coin.key === "usdc" ? "USDC" : coin.price === null ? "≈ —" : `≈ ${usd(v * coin.price, 2)}`;
   const tooMuch = atoms !== null && atoms > maxWithdrawAtoms(coin, fee);
   const needsFee = coin.coinType !== USDC_COIN_TYPE && fee === "wallet" && input.suiAtoms < SUI_FEE_RESERVE_ATOMS / 4n;

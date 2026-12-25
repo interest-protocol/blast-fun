@@ -4,7 +4,7 @@ SET LOCAL search_path = blast_infra;
 CREATE ROLE live_load_reader LOGIN PASSWORD 'disposable-reader';
 GRANT blast_committed_reader TO live_load_reader;
 INSERT INTO deployment_identity (network, deployment_fingerprint) VALUES ('mainnet', repeat('a', 64));
-INSERT INTO committed_read_labels (whale_trade_usd, whale_holding_bps, top_trader_rank_cutoff) VALUES (1000, 100, 10);
+INSERT INTO committed_read_labels (whale_curve_trade_usd, whale_trade_usd, top_trader_rank_cutoff) VALUES (500, 1000, 10);
 INSERT INTO watermarks (pipeline, epoch_hi_inclusive, checkpoint_hi_inclusive, tx_hi, timestamp_ms_hi_inclusive, reader_lo, pruner_timestamp, pruner_hi)
 VALUES ('market', 0, 1, 0, (extract(epoch FROM clock_timestamp()) * 1000)::bigint, 0, now(), 0);
 UPDATE committed_read_models SET model_version=1, network='mainnet', deployment_fingerprint=repeat('a',64), seeded_checkpoint=1;

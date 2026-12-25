@@ -62,6 +62,8 @@ async function mountSale(t: TestContext, detail: SocialPresaleDetail) {
 test("on a quiet open sale, a second redraws the countdown and not the page", async (t) => {
   const page = await mountSale(t, openSale(5 * 60 * SECOND + 30 * SECOND));
   const mounted = draws.page;
+  // Its closed Details names its panel once, while the page is put together.
+  const placed = page.aside.updates;
   assert.equal(page.text("[data-raise-fact='Closes'] b"), "5m 30s left");
   const shown: string[] = [];
   for (let second = 1; second <= 10; second++) {
@@ -69,9 +71,9 @@ test("on a quiet open sale, a second redraws the countdown and not the page", as
     shown.push(page.text("[data-raise-fact='Closes'] b"));
   }
   assert.deepEqual(shown, [29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map((second) => `5m ${second}s left`));
-  t.diagnostic(`SaleView renders in 10 s: ${draws.page - mounted}; SaleAside commits: ${page.aside.updates}`);
+  t.diagnostic(`SaleView renders in 10 s: ${draws.page - mounted}; SaleAside commits: ${page.aside.updates - placed}`);
   assert.equal(draws.page - mounted, 0, "the page body does not redraw while only the countdown moves");
-  assert.equal(page.aside.updates, 0, "the right column does not redraw either");
+  assert.equal(page.aside.updates - placed, 0, "the right column does not redraw either");
 });
 
 test("the page and its side box close within a second of the sale's end", async (t) => {

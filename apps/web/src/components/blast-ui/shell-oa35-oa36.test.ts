@@ -61,6 +61,15 @@ test("Home and the other phone pages share the same header height and navigation
   assert.doesNotMatch(read("../social/app-home/PhoneHome.module.css"), /--shell-header-height\s*:/);
 });
 
+test("the phone header draws Sign in and Retry 32px tall and keeps their 44px tap target", () => {
+  const header = rules(read("./blocks/home/phone/PhoneHeader.module.css"));
+  const button = "[data-blast-ui] .bar.bar .account > :global(.mp):not(:global(.num))";
+  // The portfolio button clips its figures; clipping here would cut the tap target back to the drawn button.
+  has(find(header, button), "position: relative; block-size: 32px; min-block-size: 0; overflow: visible;");
+  has(find(header, `${button}::after`), "position: absolute; inset: calc((32px - var(--header-action-height)) / 2) 0;");
+  has(find(header, ".account"), "--header-action-height: 44px;");
+});
+
 test("tools share the title typography in every palette and leave their width to the shell", () => {
   const create = read("../social/create/create.module.css");
   assert.doesNotMatch(create, /--page-title-top\s*:/);
@@ -99,11 +108,11 @@ test("the desktop track reserves the 64px rail and 12px inset beside the page", 
 test("a page is a centred reading page unless it is a board, and the rail stays put", () => {
   const desktop = find(shell, ".shell", "not all and (max-width: 760px)");
   has(desktop, "--lead: max(0px, (100% - var(--rail-track) - var(--page-max)) / 2);");
-  // Only a coin's terminal, and the frame of one that is opening, takes Home's whole workspace. Home draws its own grid.
+  // Only a coin's terminal, the frame of one that is opening, and a presale, which becomes one, take Home's whole workspace. Home draws its own grid.
   const media = "not all and (max-width: 760px)";
   has(find(base, "[data-blast-ui] [data-app-shell]", media), "--page-max: calc(1080px + 2 * var(--page-gutter));");
   const wide = base.filter((rule) => /--page-max: var\(--home-measure\)/.test(rule.body)).map((rule) => rule.selector);
-  assert.deepEqual(wide, ['[data-blast-ui] [data-app-shell]:has([data-coin-page=""]), [data-blast-ui] [data-opening-coin]']);
+  assert.deepEqual(wide, ['[data-blast-ui] [data-app-shell]:has([data-coin-page=""], [data-sale-page=""]), [data-blast-ui] [data-opening-coin]']);
   has(find(shell, ".rail"), "justify-self: start;");
   has(find(shell, ".shell"), "grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, calc(var(--page-max) - var(--page-gutter) - var(--aside))) var(--aside) minmax(var(--page-gutter), 1fr);");
   has(find(shell, ".main"), "padding: 0 var(--gap) 64px var(--page-gutter);");

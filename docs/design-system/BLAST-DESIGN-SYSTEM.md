@@ -220,12 +220,10 @@ where it stands now.
     is neutral ink, with no glow. A button that says "Successful" keeps its
     own fill (#1347).
     Stage colours come from `.status` with `data-tone`.
-  - Use ink and grey for neutral comparisons. A split's shades go by
-    place, not by category (`splitShades`): each visible segment takes the
-    next of ink, `--ink-tint-2`, `--ink-tint-1`, `--ink-tint-3`, so dark and
-    light alternate and neighbours differ by 3:1 or more in both themes
-    (values in `blast-ui.css`). Segments sit 2px apart, and a tiny share
-    still shows at least 0.5rem wide (2026-11-14 flows pass).
+  - Use ink and grey for neutral comparisons.
+  - A split is one ring everywhere (`AllocationDonut`): a coin's page, a form as
+    it is typed, its review and a presale's page. Whoever takes part, the pool and
+    Blast keep one colour each; other wallets take the `--allocation-color-*` in order.
 - **Motion.** Use `--t1` (120 ms), `--t2` (200 ms), `--t3` (280 ms), `--t4`
   (300 ms) and `--ease-std` (the strong ease-out; `--ease-io` for on-screen movement,
   `--ease-drawer` for sheets and sidebars; script reads the same values from
@@ -250,7 +248,8 @@ where it stands now.
   unboxed. Reserve translucency for useful layering, avoid stacked weak glass,
   and provide solid/high-contrast alternatives.
 - A page is one of two widths, and the shell sets both (`--page-max` in `blast-ui.css`).
-  - Home and a coin's terminal use the whole workspace, up to 160rem.
+  - Home, a coin's terminal and a presale use the whole workspace, up to 160rem. A presale's picture and name
+    stand exactly where a coin's do, so going from one to the other moves nothing.
   - Every other page is a reading page: one column of at most 67.5rem, centred beside the rail. A form
     with a single column can be narrower. `lint:ui` refuses a page that sets its own cap.
   - The header and the dock keep the workspace's edges on every page.
@@ -873,22 +872,19 @@ pink active tab underline, neutral focus and meaningful live feedback.
     Anyone, 30,000 max"). Pressing the row opens it in place (`FoldList`, `FoldSection`,
     `useFold`). Defaults and validation do not change: a row with a shown
     error, or one a fix sends the person to, opens itself. No new steps.
-    Review folds the same way (Jose, 2026-11-14): each group (Coin,
-    Curve, Splits, Fees …) is one row with a short value ("Splits · Buyers
-    45%, pool 30%", `ReviewFold`), and the wallet's signatures are its last
-    row ("Signatures · 3 in your wallet", `SignaturesFold`). Review never
-    opens a group by itself, so it fits one 390x844 screen: a group with a
-    missing or wrong value names it in its row in the attention ink
-    (`--warn`, 6.11:1 light, 11.17:1 dark; "Splits · Team wallet missing"),
-    and a press opens it. The first buy is a Review row too ("First buy ·
-    100 SUI", or "None"): a press opens its input, and an amount over the
-    balance or under the minimum is named in the row in the attention ink.
-    No estimate line repeats the money sentence, which is the one place that
-    says what you pay and get. The money sentence above the button is never
-    folded. The name and ticker
-    are the hero, not a row as well. No review row holds more than three
-    numbers, the creator's share first. A value cell is a flex box, so its
-    whole value is one inline run: a ticker sits one space after its amount.
+    Review is one form (Jose, 2026-12-23), drawn by `ReviewHead`,
+    `ReviewGroups` and `TransactionForm` on Launch and on Create presale: the
+    banner, logo and name; what the coin is worth at each step
+    (`MarketCapPath`); one closed row a group with a short value ("Token
+    split · Buyers 45% · pool 30%"), the wallet's signatures last
+    ("Signatures · 3 in your wallet"); what it costs; and the button. Every
+    row is one line: a short name and one figure. Only a wallet's address
+    takes its own line, in full. Review never opens a group by itself: a
+    group with a missing or wrong value says so on its row in the attention
+    ink (`--warn`, 6.11:1 light, 11.17:1 dark; "Check token split"), and the
+    button names the first thing to fix. A cost or a limit is a row ("Fee
+    refund · None", "After publishing · You can’t edit it"), never a sentence.
+    The name and ticker stand at the top, not in a row as well.
 25. A ticker is one shared class (`.ticker` in `blast-ui.css`): it stays whole when it fits
     its line and breaks anywhere only when it cannot. It is never clipped, cut
     to an ellipsis or pushed past its card. `Ticker` renders one; `TickerText`

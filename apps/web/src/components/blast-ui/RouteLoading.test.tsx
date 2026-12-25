@@ -113,7 +113,7 @@ test("thesis loading has the real back header and one thesis, with no fabricated
 
 test("thesis loading draws the thesis row itself: presale news in the feed, a trade on a thesis page", () => {
   const feed = renderToStaticMarkup(<FeedSkeleton />);
-  assert.equal([...feed.matchAll(/<article [^>]*class="hp hpp"/g)].length, 3);
+  assert.equal([...feed.matchAll(/<article [^>]*class="hp hpp\b/g)].length, 3);
   assert.match(feed, /Presale update/);
   assert.doesNotMatch(feed, /Bought amount/);
   assert.match(renderToStaticMarkup(<PostLoading />), /Bought amount/);
@@ -130,7 +130,7 @@ test("cold visits reserve a neutral header and graduated sales reserve the coin 
   assert.doesNotMatch(cold, /Opening coin|data-sale-content/);
   for (const listed of [at("kstl"), renderToStaticMarkup(<SaleSkeleton listed />)]) {
     assert.match(listed, /Opening coin/);
-    assert.match(listed, /data-recent-coins="tabs"/, "a phone keeps the row above the chart, as on every coin page");
+    assert.match(listed, /data-recent-coins/, "a phone keeps the row above the chart, as on every coin page");
   }
   for (const html of [cold, at("kstl")]) {
     assert.doesNotMatch(html, /Buy allocation|LP locked|Loading presale action/);

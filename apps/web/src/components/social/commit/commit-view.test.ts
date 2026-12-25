@@ -19,7 +19,7 @@ import {
   decimal,
   quoteCoinOf,
   saleDialogLine,
-  saleFacts,
+  saleMcaps,
   sourceThroughName,
   viaEntryOf,
   walletCoin,
@@ -216,25 +216,13 @@ test("§4: the viewer's balances and own commitment come from the reads, in the 
   assert.deepEqual(walletCoin(wallet([{ ...coins[0]!, decimals: null }]), COMMIT_COIN_TYPES.USDC), { amount: 0, usdPrice: null });
 });
 
-test("§11: the three fact tiles are the reference's, and an unread projection shows em dashes", () => {
-  assert.deepEqual(saleFacts(sale()), [
-    { label: "Backers’ entry MCap", value: "$556K", note: "1B supply" },
-    { label: "Launch MCap", value: "$625K", note: "at the pool’s opening price" },
-    { label: "Buyer vesting", value: "Unavailable", note: "check the presale page" },
-  ]);
-  // No vesting at all, and vesting with no cliff.
-  assert.equal(saleFacts(sale({}, { terms: { ...sale().terms!, buyer_vesting: null } }))[2]!.note, "full allocation at claim");
-  assert.equal(saleFacts(sale({}, { terms: { ...sale().terms!, buyer_vesting: { cliff_ms: "0", duration_ms: String(6 * MONTH) } } }))[2]!.note, "From your claim");
-  // The terms come from the presale projection, which may be unreadable.
-  const blind = saleFacts(sale({}, { terms: null }));
-  assert.deepEqual([blind[0]!.value, blind[0]!.note, blind[1]!.value], ["—", null, "—"]);
+test("a sale's two market caps read in dollars, and are unknown while its terms are unread", () => {
+  assert.deepEqual(saleMcaps(sale()), { entry: "$556K", launch: "$625K" });
+  assert.deepEqual(saleMcaps(sale({}, { terms: null })), { entry: null, launch: null });
 });
 
 test("R3-40: a SUI-quoted sale's dialog reads in SUI — market caps and the target a pending sale needs — with no price needed", () => {
-  assert.deepEqual(saleFacts(suiRead()).slice(0, 2), [
-    { label: "Backers’ entry MCap", value: "222K SUI", note: "1B supply" },
-    { label: "Launch MCap", value: "250K SUI", note: "at the pool’s opening price" },
-  ]);
+  assert.deepEqual(saleMcaps(suiRead()), { entry: "222K SUI", launch: "250K SUI" });
   assert.match(saleDialogLine(sale({ phase: "pending", quote_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, target_atoms: "100000000000000" }), START), /Needs 100,000 SUI to succeed\./);
 });
 

@@ -16,7 +16,8 @@ type Payment = Readonly<{ finish: boolean; restoring: boolean; costs: RequiredCo
  */
 export function valuation(value: number, symbol: string, usdRate?: string | null) {
   const rate = Number(usdRate);
-  const short = compact(value < 100 ? value : Math.round(value));
+  const tiny = value > 0 && value < 0.0001;
+  const short = tiny ? "<0.0001" : compact(value < 100 ? value : Math.round(value));
   if (!(rate > 0)) return <>{short} <span className={styles.coin}>{symbol}</span></>;
   return <span title={`${short} ${symbol}`}>{readableUsdWhole((value * rate).toFixed(2))}</span>;
 }
@@ -37,11 +38,12 @@ export function paymentNumber(atoms: bigint, scale: number, available = false) {
   return remainder ? `>${value}` : value;
 }
 
+/** What a launch costs: SUI by its drop alone, any other coin by its name too. */
 export function paymentAmounts(costs: Amounts | null, showSymbol = true) {
   const number = (atoms: bigint | null | undefined, scale = 9, symbol = "SUI", holding = false) => {
     if (atoms == null) return "—";
     const exact = groupedExact({ n: atoms, scale }, scale);
-    return <span title={exact + " " + symbol}>{paymentNumber(atoms, scale, holding)} <Unit showSymbol={showSymbol} symbol={symbol} /></span>;
+    return <span title={exact + " " + symbol}>{paymentNumber(atoms, scale, holding)} <Unit showSymbol={showSymbol && symbol !== "SUI"} symbol={symbol} /></span>;
   };
   const buyAmount = (atoms: bigint | null, holding = false) =>
     number(atoms, costs?.quote.decimals, costs?.quote.symbol, holding);

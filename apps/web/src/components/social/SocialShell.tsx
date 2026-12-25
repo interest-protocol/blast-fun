@@ -63,6 +63,7 @@ import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./noti
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
 import { SearchSheet } from "./search/SearchSheet";
 import { AfterBuy } from "./theses/AfterBuy.tsx";
+import { ThesisWindow } from "./theses/ThesisWindow.tsx";
 import { WatchlistProvider } from "./watchlist/Watchlist";
 import { useRefreshPortfolio } from "./use-shell-portfolio";
 
@@ -261,9 +262,10 @@ function SocialShellContent({
           <SearchSheet trading={trading} />
           {panel && <BoardSettings panel={panel} close={closePanel}
             walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
-          {!home && <ShellSwap key={`swap-${watchlistViewerKey}`} />}
+          <ShellSwap home={home} key={home ? "home-swap" : "page-swap"} />
           <CoinsOverlay />
           <CelebrationHost />
+          <ThesisWindow />
           <LiveQueries />
           <TapeNames account={shellViewer && viewer.getAccessToken ? { accountId: shellViewer.accountId, getAccessToken: viewer.getAccessToken } : null} />
           {commit.node}

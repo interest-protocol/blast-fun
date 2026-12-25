@@ -23,6 +23,11 @@ export function headerToken(atoms: string | undefined, decimals: number): string
   return balance > 0n && cut === 0n ? "<0.01" : String(Number(cut) / Number(steps));
 }
 
+/** An amount with its coin, as short as a balance: `1.2 USDC`. */
+export function headerAmount(atoms: bigint, { symbol, decimals }: Readonly<{ symbol: string; decimals: number }>): string {
+  return `${headerToken(atoms.toString(), decimals)} ${symbol}`;
+}
+
 export function headerDollars(total: number | null, tight = false): string | null {
   if (total === null || !Number.isFinite(total)) return null;
   const size = Math.abs(total);

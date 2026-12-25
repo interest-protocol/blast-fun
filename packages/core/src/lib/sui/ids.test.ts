@@ -6,7 +6,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { shortAddress } from "../format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "./coin-types.ts";
-import { COIN_TYPE, COIN_TYPE_WITH_GENERICS, SUI_OBJECT_ID_PATTERN, isWholeSuiAddressInput, NOT_AN_ADDRESS, wholeSuiAddressProblem } from "./ids.ts";
+import { COIN_TYPE, COIN_TYPE_WITH_GENERICS, SUI_OBJECT_ID_PATTERN, isWholeSuiAddressInput, NOT_AN_ADDRESS, payeeProblem, wholeSuiAddressProblem } from "./ids.ts";
 
 const HEX = "ab".repeat(32);
 
@@ -57,6 +57,10 @@ test("a wallet that lost characters is never an address, and says how many are m
   assert.equal(wholeSuiAddressProblem(wallet.slice(2)), "Add 0x in front");
   for (const short of [shortAddress(wallet), "0x7a3f...0b3d", "0x7a3f..0b3d"]) assert.equal(wholeSuiAddressProblem(short), "Paste the full address, not the short one");
   for (const text of [`${wallet}0`, "0xzz", "0x", "", "kai.sui"]) assert.equal(wholeSuiAddressProblem(text), NOT_AN_ADDRESS, text);
+});
+
+test("nobody can be paid at 0x0", () => {
+  assert.deepEqual([`0x${"0".repeat(64)}`, "0x0", `0x${HEX}`].map(payeeProblem), ["Not a wallet", "63 characters missing", null]);
 });
 
 test("the SUI and USDC coin types are the normalized canonical tags", () => {

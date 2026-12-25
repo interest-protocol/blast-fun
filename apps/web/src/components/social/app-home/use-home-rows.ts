@@ -8,7 +8,6 @@
 import { useMemo } from "react";
 
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -33,10 +32,10 @@ export function useRowFigures(rows: readonly AppHomeCoin[], { window, nowMs, ran
   // Small lists fit in full. On longer Trending pages follow the actual rendered
   // rows, including after client-side sorting or switching from list to grid.
   const follow = Boolean(trending) && rows.length > MARKET_STREAM_BUDGET.maxPriceCoinsPerClient;
-  const [visible, observe] = useRowsInView(follow);
-  const settled = useDebouncedValue(visible, 200);
-  const active = useMemo(() => follow && settled !== null
-    ? rows.filter((row) => settled.has(statKey(row.coin_type))) : rows, [follow, rows, settled]);
+  // Each row that comes into view would draw the whole list again, so a scroll is heard once it rests.
+  const [visible, observe] = useRowsInView(follow, 200);
+  const active = useMemo(() => follow && visible !== null
+    ? rows.filter((row) => visible.has(statKey(row.coin_type))) : rows, [follow, rows, visible]);
   const all = useMemo(() => new Set(active.map((row) => statKey(row.coin_type))), [active]);
   const pools = useMemo(() => followingPools(active, all), [active, all]);
   const { stats, poolStates } = usePoolStats(pools);

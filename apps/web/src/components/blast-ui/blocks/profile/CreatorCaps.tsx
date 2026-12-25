@@ -10,7 +10,7 @@ export function CreatorCapRow({ row, wallet, action }: Readonly<{ row: Coin; wal
   const symbol = row.symbol || row.coin.split("::").at(-1) || "Coin";
   return <div className={styles.row}>
     <div className={styles.coin}>
-      <CoinMark showInitial coin={{ key: row.launchId, coinType: row.coin, symbol, iconUrl: row.iconUrl }} size={40} />
+      <CoinMark coin={{ key: row.launchId, coinType: row.coin, symbol, iconUrl: row.iconUrl }} size={40} />
       <span>
         <IntentLink href={coinPagePath(row.coin)}><b>{symbol}</b></IntentLink>
         <small>{wallet ? <CopyAddress inline value={wallet} copyLabel="Copy receiving wallet" /> : "Wallet required"}</small>

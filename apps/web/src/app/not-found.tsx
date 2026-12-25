@@ -1,3 +1,5 @@
+import "./shared-sheets.ts";
+
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 

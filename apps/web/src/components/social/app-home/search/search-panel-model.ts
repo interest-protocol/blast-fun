@@ -1,5 +1,5 @@
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { ago, shortAddress } from "@blast/core/web/format.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
@@ -9,9 +9,10 @@ import type { SocialPresalePerson } from "@blast/core/modules/social/contracts/p
 
 import type { HotCoinCard, SearchPanelGroup, SearchPanelRow, SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
+import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 import type { PostView } from "../../post/post-model.ts";
 import { exactCoinSearchTerm } from "../../search/search-client.ts";
-import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, teamInCatalog, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
+import { matchesListing, rankedListing, searchCoinHref, searchedAddress, searchMarketCap, type DatedMarket, type SearchCoin, type SearchCoinListing } from "../../search/search-model.ts";
 import { movePeriod, shorterPeriod } from "#web/lib/home-window.ts";
 import { changeView, openingKind, type HomeCoinView } from "../home-coin-view.ts";
 
@@ -76,12 +77,12 @@ export function coinMatches(coins: readonly HomeCoinView[], found: readonly Sear
   return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
 }
 
-/** Some Home rows do not know the coin's marks: the search service or our catalog does. */
+/** Some Home rows do not know the coin's marks: the search service does. */
 function withMarks(coin: HomeCoinView, listing?: SearchCoinListing): HomeCoinView {
   const postQuantum = listing?.postQuantum ?? coin.postQuantum;
   return {
     ...coin,
-    verified: coin.verified || listing?.verifiedTeam === true || teamInCatalog(coin.address),
+    ...coinMarks(coin.address, coin.verified || listing?.verifiedTeam),
     ...(postQuantum && { postQuantum }),
   };
 }
@@ -92,8 +93,7 @@ export function homeCoinRow(coin: HomeCoinView): SearchPanelRow {
   const value = coin.marketCap;
   return {
     key: `c:${coin.address}`,
-    verified: coin.verified,
-    ...communityMarks(coin.address),
+    ...coinMarks(coin.address, coin.verified),
     ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href: coin.href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.logo, toneKey: coin.address },
@@ -134,7 +134,7 @@ export function hotCoinCards(coins: readonly HomeCoinView[], limit: number = HOT
       label: [
         coin.name,
         coin.symbol,
-        coin.verifiedCommunity ? "Verified community" : null,
+        verifiedText(coin),
         coin.postQuantum ? "Post-quantum publishing" : null,
         coin.marketCap ? `market cap ${coin.marketCap}` : null,
         // The move is only meaningful with the window it covers, which Home lets the trader choose.
@@ -151,18 +151,21 @@ export function showsHot(term: string, topic: SearchTopic): boolean {
   return term === "" && (topic === "all" || topic === "coins");
 }
 
+/** A found coin's market cap, and its move with what it covers when that is less than a day. */
+export function listedFigures(market: DatedMarket | null) {
+  const move = changeView(market?.change_24h_bps ?? null);
+  const period = market ? shorterPeriod(market, "24h", market.readAtMs) : undefined;
+  return { cap: searchMarketCap(market), change: move && { ...move, ...(period && { period }) } };
+}
+
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
 export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: DatedMarket): SearchPanelRow {
   const match = market && matchesListing(coin, market) ? market : null;
-  const cap = searchMarketCap(match);
-  const move = changeView(match?.change_24h_bps ?? null);
-  const period = match ? shorterPeriod(match, "24h", match.readAtMs) : undefined;
-  const change = move && { ...move, ...(period && { period }) };
+  const { cap, change } = listedFigures(match);
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
-    verified: coin.verifiedTeam === true,
-    ...communityMarks(type),
+    ...coinMarks(type, coin.verifiedTeam),
     ...(coin.postQuantum && { postQuantum: coin.postQuantum }),
     href,
     face: { kind: "coin", symbol: coin.symbol, src: coin.iconUrl, toneKey: type },
@@ -211,7 +214,7 @@ export function postRow(post: ThesisView, nowMs: number): SearchPanelRow {
   const face: SearchPanelRow["face"] = lead.kind === "account"
     ? { kind: "person", name: lead.name || lead.callsign, src: lead.avatarUrl, toneKey: lead.callsign }
     : lead.kind === "presale"
-      ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.presale_id }
+      ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.coin_type ?? lead.presale.presale_id }
       : { kind: "person", name: lead.short, toneKey: lead.short };
   return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, text: post.why, ago: when, label: `Thesis by ${who}, ${title}: ${post.why}, ${when}` };
 }

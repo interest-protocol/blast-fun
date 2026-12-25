@@ -1,5 +1,6 @@
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
@@ -12,7 +13,10 @@ import {
 import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts";
 
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
+import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
+import { followTrade, lastMayLand, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import {
+  createMainnetClient,
   requestSponsorship,
   sendSponsored,
   signExactly,
@@ -65,7 +69,8 @@ import { registerIntentWithin, requestCommitBuild, type IntentRequest } from "./
  */
 export type CommitSigner = TransactionSigner;
 
-export type CommitPhase = "preparing" | "signing" | "executing";
+/** `checking`: it was sent and the answer got lost, so Sui is asked how it ended. */
+export type CommitPhase = "preparing" | "signing" | "executing" | "checking";
 
 export type CommitRequest = Readonly<{
   presaleId: string;
@@ -97,6 +102,8 @@ export type CommitDependencies = Readonly<{
   onPhase?: (phase: CommitPhase) => void;
   /** Called with the digest the moment it exists, before the intent and the execute. */
   onDigest?: (digest: string) => void;
+  /** Mainnet, asked only about a buy whose answer got lost. */
+  client?: () => ClientWithCoreApi;
 }>;
 
 export type CommitResult =
@@ -110,6 +117,13 @@ export type CommitResult =
 /** The Blast wallet the commit would come from is not the one signing (or not there yet). */
 export const COMMIT_WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
+/** The trader's own clock, at the first whole minute a next try can go. */
+function retryMoment(afterSeconds: number | null): string {
+  if (afterSeconds === null) return "in a few minutes";
+  const minute = Math.ceil((Date.now() + afterSeconds * 1_000) / 60_000) * 60_000;
+  return `at ${new Date(minute).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 /**
  * The user-facing reason for a refused call. Every line says what happened to
  * the money, because that is the only thing the reader needs: the reference's
@@ -117,27 +131,29 @@ export const COMMIT_WALLET_NOT_READY = "Your Blast wallet is not ready. Reload a
  * house style (OA-13) where it does not.
  */
 export function commitRefusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
-  if (result.status === "error") return diagnosticMessage("The blast could not reach Blast. Nothing was sent. Try again.", result);
+  if (result.status === "error") return diagnosticMessage("Your buy could not reach Blast. Nothing was sent. Try again.", result);
   switch (result.code) {
     case "rate_limited":
     case "budget_exceeded":
-      return diagnosticMessage("Too many blasts for now. Nothing was sent. Try again later.", result);
+      return diagnosticMessage("Too many buys for now. Nothing was sent. Try again later.", result);
     case "pool_unavailable":
     case "deployment_unavailable":
     case "deployment_mismatch":
     case "service_unavailable":
     case "identity_unavailable":
-      return diagnosticMessage("Blasting is paused for a moment. Nothing was sent. Try again soon.", result);
+      return diagnosticMessage("Buying is paused for a moment. Nothing was sent. Try again soon.", result);
     case "dry_run_failed":
-      return diagnosticMessage("This blast would fail on Sui. Check the amount. Nothing was sent.", result);
+      return diagnosticMessage("This buy would fail on Sui. Check the amount. Nothing was sent.", result);
     case "not_eligible":
       return diagnosticMessage("You’re not on this sale’s allowlist. Nothing was sent.", result);
+    case "payment_pending":
+      return diagnosticMessage(`Your last buy is not confirmed yet. Try again ${retryMoment(result.retryAfterSeconds)}.`, result);
     case "blast_wallet_missing":
     case "not_embedded_wallet":
       return diagnosticMessage(COMMIT_WALLET_NOT_READY, result);
     case "unauthorized":
     case "account_required":
-      return diagnosticMessage("Sign in again to blast.", result);
+      return diagnosticMessage("Sign in again to buy.", result);
     default:
       return diagnosticMessage("That didn’t go through. Nothing was sent.", result);
   }
@@ -185,6 +201,14 @@ export const COMMIT_WALLET_BYTES_CHANGED = "Your wallet signed a different trans
 function buildFailure(built: Exclude<ApiResult<unknown>, { status: "ok" }>): CommitResult {
   const code = built.status === "refused" && built.code === "insufficient_balance" ? built.code : undefined;
   return { status: "failed", message: commitBuildRefusalMessage(built), digest: null, ...(code && { code }) };
+}
+
+/** How a buy that was sent ended. One whose answer got lost is looked for on Sui itself, so nobody pays twice for one that landed. */
+async function settledBuy({ api, onPhase, client = createMainnetClient }: CommitDependencies, digest: string, executed: "success" | "failure" | "unknown"): Promise<TradeSettlement> {
+  if (executed !== "unknown") return executed === "success" ? "confirmed" : "failed";
+  onPhase?.("checking");
+  const sui = client();
+  return followTrade(() => readTradeSettlement(sui, digest), () => !api.signal?.aborted, LOST_ANSWER_MS);
 }
 
 export async function runCommit(deps: CommitDependencies, request: CommitRequest): Promise<CommitResult> {
@@ -261,16 +285,16 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
   deps.onPhase?.("executing");
   const sent = await sendSponsored(deps.api, reservation.reservation_id, signed.signature);
   if (sent.status === "refused") return { status: "failed", message: commitRefusalMessage(sent.refusal), digest };
-  switch (sent.executed) {
-    case "unknown":
+  switch (await settledBuy(deps, digest, sent.executed)) {
+    case "pending":
       return {
         status: "pending",
-        message: diagnosticMessage(`Blast could not confirm your blast. Check ${digest} on Sui before blasting again.`, { code: "execution_unconfirmed", requestId: sent.requestId }),
+        message: diagnosticMessage(lastMayLand("buy"), { code: "execution_unconfirmed", requestId: sent.requestId }),
         digest,
       };
-    case "failure":
-      return { status: "failed", message: diagnosticMessage("The blast failed on Sui. Your coins did not move.", { code: "execution_failed" }), digest };
-    case "success":
+    case "failed":
+      return { status: "failed", message: diagnosticMessage("The buy failed on Sui. Your coins did not move.", { code: "execution_failed" }), digest };
+    case "confirmed":
       return { status: "sent", digest, amount: order.amount, why: recorded?.why ?? null, registered: recorded !== null };
   }
 }

@@ -1,3 +1,4 @@
+import { SEND_SETTLES_WITHIN_MS } from "@blast/core/lib/sui/sent-transaction.ts";
 import { autocommitRead } from "@blast/core/modules/database/transaction.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import { recordsCommit, type SponsorIntent } from "@blast/core/modules/sponsor/intents.ts";
@@ -6,7 +7,7 @@ import type { Pool, QueryResultRow } from "pg";
 import type { SponsorTransactionLookup } from "./chain.ts";
 
 /** A payment not on chain this long after its sponsored bytes ran out counts as never sent. */
-export const PAYMENT_SETTLES_WITHIN_MS = 10 * 60_000;
+export const PAYMENT_SETTLES_WITHIN_MS = SEND_SETTLES_WITHIN_MS;
 /** The longest one question to Sui about an earlier buy may take. */
 const EARLIER_BUY_TIMEOUT_MS = 2_000;
 

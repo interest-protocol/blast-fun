@@ -4,12 +4,18 @@ import { numberDecimal, readableUsdWhole } from "#web/lib/market-format.ts";
 import { poolPrices } from "../candle-data.ts";
 import { chartNumber } from "../chart-price.ts";
 
-export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate" | "whale" | "topTrader"> & Partial<Pick<PoolTrade, "timestampMs" | "trader" | "volumeUsd">>;
+export type Trade = Pick<PoolTrade, "kind" | "price" | "cursor" | "side" | "quoteAmount" | "memeAmount" | "coinSwapAlternate" | "whale"> & Partial<Pick<PoolTrade, "timestampMs" | "trader" | "volumeUsd">> & Readonly<{
+  /** Its pool is not one of the chart's, so it may be paid in another coin than the chart's quote. */
+  otherPool?: true;
+}>;
 export const LEVEL_WINDOW = 100;
 type Side = "buy" | "sell";
-/** Blast's indexer labels each trade; the chart follows its labels (docs/design-system/BLAST-DESIGN-SYSTEM.md#one-concept-one-icon-one-name). */
-const GROUPS = [["Whale", "whale"], ["Smart Money", "topTrader"]] as const;
-type Group = (typeof GROUPS)[number][0];
+const GROUPS = ["Whale", "Smart Money"] as const;
+type Group = (typeof GROUPS)[number];
+/** A whale is the indexer's label on the trade. Smart Money is a wallet, so its trades are the ones by a wallet on the site's list. */
+function inGroup(group: Group, { whale, trader }: Trade, smart: ReadonlySet<string>) {
+  return group === "Whale" ? !!whale : !!trader && smart.has(trader);
+}
 export type TradeLevel = Readonly<{
   side: Side; count: number; value: number; label: string;
   group?: Group;
@@ -35,14 +41,14 @@ export type LevelMarket = Readonly<{
   showMarks?: boolean;
 }>;
 
-/** One group's volume-weighted average on one side; a lone labelled fill still gets its level. */
+/** One group's volume-weighted average on one side; a lone fill still gets its level. */
 function average(side: Side, group: Group, trades: readonly Trade[], market: LevelMarket): TradeLevel[] {
   const average = scaledLevel(side, trades, market).map(level => ({ ...level, group }));
   if (!market.showMarks) return average;
   const marks = trades.flatMap((row) => {
-    const { timestampMs, trader, quoteAmount, memeAmount, volumeUsd } = row;
+    const { timestampMs, trader, quoteAmount, memeAmount, volumeUsd, otherPool } = row;
     return timestampMs === undefined ? [] : scaledLevel(side, [row], market)
-      .map(({ value }) => ({ timestampMs, value, quote: quoteAmount, meme: memeAmount, ...(volumeUsd && { usd: Number(volumeUsd) }), ...(trader && { trader }) }));
+      .map(({ value }) => ({ timestampMs, value, meme: memeAmount, ...(!otherPool && { quote: quoteAmount }), ...(volumeUsd && { usd: Number(volumeUsd) }), ...(trader && { trader }) }));
   });
   return average.map(level => ({ ...level, marks }));
 }
@@ -86,10 +92,10 @@ export function withLevelHistory(history: readonly Trade[], checkpoint: number, 
 }
 
 /**
- * The chart's newest-first tape, independent of candle zoom, marker visibility and Trades filters. Each group averages
- * the fills the indexer labelled for it, so a trade carrying both labels counts in both.
+ * Averages over a newest-first tape, independent of candle zoom, marker visibility and Trades filters: its newest
+ * `window` trades. Each group averages its own, so a whale trade by a wallet of `smart` counts in both.
  */
-export function tradeLevels(rows: readonly Trade[], market: LevelMarket) {
+export function tradeLevels(rows: readonly Trade[], market: LevelMarket, smart: ReadonlySet<string> = new Set(), window = LEVEL_WINDOW) {
   const tape: Trade[] = [];
   const seen = new Set<string>();
   if (!canPriceLevels(market)) {
@@ -99,9 +105,9 @@ export function tradeLevels(rows: readonly Trade[], market: LevelMarket) {
     if (!eligible(row) || seen.has(row.cursor)) continue;
     seen.add(row.cursor);
     tape.push(row);
-    if (seen.size === LEVEL_WINDOW) break;
+    if (seen.size === window) break;
   }
-  const levels = GROUPS.flatMap(([group, label]) => (["buy", "sell"] as const).flatMap(side =>
-    average(side, group, tape.filter(row => row.side === side && row[label]), market)));
+  const levels = GROUPS.flatMap(group => (["buy", "sell"] as const).flatMap(side =>
+    average(side, group, tape.filter(row => row.side === side && inGroup(group, row, smart)), market)));
   return { sample: seen.size, levels };
 }

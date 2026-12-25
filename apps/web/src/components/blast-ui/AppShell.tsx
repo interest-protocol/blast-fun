@@ -282,7 +282,7 @@ function moreMenuPlacement(): BlastMenuPlacement {
 function shellActionHandlers(run: ReturnType<typeof useShellActions>, home: boolean) {
   return {
     onSearch: () => { if (!home || !run("openHomeSearch")) run("openSearch"); },
-    onSwap: () => { if (!run("openHomeSwap")) run("openTrade"); },
+    onSwap: () => { if (!run("openHomeSwap")) run("openEarlySwap"); },
   };
 }
 

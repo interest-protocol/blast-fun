@@ -1,33 +1,25 @@
 import { Suspense, use, type ComponentProps, type ReactNode } from "react";
-import { curvePrice, formatPrice } from "@interest-protocol/blast-sdk/launchpad";
 
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/signing-chain.ts";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
-import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 
 import { CoinHoldersTape } from "#web/components/social/bonding/CoinHoldersTape.tsx";
 
 import type { TerminalSlots } from "../LaunchpadTerminal";
 import { CoinExecution, type CoinActionSlots } from "./CoinExecution";
-import { coinIdentity, describeReason, pageLifecycle, sectionData, venueRoute } from "./coin-view";
+import { coinChartOptions, type BrowserMarket } from "./coin-chart-options";
+import { coinIdentity, describeReason, sectionData, venueRoute } from "./coin-view";
 import { CoinActivity, TradeListSkeleton, type ActivitySource } from "../activity/LaunchpadActivity";
 import type { PageOutcome } from "../activity/activity-model";
 import type { TransactionExplorer } from "../activity/ActivityView";
 import { CoinChart, CompactChartLoading } from "../chart/CoinChart";
-import type { ChartSnapshot, ChartSource } from "../chart/chart-client";
+import type { ChartSnapshot } from "../chart/chart-client";
 import { DEFAULT_CHART_CONTROLS, type ChartControls } from "../chart/chart-model";
 import { DataState } from "../primitives/DataState";
 
 export type { BidSlotContext, CoinActionSlots, MigrationSlotContext, TradeSlotContext } from "./CoinExecution";
-
-/**
- * Market data as the browser reaches it: through this app's
- * `/api/launchpad/market` routes, for the deployment the page serves. It
- * never names blast-infra's origin: the browser does not talk to blast-infra.
- */
-export type BrowserMarket = Readonly<{ expected: ExpectedDeployment | null }>;
 
 /** What the Activity destination needs beyond the page: the configured explorer and a durable link's record. */
 export type ActivityOptions = Readonly<{ explorer: TransactionExplorer | null; anchor: string | null }>;
@@ -127,7 +119,7 @@ function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly
   // has confirmed exists would draw "Nobody holds it yet", which is a claim about a coin rather
   // than an answer about its holders.
   if (page.confirmed && coinType) {
-    const supply = sectionData(page.coin)?.supply.toString() ?? sectionData(page.curve)?.launch.economics.inputs.currencySupply?.toString() ?? null;
+    const supply = (sectionData(page.coin) ?? sectionData(page.curve)?.launch.economics)?.supply?.toString() ?? null;
     const { dev, launcher } = sectionData(page.coin) ?? {};
     return <CoinHoldersTape key={coinType} coinType={coinType} source={market && {
       launchId: page.launchId, expected: market.expected, initialActivity, symbol, supply, decimals: memeDecimals ?? undefined,
@@ -141,57 +133,6 @@ function CoinHoldersSlot({ page, market, initialActivity, holderNode }: Readonly
       {() => null}
     </DataState>
   );
-}
-
-/** Where the browser reads the coin's chart, or why it cannot. */
-function chartSource(page: CoinPage, market: BrowserMarket | null): (ChartSource & { coinType: string }) | string {
-  if (!market) return "this app's live data connection is not configured";
-  if (!page.confirmed) return "neither live data nor the node confirms this launch";
-  const identity = coinIdentity(page);
-  if (!identity.coinType) return describeReason("coin type unknown");
-  const curve = sectionData(page.curve);
-  const virtualQuote = curve?.launch.economics.inputs.virtualQuote;
-  const opening = curve?.economics && virtualQuote != null
-    ? curvePrice({ virtualQuote, realQuoteReserve: 0n, memeReserve: curve.economics.curveMeme })
-    : null;
-  const curvePoolKey = `blast_curve:${page.launchId}`;
-  // The committed migration, as the curve's summary records it: the marker and the venue pool it opened.
-  const route = venueRoute(page);
-  const migration = route?.migration ?? null;
-  const venuePoolKey = route?.poolKey ?? null;
-  return {
-    coinType: identity.coinType,
-    expected: market.expected,
-    curvePoolKey,
-    venuePoolKey,
-    migration: migration && { cursor: migration.cursor, timestampMs: migration.timestampMs, curvePoolKey, venuePoolKey: migration.poolKey },
-    symbol: identity.symbol,
-    quoteSymbol: identity.quoteSymbol,
-    quoteType: identity.quoteType,
-    launchAt: curve?.launch.createdAtMs,
-    opening: curve && opening ? { timestampMs: curve.launch.createdAtMs, price: formatPrice(opening) } : undefined,
-    memeDecimals: identity.memeDecimals,
-    quoteDecimals: identity.quoteDecimals,
-  };
-}
-
-/**
- * The chart slot: each source pool's own candles, which the browser reads
- * through this app's market routes, around the committed migration. Without
- * blast-infra, a confirmed launch or a known coin type, it is Unavailable.
- */
-export function coinChartOptions(page: CoinPage, market: BrowserMarket | null, controls: ChartControls) {
-  const source = chartSource(page, market);
-  if (typeof source === "string") return source;
-  const { coinType, ...chart } = source;
-  const graduated = pageLifecycle(page) === "migrated" || page.source.kind === "venue" || chart.migration !== null;
-  const livePreset = graduated
-    ? chart.venuePoolKey !== null && MIGRATOR_POOL_KEY.test(chart.venuePoolKey)
-    : page.source.kind === "curve";
-  const initialControls: ChartControls = controls.range === "live" && !livePreset
-    ? graduated ? { interval: "15m", range: "24h" } : DEFAULT_CHART_CONTROLS
-    : controls;
-  return { coinType, source: chart, livePreset, initialControls };
 }
 
 function CoinChartSlot({ page, market, controls, compact, initialSnapshot }: Readonly<{

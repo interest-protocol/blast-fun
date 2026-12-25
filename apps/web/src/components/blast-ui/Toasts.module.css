@@ -211,29 +211,25 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 .link:active { opacity: .6; }
 .close:active { transform: scale(.97); transition-duration: 0s; }
 
-/* Always the same corner, right above the dock or Blast mode's bar in its place (3.25rem tall, .75rem up), whatever is open (Jose, 2026-12-24). */
+/* Always the same corner, right above the dock or Blast mode's bar in its place (3.25rem tall, .75rem up), whatever is open (Jose, 2026-12-24).
+   `blast-ui.css` sets `--dock-clear` and `--toast-foot` for what the page has down there. */
 @media (min-width: 761px) {
+  /* `--over-button`: over the coin page's Buy or Sell while that stands in this corner (`clearTradeButton`). */
+  ol.toasts[data-sonner-toaster] { bottom: max(calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px)), var(--over-button, 0px)); }
   /* Firefox 111 to 120 has no `:has()`: there the dock's room is always kept. */
   @supports not selector(:has(a)) { ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
-  :global(html):has(:global([data-shell-dock])) ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; }
-  /* A coin page keeps its Buy or Sell in that corner, in the ticket or in a narrow page's trade bar: right above it. */
-  :global(html):has(:is(:global([data-coin-trade-dock]), :global([id="coin-trade"] [data-trade-action]))) ol.toasts[data-sonner-toaster] { --dock-clear: 7.75rem; }
 }
 
 @media (max-width: 760px) {
   ol.toasts[data-sonner-toaster] {
     right: auto;
-    bottom: calc(5.5625rem + env(safe-area-inset-bottom, 0px));
+    bottom: calc(var(--toast-foot, 5.5625rem) + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%);
     align-items: center;
   }
 
   ol.toasts > li.toast.rich[data-sonner-toast] { width: 100%; }
-  /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
-  :global(html):has(:is(:global([data-second-bar]), :global([data-coin-trade-dock]))) ol.toasts[data-sonner-toaster] { bottom: calc(9rem + env(safe-area-inset-bottom, 0px)); }
-  /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
-  :global(html):has(:global(.k-dialog[role="dialog"]:not([aria-hidden="true"]))) ol.toasts[data-sonner-toaster] { bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
 }
 
 /* Keep accessible feedback in place under reduced motion; rapid dismissals retarget smoothly. */

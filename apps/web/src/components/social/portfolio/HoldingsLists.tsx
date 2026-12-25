@@ -122,7 +122,7 @@ export function VestingsList({
         return (
           <div className={join(styles.posRow, classes.row, compact ? undefined : vestingStyles.row)} data-compact={compact || undefined} data-list-row={vesting.schedule_id} key={vesting.schedule_id}>
             <Link className={join(styles.posTop, compact ? undefined : vestingStyles.identity)} href={vestingPath(vesting.schedule_id)}>
-              <CoinMark showInitial size={40} coin={{ key: view.presale.presale_id, coinType: view.presale.coin_type, symbol: view.presale.symbol, iconUrl: view.presale.icon_url || null }} />
+              <CoinMark size={40} coin={{ key: view.presale.presale_id, coinType: view.presale.coin_type, symbol: view.presale.symbol, iconUrl: view.presale.icon_url || null }} />
               <span className={styles.t}>
                 <b>{view.title}</b>
                 <span className="num">{compact ? `${view.balances.available} ${view.symbol}` : vestingSub(view.sub)}</span>

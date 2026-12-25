@@ -171,7 +171,7 @@ test("an empty range is Empty, and a loading source names what it reads", () => 
   assert.match(words, /Loading cetus pool candles/);
 });
 
-test("the newest-candles note shows only when the page was capped at 2,000 candles and is full", () => {
+test("the note on where the chart starts shows only when the page was capped at 2,000 candles and is full", () => {
   const now = T0 + 12 * MINUTE;
   const curveOnly = { ...SOURCE, venuePoolKey: null, migration: null };
   const view = (controls: ChartControls, candles: Candle[]) =>
@@ -194,14 +194,18 @@ test("the newest-candles note shows only when the page was capped at 2,000 candl
   const month: ChartControls = { interval: "1w", range: "30d" };
   const from = chartRequest(month, now).from!;
   const weeks = [0, 1, 2, 3, 4].map((week) => candle((from - T0) / MINUTE + week * 7 * 24 * 60, "0.0025", "0.0025"));
-  assert.doesNotMatch(view(month, weeks), /Newest/);
+  assert.doesNotMatch(view(month, weeks), /Chart starts/);
   // All history in 1m candles: a full page of 2,000 may leave older history unread.
   const all: ChartControls = { interval: "1m", range: "all" };
   const full = Array.from({ length: 2000 }, (_, minute) => candle(minute - 1990, "0.0025", "0.0025"));
-  assert.match(view(all, full), /Newest 2,000 candles · older history not loaded\./);
-  assert.doesNotMatch(view(all, full.slice(1)), /Newest/);
+  assert.match(view(all, full), /Chart starts [A-Z][a-z]{2} \d+, \d{4}\. Pick a longer candle to see older prices\./);
+  assert.doesNotMatch(view(all, full.slice(1)), /Chart starts/);
+  // On a graduated coin the curve still starts the chart, so the note names whose prices start late.
+  const graduated = text(render({ ...MIGRATED, venue: ready(page(VENUE_KEY, full)) }));
+  assert.match(graduated, /Pool prices start [A-Z][a-z]{2} \d+, \d{4}\. Pick a longer candle to see older prices\./);
+  assert.doesNotMatch(graduated, /Chart starts/);
   // A 30-day range holds more 1m buckets than a page: capped as well.
-  assert.match(view({ interval: "1m", range: "30d" }, full), /Newest 2,000 candles in range · older history not loaded\./);
+  assert.match(view({ interval: "1m", range: "30d" }, full), /Chart starts/);
 });
 
 test("hiding every source says so, rather than leaving the chart blank", () => {
@@ -353,7 +357,7 @@ test("before the first trade the price heading has no dangling unit and the open
   const source = { ...SOURCE, venuePoolKey: null, migration: null, opening: { timestampMs: T0 + 17_000, price: "0.002" } };
   const state: ChartState = { key: "1m|all", curve: { state: "empty", provenance: PROVENANCE }, venue: null, migration: null };
   const html = render(state, [], source, CONTROLS, true);
-  assert.match(html, /<h2>Price<\/h2>/);
+  assert.match(html, /<h2[^>]*>Price<\/h2>/);
   assert.match(text(html), /Opening price 0\.000002 SUI/);
   assert.doesNotMatch(text(html), /Candles & volume/, "no chart, so no style to switch");
 });

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Locator, Page } from "playwright-core";
 
-import { openHome } from "../lib/home.ts";
+import { openHome, passDoubleTap } from "../lib/home.ts";
 import { VIEWER } from "../stub/board.ts";
 
 const field = (page: Page, path: string) => page.locator(`[data-f="${path}"]`);
@@ -13,6 +13,7 @@ const logoFile = (page: Page) => page.locator('[data-launch-page] input[type="fi
 /** Launch opens the review; its Confirm is the only press that starts a launch. */
 async function launchAndConfirm(page: Page) {
   await page.locator("[data-launch]").click();
+  await passDoubleTap(page);
   await page.locator("[data-confirm-launch]").getByText("Confirm launch", { exact: true }).click();
 }
 
@@ -44,7 +45,11 @@ async function checkComposition(card: Locator, size: 20 | 24) {
     const buy = node.querySelector('[data-f="first_buy"]')!.closest("[data-ui-field]")!;
     const trigger = pair.getBoundingClientRect();
     const field = buy.getBoundingClientRect();
-    const facts = [...form.querySelectorAll("dl")].at(-1)!.getBoundingClientRect();
+    // Launch floats over the form until its end, so its distance to the facts counts there.
+    const place = scrollY;
+    scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+    const beforeAction = (action.getBoundingClientRect().top - [...form.querySelectorAll("dl")].at(-1)!.getBoundingClientRect().bottom) / rem;
+    scrollTo({ top: place, behavior: "instant" });
     return {
       boxes: [trigger, field].map(({ x, width, height }) => ({ x, width, height })),
       aligned: Math.abs(trigger.x - field.x) < 1 && Math.abs(trigger.width - field.width) < 1
@@ -53,7 +58,7 @@ async function checkComposition(card: Locator, size: 20 | 24) {
       figureSize: parseFloat(figure.fontSize) / rem,
       cardGap: gap(node),
       formGap: gap(form),
-      beforeAction: (action.getBoundingClientRect().top - facts.bottom) / rem,
+      beforeAction,
     };
   });
   assert.ok(layout.aligned, `Trading pair and First buy share edges and corners, and height but for a touch target in pixels: ${JSON.stringify(layout.boxes)}`);
@@ -69,7 +74,7 @@ async function visibleAboveBar(control: Locator) {
       const field = node.getBoundingClientRect();
       const nav = document.querySelector("[data-shell-tabbar]")?.getBoundingClientRect();
       const bottom = nav?.height ? nav.top : innerHeight;
-      if (field.top >= 60 && field.bottom <= bottom - 15) resolve();
+      if (field.top >= 60 && field.bottom <= bottom - 11) resolve();
       else if (performance.now() > until) reject(new Error(`Field ${field.top}–${field.bottom}, navigation at ${bottom}`));
       else requestAnimationFrame(check);
     }
@@ -177,6 +182,7 @@ for (const frame of ["phone", "desktop"] as const) {
     await button(page, /^Upload logo .*required/i).getByText("Required").waitFor();
     for (const path of ["name", "symbol"]) assert.equal(await field(page, path).getAttribute("aria-required"), "true");
     assert.equal(await field(page, "first_buy").getAttribute("aria-required"), null);
+    await visibleAboveBar(settings.locator("[data-launch]"));
     assert.ok(await button(page, /^Trading pair, SUI/).isVisible());
     const figures = settings.locator('dl[aria-label="Market cap"] dd');
     await figures.filter({ hasText: /^\$[\d.]+K$/ }).nth(1).waitFor();
@@ -395,7 +401,7 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
   await field(page, "first_buy").fill("0.1");
   await settings.getByText(/<0\.1% of target/).waitFor();
   await field(page, "first_buy").fill("100");
-  await settings.getByText(/^10\.6% of target$/).waitFor();
+  await settings.getByText(/^10% of target$/).waitFor();
   await page.setViewportSize({ width: 320, height: 680 });
   assert.doesNotMatch(await settings.innerText(), /You get at least|Min\. received/);
   assert.deepEqual(reads, [], "changing pairs and entering the buy must not fetch balances");

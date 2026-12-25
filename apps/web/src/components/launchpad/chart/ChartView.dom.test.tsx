@@ -4,6 +4,8 @@ import test from "node:test";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
+// A viewer 14 hours ahead of UTC, so a day in their own zone is never UTC's by chance.
+process.env.TZ = "Pacific/Kiritimati";
 const dom = installTestDom();
 installNoopCanvas(dom);
 const { act } = await import("react");
@@ -146,7 +148,7 @@ test("a link's range and interval open the chart when nothing is saved", async (
   assert.equal(node.textContent, "all / 15m");
 });
 
-test("compact style controls keep one chart and the trade cue above it", async () => {
+test("compact style controls keep one chart, with no last-trade line above it", async () => {
   const poolKey = "blast_curve:0x1";
   const venuePoolKey = `bluefin:0x${"a7".repeat(32)}`;
   const page = { poolKey, source: "curve" as const, venue: "blast_curve" as const, interval: "1m" as const, migration: null, candles: [{ bucketStart: 1_790_337_600_000, open: "1", high: "2", low: "1", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 }] };
@@ -174,7 +176,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
     };
     const compactChart = (hidden: readonly "curve"[], trade: Omit<typeof buy, "side"> & { side: "buy" | "sell" } = buy, market = poolKey, close = "2", traded = 1) => (
       <AppRouterContext value={router as never}>
-      <WalletTradesProvider deployer={actor}><Tape /><ChartTradeContext value={{ trade, poolKey: market, receivedAt: receivedAt(trade.cursor), decimals: 9, symbol: "SUI" }}>
+      <WalletTradesProvider deployer={actor}><Tape /><ChartTradeContext value={{ trade, poolKey: market, receivedAt: receivedAt(trade.cursor), decimals: 9, symbol: "SUI", placement: "headline" }}>
       <ChartView
         compact
         source={{ expected: null, curvePoolKey: poolKey, venuePoolKey, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9, opening: { timestampMs: 1_790_337_617_000, price: "0.5" } }}
@@ -198,13 +200,10 @@ test("compact style controls keep one chart and the trade cue above it", async (
     const render = (...args: Parameters<typeof compactChart>) => act(async () => root.render(compactChart(...args)));
     assert.doesNotMatch(renderToStaticMarkup(compactChart([])), /data-kline-plot/, "the chart loads in the browser only");
     await render([], buy, poolKey, "2", 0);
-    const cue = container.querySelector("[data-trade-cue]");
-    assert.equal(cue?.textContent, "Buy · 0.1\u00a0SUI", "an observed trade remains readable without plotted geometry");
     assert.equal(container.querySelector("[data-kline-plot]"), null);
     await render([]);
     assert.equal(container.querySelector("[data-stream-notice]"), null);
-    assert.equal(container.querySelector("[data-trade-cue]"), cue, "showing the plot retains the original cue");
-    assert.ok(container.querySelector("[data-chart-last-trade]")?.nextElementSibling?.querySelector("[data-kline-plot]"), "the readout sits immediately above the real chart figure");
+    assert.equal(container.querySelector("[data-chart-last-trade]"), null, "a trade the page names in its header has no second line above the chart");
     assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);
     assert.equal(container.querySelector('[aria-label="Chart style"]'), null, "a handful of trades still draws candles, so there is no style picker");
     await render([], buy, poolKey, "2", 10);
@@ -307,7 +306,7 @@ test("opening the chart's picker focuses its card, not its first field (focusing
   }
 });
 
-test("Live draws candles on every screen and keeps the newest trade cue", async (t) => {
+test("Live draws candles on every screen with the newest trade as the flag on the chart", async (t) => {
   const start = 1_800_000_000_000;
   const now = start;
   t.mock.method(Date, "now", () => now);
@@ -341,7 +340,7 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
       data: { ...page, poolKey: migration.venuePoolKey, source: "venue" as const, venue: "cetus" as const, migration, candles: [candle(now - 65_000, "93")] },
     } : { state: "empty" as const, provenance: checkpoint });
     return act(async () => root.render(
-    <WalletTradesProvider deployer={null}><TradeHistory row={history} /><ChartTradeContext value={{ trade, poolKey, receivedAt: trade ? performance.now() : null, decimals: 9, symbol: "SUI" }}><ChartView
+    <WalletTradesProvider deployer={null}><TradeHistory row={history} /><ChartTradeContext value={{ trade, poolKey, receivedAt: trade ? performance.now() : null, decimals: 9, symbol: "SUI", placement: "candle" }}><ChartView
       compact
       livePreset
       source={{ expected: null, curvePoolKey: poolKey, venuePoolKey: migration?.venuePoolKey ?? null, migration, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
@@ -366,10 +365,11 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
 
   const buy = { cursor: "2:0:1:0", timestampMs: now, side: "buy" as const, price: "93", quoteAmount: 20n, memeAmount: 1_000_000_000n };
   await render(buy);
-  assert.match(container.querySelector("[data-chart-last-trade] [data-trade-cue]")?.textContent ?? "", /^Buy/);
+  const flag = () => container.querySelector('[data-chart-last-trade="candle"] [data-solid-activity]')?.textContent ?? "";
+  assert.match(flag(), /^Buy /);
   await render(buy, { position: "2:0:2:0", checkpoint: 2, timestampMs: now, digest: "newer", kind: "curve_sell",
     source: "user", actor: null, lifecycle: null, amounts: { quote: 100_000_000n, meme: 1_000_000_000n } });
-  assert.equal(container.querySelector("[data-chart-last-trade] [data-trade-cue]")?.textContent, "Sell · 0.1\u00a0SUI", "newer history wins the cue");
+  assert.match(flag(), /^Sell 0\.1/, "newer history wins the cue");
 
   await render(null, null, "traded");
   assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1, "a graduated coin is one chart");
@@ -575,6 +575,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.equal(eye().textContent, "Hide overlays");
     await act(async () => eye().click());
     assert.equal(eye().textContent, "Show overlays");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.overlays"), "hidden", "the next coin opens without them too");
     assert.ok(dev.closest("[inert]"));
     await act(async () => eye().click());
     assert.equal(dev.closest("[inert]"), null);
@@ -634,6 +635,52 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     container.remove();
     window.localStorage.removeItem(preference);
     for (const key of [...switches, "wallet-tags"]) window.localStorage.removeItem("blast.coin-chart." + key);
+  }
+});
+
+test("overlays hidden on another coin stay hidden where the menu can bring them back, and nowhere else", async () => {
+  const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const { AllTimeHigh } = await import("./use-all-time-high.ts");
+  const { init } = await import("klinecharts");
+  window.localStorage.setItem("blast.coin-chart.overlays", "hidden");
+  const at = 1_790_337_600_000;
+  const candle = { bucketStart: at, open: "2", high: "2", low: "2", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 };
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const show = async (keepContext: boolean, interval: "5m" | "1d" = "5m") => {
+    const root = createRoot(container);
+    const controls = { interval, range: "all" } as const;
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}><AllTimeHigh value={{ price: "3", usd: null }}>
+        <ChartView compact keepContext={keepContext}
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: `${interval}|all`, curve: {
+            state: "available", data: { poolKey: "blast_curve:0x1", source: "curve", venue: "blast_curve", interval, migration: null, candles: [candle], truncated: true },
+            provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: at, observedAt: at, lagMs: 0 },
+          }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, at + 60_000)} hidden={[]} pending={false}
+          onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+      </AllTimeHigh></CoinPageRanges></ChartCoin></WalletTradesProvider>
+    </AppRouterContext>));
+    const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "the plot");
+    const chart = init(plot)!;
+    await waitFor(() => chart.getDataList().length > 0, "its candle");
+    const shown = {
+      lines: chart.getOverlays({ groupId: "key-levels" }).length,
+      button: container.querySelector('[aria-label="Overlays off"]')?.textContent,
+      note: /(?:Chart|Pool prices) starts? [^.]+/.exec(container.textContent ?? "")?.[0],
+    };
+    await act(async () => root.unmount());
+    return shown;
+  };
+  try {
+    // 25 September 12:00 UTC is the 26th for this viewer; a day's candle starts at 00:00 UTC, so it keeps UTC's day.
+    assert.deepEqual(await show(true), { lines: 0, button: "Overlays off", note: "Chart starts Sep 26, 2026" });
+    assert.deepEqual(await show(false), { lines: 1, button: undefined, note: "Chart starts Sep 26, 2026" });
+    assert.equal((await show(false, "1d")).note, "Chart starts Sep 25, 2026");
+  } finally {
+    container.remove();
+    window.localStorage.removeItem("blast.coin-chart.overlays");
   }
 });
 

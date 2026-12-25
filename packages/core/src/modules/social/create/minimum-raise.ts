@@ -23,7 +23,7 @@ export function minimumPresaleTarget(quoteType: string, quoteUsd: string | null)
 export function minimumRaiseIssue(draft: Pick<CreateDraft, "target" | "quote_type">, quoteUsd: string | null): CreateIssue | null {
   const minimum = minimumPresaleTarget(draft.quote_type, quoteUsd);
   if (minimum === null) {
-    return { section: "raise", path: "target", message: "Wait for a price or choose another raise coin." };
+    return { section: "raise", path: "target", message: "No price yet. Wait, or pick another coin" };
   }
   // So cheap a coin that no allowed target is worth the minimum.
   if (minimum > presaleMaxTarget(draft.quote_type)) return { section: "raise", path: "target", message: "Use another raise coin." };

@@ -2,14 +2,13 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CreatorMarks, ShowDevTrades, ShowOwnTrades } from "./chart-coin.ts";
 import { MinTrade, filterPersonTrades } from "./marker-filter.ts";
 import Link from "next/link";
 import type { Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
-import { memo, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
 import type { TraderProfile } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import type { SignalStore } from "./signal-store.ts";
@@ -32,6 +31,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
 import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
+import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
 import { drawnNameBoxes, type KeyName } from "./level-study.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
@@ -88,29 +88,14 @@ function useCreatorHistory(coin: string | null) {
     refetchIntervalInBackground: false,
     retry: false,
   }, useAppQueryClient());
-  const recovered = useEffectEvent(() => {
-    if (isStale) void refetch({ cancelRefetch: false });
-  });
-  useEffect(() => {
-    if (!coin) return;
-    let interrupted = false;
-    const stop = tabMarketStream()?.observe(coin, {
-      trade: () => {},
-      live: live => {
-        if (live && interrupted) recovered();
-        interrupted = !live;
-      },
-    });
-    return () => stop?.();
-  }, [coin]);
+  useRereadAfterGap(coin, isStale, refetch);
   return data;
 }
 
-const NO_HIDDEN: readonly string[] = [];
-
 /**
  * The eligible trades: each layer the viewer switched on (wallet bubbles, dev trades, their own trades), cut to the
- * size filter. `hidden` keys the trades the filter left off.
+ * size filter. `hidden`: the filter left some off. `unsized`: it kept some whose size nobody knows. `sinceMs`: where
+ * the wallet bubbles begin (`useWiderTrades`).
  */
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
   const activity = useWalletTrades();
@@ -127,7 +112,8 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const any = enabled || mine || (showDev && !!launch);
   const tape = useMemo(() => any && coinTrades === null
     ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
-  const recent = useWithOwnTrades(coinTrades ?? tape, coinTrades !== null, mine);
+  const { trades: wide, sinceMs } = useWiderTrades(coinTrades ?? tape, min, enabled, { decimals: quoteDecimals, usd: quoteUsd });
+  const recent = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
   const sized = useMemo(() => {
     if (!any) return null;
@@ -140,7 +126,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   }, [any, enabled, showDev, showOwn, coinTrades, recent, deployer, history, kept, min, own, callsign]);
   const signals = showDev && launch ? history?.signals ?? NO_EVENTS : NO_EVENTS;
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval) : NO_PEOPLE, [sized, bars, own, callsign, interval]);
-  return { people, signals, hidden: sized?.hidden ?? NO_HIDDEN, hasMarkers: people.length > 0 || signals.length > 0 };
+  return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, hasMarkers: people.length > 0 || signals.length > 0 };
 }
 
 /**
@@ -425,14 +411,14 @@ function sizeLabel(count: number, buy: boolean) {
 function personKind(person: Person) {
   if (person.labels.includes("deployer")) return "Dev";
   if (person.own) return "Your trade";
-  return person.labels[0] ? WALLET_LABELS[person.labels[0]].name : "Trader";
+  return person.labels[0] ? WALLET_LABELS[person.labels[0]] : "Trader";
 }
 
 function CardLabels({ labels }: Readonly<{ labels: Person["labels"] }>) {
   return <>
     {labels.includes("deployer") && <p className={styles.cardLabels}>Dev trades · Up to 200 recent fills</p>}
     {labels.length > 0 && <p className={styles.cardLabels}>
-      {labels.map((label) => <span key={label}><WalletConceptIcon concept={label} /> {WALLET_LABELS[label].name}</span>)}
+      {labels.map((label) => <span key={label}><WalletConceptIcon concept={label} /> {WALLET_LABELS[label]}</span>)}
     </p>}
   </>;
 }
@@ -516,10 +502,11 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
                 <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />
                 <span className={styles.groupProfileName}>{who.name}</span>
               </KitButtonLink>}
+              {person.own && <span className={styles.you}>You</span>}
               {person.address !== null && <TraderWallet address={person.address} />}
               <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>
               {person.labels.length > 0 && <span className={styles.cardLabels}>
-                {person.labels.map(label => WALLET_LABELS[label].name).join(" · ")}
+                {person.labels.map(label => WALLET_LABELS[label]).join(" · ")}
               </span>}
             </div>
             <div className={styles.groupTrade}>

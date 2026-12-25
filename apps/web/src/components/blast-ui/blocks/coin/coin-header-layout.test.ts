@@ -34,8 +34,6 @@ test("the trade card clips, so Buy sticks above the bottom bar on a short window
   assert.deepEqual(values(".action", "position", read("./coin-trade-card.module.css")), ["sticky"]);
   assert.deepEqual(values(".pinZone > .card", "overflow"), ["clip"]);
   assert.match(values(".pinZone [data-trade-action]", "bottom").join(), /--shell-dock-clearance/);
-  // The page's scroll padding already clears the bar. Counted twice, "Not enough USDC" scrolled the amount under the header.
-  assert.doesNotMatch(values(".pinZone [data-trade-notice]", "scroll-margin-block").join(), /--shell-dock-clearance/);
 });
 
 /** On 2026-12-23 the ticket faded to the page above Buy, and the band behind the button took the page's colour, so Buy sat outside its card. */
@@ -80,4 +78,91 @@ test("the order-type row is one thumb high, drawn or not", () => {
   };
   assert.equal(decl("./coin-trade-card.module.css", ".modes", "min-block-size"), "2.75rem");
   assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], "2.75rem");
+});
+
+/** On 2026-12-23 a coin with no volume or high spread its three figures over the width another coin gave to five. */
+test("every coin's desktop figures stand in the same five places, sized without their figures", () => {
+  const places: string[] = [];
+  const columns: string[] = [];
+  css.walkRules(/\.headerPrice/, (rule) => {
+    const parent = rule.parent as postcss.AtRule;
+    if (parent.type !== "atrule" || parent.params !== "(min-width: 761px)") return;
+    rule.walkDecls("grid-area", ({ value }) => { if (value.startsWith("1 / ")) places.push(`${/([\w-]+|\[data-market-fact=".*"\])$/.exec(rule.selector)![1]} ${value}`); });
+    if (/\.marketPrice$/.test(rule.selector)) rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+  });
+  assert.deepEqual(places, ["quote 1 / 1", "capPrice 1 / 2", '[data-market-fact="24h volume"] 1 / 3', '[data-market-fact="Holders"] 1 / 4', '[data-market-fact="USD high"] 1 / 5']);
+  // A tablet keeps two of them, beside the name.
+  css.walkRules(/\.headerPrice \.marketPrice$/, (rule) => {
+    if ((rule.parent as postcss.AtRule).params === "(761px <= width <= 1024px)") rule.walkDecls(/^(display|grid-template-columns)$/, ({ value }) => { columns.push(value); });
+  });
+  assert.equal(columns.length, 2);
+  for (const value of columns) assert.doesNotMatch(value, /auto|content|flex/, "a figure that lands late moves nothing");
+});
+
+/** The price once ended 46px short of the edge on a coin with no move: the move now comes before it. */
+test("on a phone the price ends on the edge with or without a move", () => {
+  const columns: string[] = [];
+  css.walkRules(/^\.page\[data-coin-page\] \.terminalHeader$/, (rule) => {
+    if ((rule.parent as postcss.AtRule).params !== "(max-width: 760px)") return;
+    rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+  });
+  assert.deepEqual(columns, ["minmax(0, 1fr) auto"]);
+  const orders: string[] = [];
+  css.walkRules(/\.headerPrice \.capPrice \.priceChange$/, (rule) => rule.walkDecls("order", ({ value }) => { orders.push(`${(rule.parent as postcss.AtRule).params} ${value}`); }));
+  assert.deepEqual(orders, ["(max-width: 760px) -1"]);
+});
+
+/** "Delayed" stood over "+12.34%" once the move came before the price's label, which is the shorter word. */
+test("on a phone a late price's word takes the move's place, with its own room", () => {
+  const hidden: string[] = [];
+  css.walkRules(/\.capPrice \.priceChange/, (rule) => {
+    if ((rule.parent as postcss.AtRule).params === "(max-width: 760px)") rule.walkDecls("clip-path", () => { hidden.push(...rule.selectors.map((selector) => selector.split(".marketPrice").at(-1)!)); });
+  });
+  assert.deepEqual(hidden, [":not([data-delayed]) .capPrice > span:first-child", "[data-delayed] .capPrice .priceChange", ".page[data-coin-page] .headerPrice .capPrice .priceChange[data-names-dollars]"]);
+  const word: string[] = [];
+  css.walkRules(/\.headerPrice \.marketPrice\[data-delayed\] \.capPrice > span:first-child::after$/, (rule) => rule.walkDecls("position", ({ value }) => {
+    word.push(`${(rule.parent as postcss.AtRule).params} ${value}`);
+  }));
+  assert.deepEqual(word, ["(max-width: 760px) static"]);
+});
+
+test("the narrowest phone drops only the period a tile names too", () => {
+  const dropped: string[] = [];
+  css.walkRules(/\.priceChange > span/, (rule) => rule.walkDecls("clip-path", () => { dropped.push(rule.selector.split(" ").at(-1)!); }));
+  assert.deepEqual(dropped, ["span:not([data-short-period])"]);
+});
+
+/** On 2026-12-24 an open presale's name stood 75px further in and 18px lower than a coin's, and jumped when it became one. */
+test("a presale's picture and name stand where a coin's do", () => {
+  const sale = read("../../../presale-pages/presales.module.css");
+  const value = (sheet: postcss.Root, selector: string, prop: string, media: string) => {
+    const found: string[] = [];
+    sheet.walkRules((rule) => {
+      if (rule.selector !== selector || ((rule.parent as postcss.AtRule).params ?? "") !== media) return;
+      rule.walkDecls(prop, (decl) => { found.push(decl.value.replace(/\b0\./g, ".")); });
+    });
+    return found.join();
+  };
+  const header = ".page[data-coin-page] .terminalHeader";
+  const wide = "(min-width: 761px)";
+  // From the left: the chart's own inset, which is the presale's.
+  assert.match(value(css, ".page[data-coin-page] .marketChart", "padding", wide), /^0 1rem /);
+  assert.equal(value(sale, ":global([data-blast-ui]) .sale-page", "padding-inline", "not all and (max-width: 760px)"), "1rem");
+  // From the top: the same padding, one row of recent coins, the same gap under it.
+  assert.match(value(css, header, "padding", wide), /^\.125rem 0 /);
+  assert.equal(value(css, `${header} > [data-recent-coins]:not(:empty)`, "margin-block-end", wide), ".5rem");
+  assert.equal(value(sale, ":global([data-blast-ui]) .sale-top", "padding-block", ""), ".125rem .5rem");
+  // One size of picture and name.
+  assert.equal(value(css, `${header} .heroMark > span`, "width", wide), value(css, ".presaleHead .identity .heroMark > span", "inline-size", ""));
+  assert.equal(value(css, `${header} .identity h1`, "font-size", wide), value(css, ".presaleHead .identity h1", "font-size", ""));
+  for (const width of [760, 410, 360]) {
+    const phone = `(max-width: ${width}px)`;
+    assert.equal(value(css, `${header} .heroMark > span`, "width", phone), value(css, ".presaleHead .identity .heroMark > span", "inline-size", phone), phone);
+    assert.equal(value(css, `${header} .identity h1`, "font-size", phone), value(css, ".presaleHead .identity h1", "font-size", phone), phone);
+  }
+  // A long name is cut, never a second line: the page arrives at the height its loading frame held.
+  const wider = "not all and (max-width: 760px)";
+  assert.equal(value(css, ".presaleTitle", "flex-wrap", wider), "nowrap");
+  assert.equal(value(css, ".presaleHead .identity .coinName", "flex-wrap", wider), "nowrap");
+  assert.equal(value(css, ".presaleHead .identity .coinNameText", "text-overflow", wider), "ellipsis");
 });

@@ -1,4 +1,3 @@
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
@@ -24,80 +23,58 @@ function PublishedHistory({ position, timestampMs }: Readonly<{ position: string
   return null;
 }
 
-test("a trade holds once, a burst stays quiet and remounting historical data cannot flash", async t => {
+test("a live trade fills the pill once and is read out once; a burst, catch-up and a remount stay quiet", async t => {
   const host = dom.document.createElement("div");
+  dom.document.body.append(host);
   const root = createRoot(host);
-  t.after(async () => { await act(() => root.unmount()); dom.window.reducedMotion = false; });
+  t.after(async () => { await act(() => root.unmount()); host.remove(); dom.window.reducedMotion = false; });
   let now = 1_000;
-  let wallClock = TRADE_TIME;
   t.mock.method(performance, "now", () => now);
-  t.mock.method(Date, "now", () => wallClock);
+  t.mock.method(Date, "now", () => TRADE_TIME);
+  t.mock.method(dom.window.HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 0, bottom: 20, left: 0, right: 80 }) as DOMRect);
   const effects = recordAnimations();
-  t.mock.method(globalThis, "getComputedStyle", () => ({ opacity: "0.65" }));
-  const render = (cursor: number | null, side: "buy" | "sell" = "buy", key = "first", symbol = "SUI", amount = 100_000_000n, live = true, historyPosition = "9:0:1:0") => act(async () => {
+  const render = ({ cursor, side = "buy", key = "first", live = true, historyPosition = "9:0:1:0" }: Readonly<{
+    cursor: number | null; side?: "buy" | "sell"; key?: string; live?: boolean; historyPosition?: string;
+  }>) => act(async () => {
     const trade = cursor === null ? null : {
-      cursor: `10:0:${cursor}:0`, timestampMs: TRADE_TIME, side, quoteAmount: amount,
+      cursor: `10:0:${cursor}:0`, timestampMs: TRADE_TIME, side, quoteAmount: 100_000_000n,
     } as MarketTrade["trade"];
     root.render(<WalletTradesProvider deployer={null}>
       <PublishedHistory position={historyPosition} timestampMs={TRADE_TIME - 12 * 60_000} />
-      <ChartTradeContext value={{ trade, poolKey: "curve", receivedAt: live ? now : null, decimals: 9, symbol }}>
-        <ChartLastTrade key={key} />
+      <ChartTradeContext value={{ trade, poolKey: "curve", receivedAt: live ? now : null, decimals: 9, symbol: "SUI", placement: "headline" }}>
+        <ChartLastTrade key={key} placement="headline" showAge />
       </ChartTradeContext>
     </WalletTradesProvider>);
   });
-  await render(null);
-  const slot = host.querySelector("[data-chart-last-trade]");
-  assert.ok(slot);
-  assert.equal(slot.textContent, "Last trade 12m agoSell · 0.25\u00a0SUI");
-  assert.equal(slot.querySelector("[data-trade-cue]")?.hasAttribute("title"), false);
-  assert.match(slot.querySelector("time")?.getAttribute("title") ?? "", /UTC$/);
+  const words = () => host.querySelector("[data-chart-last-trade]")?.textContent;
+  const status = () => host.querySelector('[role="status"]')?.textContent;
+  await render({ cursor: null });
+  assert.equal(words(), "Last tradeSell 0.25\u00a0SUI12m ago");
+  assert.match(host.querySelector("time")?.getAttribute("title") ?? "", /UTC$/);
   assert.equal(effects.all.length, 0);
-  await render(1);
-  assert.equal(slot.textContent, "Last trade just nowBuy · 0.1\u00a0SUI");
+  await render({ cursor: 1 });
+  assert.equal(words(), "Last tradeBuy 0.1\u00a0SUIjust nowNew buy");
   assert.equal(effects.all.length, 1);
-  const entrance = effects.all[0]!;
-  assert.equal(entrance.timing.duration, 1_280);
-  assert.deepEqual(entrance.keyframes.map(frame => frame.opacity), [0, 1, 1, 0]);
-  assert.equal(entrance.keyframes[1]?.offset, 120 / 1_280);
-  assert.equal(entrance.keyframes[2]?.offset, 1_000 / 1_280);
   now += 15;
-  await render(1);
-  await render(2);
-  assert.equal(effects.all.length, 1, "neither a duplicate nor a burst restarts the accent");
-  await render(3, "sell");
-  assert.equal(effects.all[0]!.playState, "idle", "an opposite-side trade interrupts the current cue");
-  assert.equal(slot.textContent, "Last trade just nowSell · 0.1\u00a0SUI");
-  assert.equal(effects.all.length, 2);
-  assert.equal(effects.all[1]!.timing.duration, 120);
-  assert.deepEqual(effects.all[1]!.keyframes.map(frame => frame.opacity), [0.65, 0]);
+  await render({ cursor: 1 });
+  assert.equal(effects.all.length, 1, "the same trade fills once");
+  await render({ cursor: 2, side: "sell" });
+  assert.equal(status(), "New buy", "a burst is not read out trade by trade");
   now += 10_000;
-  await render(3, "sell", "reopened");
-  assert.equal(effects.all.length, 2, "a retained trade stays historical when the chart remounts");
-  await render(4, "buy", "reopened");
-  assert.equal(effects.all.length, 3);
-  await render(5, "buy", "reopened", "SUI", 200_000_000n, false);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 0.2\u00a0SUI");
-  assert.equal(effects.all.length, 3, "catch-up can change the text without starting an animation");
-  await render(5, "buy", "reopened", "SUI", 200_000_000n, false, "11:0:1:0");
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Sell · 0.25\u00a0SUI", "a newer activity cursor beats an old observed trade");
-  assert.equal(effects.all.length, 4, "a newer opposite-side history row only fades the old cue out");
+  await render({ cursor: 2, side: "sell", key: "reopened" });
+  const filled = effects.all.length;
+  assert.equal(status(), "", "a retained trade stays history when the chart opens again");
+  await render({ cursor: 3, key: "reopened", live: false });
+  assert.match(words() ?? "", /Buy 0\.1/);
+  assert.equal(effects.all.length, filled, "catch-up changes the words, never the fill");
+  await render({ cursor: 3, key: "reopened", live: false, historyPosition: "11:0:1:0" });
+  assert.match(words() ?? "", /Sell 0\.25/, "a newer history row beats an older stream trade");
   dom.window.reducedMotion = true;
   now += 10_000;
-  await render(5, "sell", "reopened");
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Sell · 0.1\u00a0SUI");
-  assert.equal(effects.all.length, 4);
-  const symbol = "A_VERY_LONG_QUOTE_SYMBOL";
-  await render(6, "buy", "reopened", symbol, 18_446_744_073_709_551_615n);
-  const full = host.querySelector("[data-trade-cue]")!;
-  assert.equal(full.textContent, `Buy · 18,446,744,073.7 ${symbol}`);
-  assert.equal(full.hasAttribute("title"), false);
-  assert.ok(host.querySelector('[aria-hidden="true"][data-width-sample]')?.getAttribute("data-width-sample")?.endsWith(symbol));
-  wallClock += 20_000;
-  await act(async () => document.dispatchEvent(new dom.window.Event("visibilitychange")));
-  assert.equal(host.querySelector("time")?.textContent, "20s ago");
-  assert.equal(effects.all.length, 4);
-  await act(() => root.render(<ChartLastTrade />));
-  assert.equal(host.querySelector("[data-chart-last-trade]"), null, "a chart without a live market has no empty strip");
+  await render({ cursor: 4, key: "reopened" });
+  assert.equal(effects.all.length, filled, "reduced motion keeps the fill still");
+  await act(() => root.render(<ChartLastTrade placement="headline" />));
+  assert.equal(host.querySelector("[data-chart-last-trade]"), null, "a page without a live market has no empty line");
 });
 
 test("a newer unpriced history trade cannot inherit the previous trade's size", async t => {
@@ -121,6 +98,26 @@ test("a newer unpriced history trade cannot inherit the previous trade's size", 
   assert.equal(quiet?.hasAttribute("data-large"), false);
 });
 
+/** On 2026-12-24 a trade paid in a coin the page could not name left an empty pill on the chart. */
+test("the chart gets no place for a trade whose size cannot be said, and its marker stays mounted", async t => {
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(() => root.unmount()));
+  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 5_000_000n } as MarketTrade["trade"];
+  const render = (quote: Readonly<{ decimals: number | null; symbol: string }>) => act(() => root.render(
+    <ChartTradeContext value={{ trade, poolKey: null, receivedAt: null, ...quote, placement: "candle" }}>
+      <ChartLastTrade placement="candle" renderMarker={(at, content) => <div data-at={at}>{content}</div>} />
+    </ChartTradeContext>,
+  ));
+  await render({ decimals: null, symbol: "" });
+  const marker = host.querySelector("[data-chart-last-trade]");
+  assert.ok(marker, "the pill waits on the page for the next trade");
+  assert.equal(host.querySelector("[data-at]"), null);
+  await render({ decimals: 6, symbol: "USDC" });
+  assert.equal(host.querySelector("[data-at]")?.getAttribute("data-at"), String(TRADE_TIME));
+  assert.equal(host.querySelector("[data-chart-last-trade]"), marker);
+});
+
 test("the pill names the trade the chart drew: a tiny trade never, a trade under a dollar quietly", async t => {
   const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
   const host = dom.document.createElement("div");
@@ -130,87 +127,56 @@ test("the pill names the trade the chart drew: a tiny trade never, a trade under
     const trade = { cursor: `10:0:${cursor}:0`, timestampMs: TRADE_TIME, side: "buy", quoteAmount } as MarketTrade["trade"];
     root.render(<WalletTradesProvider deployer={null}>
       <PublishedHistory position="9:0:1:0" timestampMs={TRADE_TIME - 12 * 60_000} />
-      <ChartTradeContext value={{ trade, poolKey: "curve", receivedAt: null, decimals: 6, symbol: "USDC", quoteType: CREATE_QUOTE_TYPE }}>
-        <ChartLastTrade />
+      <ChartTradeContext value={{ trade, poolKey: "curve", receivedAt: null, decimals: 6, symbol: "USDC", quoteType: CREATE_QUOTE_TYPE, placement: "candle" }}>
+        <ChartLastTrade placement="candle" />
       </ChartTradeContext>
     </WalletTradesProvider>);
   });
+  const pill = () => host.querySelector("[data-solid-activity]")?.textContent;
   await render(1, 100n);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Sell · 250 USDC", "$0.0001 of USDC is a tiny trade");
+  assert.equal(pill(), "Sell −250\u00a0USDC", "$0.0001 of USDC is a tiny trade");
   await render(2, 500_000n);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 0.5 USDC", "the chart draws a 50 cent buy, so the pill names it");
+  assert.equal(pill(), "Buy +0.5\u00a0USDC", "the chart draws a 50 cent buy, so the pill names it");
   await render(3, 1_000_000n);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 1 USDC", "a dollar is a trade");
+  assert.equal(pill(), "Buy +1\u00a0USDC", "a dollar is a trade");
 });
 
-test("the pill speaks the page's unit: dollars while the page shows USD, the quote otherwise", async t => {
-  const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
-  const { CoinPriceCurrencyProvider, useCoinPriceCurrency } = await import("./CoinPriceCurrency.tsx");
-  const host = dom.document.createElement("div");
-  const root = createRoot(host);
-  t.after(async () => { await act(() => root.unmount()); });
-  function Picker() {
-    const currency = useCoinPriceCurrency();
-    return <ButtonBase data-pick="quote" onClick={() => currency?.setCurrency("quote")} />;
-  }
-  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 12_400_000n } as MarketTrade["trade"];
-  await act(async () => root.render(<CoinPriceCurrencyProvider quoteType={CREATE_QUOTE_TYPE} quoteSymbol="USDC">
-    <Picker />
-    <ChartTradeContext value={{ trade, poolKey: "venue", receivedAt: null, decimals: 6, symbol: "USDC", quoteType: CREATE_QUOTE_TYPE }}>
-      <ChartLastTrade />
-    </ChartTradeContext>
-  </CoinPriceCurrencyProvider>));
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · $12.40");
-  await act(async () => host.querySelector<HTMLButtonElement>("[data-pick]")!.click());
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 12.4 USDC");
-});
-
-test("lastTradeUsd: recorded dollars first, then the page's rate for the page's own quote only", async () => {
-  const { lastTradeUsd, recordedTradeUsd } = await import("./last-trade-usd.ts");
-  const SUI = "0x2::sui::SUI";
-  const usd = { currency: "usd", quoteType: SUI, quoteUsd: "2.5" } as const;
-  const sui = { quoteType: SUI, decimals: 9 };
-  assert.equal(lastTradeUsd(4_000_000_000n, null, sui, usd), "$10", "4 SUI at $2.50");
-  assert.equal(lastTradeUsd(4_000_000_000n, "9.87", sui, usd), "$9.87", "the trade's recorded value wins");
-  assert.equal(lastTradeUsd(4_000_000_000n, null, { quoteType: "0xabc::other::OTHER", decimals: 9 }, usd), null, "another quote is never priced at this rate");
-  assert.equal(lastTradeUsd(4_000_000_000n, null, sui, { ...usd, quoteUsd: null }), null, "no rate keeps the quote amount");
-  assert.equal(lastTradeUsd(4_000_000_000n, "9.87", sui, { ...usd, currency: "quote" }), null, "a page in the quote shows the quote");
-  assert.equal(lastTradeUsd(4_000_000_000n, null, sui, null), null);
-  assert.equal(lastTradeUsd(4_000_000_000n, null, { quoteType: null, decimals: 9 }, usd), null, "a trade of unknown quote is never priced at this rate");
-  const other = { quoteType: "0xabc::other::OTHER", decimals: 9 };
-  assert.equal(lastTradeUsd(4_000_000_000n, null, other, usd, "3"), "$12", "a trade in another quote takes that quote's own rate");
-  assert.equal(lastTradeUsd(4_000_000_000n, null, sui, usd, "3"), "$10", "the page's own quote keeps the page's rate");
-  assert.equal(lastTradeUsd(4_000_000_000n, "0", sui, usd), "$10", "a recorded zero is not a value");
-  assert.equal(recordedTradeUsd("0"), null, "a recorded zero still asks for the trade's own quote rate");
-  assert.equal(recordedTradeUsd("0.00"), null);
-  assert.equal(recordedTradeUsd("12.5"), "12.5");
-});
-
-// This fails if the pill shows the quote amount while the page's dollar rate is still being read, then flips to dollars.
-test("the pill holds a dash while the page's dollar rate is read, and shows the quote coin once a read fails", async t => {
-  const { CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
+test("only a buy that just landed without a recorded value reads its own quote coin's rate", async t => {
+  const { CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
   const { CoinPriceCurrencyProvider } = await import("./CoinPriceCurrency.tsx");
   const { QueryProvider } = await import("#web/lib/query/provider.tsx");
   const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
-  let fail: (error: Error) => void = () => {};
-  const reads = t.mock.method(globalThis, "fetch", () => new Promise((_, reject) => { fail = reject; }));
-  const host = dom.document.createElement("div");
-  const root = createRoot(host);
-  t.after(async () => { await act(() => root.unmount()); });
-  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 12_400_000_000n } as MarketTrade["trade"];
-  await act(async () => root.render(<QueryProvider client={createTestQueryClient()}>
-    <CoinPriceCurrencyProvider quoteType={CREATE_SUI_QUOTE_TYPE} quoteSymbol="SUI">
-      <ChartTradeContext value={{ trade, poolKey: "venue", receivedAt: null, decimals: 9, symbol: "SUI", quoteType: CREATE_SUI_QUOTE_TYPE }}>
-        <ChartLastTrade />
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    asked.push(decodeURIComponent(String(input)));
+    return new Response(null, { status: 404 });
+  });
+  const root = createRoot(dom.document.createElement("div"));
+  const client = createTestQueryClient();
+  t.after(async () => { await act(() => root.unmount()); client.clear(); });
+  let cursor = 0;
+  const print = (side: "buy" | "sell", live: boolean, tradeUsd?: string) => act(async () => {
+    const trade = { cursor: `10:0:${++cursor}:0`, timestampMs: TRADE_TIME, side, quoteAmount: 2_500_000_000n } as MarketTrade["trade"];
+    root.render(<QueryProvider client={client}><CoinPriceCurrencyProvider quoteType={CREATE_QUOTE_TYPE} quoteSymbol="USDC">
+      <ChartTradeContext value={{ trade, poolKey: null, receivedAt: live ? performance.now() : null, decimals: 9, symbol: "SUI", quoteType: CREATE_SUI_QUOTE_TYPE, tradeUsd, placement: "candle" }}>
+        <ChartLastTrade placement="candle" />
       </ChartTradeContext>
-    </CoinPriceCurrencyProvider>
-  </QueryProvider>));
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 00.0K");
-  // The price client batches its reads a tick before it fetches: fail the read only once it is out.
-  await waitFor(() => reads.mock.callCount() > 0, "the dollar read is out", 5_000);
-  assert.equal(host.querySelector("[data-trade-cue]")?.textContent, "Buy · 00.0K", "still pending once the read is out");
-  await act(async () => fail(new Error("offline")));
-  await waitFor(() => /^Buy · 12\.4\s*SUI$/u.test(host.querySelector("[data-trade-cue]")?.textContent ?? ""), "no rate: the quote coin", 5_000);
+    </CoinPriceCurrencyProvider></QueryProvider>);
+  });
+  const suiReads = () => asked.filter((url) => url.includes("::sui::SUI")).length;
+  await print("buy", false);
+  await print("sell", true);
+  await print("buy", true, "12");
+  assert.equal(suiReads(), 0, "history, a sell and a buy of known value need no rate");
+  await print("buy", true);
+  await waitFor(() => suiReads() === 1, "the landed buy is sized by its own coin's rate", 5_000);
+});
+
+test("a recorded zero is an unknown value, never a trade worth nothing", async () => {
+  const { recordedTradeUsd } = await import("./last-trade-usd.ts");
+  assert.equal(recordedTradeUsd("0"), null);
+  assert.equal(recordedTradeUsd("0.00"), null);
+  assert.equal(recordedTradeUsd("12.5"), "12.5");
 });
 
 test("picking the quote coin while the dollar rate is read keeps USD pickable until the read ends with no rate", async t => {
@@ -251,4 +217,42 @@ test("the coin headline rounds the same native fill as the activity list", async
     </ChartTradeContext>,
   ));
   assert.equal(host.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy +19.40\u00a0SUI");
+});
+
+// Fails if hidden balances leave the viewer's own trade in sight at the top of the page, or cover another trader's.
+test("while the viewer hides their balances, a trade that is or may be theirs says only Buy", async t => {
+  const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+  const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+  const host = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(host);
+  dom.document.body.setAttribute("data-blast-ui", "");
+  t.after(async () => {
+    await act(() => root.unmount());
+    host.remove();
+    setShellPref("amountsHidden", false);
+    dom.document.body.removeAttribute("data-blast-ui");
+  });
+  await act(() => setShellPref("amountsHidden", true));
+  const mine = `0x${"a".repeat(64)}`;
+  type Account = NonNullable<Parameters<typeof SocialAccountContext>[0]["value"]>;
+  const account = (status: string, wallet?: string) => ({ status, account: wallet ? { callsign: "kai", wallets: [{ address: wallet }] } : null }) as unknown as Account;
+  async function read(viewer: Account, trader: string | null) {
+    const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 2_000_000_000n, trader } as MarketTrade["trade"];
+    const source = { trade, poolKey: "curve", receivedAt: null, decimals: 9, symbol: "SUI" } as const;
+    await act(() => root.render(<SocialAccountContext value={viewer}>
+      <ChartTradeContext value={{ ...source, placement: "headline" }}><ChartLastTrade placement="headline" /></ChartTradeContext>
+      <ChartTradeContext value={{ ...source, placement: "candle" }}><ChartLastTrade placement="candle" /></ChartTradeContext>
+    </SocialAccountContext>));
+    return ["headline", "candle"].map(place => host.querySelector(`[data-chart-last-trade="${place}"] [data-solid-activity]`)?.textContent);
+  }
+  const amounts = ["Buy +2\u00a0SUI", "Buy +2\u00a0SUI"];
+  const words = ["Buy", "Buy"];
+  assert.deepEqual(await read(account("ready", mine), mine), words);
+  assert.deepEqual(await read(account("ready", mine), null), words, "nobody said whose trade it is");
+  assert.deepEqual(await read(account("ready", mine), `0x${"b".repeat(64)}`), amounts);
+  assert.deepEqual(await read(account("loading"), mine), words, "the account is not read yet");
+  assert.deepEqual(await read(account("error"), mine), words);
+  assert.deepEqual(await read(account("signed_out"), null), amounts, "a visitor owns no trade");
+  await act(() => setShellPref("amountsHidden", false));
+  assert.deepEqual(await read(account("ready", mine), mine), amounts);
 });

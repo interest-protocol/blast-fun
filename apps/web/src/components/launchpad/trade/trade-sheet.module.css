@@ -1,7 +1,17 @@
 /* A long ticker in the title breaks inside itself instead of pushing the close button off the sheet (rule 25). */
 .sheet > :first-child > h2 { min-width: 0; overflow-wrap: anywhere; }
-/* Off a phone, tabbing to a field behind the sticky action scrolls it clear. */
-@media (width > 760px) { .sheet { scroll-padding-block-end: 12rem; } }
+@media (width > 760px) {
+  /* Held at its top, where its usual height and a message put it in the middle: a message or an open row grows it
+     downward, and the button stays under the pointer. */
+  .sheet.sheet {
+    --dialog-top: max(0rem, var(--sheet-viewport-height, 100dvh) / 2 - 24rem);
+    align-self: start;
+    margin-block-start: var(--dialog-top);
+    max-height: calc(var(--sheet-viewport-height, 100dvh) - 2rem - var(--dialog-top));
+    /* Tabbing to a field behind the sticky action scrolls it clear. */
+    scroll-padding-block-end: 12rem;
+  }
+}
 /* Home and Coin both mount their dock in the final placement div. Doubled, to win over the shared sheet's margin whichever file loads last. */
 .sheet.sheet > :last-child:has([data-trade-dock]) { margin-block-end: 0; }
 

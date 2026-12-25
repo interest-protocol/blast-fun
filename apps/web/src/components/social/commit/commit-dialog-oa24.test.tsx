@@ -73,16 +73,13 @@ function commitDialog(): string {
   );
 }
 
-test("OA-24: the commit sheet docks its one primary button to the bottom edge; the presale link stays in its scrollable body", () => {
+test("OA-24: the commit sheet docks its one primary button to the bottom edge, under the terms as rows", () => {
   const html = commitDialog();
   assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="k-glass-thick sheet hasDock trade" open=""/);
-  // The dock keeps the primary action and lock/refund terms visible together.
-  const bodyEnd = html.indexOf('<div class="dock">');
-  // The coin's head stays while the rest scrolls, so nothing passes under the close button.
-  assert.ok(html.indexOf('class="mhead"') < html.indexOf('class="purchaseBody"'));
-  assert.ok(html.indexOf('class="purchaseBody"') < html.indexOf('class="sheetLink"'));
-  assert.ok(html.indexOf('class="sheetLink"') < bodyEnd);
-  assert.match(html.slice(bodyEnd), /<p class="commitTerms">Locked until close\. Unallocated payment refunded; full refund if the target is missed\.<\/p>/);
+  const dock = html.indexOf('<div class="dock">');
+  const order = ['class="mhead"', "You pay", "You get", "Filled now", "If target missed"].map((part) => html.indexOf(part));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? -1) && at < dock), `the coin, the amounts, then the terms, all over the button: ${order}, ${dock}`);
+  assert.match(html.slice(dock), /id="go-/);
 
   assert.equal(html.match(/class="dock"/g)?.length, 1);
   // The sale sheet (every state but open) has no panel, so no dock.
@@ -96,6 +93,14 @@ test("a tiny target and the amount raised stay distinct on the sale sheet", () =
   const html = renderToStaticMarkup(<SaleDialog detail={detail} nowMs={START} onRequestClose={() => undefined} open />);
   const document = new JSDOM(html).window.document;
   assert.equal(document.querySelector(".raiseRow")?.textContent, "0.001 USDCof 0.004 USDC");
+});
+
+test("the raise counts one backer as one", () => {
+  const said = ([0, 1, 2] as const).map((participants) => {
+    const html = renderToStaticMarkup(<SaleDialog detail={read({ participants })} nowMs={START} onRequestClose={() => undefined} open />);
+    return new JSDOM(html).window.document.querySelector(".legend > span")?.textContent;
+  });
+  assert.deepEqual(said, ["0 backers", "1 backer", "2 backers"]);
 });
 
 test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 12px fade, 24px under (16 on phones, where the sheet itself clears the home bar)", () => {

@@ -1,11 +1,12 @@
 import type { Pool } from "pg";
 
+import { MISSING_PROVES_UNSENT_FOR_MS } from "@blast/core/lib/sui/sent-transaction.ts";
 import { autocommitRead } from "@blast/core/modules/database/transaction.ts";
 import { recordPresaleMetric } from "@blast/core/modules/presale/redaction/redaction.ts";
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import type { PresaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/recorder.ts";
 import { presaleOutcomeRecorder } from "@blast/server/modules/presale/outcomes/runtime.ts";
-import { chainPayment, MISSING_PROVES_UNPAID_FOR_MS } from "@blast/server/modules/social/promotions/chain-payment.ts";
+import { chainPayment } from "@blast/server/modules/social/promotions/chain-payment.ts";
 import { privyAccountOf } from "@blast/server/modules/sponsor/caller.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 
@@ -26,7 +27,7 @@ async function readUnanswered(pool: Pool, now: Date): Promise<readonly Unanswere
       WHERE intent = 'commit' AND state IN ('submitted', 'unconfirmed') AND submitted_at <= $1 AND expires_at > $2
       ORDER BY random()
       LIMIT ${BUYS_PER_PASS}`,
-    [new Date(now.getTime() - SENT_BEFORE_MS), new Date(now.getTime() - MISSING_PROVES_UNPAID_FOR_MS)],
+    [new Date(now.getTime() - SENT_BEFORE_MS), new Date(now.getTime() - MISSING_PROVES_UNSENT_FOR_MS)],
     { label: "social.commit_unanswered" },
   );
   return rows.map((row) => ({ id: row.id, presaleId: row.presale_id, accountKey: row.privy_did, digest: row.digest, expiresAt: row.expires_at }));

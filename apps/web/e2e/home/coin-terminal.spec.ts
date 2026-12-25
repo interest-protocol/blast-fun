@@ -159,9 +159,8 @@ async function prepareCoinRefresh(t: TestContext, page: Page, frame: string, poo
 const poolType = listedType("MEOW");
 const poolPath = "/coin/" + encodeURIComponent(poolType);
 
-test("phone coin history clears both the market cap and the daily move", async t => {
+test("phone coin history clears the market cap, and the daily move shares the price's line under it", async t => {
   const { page } = await openHome(t, { frame: "phone", path: poolPath, reducedMotion: true });
-  // Supply and a daily move select the three-row quote seen on a live pool coin.
   await page.route("**/social/home/coins?*", async route => {
     const url = new URL(route.request().url());
     if (url.searchParams.get("presale") !== poolType) return route.fallback();
@@ -171,14 +170,15 @@ test("phone coin history clears both the market cap and the daily move", async t
     await route.fulfill({ json: { ...data, coins: [{ ...data.coins[0], coin_type: poolType, change_24h_bps: 500 }] } });
   });
   await page.reload({ waitUntil: "commit", timeout: 30_000 });
-  const quote = page.locator("[data-no-price]:has([data-cap-label]):has([data-direction])");
-  await quote.waitFor({ timeout: 30_000 });
+  const move = page.locator("[data-cap-price] [data-direction]");
+  await move.waitFor({ timeout: 30_000 });
   const history = await page.locator("[data-recent-coins]").first().boundingBox();
-  const figure = await quote.boundingBox();
+  const figure = await page.locator("[data-no-price] > div:has([data-cap-label])").boundingBox();
   const unit = await page.locator("[data-cap-price]").boundingBox();
-  const change = await quote.locator("[data-direction]").boundingBox();
+  const change = await move.boundingBox();
   assert.ok(history && figure && history.y + history.height <= figure.y, "recent coins clear the market cap");
-  assert.ok(unit && change && unit.y + unit.height <= change.y, "the price clears the daily move");
+  assert.ok(unit && change && figure.y + figure.height <= unit.y + 1, "the market cap clears the price");
+  assert.ok(change.y >= unit.y - 1 && change.y + change.height <= unit.y + unit.height + 1, "the move stands on the price's line");
 });
 
 for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", path], ["phone", poolPath], ["desktop", poolPath]] as const) {
@@ -222,11 +222,9 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const { slot, resume } = await prepareCoinRefresh(t, page, frame, pool, trade);
     await page.reload({ waitUntil: "commit", timeout: 30_000 });
     const before = await box(plot);
-    // The pool quote spans three rows while its 24h change is pending.
-    // A missing change after hydration can conceal an overlap with Recent.
     if (frame === "phone") {
       const recent = await box("[data-coin-chart-header] [data-recent-coins]");
-      const quote = await box("[data-coin-chart-header] [data-no-price]");
+      const quote = await box("[data-coin-chart-header] [data-no-price] > div");
       assert.ok(quote.y >= recent.y + recent.height - 1, "the quote starts below recent coins");
     }
     if (pool) {

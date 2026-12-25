@@ -5,7 +5,7 @@ import { quoteRows, type QuoteRows } from "#web/components/blast-ui/blocks/coin/
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
-import { CoinTradeCard, SlippageChoices, TradeBalance, TradeCoin, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import { CoinTradeCard, SlippageChoices, TradeBalance, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
@@ -44,11 +44,10 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
-import { OrderTicket } from "#web/components/blast-ui/blocks/coin/OrderTicket.tsx";
 import { sameCoin } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
-import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
+import { useTicketMarket } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useOrderTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
-import { useOrderTicket } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
+import { OrderHost } from "#web/components/launchpad/trade/orders/OrderHost.tsx";
 import { useSwapWalletFunding, useWalletFundingSwitch } from "./WalletFundingSwitch";
 
 /** What the sheet asks its host to trade: the quote the button showed, pinned (R3-31). */
@@ -125,6 +124,9 @@ function activeQuoteRequest(active: boolean, inCoin: WalletCoinView, outCoin: Wa
   if (!active || !canTrade(inCoin) || !canTrade(outCoin)) return null;
   return swapQuoteRequest(inCoin, outCoin, atoms);
 }
+
+/** Ends of a trade after which the same amount may be pressed again: not enough coin, a wallet that declined or could not sign, or a wait in line that was given up. */
+const NOTHING_SENT: ReadonlySet<string | null> = new Set(["insufficient_balance", "rejected", "sign_failed", "not_sent"]);
 
 /** A failure kept for its amount. A retryable failure allows a fresh press. `cancelled`: a no in the wallet, a calm status. */
 type Failure = Readonly<{ key: string | null; message: string; retry?: boolean; cancelled?: boolean }>;
@@ -232,7 +234,9 @@ function useSwapQuotes({ active, inCoin, outCoin, atoms, locked, trading, slippa
 }>) {
   const asked = activeQuoteRequest(active, inCoin, outCoin, atoms);
   const request = asked && slippageBps !== undefined ? { ...asked, slippage_bps: slippageBps } : asked;
-  const key = tradeRequestKey(request);
+  const question = tradeRequestKey(request);
+  // A press, a fee said yes to and a failure belong to the wallet they came from, not to the next one.
+  const key = question === null ? null : `${trading.walletAddress}:${question}`;
   const [pressed, setPressed] = useState<Seal | null>(null);
   const serverQuote = tradeQuoteReader(trading.requestQuote);
   const estimate = useTradeQuoteQuery({
@@ -595,8 +599,7 @@ export function useSwapFormControls({
       return;
     }
     if (outcome.status !== "failed") return;
-    // Not enough coin, or a wallet that declined or could not sign: nothing was sent, so the same amount may be pressed again.
-    const retry = outcome.code === "insufficient_balance" || outcome.code === "rejected" || outcome.code === "sign_failed";
+    const retry = NOTHING_SENT.has(outcome.code);
     setFailure({ key, message: outcome.message, retry, cancelled: outcome.code === "rejected" });
     // The quote moved or lapsed: the estimate is asked again, and the next press seals afresh.
     if (outcome.code === "price_moved" || outcome.code === "quote_expired") estimate.refresh({ cancel: true });
@@ -708,7 +711,7 @@ export function SwapForm(props: SwapFormProps) {
   return (
     <div ref={scope}>
       {form(<SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels} short={controls.payShort}
-        presets={presets} />)}
+        presets={presets} />, props.persistent ? undefined : (end) => <TradeDock docked>{end}</TradeDock>)}
     </div>
   );
 }
@@ -771,23 +774,16 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   /** Null while the wallet's balances are read. */
   walletCoins: readonly WalletCoinView[] | null; children: ReactNode;
 }>) {
-  const quote = useMarketFigures(coin.coinType)?.quote ?? null;
+  const quote = useTicketMarket(coin.coinType)?.quote ?? null;
   const asset = quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
   const orders = useOrderTabs(asset, null, direction, (side) => { if (side !== direction) flip(); });
   const phone = usePhoneLayout();
-  const card = (body: ReactNode) => <CoinTradeCard id={id} side={orders.side} sideLocked={locked || orders.locked} onSide={(next) => { if (next !== direction) flip(); }} modes={orders.tabs}
-    className={styles.swapDialog} data-trade-dock={phone || undefined}>{body}</CoinTradeCard>;
-  if (orders.mode === "market" || !orders.market) return card(children);
-  // The order's own market, which outlasts the page's live one while the wallet signs.
-  const { quoteType, quoteSymbol } = orders.market;
-  const quoteCoin = walletCoinOf(walletCoins, quoteType);
-  return card(
-    <div id={`${id}-panel-${orders.side}`} role="tabpanel" aria-labelledby={`${id}-tab-${orders.side}`}>
-      <InlineOrderTicket key={`${orders.mode}:${orders.side}`} phone={phone} id={id} mode={orders.mode} side={orders.side} market={orders.market} placing={orders.placing}
-        balances={walletCoins && listedBalances(walletCoins, quoteType, coin.coinType)}
-        payUnit={<OrderUnit coin={orders.side === "buy" ? quoteCoin : coin} coinType={quoteType} symbol={quoteSymbol} />} iconUrl={coin.iconUrl} />
-    </div>,
-  );
+  // The order's own pair coin, which outlasts the page's live one while the wallet signs.
+  const balances = walletCoins && orders.market && listedBalances(walletCoins, orders.market.quoteType, coin.coinType);
+  return <CoinTradeCard id={id} side={orders.side} sideLocked={locked || orders.locked} onSide={(next) => { if (next !== direction) flip(); }} modes={orders.tabs}
+    className={styles.swapDialog} data-trade-dock={phone || undefined}>
+    <OrderHost orders={orders} id={id} coin={coin} balances={balances} docked={phone}>{children}</OrderHost>
+  </CoinTradeCard>;
 }
 
 /** What the page's list says the wallet holds of the order's two coins. A zero may only mean the list never read it. */
@@ -795,17 +791,8 @@ const listedBalances = (coins: readonly WalletCoinView[], quoteType: string, coi
   ({ quote: walletCoinOf(coins, quoteType)?.atoms || null, meme: walletCoinOf(coins, coinType)?.atoms || null });
 
 /** The sheet's list can name one coin twice (a zero preferred SUI as 0x2::sui::SUI beside the wallet's long form): take the held one. */
-function walletCoinOf(coins: readonly WalletCoinView[] | null, coinType: string): WalletCoinView | null {
-  return coins?.filter((entry) => sameCoin(entry.coinType, coinType)).reduce<WalletCoinView | null>((best, entry) => !best || entry.atoms > best.atoms ? entry : best, null) ?? null;
-}
-
-function InlineOrderTicket({ phone, ...props }: Parameters<typeof useOrderTicket>[0] & Readonly<{ phone: boolean }>) {
-  return <OrderTicket {...useOrderTicket(props)} dock={(action) => <TradeDock docked={phone}>{action}</TradeDock>} />;
-}
-
-/** The coin beside an order amount: the traded coin, or SUI (null). */
-function OrderUnit({ coin, coinType, symbol }: Readonly<{ coin: WalletCoinView | null; coinType: string; symbol: string }>) {
-  return <TradeCoin coin={coin ?? { key: coinType, coinType, iconUrl: null, round: true, symbol }} />;
+function walletCoinOf(coins: readonly WalletCoinView[], coinType: string): WalletCoinView | null {
+  return coins.filter((entry) => sameCoin(entry.coinType, coinType)).reduce<WalletCoinView | null>((best, entry) => !best || entry.atoms > best.atoms ? entry : best, null);
 }
 
 /** Inline trades name both sides only while the coin in focus is part of the pair. */

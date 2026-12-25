@@ -85,7 +85,7 @@ function TradeSheet({ row, result, nowMs, open, onClose, onClosed }: Readonly<{
   const made = saleFigures(result);
   return <CoinResultSheet
     title={row.coin.symbol}
-    mark={<CoinMark showInitial size={55} coin={{ key: row.coin.type, coinType: row.coin.type, symbol: row.coin.symbol, iconUrl: row.coin.icon }} />}
+    mark={<CoinMark size={55} coin={{ key: row.coin.type, coinType: row.coin.type, symbol: row.coin.symbol, iconUrl: row.coin.icon }} />}
     label={<>{row.side} <RowTime at={row.at} now={nowMs} /></>}
     value={value ?? NO_VALUE}
     result={made ? <SheetResult amount={made.amount} pct={made.pct} tone={made.tone} /> : under ? <SheetResult amount={under} tone={null} /> : null}

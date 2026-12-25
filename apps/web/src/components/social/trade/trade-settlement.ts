@@ -2,6 +2,21 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 
 import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
+import type { PressEnd } from "./trade-rounds.ts";
+
+/** How long a form waits for a trade whose answer got lost. It is free again after that, and says that the trade may still land. */
+export const LOST_ANSWER_MS = 30_000;
+/** What a form says meanwhile, and after it. */
+export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
+export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
+
+/** The end of a one-tap trade nobody can speak for. It never says "not bought": a second try could pay twice. */
+export const NOBODY_KNOWS = { kind: "failed", message: "Couldn’t check the trade. See your activity before trying again.", unsure: true } as const satisfies PressEnd;
+
+/** What a form being filled in has to say. That its last trade may still land has its own words, and never hides a problem. */
+export function formNotice(notice: Readonly<{ message: string; unresolved?: true }> | null, lastTrade: object | null): string | null {
+  return notice === null || (notice.unresolved && lastTrade) ? null : notice.message;
+}
 
 /** How long one look may take: one that hangs must not hold up the next. */
 const LOOK_MS = 10_000;
@@ -34,18 +49,19 @@ const FOLLOW_MAX_MS = 5 * 60_000;
 /**
  * Looks for a sent trade until it settles, whatever is on screen: its form may be closed long before. It never gives up
  * while `wanted`: a lost connection and a trade that is not coming look the same from here, and by then a look is rare.
+ * A form that waits for the answer asks for `forMs` only, and the last look is at its end.
  */
-export async function followTrade(check: () => Promise<TradeSettlement>, wanted: () => boolean): Promise<TradeSettlement> {
-  for (let look = 0; ; look += 1) {
-    await new Promise((resolve) => setTimeout(resolve, Math.min(FOLLOW_MS * 2 ** look, FOLLOW_MAX_MS)));
+export async function followTrade<End extends string>(check: () => Promise<End | "pending">, wanted: () => boolean, forMs = Infinity): Promise<End | "pending"> {
+  const end = Date.now() + forMs;
+  for (let look = 0; Date.now() < end; look += 1) {
+    const wait = Math.min(FOLLOW_MS * 2 ** look, FOLLOW_MAX_MS, end - Date.now());
+    await new Promise((resolve) => setTimeout(resolve, wait));
     if (!wanted()) return "pending";
     const now = await check().catch(() => "pending" as const);
     if (now !== "pending") return now;
   }
+  return "pending";
 }
-
-/** How a one-tap trade ended. `unsure`: it may have been sent, and nobody could say. */
-type TapOutcome = Readonly<{ kind: string; message?: string; sent?: boolean; recheck?: () => Promise<TradeSettlement>; unsure?: true; received?: string; paid?: string }>;
 
 /** What left the wallet. A curve in another coin was paid through it: "12.4 USDC → 5 SUI". */
 export function walletPaid(paid: string | undefined): string | undefined {
@@ -53,10 +69,10 @@ export function walletPaid(paid: string | undefined): string | undefined {
 }
 
 /** Ends the coin's own words (`showTrade`) as the trade ended. A sent trade that is followed goes on. */
-export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsure, received, paid }: TapOutcome, currentViewer: boolean, unavailable: string): void {
+export function showTapEnd(show: TradeShow, end: PressEnd, currentViewer: boolean, unavailable: string): void {
   if (!currentViewer) show("unknown");
-  else if (unsure) show("unknown", message);
-  else if (kind !== "ok") show("failed", message ?? unavailable);
-  else if (!sent) show("confirmed", undefined, received ?? walletPaid(paid));
-  else if (!recheck) show("unknown");
+  else if (end.kind === "ok") {
+    if (!end.sent) show("confirmed", undefined, end.received ?? walletPaid(end.paid));
+  } else if (end.kind === "fallback") show("failed", unavailable);
+  else show(end.kind === "failed" && end.unsure ? "unknown" : "failed", end.message);
 }

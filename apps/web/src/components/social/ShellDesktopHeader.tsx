@@ -34,6 +34,8 @@ import { shellAccountMenu } from "./shell-account-menu.tsx";
 import { ShellHeaderMoney } from "./shell-header-money.tsx";
 import { useSocialViewer } from "./SignInGate";
 import type { HeaderAccountState } from "./use-header-account-state";
+import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
+import { useShellKey } from "./app-home/desktop/use-shell-key.ts";
 import { usePortfolio } from "./app-home/portfolio";
 import { useQuickBuys, useQuickPreset } from "./app-home/use-home-controller";
 import { usePayBalances } from "./app-home/use-home-rows";
@@ -116,8 +118,8 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
 
 /** Reuse the header's wallet and preset for the dock. Home and Profile already own this read. */
 function ShellMoney({ header, trading }: Readonly<{ header: DesktopHeaderProps; trading: boolean }>) {
-  const { money, dock, runners } = useShellMoney(trading);
-  return <><DesktopHeader {...header} money={money} />{dock}{runners}</>;
+  const { money, dock } = useShellMoney(trading);
+  return <><DesktopHeader {...header} money={money} />{dock}</>;
 }
 
 /** An owner profile lends this same drawer to the header and keeps its signer mounted across tabs. */
@@ -126,18 +128,22 @@ export function useShellMoney(trading: boolean, positions = false) {
   const quickBuys = useQuickBuys();
   const balances = usePayBalances();
   const presetTrigger = useKitPopoverTrigger();
-  const { tap, runner } = useQuickBuy(quickBuys);
+  const { tap } = useQuickBuy(quickBuys);
   // No board off Home, so no clock either: the clock is only read against a board row. The
   // drawer's figures stay live all the same -- it streams prices for the coins the viewer holds
   // (`usePortfolioPrices`), and a board only ever supplied prices beside those.
   const portfolio = usePortfolio({ quick, quickBuys, tap, board: null, balances, trading, rowTrades: positions });
+  const { portfolio: portfolioKey } = useDesktopPrefs().keys.actions;
+  const onPortfolio = portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined;
+  useShellKey("portfolio", onPortfolio ?? null);
   const money = <ShellHeaderMoney
     balances={balances}
+    keys={{ portfolio: portfolioKey }}
     portfolio={portfolio}
     presetTrigger={presetTrigger}
   />;
   const dock = <HomeDock guest={false} ready loading={portfolio.balancesLoading} balances={balances} suiPrice={portfolio.suiPrice}
-    onPortfolio={portfolio.state.status !== "loading" && portfolio.desktop ? portfolio.toggle : undefined}
+    onPortfolio={onPortfolio} portfolioKey={portfolioKey}
     presetTrigger={presetTrigger} />;
-  return { portfolio, money, dock, runners: runner };
+  return { portfolio, money, dock };
 }

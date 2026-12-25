@@ -3,14 +3,14 @@ import test from "node:test";
 
 import { homeLaneCoinOf } from "@blast/core/modules/social/contracts/home-lanes.ts";
 import { countNoun, leadFigure, missingChange, rowLabel } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
-import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { coreCoin, installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, hasBondingCurve, homeCoinView, laneStandouts, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades, windowTrades } from "./home-coin-view.ts";
+import { changeView, hasBondingCurve, homeCoinView, laneStandouts, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, sameRow, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades, windowTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
 
@@ -126,6 +126,12 @@ test("view: the latest five-minute volume is dated, discloses a priced subtotal 
   } }).recentVolume?.usd, "14.25", "an older frame cannot regress the indexed value");
 });
 
+test("view: on the 5m window the volume of five minutes shows once", () => {
+  const row = coin("a", { volume_5m: { usd: "25", usd_complete: true, market_checkpoint: 100, as_of_ms: NOW } });
+  const recent = (window: "5m" | "1h") => homeCoinView(row, liveFigures(row, { window, nowMs: NOW }), { column: "new", hot: false, nowMs: NOW }).activity?.recentVolume?.text;
+  assert.deepEqual([recent("1h"), recent("5m")], ["$25", undefined]);
+});
+
 test("view: a complete five-minute count of nothing reads $0, and a curve coin keeps its trade count", () => {
   // The launch lifecycle reads "migrated" from the moment the coin exists on chain. Its curve is
   // still live, so the coin trades on Blast, not on a DEX: its tracked count and a measured zero show.
@@ -171,6 +177,20 @@ test("view: a measured zero fills a card cell but never adds a line of its own",
 });
 
 
+
+test("row: a coin nobody traded draws again when its move reaches 0.1% or leaves it, not for less", () => {
+  const still = coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] } });
+  // The figure it ranks by stays empty, so only the read's own move can draw the row.
+  const at = (bps: number) => ({ row: still, figures: { ...liveFigures(still), changeBps: null, readChangeBps: bps } });
+  const shown = (bps: number) => homeCoinView(still, at(bps).figures, { column: "new", hot: false, nowMs: NOW }).change;
+  assert.equal(shown(9), null);
+  assert.deepEqual(shown(10), { text: "+0.1%", dir: "up", bps: 10, untraded: true });
+  assert.equal(sameRow(at(4), at(9)), true);
+  assert.equal(sameRow(at(9), at(10)), false, "its move appears");
+  assert.equal(sameRow(at(10), at(19)), true, "+0.1% either way");
+  assert.equal(sameRow(at(10), at(-10)), false);
+  assert.equal(sameRow(at(-10), at(-9)), false, "its move goes away");
+});
 
 test("view: a coin nobody traded shows the dollar move beside its dollar market cap, marked as not its own", () => {
   const still = (over: Record<string, unknown> = {}) => coin("c", { last_trade_ms: null, activity: { scope: "pool", window: "24h", from_ms: NOW - 86_400_000, to_ms: NOW, participants: 0, events: 0, buyers: 0, sellers: 0, backers: 0, claimers: 0, bought: [], sold: [], committed: [] }, ...over });
@@ -796,6 +816,7 @@ test("view: a presale raising now is tagged with its raise in the raise coin and
   const near = (row: typeof sui, raised: string, raise_target: string) => { const shown = saleRaise({ ...row, sale: { ...sale, raised, raise_target } }, NOW)!; return [shown.raised, shown.target]; };
   assert.deepEqual(near(sui, "99970000000000", "100000000000000"), ["99.9K\u00a0SUI", "100K\u00a0SUI"], "just short of its target never reads as there");
   assert.deepEqual(near(usdc, "99970000000", "100000000000"), ["$99.9K", "$100K"]);
+  assert.deepEqual([saleRaise({ ...sui, allowlisted: true }, NOW)?.allowlisted, saleRaise({ ...sui, allowlisted: false }, NOW)?.allowlisted], [true, false]);
   assert.equal(saleRaise(coin("c"), NOW), null, "a curve coin is no presale");
   assert.equal(saleRaise({ ...sui, lifecycle: "migrated" }, NOW), null, "a migrated sale is a coin");
 
@@ -856,4 +877,16 @@ test("Trending keeps the pool's daily comparison beside a quiet minute without i
   assert.equal(windowMove(row, { ...other, changeBps: 0 }, "24h", NOW), 0);
   const quietDay: AppHomeCoin = { ...row, activity: { ...row.activity, window: "24h", from_ms: NOW - 86_400_000 } };
   assert.equal(windowMove(quietDay, liveFigures(quietDay), "24h", NOW), null);
+});
+
+test("Home checks a coin our list or the server verified, and not a coin launched with a listed ticker", (t) => {
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(withSitePictures(LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, verified_team: true } : row))));
+  const checked = (over: Partial<Record<keyof AppHomeCoin, unknown>>) => {
+    const row = coin("a", over);
+    return homeCoinView(row, liveFigures(row), { column: "graduated", hot: false, nowMs: NOW }).verified;
+  };
+  assert.equal(checked({ coin_type: listedType("LEAF") }), true);
+  assert.equal(checked({ coin_type: `0x${"5a".repeat(32)}::leaf::LEAF`, symbol: "LEAF" }), false);
+  assert.equal(checked({ verified_team: true }), true);
 });

@@ -4,13 +4,18 @@ import { useState } from "react";
 
 import { sampleWallet } from "../../../example-coins.ts";
 import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
+import { SellAllExample } from "../portfolio/example-sell-all.tsx";
+import { SellAllFor } from "../portfolio/SellAll.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
+import { SellAllSheet } from "../portfolio/SellAllSheet.tsx";
 import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
 import { PhoneWalletSheet } from "./PhoneWalletSheet.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
+import type { WalletPage } from "./wallet-tab.ts";
 import { WalletDeposit } from "./WalletDeposit.tsx";
 import { WalletDialog } from "./WalletDialog.tsx";
-import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView } from "./WalletWithdraw.tsx";
+import type { HeldCoinMark, HeldCoinRow } from "./HeldCoinList.tsx";
+import { WalletWithdraw, type WalletWithdrawView, type WithdrawFrom } from "./WalletWithdraw.tsx";
 
 const ADDRESS = sampleWallet(0x7a3f);
 const FRIEND = sampleWallet(0x5c3e);
@@ -60,11 +65,11 @@ function boardQr(address: string): string {
 
 const QR = { d: boardQr(ADDRESS), size: QR_SIZE };
 
-const tile = (symbol: string, tone: WalletCoinMark["tone"]): WalletCoinMark => ({ symbol, pay: null, src: null, toneKey: symbol, tone });
-const pay = (symbol: "SUI" | "USDC"): WalletCoinMark => ({ symbol, pay: symbol, src: null, toneKey: symbol });
+const tile = (symbol: string, tone: HeldCoinMark["tone"]): HeldCoinMark => ({ symbol, pay: null, src: null, toneKey: symbol, tone });
+const pay = (symbol: "SUI" | "USDC"): HeldCoinMark => ({ symbol, pay: symbol, src: null, toneKey: symbol });
 
-/** The desktop board's held coins in the order `withdrawRows` sends them: cash, then by value. */
-const ROWS: readonly WalletWithdrawRow[] = [
+/** The desktop board's held coins in the order `heldCoins` sends them: cash, then by value. */
+const ROWS: readonly HeldCoinRow[] = [
   [pay("SUI"), "Sui", "$448.32", "140.1"],
   [pay("USDC"), "USD Coin", "$1,930.12", "1,930.12"],
   [tile("AUG", "warn"), "August", "$4,298.42", "29.04M"],
@@ -75,7 +80,7 @@ const ROWS: readonly WalletWithdrawRow[] = [
   [tile("DRIFT", "neutral"), "Drift", "$412.98", "14.24M"],
   [tile("CLOUD", "warn"), "Cloudline", "$378.13", "15.19M"],
 ].map(([mark, name, usd, amount]) => {
-  const m = mark as WalletCoinMark;
+  const m = mark as HeldCoinMark;
   return { key: m.symbol, mark: m, name: name as string, usd: usd as string, amount: `${amount as string} ${m.symbol}`, aria: `${m.symbol}, ${amount as string}, worth ${usd as string}. Withdraw` };
 });
 
@@ -157,13 +162,13 @@ function withdrawView(demo: WithdrawDemo): WalletWithdrawView {
   };
 }
 
-/** The sample wallet's panel for a tab: the dialog's, the phone flow's and the desktop drawer page's. */
-export function WalletPanelExample({ tab, withdraw, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; onBridge: () => void }>) {
+/** The sample wallet's panel for a tab: the dialog's, the phone flow's and the desktop drawer page's, which alone names the wallet it sends `from`. */
+export function WalletPanelExample({ tab, withdraw, from, onBridge }: Readonly<{ tab: WalletTab; withdraw: WithdrawDemo; from?: WithdrawFrom; onBridge: () => void }>) {
   const [query, setQuery] = useState("");
   if (tab === "deposit") return <WalletDeposit address={ADDRESS} onBridge={onBridge} qr={QR} />;
   if (tab === "withdraw") {
     const view = withdrawView(withdraw);
-    if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw onDeposit={withdraw === "empty" ? noop : undefined} view={view} />;
+    if (view.step !== "list" || withdraw !== "list") return <WalletWithdraw from={from} onDeposit={withdraw === "empty" ? noop : undefined} view={view} />;
     const term = query.trim().toLowerCase();
     const rows = ROWS.filter((row) => `${row.name} ${row.mark.symbol}`.toLowerCase().includes(term));
     return <WalletWithdraw view={{
@@ -229,14 +234,17 @@ export function PhoneWalletSmallExample() {
 }
 
 /** The phone wallet sheet; an action opens its flow sheet, Back returns. */
-export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletTab }>) {
-  const [tab, setTab] = useState<WalletTab | null>(flow ?? null);
+export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletPage }>) {
+  const [page, setPage] = useState<WalletPage | null>(flow ?? null);
+  const tab = page === "sell-all" ? null : page;
+  const back = () => setPage(null);
   return (
     <>
-      <PhoneWalletSheet onAction={setTab} onOpenChange={noop} open={tab === null} wallet={PHONE_WALLET} />
-      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(open) => { if (!open) setTab(null); }} open={tab !== null} tab={tab ?? "deposit"}>
-        {tab === null ? null : <WalletPanelExample onBridge={() => setTab("bridge")} tab={tab} withdraw="list" />}
+      <PhoneWalletSheet onAction={setPage} onOpenChange={noop} open={page === null} wallet={{ ...PHONE_WALLET, sellAll: { value: <SellAllFor value="$10,266" /> } }} />
+      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(open) => { if (!open) back(); }} open={tab !== null} tab={tab ?? "deposit"}>
+        {tab === null ? null : <WalletPanelExample onBridge={() => setPage("bridge")} tab={tab} withdraw="list" />}
       </PhoneWalletFlowSheet>
+      <SellAllSheet onBack={back} open={page === "sell-all"}><SellAllExample onBack={back} phone /></SellAllSheet>
     </>
   );
 }

@@ -3,28 +3,28 @@
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { Suspense, use, useEffect, type ReactNode } from "react";
-import { BuyModePicture, BuyModeWords } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
+import { BuyModeWords } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
 import { buyModeSlots } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
+import { useRankLoop } from "#web/components/blast-ui/blocks/home/use-rank-loop.ts";
 import { ListIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
 import { useReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shortQty } from "@blast/core/lib/format.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { Delta } from "#web/components/blast-ui/kit/Delta.tsx";
+import { followingColumn } from "./app-home-following.ts";
 import { liveFigures, type LiveInputs } from "./app-home-model.ts";
 import { CoinTrade, type DesktopListContext } from "./desktop/DesktopHomeLists.tsx";
-import { windowTrades } from "./home-coin-view.ts";
+import { homeCoinView, windowTrades, type HomeCoinView } from "./home-coin-view.ts";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
-import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
-import { homeCoinHref, homeCoinKey } from "../coin-home/home-model.ts";
+import { homeCoinKey } from "../coin-home/home-model.ts";
 import type { AppHomeScreenProps } from "./AppHomeScreen.tsx";
-import { useRankLoop } from "./use-rank-loop.ts";
 import { useHomeSeeds } from "./use-home-seeds.ts";
 import { topTenMove, useTopTen } from "./use-top-ten.ts";
 import styles from "./AppHomeScreen.module.css";
@@ -82,7 +82,7 @@ function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
   // Buy mode holds only the order, as the lists do: what a card says and trades stays live.
   const { page, pending, rows, shown, held, kept, promotionClock, hold, release } = useTopTen({ nowMs, live, trading, orderOnly: trades });
   // Keep the slide for each rank mounted when live updates reorder coins.
-  const strip = useRankLoop(useReducedMotion() || held, trades);
+  const { strip } = useRankLoop(useReducedMotion() || held, trades);
   return <nav aria-label="Top 10 trending coins" ref={shown.leaders.length ? strip : undefined} className={styles.rankViewport}
     onPointerEnter={hold}
     onPointerLeave={(event) => {
@@ -94,11 +94,15 @@ function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
     }}>
       <div className={styles.rankStrip}>
         <PaidTrending until={shown.promoted} nowMs={promotionClock}>
-          {shown.leaders.map(({ coin, rank }) => (
-            <Leader key={rank} coin={coin} rank={rank} nowMs={shown.nowMs} metrics={shown.metrics.get(homeCoinKey(coin))} wallet={ctx?.buyMode}>
-              {ctx && trades && <CoinTrade ctx={ctx} row={coin} inactive={!rows.has(homeCoinKey(coin))} />}
-            </Leader>
-          ))}
+          {shown.leaders.map(({ coin, rank }) => {
+            const key = homeCoinKey(coin);
+            // A card under the mouse holds what it says; the page it opens starts from the coin as it is now.
+            const latest = rows.get(key) ?? coin;
+            const opening = homeCoinView(latest, liveFigures(latest, { window: "24h", rank: page.rankMetrics.get(key) }), { column: followingColumn(latest), hot: false, nowMs });
+            return <Leader key={rank} coin={coin} opening={opening} rank={rank} nowMs={shown.nowMs} metrics={shown.metrics.get(key)} wallet={ctx?.buyMode}>
+              {ctx && trades && <CoinTrade ctx={ctx} row={coin} inactive={!rows.has(key)} />}
+            </Leader>;
+          })}
         </PaidTrending>
         {!kept && <RankingStatus page={page} pending={pending} />}
       </div>
@@ -128,8 +132,8 @@ function StripSkeleton() {
   </span>;
 }
 
-/** `children`: what covers the card. `wallet`: the one that trades here while Blast mode is on. */
-function Leader({ coin, rank, nowMs, metrics, wallet, children }: { coin: AppHomeCoin; rank: number; nowMs: number; metrics: LiveInputs["rank"]; wallet?: string | null; children?: ReactNode }) {
+/** `opening`: what the coin page's frame shows at the press. `children`: what covers the card. `wallet`: the one that trades here while Blast mode is on. */
+function Leader({ coin, opening, rank, nowMs, metrics, wallet, children }: { coin: AppHomeCoin; opening: HomeCoinView; rank: number; nowMs: number; metrics: LiveInputs["rank"]; wallet?: string | null; children?: ReactNode }) {
   const paid = usePaidCoin(homeCoinKey(coin));
   const figures = liveFigures(coin, { window: "24h", rank: metrics });
   const change = topTenMove(coin, figures, nowMs);
@@ -138,12 +142,10 @@ function Leader({ coin, rank, nowMs, metrics, wallet, children }: { coin: AppHom
   const traded = wallet ? { wallet, coinType: coinKey(coin.coin_type) ?? coin.coin_type } : undefined;
   return <span className={styles.rankItem} data-rank={rank}>
     {/* A drag must not leave the link focused and pause autoplay after the pointer leaves. */}
-    <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()}
-      href={homeCoinHref(coin) ?? coinPagePath(coin.coin_type)}>
+    <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()} destinationCoin={opening} href={opening.href}>
       <span {...cardTiming} className={styles.rankPlace}>#{rank}</span>
       <span className={clsx(styles.rankPicture, buyModeSlots.picture)}>
         <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
-        <BuyModePicture coin={traded} />
       </span>
       <span className={clsx(styles.rankInfo, buyModeSlots.lines)}>
         <span className={styles.rankName}>

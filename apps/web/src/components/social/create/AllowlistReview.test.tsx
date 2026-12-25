@@ -11,13 +11,15 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AllowlistReview } = await import("./AllowlistReview");
 
+const wallet = (index: number) => `0x${index.toString(16).padStart(64, "0")}`;
+
 for (const count of [2, 50, 51, 100, 151]) {
   test(`${count} wallets: paging resets the rows, preserves page scroll and keeps keyboard focus in the dialog`, async () => {
     const container = document.createElement("div");
     container.setAttribute("data-blast-ui", "");
     document.body.append(container);
     const root = createRoot(container);
-    const parsed = parseAllowlist("address,amount\n" + Array.from({ length: count }, (_, i) => `0x${(i + 1).toString(16)},${i + 1}.00`).join("\n"));
+    const parsed = parseAllowlist("address,amount\n" + Array.from({ length: count }, (_, i) => `${wallet(i + 1)},${i + 1}.00`).join("\n"));
     let accepted = 0;
     let closed = 0;
     try {
@@ -72,7 +74,7 @@ test("review groups whole digits and preserves all supported decimals, including
   document.body.append(container);
   const root = createRoot(container);
   const amounts = ["250.00", "12649.75", "18446744073709.551615", "0.000001", "001234.500000"];
-  const parsed = parseAllowlist("address,amount\n" + amounts.map((amount, i) => `0x${i + 1},${amount}`).join("\n"));
+  const parsed = parseAllowlist("address,amount\n" + amounts.map((amount, i) => `${wallet(i + 1)},${amount}`).join("\n"));
   try {
     await act(async () => root.render(<AllowlistReview parsed={parsed} fileName="limits.csv" symbol="USDC" busy={false} errors={[]} uploadError={null} onAccept={() => {}} onClose={() => {}} />));
     assert.deepEqual([...document.querySelectorAll("tbody td:last-child")].map(cell => cell.textContent), ["250.00", "12,649.75", "18,446,744,073,709.551615", "0.000001", "001,234.500000"]);
@@ -103,7 +105,7 @@ test("invalid CSV keeps a concise summary separate from all source diagnostics",
     assert.equal(diagnostics.querySelectorAll("li").length, 50);
     assert.doesNotMatch(diagnostics.textContent!, /Fix your CSV/);
     assert.ok(!diagnostics.textContent!.includes(fileName));
-    assert.match(diagnostics.querySelector("li")!.textContent!, /Line 7.*Address.*not-a-sui-address-6.*Invalid Sui address/);
+    assert.match(diagnostics.querySelector("li")!.textContent!, /Line 7.*Address.*not-a-sui-address-6.*Not a Sui address/);
     assert.match(diagnostics.querySelector("li:last-child")!.textContent!, /Line 101.*1.1234567890.*Maximum 6 decimal places/);
     assert.match(diagnostics.textContent!, /Duplicate wallet; first on line 2/);
     assert.match(dom.document.body.textContent!, /10 invalid addresses/);
@@ -127,8 +129,8 @@ test("a small file has three compact diagnostics and escapes supplied text", asy
     assert.match(dom.document.querySelector('[role="alert"]')!.textContent!, /3 rows need attention out of 4/);
     assert.equal(dom.document.querySelectorAll('[aria-label="CSV diagnostics"] li').length, 3);
     assert.equal(dom.document.querySelector('[aria-label="Issue categories"]'), null);
-    assert.deepEqual([...dom.document.querySelectorAll('[aria-label="CSV diagnostics"] code')].map((code) => code.textContent), ["0x1", "not-a-sui-address", "100abc"]);
-    await render('<img src=x onerror=alert(1)>,100\n0x1, "<b>bad</b>" ');
+    assert.deepEqual([...dom.document.querySelectorAll('[aria-label="CSV diagnostics"] code')].map((code) => code.textContent), [wallet(1), "not-a-sui-address", "100abc"]);
+    await render(`<img src=x onerror=alert(1)>,100\n${wallet(1)}, "<b>bad</b>" `);
     const region = dom.document.querySelector('[aria-label="CSV diagnostics"]')!;
     assert.equal(region.querySelector("img, b"), null);
     assert.deepEqual([...region.querySelectorAll("code")].map((code) => code.textContent), ['<img src=x onerror=alert(1)>', ' "<b>bad</b>" ']);
@@ -139,7 +141,7 @@ test("a small file has three compact diagnostics and escapes supplied text", asy
 });
 
 test("all wallets can be paged through with exact amounts, keyboard controls and explicit acceptance", async () => {
-  const parsed = parseAllowlist(Array.from({ length: 51 }, (_, index) => `0x${(index + 1).toString(16)},${index + 1}.000001`).join("\n"));
+  const parsed = parseAllowlist(Array.from({ length: 51 }, (_, index) => `${wallet(index + 1)},${index + 1}.000001`).join("\n"));
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
@@ -180,7 +182,7 @@ test("valid zero-prefixed amounts render promptly without changing their digits 
   container.setAttribute("data-blast-ui", "");
   document.body.append(container);
   const root = createRoot(container);
-  const parsed = parseAllowlist(`address,amount\n0x1,${"0".repeat(50_000)}1.000001\n`);
+  const parsed = parseAllowlist(`address,amount\n${wallet(1)},${"0".repeat(50_000)}1.000001\n`);
   assert.equal(parsed.errorCount, 0);
   try {
     const started = performance.now();
@@ -201,7 +203,7 @@ test("long filenames remain available and upload errors stay visible above the w
   const root = createRoot(container);
   const fileName = `${"a".repeat(251)}.csv`;
   try {
-    for (const csv of ["address,amount\n0x1,250.00", "address,amount\ninvalid,250.00"]) {
+    for (const csv of [`address,amount\n${wallet(1)},250.00`, "address,amount\ninvalid,250.00"]) {
       await act(async () => root.render(<AllowlistReview parsed={parseAllowlist(csv)} fileName={fileName} symbol="USDC" busy={false} errors={[]} uploadError={null} onAccept={() => {}} onClose={() => {}} />));
       const invalid = parseAllowlist(csv).errorCount > 0;
       document.querySelector<HTMLDivElement>(invalid ? ".cr-csv-diagnostics" : ".cr-list-scroll")!.scrollTop = 500;

@@ -5,12 +5,12 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { coinShareModel, type CoinShareInput } from "./coin-share.ts";
-import { CARD_NOTE_LIMIT, shortNote, wrapNote } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
+import { coinShareModel, poolCoinShareModel, type CoinShareInput } from "./coin-share.ts";
+import { CARD_NOTE_LIMIT, cardText, shortNote, wrapNote } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 
 const LAUNCH_ID = `0x${"ab".repeat(32)}`;
 const page = (sellBurnBps: bigint) => ({ launchId: LAUNCH_ID, confirmed: true, fresh: { status: "read", launch: { sellBurnBps } } }) as unknown as CoinPage;
-const economics = { price: "0.000002", inputs: { currencySupply: 1_200_000_000_000_000_000n, pendingBurnTotal: 150_000_000_000_000_000n, balance0x0: 50_000_000_000_000_000n, quoteDecimals: 9n } } as unknown as MarketEconomics;
+const economics = { price: "0.000002", supply: 1_000_000_000_000_000_000n, inputs: { currencySupply: 1_200_000_000_000_000_000n, quoteDecimals: 9n } } as unknown as MarketEconomics;
 
 const input = (over: Partial<CoinShareInput> = {}): CoinShareInput => ({
   page: page(200n), coinType: "0xabc::qsui::QSUI", symbol: "QSUI", name: "Quantum SUI", iconUrl: null,
@@ -46,4 +46,16 @@ test("a long description keeps only a first sentence that fits, and the line wra
   assert.equal(shortNote("y".repeat(CARD_NOTE_LIMIT + 1)), "");
   const lines = wrapNote("W".repeat(40) + " tail words here", 840, 30);
   assert.ok(lines.length <= 2 && lines.every((line) => line.length > 0));
+});
+
+test("a coin in a pool shares its market cap, or its price where no supply is tracked, and never a curve", () => {
+  const coin = { coinType: "0xabc::joey::JOEY", symbol: "JOEY", name: "Joey", iconUrl: null, quoteSymbol: "SUI", graduated: false, url: "https://blast.fun/coin/joey" };
+  const capped = poolCoinShareModel(coin, "1250000", null);
+  assert.deepEqual([capped.cap, capped.stage, capped.quote, capped.progress, capped.start, capped.end, capped.sellBurnBps], ["$1.25M", "trading", null, null, null, null, null]);
+  const drawn = cardText(capped, "");
+  assert.deepEqual([drawn.capLabel, drawn.cap, drawn.progress], ["Market cap", "$1.25M", null]);
+  const priced = cardText(poolCoinShareModel(coin, null, "$0.42"), "");
+  assert.deepEqual([priced.capLabel, priced.cap], ["Price", "$0.42"]);
+  const presale = poolCoinShareModel({ ...coin, graduated: true }, "1250000", null);
+  assert.deepEqual([presale.stage, presale.url], ["graduated", coin.url]);
 });

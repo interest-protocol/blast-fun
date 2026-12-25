@@ -1,4 +1,7 @@
+import clsx from "clsx";
 import { CoinMark } from "../../CoinMark.tsx";
+import { Collapse } from "../../Collapse.tsx";
+import { SmoothHeight } from "../../kit/form-motion.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import type { VestingCoin } from "./CreationReview.tsx";
 import {
@@ -92,54 +95,58 @@ export function LiveSummary({
         <span>Sui Mainnet · All times UTC</span>
       </div>
       <div className={createStyles.summaryAmount}>
-        {coin && <CoinMark showInitial coin={coin} size={34} />}
+        {coin && <CoinMark coin={coin} size={34} />}
         <SummaryAmount compact={summary.compact} exact={summary.totalLabel} />
       </div>
       <p>Locked in full at creation</p>
-      <dl className={styles.details}>
-        <div>
-          <dt>Recipient</dt>
-          <dd>{recipient}</dd>
-        </div>
-        <div>
-          <dt>Schedule</dt>
-          <dd>{schedulePattern(draft, summary)}</dd>
-        </div>
-        <div>
-          <dt>
-            {draft.kind === "linear"
-              ? "Vesting starts"
-              : single
-                ? "Release date"
-                : "First release"}
-          </dt>
-          <dd>{summary.first}</dd>
-        </div>
-        {!single ? (
+      <SmoothHeight>
+        <dl className={styles.details}>
+          <div>
+            <dt>Recipient</dt>
+            <dd>{recipient}</dd>
+          </div>
+          <div>
+            <dt>Schedule</dt>
+            <dd>{schedulePattern(draft, summary)}</dd>
+          </div>
           <div>
             <dt>
-              {draft.kind === "linear" ? "Fully vested" : "Final release"}
+              {draft.kind === "linear"
+                ? "Vesting starts"
+                : single
+                  ? "Release date"
+                  : "First release"}
             </dt>
-            <dd>{summary.final}</dd>
+            <dd>{summary.first}</dd>
           </div>
-        ) : null}
-        <div>
-          <dt>Cancellation</dt>
-          <dd>{draft.cancelable ? "Allowed" : "Irrevocable"}</dd>
-        </div>
-        <CancellationSummary draft={draft} />
-      </dl>
-      <div className={createStyles.desktopPreview}>
-        {summary.schedule && summary.total !== null ? (
-          <VestingChart
-            schedule={{ terms: summary.schedule, total: String(summary.total) }}
+          {!single ? (
+            <div>
+              <dt>
+                {draft.kind === "linear" ? "Fully vested" : "Final release"}
+              </dt>
+              <dd>{summary.final}</dd>
+            </div>
+          ) : null}
+          <div>
+            <dt>Cancellation</dt>
+            <dd>{draft.cancelable ? "Allowed" : "Irrevocable"}</dd>
+          </div>
+        </dl>
+      </SmoothHeight>
+      <CancellationSummary draft={draft} />
+      <SmoothHeight>
+        <div className={createStyles.desktopPreview}>
+          {summary.schedule && summary.total !== null ? (
+            <VestingChart
+              schedule={{ terms: summary.schedule, total: String(summary.total) }}
+            />
+          ) : null}
+          <ReleaseExplanation
+            summary={summary}
+            cliffDays={draft.cliffDays}
           />
-        ) : null}
-        <ReleaseExplanation
-          summary={summary}
-          cliffDays={draft.cliffDays}
-        />
-      </div>
+        </div>
+      </SmoothHeight>
     </>
   );
 }
@@ -174,9 +181,8 @@ function ReleaseExplanation({
 }
 
 function CancellationSummary({ draft }: Readonly<{ draft: CreationInput }>) {
-  if (!draft.cancelable) return null;
   return (
-    <>
+    <Collapse open={draft.cancelable} keepMounted={false}><dl className={clsx(styles.details, createStyles.cancellationFacts)}>
       <div>
         <dt>Refund wallet</dt>
         <dd>
@@ -193,6 +199,6 @@ function CancellationSummary({ draft }: Readonly<{ draft: CreationInput }>) {
             : "Choose authority"}
         </dd>
       </div>
-    </>
+    </dl></Collapse>
   );
 }

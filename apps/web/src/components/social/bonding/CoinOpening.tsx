@@ -3,13 +3,12 @@
 import { useLayoutEffect, useRef } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
 import styles from "./CoinOpening.module.css";
 
@@ -47,7 +46,9 @@ function holdPage(column: HTMLElement | null | undefined) {
   const covered = [page, shell?.querySelector<HTMLElement>(":scope > aside"), ...strips].filter((part) => part != null);
   const focused = document.activeElement;
   for (const part of covered) part.inert = true;
+  column?.setAttribute("data-covered", "");
   return () => {
+    column?.removeAttribute("data-covered");
     for (const part of covered) part.inert = false;
     if (focused instanceof HTMLElement && covered.some((part) => part.contains(focused)) && document.activeElement === document.body) focused.focus({ preventScroll: true });
   };
@@ -60,9 +61,9 @@ function Identity({ coin }: Readonly<{ coin: OpeningCoin }>) {
     mark={<CoinIdentityMarks coinName={name || symbol} verified={coin.verified} community={coin.verifiedCommunity} />} />;
 }
 
-/** Only a pool coin's header carries the day's move, and only the day's: a row on another window leaves it out. */
-function dayMove({ address, activity, change }: OpeningCoin): PriceMoveLabel | null {
-  if (!change || change.period || activity?.volume.window !== "24h" || !address || !indexedPoolCoin(address)) return null;
+/** The header's move is the day's: a row on another window, or a coin younger than a day, leaves it out. */
+function dayMove({ activity, change }: OpeningCoin): PriceMoveLabel | null {
+  if (!change || change.period || activity?.volume.window !== "24h") return null;
   return { value: <>{change.text} <span>24h</span></>, direction: change.dir === "flat" ? undefined : change.dir };
 }
 
@@ -73,16 +74,13 @@ function dayVolumeText(activity: OpeningCoin["activity"]) {
 }
 
 function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
-  const { amountsHidden } = useShellPrefs();
   // The figures are the row's at the press, so late ones stay marked: a late list's, or a row's that calls its own old.
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   const { marketCap, priceUsd, holders, activity } = coin;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
-    cap={{ figure: amountsHidden ? HIDDEN_AMOUNT : marketCap ?? undefined }} change={dayMove(coin)}
+    cap={{ figure: marketCap ?? undefined }} change={dayMove(coin)}
     facts={<HeaderFacts waiting facts={[
-      // A coin still on its curve has no pool, so its page has no such figure.
-      { label: "Liquidity", value: coin.kind === "bonding" || coin.kind === "graduating" ? null : activity?.liquidity?.text },
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },
       // A listed coin's page has no high: its chart starts when we began to follow it.
