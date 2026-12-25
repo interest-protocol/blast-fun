@@ -323,6 +323,7 @@ test("each refusal has a few words for the button, and only a filled-in value is
     [{ total: "0.0000000001" }, "Check the amount", false],
     [{ beneficiary: " " }, "Add a recipient", true],
     [{ beneficiary: "alice.sui" }, "Check the wallet name", true],
+    [{ beneficiary: "@alice" }, "Use a 0x address or name.sui", false],
     [{ beneficiary: "0x12" }, "Use a 0x address or name.sui", false],
     [{ ...cancelable, refund: "" }, "Add a refund wallet", true],
     [{ ...cancelable, capRecipient: "" }, "Add who can cancel", true],
