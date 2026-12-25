@@ -40,6 +40,8 @@ export type CurveRoute =
   | Readonly<{ kind: "swap" }>
   /** The launch is being looked up: nothing to quote yet. */
   | Readonly<{ kind: "pending" }>
+  /** Its curve is paid in a coin Swap cannot pay with. The coin's own page can. */
+  | Readonly<{ kind: "page"; coin: WalletCoinView }>
   | Readonly<{ kind: "curve"; launchId: string; direction: CurveDirection; coin: WalletCoinView }>;
 
 type CurveSelection = Readonly<{ coinType: string; launchId: string | null }>;
@@ -73,9 +75,12 @@ export function curveRoute(input: Readonly<{
   enabled: boolean;
   selection: CurveSelection | null;
   migrated: ReadonlySet<string>;
+  /** The coins whose curve was read and is paid in neither SUI nor USDC. */
+  otherQuote: ReadonlySet<string>;
 }>): CurveRoute {
   const { candidate, selection } = input;
   if (candidate === null || !input.enabled || input.migrated.has(candidate.coin.coinType)) return { kind: "swap" };
+  if (input.otherQuote.has(candidate.coin.coinType)) return { kind: "page", coin: candidate.coin };
   if (selection === null) return { kind: "pending" };
   if (selection.launchId === null) return { kind: "swap" };
   return { kind: "curve", launchId: selection.launchId, direction: candidate.direction, coin: candidate.coin };

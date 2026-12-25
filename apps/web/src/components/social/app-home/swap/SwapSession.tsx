@@ -6,6 +6,7 @@
  * `SwapHost.tsx` draws it in the Swap window. A press requests the executable quote immediately. A coin still
  * on its bonding curve (bought for, or sold into, its curve's quote coin) trades on the coin page's
  * curve controller instead (`SwapCurve.tsx`), the path quick buy uses: the aggregator has no pool for it.
+ * A curve paid in any other coin trades on the coin's own page, where the button leads.
  *
  * Requests: none while not `active`. Then, the identity read (cached 5 s) and the V1 controller's quotes
  * (the browser's route while typing, one sealed server quote per press); a search is the header's
@@ -17,9 +18,11 @@
  * open (see `SwapCurve.tsx`).
  */
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { lazy, Suspense, use, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/amount.ts";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -47,7 +50,7 @@ import { boardCoins } from "../desktop/desktop-home-model.ts";
 import { useHomeTradingWallet } from "../use-trading-portfolio.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
-import { exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
+import { EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPickCoin, canPress, choosePair, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, quickPicks, SEARCH_ROWS, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, unheldCoin, usdFigure,
@@ -145,10 +148,11 @@ export function SwapSession(props: SwapSessionProps) {
   const { pair, setPair, field, setField, turn, setBuyingSale } = usePair({ request, held, accountId, address, active });
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
+  const [otherQuote, setOtherQuote] = useState<ReadonlySet<string>>(() => new Set());
   const { markets, marketFeedback } = usePickerMarkets(props.markets, active, picking !== null);
   const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
-  const { route, retryRoute, attempt } = useCurveRoute(pair, request, active, migrated);
+  const { route, retryRoute, attempt } = useCurveRoute(pair, request, active, { migrated, otherQuote });
   const [slippageDraft, setSlippage] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [saleDraft, setSaleDraft] = useState<SaleDraft | null>(null);
@@ -172,11 +176,17 @@ export function SwapSession(props: SwapSessionProps) {
     </Suspense>
   );
   if (route.kind === "curve") {
-    // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
+    // The curve read names its quote coin: the other side becomes it. A coin that left its curve goes to the swap, and
+    // one whose quote coin Swap does not take goes to its page.
     const onCurve = (curve: Curve) => {
+      const withCoin = (coins: ReadonlySet<string>) => new Set(coins).add(route.coin.coinType);
+      if (curve.launch.lifecycle === "Migrated") {
+        setMigrated(withCoin);
+        return;
+      }
       const quote = quoteCoinOf(curve.launch.quoteType, held);
-      if (curve.launch.lifecycle === "Migrated" || quote === null) {
-        setMigrated((current) => new Set(current).add(route.coin.coinType));
+      if (quote === null) {
+        setOtherQuote(withCoin);
         return;
       }
       const next = withQuoteCoin(pair, route.direction, quote);
@@ -193,6 +203,7 @@ export function SwapSession(props: SwapSessionProps) {
     );
   }
   if (route.kind === "pending") return <SwapView controls={waitingControls(pair)} state={state} />;
+  if (route.kind === "page") return <CoinPageSwap coin={route.coin} onFlip={flipTo} state={state} />;
   return (
     <Suspense fallback={<SwapLoading state={state} />}>
       <AggregatorSwap active={active} field={field} key={turn} onEnd={ended} onField={setField} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
@@ -300,15 +311,15 @@ function useSwapTrending(limit: number, enabled: boolean) {
 
 /** Resolve the selected coin from a known launch or the shared curve lookup before allowing a trade. */
 function useCurveRoute(
-  pair: SwapPair, request: SwapOpen, active: boolean, migrated: ReadonlySet<string>,
+  pair: SwapPair, request: SwapOpen, active: boolean, read: Readonly<{ migrated: ReadonlySet<string>; otherQuote: ReadonlySet<string> }>,
 ): Readonly<{ route: CurveRoute; retryRoute: (() => void) | null; attempt: number }> {
   const setup = use(CurveTradeSetupContext);
   const candidate = curveCandidate(pair);
   const enabled = setup?.availability.status === "available";
   const coinType = enabled ? candidate?.coin.coinType ?? null : null;
-  const { selection, retry, attempt } = useCurveSelection(coinType, request, active, migrated);
-  const route = curveRoute({ candidate, enabled, selection, migrated });
-  const canRetry = coinType !== null && !migrated.has(coinType) && selection !== null;
+  const { selection, retry, attempt } = useCurveSelection(coinType, request, active, read.migrated);
+  const route = curveRoute({ candidate, enabled, selection, ...read });
+  const canRetry = coinType !== null && !read.migrated.has(coinType) && selection !== null;
   const retryRoute = canRetry ? retry : null;
   return { route, retryRoute, attempt };
 }
@@ -389,6 +400,22 @@ function waitingControls(pair: SwapPair): SwapControls {
     locked: false, inCoin: pair.pay, inBalanceShown: pair.pay.atoms > 0n, inBalancePending: false, usesExactBalance: false,
     panels: { inUsd: null, out: { text: "0", muted: true }, outUsd: null }, press: () => undefined, flip: () => undefined,
   };
+}
+
+/** The coin trades on its own page only, so the button leads there. It says so before an amount is typed. */
+function CoinPageSwap({ coin, onFlip, state }: Readonly<{ coin: WalletCoinView; onFlip: (next: TradeAmount) => void; state: ViewState }>) {
+  const router = useRouter();
+  const controls: SwapControls = {
+    ...waitingControls(state.pair),
+    reading: false,
+    cta: { label: `Open ${coin.symbol}’s page`, enabled: true, busy: false, action: "page" },
+    press: () => {
+      state.onClose();
+      router.push(coinPagePath(coin.coinType));
+    },
+    flip: () => onFlip(EMPTY_TRADE_AMOUNT),
+  };
+  return <SwapView controls={controls} state={state} />;
 }
 
 const NOTHING_FOUND: readonly SocialTradeCoin[] = [];

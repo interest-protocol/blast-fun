@@ -354,7 +354,7 @@ export function usdFigure(text: string | null, amountTyped: boolean): string | n
 
 /** What the V1 controller says about the trade, as `actionView` needs it. */
 export type ControlsState = Readonly<{
-  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; block?: TradeBlock }>;
+  cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | "page" | null; block?: TradeBlock }>;
   successful: boolean;
   pending: boolean;
   /** The sent trade is being looked for on Sui, and the form is free again soon. */
@@ -412,10 +412,10 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   return { action: readyAction(controls, verb, kind === "buy"), error: cancelled ? null : quoteError, notice: cancelled ? quoteError : null };
 }
 
-/** The button with nothing in flight: sign in, retry, why it is off, or the trade's verb. */
+/** The button with nothing in flight: sign in, retry, the coin's page, why it is off, or the trade's verb. */
 function readyAction({ cta, review, quoteError, inBalancePending, retryBalance }: ControlsState, verb: string, buys: boolean): SwapDialogView["action"] {
   if (cta.action === "sign-in") return { verb: "Sign in" };
-  if (cta.action === "retry") return { verb: cta.label, waiting: !cta.enabled };
+  if (cta.action === "retry" || cta.action === "page") return { verb: cta.label, waiting: !cta.enabled };
   if (cta.enabled) return { verb: review?.verb ?? verb, buys };
   if (retryBalance) return { verb, block: { reason: BALANCE_FAILED, fix: retryBalance } };
   if (cta.block) return { verb, block: cta.block };
