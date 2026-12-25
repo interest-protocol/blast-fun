@@ -5,6 +5,7 @@ import { coinGain, portfolioCoinOf } from "../desktop/desktop-home-model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
@@ -231,8 +232,8 @@ test("the wallet sheet lists cash and then every coin, so its lines add up to th
 });
 
 test("both wallet lists take a coin's check from our coin list or the team, never from its ticker", () => {
-  const ONE = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
-  const held = [{ ...COIN, coin_type: ONE, symbol: "ONE" }, { ...COIN, verified_team: true as const }, { ...COIN, coin_type: "0xbad::one::ONE", symbol: "ONE" }];
+  const listed = { ...COIN, coin_type: listedType("BELL"), symbol: "BELL" };
+  const held = [listed, { ...COIN, verified_team: true as const }, { ...listed, coin_type: "0xbad::bell::BELL" }];
   const marks = ({ verified, verifiedCommunity }: Readonly<{ verified?: boolean; verifiedCommunity?: boolean }>) => [verified, verifiedCommunity];
   const expected = [[false, true], [true, undefined], [false, undefined]];
   assert.deepEqual(held.map((coin) => marks(portfolioCoinOf(coin, false))), expected, "the drawer");
