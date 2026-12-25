@@ -113,7 +113,7 @@ test("thesis loading has the real back header and one thesis, with no fabricated
 
 test("thesis loading draws the thesis row itself: presale news in the feed, a trade on a thesis page", () => {
   const feed = renderToStaticMarkup(<FeedSkeleton />);
-  assert.equal([...feed.matchAll(/<article [^>]*class="hp hpp"/g)].length, 3);
+  assert.equal([...feed.matchAll(/<article [^>]*class="hp hpp\b/g)].length, 3);
   assert.match(feed, /Presale update/);
   assert.doesNotMatch(feed, /Bought amount/);
   assert.match(renderToStaticMarkup(<PostLoading />), /Bought amount/);
