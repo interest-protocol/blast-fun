@@ -702,7 +702,12 @@ export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "s
   return {
     raised: joined(raised), target: joined(target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs),
     ...(row.allowlisted === undefined ? {} : { allowlisted: row.allowlisted }),
+    ...(saleOver(row.lifecycle, row.sale, nowMs) && { over: true as const }),
   };
+}
+
+function saleOver(lifecycle: string, sale: NonNullable<AppHomeCoin["sale"]>, nowMs: number): boolean {
+  return lifecycle === "funded" || lifecycle === "cancelled" || sale.end_ms <= nowMs;
 }
 
 /** Where a presale is in time, in the place of a coin's age: "Upcoming", "Opens in 3h", "6h left", "Funded", "Ended". */

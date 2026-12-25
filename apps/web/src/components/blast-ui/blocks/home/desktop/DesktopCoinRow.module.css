@@ -224,6 +224,7 @@
 /* Separate the rolling trade window from point-in-time ownership. */
 .details {
   display:grid;
+  grid-template-columns:minmax(0, 1fr);
   gap:.25rem;
   margin-block-start:.25rem;
   padding-block-start:.75rem;
@@ -245,3 +246,15 @@
 .details > div { display:flex; justify-content:space-between; gap:.5rem; }
 .details .risk { flex:none; white-space:nowrap; }
 [data-blast-ui] .details > svg { width:100%; height:3rem; margin-block-end:.25rem; }
+
+/* A presale's preview. Its read fills room kept from the first frame, so nothing moves when it lands. */
+[data-blast-ui] .sale { display:grid; grid-template-columns:minmax(0, 1fr); gap:.5rem; }
+.sale > .details { overflow-wrap:break-word; }
+.sale > .details b { text-align:end; }
+.details > .raiseLine { display:block; block-size:2.5rem; margin-block-end:.25rem; }
+[data-blast-ui] .raiseLine > svg { inline-size:100%; block-size:100%; }
+.details > .backer { align-items:center; block-size:1.5rem; gap:.5rem; white-space:nowrap; }
+.backer > svg { flex:none; color:var(--ink-2); }
+.backer > b { margin-inline-start:auto; }
+.backerName { min-inline-size:0; overflow:hidden; text-overflow:ellipsis; }
+.backerTime { min-inline-size:1.75rem; text-align:end; }

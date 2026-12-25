@@ -246,10 +246,12 @@ function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckSta
  * the checks that have a figure.
  *
  * Top 10 leads across the panel with a bar of the supply under it, so how much the biggest wallets
- * hold reads before anything else.
+ * hold reads before anything else. A sale has no holders yet: its figures stand side by side, one row on a wide page.
  */
-export function ChecksPanel({ stats, coinType, linked }: Readonly<{
+export function ChecksPanel({ stats, surface = styles.card, coinType, linked }: Readonly<{
   stats: CheckStats;
+  /** The card of a page that does not draw a coin page's. */
+  surface?: string;
   /** The coin whose buyers new to Blast the last row reads; without it that row is not drawn. */
   coinType?: string;
   /**
@@ -266,17 +268,17 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
   if (!checks) return null;
   // The linked read polls while the card is in view, not only its row: a failed or uncovered read
   // draws no row, and a row that never mounts would never come into view to ask again.
-  return <section ref={linked?.rowRef} className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
+  return <section ref={linked?.rowRef} className={clsx(surface, styles.checks)} data-coin-surface="" data-sale-checks={checks.sale && ""} aria-labelledby="coin-checks">
     <h2 id="coin-checks" className={styles.riskTitle} data-state={level ?? undefined}>
       {level ? RISK_WORD[level] + " risk" : "Risk"}
     </h2>
     {checks.curve && <CurveChecks curve={checks.curve} coinType={coinType} />}
     <dl ref={rowsRef} className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
-        <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
+        <dt><CheckName name={checkLabel(key, stat, checks.sale)} note={checkNote(key, stat, checks.sale)} /></dt>
         {/* Every row here has a figure: `coinChecks` leaves out a check nobody could answer. */}
         <dd><CheckValue text={stat.text} /><span className={styles.said}>{stat.say}</span></dd>
-        {key === "top10" && <dd className={styles.supplyCell}>
+        {key === "top10" && !checks.sale && <dd className={styles.supplyCell}>
           <SupplyBar bps={stat.value} wider={stats.top25?.value} state={state} />
           {stats.top25 && <Top25 stat={stats.top25} />}
         </dd>}

@@ -219,9 +219,13 @@ export function largestStat(holders: HomeCoin["top_holders"], excludesServices =
   const rule = excludesServices ? { excludesServices: true as const } : {};
   const who = `${excludesServices ? "The largest holder outside service wallets" : "The largest holder"}${dev ? " other than the dev" : ""}`;
   if (share === 0) return { text: "0%", value: 0, zero: true, say: `${who} owns less than 0.01%`, ...rule };
-  // Just past the 10% line, one decimal would read "10.0%" on a High: two decimals show the crossing.
-  const text = share > 1_000 && share < 1_010 ? `${(share / 100).toFixed(2)}%` : checkShareText(share);
+  const text = largestShareText(share);
   return { text, value: share, say: `${who} owns ${text}`, ...rule };
+}
+
+/** Just past the 10% line, one decimal would read "10.0%" on a High: two decimals show the crossing. */
+export function largestShareText(bps: number): string {
+  return bps > 1_000 && bps < 1_010 ? `${(bps / 100).toFixed(2)}%` : checkShareText(bps);
 }
 
 /** Why Largest has no figure: no holder data, or only service wallets among the largest. */

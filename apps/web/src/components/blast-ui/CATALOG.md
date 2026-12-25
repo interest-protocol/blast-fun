@@ -2407,6 +2407,20 @@ Home's Search launcher and centered results dialog.
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
 | `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
 
+### PresaleDetails
+
+[blocks/home/desktop/PresaleDetails.tsx](blocks/home/desktop/PresaleDetails.tsx) · examples [blocks/home/desktop/PresaleDetails.example.tsx](blocks/home/desktop/PresaleDetails.example.tsx) · `/dev/ui#blocks/home/desktop/PresaleDetails`
+
+A coin still raising has no market to read, so its preview answers what a backer asks: will it fill, is the price good, and who can sell on me.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `presale-details` | Presale preview: nearly full, low risk, a followed backer first | desktop |
+| `presale-details-empty` | Presale preview: no backers yet, the team's share sets High | desktop |
+| `presale-details-worst` | Presale preview: worst case, longest names and figures | desktop |
+| `presale-details-loading` | Presale preview: the sale is still read | desktop |
+| `presale-details-unread` | Presale preview: the read failed | desktop |
+
 ### LanePill
 
 [blocks/home/phone/LanePill.tsx](blocks/home/phone/LanePill.tsx) · examples [blocks/home/phone/LanePill.example.tsx](blocks/home/phone/LanePill.example.tsx) · `/dev/ui#blocks/home/phone/LanePill`

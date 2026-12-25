@@ -90,7 +90,16 @@ export function fundingState(detail: SocialPresaleDetail, nowMs: number) {
 
 export type TeamUnlockState =
   | Readonly<{ kind: "configured"; durationMs: number; cliffMs: number }>
-  | Readonly<{ kind: "pending" | "loading" | "error" | "unavailable" | "none" | "cancelled" }>;
+  | Readonly<{ kind: "pending" | "loading" | "error" | "unavailable" | "none" | "unlocked" | "mixed" | "cancelled" }>;
+
+/** The locks set when the sale was created: one schedule for all, none ("unlocked"), or not the same for every wallet. */
+function plannedLock(recipients: NonNullable<SocialPresaleDetail["terms"]>["supply"]["recipients"]): TeamUnlockState {
+  const locks = recipients.filter((recipient) => BigInt(recipient.amount) > 0n).map((recipient) => recipient.lock);
+  const [first] = locks;
+  if (first === undefined || locks.includes(undefined)) return { kind: "pending" };
+  if (locks.some((lock) => lock?.cliff_ms !== first?.cliff_ms || lock?.duration_ms !== first?.duration_ms)) return { kind: "mixed" };
+  return first === null ? { kind: "unlocked" } : { kind: "configured", durationMs: Number(first.duration_ms), cliffMs: Number(first.cliff_ms) };
+}
 
 /** Missing terms or ambiguous post-launch reads cannot promise a future schedule. */
 export function teamUnlockState(detail: SocialPresaleDetail, read: "ready" | "loading" | "error" = "ready"): TeamUnlockState {
@@ -103,7 +112,7 @@ export function teamUnlockState(detail: SocialPresaleDetail, read: "ready" | "lo
   if (detail.terms?.supply.recipients.every((recipient) => BigInt(recipient.amount) === 0n)) return { kind: "none" };
   if (read !== "ready") return { kind: read };
   if (detail.terms === null || detail.presale.phase === "trading" || detail.terms.supply.recipients.some((recipient) => recipient.vesting !== null)) return { kind: "unavailable" };
-  return { kind: "pending" };
+  return plannedLock(detail.terms.supply.recipients);
 }
 
 /** A USD decimal string as a number (0 when absent). */

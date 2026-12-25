@@ -27,7 +27,7 @@ export const THIN_POOL_USD = { high: 1_000, medium: 5_000 } as const;
  * buyer share is descriptive and has its own coverage and UTC boundary.
  * Mint authority stays with supply in Tokenomics.
  */
-const CHECK_KEYS = ["top10", "holders", "trades", "largest", "dev", "launcher", "snipers", "liq"] as const;
+const CHECK_KEYS = ["launch", "top10", "holders", "trades", "largest", "dev", "launcher", "snipers", "liq"] as const;
 type CheckKey = (typeof CHECK_KEYS)[number];
 
 /**
@@ -44,6 +44,10 @@ export type CheckStats = CoinStats & Readonly<{
   /** Nobody traded the coin for a day. Absent when somebody did, and while that is unknown. */
   trades?: CoinStat;
   top25?: CoinStat;
+  /** Where a sale's pool opens beside what its backers pay. Only a sale that has not launched has it. */
+  launch?: CoinStat;
+  /** The figures are a sale's before its launch, so the rows say it in a sale's words (`SALE_WORD`). */
+  sale?: true;
   /**
    * Top 10 or Dev has not been read yet (the coin's row came without its trader stats, as a refresh
    * past the server's holder-health budget does). Either could be the High, so no level but High
@@ -55,14 +59,24 @@ export type CheckStats = CoinStats & Readonly<{
 }>;
 
 /** Each check's label: Home's word, and the one the coin page adds. */
-export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, holders: "Holders", trades: "24h trades", largest: "Largest holder", launcher: "Launcher" };
+export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, holders: "Holders", trades: "24h trades", largest: "Largest holder", launcher: "Launcher", launch: "Launch vs entry" };
+
+/** What the shared checks are about before a sale launches: who gets the coins, not who holds them. */
+const SALE_WORD: Readonly<Partial<Record<CheckKey, Readonly<{ label: string; reason: string; note: string }>>>> = {
+  dev: { label: "Team", reason: "team", note: "Coins the creator set aside for chosen wallets when the sale was made" },
+  largest: { label: "Top backer", reason: "top backer", note: "The most of the whole supply the largest backer can get" },
+  top10: { label: "Top 10 backers", reason: "top 10", note: "The most of the whole supply the ten largest backers can get" },
+  liq: { label: "Pool at launch", reason: "pool", note: "Both sides of the pool, in dollars, once the sale reaches its target" },
+};
 
 /** Largest when it leaves out service wallets, as Top 10 does when the read says so. */
 export const LARGEST_SERVICES_WORD = "Largest excl. services";
 export const LARGEST_SERVICES_NOTE = "Largest holder’s share, leaving out Blast, burn, router, exchange, bridge, gas station and payout wallets";
 
 /** A check's label in a row with room: Top 10 and Largest state what they leave out. */
-export function checkLabel(key: CheckKey, stat: CoinStat): string {
+export function checkLabel(key: CheckKey, stat: CoinStat, sale?: true): string {
+  const word = sale && SALE_WORD[key];
+  if (word) return word.label;
   if (key === "top10") return statLabel(key, stat);
   return key === "largest" && stat.excludesServices ? LARGEST_SERVICES_WORD : CHECK_WORD[key];
 }
@@ -77,6 +91,7 @@ export const SUPPLY_NOTE = "Shares are of the whole supply, coins still in the c
 const WARNING_NOTE = {
   holders: `Fewer than ${FEW_HOLDERS} wallets hold this coin, so a low Top 10 or Bundle says little`,
   trades: "No trades in the last 24 hours, so there may be nobody to sell to",
+  launch: "The price the pool opens at, against the price backers pay. Below it, backers start at a loss",
 } as const;
 
 /** Which wallet each row is, since a coin can have both. */
@@ -86,9 +101,11 @@ const WALLET_NOTE = {
 } as const;
 
 /** What a check's label opens: Top 10's supply rule, what a share leaves out of the holders, whose wallet a row is, and why a warning is one. */
-export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
+export function checkNote(key: CheckKey, stat: CoinStat, sale?: true): string | undefined {
+  const word = sale && SALE_WORD[key];
+  if (word) return word.note;
   if (key === "dev" || key === "launcher") return WALLET_NOTE[key];
-  if (key === "holders" || key === "trades") return WARNING_NOTE[key];
+  if (key === "holders" || key === "trades" || key === "launch") return WARNING_NOTE[key];
   if (key === "top10") return stat.excludesServices ? `${TOP10_SERVICES_NOTE}. ${SUPPLY_NOTE}` : SUPPLY_NOTE;
   if (!stat.excludesServices) return undefined;
   return key === "largest" ? LARGEST_SERVICES_NOTE : undefined;
@@ -98,6 +115,11 @@ export function checkNote(key: CheckKey, stat: CoinStat): string | undefined {
 function sellBand(percent: NonNullable<CoinStat["sellPercent"]>): RiskState {
   if (percent === ">50" || percent > 50) return "risk";
   return percent >= 30 ? "watch" : "ok";
+}
+
+/** Backers who pay more than the coin opens at start at a loss. Opening above what they paid proves nothing, so it has no band. */
+function launchBand(bps: number): RiskState | undefined {
+  return bps < 0 ? "watch" : undefined;
 }
 
 /** A thin pool is a warning; a deep one proves nothing, so it has no band. */
@@ -150,6 +172,7 @@ export function worseShare(key: ShareKey, first: CoinStat, second: CoinStat): Co
 function bandOf(key: CheckKey, stat: CoinStat, stats: CheckStats): RiskState | undefined {
   if (stat.none || stat.unbanded) return undefined;
   if (key === "liq") return poolBand(stat.value);
+  if (key === "launch") return launchBand(stat.value);
   if (key === "holders") return stats.trades ? "risk" : "watch";
   if (key === "trades") return stats.holders ? "risk" : "watch";
   const band = shareBand(key, stat);
@@ -157,10 +180,10 @@ function bandOf(key: CheckKey, stat: CoinStat, stats: CheckStats): RiskState | u
 }
 
 /** The part of the Dev or Launcher row that set its state: the holding unless only the selling reaches it. */
-function walletReason(key: "dev" | "launcher", stat: CoinStat, state: RiskState): string {
+function walletReason(key: "dev" | "launcher", word: string, stat: CoinStat, state: RiskState): string {
   const [holding, selling] = stat.text.split(" \u00b7 ");
   const sellingSetIt = stat.sellPercent !== undefined && holdingBand(key, stat) !== state;
-  return `${REASON_WORD[key]} ${sellingSetIt && selling ? selling : holding!.toLowerCase()}`;
+  return `${word} ${sellingSetIt && selling ? selling : holding!.toLowerCase()}`;
 }
 
 /**
@@ -187,6 +210,8 @@ export type CoinChecks = Readonly<{
   unread?: true;
   /** `CheckStats.saleUnmeasured`. */
   saleUnmeasured?: true;
+  /** `CheckStats.sale`. */
+  sale?: true;
 }>;
 
 /**
@@ -207,7 +232,7 @@ export function coinChecks(stats: CheckStats, bundle?: RiskState): CoinChecks | 
   // Bundle is read outside the stats and counts once it has a band.
   const states = [...rows.map((row) => row.state), bundle, stats.curve?.warning?.state, cleanLaunch(stats)];
   const worst = (["extreme", "risk", "watch", "ok"] as const).find((state) => states.includes(state));
-  return { rows, worst, ...(stats.curve && { curve: stats.curve }), ...(stats.unread && { unread: true as const }), ...(saleUnmeasured && { saleUnmeasured: true as const }) };
+  return { rows, worst, ...(stats.curve && { curve: stats.curve }), ...(stats.unread && { unread: true as const }), ...(saleUnmeasured && { saleUnmeasured: true as const }), ...(stats.sale && { sale: true as const }) };
 }
 
 /** Bundle's band, or where its read stands (`linkedCheckState`). */
@@ -249,13 +274,16 @@ function checkValue(stat: CoinStat): string | null {
   return stat.none ? null : stat.text;
 }
 
-/** Which check names the level when several share its band: the dev and the launcher first, then one holder, then the ten. */
-const REASON_ORDER: readonly CheckKey[] = ["dev", "launcher", "largest", "top10", "snipers", "holders", "trades", "liq"];
+/**
+ * Which check names the level when several share its band: a sale that opens below what its backers pay,
+ * then the dev and the launcher, then one holder, then the ten.
+ */
+const REASON_ORDER: readonly CheckKey[] = ["launch", "dev", "launcher", "largest", "top10", "snipers", "holders", "trades", "liq"];
 
 /** The check a level names as its cause, as the start of a short phrase. */
 const REASON_WORD: Readonly<Record<CheckKey, string>> = {
   top10: "top 10 hold", largest: "largest holder", dev: "dev", launcher: "launcher", snipers: "snipers",
-  holders: "holders", trades: "24h trades", liq: "liquidity",
+  holders: "holders", trades: "24h trades", liq: "liquidity", launch: "launch",
 };
 
 /**
@@ -270,8 +298,9 @@ export function levelReason(checks: CoinChecks | null, level: RiskState | null, 
   const row = REASON_ORDER.map((key) => checks.rows.find((item) => item.key === key && item.state === level)).find(Boolean);
   if (row) {
     // The row is "Holds 34.8% · sold 56% of buy": the reason names the part that set the band.
-    if (row.key === "dev" || row.key === "launcher") return walletReason(row.key, row.stat, level);
-    return `${REASON_WORD[row.key]} ${row.stat.text}`;
+    const word = (checks.sale && SALE_WORD[row.key]?.reason) ?? REASON_WORD[row.key];
+    if (row.key === "dev" || row.key === "launcher") return walletReason(row.key, word, row.stat, level);
+    return `${word} ${row.stat.text}`;
   }
   return bundle?.state === level ? `bundle ${bundle.value.replace(/^Yes \u00b7 /, "")}` : null;
 }

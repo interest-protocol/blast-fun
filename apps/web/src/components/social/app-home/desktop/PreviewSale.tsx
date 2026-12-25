@@ -1,0 +1,45 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { DesktopCoin } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { SaleRaise } from "#web/components/blast-ui/blocks/home/sale-raise.ts";
+import { PresaleDetails, type SaleFacts } from "#web/components/blast-ui/blocks/home/desktop/PresaleDetails.tsx";
+import { isSaleDetail, NO_ACCESS_TOKEN } from "#web/components/presale-pages/presales-client.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { presaleDetailQuery, presaleViewerQuery } from "../../queries.ts";
+import { useSocialViewer } from "../../SignInGate.tsx";
+import { saleFacts, UNREAD_SALE } from "./sale-facts.ts";
+import { useSettled } from "./use-settled.ts";
+
+type Sale = Readonly<{ presaleId: string; presale: SaleRaise; progress: number | null; nowMs: number }>;
+
+/** The sale's public read and, signed in, the people the viewer follows in it: both the presale page's own, asked once. */
+function useSaleFacts({ presaleId, presale, nowMs }: Sale): SaleFacts | null {
+  const settled = useSettled();
+  const client = useAppQueryClient();
+  const { signedIn, getAccessToken } = useSocialViewer();
+  const sale = useQuery({ ...presaleDetailQuery(presaleId), enabled: settled, refetchOnWindowFocus: false }, client);
+  const asksPeople = signedIn && presale.backers > 0;
+  const people = useQuery({
+    ...presaleViewerQuery(getAccessToken ?? NO_ACCESS_TOKEN, [presaleId]), enabled: settled && asksPeople, refetchOnWindowFocus: false,
+  }, client);
+  // The page may open on these reads, so they keep its retries. The preview stops waiting at the first failure.
+  const unanswered = (read: typeof sale | typeof people) => read.failureCount > 0 || read.isPaused;
+  if (!isSaleDetail(sale.data, presaleId)) return unanswered(sale) || sale.isSuccess ? UNREAD_SALE : null;
+  const facts = saleFacts(sale.data, people.data?.presales[presaleId] ?? null, nowMs);
+  // Who comes first is known only with both reads, and lines that swap places a moment later read as new backers.
+  return asksPeople && people.isPending && !unanswered(people) ? { ...facts, backers: null } : facts;
+}
+
+function OpenSale(props: Sale) {
+  return <PresaleDetails presale={props.presale} progress={props.progress} facts={useSaleFacts(props)} />;
+}
+
+/** Mount only in the open preview: a pointer passing over the row asks for nothing. A cancelled sale launches nothing to judge. */
+export function PreviewSale({ coin: { presale, progress }, row, nowMs }: Readonly<{ coin: DesktopCoin; row: AppHomeCoin; nowMs: number }>) {
+  if (!presale) return null;
+  if (!row.presale_id || row.lifecycle === "cancelled") return <PresaleDetails presale={presale} progress={progress} />;
+  return <OpenSale presaleId={row.presale_id} presale={presale} progress={progress} nowMs={nowMs} />;
+}

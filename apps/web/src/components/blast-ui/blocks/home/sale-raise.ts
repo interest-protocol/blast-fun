@@ -6,8 +6,9 @@ import { holdersLabel } from "./holder-count-text.ts";
  * a coin shows its age. A presale is a normal lane row
  * (Jose, 2026-12-17): it moves New → Bonding by its fill like a curve, and its one action is commit.
  * `allowlisted` is absent where the read does not say who can join.
+ * `over`: it raised what it will, and nobody can join any more.
  */
-export type SaleRaise = Readonly<{ raised: string; target: string; backers: number; clock: string; allowlisted?: boolean }>;
+export type SaleRaise = Readonly<{ raised: string; target: string; backers: number; clock: string; allowlisted?: boolean; over?: true }>;
 
 /** The word that marks a presale: "Allowlist" for one with a list, so a trader who is not on it learns that before opening it. */
 export const presaleWord = (allowlisted?: boolean) => (allowlisted ? "Allowlist" : "Presale");

@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
+import { fixtureDetail } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
+import { judgedChecks, levelReason } from "./coin-risk.ts";
+import { saleCheckStats } from "./sale-checks.ts";
+
+const base = fixtureDetail("mrdn");
+type Terms = NonNullable<SocialPresaleDetail["terms"]>;
+type Recipient = Terms["supply"]["recipients"][number];
+
+/** A sale with nothing to warn about: no team, a deep pool, a launch above what backers pay, nobody in yet. */
+function sale(change: Readonly<{ presale?: Partial<SocialPresaleDetail["presale"]>; terms?: Partial<Terms>; recipients?: readonly Recipient[]; commitments?: readonly string[] }> = {}): SocialPresaleDetail {
+  const terms = base.terms!;
+  const top = (change.commitments ?? []).map((commitment_atoms, index) => ({ ...base.backers.top[0]!, wallet: `0x${index}`, commitment_atoms }));
+  return {
+    ...base,
+    presale: { ...base.presale, raised_atoms: "0", target_atoms: "1000", target_usd: "10000", participants: top.length, ...change.presale },
+    backers: { ...base.backers, top },
+    terms: {
+      ...terms, presale_price_quote: "0.0002", launch_price_quote: "0.0003", raise: { ...terms.raise, pool_bps: 9_800 }, ...change.terms,
+      supply: { ...terms.supply, participants: { ...terms.supply.participants, bps: 4_500 }, recipients: change.recipients ?? [] },
+    },
+  };
+}
+const wallet = (bps: number, lock?: Recipient["lock"], address = "0x7e"): Recipient => ({ address, bps, amount: "1", vesting: null, ...(lock !== undefined && { lock }) });
+
+function risk(detail: SocialPresaleDetail) {
+  const { checks, level } = judgedChecks(saleCheckStats(detail), "none");
+  return { level, reason: levelReason(checks, level), text: (key: string) => checks?.rows.find((row) => row.key === key)?.stat.text };
+}
+
+// Fails if any of the sale's own checks loses its band, or the reason names another check's figure.
+test("the worst check sets a sale's level and names it", () => {
+  assert.deepEqual([risk(sale()).level, risk(sale()).reason], ["ok", null]);
+  const below = risk(sale({ terms: { presale_price_quote: "14.8133333333", launch_price_quote: "12.0975555556" } }));
+  assert.deepEqual([below.level, below.reason], ["watch", "launch −18.3%"]);
+  const team = risk(sale({ recipients: [wallet(1_900)], terms: { presale_price_quote: "14.8", launch_price_quote: "12" } }));
+  assert.deepEqual([team.level, team.reason], ["risk", "team 19.0%"], "a High is named over the launch price's Medium");
+  assert.deepEqual([risk(sale({ presale: { target_usd: "2500" } })).level, risk(sale({ presale: { target_usd: "2500" } })).reason], ["watch", "pool $4.9K"], "both sides of the pool, as on a coin's page");
+  assert.equal(risk(sale({ presale: { target_usd: "500" } })).level, "risk");
+});
+
+// Fails if a figure nobody read passes for a good one.
+test("a figure the read did not answer never lets a sale say Low", () => {
+  assert.equal(risk({ ...sale(), terms: null }).level, null);
+  assert.equal(risk(sale({ presale: { target_usd: null } })).level, null);
+  assert.equal(risk(sale({ terms: { launch_price_quote: null } })).level, null);
+  assert.equal(risk(sale({ presale: { participants: 3 } })).level, null, "backers the read counts and does not list");
+  assert.equal(risk({ ...sale({ presale: { participants: 3 }, recipients: [wallet(1_900)] }) }).level, "risk", "a High stands over it");
+});
+
+// Fails if the first backer of an empty sale reads as owning it, or an oversubscribed one keeps a share it no longer gets.
+test("a backer's share is of the whole supply, against the target until the raise passes it", () => {
+  const filling = risk(sale({ presale: { raised_atoms: "100" }, commitments: ["100"] }));
+  assert.deepEqual([filling.text("largest"), filling.text("top10"), filling.level], ["4.5%", "4.5%", "ok"]);
+  const over = risk(sale({ presale: { raised_atoms: "4000" }, commitments: ["1000", "500"] }));
+  assert.deepEqual([over.text("largest"), over.text("top10"), over.reason], ["11.2%", "16.8%", "top backer 11.2%"]);
+  assert.equal(risk(sale({ presale: { target_atoms: "1000000000" }, commitments: ["1"] })).text("largest"), "<0.1%", "someone is in, so never 0%");
+});
+
+// Fails if an unread lock reads as "unlocked", or coins sent to a burn address count as the team's.
+test("the team's row says whether it can sell at launch, and that it does not know", () => {
+  const month = 30 * 86_400_000;
+  const lock = (months: number) => ({ cliff_ms: "0", duration_ms: String(months * month) });
+  const text = (...recipients: Recipient[]) => risk(sale({ recipients })).text("dev");
+  assert.deepEqual([
+    text(), text(wallet(1_900)), text(wallet(1_000, null), wallet(900)), text(wallet(1_900, null)),
+    text(wallet(1_000, lock(12)), wallet(900, lock(6))), text(wallet(1_000, lock(6)), wallet(900, null)), text(wallet(1_900, null, `0x${"0".repeat(64)}`)),
+  ], ["None", "19.0% · lock unknown", "19.0% · lock unknown", "19.0% · unlocked", "19.0% · vests 6 mo", "19.0% · part unlocked", "None"]);
+});
+
+// Fails if the form's rounding reads as a choice the creator made.
+test("a launch price within rounding of the entry is the same price", () => {
+  const same = risk(sale({ terms: { presale_price_quote: "1", launch_price_quote: "0.997" } }));
+  assert.deepEqual([same.text("launch"), same.level], ["Same", "ok"]);
+});

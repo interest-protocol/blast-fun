@@ -45,6 +45,7 @@ import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicOpeningRow, SaleAccessCard } from "./SaleAccess";
+import { followedBackerRows } from "./followed-backers.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -59,6 +60,7 @@ import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetad
 import { PoolCoinLinks } from "#web/components/social/bonding/PoolCoinLinks.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
+import { saleCheckStats } from "#web/components/social/bonding/sale-checks.ts";
 import { SaleRewards } from "./SaleRewards.tsx";
 import { SaleTheses } from "./SaleTheses.tsx";
 import { SaleTradePanel } from "./SaleTradePanel";
@@ -514,23 +516,6 @@ const BACKERS_MAX = 25;
 /** It shows this many until "Show N more" (OA-24). */
 export const BACKERS_FIRST = 10;
 
-/**
- * The followed backers as table rows: their share of the raise from the
- * atoms, exactly (one sale, one unit), as the read's own `share_bps`.
- */
-function followedBackerRows(sale: SocialPresaleDetail["presale"], entry: SocialPresaleViewerEntry | null): SocialPresaleBacker[] {
-  const raised = /^(0|[1-9][0-9]*)$/.test(sale.raised_atoms) ? BigInt(sale.raised_atoms) : 0n;
-  return (entry?.following ?? []).map((row) => ({
-    wallet: row.account.callsign,
-    account: row.account,
-    commitment_usd: row.commitment_usd,
-    commitment_atoms: row.commitment_atoms,
-    share_bps: raised > 0n ? Number((BigInt(row.commitment_atoms) * 10_000n) / raised) : 0,
-    last_commit_ms: row.last_commit_ms,
-    why: row.why,
-  }));
-}
-
 function BackersEmpty({ followingOnly, overOneK, onFilter }: Readonly<{
   followingOnly: boolean;
   overOneK: boolean;
@@ -792,8 +777,8 @@ function vestText(durationMs: number, cliffMs: number): string {
 
 /**
  * The Terms card's team row: the confirmed schedule ("12 mo, 3-mo cliff"),
- * or its explicit state: not confirmed, no allocation, loading, failed with a
- * retry, unavailable. A cancelled sale has no team unlocks.
+ * or its explicit state: not confirmed, no allocation, no lock, wallets that
+ * differ, loading, failed with a retry, unavailable. A cancelled sale has no team unlocks.
  */
 export function TeamVestingRow({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const queries = useAppQueryClient();
@@ -804,6 +789,8 @@ export function TeamVestingRow({ detail }: Readonly<{ detail: SocialPresaleDetai
     configured: state.kind === "configured" ? vestText(state.durationMs, state.cliffMs) : "",
     pending: "Not confirmed yet",
     none: "No team tokens",
+    unlocked: "None, paid at launch",
+    mixed: "Differs by wallet",
     loading: "",
     error: "Couldn’t load",
     unavailable: "Unavailable",
@@ -1477,6 +1464,7 @@ export function SaleView({
   const board = (<>
       <RaiseAndPosition detail={detail} ended={ended} now={now} refund={Boolean(viewerEntry?.mine)} timingPending={timingPending} />
       <SaleAccessCard detail={detail} nowMs={now} />
+      {sale.phase === "cancelled" ? null : <ChecksPanel stats={saleCheckStats(detail)} surface={SALE_CARD} />}
       <TermsCards detail={detail} now={now} />
       <AboutCard detail={detail} />
       <FriendsCard detail={detail} entry={viewerEntry} narrow onSeeAll={seeAll} />

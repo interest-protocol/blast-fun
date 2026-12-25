@@ -43,8 +43,8 @@ type CurveInput = Readonly<{
 }>;
 
 /** Under 0.5% either way is the launch form's own rounding (0.12% on the default raise in Bitcoin), not a choice. */
-function isRounding(bps: bigint): boolean {
-  return bps > -50n && bps < 50n;
+export function isRounding(bps: bigint | number): boolean {
+  return bps > -50 && bps < 50;
 }
 
 export const PRICE_CHANGE = "Est. price change";
@@ -92,6 +92,12 @@ function allocation(name: string, tokens: bigint, quote: bigint): Allocation {
 
 const keyOf = (address: string) => address.toLowerCase().replace(/^0x0*/, "0x");
 
+/** Coins sent here are out of everyone's hands: a burn, not a wallet's share. */
+export function isBurnAddress(address: string): boolean {
+  const key = keyOf(address);
+  return key === "0x" || key === keyOf(LAUNCH_DEAD_ADDRESS);
+}
+
 type MakerWallets = Readonly<{ dev: string | null; launcher: string | null }>;
 
 function recipientName(key: string, address: string, { dev, launcher }: MakerWallets) {
@@ -121,7 +127,7 @@ function payouts(plan: CurveRead["plan"], makers: MakerWallets) {
     const name = recipientName(key, address, makers);
     const id = key + "-" + allocations.length;
     allocations.push({ ...allocation(name, memeBps, quoteBps), id, address, vested: recipient.vestingTerms !== null });
-    if (key === keyOf(LAUNCH_DEAD_ADDRESS) || key === "0x") {
+    if (isBurnAddress(address)) {
       burnedFunds += quoteBps;
       continue;
     }

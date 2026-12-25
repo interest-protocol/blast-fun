@@ -57,6 +57,10 @@ test("team unlock states never substitute the aggregate schedule or failed reads
   assert.equal(teamUnlockState({ ...missing, presale: { ...missing.presale, phase: "trading" } }).kind, "unavailable");
   assert.equal(teamUnlockState({ ...missing, terms: { ...base.terms!, supply: { ...base.terms!.supply, recipients: [] } } }).kind, "none");
   assert.equal(teamUnlockState({ ...missing, presale: { ...missing.presale, phase: "cancelled" } }).kind, "cancelled");
+  const planned = (...locks: readonly unknown[]) => teamUnlockState({ ...missing, terms: { ...base.terms!, supply: { ...base.terms!.supply, recipients: locks.map((lock) => ({ address: "0x7e", bps: 1, amount: "1", vesting: null, ...(lock !== undefined && { lock }) })) } } } as typeof missing);
+  const lock = { cliff_ms: "1000", duration_ms: "5000" };
+  assert.deepEqual(planned(lock, lock), { kind: "configured", durationMs: 5_000, cliffMs: 1_000 }, "the lock set at creation is known before launch");
+  assert.deepEqual([planned(null).kind, planned(lock, null).kind, planned(lock, undefined).kind], ["unlocked", "mixed", "pending"]);
   const zeroLength = { start_ms: FIXTURE_NOW, cliff_end_ms: FIXTURE_NOW, end_ms: FIXTURE_NOW };
   assert.equal(teamUnlockState({ ...missing, team_vesting: zeroLength }).kind, "unavailable");
 });

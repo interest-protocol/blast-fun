@@ -817,6 +817,7 @@ test("view: a presale raising now is tagged with its raise in the raise coin and
   assert.deepEqual(near(sui, "99970000000000", "100000000000000"), ["99.9K\u00a0SUI", "100K\u00a0SUI"], "just short of its target never reads as there");
   assert.deepEqual(near(usdc, "99970000000", "100000000000"), ["$99.9K", "$100K"]);
   assert.deepEqual([saleRaise({ ...sui, allowlisted: true }, NOW)?.allowlisted, saleRaise({ ...sui, allowlisted: false }, NOW)?.allowlisted], [true, false]);
+  assert.deepEqual([NOW, sale.end_ms].map((now) => saleRaise(sui, now)?.over), [undefined, true], "past its close nobody can join");
   assert.equal(saleRaise(coin("c"), NOW), null, "a curve coin is no presale");
   assert.equal(saleRaise({ ...sui, lifecycle: "migrated" }, NOW), null, "a migrated sale is a coin");
 
