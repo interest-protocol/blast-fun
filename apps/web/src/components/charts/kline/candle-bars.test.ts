@@ -47,7 +47,14 @@ test("live trades without a dollar price never move a closed bar", () => {
   const second = openBars([...history, priced(2, 1.2, undefined, 1.1), priced(3, 1.3, undefined, 1.2)], .55);
   assert.equal(barChanges(first, second).kind, "update", "a new bar joins without a redraw");
   const ticked = openBars([...history, priced(2, 1.2, undefined, 1.1), priced(3, 1.3, undefined, 1.2)], .56);
-  assert.deepEqual(barChanges(second, ticked), { kind: "update", bars: [], kept: ticked });
+  assert.deepEqual(barChanges(second, ticked), { kind: "update", bars: [ticked[3]], kept: ticked });
+});
+
+test("a buy whose dollars are not known yet is drawn at today's rate after quiet days, not at the old one", () => {
+  const history = [priced(0, 6_000, 1.11), priced(100 * HOUR, 6_020, undefined, 6_000)];
+  const [old, buy] = dollarBars(history, 1, 1, "1h", 100 * HOUR);
+  assert.deepEqual([old!, buy!].map(({ open, close }) => [open, close].map(Math.round)), [[6_660, 6_660], [6_000, 6_020]]);
+  assert.equal(barTone(buy!), "up");
 });
 
 test("a high the bar only inherited from its open is worth what the open was", () => {

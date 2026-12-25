@@ -122,12 +122,14 @@ function under(rate: number, other: number | undefined): boolean {
  * either. Those, and bars without trades, hold the last rate known, so a bar keeps its value while the quote coin
  * ticks; bars before the first take the first. Empty when none is known. The newest bar has no bar after it: the rate
  * its last trade paid stands in for one, and for its own when that is left out. The rate `now` is second best there,
- * and says nothing when no bar came before either: the quote coin can have moved since.
+ * and says nothing when no bar came before either: the quote coin can have moved since. A bar without any dollars in the
+ * bucket that started at `running` was just traded, so `now` is its rate.
  */
-function barRates(bars: readonly Bar[], now?: number): readonly number[] {
+function barRates(bars: readonly Bar[], now?: number, running = Infinity): readonly number[] {
   const traded = bars.flatMap(({ volume, rate, trades }, index) => volume > 0 ? [{ index, rate, trades }] : []);
   const newest = traded.at(-1)?.index ?? -1;
-  const closing = bars[newest]?.closing;
+  const last = bars[newest];
+  const closing = last?.closing;
   const priced = traded.flatMap(({ index, rate, trades }, place) => rate ? [{ index, rate, trades, place }] : []);
   const rates = new Map<number, number>();
   priced.forEach(({ index, rate, trades, place }, at) => {
@@ -141,7 +143,8 @@ function barRates(bars: readonly Bar[], now?: number): readonly number[] {
     else if (index === newest) short = before ? underBefore && under(rate, closing ?? now) : under(rate, closing);
     if (trades === 1 || !short) rates.set(index, rate);
   });
-  if (closing && !rates.has(newest)) rates.set(newest, closing);
+  const instead = closing ?? (last && !last.rate && last.timestamp >= running ? now : undefined);
+  if (instead && !rates.has(newest)) rates.set(newest, instead);
   let held = rates.values().next().value;
   return held === undefined ? [] : bars.map((_, index) => held = rates.get(index) ?? held!);
 }
@@ -189,7 +192,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
  * at its own time's price: what the quote coin did meanwhile is a gap, not a move of the coin.
  */
 export function dollarBars(bars: readonly Bar[], now: number, coins: number | null, interval: CandleInterval, running: number): readonly Bar[] {
-  const rates = coins ? barRates(bars, now / coins) : [];
+  const rates = coins ? barRates(bars, now / coins, running) : [];
   const last = bars.findLastIndex((bar) => bar.volume > 0);
   const worth = bars.map((_, index) => coins && rates.length ? rates[index]! * coins : now);
   const paid = bars[last]?.closing;
