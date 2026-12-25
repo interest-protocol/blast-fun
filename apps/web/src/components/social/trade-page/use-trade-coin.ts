@@ -21,7 +21,7 @@ export type TradeCoin = Readonly<{ coin: WalletCoinView | null; retry: (() => vo
 const isCoin = (coinType: string) => (coin: Readonly<{ coin_type: string }>) => coinKey(coin.coin_type) === coinType;
 
 /** A sale with nothing to buy right now has no market either: it has not opened yet, or it is over. */
-function homeCoinView(home: HomeCoin, nowMs: number): WalletCoinView {
+export function homeCoinView(home: HomeCoin, nowMs: number): WalletCoinView {
   const route = homeBuyRoute(home, nowMs);
   const coin = tradeCoinOf(home, route ?? "swap");
   const noMarket = route === null && home.presale_id !== null && home.lifecycle !== "migrated";

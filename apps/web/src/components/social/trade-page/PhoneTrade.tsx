@@ -23,11 +23,15 @@ import styles from "./phone-trade.module.css";
 import { ORDER_TITLES, OrderForm } from "./TradeForm.tsx";
 import { TRADE_NAMES, TRADE_TYPES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
 import { formPair, pairOn } from "./trade-pair.ts";
+import { FollowedCoins } from "./TradeLists.tsx";
 import { WalletCoins } from "./TradeWallet.tsx";
 
 type OrderType = Exclude<TradeType, "swap">;
 /** Which orders a list shows. */
 export type Showing = "open" | "past";
+/** Which coins stand beside the swap form. */
+export type CoinList = "portfolio" | "following";
+export const COIN_LISTS = [{ value: "portfolio", label: "Portfolio" }, { value: "following", label: "Following" }] as const;
 
 const NEW: Readonly<Record<TradeType, string>> = { swap: "Swap", limit: "New limit", dca: "New DCA" };
 const KINDS = { limit: "Limit", dca: "DCA" } as const;
@@ -38,6 +42,7 @@ type PhoneTradeProps = Pick<ComponentProps<typeof OrderForm>, "view" | "retry" |
   holdings: readonly WalletCoinView[];
   orders: OpenOrders | undefined;
   /** A press on the main button is not over. */
+  nowMs: number;
   held: boolean;
   onHeld: (held: boolean) => void;
   onType: (type: TradeType) => void;
@@ -46,6 +51,8 @@ type PhoneTradeProps = Pick<ComponentProps<typeof OrderForm>, "view" | "retry" |
   /** The form changed its own coin or side. */
   onForm: (on: ReturnType<typeof pairOn>) => void;
   onSide: (side: TradeSide) => void;
+  /** The coin's live market cap, which an order waits for. */
+  price: ReactNode;
   /** The wallet's orders of one kind. */
   ordersOf: (type: OrderType, showing: Showing) => ReactNode;
 }>;
@@ -54,10 +61,11 @@ type PhoneTradeProps = Pick<ComponentProps<typeof OrderForm>, "view" | "retry" |
  * The Trade page on a phone: the types on top, one list at a time, and one row in the thumb's reach over the shell's bar
  * with the list's switch and the main button. A swipe on the list goes to the next type. Forms come up from below.
  */
-export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType, onOpen, onForm, onSide, ordersOf, guest, portfolio, switching, ...form }: PhoneTradeProps) {
+export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType, onOpen, onForm, onSide, ordersOf, nowMs, guest, portfolio, switching, ...form }: PhoneTradeProps) {
   const { type } = state;
   const signIn = useOpenSignIn();
   const [showing, setShowing] = useState<Readonly<Record<OrderType, Showing>>>({ limit: "open", dca: "open" });
+  const [coins, setCoins] = useState<CoinList>("portfolio");
   const [swap, setSwap] = useState<ComponentProps<typeof SwapHost>["request"]>(null);
   const [ordering, setOrdering] = useState<OrderType | null>(null);
 
@@ -68,25 +76,33 @@ export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType
     onOpen(coinType, mine ? "sell" : "buy");
     if (mine) swapOn(mine, "sell");
   };
+  const pickFollowed = (followed: WalletCoinView) => {
+    onOpen(coinKey(followed.coinType) ?? followed.coinType, "buy", followed);
+    swapOn(followed, "buy");
+  };
   const start = () => {
     if (guest) signIn();
     else if (type === "swap") swapOn(coin, "buy");
     else setOrdering(type);
   };
 
+  const coinList = coins === "following" ? <FollowedCoins guest={guest} nowMs={nowMs} onPick={pickFollowed} picked={null} />
+    : <WalletCoins guest={guest} onPick={pickHolding} picked={null} portfolio={portfolio} switching={switching} />;
+  const lists = type === "swap" ? <Seg aria-label="Coins shown" className={styles.lists} items={COIN_LISTS} onValueChange={setCoins} touch value={coins} />
+    : <Seg aria-label={`${TRADE_NAMES[type]} orders shown`} className={styles.lists} onValueChange={(next) => setShowing({ ...showing, [type]: next })} touch
+      items={[{ value: "open", label: <>Open{openCount(orders, type)}</> }, { value: "past", label: "Past" }]} value={showing[type]} />;
   const pages = TRADE_TYPES.map((id) => ({
     key: id,
     label: TRADE_NAMES[id],
-    rows: id === "swap" ? <WalletCoins guest={guest} onPick={pickHolding} picked={null} portfolio={portfolio} switching={switching} /> : ordersOf(id, showing[id]),
+    rows: id === "swap" ? coinList : ordersOf(id, showing[id]),
   }));
 
   return <div className={styles.page}>
     <Types onType={onType} type={type}>{(swipe) => <PhoneListCard flush heading={TRADE_NAMES[type]} onPage={(page) => onType(TRADE_TYPES[page]!)} onSwipe={swipe}
       page={TRADE_TYPES.indexOf(type)} pages={pages} view="list" />}</Types>
     {/* The shell's shade rises behind this second row, as it does for Home's lanes. */}
-    <div className={styles.reach} data-second-bar="" data-single={type === "swap" || guest ? "" : undefined}>
-      {type === "swap" || guest ? null : <Seg aria-label={`${TRADE_NAMES[type]} orders shown`} className={styles.lists} onValueChange={(next) => setShowing({ ...showing, [type]: next })} touch
-        items={[{ value: "open", label: <>Open{openCount(orders, type)}</> }, { value: "past", label: "Past" }]} value={showing[type]} />}
+    <div className={styles.reach} data-second-bar="" data-single={guest ? "" : undefined}>
+      {guest ? null : lists}
       <KitButton block onClick={start} size="xl" variant="primary">{guest ? "Sign in" : NEW[type]}</KitButton>
     </div>
     <SwapHost amounts={state.amounts} onClose={() => setSwap(null)} onPair={(pair) => onForm(pairOn(pair))} request={swap} />
@@ -131,6 +147,7 @@ type OrderWindowProps = Omit<ComponentProps<typeof OrderForm>, "type" | "coin" |
   type: OrderType | null;
   state: TradePageState;
   coin: WalletCoinView | null;
+  price: ReactNode;
   holdings: readonly WalletCoinView[];
   held: boolean;
   onCoin: (coin: WalletCoinView) => void;
@@ -138,7 +155,7 @@ type OrderWindowProps = Omit<ComponentProps<typeof OrderForm>, "type" | "coin" |
 }>;
 
 /** A new limit or DCA. It stays while the wallet has the press, so an order on its way is never out of sight. */
-function OrderWindow({ type, state, coin, holdings, held, onCoin, onClose, ...form }: OrderWindowProps) {
+function OrderWindow({ type, state, coin, price, holdings, held, onCoin, onClose, ...form }: OrderWindowProps) {
   // The last one stays drawn while the window closes.
   const [shown, setShown] = useState<OrderType>("limit");
   if (type !== null && type !== shown) setShown(type);
@@ -157,7 +174,7 @@ function OrderWindow({ type, state, coin, holdings, held, onCoin, onClose, ...fo
         <TokenPicker catalogCoins={ecosystemCoinViews()} current={coin} hidden={amountsHidden} listCoins={listCoins} listHoldings={listHoldings} pins={[]} wallet={holdings}
           onPick={(picked) => { onCoin(picked); setPicking(false); }} />
       </div> : <>
-        <div className={styles.coin}><CoinChip aria-haspopup="dialog" aria-label={`${coin.symbol}. Change coin`} coin={coin} disabled={held} onClick={() => setPicking(true)} /></div>
+        <div className={styles.coin}>{price}<CoinChip aria-haspopup="dialog" aria-label={`${coin.symbol}. Change coin`} coin={coin} disabled={held} onClick={() => setPicking(true)} /></div>
         <OrderForm {...form} amounts={state.amounts} coin={coin} docked key={`${state.session}:${KINDS[shown]}`} side={state.side} type={shown} />
       </>}
     </KitWindowPopup>

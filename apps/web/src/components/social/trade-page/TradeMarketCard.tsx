@@ -77,7 +77,21 @@ export function TradeMarketCard({ coin, view, retry, ...market }: CardProps) {
   return <MarketFrame coin={coin} price={waitingPrice}>{waitingChart}</MarketFrame>;
 }
 
-function OpenMarket({ coin, view, onMoved, expected }: Pick<CardProps, "onMoved" | "expected"> & Readonly<{ coin: WalletCoinView; view: MarketView }>) {
+/** The market cap the page's orders wait for, over a form with no chart beside it. */
+export function TradeMarketPrice({ coin, view, ...market }: Omit<CardProps, "retry">) {
+  if (!view || !coin) return view === null ? null : waitingPrice;
+  return <CoinOpenedAtProvider key={view.coinType}><OpenPrice {...market} coin={coin} view={view} /></CoinOpenedAtProvider>;
+}
+
+function OpenPrice(props: OpenProps) {
+  const { price, frame } = useOpenMarket(props);
+  return <PriceFrame {...frame}><MarketPrice {...price} /></PriceFrame>;
+}
+
+type OpenProps = Pick<CardProps, "onMoved" | "expected"> & Readonly<{ coin: WalletCoinView; view: MarketView }>;
+
+/** The coin's live price, and what turns it into dollars and a market cap. */
+function useOpenMarket({ coin, view, onMoved, expected }: OpenProps) {
   const { coinType, poolKey, decimals, quote, launch, major, graduation } = view;
   const live = useLiveCoin({
     coin: coinType, pools: poolKey ? [poolKey] : [], expected: launch && expected, onMigration: onMoved,
@@ -97,25 +111,37 @@ function OpenMarket({ coin, view, onMoved, expected }: Pick<CardProps, "onMoved"
     quoteType: quote.coinType, quoteSymbol: quote.symbol, quoteDecimals: quote.decimals,
     quoteMark: <QuoteMark coinKey={markKey(quote.coinType)} coinType={quote.coinType} symbol={quote.symbol} />,
   };
+  return {
+    live, market, tradeId,
+    price: { coinType: major ? null : coinType, quoteType: quote.coinType, units, read, tradeId, showCurrency: false, priced: poolKey !== null },
+    frame: { quote, supply, launch: launch && { poolKey, launchId: launch.launchId } },
+  };
+}
+
+function PriceFrame({ quote, supply, launch, children }: ReturnType<typeof useOpenMarket>["frame"] & Readonly<{ children: ReactNode }>) {
+  return <CoinPriceCurrencyProvider quoteSymbol={quote.symbol} quoteType={quote.coinType}>
+    <ChartPriceLaunch value={launch}><ChartMarketCapSupply value={supply}>{children}</ChartMarketCapSupply></ChartPriceLaunch>
+  </CoinPriceCurrencyProvider>;
+}
+
+function OpenMarket(props: OpenProps) {
+  const { coin, view, expected } = props;
+  const { coinType, poolKey, quote, launch, major, graduation } = view;
+  const { live, market, tradeId, price, frame } = useOpenMarket(props);
   const facts = listedFacts({ untracked: false, homeMarket: market, major }, false).filter(({ label }) => HEADER_FACTS.has(label));
   return <WalletTradesProvider deployer={null}>
-    <CoinPriceCurrencyProvider quoteSymbol={quote.symbol} quoteType={quote.coinType}>
+    <PriceFrame {...frame}>
       <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
-      <ChartPriceLaunch value={launch && { poolKey, launchId: launch.launchId }}>
-        <ChartMarketCapSupply value={supply}><GraduationLevel value={graduation}>
-          <PoolTerminal activity={null} foot={null} metadata={null} overview={null}
-            hour={market.hour} launchedMs={market.launchedAt} streamed={live.stats} streamJoining={live.joining}
-            identity={<MarketIdentity coin={coin} major={major} postQuantum={market.postQuantum} />}
-            price={{
-              coinType: major ? null : coinType, quoteType: quote.coinType, units, read, tradeId, showCurrency: false, priced: poolKey !== null,
-              facts: <HeaderFacts facts={facts} tradeId={tradeId} />,
-            }}
-            chart={<SectionBoundary subject="chart"><OwnTradeHistory value={launch !== null}><ChartCoin value={coinType}>
-              <CoinPlot coin={coin} expected={expected} view={view} />
-            </ChartCoin></OwnTradeHistory></SectionBoundary>} />
-        </GraduationLevel></ChartMarketCapSupply>
-      </ChartPriceLaunch>
-    </CoinPriceCurrencyProvider>
+      <GraduationLevel value={graduation}>
+        <PoolTerminal activity={null} foot={null} metadata={null} overview={null}
+          hour={market.hour} launchedMs={market.launchedAt} streamed={live.stats} streamJoining={live.joining}
+          identity={<MarketIdentity coin={coin} major={major} postQuantum={market.postQuantum} />}
+          price={{ ...price, facts: <HeaderFacts facts={facts} tradeId={tradeId} /> }}
+          chart={<SectionBoundary subject="chart"><OwnTradeHistory value={launch !== null}><ChartCoin value={coinType}>
+            <CoinPlot coin={coin} expected={expected} view={view} />
+          </ChartCoin></OwnTradeHistory></SectionBoundary>} />
+      </GraduationLevel>
+    </PriceFrame>
   </WalletTradesProvider>;
 }
 

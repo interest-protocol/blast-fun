@@ -28,8 +28,8 @@ async function mount(t: TestContext, guest = false) {
     const [state, setState] = useState(() => openTradePage({ type: "limit", coin: KESTREL.coinType }));
     const [held, setHeld] = useState(false);
     hold = setHeld;
-    return <PhoneTrade balances={null} closed={false} coin={KESTREL} guest={guest} held={held} holdings={[KESTREL]} onForm={ignore} onHeld={ignore} onOpen={ignore} onSide={ignore}
-      onType={(type) => setState((now) => pickType(now, type))} orders={{ dca: [], limit: null }} ordersOf={(type, showing) => <p data-list={type}>{showing}</p>}
+    return <PhoneTrade nowMs={0} balances={null} closed={false} coin={KESTREL} guest={guest} held={held} holdings={[KESTREL]} onForm={ignore} onHeld={ignore} onOpen={ignore} onSide={ignore}
+      onType={(type) => setState((now) => pickType(now, type))} orders={{ dca: [], limit: null }} price={null} ordersOf={(type, showing) => <p data-list={type}>{showing}</p>}
       portfolio={{ state: { status: "loading" }, positions: "pending", coins: null, hidden: false } as never} retry={null} state={state} switching={false} view={null} />;
   }
   const container = document.body.appendChild(document.createElement("div"));
@@ -68,7 +68,7 @@ test("one row over the menu holds the list's switch and the main button, and eac
   assert.match(page.row().textContent!, /New DCA/);
   assert.equal(page.list("limit")!.closest('[role="tabpanel"]')!.hasAttribute("inert"), true, "a list out of sight takes no press");
   await page.press(page.tab("Swap"));
-  assert.equal(page.row().textContent, "Swap", "Swap has one list, so the button has the row");
+  assert.match(page.row().textContent!, /Portfolio.*Following.*Swap/);
 });
 
 test("a new limit comes up in a window that says why it cannot be placed, and stays while the wallet has the press", async (t) => {
