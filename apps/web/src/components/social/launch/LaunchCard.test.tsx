@@ -230,7 +230,7 @@ test("waiting for default amounts never asks for a graduation correction", () =>
   assert.ok(issuesOf(pending).length > 0, "publishing still requires valid amounts");
 });
 
-test("a failed allocation name lookup on blur stays quiet until validation", async t => {
+test("a failed allocation name lookup on blur stays quiet until validation, and a name with an @ is never looked up", async t => {
   const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
   const { document } = installTestDom();
   const { act } = await import("react");
@@ -242,8 +242,8 @@ test("a failed allocation name lookup on blur stays quiet until validation", asy
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); host.remove(); });
   const base = ready({ recipientOpen: true });
-  const draft = { ...base.draft, fee_recipients: [{ label: "Team", address: "missing.sui", bps: 100 }] };
-  const render = (reviewed: boolean) => act(async () => {
+  const render = (reviewed: boolean, address = "missing.sui") => act(async () => {
+    const draft = { ...base.draft, fee_recipients: [{ label: "Team", address, bps: 100 }] };
     const state = { ...base, draft, reviewed };
     root.render(<LaunchFixture state={state} onLogo={() => undefined} />);
   });
@@ -256,6 +256,12 @@ test("a failed allocation name lookup on blur stays quiet until validation", asy
   await render(true);
   assert.equal(input.getAttribute("aria-invalid"), "true");
   assert.match(host.textContent!, /no wallet address/);
+
+  await render(true, "@missing");
+  await act(async () => { input.focus(); input.blur(); });
+  assert.equal(input.getAttribute("aria-invalid"), "true");
+  assert.match(host.textContent!, /Use a 0x address or name\.sui/);
+  assert.equal(lookup.mock.calls.length, 1, "a name with an @ is never looked up");
 });
 
 test("a fee split over the whole fee is marked, not silently accepted", () => {

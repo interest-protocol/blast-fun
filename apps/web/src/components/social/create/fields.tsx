@@ -81,7 +81,7 @@ function CrAddressIn({ value, onValue, onLeave, addressError, addressNote, showL
     setLongInput(null);
     onValue(address);
   });
-  const error = destination.name ? (showLookupError ? destination.error : null) : addressError;
+  const error = destination.name ? (showLookupError ? destination.error : null) : addressError && (destination.refusal ?? addressError);
   const description = [error ? `cr-error-${path}` : null, describedBy].filter(Boolean).join(" ") || undefined;
 
   return <div className={cx(className)}>
