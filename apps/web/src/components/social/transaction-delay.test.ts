@@ -264,3 +264,13 @@ test("changing wallets during a quick buy cannot sign with the replacement walle
   assert.equal(onRequest.mock.callCount(), 0);
   assert.equal(fixture.calls.execute, 0);
 });
+
+test("a press for a form that is already gone takes no Escape and sends nothing", async (t) => {
+  const { shown } = install(t, true);
+  const { behind, press } = keyboard(t);
+  await fromPress(async (claim) => {
+    press("Escape");
+    assert.equal(await beforeTransaction("Claim", undefined, claim), false);
+  }, AbortSignal.abort());
+  assert.deepEqual([shown, behind], [[], ["Escape"]]);
+});

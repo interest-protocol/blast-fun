@@ -27,6 +27,7 @@ export async function fromPress<Result>(run: (press: TransactionPress) => Promis
   press.signal.addEventListener("abort", () => pastStopping(press));
   form?.addEventListener("abort", () => press.abort(), { once: true });
   building.add(press);
+  if (form?.aborted) press.abort();
   try {
     return await run(press);
   } finally {

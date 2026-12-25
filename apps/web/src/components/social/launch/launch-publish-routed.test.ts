@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
+import { ObjectError, TransactionError, type ClientWithCoreApi } from "@mysten/sui/client";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { normalizeStructTag, toBase64 } from "@mysten/sui/utils";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
+import { fromPress } from "../transaction-delay.ts";
 import type { LaunchPayPlan } from "./launch-pay-plan.ts";
 import { launchProgressKey, launchReceipt, publishLaunch, type LaunchPaymentRouting } from "./launch-publish-flow.ts";
 
@@ -335,4 +337,43 @@ test("publish_coin sends the quotes to weigh the wallet, and its receipt names n
   assert.equal(detail, undefined);
   assert.equal(bodies[0]!.step, "publish_coin");
   assert.equal(bodies[0]!.fee_quote_id, ROUTED.routes[0]!.quoteId);
+});
+
+/** The chain with the coin's registration missing until `registered` says so. */
+function unregistered(registered: () => boolean) {
+  const { core } = chain({ landed: () => false }).client;
+  return { core: { ...core, getObjects: async (ask: Parameters<typeof core.getObjects>[0]) => registered()
+    ? core.getObjects(ask)
+    : { objects: ask.objectIds.map((id) => new ObjectError("notFound", id, { reason: "notFound" })) } } } as ClientWithCoreApi;
+}
+
+test("Escape on the registration's countdown plans no launch, also when Blast's worker registered the coin meanwhile", async (t) => {
+  const register = await launchBytes("6");
+  const api = scripted([register, await launchBytes("7")]);
+  let registered = false;
+  const { counted, escape } = countdownOn(t, () => {
+    registered = true;
+    escape();
+  });
+  const store = storage(null);
+  // A registration this wallet already saved is resumed at once, without the wait for the worker.
+  const saved = { bytes: register.bytes, digest: register.digest, package: PKG };
+  store.values.set(store.key, JSON.stringify({ version: 1, transactions: { register_currency: saved } }));
+  const client = unregistered(() => registered);
+  const sign = () => assert.fail("a cancelled step is never signed");
+  let shown: string | undefined;
+  const progress = (step: string) => { shown = step; };
+  await assert.rejects(fromPress((press) => run(client, store, api.fetch, { press, sign, progress }).done), /Launching was cancelled/);
+  assert.deepEqual([counted, api.bodies.map((body) => body.step), shown], [["Publish"], ["register_currency"], "register_currency"]);
+});
+
+test("Escape while the launch waits for the coin's registration plans no further step", async (t) => {
+  const api = scripted([await launchBytes("7")]);
+  const { counted, escape } = countdownOn(t);
+  const client = unregistered(() => {
+    escape();
+    return true;
+  });
+  await assert.rejects(fromPress((press) => run(client, storage(null), api.fetch, { press }).done), /Launching was cancelled/);
+  assert.deepEqual([counted, api.bodies], [[], []]);
 });

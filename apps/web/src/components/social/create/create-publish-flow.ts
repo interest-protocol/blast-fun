@@ -58,6 +58,8 @@ type PublishInput = Readonly<{
   press?: TransactionPress;
 }>;
 
+const CANCELLED = "Publishing was cancelled in your wallet.";
+
 /** The draft's presale was already created, from a browser that never recorded it. */
 class PresaleExists extends Error {
   readonly presaleId: string;
@@ -132,6 +134,7 @@ async function ensureCurrencyRegistration(
       return { object_id: shared.objectId, initial_shared_version: String(shared.initialSharedVersion) };
     } catch (error) {
       input.api.signal?.throwIfAborted();
+      if (input.press?.signal.aborted) throw error;
       // Registration is permissionless; another transaction may have consumed the pending currency.
       registered = await findPublishedCurrency(input, coin.saleTokenType, checkpoint.transactions.register_currency);
       if (!registered) throw error;
@@ -205,12 +208,14 @@ async function signAndSubmit(
   saved: SavedTransaction | undefined,
   coin: Readonly<Record<string, unknown>> | undefined,
 ): Promise<TransactionResult> {
+  // Stopped between two countdowns: no plan of the next step is asked for.
+  if (input.press?.signal.aborted) throw new PublicError(CANCELLED, { code: "wallet_rejected" });
   const prepared = saved ?? (await prepareTransaction(input, checkpoint, step, coin));
   await verifySigningDeployment(input.client, prepared);
   input.api.signal?.throwIfAborted();
 
   return sendPublishTransaction(input, prepared, {
-    cancelled: "Publishing was cancelled in your wallet.",
+    cancelled: CANCELLED,
     unconfirmed: "Blast could not confirm this publishing step.",
     fee: "sponsored",
     keep: () => {

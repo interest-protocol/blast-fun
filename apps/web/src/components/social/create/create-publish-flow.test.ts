@@ -302,6 +302,23 @@ test("Escape on the countdown of the registration ends the publish, also when Bl
   });
   await assert.rejects(fromPress((press) => publishPresale({ ...flow.input, press })), /cancelled/);
   assert.deepEqual([counted, flow.signed, flow.executed], [["Publish", "Publish"], [1], [1]]);
+  assert.deepEqual(flow.requested.map((body) => body.step), ["publish_coin", "register_currency"], "no plan of the next step is asked for");
+  assert.equal(flow.progress.at(-1), "2 of 4 · Register currency");
+});
+
+test("Escape while the coin's registration is looked up asks for no further step", async (context) => {
+  const flow = fixture(context);
+  const { escape } = countdownOn(context);
+  const { core } = flow.input.client;
+  const client = { core: { ...core, async getObjects(ask: Parameters<typeof core.getObjects>[0]) {
+    if (ask.objectIds[0] === SHARED_CURRENCY_ID) {
+      flow.registerExternally();
+      escape();
+    }
+    return core.getObjects(ask);
+  } } } as ClientWithCoreApi;
+  await assert.rejects(fromPress((press) => publishPresale({ ...flow.input, client, press })), /cancelled/);
+  assert.deepEqual([flow.signed, flow.requested.map((body) => body.step)], [[1], ["publish_coin"]]);
 });
 
 test("leaving after broadcast still confirms the submitted step and stops the next one", async (context) => {
