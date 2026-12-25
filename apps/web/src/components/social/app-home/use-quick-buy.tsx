@@ -249,9 +249,8 @@ export function useQuickBuy(quickBuys: QuickBuys, owner: BuyOwner): Readonly<{ t
     if (viewer.signedIn || signInBy.current === 0) return;
     const due = Date.now() <= signInBy.current;
     signInBy.current = 0;
-    // The shell's sign-in sheet; the click path falls back to the sign-in page when none is mounted.
-    if (due) run("openSignIn");
-  }, [viewer.signedIn, run]);
+    if (due && !run("openSignIn")) router.push(gate.signInHref);
+  }, [viewer.signedIn, run, router, gate.signInHref]);
 
   const tap: QuickBuyTap = (buy, coin) => {
     const walletAddress = coin.walletAddress ?? address;
