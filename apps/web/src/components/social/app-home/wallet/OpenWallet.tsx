@@ -39,6 +39,7 @@ import { closeWallet, showWallet, type WalletPlace, type WalletView } from "./wa
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
+const EARLIER_PENDING = "Your earlier withdrawal is still confirming, so nothing new was sent. Press again to check it.";
 
 // Opening Withdraw warms the transaction code during amount entry.
 // A failed warmup must not prevent a fresh attempt at send time.
@@ -47,7 +48,7 @@ const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts")
 const noToken = async () => null;
 
 function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
-  return { status: "pending", message: diagnosticMessage(PENDING, { code: "execution_unconfirmed" }), attempt };
+  return { status: "pending", message: diagnosticMessage(attempt.earlier ? EARLIER_PENDING : PENDING, { code: "execution_unconfirmed" }), attempt };
 }
 
 const withdrawToastId = (digest: string) => `withdraw:${digest}`;
@@ -203,7 +204,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     if (result.status === "pending") {
       rememberWithdrawDigest(current, result.digest);
       balances.changed();
-      return unconfirmed({ ...current, digest: result.digest });
+      return unconfirmed({ ...current, digest: result.digest, earlier });
     }
     if (result.status === "failed" && result.digest === null && !result.neverSent) {
       if (result.balanceChanged) void refreshWalletCoinBalance(queries, signer, coinType);
@@ -241,7 +242,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
       if (current.digest === null) throw error;
       return { status: "pending", digest: current.digest, transfer: null };
     });
-    return finishWithdrawal(result, current, { signer: signer.address, coinType: coin.coinType, earlier: !check && known !== null });
+    return finishWithdrawal(result, current, { signer: signer.address, coinType: coin.coinType, earlier: check ? check.earlier : known !== null });
   };
 
   const withdrawing = active && view === "withdraw";

@@ -58,7 +58,7 @@ export type WalletWithdrawView =
       line: Readonly<{ text: string; address: string | null; err: boolean }>;
       /** The button: "Withdraw 2 SUI", why it cannot yet, or the send under way, which holds the form still. */
       action: Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "terms">;
-      /** Sent and not confirmed yet: the form holds still, and the button only asks after it. */
+      /** Sent and not confirmed yet: the button only asks after it, and another coin starts a new one. */
       checking?: boolean;
       /** The 3 s before the send: Undo shows. */
       counting: boolean;
@@ -111,8 +111,9 @@ function WithdrawList({ view, onDeposit }: Readonly<{ view: Extract<WalletWithdr
 }
 
 function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }>; from?: WithdrawFrom }>) {
-  // While it counts, sends or waits to be confirmed, the amount, coin and address hold still.
-  const held = view.checking === true || Boolean(view.action.working);
+  const working = Boolean(view.action.working);
+  // While it counts, sends or waits to be confirmed, the amount and address hold still.
+  const held = view.checking === true || working;
   const to = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -134,7 +135,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         /></>}
         top={<span className="num">{view.available}</span>}
         trailing={
-          <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className={kitSlots.walletCoin} onClick={view.onChange}>
+          <KitButton aria-disabled={working || undefined} aria-label={`${view.mark.symbol}. Change coin`} className={kitSlots.walletCoin} onClick={view.onChange}>
             <HeldCoinFace mark={view.mark} size={28} />
             <span className="ws-tkn"><b>{view.mark.symbol}</b></span>
             <CoinCaretIcon />

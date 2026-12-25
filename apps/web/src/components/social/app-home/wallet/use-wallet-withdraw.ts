@@ -8,7 +8,7 @@ import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { focusWithdrawField, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { resolveSuiName, suiName } from "#web/lib/sui-address-input.ts";
+import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
 
 import { maxWithdrawAtoms, type WalletCoinView } from "../../coins/coin-model.ts";
 import type { WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
@@ -17,16 +17,18 @@ import { checkForm, cleanAmount, heldCoinMark, heldCoinNote, heldCoinRow, heldCo
 /** How long a typed name.sui rests before it is looked up: one lookup per name, not per key. */
 const NAME_LOOKUP_DELAY_MS = 400;
 
-/** A withdrawal that was sent and is not confirmed yet: which one a check asks after. */
-export type SentAttempt = Readonly<WithdrawAttempt & { digest: string }>;
+/** A withdrawal that was sent and is not confirmed yet: which one a check asks after. `earlier`: an equal one from before, so the trader's own press sent nothing. */
+export type SentAttempt = Readonly<WithdrawAttempt & { digest: string; earlier: boolean }>;
+type WithdrawWaiting = Readonly<{ status: "pending"; message: string; attempt: SentAttempt }>;
 
 export type WithdrawSendResult =
-  /** `earlier`: an earlier withdrawal, equal to this one and never confirmed until now. This press sent nothing. */
+  /** `earlier`: see `SentAttempt`. */
   | Readonly<{ status: "sent"; digest: string; earlier?: boolean }>
   /** `cancelled`: the trader said no in the wallet; the line under the form stays calm. `digest`: it failed on Sui. `neverSent`: the digest of one that never got there. */
   | Readonly<{ status: "failed"; message: string; digest: string | null; cancelled?: true; neverSent?: string }>
-  /** `attempt`: what was sent, while its answer is out; without it nobody can tell whether anything was. */
-  | Readonly<{ status: "pending"; message: string; attempt?: SentAttempt }>;
+  | WithdrawWaiting
+  /** Nobody can tell whether anything was sent. */
+  | Readonly<{ status: "pending"; message: string; attempt?: undefined }>;
 
 /** `send` broke off without an answer, so the coins may have left. */
 const UNKNOWN: WithdrawSendResult = {
@@ -59,10 +61,10 @@ function failureOf(result: Exclude<WithdrawSendResult, { status: "sent" }>): Wit
   return { message: result.message, cancelled: result.status === "failed" && result.cancelled === true };
 }
 
-type Ready = Readonly<{ coin: WalletCoinView; atoms: bigint; recipient: string; amountText: string; toText: string; usdText: string | null }>;
+/** One withdrawal as it was pressed: the wallet and coin it leaves from, what was typed, and what that came to. */
+type Ready = Readonly<{ own: string; coin: WalletCoinView; amount: string; to: string; atoms: bigint; recipient: string; amountText: string; toText: string; usdText: string | null }>;
 type Done = Pick<Ready, "amountText" | "toText" | "usdText"> & Readonly<{ digest: string }>;
-/** What the form sent from `own`, not confirmed yet. */
-type Unconfirmed = Readonly<{ ready: Ready; attempt: SentAttempt; message: string; own: string }>;
+type Unconfirmed = Readonly<{ ready: Ready; result: WithdrawWaiting }>;
 
 /** What stands above the button when the press only settled an earlier withdrawal: the trader decides about another one. */
 const earlierWords = (amountText: string) => `Your earlier withdrawal of ${amountText} went through, and nothing new was sent. Press again to send another ${amountText}.`;
@@ -119,8 +121,8 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
   const held = useRef(false);
-  /** Whether Withdraw is still open when a send lands (a send outlives leaving it). */
-  const shown = useRef(active);
+  /** What is on screen when a send lands: it outlives leaving Withdraw and a change of wallet. */
+  const shown = useRef({ active, own });
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -140,7 +142,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
 
   // Leaving the form, switching senders or losing the opt-in cancels a queued send.
   useLayoutEffect(() => {
-    shown.current = active;
+    shown.current = { active, own };
     undo();
     if (!active || !undoAccount) return;
     window.addEventListener("pagehide", undo);
@@ -151,7 +153,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, [active, own, undoAccount, undo]);
 
-  const name = suiName(to);
+  const name = dotSuiName(to);
   useEffect(() => {
     if (name === null) return;
     let live = true;
@@ -169,9 +171,10 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
 
   if (done) return doneView(done, fee, onDone);
 
-  // Another wallet picked meanwhile starts clean; only the wallet that sent it can ask after it.
-  const unconfirmed = sent?.own === own ? sent : null;
-  const coin = formCoin(coins?.find((each) => each.key === coinKey) ?? null, sending, unconfirmed);
+  // Only the wallet that sent it can ask after it. Another one fills in its own form meanwhile.
+  const unconfirmed = sent?.ready.own === own ? sent : null;
+  const typed = unconfirmed?.ready ?? { coin: { key: coinKey }, amount, to };
+  const coin = formCoin(coins?.find((each) => each.key === typed.coin.key) ?? null, sending?.own === own ? sending : null, unconfirmed);
   if (coin === null) {
     const rows = coins === null ? null : heldCoins(coins, query);
     const held = coins !== null && coins.some((each) => each.atoms > 0n);
@@ -195,11 +198,11 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     setLookup(null);
     setLookups((n) => n + 1);
   };
-  const drawn = withdrawForm({ coin, fee, own, amount, to, lookup, count, sending: sending !== null, failure }, {
+  const drawn = withdrawForm({ coin, fee, own, amount: typed.amount, to: typed.to, lookup, count, sending: sending !== null, failure }, {
     focus: focusWithdrawField,
     retryName: lookUpAgain,
   });
-  const form = unconfirmed ? checkForm(drawn, unconfirmed.message, sending !== null) : drawn;
+  const form = unconfirmed ? checkForm(drawn, unconfirmed.result.message, sending !== null) : drawn;
   const busy = count > 0 || sending !== null;
   const locked = busy || unconfirmed !== null;
   const max = maxWithdrawAtoms(coin, fee);
@@ -212,10 +215,6 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   };
 
   const settle = (result: WithdrawSendResult, ready: Ready, seen: boolean) => {
-    setSending(null);
-    const waits = result.status === "pending" && result.attempt !== undefined;
-    setSent(waits ? { ready, attempt: result.attempt, message: result.message, own } : null);
-    if (waits) return;
     if (result.status !== "sent") setFailure(failureOf(result));
     else if (result.earlier) setFailure({ message: earlierWords(ready.amountText), cancelled: true });
     else if (seen) setDone({ amountText: ready.amountText, toText: ready.toText, usdText: ready.usdText, digest: result.digest });
@@ -223,16 +222,21 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     else startOver();
   };
 
-  const fire = async (ready: Ready, check?: Unconfirmed) => {
+  const fire = async (ready: Ready, check?: WithdrawWaiting) => {
     held.current = true;
     setSending(ready);
     // A check that broke off knows no more than before it.
-    const brokenOff: WithdrawSendResult = check ? { status: "pending", message: check.message, attempt: check.attempt } : UNKNOWN;
-    const result = await send(ready.coin, ready.atoms, ready.recipient, check?.attempt).catch(() => brokenOff);
+    const result = await send(ready.coin, ready.atoms, ready.recipient, check?.attempt).catch(() => check ?? UNKNOWN);
     held.current = false;
-    const seen = mounted.current && shown.current;
+    const here = mounted.current && shown.current.own === ready.own;
+    const seen = here && shown.current.active;
     onResult(result, ready.amountText, seen);
-    if (mounted.current) settle(result, ready, seen);
+    if (!mounted.current) return;
+    setSending(null);
+    const waits = result.status === "pending" && result.attempt !== undefined;
+    setSent(waits ? { ready, result } : null);
+    // Another wallet's form hears of it by the toast alone.
+    if (here && !waits) settle(result, ready, seen);
   };
 
   const start = (ready: Ready) => {
@@ -264,7 +268,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     step: "form",
     mark: heldCoinMark(coin),
     available: amountsHidden ? `Available ${HIDDEN_AMOUNT}` : form.available,
-    amount,
+    amount: typed.amount,
     onAmount: (text) => {
       if (locked) return;
       setAmount(cleanAmount(text));
@@ -280,7 +284,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       setPreset(next);
       setFailure(null);
     },
-    to,
+    to: typed.to,
     onTo: (text) => {
       if (locked) return;
       setTo(text);
@@ -293,18 +297,21 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     line: form.line,
     action: {
       ...withdrawAction(form, preference),
-      terms: form.ready ? [own, undoAccount, coin.coinType, form.ready.atoms, form.ready.recipient].join(" ") : unconfirmed?.attempt.digest,
+      terms: form.ready ? [own, undoAccount, coin.coinType, form.ready.atoms, form.ready.recipient].join(" ") : unconfirmed?.result.attempt.digest,
       onPress: () => {
         if (!active || busy || held.current) return;
-        if (unconfirmed) void fire(unconfirmed.ready, unconfirmed);
-        else if (form.ready !== null && preference.status === "ready") start({ coin, ...form.ready });
+        if (unconfirmed) void fire(unconfirmed.ready, unconfirmed.result);
+        else if (form.ready !== null && preference.status === "ready") start({ own, coin, amount, to, ...form.ready });
       },
     },
     checking: unconfirmed !== null,
     counting: count > 0,
     onUndo: undo,
     onChange: () => {
-      if (locked) return;
+      if (busy) return;
+      // It is no longer on this form: its toast keeps the link, and an equal withdrawal still only asks after it.
+      if (unconfirmed) onResult(unconfirmed.result, unconfirmed.ready.amountText, false);
+      setSent(null);
       setCoinKey(null);
       setAmount("");
       setPreset(null);

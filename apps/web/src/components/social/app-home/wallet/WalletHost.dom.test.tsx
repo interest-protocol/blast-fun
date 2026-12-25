@@ -259,18 +259,26 @@ for (const [how, result, words] of [
   });
 }
 
-test("an equal withdrawal after one that landed late sends nothing on the first press and is a new one on the next", async (t) => {
-  answers.push(pending, sent, sent);
-  const { button, close, fill, press, text } = await withdrawal(t);
-  const first = await press();
-  await waitFor(() => button().textContent === "Check withdrawal", "the way to check it");
-  await close();
-  await fill();
-  assert.equal(button().textContent, "Withdraw 1 SUI");
-  assert.deepEqual(await press(), { requestId: first.requestId, knownDigest: DIGEST }, "it asks after the first one");
-  await waitFor(() => /Your earlier withdrawal of 1 SUI went through, and nothing new was sent\./.test(text()), "what became of the first one");
-  const next = await press();
-  assert.equal(next.knownDigest, null);
-  assert.notEqual(next.requestId, first.requestId);
-  await close();
-});
+for (const [late, checks] of [["by the next press", []], ["only by a later check", [pending]]] as const) {
+  test(`an equal withdrawal says that nothing new was sent, once the first has landed ${late}`, async (t) => {
+    answers.push(pending, ...checks, sent, sent);
+    const { button, close, fill, press, text } = await withdrawal(t);
+    const first = await press();
+    await waitFor(() => button().textContent === "Check withdrawal", "the way to check it");
+    await close();
+    await fill();
+    assert.equal(button().textContent, "Withdraw 1 SUI");
+    const asked = { requestId: first.requestId, knownDigest: DIGEST };
+    for (const _check of checks) {
+      assert.deepEqual(await press(), asked);
+      await waitFor(() => /Your earlier withdrawal is still confirming, so nothing new was sent\./.test(text()), "that it is the first one");
+      assert.equal(button().textContent, "Check withdrawal");
+    }
+    assert.deepEqual(await press(), asked, "it asks after the first one");
+    await waitFor(() => /Your earlier withdrawal of 1 SUI went through, and nothing new was sent\./.test(text()), "what became of the first one");
+    const next = await press();
+    assert.equal(next.knownDigest, null);
+    assert.notEqual(next.requestId, first.requestId);
+    await close();
+  });
+}

@@ -29,10 +29,14 @@ function nameClient(): Promise<SuiGrpcClient> {
   return client;
 }
 
-/** The name as it is looked up: "alice.sui" for `Alice.sui` and `@alice`, "pay.alice.sui" for `pay@alice`; null when it is no name. */
-export function suiName(value: string): string | null {
+function suiName(value: string): string | null {
   const name = value.trim();
   return isValidSuiNSName(name) ? normalizeSuiNSName(name, "dot") : null;
+}
+
+/** A name written with dots, as it is looked up. Never one with an @: `@alice` is a trader on Blast, and alice.sui can be somebody else. */
+export function dotSuiName(value: string): string | null {
+  return value.includes("@") ? null : suiName(value);
 }
 
 export async function resolveSuiName(value: string): Promise<string | null> {

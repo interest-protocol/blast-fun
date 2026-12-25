@@ -7,7 +7,7 @@ import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { HeldCoinMark, HeldCoinRow } from "#web/components/blast-ui/blocks/home/wallet/HeldCoinList.tsx";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { suiName } from "#web/lib/sui-address-input.ts";
+import { dotSuiName } from "#web/lib/sui-address-input.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
 import { maxWithdrawAtoms, USDC_MIN_WITHDRAW_ATOMS, type WalletCoinView } from "../../coins/coin-model.ts";
@@ -204,7 +204,7 @@ type Recipient = Readonly<{
 function recipientOf(input: WithdrawInput): Recipient {
   const to = input.to.trim();
   const isHex = HEX.test(to);
-  const name = suiName(to);
+  const name = dotSuiName(to);
   const lookup = name !== null && input.lookup?.name === name ? input.lookup : null;
   const recipient = isHex ? to.toLowerCase() : lookup?.status === "resolved" ? lookup.address : null;
   return {
