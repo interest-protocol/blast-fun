@@ -369,7 +369,11 @@ test("holders page to the last rank on demand, keep position and copy the full a
   await rows.nth(49).waitFor({ state: "attached" });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const copy = rows.first().getByRole("button", { name: /^Copy wallet address for / });
-  assert.ok((await copy.boundingBox())!.height >= 44);
+  // Drawn 32px tall; a finger reaches it over 44px.
+  assert.deepEqual(await copy.evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return [-21, 21].map(away => button.contains(document.elementFromPoint(x + width / 2, y + height / 2 + away)));
+  }), [true, true]);
   await copy.click();
   await rows.first().getByRole("button", { name: "Copied" }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^0x[0-9a-f]{64}$/);
