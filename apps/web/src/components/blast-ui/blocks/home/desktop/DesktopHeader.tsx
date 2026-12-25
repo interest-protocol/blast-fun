@@ -32,7 +32,8 @@ import type { ShellViewer } from "../../../shell-viewer.ts";
 import { AccountFace, type AccountFaceCard } from "../AccountFace.tsx";
 import { ProfileAnchor } from "./profile-anchor.ts";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
-import { KitButton } from "../../../kit/KitButton.tsx";
+import { KitButton, KitButtonLink } from "../../../kit/KitButton.tsx";
+import { headerSignInProps, type HeaderSignIn } from "../../../HeaderSignIn.tsx";
 import {
   KitMenu,
   KitMenuItem,
@@ -112,7 +113,7 @@ export type DesktopHeaderProps = Readonly<{
   accountState?: HeaderAccountState;
   accountFailure?: Readonly<{ message?: string; retry: () => void }>;
   switchingWallet?: boolean;
-  onSignIn?: () => void;
+  signIn?: HeaderSignIn;
 }>;
 
 /**
@@ -128,7 +129,7 @@ export function DesktopHeader({
   accountFailure,
   accountState = account ? "signed-in" : "guest",
   switchingWallet = false,
-  onSignIn,
+  signIn,
   names,
 }: DesktopHeaderProps) {
   const profile = useRef<HTMLButtonElement>(null);
@@ -166,9 +167,9 @@ export function DesktopHeader({
                 </> : accountState === "guest" || accountState === "guest-pending" ? (
                   <>
                     <GuestSettings />
-                    <KitButton aria-disabled={accountState === "guest-pending" || undefined} data-header-sign-in="" size="sm" variant="primary" onClick={accountState === "guest" ? onSignIn : undefined}>
+                    <KitButtonLink {...headerSignInProps(signIn, accountState === "guest-pending")} size="sm" variant="primary">
                       Sign in
-                    </KitButton>
+                    </KitButtonLink>
                   </>
                 ) : money ?? <DesktopMoneySkeleton switching={switchingWallet} />}
               </div>

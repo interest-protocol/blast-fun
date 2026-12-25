@@ -312,7 +312,7 @@ for (const frame of ["desktop", "phone"] as const) {
     // Signed out, the phone header draws Sign in where the wallet pill goes; the desktop header has no balance
     // to open (the money pages sit in the portfolio drawer), so its opener is the header's Sign in.
     const opener = frame === "desktop"
-      ? home.page.getByRole("button", { name: "Sign in", exact: true })
+      ? home.page.getByRole("link", { name: "Sign in", exact: true })
       : home.page.locator("header.bar").getByRole("button", { name: "Sign in" });
     await opener.click({ timeout: 20_000 });
     // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".

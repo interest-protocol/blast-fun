@@ -189,7 +189,7 @@ export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready
   </> : null;
   return (
     <>
-      <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
+      <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
           profileHref: "#profile",

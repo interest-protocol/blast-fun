@@ -19,7 +19,6 @@ import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
  */
 
 import { useWarmProfile } from "./use-warm-profile";
-import { useRouter } from "next/navigation";
 import { useKitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { HomeDock } from "./HomeDock.tsx";
 
@@ -32,7 +31,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 
 import { shellAccountMenu } from "./shell-account-menu.tsx";
 import { ShellHeaderMoney } from "./shell-header-money.tsx";
-import { useSocialViewer } from "./SignInGate";
+import { useHeaderSignIn, useSocialViewer } from "./SignInGate";
 import type { HeaderAccountState } from "./use-header-account-state";
 import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
 import { useShellKey } from "./app-home/desktop/use-shell-key.ts";
@@ -51,8 +50,6 @@ export type ShellDesktopHeaderProps = Readonly<{
   /** Warms the account settings read when the menu opens. */
   onAccountMenuOpen?: () => void;
   accountFailure?: DesktopHeaderProps["accountFailure"];
-  /** The sign-in page for this route; the sheet opens over it where the shell can. */
-  signInHref: string;
   /** The viewer's own profile page; null before their callsign is known. */
   profileHref: string | null;
   /** The verified account can precede its wallet and trading balances. */
@@ -73,10 +70,10 @@ export function ShellDesktopHeader(props: ShellDesktopHeaderProps) {
   return <DesktopHeaderChrome {...props} live={onPhone === false} />;
 }
 
-function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen, signInHref, profileHref, session, live }: ShellDesktopHeaderProps & Readonly<{ live: boolean }>) {
+function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen, profileHref, session, live }: ShellDesktopHeaderProps & Readonly<{ live: boolean }>) {
   const extras = useHeaderExtras();
   const run = useShellActions();
-  const router = useRouter();
+  const signIn = useHeaderSignIn();
   const viewer = useSocialViewer();
   const warmProfile = useWarmProfile();
   const avatar = useViewerAvatar();
@@ -104,7 +101,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
     accountState: viewer.signingOut ? "loading" : accountState,
     accountFailure, buy: extras.buy, hint: extras.hint, names: extras.names,
     lead: <><Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link>{extras.lead}</>,
-    onSignIn: () => { if (!run("openSignIn")) router.push(signInHref); },
+    signIn,
     switchingWallet,
   };
   if (home) return <DesktopHeader {...header} money={extras.money} />;
