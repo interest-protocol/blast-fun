@@ -333,6 +333,8 @@ test("a buy still open in the wallet is not sent once its trader left, also when
   await render("second");
   await act(async () => approval.resolve());
   await waitFor(() => buy.getState().phase !== "signing", "the end of the buy", 5_000);
+  const end = buy.getState();
+  assert.match(end.phase === "failed" ? end.message : end.phase, /Your account changed\. Nothing was submitted/);
   assert.equal(sent, 0);
 });
 

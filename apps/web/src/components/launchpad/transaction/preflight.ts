@@ -1,5 +1,6 @@
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { safeErrorCode, diagnosticMessage } from "#web/lib/errors.ts";
+import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 import {
   defineBlastDeployment,
   evaluateProtocolAccess,
@@ -90,8 +91,6 @@ export type LaunchpadActionAdapter<Input, Fresh> = Readonly<{
   spends?(input: Input, signer: LaunchpadSigner): readonly string[] | null;
   /** Optional: the input held to the price of this moment, for an action that has to wait in line. It throws when it cannot say (`NotSent` with words for the trader). */
   hold?(context: Omit<ActionContext<Input>, "access">): Promise<Input>;
-  /** Optional: the input as it stands when its turn comes, with a quote that ran out asked again. */
-  renew?(input: Input): Promise<Input>;
   /** Reads the required objects, balances, and route from the node. */
   readFresh(context: ActionContext<Input>): Promise<FreshRead<Fresh>>;
   eligibility(fresh: Fresh, context: ActionContext<Input>): Eligibility;
@@ -190,13 +189,6 @@ function checkObjects(deployment: BlastDeployment, objects: readonly RequiredObj
       ]);
     }
   }
-}
-
-function isGasBalanceError(error: unknown): boolean {
-  return error instanceof Error && (
-    error.message.startsWith("Unable to perform gas selection due to insufficient SUI balance") ||
-    error.message === "No valid gas coins found for the transaction."
-  );
 }
 
 async function buildForSimulation(

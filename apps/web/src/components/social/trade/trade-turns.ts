@@ -5,6 +5,8 @@ import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
  * the one before is a wallet window left open.
  */
 export const LONGEST_WAIT_MS = 45_000;
+/** How long one step of a trade may take while the others wait: its build, a signature that asks nobody, or its sending. */
+export const STEP_MS = 30_000;
 /** A wait shorter than this is not worth a word. */
 const WAITS_MS = 100;
 /** A price later than this is no longer the price of the press. */
@@ -20,21 +22,26 @@ const TOO_SLOW = "The price took too long. Nothing was sent. Try again.";
 /** A trade that has to wait, and then that its turn has come. */
 export type TurnNews = "waiting" | "going";
 
-/** The price a trade that waits is held to. One that takes too long is no longer the price of the press, and the trade is not sent. */
-export async function pressPrice<Price>(read: () => Promise<Price>): Promise<Price> {
+/** What `read` answers, or `late` when that takes longer than `within`: a connection that hangs ends nothing by itself. */
+export async function inTime<Answer>(read: () => Promise<Answer>, within: number, late: () => Error): Promise<Answer> {
   const asked = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const slow = new Promise<never>((_, refuse) => {
-    timer = setTimeout(() => refuse(new NotSent(TOO_SLOW)), PRESS_MS);
+    timer = setTimeout(() => refuse(late()), within);
   });
   try {
-    const price = await Promise.race([read(), slow]);
+    const answer = await Promise.race([read(), slow]);
     // No timer runs while a phone sleeps.
-    if (Date.now() - asked > PRESS_MS) throw new NotSent(TOO_SLOW);
-    return price;
+    if (Date.now() - asked > within) throw late();
+    return answer;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** The price a trade is held to. One that takes longer than `within` is no longer the price of the press, and the trade is not sent. */
+export function pressPrice<Price>(read: () => Promise<Price>, within = PRESS_MS): Promise<Price> {
+  return inTime(read, within, () => new NotSent(TOO_SLOW));
 }
 
 /**
