@@ -49,11 +49,12 @@ async function openPage(t: test.TestContext, read: Promise<ReturnType<typeof ser
     if (refuse) return Response.json({ error: { code: "unauthorized", message: "Sign in to continue." } }, { status: 401 });
     return Response.json({ ...READY_PORTFOLIO, balances: { ...READY_PORTFOLIO.balances!, sui: { atoms: "1", usd: "0.00" } } });
   });
-  const page = { shown: null as string | null, today: null as number | null, live: null as string | null, viewer: null as ReturnType<typeof useSocialViewer> | null, press: () => {}, opened: 0 };
+  const page = { shown: null as string | null, today: null as number | null, live: null as string | null, outdated: false, viewer: null as ReturnType<typeof useSocialViewer> | null, press: () => {}, opened: 0 };
   /** Every figure either source ever put on the page, so a figure that flashes for one render still counts. */
   const seen: string[] = [];
   function Header() {
-    const { address, portfolio } = useHomeWalletPortfolio();
+    const { address, portfolio, outdated } = useHomeWalletPortfolio();
+    page.outdated = outdated;
     const pending = useServedBalance(portfolio ? { status: "ready", summary: { total_usd: 0, today: null } } : PORTFOLIO_LOADING, address);
     const press = useServedPress(!!portfolio, address ?? undefined, useCallback(() => { page.opened++; }, []));
     page.press = () => press(pending!.address);
@@ -91,7 +92,8 @@ async function openPage(t: test.TestContext, read: Promise<ReturnType<typeof ser
     await act(async () => root.render(tree()));
   };
   const cached = () => client.getQueryState(portfolioQuery(async () => null, undefined, true, OWN).queryKey);
-  return { page, seen, reads, answer, restart, cached };
+  const readAgain = () => act(async () => { await client.refetchQueries({ queryKey: portfolioQuery(async () => null, undefined, true, OWN).queryKey }); });
+  return { page, seen, reads, answer, restart, cached, readAgain };
 }
 
 const OWN_SUI = READY_PORTFOLIO.balances!.sui.atoms;
@@ -175,6 +177,16 @@ test("a late answer never replaces the browser's own refusal", async (t) => {
   await waitFor(() => cached()?.status === "error", "the refused read");
   await act(async () => late.resolve(served()));
   assert.deepEqual([cached()?.status, cached()?.data, page.live], ["error", undefined, null]);
+});
+
+test("a refresh that fails keeps the reader's balance and calls it old", async (t) => {
+  const { page, answer, cached, readAgain } = await openPage(t, Promise.resolve(served()), { refuse: true });
+  await answer(DID);
+  await waitFor(() => page.live === OWN_SUI, "the reader's own balance");
+  assert.equal(page.outdated, false);
+  await readAgain();
+  await waitFor(() => cached()?.status === "error", "the refused refresh");
+  assert.deepEqual([page.live, page.outdated], [OWN_SUI, true]);
 });
 
 test("a page kept for a minute before it runs shows no old balance", async (t) => {

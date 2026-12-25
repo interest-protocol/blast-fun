@@ -116,7 +116,7 @@ export function withoutSubtotal(state: PortfolioSummaryState): PortfolioSummaryS
 
 /** The figures of a read that could not be repeated: they stay, and say that they are old. */
 export function outdatedFigures(state: PortfolioSummaryState): PortfolioSummaryState {
-  return state.status === "ready" ? { status: "ready", summary: { ...state.summary, outdated: true } } : state;
+  return state.status === "ready" && portfolioValue(state.summary) !== null ? { status: "ready", summary: { ...state.summary, outdated: true } } : state;
 }
 
 type HoldingsRead = Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number | undefined }>;

@@ -486,6 +486,15 @@ function readyCommitments(portfolio: SocialPortfolio | null) {
 const wideDock = mediaStore("(min-width: 970px)");
 const noHoldingsPrices: LivePrices = new Map();
 
+/** The newest read came without its prices. The last full one keeps the total until the next is in; without one there is no total. */
+function unpricedFigures(read: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, full: Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number }>): PortfolioSummaryState {
+  const { portfolio: holdings, updatedAt, summaryUpdatedAt } = full;
+  // `holdings` is the short read itself once the full one failed.
+  if (!holdings || holdings === portfolio || walletUnpriced(holdings)) return withoutSubtotal(liveSummary(read, portfolio, prices, coinKey, full));
+  if (updatedAt >= summaryUpdatedAt) return liveSummary(read, portfolio, prices, coinKey, full);
+  return liveSummary({ status: "ready", summary: shellPortfolioSummary(holdings, new Map()) }, holdings, prices, coinKey);
+}
+
 function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated, address, open, rowTrades, filterPositions, board, token, readAgain }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
@@ -515,11 +524,10 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, outdated
   const prices = useMemo(() => owned ? boardPrices(streamed, owned, board) : noHoldingsPrices, [streamed, owned, board]);
   const state = useMemo(() => {
     if (unpriced && holdingsPending) return PORTFOLIO_LOADING;
-    const live = liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt });
-    // `holdings` is the short read itself once the full one failed.
-    const whole = unpriced && holdings === portfolio ? withoutSubtotal(live) : live;
-    return outdated ? outdatedFigures(whole) : whole;
-  }, [read, portfolio, prices, holdings, holdingsPending, unpriced, outdated, dataUpdatedAt, summaryUpdatedAt]);
+    const full = { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt };
+    const whole = unpriced ? unpricedFigures(read, portfolio, prices, full) : liveSummary(read, portfolio, prices, coinKey, full);
+    return outdated || (unpriced && holdingsError) ? outdatedFigures(whole) : whole;
+  }, [read, portfolio, prices, holdings, holdingsPending, holdingsError, unpriced, outdated, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);

@@ -1,12 +1,12 @@
 "use client";
 
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
 import clsx from "clsx";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../../Skeleton.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
-import { NO_TOTAL, OUTDATED, UNAVAILABLE_NOTE, UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
+import { OUTDATED, UNAVAILABLE_NOTE, UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
@@ -69,7 +69,7 @@ const CASH_AND_COINS = [...COINS, 3, 4];
 
 function WalletTotal({ total, starred, loading }: Readonly<{ total: string | null; starred: boolean; loading: boolean }>) {
   if (loading) return <span className="wl-v num"><SkeletonRegion inline label="Loading portfolio"><SkeletonText>$000.00</SkeletonText></SkeletonRegion></span>;
-  const [whole, cents] = splitCents(total ?? NO_TOTAL);
+  const [whole, cents] = splitCents(total ?? NO_VALUE);
   return (
     <span aria-hidden={total === null || total === HIDDEN_AMOUNT || undefined} className="wl-v num">
       {whole}{cents ? <span className="rf-c">{cents}</span> : null}{starred ? "*" : null}
@@ -103,6 +103,13 @@ function PendingRows({ rows }: Readonly<{ rows: readonly number[] }>) {
   );
 }
 
+/** The line under the total: the day's move, its place while the wallet loads, or that the total is an older one. */
+function WalletMove({ loading, outdated, today }: Readonly<{ loading: boolean; outdated: boolean; today: PortfolioWalletProps["today"] }>) {
+  if (loading) return <span aria-hidden="true" className="k-delta" data-dir="flat"><SkeletonText>+0.0% 24h</SkeletonText></span>;
+  if (outdated) return <span className="k-delta" data-dir="flat">{OUTDATED}</span>;
+  return today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null;
+}
+
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
@@ -119,8 +126,7 @@ export function PortfolioWallet({ total, hasUnpricedAssets, outdated = false, ac
           <WalletTotal loading={loading} starred={note !== null || outdated} total={total} />
           <BalancesEye className={styles.eye} />
         </div>
-        {outdated ? <span className="k-delta" data-dir="flat">{OUTDATED}</span> : null}
-        {today && !outdated ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
+        <WalletMove loading={loading} outdated={outdated} today={today} />
       </div>
       {note ? <p className={clsx("k-row-sub", styles.note)}>* {note}</p> : null}
       <WalletScope loading={loading} wallet={activeWallet} />

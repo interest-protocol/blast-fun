@@ -5,7 +5,8 @@ import { HomeAppearanceMenu, HomeDisplay } from "#web/components/blast-ui/contro
 import { KitMenuSeparator } from "../../../kit/KitPopover.tsx";
 import { Delta } from "../../../kit/Delta.tsx";
 import { walletLabel } from "./wallet-label.ts";
-import { NO_TOTAL, totalNote } from "../../../portfolio.ts";
+import { totalNote } from "../../../portfolio.ts";
+import { NO_VALUE } from "@blast/core/lib/format.ts";
 import type { PhoneWallet } from "./PhoneHeader.tsx";
 import { BellIcon, BookIcon, CoinsIcon, EyeIcon, InfoIcon, LeaderboardIcon, PieIcon, SlidersIcon, SoundIcon, SunIcon, UserIcon } from "../../../Icons.tsx";
 
@@ -192,7 +193,7 @@ function MenuLink({ href, icon, label, prefetch, unread }: Readonly<{
 
 function PortfolioItem(portfolio: NonNullable<PhoneProfileMenuProps["portfolio"]>) {
   return <MenuButton aria-label={walletLabel(portfolio.wallet)} icon={<PieIcon />} label="Portfolio" onClick={portfolio.onWallet}>
-    <strong className="num">{portfolio.wallet.value ?? NO_TOTAL}{totalNote(portfolio.wallet) ? "*" : null}</strong>
+    <strong className="num">{portfolio.wallet.value ?? NO_VALUE}{totalNote(portfolio.wallet) ? "*" : null}</strong>
     {portfolio.wallet.today && <Delta dir={portfolio.wallet.today.dir} text={portfolio.wallet.today.text} />}
   </MenuButton>;
 }

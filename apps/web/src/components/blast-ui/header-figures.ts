@@ -50,9 +50,10 @@ export function headerWallet(portfolio: PortfolioSummaryState, hidden: boolean, 
   const summary = portfolio.status === "ready" ? portfolio.summary : null;
   const total = summary && portfolioValue(summary);
   const value = headerDollars(total);
-  const today = value === null ? null : headerChange(summary?.today?.pct);
+  // An older total has no move of today.
+  const today = value === null || summary?.outdated ? null : headerChange(summary?.today?.pct);
   // Only abbreviate long pairs that cannot share the narrowest phone slot.
-  const starred = Boolean(summary?.unpriced_assets ?? summary?.outdated);
+  const starred = Boolean(summary?.unpriced_assets || summary?.outdated);
   const tight = phone && value && today && value.length + today.text.length + Number(starred) > 12;
   return {
     value: tight ? headerDollars(total, true) : value,

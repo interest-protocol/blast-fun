@@ -1,6 +1,6 @@
 "use client";
 
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
+import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/lib/format.ts";
 import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -29,7 +29,7 @@ import { T3 } from "../../../motion-tokens.ts";
 import { BackButton } from "../../../PageBack.tsx";
 import type { PhoneWallet } from "../phone/PhoneHeader.tsx";
 import { walletLabel } from "../phone/wallet-label.ts";
-import { NO_TOTAL, OUTDATED, totalNote, UNAVAILABLE_NOTE } from "../../../portfolio.ts";
+import { OUTDATED, totalNote, UNAVAILABLE_NOTE } from "../../../portfolio.ts";
 import { useRankMotion } from "../../../use-rank-motion.ts";
 import { useSlideIn } from "../../../use-slide-in.ts";
 import { verifiedText } from "../../../verified-text.ts";
@@ -263,7 +263,7 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
   useFeedbackReveal(header.value ?? "", amount);
   return (
     <>
-      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{header.value ?? NO_TOTAL}{totalNote(header) ? "*" : null}</span>
+      <span ref={amount} aria-hidden="true" className={styles.total} data-total="">{header.value ?? NO_VALUE}{totalNote(header) ? "*" : null}</span>
       {tokens ? <>
         <span aria-hidden="true" className={clsx("k-delta num", styles.move)} data-dir={header.today?.dir} data-fx={today ? flash(today) : undefined}>
           {header.today?.text ?? "—%"}
@@ -285,7 +285,7 @@ function BalanceFace({ header, tokens, today }: Readonly<{ header: PhoneWallet; 
 function Hero({ portfolio }: Readonly<{ portfolio: DesktopPortfolioProps }>) {
   const { total, today, todayUsd, outdated } = portfolio;
   const why = total === null ? UNAVAILABLE_NOTE : totalNote(portfolio);
-  const [whole, cents] = splitCents(total ?? NO_TOTAL);
+  const [whole, cents] = splitCents(total ?? NO_VALUE);
   const amount = <span aria-hidden="true" className={clsx("num", styles.big)}>{whole}<small>{cents}</small>{why ? "*" : null}</span>;
   return (
     <div className={styles.hero}>

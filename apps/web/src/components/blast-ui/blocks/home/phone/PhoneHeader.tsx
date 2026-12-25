@@ -9,7 +9,8 @@ import { useRef, type ReactNode, type Ref } from "react";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { walletLabel } from "./wallet-label.ts";
-import { NO_TOTAL, totalNote } from "../../../portfolio.ts";
+import { totalNote } from "../../../portfolio.ts";
+import { NO_VALUE } from "@blast/core/lib/format.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { ChevronDownIcon, HelmetMark } from "../../../Icons.tsx";
@@ -103,7 +104,7 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
   const length = (wallet.value?.length ?? 0) + (wallet.today?.text.length ?? 0) + Number(totalNote(wallet) !== null);
   return (
     <BoardAction data-balance="" data-long-pair={length > 10 || undefined} surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
-      <span ref={amount} className="mp-v">{wallet.value ?? NO_TOTAL}{totalNote(wallet) ? "*" : null}</span>
+      <span ref={amount} className="mp-v">{wallet.value ?? NO_VALUE}{totalNote(wallet) ? "*" : null}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
       <ChevronDownIcon className={styles.chevron} />
     </BoardAction>

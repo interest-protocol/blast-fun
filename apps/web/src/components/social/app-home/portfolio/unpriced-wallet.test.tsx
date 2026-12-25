@@ -38,7 +38,7 @@ const small = { ...short, balances: { ...SUI_HELD, sui: { atoms: "20000000", usd
 const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (specifier !== "../use-trading-portfolio" || !context.parentURL?.endsWith("/use-portfolio.tsx")) return next(specifier, context);
-    const stub = `const read = () => ({ accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: globalThis.shortRead, shellState: globalThis.shellRead ?? null, outdated: globalThis.outdatedRead === true, summaryUpdatedAt: 0, refresh() {}, retryHoldings() {} });
+    const stub = `const read = () => ({ accountId: "me", address: ${JSON.stringify(WALLET)}, portfolio: globalThis.shortRead, shellState: globalThis.shellRead ?? null, outdated: globalThis.outdatedRead === true, summaryUpdatedAt: globalThis.shortReadAt ?? 0, refresh() {}, retryHoldings() {} });
       export const useHomeWalletPortfolio = read;
       export const homeWallet = (address) => ({ address, label: "me" });`;
     return { shortCircuit: true, url: `data:text/javascript,${encodeURIComponent(stub)}` };
@@ -51,7 +51,7 @@ hooks.deregister();
 const token = async () => "token";
 
 async function home(t: TestContext, shortRead: SocialPortfolio | null, state: Readonly<{ shellRead?: unknown; outdatedRead?: boolean }> = {}) {
-  Object.assign(globalThis, { shellRead: null, outdatedRead: false, ...state, shortRead });
+  Object.assign(globalThis, { shellRead: null, outdatedRead: false, shortReadAt: 0, ...state, shortRead });
   let answer!: (response: Response) => void;
   let reads = 0;
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
@@ -69,8 +69,14 @@ async function home(t: TestContext, shortRead: SocialPortfolio | null, state: Re
     useLayoutEffect(() => { seen.portfolio = portfolio; });
     return null;
   }
-  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider getAccessToken={token} signedIn><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Home /></ShellPortfolioProvider></SocialViewerProvider>)));
+  const draw = () => act(async () => root.render(withQueryClient(client, <SocialViewerProvider getAccessToken={token} signedIn><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Home /></ShellPortfolioProvider></SocialViewerProvider>)));
+  await draw();
   return {
+    /** The next short read arrives, newer than every read before it. */
+    readShort: async (next: SocialPortfolio) => {
+      Object.assign(globalThis, { shortRead: next, shortReadAt: Date.now() + 1_000 });
+      await draw();
+    },
     seen: () => seen.portfolio!,
     reads: () => reads,
     answer: async (response: Response) => {
@@ -96,6 +102,16 @@ test("when the prices cannot be read there is no total, neither $0 nor the presa
   assert.equal(seen().phone?.total, null);
   assert.equal(seen().phone?.presaleFunds, "Presales · $0.06 claimable");
   assert.equal(seen().phone?.balances[0]?.amount, "100", "what is held still shows");
+});
+
+test("a later read without prices keeps the last full total, and says it is old once the prices fail", async (t) => {
+  const { seen, reads, readShort, answer } = await home(t, short);
+  await answer(Response.json(full));
+  await readShort({ ...short });
+  assert.deepEqual([seen().phone?.total, seen().phone?.outdated, reads()], ["$303.26", undefined, 2]);
+  await answer(Response.json({ error: { code: "service_unavailable", message: "Try again." } }, { status: 503 }));
+  await waitFor(() => seen().phone?.outdated === true, "the total says it is old");
+  assert.equal(seen().phone?.total, "$303.26");
 });
 
 test("a really small balance shows at once", async (t) => {
