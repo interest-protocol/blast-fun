@@ -356,7 +356,7 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
   const { launchId, units, explorer, anchor, pending, compact } = props;
   const labels = compact ? {
     column: "Trade", link: "Link to trade", heading: "Trades", subject: "trades", caption: "Trades",
-    state: { subject: "trades", loading: "Loading trades", empty: "No trades here.", recovery: "Retry to load trades." },
+    state: { subject: "trades", loading: "Loading trades", empty: "No trades here.", recovery: "Try again to load trades." },
   } : {
     column: "Event", link: "Link to event", heading: "Launch activity", subject: "activity", caption: "Launch activity, newest first",
     state: { subject: "launch activity", loading: "Loading launch activity", empty: "No completed launch activity yet.", recovery: "Use Refresh activity to try again." },
@@ -425,7 +425,7 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
     return <>
       <LaunchActivity props={props} />
       {(display.kind === "unavailable" || (display.kind === "rows" && display.stale)) &&
-        <KitButton variant="line" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Retry</KitButton>}
+        <KitButton variant="line" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Try again</KitButton>}
     </>;
   }
   const { flow, window, units, pending } = props;
@@ -487,7 +487,7 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={cursor ?? null}
       entering={tape?.recent.entering} slide={tape?.recent.slide} hold={hold} filter={props.smallTradeFilter ?? filter} />
     {!reading && <HistoryMore load={cursor ? load : undefined} disabled={!!props.pending}
-      loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Retry older trades" : undefined} />}
+      loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Try older trades again" : undefined} />}
   </>;
 }
 
@@ -517,7 +517,7 @@ function TradeGap({ onShow, reading }: Readonly<{ onShow: () => void; reading: b
 function TradeStatus({ props, stale, reading }: Readonly<{ props: ActivityViewProps; stale: boolean; reading: boolean }>) {
   return <>
     {props.status && !stale && <span role="status" className={props.status === "live" || props.status === "connecting" ? "sr-only" : styles.connection}>{connection[props.status]}</span>}
-    {stale && <p className={styles.note} role="status">Trade updates delayed. <KitButton size="sm" onClick={props.onRefresh}>Retry</KitButton></p>}
+    {stale && <p className={styles.note} role="status">Trade updates delayed. <KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton></p>}
     {props.activity.newer && <TradeGap onShow={props.onShowNewerActivity} reading={reading || !!props.anchor} />}
   </>;
 }
@@ -604,7 +604,7 @@ function PoolHistoryMore({ history, visible, held, limit, reveal }: Readonly<{
     if (buffered || !failed) reveal();
   }
   return <HistoryMore load={showMore} disabled={held && !buffered} loading={!buffered && pending}
-    retry={!buffered && failed ? "Retry older trades" : undefined} label="Loading more trades" />;
+    retry={!buffered && failed ? "Try older trades again" : undefined} label="Loading more trades" />;
 }
 
 function tradeSide(row: ActivityRow) {

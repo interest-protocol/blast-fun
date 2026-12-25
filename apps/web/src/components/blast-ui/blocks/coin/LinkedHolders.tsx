@@ -875,7 +875,7 @@ function Inflows({ inflows, units, links, names, dev, limit, children }: Readonl
 
 /** The sentence under a weaker tie's head: what ties them, around which wallet. */
 function relationSentence(group: MediumGroup, names: ReadonlyMap<string, string>, dev: string | null, moved: ReactNode): ReactNode {
-  if (sentBothWays(group)) return "Both wallets sent coins to each other. They may have different owners.";
+  if (sentBothWays(group)) return "Both wallets sent coins to each other.";
   const via = group.via === null ? null : <WalletName address={group.via} names={names} dev={dev} />;
   const others = group.members.filter((member) => member !== group.via);
   switch (group.relation) {
@@ -1103,7 +1103,7 @@ function Headline({ links, units, series, age, children }: Readonly<{
       {split ? <ul className={styles.keys}>
         {split.keys.map(({ tones, label, held }) => <li key={label}><SupplyKey tones={tones} />{label} <b>{held}</b></li>)}
         {salesKnown(links) && <li><RingKey />Lit ring: unsold</li>}
-      </ul> : links.holders.length ? <span>Supply unavailable</span> : null}
+      </ul> : links.holders.length ? <span>Supply not known</span> : null}
       <span className={styles.age}>{history ? <span>{history}</span> : null}{age}</span>
     </div>
   </div>;
@@ -1549,12 +1549,12 @@ function TrailStatus({ view, layers, service }: Readonly<{ view: ActiveTrail; la
   return <div className={styles.trailStatus}>
     <span role="status">{summary}</span>
     {/* A balance that did not answer reads itself again; only payments leave the reader something to press. */}
-    {view.failed && view.retry && <KitButton size="sm" variant="line" onClick={view.retry}>Retry</KitButton>}
+    {view.failed && view.retry && <KitButton size="sm" variant="line" onClick={view.retry}>Try again</KitButton>}
   </div>;
 }
 
 function trailSummary(view: ActiveTrail, layers: Layers, service: ServiceFunded) {
-  if (view.failed) return "Some payments unavailable";
+  if (view.failed) return "Some payments couldn’t load";
   if (service) return service === "listed" ? "Service funding · See transfers" : "Service funding";
   const funded = view.rows.some(row => row.kind === "funded" || row.firstFunding !== undefined);
   if (layers.funding !== "0" && !funded) return "First funder unverified";
@@ -1648,7 +1648,7 @@ function Holding({ label, value, links, units, pending }: Pick<TrailProps, "link
   if (value === undefined) return <div>
     <span>{label}</span>
     <b>{pending ? <SkeletonText>0.00%</SkeletonText> : NO_VALUE}</b>
-    <span>{pending ? <SkeletonLine label="Checking balance" /> : "Unavailable"}</span>
+    <span>{pending ? <SkeletonLine label="Checking balance" /> : "Couldn’t load"}</span>
   </div>;
   const known = links.liveSupply > NO_AMOUNT;
   return <div>

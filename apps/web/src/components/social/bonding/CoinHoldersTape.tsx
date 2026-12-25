@@ -93,7 +93,7 @@ function useAccounts(coinType: string, visible: ReadonlySet<string> | null, list
     accountPage: singleAccountPage(active),
     accountCount: accountCount(first.data?.holders.length, top && !!last.data),
     isPending: first.isPending, isError: !!failed,
-    retry: failed && (() => void failed.refetch()),
+    retry: failed && (() => failed.refetch()),
     rankLimit: top && last.data?.holders.length === HOME_HOLDERS_MAX ? HOME_HOLDERS_MAX : undefined,
     loadingMore: ranks.length > 1 && last.isPending,
     moreFailed: ranks.length > 1 && failed === last && !last.data,
@@ -129,10 +129,10 @@ function walletPaging(snapshot: ReturnType<typeof useWalletHolders>, holders: re
   const changed = walletListChanged(native ?? [], holders);
   const last = native?.at(-1);
   const spans = last?.nextCursor === null && native?.[0]?.checkpoint !== last.checkpoint;
-  const load = () => void snapshot.fetchNextPage({ cancelRefetch: false });
+  const load = () => snapshot.fetchNextPage({ cancelRefetch: false });
   return {
     isPending: snapshot.isPending, isError: snapshot.isError,
-    retry: snapshot.isFetchNextPageError ? load : () => void snapshot.refetch(),
+    retry: snapshot.isFetchNextPageError ? load : () => snapshot.refetch(),
     spans, changed, loadingMore: snapshot.isFetchingNextPage || (changed && snapshot.isRefetching), moreFailed: snapshot.isFetchNextPageError,
     refreshing: snapshot.isRefetching, more: snapshot.hasNextPage && !snapshot.isError ? load : undefined,
   };

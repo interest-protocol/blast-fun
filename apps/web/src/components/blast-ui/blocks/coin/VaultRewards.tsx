@@ -4,7 +4,7 @@ import { bpsPercent } from "@blast/core/lib/bps.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { CollectIcon } from "#web/components/blast-ui/Icons.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RetryButton } from "../../kit/RetryButton.tsx";
 import { FeeAmounts } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
 import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
@@ -73,10 +73,9 @@ function RewardsCard({ units, vault, holders, creator, hidden }: Readonly<{ unit
  * fees. Payout rules and a creator's leftover balance sit behind a tap. `hidden`: the creator's amounts, while
  * the viewer may be that creator and hides their balances; what holders are paid is public.
  */
-export function VaultRewards({ sale, vault, hidden, pending, retry }: Readonly<{ sale: Sale; vault?: Vault; hidden?: boolean; pending?: boolean; retry?: () => void }>) {
+export function VaultRewards({ sale, vault, hidden, pending, retry }: Readonly<{ sale: Sale; vault?: Vault; hidden?: boolean; pending?: boolean; retry?: () => unknown }>) {
   if (pending) return null;
-  if (!vault) return <div className={styles.feeDelay} role="status">Pool rewards unavailable <KitButton variant="text"
-    onClick={retry}>Retry</KitButton></div>;
+  if (!vault) return <div className={styles.feeDelay} role="status">Pool rewards couldn’t load {retry && <RetryButton line retry={retry} />}</div>;
   const { holders, creator } = rewardRecipients(vault);
   if (!holders && !creator) return null;
   return <RewardsCard units={saleUnits(sale)} vault={vault} holders={holders} creator={creator} hidden={hidden} />;

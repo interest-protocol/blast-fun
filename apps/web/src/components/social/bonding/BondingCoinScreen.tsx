@@ -525,7 +525,7 @@ function ProjectedFees({ view, config }: Readonly<{ view: View; config: PoolFeeS
   }, useAppQueryClient());
   return <FeeBreakdown view={view} liveSplit={null} projection={defaults.data} status={
     defaults.isFetching ? <SkeletonLine label="Checking fee policy" /> :
-      defaults.isError && <p role="status">Fee policy check failed. <KitButton variant="text" onClick={() => void defaults.refetch()}>Retry</KitButton></p>
+      defaults.isError && <p role="status">Fees couldn’t load <KitButton variant="text" onClick={() => void defaults.refetch()}>Try again</KitButton></p>
   } />;
 }
 

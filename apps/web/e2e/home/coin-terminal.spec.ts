@@ -528,7 +528,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
   assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
   await more.click();
-  const retry = holders.getByRole("button", { name: "Retry" });
+  const retry = holders.getByRole("button", { name: "Try again" });
   await retry.waitFor();
   assert.equal(await rows.count(), 100);
   await retry.click();
@@ -590,7 +590,7 @@ test("failed holder pagination offers retry at the bottom and keeps the previous
   await page.getByRole("tab", { name: /^Holders/ }).click();
   await rows.nth(49).waitFor({ state: "attached" });
   await holders.getByRole("button", { name: "Show more", exact: true }).click();
-  const retry = holders.getByRole("button", { name: "Retry", exact: true });
+  const retry = holders.getByRole("button", { name: "Try again", exact: true });
   await retry.waitFor();
   const panel = await holders.boundingBox();
   const button = await retry.boundingBox();

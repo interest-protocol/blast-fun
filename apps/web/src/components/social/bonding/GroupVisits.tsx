@@ -16,6 +16,7 @@ import { IconButtonLink } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { ExternalIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CopyControl } from "#web/components/blast-ui/kit/CopyControl.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -96,7 +97,7 @@ function ActivityResult({ pending, last, report, units, about }: Readonly<{
 }>) {
   if (pending) return <p><SkeletonLine label="Checking receipts" /></p>;
   if (last?.status === "behind") return <p>History is catching up.</p>;
-  if (!report.consistent || !last) return <p role="status">History unavailable.</p>;
+  if (!report.consistent || !last) return <p role="status">No history to show yet.</p>;
   return <VisitEvidence report={report} units={units} about={about} />;
 }
 
@@ -142,7 +143,7 @@ function ReadProgress({ read, report, last, settled }: Activity) {
   if (read.hasNextPage && report.consistent && !read.isError)
     return <span className={styles.note}>Totals so far <SkeletonLine label="Loading activity" /></span>;
   if (settled && !read.hasNextPage && !report.complete && report.consistent && last)
-    return <span role="status" className={styles.note}>Some activity is unavailable</span>;
+    return <span role="status" className={styles.note}>Some activity is missing</span>;
   return null;
 }
 
@@ -160,10 +161,7 @@ function ActivityEvidence({ units, until, activity, about, children }: Pick<Visi
     <Until at={until} />
     <ReadProgress {...activity} />
     {(!read.isError || last) && <ActivityResult pending={read.isPending || (read.isRefetching && !report.events.length)} last={last} report={report} units={units} about={about} />}
-    {read.isError && <p role="alert">Couldn’t load all activity. <KitButton size="sm" onClick={() => {
-      if (read.isFetchNextPageError) void read.fetchNextPage();
-      else void read.refetch();
-    }}>Retry</KitButton></p>}
+    {read.isError && <p role="alert">Some activity couldn’t load <RetryButton line retry={() => read.isFetchNextPageError ? read.fetchNextPage() : read.refetch()} /></p>}
     {children}
   </div>;
 }

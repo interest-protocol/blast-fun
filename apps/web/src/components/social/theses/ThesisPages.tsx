@@ -74,20 +74,20 @@ export function OlderTheses({ read, rows, under }: Readonly<{
 function RetryTheses({ read, size }: Readonly<{ read: FailingRead; size?: "sm" }>) {
   return (
     <KitButton aria-disabled={read.isFetching || undefined} loading={read.isFetching} loadingLabel="Loading theses" onClick={() => { read.refetch(); }} size={size}>
-      Retry
+      Try again
     </KitButton>
   );
 }
 
 export function ThesesUnavailable({ read }: Readonly<{ read: FailingRead }>) {
-  return <EmptyState role="alert" title="Theses did not load" action={<RetryTheses read={read} />} />;
+  return <EmptyState role="alert" title="Theses couldn’t load" action={<RetryTheses read={read} />} />;
 }
 
 /** Older theses that could not be read, said under the ones that were. */
 function EarlierFailed({ read }: Readonly<{ read: FailingRead }>) {
   return (
     <div className={styles.failed} role="status">
-      <span>Couldn’t load earlier theses</span>
+      <span>Earlier theses couldn’t load</span>
       <RetryTheses read={read} size="sm" />
     </div>
   );

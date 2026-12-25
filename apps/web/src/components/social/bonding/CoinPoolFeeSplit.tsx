@@ -15,7 +15,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { splitDiagnostic } from "#web/lib/errors.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -275,8 +275,8 @@ function PoolFeeSplit(props: Props) {
   const owner = query.isSuccess && !wallet?.pending && controlsPoolFees(query.data.owner, wallet?.address);
   const status = <FeeUpdateStatus wallet={wallet} busy={busy} message={message} receipt={receipt} deployment={deployment} checkAgain={checkAgain} />;
   const error = query.isError && <p className={styles.note} role="status">
-    {vault ? "Showing the last known split." : "Current split unavailable."}{" "}
-    <KitButton variant="text" loading={query.isFetching} loadingLabel="Checking split" onClick={() => void query.refetch()}>Retry</KitButton>
+    {vault ? "A newer split couldn’t load." : "Fee split couldn’t load"}{" "}
+    <KitButton variant="text" loading={query.isFetching} loadingLabel="Checking split" onClick={() => void query.refetch()}>Try again</KitButton>
   </p>;
   if (!vault) return <div className={styles.feeSplit}>
     {error || <PoolFeeSkeleton />}
@@ -341,9 +341,9 @@ function FeeUpdateStatus({ wallet, busy, message, receipt, deployment, checkAgai
   const { explorer: choice } = useDevicePrefs();
   const explorer = receipt ? explorerTransactionUrl(deployment, receipt.digest, choice) : null;
   return <>
-    {wallet?.problem && <p className={styles.note} role="status"><DiagnosticText message={wallet.problem} /> <KitButton size="lg" onClick={wallet.retry}>Retry wallet</KitButton></p>}
+    {wallet?.problem && <p className={styles.note} role="status">{splitDiagnostic(wallet.problem).text} <KitButton size="lg" onClick={wallet.retry}>Try again</KitButton></p>}
     {busy && <LoadingIndicator label={busy} />}
-    {message && <p className={styles.note} role="status"><DiagnosticText message={message} /></p>}
+    {message && <p className={styles.note} role="status">{splitDiagnostic(message).text}</p>}
     {receipt && <div className={styles.feeActions}>
       <KitButton size="lg" disabled={Boolean(busy)} onClick={() => void checkAgain(receipt)}>Check transaction</KitButton>
       {explorer && <TransactionLink href={explorer} />}
