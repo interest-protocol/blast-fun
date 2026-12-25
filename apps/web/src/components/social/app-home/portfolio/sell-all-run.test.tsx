@@ -104,6 +104,17 @@ test("a second transaction still on its way names its own coins, apart from the 
   assert.match(words(), /1 more on the way, THREE kept: price moved/);
 });
 
+test("a second transaction that lands late joins the receipt of the first", async (t) => {
+  await press(t, { sold: [own("one")], received: 3_000_000_000n, digest: "m".repeat(44), stopped: { kind: "unsettled", coins: [own("two")], digest: "n".repeat(44), check: async () => "confirmed" } });
+  await waitFor(() => /Sold 2 coins/.test(words()), "one receipt for both");
+});
+
+test("a second transaction that fails late has its own message, and what the first sold keeps its receipt", async (t) => {
+  await press(t, { sold: [own("one")], received: 3_000_000_000n, digest: "p".repeat(44), stopped: { kind: "unsettled", coins: [own("two")], digest: "q".repeat(44), check: async () => "failed" } });
+  await waitFor(() => /failed on Sui/.test(words()), "how the second ended");
+  assert.match(words(), /Sold 1 coin for 3 SUI/);
+});
+
 for (const [ended, said] of [["confirmed", /Sold 2 coins/], ["failed", /failed on Sui. You still have your coins/], ["gone", /2 coins: Couldn’t check the trade. See your activity/]] as const) {
   test(`a sale Sui had not shown yet says so, and later how it ended: ${ended}`, async (t) => {
     const digest = { confirmed: "h", failed: "g", gone: "j" }[ended].repeat(44);

@@ -87,3 +87,21 @@ test("coins sold together have one message after a reload, however many they are
   assert.doesNotMatch(words(), /ONE|FOUR|SIX/, "no coin has a message of its own");
   assert.deepEqual(["ONE", "FOUR"].map((symbol) => takeOwnTrade(fixtureCoinType(symbol), "sell", `${symbol}:1`)), [true, false]);
 });
+
+test("another account that signs in meanwhile does not hear how a sale from before the reload ended", async (t) => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
+  t.after(async () => act(async () => { toast.dismiss(); root.unmount(); }));
+  const wallet = normalizeSuiAddress("0xf4");
+  const coins = ["TEN", "ELEVEN"].map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" }));
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([{ digest: "H".repeat(43), sentAt: Date.now(), sponsored: true, objects: [], coins }]));
+  const world = batchWorld(wallet);
+  const { promise: suiAnswers, resolve: answer } = Promise.withResolvers<void>();
+  world.look = () => suiAnswers;
+  await act(async () => { await resumeSentTrades({ batch: async () => world.deps }); });
+  await waitFor(() => /Selling 2 coins/.test(words()), "the sale on its way");
+  world.here = false;
+  answer();
+  await waitFor(() => !/Selling 2 coins/.test(words()), "the message to go");
+  assert.doesNotMatch(words(), /Sold/);
+});

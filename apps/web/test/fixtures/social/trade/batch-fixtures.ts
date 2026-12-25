@@ -59,6 +59,8 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
   const world = {
     /** The coins of each call to the trade service. */
     requests: [] as string[][],
+    /** The curve each of those coins was said to be on, if any. */
+    curves: [] as (string | undefined)[][],
     /** The digests the wallet was asked to sign, and those that were sent. */
     signed: [] as string[],
     sent: [] as string[],
@@ -108,7 +110,9 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     const path = String(url);
     const body = JSON.parse(String(init?.body));
     if (path === TRADE_BATCH_PATH) {
-      world.requests.push((body as TradeBatchRequest).trades.map((trade) => trade.coin_type));
+      const { trades } = body as TradeBatchRequest;
+      world.requests.push(trades.map((trade) => trade.coin_type));
+      world.curves.push(trades.map((trade) => trade.kind === "sale" ? trade.launch_id : undefined));
       return json(await world.answer(build(body)));
     }
     if (!path.endsWith("/execute")) throw new Error(`unexpected ${path}`);
