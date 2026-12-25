@@ -200,6 +200,8 @@ async function withdrawal(t: TestContext) {
   t.mock.method(globalThis, "fetch", async () => Response.json({ address: ADDRESS, signer: "wallet", fee: "sponsored", coins: [sui], as_of_ms: 1 }));
   await act(async () => wallet.retry()?.click());
   await waitFor(wallet.ready, "the page with its wallet");
+  // The window focuses its picked tab a frame after it opens, and a focused tab is picked: before that, Deposit would come back.
+  await waitFor(() => document.activeElement?.id === "ws-tab-deposit", "the window's first focus");
   const fill = async () => {
     await act(async () => openWallet("withdraw"));
     const row = () => document.querySelector<HTMLButtonElement>('ul[aria-label="Your coins"] button');
