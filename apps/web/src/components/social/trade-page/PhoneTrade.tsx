@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
@@ -118,8 +119,7 @@ export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType
   }));
 
   return <div className={styles.page}>
-    <Types onType={onType} type={type}>{(swipe) => <PhoneListCard flush heading={TRADE_NAMES[type]} onPage={(page) => onType(TRADE_TYPES[page]!)} onSwipe={swipe}
-      page={TRADE_TYPES.indexOf(type)} pages={pages} view="list" />}</Types>
+    <Types onType={onType} pages={pages} type={type} />
     {/* The shell's shade rises behind this second row, as it does for Home's lanes. */}
     <div className={styles.reach} data-second-bar="" data-single={guest ? "" : undefined}>
       {guest ? null : lists}
@@ -134,11 +134,11 @@ export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType
 /** Nothing while they are read, and for limits the wallet has not signed for yet. */
 function openCount(orders: OpenOrders | undefined, type: OrderType): ReactNode {
   const count = (type === "limit" ? orders?.limit : orders?.dca)?.length;
-  return count ? <small className={`num ${styles.count}`}>{count}</small> : null;
+  return count ? <small className={clsx("num", styles.count)}>{count}</small> : null;
 }
 
 /** The types as tabs over their lists. The line under a tab goes with the finger that swipes the list. */
-function Types({ type, onType, children }: Readonly<{ type: TradeType; onType: (type: TradeType) => void; children: (swipe: (position: number) => void) => ReactNode }>) {
+function Types({ type, onType, pages }: Readonly<{ type: TradeType; onType: (type: TradeType) => void }> & Pick<ComponentProps<typeof PhoneListCard>, "pages">) {
   const bar = useRef<HTMLDivElement>(null);
   // A press on a tab moves the line by itself, and the list follows it.
   const finger = useRef(false);
@@ -152,7 +152,8 @@ function Types({ type, onType, children }: Readonly<{ type: TradeType; onType: (
       if (target instanceof Element && target.closest('[role="tab"]')?.getAttribute("aria-selected") === "true") window.scrollTo({ top: 0, behavior: "smooth" });
     }}><UnderlineTabs label="Ways to trade" names={TRADE_NAMES} onTab={pick} tab={type} tabs={TRADE_TYPES} /></div>
     <div className={styles.lane} onPointerDownCapture={() => { finger.current = true; }}>
-      {children((position) => { if (finger.current) followSwipe(bar.current, position); })}
+      <PhoneListCard flush heading={TRADE_NAMES[type]} onPage={(page) => onType(TRADE_TYPES[page]!)} onSwipe={(position) => { if (finger.current) followSwipe(bar.current, position); }}
+        page={TRADE_TYPES.indexOf(type)} pages={pages} view="list" />
     </div>
   </>;
 }
@@ -174,6 +175,13 @@ type OrderWindowProps = Omit<ComponentProps<typeof OrderForm>, "type" | "coin" |
   onClose: () => void;
 }>;
 
+/** The window's button until its coin is known. */
+function CoinWaits({ verb, retry }: Readonly<{ verb: string; retry: OrderWindowProps["retry"] }>) {
+  return <TradeDock docked>
+    <MainAction block={retry ? { reason: "This coin could not load. Try again", fix: () => void retry() } : null} onPress={() => undefined} verb={verb} waiting="Reading the coin" />
+  </TradeDock>;
+}
+
 /** A new limit or DCA. It stays while the wallet has the press, so an order on its way is never out of sight. */
 function OrderWindow({ type, state, coin, price, holdings, held, onCoin, onClose, ...form }: OrderWindowProps) {
   // The last one stays drawn while the window closes.
@@ -193,9 +201,7 @@ function OrderWindow({ type, state, coin, price, holdings, held, onCoin, onClose
       {list ? <div className={styles.picker}>
         <TokenPicker catalogCoins={ecosystemCoinViews()} current={coin} hidden={amountsHidden} listCoins={listCoins} listHoldings={listHoldings} pins={[]} wallet={holdings}
           onPick={(picked) => { onCoin(picked); setPicking(false); }} />
-      </div> : coin === null ? <TradeDock docked>
-        <MainAction block={form.retry ? { reason: "This coin could not load. Try again", fix: () => void form.retry?.() } : null} onPress={() => undefined} verb={actionVerb(shown, state.side)} waiting="Reading the coin" />
-      </TradeDock> : <>
+      </div> : coin === null ? <CoinWaits retry={form.retry} verb={actionVerb(shown, state.side)} /> : <>
         <div className={styles.coin}>{price}<CoinChip aria-haspopup="dialog" aria-label={`${coin.symbol}. Change coin`} coin={coin} disabled={held} onClick={() => setPicking(true)} /></div>
         <OrderForm {...form} amounts={state.amounts} coin={coin} docked key={`${state.session}:${KINDS[shown]}`} side={state.side} type={shown} />
       </>}

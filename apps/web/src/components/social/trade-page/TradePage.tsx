@@ -83,17 +83,9 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
   const orders = useOpenOrders(address ?? null).data;
   const balances = useOrderBalances(state, view, address);
   const now = useClock();
-  const [below, setBelow] = useState<Below>("orders");
-  const [coins, setCoins] = useState<CoinList>("portfolio");
   const pickFollowed = (followed: WalletCoinView) => {
     setPicked(followed);
     page.openCoin(coinKey(followed.coinType) ?? followed.coinType);
-  };
-  const form = useRef<HTMLDivElement>(null);
-  /** Fills the form and sends nothing. */
-  const fill = (side: TradeSide) => {
-    flushSync(() => page.openSide(side));
-    form.current?.querySelector("input")?.focus();
   };
   const phone = usePhoneLayout();
   const formProps = { balances, closed, coin, onHeld: setHeld, retry: retryCoin ?? retryMarket, state, view, onSide: (side: TradeSide) => { if (state.coin !== null) page.followForm(state.coin, side); } };
@@ -106,34 +98,58 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
       onOpen={(type, side, named) => { if (named) setPicked(named); page.open(type, side); }}
       price={<TradeMarketPrice coin={coin} expected={expected} onMoved={onMoved} view={view} />}
       ordersOf={(type, showing) => <OrderList address={address} guest={guest} showing={showing} type={type} />} /></CoinPositionProvider>
-    : <CoinPositionProvider><ActiveWalletAlone value><PositionActions value={<PositionButtons held={held} onFill={fill} />}>
-      <div className={styles.layout} data-below={below}>
-        <Types held={held} now={now} onPick={page.pickType} orders={orders} type={state.type} />
-        <div className={styles.view}>
-          {/* The attribute gives the chart the coin page's toolbar and its fit to the window. */}
-          <div className={clsx("k-card m", fade.surface, styles.chart)} data-coin-page="trade">
-            <TradeMarketCard coin={coin} expected={expected} limits={orders?.limit ?? undefined} onMoved={onMoved} retry={retryCoin ?? retryMarket} view={view} />
-          </div>
-          <div className={styles.strip}><UnderlineTabs label="Lists" names={{ orders: state.type === "swap" ? "Trades" : "Orders", portfolio: "Portfolio" }} onTab={setBelow} panelGroup="trade-list" tab={below} tabs={BELOW} /></div>
-          <div className={clsx("k-card m", fade.surface, styles.orders)} id="trade-list-orders-panel" inert={held}>
-            {state.type === "swap" ? <Panel title="Your trades"><WalletTrades address={address} guest={guest} nowMs={now} /></Panel>
-              : <Orders address={address} guest={guest} onPick={(type) => page.openCoin(coinKey(type) ?? type)} picked={state.coin} type={state.type} />}
-          </div>
+    : <DesktopTrade {...formProps} address={address} expected={expected} guest={guest} nowMs={now} onCoin={page.openCoin} onFollowed={pickFollowed} onForm={onForm} onMoved={onMoved}
+      onSideOpen={page.openSide} onType={page.pickType} held={held} orders={orders} portfolio={portfolio} switching={switching} />}
+  </div>;
+}
+
+type DesktopProps = Omit<ComponentProps<typeof TradeForm>, "onSwap"> & Pick<ComponentProps<typeof TradeMarketCard>, "expected" | "onMoved"> & Readonly<{
+  address: string | undefined; guest: boolean; held: boolean; nowMs: number;
+  portfolio: TradePortfolio; switching: boolean; orders: OpenOrders | undefined;
+  onType: (type: TradeType) => void;
+  onCoin: (coinType: string) => void;
+  onFollowed: (coin: WalletCoinView) => void;
+  /** Takes the form to a side of the coin on the page. */
+  onSideOpen: (side: TradeSide) => void;
+}>;
+
+/** The page on a computer: the types and the wallet, the coin's chart, and the form that stands beside it. */
+function DesktopTrade({ address, guest, held, nowMs, portfolio, switching, orders, expected, onMoved, onType, onCoin, onFollowed, onSideOpen, ...form }: DesktopProps) {
+  const [below, setBelow] = useState<Below>("orders");
+  const [coins, setCoins] = useState<CoinList>("portfolio");
+  const place = useRef<HTMLDivElement>(null);
+  /** Fills the form and sends nothing. */
+  const fill = (side: TradeSide) => {
+    flushSync(() => onSideOpen(side));
+    place.current?.querySelector("input")?.focus();
+  };
+  return <CoinPositionProvider><ActiveWalletAlone value><PositionActions value={<PositionButtons held={held} onFill={fill} />}>
+    <div className={styles.layout} data-below={below}>
+      <Types held={held} now={nowMs} onPick={onType} orders={orders} type={form.state.type} />
+      <div className={styles.view}>
+        {/* The attribute gives the chart the coin page's toolbar and its fit to the window. */}
+        <div className={clsx("k-card m", fade.surface, styles.chart)} data-coin-page="trade">
+          <TradeMarketCard coin={form.coin} expected={expected} limits={orders?.limit ?? undefined} onMoved={onMoved} retry={form.retry} view={form.view} />
         </div>
-        <div className={styles.trade} ref={form}>
-          <TradeForm {...formProps} onForm={onForm} onSwap={() => page.pickType("swap")} />
-          <CoinPositionSlot orders={false} />
-        </div>
-        <div className={clsx("k-card m", fade.surface, styles.portfolio)} id="trade-list-portfolio-panel" inert={held}>
-          <section aria-label="Coins" className={styles.panel}>
-            <Seg aria-label="Coins shown" className={styles.coinLists} items={COIN_LISTS} onValueChange={setCoins} value={coins} />
-            {coins === "following" ? <FollowedCoins guest={guest} nowMs={now} onPick={pickFollowed} picked={state.coin} />
-              : <WalletCoins guest={guest} onPick={page.openCoin} picked={state.coin} portfolio={portfolio} switching={switching} />}
-          </section>
+        <div className={styles.strip}><UnderlineTabs label="Lists" names={{ orders: form.state.type === "swap" ? "Trades" : "Orders", portfolio: "Portfolio" }} onTab={setBelow} panelGroup="trade-list" tab={below} tabs={BELOW} /></div>
+        <div className={clsx("k-card m", fade.surface, styles.orders)} id="trade-list-orders-panel" inert={held}>
+          {form.state.type === "swap" ? <Panel title="Your trades"><WalletTrades address={address} guest={guest} nowMs={nowMs} /></Panel>
+            : <Orders address={address} guest={guest} onPick={(type) => onCoin(coinKey(type) ?? type)} picked={form.state.coin} type={form.state.type} />}
         </div>
       </div>
-    </PositionActions></ActiveWalletAlone></CoinPositionProvider>}
-  </div>;
+      <div className={styles.trade} ref={place}>
+        <TradeForm {...form} onSwap={() => onType("swap")} />
+        <CoinPositionSlot orders={false} />
+      </div>
+      <div className={clsx("k-card m", fade.surface, styles.portfolio)} id="trade-list-portfolio-panel" inert={held}>
+        <section aria-label="Coins" className={styles.panel}>
+          <Seg aria-label="Coins shown" className={styles.coinLists} items={COIN_LISTS} onValueChange={setCoins} value={coins} />
+          {coins === "following" ? <FollowedCoins guest={guest} nowMs={nowMs} onPick={onFollowed} picked={form.state.coin} />
+            : <WalletCoins guest={guest} onPick={onCoin} picked={form.state.coin} portfolio={portfolio} switching={switching} />}
+        </section>
+      </div>
+    </div>
+  </PositionActions></ActiveWalletAlone></CoinPositionProvider>;
 }
 
 /** What the wallet holds, for the coin the page opens on: undefined while it is read, null when it could not be. */

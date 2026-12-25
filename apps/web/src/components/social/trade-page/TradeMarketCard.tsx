@@ -98,7 +98,7 @@ type OpenProps = Pick<CardProps, "onMoved" | "expected"> & Readonly<{ coin: Wall
 
 /** The coin's live price, and what turns it into dollars and a market cap. */
 function useOpenMarket({ coin, view, onMoved, expected }: OpenProps) {
-  const { coinType, poolKey, decimals, quote, launch, major, graduation } = view;
+  const { coinType, poolKey, decimals, quote, launch, major } = view;
   const live = useLiveCoin({
     coin: coinType, pools: poolKey ? [poolKey] : [], expected: launch && expected, onMigration: onMoved,
     enabled: useLiveScreen() && poolKey !== null && (!launch || expected !== null),

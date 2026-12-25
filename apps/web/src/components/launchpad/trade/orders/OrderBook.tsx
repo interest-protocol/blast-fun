@@ -225,6 +225,8 @@ function useOrderView(scope: Scope, chosen: OrderView | null) {
   };
 }
 
+const PAGE_VIEWS = { open: null, past: "past" } as const;
+
 const NONE: Readonly<Record<OrderView, Readonly<{ title: string; how: string }>>> = {
   DCA: { title: "No DCA running", how: "Open a coin and pick DCA to trade a little at a time." },
   Limit: { title: "No limits waiting", how: "Open a coin and pick Limit to trade at your price." },
@@ -242,12 +244,21 @@ function NoOrders({ address, page, view, orders, failed, retry, locked, onClear 
   return page ? <EmptyActivity title={title}>{how}</EmptyActivity> : <EmptyState compact title={title} />;
 }
 
+/** Under the rows: what did not load, and the next ones. */
+function OrdersEnd({ stale, retry, more, reading }: Readonly<{ stale: boolean; retry: () => unknown; more: ReturnType<typeof useSearch>["more"]; reading: boolean }>) {
+  return <>
+    {stale ? <MissingRows text="Some orders could not load." retry={retry} /> : null}
+    {more || reading ? <MoreButton loading={reading} onMore={() => more?.()} /> : null}
+  </>;
+}
+
 /** One wallet's orders: the DCAs running, the limits waiting, then what is over. */
 function Orders({ address, coinType, kind, page = false, start = null, showing, ...picking }: Scope & Picking & Showing & Readonly<{ page?: boolean; start?: OrderView | null }>) {
   const [list, set] = useState<ListState>({ view: start, query: "", shown: PAGE, read: PAGE });
   const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
   useListContent(page ? "profile:orders" : null, list, set, { restoreOnMount: true });
-  const read = useOrderView({ address, coinType, kind }, showing === "past" ? showing : showing ? null : list.view);
+  // `showing` is the page's own switch, which then decides in place of this list's.
+  const read = useOrderView({ address, coinType, kind }, showing ? PAGE_VIEWS[showing] : list.view);
   const { view, orders, pending, failed, retry } = read;
   const { found, more, reading } = useSearch(orders, list, change);
   const now = useClock();
@@ -259,10 +270,7 @@ function Orders({ address, coinType, kind, page = false, start = null, showing, 
       items={found.slice(0, list.shown)} itemKey={order => order.id} row={order => <OrderRow now={now} onOpen={() => open(order)} order={order} {...picking} />}
       search={coinType ? undefined : { placeholder: "Search orders", value: list.query, onChange: pending ? undefined : text => change({ query: text }) }}
       filter={showing ? undefined : <ListSwitch aria-label="Orders shown" items={kind ? kindViews(kind) : ORDER_VIEWS} value={view} onValueChange={next => change({ view: next, read: PAGE })} />}
-      end={stale || more || reading ? <>
-        {stale ? <MissingRows text="Some orders could not load." retry={retry} /> : null}
-        {more || reading ? <MoreButton loading={reading} onMore={() => more?.()} /> : null}
-      </> : undefined} />
+      end={stale || more || reading ? <OrdersEnd more={more} reading={reading} retry={retry} stale={stale} /> : undefined} />
     {sheet}
   </>;
 }
