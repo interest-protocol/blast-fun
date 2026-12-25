@@ -31,8 +31,8 @@ import { OrdersLine } from "#web/components/launchpad/trade/orders/OrdersLine.ts
 import { MAX_PRICE_LAG_MS, type StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import { usePortfolioSales, type SellJob } from "./use-portfolio-sales.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
-import { recheckFailed } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { recheckFailed } from "#web/lib/query/client.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 import { useWalletSuiName } from "../../account-wallets";
