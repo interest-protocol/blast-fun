@@ -96,7 +96,7 @@ test("on the presale's page the form says one sentence before anything is typed,
   assert.equal(amount.value, "");
   assert.equal(action.textContent, "Enter an amount");
   assert.ok(isOff(action));
-  assert.match(container.textContent!, /You pay.*You get.*Your money is locked until the sale ends\..*Details/s);
+  assert.match(container.textContent!, /You pay.*You get.*Your money is locked until launch\..*Details/s);
   assert.doesNotMatch(container.textContent!, /Full refund|Tokens unlock/, "the page around the form says the terms");
   await act(async () => { setInputValue(amount, "1"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.match(action.textContent!, /^Minimum is /, "the existing minimum still applies");

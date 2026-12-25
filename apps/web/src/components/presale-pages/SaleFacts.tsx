@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 
-import { cappedFrom, everyonePhase, isOversubscribed, perWalletText, teamUnlockState } from "@blast/core/modules/presale/presentation.ts";
+import { cappedFrom, everyonePhase, isOversubscribed, perWalletText, refundsBackers, teamUnlockState } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import { NOT_OPEN_YET, NO_VALUE, bpsShare, opensAt, ppmPct } from "@blast/core/web/format.ts";
@@ -109,12 +109,12 @@ export function PerWalletRow({ detail, now }: DetailProps & Readonly<{ now: numb
 }
 
 /** When it opens or opened, when it ends or ended, and its last day to launch. */
-function TimeRows({ detail }: DetailProps) {
+function TimeRows({ detail, refunds }: DetailProps & Readonly<{ refunds: boolean }>) {
   const { presale: sale } = detail;
   const pending = sale.phase === "pending";
   const opens = pending ? opensAt(sale.start_ms) : sale.opened_ms ?? sale.start_ms;
   const ended = sale.phase === "open" || pending ? null : sale.ended_ms ?? sale.end_ms;
-  const launches = sale.phase === "cancelled" ? null : lastLaunchDay(detail);
+  const launches = refunds ? null : lastLaunchDay(detail);
   return <>
     <Row icon={<ClockIcon />} label={pending ? "Opens" : "Opened"}>{opens === null || opens <= 0 ? NOT_OPEN_YET : <DateStamp at={opens} label="presale opening time" />}</Row>
     <Row icon={<ClockIcon />} label={ended === null ? "Closes" : "Closed"}><DateStamp at={ended ?? sale.end_ms} label="presale closing time" /></Row>
@@ -126,7 +126,7 @@ function TimeRows({ detail }: DetailProps) {
 function LockRows({ detail }: DetailProps) {
   const vesting = detail.terms?.buyer_vesting;
   return <>
-    <Row icon={<LockIcon />} label="Your money">Locked until it closes</Row>
+    <Row icon={<LockIcon />} label="Your money">Locked until launch</Row>
     {vesting === undefined ? null : <Row icon={<CoinsIcon />} label="Your coins">{vesting === null ? "At launch" : `${unlockSpan(vesting)} after you claim`}</Row>}
     <TeamVestingRow detail={detail} />
   </>;
@@ -138,7 +138,7 @@ function CoinRows({ detail: { presale: sale, terms } }: DetailProps) {
     <Row icon={<SwapIcon />} label="Trades on"><DexIdentity venue={sale.venue} /></Row>
     {terms ? <Row icon={<ShieldIcon />} label="Pool liquidity">Locked forever</Row> : null}
     {terms?.trading_fee_ppm == null ? null : <Row icon={<SwapIcon />} label="Trading fee">{ppmPct(terms.trading_fee_ppm)}</Row>}
-    {terms?.holder_fee_bps ? <Row icon={<PieIcon />} label="Holders get">{bpsShare(terms.holder_fee_bps)} of the fees</Row> : null}
+    {terms?.holder_fee_bps ? <Row icon={<PieIcon />} label="Holders get">{bpsShare(Math.floor(terms.holder_fee_bps / 10) * 10)} of the fees</Row> : null}
     {terms?.burnable == null ? null : <Row icon={<CoinsIcon />} label="Supply">{terms.burnable ? "Burnable" : "Fixed"}</Row>}
   </>;
 }
@@ -157,14 +157,14 @@ const plain = (name: string) => name.trim().replace(/^\$/, "").toLowerCase();
 /** Everything a presale fixes that its first screen does not say, one figure a row. */
 export function SaleFacts({ detail, now }: DetailProps & Readonly<{ now: number }>) {
   const { presale: sale } = detail;
-  const cancelled = sale.phase === "cancelled";
+  const refunds = refundsBackers(sale, now);
   return <dl className={cx("kv")}>
     {plain(sale.name) === plain(sale.symbol) ? null : <Row icon={<CoinsIcon />} label="Name">{sale.name}</Row>}
-    <TimeRows detail={detail} />
+    <TimeRows detail={detail} refunds={refunds} />
     <WhoCanJoinRows detail={detail} now={now} />
     <PerWalletRow detail={detail} now={now} />
     {sale.phase === "pending" && sale.interested > 0 ? <Row icon={<PeopleIcon />} label="Interested">{sale.interested.toLocaleString("en-US")}</Row> : null}
-    {cancelled ? null : <>
+    {refunds ? null : <>
       <FundingRuleRows detail={detail} />
       <LockRows detail={detail} />
       <CoinRows detail={detail} />

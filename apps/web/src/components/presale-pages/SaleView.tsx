@@ -453,7 +453,7 @@ function RulesCard({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now:
         <PerWalletRow detail={detail} now={now} />
         <FundingRuleRows detail={detail} />
         <Row icon={<RefundIcon />} label="If target missed">Full refund</Row>
-        <Row icon={<LockIcon />} label="Locked">Until close</Row>
+        <Row icon={<LockIcon />} label="Locked">Until launch</Row>
         <Row icon={<CoinsIcon />} label="Commit fee">None</Row>
       </dl>
     </section>

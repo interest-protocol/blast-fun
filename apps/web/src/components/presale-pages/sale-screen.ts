@@ -1,9 +1,9 @@
-import { fundingState, isCapped, listOnly, saleExact, tinySaleFunding, walletLimits } from "@blast/core/modules/presale/presentation.ts";
+import { cappedFrom, fundingState, isCapped, listOnly, saleExact, tinySaleFunding, walletLimits } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 import { NO_VALUE, NOT_OPEN_YET, opensAt } from "@blast/core/web/format.ts";
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
 import { launchChange, type LaunchChange } from "#web/components/social/bonding/sale-checks.ts";
-import { STOPPED } from "#web/components/social/commit/commit-button.ts";
+import { NOT_FOR_ALL_YET, STOPPED } from "#web/components/social/commit/commit-button.ts";
 import { saleMcaps } from "#web/components/social/commit/commit-view.ts";
 import { unlockSpan } from "#web/components/social/commit/presale-rows.tsx";
 
@@ -33,12 +33,14 @@ export type SaleState =
   /** It stops at its target and has it, or it has ended with it: the creator launches next. */
   | "full"
   | "ended"
+  /** Ended below its target by a read from before the end: a last buy may still be missing from it. */
+  | "counting"
   /** Everyone gets their money back. */
   | "missed"
   | "cancelled";
 
 /** Words, with a time that runs in them: "2h 51m left", "Opens in 3h". */
-export type Words = string | Readonly<{ before: string; to: number; after: string }>;
+export type Words = string | Readonly<{ before: string; to: number; after: string; /** What is read out for them on a button, where a time would be read again at every tick. */ said?: string }>;
 
 /** What the main button does: takes the amount, opens the sign-in, asks the list again or waits for its answer, or says why nobody can press it. */
 export type SaleAction = Readonly<{ kind: "buy" }> | Readonly<{ kind: "sign_in" | "retry" | "waiting" | "blocked"; words: Words }>;
@@ -118,6 +120,12 @@ function buyerState(input: SaleScreenInput, nowMs: number): SaleState {
   }
 }
 
+/** It stops at its target, but its read does not say from when. */
+const capUnread = (detail: SocialPresaleDetail) => detail.terms?.hard_cap === true && cappedFrom(detail) === null;
+
+/** Whether the raise was read once nobody could buy any more. A read without a time counts as one. */
+const readAfterEnd = ({ presale, as_of }: SocialPresaleDetail) => presale.phase !== "open" || (as_of?.timestamp_ms ?? presale.end_ms) >= presale.end_ms;
+
 export function saleState(input: SaleScreenInput, nowMs: number): SaleState {
   const { detail } = input;
   const { phase, relationship, open } = fundingState(detail, nowMs);
@@ -125,8 +133,10 @@ export function saleState(input: SaleScreenInput, nowMs: number): SaleState {
   if (phase === "cancelled") return short ? "missed" : "cancelled";
   if (phase === "pending") return "soon";
   // Nobody can take money out or put any in after the end, so a target missed then stays missed.
-  if (!open) return short && phase === "closed" ? "missed" : "ended";
+  if (!open) return short && phase === "closed" ? (readAfterEnd(detail) ? "missed" : "counting") : "ended";
   if (isCapped(detail, nowMs) && (relationship === "reached" || relationship === "oversubscribed")) return "full";
+  // Only the cap ends a raise on its target to the last atom.
+  if (capUnread(detail) && relationship === "reached") return "full";
   return buyerState(input, nowMs);
 }
 
@@ -141,7 +151,7 @@ const SAYS: Readonly<Record<SaleState, Readonly<{ tone: SaleScreen["tone"]; titl
   anyone: { tone: "go", title: "Anyone can buy", action: SIGN_IN },
   in: { tone: "go", title: "You’re in", action: blocked(STOPPED.limit) },
   not_yet: { tone: "wait", title: "Not your turn yet", sub: STOPPED.notListed },
-  never: { tone: "wait", title: "Allowlist only", sub: "You can buy once it trades", action: blocked(STOPPED.notListed) },
+  never: { tone: "wait", title: "Allowlist only", sub: "You can buy if it launches", action: blocked(STOPPED.notListed) },
   list_first: { tone: "wait", title: "Allowlist first", action: SIGN_IN },
   list_only: { tone: "wait", title: "Allowlist only", action: SIGN_IN },
   // Never read: the size of an answer, drawn as a skeleton.
@@ -149,6 +159,7 @@ const SAYS: Readonly<Record<SaleState, Readonly<{ tone: SaleScreen["tone"]; titl
   unchecked: { tone: "wait", title: "Can’t check the allowlist", sub: "Nothing is wrong with your wallet", action: { kind: "retry", words: "Try again" } },
   full: { tone: "rest", title: "Full", action: blocked(STOPPED.full) },
   ended: { tone: "rest", title: "Launching soon" },
+  counting: { tone: "rest", title: "Sale ended", sub: "Checking the final total" },
   missed: { tone: "rest", title: "Target missed", sub: MONEY_BACK },
   cancelled: { tone: "rest", title: "Sale cancelled", sub: MONEY_BACK },
 };
@@ -183,7 +194,7 @@ function launchBy(full: boolean, detail: SocialPresaleDetail): string {
   return `${full ? "Launches by" : "By"} ${shortUtcDate(new Date(last))}, or all money back`;
 }
 
-const opensToAll = (at: number): Words => ({ before: "Opens to everyone in ", to: at, after: "" });
+const opensToAll = (at: number): Words => ({ before: "Opens to everyone in ", to: at, after: "", said: NOT_FOR_ALL_YET });
 /** When a sale opens to everyone, for a viewer its allowlist keeps out until then. */
 const publicFrom = (access: SaleAccess): number | null => (access.kind === "not_listed" || access.kind === "signed_out" ? access.publicFrom : null);
 
@@ -212,9 +223,12 @@ function lockText(vesting: NonNullable<SocialPresaleDetail["terms"]>["buyer_vest
   return `Your coins: ${unlockSpan(vesting)} after you claim`;
 }
 
+/** Nobody buys any more, and it has not failed. */
+const isOver = (state: SaleState) => state === "full" || state === "ended" || state === "counting";
+
 /** The stretch only the allowlist may buy in, drawn for a viewer it keeps out, and the one for everyone after it. */
 function stretchesOf(tone: SaleScreen["tone"], state: SaleState, access: SaleAccess): readonly Stretch[] {
-  if (state === "full" || state === "ended") return [{ name: null, tone: "off" }];
+  if (isOver(state)) return [{ name: null, tone: "off" }];
   if (access.kind !== "not_listed" && access.kind !== "signed_out") return [{ name: null, tone: tone === "go" ? "go" : "next" }];
   const list: Stretch = { name: "Allowlist", tone: "off" };
   return access.publicFrom === null ? [list] : [list, { name: "Everyone", tone: "next" }];
@@ -225,12 +239,12 @@ const share = (from: number, to: number, now: number) => (to > from ? Math.max(0
 /** How far the sale is. Each of two stretches takes half the line, so a short one can be read too. */
 function placeOf(state: SaleState, { detail: { presale }, access }: SaleScreenInput, nowMs: number): number {
   if (state === "soon") return 0;
-  if (state === "full" || state === "ended") return 1;
+  if (isOver(state)) return 1;
   const middle = publicFrom(access);
   return middle === null ? share(presale.start_ms, presale.end_ms, nowMs) : share(presale.start_ms, middle, nowMs) / 2;
 }
 
-/** `23 of your 100`: the part of a payment made now that stays in, when the raise is past its target. */
+/** `23 of every 100`: the part of a payment made now that stays in, when the raise is past its target. */
 function stays({ raised_atoms: raised, target_atoms: target }: SocialPresaleDetail["presale"]): Readonly<{ stays: string; back: string }> {
   const whole = Number((BigInt(target) * 100n) / BigInt(raised));
   return whole === 0 ? { stays: "Under 1", back: "over 99" } : { stays: String(whole), back: String(100 - whole) };
@@ -239,13 +253,13 @@ function stays({ raised_atoms: raised, target_atoms: target }: SocialPresaleDeta
 function fillNote(state: SaleState, detail: SocialPresaleDetail, relationship: ReturnType<typeof fundingState>["relationship"]): SaleFill["note"] {
   if (state === "missed" || state === "cancelled" || state === "full") return null;
   if (relationship === "below") return ["Not full by the end:", "all your money back"];
-  // A sale whose read does not say whether it stops at its target promises nothing about the rest.
-  if (detail.terms?.hard_cap == null) return null;
+  // A sale whose read does not say whether, or from when, it stops at its target promises nothing about the rest.
+  if (detail.terms?.hard_cap == null || capUnread(detail)) return null;
   if (relationship === "reached") return state === "ended" ? null : ["Full now:", "part of new money comes back"];
   const part = stays(detail.presale);
   return state === "ended"
     ? [`${part.stays} of every 100 got in,`, `${part.back} comes back`]
-    : [`${part.stays} of your 100 gets in now,`, `${part.back} comes back`];
+    : [`${part.stays} of every 100 gets in now,`, `${part.back} comes back`];
 }
 
 /** `4.3× full` from a tenth over, a whole percent before it: cut, so it never says 100% of a target it missed. */
@@ -277,7 +291,7 @@ export function saleScreen(given: SaleScreenInput, nowMs: number): SaleScreen {
   const { tone, title } = SAYS[state];
   const sub = subOf(state, input);
   const launches = state !== "missed" && state !== "cancelled";
-  const buying = state !== "full" && state !== "ended";
+  const buying = !isOver(state);
   return {
     state, tone, sub,
     title: state === "soon" && opensAt(detail.presale.start_ms) === null ? NOT_OPEN_YET : title,

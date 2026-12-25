@@ -39,11 +39,11 @@ export function unlockSpan({ cliff_ms, duration_ms }: NonNullable<NonNullable<Co
   return cliff > 0 ? `${vestingDurationText(cliff)} to ${vestingDurationText(whole)}` : `over ${vestingDurationText(whole)}`;
 }
 
-/** Until when the money is locked and when the coins come: the one sentence of the form on the presale's own page. */
+/** Until when the money is locked and when the coins come. After the end of the sale nobody has their money yet: what did not get in comes back with the claim, after launch. The one sentence of the form on the presale's own page. */
 export function moneyNote(vesting: NonNullable<CommitSaleRead["terms"]>["buyer_vesting"]): string {
-  const locked = "Your money is locked until the sale ends.";
+  const locked = "Your money is locked until launch.";
   if (vesting === undefined) return locked;
-  return `${locked} Coins come ${vesting === null ? "at launch" : `${unlockSpan(vesting)} after you claim`}.`;
+  return `${locked} Coins come ${vesting === null ? "then" : `${unlockSpan(vesting)} after you claim`}.`;
 }
 
 const FULL_REFUND = "Full refund";
@@ -82,7 +82,7 @@ function outcomeRow(detail: CommitSaleRead, terms: CommitTerms): FormFact {
   if (room) return room;
   const { met, fill } = terms;
   if (!met) return { label: TARGET_MISSED, value: FULL_REFUND };
-  const percent = fill < 1 ? Math.max(1, Math.min(99, Math.round(fill * 100))) : 100;
+  const percent = fill < 1 ? Math.max(1, Math.min(99, Math.floor(fill * 100))) : 100;
   return { label: CLOSED_NOW, ...(percent < 100 ? { value: `${percent}% filled, rest refunded`, tone: "warn" as const } : { value: "100% filled" }) };
 }
 
@@ -98,7 +98,7 @@ export function presaleFacts({ detail, input, terms, held, wallet }: Readonly<{ 
   return [
     ...accessRows({ detail, input, wallet }),
     outcomeRow(detail, terms),
-    { label: "Locked", value: input.sale.endMs > input.nowMs ? `Until close, ${timeLeft(input.sale.endMs - input.nowMs)}` : "Until launch" },
+    { label: "Locked", value: input.sale.endMs > input.nowMs ? `Until launch, closes in ${timeLeft(input.sale.endMs - input.nowMs)}` : "Until launch" },
     ...(held ? [] : unlockRows(detail.terms?.buyer_vesting)),
   ];
 }

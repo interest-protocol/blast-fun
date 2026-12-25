@@ -243,7 +243,7 @@ test("Buy estimates nothing before an amount, says its terms as rows, and sends 
   assert.equal(row("If it closed now"), undefined, "nothing is raised yet");
   assert.match(form.textContent!, /At most, if the target is met/);
   assert.equal(row("If target missed"), "Full refund");
-  assert.match(row("Locked") ?? "", /^Until close, /);
+  assert.match(row("Locked") ?? "", /^Until launch, closes in /);
   assert.ok(row("Tokens unlock"), "when the tokens come is said before the press");
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await act(async () => {

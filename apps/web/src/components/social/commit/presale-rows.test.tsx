@@ -66,6 +66,7 @@ test("what a buy comes to is a full refund until the raise, with the buy in it, 
   assert.deepEqual(outcome(target - two - 1n, 2), ["If target missed: Full refund"], "one atom short with the buy in it");
   assert.deepEqual(outcome(target - two, 2), ["If it closed now: 100% filled"], "the buy itself brings the target");
   assert.deepEqual(outcome(target * 4n, 0), ["If it closed now: 25% filled, rest refunded"]);
+  assert.deepEqual(outcome((target * 4255n) / 1000n, 0), ["If it closed now: 23% filled, rest refunded"], "cut, as the page says it");
   // A sale that stops at its target never takes the rest: it hands it back with the buy.
   assert.deepEqual(outcome(target - two / 2n, 2, ALON_NOW), ["Room left: 1 TSUI, rest back at once"]);
   assert.deepEqual(outcome(target - two, 2, ALON_NOW), ["If it closed now: 100% filled"]);

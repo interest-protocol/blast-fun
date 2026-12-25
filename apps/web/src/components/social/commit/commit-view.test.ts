@@ -247,6 +247,7 @@ test("§11: each lifecycle's line is the reference's words", () => {
   assert.equal(saleDialogLine(sale({ phase: "trading", multiple: "4.2000" }), now), "Trading on Cetus at 4.2× the presale price.");
   assert.equal(saleDialogLine(sale({ phase: "trading", multiple: null }), now), "Trading on Cetus.");
   assert.equal(saleDialogLine(sale({ phase: "cancelled" }), now), "The target was missed, so everyone can claim a full refund.");
+  assert.equal(saleDialogLine(sale({ phase: "cancelled", raised_atoms: sale().presale.target_atoms }), now), "The sale was cancelled, so everyone can claim a full refund.");
   // `closed` is this app's phase, which the reference has no state for.
   assert.equal(saleDialogLine(sale({ phase: "closed" }), now), "It closed. Blast is settling it on Sui; claims open once it has.");
 });

@@ -138,7 +138,7 @@ test("OA-43: signed in under the commit host, the open sale's box is the dialog'
   assert.equal(panel?.getAttribute("data-key"), MRDN);
   assert.equal(reads.length, 1, "one quote read on arrival");
   assert.equal(primary(root)?.textContent, "Enter an amount", "a fresh box is empty: no default amount to type into (#1012)");
-  for (const label of ["You pay", "You get", "Your money is locked until the sale ends."]) assert.ok(root.textContent?.includes(label), label);
+  for (const label of ["You pay", "You get", "Your money is locked until launch."]) assert.ok(root.textContent?.includes(label), label);
   assert.match(panel!.querySelector("[data-held-commitment]")?.textContent ?? "", /^You put in100 USDCIf target met≈ .*MRDNTokens unlock/, "what the viewer has in it stands in the same form, in the sale's coin");
   assert.equal(button(root, /Blast in$/), undefined, "no Blast in button beside it");
   assert.ok(panel?.contains(primary(root) as unknown as Node));

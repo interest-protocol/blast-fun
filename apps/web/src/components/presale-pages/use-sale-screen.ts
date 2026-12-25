@@ -46,5 +46,5 @@ export function useWords(words: Words, now: number): string {
 /** What keeps the main button shut whatever the viewer enters. */
 export function useLockedBlock(words: Words, now: number): ActionBlock {
   const reason = useWords(words, now);
-  return { reason, tone: "locked", ...(typeof words !== "string" && { said: NOT_OPEN_YET }) };
+  return { reason, tone: "locked", ...(typeof words !== "string" && { said: words.said ?? NOT_OPEN_YET }) };
 }

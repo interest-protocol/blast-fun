@@ -32,7 +32,7 @@ test("Details says what the first screen leaves out, one figure a row", () => {
   const detail = withTerms({ buyer_vesting: null, trading_fee_ppm: 2_500, holder_fee_bps: 5_000, launch_window_ms: 86_400_000, burnable: false, hard_cap: false });
   assert.deepEqual(facts(detail).slice(0, -3), [
     "Name: Meridian", "Opened: 2 Oct ’26", "Closes: 4 Oct ’26", "Launches by: 5 Oct ’26", "Who can join: Anyone", "Per wallet: 10 USDC to 25,000 USDC",
-    "Above target: Shared out, rest refunded", "Your money: Locked until it closes", "Your coins: At launch", "Team lock: 12 mo, 3-mo cliff",
+    "Above target: Shared out, rest refunded", "Your money: Locked until launch", "Your coins: At launch", "Team lock: 12 mo, 3-mo cliff",
     "Trades on: Cetus", "Pool liquidity: Locked forever", "Trading fee: 0.25%", "Holders get: 50% of the fees", "Supply: Fixed",
   ]);
   assert.deepEqual(facts(detail).slice(-3).map((row) => row.split(":")[0]), ["Coin address", "Creator wallet", "Audit"]);
@@ -42,6 +42,16 @@ test("what could not be read has no row and promises nothing", () => {
   const unread = facts({ ...mrdn, presale: { ...mrdn.presale, hard_cap: null }, terms: null }).map((row) => row.split(":")[0]);
   for (const label of ["Launches by", "Above target", "Stops at target", "Your coins", "Pool liquidity", "Trading fee", "Holders get", "Supply"]) assert.ok(!unread.includes(label), label);
   assert.equal(fact(withTerms({ hard_cap: null }), "Stops at target"), null);
+});
+
+test("a sale that ended below its target promises no launch in its Details, settled or not", () => {
+  const short = { ...withTerms({ launch_window_ms: 86_400_000 }), presale: { ...mrdn.presale, end_ms: FIXTURE_NOW } };
+  const labels = facts(short).map((row) => row.split(":")[0]);
+  for (const label of ["Launches by", "Your coins", "Pool liquidity"]) assert.ok(!labels.includes(label), label);
+});
+
+test("the holders' part of the fees is cut, never rounded up", () => {
+  assert.equal(fact(withTerms({ holder_fee_bps: 4_296 }), "Holders get"), "42.9% of the fees");
 });
 
 test("a cancelled sale's Details have no launch, no lock and no target rule", () => {

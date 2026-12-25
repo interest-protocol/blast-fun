@@ -361,7 +361,7 @@ export function saleDialogLine(detail: CommitSaleRead, nowMs: number): string {
         : `Trading on ${venueName(sale.venue)} at ${times.toFixed(1)}× the presale price.`;
     }
     case "cancelled":
-      return "The target was missed, so everyone can claim a full refund.";
+      return `${BigInt(sale.raised_atoms) < BigInt(sale.target_atoms) ? "The target was missed" : "The sale was cancelled"}, so everyone can claim a full refund.`;
     case "closed":
       return "It closed. Blast is settling it on Sui; claims open once it has.";
     default:

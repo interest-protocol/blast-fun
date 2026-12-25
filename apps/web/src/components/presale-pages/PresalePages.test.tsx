@@ -86,7 +86,7 @@ test("graduated sales leave the shell rail empty for the shared coin ticket", ()
 
 test("an open sale's box waits as the whole purchase form, without the trading form placeholder", () => {
   const html = renderToStaticMarkup(signedIn(<SaleAside detail={fixtureDetail("mrdn")} kit={null} nowMs={FIXTURE_NOW} />));
-  assert.match(text(html), /You pay .*You get .*You put in 100 USDC If target met ≈ .*Tokens unlock.*Your money is locked until the sale ends\. Details Buy MRDN Loading presale terms/);
+  assert.match(text(html), /You pay .*You get .*You put in 100 USDC If target met ≈ .*Tokens unlock.*Your money is locked until launch\. Details Buy MRDN Loading presale terms/);
   assert.doesNotMatch(html, /aria-label="Loading trading form"/);
 });
 
@@ -138,7 +138,7 @@ test("each phase's side box says what the viewer can do, or what they put in and
   const box = (key: string, signed = true) => text(renderToStaticMarkup(signed
     ? signedIn(<SideBox detail={fixtureDetail(key)} entry={fixtureViewer()[fixtureId(key)]} now={FIXTURE_NOW} />)
     : signedOut(<SideBox detail={fixtureDetail(key)} entry={null} now={FIXTURE_NOW} />))).trim();
-  assert.match(box("sabl"), /^Buy SABL You pay .*Your money is locked until the sale ends\. Details Opens in 11d 0h/);
+  assert.match(box("sabl"), /^Buy SABL You pay .*Your money is locked until launch\. Details Opens in 11d 0h/);
   assert.equal(box("cblt"), "You put in 500 USDC You get ≈ 401,413 CBLT Tokens unlock — Comes back 98.587026 USDC");
   assert.match(box("kstl"), /Allocation 600K KSTL Current value \$1,260/);
   assert.equal(box("kstl", false), "");

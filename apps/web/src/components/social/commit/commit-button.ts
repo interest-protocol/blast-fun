@@ -19,8 +19,11 @@ export const STOPPED = {
   signIn: "Sign in to buy",
 } as const;
 
+/** Read out while only the allowlist may buy, and everyone may later. */
+export const NOT_FOR_ALL_YET = "Not open to everyone yet";
+
 /** Only time opens it. What is read out leaves the time out: it would be read again at every tick. */
-export const opensToEveryone = (inMs: number): ActionBlock => ({ reason: `Opens to everyone in ${timeLeft(inMs)}`, said: "Not open to everyone yet", tone: "locked" });
+export const opensToEveryone = (inMs: number): ActionBlock => ({ reason: `Opens to everyone in ${timeLeft(inMs)}`, said: NOT_FOR_ALL_YET, tone: "locked" });
 
 export type CommitButton = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "buys" | "asPressed" | "terms">;
 

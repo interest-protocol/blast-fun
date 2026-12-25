@@ -35,7 +35,7 @@ function screen(detail: SocialPresaleDetail, reads: SaleAccessReads = NOT_LISTED
 /** What a visitor reads and may press: the big words, the line under them, the button. */
 const says = ({ state, tone, title, sub, action }: SaleScreen) => [state, tone, title, sub, action && ("words" in action ? action.words : action.kind)];
 const left = { before: "", to: END, after: " left" };
-const toAll = { before: "Opens to everyone in ", to: OPENS, after: "" };
+const toAll = { before: "Opens to everyone in ", to: OPENS, after: "", said: "Not open to everyone yet" };
 const HARD_CAP: Partial<Terms> = { hard_cap: true, hard_cap_from_ms: START };
 const full = { raised_atoms: base.presale.target_atoms };
 
@@ -66,7 +66,7 @@ test("the allowlist first: who is not on it waits for everyone's turn, and the p
 
 test("the allowlist only: never the viewer's turn, so the page says when they can buy instead", () => {
   const never = screen(list());
-  assert.deepEqual(says(never), ["never", "wait", "Allowlist only", "You can buy once it trades", "You’re not on the allowlist"]);
+  assert.deepEqual(says(never), ["never", "wait", "Allowlist only", "You can buy if it launches", "You’re not on the allowlist"]);
   assert.deepEqual(never.line?.stretches, [{ name: "Allowlist", tone: "off" }]);
   assert.deepEqual(says(screen(list(), OUT)), ["list_only", "wait", "Allowlist only", left, "Sign in to buy"]);
 });
@@ -131,11 +131,11 @@ test("no price: both market caps in the sale's coin, the same percent; no terms:
 test("too much money: the line stays, the bar says how much of a payment gets in now", () => {
   const over = (raised: string, terms: Partial<Terms> = {}) => screen(sale({ raised_atoms: raised, target_atoms: "25000000000", target_usd: "25000.00" }, terms));
   const nogas = over("108042000000");
-  assert.deepEqual(nogas.fill, { text: "4.3× full", percent: 100, target: "25,000 USDC", note: ["23 of your 100 gets in now,", "77 comes back"] });
+  assert.deepEqual(nogas.fill, { text: "4.3× full", percent: 100, target: "25,000 USDC", note: ["23 of every 100 gets in now,", "77 comes back"] });
   assert.deepEqual([nogas.state, nogas.line], ["can_buy", screen(sale()).line]);
   assert.deepEqual([over("26000000000").fill?.text, over("25000000001").fill?.text, over("24999999999").fill?.text, over("1").fill?.text], ["104% full", ">100% full", "99% full", "<1% full"]);
   assert.deepEqual(over("25000000000").fill?.note, ["Full now:", "part of new money comes back"]);
-  assert.deepEqual(over("9000000000000").fill?.note, ["Under 1 of your 100 gets in now,", "over 99 comes back"]);
+  assert.deepEqual(over("9000000000000").fill?.note, ["Under 1 of every 100 gets in now,", "over 99 comes back"]);
   assert.equal(over("108042000000", { hard_cap: null }).fill?.note, null, "nothing is promised while the sale's own rule is unknown");
 });
 
@@ -146,6 +146,10 @@ test("a sale that stops at its target is full once it has it, and not a moment b
   assert.equal(screen(sale(full, { hard_cap: true, hard_cap_from_ms: NOW + 1 })).state, "can_buy");
   assert.equal(screen(sale({}, HARD_CAP)).state, "can_buy", "room is left");
   assert.equal(screen(list(HARD_CAP, full)).state, "full", "full is full, whoever asks");
+  // A server that says it stops there, but not from when.
+  const unread = screen(sale(full, { hard_cap: true }));
+  assert.deepEqual([unread.state, unread.fill?.note], ["full", null]);
+  assert.equal(screen(sale({ raised_atoms: "260000000000" }, { hard_cap: true })).fill?.note, null, "no promise about the rest");
 });
 
 test("ended with its target: no button, and the last day to launch when the read says it", () => {
@@ -167,7 +171,9 @@ test("target missed or sale cancelled: all money goes back, and no launch is dra
     const shown = screen(detail, NOT_LISTED, { now: END });
     assert.deepEqual([says(shown), shown.line, shown.fill?.text, shown.fill?.note], [["missed", "rest", "Target missed", "All money goes back", null], null, "4% full", null]);
   }
-  assert.equal(screen(sale(kares), NOT_LISTED, { now: END }).state, "missed", "by the clock, before the read says so");
+  const ended = (timestamp_ms: number) => screen({ ...sale(kares), as_of: { ...base.as_of!, timestamp_ms } }, NOT_LISTED, { now: END });
+  assert.equal(ended(END).state, "missed", "by the clock, before the read says so");
+  assert.deepEqual(says(ended(END - 1)), ["counting", "rest", "Sale ended", "Checking the final total", null], "a last buy may be missing from a read before the end");
   assert.deepEqual(says(screen(sale({ ...full, phase: "cancelled" }))), ["cancelled", "rest", "Sale cancelled", "All money goes back", null]);
 });
 
