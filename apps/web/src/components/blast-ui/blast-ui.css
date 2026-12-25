@@ -340,6 +340,8 @@ html > body:has(> [data-blast-ui][data-theme="dark"]) {
 @media (min-width: 761px) {
   html:where(:has(> body > [data-blast-ui])) { scrollbar-gutter: stable; }
 }
+/* The page behind an open sheet holds still (`sheet-layers.ts`). */
+body[data-sheet-open] { overflow: hidden; }
 
 /* Increase Contrast: the document's scrollbar takes that mode's --hair-2 too (written out, as above). */
 @media (prefers-contrast: more) {

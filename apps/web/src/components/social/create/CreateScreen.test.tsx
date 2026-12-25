@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { after, beforeEach } from "node:test";
 import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
-import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SOCIAL_WALLET_PATH } from "@blast/core/modules/social/contracts/coins.ts";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
@@ -1289,7 +1289,7 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     await act(async () => motion.finishAll());
     assert.equal(dom.document.activeElement, container.querySelector('[data-f="allowlist"][data-cr-upload]'));
     assert.equal(dom.document.querySelector('[role="dialog"]'), null);
-    assert.equal(dom.document.body.style.overflow, "");
+    assert.ok(!pageHeld());
     unchanged();
   };
   try {

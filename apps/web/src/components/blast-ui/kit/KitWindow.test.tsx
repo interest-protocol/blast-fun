@@ -4,7 +4,7 @@ import test from "node:test";
 import postcss from "postcss";
 import type { ReactNode } from "react";
 
-import { installTestDom, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, pageHolds, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 let phone = false;
@@ -121,21 +121,39 @@ test("over an open trade sheet a window stands on top and closes alone", async (
   await gone();
   assert.deepEqual(closed, ["over"], "the sheet under it stays open");
   assert.ok(!below!.hasAttribute("inert"), "and answers again");
-  assert.equal(document.body.style.overflow, "hidden", "with the page behind it still held");
+  assert.ok(pageHeld(), "with the page behind it still held");
 });
 
 test("the page is held until the window over a trade sheet is gone too, and then free", async (t) => {
   const { below, lower, escape, gone } = await openOver(t, trade(true));
   await lower(trade(false));
   await waitFor(() => !below!.isConnected, "the sheet under it to close first");
-  assert.equal(document.body.style.overflow, "hidden");
+  assert.ok(pageHolds().window, "by the window itself");
   await escape();
   await gone();
-  assert.equal(document.body.style.overflow, "");
+  assert.ok(!pageHeld());
 
   const other = await openOver(t, trade(true));
   await other.leave();
-  assert.equal(document.body.style.overflow, "", "also when the page changes with both open");
+  assert.ok(!pageHeld(), "also when the page changes with both open");
+});
+
+test("a sheet over a window holds the page by itself when the window closes first", async (t) => {
+  phone = true;
+  const mount = document.body.appendChild(document.createElement("div"));
+  mount.dataset.blastUi = "";
+  const root = createRoot(mount);
+  t.after(async () => { await act(async () => root.unmount()); mount.remove(); });
+  const show = (swap: boolean, over: boolean) => act(async () => root.render(<>
+    <KitWindow open={swap}><KitWindowPopup title="Swap"><input /></KitWindowPopup></KitWindow>
+    {trade(over)(() => {})}
+  </>));
+  await show(true, false);
+  await show(true, true);
+  await waitFor(() => pageHolds().window && pageHolds().sheet, "both to hold the page");
+  await show(false, true);
+  await waitFor(() => !pageHolds().window, "the window to let go");
+  assert.ok(pageHolds().sheet);
 });
 
 for (const from of ["typed in its field", "with the focus on the page"]) test(`over an open Swap a window dims it, and an Escape ${from} closes it alone`, async (t) => {

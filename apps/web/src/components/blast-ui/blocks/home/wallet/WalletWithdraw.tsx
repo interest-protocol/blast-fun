@@ -1,25 +1,21 @@
 "use client";
 
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { useRef } from "react";
 
 import { guardDoubleTap } from "../../../kit/double-tap.ts";
 import { AmountField, FieldBox, FieldBoxInput, Presets } from "../../../kit/Field.tsx";
-import { CheckIcon, CoinCaretIcon, SearchIcon, WalletIcon } from "../../../Icons.tsx";
-import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
+import { CheckIcon, CoinCaretIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { MainAction, type MainActionProps } from "../../../kit/MainAction.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import { TransactionButton } from "../../../TransactionLink.tsx";
 import { PasteChip } from "../../../kit/PasteChip.tsx";
-import { VerifiedMark } from "../../../kit/Tag.tsx";
-import { Tile, type TileTone } from "../../../kit/Tile.tsx";
 import dock from "../../../kit/window-dock.module.css";
+import { HeldCoinFace, HeldCoinList, type HeldCoinListProps, type HeldCoinMark } from "./HeldCoinList.tsx";
 import { ActionGlyph } from "./wallet-icons.tsx";
 import styles from "./WalletWithdraw.module.css";
 
@@ -34,47 +30,16 @@ export function focusWithdrawField(field: keyof typeof WITHDRAW_FIELD) {
   requestAnimationFrame(() => document.getElementById(WITHDRAW_FIELD[field])?.focus());
 }
 
-/** A coin's mark: SUI and USDC draw their local logo; any other coin its tile (logo or letter on a tint). */
-export type WalletCoinMark = Readonly<{
-  symbol: string;
-  pay: PayCoin | null;
-  src: string | null;
-  toneKey: string;
-  tone?: TileTone;
-}>;
-
-export type WalletWithdrawRow = Readonly<{
-  key: string;
-  mark: WalletCoinMark;
-  name: string;
-  /** The check the coin wears; `aria` says it. */
-  verified?: boolean;
-  verifiedCommunity?: boolean;
-  /** "$4,298.42", or "" without a price. */
-  usd: string;
-  /** "29.04M AUG". */
-  amount: string;
-  /** "AUG, 29.04M, worth $4,298.42. Withdraw". */
-  aria: string;
-}>;
-
 export type WithdrawPreset = 25 | 50 | 75 | 100;
 const PRESETS = [25, 50, 75, 100].map((n) => ({ value: String(n) as `${WithdrawPreset}`, label: n === 100 ? "Max" : `${n}%` }));
 
 export type WalletWithdrawView =
-  | Readonly<{
+  | (Readonly<{
       step: "list";
-      query: string;
-      onQuery: (text: string) => void;
-      /** Null while the wallet loads. */
-      rows: readonly WalletWithdrawRow[] | null;
-      onPick: (key: string) => void;
-      /** Under the list: no match, or nothing to withdraw yet. */
-      note: string | null;
-    }>
+    }> & Pick<HeldCoinListProps, "query" | "onQuery" | "rows" | "onPick" | "note">)
   | Readonly<{
       step: "form";
-      mark: WalletCoinMark;
+      mark: HeldCoinMark;
       /** "Available 140.1 SUI". */
       available: string;
       amount: string;
@@ -113,19 +78,6 @@ export type WalletWithdrawView =
       announce: string;
     }>;
 
-function Mark({ mark, size }: Readonly<{ mark: WalletCoinMark; size: 28 | 32 }>) {
-  return (
-    <span className="ws-ic">
-      {mark.pay ? (
-        // eslint-disable-next-line @next/next/no-img-element -- a local coin mark, as the board draws it
-        <img alt="" height={size} src={PAY_COIN_ICON[mark.pay]} width={size} />
-      ) : (
-        <Tile src={mark.src} symbol={mark.symbol} tone={mark.tone} toneKey={mark.toneKey} />
-      )}
-    </span>
-  );
-}
-
 function FeeRow({ fee }: Readonly<{ fee: "sponsored" | "wallet" }>) {
   return (
     <div>
@@ -153,68 +105,7 @@ export function WalletWithdraw({ view, from, onDeposit }: Readonly<{ view: Walle
 }
 
 function WithdrawList({ view, onDeposit }: Readonly<{ view: Extract<WalletWithdrawView, { step: "list" }>; onDeposit?: () => void }>) {
-  const results = useRef<HTMLDivElement>(null);
-  return (
-    <>
-      <FieldBox className={kitSlots.walletSearch} element="div" size="md" surface="toolbar">
-        <SearchIcon />
-        <FieldBoxInput
-          aria-label="Search your coins"
-          autoComplete="off"
-          id={WITHDRAW_FIELD.query}
-          onChange={(event) => {
-            if (results.current) results.current.scrollTop = 0;
-            view.onQuery(event.currentTarget.value);
-          }}
-          placeholder="Search coin"
-          spellCheck={false}
-          type="search"
-          value={view.query}
-        />
-      </FieldBox>
-      <div className={styles.results} data-ws-results="" ref={results}>
-        {view.rows === null ? (
-          <div className="k-sk-visual"><SkeletonCoins /></div>
-        ) : (
-          <ul aria-label="Your coins" className="ws-cl">
-            {view.rows.map((row) => (
-              <li key={row.key}>
-                <BoardAction surface="walletChoice" aria-label={row.aria} onClick={() => view.onPick(row.key)}>
-                  <Mark mark={row.mark} size={32} />
-                  <span className="ws-crn"><b>{row.mark.symbol}{row.verified || row.verifiedCommunity ? <> <VerifiedMark labelled={false} /></> : null}</b><span>{row.name}</span></span>
-                  <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
-                </BoardAction>
-              </li>
-            ))}
-          </ul>
-        )}
-        {view.note ? <EmptyState compact icon={view.query.trim() ? <SearchIcon /> : <WalletIcon />} role="status" title={view.note}
-          action={view.query.trim() ? <KitButton onClick={() => { view.onQuery(""); focusWithdrawField("query"); }} size="lg">Clear search</KitButton>
-            : onDeposit && <KitButton icon={<ActionGlyph tab="deposit" />} onClick={onDeposit} size="lg">Deposit</KitButton>} /> : null}
-      </div>
-    </>
-  );
-}
-
-/**
- * The coin list before it arrives. Each bar sits in `.ws-cr`'s own flex row, so a stand-in row is
- * the same 56px as a real one and the coins land where the bars stood instead of pushing the panel
- * down. The list carries the breathing, so three rows are one animation.
- */
-function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
-  return (
-    <ul aria-busy="true" aria-label="Your coins" className="ws-cl k-sk-list">
-      {Array.from({ length: count }, (_, index) => (
-        <li aria-hidden="true" key={index}>
-          <span className="ws-cr">
-            <span className="k-sk k-sk-tile sm" />
-            <span className="ws-crn"><span className="k-sk k-sk-l1" /></span>
-            <span className="ws-crv"><span className="k-sk k-sk-fig" /></span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
+  return <HeldCoinList {...view} emptyAction={onDeposit && <KitButton icon={<ActionGlyph tab="deposit" />} onClick={onDeposit} size="lg">Deposit</KitButton>} id={WITHDRAW_FIELD.query} />;
 }
 
 function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }>; from?: WithdrawFrom }>) {
@@ -242,7 +133,7 @@ function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawVie
         top={<span className="num">{view.available}</span>}
         trailing={
           <KitButton aria-disabled={held || undefined} aria-label={`${view.mark.symbol}. Change coin`} className={kitSlots.walletCoin} onClick={view.onChange}>
-            <Mark mark={view.mark} size={28} />
+            <HeldCoinFace mark={view.mark} size={28} />
             <span className="ws-tkn"><b>{view.mark.symbol}</b></span>
             <CoinCaretIcon />
           </KitButton>

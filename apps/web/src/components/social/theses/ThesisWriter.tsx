@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useId, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useContext, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { localTime } from "@blast/core/web/format.ts";
 import type { CoinThesisEligibility, CoinThesisRefusal, CoinThesisStamp } from "@blast/core/web/contracts/coin-theses.ts";
@@ -67,12 +67,12 @@ function useEligibility(coinType: string, bought = false) {
 }
 
 /**
- * The same box right after a buy, in its window. The server may not have seen the buy yet, so nothing it says stops the
- * words: they can be written at once, and Post asks it again.
+ * The same box in its window, on a coin the viewer holds. Right after a buy (`bought`) the server may not have seen it
+ * yet, so nothing it says stops the words: they can be written at once, and Post asks it again.
  */
-export function BoughtThesisWriter({ coinType, symbol, fieldRef, onPosted }: Props & Readonly<{ fieldRef: Ref<HTMLTextAreaElement>; onPosted: () => void }>) {
-  const stamp = useEligibility(coinType, true).data?.stamp;
-  return <Composer coinType={coinType} fieldRef={fieldRef} onPosted={onPosted} request={postBoughtThesis} shows={stamp ? showsOf(stamp) : ""} symbol={symbol} tall />;
+export function WindowThesisWriter({ coinType, symbol, bought, onPosted }: Props & Readonly<{ bought: boolean; onPosted: () => void }>) {
+  const stamp = useEligibility(coinType, bought).data?.stamp;
+  return <Composer coinType={coinType} onPosted={onPosted} request={bought ? postBoughtThesis : undefined} shows={stamp ? showsOf(stamp) : ""} symbol={symbol} tall />;
 }
 
 function SignedInBox({ coinType, symbol }: Props) {
@@ -117,11 +117,10 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
  * The thesis as it will be posted: who writes it and what it shows of them, over the words. What stops the words is on
  * Post; what stopped the post is on the line kept under them.
  */
-function Composer({ coinType, shows, symbol, tall = false, fieldRef, request, onPosted }: Props & Readonly<{
+function Composer({ coinType, shows, symbol, tall = false, request, onPosted }: Props & Readonly<{
   shows: string;
   /** In a window of its own. */
   tall?: boolean;
-  fieldRef?: Ref<HTMLTextAreaElement>;
   request?: typeof postBoughtThesis;
   /** The box closes after a post: until it is gone it keeps the words. */
   onPosted?: () => void;
@@ -156,7 +155,7 @@ function Composer({ coinType, shows, symbol, tall = false, fieldRef, request, on
   return (
     <form className={tall ? undefined : styles.box} aria-label="Post a thesis" ref={form} {...mainActionForm}>
       <ThesisCard open head={<><Me /><span className={styles.shows} id={position}>{shows}</span></>}>
-        <ThesisField fieldRef={fieldRef} tall={tall} text={posted ?? text} onText={(next) => { setText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
+        <ThesisField tall={tall} text={posted ?? text} onText={(next) => { setText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
           describedBy={position} disabled={settled} failure={failure} onSubmit={() => void submit()}
           action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
