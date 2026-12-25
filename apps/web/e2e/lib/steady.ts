@@ -31,8 +31,8 @@ async function places(root: Locator, compare: boolean, until = Infinity): Promis
     const store = window as unknown as { __places?: readonly Place[] };
     const boxOf = (node: Element) => {
       const { x, y, width, height } = node.getBoundingClientRect();
-      // Text may take another width; a field never may.
-      return node.matches("[data-f]") ? [y + scrollY, height, x, width] : [y + scrollY, height];
+      // Text may take another width; a field's box never may. Inside it the input makes room for the words beside it.
+      return node.matches("[data-ui-field], [data-f]:not([data-ui-field] *)") ? [y + scrollY, height, x, width] : [y + scrollY, height];
     };
     if (!compare) {
       store.__places = [form, ...form.querySelectorAll("*")]
@@ -72,11 +72,19 @@ export async function pressHolds(root: Locator, name: string, press: Locator): P
   assert.deepEqual((await places(root, true, until + 1)).slice(0, 5), [], `${name} moves what is above it`);
 }
 
+/** The fields with no room for a figure: one that is 0 px wide holds its value and shows nothing (Create's shares on phones, 2026-12-25). */
+function narrowFields(root: Locator): Promise<(string | null)[]> {
+  return root.locator("input[data-f]:not([type=file]), textarea[data-f]").evaluateAll((nodes) => nodes
+    .filter((node) => node.clientHeight > 0 && node.clientWidth < 24)
+    .map((node) => node.getAttribute("data-f")));
+}
+
 /**
  * Takes every field of `root` from right to wrong and back. Each wrong value must say what is wrong, and nothing on the
  * page may move for it. A field that `cases` does not name fails, so a new one cannot be forgotten.
  */
 export async function walkFields(root: Locator, cases: readonly FieldCase[]): Promise<void> {
+  assert.deepEqual(await narrowFields(root), [], "every field has room to read and type in");
   const known = new Set(cases.map(([path]) => path));
   const shown = await root.locator("input[data-f]:not([type=file]):visible, textarea[data-f]:visible").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-f")!));
   assert.deepEqual(shown.filter((path) => !known.has(path)), [], "every field on the page is walked");
