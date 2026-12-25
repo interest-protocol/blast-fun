@@ -11,6 +11,7 @@ const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ordersKey } = await import("./use-orders.ts");
 const { default: OrderBook } = await import("./OrderBook.tsx");
+const { useOwnSignals } = await import("#web/components/social/signals/use-own-signals.ts");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { portfolioOrders } = await import("#web/components/social/app-home/portfolio/use-portfolio.tsx");
 
@@ -55,6 +56,34 @@ test("a search finds an order far past the first page, in one press, by a ticker
   assert.equal(rows().length, 1);
   await search("");
   assert.equal(rows().length, 10, "reading tickers far down never draws every order");
+});
+
+test("an order's tile waits for its coin's logo, in Orders and in Notifications, and has its letter once the node takes too long", async (t) => {
+  const limit = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => limit.signal);
+  // A node that never answers: a read of it ends only when it is called off.
+  t.mock.method(globalThis, "fetch", (_: unknown, init?: RequestInit) => new Promise<Response>((_, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+  }));
+  const client = createTestQueryClient({ queries: { gcTime: Infinity, staleTime: Infinity } });
+  const filled = dca(1);
+  client.setQueryData(ordersKey("0xa"), { limit: [], dca: [dca(0)] });
+  client.setQueryData(["order-history", "0xa", "dca"], [{ ...filled, overview: { ...filled.overview, tradesRemaining: 0 } }]);
+  client.setQueryData(["order-history", "0xa", "limit"], []);
+  const notified: (boolean | undefined)[] = [];
+  function Notifications() {
+    const { items } = useOwnSignals({ wallet: "0xa", walletPending: false, walletFailed: false, walletRetrying: false });
+    notified.push(...items.map(item => "own" in item && item.own.mark.iconPending));
+    return null;
+  }
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); host.remove(); });
+  await act(async () => root.render(<QueryProvider client={client}><OrderBook address="0xa" /><Notifications /></QueryProvider>));
+  const tile = () => host.querySelector("[data-coin-mark]")?.textContent;
+  assert.deepEqual([tile(), notified.at(-1)], ["", true]);
+  await act(async () => limit.abort());
+  await waitFor(() => tile() === "C" && notified.at(-1) === false, "the letter in both");
 });
 
 test("the portfolio's orders are one line from the first frame on, so the coins under it never move", async (t) => {

@@ -115,7 +115,7 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, wa
   return {
     state,
     // Not in parts while they load: one would push the other away from where it stands.
-    items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)?.data, type => read.get(type)?.isPending ?? false))],
+    items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)?.data, type => read.get(type)?.isLoading ?? false))],
     /** Reads again what has no answer yet. A read that hangs is dropped: asking it once more would only wait for it. */
     retry: () => {
       again();

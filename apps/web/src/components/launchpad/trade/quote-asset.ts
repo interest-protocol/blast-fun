@@ -8,11 +8,11 @@ import { atomsGrouped } from "@blast/core/web/format.ts";
 export type QuoteAsset = Readonly<{ coinType: string; decimals: number; symbol: string; iconUrl: string | null }>;
 
 /** Known canonical assets need no RPC; other quotes require actual metadata, never guessed decimals. */
-export async function readQuoteAsset(client: ClientWithCoreApi, quoteType: string): Promise<QuoteAsset> {
+export async function readQuoteAsset(client: ClientWithCoreApi, quoteType: string, signal?: AbortSignal): Promise<QuoteAsset> {
   const coinType = normalizeStructTag(quoteType);
   const known = createQuoteOf(coinType);
   if (known) return { coinType, decimals: known.decimals, symbol: coinDisplay(coinType, known.symbol, known.name).symbol, iconUrl: null };
-  const { coinMetadata } = await client.core.getCoinMetadata({ coinType });
+  const { coinMetadata } = await client.core.getCoinMetadata({ coinType, signal });
   if (!coinMetadata || !Number.isInteger(coinMetadata.decimals) || coinMetadata.decimals < 0 || coinMetadata.decimals > 19 || !coinMetadata.symbol) {
     throw new Error("The quote coin's metadata is unavailable. Trading cannot determine its amounts.");
   }
