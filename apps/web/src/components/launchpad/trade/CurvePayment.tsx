@@ -276,7 +276,7 @@ export function prefillReadFailed(prefill: CurvePayPrefill | undefined, read: Pi
 
 /** What the prefill says above Buy's button: a failed wallet read with Try again, else the missing-coin words, else nothing. */
 export function prefillNotice(failed: boolean, read: Pick<PrefillWalletRead, "message" | "retry">, missing: MissingPayCoin | null): PrefillNoticeContent | null {
-  if (failed) return { text: read.message ?? "Your wallet could not load. Nothing changed.", retry: read.retry };
+  if (failed) return { text: read.message ?? "Your wallet couldn’t load. Nothing changed.", retry: read.retry };
   return missing === null ? null : { text: missing.text };
 }
 
@@ -404,7 +404,7 @@ function quoteRequest(
   };
 }
 
-/** Home's pay coin first: a coin gone from the wallet, or a wallet that did not load, whose retry is the button. */
+/** Home's pay coin first: a coin gone from the wallet, or a wallet that couldn’t load, whose retry is the button. */
 function prefillSaid(notice: PrefillNoticeContent | null, block: PaymentBlock | null): Pick<CurvePayment, "notice" | "block"> {
   return { notice: notice?.text ?? null, block: notice?.retry ? { reason: "Your coins didn’t load. Try again", fix: notice.retry } : block };
 }

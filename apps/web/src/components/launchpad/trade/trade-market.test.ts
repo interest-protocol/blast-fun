@@ -116,6 +116,14 @@ test("a sale coin's pool, pair coin and decimals come from Home's market read", 
   assert.deepEqual(await read(SALE_COIN, infra({}).browser), { ...sale, poolKey: null });
 });
 
+test("a sale coin blast-infra already knows, on no curve, still takes its sale's pool", async (t) => {
+  home(t, () => Response.json(fixtureCoinMarket({ coin_type: SALE_COIN, presale_id: SALE_ID, pool: { id: POOL_ID, venue: "cetus", coin_atoms: "1", quote_atoms: "1", as_of_ms: 0 } })));
+  const known = { ...coinBody("migrated", NOW), coin: SALE_COIN, pools: [VENUE_POOL_KEY] };
+  const market = await read(SALE_COIN, infra({ [`/v1/coins/${SALE_COIN}`]: () => Response.json(known) }).browser);
+  assert.ok(market.kind === "pool");
+  assert.deepEqual([market.presaleId, market.poolKey], [SALE_ID, `cetus:${POOL_ID}`]);
+});
+
 test("a listed coin and SUI are answered by the coin list, with no request", async (t) => {
   const asked = home(t, notFound);
   const { asked: infraAsked, browser } = infra({});

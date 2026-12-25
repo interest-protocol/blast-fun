@@ -56,7 +56,7 @@ function ShowLimits({ address }: Readonly<{ address: string }>) {
       set("idle");
     } catch { set("failed"); }
   }
-  return <EmptyState compact role={state === "failed" ? "alert" : "status"} title={state === "failed" ? "Limits could not load" : "Sign once to see your limits"}
+  return <EmptyState compact role={state === "failed" ? "alert" : "status"} title={state === "failed" ? "Limits couldn’t load" : "Sign once to see your limits"}
     action={<KitButton size="sm" status={state === "busy" ? "busy" : "idle"} onClick={() => void show()}>{state === "failed" ? "Try again" : "Show limits"}</KitButton>}>
     A free signature. Nothing leaves your wallet.
   </EmptyState>;
@@ -239,15 +239,15 @@ type NoOrdersProps = Pick<ReturnType<typeof useOrderView>, "view" | "orders" | "
 function NoOrders({ address, page, view, orders, failed, retry, locked, onClear }: NoOrdersProps) {
   if (locked) return <ShowLimits address={address} />;
   if (orders.length) return <NoMatches what="orders" onClear={onClear} />;
-  if (failed) return <ActivityError title="Orders could not load" retry={retry} />;
+  if (failed) return <ActivityError title="Orders couldn’t load" retry={retry} />;
   const { title, how } = NONE[view];
   return page ? <EmptyActivity title={title}>{how}</EmptyActivity> : <EmptyState compact title={title} />;
 }
 
-/** Under the rows: what did not load, and the next ones. */
+/** Under the rows: what couldn’t load, and the next ones. */
 function OrdersEnd({ stale, retry, more, reading }: Readonly<{ stale: boolean; retry: () => unknown; more: ReturnType<typeof useSearch>["more"]; reading: boolean }>) {
   return <>
-    {stale ? <MissingRows text="Some orders could not load." retry={retry} /> : null}
+    {stale ? <MissingRows text="Some orders couldn’t load." retry={retry} /> : null}
     {more || reading ? <MoreButton loading={reading} onMore={() => more?.()} /> : null}
   </>;
 }
@@ -308,5 +308,5 @@ export default function OrderBook({ coinType, address, drawer, kind, ...picking 
   const wallet = address ?? current.wallet?.address;
   if (wallet) return drawer ? <DrawerOrders key={wallet} address={wallet} /> : <Orders page key={wallet} address={wallet} />;
   if (current.isPending) return <OrdersFrame />;
-  return <OrdersFrame empty={<ActivityError title="Your wallet could not load" retry={() => readAgain(current)} />} />;
+  return <OrdersFrame empty={<ActivityError title="Your wallet couldn’t load" retry={() => readAgain(current)} />} />;
 }

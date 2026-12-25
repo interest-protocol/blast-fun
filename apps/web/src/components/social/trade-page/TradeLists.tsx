@@ -43,7 +43,7 @@ function Followed({ nowMs, picked, onPick }: Omit<FollowingProps, "guest">) {
   const [want, setWant] = useState(FIRST);
   const shown = read.all.slice(0, want);
   const { figuresOf } = useRowFigures(shown, { window: WINDOW, nowMs });
-  if (read.state === "failed") return <ActivityError retry={() => void read.refetch()} title="Following did not load" />;
+  if (read.state === "failed") return <ActivityError retry={() => void read.refetch()} title="Following couldn’t load" />;
   const empty = read.state === "none"
     ? <EmptyState action={<KitButton onClick={() => run("openSearch", "people")} size="sm">Find traders</KitButton>} compact title="No coins or people followed yet" />
     : <EmptyState compact title="No recent buys from people you follow" />;
@@ -70,7 +70,7 @@ export function WalletTrades({ guest, address, nowMs }: TradesProps) {
 
 function Trades({ address, nowMs }: Omit<TradesProps, "guest">) {
   const { feed, rows, results } = useTradeFeed(address ? [address] : [], address !== undefined);
-  if (feed.isError && rows.length === 0) return <ActivityError retry={() => void feed.refetch()} title="Your trades did not load" />;
+  if (feed.isError && rows.length === 0) return <ActivityError retry={() => void feed.refetch()} title="Your trades couldn’t load" />;
   return <TradeList empty={<EmptyState compact title="No trades yet" />} nowMs={nowMs} pending={address === undefined || feed.isPending} results={results} rows={rows}
     end={<ListEnd label="Loading more trades" more={feed.hasNextPage} onMore={() => void feed.fetchNextPage()} pending={feed.isFetchingNextPage}
       retry={feed.isFetchNextPageError ? () => void feed.fetchNextPage() : undefined} shown={rows.length} />} />;

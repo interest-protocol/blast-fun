@@ -43,7 +43,7 @@ function Figures({ portfolio, switching, orders }: WalletProps & Readonly<{ orde
   const { state, hidden, coins, suiPrice, retryHoldings } = portfolio;
   if (switching || state.status === "loading") return <span className={styles.total}><SkeletonText>$0,000</SkeletonText></span>;
   const { value, today, hasUnpricedAssets } = headerWallet(state, hidden);
-  if (value === null) return <p className={styles.unread}>Your wallet could not load <RetryButton line retry={retryHoldings} /></p>;
+  if (value === null) return <p className={styles.unread}>Your wallet couldn’t load <RetryButton line retry={retryHoldings} /></p>;
   const parts = walletParts(state);
   const waiting = orders && orderMoney(orders, coinRates(coins ?? [], suiPrice));
   return <>
@@ -90,7 +90,7 @@ function Cash({ portfolio: { state, hidden }, picked, onPick }: Pick<WalletProps
 function Coins({ portfolio, switching, picked, onPick }: WalletProps & Picking) {
   const { positions, coins, hidden, holdingsMessage, retryHoldings } = portfolio;
   const preferences = usePositionPreferences();
-  if (!switching && positions === "unavailable") return <ActivityError title={holdingsMessage ?? "Positions could not load"} retry={retryHoldings} />;
+  if (!switching && positions === "unavailable") return <ActivityError title={holdingsMessage ?? "Positions couldn’t load"} retry={retryHoldings} />;
   const pending = switching || positions === "pending" || coins === null;
   const rows = pending ? [] : coins.map((coin) => ({ ...position(coin, hidden), coinType: coinKey(coin.coin_type) ?? coin.coin_type }));
   return <PositionList {...preferences} coins={rows} empty={<EmptyState compact title="No coins yet" />} onPick={(coin) => { if (coin.coinType) onPick(coin.coinType); }}

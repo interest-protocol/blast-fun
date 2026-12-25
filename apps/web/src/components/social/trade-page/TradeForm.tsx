@@ -54,7 +54,7 @@ export function TradeForm({ state, coin, ...form }: FormProps) {
   const [recent, setRecent] = useState<readonly WalletCoinView[]>([]);
   useEffect(() => idleCode(warmAggregator), []);
   let body: ReactNode = <><FormTitle type={state.type} /><TradeLoading /></>;
-  if (!coin && form.retry) body = <ActivityError retry={form.retry} title="This coin could not load" />;
+  if (!coin && form.retry) body = <ActivityError retry={form.retry} title="This coin couldn’t load" />;
   else if (coin && state.type === "swap") {
     body = <SwapForm amounts={state.amounts} coin={coin} key={state.session} onForm={form.onForm} onHeld={form.onHeld}
       onRecent={(picked) => setRecent((list) => withRecent(list, picked))} recent={recent} side={state.side} />;
@@ -121,7 +121,7 @@ function NoMarketYet({ type, side, coin, view, retry, closed, onSwap, docked }: 
   if (presaleOf(coin)) block = { reason: openPresaleOf(coin) ? `${coin.symbol} is still in presale` : `${coin.symbol} isn’t trading right now`, fix: onSwap };
   else if (closed) block = { reason: "Orders are not open here yet" };
   else if (none) block = { reason: `No ${TRADE_NAMES[type]} for ${coin.symbol}` };
-  else if (retry) block = { reason: "The price did not load. Try again", fix: () => void retry() };
+  else if (retry) block = { reason: "The price couldn’t load. Try again", fix: () => void retry() };
   else if (late) block = { reason: `No price for ${coin.symbol} right now` };
   return <div aria-labelledby={`trade-order-tab-${side}`} className={styles.noMarket} id={`trade-order-panel-${side}`} role="tabpanel">
     <TradeDock docked={docked}><MainAction data-trade="" block={block} onPress={() => undefined} verb={actionVerb(type, side)} waiting="Reading the price" /></TradeDock>

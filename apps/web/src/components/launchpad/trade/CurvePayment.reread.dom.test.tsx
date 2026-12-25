@@ -81,7 +81,7 @@ test("a coin that pays by route pays only with the price for what was typed", as
   assert.ok(payment().payment?.quoteId);
 });
 
-test("a wallet that did not load keeps its code and reference above the button that reads it again", async (t) => {
+test("a wallet that couldn’t load keeps its code and reference above the button that reads it again", async (t) => {
   let asked = 0;
   const { payment, press } = await payWithUsdc(t, () => {
     asked += 1;

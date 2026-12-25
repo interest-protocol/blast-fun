@@ -178,7 +178,7 @@ type OrderWindowProps = Omit<ComponentProps<typeof OrderForm>, "type" | "coin" |
 /** The window's button until its coin is known. */
 function CoinWaits({ verb, retry }: Readonly<{ verb: string; retry: OrderWindowProps["retry"] }>) {
   return <TradeDock docked>
-    <MainAction block={retry ? { reason: "This coin could not load. Try again", fix: () => void retry() } : null} onPress={() => undefined} verb={verb} waiting="Reading the coin" />
+    <MainAction block={retry ? { reason: "This coin couldn’t load. Try again", fix: () => void retry() } : null} onPress={() => undefined} verb={verb} waiting="Reading the coin" />
   </TradeDock>;
 }
 

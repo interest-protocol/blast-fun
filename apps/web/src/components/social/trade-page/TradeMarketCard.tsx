@@ -76,7 +76,7 @@ type CardProps = Readonly<{
 /** The coin page's own chart card: the coin, its market cap and its chart. */
 export function TradeMarketCard({ coin, view, retry, ...market }: CardProps) {
   if (view && coin) return <CoinOpenedAtProvider key={view.coinType}><OpenMarket {...market} coin={coin} view={view} /></CoinOpenedAtProvider>;
-  if (retry) return <MarketFrame coin={coin} price={null}><ActivityError retry={retry} title="The chart could not load" /></MarketFrame>;
+  if (retry) return <MarketFrame coin={coin} price={null}><ActivityError retry={retry} title="The chart couldn’t load" /></MarketFrame>;
   if (view === null && coin) return <MarketFrame coin={coin} price={null}><EmptyState title={`No chart for ${coin.symbol} yet`} /></MarketFrame>;
   return <MarketFrame coin={coin} price={waitingPrice}>{waitingChart}</MarketFrame>;
 }
