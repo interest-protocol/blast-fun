@@ -10,11 +10,13 @@ const { document } = installTestDom();
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { environmentManager, timeoutManager } = await import("@tanstack/react-query");
-const { act } = await import("react");
+const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeStrip } = await import("./HomeRankings.tsx");
 const { usePhoneTicker } = await import("./use-phone-ticker.tsx");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
+const { SocialAccountContext } = await import("../use-social-account.ts");
 
 // It took this process for a server, where a query sets no timer.
 environmentManager.setIsServer(() => false);
@@ -176,4 +178,44 @@ test("the desktop Top 10 asks again by itself after a failed read", async (t) =>
   }
   const [again] = timers.times();
   assert.ok(again! >= 11_000 && again! <= 19_000, String(again));
+});
+
+// Fails if the strip names the viewer's own buy with its amount in the moment before it knows their wallets.
+test("while balances hide, the strip shows no trade until the viewer's account is read", async (t) => {
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => undefined));
+  const queries = createTestQueryClient({ queries: { gcTime: 600_000 } });
+  queries.setQueryData(trendingPageOptions("24h", "trending", HOME_PAGE_DEFAULT).queryKey, pageOf([coin("ONE", 300)]));
+  const page = document.body.appendChild(document.createElement("div"));
+  document.body.setAttribute("data-blast-ui", "");
+  const root = createRoot(page);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    page.remove();
+    queries.clear();
+    setShellPref("amountsHidden", false);
+    document.body.removeAttribute("data-blast-ui");
+  });
+  const board: { history?: ReturnType<typeof usePhoneTicker>["tradeHistory"] } = {};
+  function Strip() {
+    const { ticker, tradeHistory } = usePhoneTicker({ nowMs: NOW, live: false });
+    useEffect(() => { board.history = tradeHistory; });
+    return ticker;
+  }
+  const show = (status: string) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+    <SocialAccountContext value={{ status, account: status === "ready" ? { callsign: "me", wallets: [] } : null } as unknown as Parameters<typeof SocialAccountContext>[0]["value"]}>
+      <Strip />
+    </SocialAccountContext>
+  </AppRouterContext>)));
+  await act(async () => setShellPref("amountsHidden", true));
+  await show("loading");
+  const cat = { presale_id: null, launch_id: null, coin_type: "0xa::c::CAT", symbol: "CAT", name: "CAT", icon_url: null, decimals: 9 };
+  await act(async () => board.history!.setTrade({
+    id: "43:1:0:0", coin: cat, side: "buy", atMs: NOW, actor: `0x${"a".repeat(64)}`, amount: 12, pay: "SUI", big: false, expiresAt: Date.now() + 60_000,
+  }));
+  assert.doesNotMatch(page.textContent, /CAT/);
+  assert.match(page.textContent, /ONE/, "the Top 10 stands there meanwhile");
+  await show("error");
+  assert.doesNotMatch(page.textContent, /CAT/);
+  await show("ready");
+  assert.match(page.textContent, /12.SUI/, "it is another trader's");
 });
