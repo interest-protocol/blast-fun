@@ -71,7 +71,7 @@ async function home(t: TestContext, answer: () => Response, older?: SocialPortfo
   const quickBuys = createQuickBuys();
   const seen: { portfolio?: Portfolio } = {};
   function Home() {
-    const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: null, balances: null, trading: true, rowTrades: true, token: async () => "token" });
+    const portfolio = usePortfolio({ quick: { pay: "sui", amount: "1", slippageBps: 100 }, quickBuys, tap: () => {}, board: null, balances: null, trading: true, rowTrades: true });
     useLayoutEffect(() => { seen.portfolio = portfolio; });
     return null;
   }
@@ -110,7 +110,8 @@ test("a first wallet read that failed comes back by itself", async (t) => {
   assert.equal(seen.portfolio?.positions, "unavailable");
   up = true;
   await pass(20);
-  assert.equal((seen.portfolio?.positions as ReadonlySet<string>).size, 1);
+  const positions = seen.portfolio?.positions;
+  assert.ok(typeof positions === "object" && positions.size === 1);
 });
 
 test("an answered wallet read behind the summary is asked again every five seconds until it catches up", async (t) => {
