@@ -6,7 +6,7 @@
  */
 
 /* The kit's columns, inset and picture in rem: a phone's text grows with its width, and what reaches back under the picture grows with it. */
-[data-blast-ui] .row:global(.hp) { grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 0.75rem; padding-inline: 1rem; }
+[data-blast-ui] .post:global(.hp) { grid-template-columns: 2.5rem minmax(0, 1fr); column-gap: 0.75rem; padding-inline: 1rem; }
 [data-blast-ui] .avatar :global(:is(.k-av, .k-tile)) { --k-s: 2.5rem; }
 [data-blast-ui] .main:global(.hp-main) { gap: 0.5rem; }
 .avatar { display: flex; }

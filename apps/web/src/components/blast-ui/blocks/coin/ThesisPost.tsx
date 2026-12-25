@@ -92,7 +92,7 @@ export function ThesisPost({
 }>) {
   const heading = useId();
   return (
-    <article aria-labelledby={heading} className={clsx("hp hpp", styles.row, fresh && "k-new", press?.open && "hp-x", stamp && styles.stampedRow, words && styles.leadWords)}
+    <article aria-labelledby={heading} className={clsx("hp hpp", styles.post, fresh && "k-new", press?.open && "hp-x", stamp && styles.stampedRow, words && styles.leadWords)}
       data-list-row={rowId} data-pid={rowId} data-t={coin} tabIndex={focusable ? -1 : undefined}>
       <div className={clsx("hp-av", styles.avatar)}>{avatar}</div>
       <div className={clsx("hp-main", styles.main)}>
