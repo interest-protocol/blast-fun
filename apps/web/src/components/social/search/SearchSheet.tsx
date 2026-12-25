@@ -2,6 +2,7 @@
 
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -250,10 +251,14 @@ function searchLabels(topic: string | undefined) {
   return { title: "Search", placeholder: "Coins, presales, people" };
 }
 
-const RailSearch = lazy(() => import("../app-home/search/RailSearch.tsx"));
+const loadRailSearch = () => import("../app-home/search/RailSearch.tsx");
+const LateRailSearch = lazy(loadRailSearch);
+let loadedRailSearch: Awaited<ReturnType<typeof loadRailSearch>>["default"] | undefined;
+/** Its code only, ahead of the first press. A failed load is asked for again by the press. */
+const warmRailSearch = () => void loadRailSearch().then((code) => { loadedRailSearch = code.default; }, () => undefined);
 
 export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
-  const [rail, setRail] = useState<{ opener: HTMLElement | null } | null>(null);
+  const [rail, setRail] = useState<{ opener: HTMLElement | null; RailSearch: typeof LateRailSearch | NonNullable<typeof loadedRailSearch> } | null>(null);
   const viewer = useSocialViewer();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -268,13 +273,16 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   const results = useRef<HTMLDivElement>(null);
   const ids = useId();
 
+  useEffect(() => trading === undefined ? undefined : idleCode(warmRailSearch), [trading]);
+
   const [topic, setTopic] = useState<string>();
   const peopleOnly = topic === "people";
   const markets = topic === "markets";
   const labels = searchLabels(topic);
   useShellAction("openSearch", (next) => {
     if (!next && trading !== undefined) {
-      setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null });
+      // Loaded code skips `lazy`: React holds back what a lazy part draws late for 300 ms, even when its code is here.
+      setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null, RailSearch: loadedRailSearch ?? LateRailSearch });
       return;
     }
     setTopic(next);
@@ -450,7 +458,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   );
 
   if (rail) return <Suspense fallback={<span className="sr" role="status">Opening search…</span>}>
-    <RailSearch trading={!!trading} opener={rail.opener} onClosed={() => setRail(null)} />
+    <rail.RailSearch trading={!!trading} opener={rail.opener} onClosed={() => setRail(null)} />
   </Suspense>;
   return (
     <Sheet
