@@ -178,9 +178,8 @@ export function withoutDiagnostic(message: string): string {
 }
 
 /**
- * A diagnostic message split for display (docs/errors.md keeps the code and
- * reference visible): the plain sentence, and the "Code: …" tail for a muted
- * second line. Detail is null when the message carries no code, or one that repeats the sentence.
+ * A diagnostic message split for display: the plain sentence, and the "Code: …" tail
+ * that stays in the page for support, off screen (docs/errors.md). Detail is null when the message carries no code, or one that repeats the sentence.
  */
 export function splitDiagnostic(message: string): Readonly<{ text: string; detail: string | null }> {
   const at = message.search(DIAGNOSTIC);

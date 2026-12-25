@@ -50,7 +50,7 @@
 }
 
 /* Under the centred message it belongs to, or under the last row. */
-.retry {
+:global([data-blast-ui]) .retry:global(.k-btn) {
   display: flex;
   width: fit-content;
   margin: .75rem auto 0;
