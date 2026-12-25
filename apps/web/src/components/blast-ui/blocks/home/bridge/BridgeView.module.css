@@ -53,7 +53,7 @@
 @media (width > 760px) and (height >= 40rem) { .go.go { background: none; } }
 @container (height >= 40rem) { .go.go { background: none; } }
 /* A strip too low for a field above it, as over a keyboard on a phone held sideways: it scrolls with the form. */
-@container (height < 14rem) { .go.go { position: static; } }
+@container (height < 16rem) { .go.go { position: static; } }
 /* A field in use stops above it. Firefox before 121 has no :has(). */
 [data-blast-ui] :is(:global(.k-sheet), :global(.k-dialog)):has(.go) { scroll-padding-block-end: 5rem; }
 @supports not selector(:has(*)) { .step input { scroll-margin-block-end: 5rem; } }

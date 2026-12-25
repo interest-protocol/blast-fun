@@ -28,7 +28,7 @@
 }
 
 /* A strip too low for the address, its warning, the button and a field at once: they scroll together, still side by side. */
-@container (height < 14rem) {
+@container (height < 16rem) {
   .send.send:has(.address) { position: static; }
 }
 

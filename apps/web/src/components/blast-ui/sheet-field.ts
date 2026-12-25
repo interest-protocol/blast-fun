@@ -15,7 +15,7 @@ function scrollerOf(field: HTMLElement, layer: HTMLElement): HTMLElement | null 
 /** The bar at the foot that comes after the field, if the sheet has one. */
 function dockAfter(field: HTMLElement, layer: HTMLElement): HTMLElement | undefined {
   return [...layer.querySelectorAll<HTMLElement>(DOCK)]
-    .find((dock) => Boolean(field.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING));
+    .find((dock) => dock.checkVisibility() && Boolean(field.compareDocumentPosition(dock) & Node.DOCUMENT_POSITION_FOLLOWING));
 }
 
 /** Scrolls the sheet just enough to show the whole field: under its top edge and above the bar at its foot. */

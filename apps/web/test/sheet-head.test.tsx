@@ -172,7 +172,7 @@ test("a field in use stays in view when the keyboard opens and when the part und
   const { parts: { phones, bridging }, styles } = await styledSheets();
   const page = await browser.newPage({ hasTouch: true, isMobile: true });
   const [empty, ready, bridge] = [await draw(phones["Withdraw empty"]), await draw(phones.Withdraw), await draw(bridging("phone", "100"))];
-  for (const [width, height, keyboard] of [[390, 844, 430], [390, 844, 400], [320, 568, 270], [667, 375, 170]] as const) {
+  for (const [width, height, keyboard] of [[390, 844, 430], [390, 844, 400], [320, 568, 270], [320, 568, 256], [320, 568, 230], [667, 375, 170]] as const) {
     await page.setViewportSize({ width, height });
     for (const css of cssOrders(styles)) {
       for (const [name, html, field, found] of [["amount", empty, 0, ready], ["address", empty, -1, ready], ["Bridge's amount", bridge, 0, null]] as const) {
@@ -193,7 +193,7 @@ async function typeOverKeyboard(page: Page, { name, field, height, keyboard, fou
   const grown = await page.evaluate(growFoot, found);
   assert.ok(grown.top >= 0 && grown.bottom >= 0, `the ${name} stays in view once the address is found: ${JSON.stringify(grown)}`);
   // Lower than this the button scrolls with the form.
-  if (keyboard >= 224) assert.equal(grown.button, open.button, `the button stays under the thumb with the ${name}`);
+  if (keyboard >= 256) assert.equal(grown.button, open.button, `the button stays under the thumb with the ${name}`);
   const kept = await page.evaluate(scrollByHand);
   assert.equal(kept.after, kept.before, `a scroll by hand is left alone with the ${name}`);
 }
@@ -265,6 +265,14 @@ test("the ground under a sheet's button stops at the line round the sheet, on a 
       }
     }
   }
+});
+
+test("Trade's and a presale window's button count as the foot a field must stay above", async () => {
+  const { TradeDock } = await import("../src/components/blast-ui/blocks/coin/CoinTradeCard.tsx");
+  const { commitDock } = await import("../src/components/social/commit/commit-place.tsx");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  assert.match(renderToStaticMarkup(<TradeDock docked>Buy</TradeDock>), /data-sheet-dock/);
+  assert.match(renderToStaticMarkup(<>{commitDock("window")!("Buy")}</>), /data-sheet-dock/);
 });
 
 test("Deposit opens at its title while the address is still being read", async () => {
