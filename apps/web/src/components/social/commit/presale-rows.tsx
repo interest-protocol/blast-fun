@@ -2,6 +2,7 @@
 
 import { qty, shortAddress, timeLeft } from "@blast/core/web/format.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
+import { everyonePhase } from "@blast/core/modules/presale/presentation.ts";
 import { capLabel, commitTerms, minimumLabel, type CommitInput, type CommitSale, type CommitTerms } from "@blast/core/modules/social/commit/quote.ts";
 
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
@@ -33,9 +34,10 @@ export function unlockRows(vesting: NonNullable<CommitSaleRead["terms"]>["buyer_
 
 const REFUND: FormFact = { label: "If target missed", value: "Full refund" };
 
-/** Who may buy, which wallet that was checked for, and when everyone may. An open sale has nothing to say here. */
-function accessRows({ detail, input: { sale, viewer, nowMs }, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; wallet: string | null }>): FormFact[] {
-  if (!sale.allowlisted) return [];
+/** Who may buy, which wallet that was checked for, and when everyone may. A sale that never had a list has nothing to say here. */
+function accessRows({ detail, input: { viewer, nowMs }, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; wallet: string | null }>): FormFact[] {
+  if (!detail.presale.allowlisted) return [];
+  if (everyonePhase(detail, nowMs)) return [{ label: "Who can join", value: "Anyone" }];
   const opensMs = detail.terms?.public_buy?.from_ms;
   return [
     { label: "Who can join", value: viewer.allowlist?.on ? "Allowlist, you’re on it" : "Allowlist only", tone: viewer.allowlist?.on === false ? "warn" : undefined },

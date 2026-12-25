@@ -27,6 +27,7 @@ const { SaleAside } = await import("./SaleAside");
 hooks.deregister();
 
 const SECOND = 1_000;
+const HOUR = 3_600 * SECOND;
 
 /** Meridian (open), ending `endsInMs` after the fixture's clock. */
 function openSale(endsInMs: number): SocialPresaleDetail {
@@ -34,7 +35,8 @@ function openSale(endsInMs: number): SocialPresaleDetail {
   return { ...detail, presale: { ...detail.presale, end_ms: FIXTURE_NOW + endsInMs } };
 }
 
-async function mountSale(t: TestContext, detail: SocialPresaleDetail) {
+async function mountSale(t: TestContext, over: Partial<SocialPresaleDetail>) {
+  const detail = { ...fixtureDetail("mrdn"), ...over };
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: FIXTURE_NOW });
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   draws.page = 0;
@@ -56,7 +58,8 @@ async function mountSale(t: TestContext, detail: SocialPresaleDetail) {
   </>)));
   const pass = (ms: number) => act(async () => { t.mock.timers.tick(ms); });
   const text = (selector: string) => container.querySelector(selector)?.textContent ?? "";
-  return { aside, pass, text };
+  const rows = (selector: string) => [...container.querySelectorAll(`${selector} dt`)].map((term) => `${term.textContent}: ${term.nextElementSibling?.textContent}`);
+  return { aside, pass, rows, text };
 }
 
 test("on a quiet open sale, a second redraws the countdown and not the page", async (t) => {
@@ -88,6 +91,26 @@ test("the page and its side box close within a second of the sale's end", async 
   assert.equal(status(), "Closed");
   assert.equal(box(), "Did you back this sale?");
   assert.doesNotMatch(page.text("[data-sale-page]"), / left/);
+});
+
+test("a list sale opens to everyone on the page by itself, in one redraw, at the moment its second phase comes", async (t) => {
+  const { presale, terms } = openSale(HOUR);
+  const list = { allowlisted: true, min_commitment_usd: null, min_commitment_atoms: null, wallet_cap_usd: null, wallet_cap_atoms: null };
+  const page = await mountSale(t, { presale: { ...presale, ...list }, terms: { ...terms!, eligibility: { kind: "allowlisted", wallets: 10_001 },
+    public_buy: { from_ms: FIXTURE_NOW + 3 * SECOND, min_atoms: "10000000", hard_cap_from_ms: null } } });
+  const rules = () => page.rows("[aria-labelledby^='rules-']").slice(0, 3);
+  const access = () => page.text("[aria-label='Your access']");
+  await page.pass(3 * SECOND - 1);
+  assert.deepEqual(rules(), ["Who can join: Allowlist, 10,001 wallets", "Open to everyone: 3 Oct ’26", "Per wallet: Its own limit"]);
+  assert.match(access(), /^Allowlist sale10,001 wallets on the list/);
+  const before = draws.page;
+  await page.pass(1);
+  assert.deepEqual(rules(), ["Who can join: Anyone", "Open to everyone: Since 3 Oct ’26", "Per wallet: From 10 USDC"]);
+  assert.equal(access(), "Open to everyoneThe allowlist phase is overPer walletFrom 10\u00a0USDC");
+  assert.equal(draws.page - before, 1);
+  await page.pass(HOUR);
+  assert.equal(page.text(".sale-status"), "Closed", "the page still closes after its second phase");
+  assert.equal(rules()[0], "Who can join: Anyone");
 });
 
 test("an upcoming sale keeps waiting for the server after its start time passes", async (t) => {

@@ -89,7 +89,7 @@ import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
-import { PHASE_LABEL, barStage, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
+import { PHASE_LABEL, barStage, everyonePhase, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, nextSaleTurn, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
@@ -822,14 +822,14 @@ export function TeamVestingRow({ detail }: Readonly<{ detail: SocialPresaleDetai
 }
 
 /** Rules: who can join and with how much, what comes back over and under the target, and how long the money is locked. The buy form says each in the same words. */
-function RulesCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
+function RulesCard({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
   const sale = detail.presale;
-  const perWallet = perWalletText(sale);
+  const perWallet = perWalletText(detail, now);
   return (
     <section aria-labelledby={`rules-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
       <div className={cx("sec-title")}><h2 id={`rules-${sale.presale_id.slice(-6)}`}>Rules</h2></div>
       <dl className={cx("kv")}>
-        <WhoCanJoinRows detail={detail} />
+        <WhoCanJoinRows detail={detail} now={now} />
         {perWallet === NO_VALUE ? null : <Row icon={<WalletIcon />} label="Per wallet">{perWallet}</Row>}
         <FundingRuleRows detail={detail} />
         <Row icon={<RefundIcon />} label="If target missed">Full refund</Row>
@@ -840,14 +840,17 @@ function RulesCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   );
 }
 
-/** An allowlist by its size, and when everyone may join after it. */
-function WhoCanJoinRows({ detail: { presale: sale, terms } }: Readonly<{ detail: SocialPresaleDetail }>) {
+/** An allowlist by its size, and when everyone may join after it, or since when they do. */
+function WhoCanJoinRows({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
+  const { presale: sale, terms } = detail;
   const wallets = terms?.eligibility.kind === "allowlisted" ? terms.eligibility.wallets : null;
   if (!sale.allowlisted && wallets === null) return <Row icon={<PeopleIcon />} label="Who can join">Anyone</Row>;
   const opensMs = terms?.public_buy?.from_ms;
+  const opened = everyonePhase(detail, now) !== null;
+  const list = wallets === null ? "Allowlist" : `Allowlist, ${wallets.toLocaleString("en-US")} ${wallets === 1 ? "wallet" : "wallets"}`;
   return <>
-    <Row icon={<PeopleIcon />} label="Who can join">Allowlist{wallets === null ? null : `, ${wallets.toLocaleString("en-US")} ${wallets === 1 ? "wallet" : "wallets"}`}</Row>
-    {opensMs === undefined ? null : <PublicOpeningRow at={opensMs} start={sale.start_ms} />}
+    <Row icon={<PeopleIcon />} label="Who can join">{opened ? "Anyone" : list}</Row>
+    {opensMs === undefined ? null : <PublicOpeningRow at={opensMs} opened={opened} start={sale.start_ms} />}
   </>;
 }
 
@@ -895,12 +898,12 @@ function hasBuyerSchedule(detail: SocialPresaleDetail): boolean {
  * allocations are left out, and so are a cancelled sale's Terms, which would
  * hold nothing.
  */
-function TermsCards({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
+function TermsCards({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
   const { presale: sale, terms } = detail;
   return (
     <div className={cx("sale-grid")}>
       {terms ? <><TokenomicsCard sale={sale} terms={terms} /><MoneyCard sale={sale} terms={terms} /></> : null}
-      <RulesCard detail={detail} />
+      <RulesCard detail={detail} now={now} />
       {sale.phase === "cancelled" && !terms ? null : <SaleTermsCard detail={detail} />}
       {hasBuyerSchedule(detail) ? <BuyerVestingCard detail={detail} /> : null}
     </div>
@@ -1175,7 +1178,7 @@ type DetailTab = Readonly<{ value: string; label: string; panel: ReactNode; coin
 
 /** Supply leads, as it does on every graduated coin; the presale's own record follows it. */
 function saleDetailTabs(props: TradingProps, about: ReactNode): DetailTab[] {
-  const { detail, claims, viewerEntry } = props;
+  const { detail, claims, nowMs, viewerEntry } = props;
   const { presale: sale, terms } = detail;
   const buyers = terms?.buyer_vesting || detail.buyer_vesting ? <BuyerVestingCard detail={detail} /> : null;
   const vesting = detail.team_vesting ?? detail.vesting;
@@ -1186,7 +1189,7 @@ function saleDetailTabs(props: TradingProps, about: ReactNode): DetailTab[] {
     vesting && { value: "team", label: detail.team_vesting ? "Team vesting" : "Vesting", lazy: !!detail.team_vesting, panel: <TradingVesting detail={detail} /> },
     { value: "terms", label: "Terms", panel: <>
       <SaleTermsCard detail={detail} />
-      <RulesCard detail={detail} />
+      <RulesCard detail={detail} now={nowMs} />
       {buyers}
     </> },
   ];
@@ -1423,9 +1426,9 @@ export function SaleView({
   me?: Readonly<{ avatar_url: string | null }> | null;
 }>) {
   const sale = detail.presale;
-  // The page's time moves only when an open sale ends (`fundingState` closes it then); the countdowns,
+  // The page's time moves only when an open sale turns: anyone may buy, its limits lift, it ends. The countdowns,
   // "ago" labels and chart read their own clocks. Opening waits for the server's read.
-  const now = useBoundaryClock(sale.phase === "open" ? sale.end_ms : null, nowMs);
+  const now = useBoundaryClock((clockMs) => nextSaleTurn(detail, clockMs), nowMs);
   const trading = sale.phase === "trading";
   useTabBarAutoHide(!trading);
   const initialTab = useLinkedSaleTab(trading);
@@ -1474,7 +1477,7 @@ export function SaleView({
   const board = (<>
       <RaiseAndPosition detail={detail} ended={ended} now={now} refund={Boolean(viewerEntry?.mine)} timingPending={timingPending} />
       <SaleAccessCard detail={detail} nowMs={now} />
-      <TermsCards detail={detail} />
+      <TermsCards detail={detail} now={now} />
       <AboutCard detail={detail} />
       <FriendsCard detail={detail} entry={viewerEntry} narrow onSeeAll={seeAll} />
       {record}

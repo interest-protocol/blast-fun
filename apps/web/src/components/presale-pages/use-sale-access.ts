@@ -2,6 +2,7 @@
 
 import { skipToken, useQuery, type UseQueryResult } from "@tanstack/react-query";
 
+import { listOnly } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 import { allowlistLeafQuery, walletQuery } from "#web/components/social/queries.ts";
 import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
@@ -20,12 +21,12 @@ function accessWallet(wallet: Pick<UseQueryResult, "status" | "error">, address:
 }
 
 /**
- * The viewer's access to an upcoming allowlisted sale: their Blast wallet (the
+ * The viewer's access to a sale at `nowMs`, for one only its allowlist may buy in: their Blast wallet (the
  * shared `/me/wallet` read the commit flow uses) and its allowlist leaf (the
  * shared proof query), each read once per session. A public sale, or a
  * signed-out viewer, reads nothing.
  */
-export function useSaleAccess(detail: SocialPresaleDetail): Readonly<{ access: SaleAccess; retry: () => void; retrying: boolean }> {
+export function useSaleAccess(detail: SocialPresaleDetail, nowMs: number): Readonly<{ access: SaleAccess; retry: () => void; retrying: boolean }> {
   const gate = useSignInGate();
   const { getAccessToken } = useSocialViewer();
   const hydrated = useHydrated();
@@ -33,7 +34,7 @@ export function useSaleAccess(detail: SocialPresaleDetail): Readonly<{ access: S
   const sale = detail.presale;
   const token = getAccessToken ?? NO_ACCESS_TOKEN;
   const viewer = !hydrated || gate.sessionPending ? "pending" : gate.signedIn ? "signed_in" : "signed_out";
-  const asks = sale.allowlisted && viewer === "signed_in";
+  const asks = listOnly(detail, nowMs) && viewer === "signed_in";
   const wallet = useQuery({ ...walletQuery(token), enabled: asks }, queries);
   const address = wallet.data?.address ?? null;
   const leafRead = allowlistLeafQuery(token, sale.presale_id, address ?? "");
@@ -43,7 +44,7 @@ export function useSaleAccess(detail: SocialPresaleDetail): Readonly<{ access: S
     viewer,
     wallet: accessWallet(wallet, address),
     leaf: leaf.isError ? { status: "error" } : leaf.data,
-  });
+  }, nowMs);
   // Ask again whichever read the answer is missing: the wallet when there is no address, else its proof.
   const retry = () => void (address === null ? wallet.refetch() : leaf.refetch());
   return { access, retry, retrying: wallet.isFetching || leaf.isFetching };

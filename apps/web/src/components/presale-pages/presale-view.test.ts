@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { FIXTURE_NOW, fixtureDetail, fixtureList, fixtureViewer, fixtureId } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { fundingPercentText, isOversubscribed, claimableTokenText, nextFigure, perWalletText, saleMoney, saleShare, saleShort, stepIndex, stepProgress, stepSubs, vestPlain, whenOf } from "@blast/core/modules/presale/presentation.ts";
+import { fundingPercentText, isOversubscribed, claimableTokenText, everyonePhase, nextFigure, nextSaleTurn, perWalletText, saleMoney, saleShare, saleShort, stepIndex, stepProgress, stepSubs, vestPlain, whenOf } from "@blast/core/modules/presale/presentation.ts";
 
 test("claim quantities preserve every indexed atom, including fractions and large balances", () => {
   const sale = { ...fixtureDetail("kstl").presale, sale_decimals: 9 };
@@ -25,14 +25,44 @@ const byName = (status: "live" | "upcoming" | "ended", name: string) =>
   fixtureList(status, status === "live" ? "ending" : status === "upcoming" ? "opening" : "recent").presales.find((sale) => sale.name === name)!;
 
 test("a wallet limit reads as one amount when the smallest and largest commitment are the same, and as a range otherwise", () => {
-  const sale = fixtureDetail("mrdn").presale;
+  const { presale: sale, terms } = fixtureDetail("mrdn");
+  const limits = (presale: typeof sale) => perWalletText({ presale, terms }, FIXTURE_NOW);
   const fixed = { ...sale, wallet_cap_atoms: sale.min_commitment_atoms, wallet_cap_usd: sale.min_commitment_usd };
-  assert.equal(perWalletText(fixed), "10 USDC");
-  assert.equal(perWalletText(sale), "10 USDC to 25,000 USDC");
+  assert.equal(limits(fixed), "10 USDC");
+  assert.equal(limits(sale), "10 USDC to 25,000 USDC");
   const close = { ...sale, min_commitment_usd: "10.10", min_commitment_atoms: "10100000", wallet_cap_usd: "10.40", wallet_cap_atoms: "10400000" };
-  assert.equal(perWalletText(close), "10.10 USDC to 10.40 USDC", "a limit keeps its cents");
+  assert.equal(limits(close), "10.10 USDC to 10.40 USDC", "a limit keeps its cents");
   const sui = { ...sale, quote_symbol: "SUI", quote_decimals: 9, min_commitment_atoms: "101000000", wallet_cap_atoms: "104000000" };
-  assert.equal(perWalletText(sui), "0.101 SUI to 0.104 SUI", "two limits that round alike are still two limits");
+  assert.equal(limits(sui), "0.101 SUI to 0.104 SUI", "two limits that round alike are still two limits");
+});
+
+/** Meridian behind an allowlist, where each wallet has its own cap, or as it is. `terms` adds the later phase. */
+function listSale(terms: Partial<NonNullable<ReturnType<typeof fixtureDetail>["terms"]>>, allowlisted = true) {
+  const { presale, terms: base } = fixtureDetail("mrdn");
+  const list = { allowlisted: true, min_commitment_usd: null, min_commitment_atoms: null, wallet_cap_usd: null, wallet_cap_atoms: null };
+  return { presale: { ...presale, ...(allowlisted ? list : {}) }, terms: { ...base!, ...terms } };
+}
+
+// WTF, 2026-12-25: open to everyone since 07:13 UTC while its page still said "Its own limit".
+test("a sale's limit per wallet is the one that holds now: a list's own caps until its second phase, then that phase's", () => {
+  const from_ms = FIXTURE_NOW + 1_000;
+  const limits = (detail: ReturnType<typeof listSale>) => [from_ms - 1, from_ms, detail.presale.end_ms + 1].map((now) => perWalletText(detail, now));
+  assert.deepEqual(limits(listSale({ public_buy: { from_ms, min_atoms: "10000000", hard_cap_from_ms: null } })), ["Its own limit", "From 10 USDC", "From 10 USDC"]);
+  assert.deepEqual(limits(listSale({ eligible_uncapped_from_ms: from_ms })), ["Its own limit", "No limit", "No limit"], "the list stays, its caps lift");
+  assert.deepEqual(limits(listSale({ eligible_uncapped_from_ms: from_ms }, false)), ["10 USDC to 25,000 USDC", "From 10 USDC", "From 10 USDC"]);
+  assert.deepEqual(limits(listSale({})), ["Its own limit", "Its own limit", "Its own limit"]);
+  const sui = listSale({ public_buy: { from_ms, min_atoms: "1500000000", hard_cap_from_ms: null } });
+  assert.equal(perWalletText({ ...sui, presale: { ...sui.presale, quote_symbol: "SUI", quote_decimals: 9 } }, from_ms), "From 1.5 SUI");
+});
+
+test("an open sale's rules turn at each phase and at its end, and an upcoming one waits for the server", () => {
+  const sale = listSale({ public_buy: { from_ms: FIXTURE_NOW + 1_000, min_atoms: "1", hard_cap_from_ms: null } });
+  assert.deepEqual([FIXTURE_NOW, FIXTURE_NOW + 1_000, sale.presale.end_ms].map((now) => nextSaleTurn(sale, now)), [FIXTURE_NOW + 1_000, sale.presale.end_ms, null]);
+  const pending = { ...sale, presale: { ...sale.presale, phase: "pending" as const } };
+  assert.equal(nextSaleTurn(pending, FIXTURE_NOW), null);
+  assert.equal(everyonePhase(pending, FIXTURE_NOW + 1_000), null);
+  // Closed early, before the second phase came: nobody but the list ever could buy.
+  assert.equal(everyonePhase({ ...sale, presale: { ...sale.presale, phase: "funded", end_ms: FIXTURE_NOW + 500 } }, FIXTURE_NOW + 9_000), null);
 });
 
 test("UI-09: each phase's row says what matters next, in the design's words", () => {

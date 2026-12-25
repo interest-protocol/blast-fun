@@ -372,8 +372,9 @@
 @media (prefers-reduced-motion: reduce) { :global([data-blast-ui]) .access-checking { animation: accessWait var(--t4) step-end !important; } }
 :global([data-blast-ui]) .access-note { margin: 0; font-size: 0.8125rem; color: var(--muted); }
 /* The phone and tablet card above the bottom bar. */
-:global([data-blast-ui]) :global(.card).access-card { display: flex; flex-direction: column; gap: 0.875rem; padding: 1.125rem; }
-:global([data-blast-ui]) .access-card > :global(.k-btn) { align-self: flex-start; }
+:global([data-blast-ui]) :global(.card).access-card { padding: 1.125rem; }
+:global([data-blast-ui]) .access-flow { display: flex; flex-direction: column; gap: 0.875rem; }
+:global([data-blast-ui]) .access-flow > :global(.k-btn) { align-self: flex-start; }
 :global([data-blast-ui]) .friends h2 { margin: 0; padding: 0 0.625rem 0.5rem; font-size: 0.9375rem; font-weight: 650; }
 :global([data-blast-ui]) .friends .fr-list { margin: 0; }
 :global([data-blast-ui]) .friends .fr-row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; gap: 0.625rem; min-height: 3.25rem; padding: 0.375rem 0.625rem; border-radius: var(--r-sm); }

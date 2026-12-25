@@ -1,4 +1,5 @@
 import {
+  atomsText,
   NOT_OPEN_YET,
   NO_VALUE,
   fillPct,
@@ -332,25 +333,71 @@ export function raisedText(sale: SocialPresaleSummary): string {
   return tinySaleFunding(sale)?.raised ?? qsRaised(quote, raised, { usd: sale.target_usd, atoms: sale.target_atoms }) ?? qs(quote, raised) ?? NO_VALUE;
 }
 
+type Terms = NonNullable<SocialPresaleDetail["terms"]>;
+/** The part of a sale's read that says who may buy: the page's detail and the buy forms' smaller read both carry it. */
+type BuyRules = Readonly<{
+  presale: Pick<SocialPresaleDetail["presale"], "phase" | "end_ms" | "allowlisted">;
+  terms: Readonly<Pick<Terms, "public_buy" | "eligible_uncapped_from_ms">> | null;
+}>;
+
+/** A later phase starts inside the sale's window: one that closed before it never had it. */
+function hasStarted(sale: BuyRules["presale"], fromMs: number | undefined, nowMs: number): boolean {
+  return fromMs !== undefined && sale.phase !== "pending" && fromMs <= nowMs && fromMs < sale.end_ms;
+}
+
 /**
- * The Rules' "Per wallet": the limits in the sale's own coin (a SUI sale's
- * from its atoms, which an unpriced SUI never loses, R3-40). OA-13: an
+ * The sale's phase that any wallet may buy in, once it has come: it has its own least and no limit, whoever could buy
+ * before. The page and every buy form ask this one. An ended sale keeps the answer it closed with.
+ */
+export function everyonePhase({ presale, terms }: BuyRules, nowMs: number): NonNullable<Terms["public_buy"]> | null {
+  const phase = terms?.public_buy;
+  return phase && hasStarted(presale, phase.from_ms, nowMs) ? phase : null;
+}
+
+/** Whether only the wallets on the sale's allowlist may buy at `nowMs`. */
+export function listOnly(detail: BuyRules, nowMs: number): boolean {
+  return detail.presale.allowlisted && everyonePhase(detail, nowMs) === null;
+}
+
+/** When an open sale's rules turn next by the clock alone: anyone may buy, the limits lift, or it closes. */
+export function nextSaleTurn({ presale, terms }: BuyRules, nowMs: number): number | null {
+  if (presale.phase !== "open") return null;
+  const turns = [terms?.public_buy?.from_ms, terms?.eligible_uncapped_from_ms, presale.end_ms].filter((at): at is number => at !== undefined && at > nowMs);
+  return turns.length === 0 ? null : Math.min(...turns);
+}
+
+/** The least and the most one wallet may put in at `nowMs`; null where the sale sets none for every wallet alike. */
+export function walletLimits(detail: Pick<SocialPresaleDetail, "presale" | "terms">, nowMs: number): Readonly<{ least: SaleAmount | null; most: SaleAmount | null; own: boolean }> {
+  const { presale: sale, terms } = detail;
+  const everyone = everyonePhase(detail, nowMs);
+  if (everyone) return { least: { usd: atomsText(everyone.min_atoms, sale.quote_decimals), atoms: everyone.min_atoms }, most: null, own: false };
+  const lifted = hasStarted(sale, terms?.eligible_uncapped_from_ms, nowMs);
+  if (sale.allowlisted) return { least: null, most: null, own: !lifted };
+  const limit = (usd: string | null, atoms: string | null) => ((readsInCoin(quoteOf(sale)) ? atoms : usd) === null ? null : { usd, atoms });
+  return { least: limit(sale.min_commitment_usd, sale.min_commitment_atoms), most: lifted ? null : limit(sale.wallet_cap_usd, sale.wallet_cap_atoms), own: false };
+}
+
+/**
+ * The Rules' "Per wallet" at `nowMs`: the limits in the sale's own coin (a SUI
+ * sale's from its atoms, which an unpriced SUI never loses, R3-40). OA-13: an
  * allowlisted sale takes any amount up to each wallet's own cap (its
  * allowlist leaf's).
  */
-export function perWalletText(sale: SocialPresaleDetail["presale"]): string {
-  if (sale.allowlisted) return "Its own limit";
-  const coin = readsInCoin(quoteOf(sale));
-  const [min, cap] = coin ? [sale.min_commitment_atoms, sale.wallet_cap_atoms] : [sale.min_commitment_usd, sale.wallet_cap_usd];
-  if (min === null) return NO_VALUE;
-  const from = saleExact(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
-  if (cap === null) return `From ${from}`;
-  if (Number(min) === Number(cap)) return from;
-  const to = saleExact(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms);
+export function perWalletText(detail: Pick<SocialPresaleDetail, "presale" | "terms">, nowMs: number): string {
+  const sale = detail.presale;
+  const { least, most, own } = walletLimits(detail, nowMs);
+  if (own) return "Its own limit";
+  if (least === null) return sale.allowlisted ? "No limit" : NO_VALUE;
+  const text = ({ usd, atoms }: SaleAmount) => saleExact(sale, usd, atoms);
+  const from = text(least);
+  if (most === null) return `From ${from}`;
+  const figure = ({ usd, atoms }: SaleAmount) => Number(readsInCoin(quoteOf(sale)) ? atoms : usd);
+  if (figure(least) === figure(most)) return from;
+  const to = text(most);
   if (from !== to) return `${from} to ${to}`;
   // Two limits that round alike are still two limits: every place the coin has tells them apart.
-  const every = (usdValue: string | null | undefined, atoms: string | null | undefined) => saleMoney(sale, usdValue, atoms, sale.quote_decimals);
-  return `${every(sale.min_commitment_usd, sale.min_commitment_atoms)} to ${every(sale.wallet_cap_usd, sale.wallet_cap_atoms)}`;
+  const every = ({ usd, atoms }: SaleAmount) => saleMoney(sale, usd, atoms, sale.quote_decimals);
+  return `${every(least)} to ${every(most)}`;
 }
 
 /** FDV at the presale price: the price times the supply, in the sale's coin (`qs`); exact for a SUI sale. Null without a price. */

@@ -181,9 +181,9 @@ function opensNote(access: SaleAccess, startMs: number): string | null {
   return opensAt(startMs) === null ? "You can buy once the creator opens the sale." : "You can buy when the sale opens.";
 }
 
-function PendingSideBox({ sale, detail }: SideBoxContext) {
+function PendingSideBox({ sale, detail, now }: SideBoxContext) {
   // The main card carries the opening time; the box says whether, and how much, the viewer can buy.
-  const { access, retry, retrying } = useSaleAccess(detail);
+  const { access, retry, retrying } = useSaleAccess(detail, now);
   const note = opensNote(access, sale.start_ms);
   return (
     <div className={SIDE_BOX}>

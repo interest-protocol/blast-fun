@@ -185,21 +185,22 @@ test("operator badges stay on the sale and the graduated coin carries its verifi
   assert.match(cancelled, /full refund/);
 });
 
-test("a phone answers whether the viewer is on the list for as long as only the list can buy", () => {
+test("a phone answers whether the viewer is on the list for as long as only the list can buy, then that anyone can", () => {
   const open = fixtureDetail("mrdn");
   const answers = (sale: Partial<typeof open.presale>, publicFrom: number | null = null) => {
     const detail = { ...open, presale: { ...open.presale, ...sale },
-      terms: { ...open.terms!, ...(publicFrom === null ? {} : { public_buy: { from_ms: publicFrom, min_atoms: "1", hard_cap_from_ms: null } }) } };
+      terms: { ...open.terms!, ...(publicFrom === null ? {} : { public_buy: { from_ms: publicFrom, min_atoms: "10000000", hard_cap_from_ms: null } }) } };
     const card = renderToStaticMarkup(signedIn(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).split('aria-label="Your access"')[1];
-    if (sale.phase !== "pending") assert.doesNotMatch(card ?? "", /You can buy up to/, "a live sale's ticket says what is left to buy");
-    return card !== undefined;
+    if (card === undefined) return null;
+    if (sale.phase !== "pending") assert.doesNotMatch(card, /You can buy/, "a live sale's ticket says what is left to buy");
+    return text(card.slice(card.indexOf(">") + 1, card.indexOf("</section>"))).trim();
   };
-  assert.equal(answers({ allowlisted: true }), true);
-  assert.equal(answers({ allowlisted: true }, FIXTURE_NOW + 1), true);
-  assert.equal(answers({ allowlisted: true }, FIXTURE_NOW), false, "anyone can buy now");
-  assert.equal(answers({ allowlisted: true, end_ms: FIXTURE_NOW }), false, "closed");
-  assert.equal(answers({ allowlisted: false }), false);
-  assert.equal(answers({ allowlisted: false, phase: "pending", start_ms: FIXTURE_NOW + 1 }), true);
+  assert.match(answers({ allowlisted: true })!, /You’re on the allowlist/);
+  assert.match(answers({ allowlisted: true }, FIXTURE_NOW + 1)!, /You’re on the allowlist/);
+  assert.equal(answers({ allowlisted: true }, FIXTURE_NOW), "Open to everyone The allowlist phase is over Per wallet From 10 USDC");
+  assert.equal(answers({ allowlisted: true, end_ms: FIXTURE_NOW }), null, "closed");
+  assert.equal(answers({ allowlisted: false }), null);
+  assert.match(answers({ allowlisted: false, phase: "pending", start_ms: FIXTURE_NOW + 1 })!, /^Open to everyone No allowlist You can buy/);
 });
 
 test("a trading sale is a coin page, which drops the phone tab bar; an open sale is not", () => {

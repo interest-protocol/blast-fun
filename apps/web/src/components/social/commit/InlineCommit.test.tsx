@@ -392,3 +392,36 @@ test("the buy box closes within a second of the sale's end, with no clock from t
   assert.ok(!container.querySelector('input[inputmode="decimal"]'), "closed half a second after the end");
   assert.match(container.textContent!, /This presale has ended\./);
 });
+
+test("the buy box of a list sale opens to everyone by itself, and says so where it said who may buy", async (t) => {
+  let now = ALON_NOW;
+  t.mock.method(Date, "now", () => now);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const client = createTestQueryClient();
+  const list: typeof ALON_READ = {
+    ...ALON_READ,
+    presale: { ...ALON_READ.presale, allowlisted: true, min_commitment_atoms: null, min_commitment_usd: null, wallet_cap_atoms: null, wallet_cap_usd: null },
+    terms: { ...ALON_READ.terms!, public_buy: { from_ms: ALON_NOW + 1_500, min_atoms: "2000000000", hard_cap_from_ms: null } },
+  };
+  const sale = commitSaleOf(list, { suiUsd: null }, ALON_NOW);
+  const facts: CommitFacts = { ...factsOf(list), sale, viewer: { ...commitViewerOf({ sale, wallet: null, entry: null, allowlist: { on: false, cap: null } }), quoteBalance: 50 } };
+  const quotes = createCommitQuotes<CommitFacts>({ client, read: async () => facts });
+  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap"), signedIn: true, signIn() {}, deposit() {}, send: async () => assert.fail("preview only") };
+  const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); quotes.dispose(); client.clear(); container.remove(); });
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
+    <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ initialPayCoin: TSUI.coinType }} fallback={<p>Loading presale terms…</p>} />
+  </SocialViewerProvider>)));
+  await settle();
+  const row = (label: string) => [...container.querySelectorAll("dt")].find((term) => term.textContent === label)?.nextElementSibling?.textContent;
+  const pass = (ms: number) => act(async () => { now += ms; t.mock.timers.tick(ms); });
+  await pass(1_000);
+  assert.equal(row("Who can join"), "Allowlist only");
+  assert.equal(isOff(goOf(container)), true);
+  await pass(1_000);
+  assert.equal(row("Who can join"), "Anyone");
+  await typeAmount(container, "2");
+  assert.equal(goOf(container).textContent, "Buy allocation · 2 TSUI");
+  assert.equal(isOff(goOf(container)), false);
+});

@@ -4,6 +4,7 @@ import type { CommitFacts } from "./commit-kit";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { atomsValue, qm, qs, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
+import { everyonePhase } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_ENTRY_ID_PATTERN } from "@blast/core/web/contracts/viewer-state.ts";
@@ -119,6 +120,17 @@ export function allowlistLeafOf(
   };
 }
 
+/** The phase any wallet may buy in, while it takes money. */
+const publicBuyOf = (detail: CommitSaleRead, nowMs: number) =>
+  detail.presale.phase === "open" && nowMs < detail.presale.end_ms ? everyonePhase(detail, nowMs) : null;
+
+function freshQuoteUsd(price: CommitSaleRead["quote_price"], nowMs: number): number | undefined {
+  if (!price) return undefined;
+  const age = nowMs - price.as_of_ms;
+  const usd = decimal(price.usd_price);
+  return 0 <= age && age <= PORTFOLIO_PRICE_MAX_AGE_MS && usd !== null && usd > 0 ? usd : undefined;
+}
+
 /**
  * The sale, in its own quote coin and exact on-chain type.
  *
@@ -130,18 +142,6 @@ export function allowlistLeafOf(
  * the price row was stale. The minimum the panel compares (`Minimum is 25 SUI`)
  * is now the chain's own `min_commitment`, with or without a price.
  */
-export function publicBuyActive(detail: CommitSaleRead, nowMs: number): boolean {
-  const window = detail.terms?.public_buy;
-  return !!window && detail.presale.phase === "open" && window.from_ms <= nowMs && nowMs < detail.presale.end_ms;
-}
-
-function freshQuoteUsd(price: CommitSaleRead["quote_price"], nowMs: number): number | undefined {
-  if (!price) return undefined;
-  const age = nowMs - price.as_of_ms;
-  const usd = decimal(price.usd_price);
-  return 0 <= age && age <= PORTFOLIO_PRICE_MAX_AGE_MS && usd !== null && usd > 0 ? usd : undefined;
-}
-
 export function commitSaleOf(
   detail: CommitSaleRead,
   prices: Readonly<{ suiUsd: number | null }>,
@@ -152,7 +152,7 @@ export function commitSaleOf(
   if (!quoteCoin) return null;
   void prices;
   const quoteUsd = freshQuoteUsd(detail.quote_price, nowMs);
-  const publicBuy = publicBuyActive(detail, nowMs) ? detail.terms?.public_buy : undefined;
+  const publicBuy = publicBuyOf(detail, nowMs);
   const coins = (atoms: string | null | undefined): number | null => atomsValue(atoms, presale.quote_decimals);
   return {
     presaleId: presale.presale_id,
@@ -215,9 +215,9 @@ export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: 
   facts = refreshCommitQuote(facts, nowMs);
   const detail = withRaise(facts.detail, newer);
   if (detail !== facts.detail) facts = { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
-  if (!facts.sale || !publicBuyActive(facts.detail, nowMs)) return facts;
-  const hardCapFrom = facts.detail.terms?.public_buy?.hard_cap_from_ms;
-  const hardCapped = hardCapFrom != null && hardCapFrom <= nowMs;
+  const publicBuy = publicBuyOf(facts.detail, nowMs);
+  if (!facts.sale || !publicBuy) return facts;
+  const hardCapped = publicBuy.hard_cap_from_ms !== null && publicBuy.hard_cap_from_ms <= nowMs;
   if (facts.sale.publicBuy && facts.sale.hardCapped === hardCapped &&
       !facts.proof && !facts.viewer.allowlist && !facts.blockers.includes("allowlist_unavailable")) return facts;
   return {

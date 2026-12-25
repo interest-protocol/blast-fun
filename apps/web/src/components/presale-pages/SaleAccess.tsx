@@ -4,20 +4,19 @@ import type { MouseEvent, ReactNode } from "react";
 
 import { fundingState } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
+import { SmoothHeight } from "#web/components/blast-ui/kit/form-motion.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
-import { publicBuyActive } from "#web/components/social/commit/commit-view.ts";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
-import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { Row } from "./bits";
 import { cx, presaleSlots } from "./cx";
-import { CheckIcon, ClockIcon, InfoIcon, LockIcon, MinusIcon, PeopleIcon, RocketIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, ClockIcon, InfoIcon, LockIcon, MinusIcon, PeopleIcon, RocketIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import type { SaleAccess } from "./sale-access";
 import { useSaleAccess } from "./use-sale-access";
 
@@ -51,7 +50,7 @@ function statusText(access: SaleAccess): readonly [string, string | null] {
       // Not "allowlist only": a sale may open to anyone later (#1082), which is unknown here until the sale opens.
       return ["Allowlist sale", access.wallets === null ? null : `${access.wallets.toLocaleString("en-US")} ${access.wallets === 1 ? "wallet" : "wallets"} on the list`];
     case "open":
-      return ["Open to everyone", "No allowlist"];
+      return ["Open to everyone", access.afterList ? "The allowlist phase is over" : "No allowlist"];
     case "checking":
       // Never read: the answer's size, drawn as a skeleton.
       return ["You’re on the allowlist", null];
@@ -70,9 +69,9 @@ function Figure({ label, value, note, symbol }: Readonly<{ label: string; value:
   );
 }
 
-/** When an allowlist sale opens to everyone. */
-export function PublicOpeningRow({ at, start }: Readonly<{ at: number; start: number }>) {
-  return <Row icon={<ClockIcon />} label="Open to everyone">{at <= start ? "From the start" : <DateStamp at={at} label="public opening time" />}</Row>;
+/** When an allowlist sale opens to everyone, or since when it is. */
+export function PublicOpeningRow({ at, start, opened = false }: Readonly<{ at: number; start: number; opened?: boolean }>) {
+  return <Row icon={<ClockIcon />} label="Open to everyone">{at <= start ? "From the start" : <>{opened ? "Since " : null}<DateStamp at={at} label="public opening time" /></>}</Row>;
 }
 
 type Retry = Readonly<{ retry: () => void; retrying: boolean }>;
@@ -83,7 +82,9 @@ function Body({ access, detail, amount }: Readonly<{ access: SaleAccess; detail:
     case "listed":
       return amount && <Figure label="You can buy up to" note={access.tokens} symbol={sale.symbol} value={access.cap} />;
     case "open":
-      return access.range === null ? null : <Figure label="You can buy" note={access.tokens ? `Per wallet · ${access.tokens}` : "Per wallet"} symbol={sale.symbol} value={access.range} />;
+      if (access.range === null) return null;
+      if (!amount) return <dl className={cx("kv")}><Row icon={<WalletIcon />} label="Per wallet">{access.range}</Row></dl>;
+      return <Figure label="You can buy" note={access.tokens ? `Per wallet · ${access.tokens}` : "Per wallet"} symbol={sale.symbol} value={access.range} />;
     case "not_listed":
       return (
         <dl className={cx("kv", amount && "access-answer")}>
@@ -149,21 +150,24 @@ export function SignInToCheck({ primary }: Readonly<{ primary: boolean }>) {
 }
 
 /**
- * The viewer's access on a phone and tablet, right under the raise: before the sale opens, and while
- * a live sale still takes only its allowlist. The bottom bar keeps Commit.
+ * The viewer's access on a phone and tablet, right under the raise: before the sale opens, and while a
+ * sale with an allowlist is live. When the list's phase ends the card stays and says so. The bottom bar keeps Commit.
  */
 export function SaleAccessCard({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
-  const now = useBoundaryClock(detail.terms?.public_buy?.from_ms ?? null, nowMs);
-  const listOnly = detail.presale.allowlisted && fundingState(detail, nowMs).open && !publicBuyActive(detail, now);
-  return detail.presale.phase === "pending" || listOnly ? <AccessCard detail={detail} /> : null;
+  const live = detail.presale.allowlisted && fundingState(detail, nowMs).open;
+  return detail.presale.phase === "pending" || live ? <AccessCard detail={detail} nowMs={nowMs} /> : null;
 }
 
-function AccessCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const { access, retry, retrying } = useSaleAccess(detail);
+function AccessCard({ detail, nowMs }: Readonly<{ detail: SocialPresaleDetail; nowMs: number }>) {
+  const { access, retry, retrying } = useSaleAccess(detail, nowMs);
   return (
     <section aria-label="Your access" className={cx("card access-card only-narrow")}>
-      <SaleAccessContent access={access} amount={detail.presale.phase === "pending"} detail={detail} retry={retry} retrying={retrying} />
-      {access.kind === "signed_out" ? <SignInToCheck primary={false} /> : null}
+      <SmoothHeight>
+        <div className={cx("access-flow")}>
+          <SaleAccessContent access={access} amount={detail.presale.phase === "pending"} detail={detail} retry={retry} retrying={retrying} />
+          {access.kind === "signed_out" ? <SignInToCheck primary={false} /> : null}
+        </div>
+      </SmoothHeight>
     </section>
   );
 }

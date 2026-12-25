@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { saleAccess } from "./sale-access";
+import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
+import { saleAccess as accessAt, type SaleAccessReads } from "./sale-access";
 
+const saleAccess = (detail: ReturnType<typeof fixtureDetail>, reads: SaleAccessReads, nowMs = FIXTURE_NOW) => accessAt(detail, reads, nowMs);
 const WALLET = `0x${"ab12".repeat(15)}cd34`;
 // Sable: a USDC sale at $0.001 a token, $25 to $20,000 a wallet, here behind a 1,240-wallet allowlist.
 const allowlisted = () => {
@@ -16,15 +17,16 @@ test("a sale with no allowlist is open to everyone at the per-wallet range, with
     kind: "open",
     range: "25\u00a0USDC to 20,000\u00a0USDC",
     tokens: "≈\u00a025,000 to 20M\u00a0SABL",
+    afterList: false,
   });
 });
 
 test("an open sale with one fixed amount per wallet names it once, in the raise coin and in tokens", () => {
   const detail = fixtureDetail("sabl");
   const sale = { ...detail.presale, wallet_cap_atoms: detail.presale.min_commitment_atoms, wallet_cap_usd: detail.presale.min_commitment_usd };
-  assert.deepEqual(saleAccess({ ...detail, presale: sale }, { viewer: "signed_out", wallet: undefined, leaf: undefined }), { kind: "open", range: "25\u00a0USDC", tokens: "≈\u00a025,000\u00a0SABL" });
+  assert.deepEqual(saleAccess({ ...detail, presale: sale }, { viewer: "signed_out", wallet: undefined, leaf: undefined }), { kind: "open", range: "25\u00a0USDC", tokens: "≈\u00a025,000\u00a0SABL", afterList: false });
   const close = saleAccess({ ...detail, presale: { ...sale, wallet_cap_atoms: "25400000", wallet_cap_usd: "25.40" } }, { viewer: "signed_out", wallet: undefined, leaf: undefined });
-  assert.deepEqual(close, { kind: "open", range: "25\u00a0USDC to 25.40\u00a0USDC", tokens: "≈\u00a025,000 to 25,400\u00a0SABL" }, "limits that round alike stay apart");
+  assert.deepEqual(close, { kind: "open", range: "25\u00a0USDC to 25.40\u00a0USDC", tokens: "≈\u00a025,000 to 25,400\u00a0SABL", afterList: false }, "limits that round alike stay apart");
 });
 
 test("a listed wallet can buy up to its leaf's cap, priced in tokens", () => {
@@ -52,7 +54,7 @@ test("a SUI sale's cap and token count run in SUI, never through the dollar pric
   });
   // Open, 25 to 20,000 SUI a wallet: 25,000 to 20M tokens, whatever the dollar figures say.
   const open = { ...detail, presale: { ...detail.presale, allowlisted: false, min_commitment_usd: "100.00", wallet_cap_usd: "80000.00" } };
-  assert.deepEqual(saleAccess(open, { viewer: "signed_in", wallet: WALLET, leaf: undefined }), { kind: "open", range: "25\u00a0SUI to 20,000\u00a0SUI", tokens: "≈\u00a025,000 to 20M\u00a0SABL" });
+  assert.deepEqual(saleAccess(open, { viewer: "signed_in", wallet: WALLET, leaf: undefined }), { kind: "open", range: "25\u00a0SUI to 20,000\u00a0SUI", tokens: "≈\u00a025,000 to 20M\u00a0SABL", afterList: false });
 });
 
 test("the allowlist answer follows the viewer and the proof read", () => {
@@ -71,6 +73,15 @@ test("the allowlist answer follows the viewer and the proof read", () => {
     saleAccess(later, { viewer: "signed_in", wallet: WALLET, leaf: { status: "refused", code: "not_eligible", retryAfterSeconds: null } }),
     { kind: "not_listed", wallet: "0xab12…cd34", publicFrom: 1_800_000_000_000 },
   );
+});
+
+test("once a list's phase is over every viewer can buy, whatever the list said about them", () => {
+  const base = allowlisted();
+  const from_ms = FIXTURE_NOW + 1_000;
+  const detail = { ...base, presale: { ...base.presale, phase: "open" as const, end_ms: from_ms + 1_000 }, terms: { ...base.terms, public_buy: { from_ms, min_atoms: "10000000", hard_cap_from_ms: null } } };
+  const refused = { viewer: "signed_in", wallet: WALLET, leaf: { status: "refused", code: "not_eligible", retryAfterSeconds: null } } as const;
+  assert.equal(saleAccess(detail, refused, from_ms - 1).kind, "not_listed");
+  assert.deepEqual(saleAccess(detail, refused, from_ms), { kind: "open", range: "From 10\u00a0USDC", tokens: "≈\u00a010,000\u00a0SABL or more", afterList: true });
 });
 
 test("a failed wallet or proof read says the list can't be checked, never 'not listed'", () => {

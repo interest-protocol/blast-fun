@@ -20,6 +20,7 @@ import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { listOnly } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import { commitBlockers, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import type { CommitSale } from "@blast/core/modules/social/commit/quote.ts";
@@ -48,7 +49,7 @@ import { contributionReceipt, type ContributionReceipt } from "./commit-receipt"
 import type { CommitDialogProps, SaleDialogProps } from "./CommitDialog";
 import type { CommitBlastInput, CommitPanelProps } from "./CommitPanel";
 import { fetchCommitSale } from "./commit-client";
-import { COMMIT_COIN_DECIMALS, commitFactsAt, allowlistLeafOf, publicBuyActive, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, withRaise, type CommitSaleRead } from "./commit-view";
+import { COMMIT_COIN_DECIMALS, commitFactsAt, allowlistLeafOf, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, withRaise, type CommitSaleRead } from "./commit-view";
 import { useSaleAround } from "./use-sale-around.ts";
 import type { CommitPhase, CommitResult, CommitSigner } from "./commit-flow";
 import { blastWalletSigner } from "./commit-signers";
@@ -170,7 +171,7 @@ function sharedViewerEntry(queries: QueryClient, api: SocialApiOptions, presaleI
 async function readViewerFacts(queries: QueryClient, api: SocialApiOptions, detail: CommitSaleRead, address: string | null): Promise<ViewerFacts> {
   const presaleId = detail.presale.presale_id;
   const quoteCoin = quoteCoinOf(detail.presale.quote_symbol);
-  const needsLeaf = detail.presale.allowlisted && !publicBuyActive(detail, Date.now());
+  const needsLeaf = listOnly(detail, Date.now());
   const [entry, leaf] = await Promise.all([
     sharedViewerEntry(queries, api, presaleId),
     // A cancelled shared read (sign-out, unmount) rejects; it reads as the failure the direct call returned.
