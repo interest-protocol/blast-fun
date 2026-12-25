@@ -97,6 +97,12 @@ test("a quiet Live second repeats the last trade's dollars: the quote coin's mov
   assert.deepEqual(dollarBars(unpriced, 1.2, 1, "1s", 2_000).map(({ close }) => close), [1.2, 1.2, 1.2], "no trade in reach to say what it was worth");
 });
 
+test("a coin paid in dollars is drawn as it traded, quiet days or not", () => {
+  const paid = [{ ...priced(0, 5, 1), high: 6, low: 4 }, { ...priced(HOUR, 7, 1, 5), high: 8 }, { ...priced(200 * HOUR, 6, 1, 7), low: 5 }];
+  const values = (bars: readonly Bar[]) => bars.map(({ open, high, low, close }) => [open, high, low, close]);
+  for (const running of [200, 900]) assert.deepEqual(values(dollarBars(paid, 1, 1, "1h", running * HOUR)), values(paid));
+});
+
 test("rounding is no move", () => {
   assert.deepEqual(openBars([priced(0, 1, .3 / .1), priced(1, 1)], 3).map(barTone), ["flat", "flat"]);
 });

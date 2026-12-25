@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { ContextType } from "react";
+import type { ComponentProps, ContextType } from "react";
 import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { LegendNote } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
@@ -180,6 +180,41 @@ test("the price tag shows the price now, in view, while an old candle keeps what
   assert.deepEqual(read(), { candle: [1.2, 1.2], now: .7, inView: true });
   await show("0.7", false);
   assert.equal(read().now, undefined, "no tag while the newest price is not known");
+});
+
+test("a live trade on a coin quiet for weeks opens its candle at today's dollars at once, as a reload does, and moves no line", async t => {
+  const { KeyLevels, entryPrice } = await import("./key-levels.ts");
+  const HOUR = 3_600_000;
+  const now = NOW - NOW % HOUR + 60_000;
+  t.mock.method(Date, "now", () => now);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // One buy a month ago, when a SUI was $1.20. It is $0.90 now.
+  const old = { bucketStart: now - 60_000 - 720 * HOUR, open: "1", high: "1", low: "1", close: "1", volumeQuote: 1_000_000_000n, volumeUsd: "1.2", trades: 1 };
+  const small = { ...old, bucketStart: now - 60_000, high: "1.05", close: "1.05", volumeUsd: "0.9" };
+  const trade = { poolKey: "cetus:0x1", trade: { cursor: "10:0:1:0", timestampMs: now, side: "buy", price: "1.05", quoteAmount: 1_000_000_000n, memeAmount: 952_380_952n } };
+  const show = async (candles: readonly (typeof old)[], live: typeof trade | null, quoteUsd = "0.9") => {
+    const levels = [{ id: "ath", price: "1.5", usd: 1.5e-9 }, { id: "entry", price: entryPrice("1.1", "1000000000", quoteUsd, 9)! }] as const;
+    await act(async () => root.render(<KeyLevels value={levels}>
+      <KLineCoinChart sources={[{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1h", migration: null, candles } }] as DrawnSeries[]} trade={live as ComponentProps<typeof KLineCoinChart>["trade"]}
+        interval="1h" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </KeyLevels>));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    await waitFor(() => chart.getDataList().length > 0, "the candles", 2_000);
+    const near = (value: number | undefined) => Number(value?.toFixed(6));
+    return {
+      candles: chart.getDataList().map(({ open, high, low, close }) => [open, high, low, close].map(near)),
+      tag: near(chart.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value),
+      lines: chart.getOverlays({ groupId: "key-levels" }).map(({ points }) => near(points[0]?.value)),
+    };
+  };
+  const lines = [1.5, 1.1], bought = [1.2, 1.2, 1.2, 1.2];
+  assert.deepEqual(await show([old], null), { candles: [bought], tag: .9, lines });
+  const live = await show([old], trade);
+  assert.deepEqual(live, { candles: [bought, [.9, .945, .9, .945]], tag: .945, lines }, "no reload, no fall from $1.20");
+  assert.deepEqual(await show([old, small], null), live);
+  assert.deepEqual(await show([old, small], null, "0.8"), { candles: [bought, [.9, .945, .84, .84]], tag: .84, lines }, "only the hour still open follows a tick of the quote coin");
 });
 
 test("returning from a suspended coin load restores volume, trader levels and graduation together", async t => {
