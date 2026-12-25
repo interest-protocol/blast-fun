@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
-import { clearsMinimum, DEFAULT_MIN_TRADE, filterPersonTrades, hiddenText, minTradeLabel, parseMinTrade } from "./marker-filter.ts";
+import { clearsMinimum, DEFAULT_MIN_TRADE, filterPersonTrades, marksNote, minTradeLabel, parseMinTrade } from "./marker-filter.ts";
 import type { PersonTrade } from "./people-bubbles.ts";
 import { attachTraders, sizedLevels, tradeFigures, type MarkerUnits } from "./trade-detail.ts";
 import type { TradeLevel } from "./trade-levels.ts";
@@ -35,17 +35,20 @@ test("the viewer's own small trade shows when the feed names them by callsign in
   assert.deepEqual(shown.map(row => row.id), ["kai"]);
 });
 
-test("the filter reports how many trades it hid, counting each once", () => {
+test("the filter says whether it hid a trade", () => {
   const mine = trade(1, "buy", { address: ME.toUpperCase().replace("0X", "0x") });
   const dev = trade(2, "sell", { labels: ["deployer"] });
   const { shown, hidden } = filterPersonTrades([trade(5), trade(20), mine, dev, trade(null)], 10, new Set([ME]));
   assert.deepEqual(shown.map(row => row.usd), [20, 1, 2, null]);
-  assert.equal(hidden.length, 1);
-  assert.equal(hiddenText(hidden.length, 10), "1 trade under $10 hidden");
-  assert.equal(hiddenText(2, 10), "2 trades under $10 hidden");
-  assert.equal(hiddenText(1, 50), "1 trade under $50 hidden");
-  assert.equal(hiddenText(0, 10), null);
-  assert.equal(hiddenText(4, 0), null, "All hides nothing");
+  assert.equal(hidden, true);
+  assert.equal(filterPersonTrades([trade(5)], 0, new Set([ME])).hidden, false, "All hides nothing");
+});
+
+test("the note says what the marks leave out at every size, and nothing when they leave out nothing", () => {
+  assert.equal(marksNote(false, 10, null), null);
+  assert.deepEqual(marksNote(true, 10, null), { text: "Trades under $10 hidden", short: null, under: 10 });
+  assert.deepEqual(marksNote(false, 50, "Dec 3"), { text: "Trades of $50 or more since Dec 3", short: "Since Dec 3", under: 50 });
+  assert.deepEqual(marksNote(false, 0, "09:12"), { text: "Trades since 09:12", short: "Since 09:12", under: null });
 });
 
 // 2 SUI (9 decimals) for 1,000 coins (6 decimals): 0.002 SUI a coin. At $3 a SUI and 1B coins circulating, a $6M cap.
@@ -83,6 +86,6 @@ test("the size filter thins group markers, keeps their average, and gives each s
   const { levels, hidden } = sizedLevels([level], 1, units);
   assert.equal(levels[0]!.value, 1);
   assert.deepEqual(levels[0]!.marks!.map(mark => mark.detail?.usd), [6]);
-  assert.equal(hidden.length, 1, "$0.60 is under $1");
-  assert.equal(sizedLevels([level], 0, units).hidden.length, 0);
+  assert.equal(hidden, true, "$0.60 is under $1");
+  assert.equal(sizedLevels([level], 0, units).hidden, false);
 });

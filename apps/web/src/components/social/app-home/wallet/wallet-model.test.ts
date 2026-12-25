@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { WalletCoinView } from "../../coins/coin-model.ts";
-import { cleanAmount, kfmt, presetText, qrPath, rowAria, shortAddress, shortUsd, usd, withdrawForm, withdrawRows, type WithdrawInput } from "./wallet-model.ts";
+import { cleanAmount, heldCoinRow, heldCoins, kfmt, presetText, qrPath, shortAddress, shortUsd, usd, withdrawForm, type WithdrawInput } from "./wallet-model.ts";
 
 const OWN = "0x" + "a".repeat(64);
 const FRIEND = "0x" + "b".repeat(64);
@@ -52,13 +52,13 @@ test("lists cash first, then held coins by value, and finds them by ticker or na
   const empty = coin({ key: "x", symbol: "ZERO", atoms: 0n, value: 0 });
   const usdc = coin({ key: "usdc", coinType: "0x2::usdc::USDC", symbol: "USDC", name: "USD Coin", decimals: 6, atoms: 3_371_000n, amount: 3.371, price: 1, value: 3.37 });
   // The portfolio drawer pins SUI and USDC above your coins; Withdraw lists the same holdings the same way.
-  assert.deepEqual(withdrawRows([AUG, usdc, empty, SUI], "").map((c) => c.symbol), ["SUI", "USDC", "AUG"]);
-  assert.deepEqual(withdrawRows([SUI, empty, AUG], "").map((c) => c.symbol), ["SUI", "AUG"]);
-  assert.deepEqual(withdrawRows([SUI, AUG], "augu").map((c) => c.symbol), ["AUG"]);
-  assert.deepEqual(withdrawRows([SUI, AUG], "nope"), []);
-  assert.equal(rowAria(AUG), "AUG, 29.04M, worth $4,298.42. Withdraw");
-  assert.equal(rowAria({ ...AUG, verifiedTeam: true }), "AUG, Verified, 29.04M, worth $4,298.42. Withdraw");
-  assert.equal(rowAria({ ...AUG, coinType: listedType("BELL") }), "AUG, Verified community, 29.04M, worth $4,298.42. Withdraw");
+  assert.deepEqual(heldCoins([AUG, usdc, empty, SUI], "").map((c) => c.symbol), ["SUI", "USDC", "AUG"]);
+  assert.deepEqual(heldCoins([SUI, empty, AUG], "").map((c) => c.symbol), ["SUI", "AUG"]);
+  assert.deepEqual(heldCoins([SUI, AUG], "augu").map((c) => c.symbol), ["AUG"]);
+  assert.deepEqual(heldCoins([SUI, AUG], "nope"), []);
+  assert.equal(heldCoinRow(AUG, false, "Withdraw").aria, "AUG, 29.04M, worth $4,298.42. Withdraw");
+  assert.equal(heldCoinRow({ ...AUG, verifiedTeam: true }, false, "Withdraw").aria, "AUG, Verified, 29.04M, worth $4,298.42. Withdraw");
+  assert.equal(heldCoinRow({ ...AUG, coinType: listedType("BELL") }, false, "Withdraw").aria, "AUG, Verified community, 29.04M, worth $4,298.42. Withdraw");
 });
 
 test("presets cut to the board's places and Max sends the exact balance", () => {
@@ -104,6 +104,13 @@ test("a name.sui sends only once it resolves", () => {
   const found = form({ amount: "1", to: "pal.sui", lookup: { name: "pal.sui", status: "resolved", address: FRIEND } });
   assert.deepEqual(found.line, { text: "Send 1 SUI ($3.20) to pal.sui", address: FRIEND, err: false }, "the name, and the whole address it leads to");
   assert.equal(found.ready?.recipient, FRIEND);
+  assert.equal(form({ amount: "1", to: "Pay.alice.sui", lookup: { name: "pay.alice.sui", status: "resolved", address: FRIEND } }).ready?.toText, "pay.alice.sui");
+  // On Blast @alice is a trader, and alice.sui can belong to somebody else.
+  for (const [to, name] of [["@alice", "alice.sui"], ["pay@alice", "pay.alice.sui"]] as const) {
+    const handle = { amount: "1", to, lookup: { name, status: "resolved", address: FRIEND } } as const;
+    assert.equal(form(handle).ready, null, to);
+    assert.deepEqual(reason(handle), ["Use a 0x address or name.sui", "wrong", "to"], to);
+  }
   const old = form({ amount: "1", to: "pal.sui", lookup: { name: "old.sui", status: "resolved", address: FRIEND } });
   assert.deepEqual([old.ready, old.waiting], [null, "Looking up pal.sui"], "another name's address is never used");
 });

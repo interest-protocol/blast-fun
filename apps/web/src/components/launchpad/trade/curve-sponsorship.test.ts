@@ -1,21 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bcs } from "@mysten/sui/bcs";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
-import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import { defineBlastDeployment, launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { fixturePrivySigner, fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../test/fixtures/launchpad/transaction/fixtures.ts";
+import { RESERVATION, SPONSOR, sponsorCurveTrade, sponsoredBytes } from "../../../../test/fixtures/launchpad/trade/sponsor.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { curveTradeAdapter, type CurveTradeInput } from "./curve-adapter.ts";
 import { CurveSponsorshipUnavailable } from "./curve-payment-client.ts";
 import { runFreshPreflight } from "../transaction/preflight.ts";
 import { signAndSubmitOnce } from "../transaction/execution.ts";
 
-const OWNER = normalizeSuiAddress("0x123");
-const RESERVATION = "00000000-0000-4000-8000-000000000001";
+const OWNER = normalizeSuiAddress("0x456");
 
 for (const direction of ["buy", "sell"] as const) {
   test(`embedded ${direction} uses sponsor gas, reuses its review reservation, signs once and submits through the sponsor`, async (t) => {
@@ -31,17 +30,9 @@ for (const direction of ["buy", "sell"] as const) {
     const adapter = curveTradeAdapter(direction, undefined, async (_signer, request) => {
       reservations++;
       if (unavailable) throw new Error("Sponsor unavailable");
-      const sdk = new LaunchpadTransactions(launchpadDeployment(defineBlastDeployment(NON_PRODUCTION_MANIFEST)));
-      const args = { launch: { objectId: TRADE_LAUNCH_ID, initialSharedVersion: "12", mutable: true as const }, memeType: TRADE_MEME_TYPE, quoteType: CREATE_TEST_SUI_QUOTE_TYPE, recipient: signer.address };
-      const tx = direction === "buy"
-        ? sdk.buy({ ...args, quoteAmount: BigInt(request.amount), minMemeOut: BigInt(request.min_out), useGasCoin: false })
-        : sdk.sell({ ...args, memeAmount: BigInt(request.amount), minQuoteOut: BigInt(request.min_out) });
-      tx.setSender(signer.address);
-      const kind = await tx.build({ client: fixture.client, onlyTransactionKind: true });
-      // Like the shared sponsor: exact kind, sender and a separate gas owner.
-      const bytes = bcs.TransactionData.serialize({ V1: { kind: bcs.TransactionKind.parse(kind), sender: altered ? OWNER : signer.address, gasData: { owner: OWNER, price: 1000, budget: 50000000, payment: [] }, expiration: { None: true } } }).toBytes();
-      executionBytes = bytes;
-      return { reservation_id: RESERVATION, transaction_bytes: toBase64(bytes), transaction_kind_bytes: toBase64(kind), expires_at_ms: Date.now() + 60_000 };
+      const { bytes, ...build } = await sponsorCurveTrade(fixture, signer.address, CREATE_TEST_SUI_QUOTE_TYPE, request);
+      executionBytes = altered ? sponsoredBytes(fromBase64(build.transaction_kind_bytes), OWNER) : bytes;
+      return { ...build, transaction_bytes: toBase64(executionBytes) };
     });
     const run = (signing = signer) => runFreshPreflight({ chain: { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" }, signer: signing, adapter, input, reviewId: "sponsor" });
     const first = await run();
@@ -49,7 +40,7 @@ for (const direction of ["buy", "sell"] as const) {
     if (first.outcome.status !== "ready") return;
     assert.equal(first.outcome.review.sponsorReservationId, RESERVATION);
     const data = Transaction.from(first.outcome.review.transactionBytes).getData();
-    assert.equal(data.gasData.owner, OWNER);
+    assert.equal(data.gasData.owner, SPONSOR);
     assert.ok(data.commands.every(command => !command.SplitCoins || command.SplitCoins.coin.$kind !== "GasCoin"), "payment must come from the user's assets, never sponsor gas");
     const second = await run();
     assert.equal(second.outcome.status, "ready");

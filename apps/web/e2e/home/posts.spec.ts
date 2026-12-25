@@ -15,7 +15,7 @@ import { WHY_MAX_CODE_POINTS } from "@blast/core/modules/social/whys/validate.ts
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 
-import { openHome, stub, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
+import { eventually, openHome, stub, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
@@ -29,14 +29,6 @@ const TRADES = 'article[data-pid^="a:"]';
 type FeedPage = { items: FeedItem[]; next_cursor: string | null; as_of: unknown };
 /** Reshapes the stub's first page: `cursor` is the page asked for (null: the first). */
 type Reshape = (page: FeedPage, cursor: string | null) => FeedPage | Promise<FeedPage>;
-
-async function eventually(check: () => boolean | Promise<boolean>, what: string, timeout = 10_000) {
-  const end = Date.now() + timeout;
-  while (!(await check())) {
-    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 /** Answers the browser's feed reads from the stub's own page, reshaped. */
 async function reshapeFeed(page: Page, reshape: Reshape) {

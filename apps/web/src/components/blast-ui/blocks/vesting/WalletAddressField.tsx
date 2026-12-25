@@ -36,7 +36,7 @@ export function WalletAddressField({
   const destination = useSuiAddressLookup(value, (resolved) => form.update({ [field]: resolved }));
   const findingAddress = destination.status === "pending";
   const own = !!address && value.trim().toLowerCase() === address.toLowerCase();
-  const error = destination.name ? destination.error : form.issue?.field === field ? form.issue.message : null;
+  const error = destination.name ? destination.error : form.issue?.field === field ? destination.refusal ?? form.issue.message : null;
   const short = (text: string) => `${text.slice(0, 8)}…${text.slice(-6)}`;
   return (
     <div className={styles.walletField}>

@@ -1,12 +1,7 @@
 import type { PayCoin } from "../../kit/icons-coin.tsx";
 
-export function presaleQuickBuyText(
-  { amount, coin, enough }: Readonly<{ amount: string | null; coin: PayCoin; enough: boolean }>,
-  name?: string,
-): string {
+/** On a presale the press opens its form, where any coin can pay: the words say join, never buy and never top up. */
+export function presaleQuickBuyText({ amount, coin }: Readonly<{ amount: string | null; coin: PayCoin }>, name?: string): string {
   const presale = name ? `the ${name} presale` : "the presale";
-  if (!amount) return `Set an amount to join ${presale}`;
-  if (enough) return `Buy ${amount} ${coin} · Review ${presale}`;
-  const join = name ? `join ${presale}` : "join";
-  return `Top up ${coin} to ${join} with ${amount} ${coin}`;
+  return amount ? `Join ${presale} with ${amount} ${coin}` : `Set an amount to join ${presale}`;
 }

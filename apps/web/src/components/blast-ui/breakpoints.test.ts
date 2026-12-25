@@ -33,6 +33,7 @@ const CONTENT: ReadonlyMap<number, string> = new Map([
   [860, "the dock's portfolio tiles, which stack rather than cut a figure"],
   [900, "the desktop row's positions cell"],
   [1000, "Home search has under 100px beside the personal filters, so search and view use icons"],
+  [1279, "Home search gives up a little width so Add thesis fits beside the tabs on one row"],
 ]);
 
 /** Home screens, Home blocks and their ported kit sheet. */

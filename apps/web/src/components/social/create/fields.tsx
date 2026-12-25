@@ -83,7 +83,8 @@ function CrAddressIn({ value, onValue, onLeave, addressError, addressNote, showL
     onValue(address);
   });
   // The draft holds nothing while the text is too long for it, so its own message would ask for an address that is there.
-  const typedError = addressError && longInput ? wholeSuiAddressProblem(longInput) : addressError;
+  const longError = longInput && wholeSuiAddressProblem(longInput);
+  const typedError = addressError && (destination.refusal ?? longError ?? addressError);
   const error = destination.name ? (showLookupError ? destination.error : null) : typedError;
   const description = [error ? `cr-error-${path}` : null, describedBy].filter(Boolean).join(" ") || undefined;
 

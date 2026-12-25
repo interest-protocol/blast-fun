@@ -10,7 +10,7 @@ import {
   type CreateVesting,
 } from "@blast/core/modules/vesting/model.ts";
 import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
-import { isValidSuiNSName } from "@mysten/sui/utils";
+import { dotSuiName, SUI_ADDRESS_WANTED } from "#web/lib/sui-address-input.ts";
 const DAY = 86_400_000n;
 export type Release = Readonly<{ key: string; date: string; amount: string }>;
 export type ScheduleInput = Readonly<{
@@ -209,12 +209,12 @@ const ADDRESS_ACTIONS = {
 function addressAction(field: keyof typeof ADDRESS_ACTIONS, address: string): [action: string, missing: boolean] {
   if (!address) return [ADDRESS_ACTIONS[field], true];
   // Leaving the field looks the name up and puts its address there.
-  if (isValidSuiNSName(address)) return ["Check the wallet name", true];
-  return ["Use a 0x address or name.sui", false];
+  if (dotSuiName(address) !== null) return ["Check the wallet name", true];
+  return [SUI_ADDRESS_WANTED, false];
 }
 
 function addressMessage(address: string, problem: string): string {
-  if (!address || isValidSuiNSName(address)) return "Enter a full Sui address: 0x followed by 64 hexadecimal characters.";
+  if (!address || dotSuiName(address) !== null) return "Enter a full Sui address: 0x followed by 64 hexadecimal characters.";
   return problem;
 }
 

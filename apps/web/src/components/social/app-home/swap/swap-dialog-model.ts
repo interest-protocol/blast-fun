@@ -19,6 +19,7 @@ import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/in
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
+import { canTrade, openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
 import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
@@ -124,9 +125,14 @@ export function choosePair(pair: SwapPair, side: SwapSide, coin: WalletCoinView)
   return { pair: { pay, get: coin }, clear: true };
 }
 
+/** The coin alone, without what a wallet held of it: another wallet can be here when it is used again. */
+export function unheldCoin(coin: WalletCoinView): WalletCoinView {
+  return { ...coin, atoms: 0n, amount: 0, value: null };
+}
+
 /** The recent picks, newest first, at most four kept. */
 export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinView): readonly WalletCoinView[] {
-  return [coin, ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
+  return [unheldCoin(coin), ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
 }
 
 export function swapCoinOf(coin: WalletCoinView, checked = false): SwapCoin {
@@ -201,6 +207,8 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
     const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
     return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.symbol}, ${own.name}, you hold ${figures.value ?? sub}${check}`, current };
   }
+  if (openPresaleOf(coin)) return { coin: swapCoin, top: null, sub: "", dir: "flat", presale: true, label: `${coin.symbol}, ${coin.name}, in presale${check}`, current };
+  if (presaleOf(coin)) return { coin: swapCoin, top: null, sub: "Not trading", dir: "flat", label: `${coin.symbol}, ${coin.name}, not trading${check}`, current };
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
   const sub = moveText(market?.change);
@@ -246,16 +254,26 @@ export function canPickCoin(coinType: string, { opposite, oppositeQuote }: Pick<
   return oppositeQuote === undefined || coinType === oppositeQuote || coinType === opposite;
 }
 
+/** A coin with no market yet pays for nothing, so it is no choice on the pay side. One the trader holds is listed all the same, and the button says why it cannot be sold. */
+const canPay = (coin: WalletCoinView): boolean => canTrade(coin) || coin.atoms > 0n;
+
+/** A held coin's own read does not say that its presale is still open, and a coin picked earlier may have launched since; the coins route's answer says both. */
+function withPresale(coin: WalletCoinView, results: PickerInput["results"]): WalletCoinView {
+  const fresh = results?.find((each) => each.coinType === coin.coinType) ?? null;
+  return fresh && (presaleOf(fresh) || presaleOf(coin)) ? { ...coin, presale: fresh.presale } : coin;
+}
+
 /** Resolve either picker's choices, including base coins the wallet does not hold. */
 export function pickedCoin(coinType: string, pair: SwapPair, input: Pick<PickerInput, "held" | "recent" | "markets" | "results">): WalletCoinView | null {
   const available = [...input.held, suiCoin(), usdcCoin(), ...input.recent, ...publicPreferredCoins(), ...input.markets.map(marketCoin), ...(input.results ?? []), ...pickerEcosystem(), pair.pay, pair.get];
-  return available.find((coin) => coin?.coinType === coinType) ?? null;
+  const coin = available.find((each) => each?.coinType === coinType) ?? null;
+  return coin && withPresale(coin, input.results);
 }
 
 /** The picker groups use the same eligible rows as Home, with base coins in their own shortcuts. */
 export function pickerView(input: PickerInput): SwapPicker {
   const available = { ...input, markets: [...input.markets, ...input.trending] };
-  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, input);
+  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, input) && (input.side === "get" || canPay(coin));
   const markets = input.markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && canPickCoin(coin.coin_type, input));
   const trending = otherMarkets(input.trending, input.held).filter(({ coin }) => canPickCoin(coin.coin_type, input)).slice(0, 8);
   const chipCoins = [suiCoin(), usdcCoin()].filter(canPick);
@@ -298,7 +316,7 @@ function searchCoins(
 ): readonly WalletCoinView[] {
   const local = [...input.held, ...publicPreferredCoins(), ...input.markets.map(marketCoin)].filter((coin) => pickerMatch(coin, query));
   const seen = new Set<string>();
-  return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType)).slice(0, 12);
+  return [...local.map((coin) => withPresale(coin, input.results)), ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType)).slice(0, 12);
 }
 
 /** Offer eligible base shortcuts and the first three eligible coins in Home's Trending order. */
@@ -326,10 +344,12 @@ export type ControlsState = Readonly<{
   cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; block?: TradeBlock }>;
   successful: boolean;
   pending: boolean;
+  /** The sent trade is being looked for on Sui, and the form is free again soon. */
+  checking?: string | null;
   waiting: boolean;
   review: Review | null;
   quoteError: string | null;
-  /** `quoteError` is the trader's own no in the wallet, which is no error. */
+  /** `quoteError` is no error: the trader's own no in the wallet, or a last trade that may still go through. */
   cancelled?: boolean;
   /** What the trade gives and costs. */
   rows: QuoteRows;
@@ -369,6 +389,7 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   const quiet = { error: null, notice: null };
   if (pair.get === null) return { ...quiet, action: { verb, block: { reason: "Select a coin", field: "get" } } };
   if (controls.successful) return { ...quiet, action: { verb, done } };
+  if (controls.checking) return { ...quiet, action: { verb, working: controls.checking } };
   if (controls.pending) return {
     error: null, notice: "Check your wallet or explorer before submitting again.",
     action: { verb, block: { reason: "Status unknown", tone: "wrong" } },

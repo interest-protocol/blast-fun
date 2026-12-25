@@ -31,6 +31,8 @@ export type OrderMarket = Readonly<{
   quotePerToken: number;
   /** Dollars per quote coin, for Aftermath's $5 minimum. */
   quoteUsd: number | null;
+  /** The live price has dropped out and these are its last figures: nothing is sent on them. */
+  late?: true;
 }>;
 
 /**

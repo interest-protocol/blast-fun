@@ -123,6 +123,12 @@ test("withdraw: the amount box, the To field and its hint, the terms, the button
   assert.match(text(render([{ kind: "wd", key: "sui" }], { wallet: { ...READY, fee: "wallet" } as CoinSheetWallet })), /Network fee Paid from your SUI/);
 });
 
+// Fable, 2026-12-24: in a sheet lower than its form the button was the last line, so a message pushed it out of sight.
+test("Swap and Withdraw dock their button and its message to the sheet's bottom edge", () => {
+  assert.match(render([{ kind: "trade", key: "sui" }]), /<div class="dock"><div class="end">(?:(?!<\/section>).)*<button[^>]*data-trade=""/);
+  assert.match(render([{ kind: "wd", key: "usdc" }]), /<div class="dock"><div class="withdrawEnd"><button(?:(?!<\/button>).)*Enter an amount/);
+});
+
 test("R3-33 (Swap board): the trade screen is the universal swap — You sell, its presets, the flip, You get, the detail, the button", () => {
   const html = render([{ kind: "coin", key: "sui" }, { kind: "trade", key: "sui" }]);
   // The board's boxes: the label and balance over the amount and its coin, the dollar value under it.

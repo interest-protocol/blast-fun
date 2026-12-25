@@ -26,6 +26,7 @@ import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
 import { useWarmThesisTurn } from "../theses/use-theses.ts";
+import { useCaptureActiveWallet } from "../use-active-wallet.ts";
 import { loadTrade } from "./load-trade";
 import { followTrade } from "./trade-settlement";
 
@@ -70,6 +71,7 @@ export type TradeHostValue = Readonly<{ tradeKit: TradeKit; node: ReactNode }>;
 export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {}): TradeHostValue {
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
+  const captureWallet = useCaptureActiveWallet();
   const run = useShellActions();
   const toast = useToast();
   const feel = useFeelSound();
@@ -133,6 +135,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         if (existing) return existing;
         const shell = latest.current;
         const sameViewer = captureViewer();
+        const stillActive = captureWallet();
         const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
         // Overlap the embedded signer import with the wallet read and transaction build.
         if (privy.current) void loadPrivyKey().catch(() => undefined);
@@ -147,6 +150,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               const identity = await wallet;
               return readyViewer === latest.current.readyViewer ? identity : null;
             },
+            stillActive,
             suiBalance: (address) => queries.fetchQuery({ ...walletCoinBalanceQuery(address, SUI_COIN_TYPE, api.getAccessToken), staleTime: 0 }).then((balance) => balance.atoms, () => null),
             // The withdraw sheet's embedded signer signs bytes and executes nothing: the sponsored arm.
             embedded: (address) => {
@@ -186,7 +190,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         return outcome;
       },
     }),
-    [api, captureViewer, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn],
+    [api, captureViewer, captureWallet, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn],
   );
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;

@@ -26,8 +26,6 @@
 }
 :global([data-blast-ui]) .side-h { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 :global([data-blast-ui]) .side-h b { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.02em; }
-:global([data-blast-ui]) .side-pos { font-size: 0.8125rem; color: var(--muted); text-align: center; }
-:global([data-blast-ui]) .side-pos b { color: var(--ink); }
 :global([data-blast-ui]) .overlays, :global([data-blast-ui]) .bfilters { display: flex; gap: 0.375rem; flex-wrap: wrap; }
 :global([data-blast-ui]) .muted { color: var(--muted); font-weight: 400; }
 

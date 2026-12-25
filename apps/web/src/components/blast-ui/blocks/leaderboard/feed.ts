@@ -1,7 +1,6 @@
 import {
   SMART_MONEY_PATH,
   type SmartMoneyFill,
-  type SmartMoneyPage,
   type SmartMoneySale,
 } from "@blast/core/modules/social/contracts/smart-money.ts";
 import {
@@ -11,8 +10,13 @@ import {
 } from "@blast/core/modules/social/contracts/home.ts";
 import {
   traderResultsPath,
+  traderSalesPath,
   type HomeTraderResults,
+  type TraderCoinSales,
+  type TraderSale,
+  type TraderSoldCoin,
 } from "@blast/core/modules/social/contracts/trader-results.ts";
+import { returnOn } from "./scores.ts";
 
 export const interval = 15 * 60_000;
 /** The account board's refresh while it is visible. */
@@ -77,19 +81,19 @@ export function accountResults(callsign: string, signal: AbortSignal): Promise<R
   });
 }
 
-/** A page of an account's sales, or an empty one when it names a wallet or carries another account's row. */
-export function accountPage(callsign: string, page: SmartMoneyPage): SmartMoneyPage {
-  const own = (row: { wallet: string | null; callsign: string | null }) =>
-    row.wallet === null && row.callsign === callsign;
-  return page.wallets.every(own) && page.trades.every(own)
-    ? page
-    : { ...page, wallets: [], trades: [], next: null };
+/** One sale as its row and its card show it. Smart Money's own sales fit it too. */
+export type CardSale = Omit<SmartMoneyFill, "side" | "venue" | "quote" | "quoteAmount" | "smart">;
+/** The newest sales behind one coin's line, from the same record as the line. `total` counts them all. */
+export function coinSales(callsign: string, coinType: string, signal: AbortSignal): Promise<TraderCoinSales> {
+  return read(traderSalesPath(callsign, coinType), signal);
 }
-/** One page of an account's sales of one coin, the newest first. */
-export async function coinSales(callsign: string, coin: string, signal: AbortSignal, before?: string) {
-  const args = new URLSearchParams({ callsign, coin, outcome: "all" });
-  if (before) args.set("before", before);
-  return accountPage(callsign, await read<SmartMoneyPage>(SMART_MONEY_PATH + "?" + args, signal));
+export function cardSale(callsign: string, coin: TraderSoldCoin, sale: TraderSale): CardSale {
+  const { position, digest, timestamp_ms, amount, cost_usd, sold_usd, pnl_usd } = sale;
+  return {
+    position, digest, amount, symbol: coin.symbol, decimals: coin.decimals, callsign,
+    wallet: null, avatarUrl: null, timestampMs: timestamp_ms, coin: coin.coin_type, icon: coin.icon_url,
+    costUsd: cost_usd, usd: sold_usd, profitUsd: pnl_usd, returnPct: returnOn(pnl_usd, cost_usd),
+  };
 }
 export async function publicX(
   p: { callsign: string | null },
@@ -151,7 +155,7 @@ export function fillCap(usd: string | null, atoms: string | null, supply: string
 
 export type SaleStory = SmartMoneySale & { supply: string };
 /** The trades behind one sale. Null when there is nothing honest to draw, so the card keeps its two amounts. */
-export async function saleStory(t: SmartMoneyFill, signal: AbortSignal): Promise<SaleStory | null> {
+export async function saleStory(t: CardSale, signal: AbortSignal): Promise<SaleStory | null> {
   const [res, supply] = await Promise.all([
     fetch(SMART_MONEY_PATH + "?" + new URLSearchParams({ sale: t.position }), { signal }),
     circulation(t.coin),
