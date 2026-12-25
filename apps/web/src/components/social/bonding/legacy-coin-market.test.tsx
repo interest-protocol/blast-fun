@@ -605,6 +605,9 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   const animations = recordAnimations();
   const client = createTestQueryClient();
   const container = document.body.appendChild(document.createElement("div"));
+  // As on the site. Without it every amount searches the whole document for the page's root on every draw: 53 of this
+  // test's 77 seconds on 2026-12-25, enough to run its waits out on a busy machine.
+  container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   t.after(async () => {
     await act(async () => root.unmount());
