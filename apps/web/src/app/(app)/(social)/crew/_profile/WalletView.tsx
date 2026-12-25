@@ -53,7 +53,7 @@ function PublicAccount({ address, failed, children }: Readonly<{ address: string
   if (page.isError) return <ActivityError title={failed} retry={() => readAgain(page)} />;
   if (!page.isFetchedAfterMount || !page.data) return children(null);
   const { callsign } = page.data;
-  return callsign ? children(callsign) : <EmptyState compact title="No public profile behind this wallet" />;
+  return callsign ? children(callsign) : <EmptyState title="No public profile behind this wallet" />;
 }
 
 type RecordProps = Readonly<{

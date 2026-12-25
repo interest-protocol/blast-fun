@@ -8,9 +8,8 @@
   object-fit: cover;
 }
 
-.avatar[data-avatar="generated"] {
-  fill: var(--blast-color-ink);
-}
+.tint { fill: var(--k-av-bg); }
+.letter { fill: var(--k-av-fg); font-size: 15px; font-weight: 600; }
 
 /* The ring is as big as the avatar inside it (its width and height attributes): a grid box has no line-box gap under the image, and no server-written style is needed. */
 .ring { position: relative; display: grid; width: fit-content; flex: none; overflow: hidden; border-radius: 50%; }

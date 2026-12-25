@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { hasFailed, type FailingRead } from "#web/lib/query/failed-read.ts";
 
@@ -67,7 +67,7 @@ export function OlderTheses({ read, rows, under }: Readonly<{
   const failed = hasFailed(read);
   if (under?.after) return failed ? <EarlierFailed read={read} /> : null;
   if (failed) return <ThesesUnavailable read={read} />;
-  if (read.isPending) return <PendingPanel label="Loading theses" />;
+  if (read.isPending) return <SkeletonRows count={3} label="Loading theses" />;
   return <EmptyState title="No theses yet" />;
 }
 

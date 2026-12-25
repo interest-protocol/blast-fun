@@ -361,7 +361,7 @@ function AccountDetail({
   else if (player && now) body = <History key={player.callsign} p={player} results={now} pending={pending} />;
   else {
     body = (
-      <EmptyState compact title="Trades aren’t ready yet">
+      <EmptyState title="Trades aren’t ready yet">
         They show here once this account’s total is up to date.
       </EmptyState>
     );

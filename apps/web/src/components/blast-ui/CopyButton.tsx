@@ -12,6 +12,8 @@ import styles from "./CopyButton.module.css";
 
 /** The success word; the label also reserves its width through `data-copied-label`, so the two never drift. */
 const COPIED = "Copied";
+/** How long every copy sign holds its check. */
+const COPIED_MS = 1800;
 /** Only an acknowledged clipboard write may show success. */
 type CopyAction = () => boolean | void | Promise<boolean | void>;
 
@@ -19,7 +21,7 @@ type CopyAction = () => boolean | void | Promise<boolean | void>;
  * The copied state: success shows only for an acknowledged write, and a throw becomes the
  * failure toast (`notifyFailure`, default the shell's toast).
  */
-export function useCopy(onCopy: CopyAction, failureMessage: string, notifyFailure?: (message: string) => void, holdMs = 1800) {
+export function useCopy(onCopy: CopyAction, failureMessage: string, notifyFailure?: (message: string) => void, holdMs = COPIED_MS) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef(false);
@@ -69,6 +71,7 @@ export function CopyLabel({ copied, children, done = COPIED, center = false }: R
  * `variant`: `text` (default) is the quiet glyph with an optional label; `default` is
  * the filled chip that reads "Copy" with no glyph, keeping the glyph only
  * when it has no label; `primary` is the context's one action with its glyph (Invite).
+ * With no words it is the copy sign, or an icon button when `icon` says what is copied.
  * `size`: xs 32 (default), sm 36, md 40, as the kit's buttons.
  */
 export function CopyButton({ onCopy, label, title = label, children, className, disabled = false, variant = "text", size = "xs", failureMessage = "Copying is blocked here. Select the address instead.", icon, tip }: Readonly<{
@@ -96,7 +99,8 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
     onClick: () => { void copy(); },
   };
   const control = children === undefined
-    ? <IconButton {...props} tone={variant === "text" ? "muted" : "raised"}>{glyph}</IconButton>
+    ? icon ? <IconButton {...props} tone={variant === "text" ? "muted" : "raised"}>{glyph}</IconButton>
+      : <CopySign className={className} copied={copied} disabled={disabled} label={props["aria-label"]} onCopy={props.onClick} title={props.title} />
     : <KitButton {...props} icon={variant === "default" ? undefined : glyph} variant={variant}><CopyLabel copied={copied}>{children}</CopyLabel></KitButton>;
   return (
     <>
@@ -105,6 +109,41 @@ export function CopyButton({ onCopy, label, title = label, children, className, 
     </>
   );
 }
+
+/**
+ * The one copy sign: a small quiet glyph after a name or address, with a finger-sized press on touch.
+ * `inline` is the 22 px slot of a coin row on Home; `avatar` and `tile` cover the picture beside them.
+ */
+export function CopySign({ copied, label, title, size = "row", className, onCopy, disabled, tabIndex }: Readonly<{
+  copied: boolean;
+  label: string;
+  title?: string;
+  size?: CopySignSize;
+  className?: string;
+  onCopy: () => void;
+  disabled?: boolean;
+  /** -1 inside a composite widget (a listbox option) whose own keyboard model owns focus. */
+  tabIndex?: number;
+}>) {
+  return <button
+    aria-label={label}
+    className={clsx("lr2-cp", styles.sign, size !== "inline" && styles[size], className)}
+    data-copied={copied || undefined}
+    disabled={disabled}
+    onClick={(event) => {
+      // It never triggers the link or the row around it.
+      event.preventDefault();
+      event.stopPropagation();
+      onCopy();
+    }}
+    // On iOS a listbox option picks on mouseup.
+    onMouseUp={(event) => event.stopPropagation()}
+    tabIndex={tabIndex}
+    title={title}
+    type="button"
+  ><CopyGlyph copied={copied} /></button>;
+}
+export type CopySignSize = "inline" | "row" | "avatar" | "tile";
 
 /** The copy glyph that turns into a check in place (Reduce Motion: an instant swap). */
 export function CopyGlyph({ copied, icon }: Readonly<{ copied: boolean; icon?: ReactNode }>) {

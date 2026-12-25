@@ -4,7 +4,7 @@ import { useContext, type ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { HOME_HOLDERS_MAX } from "@blast/core/web/contracts/coin-market.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { fetchHomeThread } from "../coin-home/home-client.ts";
 import { exactAtoms } from "@blast/core/web/exact-amount.ts";
 import { executionUsd } from "#web/components/launchpad/chart/last-trade-usd.ts";
@@ -97,7 +97,7 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
 }>) {
   if (read.data?.coin_type !== coinType) {
     if (after) return null;
-    return read.data || hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
+    return read.data || hasFailed(read) ? <ThesesUnavailable read={read} /> : <SkeletonRows count={3} label="Loading theses" />;
   }
   const posts = holderPosts(read.data.holders)
     .sort((a, b) => (b.why_at_ms ?? 0) - (a.why_at_ms ?? 0));

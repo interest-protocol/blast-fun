@@ -10,7 +10,7 @@ import { PositionStamp } from "#web/components/blast-ui/blocks/coin/PositionStam
 import { STANCE_LABELS, stanceTone } from "#web/components/blast-ui/blocks/coin/thesis-stance.ts";
 import { ThesisList, ThesisPost, ThesisTag } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
-import { CopyName } from "#web/components/blast-ui/kit/CopyName.tsx";
+import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { OlderTheses } from "#web/components/social/theses/ThesisPages.tsx";
 import { TradingCoinTheses } from "#web/components/social/theses/CoinTheses.tsx";
 import { thesisAuthor, walletAuthor } from "#web/components/social/theses/thesis-author.tsx";
@@ -92,7 +92,7 @@ function PostStamp({ post: { author, disclosure } }: Readonly<{ post: PublicPost
     facts={[
       ...(observedAt ? [{ label: "Checked", value: <DateStamp at={observedAt} label="check time" /> }] : []),
       // A writer shown by their wallet has it on their name.
-      ...(author?.type === "account" && walletAddress ? [{ label: "Wallet", value: <CopyName name={shortAddress(walletAddress)} value={walletAddress} /> }] : []),
+      ...(author?.type === "account" && walletAddress ? [{ label: "Wallet", value: <CopyAddress copyLabel="Copy wallet address" inline name={shortAddress(walletAddress)} title value={walletAddress} /> }] : []),
     ]} />;
 }
 

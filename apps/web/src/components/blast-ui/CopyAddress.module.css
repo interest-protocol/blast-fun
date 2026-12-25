@@ -5,6 +5,9 @@
   color: var(--address-ink, var(--muted));
 }
 
+/* The copy sign stands after the address, small and quiet, as it does after a coin's name. */
+.control > span[aria-hidden]:first-child { order: 1; inline-size: .875rem; block-size: .875rem; }
+
 .preview { display: var(--address-preview, inline); }
 .addressStart { display: var(--address-start-display, inline); }
 

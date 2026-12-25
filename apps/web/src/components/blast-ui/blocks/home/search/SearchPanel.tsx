@@ -96,12 +96,12 @@ export type SearchPanelProps = Readonly<{
 }>;
 
 function SearchFeedback({ topic, typed, onClear, onRetry, error }: Pick<SearchPanelProps, "topic" | "typed" | "onClear" | "onRetry" | "error">) {
-  if (onRetry) return <EmptyState compact role="alert" title="Search couldn’t load"
+  if (onRetry) return <EmptyState role="alert" title="Search couldn’t load"
     action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>}>
     {error ? <DiagnosticCode generic="Search couldn’t load" message={error} /> : null}
   </EmptyState>;;
   const title = topic === "all" ? "No results found" : `No matching ${topic}`;
-  return <EmptyState compact icon={<SearchIcon />} role="status" title={typed ? title : "Start a search"}
+  return <EmptyState icon={<SearchIcon />} role="status" title={typed ? title : "Start a search"}
     action={typed && onClear ? <KitButton onClick={onClear} size="lg">Clear search</KitButton> : null}>
     {topic === "people" ? "Try a trader’s name or @handle." : topic === "posts" ? "Try a word from a thesis." : "Try a ticker or a name."}
   </EmptyState>;
@@ -135,7 +135,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
     <div className={styles.panel}>
       <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
-      {hotRetry ? <EmptyState row role="alert" title="Trending couldn’t load"
+      {hotRetry ? <EmptyState role="alert" title="Trending couldn’t load"
         action={<KitButton size="sm" aria-disabled={hotRetry.waiting || undefined} onClick={hotRetry.run}>Try again</KitButton>} /> : null}
       <div aria-busy={loading || waitingForHot || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
         {shownHot.length || waitingForHot ? (

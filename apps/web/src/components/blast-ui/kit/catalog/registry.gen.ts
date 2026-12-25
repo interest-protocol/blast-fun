@@ -47,7 +47,6 @@ import kitCheckbox from "#web/components/blast-ui/kit/Checkbox.example.tsx";
 import kitCheckboxInput from "#web/components/blast-ui/kit/CheckboxInput.example.tsx";
 import kitChip from "#web/components/blast-ui/kit/Chip.example.tsx";
 import kitCopyControl from "#web/components/blast-ui/kit/CopyControl.example.tsx";
-import kitCopyName from "#web/components/blast-ui/kit/CopyName.example.tsx";
 import kitCopyValue from "#web/components/blast-ui/kit/CopyValue.example.tsx";
 import kitDelta from "#web/components/blast-ui/kit/Delta.example.tsx";
 import kitDisclosureButton from "#web/components/blast-ui/kit/DisclosureButton.example.tsx";
@@ -68,6 +67,8 @@ import kitKitWindow from "#web/components/blast-ui/kit/KitWindow.example.tsx";
 import kitLiveRollText from "#web/components/blast-ui/kit/LiveRollText.example.tsx";
 import kitMainAction from "#web/components/blast-ui/kit/MainAction.example.tsx";
 import kitMetricButton from "#web/components/blast-ui/kit/MetricButton.example.tsx";
+import kitMoreInfo from "#web/components/blast-ui/kit/MoreInfo.example.tsx";
+import kitNotice from "#web/components/blast-ui/kit/Notice.example.tsx";
 import kitPasteChip from "#web/components/blast-ui/kit/PasteChip.example.tsx";
 import kitPrice from "#web/components/blast-ui/kit/Price.example.tsx";
 import kitQuickBuy from "#web/components/blast-ui/kit/QuickBuy.example.tsx";
@@ -305,7 +306,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitCheckboxInput, { component: "CheckboxInput", path: "src/components/blast-ui/kit/CheckboxInput.tsx", layer: 2 }),
   ...withSource(kitChip, { component: "Chip", path: "src/components/blast-ui/kit/Chip.tsx", layer: 2 }),
   ...withSource(kitCopyControl, { component: "CopyControl", path: "src/components/blast-ui/kit/CopyControl.tsx", layer: 2 }),
-  ...withSource(kitCopyName, { component: "CopyName", path: "src/components/blast-ui/kit/CopyName.tsx", layer: 2 }),
   ...withSource(kitCopyValue, { component: "CopyValue", path: "src/components/blast-ui/kit/CopyValue.tsx", layer: 2 }),
   ...withSource(kitDelta, { component: "Delta", path: "src/components/blast-ui/kit/Delta.tsx", layer: 2 }),
   ...withSource(kitDisclosureButton, { component: "DisclosureButton", path: "src/components/blast-ui/kit/DisclosureButton.tsx", layer: 2 }),
@@ -326,6 +326,8 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(kitLiveRollText, { component: "LiveRollText", path: "src/components/blast-ui/kit/LiveRollText.tsx", layer: 2 }),
   ...withSource(kitMainAction, { component: "MainAction", path: "src/components/blast-ui/kit/MainAction.tsx", layer: 2 }),
   ...withSource(kitMetricButton, { component: "MetricButton", path: "src/components/blast-ui/kit/MetricButton.tsx", layer: 2 }),
+  ...withSource(kitMoreInfo, { component: "MoreInfo", path: "src/components/blast-ui/kit/MoreInfo.tsx", layer: 2 }),
+  ...withSource(kitNotice, { component: "Notice", path: "src/components/blast-ui/kit/Notice.tsx", layer: 2 }),
   ...withSource(kitPasteChip, { component: "PasteChip", path: "src/components/blast-ui/kit/PasteChip.tsx", layer: 2 }),
   ...withSource(kitPrice, { component: "Price", path: "src/components/blast-ui/kit/Price.tsx", layer: 2 }),
   ...withSource(kitQuickBuy, { component: "QuickBuy", path: "src/components/blast-ui/kit/QuickBuy.tsx", layer: 2 }),

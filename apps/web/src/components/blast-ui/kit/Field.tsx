@@ -338,21 +338,28 @@ export function Presets<V extends string>({
 /**
  * Once a long quote has moved the coin under the amount, it stays there while the panel is open, so a
  * requote a digit shorter (or the "…" between quotes) never hops the coin back up and shifts the button.
- * A narrower panel that wraps the same quote holds it as well. Callers key the panel by its coin, so
+ * A narrower panel that wraps the same quote holds it as well. A wider one measures afresh: a window still
+ * opening is narrow for a moment, and that must not leave the coin on its own line. Callers key the panel by its coin, so
  * picking or flipping to another coin measures afresh.
  */
 function useHeldWrap(fit: boolean, value: ReactNode) {
   const rowRef = useRef<HTMLDivElement>(null);
-  const [wrapped, setWrapped] = useState(false);
+  /** The row's width when it wrapped; null while it has not. */
+  const [wrappedAt, setWrappedAt] = useState<number | null>(null);
   useLayoutEffect(() => {
     const row = rowRef.current;
-    if (!fit || wrapped || !row) return;
+    if (!fit || !row) return;
     const measure = () => {
+      const { width } = row.getBoundingClientRect();
+      if (wrappedAt !== null) {
+        if (width > wrappedAt + 1) setWrappedAt(null);
+        return;
+      }
       const [amount, coin] = row.children;
       if (!amount || !coin) return;
       const box = amount.getBoundingClientRect();
       // A row that is not laid out (a hidden ancestor) measures all zeros; that is not a wrap.
-      if (box.height > 0 && coin.getBoundingClientRect().top >= box.bottom - 1) setWrapped(true);
+      if (box.height > 0 && coin.getBoundingClientRect().top >= box.bottom - 1) setWrappedAt(width);
     };
     measure();
     if (typeof ResizeObserver === "undefined") return;
@@ -360,6 +367,6 @@ function useHeldWrap(fit: boolean, value: ReactNode) {
     const resized = new ResizeObserver(measure);
     resized.observe(row);
     return () => resized.disconnect();
-  }, [fit, wrapped, value]);
-  return [rowRef, wrapped] as const;
+  }, [fit, wrappedAt, value]);
+  return [rowRef, wrappedAt !== null] as const;
 }

@@ -437,7 +437,7 @@ function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
             <CoinPickerRow balanceKnown={balanceKnown} balancePending={balancePending} coin={coin} disabled={balanceKnown && coin.atoms === ZERO_ATOMS && !hasOther} hidden={hidden} key={coin.key} onPick={() => { setPicked(current => [...current.filter(each => each.key !== coin.key), coin]); go({ kind: "wd", key: coin.key }); }} />
           ))}
         </div>}</CoinBrowser>
-        {list.length === 0 ? <EmptyState icon={<WalletIcon />} compact title="Nothing to withdraw yet">Deposit coins to this wallet first.</EmptyState> : null}
+        {list.length === 0 ? <EmptyState icon={<WalletIcon />} title="Nothing to withdraw yet">Deposit coins to this wallet first.</EmptyState> : null}
       </>
     );
   };

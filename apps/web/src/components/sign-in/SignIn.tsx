@@ -197,7 +197,6 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
       ) : wallets === "unavailable" ? (
         <EmptyState
           action={onRetry ? <KitButton size="sm" disabled={disabled} onClick={retry}>Try again</KitButton> : null}
-          compact
           role="alert"
           title={SUI_WALLETS_UNAVAILABLE}
         >
@@ -207,7 +206,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
           />
         </EmptyState>
       ) : wallets.length === 0 ? (
-        <EmptyState action={<KitButtonLink href="https://slush.app" rel="noopener noreferrer" size="xs" target="_blank">Get Slush</KitButtonLink>} compact role="status" title="Install a Sui wallet to sign in" />
+        <EmptyState action={<KitButtonLink href="https://slush.app" rel="noopener noreferrer" size="xs" target="_blank">Get Slush</KitButtonLink>} role="status" title="Install a Sui wallet to sign in" />
       ) : (
         <SuiWalletList disabled={disabled} renderMethod={renderMethod} wallets={wallets} />
       )}

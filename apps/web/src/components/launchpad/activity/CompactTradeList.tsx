@@ -290,7 +290,7 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   failure?: TradeReadFailure;
 }>) {
   if (state === "switching") return <SmallTradesPending>{failure ? tradeFailureCode(failure) : null}</SmallTradesPending>;
-  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<KitButton size="sm" onClick={() => {
+  if (state === "failed") return <EmptyState role="alert" title={TRADES_UNAVAILABLE} action={<KitButton size="sm" onClick={() => {
     // The button leaves as the read starts: focus moves to the switch first, as Show small trades does.
     filter.current?.focus();
     failure?.retry();
@@ -299,7 +299,7 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   </EmptyState>;
   if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
   if (state === "hidden") return <SmallTradesHidden filter={filter} onShow={onShow} />;
-  return <EmptyState compact icon={<ChartLineIcon />} title={emptyTitle} />;
+  return <EmptyState icon={<ChartLineIcon />} title={emptyTitle} />;
 }
 
 function tradeFailureCode(failure: TradeReadFailure) {

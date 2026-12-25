@@ -342,7 +342,7 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
           </li>;
         })}
       </ul>
-      {view.none ? <EmptyState compact icon={<SearchIcon />} role="status" title={view.none}
+      {view.none ? <EmptyState icon={<SearchIcon />} role="status" title={view.none}
         action={view.search?.query.trim() && <KitButton onClick={() => { on.onQuery(""); focusBridgeField("query"); }} size="lg">Clear search</KitButton>} /> : null}
     </>
   );

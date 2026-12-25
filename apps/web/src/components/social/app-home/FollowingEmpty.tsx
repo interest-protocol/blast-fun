@@ -32,7 +32,7 @@ export function LaunchEmpty({ personal, home, column, filtered }: Readonly<{
     action={<KitButton onClick={personal.clear} size="lg" variant="primary">Browse launches</KitButton>} />;
   if (filtered) return <HomeEmpty title="No coins fit these filters"
     action={<KitButton onClick={() => home.setChoice(column, NO_CHOICE)} size="lg">Reset {LANE_WORD[column]} filters</KitButton>} />;
-  if (personal.active) return <EmptyState row role="status" title={personal.held && personal.followed ? "No shared positions" :
+  if (personal.active) return <EmptyState role="status" title={personal.held && personal.followed ? "No shared positions" :
     personal.held ? "No positions" : "No recent launches"} />;
   return <HomeEmpty title={LANE_EMPTY_WORD[column]} />;
 }

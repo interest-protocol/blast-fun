@@ -449,7 +449,7 @@ function CoinList({ coins, firstHeld, onSellAll, onSwap, portfolio }: Readonly<{
   const list = useRankMotion<HTMLUListElement>("coins", { group: coins === null ? "loading" : "coins", order: coins?.map((coin) => coin.key).join() });
   let body: ReactNode;
   if (coins === null) body = <SkeletonCoins />;
-  else if (coins.length === 0) body = <li><EmptyState compact icon={<PieIcon />} title="No coins yet" /></li>;
+  else if (coins.length === 0) body = <li><EmptyState icon={<PieIcon />} title="No coins yet" /></li>;
   else body = coins.map((coin, index) => <Fragment key={coin.key}>
     {portfolio.sellAll && index === firstHeld ? <li className={styles.sellAll}><SellAllButton {...portfolio.sellAll} onOpen={onSellAll} /></li> : null}
     <Row coin={coin} gap={index > 0 && index === firstHeld && !portfolio.sellAll} onSwap={onSwap} portfolio={portfolio} />

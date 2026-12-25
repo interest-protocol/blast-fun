@@ -1,5 +1,5 @@
 import { DiagnosticText } from "../../DiagnosticText.tsx";
-import { AlertCircleIcon, CheckIcon } from "../../Icons.tsx";
+import { Notice } from "../../kit/Notice.tsx";
 import { SkeletonLine } from "../../Skeleton.tsx";
 import styles from "./purchase-form.module.css";
 
@@ -16,8 +16,6 @@ function StatusText({ status }: Readonly<{ status: PurchaseStatusLine }>) {
  * field, so pressing it puts the cursor back there.
  */
 export function PurchaseStatus({ id, input, status }: Readonly<{ id?: string; input?: string; status: PurchaseStatusLine | null }>) {
-  const icon = status?.tone === "warn" || status?.tone === "down" ? <AlertCircleIcon /> : status?.tone === "up" ? <CheckIcon /> : null;
-  const body = status ? <>{icon}<span><StatusText status={status} /></span></> : null;
-  if (input && status?.tone === "warn") return <label id={id} htmlFor={input} role="status" className={styles.status} data-tone="warn">{body}</label>;
-  return <p id={id} role="status" className={styles.status} data-tone={status?.tone}>{body}</p>;
+  if (!status || status.tone === "ink") return <p id={id} role="status" className={styles.status} data-tone={status?.tone}>{status && <StatusText status={status} />}</p>;
+  return <Notice id={id} role="status" tone={status.tone} className={styles.status} htmlFor={status.tone === "warn" ? input : undefined}><StatusText status={status} /></Notice>;
 }

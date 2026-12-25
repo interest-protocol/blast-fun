@@ -48,3 +48,31 @@ test("an amount takes its own width where the browser refuses the page's style t
   assert.equal(await show("80,000,000"), "6.12");
   assert.equal(await show("8"), "1");
 });
+
+test("a coin that dropped under the amount while its window was opening comes back beside it", async (t) => {
+  const { AmountOutput } = await import("./kit/Field.tsx");
+  let resized = () => {};
+  const before = globalThis.ResizeObserver;
+  globalThis.ResizeObserver = class { constructor(run: () => void) { resized = run; } observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
+  let width = 40;
+  const box = dom.window.Element.prototype.getBoundingClientRect;
+  // The coin stands under the amount whenever the row is too narrow for both.
+  dom.window.Element.prototype.getBoundingClientRect = function (this: Element) {
+    const top = this.id === "coin" && width < 200 ? 40 : 0;
+    return { width, height: 40, top, bottom: top + 40 } as DOMRect;
+  };
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    dom.window.Element.prototype.getBoundingClientRect = box;
+    globalThis.ResizeObserver = before;
+  });
+  const held = () => /held/.test(container.querySelector(".k-amt-row")!.className);
+  await act(async () => root.render(<AmountOutput fit label="To" trailing={<b id="coin">SUI</b>} value="31.231" />));
+  assert.equal(held(), true);
+  width = 380;
+  await act(async () => resized());
+  assert.equal(held(), false);
+});

@@ -210,7 +210,7 @@ function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Re
   coinOnly: boolean;
   clear: () => void;
 }>) {
-  if (groups.length === 0 && !raw.trim()) return <EmptyState compact icon={<SearchIcon />} title={peopleOnly ? "Find a trader" : "What are you looking for?"}>
+  if (groups.length === 0 && !raw.trim()) return <EmptyState icon={<SearchIcon />} title={peopleOnly ? "Find a trader" : "What are you looking for?"}>
     {peopleOnly ? "Enter a name or @handle to open a profile." : "Search by ticker, coin type or @handle."}
   </EmptyState>;
   const title = peopleOnly ? groups.length === 0 && "No matching traders" : searchEmptyTitle(raw, answer, groups, coinOnly);

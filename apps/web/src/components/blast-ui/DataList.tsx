@@ -118,7 +118,7 @@ export function ListDay({ children }: Readonly<{ children: ReactNode }>) {
 
 /** A search or a switch that leaves no row. */
 export function NoMatches({ what, onClear }: Readonly<{ what: string; onClear?: () => void }>) {
-  return <EmptyState compact icon={<SearchIcon />} role="status" title={"No matching " + what}
+  return <EmptyState icon={<SearchIcon />} role="status" title={"No matching " + what}
     action={onClear ? <KitButton size="sm" onClick={onClear}>Clear search</KitButton> : undefined} />;
 }
 

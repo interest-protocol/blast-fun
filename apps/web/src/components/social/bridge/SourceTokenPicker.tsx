@@ -123,7 +123,7 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
         {catalog.isError && !catalog.isFetching ? (
           <EmptyState action={<KitButton size="sm" onClick={() => { void catalog.refetch(); }}>Try again</KitButton>} compact role="alert" title={<DiagnosticText message={TOKENS_FAILED_TEXT} />} />
         ) : null}
-        {catalog.isSuccess && !catalog.isFetching && options.length === 0 ? <EmptyState compact icon={<SearchIcon />} role="status" title="No tokens found"
+        {catalog.isSuccess && !catalog.isFetching && options.length === 0 ? <EmptyState icon={<SearchIcon />} role="status" title="No tokens found"
           action={search.trim() && <KitButton onClick={() => { setSearch(""); input.current?.focus(); }}>Clear search</KitButton>}>
           Try another network or search by token address.
         </EmptyState> : null}

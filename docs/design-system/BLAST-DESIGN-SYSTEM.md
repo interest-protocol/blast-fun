@@ -100,11 +100,32 @@ to find existing patterns. Import the specific kit module directly.
 | Other overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
+### One part for each job
+
+There is one version of each part, and every page takes it from here (Jose, 2026-12-25). When none fits, change
+the part for everyone instead of making a second one. `node scripts/ui-kit-report.mjs` counts, page by page, what
+is not from the kit yet.
+
+| Part | It is for | Not for, and what to use there |
+| --- | --- | --- |
+| `KitButton` | One action in words. While it works, `loading` puts the ring where the words stood | Going to a page: `KitButtonLink`. The one main action of a form: `MainAction`, which keeps its words beside the ring because they say what is happening |
+| `BoardAction` with `surface="plain"` | A press on something that has its own look: a row, a card, a picture | Anything that should look like a button: `KitButton` |
+| `IconButton` | An action its icon says without words | Copying: `CopyControl` |
+| `Spinner` | A control that is working | A list or page still loading: `SkeletonRows`, or `pending` on a `DataList` |
+| `CopyControl` | The small copy sign after a name or address | A copy with a word on it: `CopyButton`. An address that is pressed itself: `CopyAddress` |
+| `Checkbox` | Ticking what to include. The whole line is pressed | Something that turns on at once: `Switch`. One out of a few: `Seg` |
+| `UnderlineTabs` | The sections of a page | A choice that changes what one list or form shows: `Seg` |
+| `EmptyState` | A read that worked and found nothing, or one that failed, with the next step | While loading: `SkeletonRows`. A line on a page that has content: `Notice` |
+| `Notice` | Losing money, not being able to undo, getting stuck, or how that ended. One short sentence, always with its icon | An outcome that needs no place on the page: a toast. Detail: `MoreInfo` |
+| `MoreInfo` | Detail a reader can do without, behind dotted words | What a reader must know first: `Notice`. Finding a better name comes before both |
+| `AvatarBall`, `Avatar` | A person. Without a picture, their first letter on a tint | A coin: `CoinMark` |
+| `KitWindow` | A window: a sheet on a phone, a dialog on a computer | A short note: `MoreInfo`. A list of actions: `KitMenu` |
+
 A page supplies content, state and layout. Choose a named variant for the
 control's appearance. Add a missing variant inside the kit with a test covering
 keyboard access, disabled and pending states; only a new shared component needs an
-example ([catalog rules](UI-CATALOG.md)). Use `status="busy"`
-for an in-flight action or `loading` with a spoken `loadingLabel`. Leave an
+example ([catalog rules](UI-CATALOG.md)). Use `loading` with a spoken
+`loadingLabel` for an action in flight. Leave an
 incomplete form actionable when its press takes the user to the missing field.
 Use the shared decimal input readers for money amounts.
 

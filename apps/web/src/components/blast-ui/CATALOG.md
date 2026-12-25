@@ -119,6 +119,7 @@ A {@link DataRow} about a coin.
 | --- | --- | --- |
 | `copy-wallet` | Wallet address | both |
 | `copy-token` | Coin type | both |
+| `copy-name` | A wallet as a name, beside a plain name | both |
 
 ### CopyButton
 
@@ -559,13 +560,13 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 
 [kit/Checkbox.tsx](kit/Checkbox.tsx) · examples [kit/Checkbox.example.tsx](kit/Checkbox.example.tsx) · `/dev/ui#kit/Checkbox`
 
-The board's tick-to-include filter (Known dev).
+Tick to include: a line ticked with a press anywhere on it.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `checkbox-known-phone` | Off, phone filter sheet | phone |
 | `checkbox-known-phone-on` | On, phone filter sheet | phone |
-| `checkbox-known-desktop` | Off, desktop lane popover | desktop |
+| `checkbox-disabled` | Off and can't change | both |
 
 ### CheckboxInput
 
@@ -577,7 +578,6 @@ Keep native inputs usable without loading the interactive Base UI checkbox.
 | --- | --- | --- |
 | `input-check-off` | Off | both |
 | `input-check-on` | On | both |
-| `input-check-native` | Native | both |
 | `input-check-disabled` | Disabled | both |
 
 ### Chip
@@ -596,23 +596,12 @@ The board's pill chip (`.k-chip`): a small action or an on/off filter.
 
 [kit/CopyControl.tsx](kit/CopyControl.tsx) · examples [kit/CopyControl.example.tsx](kit/CopyControl.example.tsx) · `/dev/ui#kit/CopyControl`
 
-The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies `value`, turns into a green check for 1.4 s and announces success.
+Copies `value`.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `copy-adjacent` | Avatar and coin tile sizes | both |
 | `copy-control-row` | Idle, desktop rich row | desktop |
-| `copy-control-button` | Button, wallet deposit address | desktop |
-
-### CopyName
-
-[kit/CopyName.tsx](kit/CopyName.tsx) · examples [kit/CopyName.example.tsx](kit/CopyName.example.tsx) · `/dev/ui#kit/CopyName`
-
-A name that is a wallet (a thesis author with no profile): the short address reads in the name's own font and on its edge, a small glyph after it says a tap copies, and one tap copies the whole address, the glyph turning to a check.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `copy-name` | A wallet as a name, beside a plain name | both |
 
 ### CopyValue
 
@@ -865,6 +854,28 @@ A selectable figure with a short label above it, for equal-width dashboard colum
 | --- | --- | --- |
 | `coin-metric` | Selected range | both |
 | `coin-metric-compact` | Slim row under a chart | both |
+
+### MoreInfo
+
+[kit/MoreInfo.tsx](kit/MoreInfo.tsx) · examples [kit/MoreInfo.example.tsx](kit/MoreInfo.example.tsx) · `/dev/ui#kit/MoreInfo`
+
+Words with a dotted line under them: a hover, a tap or the keyboard opens one short note.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `more-info` | Words that open a note | both |
+
+### Notice
+
+[kit/Notice.tsx](kit/Notice.tsx) · examples [kit/Notice.example.tsx](kit/Notice.example.tsx) · `/dev/ui#kit/Notice`
+
+The one line that warns, says what failed or says it worked: the icon and the colour together, then one short sentence.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `notice-warn` | Warning | both |
+| `notice-down` | Failed | both |
+| `notice-up` | Worked | both |
 
 ### PasteChip
 

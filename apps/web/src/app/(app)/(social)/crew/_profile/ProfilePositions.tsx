@@ -37,9 +37,9 @@ const FAILED = "Positions couldn’t load.";
 
 /** Why there is no row, in the list's own frame. */
 function emptyHoldings(holdings: Holdings, own: boolean) {
-  if (holdings.status === "none" && own) return <EmptyState compact title="Connect a wallet to see positions." />;
+  if (holdings.status === "none" && own) return <EmptyState title="Connect a wallet to see positions." />;
   if (holdings.status === "private") return <Withheld what="Positions" />;
-  if (holdings.status === "syncing") return <EmptyState compact role="status" title="Syncing positions…" />;
+  if (holdings.status === "syncing") return <EmptyState role="status" title="Syncing positions…" />;
   if (holdings.status === "error") return <ActivityError title={FAILED} retry={holdings.retry}>
     <DiagnosticCode generic={FAILED} message={holdings.message ?? diagnosticMessage(FAILED)} />
   </ActivityError>;
@@ -60,8 +60,8 @@ function emptyExits({ pnl, holdings, retry, withheld }: PositionsRead, hidden: b
   if (hidden) return AMOUNTS_HIDDEN;
   if (pnl.status === "none" && holdings.status === "none") return emptyHoldings(holdings, own);
   if (pnl.status === "error" || pnl.status === "none") return <ActivityError title={FAILED} retry={retry} />;
-  if (pnl.status === "ready" && pnl.value.wallet_sync.status !== "ready") return <EmptyState compact role="status" title="Syncing positions…" />;
-  return <EmptyState compact title={pnl.status === "ready" && !pnl.value.history_complete ? "No closed positions found yet" : "No closed positions"} />;
+  if (pnl.status === "ready" && pnl.value.wallet_sync.status !== "ready") return <EmptyState role="status" title="Syncing positions…" />;
+  return <EmptyState title={pnl.status === "ready" && !pnl.value.history_complete ? "No closed positions found yet" : "No closed positions"} />;
 }
 
 /** Your own page: the header wallet that can sell, whether it is among the wallets shown, and whether others are too. */

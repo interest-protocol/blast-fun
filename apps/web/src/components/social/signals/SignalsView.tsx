@@ -151,8 +151,8 @@ function DoNow({ todo, toClaim, allClaims, act, pending = false }: Pick<SignalsV
 
 /** A group without rows says so, and You says when its payouts and orders did not answer. */
 function None({ group, you, onRetryYou }: Pick<SignalsViewProps, "you" | "onRetryYou"> & Readonly<{ group: SignalGroup }>) {
-  if (group === "you" && you === "failed") return <EmptyState action={<RetryButton retry={onRetryYou} />} compact role="alert" title="Your payouts and orders couldn’t load" />;
-  return <EmptyState compact title={NONE[group]} />;
+  if (group === "you" && you === "failed") return <EmptyState action={<RetryButton retry={onRetryYou} />} role="alert" title="Your payouts and orders couldn’t load" />;
+  return <EmptyState title={NONE[group]} />;
 }
 
 /** Under the rows of You that are there, when the rest did not answer. */

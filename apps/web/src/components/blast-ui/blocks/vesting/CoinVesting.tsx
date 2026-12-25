@@ -1,7 +1,7 @@
 "use client";
 import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import type { ReactNode } from "react";
-import { PendingPanel } from "../../PendingPanel.tsx";
+import { SkeletonRows } from "../../kit/KitSkeleton.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
 import { VestedWallets } from "../coin/vested-wallets.ts";
 import { lockedRecipients, coinSummary, type DirectoryRow } from "#web/lib/vesting/directory.ts";
@@ -100,7 +100,7 @@ export function VestingPanel({ open, children, vestCoin, wallet, error, pending,
     {children}
   </VestedWallets.Provider>;
   if (error && !moreFailed) return <EmptyState role="alert" title="Vestings couldn’t load" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>} />;
-  if (pending) return <PendingPanel label="Loading vestings" />;
+  if (pending) return <SkeletonRows count={3} label="Loading vestings" />;
   if (!rows.length) return <EmptyState title="No Blast vestings" action={vestCoin &&
     <KitButtonLink variant="primary" prefetch={false} href={"/vesting/new?coin=" + encodeURIComponent(vestCoin.coinType)}>
       Vest {vestCoin.symbol}

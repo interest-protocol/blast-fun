@@ -45,7 +45,7 @@ export function SellAllForm({ sold, kept, loading, onPick, phone = false, facts,
     <li key={line.key}>
       {line.picked === null
         ? <div className={styles.stuck}><Coin line={line} /></div>
-        : <Checkbox checked={line.picked} disabled={locked} look="row" onCheckedChange={(picked) => onPick(line.key, picked)}><Coin line={line} /></Checkbox>}
+        : <Checkbox checked={line.picked} disabled={locked} onCheckedChange={(picked) => onPick(line.key, picked)}><Coin line={line} /></Checkbox>}
     </li>
   );
   return (

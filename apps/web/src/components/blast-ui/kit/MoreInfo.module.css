@@ -1,0 +1,14 @@
+[data-blast-ui] .words {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: help;
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+}
+.words::after { content: ""; position: absolute; inset: -.75rem -.5rem; }
+.words:active { opacity: .7; }
+.words:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }

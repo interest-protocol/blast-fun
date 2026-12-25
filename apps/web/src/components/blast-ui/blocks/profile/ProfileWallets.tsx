@@ -36,7 +36,7 @@ function Picker({ addresses, row, open, onClose }: Readonly<{
     <KitWindowPopup title={`${addresses.length} wallets`}>
       <DataList label="Wallets" columns={["Wallet", "PnL"]} items={addresses.filter(address => address.includes(term))} itemKey={address => address} row={row}
         search={{ placeholder: "Search wallets", value: query, onChange: setQuery }}
-        empty={<EmptyState compact icon={<SearchIcon />} role="status" title="No matching wallets" />} />
+        empty={<EmptyState icon={<SearchIcon />} role="status" title="No matching wallets" />} />
     </KitWindowPopup>
   </KitWindow>;
 }

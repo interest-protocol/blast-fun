@@ -139,7 +139,7 @@ export function DiscoveryList({
       {(list) => (
         <>
           {list.rows.length === 0 ? (
-            <EmptyState compact icon={<HelmetMark />} title={info.empty} />
+            <EmptyState icon={<HelmetMark />} title={info.empty} />
           ) : (
             <ol className={styles.list} aria-label={`${info.label} launches`}>
               {list.rows.map((row) => (

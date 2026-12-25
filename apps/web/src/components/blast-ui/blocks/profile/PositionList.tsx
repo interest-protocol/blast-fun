@@ -93,7 +93,7 @@ function ClosedRow({ asset, action }: Readonly<{ asset: Asset; action?: ReactNod
   />;
 }
 
-const NO_EXITS = <EmptyState compact title="No closed positions" />;
+const NO_EXITS = <EmptyState title="No closed positions" />;
 
 type ListState = Readonly<{ view: View; query: string; shown: number }>;
 const START: ListState = { view: "open", query: "", shown: PAGE };

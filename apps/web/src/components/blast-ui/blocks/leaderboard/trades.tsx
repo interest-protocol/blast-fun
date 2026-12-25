@@ -420,7 +420,6 @@ export function CantLoad({ again }: { again: () => void }) {
     <EmptyState
       role="alert"
       title="Trades couldn’t load"
-      compact
       action={<KitButton size="sm" onClick={again}>Try again</KitButton>}
     />
   );
@@ -589,7 +588,7 @@ export function History({
           <Lines key={list} lines={lines} total={total} unit="coins" onLess={() => tabs.current?.scrollIntoView({ block: "nearest" })} />
         ) : (
           <div className={styles.none}>
-            <EmptyState compact title={NONE[list]} />
+            <EmptyState title={NONE[list]} />
           </div>
         )}
       </div>

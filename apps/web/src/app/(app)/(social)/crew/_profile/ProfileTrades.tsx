@@ -26,11 +26,11 @@ export function useTradeFilter(ready: boolean) {
   };
 }
 
-export const AMOUNTS_HIDDEN = <EmptyState compact title="Amounts hidden" />;
+export const AMOUNTS_HIDDEN = <EmptyState title="Amounts hidden" />;
 
 /** An account that keeps its money to itself: say so, never that there is nothing. */
 export function Withheld({ what }: Readonly<{ what: string }>) {
-  return <EmptyState compact title={what + " are private"} />;
+  return <EmptyState title={what + " are private"} />;
 }
 
 /** The list's own frame with no trade in it: still reading, or hidden on this device. */
