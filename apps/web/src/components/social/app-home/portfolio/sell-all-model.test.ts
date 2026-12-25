@@ -22,6 +22,11 @@ test("memes are ticked; cash is not listed; dollars and bitcoin stay unless the 
   assert.equal(sellAllRow(coins[2]!, { estimate: priced(100n), pick: true }).picked, true);
 });
 
+test("a coin keeps the check it wears in the wallet: our list's, or the team's on a coin launched here", () => {
+  const coins = coinsOf(held(listedType("BELL"), "30"), { ...held(MEME, "40"), verified_team: true }, held(RUG, "5"));
+  assert.deepEqual(coins.map(({ verified, verifiedCommunity }) => [verified, verifiedCommunity]), [[false, true], [true, undefined], [false, undefined]]);
+});
+
 test("a wallet with nothing to sell shows no button", () => {
   assert.equal(coinsOf(held(listedType("SUI"), "50"), held(listedType("BUCK"), "20"), held(MEME, "0.05")).some(tickedFirst), false);
   assert.equal(coinsOf(held(MEME, "40")).some(tickedFirst), true);

@@ -3,9 +3,11 @@
 import clsx from "clsx";
 
 import { Checkbox } from "../../../kit/Checkbox.tsx";
+import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { TransactionForm, type TransactionFormProps } from "../../../kit/TransactionForm.tsx";
 import { SkeletonBox, SkeletonRows, SkeletonText } from "../../../Skeleton.tsx";
+import { verifiedText } from "../../../verified-text.ts";
 import styles from "./SellAllForm.module.css";
 
 /** One coin and what it brings. */
@@ -15,6 +17,9 @@ export type SellAllLine = Readonly<{
   symbol: string;
   name: string;
   logo: string | null;
+  /** Our coin list's check or the team's, as on every other list. */
+  verified?: boolean;
+  verifiedCommunity?: boolean;
   /** Null: it cannot be sold, so its row has no tick. */
   picked: boolean | null;
   /** "1,181 SUI"; null while it is read. */
@@ -64,7 +69,7 @@ function Coin({ line }: Readonly<{ line: SellAllLine }>) {
   return (
     <span className={styles.coin} data-kept={picked ? undefined : ""}>
       <Tile decorative size="sm" src={logo} symbol={symbol} toneKey={line.key} />
-      <span className={styles.name}><b>{symbol}</b>{name.toLowerCase() === symbol.toLowerCase() ? null : <span>{name}</span>}</span>
+      <span className={styles.name}><b>{symbol}{verifiedText(line) ? <> <VerifiedMark community={line.verifiedCommunity} /></> : null}</b>{name.toLowerCase() === symbol.toLowerCase() ? null : <span>{name}</span>}</span>
       <span className={styles.gets}>
         {picked === null ? <b>{note}</b> : <>
           <b>{gets ?? <SkeletonText>0,000 SUI</SkeletonText>}</b>

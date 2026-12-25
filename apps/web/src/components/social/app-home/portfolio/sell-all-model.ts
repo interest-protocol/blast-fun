@@ -1,5 +1,5 @@
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, coreCoin, type CoinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
@@ -21,7 +21,7 @@ export type SellAllCoin = Readonly<{
   /** The whole balance, as it was read: a sale is cut from it until a newer read. */
   balance: string;
   usd: number | null;
-}>;
+}> & Pick<CoinMarks, "verified" | "verifiedCommunity">;
 
 /** What Sell all needs of the portfolio. */
 export type SellAllSource = Readonly<{
@@ -88,6 +88,7 @@ export function sellAllCoins(coins: readonly PortfolioCoin[], left: (coin: Portf
       coinType: coin.coin_type,
       symbol: coin.symbol,
       name: coin.name ?? coin.symbol,
+      ...coinMarks(coin.coin_type, coin.verified_team),
       icon: coin.icon_url ?? null,
       presaleId: coin.presale_id ?? null,
       decimals: coin.decimals,

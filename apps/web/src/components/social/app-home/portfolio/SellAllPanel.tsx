@@ -195,7 +195,7 @@ function lineOf({ coin, picked, estimate, note }: SellAllRow, { coins, usd }: Fi
   const impact = priced?.impactBps ?? 0;
   const tone = impactTone(impact);
   const worth = priced && usd(priced.out);
-  const line = { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo: coin.icon, picked, gets: priced && coins(priced.out) };
+  const line = { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo: coin.icon, verified: coin.verified, verifiedCommunity: coin.verifiedCommunity, picked, gets: priced && coins(priced.out) };
   if (note) return { ...line, note };
   if (tone !== "plain") return { ...line, note: `−${impactText(impact)} price impact`, tone };
   return { ...line, note: worth === null ? null : sheetDollars(worth) };

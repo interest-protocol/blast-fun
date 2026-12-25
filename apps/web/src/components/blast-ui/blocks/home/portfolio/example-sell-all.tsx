@@ -6,12 +6,12 @@ import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import { SellAllHead, SellAllPayout } from "./SellAll.tsx";
 import { SellAllForm, type SellAllLine } from "./SellAllForm.tsx";
 
-type Held = Readonly<{ symbol: string; name: string; usd: number; impact?: number; stays?: string; stuck?: string }>;
+type Held = Readonly<{ symbol: string; name: string; usd: number; verified?: boolean; impact?: number; stays?: string; stuck?: string }>;
 
 const HELD: readonly Held[] = [
   { symbol: "AUG", name: "August", usd: 4298 },
   { symbol: "STONE", name: "Stone Cut", usd: 2677.6 },
-  { symbol: "WAL", name: "Walrus", usd: 1204.4 },
+  { symbol: "WAL", name: "Walrus", usd: 1204.4, verified: true },
   { symbol: "VELA", name: "Vela", usd: 982.01 },
   { symbol: "SNOW", name: "Snowball", usd: 945.92, impact: 4.2 },
   { symbol: "SUN", name: "Sun", usd: 572.19 },
@@ -49,7 +49,7 @@ export function SellAllExample({ phone, onBack = noop, state }: Readonly<{ phone
   const [picks, setPicks] = useState<ReadonlySet<string>>(() => new Set(HELD.map(({ symbol }) => symbol)));
   const loading = state === "loading";
   const line = (held: Held): SellAllLine => ({
-    key: held.symbol, symbol: held.symbol, name: held.name, logo: null,
+    key: held.symbol, symbol: held.symbol, name: held.name, logo: null, verified: held.verified,
     picked: held.stuck ? null : picks.has(held.symbol),
     gets: inCoin(brings(held), pay), note: noteOf(held), tone: toneOf(held),
   });
