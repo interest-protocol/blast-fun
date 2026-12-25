@@ -133,7 +133,7 @@ test("the profile reads a small position's percent as the coin page does, before
   assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0", pnl_usd: null, pnl_multiple: null }, 0.2)), null);
 });
 
-test("live totals use one wallet snapshot and keep the compact 24-hour calculation", () => {
+test("live totals use one wallet snapshot, and the 24-hour figure moves by the same dollars", () => {
   const wallet = { status: "ready", checkpoint: "100", as_of_ms: 100 } as const;
   const cash = { sui: { atoms: "10000000000", usd: "30.00" }, usdc: { atoms: "0", usd: "0.00" } };
   const full: SocialPortfolio = {
@@ -154,14 +154,29 @@ test("live totals use one wallet snapshot and keep the compact 24-hour calculati
   const recent = { portfolio: full, updatedAt: 200, summaryUpdatedAt: 150 };
   const live = liveSummary(compact, snapshot, prices, key, recent);
   assert.equal(live.status === "ready" && live.summary.total_usd, 1130);
-  assert.deepEqual(live.status === "ready" && live.summary.today, rolling);
-  for (const stale of [{ ...full, prices_as_of_ms: 99 }, { ...full, wallet_sync: { ...wallet, checkpoint: "99" } }]) {
+  // The coin is up $100 since the read: $45 over 24 hours is $145, on the $985 the wallet was worth then.
+  assert.deepEqual(live.status === "ready" && live.summary.today, { usd: 145, pct: 145 / 985 * 100 });
+  const quiet = liveSummary(compact, snapshot, new Map(), key, recent);
+  assert.deepEqual(quiet.status === "ready" && quiet.summary.today, rolling, "no price moved");
+  // The full read is asked after the short one, so on the real server it is a few checkpoints newer. "101" is more than
+  // "99" as a number, not as text.
+  const older = { ...snapshot, wallet_sync: { ...wallet, checkpoint: "99" } };
+  const ahead = { ...recent, portfolio: { ...full, wallet_sync: { ...wallet, checkpoint: "101" } } };
+  const totals = [1.1, 1.2].map((price) => liveSummary(compact, older, new Map([[STONE, price]]), key, ahead));
+  assert.deepEqual(totals.map((state) => state.status === "ready" && state.summary.total_usd), [1130, 1230], "a coin's price moves the total");
+  assert.deepEqual(totals.map((state) => state.status === "ready" && state.summary.today), [145, 245].map((usd) => ({ usd, pct: usd / 985 * 100 })));
+  // A read's price time is its oldest coin's, so of two reads asked together either can have the older one.
+  const early = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: { ...full, prices_as_of_ms: 99 } });
+  assert.equal(early.status === "ready" && early.summary.total_usd, 1130, "a full read with older prices moves the total");
+  const behind = { ...full, wallet_sync: { ...wallet, checkpoint: "99" } };
+  const unknown = { ...full, wallet_sync: { ...wallet, checkpoint: null } };
+  for (const stale of [behind, unknown, { ...full, prices_as_of_ms: null }]) {
     const unchanged = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: stale });
     assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
   }
   const withdrawn = liveSummary(compact, {
     ...snapshot, balances: { ...cash, usdc: { atoms: "5000000", usd: "5.00" } },
-  }, new Map([[SUI_COIN_TYPE, null]]), key, { ...recent, portfolio: { ...full, prices_as_of_ms: 99 } });
+  }, new Map([[SUI_COIN_TYPE, null]]), key, { ...recent, portfolio: behind });
   assert.equal(withdrawn.status, "ready");
   if (withdrawn.status === "ready") {
     assert.equal(withdrawn.summary.total_usd, null);
@@ -169,7 +184,7 @@ test("live totals use one wallet snapshot and keep the compact 24-hour calculati
     assert.equal(withdrawn.summary.today, null);
     assert.deepEqual(withdrawn.summary.wallet?.sui, { units: 10, usd: null });
   }
-  const cached = { ...recent, portfolio: { ...full, prices_as_of_ms: 100 }, updatedAt: 149 };
+  const cached = { ...recent, updatedAt: 149 };
   const unchanged = liveSummary(compact, snapshot, prices, key, cached);
   assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
 });

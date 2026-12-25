@@ -22,7 +22,7 @@ import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState } fro
 
 import { homeBuyRoute } from "../../coin-home/home-model.ts";
 import { spendableAtoms } from "../../coins/pay-route.ts";
-import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
+import { currentWalletSync, valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
@@ -96,20 +96,18 @@ export function liveCoin(coin: PortfolioCoin, price: number | null | undefined):
 
 type HoldingsRead = Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number | undefined }>;
 
-/** A full wallet read can price its own rows when it covers the same balances and is still current. */
+/** A full wallet read can price its own rows when it is as new as the short read, or newer. */
 function liveValuation(snapshot: SocialPortfolio, read: HoldingsRead | undefined): SocialPortfolio | null {
   if (read?.summaryUpdatedAt === undefined || read.updatedAt < read.summaryUpdatedAt) return null;
   const { portfolio: holdings } = read;
-  const checkpoint = snapshot.wallet_sync?.checkpoint;
-  if (!snapshot.coin_summary || checkpoint == null || holdings?.wallet_sync?.checkpoint !== checkpoint || holdings.coin_summary
-    || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null
-    || holdings.prices_as_of_ms < snapshot.prices_as_of_ms || !valuationHoldingsReady(holdings)) return null;
+  if (!snapshot.coin_summary || !snapshot.wallet_sync?.checkpoint || !holdings?.wallet_sync?.checkpoint || !currentWalletSync(snapshot, holdings) || holdings.coin_summary
+    || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null || !valuationHoldingsReady(holdings)) return null;
   return holdings;
 }
 
 /**
- * Reprice a wallet using the values and coin rows from one read. Keep the compact
- * snapshot's 24-hour figure when another read supplies the live dollar total.
+ * Reprice a wallet using the values and coin rows from one read. The 24-hour figure is the
+ * compact snapshot's, moved by the same dollars as the total.
  */
 export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, holdings?: HoldingsRead): PortfolioSummaryState {
   if (state.status !== "ready" || !portfolio) return state;
@@ -129,7 +127,7 @@ export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortf
   const today = portfolio.coin_summary?.move_24h ?? null;
   const total = portfolioValue(summary);
   const base = today === null || total === null ? null : total - today.usd;
-  const move = full || today === null || moved === 0 || base === null || base <= 0
+  const move = today === null || moved === 0 || base === null || base <= 0
     ? today : { usd: today.usd + moved, pct: (today.usd + moved) / base * 100 };
   return {
     status: "ready",
@@ -331,7 +329,7 @@ export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean):
 }
 
 /** A holding's dollars; a value served as a sub-cent zero keeps its exact figure. */
-function heldUsd(coin: PortfolioCoin): number | null {
+export function heldUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
 }
 

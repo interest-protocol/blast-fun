@@ -11,9 +11,11 @@ import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-d
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { toast } = await import("sonner");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { resumeSentTrades } = await import("./resume-sent.ts");
 const { adoptSentTrades } = await import("./sent-trades.ts");
+const { takeOwnTrade } = await import("../app-home/own-trades.ts");
 const { keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
 
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " ")).join(" / ");
@@ -63,4 +65,25 @@ test("a trade Sui no longer knows after its last moment is let go: its coin says
   await waitFor(() => /LOST: Couldn’t check the trade\. See your activity before trying again\./.test(words()) && !/Buying LOST/.test(words()), "the coin's end");
   assert.doesNotMatch(words(), /LOST not bought|Bought LOST/);
   assert.deepEqual(Object.keys(window.localStorage).filter((key) => /sent-trades|open-trade/.test(key)), [], "a reload finds nothing to look for");
+});
+
+test("coins sold together have one message after a reload, however many they are, and the live tape leaves them to it", async (t) => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
+  t.after(async () => act(async () => { toast.dismiss(); root.unmount(); }));
+  const wallet = normalizeSuiAddress("0xf3");
+  const [landed, stopped, lost] = ["E", "F", "G"].map((letter) => letter.repeat(43)) as [string, string, string];
+  const sale = (digest: string, sentAt: number, symbols: readonly string[]) => ({
+    digest, sentAt, sponsored: true, objects: [], coins: symbols.map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" })),
+  });
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
+    sale(landed, Date.now(), ["ONE", "TWO", "THREE"]), sale(stopped, Date.now(), ["FOUR", "FIVE"]), sale(lost, Date.now() - 16 * 60_000, ["SIX", "SEVEN", "EIGHT", "NINE"]),
+  ]));
+  const world = batchWorld(wallet);
+  const known = new Map([[landed, RAN_WELL], [stopped, stoppedAt(0)]]);
+  world.outcome = (digest) => known.get(digest) ?? null;
+  await act(async () => { await resumeSentTrades({ batch: async () => world.deps }); });
+  await waitFor(() => /Sold 3 coins/.test(words()) && /The sale failed on Sui\. You still have your coins/.test(words()) && /4 coins: Couldn’t check the trade/.test(words()), "how each sale ended");
+  assert.doesNotMatch(words(), /ONE|FOUR|SIX/, "no coin has a message of its own");
+  assert.deepEqual(["ONE", "FOUR"].map((symbol) => takeOwnTrade(fixtureCoinType(symbol), "sell", `${symbol}:1`)), [true, false]);
 });

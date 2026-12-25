@@ -82,10 +82,8 @@ export function usePoolStats(pools: readonly string[]): Readonly<{
         },
       },
     });
-    return () => {
-      subscription.stop();
-      if (timer !== null) window.clearTimeout(timer);
-    };
+    // A waiting flush still runs: a figure that came just before another coin came into view must be drawn.
+    return () => subscription.stop();
   }, [key]);
   return { stats, feedLive, poolStates };
 }

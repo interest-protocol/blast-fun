@@ -1,5 +1,6 @@
 "use client";
 
+import { countWords } from "@blast/core/lib/format.ts";
 import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { ownTrades, TRADE_VERBS, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
@@ -9,6 +10,7 @@ import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
+import type { TradeLook } from "../trade/trade-kit.ts";
 import type { PressEnd } from "../trade/trade-rounds.ts";
 import { NOBODY_KNOWS } from "../trade/trade-settlement.ts";
 import { coinTellsTrade } from "../trade-flights.ts";
@@ -176,6 +178,28 @@ export function showTradeReceipt({ id, coin, side, status, digest, paid, amount,
   if (receiptId !== id && hasActiveToast(id)) dismissToast(id);
   const { title, titleContent } = tradeWords(side, status, coin, { paid, amount });
   showToast(title, { id: receiptId, titleContent, transaction: { digest, status, side, coin }, onShown });
+}
+
+/** Coins sold together: `Selling 7 coins`, then `Sold 7 coins for 3,038 SUI`. `sub` names what stayed. */
+export function showManySold({ id, coins, status, digest, received, sub, onShown }: Pick<Receipt, "id" | "status" | "digest" | "onShown"> & Readonly<{ coins: number; received?: string; sub?: string }>) {
+  const title = `${TRADE_VERBS.sell[status]} ${countWords(coins, "coin", "coins")}`;
+  const titleContent = <>{title}{received && <PaidWith paid={received} />}</>;
+  showToast(title, { id, titleContent, sub, transaction: { digest, status, side: "sell" }, onShown, ...(digest === null ? { life: Infinity } : {}) });
+}
+
+/** Why coins sold together stayed. */
+export const SALE_FAILED = "The sale failed on Sui. You still have your coins.";
+
+/** Coins that were to be sold together, and were not. */
+export function showNoneSold({ id, digest, message, onShown }: Pick<Receipt, "id" | "digest" | "onShown"> & Readonly<{ message: string }>) {
+  showToast(message, { tone: "error", id, transaction: { digest, status: "confirmed" }, onShown });
+}
+
+/** How coins sold together ended, once Sui says, or nobody can say any more: Sui does not know that sale, so there is no link. */
+export function showManyEnded({ id, coins, digest, end }: Readonly<{ id: string; coins: number; digest: string; end: Exclude<TradeLook, "pending"> }>) {
+  if (end === "confirmed") showManySold({ id, coins, status: end, digest });
+  else if (end === "failed") showNoneSold({ id, digest, message: SALE_FAILED });
+  else showToast(`${countWords(coins, "coin", "coins")}: ${NOBODY_KNOWS.message}`, { tone: "neutral", id });
 }
 
 /** A one-tap trade that was sent and failed on Sui: its toast now says so, with the same link. */

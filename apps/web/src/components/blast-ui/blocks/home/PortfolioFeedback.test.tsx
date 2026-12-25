@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { WalletPage } from "./wallet/wallet-tab.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { DesktopBalance } = await import("./desktop/DesktopPortfolio.tsx");
 const { PortfolioWallet } = await import("./portfolio/PortfolioWallet.tsx");
+const { SellAllForm } = await import("./portfolio/SellAllForm.tsx");
 const { WalletDeposit } = await import("./wallet/WalletDeposit.tsx");
 const { WalletWithdraw } = await import("./wallet/WalletWithdraw.tsx");
 const { setDevicePref } = await import("../../device-prefs.ts");
@@ -75,7 +77,7 @@ test("the desktop portfolio exposes the displayed quantity and the dollar balanc
   }
 });
 
-test("a held coin wears its check in the drawer and in the phone's sheet, in sight and aloud", async () => {
+test("a held coin wears its check in the drawer, in the phone's sheet and in Sell all, in sight and aloud", async () => {
   const { root, container, dispose } = mountHome();
   try {
     const cat = { key: "cat", symbol: "CAT", name: "Paper Cat", gain: null, verifiedCommunity: true };
@@ -87,6 +89,7 @@ test("a held coin wears its check in the drawer and in the phone's sheet, in sig
         page: null, onPage: noop, onSell: noop, onBuy: noop,
       }} />
       <PortfolioWallet balances={[{ ...cat, gain: undefined, amount: "12", usd: "$20.00" }, { ...stone, gain: undefined, amount: "9", usd: "$24.00" }]} today={null} total="$44.00" />
+      <SellAllForm action={{ verb: "Sell 2 coins", onPress: noop }} facts={[]} kept={[]} loading={false} onPick={noop} sold={[cat, stone].map((coin) => ({ ...coin, logo: null, picked: true, gets: "12 SUI", note: null }))} />
     </>));
     const dialog = await waitFor(() => document.querySelector('[role="dialog"]'), "portfolio dialog", 1_000);
     const drawer = ["cat", "stone"].map((key) => dialog.querySelector(`a[href="/coin/${key}"]`));
@@ -94,6 +97,7 @@ test("a held coin wears its check in the drawer and in the phone's sheet, in sig
     assert.deepEqual(drawer.map((row) => row?.querySelectorAll(".k-vb").length), [1, 0]);
     const sheet = [...container.querySelectorAll(".wl-bal")];
     assert.deepEqual(sheet.map((row) => row.querySelector(".k-vb")?.getAttribute("aria-label") ?? null), ["Verified community", null]);
+    assert.deepEqual([...container.querySelectorAll('[role="checkbox"]')].map((row) => row.querySelector(".k-vb")?.getAttribute("aria-label") ?? null), ["Verified community", null]);
   } finally {
     await dispose();
   }
@@ -331,7 +335,7 @@ test("a sent withdrawal opens its transaction on the trader's explorer, beside D
 
 test("going back keeps the money page's panel until its slide ends, and a page opened on the way turns it around", async () => {
   const { root, dispose } = mountHome();
-  let page: "deposit" | "withdraw" | "bridge" | null = "bridge";
+  let page: WalletPage | null = "bridge";
   let lastLive: boolean | null = null;
   // Paging draws inside the press's own `act`, or the wait's: one of its own, left running, held back the next test's drawing.
   const draw = () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{

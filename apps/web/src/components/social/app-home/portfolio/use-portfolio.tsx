@@ -31,7 +31,9 @@ import { OrdersLine } from "#web/components/launchpad/trade/orders/OrdersLine.ts
 import { MAX_PRICE_LAG_MS, type StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import { usePortfolioSales, type SellJob } from "./use-portfolio-sales.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { recheckFailed } from "#web/lib/query/client.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 
 import { useWalletSuiName } from "../../account-wallets";
@@ -42,7 +44,10 @@ import { loadPrices } from "../../trade/load-trade";
 import { pressTrade } from "../../trade/trade-rounds";
 import { useLastFinished } from "./use-last-finished.ts";
 import { exactBalance, withinPress } from "./exact-balance.ts";
-import { currentWalletSync, warmHoldings } from "./warm-holdings.ts";
+import { sellAllCoins, tickedFirst, type SellAllSource } from "./sell-all-model.ts";
+import { SellAllWorth } from "./SellAllPage.tsx";
+import { warmHoldings } from "./warm-holdings.ts";
+import { currentWalletSync } from "../../portfolio/portfolio-model.ts";
 import { portfolioQuery } from "../../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../../SignInGate";
 import { shellPortfolioSummary } from "../../use-shell-portfolio";
@@ -127,6 +132,8 @@ export type Portfolio = Readonly<{
   desktop: Omit<DesktopPortfolioProps, "hotkey" | "page" | "onPage" | "pageBody"> | null;
   /** The phone wallet sheet's money; null signed out or before the read. */
   phone: PortfolioWalletProps | null;
+  /** The coins Sell all sells, and how; null without a wallet, its coins or trading. */
+  sellAll: SellAllSource | null;
   liveMarks: readonly PortfolioCoin[];
   quickSell: (source: string | AppHomeCoin) => QuickSellControl & {
     /** What a sale can still take, in base units: the balance less the sales on their way. */
@@ -380,6 +387,18 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     };
   };
 
+  const planByType = async (coinType: string, fresh: boolean): Promise<SellPlan> => {
+    const coin = listed(coinType);
+    if (!coin) throw new Error("The wallet no longer lists this coin.");
+    return (fresh ? undefined : planNow(coin)) ?? planOf(coin);
+  };
+  const knownPlan = (coinType: string) => {
+    const coin = listed(coinType);
+    return coin ? planNow(coin) : undefined;
+  };
+  const sellAll = sellAllSource({ coins, owner, address, trading, spent, readAt, quick, hidden, plan: planByType, known: knownPlan });
+  const offer = sellAllOffer(sellAll, client);
+
   const figures = signedIn ? balanceFigures(state, hidden) : null;
   const todayMark = ticks.marks.today;
   const orders = portfolioOrders(Boolean(owner), address, hidden);
@@ -391,13 +410,14 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     today: figures.today && todayMark && !hidden ? { ...figures.today, tick: todayMark.tick, fx: todayMark.fx } : figures.today,
     presaleFunds: presaleFundsNote(state, hidden),
     coins: coins ? [...cashCoins(state, hidden), ...coins.map(coinView)] : null,
+    sellAll: offer,
     onSell,
     onBuy,
     open,
     onOpenChange: setOpen,
   } : null;
 
-  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending, orders) : null;
+  const phone = signedIn ? phoneView(state, hidden, coins, figures, activeWallet, holdingsPending, orders, offer) : null;
 
   return {
     activeWallet,
@@ -416,10 +436,37 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     holdingsMessage: holdingsMessage ?? holdingsError,
     desktop,
     phone,
+    sellAll,
     quickSell,
     open,
     setOpen,
     toggle: () => setOpen(!open),
+  };
+}
+
+type SellAllWallet = Pick<SellAllSource, "readAt" | "hidden" | "plan" | "known"> & Pick<PortfolioInput, "quick" | "trading"> & Readonly<{
+  coins: readonly PortfolioCoin[] | null;
+  owner: string | null;
+  address: string | undefined;
+  spent: ReturnType<typeof usePortfolioSales>["spent"];
+}>;
+
+/** What Sell all sells: every coin's balance less the sales on their way. */
+function sellAllSource({ coins, owner, address, trading, spent, quick, ...rest }: SellAllWallet): SellAllSource | null {
+  if (!coins || !owner || !address || !trading) return null;
+  return {
+    ...rest, owner, address, payout: quick.pay, slippageBps: homeSlippage(quick.slippageBps),
+    coins: sellAllCoins(coins, (coin) => unsold(coin.balance, spent.get(saleKey(owner, coin.coin_type)))),
+  };
+}
+
+/** The Sell all button and what it says; none without a coin that starts ticked. */
+function sellAllOffer(source: SellAllSource | null, client: ReturnType<typeof useAppQueryClient>): PortfolioWalletProps["sellAll"] {
+  if (!source?.coins.some(tickedFirst)) return undefined;
+  return {
+    value: source.hidden ? null : <SellAllWorth source={source} />,
+    // The figure asks for its prices once; the pointer on its way to a press brings the old ones up to date.
+    onNear: () => void client.refetchQueries({ queryKey: queryKeys.me.sellAllPrices(), type: "active", stale: true }, { cancelRefetch: false }),
   };
 }
 
@@ -451,8 +498,9 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
     if (shellState) return shellState;
     return portfolio ? { status: "ready", summary: shellPortfolioSummary(portfolio, new Map()) } : PORTFOLIO_LOADING;
   }, [portfolio, shellState]);
-  // The phone's wallet sheet lists the same holdings as desktop Portfolio.
-  const walletOpen = useWalletView() === "wallet";
+  // The phone's wallet sheet lists the same holdings as desktop Portfolio, and Sell all sells them.
+  const walletView = useWalletView();
+  const walletOpen = walletView === "wallet" || walletView === "sell-all";
   const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions);
   const { holdings, owned, dataUpdatedAt, holdingsReady, confirmed, holdingsPending, positions, holdingsError, walletAt } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
@@ -469,17 +517,18 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
 }
 
 /** The phone sheet once the read is in. */
-function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, holdingsPending: boolean, orders: PortfolioWalletProps["orders"]): Portfolio["phone"] {
+function phoneView(state: PortfolioSummaryState, hidden: boolean, coins: readonly PortfolioCoin[] | null, figures: ReturnType<typeof balanceFigures>, activeWallet: HomeWallet | undefined, holdingsPending: boolean, orders: PortfolioWalletProps["orders"], sellAll: PortfolioWalletProps["sellAll"]): Portfolio["phone"] {
   if (state.status === "loading") return null;
   const move = figures?.today;
   const sign = move?.dir === "up" ? "+" : move?.dir === "down" ? "−" : "";
-  if (state.status === "unavailable") return { total: null, today: null, activeWallet, balances: [] };
+  if (state.status === "unavailable") return { total: null, today: null, activeWallet, balances: [], sellAll };
   return {
     // The sheet shows cents, as the desktop drawer does.
     total: figures?.total ?? null,
     hasUnpricedAssets: figures?.hasUnpricedAssets,
     activeWallet,
     orders,
+    sellAll,
     today: move && figures?.total ? { text: `${sign}${move.amount}`, dir: move.dir } : null,
     presaleFunds: presaleFundsNote(state, hidden),
     holdingsPending,
@@ -542,6 +591,7 @@ function useFullRead({ token, demand, address, summary, summaryUpdatedAt }: Hold
     enabled: (query) => wanted && (!query.state.data || query.state.dataUpdatedAt < (summaryUpdatedAt ?? 0) || catchingUp(query.state.data)),
     // The full read may still lag the summary. Retry until it catches up while the board needs it.
     refetchInterval: (query) => {
+      if (query.state.status === "error") return recheckFailed(query);
       if (!catchingUp(query.state.data)) return false;
       return query.state.data?.wallet_sync?.status === "stale" ? 60_000 : 5_000;
     },

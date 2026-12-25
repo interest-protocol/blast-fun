@@ -134,7 +134,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
         </PhoneScreen>}
     <SwapHost {...swap.host} markets={markets} onTraded={traded} />
     <QuickBuySheet />
-    <WalletHost frame="phone" portfolio={portfolio.phone} />
+    <WalletHost frame="phone" portfolio={portfolio.phone} sellAll={portfolio.sellAll} />
   </>;
 }
 

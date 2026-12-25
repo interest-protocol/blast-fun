@@ -8,12 +8,15 @@ import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/a
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
 import { FeelProvider } from "#web/components/blast-feel/FeelProvider.tsx";
+import { HomeDock } from "#web/components/social/HomeDock.tsx";
 import { AppShell } from "./AppShell";
 import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
 import { HeaderExtrasProvider } from "./header-extras";
+import { PRESET_DEFAULT_PREFS } from "./preset-prefs.ts";
 import type { ShellViewer } from "./shell-viewer";
 import { shellViewerOf } from "./shell-viewer";
+import { PresetPrefsProvider } from "./use-preset-prefs.tsx";
 
 const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
 const at = (pathname: string, node: ReactNode) =>
@@ -35,6 +38,12 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
     </FeelProvider>,
   );
 }
+
+/** From #1626 to 2026-12-25 it had lost its place: it stood at the top left while Home's coins were on their way, and showed on the phone. */
+test("the bar that stands in while Home loads has the bottom bar's own place", () => {
+  const barOf = (html: string) => new JSDOM(html).window.document.querySelector("[data-header-launch]")!.parentElement!.className;
+  assert.equal(barOf(shell({ homeHeader: true }, "/")), barOf(at("/", <PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><HomeDock guest={false} loading /></PresetPrefsProvider>)));
+});
 
 test("More reads as current on a tool's page and only there", () => {
   const trigger = (pathname: string) => new JSDOM(shell({}, pathname)).window.document.querySelector('nav[aria-label="Primary"] [aria-label="More"]')!;

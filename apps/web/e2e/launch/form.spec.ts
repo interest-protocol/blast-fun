@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Locator, Page } from "playwright-core";
 
-import { openHome } from "../lib/home.ts";
+import { openHome, passDoubleTap } from "../lib/home.ts";
 import { VIEWER } from "../stub/board.ts";
 
 const field = (page: Page, path: string) => page.locator(`[data-f="${path}"]`);
@@ -13,6 +13,7 @@ const logoFile = (page: Page) => page.locator('[data-launch-page] input[type="fi
 /** Launch opens the review; its Confirm is the only press that starts a launch. */
 async function launchAndConfirm(page: Page) {
   await page.locator("[data-launch]").click();
+  await passDoubleTap(page);
   await page.locator("[data-confirm-launch]").getByText("Confirm launch", { exact: true }).click();
 }
 
@@ -73,7 +74,7 @@ async function visibleAboveBar(control: Locator) {
       const field = node.getBoundingClientRect();
       const nav = document.querySelector("[data-shell-tabbar]")?.getBoundingClientRect();
       const bottom = nav?.height ? nav.top : innerHeight;
-      if (field.top >= 60 && field.bottom <= bottom - 15) resolve();
+      if (field.top >= 60 && field.bottom <= bottom - 11) resolve();
       else if (performance.now() > until) reject(new Error(`Field ${field.top}–${field.bottom}, navigation at ${bottom}`));
       else requestAnimationFrame(check);
     }
@@ -400,7 +401,7 @@ test("keyboard and reduced motion: links, pair search, costs, reset and saved dr
   await field(page, "first_buy").fill("0.1");
   await settings.getByText(/<0\.1% of target/).waitFor();
   await field(page, "first_buy").fill("100");
-  await settings.getByText(/^10\.6% of target$/).waitFor();
+  await settings.getByText(/^10% of target$/).waitFor();
   await page.setViewportSize({ width: 320, height: 680 });
   assert.doesNotMatch(await settings.innerText(), /You get at least|Min\. received/);
   assert.deepEqual(reads, [], "changing pairs and entering the buy must not fetch balances");

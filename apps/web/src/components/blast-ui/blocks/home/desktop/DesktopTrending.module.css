@@ -266,14 +266,15 @@
 
 /* Rank, identity, trend, cap, selected change, second change, volume, holders,
    price, liquidity, trades and three trader stats. Give extra width to the
-   line and figures as well as the name. Empty variables remove a whole track. */
+   line and figures as well as the name. Empty variables remove a whole track.
+   Net is the widest stat: it holds an amount to the cent, as in +$156.65. */
 :global([data-blast-ui]) .withStats {
   --t-sp: minmax(6.5rem, 1.5fr);
   --t-c2: minmax(4.25rem, .8fr);
   --t-hold: minmax(4.5rem, .9fr);
   --t-price: minmax(6rem, 1fr);
   --t-liq: minmax(5rem, 1fr);
-  --t-st: repeat(3, minmax(3.75rem, .75fr));
+  --t-st: minmax(4.25rem, .85fr) minmax(3.75rem, .75fr) minmax(3.25rem, .65fr);
 }
 :global([data-blast-ui]) .withStats.noLiq { --t-liq: ; }
 

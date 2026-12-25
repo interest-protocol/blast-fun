@@ -47,16 +47,25 @@ export function installTransactionDelay(
         account.removeEventListener("abort", cancel);
         signal?.removeEventListener("abort", cancel);
         window.removeEventListener("pagehide", cancel);
+        window.removeEventListener("keydown", stopOnEscape, true);
         document.removeEventListener("visibilitychange", cancel);
         show(null);
         resolve(send && !signal?.aborted && !account.aborted && !document.hidden && window.location.href === page);
       };
       const cancel = () => finish(false);
+      // Escape stops the countdown first, also before its window has the focus: the form behind would close and the trade still go out.
+      const stopOnEscape = (event: KeyboardEvent) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        cancel();
+      };
       const request = { action, cancel, proceed: () => finish(true) };
       pending = request;
       account.addEventListener("abort", cancel);
       signal?.addEventListener("abort", cancel);
       window.addEventListener("pagehide", cancel);
+      window.addEventListener("keydown", stopOnEscape, true);
       document.addEventListener("visibilitychange", cancel);
       show(request);
     });

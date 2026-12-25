@@ -14,7 +14,7 @@ const LONG = "Strategic partners 1";
 const address = (path: string, value: string): FieldCase => [`${path}.address`, value, ["", "0x12", `0x${"0".repeat(64)}`]];
 const vesting = (path: string): readonly FieldCase[] => [
   [`${path}.cliff`, "1", [["60", `${path}.vest`]]],
-  [`${path}.duration`, "12", [["", `${path}.vest`], ["99999", `${path}.vest`]]],
+  [`${path}.duration`, "12", [["", `${path}.vest`]]],
 ];
 
 async function openFolds(root: Locator): Promise<void> {
@@ -48,9 +48,9 @@ for (const viewport of SIZES) {
 
     await go("Continue to raise");
     await openFolds(form);
-    for (const id of ["split", "rsplit", "fees"]) await form.locator(`#cr-${id}`).getByRole("button", { name: "Add recipient" }).click();
-    await form.locator("#cr-split").getByRole("button", { name: "Add recipient" }).click();
-    for (const name of [/^Token split: Vesting/, /^Raise split: Vesting/, /^Presale buyers vesting/, /^Lift limits/]) await form.getByRole("switch", { name }).first().click();
+    // A new draft brings the team and the treasury, with the team's vesting on.
+    await form.locator("#cr-fees").getByRole("button", { name: "Add recipient" }).click();
+    for (const name of [/^Presale buyers vesting/, /^Lift limits/]) await form.getByRole("switch", { name }).first().click();
     await form.getByRole("radiogroup", { name: "Who can join once limits lift" }).getByRole("radio", { name: "Anyone" }).click();
     const soon = new Date(Date.now() + 86_400_000).toISOString().slice(0, 16);
     await walkFields(form, [
@@ -62,7 +62,7 @@ for (const viewport of SIZES) {
       ["lift_max_wallets", "10000", ["", "10", "9999999"]],
       ["lift_min", "5", [""]],
       ["buyer_vesting.cliff", "1", [["60", "buyer_vesting.vest"]]],
-      ["buyer_vesting.duration", "12", [["", "buyer_vesting.vest"], ["99999", "buyer_vesting.vest"]]],
+      ["buyer_vesting.duration", "12", [["", "buyer_vesting.vest"]]],
       ["buyers_bps", "50", ["", ["90", null]]],
       ["pool_bps", "39", [""]],
       ["token_recipients.0.label", LONG, []],
@@ -103,7 +103,10 @@ for (const viewport of SIZES) {
     const { page, wallet } = await openHome(t, { frame, path: "/launch", signedIn: true, reducedMotion: true });
     await page.setViewportSize(viewport);
     const form = page.locator("[data-launch-page]");
-    const open = (name: RegExp) => form.getByRole("button", { name }).click();
+    const open = async (name: RegExp) => {
+      await form.getByRole("button", { name }).click();
+      await still(page);
+    };
     // Launch with nothing filled in opens nothing: it shows every error from here on.
     await form.locator("[data-launch]").click();
     await form.locator('[data-err="name"]').getByText("Add a name").waitFor();

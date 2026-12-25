@@ -8,6 +8,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
 import { cx } from "../create/cx";
+import { CrMessage } from "../create/fields";
 import { launchPageDock } from "./launch-end.tsx";
 import { lcx, launchSlots } from "./lcx";
 import styles from "./launch-card.module.css";
@@ -23,7 +24,7 @@ export function LaunchLoading() {
 
 const waitingFacts = ["Required balance", "Available"].map((label) => ({ label, value: null }));
 
-/** The form itself while the account and rules load, so nothing moves when they arrive. */
+/** The form itself while the account and rules load, with the message line every field keeps, so nothing moves when they arrive. */
 export function LaunchLoadingFields() {
   return (
     <SkeletonRegion className={clsx(kitSlots.card, styles.card, lcx(launchSlots.wait))} label="Loading launch settings">
@@ -31,18 +32,22 @@ export function LaunchLoadingFields() {
       <TransactionForm aria-label="Coin launch" dock={launchPageDock} facts={waitingFacts} waiting action={{ verb: "Launch", waiting: true, onPress: () => undefined }}
         inputs={<>
           <div className={styles.identity}>
-            <SkeletonBox className={clsx(styles.logoCol, styles.waitLogo)} />
+            <div className={clsx(cx("cr-logo-col"), styles.logoCol)}><SkeletonBox className={styles.waitLogo} /><CrMessage /></div>
             <div className={styles.names}>
               {["Name", "Ticker"].map(label => (
                 <div className={cx("cr-field")} key={label}>
                   <span className={cx("cr-label")}><SkeletonText>{label}</SkeletonText></span>
                   <SkeletonBox className={styles.waitInput} />
+                  <CrMessage />
                 </div>
               ))}
             </div>
           </div>
           {["Trading pair", "First buy"].map(label => (
-            <div className={styles.pair} key={label}><span className={styles.pairLabel}><SkeletonText>{label}</SkeletonText></span><SkeletonBox className={styles.waitInput} /></div>
+            <div className={styles.pair} key={label}>
+              <span className={styles.pairLabel}><SkeletonText>{label}</SkeletonText></span><SkeletonBox className={styles.waitInput} />
+              <CrMessage />
+            </div>
           ))}
         </>}
         settings={["Post-quantum", "Description", "Creator fees", "Advanced"].map(label => <SkeletonBox className={styles.waitRow} key={label} />)} />

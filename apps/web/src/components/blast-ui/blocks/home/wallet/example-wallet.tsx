@@ -4,10 +4,14 @@ import { useState } from "react";
 
 import { sampleWallet } from "../../../example-coins.ts";
 import { BridgeDemoExample } from "../bridge/example-bridge.tsx";
+import { SellAllExample } from "../portfolio/example-sell-all.tsx";
+import { SellAllFor } from "../portfolio/SellAll.tsx";
 import type { PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
+import { SellAllSheet } from "../portfolio/SellAllSheet.tsx";
 import { PhoneWalletFlowSheet } from "./PhoneWalletFlowSheet.tsx";
 import { PhoneWalletSheet } from "./PhoneWalletSheet.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
+import type { WalletPage } from "./wallet-tab.ts";
 import { WalletDeposit } from "./WalletDeposit.tsx";
 import { WalletDialog } from "./WalletDialog.tsx";
 import type { HeldCoinMark, HeldCoinRow } from "./HeldCoinList.tsx";
@@ -230,14 +234,17 @@ export function PhoneWalletSmallExample() {
 }
 
 /** The phone wallet sheet; an action opens its flow sheet, Back returns. */
-export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletTab }>) {
-  const [tab, setTab] = useState<WalletTab | null>(flow ?? null);
+export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletPage }>) {
+  const [page, setPage] = useState<WalletPage | null>(flow ?? null);
+  const tab = page === "sell-all" ? null : page;
+  const back = () => setPage(null);
   return (
     <>
-      <PhoneWalletSheet onAction={setTab} onOpenChange={noop} open={tab === null} wallet={PHONE_WALLET} />
-      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(open) => { if (!open) setTab(null); }} open={tab !== null} tab={tab ?? "deposit"}>
-        {tab === null ? null : <WalletPanelExample onBridge={() => setTab("bridge")} tab={tab} withdraw="list" />}
+      <PhoneWalletSheet onAction={setPage} onOpenChange={noop} open={page === null} wallet={{ ...PHONE_WALLET, sellAll: { value: <SellAllFor value="$10,266" /> } }} />
+      <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(open) => { if (!open) back(); }} open={tab !== null} tab={tab ?? "deposit"}>
+        {tab === null ? null : <WalletPanelExample onBridge={() => setPage("bridge")} tab={tab} withdraw="list" />}
       </PhoneWalletFlowSheet>
+      <SellAllSheet onBack={back} open={page === "sell-all"}><SellAllExample onBack={back} phone /></SellAllSheet>
     </>
   );
 }

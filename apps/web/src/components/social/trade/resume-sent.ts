@@ -1,6 +1,8 @@
-import { showTrade } from "#web/components/blast-feel/trade-show.ts";
+import { showTrade, type TradeEnd } from "#web/components/blast-feel/trade-show.ts";
+import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 
-import { FAILED_ON_SUI, notTraded, showFailedTrade, showLostTrade, showTradeReceipt, showTradeStarted } from "../app-home/trade-receipt-toast.tsx";
+import { claimOwnTrade, dropOwnTrade, tradeToastId } from "../app-home/own-trades.ts";
+import { FAILED_ON_SUI, notTraded, showFailedTrade, showLostTrade, showManyEnded, showManySold, showTradeReceipt, showTradeStarted } from "../app-home/trade-receipt-toast.tsx";
 import { sentTradeCheck } from "./batch-send.ts";
 import { adoptSentTrades, type SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
@@ -13,7 +15,8 @@ export async function resumeSentTrades(kit: Pick<TradeKit, "batch">): Promise<vo
   const address = (await deps.wallet())?.address;
   if (!address) return;
   for (const sent of adoptSentTrades(address)) {
-    const tell = shownTrades(address, sent, deps.canSubmit);
+    const together = sent.coins.length > 1 && sent.coins.every(({ side }) => side === "sell");
+    const tell = (together ? shownSales : shownTrades)(address, sent, deps.canSubmit);
     const check = sentTradeCheck(deps.client(), address, sent, deps.moved);
     // Most ended while the page was away.
     void check().then((now) => now === "pending" ? followTrade(check, deps.canSubmit) : now).then(tell);
@@ -34,6 +37,32 @@ function shownTrades(wallet: string, { coins, digest }: SentTrade, isCurrentView
       else if (now === "gone") showLostTrade({ ...receipt, onShown: () => show("unknown", NOBODY_KNOWS.message) });
       else if (now === "failed") showFailedTrade({ ...receipt, message: notTraded(side, coin.symbol, FAILED_ON_SUI), onShown: () => show("failed", FAILED_ON_SUI) });
       else showTradeReceipt({ ...receipt, status: now, onShown: () => show(now === "pending" ? "unknown" : now) });
+    }
+  };
+}
+
+/** What each coin of a sale says once it ended. */
+const SALE_WORDS: Readonly<Record<TradeLook, readonly [end: TradeEnd, why?: string]>> = {
+  pending: ["unknown"], confirmed: ["confirmed"], failed: ["failed", FAILED_ON_SUI], gone: ["unknown", NOBODY_KNOWS.message],
+};
+
+/** Coins sold together, dozens after a Sell all, have one message; each coin still has its own words. */
+function shownSales(wallet: string, { coins, digest }: SentTrade, isCurrentViewer: () => boolean): (now: TradeLook) => void {
+  const id = tradeToastId(digest);
+  const sales = coins.map((sale) => ({ show: showTrade({ ...sale, wallet }), claim: tradeToastId(digest, sale.coin), coin: sale.coin }));
+  // The live tape leaves these sales to the message.
+  for (const { claim, coin } of sales) claimOwnTrade(claim, coin, "sell");
+  showManySold({ id, coins: coins.length, status: "pending", digest });
+  return (now) => {
+    if (!isCurrentViewer()) {
+      dismissToast(id);
+      for (const { show } of sales) show("unknown");
+      return;
+    }
+    if (now !== "pending") showManyEnded({ id, coins: coins.length, digest, end: now });
+    for (const { show, claim } of sales) {
+      if (now === "failed") dropOwnTrade(claim);
+      show(...SALE_WORDS[now]);
     }
   };
 }

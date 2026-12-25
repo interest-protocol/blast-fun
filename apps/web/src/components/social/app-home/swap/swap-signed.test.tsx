@@ -9,6 +9,7 @@ import { bcs } from "@mysten/sui/bcs";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag } from "@mysten/sui/utils";
 
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { SocialTradeCoin, SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE, tradeFixtureCurve } from "../../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { fixturePrivySigner, fixtureWalletSigner, NON_PRODUCTION_MANIFEST } from "../../../../../test/fixtures/launchpad/transaction/fixtures.ts";
@@ -101,14 +102,17 @@ const token = async () => null;
 /** The first account has two wallets, so only the wallet read tells which of them is active. */
 const linked = ({ session }: Trader) => session === FIRST.session ? [FIRST, NEXT] : [NEXT];
 
-async function open(t: TestContext, request: SwapOpen, curves: boolean) {
+async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: Parameters<typeof createTradeFixtureChain>[0] = {}) {
   const signed: Uint8Array[] = [];
   const quotes: SocialTradeQuoteRequest[] = [];
   const sent: TradeSendInput[] = [];
   const toasts: string[] = [];
+  /** Where the window led: closed, and the page it opened. */
+  const left: string[] = [];
+  const router = { push: (path: string) => { left.push(path); } };
   const gates = { quote: gate(), wallet: gate(), balance: gate(), signature: gate(), trade: gate() };
   let here: Trader | null = FIRST;
-  const chain = createTradeFixtureChain({ meme: { [FIRST.signer.address]: 5_000_000_000_000n, [NEXT.signer.address]: 5_000_000_000_000n } });
+  const chain = createTradeFixtureChain({ meme: { [FIRST.signer.address]: 5_000_000_000_000n, [NEXT.signer.address]: 5_000_000_000_000n }, ...launch });
   page.chain = { client: chain.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" };
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const path = String(url);
@@ -161,13 +165,13 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   /** Draws the page for whoever is here. The window is never taken away, but another wallet gets a new form in it. */
   const draw = async (reading = false) => {
     await act(async () => root.render(withQueryClient(client, (
-    <AppRouterContext value={{} as never}>
+    <AppRouterContext value={router as never}>
       <SocialViewerProvider accountId={reading ? null : here?.session} callsign={reading ? null : here?.session} getAccessToken={token} sessionIdentity={here?.session} sessionPending={reading} signedIn={here !== null}>
         <SocialAccountContext value={here === null || reading ? { status: reading ? "loading" : "signed_out", account: null, refresh() {} }
           : { status: "ready", account: { account_id: here.session, wallets: linked(here).map(({ signer: { address } }) => ({ kind: "external", address })) } as never, refresh() {} }}>
           <FeedOverlaysProvider value={{ tradeKit: tradeKit as never } as never}>
             <CurveTradeSetupContext value={curves ? { availability: { status: "available", config }, connection: { privyAppId: null, nonce: "" } } : null}>
-              <ToastRoute show={(title) => { toasts.push(title); }}><SwapHost request={opened} onClose={() => {}} /></ToastRoute>
+              <ToastRoute show={(title) => { toasts.push(title); }}><SwapHost request={opened} onClose={() => { left.push("closed"); }} /></ToastRoute>
             </CurveTradeSetupContext>
           </FeedOverlaysProvider>
         </SocialAccountContext>
@@ -198,7 +202,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   };
   const enter = async (amount: string) => type(await amountField(), amount);
   return {
-    signed, quotes, sent, toasts, gates, chain, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
+    signed, quotes, sent, toasts, left, gates, chain, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
     get dialog() { return dialog(); },
     /** Types `amount` and a slippage of 3%, waits for the button named `verb` and presses it. */
     trade: async (amount: string, verb: string) => {
@@ -266,6 +270,19 @@ test("a sale on a curve signs the typed coin and the least SUI the slippage allo
   assert.deepEqual(curveCall(signed[0]!), { call: "sell", coins: [TRADE_MEME_TYPE, sui.coinType], numbers: [at3Percent(previewSell(tradeFixtureCurve(), 1_200_000_000_000n, 200n).quoteOutNet), 1_200_000_000_000n] });
   assert.deepEqual([signed.length, quotes.length, sent.length], [1, 0, 0], "one signature, and nothing asked of the aggregator");
 });
+
+for (const [side, request] of [["buy", { to: toad }], ["sell", { from: toad }]] as const) {
+  test(`a ${side} on a curve paid in another coin leads to the coin's page, with or without an amount`, async (t) => {
+    const quoteMetadata = { id: "0x9", name: kestrel.name, symbol: kestrel.symbol, decimals: 9, description: "", iconUrl: null };
+    const { enter, press, pressable, dialog, signed, quotes, sent, left } = await open(t, { ...request }, true, { quoteType: kestrel.coinType, quoteMetadata });
+    await waitFor(() => pressable("Open TOAD’s page"), "the way to its page", 5_000);
+    await enter("2.5");
+    assert.doesNotMatch(dialog.textContent!, /No market yet/);
+    await press("Open TOAD’s page");
+    assert.deepEqual(left, ["closed", coinPagePath(TRADE_MEME_TYPE)]);
+    assert.deepEqual([signed.length, quotes.length, sent.length], [0, 0, 0], "nothing priced, signed or sent");
+  });
+}
 
 for (const [side, request, verb, inCoin, outCoin] of [
   ["buy", { to: tradeCoin(kestrel) }, "Buy KSTL", sui, kestrel],

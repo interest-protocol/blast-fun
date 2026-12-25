@@ -3,6 +3,8 @@ import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
 import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 
+import { JSDOM } from "jsdom";
+import postcss from "postcss";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
@@ -1089,4 +1091,19 @@ test("at 0% the fee step promises holders nothing", () => {
 
 test("a market cap next to nothing never reads 0", () => {
   assert.equal(words(renderToStaticMarkup(<>{valuation(0.00003333, "hashiBTC")}</>)).trim(), "&lt;0.0001 hashiBTC");
+});
+
+/** On 2026-12-25 the buyers' and the pool's share had a box as wide as its "%" on phones: an input asks for no width of its own. */
+test("a share's field fills its column at every width, so its figure can be read and typed", () => {
+  const { document } = new JSDOM(view(ready({ draft: filledSample(), step: "raise" }))).window;
+  const boxes = ["buyers_bps", "pool_bps", "token_recipients.0.bps", "raise_recipients.0.bps", "holders_bps"]
+    .map((path) => ({ path, box: document.querySelector(`[data-f="${path}"]`)!.closest("[data-ui-field]")! }));
+  const shrunk: string[] = [];
+  postcss.parse(readFileSync(new URL("./create.module.css", import.meta.url), "utf8")).walkRules((rule) => {
+    const selector = rule.selector.replace(/:global\(\[data-blast-ui\]\) /g, "");
+    rule.walkDecls(/^(justify|place)-self$/, ({ value }) => {
+      if (value !== "stretch") shrunk.push(...boxes.filter(({ box }) => box.matches(selector)).map(({ path }) => `${path}: ${selector}`));
+    });
+  });
+  assert.deepEqual(shrunk, []);
 });

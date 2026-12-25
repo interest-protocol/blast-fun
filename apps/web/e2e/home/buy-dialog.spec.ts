@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
-import { CURVE_COIN, eventually, leastOut, openHome, PRESALE_COIN, readLeastOut, stub, typeSlippage } from "../lib/home.ts";
+import { aggregatorDown, CURVE_COIN, eventually, leastOut, openHome, PRESALE_COIN, readLeastOut, stub, typeSlippage } from "../lib/home.ts";
 
 /** "212266.5" of a coin of nine decimals, in atoms. */
 const atomsOf = (text: string) => { const [whole, part = ""] = text.split("."); return BigInt(whole! + part.padEnd(9, "0")); };
@@ -111,7 +111,8 @@ test("desktop: dismissing the countdown buys nothing", async (t) => {
   const { home, dialog, buy } = await openBuyDialog(t, CURVE_COIN, undefined, true);
   const before = home.wallet.requests().length;
   await buy.click();
-  await home.page.getByRole("dialog", { name: / in [123]s/ }).waitFor();
+  // Escape belongs to the window with the focus, which the countdown takes a moment after it is drawn.
+  await home.page.getByRole("dialog", { name: / in [123]s/ }).getByRole("button", { name: "Cancel" }).and(home.page.locator(":focus")).waitFor();
   await home.page.keyboard.press("Escape");
   await dialog.getByRole("button", { name: /^Buy MOON/ }).waitFor();
   await new Promise((resolve) => setTimeout(resolve, 4_500));
@@ -125,7 +126,7 @@ test("desktop: a graduated coin buys on the swap", async (t) => {
 
 test("desktop: Shift+Enter on the ⚡ opens the buy dialog", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await home.page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
+  await aggregatorDown(home.page);
   await home.row("AUG").waitFor();
   await home.row("AUG").hover();
   const bolt = home.buyButton("AUG");

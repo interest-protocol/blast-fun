@@ -2636,6 +2636,18 @@ The phone wallet sheet's total, 24-hour move, and balances.
 | `portfolio-wallet-down` | Phone wallet money, a down day, no USDC and an unpriced coin | phone |
 | `portfolio-wallet-received` | Phone wallet money: coins somebody sent, a part of a holding or all of it | phone |
 
+### SellAll
+
+[blocks/home/portfolio/SellAll.tsx](blocks/home/portfolio/SellAll.tsx) · examples [blocks/home/portfolio/SellAll.example.tsx](blocks/home/portfolio/SellAll.example.tsx) · `/dev/ui#blocks/home/portfolio/SellAll`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `sell-all-drawer` | Sell all in the portfolio drawer | desktop |
+| `sell-all-button-phone` | Sell all above your coins, in the wallet sheet | phone |
+| `sell-all-phone` | Sell all in its sheet | phone |
+| `sell-all-loading` | Sell all, prices on their way | phone |
+| `sell-all-signing` | Sell all, waiting for the wallet | phone |
+
 ### DesktopPost
 
 [blocks/home/posts/DesktopPost.tsx](blocks/home/posts/DesktopPost.tsx) · examples [blocks/home/posts/DesktopPost.example.tsx](blocks/home/posts/DesktopPost.example.tsx) · `/dev/ui#blocks/home/posts/DesktopPost`

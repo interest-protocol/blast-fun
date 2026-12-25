@@ -29,7 +29,8 @@ function isSentTrade(value: unknown): value is SentTrade {
     && Array.isArray(sent.coins) && Array.isArray(sent.objects);
 }
 
-function sentTrades(wallet: string): readonly SentTrade[] {
+/** What this wallet sent that nobody saw end. */
+export function sentTrades(wallet: string): readonly SentTrade[] {
   try {
     const kept: unknown = JSON.parse(window.localStorage.getItem(prefix + wallet) ?? "[]");
     if (Array.isArray(kept)) return kept.filter(isSentTrade);

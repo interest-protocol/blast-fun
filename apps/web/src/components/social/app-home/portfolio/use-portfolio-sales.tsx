@@ -13,7 +13,9 @@ import { saleKey, spend, type Spent } from "./portfolio-model.ts";
 import type { TradeLook } from "#web/components/social/trade/trade-kit.ts";
 import type { PressEnd } from "#web/components/social/trade/trade-rounds.ts";
 import { followTrade, NOBODY_KNOWS, showTapEnd } from "#web/components/social/trade/trade-settlement.ts";
+import type { SellAllStep } from "#web/components/social/trade/sell-all-send.ts";
 import type { QuickPay } from "../app-home-model.ts";
+import type { SellAllCoin } from "./sell-all-model.ts";
 
 /** One preset press: the coin, how it trades, and exactly what it sells. */
 export type SellJob = Readonly<{
@@ -35,6 +37,9 @@ export type SellJob = Readonly<{
 }>;
 
 type PendingSale = Readonly<{ job: SellJob; digest: string; recheck: () => Promise<TradeLook> }>;
+
+/** A Sell all under way: its page can close and open again meanwhile. */
+export type ManySale = Readonly<{ owner: string; payout: QuickPay; coins: readonly string[]; step: SellAllStep | null }>;
 
 type Reservation = Spent & Readonly<{ owner: string; coin: string; readAt: number }>;
 
@@ -90,6 +95,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
   // A second sale right after one lands is cut from what is left, not the read from before the first.
   const [spent, setSpent] = useState<ReadonlyMap<string, Reservation>>(() => new Map());
   const pendingSales = useRef(new Map<string, PendingSale>());
+  const [manySale, setManySale] = useState<ManySale | null>(null);
 
   /**
    * Ends a press. The lock opens now; the returned call frees the button, once the sale's toast says how it ended, so
@@ -159,6 +165,19 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
     showTradeReceipt({ ...saleReceipt(job, outcome.sent ? "pending" : "confirmed", outcome.digest), onShown: free });
   }, [endPress, refresh, settlePending]);
 
+  /** Sell all sold these: what is left of each is cut from the read it was sold by. */
+  const onManySold = useCallback((owner: string, coins: readonly SellAllCoin[], readAt: number) => {
+    setSpent((current) => {
+      const next = new Map(current);
+      for (const { coinType, balance, atoms } of coins) {
+        const key = saleKey(owner, coinType);
+        next.set(key, { ...spend(next.get(key), balance, BigInt(atoms)), owner, coin: coinType, readAt });
+      }
+      return next;
+    });
+    refresh();
+  }, [refresh]);
+
   const recheckPendingSale = async (scopedKey: string, isCurrentViewer: () => boolean, pending: PendingSale) => {
     const status = await pending.recheck().catch(() => "pending" as const);
     const free = endPress(scopedKey);
@@ -199,7 +218,7 @@ export function useSaleQueue(refresh: ShellPortfolio["refresh"]) {
   }
 
   return {
-    bindOwner, bindReplan, reconcile, reserve, busy, endPress, spent, recheckPendingSale, onSettled,
+    bindOwner, bindReplan, reconcile, reserve, busy, endPress, spent, recheckPendingSale, onSettled, manySale, setManySale, onManySold,
     isOwner: (owner: string) => surfaces.current.size > 0 && [...surfaces.current].every(surface => surface.owner === owner),
     pendingSale: (key: string) => pendingSales.current.get(key),
   };

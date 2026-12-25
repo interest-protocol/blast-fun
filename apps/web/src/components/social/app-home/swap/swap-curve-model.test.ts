@@ -50,7 +50,7 @@ test("route: curve with a launch, pending while it is looked up, swap otherwise"
   const candidate = curveCandidate({ pay: suiCoin(), get: MOON });
   const pending = { pending: true, launchId: null };
   const settled = { pending: false, launchId: null };
-  const base = { candidate, enabled: true, migrated: new Set<string>() };
+  const base = { candidate, enabled: true, migrated: new Set<string>(), otherQuote: new Set<string>() };
   const selected = keepCurveSelection(null, MOON_TYPE, LAUNCH, pending);
   const discovered = keepCurveSelection(null, MOON_TYPE, null, { ...settled, launchId: LAUNCH });
   assert.deepEqual(selected, discovered);
@@ -60,6 +60,19 @@ test("route: curve with a launch, pending while it is looked up, swap otherwise"
   assert.deepEqual(curveRoute({ ...base, enabled: false, selection: selected }), { kind: "swap" });
   assert.deepEqual(curveRoute({ ...base, migrated: new Set([MOON_TYPE]), selection: selected }), { kind: "swap" });
   assert.deepEqual(curveRoute({ ...base, candidate: null, selection: null }), { kind: "swap" });
+});
+
+test("a coin whose curve is paid in another coin leads to its page; one still read, one without a market and one that left its curve do not", () => {
+  const selection = keepCurveSelection(null, MOON_TYPE, LAUNCH, { pending: true, launchId: null });
+  const read = { enabled: true, selection, migrated: new Set<string>(), otherQuote: new Set([MOON_TYPE]) };
+  for (const pair of [{ pay: suiCoin(), get: MOON }, { pay: MOON, get: suiCoin() }]) {
+    assert.deepEqual(curveRoute({ ...read, candidate: curveCandidate(pair) }), { kind: "page", coin: MOON });
+  }
+  const candidate = curveCandidate({ pay: suiCoin(), get: MOON });
+  assert.equal(curveRoute({ ...read, candidate, migrated: new Set([MOON_TYPE]) }).kind, "swap", "it trades in a pool now");
+  const none = new Set<string>();
+  assert.equal(curveRoute({ ...read, candidate, otherQuote: none, selection: null }).kind, "pending");
+  assert.equal(curveRoute({ ...read, candidate, otherQuote: none, selection: { coinType: MOON_TYPE, launchId: null } }).kind, "swap");
 });
 
 test("live board and lookup changes cannot replace the route of the selected coin", () => {
