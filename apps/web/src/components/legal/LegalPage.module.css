@@ -38,7 +38,8 @@
 .tocTitle { margin: 0; padding-block: .75rem .5rem; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
 .tocOpen { padding-block-end: .75rem; }
 .tocFold { display: none; }
-.toc ol { margin: 0; padding-inline-start: 1.5rem; color: var(--muted); font-size: .875rem; }
+/* No numbers: a section can be 1A, which the list would count as 2. */
+.toc ol { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .875rem; }
 .toc a { display: block; min-block-size: 0; padding-block: .375rem; }
 .document { min-inline-size: 0; font-size: 1rem; line-height: 1.5rem; }
 .document section { scroll-margin-block-start: 1.5rem; }
