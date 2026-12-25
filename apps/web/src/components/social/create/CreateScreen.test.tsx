@@ -73,7 +73,7 @@ test("Create updates the target check when the selected coin’s price arrives",
   };
   const client = createTestQueryClient();
   const quotes = [CREATE_TEST_SUI_QUOTE_TYPE];
-  createStore.reset({ quotes, draft: { ...filledSample(), quote_type: CREATE_TEST_SUI_QUOTE_TYPE, target: 499.99 }, step: "raise", tried: true, dirty: true });
+  createStore.reset({ quotes, draft: { ...filledSample(), quote_type: CREATE_TEST_SUI_QUOTE_TYPE, target: 499.99 }, step: "raise", tried: new Set(["raise"]), dirty: true });
   dom.window.sessionStorage.clear();
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
@@ -222,7 +222,7 @@ test("recovered adoption waits for publish and uploads, then clears only the pre
       assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), source);
       assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), canonical);
     }
-    await act(async () => createStore.set({ ...idle, reviewOpen: true, publishProgress: "Old failed step", publishError: "Old publish error", touched: new Set(["symbol"]), tried: true, quoteOpen: true, flash: { section: "identity", path: "symbol", nonce: 1 } }));
+    await act(async () => createStore.set({ ...idle, reviewOpen: true, publishProgress: "Old failed step", publishError: "Old publish error", touched: new Set(["symbol"]), tried: new Set(["token"]), quoteOpen: true, flash: { section: "identity", path: "symbol", nonce: 1 } }));
     assert.equal(adoptionButton().disabled, false);
     await act(async () => adoptionButton().click());
     const adopted = createStore.get();
@@ -238,7 +238,7 @@ test("recovered adoption waits for publish and uploads, then clears only the pre
     assert.equal(adopted.coverPreview, null);
     assert.equal(adopted.allowlistUploading, false);
     assert.equal(adopted.touched.size, 0);
-    assert.equal(adopted.tried, false);
+    assert.equal(adopted.tried.size, 0);
     assert.equal(adopted.quoteOpen, false);
     assert.equal(adopted.flash, null);
     assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), source);
@@ -897,6 +897,35 @@ test("checklist fixes open the field's step, focus it and expose its error, incl
   }
 });
 
+test("Continue shows what is missing on the step it opens; the next step's empty fields are not red before they are filled in", async () => {
+  const { useCreateState } = await import("./create-store");
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  function Draft() {
+    return <SocialViewerProvider signedIn><CreateView state={useCreateState()} onLogo={() => undefined} onList={() => undefined} onRetry={() => undefined} signIn={null} /></SocialViewerProvider>;
+  }
+  const go = (name: string) => act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === name)!.click());
+  const errors = () => [...container.querySelectorAll("[data-err]")].filter((node) => node.textContent).map((node) => node.getAttribute("data-err"));
+  try {
+    createStore.reset({ phase: "ready", bluefinOptions: { status: "ready", min_tick: -443_636, max_tick: 443_636 }, step: "details" });
+    await act(async () => root.render(<Draft />));
+    await go("Continue to review");
+    assert.equal(createStore.get().step, "token");
+    assert.deepEqual(errors(), ["name", "symbol"]);
+    await act(async () => createStore.edit((draft) => ({ ...draft, name: "Meridian", symbol: "MRDN" })));
+    await go("Continue to raise");
+    assert.deepEqual(errors(), [], "Raise opens clean");
+    await go("Continue to details");
+    await go("Continue to review");
+    assert.equal(createStore.get().step, "raise");
+    assert.deepEqual(errors(), ["token_recipients.0.address", "token_recipients.1.address", "raise_recipients.0.address"]);
+  } finally {
+    await act(async () => root.unmount());
+    container.remove();
+    createStore.reset();
+  }
+});
+
 test("the step bar, Continue and Back open steps in place as history entries; the draft, its uploads and its validation are untouched", async (t) => {
   const { useCreateState } = await import("./create-store");
   const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
@@ -904,7 +933,7 @@ test("the step bar, Continue and Back open steps in place as history entries; th
   dom.document.body.append(container);
   const root = createRoot(container);
   const draft = filledSample();
-  createStore.reset({ phase: "ready", draft, bluefinOptions: { status: "ready", min_tick: -443636, max_tick: 443636 }, dirty: true, logoPreview: "blob:logo", coverPreview: "blob:cover", allowlistUploading: true, touched: new Set(["symbol"]), tried: true });
+  createStore.reset({ phase: "ready", draft, bluefinOptions: { status: "ready", min_tick: -443636, max_tick: 443636 }, dirty: true, logoPreview: "blob:logo", coverPreview: "blob:cover", allowlistUploading: true, touched: new Set(["symbol"]), tried: new Set(["token"]) });
   const frames: FrameRequestCallback[] = [];
   t.mock.method(globalThis, "requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
   const scrolls = t.mock.method(dom.window, "scrollTo", () => undefined);
@@ -954,7 +983,7 @@ test("the step bar, Continue and Back open steps in place as history entries; th
     assert.deepEqual(intoView.mock.calls.at(-1)?.arguments, [{ behavior: "instant", block: "start" }]);
     const now = createStore.get();
     assert.deepEqual(now.draft, draft);
-    assert.deepEqual([now.dirty, now.logoPreview, now.coverPreview, now.allowlistUploading, now.tried, now.touched.has("symbol")], [true, "blob:logo", "blob:cover", true, true, true], "uploads, validation and dirty state survive navigation");
+    assert.deepEqual([now.dirty, now.logoPreview, now.coverPreview, now.allowlistUploading, now.tried.has("token"), now.touched.has("symbol")], [true, "blob:logo", "blob:cover", true, true, true], "uploads, validation and dirty state survive navigation");
   } finally {
     await act(async () => root.unmount());
     container.remove();

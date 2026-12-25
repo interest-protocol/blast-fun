@@ -315,7 +315,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
       logoUrl: null, cover: null, allowlist: null, localAllowlist: null, publishedPresaleId: null,
       logoPreview: null, coverPreview: null, allowlistUploading: false, reviewOpen: false,
       publishLocked: false, publishProgress: null, publishError: null, touched: new Set(),
-      tried: false, quoteOpen: false, flash: null, errorMessage: undefined });
+      tried: new Set(), quoteOpen: false, flash: null, errorMessage: undefined });
     setRecoveryError(null);
     setGeneration((value) => value + 1);
   }, [closeList, updateGuest, updateGuestDisposition, setRecoveryError, resetRetries]);

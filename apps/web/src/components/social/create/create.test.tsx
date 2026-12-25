@@ -27,7 +27,7 @@ import { QuotePicker } from "./QuoteSheet";
 import { fixLabel, presaleFeeText, publishOffLine, reviewLinks } from "./create-review-model";
 import { presaleReviewGroups } from "./create-review-rows.tsx";
 
-import { readStepHash, stepOf } from "./create-steps";
+import { CREATE_STEPS, readStepHash, stepOf } from "./create-steps";
 import { CreateView } from "./CreateView";
 import { CreateLoading } from "./CreateLoading";
 
@@ -42,6 +42,8 @@ const VAULT = listedType("vaultBTC");
 const WALLET = "0x3f9a8c21d04b7e91a2c5f6e8b3d0794c1e2a5b6f8d9c0e1f2a3b4c5d6e7b1c21";
 const NOW = Date.UTC(2026, 9, 3, 18, 0, 0);
 const addr = (tag: string) => `0x${tag.padStart(64, "0")}`;
+/** Continue sent the creator to each step for what is missing on it. */
+const EVERY_STEP = new Set(CREATE_STEPS);
 
 
 test("fresh forms and repeat launches use an allowed quote without restoring completed inputs", () => {
@@ -73,7 +75,7 @@ test("fresh forms and repeat launches use an allowed quote without restoring com
 });
 
 test("a saved USDC draft asks for an allowed quote before opening publish", () => {
-  const state = ready({ draft: filledSample(), quotes: [CREATE_TEST_SUI_QUOTE_TYPE], publish: { available: true }, tried: true, step: "raise" });
+  const state = ready({ draft: filledSample(), quotes: [CREATE_TEST_SUI_QUOTE_TYPE], publish: { available: true }, tried: EVERY_STEP, step: "raise" });
   assert.deepEqual(issuesOf(state), [{ section: "raise", path: "quote_type", message: "Choose an available raise coin" }]);
   assert.match(view(state), /Choose an available raise coin/);
   const picker = renderToStaticMarkup(<QuotePicker state={{ ...state, quoteOpen: true }} />);
@@ -127,7 +129,7 @@ const section = (html: string, id: string) => html.match(new RegExp(`<section[^>
 const checked = (html: string) => [...(html.match(/<nav aria-label="Steps"[^>]*>(.*?)<\/nav>/s)?.[1] ?? "").matchAll(/<a [^>]*><svg[^>]*>.*?<\/svg>([^<]+)<\/a>/g)].map((match) => match[1]);
 
 test("the presale raise field requires at least 1,000 USDC for a new publish", () => {
-  const state = ready({ draft: { ...filledSample(), target: 999.99 }, publish: { available: true }, tried: true, step: "raise" });
+  const state = ready({ draft: { ...filledSample(), target: 999.99 }, publish: { available: true }, tried: EVERY_STEP, step: "raise" });
   assert.match(view(state), /Set a target of at least 1,000\sUSDC/);
   assert.deepEqual(issuesOf({ ...state, draft: { ...state.draft, target: 1_000 } }), []);
   assert.deepEqual(issuesOf({ ...state, publishLocked: true }), []);
@@ -139,7 +141,7 @@ test("the presale raise minimum uses the selected coin’s price and the form’
     quotes: [CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, VAULT],
     publish: { available: true },
     raiseQuotePrice: { quoteType: CREATE_SUI_QUOTE_TYPE, usd: "3.42" },
-    tried: true,
+    tried: EVERY_STEP,
     step: "raise",
   });
   assert.match(view(state), /Set a target of at least 292\.4\sSUI/);
@@ -157,7 +159,7 @@ test("presale creation flags slurs in public text and allows an ordinary name af
   const state = ready({
     draft: { ...filledSample(), name: "NiGg3R Coin", symbol: "SP1C", tagline: "A w.e.t.b.a.c.k. coin" },
     publish: { available: true },
-    tried: true,
+    tried: EVERY_STEP,
     step: "token",
   });
   assert.deepEqual(errors(view(state)), [
@@ -199,7 +201,7 @@ test("each step holds its board's cards, in order, with no error shown before a 
     "rsplit folded: Raise split · Pool 75%, Blast 2%, +1",
     "fees folded: Trading fees · Holders 50%, you 50%",
   ]);
-  const erring = view(ready({ step: "raise", tried: true }));
+  const erring = view(ready({ step: "raise", tried: EVERY_STEP }));
   // Shown errors (the wallets in both splits) open exactly the rows that hold them.
   assert.deepEqual(errors(erring).map((error) => error.split(".")[0]), ["token_recipients", "token_recipients", "raise_recipients"]);
   assert.deepEqual([...erring.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="true"/g)].map((match) => match[1]), ["split", "rsplit"]);
@@ -279,7 +281,7 @@ test("the coin card offers only 6 and 9 decimals, with nothing to unfold first, 
 });
 
 test("reserved coin names and tickers show actionable errors in the form and review checklist", () => {
-  const state = ready({ draft: { ...filledSample(), name: " bLaSt ", symbol: "SUI" }, tried: true });
+  const state = ready({ draft: { ...filledSample(), name: " bLaSt ", symbol: "SUI" }, tried: EVERY_STEP });
   const html = view(state);
   assert.deepEqual(errors(html), [
     "name:This name belongs to another coin",
@@ -304,8 +306,8 @@ test("UI-20: a left field shows its error; after Review every error shows (the d
   const touched = view(ready({ touched: new Set(["name"]) }));
   assert.deepEqual(errors(touched), ["name:Add a name"]);
   assert.match(touched, /data-ui-field="" data-ui-size="lg" class="[^"]*cr-in[^"]* bad"><input aria-describedby="cr-error-name" aria-invalid="true" aria-label="Name"/);
-  assert.deepEqual(errors(view(ready({ tried: true }))), ["name:Add a name", "symbol:Add a ticker"]);
-  assert.deepEqual(errors(view(ready({ tried: true, step: "raise" }))), [
+  assert.deepEqual(errors(view(ready({ tried: EVERY_STEP }))), ["name:Add a name", "symbol:Add a ticker"]);
+  assert.deepEqual(errors(view(ready({ tried: EVERY_STEP, step: "raise" }))), [
     "token_recipients.0.address:Add Team&#x27;s Sui address",
     "token_recipients.1.address:Add Treasury&#x27;s Sui address",
     "raise_recipients.0.address:Add Team&#x27;s Sui address",
@@ -431,7 +433,7 @@ test("Raise's Opens: a scheduled start shows in the field, its help, the close a
   assert.match(raise, new RegExp(`Closes ${utc(start + draft.days * DAY)}\\.`), "the window runs from the scheduled start");
   assert.deepEqual(errors(raise), []);
 
-  const late = view(ready({ draft: { ...filledSample(), start_ms: Date.now() - 60_000 }, tried: true, step: "raise" }));
+  const late = view(ready({ draft: { ...filledSample(), start_ms: Date.now() - 60_000 }, tried: EVERY_STEP, step: "raise" }));
   assert.ok(errors(late).includes("start_ms:Pick a time from now on"));
   assert.match(late, /aria-describedby="[^"]*-opens-help cr-error-start_ms" aria-invalid="true" data-f="start_ms"/);
 
@@ -583,7 +585,7 @@ test("R3-25: Details carries the cover at 3:1 with its safe area, the descriptio
 
 test("R3-25-AC-2: each wrong link shows the gate's words once tried, and is a Links item on the checklist", () => {
   const draft = { ...filledSample(), site: "not a site", x_handle: "a".repeat(16), telegram: "abcd", docs_url: "ftp://docs", audit_url: "https://user@a.example" };
-  const html = view(ready({ draft, tried: true, step: "details" }));
+  const html = view(ready({ draft, tried: EVERY_STEP, step: "details" }));
   assert.deepEqual(errors(html).filter((error) => /^(site|x_handle|telegram|docs_url|audit_url):/.test(error)), [
     "site:Website isn&#x27;t a web address",
     "x_handle:X: up to 15 letters, digits or _",
@@ -833,7 +835,7 @@ test("Cetus selection and pool fees follow the selected quote's live reservation
   assert.equal(createStore.get().draft.venue, "bluefin");
   assert.equal(createStore.get().draft.quote_type, BUCK);
 
-  state = ready({ draft: { ...filledSample(), venue: "cetus", pool_fee: 3_000 }, tried: true, step: "raise" });
+  state = ready({ draft: { ...filledSample(), venue: "cetus", pool_fee: 3_000 }, tried: EVERY_STEP, step: "raise" });
   assert.ok(issuesOf(state).some((issue) => issue.path === "pool_fee" && /Cetus/.test(issue.message)));
   const fees = view(state).match(/<select[^>]*aria-label="Pool fee"[^>]*>(.*?)<\/select>/)?.[1] ?? "";
   assert.match(fees, /disabled=""[^>]*value="3000"/);
@@ -871,7 +873,7 @@ test("coin changes keep the creator's DEX when it pairs with the coin; unavailab
 test("restored incompatible drafts and failed config reads block review without changing saved terms", () => {
   for (const venue of ["cetus", "bluefin"] as const) {
     const draft = { ...filledSample(), venue };
-    const state = ready({ draft, cetusTiers: null, bluefinOptions: { status: "unavailable" }, tried: true, step: "raise" });
+    const state = ready({ draft, cetusTiers: null, bluefinOptions: { status: "unavailable" }, tried: EVERY_STEP, step: "raise" });
     assert.deepEqual(state.draft, draft);
     assert.ok(issuesOf(state).some((issue) => issue.section === "raise"));
     const html = view(state);

@@ -49,6 +49,7 @@ import { goToStep, review } from "./create-navigation";
 import { BannerField } from "./BannerField";
 import { AllowlistCard, type AllowlistActions } from "./AllowlistCard";
 import { PresaleMarketCaps } from "./PresaleMarketCaps.tsx";
+import { issueStep } from "./create-steps";
 import { Readiness } from "./Readiness";
 
 const DAY = 86_400_000;
@@ -883,12 +884,13 @@ export function CreateForm({
     return true;
   };
   const form = useMemo<Form>(() => {
-    const bad = new Map(issues.map((issue) => [issue.path, issue.message]));
-    return {
-      state,
-      issues,
-      shown: (path) => (state.tried || state.touched.has(path) || (path.endsWith(".vest") && bad.has(path)) ? (bad.get(path) ?? "") : ""),
+    const bad = new Map(issues.map((issue) => [issue.path, issue]));
+    const shown = (path: string): string => {
+      const issue = bad.get(path);
+      if (!issue) return "";
+      return state.tried.has(issueStep(issue)) || state.touched.has(path) || path.endsWith(".vest") ? issue.message : "";
     };
+    return { state, issues, shown };
   }, [state, issues]);
 
   const showRaise = state.step === "raise";

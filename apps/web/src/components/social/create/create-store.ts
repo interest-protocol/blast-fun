@@ -80,9 +80,10 @@ export type CreateState = Readonly<{
   agreedFeeMist: bigint | null;
   /** The creator's own wallet, shown on the "You" fee row. */
   selfAddress: string | null;
-  /** Fields left once (their errors show), and whether Review was pressed with issues (every error shows). */
+  /** Fields left once: their errors show. */
   touched: ReadonlySet<string>;
-  tried: boolean;
+  /** Steps the creator was sent to for what is missing: every error on them shows. The others wait to be filled in. */
+  tried: ReadonlySet<CreateStep>;
   /** A section to flash and scroll to, and the field to focus. */
   flash: Readonly<{ section: string; path: string; nonce: number }> | null;
   reviewOpen: boolean;
@@ -128,7 +129,7 @@ export const INITIAL_CREATE_STATE: CreateState = {
   agreedFeeMist: null,
   selfAddress: null,
   touched: new Set(),
-  tried: false,
+  tried: new Set(),
   flash: null,
   reviewOpen: false,
   publishLocked: false,
