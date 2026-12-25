@@ -2,7 +2,7 @@ import { createContext } from "react";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compactFigure, numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
-import { clearsMinimum, hiddenKey, type MinTradeSize } from "./marker-filter.ts";
+import { clearsMinimum, type MinTradeSize } from "./marker-filter.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
 /** What a marker's card needs to print a fill: the quote coin, both coins' decimals, and USD rates. */
@@ -67,17 +67,17 @@ export function attachTraders(levels: readonly TradeLevel[], rows: readonly Acti
 }
 
 /**
- * The marks that clear the size filter, each with its card figures, and the keys of the fills left off. A level whose
+ * The marks that clear the size filter, each with its card figures, and whether any fill was left off. A level whose
  * marks were all hidden keeps its average line: the size filter thins markers, not averages.
  */
 export function sizedLevels(levels: readonly TradeLevel[], min: MinTradeSize, units: MarkerUnits) {
-  const hidden: string[] = [];
+  let hidden = false;
   const shown = levels.map(level => !level.marks?.length ? level : {
     ...level,
     marks: level.marks.flatMap((mark): Mark[] => {
       const detail = tradeFigures(mark.quote, mark.meme, mark.usd, units);
       if (clearsMinimum({ usd: detail.usd, side: level.side }, min)) return [{ ...mark, detail }];
-      hidden.push(hiddenKey(mark.timestampMs, level.side, mark.meme));
+      hidden = true;
       return [];
     }),
   });

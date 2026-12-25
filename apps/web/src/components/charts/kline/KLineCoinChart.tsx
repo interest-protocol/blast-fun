@@ -42,7 +42,7 @@ import { signalHitSize } from "./trader-marks.ts";
 import { bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { bindChartTouch } from "./chart-touch.ts";
-import { MinTrade, hiddenText, type MinTradeSize } from "./marker-filter.ts";
+import { MinTrade, marksNote, type MinTradeSize } from "./marker-filter.ts";
 import { attachTraders, MarkerUnitsContext, sizedLevels, type MarkerUnits } from "./trade-detail.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useCirculating } from "#web/components/launchpad/chart/chart-market-cap.ts";
@@ -194,7 +194,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
   const bars = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
-  const { people, signals, hidden: hiddenPeople, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
+  const { people, signals, hidden: hiddenPeople, sinceMs, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, circulating }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating]);
   const minTrade = useContext(MinTrade);
   const dollar = Boolean(quoteUsd);
@@ -519,7 +519,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const barsHigh = useMemo(() => provenHigh(bars, opensAtTrade(sources), !dollar || preciseDollars(interval)), [bars, sources, dollar, interval]);
   const keyNames = useKeyLevelLines(chart, bars, barsHigh, { memeDecimals, quoteDecimals, quoteUsd, coins, marketCap, dollar, precision }, theme);
   const markerTop = tradeMarkerInset(bubbleInset, 0, priceHeight - floor, signalHitSize(mobile));
-  const { levels, hiddenCount } = useSizedLevels(minTrade.value, units, hiddenPeople);
+  const { levels, hidden } = useSizedLevels(minTrade.value, units);
   const [signalStore] = useState(createSignalStore);
   const hoveredRef = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -587,7 +587,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
   }
 
-  const hiddenNote = hiddenText(hiddenCount, minTrade.value);
+  const note = marksNote(hiddenPeople || hidden, minTrade.value, marksSince(sinceMs, bars, interval));
   return (
     <MarkerUnitsContext value={units}>
     <div className={styles.chart} data-kline-chart="">
@@ -599,7 +599,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
         <SignalLayer store={signalStore} />
         {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} keyNames={keyNames} tagAt={tagAt} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
-        {legendFoot !== null && <ChartLegend signals={signals} hidden={hiddenNote ? { text: hiddenNote, count: hiddenCount } : null} onShowAll={() => minTrade.set(0)}
+        {legendFoot !== null && <ChartLegend signals={signals} note={note} onShowAll={() => minTrade.set(0)}
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
           foot={legendFoot - 4} axis={priceAxis ?? 64} />}
@@ -619,12 +619,25 @@ function paneLayout(floorVolume: boolean, mobile: boolean) {
 }
 
 /** Trader-group marks with the wallet the tape names for the same fill, less those under the size filter. */
-function useSizedLevels(minTrade: MinTradeSize, units: MarkerUnits, hiddenPeople: readonly string[]) {
+function useSizedLevels(minTrade: MinTradeSize, units: MarkerUnits) {
   const activity = useWalletTrades();
   const shared = useContext(ChartLevels);
   const sized = useMemo(() => shared ? sizedLevels(attachTraders(shared, activity), minTrade, units) : null, [shared, activity, minTrade, units]);
-  const hiddenCount = useMemo(() => new Set([...hiddenPeople, ...sized?.hidden ?? []]).size, [hiddenPeople, sized]);
-  return { levels: sized?.levels ?? null, hiddenCount };
+  return { levels: sized?.levels ?? null, hidden: sized?.hidden ?? false };
+}
+
+/**
+ * When the wallet marks begin, as the chart's own axis writes it: the time on the newest bar's day, else the date.
+ * Null when they cover every candle.
+ */
+function marksSince(sinceMs: number | null, bars: readonly Bar[], interval: CandleInterval): string | null {
+  const first = bars[0], last = bars.at(-1);
+  if (sinceMs === null || !first || !last || candleBucketStart(interval, sinceMs) <= first.timestamp) return null;
+  const zone = chartZone(interval);
+  const day = (ms: number) => chartDate(ms, "YYYY-MM-DD", zone);
+  if (day(sinceMs) === day(last.timestamp)) return chartDate(sinceMs, "HH:mm", zone);
+  const sameYear = chartDate(sinceMs, "YYYY", zone) === chartDate(last.timestamp, "YYYY", zone);
+  return sameYear ? chartDate(sinceMs, "MM-DD", zone) : day(sinceMs);
 }
 
 /** The plot's unit: `quoteUsd` is null in the quote coin; `coins` is 1 for a price, the coins in circulation for a market cap. */

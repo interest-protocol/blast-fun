@@ -1260,13 +1260,15 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 
 [blocks/coin/ChartLegend.tsx](blocks/coin/ChartLegend.tsx) · examples [blocks/coin/ChartLegend.example.tsx](blocks/coin/ChartLegend.example.tsx) · `/dev/ui#blocks/coin/ChartLegend`
 
-The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off.
+The chart's legend: the dev's vesting and transfers, and which trades the marks leave out.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-chart-legend` | Chart legend: dev vested and hidden small trades | both |
 | `coin-chart-legend-dev` | Chart legend: dev only | both |
 | `coin-chart-legend-hidden` | Chart legend: hidden small trades only | both |
+| `coin-chart-legend-since` | Chart legend: dev, and big trades from a day on | both |
+| `coin-chart-legend-all` | Chart legend: every size, from a time on | both |
 
 ### ChartPriceStatus
 
