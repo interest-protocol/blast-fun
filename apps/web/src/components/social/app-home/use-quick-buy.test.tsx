@@ -66,7 +66,7 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   let answer: (failed: Error) => void = () => {};
   let quotes = 0;
   const { busy, page, quickBuys, taps } = await open(t, {
-    signedIn: true, signIn: () => {}, wallet: async () => null, send: async () => { throw new Error("never sent"); },
+    signedIn: true, signIn: () => {}, wallet: async () => null, send: async () => { throw new Error("never sent"); }, sellAll: async () => { throw new Error("never sold"); },
     quote: () => { quotes += 1; return new Promise((_, reject) => { answer = reject; }); },
   });
   const press = () => taps.home!(buy, at);
@@ -158,7 +158,7 @@ test("a press on the page's first render waits for the session, and never asks a
 test("a pool buy that still waits when Home is left is not sent and says so; the wallet's goes on, also when the shell takes the wallet away", async (t) => {
   const lefts: (AbortSignal | undefined)[] = [];
   const { page, taps } = await open(t, {
-    signedIn: true, signIn: () => {}, wallet: async () => null,
+    signedIn: true, signIn: () => {}, wallet: async () => null, sellAll: async () => { throw new Error("never sold"); },
     quote: async (request) => ({ status: "ok", quote: fixtureTradeQuote(request, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet() }) }),
     send: async ({ onTurn, left }) => {
       lefts.push(left);

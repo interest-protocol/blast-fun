@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { WalletPage } from "./wallet/wallet-tab.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -307,7 +308,7 @@ test("a sent withdrawal opens its transaction on the trader's explorer, beside D
 
 test("going back keeps the money page's panel until its slide ends, and a page opened on the way turns it around", async () => {
   const { root, dispose } = mountHome();
-  let page: "deposit" | "withdraw" | "bridge" | null = "bridge";
+  let page: WalletPage | null = "bridge";
   let lastLive: boolean | null = null;
   // Paging draws inside the press's own `act`, or the wait's: one of its own, left running, held back the next test's drawing.
   const draw = () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{

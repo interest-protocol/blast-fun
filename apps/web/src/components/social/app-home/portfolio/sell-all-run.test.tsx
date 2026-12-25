@@ -8,6 +8,7 @@ import type { SellAllPick } from "./sell-all-model.ts";
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { toast } = await import("sonner");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
 const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
@@ -29,7 +30,8 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   t.after(async () => {
     forgetOwnTrades();
-    await act(async () => root.unmount());
+    // The next page would show these toasts too.
+    await act(async () => { toast.dismiss(); root.unmount(); });
   });
   let queue!: ReturnType<typeof usePortfolioSales>;
   function Surface() {
@@ -58,7 +60,7 @@ test("what sold leaves the wallet, what stayed can be sold again and the receipt
   assert.deepEqual(sale.asked[0]?.coins, ["one", "two"].map((name) => ({ coinType: own(name), symbol: name.toUpperCase(), atoms: "40", minOut: 99n })));
   assert.deepEqual([sale.left("one"), sale.left("two")], ["0", "40"]);
   assert.deepEqual(sale.result, { kept: new Map([[own("two"), "price_moved"]]), stopped: null });
-  assert.match(words(), /Sold 1 coin for 3,038 SUI.*TWO kept: price moved/);
+  await waitFor(() => /Sold 1 coin for 3,038 SUI.*TWO kept: price moved/.test(words()), "the receipt");
   await waitFor(() => !sale.busy("one") && !sale.busy("two"), "both coins can be pressed again");
   assert.equal(sale.running(), null);
 });
@@ -72,7 +74,7 @@ test("a sale that sent nothing keeps every coin", async (t) => {
   const stopped = { kind: "cancelled", message: "You said no in your wallet." } as const;
   const sale = await press(t, { stopped });
   assert.deepEqual([sale.left("one"), sale.left("two"), sale.result?.stopped], ["40", "40", stopped]);
-  assert.match(words(), /You said no/);
+  await waitFor(() => /You said no/.test(words()), "why nothing was sold");
 });
 
 test("a coin already being sold on its own stays out of the sale", async (t) => {
@@ -85,7 +87,7 @@ test("a coin already being sold on its own stays out of the sale", async (t) => 
 test("another account that signed in meanwhile sees nothing of the sale", async (t) => {
   const sale = await press(t, { sold: [own("one"), own("two")], received: 1n, digest: "f".repeat(44) }, { sameViewer: () => false });
   assert.equal(sale.result, null);
-  assert.doesNotMatch(words(), /Sold/);
+  assert.deepEqual(toast.getToasts(), []);
 });
 
 for (const [ended, said] of [["confirmed", /Sold 2 coins/], ["failed", /failed on Sui. You still have your coins/]] as const) {

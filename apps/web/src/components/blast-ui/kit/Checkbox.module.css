@@ -29,6 +29,9 @@
 .row > i > svg { inline-size: 0.875rem; block-size: 0.875rem; }
 .row[aria-checked="true"] > i { background: var(--ink); box-shadow: none; color: var(--bg); }
 .row:active > i { transform: scale(0.94); }
+@media (prefers-reduced-motion: reduce) {
+  .row:active > i { transform: none; opacity: .7; }
+}
 [data-blast-ui] .row.row:disabled { cursor: default; }
 @media (hover: hover) {
   [data-blast-ui] .row.row:hover:not(:disabled) { background: var(--board-tint-8, color-mix(in srgb, var(--ink) 6%, transparent)); }
