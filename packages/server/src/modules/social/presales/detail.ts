@@ -388,6 +388,8 @@ export function termsOf(terms: PresaleTerms, row: Pick<SummaryRow, "target_usd" 
     burnable: terms.burnable,
     hard_cap: terms.hardCap,
     ...(terms.hardCapFromMs === undefined ? {} : { hard_cap_from_ms: terms.hardCapFromMs }),
+    ...(terms.launchWindowMs === undefined ? {} : { launch_window_ms: terms.launchWindowMs }),
+    ...(terms.holderFeeBps === undefined ? {} : { holder_fee_bps: terms.holderFeeBps }),
   };
 }
 

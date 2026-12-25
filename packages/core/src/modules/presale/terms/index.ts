@@ -60,6 +60,10 @@ export type PresaleTerms = Readonly<{
   hardCap: boolean | null;
   /** When that starts; absent without a hard cap, or when the body does not say. */
   hardCapFromMs?: number;
+  /** How long after its end a funded sale may still launch; then everyone may take their money back. Absent when the body does not say. */
+  launchWindowMs?: number;
+  /** The coin's holders' part of the pool's trading fees, after Blast's own. Absent when the body does not say. */
+  holderFeeBps?: number;
   eligibleUncappedFromMs?: number;
   publicBuy?: Readonly<{ from_ms: number; min_atoms: string; hard_cap_from_ms: number | null }>;
   /** Claim-relative buyer vesting; absent on older projection responses. */
@@ -87,8 +91,9 @@ function atomsSchema(maximum: bigint = U64_MAX) {
     .pipe(z.string().refine((value) => BigInt(value) <= maximum));
 }
 
+const bpsSchema = atomsSchema(BASIS_POINTS_DENOMINATOR).transform(Number);
 const shareSchema = z.object({
-  bps: atomsSchema(BASIS_POINTS_DENOMINATOR).transform(Number),
+  bps: bpsSchema,
   amount: atomsSchema(),
 });
 const recipientSchema = shareSchema.extend({ address: addressSchema });
@@ -136,7 +141,14 @@ const termsSchema = z.object({
   windows: z.object({
     uncapped_from_ms: z.number().int().safe().nonnegative().nullish(),
     hard_cap_from_ms: z.number().int().safe().nonnegative().nullish(),
+    end_ms: z.number().int().safe().nonnegative().nullish(),
+    liquidity_deadline_ms: z.number().int().safe().nonnegative().nullish(),
   }).optional(),
+  fee_split: z
+    .object({ routes: z.array(z.object({ destination: z.object({ kind: z.string() }), bps: bpsSchema })) })
+    .nullish()
+    .catch(null),
+  protocol_fees: z.object({ lp_fee_meme_bps: bpsSchema, lp_fee_quote_bps: bpsSchema }).nullish().catch(null),
   uncapped: z.object({ access: z.union([
     z.literal("eligible"),
     z.object({ anyone: z.object({ min_commitment: atomsSchema() }) }),
@@ -180,6 +192,20 @@ export function presaleSplitIsFinal(body: unknown): boolean {
   return finalSplitSchema.safeParse(body).success;
 }
 
+/** An early close moves the end and the last day to launch together, so their distance is fixed and safe to keep. */
+function launchWindowOf(windows: z.infer<typeof termsSchema>["windows"]): Pick<PresaleTerms, "launchWindowMs"> {
+  if (windows?.end_ms == null || windows.liquidity_deadline_ms == null || windows.liquidity_deadline_ms <= windows.end_ms) return {};
+  return { launchWindowMs: windows.liquidity_deadline_ms - windows.end_ms };
+}
+
+/** Blast takes its part first, and may take another of the coin's side than of the quote's: the holders' is counted at the larger. */
+function holderFeeOf({ fee_split: split, protocol_fees: fees }: z.infer<typeof termsSchema>): Pick<PresaleTerms, "holderFeeBps"> {
+  if (!split || !fees) return {};
+  const whole = Number(BASIS_POINTS_DENOMINATOR);
+  const routed = split.routes.reduce((total, { destination, bps }) => total + (destination.kind === "holder_rewards" ? bps : 0), 0);
+  return { holderFeeBps: Math.floor((routed * (whole - Math.max(fees.lp_fee_meme_bps, fees.lp_fee_quote_bps))) / whole) };
+}
+
 /** The section 2.1 parts this reader keeps, or `TermsUnavailable` for a body off the contract. */
 export function parsePresaleTerms(presaleId: string, body: unknown): PresaleTerms {
   const parsed = termsSchema.safeParse(body);
@@ -204,6 +230,8 @@ export function parsePresaleTerms(presaleId: string, body: unknown): PresaleTerm
     burnable: supply.burnable,
     hardCap: root.hard_cap,
     ...(root.windows?.hard_cap_from_ms == null ? {} : { hardCapFromMs: root.windows.hard_cap_from_ms }),
+    ...launchWindowOf(root.windows),
+    ...holderFeeOf(root),
     ...(root.windows?.uncapped_from_ms != null && root.uncapped?.access === "eligible"
       ? { eligibleUncappedFromMs: root.windows.uncapped_from_ms }
       : {}),

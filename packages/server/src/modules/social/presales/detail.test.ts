@@ -63,6 +63,13 @@ test("a sale that stops at its target says from when, whatever phases it has", (
   assert.ok(!("hard_cap_from_ms" in termsOf({ ...terms, hardCap: false }, row, [])));
 });
 
+test("how long a sale may take to launch and what its holders get of the fees are said only when known", () => {
+  const said = termsOf({ ...terms, launchWindowMs: 604_800_000, holderFeeBps: 0 }, row, []);
+  assert.deepEqual([said.launch_window_ms, said.holder_fee_bps], [604_800_000, 0]);
+  const unsaid = termsOf(terms, row, []);
+  assert.ok(!("launch_window_ms" in unsaid) && !("holder_fee_bps" in unsaid));
+});
+
 test("parity: the trading fee is the terms' pool fee tier, null when the projection has none", () => {
   assert.equal(termsOf({ ...terms, poolFeePpm: 2_500 }, row, []).trading_fee_ppm, 2_500);
   assert.equal(termsOf({ ...terms, poolFeePpm: null }, row, []).trading_fee_ppm, null);

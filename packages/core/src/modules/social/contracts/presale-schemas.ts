@@ -218,6 +218,14 @@ export const socialPresaleTermsSchema = z.strictObject({
     description:
       "When the sale starts to stop at its target: from then a commitment takes only what is left of it, and the rest comes straight back. Absent without a hard cap, or when the terms read does not carry it; partner v1 does not publish it.",
   }),
+  launch_window_ms: presaleIntegerSchema.optional().meta({
+    description:
+      "How long after its end a sale that reached its target may still launch; then everyone may take their money back. Absent when the terms read does not carry it; partner v1 does not publish it.",
+  }),
+  holder_fee_bps: presaleIntegerSchema.optional().meta({
+    description:
+      "The coin's holders' part of its pool's trading fees, after Blast's own. Absent when the terms read does not carry it; partner v1 does not publish it.",
+  }),
   buyer_vesting: z.union([z.null(), presaleLockSchema]).optional(),
 });
 
