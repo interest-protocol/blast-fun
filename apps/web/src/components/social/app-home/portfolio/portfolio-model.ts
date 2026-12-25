@@ -96,13 +96,12 @@ export function liveCoin(coin: PortfolioCoin, price: number | null | undefined):
 
 type HoldingsRead = Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number | undefined }>;
 
-/** A full wallet read can price its own rows when it is as new as the short read, or newer, and its prices are too. */
+/** A full wallet read can price its own rows when it is as new as the short read, or newer. */
 function liveValuation(snapshot: SocialPortfolio, read: HoldingsRead | undefined): SocialPortfolio | null {
   if (read?.summaryUpdatedAt === undefined || read.updatedAt < read.summaryUpdatedAt) return null;
   const { portfolio: holdings } = read;
   if (!snapshot.coin_summary || !snapshot.wallet_sync?.checkpoint || !holdings?.wallet_sync?.checkpoint || !currentWalletSync(snapshot, holdings) || holdings.coin_summary
-    || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null
-    || holdings.prices_as_of_ms < snapshot.prices_as_of_ms || !valuationHoldingsReady(holdings)) return null;
+    || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null || !valuationHoldingsReady(holdings)) return null;
   return holdings;
 }
 

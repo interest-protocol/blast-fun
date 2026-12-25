@@ -165,14 +165,18 @@ test("live totals use one wallet snapshot, and the 24-hour figure moves by the s
   const totals = [1.1, 1.2].map((price) => liveSummary(compact, older, new Map([[STONE, price]]), key, ahead));
   assert.deepEqual(totals.map((state) => state.status === "ready" && state.summary.total_usd), [1130, 1230], "a coin's price moves the total");
   assert.deepEqual(totals.map((state) => state.status === "ready" && state.summary.today), [145, 245].map((usd) => ({ usd, pct: usd / 985 * 100 })));
+  // A read's price time is its oldest coin's, so of two reads asked together either can have the older one.
+  const early = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: { ...full, prices_as_of_ms: 99 } });
+  assert.equal(early.status === "ready" && early.summary.total_usd, 1130, "a full read with older prices moves the total");
+  const behind = { ...full, wallet_sync: { ...wallet, checkpoint: "99" } };
   const unknown = { ...full, wallet_sync: { ...wallet, checkpoint: null } };
-  for (const stale of [{ ...full, prices_as_of_ms: 99 }, { ...full, wallet_sync: { ...wallet, checkpoint: "99" } }, unknown]) {
+  for (const stale of [behind, unknown, { ...full, prices_as_of_ms: null }]) {
     const unchanged = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: stale });
     assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
   }
   const withdrawn = liveSummary(compact, {
     ...snapshot, balances: { ...cash, usdc: { atoms: "5000000", usd: "5.00" } },
-  }, new Map([[SUI_COIN_TYPE, null]]), key, { ...recent, portfolio: { ...full, prices_as_of_ms: 99 } });
+  }, new Map([[SUI_COIN_TYPE, null]]), key, { ...recent, portfolio: behind });
   assert.equal(withdrawn.status, "ready");
   if (withdrawn.status === "ready") {
     assert.equal(withdrawn.summary.total_usd, null);
@@ -180,7 +184,7 @@ test("live totals use one wallet snapshot, and the 24-hour figure moves by the s
     assert.equal(withdrawn.summary.today, null);
     assert.deepEqual(withdrawn.summary.wallet?.sui, { units: 10, usd: null });
   }
-  const cached = { ...recent, portfolio: { ...full, prices_as_of_ms: 100 }, updatedAt: 149 };
+  const cached = { ...recent, updatedAt: 149 };
   const unchanged = liveSummary(compact, snapshot, prices, key, cached);
   assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
 });
