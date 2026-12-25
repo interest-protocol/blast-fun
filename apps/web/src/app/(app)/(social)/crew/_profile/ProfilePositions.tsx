@@ -23,7 +23,7 @@ import type { Holdings, OwnPortfolio, ProfileRead } from "./use-profile-read.ts"
 /** The card carries the row's own figure: what this coin made since launch. */
 function coinCard(asset: PnlAsset | undefined, callsign: string | undefined, wallet?: string) {
   if (!asset || !callsign || !canCreatePnlCard(asset)) return null;
-  return <PnlCardButton icon label={`PnL card for ${asset.symbol}`} snapshot={() => ({
+  return <PnlCardButton row label={`PnL card for ${asset.symbol}`} snapshot={() => ({
     callsign, asset, figures: asset, period: "Since launch", returnText: assetReturn(asset), wallet,
   })} />;
 }
@@ -34,7 +34,7 @@ function realizedOf(record: SocialPnl | undefined, coinType: string) {
   return asset?.realized_usd ? pnlFigure(asset.realized_usd) : null;
 }
 
-const FAILED = "Positions could not load.";
+const FAILED = "Positions couldn’t load.";
 
 /** Why there is no row, in the list's own frame. */
 function emptyHoldings(holdings: Holdings, own: boolean) {
@@ -73,7 +73,7 @@ function emptyPositions(read: PositionsRead, state: ReturnType<typeof recordStat
 
 /** Under coins whose PnL is not there yet, or could not be read. */
 function resultNotice(state: ReturnType<typeof recordState>, retry?: () => void) {
-  if (state === "error") return <MissingRows text="PnL could not load." retry={retry ?? (() => {})} />;
+  if (state === "error") return <MissingRows text="PnL couldn’t load." retry={retry ?? (() => {})} />;
   return state === "syncing" ? <span role="status">PnL is still syncing…</span> : undefined;
 }
 
@@ -109,7 +109,7 @@ function positionsOf(holdings: Holdings, assets: ReadonlyMap<string, PnlAsset>, 
 
 /**
  * What the chosen wallets hold, and what they sold out of. Your row opens the position and sells
- * from the header's wallet. Anyone else's goes to the coin and offers its PnL card.
+ * from the header's wallet. Anyone else's goes to the coin. Every coin with a known PnL has its card.
  */
 export function ProfilePositions({ read, callsign, wallet, hidden, trade }: Readonly<{
   read: PositionsRead;
@@ -131,19 +131,21 @@ export function ProfilePositions({ read, callsign, wallet, hidden, trade }: Read
   const sell = sellOf(trade, hidden);
   // No card while amounts are hidden, or for a wallet with no account to sign it.
   const signer = hidden ? undefined : callsign;
-  const card = (coinType: string) => coinCard(assets.get(coinType), signer, wallet);
+  // A held coin has a card only when its row shows the whole PnL, so the two never disagree.
+  const partial = new Set(rows.filter(row => !row.gain).map(row => row.key));
+  const card = (coinType: string) => partial.has(coinType) ? null : coinCard(assets.get(coinType), signer, wallet);
   const shown = opened ? rows.find(row => row.key === opened.key) : undefined;
   return <>
     <PositionList {...preferences}
-      action={trade || callsign ? coin => trade ? sell(coin.key, coin.symbol) : card(coin.key) : undefined}
+      action={trade && (coin => sell(coin.key, coin.symbol))}
+      card={card}
       coins={rows}
       empty={emptyPositions(read, state, !!trade)}
       notice={resultNotice(state, read.retry)}
       onOpen={trade && (coin => setOpened({ key: coin.key, open: true }))}
       pending={holdings.status === "loading" || (holdings.status === "ready" && !rows.length && state === "loading")}
       resultsPending={state === "loading"}
-      sold={sold}
-      soldAction={asset => card(asset.coin_type)} />
+      sold={sold} />
     {shown && opened ? <PositionSheet
       coin={{ ...shown, href: shown.href ?? coinPagePath(shown.key) }}
       open={opened.open}

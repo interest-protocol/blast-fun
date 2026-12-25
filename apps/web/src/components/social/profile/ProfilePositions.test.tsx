@@ -78,7 +78,7 @@ test("nothing held, still syncing, failed and hidden each say so, and none shows
   assert.match(await show({ ...none, holdings: { status: "syncing" } }), /Syncing positions…/);
   let retried = 0;
   const failed = await mount(<ProfilePositions callsign="kai" hidden={false} read={{ ...none, holdings: { status: "error", retry: () => { retried += 1; } } }} />, t);
-  assert.match(failed.textContent!, /Positions could not load\./);
+  assert.match(failed.textContent!, /Positions couldn’t load\./);
   assert.doesNotMatch(failed.textContent!, /No positions/);
   await act(async () => button(failed, /Try again/)!.click());
   assert.equal(retried, 1);
@@ -111,7 +111,7 @@ test("a part is never shown as the whole: the row says so when the record is inc
   assert.doesNotMatch(await text([]), wrong, "a coin the record does not follow");
   assert.doesNotMatch(await text([], { pnl: { status: "loading" } }), wrong);
   const failed = await text([], { pnl: { status: "error" } });
-  assert.match(failed, /\$200.*PnL could not load\..*Try again/);
+  assert.match(failed, /\$200.*PnL couldn’t load\..*Try again/);
   assert.doesNotMatch(failed, wrong);
   const syncing = await text([], { pnl: { status: "ready", value: { ...PROFILE_PNL, wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } } });
   assert.match(syncing, /PnL is still syncing/);
@@ -132,7 +132,7 @@ test("with nothing held, sold coins still show, and only a record read to its en
   const ready = (over: object) => ({ status: "ready", value: { ...PROFILE_PNL, assets: [], ...over } }) as Read["pnl"];
   assert.match(await empty(ready({ assets: [LUMN] })), /LUMN.*Sold/s);
   assert.match(await empty({ status: "loading" }), /aria-label="Loading positions"/);
-  assert.match(await empty({ status: "error" }), /Positions could not load\..*Try again/s);
+  assert.match(await empty({ status: "error" }), /Positions couldn’t load\..*Try again/s);
   assert.match(await empty(ready({ wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } })), /Syncing positions/);
   assert.match(await empty(ready({ history_complete: false })), /No positions found yet/);
   assert.match(await empty(ready({})), /No positions</);
@@ -144,7 +144,7 @@ test("a card made from one wallet's positions says so in its picture and its wor
   const card = async (wallet?: string) => {
     const made: Parameters<typeof replayScope>[0][] = [];
     const container = await mount(<PnlCardDialog value={({ card }) => { made.push(card); return null; }}>
-      <ProfilePositions callsign="kai" wallet={wallet} hidden={false} read={held([coin("KSTL", "200.00", { coin_type: KSTL.coin_type })], [KSTL])} />
+      <ProfilePositions callsign="kai" wallet={wallet} hidden={false} read={held([heldKstl], [KSTL])} />
     </PnlCardDialog>, t);
     await act(async () => container.querySelector<HTMLElement>('[aria-label="PnL card for KSTL"]')!.click());
     return made[0]!;
@@ -160,13 +160,36 @@ test("a card made from one wallet's positions says so in its picture and its wor
 
 test("a card needs an account to sign it and every figure of its own coin; another coin's gap does not hide it", async (t) => {
   const gap = { ...LUMN, tracked_balance: "5", basis_usd: null, realized_usd: null, unrealized_usd: null, total_usd: null };
-  const coins = [coin("KSTL", "200.00", { coin_type: KSTL.coin_type }), coin("LUMN", "5.00", { coin_type: LUMN.coin_type })];
+  const coins = [heldKstl, coin("LUMN", "5.00", { coin_type: LUMN.coin_type })];
   const known = await mount(<ProfilePositions callsign="kai" hidden={false} read={held(coins, [KSTL, gap])} />, t);
   assert.ok(row(known, "KSTL")!.querySelector('[aria-label^="PnL card"]'));
   assert.equal(row(known, "LUMN")!.querySelector('[aria-label^="PnL card"]'), null);
   const wallet = await mount(<ProfilePositions hidden={false} read={held(coins, [KSTL, gap])} />, t);
   assert.equal(wallet.querySelector('[aria-label^="PnL card"]'), null);
   assert.equal(frame(wallet).getAttribute("data-action"), null, "no row has an action, so no column waits for one");
+  const behind = await mount(<ProfilePositions callsign="kai" hidden={false} read={held([heldKstl], [{ ...KSTL, tracked_balance: "999999" }])} />, t);
+  assert.equal(behind.querySelector('[aria-label^="PnL card"]'), null, "no card with a total its row does not show");
+});
+
+test("your own row makes its card in one press, with the row's own PnL, and the position stays closed", async (t) => {
+  const made: Parameters<typeof pnlCardDescription>[0][] = [];
+  const portfolio = { coins: [heldKstl], quickSell: () => ({ onSell: () => {} }) } as never;
+  const container = await mount(<PnlCardDialog value={({ card }) => { made.push(card); return null; }}>
+    <ProfilePositions callsign="kai" hidden={false} read={held([heldKstl], [{ ...KSTL, invested_usd: "400.00" }, LUMN])} trade={{ portfolio, shown: true }} />
+  </PnlCardDialog>, t);
+  assert.match(row(container, "KSTL")!.textContent!, /\+\$80\.00/);
+  assert.ok(button(container, /^Sell$/), "Sell keeps its place");
+  await act(async () => row(container, "KSTL")!.querySelector<HTMLElement>('[aria-label="PnL card for KSTL"]')!.click());
+  assert.equal(made[0]!.figures.total_usd, "80.00");
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  assert.ok(row(container, "LUMN")!.querySelector('[aria-label="PnL card for LUMN"]'), "a sold coin has one too");
+});
+
+test("a coin that is gone with no known result stays in the list and says so", async (t) => {
+  const gone = { ...LUMN, tracked_balance: "0", realized_usd: null, unrealized_usd: null, total_usd: null };
+  const container = await mount(<ProfilePositions callsign="kai" hidden={false} read={held([heldKstl], [KSTL, gone])} />, t);
+  assert.match(row(container, "LUMN")!.textContent!, /Not held.*PnL incomplete/);
+  assert.equal(row(container, "LUMN")!.querySelector('[aria-label^="PnL card"]'), null);
 });
 
 test("your row's Sell names its coin to a screen reader", async (t) => {

@@ -58,14 +58,14 @@ export function assetReturn(asset: PnlAsset) {
 }
 
 /**
- * A coin they no longer hold. A tracked amount is capped at the current holding, so a zero needs a
- * reconciled coin before it proves an exit, even when another coin has missing history.
+ * A coin they traded and no longer hold. A tracked amount is capped at the current holding, so a zero needs a
+ * reconciled coin before it proves a sale. Without a total the row stays and says its PnL is incomplete.
  */
 export function soldOut(asset: PnlAsset) {
-  return asset.tracked_balance === "0" && asset.unrealized_usd === "0.00" && asset.total_usd !== null;
+  return asset.tracked_balance === "0" && (asset.total_usd === null || asset.unrealized_usd === "0.00");
 }
 
-const INCOMPLETE = { text: "PnL incomplete", note: "Blast can't see every buy and sell of this coin, or it has no price." };
+export const INCOMPLETE = { text: "PnL incomplete", note: "Blast can't see every buy and sell of this coin, or it has no price." };
 
 /**
  * A held coin with its whole PnL, what was sold and what is left, in place of the gain on what is left.
@@ -74,17 +74,19 @@ const INCOMPLETE = { text: "PnL incomplete", note: "Blast can't see every buy an
  */
 export function withTotal(row: Position, coin: PortfolioCoin, asset: PnlAsset | undefined): Position {
   if (!asset) return row.gain ? { ...row, gain: null, gainMissing: { note: "PnL unavailable" } } : row;
-  if (asset.total_usd === null || asset.realized_usd === null || asset.tracked_balance !== boughtAtoms(coin).toString()) {
-    return { ...row, gain: null, gainMissing: INCOMPLETE };
+  if (asset.total_usd === null || asset.realized_usd === null) return { ...row, gain: null, gainMissing: INCOMPLETE };
+  if (asset.tracked_balance !== boughtAtoms(coin).toString()) {
+    return { ...row, gain: null, gainMissing: { ...INCOMPLETE, note: "Blast is still matching this coin's latest trades." } };
   }
-  // Nothing sold yet: the gain on what is left is the whole, and it shows amounts under a cent.
-  if (asset.realized_usd === "0.00" && row.gain) return row;
+  const unsold = asset.realized_usd === "0.00" ? row.gain : null;
+  // Under a cent the record says $0.00, and the gain on what is left is the whole and more exact.
+  if (unsold && asset.total_usd === "0.00") return row;
   const { text, tone } = rowFigure(asset.total_usd);
   return {
     ...row,
-    // A coin that made or lost money is not dust, however little of it is left.
-    small: row.small && tone === null,
-    gain: { amount: text.replace(/^[+−]/, ""), dir: tone ?? "flat", pct: assetReturn(asset) ?? undefined },
+    // A coin sold for a gain or a loss is not dust, however little of it is left.
+    small: row.small && (unsold !== null || tone === null),
+    gain: { amount: text.replace(/^[+−]/, ""), dir: tone ?? "flat", pct: assetReturn(asset) ?? unsold?.pct },
     gainMissing: undefined,
   };
 }

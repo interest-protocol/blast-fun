@@ -12,7 +12,7 @@ import { KitButton } from "../../kit/KitButton.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { amountWithReceived } from "../coin/holder-line.ts";
 import { rowFigure } from "./pnl-model.ts";
-import { assetPath, assetReturn, byResult } from "./trade-result.ts";
+import { assetPath, assetReturn, byResult, INCOMPLETE } from "./trade-result.ts";
 
 export type Position = DesktopPortfolioCoin & {
   usd: number | null;
@@ -49,9 +49,10 @@ function Gain({ coin, pending }: Readonly<{ coin: Position; pending: boolean }>)
   return <span title={coin.gainMissing?.note}>{coin.gainMissing?.text ?? NO_VALUE}</span>;
 }
 
-function HeldRow({ coin, action, onOpen, pending }: Readonly<{ coin: Position; action?: ReactNode; onOpen?: (coin: Position) => void; pending: boolean }>) {
+function HeldRow({ coin, action, card, onOpen, pending }: Readonly<{ coin: Position; action?: ReactNode; card?: ReactNode; onOpen?: (coin: Position) => void; pending: boolean }>) {
   return <CoinRow
     action={action}
+    beside={card}
     coin={{ type: coin.coinType, symbol: coin.symbol, icon: coin.logo, name: coin.name, verified: coin.verified, key: coin.toneKey ?? coin.key }}
     href={coin.href}
     note={<Gain coin={coin} pending={pending} />}
@@ -67,17 +68,18 @@ function quantity({ amount, received, symbol }: Position) {
   return amount && amountWithReceived(count(amount), received && count(received));
 }
 
-/** A coin they sold out of: the same columns, with "Sold" where a held coin has its value. */
-function SoldRow({ asset, action }: Readonly<{ asset: PnlAsset; action?: ReactNode }>) {
+/** A coin they no longer hold: the same columns, with "Sold" where a held coin has its value, once the record proves it. */
+function SoldRow({ asset, card }: Readonly<{ asset: PnlAsset; card?: ReactNode }>) {
   const { text, tone } = rowFigure(asset.total_usd);
+  const known = asset.total_usd !== null;
   return <CoinRow
-    action={action}
+    beside={card}
     coin={{ type: asset.coin_type, symbol: asset.symbol, icon: asset.icon_url }}
     href={assetPath(asset)}
-    note={<RowGain usd={text} pct={assetReturn(asset)} />}
+    note={known ? <RowGain usd={text} pct={assetReturn(asset)} /> : <span title={INCOMPLETE.note}>{INCOMPLETE.text}</span>}
     noteTone={tone}
     sub={asset.invested_usd ? "Cost " + rowFigure(asset.invested_usd).text.replace("+", "") : undefined}
-    value="Sold"
+    value={known ? "Sold" : "Not held"}
   />;
 }
 
@@ -92,9 +94,10 @@ type ListProps = Readonly<{
   pending?: boolean;
   /** The trading record is still being read: the held coins stand, their PnL is on its way. */
   resultsPending?: boolean;
-  /** Sell on your rows, the PnL card on someone else's. */
+  /** Sell, on your rows. */
   action?: (coin: Position) => ReactNode;
-  soldAction?: (asset: PnlAsset) => ReactNode;
+  /** The coin's PnL card, one press from its row. */
+  card?: (coinType: string) => ReactNode;
   /** Opens a position's sheet from its row (yours). */
   onOpen?: (coin: Position) => void;
   empty: ReactNode;
@@ -114,12 +117,12 @@ function End({ more, dust, folded, onFold, notice }: Readonly<{ more?: () => voi
 }
 
 /** Every coin they traded or hold, each with its whole PnL: what they hold first, then what they sold out of. */
-export function PositionList({ coins, sold = [], pending = false, resultsPending = false, action, soldAction, onOpen, empty, notice, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
+export function PositionList({ coins, sold = [], pending = false, resultsPending = false, action, card, onOpen, empty, notice, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
   const [{ query, shown }, set] = useState(START);
   useListContent("profile:positions", { shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
   const searching = Boolean(query.trim());
   const { big, small } = useMemo(() => split(matching(coins, query)), [coins, query]);
-  const exits = useMemo(() => byResult(matching(sold, query)), [sold, query]);
+  const exits = useMemo(() => { const found = matching(sold, query); return [...byResult(found), ...found.filter(asset => asset.total_usd === null)]; }, [sold, query]);
   // A search looks through everything, small balances too.
   const held = folded && !searching ? big : [...big, ...small];
   const rows: Row[] = [...held.map(coin => ({ key: coin.key, held: coin })), ...exits.map(asset => ({ key: asset.coin_type, sold: asset }))];
@@ -134,7 +137,7 @@ export function PositionList({ coins, sold = [], pending = false, resultsPending
     items={rows.slice(0, shown)}
     label="Positions"
     pending={pending}
-    row={row => row.held ? <HeldRow action={action?.(row.held)} coin={row.held} onOpen={onOpen} pending={resultsPending} /> : <SoldRow action={soldAction?.(row.sold)} asset={row.sold} />}
+    row={row => row.held ? <HeldRow action={action?.(row.held)} card={card?.(row.key)} coin={row.held} onOpen={onOpen} pending={resultsPending} /> : <SoldRow asset={row.sold} card={card?.(row.key)} />}
     search={{ placeholder: "Search positions", value: query, onChange: pending ? undefined : text => set({ query: text, shown: PAGE }) }}
   />;
 }

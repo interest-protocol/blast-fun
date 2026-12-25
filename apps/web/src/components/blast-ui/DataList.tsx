@@ -62,7 +62,7 @@ export type DataListProps<T> = Readonly<{
   columns?: readonly [string, string];
   /** Search, always first in the toolbar: `placeholder` names what it searches, for assistive tech. Without `onChange` it holds its place while the list loads. */
   search?: Readonly<{ placeholder: string; value?: string; onChange?: (text: string) => void }>;
-  /** The list's one switch (Open or Closed), at the end of the toolbar: a `Seg` with at most three choices. */
+  /** The list's one switch (Buys or Sells), at the end of the toolbar: a `Seg` with at most three choices. */
   filter?: ReactNode;
   /** Every row keeps a place for one action at its end, so the figures line up with and without it: an icon, a button of one short `word` (Buy, Claim), or a `wide` one (Following). */
   action?: boolean | "word" | "wide";
@@ -203,6 +203,8 @@ export type DataRowProps = Readonly<{
   title?: string;
   /** What the row's link is called for assistive tech, when two rows may share a name: "Alex @alex". Starts with the name. */
   label?: string;
+  /** One quiet button just before the figures, for a row with something of its own to show: its PnL card. An icon where the list is narrow. */
+  beside?: ReactNode;
   action?: ReactNode;
 }>;
 
@@ -220,8 +222,8 @@ function RowFigure({ value, tone, note, noteTone }: Pick<DataRowProps, "value" |
   </span>;
 }
 
-/** One row of a {@link DataList}. The name presses and its hit area covers the row; copy and the action keep their own. */
-export function DataRow({ mark, name, verified = false, isNew = false, copy, tag, sub, value, tone, note, noteTone, href, onOpen, onSelect, selected, title, label, action }: DataRowProps) {
+/** One row of a {@link DataList}. The name presses and its hit area covers the row; copy, the button beside the figures and the action keep their own. */
+export function DataRow({ mark, name, verified = false, isNew = false, copy, tag, sub, value, tone, note, noteTone, href, onOpen, onSelect, selected, title, label, beside, action }: DataRowProps) {
   return <div className={styles.row} data-selected={selected || undefined} data-slot="data-row">
     {mark}
     <span className={styles.main}>
@@ -237,6 +239,7 @@ export function DataRow({ mark, name, verified = false, isNew = false, copy, tag
         {sub}
       </span> : null}
     </span>
+    {beside ? <span className={styles.beside}>{beside}</span> : null}
     {value === undefined ? null : <RowFigure value={value} tone={tone} note={note} noteTone={noteTone} />}
     {action ? <span className={styles.action}>{action}</span> : null}
   </div>;
