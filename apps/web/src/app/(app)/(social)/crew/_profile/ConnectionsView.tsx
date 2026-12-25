@@ -54,7 +54,7 @@ export function ConnectionsView({ profile, tab }: Readonly<{ profile: SocialProf
   return <>
     <BackBar href={profilePath(callsign)} label={`@${callsign}`} />
     <PageHeader title={CONNECTIONS[activeTab]} sub={personName(profile, "@")}
-      actions={!gone && counts.isError && !query.isError ? <KitButton onClick={() => void counts.refetch()} aria-label="Try again: follower counts" size="sm" variant="text">Try again</KitButton> : null} />
+      actions={!gone && counts.isError && !query.isError ? <KitButton size="sm" onClick={() => void counts.refetch()} aria-label="Try again: follower counts">Try again</KitButton> : null} />
     <ConnectionTabs callsign={callsign} tab={activeTab} counts={gone ? undefined : counts.data} countsLoading={!gone && counts.isLoading} prefetch={prefetch} select={selected => {
       setSelection({ route: tab, selected });
       setVisit(count => count + 1);

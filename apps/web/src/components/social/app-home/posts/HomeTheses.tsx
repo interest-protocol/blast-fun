@@ -75,7 +75,7 @@ function NoTheses({ order, read }: Readonly<{ order: ThesisOrder; read: ThesesRe
   const run = useShellActions();
   if (hasFailed(read)) {
     return <EmptyState role="alert" title="Theses couldn’t load"
-      action={<KitButton loading={read.isFetching} loadingLabel="Loading theses" onClick={() => void read.refetch()} size="lg">Try again</KitButton>} />;
+      action={<KitButton size="sm" loading={read.isFetching} loadingLabel="Loading theses" onClick={() => void read.refetch()}>Try again</KitButton>} />;
   }
   if (order !== "following") return <HomeEmpty title="No theses yet" />;
   return <HomeEmpty title="No theses from people you follow"

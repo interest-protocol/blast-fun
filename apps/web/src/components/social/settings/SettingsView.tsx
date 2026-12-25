@@ -305,7 +305,7 @@ export function SettingsView(input: SettingsViewProps) {
       <TransactionSettings props={props} busy={busy} />
 
       {mode === "error" ? (
-        <EmptyState action={<KitButton onClick={props.onRetry} size="xs">Try again</KitButton>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
+        <EmptyState action={<KitButton size="sm" onClick={props.onRetry}>Try again</KitButton>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
           {props.errorMessage ?? diagnosticMessage("Nothing was changed. Check your connection, then try again.")}
         </EmptyState>
       ) : null}

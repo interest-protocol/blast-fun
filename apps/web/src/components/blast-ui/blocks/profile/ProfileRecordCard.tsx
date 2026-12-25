@@ -145,7 +145,7 @@ function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnTyp
 }
 
 function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void, onLink?: MouseEventHandler<HTMLAnchorElement>) {
-  if (failed) return <span className={styles.recFailed}><span><DiagnosticText message={failed} /></span>{retry ? <KitButton onClick={retry} size="sm">Try again</KitButton> : "Refresh the page to try again."}</span>;
+  if (failed) return <span className={styles.recFailed}><span><DiagnosticText message={failed} /></span>{retry ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : "Refresh the page to try again."}</span>;
   if (syncing) return "Syncing wallet history…";
   return onLink ? <>Not linked to your account, so your total leaves it out. <KitButtonLink id="profile-record-link" href="#settings" onClick={onLink} size="xs" variant="text">Link it in Settings</KitButtonLink></> : null;
 }

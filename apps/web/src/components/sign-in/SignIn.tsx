@@ -195,7 +195,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
         </SkeletonRegion>
       ) : wallets === "unavailable" ? (
         <EmptyState
-          action={onRetry ? <KitButton disabled={disabled} onClick={retry} size="xs">Try again</KitButton> : null}
+          action={onRetry ? <KitButton size="sm" disabled={disabled} onClick={retry}>Try again</KitButton> : null}
           compact
           role="alert"
           title={SUI_WALLETS_UNAVAILABLE}

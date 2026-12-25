@@ -61,7 +61,7 @@ export function ProfileWallets({ addresses, lead, selected, onSelect, hidden = f
 }>) {
   const [open, setOpen] = useState(false);
   if (!addresses.length && pending) return <One><SkeletonText>0x0000…0000</SkeletonText></One>;
-  if (!addresses.length) return retry ? <One><span>Wallets couldn’t load</span><KitButton className={styles.retry} onClick={retry} size="xs" variant="text">Try again</KitButton></One> : null;
+  if (!addresses.length) return retry ? <One><span>Wallets couldn’t load</span><KitButton size="sm" className={styles.retry} onClick={retry}>Try again</KitButton></One> : null;
   if (addresses.length === 1) return <One>
     <WalletIcon /><span title={addresses[0]}>{shortAddress(addresses[0]!)}</span>
     <CopyControl aria-label="Copy the full address" className={styles.copy} size="row" value={addresses[0]!} />

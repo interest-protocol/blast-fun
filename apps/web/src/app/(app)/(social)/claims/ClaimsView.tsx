@@ -66,7 +66,7 @@ function More({ page }: Readonly<{ page: ClaimsPage }>) {
 /** With no row: nothing waits, or nobody knows. A failed read is never "nothing". */
 function NoClaims({ page }: Readonly<{ page: ClaimsPage }>) {
   return page.failed
-    ? <EmptyState action={<KitButton onClick={page.retry}>Try again</KitButton>} framed role="alert" title="Your claims couldn’t load" />
+    ? <EmptyState action={<KitButton size="sm" onClick={page.retry}>Try again</KitButton>} framed role="alert" title="Your claims couldn’t load" />
     : <EmptyState framed icon={<WalletIcon />} title="Nothing to claim right now">Fees, refunds and unlocked coins show up here.</EmptyState>;
 }
 

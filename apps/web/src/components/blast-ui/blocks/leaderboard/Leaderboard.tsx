@@ -696,7 +696,7 @@ function Body({
         framed
         role="alert"
         title={error}
-        action={<KitButton onClick={retry}>Try again</KitButton>}
+        action={<KitButton size="sm" onClick={retry}>Try again</KitButton>}
       />
     );
   if (!data) return <StandingsSkeleton podium={standings.podium} />;
@@ -874,7 +874,7 @@ export function Leaderboard({
         )}
         {failed && data && current && (
           <div className={styles.missed} role="alert">
-            Couldn’t refresh <KitButton onClick={again}>Try again</KitButton>
+            Couldn’t refresh <KitButton size="sm" onClick={again}>Try again</KitButton>
           </div>
         )}
         <Body

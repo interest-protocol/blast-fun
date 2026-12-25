@@ -281,7 +281,7 @@ function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
 }>) {
   const details = error instanceof PublicError ? error : { code: "request_failed" };
   if (profile && !hasRows) {
-    return <EmptyState role="alert" title="Theses couldn’t load" action={<KitButton onClick={retry} size="sm">Try again</KitButton>}>
+    return <EmptyState role="alert" title="Theses couldn’t load" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>}>
       {diagnosticMessage("Check your connection and try again.", details)}
     </EmptyState>;
   }
@@ -289,6 +289,6 @@ function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
     <p role="alert">
       <DiagnosticText message={diagnosticMessage(hasRows ? "Couldn’t load more theses." : "Couldn’t load theses. Check your connection and try again.", details)} />
     </p>
-    <KitButton onClick={retry}>Try again</KitButton>
+    <KitButton size="sm" onClick={retry}>Try again</KitButton>
   </>;
 }

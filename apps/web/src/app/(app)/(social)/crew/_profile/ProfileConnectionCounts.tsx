@@ -24,7 +24,7 @@ export function ProfileConnectionCounts({ profile, inline, loading = false, clas
         <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>000</SkeletonText> : "—"}</b> {tab === "followers" && counts.data?.followers === 1 ? "follower" : tab}
       </IntentLink>
     </Fragment>)}
-    {counts.isError ? <KitButton aria-label="Try again: followers and following" className={styles.retryCounts} onClick={() => void counts.refetch()} size="xs" variant="text">Try again</KitButton> : null}
+    {counts.isError ? <KitButton size="sm" aria-label="Try again: followers and following" className={styles.retryCounts} onClick={() => void counts.refetch()}>Try again</KitButton> : null}
   </>;
   return inline ? links : <div className={clsx(styles.counts, className)} aria-busy={counts.isPending || undefined}>{links}</div>;
 }

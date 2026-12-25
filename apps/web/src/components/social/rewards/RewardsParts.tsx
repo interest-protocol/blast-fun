@@ -266,7 +266,7 @@ function RoundsList({
       {rounds.pageError ? (
         <div role="alert">
           <p className={styles.panelNote}>More payouts couldn’t load.</p>
-          <KitButton className={styles.more} onClick={loadMore} size="xs">Try again</KitButton>
+          <KitButton size="sm" className={styles.more} onClick={loadMore}>Try again</KitButton>
         </div>
       ) : rounds.status === "ready" && rounds.more ? (
         <KitButton className={styles.more} loading={rounds.loadingMore} loadingLabel="Loading more payouts" onClick={rounds.loadingMore ? undefined : loadMore} size="sm" variant="line">
@@ -403,7 +403,7 @@ export function RewardsFailed({
   message,
 }: Readonly<{ onRetry: () => void; card?: boolean; message?: string }>) {
   return (
-    <EmptyState action={<KitButton onClick={onRetry}>Try again</KitButton>} framed={card} role="alert" title="Your rewards couldn’t load">
+    <EmptyState action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>} framed={card} role="alert" title="Your rewards couldn’t load">
       {message ?? diagnosticMessage("Your payouts are safe in your wallet. This page could not read them right now. Try again.")}
     </EmptyState>
   );

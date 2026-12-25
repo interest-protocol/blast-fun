@@ -87,12 +87,12 @@ function PostList({ frame, grid, posts, handlers, onTrades, loading, empty, onRe
     return (
       <PostRows grid={grid}>
         {posts.map((post) => <Post handlers={handlers} key={post.id} onTrades={onTrades} post={post} />)}
-        {onRetry ? <KitButton onClick={onRetry} size="sm">Try again</KitButton> : null}
+        {onRetry ? <KitButton size="sm" onClick={onRetry}>Try again</KitButton> : null}
       </PostRows>
     );
   }
   if (loading) return <PostPlaceholders grid={grid} count={4} label="Loading trades" />;
   if (!empty) return null;
-  if (onRetry) return <EmptyState action={<KitButton onClick={onRetry} size="lg">Try again</KitButton>} role="alert" title={empty} />;
+  if (onRetry) return <EmptyState action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>} role="alert" title={empty} />;
   return <HomeEmpty title={empty} />;
 }

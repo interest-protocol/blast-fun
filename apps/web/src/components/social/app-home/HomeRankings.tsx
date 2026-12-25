@@ -111,7 +111,7 @@ function HomeRankings({ trading, nowMs, live, ctx }: Rankings) {
 
 function RankingStatus({ page, pending }: { page: ReturnType<typeof useTopTen>["page"]; pending: boolean }) {
   if (page.failed || (pending && page.retry)) {
-    return <KitButton aria-label="Try again: Top 10" variant="text" type="button" disabled={page.waiting || page.pending}
+    return <KitButton size="sm" aria-label="Try again: Top 10" type="button" disabled={page.waiting || page.pending}
       onClick={() => void page.refetch()}>Try again</KitButton>;
   }
   if (!pending && page.rows.length) return null;

@@ -47,7 +47,7 @@ function Balance({ fact, unit }: Readonly<{ fact: BalanceFact; unit: string }>) 
     case "signed-out": return <span className={styles.muted}>Sign in to see it</span>;
     case "unavailable": return <span role="alert" className={styles.muted}>
       Unavailable{" "}
-      <KitButton variant="text" size="sm" type="button" disabled={!fact.retry} onClick={fact.retry ?? undefined}>Try again</KitButton>
+      <KitButton size="sm" type="button" disabled={!fact.retry} onClick={fact.retry ?? undefined}>Try again</KitButton>
     </span>;
   }
 }

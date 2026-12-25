@@ -102,7 +102,7 @@ function ExportActions({ owner, initialReplay, url, video, pending }: Readonly<{
 }
 
 function DownloadButton({ download, failed, retry }: Readonly<{ download: CardImage | null; failed: boolean; retry: () => void }>) {
-  if (failed) return <KitButton onClick={retry}>Try again</KitButton>;
+  if (failed) return <KitButton size="sm" onClick={retry}>Try again</KitButton>;
   if (!download) return <KitButton variant="primary" aria-label="Download trade card" status="busy" disabled>Download</KitButton>;
   return <KitButtonLink variant="primary" prefetch={false} download={download.file.name} href={download.url}>
     {download.file.type === "video/mp4" ? "Download video" : "Download PNG"}

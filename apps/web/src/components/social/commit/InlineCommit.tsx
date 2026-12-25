@@ -198,7 +198,7 @@ function CommitReadNotice({ notice, place, coin, held, presaleId, onDetails, onR
     {held}
     <div className={styles.readNotice}>
       <p role="status">{notice.message}</p>
-      {notice.elsewhere && onDetails ? <PresalePageLink onClose={onDetails} sale={{ presaleId }} /> : <KitButton onClick={onRetry}>Try again</KitButton>}
+      {notice.elsewhere && onDetails ? <PresalePageLink onClose={onDetails} sale={{ presaleId }} /> : <KitButton size="sm" onClick={onRetry}>Try again</KitButton>}
     </div>
   </div>;
 }

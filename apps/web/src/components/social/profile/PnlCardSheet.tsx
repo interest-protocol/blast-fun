@@ -44,7 +44,7 @@ function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardI
 }
 
 function RetryCard({ retry }: Readonly<{ retry: () => void }>) {
-  return <SheetCta className={styles.pnlCardActions}><KitButton variant="line" onClick={retry}>Try again</KitButton></SheetCta>;
+  return <SheetCta className={styles.pnlCardActions}><KitButton size="sm" onClick={retry}>Try again</KitButton></SheetCta>;
 }
 
 /** The row's buttons are in their places from the start, so they never push the sheet up when the card is ready. */

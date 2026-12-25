@@ -99,7 +99,7 @@ export function VestingPanel({ open, children, vestCoin, wallet, error, pending,
     {!error && <CoinVestingSummary {...figures} open={open} />}
     {children}
   </VestedWallets.Provider>;
-  if (error && !moreFailed) return <EmptyState role="alert" title="Vestings couldn’t load" action={<KitButton onClick={retry} size="sm">Try again</KitButton>} />;
+  if (error && !moreFailed) return <EmptyState role="alert" title="Vestings couldn’t load" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>} />;
   if (pending) return <PendingPanel label="Loading vestings" />;
   if (!rows.length) return <EmptyState title="No Blast vestings" action={vestCoin &&
     <KitButtonLink variant="primary" prefetch={false} href={"/vesting/new?coin=" + encodeURIComponent(vestCoin.coinType)}>

@@ -58,7 +58,7 @@ export function BridgeFooter({ focusFallback, rows, sdk, onArrived, onRetry, now
     return (
       <div className={styles.footer}>
         {onRetry
-          ? <div className={styles.historyFailed} role="alert"><span><DiagnosticText message="Couldn’t load recent bridges. Code: bridge_history_failed." /></span><KitButton aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="text">Try again</KitButton></div>
+          ? <div className={styles.historyFailed} role="alert"><span><DiagnosticText message="Couldn’t load recent bridges. Code: bridge_history_failed." /></span><KitButton size="sm" aria-label="Try again, recent bridges" onClick={onRetry}>Try again</KitButton></div>
           : <p className={styles.powered}>Powered by Mayan</p>}
       </div>
     );
@@ -71,7 +71,7 @@ export function BridgeFooter({ focusFallback, rows, sdk, onArrived, onRetry, now
       <ul id={id}>
         {ordered.map((row, index) => <BridgeRowView focusFallback={focusFallback} hidden={index > 0 && !expanded} key={row.hash} now={now} onArrived={onArrived} row={row} sdk={sdk} transfer={row.hash === transfer?.hash ? transfer : undefined} />)}
       </ul>
-      {onRetry ? <KitButton aria-label="Try again, recent bridges" onClick={onRetry} size="xs" variant="text">Try again</KitButton> : null}
+      {onRetry ? <KitButton size="sm" aria-label="Try again, recent bridges" onClick={onRetry}>Try again</KitButton> : null}
       {rows.length > 1 ? (
         <KitButton aria-controls={id} aria-expanded={expanded} aria-label={expanded ? undefined : `+${rows.length - 1} more`} onClick={() => setExpanded((open) => !open)} size="xs" variant="text">
           {expanded ? "Less" : <span>+{rows.length - 1}<span className={styles.moreWord}> more</span></span>}

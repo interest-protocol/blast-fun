@@ -338,7 +338,7 @@ function WalletFailure({ wallet: read, open, onRetry }: Pick<CoinSheetProps, "wa
   const wallet = useWhileActive(read, open);
   if (wallet.status !== "error") return null;
   const { text, detail } = splitDiagnostic(wallet.message ?? diagnosticMessage("Your wallet couldn’t load.", { code: "service_unavailable" }));
-  return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <KitButton onClick={onRetry} size="xs">Try again</KitButton></p>;
+  return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <KitButton size="sm" onClick={onRetry}>Try again</KitButton></p>;
 }
 
 function coinScreenClassName(screen: CoinScreen, outCoin: WalletCoinView, bridgeEnabled: boolean): string | undefined {

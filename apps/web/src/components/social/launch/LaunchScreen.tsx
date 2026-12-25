@@ -43,7 +43,7 @@ const OFF_LINES: Readonly<Record<string, string>> = {
 function LaunchOff({ reason }: Readonly<{ reason: string | undefined }>) {
   const line = OFF_LINES[reason ?? ""];
   return line ? <EmptyState framed title="Launching is off">{line}</EmptyState>
-    : <EmptyState action={<KitButton onClick={() => location.reload()} size="sm">Try again</KitButton>} framed role="alert" title="Launch couldn’t load" />;
+    : <EmptyState action={<KitButton size="sm" onClick={() => location.reload()}>Try again</KitButton>} framed role="alert" title="Launch couldn’t load" />;
 }
 
 /** The page's body: one card, or the state card that stands in for it. */
@@ -52,7 +52,7 @@ export function StepBody({ state, payment, ...images }: LaunchImageActions & Rea
   if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
   if (state.phase === "error") {
     return (
-      <EmptyState action={<KitButton onClick={() => location.reload()} size="sm">Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
+      <EmptyState action={<KitButton size="sm" onClick={() => location.reload()}>Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(NOT_LOADED)} />
       </EmptyState>
     );
@@ -276,7 +276,7 @@ export function LaunchAccountFallback({ accountState, context }: Readonly<{
   const unavailable = accountState.status === "error" || accountState.status === "signed_out";
   return <LaunchPageFrame state={initialLaunchState(context)}>
     {unavailable ? (
-      <EmptyState action={<KitButton onClick={accountState.refresh} size="sm">Try again</KitButton>} framed role="alert" title="Your account couldn’t load">
+      <EmptyState action={<KitButton size="sm" onClick={accountState.refresh}>Try again</KitButton>} framed role="alert" title="Your account couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={accountState.message ?? NOT_LOADED} />
       </EmptyState>
     ) : <LoadingFields />}

@@ -94,7 +94,7 @@ function AgentSignAct({ action, step, signInHref, onSignIn, onApprove }: Props) 
       {action.op === "withdraw" ? `Withdraw ${action.amountText}\u00a0SUI` : "Revoke strategy"}
     </KitButton>
     {reason ? <p id={reasonId} className={styles.reason}>{reason}</p> : null}
-    {retry ? <KitButton variant="text" onClick={retry}>Try again</KitButton> : null}
+    {retry ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : null}
     {step.phase === "error" ? <p role="alert" className={styles.error}><DiagnosticText message={step.message} /></p> : null}
   </div>;
 }
