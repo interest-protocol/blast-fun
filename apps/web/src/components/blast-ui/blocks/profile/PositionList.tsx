@@ -4,7 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 import { CoinRow } from "../../CoinRow.tsx";
-import { DataList, NoMatches, RowGain } from "../../DataList.tsx";
+import { DataList, NoMatches, type DataRowProps } from "../../DataList.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
 import { useListContent } from "../../list-restoration.ts";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
@@ -24,7 +24,7 @@ export type Position = DesktopPortfolioCoin & {
 };
 
 const PAGE = 20;
-const COLUMNS = ["Coin", "Value · PnL"] as const;
+const COLUMNS = ["Coin", "Value · PnL", "PnL"] as const;
 const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
 
 function matching<T extends Readonly<{ symbol: string; name?: string }>>(rows: readonly T[], query: string) {
@@ -38,15 +38,12 @@ function split(coins: readonly Position[]) {
   return { big, small: coins.filter(coin => coin.small) };
 }
 
-/** The coin's whole PnL under its value. A dash keeps its line when it is not known. */
-function Gain({ coin, pending }: Readonly<{ coin: Position; pending: boolean }>) {
-  const { gain } = coin;
-  const usd = gain ? SIGN[gain.dir] + gain.amount : null;
-  if (gain && usd) {
-    return <RowGain usd={<Delta digits dir={gain.dir} text={usd} />} pct={gain.pct ? <Delta digits dir={gain.dir} text={gain.pct} /> : null} />;
-  }
-  if (pending && !coin.gainMissing?.text) return <SkeletonText>+00.0%</SkeletonText>;
-  return <span title={coin.gainMissing?.note}>{coin.gainMissing?.text ?? NO_VALUE}</span>;
+/** The coin's whole PnL. A dash keeps its line when it is not known. */
+function gainOf({ gain, gainMissing, ...coin }: Position, pending: boolean): NonNullable<DataRowProps["result"]> {
+  const under = coin.value || quantity(coin);
+  if (gain) return { under, usd: <Delta digits dir={gain.dir} text={SIGN[gain.dir] + gain.amount} />, pct: gain.pct ? <Delta digits dir={gain.dir} text={gain.pct} /> : undefined };
+  if (pending && !gainMissing?.text) return { under, usd: <SkeletonText>+$00.0</SkeletonText> };
+  return { under, missing: true, usd: <span title={gainMissing?.note}>{gainMissing?.text ?? NO_VALUE}</span> };
 }
 
 function HeldRow({ coin, action, card, onOpen, pending }: Readonly<{ coin: Position; action?: ReactNode; card?: ReactNode; onOpen?: (coin: Position) => void; pending: boolean }>) {
@@ -55,15 +52,15 @@ function HeldRow({ coin, action, card, onOpen, pending }: Readonly<{ coin: Posit
     beside={card}
     coin={{ type: coin.coinType, symbol: coin.symbol, icon: coin.logo, name: coin.name, verified: coin.verified, key: coin.toneKey ?? coin.key }}
     href={coin.href}
-    note={<Gain coin={coin} pending={pending} />}
     onOpen={onOpen && (() => onOpen(coin))}
+    result={gainOf(coin, pending)}
     sub={quantity(coin)}
     value={coin.value || NO_VALUE}
   />;
 }
 
 /** How much they hold and how much of it was sent, without the ticker the row already leads with. */
-function quantity({ amount, received, symbol }: Position) {
+function quantity({ amount, received, symbol }: Pick<Position, "amount" | "received" | "symbol">) {
   const count = (held: string) => held.endsWith(symbol) ? held.slice(0, -symbol.length).trim() : held;
   return amount && amountWithReceived(count(amount), received && count(received));
 }
@@ -76,8 +73,8 @@ function SoldRow({ asset, card }: Readonly<{ asset: PnlAsset; card?: ReactNode }
     beside={card}
     coin={{ type: asset.coin_type, symbol: asset.symbol, icon: asset.icon_url }}
     href={assetPath(asset)}
-    note={known ? <RowGain usd={text} pct={assetReturn(asset)} /> : <span title={INCOMPLETE.note}>{INCOMPLETE.text}</span>}
     noteTone={tone}
+    result={known ? { under: "Sold", usd: text, pct: assetReturn(asset) ?? undefined } : { under: "Not held", missing: true, usd: <span title={INCOMPLETE.note}>{INCOMPLETE.text}</span> }}
     sub={asset.invested_usd ? "Cost " + rowFigure(asset.invested_usd).text.replace("+", "") : undefined}
     value={known ? "Sold" : "Not held"}
   />;

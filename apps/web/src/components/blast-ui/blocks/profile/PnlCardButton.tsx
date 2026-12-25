@@ -12,7 +12,7 @@ export function PnlCardButton({ snapshot, coin = false, row = false, label, text
   label?: string;
   snapshot: () => PnlCard;
   coin?: boolean;
-  /** A list row's own card, beside its figures: the share icon, with its words where they fit. */
+  /** A list row's own card, beside its figures: the share icon and its words. On a narrow list the row draws them in its figure. */
   row?: boolean;
   text?: string;
 }>) {

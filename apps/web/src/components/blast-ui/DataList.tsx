@@ -11,7 +11,7 @@ import { CoinVerifiedMark } from "./CoinVerifiedMark.tsx";
 import styles from "./DataList.module.css";
 import fade from "./FadeCard.module.css";
 import { EmptyState } from "./EmptyState.tsx";
-import { SearchIcon } from "./Icons.tsx";
+import { SearchIcon, ShareIcon } from "./Icons.tsx";
 import { BoardAction } from "./kit/BoardAction.tsx";
 import { CopyControl } from "./kit/CopyControl.tsx";
 import { FieldBox, FieldBoxInput } from "./kit/Field.tsx";
@@ -58,8 +58,8 @@ export type DataListProps<T> = Readonly<{
   itemKey: (item: T) => string;
   /** One {@link DataRow}. */
   row: (item: T) => ReactNode;
-  /** The two column names, over the names and over the figures. An empty second name: these rows have no figure. None for rows that each say what they are. */
-  columns?: readonly [string, string];
+  /** The two column names, over the names and over the figures. An empty second name: these rows have no figure. None for rows that each say what they are. A third names the figures on a narrow list, for rows with a `result`. */
+  columns?: readonly [string, string, string?];
   /** Search, always first in the toolbar: `placeholder` names what it searches, for assistive tech. Without `onChange` it holds its place while the list loads. */
   search?: Readonly<{ placeholder: string; value?: string; onChange?: (text: string) => void }>;
   /** The list's one switch (Buys or Sells), at the end of the toolbar: a `Seg` with at most three choices. */
@@ -165,7 +165,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   return <section aria-label={label} className={styles.list}>
     <Bar filter={filter} search={search} />
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
-      {inset || !columns ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
+      {inset || !columns ? null : <div className={styles.head}><span>{columns[0]}</span>{columns[2] ? <><span className={styles.roomy}>{columns[1]}</span><span className={styles.tight}>{columns[2]}</span></> : <span>{columns[1]}</span>}</div>}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
@@ -192,6 +192,11 @@ export type DataRowProps = Readonly<{
   tone?: Tone;
   note?: ReactNode;
   noteTone?: Tone;
+  /**
+   * What the row made, in place of `note`. It stands under the value; on a narrow list it is the figure itself, in dollars
+   * over its percent, and `under` (what the coin is worth) goes under the name.
+   */
+  result?: Readonly<{ usd: ReactNode; pct?: ReactNode; under: ReactNode; /** There is no result: `usd` says why, quietly. */ missing?: boolean }>;
   /** Where the row goes. */
   href?: string;
   /** Or what it opens: a sheet about this row. */
@@ -203,7 +208,7 @@ export type DataRowProps = Readonly<{
   title?: string;
   /** What the row's link is called for assistive tech, when two rows may share a name: "Alex @alex". Starts with the name. */
   label?: string;
-  /** One quiet button just before the figures, for a row with something of its own to show: its PnL card. An icon where the list is narrow. */
+  /** One quiet button just before the figures of a `result`: its PnL card. On a narrow list the result itself is that button. */
   beside?: ReactNode;
   action?: ReactNode;
 }>;
@@ -215,15 +220,28 @@ function RowName({ name, title, label, href, onOpen, onSelect, selected = false 
   return <span className={styles.text} title={title}>{name}</span>;
 }
 
-function RowFigure({ value, tone, note, noteTone }: Pick<DataRowProps, "value" | "tone" | "note" | "noteTone">) {
-  return <span className={styles.figure}>
+/** The result's two parts. On a narrow list the second is a pill with the share mark when it opens the card. */
+function RowResult({ usd, pct, missing, card }: Pick<NonNullable<DataRowProps["result"]>, "usd" | "pct" | "missing"> & Readonly<{ card: boolean }>) {
+  return <>
+    <span className={missing ? styles.missing : styles.usd}>{usd}</span>
+    {pct ? <span className={styles.roomy}>{" · "}</span> : null}
+    {pct || card ? <span className={clsx(card && styles.pill)}>
+      {card ? <ShareIcon className={styles.tight} /> : null}
+      {pct ?? <span className={styles.tight}>PnL card</span>}
+    </span> : null}
+  </>;
+}
+
+function RowFigure({ value, tone, note, noteTone, result, card }: Pick<DataRowProps, "value" | "tone" | "note" | "noteTone" | "result"> & Readonly<{ card: boolean }>) {
+  return <span className={styles.figure} data-result={result ? "" : undefined}>
     <span className={styles.value} data-tone={tone ?? undefined}>{value}</span>
+    {result ? <span className={styles.note} data-tone={noteTone ?? undefined}><RowResult card={card} missing={result.missing} pct={result.pct} usd={result.usd} /></span> : null}
     {note ? <span className={styles.note} data-tone={noteTone ?? undefined}>{note}</span> : null}
   </span>;
 }
 
 /** One row of a {@link DataList}. The name presses and its hit area covers the row; copy, the button beside the figures and the action keep their own. */
-export function DataRow({ mark, name, verified = false, isNew = false, copy, tag, sub, value, tone, note, noteTone, href, onOpen, onSelect, selected, title, label, beside, action }: DataRowProps) {
+export function DataRow({ mark, name, verified = false, isNew = false, copy, tag, sub, value, tone, note, noteTone, result, href, onOpen, onSelect, selected, title, label, beside, action }: DataRowProps) {
   return <div className={styles.row} data-selected={selected || undefined} data-slot="data-row">
     {mark}
     <span className={styles.main}>
@@ -233,14 +251,17 @@ export function DataRow({ mark, name, verified = false, isNew = false, copy, tag
         {isNew ? <span className={styles.new}><span className="sr-only">New</span></span> : null}
         {copy ? <CopyControl aria-label={copy.label} className={styles.copy} size="row" value={copy.value} /> : null}
       </span>
-      {tag || sub ? <span className={styles.sub}>
+      {result ? <span className={clsx(styles.sub, styles.tight)}>{result.under}</span> : null}
+      {tag || sub ? <span className={clsx(styles.sub, result && styles.roomy)}>
         {tag ? <b data-tone={tag.tone ?? undefined}>{tag.text}</b> : null}
         {tag && sub ? " · " : null}
         {sub}
       </span> : null}
     </span>
-    {beside ? <span className={styles.beside}>{beside}</span> : null}
-    {value === undefined ? null : <RowFigure value={value} tone={tone} note={note} noteTone={noteTone} />}
+    {value === undefined ? null : <span className={styles.figures}>
+      {beside ? <span className={styles.beside}>{beside}</span> : null}
+      <RowFigure card={Boolean(beside)} note={note} noteTone={noteTone} result={result} tone={tone} value={value} />
+    </span>}
     {action ? <span className={styles.action}>{action}</span> : null}
   </div>;
 }
