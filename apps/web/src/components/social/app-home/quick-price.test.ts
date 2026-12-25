@@ -221,9 +221,11 @@ test("a curve sale's least comes from the curve, and from the router when it is 
   assert.deepEqual([other.ask.outCoin, other.ask.minOut], [USDC_COIN_TYPE, 19_800_000n]);
   assert.deepEqual(other.landed!(landed(soldEvent(ADDRESS, preview))), {}, "what the curve paid is not what arrived");
 
-  // The curve rounds one atom to nothing, and 300,000 to 1, which the slippage rounds to nothing.
-  for (const least of [1n, 300_000n]) {
-    assert.deepEqual(await refusal(priceSale(kit, sale(TRADE_MEME_TYPE, least, "sui", TRADE_LAUNCH_ID), CHAIN)), { kind: "failed", message: "Amount too small to sell." }, `${least}`);
-  }
+  // The curve pays nothing for one atom, and 1 MIST for 400,000, which the router calls no USDC: a sale with no least would take any price.
+  const tooSmall = { kind: "failed", message: "Amount too small to sell." };
+  assert.deepEqual(await refusal(priceSale(kit, sale(TRADE_MEME_TYPE, 1n, "sui", TRADE_LAUNCH_ID), CHAIN)), tooSmall);
+  const dust = setup(t, () => ({ amount_out: "0", quote_id: null }));
+  assert.deepEqual(await refusal(priceSale(dust.kit, sale(TRADE_MEME_TYPE, 400_000n, "usdc", TRADE_LAUNCH_ID), CHAIN)), tooSmall);
+  assert.deepEqual(dust.asked.map(({ amount_in }) => amount_in), ["1"]);
   assert.deepEqual(await refusal(priceBuy(kit, buy(ON_CURVE, TRADE_MEME_TYPE, "0.000000001", "sui"), CHAIN)), { kind: "failed", message: "Amount too small to buy." });
 });
