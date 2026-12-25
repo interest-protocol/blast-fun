@@ -28,7 +28,7 @@ type Tone = "up" | "down" | null;
 type LiveCurve = Partial<Pick<NonNullable<Bonding["curve"]>, "lifecycle" | "progress_bps" | "quote_remaining">> | null | undefined;
 
 /** A coin's mark: what draws its logo or its letter. */
-export type SignalMark = Readonly<{ key: string; coinType: string | null; symbol: string; icon: string | null }>;
+export type SignalMark = Readonly<{ key: string; coinType: string | null; symbol: string; icon: string | null; /** The logo is still being read. */ iconPending?: boolean }>;
 export type SignalFace = Readonly<{ callsign: string; name: string; src: string | null }>;
 
 /** Something of the reader's own that the notifications do not carry: a holder reward, a finished order. */

@@ -10,6 +10,8 @@ export type RowCoin = Readonly<{
   type?: string | null;
   symbol: string;
   icon?: string | null;
+  /** The logo is still being read. */
+  iconPending?: boolean;
   /** Its whole name, on hover. */
   name?: string | null;
   /** From the read. What our coin list says is known here, so every list draws the same check. */
@@ -20,12 +22,12 @@ export type RowCoin = Readonly<{
 
 /** A {@link DataRow} about a coin. Every list leads with the same mark, ticker, verified mark and copy. */
 export function CoinRow({ coin, ...row }: Readonly<{ coin: RowCoin }> & Omit<DataRowProps, "mark" | "name" | "copy" | "verified">) {
-  const { type, symbol, icon = null, name, verified, key } = coin;
+  const { type, symbol, icon = null, iconPending, name, verified, key } = coin;
   const marks = coinMarks(type ?? "", verified);
   return <DataRow
     {...row}
     copy={coinCopy(type, symbol)}
-    mark={<CoinMark size={40} coin={{ key: key ?? type ?? symbol, coinType: type ?? undefined, symbol, iconUrl: icon }} />}
+    mark={<CoinMark size={40} coin={{ key: key ?? type ?? symbol, coinType: type ?? undefined, symbol, iconUrl: icon, iconPending }} />}
     name={symbol}
     title={row.title ?? name ?? undefined}
     verified={marks.verifiedCommunity ? "community" : marks.verified}

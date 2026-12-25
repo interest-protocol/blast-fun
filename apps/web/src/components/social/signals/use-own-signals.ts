@@ -46,7 +46,7 @@ function rewardItem(payout: RewardPayoutView, rateOf: RateOf): You {
 
 type Unit = Readonly<{ symbol: string; decimals: number; iconUrl?: string | null }>;
 
-function orderItem(order: Order, unitOf: (type: string) => Unit | undefined): You {
+function orderItem(order: Order, unitOf: (type: string) => Unit | undefined, reading: (type: string) => boolean): You {
   const { asset, quote, buy, dca } = order;
   const figure = (atoms: bigint, type: string) => {
     const unit = unitOf(type);
@@ -58,7 +58,7 @@ function orderItem(order: Order, unitOf: (type: string) => Unit | undefined): Yo
   return {
     group: "you", key: `order:${order.id}`, at: lastTrade(order).at, isNew: false,
     own: {
-      mark: { key: asset, coinType: asset, symbol: unitOf(asset)?.symbol ?? typeSymbol(asset), icon: unitOf(asset)?.iconUrl ?? null },
+      mark: { key: asset, coinType: asset, symbol: unitOf(asset)?.symbol ?? typeSymbol(asset), icon: unitOf(asset)?.iconUrl ?? null, iconPending: reading(asset) },
       title: dca ? "DCA done" : "Limit order filled", line: trades ? `${trades} of ${trades} ${buy ? "buys" : "sells"}` : orderOutcome(order).text,
       value: figure(order.received, buy ? asset : quote), note: paid && `for ${paid}`, tone: null, href: coinPagePath(asset),
     },
@@ -105,7 +105,7 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, wa
   const { orders, ...past } = useDoneOrders(address);
   const types = [...new Set(orders.flatMap(({ asset, quote }) => [asset, quote]))].filter(type => !known(type));
   const assets = useQueries({ queries: types.map(assetQuery) }, client);
-  const read = new Map(types.map((type, index) => [type, assets[index]?.data]));
+  const read = new Map(types.map((type, index) => [type, assets[index]]));
   const payouts = rewards.view?.latest ?? [];
   const { rateOf } = useRates(payouts.map(({ quoteType }) => quoteType));
   const pending = walletPending || (walletFailed && walletRetrying) || rewards.status === "loading" || past.pending;
@@ -115,7 +115,7 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, wa
   return {
     state,
     // Not in parts while they load: one would push the other away from where it stands.
-    items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)))],
+    items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)?.data, type => read.get(type)?.isPending ?? false))],
     /** Reads again what has no answer yet. A read that hangs is dropped: asking it once more would only wait for it. */
     retry: () => {
       again();

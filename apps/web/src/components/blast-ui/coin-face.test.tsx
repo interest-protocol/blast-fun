@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { JSDOM } from "jsdom";
+import postcss from "postcss";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -9,6 +11,7 @@ import { CoinIdentityHeader } from "#web/components/social/bonding/CoinHeaderPar
 import { PresaleMark } from "#web/components/social/post/PostMedia.tsx";
 import { ArtworkMark } from "./ArtworkMark.tsx";
 import { CoinMark } from "./CoinMark.tsx";
+import { CoinRow } from "./CoinRow.tsx";
 import { DesktopCoinCard } from "./blocks/home/desktop/DesktopCoinCard.tsx";
 import { DesktopCoinRow } from "./blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopTrending } from "./blocks/home/desktop/DesktopTrending.tsx";
@@ -74,6 +77,52 @@ test("Home and the coin's page draw a sale's coin in its address's colour, not i
   for (const [place, node] of Object.entries(places)) {
     assert.equal(pictureOf(node).hue, hue, place);
     assert.match(renderToStaticMarkup(node), new RegExp(`>${symbol[0]}</`), `${place}: its letter`);
+  }
+});
+
+test("a coin's logo that is not here yet leaves a quiet, empty tile; a colour and a letter mean it has none", () => {
+  const [{ symbol, type, saleId }] = COINS;
+  const src = "https://example.com/wtf.png";
+  const read = (logo: string | null, pending = false): Record<string, ReactNode> => ({
+    "a tile": <Tile pending={pending} src={logo} symbol={symbol} toneKey={type} />,
+    "a ringed tile": <TileRing form="desktop" pending={pending} progress={40} src={logo} symbol={symbol} toneKey={type} />,
+    "a coin mark": <CoinMark coin={{ key: saleId, coinType: type, iconPending: pending, iconUrl: logo, symbol }} />,
+    "a list row": <CoinRow coin={{ type, symbol, icon: logo, iconPending: pending }} value="" />,
+  });
+  const loaded: Record<string, ReactNode> = {
+    ...read(src),
+    "the presale window": <ArtworkMark coinType={type} fallbackId={saleId} src={src} symbol={symbol} />,
+    "a desktop thesis": <PostArt logo={src} small symbol={symbol} toneKey={type} />,
+    "a desktop card": <DesktopCoinCard coin={{ ...NEW_GRID[0]!, key: type, address: type, logo: src, symbol }} onQuickBuy={() => {}} quickBuy={null} />,
+    "a phone card": <PhoneCoinCard coin={{ ...BOARD_NEW[0]!, key: type, address: type, logo: src, symbol }} onQuickBuy={() => {}} quickBuy={null} />,
+  };
+  const holder = "[data-coin-mark], [data-artwork-size], .k-tile, .gc-img, .lg-img, .hp-art";
+  const { document } = new JSDOM().window;
+  const place = (node: ReactNode) => {
+    document.body.innerHTML = renderToStaticMarkup(node);
+    return document.querySelector<HTMLElement>(holder)!;
+  };
+  // The one rule that paints the quiet ground, over whatever the coin's own colour is.
+  let quiet = "";
+  postcss.parse(readFileSync(new URL("./blast-ui.css", import.meta.url), "utf8")).walkDecls("background", ({ parent, value }) => {
+    if (value === "var(--ink-tint-10)" && parent?.type === "rule" && "selector" in parent && String(parent.selector).includes("data-coin-img")) quiet = String(parent.selector);
+  });
+  assert.ok(quiet);
+  for (const [name, node] of Object.entries(read(null, true))) {
+    const tile = place(node);
+    assert.equal(tile.childNodes.length, 0, `${name}: nothing stands in for a logo that is still being read`);
+    assert.ok(tile.matches(quiet), `${name}: quiet while it is read`);
+  }
+  for (const [name, node] of Object.entries(loaded)) {
+    const tile = place(node);
+    const image = tile.querySelector("img")!;
+    assert.ok(tile.matches(quiet) && !tile.hasAttribute("style"), `${name}: quiet while the picture loads`);
+    image.dataset.ready = "";
+    assert.ok(!tile.matches(quiet), `${name}: its own ground once the picture is there`);
+  }
+  for (const [name, node] of Object.entries(read(null))) {
+    assert.ok(!place(node).matches(quiet), name);
+    assert.match(renderToStaticMarkup(node), />W</, `${name}: a coin without a logo has its letter`);
   }
 });
 

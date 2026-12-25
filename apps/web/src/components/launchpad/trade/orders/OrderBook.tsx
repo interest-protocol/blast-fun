@@ -80,7 +80,7 @@ function useOrderCoins(order: Order) {
   };
   return {
     // The picture its issuer set, as on the coin page; a curated coin's own mark comes from its type.
-    coin: { type: asset, symbol, icon: assetMetadata.data?.iconUrl ?? null },
+    coin: { type: asset, symbol, icon: assetMetadata.data?.iconUrl ?? null, iconPending: assetMetadata.isLoading },
     quoteSymbol, amount,
     prices: units && currency && orderPrices(order, units.decimals, currency.decimals),
   };
