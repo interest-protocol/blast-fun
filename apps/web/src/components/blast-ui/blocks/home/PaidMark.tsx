@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { createContext, use, useMemo, type ReactNode } from "react";
+import { createContext, use, useMemo, useState, type ReactNode } from "react";
 
 import { BoostedIcon } from "../../Icons.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
@@ -21,11 +21,27 @@ export function usePaidKeys(until: ReadonlyMap<string, number>, nowMs: number): 
   return useMemo(() => new Set([...until].filter(([, end]) => end > clock).map(([key]) => key)), [until, clock]);
 }
 
+type Places = ReadonlySet<string> | ReadonlyMap<string, number> | undefined;
+
+function samePlaces(before: Places, after: Places): boolean {
+  if (!before || !after) return before === after;
+  const places = [...after.entries()];
+  return before.size === after.size && [...before.entries()].every(([key, place], index) => places[index]![0] === key && places[index]![1] === place);
+}
+
+/** The places as they were while a new read says the same: every coin of a list hears of a new object, and would be drawn again. */
+function useKept<Kind extends Places>(places: Kind): Kind {
+  const [kept, setKept] = useState(places);
+  if (kept === places || samePlaces(kept, places)) return kept;
+  setKept(places);
+  return places;
+}
+
 /** Marks the coins that hold a paid place. The keys are the live ones, even while rank movement is held. */
 export function PaidPlaces({ keys, sourceRanks, children }: Readonly<{
   keys: ReadonlySet<string>; sourceRanks?: ReadonlyMap<string, number>; children: ReactNode;
 }>) {
-  return <SourceRanks value={sourceRanks}><PaidCoins value={keys}>{children}</PaidCoins></SourceRanks>;
+  return <SourceRanks value={useKept(sourceRanks)}><PaidCoins value={useKept(keys)}>{children}</PaidCoins></SourceRanks>;
 }
 
 export function PaidTrending({ until, nowMs, ...places }: Readonly<{
