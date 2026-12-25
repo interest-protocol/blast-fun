@@ -146,10 +146,12 @@ type PolledQuery = Readonly<{ state: Readonly<{ status: string; error: unknown; 
  * The answer is a pure function of the query's state: TanStack recomputes the
  * interval on every render and restarts the timer when it changes, so a fresh
  * random jitter would push the recheck back forever on a busy screen.
+ *
+ * `heals` is for a read that is not Blast's own, whose errors `healsByItself` does not know.
  */
-export function recheckFailed(query: PolledQuery): number | false {
+export function recheckFailed(query: PolledQuery, heals: (error: unknown) => boolean = healsByItself): number | false {
   const { status, error, errorUpdatedAt, errorUpdateCount } = query.state;
-  if (status !== "error" || !healsByItself(error)) return false;
+  if (status !== "error" || !heals(error)) return false;
   const after = error instanceof PublicError ? (error.retryAfterSeconds ?? 0) * 1_000 : 0;
   const backoff = 2 ** Math.min(Math.max(errorUpdateCount - 1, 0), 2);
   const jitter = 0.75 + (errorUpdatedAt % 1_000) / 2_000;

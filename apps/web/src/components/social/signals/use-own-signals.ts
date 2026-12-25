@@ -8,7 +8,7 @@ import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { bxSigned } from "@blast/core/web/format.ts";
 import { CLAIMS_PATH } from "#web/components/blast-ui/nav.ts";
 import { pastDcaOrders, pastLimitOrders } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
-import { assetQuery } from "#web/components/launchpad/trade/orders/order-asset.ts";
+import { assetQuery, isFirstRead } from "#web/components/launchpad/trade/orders/order-asset.ts";
 import { lastTrade, orderList, orderOutcome, type Order } from "#web/components/launchpad/trade/orders/order-history.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
@@ -106,6 +106,10 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, wa
   const types = [...new Set(orders.flatMap(({ asset, quote }) => [asset, quote]))].filter(type => !known(type));
   const assets = useQueries({ queries: types.map(assetQuery) }, client);
   const read = new Map(types.map((type, index) => [type, assets[index]]));
+  const reading = (type: string) => {
+    const asset = read.get(type);
+    return asset !== undefined && isFirstRead(asset);
+  };
   const payouts = rewards.view?.latest ?? [];
   const { rateOf } = useRates(payouts.map(({ quoteType }) => quoteType));
   const pending = walletPending || (walletFailed && walletRetrying) || rewards.status === "loading" || past.pending;
@@ -115,7 +119,7 @@ export function useOwnSignals({ wallet: address, walletPending, walletFailed, wa
   return {
     state,
     // Not in parts while they load: one would push the other away from where it stands.
-    items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)?.data, type => read.get(type)?.isLoading ?? false))],
+    items: state === "loading" ? [] : [...payouts.map(payout => rewardItem(payout, rateOf)), ...orders.map(order => orderItem(order, type => known(type) ?? read.get(type)?.data, reading))],
     /** Reads again what has no answer yet. A read that hangs is dropped: asking it once more would only wait for it. */
     retry: () => {
       again();

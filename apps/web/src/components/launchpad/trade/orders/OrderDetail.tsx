@@ -410,8 +410,10 @@ function Result(props: DetailProps) {
 export function OrderDetail({ order, address }: Readonly<{ order: Order; address: string }>) {
   const asset = useAsset(order.asset);
   const quote = useAsset(order.quote);
-  if (asset.isError || quote.isError) return <><div className={styles.note}>Coin units unavailable
-    <KitButton onClick={() => { void asset.refetch(); void quote.refetch(); }}>Retry</KitButton></div>
+  const reads = [asset, quote];
+  // A failed read is asked again by itself: the note stays until the answer is there.
+  if (reads.some(read => !read.data && read.isFetched)) return <><div className={styles.note}>Coin units unavailable
+    <KitButton loading={reads.some(read => read.isFetching)} loadingLabel="Retrying coin units" onClick={() => { for (const read of reads) void read.refetch(); }}>Retry</KitButton></div>
     {order.active && <Cancel order={order} address={address} reserved="Funds" />}</>;
   if (!asset.data || !quote.data) return <SkeletonRows count={6} label="Loading order" />;
   return <Result address={address} order={order} asset={asset.data} quote={quote.data} />;

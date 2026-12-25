@@ -65,7 +65,7 @@ export async function readCurve(
         objectType: object.type,
         observation: { version: object.version, observedAtMs: nowMs },
         decimals,
-        quote: await readQuoteAsset(client, launch.quoteType),
+        quote: await readQuoteAsset(launch.quoteType, async (coinType) => (await client.core.getCoinMetadata({ coinType })).coinMetadata),
         symbol: parseStructTag(launch.memeType).name,
       },
     };

@@ -15,9 +15,9 @@ if (process.env.NODE_TEST_CONTEXT) {
   const { timeoutManager } = await import("@tanstack/react-query");
   timeoutManager.setTimeoutProvider({
     setTimeout: (callback, delay) => setTimeout(callback, delay).unref(),
-    clearTimeout,
+    clearTimeout: (timer) => clearTimeout(timer),
     setInterval: (callback, delay) => setInterval(callback, delay).unref(),
-    clearInterval,
+    clearInterval: (timer) => clearInterval(timer),
   });
 }
 
