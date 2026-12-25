@@ -66,17 +66,17 @@ async function capsAround(t: TestContext, usd: string | null | "stalled", quote 
 test("market caps hold their place while the dollar rate is read, and are never shown in the coin first", async (t) => {
   const { waiting, done } = await capsAround(t, "0.5");
   assert.deepEqual(waiting, ["", "", ""]);
-  assert.deepEqual(done, ["$164", "$2.4K", "$1.9K"]);
+  assert.deepEqual(done, ["$129", "$1.9K", "$1.9K"]);
 });
 
 test("with no dollar rate to be had, each market cap names its coin", async (t) => {
-  assert.deepEqual((await capsAround(t, null)).done, ["327 SUI", "4.8K SUI", "3.8K SUI"]);
+  assert.deepEqual((await capsAround(t, null)).done, ["257 SUI", "3.8K SUI", "3.8K SUI"]);
   for (const cap of (await capsAround(t, null, BROOK)).done) assert.match(cap, /^[\d.]+K? BROOK$/);
 });
 
 test("a price read that never answers ends, and the market caps stand in the coin", async (t) => {
   const { waiting, done } = await capsAround(t, "stalled");
-  assert.deepEqual([waiting[0], done[0]], ["", "327 SUI"]);
+  assert.deepEqual([waiting[0], done[0]], ["", "257 SUI"]);
 });
 
 test("a fresh draft whose suggested amounts are on their way holds the places, never dashes", async (t) => {

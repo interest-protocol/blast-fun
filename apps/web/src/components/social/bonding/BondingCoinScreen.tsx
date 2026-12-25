@@ -327,7 +327,7 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   return {
     cap: {
       // Rivals often lead with FDV, so the same coin can read higher there; say which supply this figure counts.
-      explain: circulating ? `Price × ${circulating} coins in circulation: every coin minted, less coins burned and coins sent to 0x0. FDV prices every coin minted, so it can read higher.` : undefined,
+      explain: circulating ? `Price × ${circulating} coins in circulation: every coin minted, less coins burned, coins sent to 0x0 and coins the curve can never sell. FDV prices every coin minted, so it can read higher.` : undefined,
       figure: price == null ? missingPrice(pending) : <CoinCapFigure cap={caps.price(price)} tradeId={tradeId} />,
       reserve: price == null && last != null ? <CoinCapFigure cap={caps.price(last)} tradeId={null} /> : null,
     },
@@ -961,8 +961,7 @@ function shareModel(page: CoinPage, view: View, details: LaunchPageDetails | nul
   return coinShareModel({
     page, coinType: identity.coinType, symbol: identity.symbol, name: identity.name ?? null,
     iconUrl: identity.iconUrl || details?.iconUrl || null, quoteSymbol: identity.quoteSymbol, quoteDecimals: view.quoteDecimals,
-    lifecycle: view.lifecycle, progress: view.progress, opening: curve?.economics?.openingValuation ?? null,
-    terminal: curve?.economics?.curveTerminalValuation ?? null, economics: view.economics,
+    lifecycle: view.lifecycle, progress: view.progress, curve, economics: view.economics,
     ...price, rate, boughtName,
     description: details?.tagline.trim() || curve?.launch.metadata?.description,
   });

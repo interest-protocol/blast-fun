@@ -283,16 +283,16 @@ test("a wallet payout that sets Medium is visible before expanding the price est
 test("the summary shows the price change in its own band, and the market caps only inside", () => {
   const warning = { label: "Supply to one wallet", value: "69%", state: "extreme" } as const;
   const curve = {
-    warning, gap: { label: "Est. price change", value: "−10%" }, caps: { end: "$19K", open: "$15K" }, burns: [], facts: [warning], virtual: "600",
+    warning, gap: { label: "Est. price change", value: "−10%" }, caps: { end: "$15K", open: "$13.5K" }, burns: [], facts: [warning], virtual: "600",
     raised: "144", target: "1,700", quote: "SUI", incomplete: false, allocations: [],
   };
   const panelOf = (stats: CheckStats) => new JSDOM(renderToStaticMarkup(<ChecksPanel stats={stats} />)).window.document.querySelector("details")!;
   const summary = (stats: CheckStats) => panelOf(stats).querySelector("summary")!;
-  assert.match(panelOf({ curve }).textContent!, /market cap.*\$19K.*\$15K/i);
+  assert.match(panelOf({ curve }).textContent!, /market cap.*\$15K.*\$13\.5K/i);
   const split = summary({ curve });
   assert.equal(split.querySelector('[data-state="extreme"] strong')?.textContent, "69%");
   assert.match(split.textContent!, /Est\. price change −10%/);
-  assert.doesNotMatch(split.textContent!, /market cap|\$1[59]K/i);
+  assert.doesNotMatch(split.textContent!, /market cap|\$1[35]/i);
   const gap = { label: "Est. price change", value: "−60%", state: "risk" } as const;
   const severe = summary({ curve: { ...curve, gap } });
   assert.equal(severe.querySelector('[data-state="risk"] strong')?.textContent, "−60%");
