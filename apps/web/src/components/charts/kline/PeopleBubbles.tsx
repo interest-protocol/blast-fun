@@ -379,8 +379,10 @@ const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, doll
         <MarkFace person={person} who={who} size={size} trades={totals.trades} />
       </Popover.Trigger>
       <PopoverSurface positioner={positioner} popup={{ className: alone ? styles.card : `${styles.card} ${styles.groupCard}` }}>
-        {(rows?.length ?? people.length) > 1 ? <GroupCard rows={rows ?? []} side={side} /> : <PersonCard person={person} who={who} />}
-        {allVenues && <TradeScope />}
+        {(rows?.length ?? people.length) > 1 ? <GroupCard rows={rows ?? []} side={side} /> : <>
+          <PersonCard person={person} who={who} />
+          {allVenues && <TradeScope />}
+        </>}
       </PopoverSurface>
     </Popover.Root>
     {dollars && <span className={styles.dollars} data-side={side} aria-hidden="true"

@@ -19,6 +19,7 @@ const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("#web/components/charts/kline/KLineCoinChart.tsx");
 const { SaleTradeFeed } = await import("./SaleTrades.tsx");
 const { ChartCoin, OwnTradeHistory } = await import("#web/components/charts/kline/chart-coin.ts");
+const { MinTrade } = await import("#web/components/charts/kline/marker-filter.ts");
 const { KeyLevels } = await import("#web/components/charts/kline/key-levels.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
@@ -67,7 +68,9 @@ test("a graduated presale chart shows public profiles and wallets from its trade
   const profileMarker = () => container.querySelector('a[aria-label$=" · @maralin"][href="/@maralin"]');
   const walletMarker = () => container.querySelector(`a[aria-label$=" · ${wallet.short}"]`);
   const show = (traders: boolean) => act(async () => root.render(withQueryClient(client, <SaleTradeFeed sale={sale}>
-    <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={6} quoteUsd="1" quoteSymbol={sale.quote_symbol} latestAvailable label={sale.symbol} traders={traders} />
+    <MinTrade value={{ value: 0, set() {} }}>
+      <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={6} quoteUsd="1" quoteSymbol={sale.quote_symbol} latestAvailable label={sale.symbol} traders={traders} />
+    </MinTrade>
   </SaleTradeFeed>)));
   await show(true);
   await waitFor(() => profileMarker() && walletMarker(), "the presale trader markers", 2_000);

@@ -518,15 +518,23 @@ class Plot {
     return y >= highest && y <= lowest && !strayed ? y : null;
   }
 
-  /** The free place nearest the candle's own side, over the candles. */
+  /** A free place far from the candle, clear of the others where one is left, else over them. */
   #anywhere(group: Group): Spot | null {
     const way: Way = group.side === "buy" ? 1 : -1;
     const taken = [...this.#pins, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
     const highest = this.#top + this.#half, lowest = this.#height - this.#half;
     const places = [highest, lowest, ...taken.flatMap((box) => [box.bottom + this.#up + SPACING, box.top - this.#half - SPACING])]
       .filter((y) => y >= highest && y <= lowest && !taken.some((box) => boxesTouch(this.#box(group, y), box)));
-    if (!places.length) return null;
-    return { y: way > 0 ? Math.max(...places) : Math.min(...places), way };
+    const candles = this.#candles();
+    const clear = places.filter((y) => !candles.some((box) => boxesTouch(this.#drawn({ ...group, y, way }), box)));
+    const free = clear.length ? clear : places;
+    if (!free.length) return null;
+    return { y: way > 0 ? Math.max(...free) : Math.min(...free), way };
+  }
+
+  /** The candles on screen, a px of air around each. */
+  #candles(): NameBox[] {
+    return this.#spans.map((span) => ({ left: span.x - this.#halfBar - 1, right: span.x + this.#halfBar + 1, top: span.top - 1, bottom: span.bottom + 1 }));
   }
 
   /** Room for a mark's dollars: right of it, left of it, then past it, away from the candle. */
@@ -534,8 +542,7 @@ class Plot {
     const { x, y, way } = placed, mark = this.#drawn(placed);
     const middle = y - LABEL.height / 2, outside = way > 0 ? mark.bottom + SPACING : mark.top - SPACING - LABEL.height;
     const spots = [[mark.right + SPACING, middle], [mark.left - SPACING - text, middle], [x - text / 2, outside]] as const;
-    const candles = this.#spans.map((span) => ({ left: span.x - this.#halfBar - 1, right: span.x + this.#halfBar + 1, top: span.top - 1, bottom: span.bottom + 1 }));
-    const blocked = [...taken, ...this.#pins, ...this.#soft, ...candles];
+    const blocked = [...taken, ...this.#pins, ...this.#soft, ...this.#candles()];
     return spots.map(([left, top]) => ({ left, right: left + text, top, bottom: top + LABEL.height }))
       .find((box) => box.left >= 2 && box.right <= width - 2 && box.top >= this.#top && box.bottom <= this.#height - 2
         && !blocked.some((other) => boxesTouch(box, other))) ?? null;

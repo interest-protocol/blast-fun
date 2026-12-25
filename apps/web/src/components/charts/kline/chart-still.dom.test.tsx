@@ -101,7 +101,7 @@ for (const [frame, width, height] of [["desktop", 1_000, 460], ["phone", 390, 34
     still("a mark in focus");
     await act(async () => crowd.click());
     const card = await waitFor(() => document.querySelector('ul[aria-label="Traders"]')?.closest('[role="dialog"]'), "the card", 2_000);
-    assert.equal(container.contains(card), false, "the card lies over the page, not in the chart");
+    assert.equal(container.querySelector("[data-kline-chart]")!.contains(card), false, "the card lies over the page, not in the chart");
     still("a card open");
     await act(async () => crowd.click());
     still("the card closed");

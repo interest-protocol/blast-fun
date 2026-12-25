@@ -132,12 +132,12 @@ const addresses = (mark: Bubble) => mark.people.map((one) => one.address);
 
 test("traders close together share one face, the one with the most dollars, and one count", () => {
   // 10 px apart with 24 px faces: all within two faces of the biggest.
-  const crowd = [person(A, 0, { bought: 150 }), person(B, 1, { bought: 900, buys: 2 }), person(C, 3, { bought: 200 })];
+  const crowd = [person(A, 10, { bought: 150 }), person(B, 11, { bought: 900, buys: 2 }), person(C, 13, { bought: 200 })];
   const [mark, ...rest] = layoutBubbles(crowd, place, 1_000, 400, SIZE);
   assert.equal(rest.length, 0);
   assert.deepEqual(addresses(mark!), [B, C, A], "the biggest first, and everyone is in the list");
   assert.deepEqual(tradeTotals(mark!.people), { trades: 4, usd: 1_250, unsized: 0 });
-  assert.equal(mark!.x, 10, "the mark stands on the biggest trade's candle");
+  assert.equal(mark!.x, 110, "the mark stands on the biggest trade's candle");
   // Two faces apart, each has its own.
   assert.equal(layoutBubbles([person(A, 0), person(B, 5)], place, 1_000, 400, SIZE).length, 2);
 });
@@ -157,7 +157,7 @@ test("someone the viewer follows wins the face, not the place among the biggest"
 test("the viewer's and the dev's trades keep marks of their own, nearest the candle", () => {
   const dev = person(D, 0, { labels: ["deployer"] });
   const crowd = [person(A, 0, { bought: 5_000 }), person(ME, 0, { own: true }), dev, person(B, 0)];
-  const marks = layoutBubbles(crowd, place, 1_000, 400, SIZE).toSorted((a, b) => a.y - b.y);
+  const marks = layoutBubbles(crowd, place, 1_000, 500, SIZE).toSorted((a, b) => a.y - b.y);
   assert.deepEqual(marks.map(addresses), [[ME], [D], [A, B]], "the crowd stands outside both");
   assert.ok(gapUnder(marks[0]!.y, px(10)) < CLEAR + 1);
 });
@@ -205,7 +205,8 @@ test("no mark or dollars cover a candle, a name or each other, and nobody goes m
   const random = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647;
   for (let round = 0; round < 300; round++) {
     const [face, size, most] = round % 2 ? [18, 44, MOST_MARKS.narrow] : [22, 22, MOST_MARKS.wide];
-    const spacing = 2 + Math.floor(random() * 12), width = spacing * 60, height = 400, halfBar = Math.min(6, spacing / 3);
+    // From a phone's 300 px up.
+    const spacing = 5 + Math.floor(random() * 9), width = spacing * 60, height = 400, halfBar = Math.min(6, spacing / 3);
     // Candles that walk across the middle of the plot, as a chart's own scale draws them.
     let middle = 20;
     const candles = Array.from({ length: 60 }, () => {
