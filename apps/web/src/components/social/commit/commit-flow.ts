@@ -1,4 +1,6 @@
+import { accountSwitchPending } from "#web/components/social/account-selection.ts";
 import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
+import { sessionChanged } from "#web/lib/browser-session.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { ClientWithCoreApi } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
@@ -98,6 +100,8 @@ export type CommitDependencies = Readonly<{
   signer: SponsoredSigner;
   /** Why blasting is off. A non-empty list refuses before anything is built. */
   blockers?: readonly CommitBlocker[];
+  /** Whether the account that pressed still trades with the signer's wallet. */
+  canSubmit?: () => boolean;
   /** Reported as the flow moves, so the button can say what is happening. */
   onPhase?: (phase: CommitPhase) => void;
   /** Called with the digest the moment it exists, before the intent and the execute. */
@@ -198,6 +202,15 @@ export const COMMIT_SIGNATURE_REFUSED = "You didn’t confirm it. Nothing was se
 export const COMMIT_BYTES_CHANGED = "Blast returned a different transaction. Nothing was signed.";
 export const COMMIT_WALLET_BYTES_CHANGED = "Your wallet signed a different transaction. Nothing was sent.";
 
+/** Another account or wallet, picked in this tab or another one, ends a buy that was not sent yet. */
+function canSend({ api, canSubmit }: CommitDependencies): boolean {
+  return !accountSwitchPending() && !sessionChanged() && !api.signal?.aborted && canSubmit?.() !== false;
+}
+
+function changedAccount(): CommitResult {
+  return { status: "refused", message: diagnosticMessage("Your account changed. Nothing was sent.", { code: "wallet_changed" }) };
+}
+
 function buildFailure(built: Exclude<ApiResult<unknown>, { status: "ok" }>): CommitResult {
   const code = built.status === "refused" && built.code === "insufficient_balance" ? built.code : undefined;
   return { status: "failed", message: commitBuildRefusalMessage(built), digest: null, ...(code && { code }) };
@@ -276,14 +289,12 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
 
   const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
   deps.onDigest?.(digest);
-  const recorded = await register(digest, bytes);
-
-  deps.onPhase?.("signing");
-  const signed = await signExactly(signer, bytes, deps.api.signal);
-  if (signed.status === "unsigned") return notSigned(signed);
+  const signed = await signBuy(deps, bytes, () => register(digest, bytes));
+  if ("status" in signed) return signed;
+  const { recorded, signature } = signed;
 
   deps.onPhase?.("executing");
-  const sent = await sendSponsored(deps.api, reservation.reservation_id, signed.signature);
+  const sent = await sendSponsored(deps.api, reservation.reservation_id, signature);
   if (sent.status === "refused") return { status: "failed", message: commitRefusalMessage(sent.refusal), digest };
   switch (await settledBuy(deps, digest, sent.executed)) {
     case "pending":
@@ -297,6 +308,17 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
     case "confirmed":
       return { status: "sent", digest, amount: order.amount, why: recorded?.why ?? null, registered: recorded !== null };
   }
+}
+
+/** Registers the buy, then has exactly `bytes` signed. The account is checked before each of the two, and again once the wallet signed. */
+async function signBuy<Recorded>(deps: CommitDependencies, bytes: Uint8Array, register: () => Promise<Recorded>): Promise<Readonly<{ recorded: Recorded; signature: string }> | CommitResult> {
+  if (!canSend(deps)) return changedAccount();
+  const recorded = await register();
+  if (!canSend(deps)) return changedAccount();
+  deps.onPhase?.("signing");
+  const signed = await signExactly(deps.signer, bytes, deps.api.signal);
+  if (!canSend(deps)) return changedAccount();
+  return signed.status === "unsigned" ? notSigned(signed) : { recorded, signature: signed.signature };
 }
 
 /** Nothing was sent: the signer declined, failed, or (a wallet session) signed other bytes than the sponsor's. */

@@ -40,6 +40,7 @@ import { tradableCoinView } from "../coins/swap-model";
 import { committedAtoms, recordLandedBuy } from "../landed-buys.ts";
 import { allowlistLeafQuery, presaleViewerQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
 import type { FeedOverlays } from "../feed-ui/shell-bridge";
+import { useCaptureActiveWallet } from "../use-active-wallet.ts";
 import { useSignInDraft } from "../sign-in-draft";
 import { useCaptureViewerScope, useSocialViewer, type SocialViewer } from "../SignInGate";
 import { useCommitClock } from "./commit-clock";
@@ -231,6 +232,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const queries = useAppQueryClient();
   const walletScope = walletIdentityScope(viewer);
   const captureViewer = useCaptureViewerScope();
+  const captureWallet = useCaptureActiveWallet();
   const readIdentity = useCallback((signal?: AbortSignal) => readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)), signal),
     [api, captureViewer, queries, walletScope]);
   const { sale, wallet, facts, walletCoinsState, readAgain, readingAgain } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
@@ -316,7 +318,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const blastWith: ReturnType<typeof createCommitSender> = (...args) => {
     if (sending.current) return Promise.resolve({ ok: false, message: diagnosticMessage("A buy is already on its way. Check your wallet before trying again.", { code: "execution_unconfirmed" }) });
     sending.current = true;
-    return createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed, readAgain: readOpenForms })(...args)
+    return createCommitSender({ sameViewer: captureViewer(), stillActive: captureWallet(), api, privy, feel, toast, push, balances, queries, confirmed, readAgain: readOpenForms })(...args)
       .finally(() => { sending.current = false; });
   };
 
@@ -483,7 +485,10 @@ function contributionSub(
   return `Paid ${text} · ${receipt.symbol} presale${credit}`;
 }
 
-function createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed, readAgain }: Readonly<{
+function createCommitSender({ sameViewer, stillActive, api, privy, feel, toast, push, balances, queries, confirmed, readAgain }: Readonly<{
+  /** Both taken at the press: whether the same account is signed in, and whether it still trades with this wallet. */
+  sameViewer: () => boolean;
+  stillActive: (address: string) => boolean;
   api: SocialApiOptions;
   privy: RefObject<PrivyCoinSigner | null>;
   feel: ReturnType<typeof useFeelSound>;
@@ -553,6 +558,7 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
       sourceEntryId,
       allowlist: proof,
       onPhase: from.onPhase,
+      canSubmit: () => sameViewer() && stillActive(address),
     }));
     if (result.status === "pending") {
       try { toast("Contribution pending", { id: `commit:${result.digest}`, sub: result.message, transaction: { digest: result.digest, status: "pending" } }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
