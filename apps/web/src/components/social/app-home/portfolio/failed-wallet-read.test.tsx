@@ -106,12 +106,12 @@ test("a failed wallet read waits as long as the server asked", async (t) => {
 test("a first wallet read that failed comes back by itself", async (t) => {
   let up = false;
   const { pass, seen } = await home(t, () => up ? Response.json(walletAt("9")) : failed());
+  const positions = () => seen.portfolio?.positions;
   await pass(1);
-  assert.equal(seen.portfolio?.positions, "unavailable");
+  assert.equal(positions(), "unavailable");
   up = true;
   await pass(20);
-  const positions = seen.portfolio?.positions;
-  assert.ok(typeof positions === "object" && positions.size === 1);
+  assert.deepEqual(positions(), new Set([COIN]));
 });
 
 test("an answered wallet read behind the summary is asked again every five seconds until it catches up", async (t) => {
