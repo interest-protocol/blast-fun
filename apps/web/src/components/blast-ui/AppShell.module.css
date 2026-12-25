@@ -279,17 +279,18 @@
 
 .badgeDot {
   position: absolute;
-  top: 0.125rem;
-  right: 0.125rem;
-  min-width: 1rem;
-  height: 1rem;
-  padding: 0 0.25rem;
+  /* The button and the bell keep their size when the browser's text grows, so the number does too: it would cover the bell. */
+  top: min(0.125rem, 2px);
+  right: min(0.125rem, 2px);
+  min-width: min(1rem, 16px);
+  height: min(1rem, 16px);
+  padding: 0 min(0.25rem, 4px);
   display: grid;
   place-items: center;
   border-radius: 62.4375rem;
   background: var(--pink-ink);
   color: var(--on-pink);
-  font-size: var(--text-2xs);
+  font-size: min(var(--text-2xs), 12px);
   line-height: 1;
   font-weight: 700;
   font-style: normal;
