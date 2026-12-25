@@ -291,6 +291,13 @@ test("reserved coin names and tickers show actionable errors in the form and rev
   assert.match(view(ready({ draft: filledSample() })), /<span class="[^"]*cr-ok[^"]*"><svg[^>]*>.*?<\/svg>Available<\/span>/);
 });
 
+test("a ticker the coin's package cannot carry says so at the field, before Publish", () => {
+  const said = (symbol: string) => errors(view(ready({ draft: { ...filledSample(), symbol }, touched: new Set(["symbol"]) })));
+  assert.deepEqual(said("100X"), ["symbol:Start with a letter"]);
+  assert.deepEqual(said("NEW"), ["symbol:Sui uses this word itself"]);
+  assert.deepEqual(said("X100"), []);
+});
+
 test("UI-20: a left field shows its error; after Review every error shows (the design's crTouched / crTried)", () => {
   const touched = view(ready({ touched: new Set(["name"]) }));
   assert.deepEqual(errors(touched), ["name:Add a name"]);
@@ -374,9 +381,9 @@ test("UI-20: the form stays visible for every session state but a failed load", 
 
 test("an allowlist with any invalid row is blocked instead of skipping or changing values", () => {
   const parsed = parseAllowlist(["address,usdc", `${addr("a1")}, $1,000`, `${addr("A1")},50`, "0x12,10", `${addr("b2")};250.5`, `${addr("c3")}\t0`, ""].join("\n"));
-  assert.deepEqual(parsed.errors.map((error) => error.line), [2, 6]);
+  assert.deepEqual(parsed.errors.map((error) => error.line), [2, 4, 6]);
   assert.equal(parsed.csv, "");
-  assert.equal(parsed.errorCount, 2);
+  assert.equal(parsed.errorCount, 3);
   const clean = parseAllowlist(`${addr("a1")},1000\n${addr("b2")};250.5\n`);
   assert.deepEqual([clean.n, clean.min, clean.max, clean.errorCount], [2, 250.5, 1000, 0]);
   assert.equal(clean.csv, `wallet,cap\n${addr("a1")},1000000000\n${addr("b2")},250500000\n`);

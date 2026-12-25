@@ -52,9 +52,9 @@ const SUI_PRICE = {
 
 test.beforeEach(() => localStorage.clear());
 
-type Answer = Response | (() => Response);
+type Answer = Response | (() => Response | Promise<Response>);
 
-/** The page of an account without a wallet: `pages` answers the signals read by its cursor. With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. `also` answers other reads by their path. */
+/** The page of an account without a wallet: `pages` answers the signals read by its cursor, or by "cursor:list". With `wallet` it reads which one: an earlier answer is cached, and the read after it failed. `also` answers other reads by their path. */
 async function open(t: TestContext, pages: Record<string, SocialSignals | Answer>, { signedIn = true, rewards, wallet, also = {} }: Readonly<{ signedIn?: boolean; rewards?: () => Response | Promise<Response>; wallet?: () => Response; also?: Readonly<Record<string, () => Response | Promise<Response>>> }> = {}) {
   t.mock.method(Date, "now", () => NOW);
   const calls: { method: string; path: string; body: unknown }[] = [];
@@ -66,7 +66,8 @@ async function open(t: TestContext, pages: Record<string, SocialSignals | Answer
       calls.push({ method: init?.method ?? "GET", path, body: init?.body ? JSON.parse(String(init.body)) : null });
     }
     if (url.pathname === "/api/social/me/signals") {
-      const page = pages[url.searchParams.get("cursor") ?? ""]!;
+      const cursor = url.searchParams.get("cursor") ?? "";
+      const page = (pages[`${cursor}:${url.searchParams.get("list")}`] ?? pages[cursor])!;
       if (typeof page === "function") return page();
       return page instanceof Response ? page : Response.json(page);
     }
@@ -343,13 +344,125 @@ test("a coin that moves while another list is open is new again", async (t) => {
   assert.equal(await visit(t, read(trades).slice(0, 2)), "Buys1 new");
 });
 
-test("an opened group reads on through quiet weeks", async (t) => {
-  const older: SocialSignals = { ...EMPTY, trades: [trade("buy", COINS.PUFF, [{ who: "mira", usd: "60", ago: 20 * 24 * HOUR }])] };
-  const page = await open(t, { "": { ...FIRST, next_cursor: "w2" }, w2: { ...EMPTY, next_cursor: "w3" }, w3: older });
+const says = (page: Awaited<ReturnType<typeof open>>, words: string) => waitFor(() => page.container.textContent!.includes(words) || null, `“${words}”`);
+const more = (page: Awaited<ReturnType<typeof open>>) => [...page.container.querySelectorAll("button")].some(({ textContent }) => textContent === "Show more");
+/** The older weeks it read, by their list. */
+const olderReads = (page: Awaited<ReturnType<typeof open>>) => page.calls.flatMap(({ path }) => path.includes("cursor=") ? [path.split("?")[1]] : []);
+const week = (coin: typeof COINS.PUFF, who: "mira" | "kai", days: number, next: string | null): SocialSignals =>
+  ({ ...EMPTY, from_ms: NOW - days * 24 * HOUR, next_cursor: next, trades: [trade("buy", coin, [{ who, usd: "60", ago: days * 24 * HOUR }])] });
+
+test("an opened group offers more only while an older week has a row for it, and reads each week once", async (t) => {
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, "w1:sell": EMPTY, w1: week(COINS.PUFF, "mira", 20, "w2"), w2: week(COINS.NOVA, "kai", 30, null) });
+  await page.shows("Buys", 2);
+  assert.deepEqual(olderReads(page), [], "nobody opened a group");
+  await page.kind("Sells");
+  await waitFor(() => page.container.textContent!.includes("No sells") || null, "that there are no sells");
+  assert.equal(more(page), false);
+  await page.kind("Buys");
+  assert.match((await page.shows("Buys", 3))[2]!, /PUFF/);
+  await page.press("Show more");
+  assert.match((await page.shows("Buys", 4))[3]!, /NOVA/);
+  assert.equal(more(page), false);
+  await page.kind("Sells");
+  await page.kind("Buys");
+  await page.shows("Buys", 4);
+  assert.deepEqual(olderReads(page), ["cursor=w1&list=sell", "cursor=w1&list=buy", "cursor=w2&list=buy"]);
+});
+
+test("under a person a press reads on to their next row, or says there is none", async (t) => {
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, w1: week(COINS.PUFF, "mira", 10, "w2"), w2: week(COINS.PUFF, "mira", 20, "w3"), w3: week(COINS.NOVA, "kai", 30, "w4"), w4: week(COINS.PUFF, "mira", 40, null) });
   await page.shows("Buys", 2);
   await page.kind("Buys");
+  await page.shows("Buys", 3);
+  await page.press("Kai");
+  await page.shows("Buys", 1);
   await page.press("Show more");
-  assert.match((await page.shows("Buys", 3))[2]!, /PUFF/);
+  assert.match((await page.shows("Buys", 2))[1]!, /NOVA/);
+  await page.press("Show more");
+  await says(page, "Nothing older from Kai");
+  assert.deepEqual([page.rows("Buys").length, more(page)], [2, false]);
+  await page.press("Mira");
+  assert.doesNotMatch(page.container.textContent!, /Nothing older/, "nobody asked that about Mira");
+});
+
+test("a press that looks through thirteen weeks in vain says how far back that was, and the next one goes on from there", async (t) => {
+  const weeks = Array.from({ length: 15 }, (_, index) => [`w${index + 1}`, week(COINS.PUFF, "mira", 7 * (index + 1), `w${index + 2}`)]);
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, ...Object.fromEntries(weeks), w16: week(COINS.NOVA, "kai", 112, null) });
+  await page.shows("Buys", 2);
+  await page.kind("Buys");
+  await page.shows("Buys", 3);
+  await page.press("Kai");
+  await page.press("Show more");
+  await says(page, "Looked back to Sep 16");
+  assert.deepEqual([page.rows("Buys").length, more(page), olderReads(page).length], [1, true, 14]);
+  await page.press("Show more");
+  assert.match((await page.shows("Buys", 2))[1]!, /NOVA/);
+  assert.doesNotMatch(page.container.textContent!, /Looked back|Nothing older/);
+});
+
+test("another person or kind picked while a week loads never gets the answer meant for the first", async (t) => {
+  let answer = () => {};
+  const late = new Promise<void>((resolve) => { answer = resolve; });
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, "w1:sell": EMPTY, w1: week(COINS.PUFF, "mira", 10, "w2"), w2: async () => { await late; return Response.json(week(COINS.BRRR, "mira", 20, null)); } });
+  await page.shows("Buys", 2);
+  await page.kind("Buys");
+  await page.shows("Buys", 3);
+  await page.press("Kai");
+  await page.press("Show more");
+  await page.press("Mira");
+  await act(async () => { answer(); });
+  assert.match((await page.shows("Buys", 3))[2]!, /BRRR/);
+  assert.doesNotMatch(page.container.textContent!, /Nothing older/);
+  await page.press("Kai");
+  await says(page, "Nothing older from Kai");
+  await page.kind("Sells");
+  await says(page, "No sells");
+  assert.doesNotMatch(page.container.textContent!, /Nothing older/);
+});
+
+test("with a server that does not know the lists yet, a press reads past the weeks without a row of the open one", async (t) => {
+  const sold = { ...EMPTY, from_ms: NOW - 30 * 24 * HOUR, next_cursor: "w4", trades: [trade("sell", COINS.NOVA, [{ who: "kai", usd: "60", ago: 30 * 24 * HOUR }])] };
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, w1: week(COINS.PUFF, "mira", 10, "w2"), w2: week(COINS.PUFF, "mira", 20, "w3"), w3: sold, w4: week(COINS.BRRR, "kai", 40, null) });
+  await page.shows("Buys", 2);
+  await page.kind("Sells");
+  await waitFor(() => more(page) || null, "the button");
+  await page.press("Show more");
+  assert.match((await page.shows("Sells", 1))[0]!, /NOVA/);
+  await page.press("Show more");
+  await says(page, "Nothing older");
+  assert.equal(more(page), false);
+});
+
+test("a coin stands once: a press reads past an older week that only repeats it", async (t) => {
+  const reached = (coin: typeof COINS.PUFF, percent: number, days: number): SocialSignals["bonding"][number] =>
+    ({ note: note(percent, { kind: "fill", title: `${coin.symbol} reached ${percent}% of its bonding target`, coin, occurred_at_ms: NOW - days * 24 * HOUR }), new: false, curve: null });
+  const page = await open(t, {
+    "": { ...FIRST, next_cursor: "w1", bonding: [reached(COINS.PUFF, 90, 1)] },
+    w1: { ...EMPTY, next_cursor: "w2", bonding: [reached(COINS.PUFF, 70, 10), reached(COINS.NOVA, 60, 10)] },
+    w2: { ...EMPTY, next_cursor: "w3", bonding: [reached(COINS.PUFF, 50, 20)] },
+    w3: { ...EMPTY, bonding: [reached(COINS.BRRR, 40, 30), reached(COINS.NOVA, 30, 30)] },
+  });
+  const [puff] = await page.shows("Bonding", 1);
+  await page.kind("Bonding");
+  const two = await page.shows("Bonding", 2);
+  assert.equal(two[0], puff, "as it is now, not as it was");
+  await page.press("Show more");
+  const three = await page.shows("Bonding", 3);
+  assert.deepEqual(three.slice(0, 2), two);
+  assert.match(three[2]!, /BRRR/);
+  assert.equal(more(page), false);
+});
+
+test("an older week that fails says so on its button, which reads it again", async (t) => {
+  let up = false;
+  const page = await open(t, { "": { ...FIRST, next_cursor: "w1" }, w1: () => up ? Response.json(week(COINS.PUFF, "mira", 20, null)) : Response.json({ error: { code: "bad_request" } }, { status: 400 }) });
+  await page.shows("Buys", 2);
+  await page.kind("Buys");
+  await waitFor(() => page.container.textContent!.includes("Try again") || null, "the retry");
+  up = true;
+  await page.press("Try again");
+  await page.shows("Buys", 3);
+  assert.doesNotMatch(page.container.textContent!, /Try again|Show more/);
 });
 
 test("a failed read offers a retry", async (t) => {

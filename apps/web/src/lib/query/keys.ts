@@ -269,6 +269,8 @@ export const queryKeys = {
       unread: () => [ROOT, "me", "notifications", "unread"] as const,
       arrivals: () => [ROOT, "me", "notifications", "arrivals"] as const,
       signals: (accountId: string) => [ROOT, "me", "notifications", "signals", accountId] as const,
+      /** What a visit read past them, for one group (null: of every one). */
+      olderSignals: (accountId: string, group: string | null = null) => [ROOT, "me", "notifications", "older-signals", accountId, ...group === null ? [] : [group]] as const,
     },
     /** The watchlist: the saved keys and the saved sales' page. */
     watchlist: {

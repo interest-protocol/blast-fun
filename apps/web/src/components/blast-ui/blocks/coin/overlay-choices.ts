@@ -1,7 +1,8 @@
 /** The Overlays menu's fixed choices, shared by the menu (here) and the chart that applies them (`charts/kline`). */
+import { TRADE_MIN_USD } from "@blast/core/modules/launchpad-contract/trade-sizes.ts";
 
-/** The minimum trade sizes the chart offers, in USD; 0 is All. */
-export const MIN_TRADE_SIZES = [0, 1, 10, 50, 100, 500] as const;
+/** The minimum trade sizes the chart offers, in USD; 0 is All. The rest are the ones the trades read answers to. */
+export const MIN_TRADE_SIZES = [0, ...TRADE_MIN_USD] as const;
 export type MinTradeSize = (typeof MIN_TRADE_SIZES)[number];
 /** Dev dust buys used to cover the candles: a fresh chart draws trades of $10 or more. */
 export const DEFAULT_MIN_TRADE: MinTradeSize = 10;

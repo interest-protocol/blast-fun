@@ -3,6 +3,7 @@ import { amountWithSymbol, routedPaidText, sameCoinType } from "#web/components/
 
 import { exactNumber } from "@blast/core/lib/exact-amount.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 
 import type { ParsedAmount } from "../amount.ts";
@@ -426,8 +427,11 @@ export type DcaDraft = Readonly<{
   limitOn?: boolean;
 }>;
 
-export function validRecipient(value: string) {
-  return /^0x[0-9a-f]{64}$/i.test(value) && !/^0x0+$/i.test(value);
+/** Why the wallet a DCA pays is no wallet: the shared words, their first sentence, which is what a button holds. */
+export function recipientBlock(recipient: string): OrderBlock | null {
+  if (!recipient) return missing("recipient", "Enter an address");
+  const problem = payeeProblem(recipient);
+  return problem === null ? null : wrong("recipient", problem.split(".")[0]!);
 }
 
 /** Why a DCA cannot go, or null when it can. */
@@ -437,7 +441,8 @@ export function dcaBlock(market: OrderMarket, draft: DcaDraft, funds: OrderFunds
   if (!Number.isInteger(draft.trades) || draft.trades < 2 || draft.trades > DCA_MAX_TRADES) return missing("count", `Set 2 to ${DCA_MAX_TRADES} ${draft.side}s`);
   const span = spanBlock("every", draft.everyMs, DCA_MIN_EVERY_MS, { name: `Time between ${draft.side}s`, missing: `Set how often to ${draft.side}` });
   if (span) return span;
-  if (draft.customRecipient !== undefined && !validRecipient(draft.customRecipient)) return missing("recipient", "Enter a full Sui wallet address");
+  const recipient = draft.customRecipient === undefined ? null : recipientBlock(draft.customRecipient);
+  if (recipient) return recipient;
   if (draft.limitOn && draft.limit === null) return missing("limit", "Set a market cap limit");
   if (draft.limit !== null && draft.side === "buy" && draft.limit <= market.cap) return wrong("limit", `Set the limit above ${now(draft.limit)}`);
   if (draft.limit !== null && draft.side === "sell" && draft.limit >= market.cap) return wrong("limit", `Set the limit below ${now(draft.limit)}`);

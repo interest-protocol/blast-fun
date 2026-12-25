@@ -2888,9 +2888,10 @@ test("a wide grid joins all 50 rows over one socket after the relay advertises s
 test("an evicted price lapses at its own deadline for the older listener until the topic is reacquired", async () => {
   const s = setup();
   const receipts: string[] = [];
+  let summary = "";
   const coin = "0x" + "b".repeat(64) + "::coin::HELD";
   s.hub.subscribe({ pools: [], priceCoins: [coin], expected: null, listener: {
-    state() {}, prices: ({ prices, lapsed }) => receipts.push(lapsed?.includes(coin) ? "lapsed" : prices[0]!.usd_price),
+    state: (state) => { summary = state; }, prices: ({ prices, lapsed }) => receipts.push(lapsed?.includes(coin) ? "lapsed" : prices[0]!.usd_price),
   } });
   const socket = s.source();
   socket.hello();
@@ -2902,6 +2903,7 @@ test("an evicted price lapses at its own deadline for the older listener until t
   } });
   await settle();
   socket.answer();
+  assert.equal(summary, "over_budget", "a screen tells a place it lost from a lost stream");
   s.advance(99);
   assert.deepEqual(receipts, ["2"]);
   s.advance(1);

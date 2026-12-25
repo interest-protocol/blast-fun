@@ -390,7 +390,9 @@ test("a DCA sends each trade to the chosen Sui address, otherwise uses Aftermath
   assert.equal(dcaRequest(market, draft, "owner", null).customRecipient, undefined);
   assert.equal(dcaRequest(market, { ...draft, customRecipient }, "owner", null).customRecipient, customRecipient);
   assert.equal(dcaBlock(market, { ...draft, customRecipient }, funds(null)), null);
-  for (const bad of ["", "0xabc", "0x" + "0".repeat(64), "0x" + "z".repeat(64)]) {
-    assert.equal(dcaBlock(market, { ...draft, customRecipient: bad }, funds(null))?.field, "recipient");
+  for (const [bad, reason] of [["", "Enter an address"], ["0xabc", "61 characters missing"], [customRecipient.slice(0, -1), "1 character missing"],
+    ["0x" + "0".repeat(64), "Not a wallet"], ["0x" + "z".repeat(64), "Not a Sui address"]] as const) {
+    const block = dcaBlock(market, { ...draft, customRecipient: bad }, funds(null));
+    assert.deepEqual([block?.field, block?.reason], ["recipient", reason], bad);
   }
 });

@@ -105,13 +105,12 @@ function WidePending() {
 
 /** Mounting or settling a trade must not render both lists and every chart again. */
 function HomeQuickBuy({ children, store, ref }: Readonly<{ children: ReactNode; store: QuickBuys; ref: Ref<QuickBuyTap> }>) {
-  const { tap, runner, waitText } = useQuickBuy(store, "page");
+  const { tap, waitText } = useQuickBuy(store);
   useImperativeHandle(ref, () => tap, [tap]);
   const waitId = useId();
   const wait = useMemo(() => (waitText === null ? null : { id: waitId, text: waitText }), [waitId, waitText]);
   return <QuickBuyWalletPending value={wait}>
     {wait ? <span id={wait.id} hidden>{wait.text}</span> : null}
     {children}
-    {runner}
   </QuickBuyWalletPending>;
 }

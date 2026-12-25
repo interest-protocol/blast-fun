@@ -146,8 +146,11 @@ function searchIdentity(coin: SocialTradeCoin) {
   return { name, symbol };
 }
 
+/** What a listed coin's market is asked and matched by. */
+export type ListedMarketAsk = Pick<SearchCoinListing, "coinType" | "presaleId" | "catalogOnly">;
+
 /** One batch for off-board matches. Pre-catalog pools are exact, single-id reads. */
-export function listedMarketBatches(listed: readonly SearchCoinListing[]): string[][] {
+export function listedMarketBatches(listed: readonly ListedMarketAsk[]): string[][] {
   const ordinary = new Set<string>();
   const exact = new Set<string>();
   for (const coin of listed) {

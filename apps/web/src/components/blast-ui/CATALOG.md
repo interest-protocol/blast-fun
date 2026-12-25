@@ -1176,7 +1176,7 @@ The airdrop's wallets as rows of address and (with amounts per wallet) amount, 5
 | Example | Title | Frame |
 | --- | --- | --- |
 | `airdrop-wallet-rows-empty` | One empty row to paste into | both |
-| `airdrop-wallet-rows-same` | Same amount: a repeat and a row to fix | both |
+| `airdrop-wallet-rows-same` | Same amount: a repeat, a system address and a row to fix | both |
 | `airdrop-wallet-rows-amounts` | Amount per wallet: a long symbol and a missing amount | both |
 | `airdrop-wallet-rows-undo` | A removed wallet with Undo | both |
 | `airdrop-wallet-rows-largest` | Amount per wallet, 12 rows: search and Largest first | both |
@@ -1260,13 +1260,15 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 
 [blocks/coin/ChartLegend.tsx](blocks/coin/ChartLegend.tsx) · examples [blocks/coin/ChartLegend.example.tsx](blocks/coin/ChartLegend.example.tsx) · `/dev/ui#blocks/coin/ChartLegend`
 
-The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off.
+The chart's legend: the dev's vesting and transfers, and which trades the marks leave out.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-chart-legend` | Chart legend: dev vested and hidden small trades | both |
 | `coin-chart-legend-dev` | Chart legend: dev only | both |
 | `coin-chart-legend-hidden` | Chart legend: hidden small trades only | both |
+| `coin-chart-legend-since` | Chart legend: dev, and big trades from a day on | both |
+| `coin-chart-legend-all` | Chart legend: every size, from a time on | both |
 
 ### ChartPriceStatus
 
@@ -2198,6 +2200,16 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `blast-mode-bar-buy` | Blast mode's bar, a buy held to its second step | desktop |
 | `blast-mode-bar-sell` | Blast mode's bar, a sale held to its third step | desktop |
 | `blast-mode-bar-none` | Blast mode's bar over a coin you do not hold, with large balances | desktop |
+| `blast-mode-bar-round-gathering` | Blast mode's bar, three quick buys, not sent yet | desktop |
+| `blast-mode-bar-round-buying` | Blast mode's bar, three buys on their way | desktop |
+| `blast-mode-bar-round-asking` | Blast mode's bar, a wallet that asks | desktop |
+| `blast-mode-bar-round-more` | Blast mode's bar, two more behind three on their way | desktop |
+| `blast-mode-bar-round-bought` | Blast mode's bar, three bought | desktop |
+| `blast-mode-bar-round-partly` | Blast mode's bar, one of three not bought | desktop |
+| `blast-mode-bar-round-failed` | Blast mode's bar, none of three bought | desktop |
+| `blast-mode-bar-round-unknown` | Blast mode's bar, nobody can say yet | desktop |
+| `blast-mode-bar-round-eight` | Blast mode's bar, eight buys | desktop |
+| `blast-mode-bar-round-sells` | Blast mode's bar, three sells on their way | desktop |
 
 ### BuyMode
 

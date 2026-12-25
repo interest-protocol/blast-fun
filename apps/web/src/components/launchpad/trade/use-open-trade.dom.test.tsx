@@ -18,7 +18,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 // After the test browser is there: a stop signal made before it is not one of its own.
 const { createCurveTradeControllers, followPendingTrade, leaveTrades } = await import("./curve-trade-provider-model");
-const { dropOpenTrade, followTapTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("./open-trade");
+const { switchAccountSession } = await import("#web/components/social/account-selection.ts");
+const { dropOpenTrade, keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("./open-trade");
 const { useOpenTrade } = await import("./use-open-trade");
 const { readTradeSettlement } = await import("#web/components/social/trade/trade-settlement.ts");
 type LastTrade = import("./use-open-trade").LastTrade;
@@ -144,12 +145,10 @@ test("a sponsor that refuses the signed trade, and an account that changes after
   window.localStorage.clear();
   const fixture = createTradeFixtureChain({ quoteType: CREATE_TEST_SUI_QUOTE_TYPE });
   const chain = { client: fixture.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" } as const;
-  let here = true;
   let onSigned = () => {};
   let kept = 0;
   const buy = async (who: typeof signer) => {
     const controllers = createCurveTradeControllers({
-      canSubmit: () => here,
       chain,
       signers: { kinds: [who.kind], current: () => who, connect: async () => who },
       launchId: TRADE_LAUNCH_ID,
@@ -175,9 +174,9 @@ test("a sponsor that refuses the signed trade, and an account that changes after
   assert.match(await buy(privy), /Blast could not sponsor this trade/);
   assert.deepEqual([kept, Object.keys(window.localStorage)], [1, []]);
   kept = 0;
-  onSigned = () => { here = false; };
+  onSigned = () => assert.equal(switchAccountSession("wallet", () => {}), true);
   assert.match(await buy(privy), /Your account changed/);
-  assert.deepEqual([kept, Object.keys(window.localStorage)], [1, []]);
+  assert.deepEqual([kept, Object.keys(window.localStorage).filter((key) => key.startsWith("blast:open-trade"))], [1, []]);
 });
 
 /** What Blast's sponsor answers: the buy as asked, with its own gas. */
@@ -194,12 +193,12 @@ async function sponsoredBuy(client: Awaited<ReturnType<typeof lostBuy>>["fixture
 }
 
 /** Trades that were signed before this page, each some minutes ago. */
-function open(t: TestContext, ...trades: readonly Readonly<{ digest: string; side: "buy" | "sell"; minutes: number }>[]) {
+function open(t: TestContext, ...trades: readonly Readonly<{ digest: string; side: "buy" | "sell"; minutes: number; tapped?: boolean }>[]) {
   window.localStorage.clear();
   t.after(() => window.localStorage.clear());
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
-  for (const { digest, side, minutes } of trades) {
-    keepOpenTrade(place, { digest, side, sponsored: true }, Date.now() - minutes * 60_000);
+  for (const { digest, side, minutes, tapped } of trades) {
+    keepOpenTrade(place, { digest, side, tapped, sponsored: true }, Date.now() - minutes * 60_000);
     leaveOpenTrade(digest);
   }
   return waiter(t);
@@ -254,16 +253,13 @@ test("a later trade of the coin does not hide an open one: each is told, and the
   assert.deepEqual([page.ends, page.last()], [["buy confirmed", "sell confirmed"], null]);
 });
 
-test("a one-tap trade is told by its own toast only, and a clock that was set back holds the button no longer than half a minute", async (t) => {
-  const wait = open(t, { digest: "tap", side: "buy", minutes: -10 });
+test("a one-tap trade is told by its own coin only, and a clock that was set back holds the button no longer than half a minute", async (t) => {
+  const wait = open(t, { digest: "tap", side: "buy", minutes: -10, tapped: true });
   let end: TradeSettlement = "pending";
-  const ask = async () => end;
-  const told: string[] = [];
-  void followTapTrade("tap", ask, () => true).then((now) => told.push(now));
-  const page = await form(t, ask);
+  const page = await form(t, async () => end);
   await wait(32_000);
   assert.equal(page.last()?.now, "unsure");
   end = "confirmed";
   await wait(60_000);
-  assert.deepEqual([told, page.ends, page.last(), leftOpen(place)], [["confirmed"], [], null, []]);
+  assert.deepEqual([page.ends, page.last(), leftOpen(place)], [[], null, []]);
 });

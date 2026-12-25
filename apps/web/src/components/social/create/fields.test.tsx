@@ -6,6 +6,7 @@ import { installTestDom, setInputValue } from "../../../../test/fixtures/social/
 const dom = installTestDom();
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { SuiGrpcClient } = await import("@mysten/sui/grpc");
 const { CrIn, FoldSection, useFold } = await import("./fields");
 
 function Figure({ start }: Readonly<{ start: number }>) {
@@ -25,6 +26,28 @@ test("#1012: a zero figure starts empty under a 0 placeholder, so typing is exac
   assert.equal(input.value, "250", "not 0250");
   await act(async () => root.render(<Figure key="set" start={1_500} />));
   assert.equal(container.querySelector("input")!.value, "1,500", "a figure that is set still shows");
+});
+
+function Wallet() {
+  const [value, setValue] = useState<string | number>("");
+  const [left, setLeft] = useState(false);
+  return <CrIn addressError={left ? "Not a Sui address: Team" : ""} bad={left} label="Team: Wallet" onLeave={() => setLeft(true)} onValue={setValue} path="team.0.address" type="addr" value={value} />;
+}
+
+test("a share's wallet never reads @alice as alice.sui, however long the name is", async (t) => {
+  const lookup = t.mock.method(SuiGrpcClient.prototype, "resolveNameServiceAddress", async () => ({ address: `0x${"a".repeat(64)}` }));
+  const container = dom.document.createElement("div"); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  for (const name of ["@alice", "pay@alice", `@${"a".repeat(70)}`]) {
+    await act(async () => root.render(<Wallet key={name} />));
+    const input = container.querySelector("input")!;
+    await act(async () => { input.focus(); setInputValue(input, name); input.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
+    assert.equal(input.getAttribute("aria-invalid"), null, "nothing is called wrong while it is typed");
+    await act(async () => input.blur());
+    assert.deepEqual([input.value, input.getAttribute("aria-invalid"), container.querySelector('[data-err="team.0.address"]')?.textContent], [name, "true", "Use a 0x address or name.sui"]);
+  }
+  assert.equal(lookup.mock.callCount(), 0);
 });
 
 function Folded({ errors }: Readonly<{ errors: string }>) {

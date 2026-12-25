@@ -3,6 +3,7 @@ import test from "node:test";
 import type { ContextType } from "react";
 import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import type { LegendNote } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 
@@ -288,20 +289,23 @@ test("the legend stands on the foot it is given, short of the price axis, and Sh
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   let cleared = 0;
-  const hidden = { text: "141 trades under $10 hidden", count: 141 };
-  const show = (notes: typeof hidden | null) => act(async () => root.render(
-    <ChartLegend signals={[]} hidden={notes} onShowAll={() => { cleared++; }} foot={300} axis={64} />,
+  const hidden: LegendNote = { text: "Trades under $10 hidden", short: null, under: 10 };
+  const show = (note: LegendNote | null) => act(async () => root.render(
+    <ChartLegend signals={[]} note={note} onShowAll={() => { cleared++; }} foot={300} axis={64} />,
   ));
   await show(hidden);
   const legend = container.querySelector<HTMLElement>("[data-chart-legend]")!;
   assert.equal(legend.style.getPropertyValue("--legend-foot"), "300px", "anchored to the pane's foot");
   assert.equal(legend.style.getPropertyValue("--legend-axis"), "72px", "short of the price axis, and only as wide as its chips");
-  assert.match(legend.textContent ?? "", /141 trades under \$10 hidden/, "the wide form says what the filter left off");
+  assert.match(legend.textContent ?? "", /Trades under \$10 hidden/, "the wide form says what the filter left off");
   const button = container.querySelector<HTMLButtonElement>("[data-chart-legend] button")!;
   assert.match(button.textContent ?? "", /Show all/);
-  assert.match(button.textContent ?? "", /Show 141 hidden/, "the narrow form carries the count in its button");
+  assert.match(button.textContent ?? "", /Show under \$10/, "the narrow form names the hidden size on its button");
   await act(async () => button.click());
   assert.equal(cleared, 1);
+  await show({ text: "Trades since 09:12", short: "Since 09:12", under: null });
+  assert.match(container.textContent ?? "", /Trades since 09:12/);
+  assert.equal(container.querySelector("[data-chart-legend] button"), null, "every size is shown already: nothing to press");
   await show(null);
   assert.equal(container.querySelector("[data-chart-legend]"), null, "nothing to say: no legend");
 });

@@ -324,7 +324,7 @@
 [data-phone-home] .row .tile :is(:global(.lr-r40), :global(.lr-ring)) {
   display:flex; align-items:center; justify-content:center; flex:0 0 2rem; width:2rem; height:2rem; margin:0; position:relative;
 }
-[data-phone-home] .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
+[data-phone-home] .row .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 
 /* A long ticker uses the chart line too, then ends with "…". A third line would run into the next row. */
 [data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) {

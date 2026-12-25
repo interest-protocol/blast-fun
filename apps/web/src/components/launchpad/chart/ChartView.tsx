@@ -63,10 +63,11 @@ import type { ChartSource } from "./chart-client";
 import { chartExtents, type DrawnSeries } from "./chart-geometry";
 import { personTrades, retainCreatorTrades } from "#web/components/charts/kline/people-bubbles.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, ShowDevTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
+import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, EarlierCandlesFrom, OwnTradeHistory, ShowDevTrades, ShowGraduated, ShowOwnTrades } from "#web/components/charts/kline/chart-coin.ts";
 import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
+import { ChartTradesFrom, type TradesFrom } from "#web/components/charts/kline/sized-trades.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
 import { NO_VALUE, venueName } from "@blast/core/lib/format.ts";
@@ -799,10 +800,31 @@ function useOverlaysShown(menu: boolean) {
   return [on || !menu, toggle] as const;
 }
 
+/**
+ * Where the coin on the chart keeps its trades: every pool's in one list, the curve's and the venue's alike. A graduated
+ * sale's coin has no such list, only its pool's.
+ */
+function useTradesFrom(view: ChartViewControls, pool: string | null): TradesFrom | null {
+  const coin = useContext(ChartCoin);
+  const listed = !useContext(OwnTradeHistory);
+  const { curvePoolKey, expected } = view.source;
+  const { venuePoolKey } = view;
+  const merged = curvePoolKey !== null || listed ? coin : null;
+  return useMemo(() => pool === null ? null : {
+    source: merged ? { coinType: merged } : { poolKey: pool },
+    expected,
+    pools: [curvePoolKey, venuePoolKey].filter(key => key !== null),
+  }, [merged, pool, expected, curvePoolKey, venuePoolKey]);
+}
+
 function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewControls; visible: boolean; children: ReactNode }>) {
   // PoolChart captures Coin-page context before sale embeds install their own marker provider.
   const { source } = view;
-  const levels = useTradeLevels({ expected: source.expected, pool: groupedPool(view), quoteUsd: view.quoteUsd,
+  const pool = groupedPool(view);
+  const from = useTradesFrom(view, pool);
+  // Only a Blast curve and its pool have their trades labelled, so only their coin has whales worth a search.
+  const whalesFrom = source.curvePoolKey === null ? null : from;
+  const levels = useTradeLevels({ expected: source.expected, pool, from: whalesFrom, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   const groups = levels?.result?.levels;
   const averages = levels?.averages.on;
@@ -810,7 +832,9 @@ function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewCon
     .filter(level => averages || level.marks?.length)
     .map(level => ({ ...level, hideLine: !averages })),
   [groups, averages]);
-  return <LevelControls value={levels}><ChartLevels value={visible && plotted.length ? plotted : null}>{children}</ChartLevels></LevelControls>;
+  return <LevelControls value={levels}><ChartTradesFrom value={from}>
+    <ChartLevels value={visible && plotted.length ? plotted : null}>{children}</ChartLevels>
+  </ChartTradesFrom></LevelControls>;
 }
 
 function useChartTraders(keepContext: boolean) {

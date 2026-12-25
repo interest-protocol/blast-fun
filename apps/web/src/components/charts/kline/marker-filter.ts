@@ -1,5 +1,6 @@
 import { createContext } from "react";
 import { isOwnTrade, type PersonTrade } from "./people-bubbles.ts";
+import type { LegendNote } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
 import { DEFAULT_MIN_TRADE, MIN_TRADE_SIZES, type MinTradeChoice, type MinTradeSize } from "#web/components/blast-ui/blocks/coin/overlay-choices.ts";
 
 export { DEFAULT_MIN_TRADE, MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice, type MinTradeSize } from "#web/components/blast-ui/blocks/coin/overlay-choices.ts";
@@ -22,27 +23,29 @@ export function clearsMinimum({ usd, side, dev, own }: Sized, min: MinTradeSize)
   return usd >= min;
 }
 
-/** The trades that clear `min`, and the ids of those left off, so the chart can say how many it hid. `own` and `callsign` are the viewer's (`isOwnTrade`). */
+/**
+ * The trades that clear `min`, whether any was left off, and whether any stayed only because its size is unknown.
+ * `own` and `callsign` are the viewer's (`isOwnTrade`).
+ */
 export function filterPersonTrades(trades: readonly PersonTrade[], min: MinTradeSize, own: ReadonlySet<string>, callsign?: string) {
-  const shown: PersonTrade[] = [];
-  const hidden: string[] = [];
-  for (const trade of trades) {
-    if (clearsMinimum({ usd: trade.usd, side: trade.side, dev: trade.labels.includes("deployer"), own: isOwnTrade(trade, own, callsign) }, min)) shown.push(trade);
-    else hidden.push(hiddenKey(trade.timestampMs, trade.side, trade.meme));
-  }
-  return { shown, hidden };
+  const clears = (trade: PersonTrade, usd: number | null) =>
+    clearsMinimum({ usd, side: trade.side, dev: trade.labels.includes("deployer"), own: isOwnTrade(trade, own, callsign) }, min);
+  const shown = trades.filter(trade => clears(trade, trade.usd));
+  return { shown, hidden: shown.length < trades.length, unsized: shown.some(trade => trade.usd === null && !clears(trade, 0)) };
 }
 
 /**
- * One hidden trade, keyed by time, side and coin atoms (a sale's feed has no quote atoms), so a trade both the tape and a trader group report counts
- * once while two trades in the same checkpoint (one timestamp) still count twice.
+ * What the marks leave out, in one line: the trades under the size filter, and every trade before `since`, the day or
+ * time the marks begin. It names no count: the page reads only the marked trades, so it cannot know how many it hid.
+ * `unsized`: some marks are of trades with no known size, so the line does not call them all big.
  */
-export const hiddenKey = (timestampMs: number, side: "buy" | "sell", meme?: bigint | null) => `${timestampMs}:${side}:${meme ?? ""}`;
-
-/** "31 trades under $10 hidden": nothing when none are. */
-export function hiddenText(count: number, min: MinTradeSize): string | null {
-  if (!count || min === 0) return null;
-  return `${count.toLocaleString("en-US")} ${count === 1 ? "trade" : "trades"} under $${min} hidden`;
+export function marksNote({ hidden, unsized }: Readonly<{ hidden: boolean; unsized: boolean }>, min: MinTradeSize, since: string | null): LegendNote | null {
+  const under = min === 0 ? null : min;
+  if (since) {
+    const orUnknown = unsized ? ", or of unknown size," : "";
+    return { text: under ? `Trades of $${under} or more${orUnknown} since ${since}` : `Trades since ${since}`, short: `Since ${since}`, under };
+  }
+  return hidden && under ? { text: `Trades under $${under} hidden`, short: null, under } : null;
 }
 
 /** The chart's size filter, shared by its Overlays menu, the markers and the hidden-trades note. */

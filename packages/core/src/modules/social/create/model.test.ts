@@ -104,6 +104,10 @@ test("the preview's figures are the design's crTerms", () => {
 test("each check of the design, with its message", () => {
   const base = filled();
   assert.deepEqual(messages({ ...base, symbol: "M" }), ["token:symbol:Use 2 to 10 letters or digits"]);
+  for (const symbol of ["100X", "67", "4CHAN"]) assert.deepEqual(messages({ ...base, symbol }), ["token:symbol:Start with a letter"], symbol);
+  assert.deepEqual(messages({ ...base, symbol: "NEW" }), ["token:symbol:Sui uses this word itself"]);
+  assert.deepEqual(messages({ ...base, symbol: "ADDRESS" }), [], "a word of the launch's package alone");
+  assert.deepEqual(messages({ ...base, symbol: "X100" }), []);
   assert.deepEqual(messages({ ...base, supply: 0 }), ["token:supply:Set a supply"]);
   assert.deepEqual(messages({ ...base, target: 0 }), ["raise:target:Set a target"]);
   assert.deepEqual(messages({ ...base, min_commitment: 30_000 }), ["join:min_commitment:The minimum is above the maximum"]);
@@ -122,7 +126,7 @@ test("each check of the design, with its message", () => {
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, address: "0x12" }, base.token_recipients[1]!] }),
-    ["split:token_recipients.0.address:Not a Sui address: Team"],
+    ["split:token_recipients.0.address:62 characters missing: Team"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, cliff: 13 }, base.token_recipients[1]!] }),
@@ -148,7 +152,7 @@ test("the contract's own limits the design leaves to the chain (OA-13)", () => {
   assert.deepEqual(messages({ ...base, target: 20_000_000_000 }).slice(0, 1), ["raise:target:Use at most $10B"]);
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, address: addr("0") }, base.token_recipients[1]!] }),
-    ["split:token_recipients.0.address:Zero address: Team"],
+    ["split:token_recipients.0.address:Not a wallet: Team"],
   );
   assert.deepEqual(
     messages({ ...base, token_recipients: [{ ...base.token_recipients[0]!, duration: 121, cliff: 0 }, base.token_recipients[1]!] }),

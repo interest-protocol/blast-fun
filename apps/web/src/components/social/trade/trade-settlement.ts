@@ -2,12 +2,16 @@ import type { ClientWithCoreApi } from "@mysten/sui/client";
 
 import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import type { TradeSettlement } from "./trade-kit.ts";
+import type { PressEnd } from "./trade-rounds.ts";
 
 /** How long a form waits for a trade whose answer got lost. It is free again after that, and says that the trade may still land. */
 export const LOST_ANSWER_MS = 30_000;
 /** What a form says meanwhile, and after it. */
 export const checkingLast = (side: "buy" | "sell") => `Checking your last ${side}`;
 export const lastMayLand = (side: "buy" | "sell") => `Your last ${side} may still go through. Check your activity before you ${side} again.`;
+
+/** The end of a one-tap trade nobody can speak for. It never says "not bought": a second try could pay twice. */
+export const NOBODY_KNOWS = { kind: "failed", message: "Couldn’t check the trade. See your activity before trying again.", unsure: true } as const satisfies PressEnd;
 
 /** What a form being filled in has to say. That its last trade may still land has its own words, and never hides a problem. */
 export function formNotice(notice: Readonly<{ message: string; unresolved?: true }> | null, lastTrade: object | null): string | null {
@@ -59,19 +63,16 @@ export async function followTrade<End extends string>(check: () => Promise<End |
   return "pending";
 }
 
-/** How a one-tap trade ended. `unsure`: it may have been sent, and nobody could say. */
-type TapOutcome = Readonly<{ kind: string; message?: string; sent?: boolean; recheck?: () => Promise<TradeSettlement>; unsure?: true; received?: string; paid?: string }>;
-
 /** What left the wallet. A curve in another coin was paid through it: "12.4 USDC → 5 SUI". */
 export function walletPaid(paid: string | undefined): string | undefined {
   return paid?.split(" → ")[0];
 }
 
 /** Ends the coin's own words (`showTrade`) as the trade ended. A sent trade that is followed goes on. */
-export function showTapEnd(show: TradeShow, { kind, message, sent, recheck, unsure, received, paid }: TapOutcome, currentViewer: boolean, unavailable: string): void {
+export function showTapEnd(show: TradeShow, end: PressEnd, currentViewer: boolean, unavailable: string): void {
   if (!currentViewer) show("unknown");
-  else if (unsure) show("unknown", message);
-  else if (kind !== "ok") show("failed", message ?? unavailable);
-  else if (!sent) show("confirmed", undefined, received ?? walletPaid(paid));
-  else if (!recheck) show("unknown", "Sent. See your activity for how it ended.");
+  else if (end.kind === "ok") {
+    if (!end.sent) show("confirmed", undefined, end.received ?? walletPaid(end.paid));
+  } else if (end.kind === "fallback") show("failed", unavailable);
+  else show(end.kind === "failed" && end.unsure ? "unknown" : "failed", end.message);
 }

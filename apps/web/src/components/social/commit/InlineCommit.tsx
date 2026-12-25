@@ -1,26 +1,21 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { useState, useRef, useSyncExternalStore, useEffect, useLayoutEffect, type ReactNode } from "react";
 
-import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
-
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { isSaleDetail } from "#web/components/presale-pages/presales-client.ts";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { QueryRefusal } from "#web/lib/query/client.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { walletCoinViews, type WalletCoinView } from "../coins/coin-model";
-import { presaleDetailQuery } from "../queries";
 import { useCommitClock } from "./commit-clock";
 import type { CommitFacts, CommitKit } from "./commit-kit";
 import type { QuoteSnapshot } from "./commit-quote";
-import { commitFactsAt, isOlderRead, viaEntryOf } from "./commit-view";
+import { commitFactsAt, viaEntryOf } from "./commit-view";
 import { panelClass, type CommitPlace } from "./commit-place.tsx";
 import { CommitPanel, type CommitDraft, type CommitPanelProps } from "./CommitPanel";
 import { PresalePageLink } from "./PresalePageLink";
 import { SaleRaise } from "./SaleRaise";
+import { useSaleAround } from "./use-sale-around.ts";
 import { useWhileActive } from "./use-while-active.ts";
 import styles from "./commit.module.css";
 
@@ -88,19 +83,6 @@ type InlineCommitPurchase = Readonly<{
 
 const placeOf = (purchase: InlineCommitPurchase | undefined): CommitPlace => (purchase ? purchase.place ?? "window" : "page");
 
-/**
- * The sale as the page or window around the form last read it. The form only listens: it asks the server for nothing.
- * An answer older than the one on screen, and one that comes while the window closes, change nothing.
- */
-function useSaleAround(presaleId: string, active: boolean): SocialPresaleDetail | undefined {
-  const { data } = useQuery({ ...presaleDetailQuery(presaleId), enabled: false }, useAppQueryClient());
-  const [held, setHeld] = useState<SocialPresaleDetail>();
-  const shown = held?.presale.presale_id === presaleId ? held : undefined;
-  if (!active || data === shown || !isSaleDetail(data, presaleId) || (shown && isOlderRead(data, shown))) return shown;
-  setHeld(data);
-  return data;
-}
-
 const stillReading = ({ facts, loading, failed }: QuoteSnapshot<CommitFacts>) => facts === null && (loading || !failed);
 
 export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchaseState }: Readonly<{
@@ -134,7 +116,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
   const draftChange = (next: CommitDraft) => { setPayCoin(next.paymentCoin); onDraftChange?.(next); };
   // Its own clock: a second's tick redraws this panel, not the page or sheet around it.
   const nowMs = useCommitClock();
-  const saleAround = useSaleAround(presaleId, active);
+  const saleAround = useSaleAround(presaleId, { active });
   const facts = commitFactsAt(snapshot.facts, nowMs, saleAround);
   const sale = facts?.sale ?? null;
   if (stillReading(snapshot)) return <div className={frame} aria-busy="true" data-presale-state="loading">{fallback}</div>;

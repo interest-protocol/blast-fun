@@ -117,7 +117,7 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
   const stale = Promise.withResolvers<{ address: string }>();
   const recipient = `0x${"a3".repeat(32)}`;
   const typedAddress = `0x${"b4".repeat(32)}`;
-  t.mock.method(SuiGrpcClient.prototype, "resolveNameServiceAddress", async ({ name }: { name: string }) =>
+  const lookup = t.mock.method(SuiGrpcClient.prototype, "resolveNameServiceAddress", async ({ name }: { name: string }) =>
     name === "first.sui" ? stale.promise : { address: name === "kotaro.sui" ? recipient : null }
   );
   const container = document.createElement("div");
@@ -159,6 +159,16 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
     stale.resolve({ address: `0x${"c5".repeat(32)}` });
   });
   assert.equal(to.value, typedAddress);
+
+  // On Blast @kotaro is a trader, and kotaro.sui can belong to somebody else.
+  await act(async () => {
+    to.focus();
+    edit(to, "@kotaro");
+    to.blur();
+  });
+  assert.deepEqual([to.value, to.getAttribute("aria-invalid"), withdrawButton()], ["@kotaro", "true", undefined]);
+  assert.match(container.textContent!, /Use a 0x address or name\.sui/);
+  assert.equal(lookup.mock.callCount(), 1, "only first.sui was looked up");
 
   // `onBlur` is the only thing that starts a SuiNS lookup (`CoinSheet.tsx`), so this step owns the
   // focus it blurs, as the two steps above do. It used to rely on the focus the previous step left,

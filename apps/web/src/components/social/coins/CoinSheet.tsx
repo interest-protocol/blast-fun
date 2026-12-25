@@ -1117,7 +1117,7 @@ function WithdrawDestination({ id, to, locked, bad, message, onChange, onResolve
         />
       </FieldBox>
       <span aria-live="polite" className={clsx(styles.msg, badAddress && styles.bad)} id={`${id}-msg`}>
-        <WithdrawAddressMessage destination={destination} fallback={message} />
+        <WithdrawAddressMessage destination={destination} fallback={destination.refusal ?? message} />
       </span>
       <span className="sr-only" role="status">{destination.confirmation}</span>
     </div>

@@ -100,7 +100,7 @@ test("desktop: a worse curve move during the countdown stops before signing", as
 
   const build = home.page.waitForRequest((request) =>
     new URL(request.url()).pathname === "/api/social/trades/curve-buy" && request.method() === "POST");
-  await buy.click();
+  await dialog.getByRole("button", { name: "Price changed. Confirm buy" }).click();
   const { min_out } = (await build).postDataJSON() as { min_out: string };
   assert.equal(BigInt(min_out), atomsOf(updated));
   assert.equal((await home.wallet.next(15_000)).kind, "signTransaction");

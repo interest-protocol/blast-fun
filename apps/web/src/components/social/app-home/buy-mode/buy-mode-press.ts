@@ -4,13 +4,11 @@
  * then: this coin, this amount, this side. If anything changed since the press, or the mouse left the coin,
  * nothing is sent and the coin says so.
  */
-import { BUY_MODE_COIN, tradeWords, type BuyModeFaceHandle, type BuyModeNews, type BuyModeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { BUY_MODE_COIN, SETTLE_MS, tradeWords, type BuyModeFaceHandle, type BuyModeNews, type BuyModeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { FeelHoldGesture, type HoldOutcome, type HoldScope } from "#web/components/blast-feel/feel-hold-gesture.ts";
 import type { FeelEventTarget, FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 
-/** A coin that just came or moved, and a window just clicked back to life, take no press this long. */
-export const SETTLE_MS = 500;
-/** Nor does a page that just moved. */
+/** A page that just moved takes no press this long. */
 export const SCROLL_MS = 300;
 const LOOK_MS = 250;
 /** Less than this is a hover's own lift, not a move. */

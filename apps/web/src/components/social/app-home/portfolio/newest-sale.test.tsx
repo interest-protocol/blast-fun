@@ -5,6 +5,7 @@ import test from "node:test";
 import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { Portfolio } from "./use-portfolio.tsx";
 
 const { document } = installTestDom();
@@ -13,6 +14,7 @@ const { createRoot } = await import("react-dom/client");
 const { toast } = await import("sonner");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ownTradeOf, ownTrades } = await import("#web/components/blast-feel/trade-show.ts");
+const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { ShellPortfolioProvider } = await import("../../shell-portfolio-context.tsx");
 const { NO_SHELL_PORTFOLIO } = await import("../../shell-portfolio-context-model.ts");
 const { portfolioQuery } = await import("../../queries.ts");
@@ -39,6 +41,9 @@ const hooks = registerHooks({
 const { usePortfolio } = await import("./use-portfolio.tsx");
 hooks.deregister();
 
+/** The shell's trades, whose answers never come. */
+const tradeKit = { signedIn: true, batch: () => new Promise(() => {}) } as unknown as TradeKit;
+
 test("a Sell button kept from an earlier update sells the way the page would sell now", async (t) => {
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(() => {}));
   const client = createTestQueryClient({ queries: { gcTime: Infinity, staleTime: Infinity } });
@@ -55,7 +60,7 @@ test("a Sell button kept from an earlier update sells the way the page would sel
     useLayoutEffect(() => { portfolio = now; });
     return null;
   }
-  const show = (pay: "sui" | "usdc") => act(async () => root.render(withQueryClient(client, <ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Home pay={pay} /></ShellPortfolioProvider>)));
+  const show = (pay: "sui" | "usdc") => act(async () => root.render(withQueryClient(client, <FeedOverlaysProvider value={{ tradeKit, trading: true }}><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Home pay={pay} /></ShellPortfolioProvider></FeedOverlaysProvider>)));
   await show("sui");
   const kept = portfolio.quickSell(COIN);
   assert.deepEqual([kept.held, kept.disabledReason, kept.out], [true, undefined, "SUI"]);

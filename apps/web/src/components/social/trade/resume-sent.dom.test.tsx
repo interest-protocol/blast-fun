@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { normalizeSuiAddress } from "@mysten/sui/utils";
+
+import { batchWorld, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
+const { resumeSentTrades } = await import("./resume-sent.ts");
+const { adoptSentTrades } = await import("./sent-trades.ts");
+const { keepOpenTrade, leaveOpenTrade, leftOpen, lookForOpenTrades } = await import("#web/components/launchpad/trade/open-trade.ts");
+
+const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
+
+test("trades sent before a reload say how they ended, each on its own coin, and once, also with the page of one open", async (t) => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
+  t.after(async () => act(async () => root.unmount()));
+  const wallet = normalizeSuiAddress("0xf1");
+  const place = { launchId: normalizeSuiAddress("0x1a"), address: wallet };
+  const [landed, stopped] = ["A".repeat(43), "B".repeat(43)];
+  const coin = (side: "buy" | "sell", symbol: string) => ({ side, coin: fixtureCoinType(symbol), symbol, amount: side === "buy" ? "1 SUI" : "25%" });
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
+    { digest: landed, sentAt: Date.now(), coins: [{ ...coin("buy", "MOON"), launchId: place.launchId }, coin("sell", "NOVA")], objects: [] },
+    { digest: stopped, sentAt: Date.now(), coins: [coin("buy", "KITE")], objects: [] },
+  ]));
+  // The coin's page looks for it too, and may be the first to know.
+  keepOpenTrade(place, { digest: landed, side: "buy", sponsored: true, tapped: true }, Date.now() - 60_000);
+  leaveOpenTrade(landed);
+  const toldByPage: string[] = [];
+  lookForOpenTrades(place, async () => "confirmed", () => true, (_trade, end) => void toldByPage.push(end));
+  await waitFor(() => leftOpen(place).length === 0, "the page's own look");
+  const world = batchWorld(wallet);
+  world.outcome = (digest) => digest === landed ? RAN_WELL : stoppedAt(0);
+  const kit = { batch: async () => world.deps };
+  await act(async () => { await Promise.all([resumeSentTrades(kit), resumeSentTrades(kit)]); });
+  await waitFor(() => /Bought MOON for 1 SUI/.test(words()) && /Sold NOVA/.test(words()) && /KITE not bought\. It failed on Sui/.test(words()), "every coin's end");
+  assert.deepEqual([world.moved, world.requests, world.signed], [2, [], []], "nothing is built or signed again");
+  assert.equal(window.localStorage.getItem(`blast:sent-trades:${wallet}`), null);
+  assert.deepEqual([adoptSentTrades(wallet), toldByPage], [[], []]);
+});
+
+test("a trade Sui no longer knows after its last moment is let go: its coin says once that nobody can say", async (t) => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
+  t.after(async () => act(async () => root.unmount()));
+  const wallet = normalizeSuiAddress("0xf2");
+  const place = { launchId: normalizeSuiAddress("0x1b"), address: wallet };
+  const [digest, sentAt] = ["D".repeat(43), Date.now() - 16 * 60_000];
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
+    { digest, sentAt, sponsored: true, coins: [{ side: "buy", coin: fixtureCoinType("LOST"), symbol: "LOST", amount: "1 SUI", launchId: place.launchId }], objects: [] },
+  ]));
+  keepOpenTrade(place, { digest, side: "buy", sponsored: true, tapped: true }, sentAt);
+  const world = batchWorld(wallet);
+  world.outcome = () => null;
+  void resumeSentTrades({ batch: async () => world.deps });
+  await waitFor(() => /LOST: Couldn’t check the trade\. See your activity before trying again\./.test(words()) && !/Buying LOST/.test(words()), "the coin's end");
+  assert.doesNotMatch(words(), /LOST not bought|Bought LOST/);
+  assert.deepEqual(Object.keys(window.localStorage).filter((key) => /sent-trades|open-trade/.test(key)), [], "a reload finds nothing to look for");
+});
