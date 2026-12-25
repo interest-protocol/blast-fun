@@ -382,7 +382,7 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
     else if (!/^[A-Z0-9]{2,10}$/.test(draft.symbol)) add("token", "symbol", "Use 2 to 10 letters or digits");
     // The coin's Move module is named after the ticker, and a Move name starts with a letter.
     else if (/^[0-9]/.test(draft.symbol)) add("token", "symbol", "Start with a letter");
-    else if (isCoinPackageWord(draft.symbol)) add("token", "symbol", COIN_PACKAGE_WORD_ISSUE);
+    else if (isCoinPackageWord("presale", draft.symbol)) add("token", "symbol", COIN_PACKAGE_WORD_ISSUE);
   }
 
   function tokenAndLinks() {
