@@ -178,7 +178,12 @@
 /* At large text sizes the rail leaves less room than a viewport query predicts. The logo, a page's way back, the bell
    and the account keep theirs; the balance gives way (DesktopPortfolio.module.css). */
 .bar { container: home-header / inline-size; }
-@container home-header (width < 32rem) {
+/* Blast mode kept on gives its words first: the bolt, its spoken name and its tip stay. */
+@container home-header (width < 45rem) {
+  [data-blast-ui] .actions .kept.kept { --px: 0px; }
+  .keptWords { display: none; }
+}
+@container home-header (width < 40rem) {
   [data-blast-ui] .bar .in {
     padding-inline: .25rem;
     column-gap: 0;

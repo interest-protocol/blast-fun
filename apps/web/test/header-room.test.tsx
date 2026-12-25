@@ -26,6 +26,7 @@ const { styles, parts: [{ AppShell }, { HelmetMark }, { BackLink }, { DesktopHea
   import("../src/components/blast-ui/blocks/home/desktop/DesktopHeader.example.client.tsx"),
   import("../src/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx"),
 ]));
+const { blastModeSwitch } = await import("../src/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts");
 
 const none = () => {};
 const router = { push: none, replace: none, refresh: none, back: none, forward: none, prefetch: none, bfcacheId: "" };
@@ -45,8 +46,13 @@ const MONEY: Readonly<Record<string, ReactNode>> = {
   "no valuation": <><DesktopBalance header={{ value: null, today: null }} onWallet={none} portfolio={null} tokens={tokens} />{wallet}</>,
 };
 
-function draw(page: "Home" | "a coin page", money: ReactNode, failed = false) {
-  const home = page === "Home";
+const BLAST_MODE = "a coin page with Blast mode on";
+/** The pages, and how many parts each one's header has. Blast mode kept on adds its button beside the bell. */
+const PLACES = { "Home": 4, "a coin page": 5, [BLAST_MODE]: 6 } as const;
+type Place = keyof typeof PLACES;
+
+function draw(place: Place, money: ReactNode, failed = false) {
+  const home = place === "Home";
   const header = <DesktopHeader account={{ menu: [] }} accountFailure={failed ? { retry: none } : undefined} buy={null} money={money}
     lead={<><a aria-label="Blast home" href="/"><HelmetMark /></a>{home ? null : <BackLink header href="/" label="Trending" />}</>} />;
   return renderToStaticMarkup(
@@ -60,7 +66,7 @@ function draw(page: "Home" | "a coin page", money: ReactNode, failed = false) {
 function readHeader(textSize: number) {
   const root = document.documentElement;
   root.style.fontSize = `${textSize}%`;
-  const parts = [...document.querySelectorAll('header :is([aria-label="Blast home"], [data-page-return], [href="#signals"], [data-header-balance], [data-header-wallet]):not([data-header-wallet] *)')]
+  const parts = [...document.querySelectorAll('header :is([aria-label="Blast home"], [aria-label="Turn off Blast mode"], [data-page-return], [href="#signals"], [data-header-balance], [data-header-wallet]):not([data-header-wallet] *)')]
     .map((part) => part.getBoundingClientRect());
   const total = document.querySelector<HTMLElement>("header [data-total]");
   return {
@@ -76,27 +82,30 @@ function readHeader(textSize: number) {
 }
 
 /** Checks one state at one size, then remembers a loading balance's width for the state that replaces it. */
-async function checkAt(page: Page, place: "Home" | "a coin page", state: string, html: string, css: string, textSize: number, width: number, reserved: Map<string, number>) {
+async function checkAt(page: Page, place: Place, state: string, html: string, css: string, textSize: number, width: number, reserved: Map<string, number>) {
   await page.setViewportSize({ width, height: 600 });
   const { room, balance, cut, moveHidden } = await page.evaluate(readHeader, textSize);
   const at = `${state} on ${place} at ${width} px, text ${textSize}%`;
-  assert.deepEqual(room, { covered: false, outside: 0, parts: place === "Home" ? 4 : 5 }, at);
-  const tight = place === "a coin page" && textSize === 200 && width <= 768;
-  if (!tight || state !== LARGE) assert.equal(cut, false, `the whole figure: ${at}`);
+  assert.deepEqual(room, { covered: false, outside: 0, parts: PLACES[place] }, at);
+  const tight = place !== "Home" && textSize === 200 && width <= 768;
+  const narrowest = tight && place === BLAST_MODE && width === 761;
+  if (!narrowest && !(tight && state === LARGE)) assert.equal(cut, false, `the whole figure: ${at}`);
   if (textSize === 100 || (place === "Home" && textSize === 150)) assert.equal(moveHidden, false, `the 24h move: ${at}`);
   const size = `${width} ${textSize}`;
   if (state === LOADING) reserved.set(size, balance);
   else if (state !== LARGE) assert.equal(balance, reserved.get(size), `as wide as the wait for it: ${at}`);
 }
 
-const SIZES = [[100, 761], [100, 1414], [150, 768], [200, 761], [200, 768], [200, 860], [200, 960], [200, 1054], [200, 1414]] as const;
+const SIZES = [[100, 761], [100, 1414], [125, 761], [125, 910], [150, 768], [200, 761], [200, 768], [200, 860], [200, 960], [200, 1054], [200, 1190], [200, 1380], [200, 1414]] as const;
 
 /** On 2026-12-25 text twice as large pushed the account out of a 768 px window and laid the balance over the logo and the bell. */
 test("large text keeps the logo, the way back, the bell and the account clear in a narrow window: the balance gives way", async (t) => {
   const browser = await openChrome(t);
   if (!browser) return;
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  for (const place of ["Home", "a coin page"] as const) {
+  for (const place of Object.keys(PLACES) as Place[]) {
+    // Markup made for the server reads the switch's first state.
+    t.mock.method(blastModeSwitch, "getInitialState", () => ({ on: place === BLAST_MODE, wallet: "" }));
     const states = [...Object.entries(MONEY).map(([state, money]) => [state, draw(place, money)] as const), ["an account that did not load", draw(place, undefined, true)] as const];
     for (const css of cssOrders(styles)) {
       const reserved = new Map<string, number>();
