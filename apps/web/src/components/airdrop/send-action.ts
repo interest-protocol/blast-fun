@@ -48,7 +48,8 @@ export function sendAction(form: AirdropForm, goTo: GoTo, signIn: () => void): R
   if (!form.viewer.signedIn) return { action: { verb: "Sign in", onPress: signIn }, note: null };
   if (form.finished) return { action: { verb: "Send another", onPress: () => { form.dismiss(); goTo("rows"); } }, note: form.listed ? "Your next list is ready" : "Add wallets to send another" };
   const noWallet = walletBlock({ ...form, wallet: form.sender });
-  if (form.unfinished) return { action: { verb: "Resume", block: noWallet, terms: form.unfinished.id, onPress: start }, note: null };
-  const terms = [form.sender, form.coin?.coinType, form.listKey].join(" ");
-  return { action: { verb: "Send airdrop", block: noWallet ?? draftBlock(form, goTo), terms, onPress: start }, note: "You pay the network gas" };
+  const verb = form.replaces && "Send anyway";
+  if (form.unfinished) return { action: { verb: verb ?? "Resume", block: noWallet, terms: [form.unfinished.id, form.replaces].join(" "), onPress: start }, note: null };
+  const terms = [form.sender, form.coin?.coinType, form.listKey, form.replaces].join(" ");
+  return { action: { verb: verb ?? "Send airdrop", block: noWallet ?? draftBlock(form, goTo), terms, onPress: start }, note: "You pay the network gas" };
 }

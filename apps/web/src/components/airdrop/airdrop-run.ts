@@ -55,6 +55,11 @@ export type AirdropDeps = Readonly<{
   epoch(): Promise<bigint>;
   /** The sender's address balances: the airdropped coin's and SUI's. */
   addressBalances(): Promise<Readonly<{ coin: bigint; sui: bigint }>>;
+  /**
+   * Asks the server whether `send` may go out, and has it written down; without one, whether any could. Throws
+   * {@link AirdropHeld} unless it says yes: another browser may have an airdrop of this wallet under way.
+   */
+  claim(send: Readonly<{ batch: number; digest: string }> | null): Promise<void>;
   sign(bytes: Uint8Array): Promise<string>;
   /** Sends signed bytes; `unknown` when no answer says whether it ran. */
   execute(bytes: Uint8Array, signature: string): Promise<ChainStatus>;
@@ -73,6 +78,19 @@ export type AirdropDeps = Readonly<{
 
 /** The wallet declined: the run stops where it is, with nothing half-sent. */
 export class AirdropStopped extends Error {}
+
+/** The server did not let a batch go out. */
+export class AirdropHeld extends AirdropStopped {
+  /** False when it gave no answer: it may have written the batch down, so only the same bytes may go out for it. */
+  readonly refused: boolean;
+  /** The unfinished airdrop in the way, for the sender to leave behind. */
+  readonly unfinished: string | null;
+  constructor(message: string, refused: boolean, unfinished: string | null = null) {
+    super(message);
+    this.refused = refused;
+    this.unfinished = unfinished;
+  }
+}
 
 export function runRecipients(run: Pick<AirdropRun, "recipients">): Recipient[] {
   return run.recipients.map(([address, atoms]) => ({ address, atoms: BigInt(atoms) }));
@@ -143,6 +161,8 @@ export async function runAirdrop(initial: AirdropRun, deps: AirdropDeps): Promis
   await Promise.all(run.batches.map((record, index) => (record.digest && !record.outcome ? reconcile(index) : null)));
   const open = run.batches.flatMap((record, index) => (record.outcome === "success" ? [] : [index]));
   if (open.length === 0) return run;
+  // Before the wallet is asked to approve anything.
+  await deps.claim(null);
 
   const signLock = lock();
   const aloneLock = lock();
@@ -255,12 +275,21 @@ export async function runAirdrop(initial: AirdropRun, deps: AirdropDeps): Promis
       deps.update(index, "waiting");
       throw new AirdropStopped(NOT_SAVED);
     }
-    return deliver(index, bytes, signature);
+    return deliver(index, bytes, signature, true);
   }
 
-  async function deliver(index: number, bytes: Uint8Array, signature: string): Promise<boolean> {
+  async function deliver(index: number, bytes: Uint8Array, signature: string, fresh = false): Promise<boolean> {
     deps.update(index, "sending");
     const record = run.batches[index]!;
+    try {
+      await deps.claim({ batch: index, digest: record.digest! });
+    } catch (error) {
+      // Bytes that never left and that the server does not know are let go; any others stay, to go out as they are.
+      const unknown = fresh && error instanceof AirdropHeld && error.refused;
+      if (unknown) setRecord(index, {});
+      deps.update(index, unknown ? "waiting" : "unconfirmed");
+      throw error;
+    }
     let status = await deps.execute(bytes, signature);
     if (status === "unknown" || status === "missing") status = await settle(record.digest!);
     if (status === "success" || status === "failure") {

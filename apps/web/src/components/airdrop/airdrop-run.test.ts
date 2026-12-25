@@ -4,7 +4,7 @@ import test from "node:test";
 import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 
-import { AirdropStopped, newRun, runAirdrop, runDone, runList, type AirdropDeps, type AirdropRun, type ChainStatus } from "./airdrop-run.ts";
+import { AirdropHeld, AirdropStopped, newRun, runAirdrop, runDone, runList, type AirdropDeps, type AirdropRun, type ChainStatus } from "./airdrop-run.ts";
 import { shortfallText } from "./airdrop-text.ts";
 
 const SENDER = `0x${"5".repeat(64)}`;
@@ -17,16 +17,22 @@ type Fake = Readonly<{
   sent: string[];
   saved: AirdropRun[];
   built: Transaction[];
+  claims: (number | null)[];
 }>;
 
 /** A chain where every batch resolves from address balances, so each later batch can run in parallel. */
-function fake(options: Partial<{ execute: (digest: string, call: number) => ChainStatus; status: (digest: string) => ChainStatus; sign: (call: number) => Promise<string>; epoch: bigint }> = {}): Fake {
+function fake(options: Partial<{ execute: (digest: string, call: number) => ChainStatus; status: (digest: string) => ChainStatus; sign: (call: number) => Promise<string>; epoch: bigint; claim: (batch: number | null, sent: number) => void }> = {}): Fake {
   const signed: number[] = [];
   const sent: string[] = [];
   const saved: AirdropRun[] = [];
   const built: Transaction[] = [];
   let nonce = 0;
+  const claims: (number | null)[] = [];
   const deps: AirdropDeps = {
+    async claim(send) {
+      claims.push(send && send.batch);
+      options.claim?.(send && send.batch, sent.length);
+    },
     async build(tx) {
       built.push(tx);
       tx.setGasPrice(1_000);
@@ -54,7 +60,7 @@ function fake(options: Partial<{ execute: (digest: string, call: number) => Chai
     measuredBudget: 1_000_000n,
     settleWaits: [0, 0],
   };
-  return { deps, signed, sent, saved, built };
+  return { deps, signed, sent, saved, built, claims };
 }
 
 const START = () => newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", unit: "PIP", decimals: 0, recipients: wallets(5), batchSize: 2 });
@@ -163,4 +169,27 @@ test("a short balance is said with its figures, and without any while amounts ar
   assert.equal(shortfallText(40n, 50n, 0, "PIP", false), "You have 40\u00a0PIP, 10 short");
   assert.equal(shortfallText(40n, 50n, 0, "PIP", true), "Not enough PIP in your wallet");
   assert.equal(shortfallText(50n, 50n, 0, "PIP", true), null);
+});
+
+test("every batch asks the server right before it goes out, and none is signed when it says no", async () => {
+  const chain = fake();
+  await runAirdrop(START(), { ...chain.deps, concurrency: 1 });
+  assert.deepEqual(chain.claims, [null, 0, 1, 2]);
+  const held = fake({ claim: () => { throw new AirdropHeld("held", true); } });
+  await assert.rejects(runAirdrop(START(), held.deps), AirdropHeld);
+  assert.deepEqual([held.signed, held.sent, held.saved], [[], [], []]);
+});
+
+test("a signed batch the server refuses is let go, and one it gave no answer on goes out later as it is", async () => {
+  const stop = async (refused: boolean) => {
+    const chain = fake({ claim: (batch) => { if (batch === 0) throw new AirdropHeld("held", refused); } });
+    await assert.rejects(runAirdrop(START(), chain.deps), AirdropHeld);
+    assert.equal(chain.sent.length, 0);
+    return chain.saved.at(-1)!;
+  };
+  assert.deepEqual((await stop(true)).batches[0], {});
+  const unanswered = await stop(false);
+  const chain = fake();
+  assert.equal(runDone(await runAirdrop(unanswered, chain.deps)), true);
+  assert.equal(chain.sent[0], unanswered.batches[0]!.digest);
 });
