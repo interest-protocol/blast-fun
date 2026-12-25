@@ -57,17 +57,17 @@ const PERSONAL = {
 } as unknown as ComponentProps<typeof LaunchesPanel>["personal"];
 
 type Tab = "launches" | "trending";
-type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid"; following?: boolean }>;
+type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid"; following?: boolean; nowMs?: number }>;
 
 /** The desktop lists under a page that makes every figure, Sell and coin again on each update, as Home does. */
-function Desktop({ coins, tab, tap = noop, view, following = false }: Shown) {
+function Desktop({ coins, tab, tap = noop, view, following = false, nowMs = NOW }: Shown) {
   const ctx: DesktopListContext = {
-    home: useHomeController({ ...APP_HOME_DEFAULT_PREFS, view }, noop), balances: { sui: "9000000000", usdc: "0" }, buyMode: null, nowMs: NOW, tap, trading: true,
+    home: useHomeController({ ...APP_HOME_DEFAULT_PREFS, view }, noop), balances: { sui: "9000000000", usdc: "0" }, buyMode: null, nowMs, tap, trading: true,
     quickSell: () => ({ held: true, onSell: () => {} }),
   };
   const shared = { ...ctx, onMore: noop, presses: 0, tradeHistory: HISTORY, view };
   if (tab === "trending") return <TrendingPanel {...shared} board={null} filter={{ ranges: {} }} following={following} live={false} myCoins={false} onAll={noop} onFollowing={noop} onMyCoins={noop} onWindow={noop} signedOut window="24h" />;
-  return <LaunchesPanel {...shared} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs: NOW })}
+  return <LaunchesPanel {...shared} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs })}
     live={{ arrivals: { seq: 0, items: [] }, trails: new Map(), health: "live" } as unknown as ComponentProps<typeof LaunchesPanel>["live"]}
     paid={{ coins: [], until: new Map(), clockMs: NOW }} personal={PERSONAL} pops={new Map()}
     read={{ data: {}, isError: false, isPending: false } as unknown as ComponentProps<typeof LaunchesPanel>["read"]} staleLaneBoard={false} stats={new Map()} />;
@@ -139,18 +139,19 @@ for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone"
   });
 }
 
-for (const view of ["list", "grid"] as const) {
-  test(`phone Launches ${view}: the board's next read, with the same numbers and only newer times, draws nothing`, async (t) => {
+for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone", "list"], ["phone", "grid"]] as const) {
+  test(`${screen} Launches ${view}: the board's next read, with the same numbers and only newer times, draws nothing`, async (t) => {
     const { client, drawn, show, text } = page(t);
     const read = (coins: readonly AppHomeCoin[], at: number) => {
       client.setQueryData(queryKeys.appHome(LAUNCHES_WINDOW), { window: LAUNCHES_WINDOW, clock_ms: at, columns: { new: coins, graduating: [], graduated: [] }, as_of: { ...asOf, timestamp_ms: at } } as unknown as AppHome);
-      return show(<Phone tab="launches" view={view} />);
+      return show(screen === "desktop" ? <Desktop coins={coins} nowMs={at} tab="launches" view={view} /> : <Phone tab="launches" view={view} />);
     };
     const later = (row: AppHomeCoin, at: number) => ({
       ...row, price_as_of_ms: at, holders_as_of_ms: at, activity: { ...row.activity, from_ms: at - 86_400_000, to_ms: at },
       live_inputs: { ...row.live_inputs, price_checkpoint: at, baselines_until_ms: at + 600_000 },
     }) as AppHomeCoin;
-    const [cat, dog, owl] = [coin("CAT", 0.000025), coin("DOG", 0.00002), coin("OWL", 0.000015)];
+    const old = (symbol: string, price: number) => ({ ...coin(symbol, price), launched_ms: NOW - 3 * 3_600_000 });
+    const [cat, dog, owl] = [old("CAT", 0.000025), old("DOG", 0.00002), old("OWL", 0.000015)];
     await read([cat, dog, owl], NOW);
     assert.deepEqual(drawn(), ["CAT", "DOG", "OWL"]);
     const next = NOW + 30_000;
@@ -159,6 +160,10 @@ for (const view of ["list", "grid"] as const) {
     await read([later(cat, next), { ...later(dog, next), holders: 11 }, later(owl, next)], next);
     assert.match(text("DOG"), /11/);
     assert.deepEqual(drawn(), ["DOG"]);
+    if (screen === "desktop") {
+      await read([cat, { ...dog, holders: 11 } as AppHomeCoin, owl], NOW + 3_600_000);
+      assert.deepEqual(drawn(), ["CAT", "DOG", "OWL"], "an hour later every age reads 4h");
+    }
   });
 }
 
