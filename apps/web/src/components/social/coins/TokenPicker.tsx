@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { coinPriority, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -733,7 +734,7 @@ function PickerMore({
         <CoinRowsLoading label="Loading your coins" />
       ) : null}
       {ownedReady && owned?.error ? (
-        <p className={styles.tpEmpty} role="alert">{owned.error}</p>
+        <p className={styles.tpEmpty} role="alert"><DiagnosticText message={owned.error} /></p>
       ) : null}
       {ownedReady &&
       owned?.data &&
