@@ -26,6 +26,14 @@ export function valuationHoldingsReady(portfolio: SocialPortfolio | null): portf
     !portfolio.unavailable.some((part) => part === "balances" || part === "coins" || part === "positions"));
 }
 
+/** The full read covers what the short one does: it is as new, or newer. */
+export function currentWalletSync(summary: SocialPortfolio | null, full: SocialPortfolio | undefined) {
+  const expected = summary?.wallet_sync;
+  const received = full?.wallet_sync;
+  if (expected?.status !== "ready" || received?.status !== "ready") return false;
+  return !expected.checkpoint || !received.checkpoint || BigInt(received.checkpoint) >= BigInt(expected.checkpoint);
+}
+
 export function portfolioFigures(portfolio: SocialPortfolio | null): PortfolioFigures {
   const gold = goldFigures(portfolio);
   const tokens = gold.tokens;

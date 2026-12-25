@@ -155,7 +155,15 @@ test("live totals use one wallet snapshot and keep the compact 24-hour calculati
   const live = liveSummary(compact, snapshot, prices, key, recent);
   assert.equal(live.status === "ready" && live.summary.total_usd, 1130);
   assert.deepEqual(live.status === "ready" && live.summary.today, rolling);
-  for (const stale of [{ ...full, prices_as_of_ms: 99 }, { ...full, wallet_sync: { ...wallet, checkpoint: "99" } }]) {
+  // The full read is asked after the short one, so on the real server it is a few checkpoints newer. "101" is more than
+  // "99" as a number, not as text.
+  const older = { ...snapshot, wallet_sync: { ...wallet, checkpoint: "99" } };
+  const ahead = { ...recent, portfolio: { ...full, wallet_sync: { ...wallet, checkpoint: "101" } } };
+  const totals = [1.1, 1.2].map((price) => liveSummary(compact, older, new Map([[STONE, price]]), key, ahead));
+  assert.deepEqual(totals.map((state) => state.status === "ready" && state.summary.total_usd), [1130, 1230], "a coin's price moves the total");
+  assert.deepEqual(totals.map((state) => state.status === "ready" && state.summary.today), [rolling, rolling]);
+  const unknown = { ...full, wallet_sync: { ...wallet, checkpoint: null } };
+  for (const stale of [{ ...full, prices_as_of_ms: 99 }, { ...full, wallet_sync: { ...wallet, checkpoint: "99" } }, unknown]) {
     const unchanged = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: stale });
     assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
   }

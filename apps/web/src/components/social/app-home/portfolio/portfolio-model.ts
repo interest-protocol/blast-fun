@@ -22,7 +22,7 @@ import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState } fro
 
 import { homeBuyRoute } from "../../coin-home/home-model.ts";
 import { spendableAtoms } from "../../coins/pay-route.ts";
-import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
+import { currentWalletSync, valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
@@ -96,12 +96,11 @@ export function liveCoin(coin: PortfolioCoin, price: number | null | undefined):
 
 type HoldingsRead = Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number | undefined }>;
 
-/** A full wallet read can price its own rows when it covers the same balances and is still current. */
+/** A full wallet read can price its own rows when it is as new as the short read, or newer, and its prices are too. */
 function liveValuation(snapshot: SocialPortfolio, read: HoldingsRead | undefined): SocialPortfolio | null {
   if (read?.summaryUpdatedAt === undefined || read.updatedAt < read.summaryUpdatedAt) return null;
   const { portfolio: holdings } = read;
-  const checkpoint = snapshot.wallet_sync?.checkpoint;
-  if (!snapshot.coin_summary || checkpoint == null || holdings?.wallet_sync?.checkpoint !== checkpoint || holdings.coin_summary
+  if (!snapshot.coin_summary || !snapshot.wallet_sync?.checkpoint || !holdings?.wallet_sync?.checkpoint || !currentWalletSync(snapshot, holdings) || holdings.coin_summary
     || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null
     || holdings.prices_as_of_ms < snapshot.prices_as_of_ms || !valuationHoldingsReady(holdings)) return null;
   return holdings;
