@@ -41,6 +41,8 @@ const CUSTOM_KINDS: ReadonlyArray<readonly [RegExp, Kind]> = [
   [/^--pick(-edit)?$/, "size"],
   // The width of the "$" before a typed market cap.
   [/^--cap-sign$/, "size"],
+  // The line under a phone's price, the width a ticket's dollar line asks for, and a row of a ring's legend.
+  [/^--(suffix-line|dollars-basis|legend-row)$/, "size"],
   // Control, icon and column sizes; grid tracks (`--tr*`, `--t-*`) are column widths.
   [/^--(h|s|k-s|ic|btn|back-size|blast-control-height|control-(?:coarse-)?height|control-icon|control-chevron|header-action-height|header-actions|header-balance-width|header-address-inline|header-money-inline|rail-row|shell-header-height|shell-phone-nav-height|toolbar-control-height|lane-switch-height|quick-trade-height|trade-width|coin-post-quantum-(link|glyph)-size|tr|tr-main-columns|t-[\w-]+)$/, "size"],
   [/^--(rd-[a-z]+|k-r|r|control-radius|lp-radius)$/, "radius"],

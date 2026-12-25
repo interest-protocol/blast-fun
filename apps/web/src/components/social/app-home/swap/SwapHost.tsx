@@ -24,6 +24,7 @@ import { DEFAULT_SLIPPAGE_BPS } from "#web/components/launchpad/trade/amount.ts"
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useReadWhileOpen } from "#web/lib/use-read-while-open.ts";
 import { swapDock } from "#web/components/blast-ui/blocks/home/swap/swap-dock.tsx";
 import { SwapDialog, type SwapDialogView, type SwapPicker, type PickerFeedback, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
@@ -94,8 +95,8 @@ type SwapRequest = SwapOpener & Readonly<{ id: number }>;
 export type SwapHostProps = Readonly<{
   request: SwapRequest | null;
   onClose: () => void;
-  /** Eligible board rows with live figures for the picker and bought coin's price. */
-  markets?: readonly SwapMarket[];
+  /** Reads the eligible board rows with live figures, for the picker and the bought coin's price, while the dialog is open. */
+  markets?: () => readonly SwapMarket[];
   trendingLimit?: number;
   desktopQuickPicks?: boolean;
   /** A trade filled: the screen's celebration. */
@@ -143,7 +144,7 @@ type SessionProps = Readonly<{
   request: SwapRequest;
   active: boolean;
   onClose: () => void;
-  markets?: readonly SwapMarket[];
+  markets?: SwapHostProps["markets"];
   trendingLimit: number;
   desktopQuickPicks: boolean;
   recent: readonly WalletCoinView[];
@@ -152,7 +153,7 @@ type SessionProps = Readonly<{
 }>;
 
 /** The dialog's own state (the pair, the amount, the picker), and the controller that trades the pair. */
-type ViewState = SessionProps & Readonly<{
+type ViewState = Omit<SessionProps, "markets"> & Readonly<{
   markets: readonly SwapMarket[];
   marketFeedback?: PickerFeedback;
   held: readonly WalletCoinView[];
@@ -199,7 +200,7 @@ function SwapSession(props: SessionProps) {
   }
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
-  const { markets, marketFeedback } = usePickerMarkets(props.markets, active && picking !== null);
+  const { markets, marketFeedback } = usePickerMarkets(props.markets, active, picking !== null);
   const choosingReceive = props.desktopQuickPicks && pair.get === null;
   const { trending, trendingFeedback, retryTrending } = useSwapTrending(props.trendingLimit, active && (picking !== null || choosingReceive));
   const { route, retryRoute, attempt } = useCurveRoute(pair, request, active, migrated);
@@ -264,17 +265,20 @@ function useLivePair(chosen: SwapPair, follows: boolean): SwapPair {
   return useMemo(() => get === chosen.get ? chosen : { ...chosen, get }, [chosen, get]);
 }
 
-/** Home passes its live lanes directly. Other pages need the same rows only while picking. */
-function usePickerMarkets(markets: SwapHostProps["markets"], picking: boolean) {
+const noMarkets = () => null;
+
+/** Home lends its live lanes. Other pages need the same rows only while picking. */
+function usePickerMarkets(markets: SwapHostProps["markets"], active: boolean, picking: boolean) {
+  const lent = useReadWhileOpen(active, markets ?? noMarkets);
   const board = useQuery({
     ...appHomeQuery(LAUNCHES_WINDOW),
-    enabled: markets === undefined && picking,
+    enabled: markets === undefined && active && picking,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
     retry: false,
   }, useAppQueryClient());
-  const rows = useMemo(() => markets ?? boardCoins(board.data?.columns ?? null, liveFigures, board.dataUpdatedAt).markets,
-    [markets, board.data, board.dataUpdatedAt]);
+  const rows = useMemo(() => lent ?? boardCoins(board.data?.columns ?? null, liveFigures, board.dataUpdatedAt).markets,
+    [lent, board.data, board.dataUpdatedAt]);
   const marketFeedback = markets === undefined && !board.data
     ? pickerFeedback(board, "Markets didn’t load.")
     : undefined;
