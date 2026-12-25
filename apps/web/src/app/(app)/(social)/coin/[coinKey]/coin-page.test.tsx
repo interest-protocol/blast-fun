@@ -95,7 +95,7 @@ registerHooks({
               if (coinType === ${JSON.stringify(SALE_TYPE)}) return { kind: "presale", coinType, presaleId: ${JSON.stringify(SALE_ID)} };
               if (coinType === ${JSON.stringify(SUI_COIN_TYPE)}) return { kind: "generic", coinType, name: "Sui", symbol: "SUI" };
               if (coinType === ${JSON.stringify(OUTSIDE_TYPE)}) return { kind: "generic", coinType, name: "Outside", symbol: "OUT", iconUrl: "https://example.com/outside.png", postQuantum: ${JSON.stringify(MARK)}, verifiedTeam: true };
-              if (coinType === ${JSON.stringify(MARKED_TYPE)}) return { kind: "generic", coinType, name: "Brook", symbol: "BROOK", postQuantum: ${JSON.stringify(MARK)}, verifiedTeam: true };
+              if (coinType === ${JSON.stringify(MARKED_TYPE)}) return { kind: "presale", coinType, presaleId: ${JSON.stringify(SALE_ID)}, postQuantum: ${JSON.stringify(MARK)}, verifiedTeam: true };
               if (coinType === ${JSON.stringify(UNTRACKED_TYPE)}) return { kind: "generic", coinType, name: "Harbor Token", symbol: "HARBOR" };
               return { kind: "not-found", coinType };
             },

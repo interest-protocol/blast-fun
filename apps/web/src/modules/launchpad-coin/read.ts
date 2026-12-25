@@ -17,10 +17,10 @@ const readType = cache(readCoinTypePageFromBackend);
 // How long a tracked coin's page waits for its marks. A late one still comes with the coin's market, where Home lists the coin.
 const MARK_BUDGET_MS = 150;
 
-/** The check and the quantum mark an operator gave a tracked outside coin, read here so the header is complete at first paint. */
+/** The check and the quantum mark an operator gave a tracked coin, read here so the header is complete at first paint. */
 export async function readListedMarks(coinType: string): Promise<Readonly<{ postQuantum?: string; verifiedTeam?: true }>> {
   const identity = await withinMarketTimeout(readType(coinType), MARK_BUDGET_MS).catch(() => null);
-  return identity?.kind === "generic" ? { postQuantum: identity.postQuantum, verifiedTeam: identity.verifiedTeam } : {};
+  return identity && identity.kind !== "not-found" ? { postQuantum: identity.postQuantum, verifiedTeam: identity.verifiedTeam } : {};
 }
 
 export function parseCoinRouteKey(value: string): CoinPageKey | null {
