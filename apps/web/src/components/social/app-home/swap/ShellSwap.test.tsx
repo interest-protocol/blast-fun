@@ -256,7 +256,7 @@ async function mountPresale(t: TestContext) {
   } };
   t.after(() => { quotes.dispose(); quotesClient.clear(); });
   const toasts: string[] = [];
-  const swap = await mount(t, true, true, <ToastRoute show={(title) => { toasts.push(title); }}><FeedOverlaysProvider value={{ commitKit: kit }}><ShellSwap /></FeedOverlaysProvider></ToastRoute>);
+  const swap = await mount(t, true, true, <ToastRoute show={(title) => { toasts.push(title); }}><FeedOverlaysProvider value={{ commitKit: kit }}><ShellSwap home={false} /></FeedOverlaysProvider></ToastRoute>);
   t.mock.method(globalThis, "fetch", walletReads([sui]).wrap(globalThis.fetch));
   await swap.open();
   await act(async () => findButton("Select coin")!.click());
