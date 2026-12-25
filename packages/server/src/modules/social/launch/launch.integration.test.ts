@@ -189,6 +189,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       resolveCreatorX: async () => null,
       canAssignCreatorX: async () => false,
       launchMemeType: async (launchId) => (launchId === OBJECT("1a") ? COIN : null),
+      stepShown: async () => {},
       // The chain builder is real; this fixture retains balance intents without making RPC calls.
       preparePublication: async (transaction) => ({ transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: DIGEST }),
       publicationStatus: async () => "pending",
@@ -2141,6 +2142,39 @@ test("a launch whose first buy is not SUI is checked in both coins, each with it
     await ok<LaunchPublishPlan>(await funded.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: saved.version, step: "publish_coin", creator: KAI.wallet } }), testClient()));
   }));
 
+test("a later step waits for the one before it, and is built anew while the building node is behind", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    const id = uuid(0x134);
+    const { version } = await finishedDraft(make(), png, id, named({ first_buy: 0 }));
+    const digests = { publish_coin: freshDigest(), register_currency: freshDigest(), create_launch: freshDigest() };
+    const shown: string[] = [];
+    const built: Transaction[] = [];
+    /** `behind` builds are refused in the node's words for what the step before this one has just made. */
+    const publish = (step: keyof typeof digests, behind: number, coin?: object) => {
+      built.length = 0;
+      const routes = make({
+        stepShown: async (digest) => { shown.push(digest); },
+        preparePublication: async (transaction) => {
+          built.push(transaction);
+          if (built.length <= behind) throw new SimulationError(`Object ${OBJECT("cc")} not found`, { cause: rpcError("NOT_FOUND", `Object ${OBJECT("cc")} not found`) });
+          return { transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: digests[step] };
+        },
+      });
+      return routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version, step, creator: KAI.wallet, ...(coin ? { coin } : {}) } }), testClient());
+    };
+    await ok<LaunchPublishPlan>(await publish("publish_coin", 0));
+    assert.deepEqual(shown, [], "the first step follows nothing");
+
+    const registration = { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } };
+    assert.equal((await refusal(await publish("register_currency", 99, registration), 503, "service_unavailable")).reason, "step_saved");
+    const { steps } = await ok<LaunchPublishPlan>(await publish("register_currency", 1, registration));
+    assert.equal(steps[0].kind, "register_currency");
+    assert.deepEqual([built.length, new Set(built).size], [2, 2]);
+
+    await ok<LaunchPublishPlan>(await publish("create_launch", 0, CREATION_COIN));
+    assert.deepEqual(shown, [digests.publish_coin, digests.publish_coin, digests.register_currency]);
+  }));
+
 test("a wallet that empties mid-launch is told so, and an outage still reads as one", { skip }, () =>
   withDatabase(async ({ routes: make, png }) => {
     /** Bytes a sponsor could have answered: the route only parses and pins them. */
@@ -2577,6 +2611,7 @@ for (const full of [false, true]) test(`prepayment is pinned, resumed and refund
         if (digest === PUBLICATION && failed) return { $kind: "FailedTransaction", FailedTransaction: { digest } } as never;
         return null;
       },
+      async shown() {},
       async expiredWithoutExecution({ digest }) { return digest === ORIGINAL && expired; },
       async execute({ digest }) {
         executions.push(digest);

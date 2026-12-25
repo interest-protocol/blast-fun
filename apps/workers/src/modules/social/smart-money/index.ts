@@ -100,6 +100,7 @@ function resume(row: Trade, existing?: Position) {
     tracked: BigInt(state.tracked),
     received: 0n, // Its ledger holds trades only; coins somebody sent leave the position unreconciled.
     away: { atoms: 0n, basis: 0n, unknown: false },
+    locked: { atoms: 0n, basis: 0n, unknown: false }, // Its rows never say a claim is vested.
     purchased: null, // This projection does not persist lifetime purchase totals.
     basis: BigInt(state.basis),
     unknown: state.unknown,
