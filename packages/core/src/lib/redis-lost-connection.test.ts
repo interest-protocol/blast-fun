@@ -105,6 +105,18 @@ test("a connection lost before it answered anything makes the next one wait a se
   assert.equal(await redis.execute(["INCR", "count"]), 1);
 });
 
+test("a store that answers and resets again and again is reconnected at once only once a second", async (t) => {
+  const { redis, seen } = await connection(t, "quota", losing([2, 4, 6]));
+  await redis.execute(["INCR", "count"]);
+  await redis.execute(["INCR", "count"], { repeatable: true });
+
+  await assert.rejects(redis.execute(["INCR", "count"], { repeatable: true }), REFUSED);
+  assert.deepEqual(seen(), { commands: 4, connections: 2 }, "refused without opening another");
+  await delay(1_100);
+  assert.equal(await redis.execute(["INCR", "count"]), 1);
+  assert.equal(await redis.execute(["INCR", "count"], { repeatable: true }), 1, "a later reset is free again");
+});
+
 test("a count past its deadline is not sent again, nor the one beside it", async (t) => {
   let silent = false;
   const { redis, seen } = await connection(t, "quota", () => (silent ? null : ":1\r\n"));

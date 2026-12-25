@@ -75,6 +75,8 @@ export function createRedisConnection(
   let connecting: Promise<ReturnType<typeof createClient>> | undefined;
   let warming: Promise<void> | undefined;
   let retryAt = 0;
+  /** The next pause-free replacement of a lost connection: one a second, so a store that keeps resetting still waits. */
+  let freeReplaceAt = 0;
   let pending = 0;
   let connectionEpoch = 0;
   /** Clients that answered a caller's command, not only the checks on opening. */
@@ -192,7 +194,11 @@ export function createRedisConnection(
       !(error instanceof RedisDeadlineExceeded) &&
       // We closed it ourselves.
       !(error instanceof DisconnectsClientError);
-    if (discard(ready) && !lost) retryAt = Date.now() + 1_000;
+    if (discard(ready)) {
+      const now = Date.now();
+      if (lost && now >= freeReplaceAt) freeReplaceAt = now + 1_000;
+      else retryAt = now + 1_000;
+    }
     if (lost) throw new RedisConnectionLost("Redis operation unavailable.");
     throw new Error("Redis operation unavailable.");
   }

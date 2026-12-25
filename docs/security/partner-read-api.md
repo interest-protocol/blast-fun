@@ -567,7 +567,7 @@ replayed, and the socket reconnects after the bounded one-second backoff. That
 backoff also follows a deadline, a failed connection attempt and a connection lost
 before it answered a command. A connection that was working and is reset, which
 [Render does when it changes its network](https://render.com/docs/outbound-connection-resets),
-is replaced by the next command without a pause.
+is replaced by the next command without a pause, at most once a second.
 No subject identifiers or Redis
 error messages enter these logs. `redis.command.latency` is a separate duration series.
 An authorized operator should investigate unexpected writers, preserve the
