@@ -97,12 +97,14 @@ function Actions({ preview, own, callsign, onEdit, onShare, onPreview }: Readonl
   </>;
 }
 
-/** Where else to find them. Yours offers the ones you can add until you add one. */
-function linksOf({ x_handle, links }: ProfileScreenProfile, own: boolean, onEdit: EditAction) {
-  const add = own && !links;
+const addLinks = (onEdit: EditAction) => <KitButton icon={<PlusIcon />} onClick={() => onEdit("links")} size="sm" variant="line">Add links</KitButton>;
+
+/** Where else to find them. Yours offers the ones you can add until you add one, beside "Add a bio" while you have neither. */
+function linksOf({ bio, x_handle, links }: ProfileScreenProfile, own: boolean, onEdit: EditAction) {
+  const add = own && !links && !!bio;
   return x_handle || links || add ? <>
     <ProfileLinks links={links} x={x_handle} />
-    {add ? <KitButton icon={<PlusIcon />} onClick={() => onEdit("links")} size="sm" variant="line">Add links</KitButton> : null}
+    {add ? addLinks(onEdit) : null}
   </> : null;
 }
 
@@ -113,10 +115,13 @@ function Mutuals({ callsign }: Readonly<{ callsign: string }>) {
 }
 
 /** Who they are, in their words. Yours is one press away until you write it, once we know you have none. */
-function bioOf({ bio }: ProfileScreenProfile, own: boolean, loading: Loading, onEdit: EditAction) {
+function bioOf({ bio, links }: ProfileScreenProfile, own: boolean, loading: Loading, onEdit: EditAction) {
   if (bio) return bio;
   if (own && loading === "profile") return <SkeletonText>One or two short lines on what you buy, and why</SkeletonText>;
-  return own ? <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add a bio</KitButton> : null;
+  return own ? <>
+    <KitButton icon={<PencilIcon />} onClick={() => onEdit("bio")} size="sm" variant="line">Add a bio</KitButton>
+    {links ? null : addLinks(onEdit)}
+  </> : null;
 }
 
 function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
