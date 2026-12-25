@@ -1,3 +1,4 @@
+import { countWords } from "@blast/core/lib/format.ts";
 import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import { headerAmount } from "#web/components/blast-ui/header-figures.ts";
@@ -15,7 +16,7 @@ import type { usePortfolioSales } from "./use-portfolio-sales.tsx";
 
 export type SellAllRun = Readonly<{
   sellAll: (input: SellAllInput) => Promise<SellAllEnd>;
-  queue: Pick<ReturnType<typeof usePortfolioSales>, "endPress" | "isOwner" | "onManySold" | "reserve" | "setManySale">;
+  queue: Pick<ReturnType<typeof usePortfolioSales>, "endPress" | "onManySold" | "reserve" | "setManySale">;
   source: Pick<SellAllSource, "address" | "owner" | "readAt" | "slippageBps">;
   payout: QuickPay;
   picks: readonly SellAllPick[];
@@ -64,14 +65,23 @@ export async function runSellAll({ sellAll, queue, source, payout, picks, sameVi
   const open = () => { for (const each of opens) each(); };
   queue.setManySale(null);
   queue.onManySold(owner, ours.filter(({ coin }) => landed.has(coin.coinType)).map(({ coin }) => coin), readAt);
-  if (!sameViewer() || !queue.isOwner(owner)) {
+  // Another wallet of the same account still hears how the sale ended.
+  if (!sameViewer()) {
     dismissToast(id);
     open();
     return null;
   }
-  tellEnd({ id, payout, end, stayed: ours.filter(({ coin }) => !landed.has(coin.coinType)), kept, onShown: open });
+  const stayed = ours.filter(({ coin }) => !landed.has(coin.coinType) && !onTheirWay.has(coin.coinType));
+  tellEnd({ id, payout, end, sub: keptWords(stayed, kept), onShown: open });
   if (end.stopped?.kind === "unsettled") void followSale(id, end.sold.length, end.stopped, sameViewer);
-  return { kept, stopped: end.stopped };
+  return { kept, stopped: ofTheRest(end, stayed.length) };
+}
+
+/** Why a sale stopped, once coins of it were sold: "Nothing was sent" is then true of the others alone. */
+function ofTheRest({ sold, stopped }: SellAllEnd, others: number): SaleStop | null {
+  if (!stopped || stopped.kind === "unsettled" || sold.length === 0) return stopped;
+  const rest = others === 1 ? "The other one" : `The other ${others}`;
+  return { ...stopped, message: `${countWords(sold.length, "coin", "coins")} sold. ${rest}: ${stopped.message}` };
 }
 
 /** The toast of a sale Sui had not shown yet says how it ended, whatever is on screen by then. */
@@ -84,23 +94,22 @@ async function followSale(id: string, soldBefore: number, { coins, digest, check
 }
 
 /** "DRIFT kept: price moved", "3 coins kept". */
-function stayedWords(stayed: readonly SellAllPick[], kept: SellAllResult["kept"], stopped: SaleStop | null): string | undefined {
+function keptWords(stayed: readonly SellAllPick[], kept: SellAllResult["kept"]): string | undefined {
   const [first] = stayed;
   if (!first) return undefined;
-  if (stopped?.kind === "unsettled") return `${stayed.length} more on the way`;
   const reason = kept.get(first.coin.coinType);
   if (stayed.length > 1) return `${stayed.length} coins kept`;
   return `${first.coin.symbol} kept${reason ? `: ${REASON_WORDS[reason].toLowerCase()}` : ""}`;
 }
 
 /** The toast that was up from the press now says how it ended, and the coins can be sold again. */
-function tellEnd({ id, payout, end, stayed, kept, onShown }: Readonly<{ id: string; payout: QuickPay; end: SellAllEnd; stayed: readonly SellAllPick[]; kept: SellAllResult["kept"]; onShown: () => void }>): void {
+function tellEnd({ id, payout, end, sub, onShown }: Readonly<{ id: string; payout: QuickPay; end: SellAllEnd; sub: string | undefined; onShown: () => void }>): void {
   const { stopped } = end;
-  const sub = stayedWords(stayed, kept, stopped);
   if (end.sold.length > 0) {
-    return showManySold({ id, coins: end.sold.length, status: "confirmed", digest: end.digest, received: headerAmount(end.received, quickPayCoin(payout)), sub, onShown });
+    const going = stopped?.kind === "unsettled" ? `${stopped.coins.length} more on the way` : undefined;
+    return showManySold({ id, coins: end.sold.length, status: "confirmed", digest: end.digest, received: headerAmount(end.received, quickPayCoin(payout)), sub: [going, sub].filter(Boolean).join(", ") || undefined, onShown });
   }
-  if (stopped?.kind === "unsettled") return showManySold({ id, coins: stopped.coins.length, status: "pending", digest: stopped.digest, onShown });
+  if (stopped?.kind === "unsettled") return showManySold({ id, coins: stopped.coins.length, status: "pending", digest: stopped.digest, sub, onShown });
   if (stopped?.kind === "failed") return showNoneSold({ id, digest: stopped.digest ?? null, message: stopped.message, onShown });
   showToast(stopped?.message ?? "Nothing was sold", { tone: "neutral", id, sub: stopped ? undefined : sub, onShown });
 }

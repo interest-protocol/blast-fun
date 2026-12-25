@@ -21,7 +21,7 @@ import { impactText, impactTone } from "../../trades/trade-quote-view.ts";
 import type { QuickPay } from "../app-home-model";
 import { sheetDollars } from "../desktop/desktop-home-model";
 import type { CurveChain } from "./sell-all-estimate.ts";
-import { payoutDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
+import { lossBps, payoutDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
 import { runSellAll } from "./sell-all-run.ts";
 import { usePortfolioSales, type ManySale } from "./use-portfolio-sales.tsx";
 import { useSellAllPrices } from "./use-sell-all-prices.ts";
@@ -49,7 +49,7 @@ export function SellAllFigure({ source }: Pick<SellAllPanelProps, "source">) {
 function Figure({ source, curves }: Pick<SellAllPanelProps, "source"> & Readonly<{ curves: CurveChain | null }>) {
   const { payout } = source;
   const coins = source.coins.filter(tickedFirst);
-  const value = sellAllFigure({ coins, payout, ...useSellAllPrices({ source: { ...source, coins }, payout, curves, live: true, refresh: false }) });
+  const value = sellAllFigure({ coins, payout, ...useSellAllPrices({ source: { ...source, coins }, payout, curves, live: true, shownOn: "button" }) });
   return value === null ? null : <SellAllFor value={value} />;
 }
 
@@ -87,8 +87,10 @@ const NO_CHOICES: Choices = { picks: new Map(), refused: new Map(), stopped: nul
 
 /** The coins with their prices and ticks, in places that hold while prices move: no row leaves from under a finger. */
 function useRows({ source, payout, curves, live, running, choices }: Pick<SellAllPanelProps, "source" | "payout" | "live" | "running"> & Readonly<{ curves: CurveChain | null; choices: Choices }>) {
-  const { estimates, payoutUsd } = useSellAllPrices({ source, payout, curves, live: live && running === null, refresh: true });
+  const { estimates, payoutUsd, askAgain } = useSellAllPrices({ source, payout, curves, live: live && running === null, shownOn: "list" });
   const [order, setOrder] = useState<SellAllGroups | null>(null);
+  // Once the list stands, only the trader ticks: a coin that lost its tick to its price does not take it back.
+  const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
   const late = useOrderIsLate();
   const inSale = running && new Set(running.coins);
   const sold = new Set(order?.sold);
@@ -99,13 +101,15 @@ function useRows({ source, payout, curves, live, running, choices }: Pick<SellAl
   };
   const rows = source.coins.map((coin) => sellAllRow(coin, {
     estimate: estimates.get(coin.coinType),
-    pick: inSale ? inSale.has(coin.coinType) : choices.picks.get(coin.coinType),
+    pick: inSale ? inSale.has(coin.coinType) : choices.picks.get(coin.coinType) ?? (unticked.has(coin.coinType) ? false : undefined),
     refused: choices.refused.get(coin.coinType),
     sold: placedIn(coin.coinType),
   }));
   const read = rows.every(({ picked, estimate }) => picked === null || estimate !== undefined);
   if (order === null && rows.length > 0 && (read || late || running !== null)) setOrder(sellAllGroups(rows));
-  return { rows, places: sellAllPlaces(rows, order), ordered: order !== null || rows.length === 0, payoutUsd };
+  const lost = order === null || inSale ? [] : rows.filter(({ coin, picked, estimate }) => estimate && !picked && !unticked.has(coin.coinType));
+  if (lost.length > 0) setUnticked(new Set([...unticked, ...lost.map(({ coin }) => coin.coinType)]));
+  return { rows, places: sellAllPlaces(rows, order), ordered: order !== null || rows.length === 0, payoutUsd, askAgain };
 }
 
 function Panel({ source, payout, live, phone, running, curves, onBack }: SellAllPanelProps & Readonly<{ curves: CurveChain | null }>) {
@@ -113,7 +117,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const queue = usePortfolioSales();
   const captureViewer = useCaptureViewerScope();
   const [choices, setChoices] = useState(NO_CHOICES);
-  const { rows, places, ordered, payoutUsd } = useRows({ source, payout, curves, live, running, choices });
+  const { rows, places, ordered, payoutUsd, askAgain } = useRows({ source, payout, curves, live, running, choices });
   // A sale can end after its page has closed: it then leaves the screen as it is.
   const onScreen = useRef(false);
   useLayoutEffect(() => {
@@ -138,6 +142,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
       return;
     }
     // A coin that was kept gives up its tick: the trader ticks it again at the new price.
+    askAgain([...kept.keys()]);
     setChoices((now) => ({ picks: new Map([...now.picks].filter(([type]) => !kept.has(type))), refused: new Map([...now.refused, ...kept]), stopped }));
   };
 
@@ -193,11 +198,12 @@ function figuresOf({ payout, payoutUsd, hidden }: Readonly<{ payout: QuickPay; p
 function lineOf({ coin, picked, estimate, note }: SellAllRow, { coins, usd }: Figures): SellAllLine {
   const priced = estimate?.status === "priced" ? estimate : null;
   const impact = priced?.impactBps ?? 0;
+  const ofItsValue = priced !== null && impact === lossBps(priced.share);
   const tone = impactTone(impact);
   const worth = priced && usd(priced.out);
   const line = { key: coin.coinType, symbol: coin.symbol, name: coin.name, logo: coin.icon, verified: coin.verified, verifiedCommunity: coin.verifiedCommunity, picked, gets: priced && coins(priced.out) };
   if (note) return { ...line, note };
-  if (tone !== "plain") return { ...line, note: `−${impactText(impact)} price impact`, tone };
+  if (tone !== "plain") return { ...line, note: `−${impactText(impact)} ${ofItsValue ? "of its value" : "price impact"}`, tone };
   return { ...line, note: worth === null ? null : sheetDollars(worth) };
 }
 

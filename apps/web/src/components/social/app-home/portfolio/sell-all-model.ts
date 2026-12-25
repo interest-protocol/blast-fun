@@ -37,16 +37,22 @@ export type SellAllSource = Readonly<{
   hidden: boolean;
   /** How a coin trades now; `fresh` reads it again. */
   plan: (coinType: string, fresh: boolean) => Promise<SellPlan>;
+  /** How a coin trades as far as this page knows, with nothing asked. */
+  known: (coinType: string) => SellPlan | undefined;
 }>;
 
 /**
- * What one coin brings now, in the payout coin. `none`: nothing buys it. `unread`: its price could not be read.
- * `share`: the part of its worth the sale pays (0.98), null when either has no dollars.
+ * What one coin brings now, in the payout coin. `none`: nothing buys it. `unread`: its price could not be read;
+ * `serverMay`: the browser has no route for it, and our server may. `share`: the part of its worth the sale pays
+ * (0.98), null when either has no dollars. `impactBps`: how much the trader loses, to the price or to fees and burns.
  */
 export type SellAllEstimate =
   | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; launchId?: string }>
   | Readonly<{ status: "none" }>
-  | Readonly<{ status: "unread" }>;
+  | Readonly<{ status: "unread"; serverMay?: true }>;
+
+/** How far below its worth a coin sells. */
+export const lossBps = (share: number | null) => share === null ? null : Math.max(0, Math.round((1 - share) * 10_000));
 
 export type SellAllRow = Readonly<{
   coin: SellAllCoin;

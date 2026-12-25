@@ -12,7 +12,7 @@ import { tradeEstimateReader, type EstimateCoin } from "../../trade/trade-estima
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { QuickPay } from "../app-home-model";
 import type { SellPlan } from "./portfolio-model.ts";
-import { payoutDollars, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
+import { lossBps, payoutDollars, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
 
 export type CurveChain = Readonly<{ client: ClientWithCoreApi; manifest: BlastDeploymentInput }>;
 
@@ -22,6 +22,8 @@ export type SellAllPricing = Readonly<{
   /** The payout coin in dollars; null when nobody prices it. */
   payoutUsd: number | null;
   kit: Pick<TradeKit, "quote" | "route">;
+  /** Who finds a pool's price: the browser, or our server for a coin the browser has no route for. */
+  asks: "browser" | "server";
   /** How a coin trades; `fresh` reads it again. */
   plan: (coin: SellAllCoin, fresh?: boolean) => Promise<SellPlan>;
   /** Null where curves cannot be read. */
@@ -31,6 +33,7 @@ export type SellAllPricing = Readonly<{
 type Leg = Readonly<{ out: bigint; impactBps: number | null }>;
 const NONE: SellAllEstimate = { status: "none" };
 const UNREAD: SellAllEstimate = { status: "unread" };
+const NO_ROUTE_HERE: SellAllEstimate = { status: "unread", serverMay: true };
 
 /** A sale on the coin's own curve, in the curve's quote coin: the same preview the server sells by. */
 async function curveLeg({ client, manifest }: CurveChain, launchId: string, coinType: string, atoms: bigint): Promise<Leg & Readonly<{ quote: EstimateCoin }> | SellAllEstimate | "closed"> {
@@ -53,10 +56,11 @@ async function curveLeg({ client, manifest }: CurveChain, launchId: string, coin
   }
 }
 
-async function poolLeg({ kit, slippageBps }: SellAllPricing, from: EstimateCoin, to: EstimateCoin, atoms: bigint, signal: AbortSignal): Promise<Leg | SellAllEstimate> {
-  const read = kit.route ? tradeEstimateReader({ findRoute: kit.route, coins: [from, to], fallback: kit.quote }) : kit.quote;
-  const answer = await read({ side: "sell", in_coin: from.coinType, out_coin: to.coinType, amount_in: atoms.toString(), slippage_bps: slippageBps }, signal);
-  if (answer.status !== "ok") return UNREAD;
+async function poolLeg({ kit, asks, slippageBps }: SellAllPricing, from: EstimateCoin, to: EstimateCoin, atoms: bigint, signal: AbortSignal): Promise<Leg | SellAllEstimate> {
+  const inBrowser = kit.route && tradeEstimateReader({ findRoute: kit.route, coins: [from, to], fallback: null });
+  const read = asks === "server" ? kit.quote : inBrowser;
+  const answer = await read?.({ side: "sell", in_coin: from.coinType, out_coin: to.coinType, amount_in: atoms.toString(), slippage_bps: slippageBps }, signal);
+  if (answer?.status !== "ok") return asks === "server" ? UNREAD : NO_ROUTE_HERE;
   const { amount_out, unavailable_reason, price_impact_bps } = answer.quote;
   if (unavailable_reason === "no_pool" || unavailable_reason === "not_tradable") return NONE;
   if (unavailable_reason !== null || amount_out === null) return UNREAD;
@@ -72,15 +76,14 @@ async function paidIn(pricing: SellAllPricing, from: EstimateCoin, to: EstimateC
   return { out: pool.out, impactBps: pool.impactBps === null || sale.impactBps === null ? null : sale.impactBps + pool.impactBps };
 }
 
-/** How far below its worth a coin sells, for a route that gives no impact of its own. */
-const lossBps = (share: number | null) => share === null ? null : Math.max(0, Math.round((1 - share) * 10_000));
-
 function priced(sale: Leg, coin: SellAllCoin, { payout, slippageBps, payoutUsd }: SellAllPricing, launchId?: string): SellAllEstimate {
   const least = minOut(sale.out, slippageBps);
   if (least <= 0n) return NONE;
   const paid = payoutDollars(sale.out, payout, payoutUsd);
   const share = coin.usd && paid !== null ? paid / coin.usd : null;
-  return { status: "priced", out: sale.out, minOut: least, impactBps: sale.impactBps ?? lossBps(share), share, ...(launchId ? { launchId } : {}) };
+  // A route's impact leaves out fees and a coin's own sell burn; what the coin is worth can be unknown.
+  const losses = [sale.impactBps, lossBps(share)].filter((bps) => bps !== null);
+  return { status: "priced", out: sale.out, minOut: least, impactBps: losses.length > 0 ? Math.max(...losses) : null, share, ...(launchId ? { launchId } : {}) };
 }
 
 /** What selling all of one coin brings in the payout coin now: through its curve, its pools, or the first into the second. */

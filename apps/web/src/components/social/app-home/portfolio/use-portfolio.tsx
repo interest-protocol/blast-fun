@@ -390,7 +390,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     if (!coin) throw new Error("The wallet no longer lists this coin.");
     return (fresh ? undefined : planNow(coin)) ?? planOf(coin);
   };
-  const sellAll = sellAllSource({ coins, owner, address, trading, spent, readAt, quick, hidden, plan: planByType });
+  const knownPlan = (coinType: string) => {
+    const coin = listed(coinType);
+    return coin ? planNow(coin) : undefined;
+  };
+  const sellAll = sellAllSource({ coins, owner, address, trading, spent, readAt, quick, hidden, plan: planByType, known: knownPlan });
   const offer = sellAllOffer(sellAll, client);
 
   const figures = signedIn ? balanceFigures(state, hidden) : null;
@@ -438,7 +442,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   };
 }
 
-type SellAllWallet = Pick<SellAllSource, "readAt" | "hidden" | "plan"> & Pick<PortfolioInput, "quick" | "trading"> & Readonly<{
+type SellAllWallet = Pick<SellAllSource, "readAt" | "hidden" | "plan" | "known"> & Pick<PortfolioInput, "quick" | "trading"> & Readonly<{
   coins: readonly PortfolioCoin[] | null;
   owner: string | null;
   address: string | undefined;

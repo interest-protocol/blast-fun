@@ -86,6 +86,23 @@ test("Escape stops the countdown before the form behind it hears the key", async
   assert.deepEqual(behind, ["Tab", "Escape", "Escape"], "a trade that went out leaves Escape alone");
 });
 
+test("Escape right at the start of the countdown stops Sell all: the wallet is never asked", async (t) => {
+  const { sellAllCoins } = await import("./trade/sell-all-send.ts");
+  const { batchWorld } = await import("../../../test/fixtures/social/trade/batch-fixtures.ts");
+  const { fixtureCoinType } = await import("../../../test/fixtures/social/trade/trade-fixtures.ts");
+  const wallet = `0x${"e1".repeat(32)}`;
+  const world = batchWorld(wallet);
+  const counted: string[] = [];
+  t.after(installTransactionDelay(true, (request) => {
+    if (!request) return;
+    counted.push(request.action);
+    queueMicrotask(() => document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  }, () => undefined, new AbortController().signal));
+  const coins = [{ coinType: fixtureCoinType("MOON"), symbol: "MOON", atoms: "7", minOut: 30n }];
+  const end = await sellAllCoins({ batch: async () => world.deps }, { payout: "sui", slippageBps: 100, walletAddress: wallet, coins });
+  assert.deepEqual([counted, end.stopped?.kind, end.sold, world.signed, world.sent], [["Sell all"], "cancelled", [], [], []]);
+});
+
 test("changing wallets during a quick buy cannot sign with the replacement wallet", async (t) => {
   const { createActionController } = await import("../launchpad/transaction/controller.ts");
   const { createFixtureChain, fixtureBuyAdapter, fixturePrivySigner, fixtureWalletSigner, FIXTURE_LAUNCH_ID, NON_PRODUCTION_MANIFEST } =

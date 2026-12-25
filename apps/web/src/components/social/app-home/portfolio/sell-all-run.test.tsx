@@ -26,7 +26,7 @@ const pick = (name: string): SellAllPick => ({
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
 
 /** The shell's real queue and toasts, and a sale that ends as `end` says. */
-async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{ sameViewer?: () => boolean; busy?: string }> = {}) {
+async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{ sameViewer?: () => boolean; busy?: string; names?: readonly string[]; meanwhile?: (queue: ReturnType<typeof usePortfolioSales>) => void }> = {}) {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   t.after(async () => {
     forgetOwnTrades();
@@ -46,11 +46,12 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
   const sellAll = async (input: SellAllInput): Promise<SellAllEnd> => {
     asked.push(input);
     input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false });
+    given.meanwhile?.(queue);
     return { sold: [], received: 0n, digest: null, kept: new Map(), stopped: null, ...end };
   };
   const source = { address: "signer", owner: OWNER, readAt: 100, slippageBps: 100 };
   let result: Awaited<ReturnType<typeof runSellAll>> = null;
-  await act(async () => { result = await runSellAll({ sellAll, queue, source, payout: "sui", picks: ["one", "two"].map(pick), sameViewer: given.sameViewer ?? (() => true) }); });
+  await act(async () => { result = await runSellAll({ sellAll, queue, source, payout: "sui", picks: (given.names ?? ["one", "two"]).map(pick), sameViewer: given.sameViewer ?? (() => true) }); });
   const left = (name: string) => unsold("40", queue.spent.get(saleKey(OWNER, own(name))));
   return { result: result as Awaited<ReturnType<typeof runSellAll>>, asked, left, busy: (name: string) => queue.busy.has(saleKey(OWNER, own(name))), running: () => queue.manySale };
 }
@@ -88,6 +89,19 @@ test("another account that signed in meanwhile sees nothing of the sale", async 
   const sale = await press(t, { sold: [own("one"), own("two")], received: 1n, digest: "f".repeat(44) }, { sameViewer: () => false });
   assert.equal(sale.result, null);
   assert.deepEqual(toast.getToasts(), []);
+});
+
+test("another wallet of the same account still hears what the first transaction sold, and why the rest stayed", async (t) => {
+  const stopped = { kind: "failed", message: "Your account changed. Nothing was sent." } as const;
+  const sale = await press(t, { sold: [own("one")], received: 3_000_000_000n, digest: "a".repeat(44), stopped }, { meanwhile: (queue) => { queue.bindOwner(saleKey("account", "other")); } });
+  await waitFor(() => /Sold 1 coin for 3 SUI/.test(words()), "the receipt");
+  assert.deepEqual(sale.result?.stopped, { ...stopped, message: "1 coin sold. The other one: Your account changed. Nothing was sent." });
+});
+
+test("a second transaction still on its way names its own coins, apart from the ones that were kept", async (t) => {
+  await press(t, { sold: [own("one")], received: 3_000_000_000n, digest: "b".repeat(44), kept: new Map([[own("three"), "price_moved"]]), stopped: { kind: "unsettled", coins: [own("two")], digest: "k".repeat(44), check: () => new Promise(() => undefined) } }, { names: ["one", "two", "three"] });
+  await waitFor(() => /Sold 1 coin for 3 SUI/.test(words()), "the receipt");
+  assert.match(words(), /1 more on the way, THREE kept: price moved/);
 });
 
 for (const [ended, said] of [["confirmed", /Sold 2 coins/], ["failed", /failed on Sui. You still have your coins/], ["gone", /2 coins: Couldn’t check the trade. See your activity/]] as const) {

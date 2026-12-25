@@ -8,7 +8,7 @@ import { SALE_FAILED } from "../app-home/trade-receipt-toast.tsx";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed } from "./batch-send.ts";
 import { sentTrades } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
-import { inTurn, NotSent } from "./trade-turns.ts";
+import { inTime, inTurn, NotSent, STEP_MS } from "./trade-turns.ts";
 
 /**
  * Sells many coins with one wallet pop-up (Jose, 2026-12-24): the server puts every coin it can in one transaction,
@@ -58,6 +58,7 @@ export type SaleStop =
 
 /** How long a sale Sui does not show holds up the next one. Both would sell the same coins, so at most one of them lands. */
 const HELD_UP_MS = 3 * 60_000;
+const NOT_STARTED = "The sale could not start. Check your connection and try again.";
 const STILL_GOING = "Your last sale is still going through. Try again in a minute.";
 
 class SaleStopped extends Error {
@@ -83,7 +84,8 @@ export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllI
   let digest: string | null = null;
   let stopped: SaleStop | null = null;
   try {
-    const deps = await kit.batch().catch(() => ({ refused: "The sale could not start. Check your connection and try again." }));
+    // Its code may never come: without an end, every ticked coin would stay locked.
+    const deps = await inTime(() => kit.batch(), STEP_MS, () => new Error(NOT_STARTED)).catch(() => ({ refused: NOT_STARTED }));
     if ("refused" in deps) throw new BatchStopped(deps.refused);
     const { signer, asks } = await batchSigner(deps, input.walletAddress);
     let waiting = input.coins;
