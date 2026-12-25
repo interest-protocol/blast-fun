@@ -714,7 +714,8 @@ for (const frame of FRAMES) {
       await home.live({ scope: `pool:${poolOf(COINS[symbol]!)}` });
       const updated = await stub.tick({ symbol, holders, volume, capPct: 20 });
       // A stale publisher freezes the phone's rotating slot. Both figures must update in place.
-      await expectHolders(row, frame, holders, symbol === CURVE_COIN ? 281 : undefined, true);
+      // The five-minute growth runs out with the read it came from, so only the count is certain here.
+      await expectHolders(row, frame, holders, undefined, true);
       const daily = row.locator(`[title="24h volume: $${volume}"]`);
       await daily.waitFor({ state: frame === "phone" ? "attached" : "visible" });
       if (frame === "phone") assert.ok(await daily.isVisible() || await row.locator(`[title^="${holders} holders"]`).isVisible());
@@ -733,7 +734,8 @@ for (const frame of FRAMES) {
     await stale.waitFor();
     await stub.tick({ symbol: "AUG", holders: 333, volume: 735 });
     await stub.laneMode("full");
-    await stale.waitFor({ state: "hidden" });
+    // Home's own read still fails here, and the status goes on saying so.
+    await delayedPrices(home.page).waitFor({ state: "hidden" });
     const august = home.row("AUG");
     await expectHolders(august, frame, 333);
     await august.locator('[title="24h volume: $735"]').waitFor();
