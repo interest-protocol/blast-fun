@@ -6,9 +6,8 @@ import { escapeSvgText } from "@blast/core/modules/mission-control/card-renderer
 import { createPresaleReceiptLogo, PRESALE_RECEIPT_LOGO_SIZE, type PresaleReceiptLogo } from "@blast/core/modules/mission-control/card-renderer/presale-receipt.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { cachedCoinLogo, fetchCoinLogo } from "@blast/server/modules/presale/receipts/logo.ts";
-import { artworkColors, identityStops, pnlPaint as ink } from "#web/components/blast-ui/artwork-colors.ts";
-import { coinArtworkIdentity } from "#web/components/blast-ui/coin-artwork-identity.ts";
-import { identityHue } from "#web/components/blast-ui/identity-gradient.ts";
+import { artworkColors, coinFacePaint, pnlPaint as ink } from "#web/components/blast-ui/artwork-colors.ts";
+import { coinHue } from "#web/components/blast-ui/coin-artwork-identity.ts";
 import { barPaint, bondLabel, STAGE, type CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { CARD_DEFS, FIELD, LOCKUP } from "#web/components/blast-ui/blocks/profile/pnl-art.ts";
 import { fontCoverage } from "./font-coverage.ts";
@@ -160,14 +159,17 @@ function coinMark(card: CoinUnfurl, logo: PresaleReceiptLogo | null, symbol: str
     `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${ink.white}" stroke-opacity=".14" stroke-width="3"/>`;
 }
 
+/** The generated picture `CoinFace` draws on the site, as the disc of a coin without a logo. */
 function identityArt(type: string, symbol: string) {
-  const [from, to] = identityStops(identityHue(coinArtworkIdentity(type, type)));
+  const [from, to] = coinFacePaint(coinHue(type, type));
   const { cx, cy, r } = COIN;
   const letter = Array.from(symbol.toUpperCase()).find((character) => /[\p{L}\p{N}]/u.test(character)) ?? "?";
-  return `<linearGradient id="identity" x1="0.047" x2="0.953" y1="-0.04" y2="1.04">` +
+  return `<linearGradient id="identity" x1="0.158" x2="0.842" y1="-0.092" y2="1.092">` +
     `<stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>` +
+    `<radialGradient id="gloss" cx="0.28" cy="0.18" r="1.2"><stop offset="0" stop-color="${artworkColors.white}" stop-opacity="0.34"/>` +
+    `<stop offset="0.52" stop-color="${artworkColors.white}" stop-opacity="0"/></radialGradient>` +
     `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#identity)"/>` +
-    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${artworkColors.black}" opacity=".28"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#gloss)"/>` +
     text(cx, cy + r * 0.38, r * 1.08, letter, { fill: artworkColors.white, weight: 900, anchor: "middle" });
 }
 

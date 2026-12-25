@@ -57,7 +57,7 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
     <FieldGroup variant="amount" className={styles.name}>
       <label htmlFor={input} className={styles.prefix}>{COIN_ADDRESS}</label>
       <span className={styles.line}>
-        <CoinMark coin={{ ...coin, round: false }} size={32} showInitial />
+        <CoinMark coin={{ ...coin, round: false }} size={32} />
         <TextField ref={field} id={input} variant="display" value={name} maxLength={20} readOnly={step !== "" || checking} autoCapitalize="none" autoComplete="off" spellCheck={false}
           aria-describedby={`${id}-status`}
           onChange={(event) => onName(event.currentTarget.value.toLowerCase().replace(/[^a-z0-9]/g, ""))} />

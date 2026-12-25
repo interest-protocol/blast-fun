@@ -210,7 +210,7 @@ export function postRow(post: ThesisView, nowMs: number): SearchPanelRow {
   const face: SearchPanelRow["face"] = lead.kind === "account"
     ? { kind: "person", name: lead.name || lead.callsign, src: lead.avatarUrl, toneKey: lead.callsign }
     : lead.kind === "presale"
-      ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.presale_id }
+      ? { kind: "coin", symbol: lead.presale.symbol, src: lead.presale.icon_url, toneKey: lead.presale.coin_type ?? lead.presale.presale_id }
       : { kind: "person", name: lead.short, toneKey: lead.short };
   return { key: `q:${post.entryId}`, href: postPath(post.entryId), face, name: who, sub: title, text: post.why, ago: when, label: `Thesis by ${who}, ${title}: ${post.why}, ${when}` };
 }

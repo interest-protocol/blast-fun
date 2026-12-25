@@ -165,9 +165,9 @@ function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
   return (
     <>
       {coin.presaleId ? (
-        <ArtworkMark coinType={coin.coinType} src={coin.iconUrl} fallbackId={coin.presaleId} size={34} />
+        <ArtworkMark coinType={coin.coinType} symbol={coin.symbol} src={coin.iconUrl} fallbackId={coin.presaleId} size={34} />
       ) : (
-        <CoinMark coin={{ key: coin.key, coinType: coin.coinType, iconUrl: coin.iconUrl, round: true }} />
+        <CoinMark coin={{ key: coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.iconUrl, round: true }} />
       )}
       <span className={styles.t}>
         <b>
@@ -403,7 +403,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
     if (row.kind === "presale") {
       return (
         <Link key={row.key} {...common} href={searchHref(row)} onClick={() => pick(row)}>
-          <ArtworkMark coinType={row.presale.coin_type} src={row.presale.icon_url} fallbackId={row.presale.presale_id} size={34} />
+          <ArtworkMark coinType={row.presale.coin_type} symbol={row.presale.symbol} src={row.presale.icon_url} fallbackId={row.presale.presale_id} size={34} />
           <span className={styles.t}>
             <b>
               <span className="nm">{row.presale.name}</span>

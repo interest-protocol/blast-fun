@@ -95,6 +95,14 @@ test("a tiny target and the amount raised stay distinct on the sale sheet", () =
   assert.equal(document.querySelector(".raiseRow")?.textContent, "0.001 USDCof 0.004 USDC");
 });
 
+test("the raise counts one backer as one", () => {
+  const said = ([0, 1, 2] as const).map((participants) => {
+    const html = renderToStaticMarkup(<SaleDialog detail={read({ participants })} nowMs={START} onRequestClose={() => undefined} open />);
+    return new JSDOM(html).window.document.querySelector(".legend > span")?.textContent;
+  });
+  assert.deepEqual(said, ["0 backers", "1 backer", "2 backers"]);
+});
+
 test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 12px fade, 24px under (16 on phones, where the sheet itself clears the home bar)", () => {
   const css = readFileSync(new URL("../../blast-ui/Sheet.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const phone = css.slice(css.indexOf("@media (max-width: 760px)"));

@@ -718,7 +718,7 @@ function ActivityRows({ detail, now }: Readonly<{ detail: SocialPresaleDetail; n
         if (!item.actor) {
           return (
             <div className={cx("fr-row")} key={item.entry_id}>
-              <ArtworkMark coinType={sale.coin_type} src={sale.icon_url} fallbackId={sale.presale_id} size={34} />
+              <ArtworkMark coinType={sale.coin_type} symbol={sale.symbol} src={sale.icon_url} fallbackId={sale.presale_id} size={34} />
               <span className={cx("t")}>
                 <span className={cx("fr-top")}><b>{headline(item, detail)}</b>{when}</span>
                 {subline(item, detail) ? <span className={cx("fr-why")}>{subline(item, detail)}</span> : null}

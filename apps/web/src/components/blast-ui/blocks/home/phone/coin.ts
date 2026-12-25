@@ -66,7 +66,7 @@ export type PhoneCoin = Readonly<{
   statsPending?: boolean;
   /** The figures at the top of the coin's lane (`laneStandouts`), drawn in bold. */
   standout?: Standouts | undefined;
-  /** A tint the screen picked for the letter tile; otherwise the key picks one. */
+  /** A tint the screen picked for the letter tile; otherwise it draws the coin's generated art. */
   tone?: TileTone;
 }>;
 

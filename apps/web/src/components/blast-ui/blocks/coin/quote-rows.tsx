@@ -32,7 +32,7 @@ export type QuoteFacts = Readonly<{
   route: string | QuoteRoute | null;
 }>;
 
-const mark = (coin: RouteCoin) => <CoinMark coin={{ key: coin.coinType, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.iconUrl }} size={16} showInitial />;
+const mark = (coin: RouteCoin) => <CoinMark coin={{ key: coin.coinType, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.iconUrl }} size={16} />;
 const arrow = <span aria-hidden="true" className={styles.arrow}>→</span>;
 
 /** Coins on the one line before the middle folds into "+3"; the steps under it always show them all. */

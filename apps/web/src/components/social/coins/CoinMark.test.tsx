@@ -24,8 +24,8 @@ test("Test SUI has a deliberate monogram distinct from SUI when its logo is miss
 });
 
 test("missing and unusable coin images use the same stable colors as the feed at every size", () => {
-  const expected = colors(renderToStaticMarkup(<PresaleMark presaleId={coin.key} src={null} />));
-  assert.equal(expected.length, 2);
+  const expected = colors(renderToStaticMarkup(<PresaleMark presaleId={coin.key} src={null} symbol="SALE" />));
+  assert.equal(expected.length, 4);
   for (const size of [18, 34, 40, 44, 55] as const) {
     for (const iconUrl of [null, "", "http://example.com/coin.png", "javascript:alert(1)"]) {
       const html = renderToStaticMarkup(<CoinMark coin={{ ...coin, iconUrl }} size={size} />);
@@ -146,7 +146,7 @@ test("full coin identity normalizes equivalent types and separates networks acro
   const long = `0x${"9".padStart(64, "0")}::coin::COIN`;
   assert.equal(coinArtworkIdentity(short, "sale-a"), coinArtworkIdentity(long, "sale-b"));
   assert.notEqual(coinArtworkIdentity(short, "sale-a"), coinArtworkIdentity(short, "sale-a", "testnet"));
-  const feed = renderToStaticMarkup(<PresaleMark presaleId="sale-a" coinType={short} src={null} />);
+  const feed = renderToStaticMarkup(<PresaleMark presaleId="sale-a" coinType={short} src={null} symbol="COIN" />);
   const wallet = renderToStaticMarkup(<CoinMark coin={{ ...coin, key: long, coinType: long }} />);
   assert.deepEqual(colors(feed), colors(wallet));
   const spoof = renderToStaticMarkup(<CoinMark coin={{ ...coin, key: short, symbol: "TSUI" }} />);
@@ -164,7 +164,7 @@ test("display aliases follow full type and network, never a spoofed symbol", () 
 test("40 px coin marks preserve the owner's round core coins and rounded-square presale artwork", () => {
   const style = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
   const html = renderToStaticMarkup(
-    <><ArtworkMark src={null} fallbackId="sale-1" /><CoinMark coin={coin} size={40} /><CoinMark coin={{ key: "sui", iconUrl: null }} size={40} /><CoinMark coin={{ key: "usdc", iconUrl: null }} size={40} /></>,
+    <><ArtworkMark src={null} fallbackId="sale-1" symbol="SALE" /><CoinMark coin={coin} size={40} /><CoinMark coin={{ key: "sui", iconUrl: null }} size={40} /><CoinMark coin={{ key: "usdc", iconUrl: null }} size={40} /></>,
   );
   const dom = new JSDOM(`<style>${style}</style><div data-blast-ui>${html}</div>`);
   try {
