@@ -118,6 +118,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [failure, setFailure] = useState<WithdrawFailure | null>(null);
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const [wasActive, setWasActive] = useState(active);
   const timer = useRef<number | null>(null);
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
@@ -181,6 +182,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       window.clearTimeout(wait);
     };
   }, [name, lookups]);
+
+  // Sent stays while the wallet closes; coming back to Withdraw starts a new one.
+  if (active !== wasActive) {
+    setWasActive(active);
+    if (active && done) {
+      setDone(null);
+      setCoinKey(null);
+      setAmount("");
+      setPreset(null);
+      setTo("");
+    }
+  }
 
   if (done) return doneView(done, fee, onDone);
 
