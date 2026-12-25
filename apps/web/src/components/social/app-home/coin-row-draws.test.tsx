@@ -139,6 +139,29 @@ for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone"
   });
 }
 
+for (const view of ["list", "grid"] as const) {
+  test(`phone Launches ${view}: the board's next read, with the same numbers and only newer times, draws nothing`, async (t) => {
+    const { client, drawn, show, text } = page(t);
+    const read = (coins: readonly AppHomeCoin[], at: number) => {
+      client.setQueryData(queryKeys.appHome(LAUNCHES_WINDOW), { window: LAUNCHES_WINDOW, clock_ms: at, columns: { new: coins, graduating: [], graduated: [] }, as_of: { ...asOf, timestamp_ms: at } } as unknown as AppHome);
+      return show(<Phone tab="launches" view={view} />);
+    };
+    const later = (row: AppHomeCoin, at: number) => ({
+      ...row, price_as_of_ms: at, holders_as_of_ms: at, activity: { ...row.activity, from_ms: at - 86_400_000, to_ms: at },
+      live_inputs: { ...row.live_inputs, price_checkpoint: at, baselines_until_ms: at + 600_000 },
+    }) as AppHomeCoin;
+    const [cat, dog, owl] = [coin("CAT", 0.000025), coin("DOG", 0.00002), coin("OWL", 0.000015)];
+    await read([cat, dog, owl], NOW);
+    assert.deepEqual(drawn(), ["CAT", "DOG", "OWL"]);
+    const next = NOW + 30_000;
+    await read([later(cat, next), later(dog, next), later(owl, next)], next);
+    assert.deepEqual(drawn(), []);
+    await read([later(cat, next), { ...later(dog, next), holders: 11 }, later(owl, next)], next);
+    assert.match(text("DOG"), /11/);
+    assert.deepEqual(drawn(), ["DOG"]);
+  });
+}
+
 for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone", "list"]] as const) {
   /** Trending with CAT, DOG and OWL. `prices` sends one message for all three, as the live site does. */
   const trending = async (t: TestContext, tap?: QuickBuyTap) => {

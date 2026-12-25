@@ -45,7 +45,7 @@ import {
 } from "./app-home-model";
 import { useTrendingFreshness } from "./use-home-freshness.ts";
 import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "./HomeRetry";
-import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn, sameRow } from "./home-coin-view";
+import { choiceOn, homeCoinView, laneStandouts, listStandouts, phoneFilterGroups, rankedHomeCoinView, rankedHomeColumn, sameWrittenRow } from "./home-coin-view";
 import { ListEnd } from "./ListEnd";
 import {
   chipSort, filterLabel, rowBuy, rowSell, trendingRows,
@@ -271,7 +271,7 @@ const PhoneBuyCoin = memo(function PhoneBuyCoin({ row, column, figures, hot, now
   return view === "grid"
     ? <PhoneCoinCard expanded key={coin.key} pinned={pinned} quickSell={quickSell} {...shared} />
     : <PhoneCoinRow arrival={arrival} key={coin.key} lane={column} pinned={pinned} quickSell={quickSell} trending={trending} {...shared} />;
-}, sameRow);
+}, sameWrittenRow);
 
 /** A held place whose coin left: its buttons stay and do nothing. */
 const nothing = () => {};
