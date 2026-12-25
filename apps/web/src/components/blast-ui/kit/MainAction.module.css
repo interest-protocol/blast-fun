@@ -7,6 +7,9 @@ button:global(.k-btn).main:global(:is([data-blast-ui] *)) {
   transition: background-color var(--t2) var(--ease-std), color var(--t2) var(--ease-std), box-shadow var(--t2) var(--ease-std), transform .16s var(--ease-std);
 }
 
+/* A reason takes the room at the sides that only the ring needs, to stay on one line. */
+button:global(.k-btn).main:not([aria-busy="true"]):global(:is([data-blast-ui] *)) { padding-inline: .5rem; }
+
 /* The words are the reason, so they take the ink on the off button's fill, with the edge of a field: a press may lead somewhere. */
 button:global(.k-btn).blocked:global(:is([data-blast-ui] *)) {
   color: var(--ink);
