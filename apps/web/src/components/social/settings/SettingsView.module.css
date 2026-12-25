@@ -106,3 +106,10 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
   .row:has([role="radiogroup"]) .text { flex-basis: 100%; }
   .row [role="radiogroup"] { width: 100%; }
 }
+
+/* Narrow phones: the mark and the gaps give the wallet's address the room to stay on one line beside Unlink. */
+@media (max-width: 23.9375rem) {
+  .row.wallet { gap: .5rem; }
+  .walletIcon { width: 2rem; height: 2rem; }
+  .row.wallet .text > [data-copy-value] { font-size: .75rem; letter-spacing: -.02em; white-space: nowrap; }
+}
