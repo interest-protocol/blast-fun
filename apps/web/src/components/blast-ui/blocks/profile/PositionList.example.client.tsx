@@ -6,15 +6,15 @@ import { PositionList, type Position } from "./PositionList.tsx";
 import { EmptyActivity } from "./ProfileBoard.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 
-export function ExamplePositions({ coins, closed, opens = false }: Readonly<{ coins: readonly Position[]; closed?: SocialPnl["assets"]; opens?: boolean }>) {
+export function ExamplePositions({ coins, sold, opens = false }: Readonly<{ coins: readonly Position[]; sold?: SocialPnl["assets"]; opens?: boolean }>) {
   const [hidden, setHidden] = useState(true);
   return (
     <PositionList
-      closed={closed}
+      sold={sold}
       coins={coins}
       action={opens ? () => <KitButton size="sm" variant="line">Sell</KitButton> : undefined}
       onOpen={opens ? () => undefined : undefined}
-      empty={<EmptyActivity title="No open positions" />}
+      empty={<EmptyActivity title="No positions" />}
       hideSmallBalances={hidden}
       onHideSmallBalancesChange={setHidden}
     />

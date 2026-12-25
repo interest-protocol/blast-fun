@@ -72,44 +72,70 @@ test("nothing held, still syncing, failed and hidden each say so, and none shows
   const show = async (read: Read, own = false, hidden = false) =>
     (await mount(<ProfilePositions callsign="kai" hidden={hidden} read={read} trade={own ? { shown: true } : undefined} />, t)).textContent!;
   const none: Read = { pnl: { status: "none" }, holdings: { status: "none" } };
-  assert.match(await show(held([])), /No open positions/);
+  assert.match(await show(held([])), /No positions/);
   assert.match(await show(none, true), /Connect a wallet to see positions\./);
-  assert.match(await show(none), /No open positions/, "a visitor is never told to connect the owner's wallet");
+  assert.match(await show(none), /No positions/, "a visitor is never told to connect the owner's wallet");
   assert.match(await show({ ...none, holdings: { status: "syncing" } }), /Syncing positions…/);
   let retried = 0;
   const failed = await mount(<ProfilePositions callsign="kai" hidden={false} read={{ ...none, holdings: { status: "error", retry: () => { retried += 1; } } }} />, t);
   assert.match(failed.textContent!, /Positions could not load\./);
-  assert.doesNotMatch(failed.textContent!, /No open positions/);
+  assert.doesNotMatch(failed.textContent!, /No positions/);
   await act(async () => button(failed, /Try again/)!.click());
   assert.equal(retried, 1);
   assert.doesNotMatch(await show(held([coin("KSTL", "25.00")], [KSTL], true), false, true), /25|80|\$/);
 });
 
-test("Open and Closed stand in one frame with the same columns; a coin sold out of keeps its result and its card", async (t) => {
-  const open = coin("KSTL", "200.00", { coin_type: KSTL.coin_type, balance: KSTL.tracked_balance, decimals: 6 });
-  const container = await mount(<ProfilePositions callsign="kai" hidden={false} read={held([open], PROFILE_PNL.assets)} />, t);
-  const list = frame(container);
+/** What is left of KSTL in the wallet: the same coins the record accounts for. */
+const heldKstl = coin("KSTL", "200.00", { coin_type: KSTL.coin_type, balance: KSTL.tracked_balance, decimals: 6, basis_usd: "240.00", basis_complete: true, pnl_usd: "-40.00" });
+
+test("each row has the coin's whole PnL, sold and still held together, and the sold-out coins follow in the same list", async (t) => {
+  const container = await mount(<ProfilePositions callsign="kai" hidden={false} read={held([heldKstl], [{ ...KSTL, invested_usd: "400.00" }, { ...LUMN, invested_usd: "500.00" }])} />, t);
+  // The part still held lost $40 and the part sold made $120. The row says neither alone.
+  assert.match(row(container, "KSTL")!.textContent!, /\$200.*\+\$80\.00 · \+20%/);
+  assert.deepEqual(rows(container).map(one => /KSTL|LUMN/.exec(one.textContent!)![0]), ["KSTL", "LUMN"]);
+  assert.match(row(container, "LUMN")!.textContent!, /Cost \$500.*Sold.*−\$250\.00 · −50%/);
   assert.ok(row(container, "KSTL")!.querySelector('[aria-label="PnL card for KSTL"]'));
-  const acts = list.getAttribute("data-action");
-  await act(async () => button(container, /^Closed$/)!.click());
-  assert.equal(frame(container), list, "the switch keeps the frame");
-  assert.equal(list.getAttribute("data-action"), acts, "and its action column, so no figure moves");
-  assert.equal(row(container, "KSTL"), undefined, "a coin still held is not closed");
-  assert.match(row(container, "LUMN")!.textContent!, /−\$250/);
   assert.ok(row(container, "LUMN")!.querySelector('[aria-label="PnL card for LUMN"]'));
+  assert.equal(button(container, /^(Open|Closed)$/), undefined);
 });
 
-test("Closed waits for the record, and a record that failed or is incomplete never reads as no closed positions", async (t) => {
-  const closed = async (pnl: Read["pnl"]) => {
-    const container = await mount(<ProfilePositions callsign="kai" hidden={false} read={{ ...held([coin("KSTL", "5.00")]), pnl, retry: () => {} }} />, t);
-    await act(async () => button(container, /^Closed$/)!.click());
-    return container.innerHTML;
-  };
-  assert.match(await closed({ status: "loading" }), /aria-label="Loading positions"/);
-  assert.match(await closed({ status: "error" }), /Positions could not load\..*Try again/s);
-  assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } as never }), /Syncing positions/);
-  assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: false } }), /No closed positions found yet/);
-  assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: true } }), /No closed positions</);
+test("a part is never shown as the whole: the row says so when the record is incomplete, behind the wallet, or not read", async (t) => {
+  const text = async (assets: SocialPnl["assets"], over: Partial<Read> = {}) =>
+    (await mount(<ProfilePositions callsign="kai" hidden={false} read={{ ...held([heldKstl], assets), retry: () => {}, ...over }} />, t)).textContent!;
+  const wrong = /[+−]\$\d/;
+  for (const asset of [{ ...KSTL, realized_usd: null, total_usd: null }, { ...KSTL, tracked_balance: "999999" }]) {
+    const shown = await text([asset]);
+    assert.match(shown, /\$200.*PnL incomplete/);
+    assert.doesNotMatch(shown, wrong);
+  }
+  assert.doesNotMatch(await text([]), wrong, "a coin the record does not follow");
+  assert.doesNotMatch(await text([], { pnl: { status: "loading" } }), wrong);
+  const failed = await text([], { pnl: { status: "error" } });
+  assert.match(failed, /\$200.*PnL could not load\..*Try again/);
+  assert.doesNotMatch(failed, wrong);
+  const syncing = await text([], { pnl: { status: "ready", value: { ...PROFILE_PNL, wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } } });
+  assert.match(syncing, /PnL is still syncing/);
+  assert.doesNotMatch(syncing, wrong);
+});
+
+test("a gain under a cent stays exact while nothing is sold, and a coin that made or lost money is never folded as small", async (t) => {
+  const tiny = { ...KSTL, realized_usd: "0.00", unrealized_usd: "0.00", total_usd: "0.00" };
+  const priced = coin("KSTL", "0.06", { coin_type: KSTL.coin_type, balance: KSTL.tracked_balance, decimals: 6, value_usd_exact: "0.0620", basis_usd: "0.06", basis_usd_exact: "0.0636", basis_complete: true, pnl_usd: "0.00" });
+  assert.match(row(await mount(<ProfilePositions hidden={false} read={held([priced], [tiny])} />, t), "KSTL")!.textContent!, /−(<\$0\.01|\$0\.00\d+)/);
+  const left = coin("KSTL", "0.01", { coin_type: KSTL.coin_type, balance: "5", decimals: 6 });
+  const folded = await mount(<ProfilePositions hidden={false} read={held([left], [{ ...KSTL, tracked_balance: "5" }])} />, t);
+  assert.match(row(folded, "KSTL")!.textContent!, /\+\$80/);
+});
+
+test("with nothing held, sold coins still show, and only a record read to its end says there is nothing", async (t) => {
+  const empty = async (pnl: Read["pnl"]) => (await mount(<ProfilePositions callsign="kai" hidden={false} read={{ ...held([]), pnl, retry: () => {} }} />, t)).innerHTML;
+  const ready = (over: object) => ({ status: "ready", value: { ...PROFILE_PNL, assets: [], ...over } }) as Read["pnl"];
+  assert.match(await empty(ready({ assets: [LUMN] })), /LUMN.*Sold/s);
+  assert.match(await empty({ status: "loading" }), /aria-label="Loading positions"/);
+  assert.match(await empty({ status: "error" }), /Positions could not load\..*Try again/s);
+  assert.match(await empty(ready({ wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } })), /Syncing positions/);
+  assert.match(await empty(ready({ history_complete: false })), /No positions found yet/);
+  assert.match(await empty(ready({})), /No positions</);
 });
 
 const KSTL_WALLET = `0x${"a".repeat(64)}`;

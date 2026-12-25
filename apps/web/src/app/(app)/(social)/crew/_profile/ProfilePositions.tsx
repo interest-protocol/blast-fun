@@ -5,6 +5,7 @@ import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { MissingRows } from "#web/components/blast-ui/DataList.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { PnlCardButton } from "#web/components/blast-ui/blocks/profile/PnlCardButton.tsx";
@@ -12,11 +13,11 @@ import { canCreatePnlCard, pnlFigure } from "#web/components/blast-ui/blocks/pro
 import { PositionCards } from "#web/components/blast-ui/blocks/profile/PositionCards.tsx";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
 import { PositionSheet } from "#web/components/blast-ui/blocks/profile/PositionSheet.tsx";
-import { assetReturn } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
+import { assetReturn, soldOut, withTotal } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { AMOUNTS_HIDDEN, Withheld } from "./ProfileTrades.tsx";
+import { Withheld } from "./ProfileTrades.tsx";
 import type { Holdings, OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
 
 /** The card carries the row's own figure: what this coin made since launch. */
@@ -43,7 +44,7 @@ function emptyHoldings(holdings: Holdings, own: boolean) {
   if (holdings.status === "error") return <ActivityError title={FAILED} retry={holdings.retry}>
     <DiagnosticCode generic={FAILED} message={holdings.message ?? diagnosticMessage(FAILED)} />
   </ActivityError>;
-  return <EmptyActivity title="No open positions" />;
+  return <EmptyActivity title="No positions" />;
 }
 
 /** Every card one position can make, for the account that signs them. */
@@ -54,14 +55,26 @@ function sheetCards({ pnl, holdings }: PositionsRead, coinType: string, signer: 
 
 type PositionsRead = Pick<ProfileRead, "pnl" | "holdings" | "withheld" | "retry">;
 
-/** Why no sold coin shows. Only a record that is read to its end proves there is none. */
-function emptyExits({ pnl, holdings, retry, withheld }: PositionsRead, hidden: boolean, own: boolean) {
-  if (withheld) return <Withheld what="Positions" />;
-  if (hidden) return AMOUNTS_HIDDEN;
-  if (pnl.status === "none" && holdings.status === "none") return emptyHoldings(holdings, own);
-  if (pnl.status === "error" || pnl.status === "none") return <ActivityError title={FAILED} retry={retry} />;
-  if (pnl.status === "ready" && pnl.value.wallet_sync.status !== "ready") return <EmptyState compact role="status" title="Syncing positions…" />;
-  return <EmptyState compact title={pnl.status === "ready" && !pnl.value.history_complete ? "No closed positions found yet" : "No closed positions"} />;
+/** Whether the trading record can be used, and if not, why. */
+function recordState({ pnl, withheld }: PositionsRead, hidden: boolean) {
+  if (withheld || hidden || pnl.status === "none") return "none";
+  if (pnl.status !== "ready") return pnl.status;
+  return pnl.value.wallet_sync.status === "ready" ? "ready" : "syncing";
+}
+
+/** Why the list is empty. Only a record that is read to its end proves nothing was traded. */
+function emptyPositions(read: PositionsRead, state: ReturnType<typeof recordState>, own: boolean) {
+  const { holdings, pnl, retry } = read;
+  if (holdings.status !== "ready") return emptyHoldings(holdings, own);
+  if (state === "error") return <ActivityError title={FAILED} retry={retry} />;
+  if (state === "syncing") return <EmptyState compact role="status" title="Syncing positions…" />;
+  return <EmptyActivity title={pnl.status === "ready" && !pnl.value.history_complete ? "No positions found yet" : "No positions"} />;
+}
+
+/** Under coins whose PnL is not there yet, or could not be read. */
+function resultNotice(state: ReturnType<typeof recordState>, retry?: () => void) {
+  if (state === "error") return <MissingRows text="PnL could not load." retry={retry ?? (() => {})} />;
+  return state === "syncing" ? <span role="status">PnL is still syncing…</span> : undefined;
 }
 
 /** Your own page: the header wallet that can sell, whether it is among the wallets shown, and whether others are too. */
@@ -82,6 +95,18 @@ function sellOf(trade: Trade | undefined, hidden: boolean) {
   };
 }
 
+/** The coins held now, each with its whole PnL, and the ones sold out of. Nothing is sold out of until the holdings say so. */
+function positionsOf(holdings: Holdings, assets: ReadonlyMap<string, PnlAsset>, hidden: boolean) {
+  if (holdings.status !== "ready") return { rows: [], sold: [] };
+  if (hidden) return { rows: holdings.rows, sold: [] };
+  const sources = new Map(holdings.sources.map(coin => [coin.coin_type, coin]));
+  const rows = holdings.rows.map(row => {
+    const coin = sources.get(row.key);
+    return coin ? withTotal(row, coin, assets.get(row.key)) : row;
+  });
+  return { rows, sold: [...assets.values()].filter(asset => soldOut(asset) && !sources.has(asset.coin_type)) };
+}
+
 /**
  * What the chosen wallets hold, and what they sold out of. Your row opens the position and sells
  * from the header's wallet. Anyone else's goes to the coin and offers its PnL card.
@@ -99,9 +124,10 @@ export function ProfilePositions({ read, callsign, wallet, hidden, trade }: Read
   // The sheet keeps its coin through the closing motion; `open` drops first.
   const [opened, setOpened] = useState<{ key: string; open: boolean } | null>(null);
   const { holdings } = read;
-  const record = read.pnl.status === "ready" ? read.pnl.value : undefined;
+  const state = recordState(read, hidden);
+  const record = state === "ready" && read.pnl.status === "ready" ? read.pnl.value : undefined;
   const assets = new Map(record?.assets.map(asset => [asset.coin_type, asset]));
-  const rows = holdings.status === "ready" ? holdings.rows : [];
+  const { rows, sold } = positionsOf(holdings, assets, hidden);
   const sell = sellOf(trade, hidden);
   // No card while amounts are hidden, or for a wallet with no account to sign it.
   const signer = hidden ? undefined : callsign;
@@ -110,14 +136,14 @@ export function ProfilePositions({ read, callsign, wallet, hidden, trade }: Read
   return <>
     <PositionList {...preferences}
       action={trade || callsign ? coin => trade ? sell(coin.key, coin.symbol) : card(coin.key) : undefined}
-      closed={hidden ? [] : record?.assets}
-      closedAction={asset => card(asset.coin_type)}
-      closedEmpty={emptyExits(read, hidden, !!trade)}
-      closedPending={!hidden && read.pnl.status === "loading"}
       coins={rows}
-      empty={emptyHoldings(holdings, !!trade)}
+      empty={emptyPositions(read, state, !!trade)}
+      notice={resultNotice(state, read.retry)}
       onOpen={trade && (coin => setOpened({ key: coin.key, open: true }))}
-      pending={holdings.status === "loading"} />
+      pending={holdings.status === "loading" || (holdings.status === "ready" && !rows.length && state === "loading")}
+      resultsPending={state === "loading"}
+      sold={sold}
+      soldAction={asset => card(asset.coin_type)} />
     {shown && opened ? <PositionSheet
       coin={{ ...shown, href: shown.href ?? coinPagePath(shown.key) }}
       open={opened.open}

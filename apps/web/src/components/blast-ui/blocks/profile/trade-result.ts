@@ -2,7 +2,10 @@ import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 import { groupDigits } from "@blast/core/web/exact-amount.ts";
 import type { PnlAsset, PnlFigures, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
-import { canCreatePnlCard } from "./pnl-model.ts";
+import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
+import { boughtAtoms } from "#web/lib/bought-part.ts";
+import type { Position } from "./PositionList.tsx";
+import { canCreatePnlCard, rowFigure } from "./pnl-model.ts";
 
 type Trade = NonNullable<PnlAsset["open_trade"]>;
 export type TradeResult = Readonly<{
@@ -52,6 +55,38 @@ export function byResult(assets: readonly PnlAsset[]) {
 /** The return on everything paid for a coin; null when the cost is not known. */
 export function assetReturn(asset: PnlAsset) {
   return asset.invested_usd && asset.total_usd ? tradeReturn(cents(asset.total_usd), cents(asset.invested_usd)) : null;
+}
+
+/**
+ * A coin they no longer hold. A tracked amount is capped at the current holding, so a zero needs a
+ * reconciled coin before it proves an exit, even when another coin has missing history.
+ */
+export function soldOut(asset: PnlAsset) {
+  return asset.tracked_balance === "0" && asset.unrealized_usd === "0.00" && asset.total_usd !== null;
+}
+
+const INCOMPLETE = { text: "PnL incomplete", note: "Blast can't see every buy and sell of this coin, or it has no price." };
+
+/**
+ * A held coin with its whole PnL, what was sold and what is left, in place of the gain on what is left.
+ * The total stands only when the record accounts for every bought coin held now. Otherwise the row says it is
+ * incomplete, and never passes a part off as the whole. No `asset`: the record does not follow this coin, or is not read.
+ */
+export function withTotal(row: Position, coin: PortfolioCoin, asset: PnlAsset | undefined): Position {
+  if (!asset) return row.gain ? { ...row, gain: null, gainMissing: { note: "PnL unavailable" } } : row;
+  if (asset.total_usd === null || asset.realized_usd === null || asset.tracked_balance !== boughtAtoms(coin).toString()) {
+    return { ...row, gain: null, gainMissing: INCOMPLETE };
+  }
+  // Nothing sold yet: the gain on what is left is the whole, and it shows amounts under a cent.
+  if (asset.realized_usd === "0.00" && row.gain) return row;
+  const { text, tone } = rowFigure(asset.total_usd);
+  return {
+    ...row,
+    // A coin that made or lost money is not dust, however little of it is left.
+    small: row.small && tone === null,
+    gain: { amount: text.replace(/^[+−]/, ""), dir: tone ?? "flat", pct: assetReturn(asset) ?? undefined },
+    gainMissing: undefined,
+  };
 }
 
 /** A coin's own page: a launch by its type, an older presale by its id. */
