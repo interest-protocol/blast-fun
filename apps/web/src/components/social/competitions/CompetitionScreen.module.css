@@ -197,6 +197,8 @@
   .stat { max-width: none; }
 }
 @media (max-width: 760px) {
+  :global([data-blast-ui]) .screen :global([data-page-head] .k-seg) { inline-size: 100%; }
+  :global([data-page-head] > :has(.k-seg)) { flex: 1 1 100%; }
   .heroLink[data-ended] :is(.chips > :first-child, .heroSub) { display: none; }
   :global([data-blast-ui]) .screen .hero { padding: 1.125rem; }
   .heroName { font-size: 1.5rem; }

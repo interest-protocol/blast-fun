@@ -57,7 +57,7 @@ function useCompetitionRead<T>(
           throw responseError(
             await response.json().catch(() => null),
             response,
-            "Competitions could not load. Try again.",
+            "Competitions couldn’t load. Try again.",
           );
         return response.json();
       },
