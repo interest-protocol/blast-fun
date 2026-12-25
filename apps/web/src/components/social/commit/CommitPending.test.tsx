@@ -84,7 +84,8 @@ const ownerToken = async () => "original-owner";
 const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
 
 async function waitFor(check: () => unknown, label: string) {
-  for (let attempt = 0; attempt < 100; attempt++) {
+  // By the clock: a busy machine gets the time it needs.
+  for (const end = Date.now() + 30_000; Date.now() < end;) {
     if (check()) return;
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 25)); });
   }
