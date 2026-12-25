@@ -111,5 +111,6 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 @media (max-width: 23.9375rem) {
   .row.wallet { gap: .5rem; }
   .walletIcon { width: 2rem; height: 2rem; }
-  .row.wallet .text > [data-copy-value] { font-size: .75rem; letter-spacing: -.02em; white-space: nowrap; }
+  .row.wallet .text > [data-copy-value] { font-size: .75rem; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .line { margin-block: .125rem; }
 }

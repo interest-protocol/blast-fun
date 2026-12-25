@@ -48,5 +48,9 @@ test("a wallet's address stays whole on one line in Settings, on the narrowest p
       await tab.setViewportSize({ width, height: 800 });
       assert.deepEqual(await tab.evaluate(readWallets), WALLETS.map(() => ({ lines: 1, cut: false, over: false })), `${width} px`);
     }
+    // With larger text it may take a second line, but never runs under Unlink.
+    await tab.setViewportSize({ width: 320, height: 800 });
+    await tab.evaluate(() => { document.documentElement.style.fontSize = "150%"; });
+    assert.deepEqual((await tab.evaluate(readWallets)).map(({ cut, over }) => ({ cut, over })), WALLETS.map(() => ({ cut: false, over: false })), "text at 150%");
   }
 });
