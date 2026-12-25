@@ -287,22 +287,21 @@
 
 .badgeDot {
   position: absolute;
-  /* The button and the bell keep their size when the browser's text grows, so the number does too: it would cover the bell. */
-  top: min(0.125rem, 2px);
-  right: min(0.125rem, 2px);
-  min-width: min(1rem, 16px);
-  height: min(1rem, 16px);
-  padding: 0 min(0.25rem, 4px);
+  top: 0.125rem;
+  right: 0.125rem;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.25rem;
   display: grid;
   place-items: center;
   border-radius: 62.4375rem;
   background: var(--pink-ink);
   color: var(--on-pink);
-  font-size: min(var(--text-2xs), 12px);
+  font-size: var(--text-2xs);
   line-height: 1;
   font-weight: 700;
   font-style: normal;
-  box-shadow: 0 0 0 min(0.125rem, 2px) var(--bg);
+  box-shadow: 0 0 0 0.125rem var(--bg);
   transition: opacity var(--t2) var(--ease), visibility 0s;
 }
 .badgeDot[data-empty] { opacity: 0; visibility: hidden; transition-delay: 0s, var(--t2); }
