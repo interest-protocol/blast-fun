@@ -103,7 +103,8 @@ export async function sendTrade(deps: TradeSendDependencies, input: TradeSendInp
       return sendInTurn(deps, input, signer, refuse);
     }, undefined, deps.press?.signal);
   } catch (error) {
-    if (deps.press?.signal.aborted) return refuse("rejected", diagnosticMessage(TRADE_NOT_SIGNED, { code: "rejected" }));
+    // Only the wait in line ends with the press's own reason. Any other error can come from a trade that was sent.
+    if (deps.press?.signal.aborted && error === deps.press.signal.reason) return refuse("rejected", diagnosticMessage(TRADE_NOT_SIGNED, { code: "rejected" }));
     if (error instanceof NotSent) return refuse("not_sent", diagnosticMessage(error.message, { code: "not_sent" }));
     throw error;
   }

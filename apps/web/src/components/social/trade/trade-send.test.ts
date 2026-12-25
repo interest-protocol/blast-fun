@@ -269,6 +269,22 @@ test("a trade stopped with Escape while it waits for the one before ends at once
   assert.deepEqual([h.calls, h.signed, h.played], [[], [], []]);
 });
 
+test("a trade stopped with Escape while its fee was worked out is not asked for the fee", async () => {
+  const press = new AbortController();
+  const h = setup({ fee: "sponsored", create: () => { press.abort(); return { status: 409, body: { error: { code: "sponsorship_unavailable", message: "x", fee_mist: "3120000" } } }; } });
+  const stopped = await sendTrade({ ...h.deps, press }, { quote: buyQuote("blast"), coins: COINS_BUY });
+  assert.equal(stopped.status === "refused" && stopped.code, "rejected");
+  assert.deepEqual([h.signed, h.played], [[], []]);
+});
+
+test("Escape came too late for a trade that was sent: when its check breaks, nobody says that nothing was sent", async () => {
+  const press = new AbortController();
+  const h = setup({ fee: "sponsored", create: () => assert.fail("the trade is there already") });
+  const lost = new Error("connection lost");
+  const flow = async () => ({ runTrade: async () => { press.abort(); throw lost; } });
+  await assert.rejects(sendTrade({ ...h.deps, press, flow }, { quote: buyQuote("blast"), coins: COINS_BUY }), lost);
+});
+
 test("a trade whose person signed out or changed wallet while it waited is not built", async () => {
   const landed = Promise.withResolvers<void>();
   const before = inTurn(ADDRESS, [FIXTURE_USDC], () => landed.promise);

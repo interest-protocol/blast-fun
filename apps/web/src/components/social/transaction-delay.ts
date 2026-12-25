@@ -29,9 +29,14 @@ export async function fromPress<Result>(run: (press: TransactionPress) => Promis
   }
 }
 
+/** Nothing is left to stop: a fee is being asked, or the trade had gone out before. Escape is the form's again. */
+export function pastStopping(press: TransactionPress | undefined): void {
+  if (press) building.delete(press);
+}
+
 /** Non-React transaction runners share the current document's account. Public wallet-only pages have no account. */
 export function beforeTransaction(action: string, signal?: AbortSignal, press?: TransactionPress) {
-  if (press) building.delete(press);
+  pastStopping(press);
   if (signal?.aborted || press?.signal.aborted) return false;
   return check?.(action, signal) ?? true;
 }
