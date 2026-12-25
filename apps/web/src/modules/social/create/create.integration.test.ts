@@ -739,6 +739,7 @@ test("publish enforces the server raise floor and preserves admitted or demonstr
     const id = uuid(0xe60);
     const legacyId = uuid(0xe61);
     const usdcId = uuid(0xe62);
+    const digitId = uuid(0xe63);
     const witness = normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::cetus::Venue`);
     let price = { usd_price: "3.42", as_of_ms: Date.now() };
     let publication: CoinPublication | null = null;
@@ -764,6 +765,10 @@ test("publish enforces the server raise floor and preserves admitted or demonstr
       assert.equal(error.reason, "minimum_raise");
       assert.deepEqual(error.issues, [{ section: "raise", path: "target", message }]);
     }
+
+    // 23 Dec: a coin's package cannot carry a ticker that starts with a digit. The refusal has a name, before anything is built.
+    await ok(await save(digitId, 0, { ...draft, symbol: "100X" }), 201, "create-draft-response");
+    assert.equal((await refusal(await plan(digitId, publishCoin), 422, "draft_incomplete")).issue_count, 1);
 
     await ok(await save(usdcId, 0, { ...draft, quote_type: CREATE_QUOTE_TYPE, target: 999.99, max_wallets: 400 }), 201, "create-draft-response");
     for (const step of [publishCoin, createSale]) await belowFloor(usdcId, step, "Set a target of at least 1,000\u00a0USDC.");
