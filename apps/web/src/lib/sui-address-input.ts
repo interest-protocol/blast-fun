@@ -34,6 +34,11 @@ function suiName(value: string): string | null {
   return isValidSuiNSName(name) ? normalizeSuiNSName(name, "dot") : null;
 }
 
+/** A name written with dots, as it is looked up. Never one with an @: `@alice` is a trader on Blast, and alice.sui can be somebody else. */
+export function dotSuiName(value: string): string | null {
+  return value.includes("@") ? null : suiName(value);
+}
+
 export async function resolveSuiName(value: string): Promise<string | null> {
   const name = suiName(value);
   if (!name) return null;

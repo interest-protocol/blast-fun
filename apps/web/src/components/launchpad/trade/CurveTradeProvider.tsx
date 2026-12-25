@@ -32,12 +32,13 @@ import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { claimOwnTrade, dropOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
 import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.tsx";
 import { useWarmThesisTurn } from "#web/components/social/theses/use-theses.ts";
+import { useCaptureActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { TurnNews } from "#web/components/social/trade/trade-turns.ts";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, leaveTrades, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, type Controllers } from "./curve-trade-provider-model";
+import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, leaveTrades, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, signatureOwner, type Controllers } from "./curve-trade-provider-model";
 import { noteOwnTrade, onOwnTrade } from "../chart/chart-live-price";
 import { lookForOpenTrades } from "./open-trade";
 import { useOpenTrade, type LastTrade } from "./use-open-trade";
@@ -174,6 +175,7 @@ export function CurveTradeProvider({
   const signers = useLaunchpadSigners();
   const queries = useAppQueryClient();
   const captureToast = useCaptureSignerToast(signers);
+  const captureWallet = useCaptureActiveWallet();
   const captureViewer = useCaptureViewerScope();
   const warmThesisTurn = useWarmThesisTurn();
   const wallet = useCoinTradeWallet();
@@ -190,11 +192,15 @@ export function CurveTradeProvider({
     generation: 0,
     launch: initialCurve?.status === "ok" ? initialCurve.curve.launch : null,
   });
+  // Both sides can be open in the wallet at once, each for whoever pressed it.
+  const [signatures] = useState(() => ({ buy: signatureOwner(), sell: signatureOwner() }));
   const lookOn = useLookOn({ client: chain.client, deployment, launchId, coins: tradedCoins });
   const [controllers] = useState(() => announceTrades(queries, launchId, provided ?? createCurveTradeControllers({
-    canSubmit: expectedWalletAddress === undefined ? canSubmit : () => {
+    canSubmit: (direction) => {
+      if (!signatures[direction].isHere() || canSubmit?.() === false) return false;
+      if (expectedWalletAddress === undefined) return true;
       const address = signers.current()?.address;
-      return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress) && canSubmit?.() !== false);
+      return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress));
     },
     chain,
     signers,
@@ -205,6 +211,15 @@ export function CurveTradeProvider({
     captureReceipt(direction, signer, controller) {
       if (direction === "buy") warmThesisTurn();
       const show = captureToast(signer);
+      const stillActive = captureWallet();
+      signatures[direction].asked(() => {
+        // Only an open signature has an owner: the next press may be another wallet's.
+        if (controller.getState().phase !== "signing") return true;
+        // A wallet that drops out for a moment is still the same one, and a form that is gone names none: only another
+        // wallet, or the viewer leaving, ends it.
+        const address = signers.current()?.address ?? signer.address;
+        return show.sameViewer() && address === signer.address && stillActive(signer.address);
+      });
       let followed = false;
       return ({ digest, explorerUrl, status }) => {
         if (status === "failed") {

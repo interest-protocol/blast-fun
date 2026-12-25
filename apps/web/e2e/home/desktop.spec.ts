@@ -490,45 +490,20 @@ test("desktop: the ⚡ Preset's amount, pay coin and slippage reach the buy requ
 for (const [pay, currency, amount, balance] of [
   ["sui", "SUI", "200", "140.10"],
   ["usdc", "USDC", "50", "25.00"],
-] as const) test(`desktop: Quick Buy is visibly unavailable when the ${currency} balance is short`, async (t) => {
-  const { page, row } = await openHome(t, {
+] as const) test(`desktop: Quick Buy offers another coin when ${currency} is short`, async (t) => {
+  const { row } = await openHome(t, {
     frame: "desktop",
     signedIn: true,
     cookies: { [APP_HOME_PREFS_COOKIE]: encodeURIComponent(JSON.stringify({ amounts: { sui: "200", usdc: "50" }, pay })) },
   });
-
-  const tradeRequests: Request[] = [];
-  await page.route(/\/api\/social\/trades(?:\/[^?]*)?$/, (route) => {
-    tradeRequests.push(route.request());
-    return route.abort();
-  });
-
-  for (const symbol of ["MOON", "AUG"] as const) {
+  for (const [symbol, name] of [["MOON", "Paper Moon"], ["AUG", "August"]] as const) {
     const coin = row(symbol);
     await coin.hover();
-    // The pill is also unavailable while the wallet loads; wait for the balance reason.
-    // The reason is the button's name; on desktop a styled tip stands in for the browser's title.
-    const buy = coin.locator('button.k-qbuy[data-unavailable="true"][aria-label^="You have"]');
+    const buy = coin.getByRole("button", { name: `Quick buy ${amount} ${currency} of ${name}, paid with another coin. You have ${balance} ${currency}`, exact: true });
     await buy.waitFor({ timeout: 30_000 });
-    assert.equal(await buy.getAttribute("aria-label"), `You have ${balance} ${currency}, this buy needs ${amount}`);
-    const mark = buy.getByRole("img", { name: currency });
-    assert.equal(await mark.getAttribute("src"), `/blast-ui/coins/${currency.toLowerCase()}.svg`);
-    assert.equal(await mark.evaluate((node) => getComputedStyle(node).filter), "grayscale(1)");
-    await buy.hover();
-    const hover = await buy.evaluate((node) => {
-      const { color, filter } = getComputedStyle(node);
-      const bolt = node.querySelector("svg");
-      const boltStyle = bolt && getComputedStyle(bolt);
-      return { cursor: boltStyle?.cursor, filter, mutedBolt: boltStyle?.color === color };
-    });
-    assert.match(hover.cursor ?? "", /not-allowed$/);
-    assert.equal(hover.filter, "none");
-    assert.equal(hover.mutedBolt, true);
-    await buy.click();
-    await page.locator("[data-sonner-toast]").filter({ hasText: `Not enough ${currency}.` }).waitFor();
+    assert.equal(await buy.innerText(), `Buy ${amount}`);
+    assert.equal(await buy.getAttribute("data-unavailable"), null);
   }
-  assert.equal(await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).count(), 0);
-  assert.deepEqual(tradeRequests, []);
 });
 
 test("desktop: sound downloads nothing until it is on, and a saved opt-in waits for the first click", async (t) => {

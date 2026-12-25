@@ -131,19 +131,19 @@ function retryMoment(afterSeconds: number | null): string {
  * house style (OA-13) where it does not.
  */
 export function commitRefusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
-  if (result.status === "error") return diagnosticMessage("The blast could not reach Blast. Nothing was sent. Try again.", result);
+  if (result.status === "error") return diagnosticMessage("Your buy could not reach Blast. Nothing was sent. Try again.", result);
   switch (result.code) {
     case "rate_limited":
     case "budget_exceeded":
-      return diagnosticMessage("Too many blasts for now. Nothing was sent. Try again later.", result);
+      return diagnosticMessage("Too many buys for now. Nothing was sent. Try again later.", result);
     case "pool_unavailable":
     case "deployment_unavailable":
     case "deployment_mismatch":
     case "service_unavailable":
     case "identity_unavailable":
-      return diagnosticMessage("Blasting is paused for a moment. Nothing was sent. Try again soon.", result);
+      return diagnosticMessage("Buying is paused for a moment. Nothing was sent. Try again soon.", result);
     case "dry_run_failed":
-      return diagnosticMessage("This blast would fail on Sui. Check the amount. Nothing was sent.", result);
+      return diagnosticMessage("This buy would fail on Sui. Check the amount. Nothing was sent.", result);
     case "not_eligible":
       return diagnosticMessage("You’re not on this sale’s allowlist. Nothing was sent.", result);
     case "payment_pending":
@@ -153,7 +153,7 @@ export function commitRefusalMessage(result: Exclude<ApiResult<unknown>, { statu
       return diagnosticMessage(COMMIT_WALLET_NOT_READY, result);
     case "unauthorized":
     case "account_required":
-      return diagnosticMessage("Sign in again to blast.", result);
+      return diagnosticMessage("Sign in again to buy.", result);
     default:
       return diagnosticMessage("That didn’t go through. Nothing was sent.", result);
   }

@@ -46,6 +46,8 @@ export type TradeSendDependencies = Readonly<{
   client: () => ClientWithCoreApi;
   /** The Blast wallet now. */
   wallet: () => Promise<TradeWallet | null>;
+  /** Whether the account still trades with the wallet at `address` (`useCaptureActiveWallet`). */
+  stillActive: (address: string) => boolean;
   /** Exact native SUI, read only when Blast cannot cover the fee. */
   suiBalance: (address: string) => Promise<bigint | null>;
   /** Privy's embedded signer (the sponsored arm), when its bridge is mounted. */
@@ -114,8 +116,10 @@ async function sendInTurn(deps: TradeSendDependencies, input: TradeSendInput, si
   if (quote.quote_id === null || quote.amount_in === null || quote.min_out === null) return refuse("quote_expired", diagnosticMessage("The quote expired. Refresh it and retry.", { code: "quote_expired" }));
   const { runTrade } = await deps.flow();
   const client = deps.client();
+  // Another wallet of the account ends a trade that was not sent yet. One that was sent still says how it ended.
+  const canSubmit = () => input.canSubmit?.() !== false && deps.stillActive(signer.address);
   const result = await runTrade(
-    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit: input.canSubmit },
+    { api: deps.api, client, signer, onPhase: input.onPhase, canSubmit },
     {
       trackPending: input.trackPending,
       quoteId: quote.quote_id,

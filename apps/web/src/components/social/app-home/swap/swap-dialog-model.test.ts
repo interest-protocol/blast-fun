@@ -57,6 +57,11 @@ test("recent keeps four, newest first, without repeats", () => {
   assert.deepEqual(withRecent(list, list[2]!).map((c) => c.symbol), ["C", "E", "D", "B"]);
 });
 
+test("a recent coin keeps nothing of what a wallet held of it", () => {
+  const [kept] = withRecent([], { ...coin("A"), atoms: 5n, amount: 5, value: 10 });
+  assert.deepEqual([kept!.atoms, kept!.amount, kept!.value], [0n, 0, null]);
+});
+
 test("picker groups eligible markets by category and keeps base shortcuts separate", () => {
   const held = [coin("AUG", 1n, 4298), coin("DUST", 1n, 0.5), coin("STONE", 1n, 2677)];
   const markets = [

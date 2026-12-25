@@ -155,6 +155,42 @@ test("a press on the page's first render waits for the session, and never asks a
   assert.equal(quickBuys.read().busy.size, 0, "and nothing buys");
 });
 
+test("Sign in again goes to the sign-in page where no sign-in window is there to open", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
+  const quickBuys = createQuickBuys();
+  const opened: string[] = [];
+  const client = createTestQueryClient();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  const noWallet = { status: "ready", account: { account_id: "account", wallets: [] }, refresh: () => {} } as unknown as UseSocialAccount;
+  let tap: QuickBuyTap | undefined;
+  function Board() {
+    const quick = useQuickBuy(quickBuys, "page");
+    useLayoutEffect(() => { tap = quick.tap; });
+    return quick.runner;
+  }
+  const page = (signedIn: boolean) => act(async () => root.render(
+    <AppRouterContext value={{ push: (href: string) => opened.push(href), replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
+      {withQueryClient(client, <SocialViewerProvider getAccessToken={async () => null} sessionIdentity="first" signOut={() => page(false)} signedIn={signedIn}>
+        <SocialAccountContext value={noWallet}><ToastProvider><Board /></ToastProvider></SocialAccountContext>
+      </SocialViewerProvider>)}
+    </AppRouterContext>,
+  ));
+  await page(true);
+  await waitFor(() => {
+    tap!(buy, { key: "nova", href: "/coin/nova", symbol: "NOVA" });
+    return words().includes("Your Blast account has no wallet yet. Sign in again to trade.");
+  }, "a reconnect that did not help", 5_000);
+  assert.equal(opened.length, 0);
+  const signIn = [...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button")].find((button) => button.textContent === "Sign in")!;
+  await act(async () => signIn.click());
+  await waitFor(() => opened.length > 0, "the sign-in page", 5_000);
+  assert.deepEqual(opened.map((href) => href.split("?")[0]), ["/sign-in"]);
+});
+
 test("a pool buy that still waits when Home is left is not sent and says so; the wallet's goes on, also when the shell takes the wallet away", async (t) => {
   const lefts: (AbortSignal | undefined)[] = [];
   const { page, taps } = await open(t, {
