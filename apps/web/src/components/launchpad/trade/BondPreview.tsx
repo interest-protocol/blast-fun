@@ -39,8 +39,9 @@ export function useBondPreview(reserve: bigint | null | undefined, target: bigin
   return matched ? Number(matched.afterBps) / 100 : null;
 }
 
-export function useConfirmedBondPreview(estimate: BondProjection | undefined) {
+/** How far the curve is after the buy, once the chart shows the same; null until then. */
+export function useConfirmedBondPreview(estimate: BondProjection | undefined): string | null {
   const valid = useContext(Validated);
   return valid && valid.reserve === estimate?.reserve && valid.target === estimate.target && valid.afterBps === estimate.afterBps
-    ? (Number(valid.afterBps) / 100).toString() + "%" : undefined;
+    ? (Number(valid.afterBps) / 100).toString() + "%" : null;
 }
