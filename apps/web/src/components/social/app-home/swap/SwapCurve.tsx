@@ -115,13 +115,6 @@ function CurveSwapControls({ direction, pair, field, slippageBps, active, coin, 
     controller.edit({ ...current.input, direction, amount, slippageBps: bps });
   }, [controller, direction, amount, bps, matches]);
 
-  // What the last wallet's press ended on says nothing to the next one.
-  const startOver = useEffectEvent(() => {
-    const current = controller.getState();
-    if (current.phase !== "editing" && EDITABLE_PHASES.has(current.phase)) controller.edit(current.input);
-  });
-  useEffect(() => startOver(), [wallet?.identity]);
-
   const { moved, clearMoved } = useQuickBuySigning(controller, state);
   useEndOnce(state, pair, onEnd);
   const clearAmount = useEffectEvent(onReset);

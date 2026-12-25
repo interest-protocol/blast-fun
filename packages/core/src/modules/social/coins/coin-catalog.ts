@@ -496,8 +496,12 @@ const tickerKey = (symbol: string) =>
   symbol.normalize("NFKD").toLowerCase().replaceAll("vv", "w").replace(/[l1|053478@]/g, (character) => READS_AS[character]!).replace(/[^\p{L}\p{N}]/gu, "") || symbol;
 const byTicker = fromCatalog(({ coins }) => new Map(coins.map((coin) => [tickerKey(coin.symbol), coin])));
 
-/** `$` is a sign before a ticker (`$USDC`) or an S inside one (`$UI`, `U$DC`), and both in `$U$DC`. */
-const tickerReadings = (symbol: string) => [symbol, symbol.replaceAll("$", "s"), symbol.replace("$", "").replaceAll("$", "s")];
+/** `$` is a sign before a ticker (`$USDC`) or an S inside one (`$UI`, `U$DC`), and both in `$U$DC` and `$$UI`. No ticker starts with more than two S. */
+const tickerReadings = (symbol: string) => {
+  const rest = symbol.replace(/^\$+/, "").replaceAll("$", "s");
+  const signs = symbol.length - rest.length;
+  return [symbol, ...["", "s", "ss"].slice(0, signs + 1).map((start) => start + rest)];
+};
 
 /** The listed coin whose ticker an unlisted one wears: anybody can send a wallet a fake of it. */
 export const listedTwin = (coinType: string, symbol: string): ListedCoin | undefined =>

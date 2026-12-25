@@ -118,13 +118,7 @@ export function SwapSession(props: SwapSessionProps) {
   const { request, active, onTraded } = props;
   const { address, portfolio } = useHomeTradingWallet(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
-  const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
-  const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
-  if (useWalletLeft(address, active)) {
-    // The coins and a typed amount stay. What the last wallet held, and a Max of it, say nothing about the next one.
-    setPair({ ...pair, pay: unheldCoin(pair.pay), get: pair.get && unheldCoin(pair.get) });
-    if (field.mode !== "typed") setField(typedAmount("", pair.pay.decimals));
-  }
+  const { pair, setPair, field, setField, turn } = usePair({ request, held, address, active });
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const { markets, marketFeedback } = usePickerMarkets(props.markets, active && picking !== null);
@@ -161,7 +155,7 @@ export function SwapSession(props: SwapSessionProps) {
     };
     return (
       <Suspense fallback={<SwapLoading state={state} />}>
-        <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
+        <CurveSwap active={active} coin={route.coin} direction={route.direction} field={field} key={`${turn}:${route.launchId}:${attempt}`} launchId={route.launchId} onCurve={onCurve} onEnd={ended} onFlip={flipTo} onReset={() => setField(typedAmount("", pair.pay.decimals))} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
           {(controls) => <SwapView controls={controls} state={state} />}
         </CurveSwap>
       </Suspense>
@@ -170,19 +164,34 @@ export function SwapSession(props: SwapSessionProps) {
   if (route.kind === "pending") return <SwapView controls={waitingControls(pair)} state={state} />;
   return (
     <Suspense fallback={<SwapLoading state={state} />}>
-      <AggregatorSwap active={active} field={field} onEnd={ended} onField={setField} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
+      <AggregatorSwap active={active} field={field} key={turn} onEnd={ended} onField={setField} onFlip={flipTo} pair={pair} retryRoute={retryRoute} slippageBps={slippageBps}>
         {(controls) => <SwapView controls={controls} state={state} />}
       </AggregatorSwap>
     </Suspense>
   );
 }
 
-/** Whether the wallet that was here is gone: signed out, or another in its place. */
-function useWalletLeft(address: string | undefined, active: boolean): boolean {
-  const [owner, setOwner] = useState(address);
-  if (!active || owner === address) return false;
-  setOwner(address);
-  return owner !== undefined;
+/** The two coins and the amount. The trader sets them, and a wallet that leaves changes them too. */
+function usePair({ request, held, address, active }: Pick<ViewState, "request" | "held" | "active"> & Readonly<{ address: string | undefined }>) {
+  const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
+  const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
+  const { left, another, turn } = useWalletTurn(address, active);
+  // The coins stay. What the last wallet held, and a Max of it, say nothing about the next one.
+  if (left) setPair({ ...pair, pay: unheldCoin(pair.pay), get: pair.get && unheldCoin(pair.get) });
+  if (another || (left && field.mode !== "typed")) setField(typedAmount("", pair.pay.decimals));
+  return { pair, setPair, field, setField, turn };
+}
+
+/**
+ * Whose turn it is: the form is built again for `another` wallet, so what became of the last one's press never shows on it.
+ * A wallet that has `left` for a moment and comes back is still the same one, and so is its form.
+ */
+function useWalletTurn(address: string | undefined, active: boolean) {
+  const [{ here, last, turn }, setWallet] = useState({ here: address, last: address, turn: 0 });
+  if (!active || here === address) return { left: false, another: false, turn };
+  const another = address !== undefined && last !== undefined && last !== address;
+  setWallet({ here: address, last: address ?? last, turn: another ? turn + 1 : turn });
+  return { left: here !== undefined, another, turn };
 }
 
 /** Home passes its live lanes directly. Other pages need the same rows only while picking. */

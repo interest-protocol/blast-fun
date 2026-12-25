@@ -81,7 +81,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   const signed: Uint8Array[] = [];
   const quotes: SocialTradeQuoteRequest[] = [];
   const sent: TradeSendInput[] = [];
-  const gates = { quote: gate(), balance: gate(), signature: gate() };
+  const gates = { quote: gate(), balance: gate(), signature: gate(), trade: gate() };
   let here: Trader | null = FIRST;
   sessions.swapSignedWallet = curveWallet(FIRST);
   const chain = createTradeFixtureChain({ meme: { [FIRST.signer.address]: 5_000_000_000_000n, [NEXT.signer.address]: 5_000_000_000_000n } });
@@ -115,7 +115,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   const wallets = new Map([FIRST, NEXT].map((trader) => [trader.signer, watched(trader)]));
   const connected = () => (sessions.swapSignedWallet.address === null || here === null ? null : wallets.get(here.signer)!);
   const source = { kinds: ["wallet"] as const, current: connected, connect: async () => connected() ?? Promise.reject(new Error("No wallet here")) };
-  const tradeKit = { send: async (ask: TradeSendInput) => { sent.push(ask); return { status: "traded" }; } };
+  const tradeKit = { send: async (ask: TradeSendInput) => { sent.push(ask); await gates.trade.passed; return { status: "traded" }; } };
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
@@ -129,8 +129,9 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   // What the first wallet holds is already on the page when the window opens.
   client.setQueryData(portfolioQuery(token, undefined, true, FIRST.signer.address).queryKey, READY_PORTFOLIO);
   const opened = { ...request, id: 1 };
-  /** Draws the page for whoever is here. The window is never taken away. */
-  const draw = (reading = false) => act(async () => root.render(withQueryClient(client, (
+  /** Draws the page for whoever is here. The window is never taken away, but another wallet gets a new form in it. */
+  const draw = async (reading = false) => {
+    await act(async () => root.render(withQueryClient(client, (
     <AppRouterContext value={{} as never}>
       <SocialViewerProvider accountId={reading ? null : here?.session} callsign={reading ? null : here?.session} getAccessToken={token} sessionIdentity={here?.session} sessionPending={reading} signedIn={here !== null}>
         <SocialAccountContext value={here === null || reading ? { status: reading ? "loading" : "signed_out", account: null, refresh() {} }
@@ -143,12 +144,14 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
         </SocialAccountContext>
       </SocialViewerProvider>
     </AppRouterContext>
-  ))));
+    ))));
+    await act(async () => motion.finishAll());
+  };
   await draw();
-  await act(async () => motion.finishAll());
-  const dialog = await waitFor(() => document.querySelector<HTMLElement>('[role="dialog"]'), "the Swap window", 5_000);
-  const button = () => dialog.querySelector<HTMLButtonElement>("[data-trade]")!;
-  const amountField = () => waitFor(() => { const input = dialog.querySelector<HTMLInputElement>('input[inputmode="decimal"]'); return input && !input.readOnly && input; }, "a form to type in", 5_000);
+  await waitFor(() => document.querySelector('[role="dialog"]'), "the Swap window", 5_000);
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const button = () => dialog().querySelector<HTMLButtonElement>("[data-trade]")!;
+  const amountField = () => waitFor(() => { const input = dialog().querySelector<HTMLInputElement>('input[inputmode="decimal"]'); return input && !input.readOnly && input; }, "a form to type in", 5_000);
   const type = async (field: HTMLInputElement, text: string) => act(async () => { setInputValue(field, text); field.dispatchEvent(testEvent("input")); });
   const pressable = (verb: string) => button().textContent === verb && button().getAttribute("aria-disabled") !== "true";
   const click = async (verb: string) => {
@@ -166,13 +169,14 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
   };
   const enter = async (amount: string) => type(await amountField(), amount);
   return {
-    signed, quotes, sent, gates, chain, dialog, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
+    signed, quotes, sent, gates, chain, onlyBalancesPending, amountField, pressable, enter, click, press, settle,
+    get dialog() { return dialog(); },
     /** Types `amount` and a slippage of 3%, waits for the button named `verb` and presses it. */
     trade: async (amount: string, verb: string) => {
       await enter(amount);
-      await act(async () => dialog.querySelector<HTMLElement>('[aria-expanded="false"]')!.click());
-      await act(async () => dialog.querySelector<HTMLElement>('[aria-label^="Edit max slippage"]')!.click());
-      const slippage = dialog.querySelector<HTMLInputElement>('input[aria-label="Max slippage"]')!;
+      await act(async () => dialog().querySelector<HTMLElement>('[aria-expanded="false"]')!.click());
+      await act(async () => dialog().querySelector<HTMLElement>('[aria-label^="Edit max slippage"]')!.click());
+      const slippage = dialog().querySelector<HTMLInputElement>('input[aria-label="Max slippage"]')!;
       await type(slippage, "3");
       await press(verb);
     },
@@ -186,6 +190,13 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
       await draw(true);
       if (reading) return;
       sessions.swapSignedWallet = curveWallet(trader);
+      await draw();
+    },
+    /** The first wallet drops out for a moment and comes back. */
+    blink: async () => {
+      sessions.swapSignedWallet = curveWallet(null, true);
+      await draw(true);
+      sessions.swapSignedWallet = curveWallet(FIRST);
       await draw();
     },
     /** The same account, with another of its wallets active. */
@@ -252,10 +263,11 @@ for (const [who, arrive] of TRADERS) {
     await waitFor(() => quotes.length > asked, "the price asked for the press", 5_000);
     await swap[arrive](NEXT);
     gates.quote.open();
-    await waitFor(() => swap.pressable("Buy KSTL"), "a button for the next wallet", 5_000);
     await swap.settle();
+    assert.equal((await swap.amountField()).value, "", "the next wallet starts with an empty form");
+    await swap.enter("2.5");
+    await waitFor(() => swap.pressable("Buy KSTL"), "a button for the next wallet", 5_000);
     assert.equal(sent.length, 0, "the press ended with the wallet it was made for");
-    assert.equal((await swap.amountField()).value, "2.5", "what was typed stays");
     await swap.press("Buy KSTL");
     await waitFor(() => sent.length, "the next wallet's trade", 5_000);
     assert.deepEqual([sent.length, sent[0]!.walletAddress, sent[0]!.quote.quote_id], [1, NEXT.signer.address, "q1.fixture-sui-kstl-2500000000-next"]);
@@ -270,20 +282,68 @@ for (const [who, arrive] of TRADERS) {
     await waitFor(() => signed.length, "the first wallet's signature request", 5_000);
     await swap[arrive](NEXT);
     gates.signature.open();
-    await waitFor(() => swap.dialog.textContent?.includes("Your account changed. Nothing was submitted."), "what became of the press", 5_000);
-    assert.equal(chain.calls.execute, 0);
+    await swap.settle();
     // The next wallet still has a trade on its way, so this press waits in line first.
     const landed = Promise.withResolvers<void>();
     void navigator.locks.request(`blast:trade:${NEXT.signer.address}`, () => landed.promise);
+    await swap.enter("2.5");
     const pressedAt = Date.now();
     await swap.press("Buy TOAD");
     await waitFor(() => Date.now() - pressedAt > 300, "a wait long enough to count", 5_000);
     assert.equal(signed.length, 1, "it waits for the trade before it");
     landed.resolve();
-    await waitFor(() => chain.calls.execute, "the next wallet's trade", 5_000);
+    await waitFor(() => /Bought/.test(swap.dialog.textContent!), "the next wallet's trade", 5_000);
     assert.deepEqual([signed.length, Transaction.from(signed[1]!).getData().sender], [2, NEXT.signer.address]);
+    assert.equal(chain.calls.execute, 1, "the first wallet's trade never left the page");
+  });
+
+  test(`a swap that went through says so to the wallet that pressed it, never to ${who}`, async (t) => {
+    const swap = await open(t, { to: tradeCoin(kestrel) }, false);
+    const { sent, gates } = swap;
+    await swap.enter("2.5");
+    gates.trade.hold();
+    await swap.click("Buy KSTL");
+    await waitFor(() => sent.length, "the first wallet's trade", 5_000);
+    await swap[arrive](NEXT);
+    gates.trade.open();
+    await swap.settle();
+    assert.doesNotMatch(swap.dialog.textContent!, /Bought/);
+    await swap.enter("2.5");
+    await swap.press("Buy KSTL");
+    await waitFor(() => /Bought/.test(swap.dialog.textContent!), "the next wallet's own trade", 5_000);
+    assert.deepEqual(sent.map((ask) => ask.walletAddress), [FIRST.signer.address, NEXT.signer.address]);
+  });
+
+  test(`a curve trade Sui is slow to settle locks nothing for ${who}`, async (t) => {
+    const swap = await open(t, { to: toad }, true);
+    const { signed, chain } = swap;
+    Object.assign(chain.state, { execution: "unknown", confirmation: "pending" });
+    await swap.enter("2.5");
+    await swap.click("Buy TOAD");
+    await waitFor(() => /Status unknown/.test(swap.dialog.textContent!), "a trade with no known end", 5_000);
+    await swap[arrive](NEXT);
+    assert.doesNotMatch(swap.dialog.textContent!, /Status unknown/);
+    Object.assign(chain.state, { execution: "complete", confirmation: "checkpointed" });
+    await swap.enter("2.5");
+    await swap.press("Buy TOAD");
+    await waitFor(() => /Bought/.test(swap.dialog.textContent!), "the next wallet's own trade", 5_000);
+    assert.deepEqual(signed.map((bytes) => Transaction.from(bytes).getData().sender), [FIRST.signer.address, NEXT.signer.address]);
   });
 }
+
+test("a wallet that drops out for a moment keeps its form, and the trade open in it", async (t) => {
+  const swap = await open(t, { to: toad }, true);
+  const { signed, gates, chain } = swap;
+  await swap.enter("2.5");
+  gates.signature.hold();
+  await swap.click("Buy TOAD");
+  await waitFor(() => signed.length, "the signature request", 5_000);
+  await swap.blink();
+  assert.equal(swap.pressable("Buy TOAD"), false, "one press is one trade");
+  gates.signature.open();
+  await waitFor(() => /Bought/.test(swap.dialog.textContent!), "the trade", 5_000);
+  assert.deepEqual([signed.length, chain.calls.execute], [1, 1]);
+});
 
 test("Swap waits for the next wallet's balance", async (t) => {
   const swap = await open(t, { to: tradeCoin(kestrel) }, false);

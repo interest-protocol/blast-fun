@@ -26,6 +26,7 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { SocialViewerProvider } = await import("../SignInGate");
 const { setAccountSwitchVerifying } = await import("../account-selection.ts");
 const { useTradeHost } = await import("./TradeHost");
+const { walletIdentityQuery, walletIdentityScope } = await import("../queries");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { GrpcCoreClient } = await import("@mysten/sui/grpc");
 const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
@@ -121,29 +122,37 @@ test("the shell looks for a trade that is still on its way after its panel is do
   assert.equal(moved, 1);
 });
 
-test("a trade signed after another account came in is not sent", async (t) => {
-  const address = normalizeSuiAddress(fixtureWallet("wallet").address!);
+const OTHER_WALLET = normalizeSuiAddress("0xb0b");
+for (const [who, callsign, address, code, sent] of [
+  ["another account came in is not sent", "mia", fixtureWallet("wallet").address, "wallet_changed", false],
+  ["another wallet of the account came in is not sent", "kai", OTHER_WALLET, "wallet_changed", false],
+  ["its wallet dropped out for a moment is sent", "kai", null, "dry_run_failed", true],
+] as const) test(`a trade signed after ${who}`, async (t) => {
+  const sender = normalizeSuiAddress(fixtureWallet("wallet").address!);
+  let active: string | null = fixtureWallet("wallet").address;
   const quote = fixtureTradeQuote({ side: "buy", in_coin: FIXTURE_USDC, out_coin: fixtureCoinType("KSTL"), amount_in: "100000000" }, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet("wallet") });
   const bytes = bcs.TransactionData.serialize({ V1: {
-    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: address,
+    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender,
     gasData: { payment: [], owner: normalizeSuiAddress("0x5b"), price: 750n, budget: 2_000_000n }, expiration: { None: true },
   } }).toBytes();
   const posts: string[] = [];
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
     const asked = String(url instanceof Request ? url.url : url);
     if (init?.method === "POST") posts.push(asked);
-    if (asked === "/api/social/me/wallet?identity=1") return Response.json({ ...fixtureWallet("wallet"), signer: "wallet", coins: null });
+    if (asked === "/api/social/me/wallet?identity=1") return Response.json({ ...fixtureWallet("wallet"), address: active, signer: "wallet", coins: null });
     if (asked === "/api/social/trades") return Response.json({
       trade_id: "00000000-0000-4000-8000-000000000017", status: "built", side: quote.side, in_coin: quote.in_coin, out_coin: quote.out_coin, amount_in: quote.amount_in, amount_out: quote.amount_out, min_out: quote.min_out,
       amount_out_filled: null, route_label: quote.route_label, network_fee: { payer: "blast", label: "Paid by Blast" }, reservation_id: "00000000-0000-4000-8000-0000000000aa", transaction_bytes: toBase64(bytes),
       digest: TransactionDataBuilder.getDigestFromBytes(bytes), expires_at_ms: Date.now() + 60_000, failure_code: null, created_at_ms: Date.now(), settled_at_ms: null,
     }, { status: 201 });
+    if (asked.endsWith("/execute")) return Response.json({ error: { code: "dry_run_failed" } }, { status: 400 });
     return Response.json({});
   });
   const asked = Promise.withResolvers<void>();
   const answer = Promise.withResolvers<void>();
   t.mock.method(wallet, "sign", async (tx: Uint8Array) => { asked.resolve(); await answer.promise; return { bytes: toBase64(tx), signature: "c2lnbmF0dXJl" }; });
-  const client = createTestQueryClient();
+  // The page keeps the wallet it read, as it does on the site.
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   let kit: TradeKit;
   function Host() { kit = useTradeHost({ balances: { version: 0, changed() {} } }).tradeKit; return null; }
   const container = dom.document.createElement("div"); dom.document.body.append(container);
@@ -153,9 +162,11 @@ test("a trade signed after another account came in is not sent", async (t) => {
   await render("kai");
   const sending = kit!.send({ quote, walletAddress: fixtureWallet("wallet").address!, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } });
   await asked.promise;
-  await render("mia");
+  active = address;
+  await render(callsign);
+  await act(async () => { await client.fetchQuery({ ...walletIdentityQuery(walletIdentityScope({ callsign }), async () => null), staleTime: 0 }); });
   answer.resolve();
   const result = await sending;
-  assert.equal(result.status === "refused" && result.code, "wallet_changed");
-  assert.deepEqual(posts, ["/api/social/trades"], "the signed trade never left the page");
+  assert.equal(result.status === "refused" && result.code, code);
+  assert.equal(posts.some((path) => path.endsWith("/execute")), sent);
 });

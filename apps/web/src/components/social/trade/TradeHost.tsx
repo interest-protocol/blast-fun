@@ -133,7 +133,11 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         if (existing) return existing;
         const shell = latest.current;
         const sameViewer = captureViewer();
-        const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
+        const identity = walletIdentityQuery(readyViewer, api.getAccessToken);
+        const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(identity));
+        let signingAddress: string | null | undefined;
+        // The account can have another wallet here by the time this one has signed. One that drops out for a moment is still the same one.
+        const sameWallet = () => (queries.getQueryData(identity.queryKey)?.address ?? signingAddress) === signingAddress;
         // Overlap the embedded signer import with the wallet read and transaction build.
         if (privy.current) void loadPrivyKey().catch(() => undefined);
         const outcome = loadTrade().then(([{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }, flow]) => sendTrade(
@@ -144,8 +148,9 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               return client.current;
             },
             wallet: async () => {
-              const identity = await wallet;
-              return readyViewer === latest.current.readyViewer ? identity : null;
+              const signing = await wallet;
+              signingAddress = signing?.address;
+              return readyViewer === latest.current.readyViewer ? signing : null;
             },
             suiBalance: (address) => queries.fetchQuery({ ...walletCoinBalanceQuery(address, SUI_COIN_TYPE, api.getAccessToken), staleTime: 0 }).then((balance) => balance.atoms, () => null),
             // The withdraw sheet's embedded signer signs bytes and executes nothing: the sponsored arm.
@@ -169,7 +174,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
             },
             follow: (check) => void followTrade(check, sameViewer),
           },
-          { ...input, canSubmit: () => sameViewer() && input.canSubmit?.() !== false },
+          { ...input, canSubmit: () => sameViewer() && sameWallet() && input.canSubmit?.() !== false },
         ), (): TradeSendResult => {
           // Nothing was sent: the code did not load, so the same quote may be pressed again.
           shell.feel.play({ kind: "error" });

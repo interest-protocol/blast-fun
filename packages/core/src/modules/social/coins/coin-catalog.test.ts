@@ -215,8 +215,8 @@ test("characters that look alike read as one ticker, in the fake's and in the li
 test("a fake typed on a plain keyboard reads as the ticker it copies", () => {
   const names: Record<string, string> = { BUCK: "USDT", BROOK: "WAL", BELL: "BLUE", MEOW: "DEEP" };
   installCoinCatalog(LISTED_COIN_ROWS.map((row) => ({ ...row, symbol: names[row.symbol] ?? row.symbol })));
-  assert.deepEqual(["$USDC", "$usdc", "U5DC", "U$DC", "$U$DC", "$$USDC"].map(wears), Array(6).fill("USDC"));
-  assert.deepEqual(["$SUI", "$UI", "5UI"].map(wears), Array(3).fill("SUI"));
+  assert.deepEqual(["$USDC", "$usdc", "U5DC", "U$DC", "$U$DC", "$$USDC", "$$U$DC", "US$DC"].map(wears), Array(8).fill("USDC"));
+  assert.deepEqual(["$SUI", "$UI", "5UI", "$$UI", "$$$UI"].map(wears), Array(5).fill("SUI"));
   assert.deepEqual(["USD7", "U$D7"].map(wears), Array(2).fill("USDT"));
   assert.deepEqual(["D33P", "BLU3", "8LUE"].map(wears), ["DEEP", "BLUE", "BLUE"]);
   assert.deepEqual(["W4L", "W@L", "VVAL"].map(wears), Array(3).fill("WAL"));

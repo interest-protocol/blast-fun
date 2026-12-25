@@ -165,10 +165,11 @@ export function CurveTradeProvider({
     generation: 0,
     launch: initialCurve?.status === "ok" ? initialCurve.curve.launch : null,
   });
-  const [signature] = useState(signatureOwner);
+  // Both sides can be open in the wallet at once, each for whoever pressed it.
+  const [signatures] = useState(() => ({ buy: signatureOwner(), sell: signatureOwner() }));
   const [controllers] = useState(() => announceTrades(queries, launchId, provided ?? createCurveTradeControllers({
-    canSubmit: () => {
-      if (!signature.isHere() || canSubmit?.() === false) return false;
+    canSubmit: (direction) => {
+      if (!signatures[direction].isHere() || canSubmit?.() === false) return false;
       if (expectedWalletAddress === undefined) return true;
       const address = signers.current()?.address;
       return Boolean(address && normalizeSuiAddress(address) === normalizeSuiAddress(expectedWalletAddress));
@@ -182,7 +183,7 @@ export function CurveTradeProvider({
     captureReceipt(direction, signer, controller) {
       if (direction === "buy") warmThesisTurn();
       const show = captureToast(signer);
-      signature.asked(() => {
+      signatures[direction].asked(() => {
         // Only an open signature has an owner: the next press may be another wallet's.
         if (controller.getState().phase !== "signing") return true;
         // A wallet that drops out for a moment is still the same one: only another one, or the viewer leaving, ends it.

@@ -58,7 +58,7 @@ export function createCurveTradeControllers({
   captureReceipt,
   onTurn,
 }: Readonly<{
-  canSubmit?: () => boolean;
+  canSubmit?: (direction: TradeDirection) => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   launchId: string;
@@ -70,7 +70,7 @@ export function createCurveTradeControllers({
   const create = (direction: TradeDirection) => {
     const adapter = curveTradeAdapter(direction);
     const controller: ActionController<CurveTradeInput> = createActionController({
-      canSubmit,
+      canSubmit: () => canSubmit?.(direction) !== false,
       adapter: onFreshCurve ? {
         ...adapter,
         async readFresh(context) {
