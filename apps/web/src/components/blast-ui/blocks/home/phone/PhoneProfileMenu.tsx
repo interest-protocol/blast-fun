@@ -134,7 +134,8 @@ function Places({ guest, notificationsHref, onQuickBuySettings, profileHref, unr
       <MenuButton aria-label="Quick buy settings" icon={<CoinsIcon size={20} />} label="Quick buy" onClick={onQuickBuySettings} />
     ) : null}
     <MenuLink href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} label="Leaderboard" />
-    {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} />)}
+    {/* The whole page, not only its outline: a tool's page holds no reader's data and no price, so it may open from memory. */}
+    {MORE_TOOLS.map(({ href, Icon, label }) => <MenuLink href={href} icon={<Icon />} key={href} label={label} prefetch />)}
     {!guest && <MenuLink href={settings} icon={<SlidersIcon size={20} />} label="Settings" />}
   </>;
 }
