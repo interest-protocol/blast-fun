@@ -11,6 +11,7 @@ const { ShellPortfolioProvider } = await import("#web/components/social/shell-po
 const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
 const { usePortfolioSales } = await import("./use-portfolio-sales.tsx");
 const { saleKey, unsold } = await import("./portfolio-model");
+const { keepOpenTrade, leaveOpenTrade, leftOpen } = await import("#web/components/launchpad/trade/open-trade.ts");
 
 test("a drawer sale stays reserved across Profile navigation until settlement", async () => {
   const root = createRoot(document.createElement("div"));
@@ -23,6 +24,12 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
   const route = (page: string) => act(() => root.render(<ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><Surface key={page} /></ShellPortfolioProvider>));
   const owner = saleKey("account", "signer");
   const key = saleKey(owner, "coin");
+  const place = { launchId: "0x1a", address: "0xb0b" };
+  const left = (digest: string) => {
+    keepOpenTrade(place, { digest, side: "sell", sponsored: true });
+    leaveOpenTrade(digest);
+    assert.equal(leftOpen(place).length, 1);
+  };
   try {
     await route("header");
     const drawer = queue!;
@@ -36,13 +43,14 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     assert.equal(drawer.isOwner(owner), true);
     await act(() => { assert.equal(drawer.reserve(key), true); });
     const job: SellJob = {
-      owner, walletAddress: "signer", isCurrentViewer: () => true, id: drawer.nextId(), key: "coin",
+      owner, walletAddress: place.address, launchId: place.launchId, isCurrentViewer: () => true, id: drawer.nextId(), key: "coin",
       coin: { coin_type: "coin", symbol: "K", decimals: 0, icon_url: null }, amount: "20",
       atoms: 20n, from: "50", readAt: 100, payout: "usdc", slippageBps: 100, show: () => {}, toast: "press",
     };
     await route("profile");
     assert.equal(queue!.busy.has(key), true);
     assert.equal(queue!.reserve(key), false);
+    left("fixture");
     await act(() => drawer.onSettled(job, { kind: "ok", sent: true, digest: "fixture", recheck: async () => "failed" }));
     await route("header");
     await act(() => queue!.reconcile(owner, [], 101));
@@ -52,6 +60,7 @@ test("a drawer sale stays reserved across Profile navigation until settlement", 
     assert.equal(queue!.pendingSale(saleKey("someone else", "coin")), undefined);
     await act(async () => { await queue!.recheckPendingSale(key, () => true, pending); });
     assert.equal(queue!.pendingSale(key), undefined);
+    assert.deepEqual(leftOpen(place), [], "the coin's page does not say it again");
     assert.equal(unsold("50", queue!.spent.get(key)), "50");
     await act(() => queue!.onSettled({ ...job, id: queue!.nextId() }, { kind: "ok", sent: false, digest: "second" }));
     await act(() => queue!.reconcile(owner, [], 99));

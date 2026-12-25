@@ -3,7 +3,7 @@ import test, { type TestContext } from "node:test";
 import { useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { installTestDom, recordAnimations, testEvent, type TestAnimation, type TestElement } from "../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, recordAnimations, testEvent, type TestAnimation, type TestElement } from "../../../test/fixtures/social/test-dom.ts";
 
 /**
  * OA-28 M2: the shared `Sheet` on base-ui's `Dialog`, with the gate's version 5
@@ -91,7 +91,7 @@ async function mount(t: TestContext, device: Readonly<{ phone?: boolean; reduce?
     await act(async () => root.unmount());
     container.parentNode?.removeChild(container);
     motion.all.length = 0;
-    assert.equal(document.body.style.overflow, "", "leaving the page leaves it unlocked");
+    assert.ok(!pageHeld(), "leaving the page leaves it unlocked");
   });
   return calls;
 }
@@ -188,7 +188,7 @@ test("OA-28 M2: in the browser it is base-ui's dialog, portalled into the Blast 
   assert.ok($("[data-blast-ui]").contains(dialog), "inside the root, so the tokens and the theme apply");
   assert.equal($("main[data-page]").getAttribute("aria-hidden"), "true", "the page behind is hidden from assistive tech");
   assert.ok(document.activeElement === dialog, "focus moves in (no first action named: the sheet itself)");
-  assert.equal(document.body.style.overflow, "hidden");
+  assert.ok(pageHeld());
   await act(async () => $('[aria-label="Close"]').click());
   assert.equal(dialog.getAttribute("aria-modal"), null, "closing, it is no longer modal");
   assert.equal(layer().getAttribute("data-closing"), "");

@@ -10,7 +10,8 @@ import { PhoneWalletSheet } from "./PhoneWalletSheet.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
 import { WalletDeposit } from "./WalletDeposit.tsx";
 import { WalletDialog } from "./WalletDialog.tsx";
-import { WalletWithdraw, type WalletCoinMark, type WalletWithdrawRow, type WalletWithdrawView, type WithdrawFrom } from "./WalletWithdraw.tsx";
+import type { HeldCoinMark, HeldCoinRow } from "./HeldCoinList.tsx";
+import { WalletWithdraw, type WalletWithdrawView, type WithdrawFrom } from "./WalletWithdraw.tsx";
 
 const ADDRESS = sampleWallet(0x7a3f);
 const FRIEND = sampleWallet(0x5c3e);
@@ -60,11 +61,11 @@ function boardQr(address: string): string {
 
 const QR = { d: boardQr(ADDRESS), size: QR_SIZE };
 
-const tile = (symbol: string, tone: WalletCoinMark["tone"]): WalletCoinMark => ({ symbol, pay: null, src: null, toneKey: symbol, tone });
-const pay = (symbol: "SUI" | "USDC"): WalletCoinMark => ({ symbol, pay: symbol, src: null, toneKey: symbol });
+const tile = (symbol: string, tone: HeldCoinMark["tone"]): HeldCoinMark => ({ symbol, pay: null, src: null, toneKey: symbol, tone });
+const pay = (symbol: "SUI" | "USDC"): HeldCoinMark => ({ symbol, pay: symbol, src: null, toneKey: symbol });
 
-/** The desktop board's held coins in the order `withdrawRows` sends them: cash, then by value. */
-const ROWS: readonly WalletWithdrawRow[] = [
+/** The desktop board's held coins in the order `heldCoins` sends them: cash, then by value. */
+const ROWS: readonly HeldCoinRow[] = [
   [pay("SUI"), "Sui", "$448.32", "140.1"],
   [pay("USDC"), "USD Coin", "$1,930.12", "1,930.12"],
   [tile("AUG", "warn"), "August", "$4,298.42", "29.04M"],
@@ -75,7 +76,7 @@ const ROWS: readonly WalletWithdrawRow[] = [
   [tile("DRIFT", "neutral"), "Drift", "$412.98", "14.24M"],
   [tile("CLOUD", "warn"), "Cloudline", "$378.13", "15.19M"],
 ].map(([mark, name, usd, amount]) => {
-  const m = mark as WalletCoinMark;
+  const m = mark as HeldCoinMark;
   return { key: m.symbol, mark: m, name: name as string, usd: usd as string, amount: `${amount as string} ${m.symbol}`, aria: `${m.symbol}, ${amount as string}, worth ${usd as string}. Withdraw` };
 });
 

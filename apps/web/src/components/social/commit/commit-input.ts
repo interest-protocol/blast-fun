@@ -9,9 +9,10 @@ import { mostRoutable, payAtoms, routeCandidates, type PayNeed, type RouteCandid
 import type { CommitFacts } from "./commit-kit";
 import { commitQuoteUsd } from "./commit-view";
 import { payWithOf, saleQuoteCoin } from "./commit-payment";
+import { checkingLast } from "../trade/trade-settlement";
 
 /** What a buy says, wherever it was pressed, while a lost answer is looked for on Sui. */
-export const CHECKING_LAST_BUY = "Checking your last buy";
+export const CHECKING_LAST_BUY = checkingLast("buy");
 
 export const HOLD_VALUE_UNKNOWN = "This sale’s coin has no dollar price, so the hold can’t check what it commits. Use the commit window to see the route.";
 export const HOLD_COIN_PRICE_OFF = "This coin’s price looks off, so the hold wouldn’t commit what you asked. Use the commit window to see the route.";
