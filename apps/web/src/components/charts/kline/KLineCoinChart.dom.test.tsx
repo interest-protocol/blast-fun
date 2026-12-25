@@ -151,6 +151,37 @@ for (const width of [390, 1414]) {
   });
 }
 
+test("the price tag shows the price now, in view, while an old candle keeps what it traded at", async t => {
+  t.mock.method(Date, "now", () => NOW);
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // One buy hours ago, when a SUI was $1.20.
+  const source = history()[0]!;
+  const old = { ...source.page.candles[0]!, high: "1", close: "1", volumeUsd: "1.2" };
+  const show = (quoteUsd: string, latest = true) => act(async () => root.render(
+    <KLineCoinChart sources={[{ ...source, page: { ...source.page, candles: [old] } }]} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable={latest} label="test" traders={false} />,
+  ));
+  await show("1");
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  await waitFor(() => chart.getDataList().length === 1, "the old candle", 2_000);
+  const read = () => {
+    const { from, to } = chart.getYAxes({ paneId: "candle_pane" })[0]!.getRange();
+    const { open, close } = chart.getDataList()[0]!;
+    const now = chart.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value;
+    return { candle: [open, close], now, inView: now !== undefined && from <= now && to >= 1.2 };
+  };
+  await waitFor(() => read().inView, "a price scale that holds both");
+  assert.deepEqual(read(), { candle: [1.2, 1.2], now: 1, inView: true });
+  await show("0.7");
+  await waitFor(() => read().inView, "the scale follows the price now");
+  assert.deepEqual(read(), { candle: [1.2, 1.2], now: .7, inView: true });
+  await show("0.7", false);
+  assert.equal(read().now, undefined, "no tag while the newest price is not known");
+});
+
 test("returning from a suspended coin load restores volume, trader levels and graduation together", async t => {
   const { ChartLevels } = await import("./chart-coin.ts");
   const { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME } = await import("./kline-studies.ts");

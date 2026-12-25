@@ -10,11 +10,11 @@ export type { Bar } from "./candle-bars.ts";
  * unit (USD when `quoteUsd` is known). A bucket both sources hold (the migration bucket)
  * becomes one bar: the curve's open, the venue's close, the wider range, both volumes.
  * Live carries the last close from before its window as a flat bar at the window start,
- * so a quiet coin still shows its price.
+ * so a quiet coin still shows its price. The newest bar counts as still open.
  */
 export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval): readonly Bar[] {
   const bars = barReader(memeDecimals, quoteDecimals, interval)(sources);
-  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1) : bars;
+  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m", bars.at(-1)?.timestamp ?? 0) : bars;
 }
 
 /** The chart fills at most this many of the newest buckets; older quiet buckets stay out. */
@@ -244,10 +244,20 @@ type AxisSpan = Readonly<{ from: number; to: number; range: number; realFrom: nu
 export function steadyAxisRange<T extends AxisSpan>(range: T): T {
   const middle = (range.from + range.to) / 2;
   const least = Math.abs(middle) * MIN_AXIS_SHARE;
-  if (!(least > 0) || range.range >= least) return range;
-  const from = middle - least / 2, to = middle + least / 2;
-  return { ...range, from, to, range: least, realFrom: from, realTo: to, realRange: least, displayFrom: from, displayTo: to, displayRange: least };
+  return !(least > 0) || range.range >= least ? range : spanFrom(range, middle - least / 2, middle + least / 2);
 }
+
+function spanFrom<T extends AxisSpan>(axis: T, from: number, to: number): T {
+  const range = to - from;
+  return { ...axis, from, to, range, realFrom: from, realTo: to, realRange: range, displayFrom: from, displayTo: to, displayRange: range };
+}
+
+/** The price axis over `range`, widened to hold the price now when no bar in view reaches it. */
+export function axisWith<T extends AxisSpan>(range: T, now: number | null): T {
+  return now === null || onAxis(range, now) ? range : spanFrom(range, Math.min(range.from, now), Math.max(range.to, now));
+}
+
+export const onAxis = (range: Pick<AxisSpan, "from" | "to">, value: number) => value >= range.from && value <= range.to;
 
 /** Bars may widen to this px when few, so a coin only hours old still spreads across the plot. */
 const FEW_BARS_SPACE = 64;
