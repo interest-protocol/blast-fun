@@ -41,7 +41,7 @@ export type Person = TraderIdentity & Readonly<{
   trades: readonly PersonTrade[];
 }>;
 
-/** A fill's dollars at the quote coin's price now, for a trade served without its own. Null when either is unknown. */
+/** What a fill paid, in dollars at the paying coin's price now, for a trade served without its own. Null when either is unknown. */
 export function dollarsNow(quote: bigint | null | undefined, quoteDecimals: number | null, quoteUsd: string | null): number | null {
   if (quote == null || quoteDecimals === null || !quoteUsd) return null;
   const usd = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(quoteUsd);

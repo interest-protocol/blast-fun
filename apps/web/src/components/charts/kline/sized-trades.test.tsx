@@ -33,8 +33,10 @@ test("a trade on another pool keeps its dollars, not an amount in a coin the cha
 });
 
 /** On 2026-12-25 NOGAS, paid in USDSUI, was served no dollars: the chart kept a 1 cent sale under "Trades of $500 or more". */
-test("a trade served without dollars is sized at the quote coin's price now, and stays unknown where that cannot be", () => {
-  const page = parseSizedTradesPage(FROM.source, {}, { ...CETUS, trades: [{ ...CETUS.trades[0], volume_usd: null, quote_amount: "13643" }] });
+test("a trade served without dollars is what was paid times the paying coin's price now, and unknown without one", () => {
+  const paid = (atoms: string) => parseSizedTradesPage(FROM.source, {}, { ...CETUS, trades: [{ ...CETUS.trades[0], volume_usd: null, quote_amount: atoms }] });
+  assert.equal(sizedPersonTrades(paid("2000000000"), null, [POOL], SUI)[0]!.usd, 6, "2 SUI at $3");
+  const page = paid("13643");
   const usd = (deployer: string | null, pools: readonly string[], rate: string | null) => sizedPersonTrades(page, deployer, pools, { decimals: 6, usd: rate })[0]!.usd;
   assert.equal(usd(null, [POOL], "1"), 0.013643);
   assert.equal(usd(null, [POOL], null), null, "no price yet");
