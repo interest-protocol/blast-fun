@@ -3,6 +3,7 @@ import test, { type TestContext } from "node:test";
 
 import type { TradeRouteAnswer, TradeRouteRequest } from "@blast/core/modules/social/trades/cetus-route.ts";
 import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
+import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 import { batchWorld } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
@@ -18,25 +19,25 @@ const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
 const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
 const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
+const { priceQuery } = await import("../../prices/price-client.ts");
 const { SellAllFigure, SellAllPanel } = await import("./SellAllPanel.tsx");
 
 // The query code was loaded before the test's page, and sets no repeat on a server.
 environmentManager.setIsServer(() => false);
 
 const WALLET = `0x${"a1".repeat(32)}`;
-const USDC = SOCIAL_TRADE_BASE_COINS.usdc;
 const coin = (index: number, presaleId: string | null = null): SellAllCoin => ({
   coinType: `0xa${index.toString(16)}::coin::C${index}`, symbol: `C${index}`, name: `C${index}`, icon: null, presaleId, decimals: 9, atoms: "1000", balance: "1000", usd: 40, verified: false,
 });
 
-/** Cetus' answer: the whole amount for `out` USDC. */
-function routed({ from, amount }: TradeRouteRequest, out: bigint): TradeRouteAnswer {
-  const path = { poolId: "0x1", provider: "CETUS", direction: true, from, target: USDC, feeRate: "0.0025", amountIn: amount, amountOut: out, publishedAt: "0x2" };
+/** Cetus' answer: the whole amount for `out` of the payout coin. */
+function routed({ from, target, amount }: TradeRouteRequest, out: bigint): TradeRouteAnswer {
+  const path = { poolId: "0x1", provider: "CETUS", direction: true, from, target, feeRate: "0.0025", amountIn: amount, amountOut: out, publishedAt: "0x2" };
   return { status: "route", route: { requestId: "r", amountIn: amount, amountOut: out, paths: [path], aggregatorPackage: "0x3", deviationRatio: "0", blastFee: 0n } } as TradeRouteAnswer;
 }
 
 /** A wallet's coins, on the button and in the list, with the browser's routes and our server's quotes counted. */
-function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer) {
+function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc") {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const routes: string[] = [];
@@ -49,7 +50,7 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
     quote: async ({ in_coin }: SocialTradeQuoteRequest) => { served.push(in_coin); return { status: "ok", quote: { amount_out: "39000000", price_impact_bps: 20, unavailable_reason: null } }; },
   } as unknown as TradeKit;
   const source: SellAllSource = {
-    address: WALLET, owner: `account:${WALLET}`, readAt: 1, hidden: false, payout: "usdc", slippageBps: 100, coins,
+    address: WALLET, owner: `account:${WALLET}`, readAt: 1, hidden: false, payout, slippageBps: 100, coins,
     plan: async (type) => { plans.push(type); return { route: "swap" }; }, known: () => ({ route: "swap" }),
   };
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
@@ -72,12 +73,12 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
   const show = async (part: "button" | "list") => {
     await act(async () => root.render(
       <QueryProvider client={client}><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><FeedOverlaysProvider value={{ tradeKit: kit }}>
-        {part === "button" ? <SellAllFigure source={source} /> : <SellAllPanel live onBack={() => undefined} payout="usdc" phone={false} running={null} source={source} />}
+        {part === "button" ? <SellAllFigure source={source} /> : <SellAllPanel live onBack={() => undefined} payout={payout} phone={false} running={null} source={source} />}
       </FeedOverlaysProvider></ShellPortfolioProvider></QueryProvider>,
     ));
     await pass(5_000);
   };
-  return { container, routes, served, plans, world, pass, show };
+  return { client, container, routes, served, plans, world, pass, show };
 }
 
 test("40 coins only our server can route: none is asked for behind the button, and each once while the list is open", async (t) => {
@@ -128,4 +129,14 @@ test("a coin the sale kept for its price is asked for once more, and waits for t
   assert.equal(served.length, 2);
   assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "false");
   assert.match(container.textContent ?? "", /Price moved/);
+});
+
+test("a sale that brings less than a dollar says its cents on the button and beside its SUI", async (t) => {
+  const { client, container, show } = shelf(t, [{ ...coin(1), usd: 0.95 }], (request) => routed(request, 1_020_000_000n), "sui");
+  const now = Date.now();
+  client.setQueryData(priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey, { price_usd: "0.9", price_as_of_ms: now, points: [] } as unknown as SocialPriceHistory);
+  await show("button");
+  assert.equal(container.textContent, " for ~$0.92");
+  await show("list");
+  assert.match(container.textContent ?? "", /You get~\$0\.92 · 1\.02 SUI/);
 });

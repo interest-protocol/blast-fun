@@ -7,6 +7,7 @@ import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
 import type { QuickPay } from "../app-home-model";
+import { balanceDollars } from "../desktop/desktop-home-model";
 import { heldUsd, type SellPlan } from "./portfolio-model.ts";
 
 /** One coin the trader could sell, with what is left of it. */
@@ -179,6 +180,13 @@ export function payoutDollars(atoms: bigint, payout: QuickPay, rate: number | nu
   return rate === null ? null : Number(atoms) / 10 ** quickPayCoin(payout).decimals * rate;
 }
 
+/** What a sale pays, as the button and the list both say it: "~$1,020", its cents under a dollar, and nothing without a figure. */
+export function saleDollars(usd: number | null): string | null {
+  if (usd === null || usd <= 0) return null;
+  const text = usd < 1 ? balanceDollars(usd) : headerDollars(usd);
+  return text === null || text.startsWith("<") ? text : `~${text}`;
+}
+
 /**
  * The button's figure: what the list behind it says you get before a tick is changed. Null until every coin it ticks
  * has its price. What the coins are worth is no stand-in: a coin nobody buys still has a price. Between two asks a
@@ -193,5 +201,5 @@ export function sellAllFigure({ coins, estimates, payout, payoutUsd }: Readonly<
     if (paid === null) return null;
     usd += paid;
   }
-  return usd < 1 ? null : headerDollars(usd);
+  return saleDollars(usd);
 }
