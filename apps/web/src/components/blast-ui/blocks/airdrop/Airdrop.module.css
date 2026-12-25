@@ -15,7 +15,7 @@
 
 /* A coin's holders: the coin, how many of them, and one line kept in every state so the list never moves. */
 .holders { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; min-width: 0; }
-.holdersCoin { display: flex; align-items: center; gap: 0.375rem; min-width: 0; }
+.holdersCoin { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .holdersCoin > :last-child { color: var(--muted); }
 .holdersNote { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.25rem; min-height: 1.5rem; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
 .holdersNote svg { flex: none; width: 0.875rem; height: 0.875rem; }
