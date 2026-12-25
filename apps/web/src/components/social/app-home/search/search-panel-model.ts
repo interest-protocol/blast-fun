@@ -151,13 +151,17 @@ export function showsHot(term: string, topic: SearchTopic): boolean {
   return term === "" && (topic === "all" || topic === "coins");
 }
 
+/** A found coin's market cap, and its move with what it covers when that is less than a day. */
+export function listedFigures(market: DatedMarket | null) {
+  const move = changeView(market?.change_24h_bps ?? null);
+  const period = market ? shorterPeriod(market, "24h", market.readAtMs) : undefined;
+  return { cap: searchMarketCap(market), change: move && { ...move, ...(period && { period }) } };
+}
+
 /** Match by immutable identifiers. A unit price never fills the market cap column. */
 export function listedCoinRow(coin: SearchCoin | SearchCoinListing, href: string, market?: DatedMarket): SearchPanelRow {
   const match = market && matchesListing(coin, market) ? market : null;
-  const cap = searchMarketCap(match);
-  const move = changeView(match?.change_24h_bps ?? null);
-  const period = match ? shorterPeriod(match, "24h", match.readAtMs) : undefined;
-  const change = move && { ...move, ...(period && { period }) };
+  const { cap, change } = listedFigures(match);
   const type = coin.coinType ?? coin.key;
   return {
     key: `c:${type}`,
