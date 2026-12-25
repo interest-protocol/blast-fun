@@ -158,6 +158,8 @@ export function commitErrorText(refusal: CommitRefusal | "unreadable", input: Co
   switch (refusal) {
     case "closed":
       return `${input.sale.name} isn't taking commitments`;
+    case "full":
+      return `${input.sale.name} is full`;
     case "min":
     case "empty": {
       const minimum = minimumLabel(input);

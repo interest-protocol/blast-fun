@@ -18,6 +18,6 @@ export function PostBuy({ post, handlers, frame }: Readonly<{
   return <>
     {sell}
     <QuickBuy amount={buy.amount} busy={buy.busy} coin={buy.coin} disabled={buy.disabled} form={desktop ? "desktop" : "phone-post"} label={buy.label}
-      onClick={event => handlers.onBuy(post.id, event.shiftKey)} routed={buy.routed} signs={buy.signs} tip={desktop ? buy.tip : undefined} />
+      onClick={event => handlers.onBuy(post.id, event.shiftKey)} presale={buy.signs === false} routed={buy.routed} signs={buy.signs} tip={desktop ? buy.tip : undefined} />
   </>;
 }

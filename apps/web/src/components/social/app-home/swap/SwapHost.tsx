@@ -25,6 +25,7 @@ import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useReadWhileOpen } from "#web/lib/use-read-while-open.ts";
+import { swapDock } from "#web/components/blast-ui/blocks/home/swap/swap-dock.tsx";
 import { SwapDialog, type SwapDialogView, type SwapPicker, type PickerFeedback, type SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
@@ -35,8 +36,12 @@ import type { Curve } from "#web/components/launchpad/trade/curve-read.ts";
 
 import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch.ts";
 import { priceText, type WalletCoinView } from "../../coins/coin-model.ts";
+import { presaleOf, type OpenPresale } from "../../coins/pay-route.ts";
+import { useLiveTradeCoin } from "../../coins/use-live-trade-coin.ts";
 import { fetchListedTradeCoins } from "../../coins/swap-client.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
+import type { CommitDraft } from "../../commit/CommitPanel.tsx";
+import { PresalePageLink } from "../../commit/PresalePageLink.tsx";
 import { useQuoteUsd } from "../../prices/use-quote-usd.ts";
 import { appHomeQuery } from "../app-home-client.ts";
 import { LAUNCHES_WINDOW, liveFigures } from "../app-home-model.ts";
@@ -55,8 +60,8 @@ import { trendingSwapMarkets } from "./swap-market-model.ts";
 import { curveCandidate, curveRoute, givenLaunchId, keepCurveSelection, quoteCoinOf, resolvedCurveLaunch, switchedAmount, withQuoteCoin, type CurveRoute } from "./swap-curve-model.ts";
 import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
-// Both trade paths bring the chain client and its cryptography, so neither is part of a page's first
-// load. While a module loads, the form is drawn and only a coin can be chosen (`SwapLoading`).
+// The trade paths bring the chain client and its cryptography, and few swaps are for a presale, so none is part of a
+// page's first load. While a module loads, the form is drawn and only a coin can be chosen (`SwapLoading`).
 const CurveSwap = lazy(() => import("./SwapCurve.tsx").then(
   ({ CurveSwap }) => ({ default: CurveSwap }),
   () => ({ default: TradingUnavailable }),
@@ -66,6 +71,11 @@ const loadAggregator = () => import("./SwapAggregator.tsx");
 const AggregatorSwap = lazy(() => loadAggregator().then(
   ({ AggregatorSwap }) => ({ default: AggregatorSwap }),
   () => ({ default: TradingUnavailable }),
+));
+
+const PresaleForm = lazy(() => import("../../commit/PresaleForm.tsx").then(
+  ({ PresaleForm }) => ({ default: PresaleForm }),
+  () => ({ default: PresalePageLink }),
 ));
 
 /** Ordinary swaps are the common press: their code is here before it, once the page has settled. */
@@ -161,18 +171,33 @@ type ViewState = Omit<SessionProps, "markets"> & Readonly<{
   setSlippage: (draft: string) => void;
   detailsOpen: boolean;
   setDetailsOpen: (open: boolean) => void;
+  /** What was typed into a presale's form, kept while its coin list is open. */
+  saleDraft: SaleDraft | null;
+  setSaleDraft: (draft: SaleDraft) => void;
+  /** A buy into a presale is on its way from this window. */
+  setBuyingSale: (buying: boolean) => void;
 }>;
+type SaleDraft = Readonly<{ presaleId: string; draft: CommitDraft }>;
 
 /**
- * A coin on its bonding curve trades on the curve controller (the path quick buy uses); everything
- * else, graduated coins and sale coins with a pool included, on the V1 swap controller.
+ * A coin still in presale has no market, so its own form stands here (`PresaleForm`). A coin on its bonding curve
+ * trades on the curve controller (the path quick buy uses); everything else, graduated coins and sale coins with a
+ * pool included, on the V1 swap controller.
  */
 function SwapSession(props: SessionProps) {
   const { request, active, onTraded } = props;
   const portfolio = useHomeTradingPortfolio(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
-  const [pair, setPair] = useState<SwapPair>(() => openingPair(request, held));
-  const [field, setField] = useState<TradeAmount>(() => typedAmount(pair.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", pair.pay.decimals));
+  const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
+  const [buyingSale, setBuyingSale] = useState(false);
+  const [field, setField] = useState<TradeAmount>(() => typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
+  const pair = useLivePair(chosen, active && !buyingSale);
+  if (inSale(chosen) && !inSale(pair)) {
+    // The coin trades now, and the pair is an ordinary one.
+    setPair(pair);
+    // The trader was typing in the presale's form: an older amount of Swap's own must not appear under a live button.
+    setField(typedAmount("", pair.pay.decimals));
+  }
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   const { markets, marketFeedback } = usePickerMarkets(props.markets, active, picking !== null);
@@ -181,6 +206,7 @@ function SwapSession(props: SessionProps) {
   const { route, retryRoute, attempt } = useCurveRoute(pair, request, active, migrated);
   const [slippageDraft, setSlippage] = useState<string | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [saleDraft, setSaleDraft] = useState<SaleDraft | null>(null);
   const defaultBps = route.kind === "curve" ? Number(DEFAULT_SLIPPAGE_BPS) : SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS;
   const slippage = slippageDraft ?? String(defaultBps / 100);
   const slippageBps = slippageDraft === null ? defaultBps : parseSwapSlippage(slippageDraft);
@@ -192,8 +218,14 @@ function SwapSession(props: SessionProps) {
     setPair((current) => current.get === null ? current : { pay: current.get, get: current.pay });
     setField(next);
   };
-  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage, detailsOpen, setDetailsOpen };
+  const state: ViewState = { ...props, markets, marketFeedback, held, trending, trendingFeedback, retryTrending, pair, setPair, field, setField, picking, setPicking, slippage, slippageBps, setSlippage, detailsOpen, setDetailsOpen, saleDraft, setSaleDraft, setBuyingSale };
 
+  const sale = presaleOf(pair.get);
+  if (sale) return (
+    <Suspense fallback={<SwapLoading state={state} />}>
+      <SwapView controls={waitingControls(pair)} sale={sale} state={state} />
+    </Suspense>
+  );
   if (route.kind === "curve") {
     // The curve read names its quote coin: the other side becomes it; a coin that left its curve goes to the swap.
     const onCurve = (curve: Curve) => {
@@ -223,6 +255,14 @@ function SwapSession(props: SessionProps) {
       </AggregatorSwap>
     </Suspense>
   );
+}
+
+const inSale = (pair: SwapPair) => presaleOf(pair.get) !== null;
+
+/** The pair as the bought coin's presale stands. A buy under way keeps the form it was sent from. */
+function useLivePair(chosen: SwapPair, follows: boolean): SwapPair {
+  const get = useLiveTradeCoin(chosen.get, follows && inSale(chosen));
+  return useMemo(() => get === chosen.get ? chosen : { ...chosen, get }, [chosen, get]);
 }
 
 const noMarkets = () => null;
@@ -379,7 +419,7 @@ function usePickerSearch({ picking, active, marketFeedback }: ViewState) {
 }
 
 /** `choosable`: a locked form whose missing coin can still be chosen. */
-function SwapView({ controls, state, choosable = false }: Readonly<{ controls: SwapControls; state: ViewState; choosable?: boolean }>) {
+function SwapView({ controls, state, sale, choosable = false }: Readonly<{ controls: SwapControls; state: ViewState; sale?: OpenPresale; choosable?: boolean }>) {
   const { active, onClose, markets, trending, recent, onRecent, held, pair, setPair, field, setField, picking, setPicking } = state;
   const { amountsHidden } = useShellPrefs();
   const choosingLocked = controls.locked || controls.waiting;
@@ -408,7 +448,7 @@ function SwapView({ controls, state, choosable = false }: Readonly<{ controls: S
 
   const kind = swapKind(pair);
   const market = pair.get ? available.find((each) => each.coin.coin_type === pair.get!.coinType) : undefined;
-  const price = useBuyPrice(active && kind === "buy" ? pair.get : null, market);
+  const price = useBuyPrice(active && kind === "buy" && !sale ? pair.get : null, market);
   const { action, error, notice } = actionView(pair, controls);
   const shownAmount = controls.successful ? "" : field.typed;
   const view: SwapDialogView = {
@@ -437,6 +477,7 @@ function SwapView({ controls, state, choosable = false }: Readonly<{ controls: S
 
   return (
     <SwapDialog
+      form={sale && <SwapPresale sale={sale} state={state} />}
       onAmount={(text) => setField(typedAmount(text, controls.inCoin.decimals))}
       onBack={() => setPicking(null)}
       onChoose={choose}
@@ -460,6 +501,14 @@ function SwapView({ controls, state, choosable = false }: Readonly<{ controls: S
     />
   );
 }
+
+/** The presale's form in Swap's own window: its coin still opens Swap's list, and its button keeps Swap's place. */
+function SwapPresale({ sale, state: { active, onClose, pair, setPicking, saleDraft, setSaleDraft, setBuyingSale } }: Readonly<{ sale: OpenPresale; state: ViewState }>) {
+  const { presaleId } = sale;
+  return pair.get && <PresaleForm active={active} coin={pair.get} draft={saleDraft?.presaleId === presaleId ? saleDraft.draft : undefined} onChangeCoin={() => setPicking({ side: "get", query: "" })}
+    onClose={onClose} onDraftChange={(draft) => setSaleDraft({ presaleId, draft })} onPendingChange={setBuyingSale} payCoin={pair.pay} place={SWAP_PLACE} sale={sale} />;
+}
+const SWAP_PLACE = { dock: swapDock };
 
 function slippageView(
   state: ViewState, controls: SwapControls, locked: boolean, action: SwapDialogView["action"],
