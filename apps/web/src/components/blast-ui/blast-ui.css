@@ -585,8 +585,8 @@ html > body:has(> [data-blast-ui][data-theme="dark"]) {
 /* On html itself: `html:has(…) .toasts` would make the browser restyle the whole page each time anything is added to it. */
 @media (min-width: 761px) {
   html:has([data-shell-dock]) { --dock-clear: 4rem; }
-  /* A coin page keeps its Buy or Sell in that corner, in the ticket or in a narrow page's trade bar: right above it. */
-  html:has([data-coin-trade-dock], [id="coin-trade"] [data-trade-action]) { --dock-clear: 7.75rem; }
+  /* A narrow coin page keeps its Buy and Sell in a bar in that corner: right above it. */
+  html:has([data-coin-trade-dock]) { --dock-clear: 7.75rem; }
 }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
@@ -1488,7 +1488,7 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --pink-text: #c298ff;
   --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 
-  & nav [aria-current="page"] svg { color: #14f195; }
+  & nav [aria-current="page"] svg { color: var(--nav-left, #14f195); }
 }
 
 [data-blast-ui][data-blast-ui][data-applied-palette="bitcoin"] {

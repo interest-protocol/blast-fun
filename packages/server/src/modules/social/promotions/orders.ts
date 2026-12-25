@@ -1,8 +1,8 @@
-import { SEND_SETTLES_WITHIN_MS } from "@blast/core/lib/sui/sent-transaction.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { PromotionSettings } from "@blast/server/config/runtime-config.ts";
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
+import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import {
   PROMOTION_HOLD_MS,
   PROMOTION_HOLDS_PER_BUYER,
@@ -216,9 +216,6 @@ export function recordedPayment(
       return "lost";
   }
 }
-
-/** A payment not on chain this long after its sponsored bytes ran out never will be: they are sent before that, or not at all. */
-export const PAYMENT_SETTLES_WITHIN_MS = SEND_SETTLES_WITHIN_MS;
 
 /**
  * Why this buyer cannot have a day for this coin, or null. A coin that already

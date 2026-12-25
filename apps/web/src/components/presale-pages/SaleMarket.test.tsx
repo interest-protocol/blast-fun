@@ -342,13 +342,13 @@ test("a graduated pool shows a skeleton until its current close is confirmed", (
   assert.match(html, dashed);
   assert.doesNotMatch(html, /\+\$0\.0137/);
   // The chart's axis reads the same market cap.
-  assert.match(html, /<h2>Market cap<\/h2>/);
+  assert.match(html, /<h2[^>]*>Market cap<\/h2>/);
   // Without a circulating supply the price leads, as before.
   client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], { ...market, supply: null });
   const priced = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   assert.match(priced, /<span>Price<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong>/);
   assert.match(priced, /data-cap-price="" aria-hidden="true"><\/span>/, "the shared price row retains an empty slot");
-  assert.doesNotMatch(priced, /<h2>Market cap/);
+  assert.doesNotMatch(priced, /<h2[^>]*>Market cap/);
   // The currency switch names the unit, so the chart beside the row may drop its unit title.
   assert.match(html, /data-unit-shown/);
   client.clear();
@@ -374,19 +374,19 @@ test("while the dollar rate is read, a sale with a supply already leads with a w
   const reading = render();
   // No rate yet: the labels are the ones the rate will fill, so nothing renames when it lands.
   assert.match(reading, /<span>Market cap<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong><span class="priceChange" data-held="true"/);
-  assert.match(reading, /<h2>Market cap<\/h2>/);
+  assert.match(reading, /<h2[^>]*>Market cap<\/h2>/);
   assert.doesNotMatch(reading, /<span>Price<\/span>/);
   // The rate lands: the same labels (the figure waits on the pool's confirmed close).
   client.setQueryData(rateKey, { price_usd: "2.5", price_as_of_ms: Date.now() } as never);
   const rated = render();
   assert.match(rated, /<span>Market cap<\/span>/);
-  assert.match(rated, /<h2>Market cap<\/h2>/);
+  assert.match(rated, /<h2[^>]*>Market cap<\/h2>/);
   assert.doesNotMatch(rated, /<span>Price<\/span>/);
   // The read ends with no rate: the price leads in SUI, and the chart plots it.
   client.setQueryData(rateKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
   const unrated = render();
   assert.match(unrated, /<span>Price<\/span>/);
-  assert.match(unrated, /<h2>Price<\/h2>/);
+  assert.match(unrated, /<h2[^>]*>Price<\/h2>/);
   assert.doesNotMatch(unrated, /<span>Market cap<\/span>/);
   client.clear();
 });
@@ -402,7 +402,7 @@ test("a sale with no coins in circulation leads with the price while its rate is
   const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   // A zero supply has no market cap, so the label it would rename to is never shown.
   assert.match(html, /<span>Price<\/span>/);
-  assert.doesNotMatch(html, /<span>Market cap<\/span>|<h2>Market cap/);
+  assert.doesNotMatch(html, /<span>Market cap<\/span>|<h2[^>]*>Market cap/);
   client.clear();
 });
 
