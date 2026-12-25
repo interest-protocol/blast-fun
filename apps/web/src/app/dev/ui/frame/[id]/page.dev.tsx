@@ -4,9 +4,6 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
-import "#web/components/ui-libraries/library-csp.css";
-import "#web/components/blast-ui/blast-ui.css";
-import "#web/components/blast-ui/kit/kit.css";
 import { bricolage, geist, geistMono } from "#web/components/blast-ui/fonts.ts";
 import { catalogExamples } from "#web/components/blast-ui/kit/catalog/registry.gen.ts";
 import { VestingCharts } from "#web/app/(app)/vesting/VestingCharts.tsx";

@@ -1,3 +1,5 @@
+import "./shared-sheets.ts";
+
 import type { Metadata, Viewport } from "next";
 import { headers } from "next/headers";
 import { connection } from "next/server";
@@ -10,9 +12,6 @@ import { keepListedCoins } from "#web/lib/listed-coins.server.ts";
 import { GateAwareFetch } from "#web/components/api-gate/GateAwareFetch.tsx";
 import { DisclosureMotion } from "#web/components/blast-ui/DisclosureMotion.tsx";
 import { geist } from "#web/components/blast-ui/geist-font.ts";
-import "@fontsource/vt323/400.css";
-import "./globals.css";
-import "#web/components/blast-ui/blast-ui.css";
 
 export const metadata: Metadata = siteMetadata();
 
