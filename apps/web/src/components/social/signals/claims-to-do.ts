@@ -52,10 +52,13 @@ export function earningToDo(row: CreatorEarning, rateOf: RateOf): readonly ToDo[
   ];
 }
 
-/** A curve launch's creator fees, for the wallet that holds its fee cap. */
-export function feeToDo(row: WalletLaunchReward, rateOf: RateOf): readonly ToDo[] {
+/**
+ * A curve launch's creator fees, for the wallet that holds its fee cap, or for its creator while the
+ * caps still wait on the launch (`capsWallet`): that one claim takes the caps and the fees together.
+ */
+export function feeToDo(row: WalletLaunchReward, rateOf: RateOf, capsWallet: string | null = null): readonly ToDo[] {
   const total = combined(row);
-  if (row.entitledBy !== "curve_fee_cap" || settled(total)) return [];
+  if (settled(total) || (row.entitledBy !== "curve_fee_cap" && capsWallet === null)) return [];
   const symbol = row.symbol ?? typeSymbol(row.coin);
   const parts: Part[] = [
     { amount: atomsValue(total.quote.outstanding.toString(), row.quoteDecimals), symbol: quoteSymbol(row.quote), type: row.quote },
@@ -63,7 +66,7 @@ export function feeToDo(row: WalletLaunchReward, rateOf: RateOf): readonly ToDo[
   ];
   return [claimRow({
     mark: { key: row.launchId, coinType: row.coin, symbol, icon: row.iconUrl }, name: "Creator fees", detail: amountText(parts), ...worth(parts, rateOf),
-    href: coinPagePath(row.coin), target: rowClaimTarget(row, row.name ?? symbol),
+    href: coinPagePath(row.coin), target: row.entitledBy === "curve_fee_cap" ? rowClaimTarget(row, row.name ?? symbol) : creatorCapsClaimTarget({ launchId: row.launchId, name: symbol }, capsWallet!),
   })];
 }
 
@@ -85,7 +88,7 @@ export function presaleToDo(position: MePresalePosition, now: number): readonly 
 export function capsToDo(row: Pick<PendingCreatorClaim, "launchId" | "coin" | "iconUrl" | "symbol">, wallet: string | null, href: string): ToDo {
   const symbol = row.symbol ?? typeSymbol(row.coin);
   const target = creatorCapsClaimTarget({ launchId: row.launchId, name: symbol }, wallet ?? undefined);
-  const claim = claimRow({ mark: { key: row.launchId, coinType: row.coin, symbol, icon: row.iconUrl }, name: "Creator caps", detail: "Your right to its fees", usd: null, href, target });
+  const claim = claimRow({ mark: { key: row.launchId, coinType: row.coin, symbol, icon: row.iconUrl }, name: "Creator rights", detail: "Earn its fees, edit its details", usd: null, href, target });
   return wallet ? claim : { ...claim, act: { kind: "wallet" } };
 }
 

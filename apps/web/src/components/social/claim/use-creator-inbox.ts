@@ -7,10 +7,19 @@ import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSocialViewer } from "../SignInGate";
 import { walletIdentityScope } from "../queries";
-import type { CreatorAccountRead } from "../launch-rewards/LaunchRewards";
+import type { PendingCreatorClaim } from "#web/modules/launchpad-contract/browser-rewards.ts";
+import type { WalletPages } from "../launch-rewards/use-wallet-pages.ts";
 import { fetchCreatorInbox, peekCreatorCommitment } from "./creator-caps-client";
 
 const noToken = async () => null;
+
+type RightsList = Readonly<{ state: WalletPages<Pick<PendingCreatorClaim, "launchId" | "coin" | "iconUrl" | "symbol">>; retry: () => void; refresh: () => void; more: () => void }>;
+
+/** Whether the account's creator commitment (LP-16) is known yet, for its pending creator claims. */
+export type CreatorAccountRead =
+  | Readonly<{ status: "loading" }>
+  | Readonly<{ status: "ready"; commitment: string | null; assigned?: RightsList }>
+  | Readonly<{ status: "failed"; retry: () => void }>;
 
 function refreshingOnOpen(query: { isFetching: boolean; isFetchedAfterMount: boolean }) {
   return query.isFetching && !query.isFetchedAfterMount;

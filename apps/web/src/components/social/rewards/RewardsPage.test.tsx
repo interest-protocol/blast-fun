@@ -3,10 +3,6 @@ import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import {
-  ClaimsView,
-  type ClaimsViewData,
-} from "#web/app/(app)/(social)/claims/ClaimsView.tsx";
 import { RewardsSection, type RewardsPageData } from "./RewardsPage";
 import { staticRounds } from "../../../../test/fixtures/social/rewards/static-rounds.ts";
 import {
@@ -28,9 +24,6 @@ const sample = rewardsFixture("ready");
 installTestDom();
 const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
-const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
 const text = (html: string) =>
   html
     .replace(/<[^>]+>/g, " ")
@@ -161,32 +154,6 @@ test("reward panels retain closing content but immediately remove keyboard acces
   assert.equal(panel.hidden, false);
   assert.equal(panel.hasAttribute("inert"), false);
   assert.equal(panel.hasAttribute("aria-hidden"), false);
-});
-
-test("OA-45, TS-5: Claims shows the rewards that came in", async (t) => {
-  const data: ClaimsViewData = {
-    mode: "ready",
-    holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] },
-    holdingsFailed: false,
-    hidden: false,
-    rewards: {
-      status: "ready",
-      coins: sample.coins,
-      latest: sample.latest,
-      retry: () => undefined,
-    },
-  };
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  t.after(async () => {
-    await act(async () => root.unmount());
-    container.remove();
-  });
-  await act(async () =>
-    root.render(withQueryClient(createTestQueryClient(), <AppRouterContext value={router}><ClaimsView data={data} nowMs={sample.nowMs} /></AppRouterContext>)),
-  );
-  assert.match(text(container.innerHTML), /Holder rewards .*Received ≈ \$21\.23.*By coin/);
 });
 
 test("OA-46: the page — back to Portfolio, the two figures, By coin with one collapsed row per coin", () => {

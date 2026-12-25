@@ -161,7 +161,7 @@ test("only the assigned account can claim rights and the fee-cap wallet can with
   await act(async () => button()?.click());
   assert.equal(fundOpens, 1);
   await act(async () => [...(panel()?.querySelectorAll("button") ?? [])].find((action) => action.textContent === "Check again")?.click());
-  await waitFor(() => button()?.textContent === "Claim creator caps", "claim after the Blast wallet is ready");
+  await waitFor(() => button()?.textContent === "Claim creator rights", "claim after the Blast wallet is ready");
   await act(async () => button()?.click());
   await waitFor(() => refreshed === 1, "the coin page refresh after claiming");
   assert.deepEqual(actions, ["claim_creator_caps"]);

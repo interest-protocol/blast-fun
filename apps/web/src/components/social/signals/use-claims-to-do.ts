@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { CREATE_QUOTE_TYPE, quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { CreatorEarning } from "@blast/core/web/contracts/creator-earnings.ts";
@@ -14,7 +14,8 @@ import type { DirectoryRow } from "#web/lib/vesting/directory.ts";
 import type { WalletLaunchReward } from "#web/modules/launchpad-contract/browser-rewards.ts";
 import { usePresaleClaims } from "../claim/ClaimButton.tsx";
 import { projectClaimPosition } from "../claim/claim-projection.ts";
-import { claimCanRetry } from "../claim/claims.ts";
+import { claimCanRetry, creatorCapsClaimTarget } from "../claim/claims.ts";
+import { watchClaimSettlement } from "../claim/claim-settlement.ts";
 import { quoteTypeOf } from "../creator-earnings/earning-claims.ts";
 import { useCreatorEarnings } from "../creator-earnings/use-creator-earnings.ts";
 import { useShellClaimPath } from "../feed-ui/shell-bridge.tsx";
@@ -44,42 +45,99 @@ export function useRates(types: readonly (string | null | undefined)[]): Readonl
 const noRate: RateOf = () => null;
 const launchId = (row: Readonly<{ launchId: string }>) => row.launchId;
 
+/** The wallet a launch's unclaimed caps go to, or null when they are not the reader's to claim. */
+type CapsOf = (row: WalletLaunchReward) => string | null;
+
 /** The fees there are to claim, with the price of each coin they and the unlocks pay. An empty one has no row, so its price is not read. */
-function usePricedClaims(earnings: readonly CreatorEarning[], fees: readonly WalletLaunchReward[], unlocks: readonly DirectoryRow[]) {
+function usePricedClaims(earnings: readonly CreatorEarning[], fees: readonly WalletLaunchReward[], unlocks: readonly DirectoryRow[], capsOf: CapsOf) {
   const earned = earnings.filter(row => earningToDo(row, noRate).length);
-  const owed = fees.filter(row => feeToDo(row, noRate).length);
+  const owed = fees.filter(row => feeToDo(row, noRate, capsOf(row)).length);
   const { rateOf, pending } = useRates([
     ...earned.map(row => quoteTypeOf(row.quote_symbol)), ...owed.map(({ quote }) => quote), ...unlocks.map(row => row.coin_type),
   ]);
   // Two claims of a kind stand in the order of their dollars, and a row never moves once it is shown. One launch can have two.
-  const claims = [...owed.flatMap(row => feeToDo(row, noRate)), ...earned.flatMap(row => earningToDo(row, noRate))];
+  const claims = [...owed.flatMap(row => feeToDo(row, noRate, capsOf(row))), ...earned.flatMap(row => earningToDo(row, noRate))];
   return { earned, owed, rateOf, unordered: pending && (claims.length > 1 || unlocks.length > 1) };
 }
 
-/** Everything the account can claim now: fees first, then presales, creator caps and unlocks. */
+/** Reads the wallet's fees again once a claim on one of its launches answers: the indexer decides what is left. */
+function useFeesAfterClaims(claims: Claims, launches: readonly WalletLaunchReward[], coins: readonly Readonly<{ launchId: string }>[], refresh: () => void) {
+  const [listed, setListed] = useState<readonly string[]>([]);
+  const known = new Set(listed);
+  const added = [...new Set([...launches, ...coins].map(launchId))].filter(id => !known.has(id));
+  if (added.length) setListed([...listed, ...added]);
+  const landed = [
+    ...listed.map(id => creatorCapsClaimTarget({ launchId: id, name: "" }).key),
+    ...launches.flatMap(row => feeToDo(row, noRate)).map(({ key }) => key),
+  ].filter(key => claims.view(key).state === "done").join("|");
+  const again = useEffectEvent(refresh);
+  useEffect(() => {
+    if (!landed) return undefined;
+    again();
+    return watchClaimSettlement(() => again());
+  }, [landed]);
+}
+
+type Reads = Readonly<{
+  claims: Claims; fees: ReturnType<typeof useWalletPages<WalletLaunchReward>>; presales: ReturnType<typeof useMePresales>;
+  earnings: ReturnType<typeof useCreatorEarnings>; caps: ReturnType<typeof useCreatorCapNotices>; unlocks: ReturnType<typeof useUnlocks>;
+}>;
+
+/** How to ask again for each read that did not answer. */
+function failedReads({ claims, fees, presales, earnings, caps, unlocks }: Reads): readonly (() => void)[] {
+  return [
+    { failed: claims.walletFailed, retry: () => claims.retryWallet?.() },
+    { failed: fees.state.status === "error", retry: fees.retry },
+    { failed: fees.state.status === "ready" && fees.state.failed !== null, retry: fees.more },
+    { failed: presales.status === "error", retry: () => void presales.retry() },
+    { failed: earnings.status === "error" || earnings.refreshFailed, retry: earnings.retry },
+    caps, unlocks,
+  ].flatMap(({ failed, retry }) => failed ? [retry] : []);
+}
+
+/** Everything the account can claim now: fees first, then presales, creator rights and unlocks. */
 export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: string }> | null, now: number) {
   const active = account !== null;
   const claims = usePresaleClaims(useShellClaimPath(), { toastRefusals: true });
   const { wallet } = claims;
   const [market] = useState(() => browserMarketDependencies(null));
   const earnings = useCreatorEarnings(active);
-  const fees = useWalletPages(readLaunchFeesPage, launchId, wallet ?? "", market, active && wallet !== null).state;
+  const fees = useWalletPages(readLaunchFeesPage, launchId, wallet ?? "", market, active && wallet !== null);
   const presales = useMePresales(active && wallet !== null, true, wallet ?? undefined);
   const caps = useCreatorCapNotices(account?.account_id ?? null, true);
   const unlocks = useUnlocks();
-  const { earned, owed, rateOf, unordered } = usePricedClaims(earnings.earnings, fees.rows, unlocks.rows);
-  if (!active) return { rows: [], claims, pending: true };
+  const waiting = new Set(caps.coins.map(launchId));
+  const capsOf: CapsOf = row => waiting.has(row.launchId) ? wallet : null;
+  const { earned, owed, rateOf, unordered } = usePricedClaims(earnings.earnings, fees.state.rows, unlocks.rows, capsOf);
+  useFeesAfterClaims(claims, fees.state.rows, caps.coins, fees.refresh);
+  if (!active) return { rows: [], rights: [], claims, rateOf, pending: true, failed: false, retry: () => undefined, more: null, loadingMore: false };
 
   const positions = presales.status === "ready" ? presales.value.positions : [];
-  const rows = uniqueItems([
-    ...largestFirst([...owed.flatMap(row => feeToDo(row, rateOf)), ...earned.flatMap(row => earningToDo(row, rateOf))]),
+  const all = uniqueItems([
+    ...largestFirst([...owed.flatMap(row => feeToDo(row, rateOf, capsOf(row))), ...earned.flatMap(row => earningToDo(row, rateOf))]),
     ...largestFirst(positions.flatMap(position => presaleToDo(projectClaimPosition(position, claims), now))),
+    // A launch with fees has its row above: the same press claims its rights.
     ...caps.coins.map(row => capsToDo(row, caps.setup ? null : wallet, creatorCapsHref(account.callsign))),
     ...earnings.vestings.flatMap(allocationToDo),
     ...largestFirst(unlocks.rows.map(row => unlockToDo(row, unlocks.now, rateOf))),
-  ]).filter(({ act }) => act.kind !== "claim" || (claims.available && claims.supports(act.target.kind) && claimView(claims, act.target).state !== "done"));
-  const walletReads = wallet !== null && (fees.status === "loading" || presales.status === "loading");
-  return { rows, claims, pending: claims.walletPending || walletReads || earnings.status === "loading" || caps.pending || unlocks.pending || unordered };
+  ]);
+  const rows = all.filter(({ act }) => act.kind !== "claim" || (claims.available && claims.supports(act.target.kind) && claimView(claims, act.target).state !== "done"));
+  const withFees = new Set(owed.map(row => creatorCapsClaimTarget({ launchId: row.launchId, name: "" }).key));
+  const rightKeys = new Set(caps.coins.map(row => creatorCapsClaimTarget({ launchId: row.launchId, name: "" }).key).filter(key => !withFees.has(key)));
+  const walletReads = wallet !== null && (fees.state.status === "loading" || presales.status === "loading");
+  const retries = failedReads({ claims, fees, presales, earnings, caps, unlocks });
+  const more = [...(fees.state.next ? [fees.more] : []), ...(earnings.more ? [earnings.loadMore] : [])];
+  return {
+    rows, claims, rateOf,
+    /** Those of `rows` that pay nothing yet: a new launch's creator rights. */
+    rights: rows.filter(({ key }) => rightKeys.has(key)),
+    pending: claims.walletPending || walletReads || earnings.status === "loading" || caps.pending || unlocks.pending || unordered,
+    /** A read did not answer, so there may be more to claim than the rows say. */
+    failed: retries.length > 0,
+    retry: () => { for (const again of retries) again(); },
+    more: more.length ? () => { for (const next of more) next(); } : null,
+    loadingMore: fees.state.loadingMore || earnings.loadingMore,
+  };
 }
 
 type Claims = ReturnType<typeof usePresaleClaims>;

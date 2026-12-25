@@ -151,7 +151,7 @@ The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as muc
 | --- | --- | --- |
 | `data-list-rows` | Search, a switch and rows, long and short | both |
 | `data-list-few` | Two rows keep the frame of five | both |
-| `data-list-missing` | Some rows could not load | both |
+| `data-list-missing` | Some rows couldn’t load | both |
 | `data-list-pending` | Loading, in the final shape | both |
 | `data-list-days` | Rows under their day | both |
 | `data-list-empty` | Nothing yet, in the same frame | both |
@@ -1686,7 +1686,7 @@ The whole view: headline, map and groups.
 | `holders-map-switch` | Holders tab on Map | both |
 | `holders-map-days` | Holders tab on Map for a coin with past days | both |
 | `holders-map-past` | Holders tab on Map on a past day | both |
-| `holders-map-past-failed` | Holders tab on Map, a past day that couldn't load | both |
+| `holders-map-past-failed` | Holders tab on Map, a past day that couldn’t load | both |
 | `holders-map-loading` | Holders tab on Map while reading | both |
 | `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
 
@@ -1758,7 +1758,7 @@ The coin's open limit and DCA orders, under the position.
 | `orders-open` | Three open orders | both |
 | `orders-detail` | One order open | both |
 | `orders-cancel` | Confirming a cancel | both |
-| `orders-error` | Orders could not load | both |
+| `orders-error` | Orders couldn’t load | both |
 
 ### PlotSkeleton
 
@@ -3032,22 +3032,6 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | `claims-read-error` | Claims not available | both |
 | `claims-read-compact` | Inline reward error | both |
 
-### ClaimsSection
-
-[blocks/profile/ClaimsSection.tsx](blocks/profile/ClaimsSection.tsx) · examples [blocks/profile/ClaimsSection.example.tsx](blocks/profile/ClaimsSection.example.tsx) · `/dev/ui#blocks/profile/ClaimsSection`
-
-One Claims section: a collapsed row that says what is inside before it opens.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `claims-summary-ready` | Ready to claim, then collapsed sections | both |
-| `claims-summary-pending` | Checking, before the reads answer | both |
-| `claims-summary-none` | Nothing to claim | both |
-| `claims-summary-unknown` | Nothing found, but a read failed | both |
-| `claims-queued` | Waiting for delivery | both |
-| `claims-delivery` | Automatic and failed deliveries | both |
-| `claims-folded` | Collapsed section with nothing to claim | both |
-
 ### CoinResultSheet
 
 [blocks/profile/CoinResultSheet.tsx](blocks/profile/CoinResultSheet.tsx) · examples [blocks/profile/CoinResultSheet.example.tsx](blocks/profile/CoinResultSheet.example.tsx) · `/dev/ui#blocks/profile/CoinResultSheet`
@@ -3058,16 +3042,6 @@ What a row of coins opens (a position, a trade): one figure first, how it went u
 | --- | --- | --- |
 | `coin-sheet-result` | A sale, its result and its record | both |
 | `coin-sheet-note` | No result, and why | both |
-
-### CreatorCaps
-
-[blocks/profile/CreatorCaps.tsx](blocks/profile/CreatorCaps.tsx) · examples [blocks/profile/CreatorCaps.example.tsx](blocks/profile/CreatorCaps.example.tsx) · `/dev/ui#blocks/profile/CreatorCaps`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `creator-caps-ready` | Creator caps | both |
-| `creator-caps-setup` | Set up a wallet | both |
-| `creator-caps-alert` | Being claimed | both |
 
 ### HistoryRow
 

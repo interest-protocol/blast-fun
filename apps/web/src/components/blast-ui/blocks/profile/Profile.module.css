@@ -24,34 +24,6 @@
 /* The replay's last frame renders here for the PNG: laid out (so text measures) but never seen. */
 .pnlReplayStage { position: fixed; top: 0; left: -200vw; width: 22.5rem; pointer-events: none; }
 
-/* ---------- holdings (Coins, Vestings, Presales) ---------- */
-.pfList { padding: 0 0.5rem; }
-.posRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem 0.75rem; padding: 0.75rem; }
-.posTop { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-a.posTop:active { opacity: .6; } /* OA-31: a link inside a row, not the row, dips */
-/* The type scale of `DataRow`: a name, a line under it, a figure. */
-.posV { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25rem; font-variant-numeric: tabular-nums; }
-.posV b { font-size: 1rem; line-height: 1.5rem; font-weight: 600; color: var(--ink); }
-.posV span { font-size: 0.8125rem; color: var(--muted); }
-.posV span.up { color: var(--up); font-weight: 600; }
-.posV span.down { color: var(--down); font-weight: 600; }
-
-/* Vesting rows: the unlocked share (`.vz-row`, `.bar.sm`). */
-.nw { white-space: nowrap; }
-.vzRow span { min-width: 0; overflow-wrap: anywhere; }
-.vzRow .bar { flex: 0 0 3.75rem; }
-.posRow button[data-claim="claim_vesting"] { white-space: normal; overflow-wrap: anywhere; height: auto; max-width: min(13rem, 45vw); padding: 0.5rem 0.75rem; }
-.vzRow { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.75rem; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.bar { flex: 1; min-width: 0; height: 0.25rem; border-radius: var(--rd-m); background: var(--track); overflow: hidden; }
-.bar i { display: block; height: 100%; border-radius: var(--rd-xs); background: linear-gradient(90deg, var(--pink-ink), var(--pink)); transform-origin: left; animation: profile-grow .9s var(--ease) both; }
-@keyframes profile-grow { from { transform: scaleX(0); } }
-.posTop .t { display: flex; flex-direction: column; line-height: 1.25rem; min-width: 0; }
-.posTop .t b { font-size: 1rem; line-height: 1.5rem; font-weight: 700; color: var(--ink); }
-.posTop .t span { font-size: 0.8125rem; color: var(--muted); }
-
-.skeleton { background: var(--track); border-radius: var(--rd-l); animation: profile-pulse 1.4s var(--ease-std) infinite; }
-@keyframes profile-pulse { 50% { opacity: .55; } }
-
 /* ---------- edit sheet (OA-14; OA-44: the gate's `openEditProfile`, blast-trading-home-oa43.html) ---------- */
 /* Keep the edit sheet’s width cap and use Home V2 spacing above the shared sheet defaults. */
 .epSheet.epSheet { width: min(28.75rem, 100%); gap: 1rem; }

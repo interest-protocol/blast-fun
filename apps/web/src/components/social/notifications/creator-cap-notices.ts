@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
-import { profileCallsignOf, showProfileSection } from "#web/components/blast-ui/nav.ts";
+import { CLAIMS_PATH, profileCallsignOf, showProfileSection } from "#web/components/blast-ui/nav.ts";
 import { useClaimsController } from "../claim/use-claims";
 import { walletIdentityScope } from "../queries";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
@@ -28,6 +28,10 @@ function currentClaims(query: ClaimsQuery | null) {
 // A background check of a known empty result should not bring the loader back.
 function checkingClaims(query: UseQueryResult<RewardsPage<PendingCreatorClaim>>) {
   return query.isFetching && (!query.isFetchedAfterMount || (query.data?.kind === "rows" && query.data.rows.length > 0));
+}
+
+function unanswered(query: ClaimsQuery | null) {
+  return query !== null && !query.isFetching && (query.isError || query.data?.kind === "failed");
 }
 
 function assignedClaims(account: ReturnType<typeof useCreatorInbox>) {
@@ -73,14 +77,24 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
     queryFn: () => readAccountCreatorClaimsPage(commitment!, null, browserMarketDependencies(null)),
   }, client);
   const scope = JSON.stringify([accountId, walletIdentityScope(viewer), wallet]);
-  if (!active || identity.isError || identity.isPending) return { coins: [], scope, setup: false, pending: active && identity.isPending };
+  if (!active || identity.isError || identity.isPending) return {
+    coins: [], scope, setup: false, pending: active && identity.isPending,
+    failed: active && identity.isError, retry: () => void client.refetchQueries({ queryKey: queryKeys.me.creatorNoticeRoot(), type: "active" }),
+  };
   const walletQuery = wallet ? byWallet : null;
   const accountQuery = commitment ? byAccount : null;
   const rows = [...currentClaims(walletQuery), ...currentClaims(accountQuery), ...assignedClaims(account)];
   const coins = [...new Map(rows.map(row => [row.launchId, row])).values()]
     .filter(row => claims.view("creator-caps:" + row.launchId).state !== "done");
   const pending = checkingReminders(account, walletQuery, accountQuery);
-  return { coins, scope, setup: !wallet, pending };
+  // A read that failed is never "no creator rights": the page says so and asks again.
+  const failed = account.status === "failed" || (account.status === "ready" && account.assigned?.state.status === "error") || [walletQuery, accountQuery].some(unanswered);
+  const retry = () => {
+    if (account.status === "failed") account.retry();
+    if (account.status === "ready" && account.assigned?.state.status === "error") account.assigned.retry();
+    for (const query of [walletQuery, accountQuery]) if (unanswered(query)) void query!.refetch();
+  };
+  return { coins, scope, setup: !wallet, pending, failed, retry };
 }
 
 /** Like vesting, this is a live entitlement, not an unread event that can outlive its claim. */
@@ -115,7 +129,8 @@ export function CreatorCapAlerts({ accountId, callsign }: Readonly<{ accountId: 
         return true;
       });
       const here = () => profileCallsignOf(window.location.pathname) === callsign;
-      if (!fresh.length || (here() && window.location.hash === "#claims")) return;
+      // Claims already shows them.
+      if (!fresh.length || window.location.pathname === CLAIMS_PATH || (here() && window.location.hash === "#claims")) return;
       toast(creatorCapsNotice(fresh, setup), {
         id, life: 7000,
         action: { label: "View claims", onClick: () => {

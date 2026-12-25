@@ -205,6 +205,7 @@ export const queryKeys = {
     walletBalances: [ROOT, "me", "wallet", "balance"] as const,
     /** One coin's balance in one wallet on one network; under `wallet()`, so every balance invalidation reaches it. */
     walletBalance: (network: string, address: string, coinType?: string) => [ROOT, "me", "wallet", "balance", network, address, ...(coinType === undefined ? [] : [coinType])] as const,
+    otherWalletFees: (address: string) => [ROOT, "me", "claims", "other-wallet-fees", address] as const,
     creatorNoticeRoot: () => [ROOT, "me", "claims", "creator-notices"] as const,
     creatorNotices: (accountId: string | null, wallet: string | null | undefined, source: "wallet" | "account" | "inbox" | "peek") =>
       [ROOT, "me", "claims", "creator-notices", accountId, wallet, source] as const,

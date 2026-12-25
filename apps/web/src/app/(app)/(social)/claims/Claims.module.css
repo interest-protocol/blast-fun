@@ -1,0 +1,10 @@
+.page { display: grid; gap: 1.5rem; }
+
+/* What waits, first and largest. It leads the list under it, so they stand close. */
+.total { display: flex; align-items: baseline; gap: .5rem; min-block-size: 2.25rem; margin: 0 0 -.5rem; color: var(--muted); font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
+.total > b { color: var(--ink); font-family: var(--display); font-size: 2.25rem; line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+
+.rewards > h2 { margin: 0 0 .5rem; font-size: 1.125rem; line-height: 1.75rem; font-weight: 650; letter-spacing: -.01em; }
+
+/* One width for every button, as tall as the list's place for it. */
+[data-blast-ui] .do.do { inline-size: 5rem; padding-inline: 0; }
