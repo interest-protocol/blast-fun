@@ -240,9 +240,15 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
       : initial;
   });
   const [opening] = useState(trade.pair);
-  const start = useBuyStart(props, opening, trade.pair !== opening || trade.field.typed !== "", firstIsPurchase);
-  const startPair = (pair: SwapPair): SwapPair => start !== null && pair.in === opening.in ? { ...pair, in: start } : pair;
-  if (start !== null && trade.pair === opening) setTrade({ ...trade, pair: startPair(opening) });
+  /** The pair this hook put in the ticket. A new wallet decides it again, unless the trader has chosen a coin or typed an amount by then. */
+  const [placed, setPlaced] = useState(opening);
+  const chosen = trade.pair !== placed || trade.field.typed !== "";
+  const payWith = useBuyStart(props, opening, chosen, firstIsPurchase) ?? opening.in;
+  if (placed.in !== payWith) {
+    const pair = { ...placed, in: payWith };
+    setPlaced(pair);
+    if (!chosen) setTrade({ ...trade, pair });
+  }
   /** Coins picked from the picker's list that the wallet does not hold: the trade names them by key. */
   const [picked, setPicked] = useState<readonly WalletCoinView[]>([]);
   const [returnFocus, setReturnFocus] = useState<string | null>(null);
@@ -289,7 +295,10 @@ function useCoinSteps(props: Pick<CoinSheetProps, "first" | "onScreen" | "inline
     if (!props.inline || !initial.focus) return;
     const { pair, focus } = initial;
     const reverse = (pair.in === focus) !== (side === "sell");
-    setTrade({ ...initial, pair: startPair(reverse ? { in: pair.out, out: pair.in } : pair), field: EMPTY_TRADE_AMOUNT });
+    const asked = reverse ? { in: pair.out, out: pair.in } : pair;
+    const next = asked.in === opening.in ? { ...asked, in: payWith } : asked;
+    if (asked.in === opening.in) setPlaced(next);
+    setTrade({ ...initial, pair: next, field: EMPTY_TRADE_AMOUNT });
     if (canBack) {
       setStack(current => current.slice(0, 1));
       setReturnFocus(null);
