@@ -124,7 +124,7 @@ function More({ read, visible }: Readonly<{ read: ReturnType<typeof useDirectory
   }, [fetchNextPage, isFetchNextPageError, isFetching, visible]);
   return <div ref={marker} className={styles.more}>
     <KitButton onClick={() => void fetchNextPage({ cancelRefetch: false })} loading={isFetching} loadingLabel="Loading vestings">
-      {isFetchNextPageError ? "Retry loading more" : "Load more"}
+      {isFetchNextPageError ? "Try again" : "Load more"}
     </KitButton>
   </div>;
 }

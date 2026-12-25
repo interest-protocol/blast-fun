@@ -69,7 +69,7 @@ export function useVestingWallet() {
     );
     if (result.status !== "ok")
       throw new Error(
-        `Unable to check transaction status. Your transaction ID is ${attempt.digest}. Retry checking before creating another schedule.`,
+        `Couldn’t check your last vesting (${attempt.digest}). Try again before you create another.`,
       );
     if (result.body.digest !== attempt.digest || result.body.request_id !== attempt.request_id)
       throw new Error("Transaction status does not match your review.");

@@ -785,14 +785,14 @@ function cancellationExplanation({
   if (wallet.walletLoading)
     return <SkeletonLine label="Loading your wallet…" />;
   if (wallet.walletError)
-    return "Your wallet could not be loaded. Retry the wallet check before canceling.";
+    return "Your wallet couldn’t load. Try again before you cancel.";
   if (!wallet.wallet)
     return "Connect your wallet to check cancellation permissions.";
   if (read.isError)
-    return "Retry the schedule refresh before preparing a cancellation.";
+    return "The schedule couldn’t load. Try again before you cancel.";
   if (eligibility.isPending || eligibility.isFetching)
     return <SkeletonLine label="Checking cancellation permissions…" />;
-  if (eligibility.isError) return eligibility.error instanceof VestingCapabilityUnavailable ? eligibility.error.message : "Unable to check cancellation permissions.";
+  if (eligibility.isError) return eligibility.error instanceof VestingCapabilityUnavailable ? eligibility.error.message : "Couldn’t check if you can cancel.";
   if (eligibility.data === undefined)
     return "Cancellation permissions are unknown.";
   return eligibility.data

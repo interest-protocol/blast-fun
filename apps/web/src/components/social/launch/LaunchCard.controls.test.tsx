@@ -200,8 +200,8 @@ test("Launch checks the selected wallet, rechecks a top-up and includes only SUI
   assert.deepEqual(launchStore.get().draft, base.draft);
   await show({ ...complete, publishing: true, receiptError: "Couldn’t check launch progress. Code: request_failed. Reference: launch-12." });
   assert.equal(container.querySelector('[role="alert"] [data-diagnostic]')?.getAttribute("data-diagnostic")?.trim(), "Code: request_failed. Reference: launch-12.");
-  assert.equal(button().textContent, "Retry progress");
-  await press("Retry progress");
+  assert.equal(button().textContent, "Try again");
+  await press("Try again");
   assert.equal(launches, 0);
   assert.equal(launchStore.get().receiptError, null);
   await show({ ...complete, publishing: true, receipt: null });
