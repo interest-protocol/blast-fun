@@ -162,10 +162,9 @@ test("a presale's picture and name stand where a coin's do", () => {
     assert.equal(value(css, `${header} .identity h1`, "font-size", phone), value(css, ".presaleHead .identity h1", "font-size", phone), phone);
   }
   // A long name is cut, never a second line: the page arrives at the height its loading frame held.
-  const wider = "not all and (max-width: 760px)";
-  assert.equal(value(css, ".presaleTitle", "flex-wrap", wider), "nowrap");
-  assert.equal(value(css, ".presaleHead .identity .coinName", "flex-wrap", wider), "nowrap");
-  assert.equal(value(css, ".presaleHead .identity .coinNameText", "text-overflow", wider), "ellipsis");
+  assert.equal(value(css, ".presaleHead .identity .coinName", "flex-wrap", ""), "nowrap");
+  assert.equal(value(css, ".presaleHead .identity .coinName > :global(.ticker)", "text-overflow", ""), "ellipsis");
+  assert.equal(value(css, ".madeBy", "white-space", ""), "nowrap");
 });
 
 /** On 2026-12-25 a Smart Money tag stood before the copy icon and pushed it 33px aside, and a wide figure moved it too. */

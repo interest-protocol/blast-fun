@@ -36,7 +36,7 @@ test("the model and lifecycle stay distinct; deadlines close stale open reads", 
   }
   assert.equal(fundingState({ ...sale, terms: null }, FIXTURE_NOW).oversubscription, false);
   const capped = (raised: string, hard_cap_from_ms: number) => fundingState({ ...amount(raised), terms: { ...sale.terms!, hard_cap: true, hard_cap_from_ms } }, FIXTURE_NOW).participation;
-  assert.deepEqual([capped("50000000000000", FIXTURE_NOW), capped("49999999999999", FIXTURE_NOW), capped("50000000000000", FIXTURE_NOW + 1)], ["Raise is full", "Commitments open", "Commitments open"]);
+  assert.deepEqual([capped("50000000000000", FIXTURE_NOW), capped("49999999999999", FIXTURE_NOW), capped("50000000000000", FIXTURE_NOW + 1)], ["Sale is full", "Commitments open", "Commitments open"]);
   for (const phase of ["closed", "funded", "trading", "cancelled", "pending"] as const) {
     const state = fundingState({ ...sale, presale: { ...sale.presale, phase } }, FIXTURE_NOW);
     assert.equal(state.open, false);

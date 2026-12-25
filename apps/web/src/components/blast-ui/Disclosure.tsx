@@ -9,6 +9,7 @@ export function Disclosure({
   title,
   value,
   children,
+  defaultOpen = false,
   onOpenChange,
   keepMounted = false,
   size = "lg",
@@ -18,12 +19,14 @@ export function Disclosure({
   /** The one fact at the row's end: "Risk" and "High". The label steps back beside it. */
   value?: ReactNode;
   children: ReactNode; keepMounted?: boolean; onOpenChange?: (open: boolean) => void;
+  /** For a link that leads to what is in it. */
+  defaultOpen?: boolean;
   /** `md`: a quieter row for secondary facts inside a card, such as payout rules. */
   size?: "md" | "lg";
   /** No side padding: the label, the chevron and the content line up with the card's own rows above. */
   flush?: boolean;
 }>) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
     <Collapsible.Root open={open} onOpenChange={(next) => { setOpen(next); onOpenChange?.(next); }}>
       <Collapsible.Trigger render={value == null

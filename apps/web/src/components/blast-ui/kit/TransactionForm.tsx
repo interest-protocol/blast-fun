@@ -22,7 +22,7 @@ export type FormFact = Readonly<{
   value: ReactNode;
   /** `warn`: read this before the press. `down`: it costs the trader. */
   tone?: "warn" | "down";
-  /** A wallet address in full, on its own lines under its name. Nothing else is long enough to need it. */
+  /** On its own lines under its name: a wallet address in full, or a field to write in. Nothing else is long enough to need it. */
   wide?: true;
   /** The sum the button asks for. */
   total?: true;
@@ -36,6 +36,8 @@ export type TransactionFormProps = Readonly<{
   inputs?: ReactNode;
   /** The form's choices, a `FormSetting` line each, or a `FormSection` for a group of them. */
   settings?: ReactNode;
+  /** One sentence in place of the rows, on a page that says the terms around the form (Jose, 2026-12-25). */
+  note?: string;
   /** What the press costs and does. A sentence has no place on a form: a risk is a row too ("Once sent", "Cannot be reversed"). */
   facts: readonly FormFact[];
   /** Rows few traders need, behind Details. What can cost the trader money stays in `facts`. */
@@ -134,7 +136,7 @@ function useStillButton(state: string): RefObject<HTMLDivElement | null> {
  * pressed. A trader who knows one form knows them all (Jose, 2026-12-23).
  * A place that changes height moves there, and what changes in it fades: nothing in a form jumps.
  */
-export function TransactionForm({ inputs, settings, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked, said = "", error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
+export function TransactionForm({ inputs, settings, note, facts, details, detailsOpen, onDetailsOpen, waiting = false, locked, said = "", error = null, notice = null, action, second, dock, ...props }: TransactionFormProps) {
   const id = useId();
   const form = useRef<HTMLElement>(null);
   useClearDock(form);
@@ -157,6 +159,7 @@ export function TransactionForm({ inputs, settings, facts, details, detailsOpen,
       {inputs ? <SmoothHeight><div className={styles.inputs}>{inputs}</div></SmoothHeight> : null}
       {settings ? <div className={styles.settings}>{settings}</div> : null}
     </fieldset> : null}
+    {note ? <p className={styles.note}>{note}</p> : null}
     <div className={styles.rows}>
       <SmoothHeight><FactRows aria-label="Costs and terms" id={costs} rows={facts} waiting={waiting} /></SmoothHeight>
       {details ? <Details onOpen={onDetailsOpen} open={detailsOpen} rows={details} waiting={waiting} /> : null}

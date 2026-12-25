@@ -41,7 +41,7 @@ test("the covered lists are out of the keyboard's reach, and get it back with it
   t.after(() => act(async () => root.unmount()));
   const show = (opening: boolean) => act(async () => root.render(
     <div><main><div id="view"><nav>Launch</nav><div data-home-lists=""><button>Moonshot</button></div></div>{opening ? <CoinOpening coin={MOON} /> : null}</main>
-      <aside>Buy allocation</aside><div data-shell-strip="" /><div><div data-shell-strip=""><a href="#sui">SUI</a></div></div></div>));
+      <aside>Buy ALON</aside><div data-shell-strip="" /><div><div data-shell-strip=""><a href="#sui">SUI</a></div></div></div>));
   await show(false);
   const view = host.querySelector<HTMLElement>("[data-home-lists]")!;
   const row = host.querySelector("button")!;

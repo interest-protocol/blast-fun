@@ -73,7 +73,7 @@ export function fundingAmount(raisedAtoms: string, targetAtoms: string) {
 function takingText(detail: SocialPresaleDetail, relationship: ReturnType<typeof fundingAmount>["relationship"], nowMs: number): string {
   if (relationship === "unknown") return "Check commitment availability";
   if (relationship === "below" || detail.terms?.hard_cap === false) return "Commitments open";
-  if (isCapped(detail, nowMs)) return "Raise is full";
+  if (isCapped(detail, nowMs)) return "Sale is full";
   return cappedFrom(detail) === null ? "Check commitment availability" : "Commitments open";
 }
 
@@ -142,23 +142,9 @@ export function ended(phase: PresalePhase): boolean {
   return phase !== "open" && phase !== "pending";
 }
 
-/** The colour a sale's progress bar takes once it has stopped filling (`Bar`'s `stage`). */
-export type BarStage = "funded" | "trading" | "cancelled";
+/** The colour the buy sheet's bar takes once a sale has stopped filling: funded blue, cancelled grey, else the fill's own. */
+export type BarStage = "funded" | "cancelled";
 
-/**
- * OA-24: a sale's bar wears its stage once it has stopped filling — funded
- * blue, trading neutral, cancelled grey — on the presale rows and the sale
- * page's strip; null (the pink fill) while it is open or before. A closed,
- * unsettled sale keeps the fill too: the gate draws no such stage.
- */
-export function barStage(phase: PresalePhase): BarStage | null {
-  return phase === "funded" || phase === "trading" || phase === "cancelled" ? phase : null;
-}
-
-/**
- * The sale sheet's bar takes only funded and cancelled, as the gate's sheet
- * rule and Blast mode's panel bar do; a trading sale's sheet keeps the fill.
- */
 export function sheetBarStage(phase: PresalePhase): BarStage | null {
   return phase === "funded" || phase === "cancelled" ? phase : null;
 }

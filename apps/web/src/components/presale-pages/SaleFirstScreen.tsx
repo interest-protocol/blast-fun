@@ -1,17 +1,19 @@
 "use client";
 
+import { useState, type ReactNode } from "react";
+
 import { NO_VALUE } from "@blast/core/web/format.ts";
 
 import { LockIcon } from "#web/components/blast-ui/Icons.tsx";
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { TimeLeft } from "./bits";
 import type { LaunchGain, SaleFill, SaleLine, SaleScreen, Words } from "./sale-screen";
 import styles from "./SaleFirstScreen.module.css";
+import { useWords } from "./use-sale-screen";
 
-/** Words with the time that runs in them. */
-export function SaleWords({ words, now }: Readonly<{ words: Words; now: number }>) {
-  return typeof words === "string" ? words : <>{words.before}<TimeLeft now={now} to={words.to} />{words.after}</>;
+/** Words with the time that runs in them: only these redraw each second. */
+function SaleWords({ words, now }: Readonly<{ words: Words; now: number }>) {
+  return useWords(words, now);
 }
 
 /** Can I buy, and until when. */
@@ -39,7 +41,7 @@ function Step({ gain: { dir, percent } }: Readonly<{ gain: LaunchGain }>) {
 /** The dot keeps clear of a stretch's two ends, where it would cover the gap or the step. Before the sale it stands at the line's start. */
 function dotAt(at: number, stretches: number): string {
   if (at <= 0) return rem(7);
-  const end = stretches === 2 && at <= 0.5 ? 45 : 96;
+  const end = stretches === 2 && at <= 0.5 ? 45 : 93;
   return `${Math.max(4, Math.min(end, at * 100)).toFixed(1)}%`;
 }
 
@@ -51,11 +53,13 @@ function figuresLength(launch: string, gain: LaunchGain | null): "long" | "mediu
   return length > 10.5 ? "medium" : undefined;
 }
 
-function Line({ line: { entry, launch, gain, stretches, at, lock }, tone }: Readonly<{ line: SaleLine; tone: SaleScreen["tone"] }>) {
+function Line({ line: { entryLabel, entry, launch, gain, stretches, names, at, lock }, tone }: Readonly<{ line: SaleLine; tone: SaleScreen["tone"] }>) {
   const step = gain && gain.dir !== "flat" ? <Step gain={gain} /> : null;
+  // Whoever watches a sale open to everyone keeps the names' room, so nothing below moves.
+  const [named] = useState(names);
   return <div className={styles.line} data-tone={tone}>
     <dl data-length={figuresLength(launch ?? NO_VALUE, gain)}>
-      <div><dt>Market cap you buy at</dt><dd>{entry ?? NO_VALUE}</dd></div>
+      <div><dt>{entryLabel}</dt><dd>{entry ?? NO_VALUE}</dd></div>
       <div><dt>Trading starts at</dt><dd>{launch ?? NO_VALUE}{gain ? <> <span data-dir={gain.dir}>{gain.text}</span></> : null}</dd></div>
     </dl>
     <div aria-hidden="true" className={styles.drawing} data-level={step ? undefined : ""}>
@@ -65,7 +69,7 @@ function Line({ line: { entry, launch, gain, stretches, at, lock }, tone }: Read
           {stretches.map(({ name, tone: turn }) => <i data-turn={turn} key={name ?? ""} />)}
           <svg><circle cx={dotAt(at, stretches.length)} cy="50%" r={rem(9)} /></svg>
         </span>
-        {stretches[0]?.name ? <span className={styles.names}>{stretches.map(({ name, tone: turn }) => <span data-turn={turn} key={name}>{name}</span>)}</span> : null}
+        {names || named ? <span className={styles.names}>{stretches.map(({ name, tone: turn }) => <span data-turn={turn} key={name ?? ""}>{name}</span>)}</span> : null}
       </div>
       <div>
         {gain?.dir === "down" ? step : null}
@@ -79,10 +83,12 @@ function Line({ line: { entry, launch, gain, stretches, at, lock }, tone }: Read
 /** A raise that has taken anything shows a point of colour. */
 const LEAST_FILL = 1.5;
 
-function Fill({ fill: { text, percent, target, note }, tone }: Readonly<{ fill: SaleFill; tone: SaleScreen["tone"] }>) {
+function Fill({ fill: { text, percent, target, note }, tone, coin, cue }: Readonly<{ fill: SaleFill; tone: SaleScreen["tone"] } & Pick<Parameters<typeof SaleFirstScreen>[0], "coin" | "cue">>) {
   return <div className={styles.fill}>
-    <div><b className="num">{text}</b><span className="num">{target}</span></div>
-    <ProgressBar className={tone === "go" ? styles.go : styles.rest} label={`Raised of ${target}`} pct={percent > 0 ? Math.max(LEAST_FILL, percent) : 0} smooth />
+    <div className={styles.amounts}><b className="num">{text}</b>{cue}<span className="num">{target}</span></div>
+    <div className={styles.bar} data-trade-coin={coin}>
+      <ProgressBar className={tone === "go" ? styles.go : styles.rest} label={`Raised of ${target}`} pct={percent > 0 ? Math.max(LEAST_FILL, percent) : 0} smooth />
+    </div>
     <p className="num">{note ? <>{note[0]} <span>{note[1]}</span></> : null}</p>
   </div>;
 }
@@ -91,11 +97,37 @@ function Fill({ fill: { text, percent, target, note }, tone }: Readonly<{ fill: 
  * The first screen of a presale until it launches (Jose, 2026-12-25). It answers whether I can buy and until when, the
  * market cap I buy at, where trading starts and how full the sale is, and nothing else.
  */
-export function SaleFirstScreen({ screen, now }: Readonly<{ screen: SaleScreen; now: number }>) {
+export function SaleFirstScreen({ screen, now, coin, cue }: Readonly<{
+  screen: SaleScreen;
+  now: number;
+  /** The sale's id, for the money of a buy that flies to its bar. */
+  coin?: string;
+  /** The purchase that just came in, beside how full it is. */
+  cue?: ReactNode;
+}>) {
   const { line, fill, tone } = screen;
   return <div className={styles.screen}>
     <Answer now={now} screen={screen} />
     {line ? <Line line={line} tone={tone} /> : null}
-    {fill ? <Fill fill={fill} tone={tone} /> : null}
+    {fill ? <Fill coin={coin} cue={cue} fill={fill} tone={tone} /> : null}
+  </div>;
+}
+
+/** The first screen while the sale is read, as tall as it will be. */
+export function SaleFirstScreenLoading() {
+  return <div aria-hidden="true" className={styles.screen}>
+    <div className={styles.answer}><h2><SkeletonText>You can buy</SkeletonText></h2><p><SkeletonText>2h 51m left</SkeletonText></p></div>
+    <div className={styles.line} data-tone="rest">
+      <dl>
+        <div><dt>Market cap you buy at</dt><dd><SkeletonText>$00.0K</SkeletonText></dd></div>
+        <div><dt>Trading starts at</dt><dd><SkeletonText>$00.0K +00%</SkeletonText></dd></div>
+      </dl>
+      <div className={styles.drawing} data-level=""><div><span className={styles.track}><i /></span></div><div><span className={styles.trading} /></div></div>
+    </div>
+    <div className={styles.fill}>
+      <div className={styles.amounts}><b><SkeletonText>00% full</SkeletonText></b><span><SkeletonText>00,000 USDC</SkeletonText></span></div>
+      <div className={styles.bar}><ProgressBar className={styles.rest} pct={0} /></div>
+      <p><SkeletonText>Not full by the end: all your money back</SkeletonText></p>
+    </div>
   </div>;
 }

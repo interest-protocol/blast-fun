@@ -320,7 +320,7 @@ const coinList = () => document.querySelector('[aria-label="Search coins"]');
 /** On 2026-12-25 a wallet off the allowlist could not pick another coin: the refusal had turned the whole form off. */
 const REFUSED: Readonly<Record<string, PresaleCase & Readonly<{ says: string }>>> = {
   "not on the allowlist": { presale: { allowlisted: true }, viewer: { allowlist: { on: false, cap: null } }, says: "You’re not on the allowlist" },
-  "a full raise": { presale: { raised_atoms: ALON_READ.presale.target_atoms }, terms: { hard_cap_from_ms: 0 }, says: "Raise is full" },
+  "a full raise": { presale: { raised_atoms: ALON_READ.presale.target_atoms }, terms: { hard_cap_from_ms: 0 }, says: "Sale is full" },
   "a spent wallet limit": { sale: { walletCap: 5 }, viewer: { committed: 5 }, says: "Wallet limit reached" },
   "an ended sale": { presale: { end_ms: Date.now() - 1000 }, says: "This presale has ended." },
 };

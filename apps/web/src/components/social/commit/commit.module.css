@@ -27,6 +27,15 @@
 .window > [data-transaction-form] { flex: 1 0 auto; }
 .windowDock { position: sticky; bottom: 0; z-index: 2; padding-block: 0.75rem 0.25rem; background: linear-gradient(to bottom, transparent, var(--card) 0.75rem); }
 
+/*
+ * On the presale's own page the form shows one thing at a time (Jose, 2026-12-25): a line between what you pay and what
+ * you get, and the quick picks once the amount is in hand. Their room is kept, so nothing moves.
+ */
+.page.page.page.page :global(.k-amt) + :global(.k-amt) { border-block-start: 1px solid var(--hair); padding-block-start: 0.75rem; }
+.page :global(.k-amt-sub) > :last-child:not(:only-child) { transition: opacity var(--t1) var(--ease-std), visibility var(--t1); }
+.page :global(.k-amt):not(:focus-within, :hover) :global(.k-amt-sub) > :last-child:not(:only-child),
+.page :global(.k-amt):has(input:disabled) :global(.k-amt-sub) > :last-child:not(:only-child) { opacity: 0; visibility: hidden; }
+
 /* What the trader already has in the sale: the one raised part of the form, so it is found at a glance. */
 .held { --amount-inset: 0.875rem; padding-block: 0.625rem; border-radius: var(--r-sm); background: var(--raised); }
 

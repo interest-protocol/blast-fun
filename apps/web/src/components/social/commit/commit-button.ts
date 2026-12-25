@@ -1,12 +1,26 @@
-import type { MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
+import type { ActionBlock, MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { groupedExact, type Exact } from "@blast/core/lib/exact-amount.ts";
+import { timeLeft } from "@blast/core/web/format.ts";
 import { capLabel, minimumLabel, type CommitInput, type CommitRefusal } from "@blast/core/modules/social/commit/quote.ts";
 
 import type { WalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
 import type { PaymentStatus } from "./payment-status";
 
-export const BUY_VERB = "Buy allocation";
+/** "Buy WTF". Until the coin is known the button says only what it does. */
+export const buyVerb = (symbol: string | undefined): string => (symbol ? `Buy ${symbol.replace(/^\$/, "")}` : "Buy");
+
+/** What stops a buyer whatever they type. A presale's page says it in the same words as its form. */
+export const STOPPED = {
+  notListed: "You’re not on the allowlist",
+  limit: "Wallet limit reached",
+  full: "Sale is full",
+  checking: "Checking the allowlist",
+  signIn: "Sign in to buy",
+} as const;
+
+/** Only time opens it. What is read out leaves the time out: it would be read again at every tick. */
+export const opensToEveryone = (inMs: number): ActionBlock => ({ reason: `Opens to everyone in ${timeLeft(inMs)}`, said: "Not open to everyone yet", tone: "locked" });
 
 export type CommitButton = Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "buys" | "asPressed" | "terms">;
 
@@ -18,6 +32,8 @@ export type CommitButtonState = Readonly<{
   working: string | null;
   input: CommitInput;
   refusal: CommitRefusal;
+  /** When a sale only its allowlist may buy in opens to every wallet; undefined when it never does. */
+  opensToAllMs?: number;
   /** The sale and what the viewer brings to it are read again, after `readAgain`. */
   readingAgain?: boolean;
   /** What leaves the wallet, in the coin it pays with. Null before an amount. */
@@ -36,7 +52,7 @@ export type CommitButtonPaths = Readonly<Record<"signIn" | "commit" | "deposit" 
 export function commitButton(state: CommitButtonState, paths: CommitButtonPaths): CommitButton {
   const { session, working, refusal } = state;
   const member = session.signedIn && !session.sessionPending;
-  const base: CommitButton = { verb: member ? commitVerb(state) : "Sign in", onPress: member ? paths.commit : paths.signIn, buys: member, working };
+  const base: CommitButton = { verb: member ? commitVerb(state) : STOPPED.signIn, onPress: member ? paths.commit : paths.signIn, buys: member, working };
   if (!state.active) return { ...base, waiting: true };
   if (session.sessionPending) return { ...base, waiting: "Restoring your session" };
   if (!session.signedIn) return base;
@@ -53,17 +69,20 @@ export function commitButton(state: CommitButtonState, paths: CommitButtonPaths)
   return base;
 }
 
-/** "Buy allocation · 50 SUI": what the press pays, in the coin it pays with, to its last digit. */
-function commitVerb({ pays, paySymbol }: CommitButtonState): string {
-  if (pays === null || pays.n === 0n) return BUY_VERB;
+/** "Buy WTF · 50 SUI": what the press pays, in the coin it pays with, to its last digit. */
+function commitVerb({ input, pays, paySymbol }: CommitButtonState): string {
+  const verb = buyVerb(input.sale.symbol);
+  if (pays === null || pays.n === 0n) return verb;
   const figure = groupedExact(pays, pays.scale);
-  if (paySymbol !== "USDC") return `${BUY_VERB} · ${figure} ${paySymbol}`;
+  if (paySymbol !== "USDC") return `${verb} · ${figure} ${paySymbol}`;
   // Dollars show no cents, or at least two digits of them: $100, $12.50.
   const cents = figure.split(".")[1];
-  return `${BUY_VERB} · $${cents?.length === 1 ? `${figure}0` : figure}`;
+  return `${verb} · $${cents?.length === 1 ? `${figure}0` : figure}`;
 }
 
 type Hold = Pick<CommitButton, "block" | "waiting" | "working">;
+
+const locked = (reason: string): Hold => ({ block: { reason, tone: "locked" } });
 
 /** What nothing in the form changes: the sale, its allowlist, the wallet's limit. */
 function closedBlock(state: CommitButtonState, paths: CommitButtonPaths): Hold | null {
@@ -71,23 +90,25 @@ function closedBlock(state: CommitButtonState, paths: CommitButtonPaths): Hold |
     case "blocked":
       return offBlock(state, paths);
     case "closed":
-      return { block: { reason: "Not taking commitments now" } };
+      return locked("Not taking commitments now");
     case "full":
-      return { block: { reason: "Raise is full" } };
-    case "allowlist":
-      return { block: { reason: "You’re not on the allowlist" } };
+      return locked(STOPPED.full);
+    case "allowlist": {
+      const wait = (state.opensToAllMs ?? 0) - state.input.nowMs;
+      return wait > 0 ? { block: opensToEveryone(wait) } : locked(STOPPED.notListed);
+    }
     case "allocation_used":
-      return { block: { reason: "Wallet limit reached" } };
+      return locked(STOPPED.limit);
     default:
       return null;
   }
 }
 
 function offBlock({ input: { blockers }, readingAgain }: CommitButtonState, { readAgain }: CommitButtonPaths): Hold {
-  if (blockers.includes("presale_not_deployed")) return { block: { reason: "Not open yet" } };
+  if (blockers.includes("presale_not_deployed")) return locked("Not open yet");
   if (blockers.includes("wallet_missing")) return { working: "Setting up your wallet…" };
   if (blockers.includes("allowlist_unavailable")) {
-    if (readingAgain) return { waiting: "Checking the allowlist" };
+    if (readingAgain) return { waiting: STOPPED.checking };
     return { block: { reason: "Allowlist didn’t load. Try again", fix: readAgain } };
   }
   return { block: { reason: "Not available for this sale yet" } };

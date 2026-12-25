@@ -384,3 +384,14 @@ test("the mouse carries the bolt only while a press buys", async (t) => {
   await page.draw({});
   assert.equal(cursor(), undefined);
 });
+
+test("a lock that only time opens says why with a lock, keeps its running time from being read out, and a press does nothing", async (t) => {
+  const { button, draw, press, ran, said } = await mount(t);
+  await draw({ block: { reason: "Opens in 2h 40m", said: "Not open yet", tone: "locked" } });
+  assert.equal(button().textContent, "Opens in 2h 40m");
+  assert.equal(button().getAttribute("aria-disabled"), "true");
+  assert.ok(button().querySelector("svg.locked"));
+  assert.equal(said(), "Not open yet");
+  await press();
+  assert.deepEqual(ran, []);
+});

@@ -13,7 +13,7 @@ import { TradeBalance } from "#web/components/blast-ui/blocks/coin/CoinTradeCard
 import { quoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import { AmountField } from "#web/components/blast-ui/kit/Field.tsx";
 import { SteadyForm } from "#web/components/blast-ui/kit/SteadyForm.tsx";
-import { FormSection, TransactionForm, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { FormSection, TransactionForm, type FormFact, type TransactionFormProps } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -42,7 +42,7 @@ import { AllocationOutput, DollarLine, OtherCoin } from "./CommitFormParts.tsx";
 import { CommitPendingNotice } from "./CommitPendingNotice";
 import { PaymentCoinSelector } from "./PaymentCoinSelector";
 import { HeldCommitment } from "./HeldCommitment.tsx";
-import { presaleDetails, presaleFacts, saleCoin } from "./presale-rows.tsx";
+import { moneyNote, pageFormRows, presaleDetails, presaleFacts, saleCoin } from "./presale-rows.tsx";
 import { useCommitSwap } from "./use-commit-swap";
 import { useRefusal } from "./use-refusal.ts";
 import { useWhileActive } from "./use-while-active.ts";
@@ -346,6 +346,7 @@ function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, o
   const action: CommitButton & Readonly<{ id: string }> = {
     ...commitButton({
       session, active, working: phase && BUSY_LABEL[phase], input, refusal, route: routed ? payment.state : null,
+      opensToAllMs: detail.terms?.public_buy?.from_ms,
       pays: paidAtoms === null ? null : { n: paidAtoms, scale: payCoin.decimals },
       paySymbol: payCoin.symbol, balance, short: insufficient, readingAgain,
     }, {
@@ -418,7 +419,7 @@ function payDollars({ routed, payment, amounts }: Controls["controls"]): string 
 }
 
 function CommitInputs({ controls }: Controls) {
-  const { id, primaryId, detail, sale, input, amounts, typed, setTyped, attachAmount, wrong, held, allocationUsed, off, payCoin, quoteCoin, walletCoins, picking, setPicking, pickPayment, onChangeCoin } = controls;
+  const { id, primaryId, detail, sale, input, amounts, typed, setTyped, attachAmount, wrong, held, allocationUsed, off, payCoin, quoteCoin, walletCoins, picking, setPicking, pickPayment, onChangeCoin, place } = controls;
   const mine = held === null ? null : <HeldCommitment committed={held} detail={detail} sale={sale} />;
   // Its limit is spent: there is no amount left to set, only what the trader has.
   if (allocationUsed) return <><OtherCoin coin={saleCoin(detail)} onChange={onChangeCoin} />{mine}</>;
@@ -438,17 +439,24 @@ function CommitInputs({ controls }: Controls) {
       trailing={<PaymentCoinSelector accepted={quoteCoin} busy={off} coins={walletCoins} onOpenChange={setPicking} onPick={pickPayment} open={picking} selected={payCoin} />}
       value={typed}
     />
-    <AllocationOutput coin={saleCoin(detail)} met={met} onChangeCoin={onChangeCoin} tokens={amounts.quote > 0 && tokens !== null ? qty(tokens) : null} />
+    <AllocationOutput coin={saleCoin(detail)} met={met} onChangeCoin={onChangeCoin} onPage={place === "page"} tokens={amounts.quote > 0 && tokens !== null ? qty(tokens) : null} />
     {mine}
   </>;
 }
 
+const WHY = "Why are you in?";
+
+function CommitThesisField({ controls: { whyId, why, setWhy, off } }: Controls) {
+  return <ThesisField disabled={off} fieldId={whyId} label={WHY} onText={setWhy} placeholder="Add a note" text={why} />;
+}
+
 /** The thesis that goes out with the contribution. */
-function CommitThesis({ controls: { id, whyId, why, setWhy, whyError, off, thesisOpen, setThesisOpen } }: Controls) {
+function CommitThesis({ controls }: Controls) {
+  const { id, why, whyError, off, thesisOpen, setThesisOpen } = controls;
   return (
     <FormSection disabled={off} id={`${id}-thesis`} label="Thesis" onToggle={() => setThesisOpen(!thesisOpen)} open={thesisOpen} value={why.trim() === "" ? "Optional" : "Added"} warning={whyError ? "Check thesis" : undefined}>
-      <ThesisCard head={<ThesisCardTitle>Why are you in?</ThesisCardTitle>}>
-        <ThesisField disabled={off} fieldId={whyId} label="Why are you in?" onText={setWhy} placeholder="Add a note" text={why} />
+      <ThesisCard head={<ThesisCardTitle>{WHY}</ThesisCardTitle>}>
+        <CommitThesisField controls={controls} />
       </ThesisCard>
     </FormSection>
   );
@@ -466,22 +474,42 @@ function paymentRows({ routed, payment, payCoin, quoteCoin, walletFee }: Control
   };
 }
 
-function CommitForm({ controls }: Controls) {
-  const { detail, sale, input, amounts, held, allocationUsed, routed, payment, place, onDetails, action, busy, refused, pending, wallet } = controls;
+/** The form's rows. The presale's own page says the terms around the form, so it has one sentence, and the thesis is behind Details with the rest. */
+function formRows(controls: Controls["controls"]): Pick<TransactionFormProps, "note" | "facts" | "details" | "detailsOpen" | "onDetailsOpen" | "settings"> {
+  const { detail, input, amounts, held, allocationUsed, routed, place, onDetails, wallet, thesisOpen, setThesisOpen } = controls;
   const { least, costs, swap } = paymentRows(controls);
+  const terms = commitTerms(input.sale, amounts.quote);
+  if (place !== "page") return {
+    facts: [...least, ...presaleFacts({ detail, input, terms, held: held !== null, wallet }), ...costs],
+    details: [...presaleDetails({ detail, input, page: onDetails && { onOpen: onDetails } }), ...swap],
+    settings: allocationUsed ? undefined : <CommitThesis controls={controls} />,
+  };
+  const page = pageFormRows({ detail, input, terms, wallet });
+  return {
+    note: moneyNote(detail.terms?.buyer_vesting),
+    facts: [...least, ...page.facts, ...(routed ? costs : [])],
+    details: [
+      ...page.details, ...(routed ? [] : costs), ...swap,
+      ...(allocationUsed ? [] : [{ label: WHY, value: <CommitThesisField controls={controls} />, wide: true as const }]),
+    ],
+    detailsOpen: thesisOpen,
+    onDetailsOpen: setThesisOpen,
+  };
+}
+
+function CommitForm({ controls }: Controls) {
+  const { sale, routed, payment, place, action, busy, refused, pending } = controls;
   const cancelled = refused?.cancelled ? refused.message : null;
   return (
     <TransactionForm
+      {...formRows(controls)}
       action={action}
       aria-label={`Buy ${sale.symbol}`}
-      details={[...presaleDetails({ detail, input, page: onDetails && { onOpen: onDetails } }), ...swap]}
       dock={commitDock(place)}
       error={refused && !refused.cancelled ? refused.message : null}
-      facts={[...least, ...presaleFacts({ detail, input, terms: commitTerms(input.sale, amounts.quote), held: held !== null, wallet }), ...costs]}
       inputs={<CommitInputs controls={controls} />}
       locked={busy}
       notice={pending ? <CommitPendingNotice pending={pending} /> : cancelled}
-      settings={allocationUsed ? undefined : <CommitThesis controls={controls} />}
       waiting={routed && payment.loading}
     />
   );

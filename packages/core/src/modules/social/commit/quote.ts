@@ -350,7 +350,7 @@ export function commitPrimary(input: CommitInput): CommitPrimary {
     case "closed":
       return { label: `${input.sale.name} isn’t taking commitments`, disabled: true, action: "none" };
     case "full":
-      return { label: "Raise is full", disabled: true, action: "none" };
+      return { label: "Sale is full", disabled: true, action: "none" };
     case "allowlist":
       return { label: "You’re not on the allowlist", disabled: true, action: "none" };
     case "allocation_used":

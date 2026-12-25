@@ -32,7 +32,7 @@ export function Explained({ note, rule, children }: Readonly<{ note: string; /**
 }
 
 /** `compact`: on a phone, one row of mark, name, stage and actions; the page shows the byline's creator and address elsewhere. */
-export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, trailing, compact = false, metadataInChart = false }: Readonly<{
+export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark, actions, children, byline, trailing, compact = false, metadataInChart = false }: Readonly<{
   coin: Parameters<typeof CoinMark>[0]["coin"];
   name: string | null;
   symbol: string | null;
@@ -41,6 +41,8 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
   mark?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
+  /** The whole line under the name, for a page that says the address elsewhere. */
+  byline?: ReactNode;
   /** After the coin type and before the dev (`children`), whose picture arrives late and so goes last. */
   trailing?: ReactNode;
   compact?: boolean;
@@ -53,7 +55,7 @@ export function CoinIdentityHeader({ coin, name, symbol, status, graduated, mark
         title={<CoinIdentityTitle name={name} symbol={symbol} mark={mark} />}
         sub={<span className={styles.byline}>
           {status ? <span className="status" data-tone={graduated ? "live" : "upcoming"}>{status}</span> : null}
-          {!metadataInChart && <><CoinTypeTag coinType={coin.coinType} />{trailing}{children}</>}
+          {byline ?? (!metadataInChart && <><CoinTypeTag coinType={coin.coinType} />{trailing}{children}</>)}
         </span>}
       />
       {actions ? <div className={styles.identityActions}>{actions}</div> : null}

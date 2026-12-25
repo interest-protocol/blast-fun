@@ -19,7 +19,8 @@
 .line [data-dir="down"] { color: var(--down); }
 .line [data-dir="flat"] { color: var(--muted); }
 
-.drawing { display: grid; grid-template-columns: var(--at) minmax(0, 1fr); align-items: start; margin-block-start: 1rem; }
+/* As tall for a small step as for a usual one, so what stands under it keeps its place while the sale is read. */
+.drawing { display: grid; grid-template-columns: var(--at) minmax(0, 1fr); align-content: center; align-items: start; min-block-size: 2.5rem; margin-block-start: .75rem; }
 .drawing > * { display: grid; min-inline-size: 0; }
 .drawing .step { display: block; max-inline-size: none; stroke: currentColor; }
 /* The step stands over the lower line: over the sale's end when trading starts higher, over trading's start when lower. */
@@ -37,18 +38,20 @@
 [data-tone="wait"] > .drawing circle { fill: var(--warn); }
 .trading { position: relative; block-size: var(--stroke); margin-inline-start: .375rem; background: var(--ink); }
 .trading > svg { position: absolute; inset-block-start: 50%; inset-inline-end: .75rem; inline-size: 1.125rem; block-size: 1.125rem; padding-inline: .25rem; box-sizing: content-box; background: var(--bg); color: var(--warn); translate: 0 -50%; }
-.names { display: flex; gap: .75rem; padding-block-start: .75rem; color: var(--muted); font-size: var(--label); line-height: 1.25rem; }
+.names { display: flex; gap: .75rem; min-block-size: 1lh; padding-block-start: .75rem; box-sizing: content-box; color: var(--muted); font-size: var(--label); line-height: 1.25rem; }
 .names > span { flex: 1; min-inline-size: 0; }
 .names > [data-turn="off"] { color: var(--warn); font-weight: 600; }
 .line .lock { margin-block-start: .75rem; color: var(--warn); font-size: .875rem; font-weight: 600; line-height: 1.25rem; text-align: end; }
 
 .fill { font-size: .9375rem; line-height: 1.25rem; }
-.fill > div { display: flex; gap: 1rem; justify-content: space-between; }
+.amounts { display: flex; gap: .5rem; }
+.amounts > :last-child { margin-inline-start: auto; }
 .fill b { color: var(--ink); font-weight: 650; }
-.fill > div > span, .fill > p { color: var(--muted); }
-.fill > .go, .fill > .rest { block-size: .25rem; margin-block: .6875rem; }
-.fill > .go > i { background: var(--up); }
-.fill > .rest > i { background: var(--ink-2); }
+.amounts > :last-child, .fill > p { color: var(--muted); }
+.bar { padding-block: .6875rem; }
+.bar > .go, .bar > .rest { block-size: .25rem; }
+.bar > .go > i { background: var(--up); }
+.bar > .rest > i { background: var(--ink-2); }
 .fill > p { min-block-size: 1.25rem; font-size: .875rem; }
 .fill > p > span { color: var(--ink); }
 

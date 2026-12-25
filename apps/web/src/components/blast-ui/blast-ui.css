@@ -990,7 +990,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   [data-blast-ui] [data-progress-bar][data-progress-smooth] i { transition: transform var(--t3) var(--ease-std); }
 }
 [data-blast-ui] [data-progress-bar][data-stage="funded"] i { background: var(--info); }
-[data-blast-ui] [data-progress-bar][data-stage="trading"] i { background: var(--ink-2); }
 [data-blast-ui] [data-progress-bar][data-stage="cancelled"] i { background: var(--muted); }
 
 /* Moving neighbours must not intercept a click as they pass the hovered coin. */

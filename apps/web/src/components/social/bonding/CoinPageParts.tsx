@@ -269,7 +269,8 @@ export function ChecksPanel({ stats, surface = styles.card, coinType, linked }: 
   // The linked read polls while the card is in view, not only its row: a failed or uncovered read
   // draws no row, and a row that never mounts would never come into view to ask again.
   return <section ref={linked?.rowRef} className={clsx(surface, styles.checks)} data-coin-surface="" data-sale-checks={checks.sale && ""} aria-labelledby="coin-checks">
-    <h2 id="coin-checks" className={styles.riskTitle} data-state={level ?? undefined}>
+    {/* A sale's page says the level on the row that opens this. */}
+    <h2 id="coin-checks" className={checks.sale ? "sr-only" : styles.riskTitle} data-state={level ?? undefined}>
       {level ? RISK_WORD[level] + " risk" : "Risk"}
     </h2>
     {checks.curve && <CurveChecks curve={checks.curve} coinType={coinType} />}

@@ -27,10 +27,10 @@ function said(input: Partial<CommitInput> = {}, state: Partial<CommitButtonState
 }
 
 test("a covered amount commits, and the button says what leaves the wallet in the coin it pays with", () => {
-  assert.deepEqual(said(), ["Buy allocation · $50", "commit"]);
-  assert.deepEqual(said({}, { route: "ready", pays: exactDecimal("12.5"), paySymbol: "WAL" }), ["Buy allocation · 12.5 WAL", "commit"]);
-  assert.deepEqual(said({ typed: "12.5" }), ["Buy allocation · $12.50", "commit"]);
-  assert.deepEqual(said({}, { route: "ready", pays: exactDecimal("0.004"), paySymbol: "SUI" }), ["Buy allocation · 0.004 SUI", "commit"], "a small amount is never 0");
+  assert.deepEqual(said(), ["Buy TIDE · $50", "commit"]);
+  assert.deepEqual(said({}, { route: "ready", pays: exactDecimal("12.5"), paySymbol: "WAL" }), ["Buy TIDE · 12.5 WAL", "commit"]);
+  assert.deepEqual(said({ typed: "12.5" }), ["Buy TIDE · $12.50", "commit"]);
+  assert.deepEqual(said({}, { route: "ready", pays: exactDecimal("0.004"), paySymbol: "SUI" }), ["Buy TIDE · 0.004 SUI", "commit"], "a small amount is never 0");
 });
 
 test("an amount that cannot go through says why, and a press leads to the fix", () => {
@@ -47,8 +47,8 @@ test("nothing in the form helps a sale that takes no commitment, so the press le
   assert.deepEqual(said({ sale: { ...TIDE, allowlisted: true }, viewer: { ...KAI, allowlist: { on: false, cap: null } } }), ["You’re not on the allowlist", null]);
   assert.deepEqual(said({}, { refusal: "allocation_used" }), ["Wallet limit reached", null]);
   assert.deepEqual(said({ blockers: ["presale_not_deployed"] }), ["Not open yet", null]);
-  assert.deepEqual(said({ sale: { ...TIDE, hardCapped: true, remainingAtoms: "0" } }), ["Raise is full", null]);
-  assert.deepEqual(said({ sale: { ...TIDE, hardCapped: false, remainingAtoms: "0" } }), ["Buy allocation · $50", "commit"], "a raise without a cap goes past its target");
+  assert.deepEqual(said({ sale: { ...TIDE, hardCapped: true, remainingAtoms: "0" } }), ["Sale is full", null]);
+  assert.deepEqual(said({ sale: { ...TIDE, hardCapped: false, remainingAtoms: "0" } }), ["Buy TIDE · $50", "commit"], "a raise without a cap goes past its target");
   assert.deepEqual(said({ blockers: ["allowlist_unavailable"] }), ["Allowlist didn’t load. Try again", "read again"]);
   assert.deepEqual(said({ blockers: ["allowlist_unavailable"] }, { readingAgain: true }), ["… Checking the allowlist", null]);
   assert.deepEqual(said({ blockers: ["wallet_missing"] }), ["… Setting up your wallet…", null]);
@@ -56,7 +56,7 @@ test("nothing in the form helps a sale that takes no commitment, so the press le
 
 test("while something is read the button waits, and a failed read is one press away", () => {
   assert.deepEqual(said({}, { session: { signedIn: false, sessionPending: true } }), ["… Restoring your session", null]);
-  assert.deepEqual(said({}, { session: { signedIn: false } }), ["Sign in", "sign in"]);
+  assert.deepEqual(said({}, { session: { signedIn: false } }), ["Sign in to buy", "sign in"]);
   assert.deepEqual(said({}, { active: false }), ["…", null]);
   assert.deepEqual(said({}, { active: false, session: { signedIn: false } }), ["…", null], "a closing dialog opens no sign-in");
   assert.deepEqual(said({}, { balance: { status: "loading" } }), ["… Checking your balance", null]);

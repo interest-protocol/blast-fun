@@ -5,44 +5,22 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { SaleView, TeamVestingRow } from "./SaleView";
+import { TeamVestingRow } from "./SaleFacts";
+import { SaleView } from "./SaleView";
 import { SaleSkeleton } from "./SaleLoading";
 import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
 
 const base = fixtureDetail("mrdn");
 
-test("the state line speaks only when the figures cannot, and trading is the coin page with no unfinished tail", () => {
-  const lines = new Map<string, string>();
-  for (const phase of ["pending", "open", "closed", "funded", "cancelled", "trading"] as const) {
-    const detail = { ...base, presale: { ...base.presale, phase } };
-    const document = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
-    const notice = document.querySelector(".sale-notice");
-    if (phase === "trading") {
-      assert.equal(notice, null, "a trading coin has no presale state line");
-      assert.ok(document.querySelector("[data-coin-identity]"), "trading is drawn as the Coin board");
-      continue;
-    }
-    assert.equal(notice?.getAttribute("role"), "status", phase);
-    assert.doesNotMatch(notice!.textContent!, /Unlocks/, phase);
-    lines.set(phase, notice!.textContent!);
-  }
-  assert.deepEqual(Object.fromEntries(lines), {
-    pending: "",
-    open: "",
-    closed: "The result settles on chain shortly.",
-    funded: "Claims open when trading starts.",
-    cancelled: "The target was missed. Everyone can claim a full refund.",
-  });
-});
-
-test("a running sale's milestone reaches screen readers alone; the bar shows it to everyone else", () => {
-  const notice = (fill_bps: number, raised_atoms: string) => {
-    const detail = { ...base, presale: { ...base.presale, fill_bps, raised_atoms, raised_usd: String(Number(raised_atoms) / 1e6) } };
-    const line = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document.querySelector(".sale-notice")!;
-    return { text: line.textContent, hidden: line.classList.contains("sr-only") };
+test("each phase leads with its own words, and trading is the coin page", () => {
+  const says = (phase: "pending" | "open" | "closed" | "funded" | "cancelled" | "trading", over: Partial<typeof base.presale> = {}) => {
+    const document = new JSDOM(renderToStaticMarkup(<SaleView detail={{ ...base, presale: { ...base.presale, ...over, phase } }} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
+    return [document.querySelector(".answer h2")?.textContent ?? null, document.querySelector("[data-coin-identity]") !== null];
   };
-  assert.deepEqual(notice(9_992, "249800000000"), { text: "", hidden: true });
-  assert.deepEqual(notice(16_400, "410000000000"), { text: "Oversubscribed", hidden: true });
+  const full = { raised_atoms: base.presale.target_atoms };
+  assert.deepEqual([says("pending"), says("open"), says("closed", full), says("funded", full), says("closed"), says("cancelled"), says("trading", full)], [
+    ["Opens soon", true], ["You can buy", true], ["Launching soon", true], ["Launching soon", true], ["Target missed", true], ["Target missed", true], [null, true],
+  ]);
 });
 
 test("only confirmed sales reserve the board while holdings wait for lifecycle data", () => {
@@ -52,10 +30,11 @@ test("only confirmed sales reserve the board while holdings wait for lifecycle d
   const listed = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed />)).window.document;
   assert.equal(listed.querySelector("[data-page-return]"), null);
   assert.ok(sale.querySelector(".sale-head h1"));
-  assert.equal(sale.querySelector("[data-sale-content], .sale-raise"), null);
+  assert.equal(sale.querySelector("[data-sale-content]"), null);
   const known = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed={false} />)).window.document;
-  assert.equal(known.querySelectorAll(".sale-raise .sale-facts > span").length, 2);
-  assert.ok(known.querySelector(".sale-raise .sale-raise-time"));
+  assert.deepEqual([...known.querySelectorAll("[data-sale-content] .line dt, [data-sale-content] .rows > div > span:first-child")].map((name) => name.textContent),
+    ["Market cap you buy at", "Trading starts at", "Risk", "Where coins and money go", "Details"]);
+  assert.ok(known.querySelector(".m-commitbar button:disabled"));
   const portfolio = new JSDOM(renderToStaticMarkup(<PendingPanel label="Loading your holdings" />)).window.document;
   const pending = portfolio.querySelector('[role="status"][aria-label="Loading your holdings"]');
   assert.equal(pending?.getAttribute("aria-busy"), "true");
@@ -63,26 +42,13 @@ test("only confirmed sales reserve the board while holdings wait for lifecycle d
 });
 
 // Fails if the sale page loses its Risk before launch, or a sale that refunds everyone is still judged on a launch it will not have.
-test("a sale shows its Risk until it is cancelled or ends below its target", () => {
-  const card = (phase: "open" | "closed" | "cancelled") => new JSDOM(renderToStaticMarkup(<SaleView detail={{ ...base, presale: { ...base.presale, phase } }} nowMs={FIXTURE_NOW} viewerEntry={null} />))
-    .window.document.querySelector('[aria-labelledby="coin-checks"]');
-  assert.match(card("open")!.textContent!, /^High risk.*Launch vs entry\+12\.4%.*Top backer.*Team25\.0%.*Pool at launch\$375K/);
-  assert.deepEqual([card("closed"), card("cancelled")], [null, null]);
+test("a sale shows its Risk, and the reason the figures above do not say, until it is cancelled or ends below its target", () => {
+  const risk = (phase: "open" | "closed" | "cancelled") => [...new JSDOM(renderToStaticMarkup(<SaleView detail={{ ...base, presale: { ...base.presale, phase } }} nowMs={FIXTURE_NOW} viewerEntry={null} />))
+    .window.document.querySelectorAll("button[aria-expanded]")].find((row) => row.textContent!.startsWith("Risk"))?.textContent ?? null;
+  assert.deepEqual([risk("open"), risk("closed"), risk("cancelled")], ["Risk High · team 25.0%", null, null]);
 });
 
-test("a prelaunch allocation without indexed vesting does not promise a future schedule", () => {
-  const detail = {
-    ...base,
-    team_vesting: null,
-    terms: { ...base.terms!, supply: { ...base.terms!.supply, recipients: base.terms!.supply.recipients.map((recipient) => ({ ...recipient, vesting: null })) } },
-  };
-  const document = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
-  assert.equal(document.querySelector('.sale-card .kv [role="status"]')?.textContent, "Not confirmed yet");
-  assert.doesNotMatch(document.body.textContent ?? "", /Schedule set at trading launch|Set at launch/);
-  assert.equal(document.querySelector('.vest-viz'), null);
-});
-
-test("unlock loading and failure come from the shared request; neither renders an empty chart", () => {
+test("unlock loading and failure come from the shared request", () => {
   const detail = { ...base, terms: null, team_vesting: null };
   for (const failed of [false, true]) {
     const queries = createTestQueryClient();
@@ -98,20 +64,12 @@ test("unlock loading and failure come from the shared request; neither renders a
       assert.ok(status.querySelector('[aria-hidden="true"].text'), "pending schedule uses the shared skeleton");
       assert.doesNotMatch(status.textContent!, /Loading/);
     }
-    assert.equal(document.querySelector(".vest-viz"), null);
     assert.equal(document.querySelector("button")?.textContent ?? null, failed ? "Try again" : null);
     queries.clear();
   }
 });
 
-test("missing USD data differs from a known zero in the main card", () => {
-  for (const raised_usd of [null, "0"]) {
-    // A known zero has no raw units either: `0` beside raw units is a real amount under half a cent.
-    const raised_atoms = raised_usd === null ? base.presale.raised_atoms : "0";
-    const detail = { ...base, presale: { ...base.presale, raised_usd, raised_atoms, target_usd: null } };
-    const document = new JSDOM(renderToStaticMarkup(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />)).window.document;
-    const figure = document.querySelector(".sale-raise .sale-raised");
-    assert.equal(figure?.querySelector("b")?.textContent, raised_usd === null ? "Unavailable" : "0 USDC");
-    assert.equal(figure?.querySelector("span.num")?.textContent, "of Unavailable");
-  }
+test("a sale whose target nobody read says how full it is nowhere, and never as zero", () => {
+  const html = renderToStaticMarkup(<SaleView detail={{ ...base, presale: { ...base.presale, target_usd: null, target_atoms: "0" } }} nowMs={FIXTURE_NOW} viewerEntry={null} />);
+  assert.doesNotMatch(html, /% full|role="progressbar"/);
 });

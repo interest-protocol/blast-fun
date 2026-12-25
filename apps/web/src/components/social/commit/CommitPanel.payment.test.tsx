@@ -65,7 +65,7 @@ test("wallet setup guidance requires a settled signed-in session without hiding 
   await render(false);
   assert.equal(amount().value, "10");
   const said = () => primary().textContent;
-  assert.equal(said(), "Sign in");
+  assert.equal(said(), "Sign in to buy");
   assert.equal(isOff(primary()), false);
   assert.equal(amount().getAttribute("aria-describedby"), null);
   for (const signedIn of [false, true]) {
@@ -84,7 +84,7 @@ test("wallet setup guidance requires a settled signed-in session without hiding 
   assert.equal(isOff(primary()), false);
 });
 
-test("the terms are rows on screen before anything is typed, and the button holds the sale's limits", async (t) => {
+test("on the presale's page the form says one sentence before anything is typed, and the button holds the sale's limits", async (t) => {
   const container = dom.document.createElement("div"); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
@@ -96,7 +96,8 @@ test("the terms are rows on screen before anything is typed, and the button hold
   assert.equal(amount.value, "");
   assert.equal(action.textContent, "Enter an amount");
   assert.ok(isOff(action));
-  assert.match(container.textContent!, /You pay.*You get.*Thesis.*If target missedFull refund.*Locked.*Tokens unlock.*Network fee.*Details/s);
+  assert.match(container.textContent!, /You pay.*You get.*Your money is locked until the sale ends\..*Details/s);
+  assert.doesNotMatch(container.textContent!, /Full refund|Tokens unlock/, "the page around the form says the terms");
   await act(async () => { setInputValue(amount, "1"); amount.dispatchEvent(new dom.window.Event("input", { bubbles: true })); });
   assert.match(action.textContent!, /^Minimum is /, "the existing minimum still applies");
   assert.ok(isOff(action));
@@ -318,20 +319,19 @@ test("Max pays the exact spendable SUI for the current fee mode and requires sig
   assert.equal(goOf(container).textContent, "Add SUI");
 });
 
-test("an invalid restored thesis is said on its line and on the button, which leads to it", async (t) => {
+test("an invalid restored thesis is said on the button, which opens the details it is in", async (t) => {
   const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
   const root = createRoot(container); const client = createTestQueryClient();
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   await act(async () => root.render(withQueryClient(client,
     <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} draft={{coinType: TSUI.coinType, amount: "10", why: "https://example.com"}} /></SocialViewerProvider>)));
   const message = container.querySelector<HTMLTextAreaElement>("textarea")!;
-  const thesis = [...container.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((each) => each.textContent?.includes("Thesis"))!;
-  assert.match(thesis.textContent!, /Check thesis/, "the closed line says what is wrong with it");
-  assert.equal(thesis.getAttribute("aria-expanded"), "false");
+  const details = [...container.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")].find((each) => each.textContent === "Details")!;
+  assert.equal(details.getAttribute("aria-expanded"), "false");
   await waitFor(() => goOf(container).textContent === "Fix your thesis", "the reason on the button");
   assert.ok(isOff(goOf(container)));
   await act(async () => goOf(container).click());
-  assert.equal(thesis.getAttribute("aria-expanded"), "true");
+  assert.equal(details.getAttribute("aria-expanded"), "true");
   assert.equal(dom.document.activeElement?.id, message.id);
 });
 
@@ -381,7 +381,6 @@ test("balance stays compact without a disclosure and preserves the payment curre
   assert.doesNotMatch(container.querySelector(".balance")!.textContent!, /Exact balance/);
   await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><CommitPanel {...props} walletCoins={[TSUI]} /></SocialViewerProvider>)));
   await heldNow([TSUI]);
-  assert.equal(container.textContent!.match(/Full refund/g)?.length, 1, "the refund is said once");
 });
 
 test("#1012: a fresh commit box starts empty, holds exactly what is typed, and never refills itself", async (t) => {

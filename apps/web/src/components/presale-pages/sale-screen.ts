@@ -1,10 +1,11 @@
-import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
-import { fundingState, isCapped, saleExact, tinySaleFunding, utcDay, walletLimits } from "@blast/core/modules/presale/presentation.ts";
+import { fundingState, isCapped, listOnly, saleExact, tinySaleFunding, walletLimits } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
-import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import { NO_VALUE, NOT_OPEN_YET, opensAt } from "@blast/core/web/format.ts";
+import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
+import { launchChange } from "#web/components/social/bonding/sale-checks.ts";
+import { STOPPED } from "#web/components/social/commit/commit-button.ts";
 import { saleMcaps } from "#web/components/social/commit/commit-view.ts";
-import { gainOver } from "#web/lib/market-format.ts";
+import { unlockSpan } from "#web/components/social/commit/presale-rows.tsx";
 
 import type { SaleAccess } from "./sale-access";
 
@@ -39,8 +40,8 @@ export type SaleState =
 /** Words, with a time that runs in them: "2h 51m left", "Opens in 3h". */
 export type Words = string | Readonly<{ before: string; to: number; after: string }>;
 
-/** What the main button does: takes the amount, opens the sign-in, asks the list again, or says why nobody can press it. */
-export type SaleAction = Readonly<{ kind: "buy" }> | Readonly<{ kind: "sign_in" | "retry" | "blocked"; words: Words }>;
+/** What the main button does: takes the amount, opens the sign-in, asks the list again or waits for its answer, or says why nobody can press it. */
+export type SaleAction = Readonly<{ kind: "buy" }> | Readonly<{ kind: "sign_in" | "retry" | "waiting" | "blocked"; words: Words }>;
 
 export type LaunchGain = Readonly<{ dir: "up" | "down" | "flat"; text: string; percent: number }>;
 
@@ -48,10 +49,13 @@ export type LaunchGain = Readonly<{ dir: "up" | "down" | "flat"; text: string; p
 type Stretch = Readonly<{ name: string | null; tone: "go" | "off" | "next" }>;
 
 export type SaleLine = Readonly<{
+  entryLabel: string;
   entry: string | null;
   launch: string | null;
   gain: LaunchGain | null;
   stretches: readonly Stretch[];
+  /** Only its allowlist may buy, so the stretches may have names: they keep a line of their own for every viewer. */
+  names: boolean;
   /** Where the sale is: 0 when it opens, 1 when it has ended. */
   at: number;
   /** When a buyer's own coins come, for a sale that locks them. */
@@ -127,25 +131,24 @@ export function saleState(input: SaleScreenInput, nowMs: number): SaleState {
   return buyerState(input, nowMs);
 }
 
-const NOT_LISTED = "You’re not on the allowlist";
 const MONEY_BACK = "All money goes back";
 const blocked = (words: Words): SaleAction => ({ kind: "blocked", words });
-const SIGN_IN: SaleAction = { kind: "sign_in", words: "Sign in to buy" };
+const SIGN_IN: SaleAction = { kind: "sign_in", words: STOPPED.signIn };
 
 /** What each state says, whatever the sale. `sub` and `action` are left out where the sale's own times are in them. */
 const SAYS: Readonly<Record<SaleState, Readonly<{ tone: SaleScreen["tone"]; title: string; sub?: string; action?: SaleAction }>>> = {
   soon: { tone: "wait", title: "Opens soon" },
   can_buy: { tone: "go", title: "You can buy", action: { kind: "buy" } },
   anyone: { tone: "go", title: "Anyone can buy", action: SIGN_IN },
-  in: { tone: "go", title: "You’re in", action: blocked("Wallet limit reached") },
-  not_yet: { tone: "wait", title: "Not your turn yet", sub: NOT_LISTED },
-  never: { tone: "wait", title: "Allowlist only", sub: "You can buy once it trades", action: blocked(NOT_LISTED) },
+  in: { tone: "go", title: "You’re in", action: blocked(STOPPED.limit) },
+  not_yet: { tone: "wait", title: "Not your turn yet", sub: STOPPED.notListed },
+  never: { tone: "wait", title: "Allowlist only", sub: "You can buy once it trades", action: blocked(STOPPED.notListed) },
   list_first: { tone: "wait", title: "Allowlist first", action: SIGN_IN },
   list_only: { tone: "wait", title: "Allowlist only", action: SIGN_IN },
   // Never read: the size of an answer, drawn as a skeleton.
-  checking: { tone: "rest", title: "You can buy", action: blocked("Checking the allowlist") },
+  checking: { tone: "rest", title: "You can buy", action: { kind: "waiting", words: STOPPED.checking } },
   unchecked: { tone: "wait", title: "Can’t check the allowlist", sub: "Nothing is wrong with your wallet", action: { kind: "retry", words: "Try again" } },
-  full: { tone: "rest", title: "Full", action: blocked("Sale is full") },
+  full: { tone: "rest", title: "Full", action: blocked(STOPPED.full) },
   ended: { tone: "rest", title: "Launching soon" },
   missed: { tone: "rest", title: "Target missed", sub: MONEY_BACK },
   cancelled: { tone: "rest", title: "Sale cancelled", sub: MONEY_BACK },
@@ -155,11 +158,11 @@ const SAYS: Readonly<Record<SaleState, Readonly<{ tone: SaleScreen["tone"]; titl
 function whoCanBuy(access: SaleAccess): string | null {
   switch (access.kind) {
     case "open":
-      return "Open to everyone";
+      return "For everyone";
     case "listed":
       return "You’re on the allowlist";
     case "not_listed":
-      return NOT_LISTED;
+      return STOPPED.notListed;
     case "signed_out":
       return access.publicFrom === null ? "Allowlist only" : "Allowlist first, then everyone";
     case "unknown":
@@ -169,11 +172,16 @@ function whoCanBuy(access: SaleAccess): string | null {
   }
 }
 
-/** A sale that has its target launches by its last day, or everyone may take their money back. It can only close early. */
-function launchBy(full: boolean, { presale: { end_ms: end, ended_ms: ended }, terms }: SocialPresaleDetail): string {
-  const time = terms?.launch_window_ms;
-  if (time === undefined) return `${full ? "Launches next. " : ""}If not, all money back`;
-  return `${full ? "Launches by" : "By"} ${utcDay(Math.min(end, ended ?? end) + time)}, or all money back`;
+/** The last day a sale may launch: its own time after the end, and it can only close early. Null when the read does not say. */
+export function lastLaunchDay({ presale: { end_ms: end, ended_ms: ended }, terms }: SocialPresaleDetail): number | null {
+  return terms?.launch_window_ms === undefined ? null : Math.min(end, ended ?? end) + terms.launch_window_ms;
+}
+
+/** A sale that has its target launches by its last day, or everyone may take their money back. */
+function launchBy(full: boolean, detail: SocialPresaleDetail): string {
+  const last = lastLaunchDay(detail);
+  if (last === null) return `${full ? "Launches next. " : ""}If not, all money back`;
+  return `${full ? "Launches by" : "By"} ${shortUtcDate(new Date(last))}, or all money back`;
 }
 
 const opensToAll = (at: number): Words => ({ before: "Opens to everyone in ", to: at, after: "" });
@@ -193,32 +201,22 @@ function subOf(state: SaleState, { detail, access }: SaleScreenInput): Words | n
 /** The main button. Before a sale opens to this viewer, the time it does. */
 function actionOf(state: SaleState, { detail: { presale }, access }: SaleScreenInput): SaleAction | null {
   if (state !== "soon" && state !== "not_yet") return SAYS[state].action ?? null;
-  if (access.kind === "not_listed") return blocked(access.publicFrom === null ? NOT_LISTED : opensToAll(access.publicFrom));
+  if (access.kind === "not_listed") return blocked(access.publicFrom === null ? STOPPED.notListed : opensToAll(access.publicFrom));
   const opens = opensAt(presale.start_ms);
   return blocked(opens === null ? NOT_OPEN_YET : { before: "Opens in ", to: opens, after: "" });
 }
 
-/**
- * Where the pool opens against the price buyers pay, both in the sale's own coin and fixed when it was created. Whole
- * percents, cut and never rounded up, so a loss reads as large as a gain; under one percent it keeps its tenth.
- */
+/** Where trading starts against what buyers pay, in whole percents: cut and never rounded up, so a loss reads as large as a gain. Under one percent it keeps its tenth. */
 export function launchGain(terms: SocialPresaleDetail["terms"]): LaunchGain | null {
-  const entry = exactDecimal(terms?.presale_price_quote), launch = exactDecimal(terms?.launch_price_quote);
-  const change = entry && launch && gainOver(launch, entry);
-  if (!change) return null;
-  const percent = (Number(terms?.launch_price_quote) / Number(terms?.presale_price_quote) - 1) * 100;
-  // Both prices are cut to so many digits, so two equal ones can differ in the last.
-  if (Math.abs(percent) < 0.05) return { dir: "flat", text: "0%", percent: 0 };
-  return { dir: change.dir, text: change.pct.replace(/^(.[1-9]\d*)\.\d+%$/, "$1%"), percent };
+  const change = launchChange(terms);
+  return change && { dir: change.dir, text: change.pct.replace(/^(.[1-9]\d*)\.\d+%$/, "$1%"), percent: change.bps / 100 };
 }
 
 /** When a buyer's own coins come: a lock starts at each buyer's own claim, so it has a length and no date. */
 function lockText(vesting: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]): string | null {
   if (vesting === null) return null;
   if (vesting === undefined) return "Your coins: lock unknown";
-  const cliff = Number(vesting.cliff_ms), whole = Number(vesting.duration_ms);
-  if (cliff >= whole) return `Your coins: ${vestingDurationText(whole)} after you claim`;
-  return `Your coins: ${cliff > 0 ? `${vestingDurationText(cliff)} to ${vestingDurationText(whole)}` : `over ${vestingDurationText(whole)}`} after you claim`;
+  return `Your coins: ${unlockSpan(vesting)} after you claim`;
 }
 
 /** The stretch only the allowlist may buy in, drawn for a viewer it keeps out, and the one for everyone after it. */
@@ -286,14 +284,17 @@ export function saleScreen(given: SaleScreenInput, nowMs: number): SaleScreen {
   const { tone, title } = SAYS[state];
   const sub = subOf(state, input);
   const launches = state !== "missed" && state !== "cancelled";
+  const buying = state !== "full" && state !== "ended";
   return {
     state, tone, sub,
     title: state === "soon" && opensAt(detail.presale.start_ms) === null ? NOT_OPEN_YET : title,
-    warns: sub === NOT_LISTED,
+    warns: sub === STOPPED.notListed,
     line: launches ? {
+      entryLabel: buying ? "Market cap you buy at" : "Presale market cap",
       ...saleMcaps(detail),
       gain: launchGain(detail.terms),
       stretches: stretchesOf(tone, state, access),
+      names: access !== ANYONE && buying && listOnly(detail, nowMs),
       at: placeOf(state, input, nowMs),
       lock: detail.terms ? lockText(detail.terms.buyer_vesting) : null,
     } : null,

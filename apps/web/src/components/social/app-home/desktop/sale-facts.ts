@@ -2,15 +2,12 @@ import { ago, personName, quoteOf, readsInCoin, servedUsd, shortAddress, shortDo
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import { saleShort } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleBacker, SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
-import { RISK_WORD } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import { RISK_WORD, UNRATED } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
 import type { SaleBackerLine, SaleFacts, SaleFigure } from "#web/components/blast-ui/blocks/home/desktop/PresaleDetails.tsx";
 import { followedBackerRows } from "#web/components/presale-pages/followed-backers.ts";
 import { raisedAt } from "#web/components/presale-pages/raise-geometry.ts";
 import { judgedChecks, levelReason, type CoinChecks } from "../../bonding/coin-risk.ts";
 import { saleCheckStats } from "../../bonding/sale-checks.ts";
-
-/** The level of a sale or a coin nothing could be read of. */
-const UNRATED = "Unrated";
 
 /** A preview whose read did not answer: every figure is unknown, and nothing says "Low". */
 export const UNREAD_SALE: SaleFacts = {

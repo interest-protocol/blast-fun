@@ -43,7 +43,7 @@ for (const [path, label, href] of [
       await act(async () => root.render(withQueryClient(client,
         <HeaderExtrasProvider><HeaderBack /><SaleView detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} /></HeaderExtrasProvider>,
       )));
-      const back = container.querySelector("header a");
+      const back = container.querySelector("header a[data-page-return]");
       assert.equal(back?.textContent ?? null, label);
       assert.equal(back?.getAttribute("href") ?? null, href);
     } finally {

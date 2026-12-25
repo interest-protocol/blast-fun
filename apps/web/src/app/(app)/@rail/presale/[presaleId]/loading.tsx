@@ -1,12 +1,11 @@
-import { SaleRailLoading } from "#web/components/blast-ui/RouteLoading.tsx";
 import { cx } from "#web/components/presale-pages/cx.ts";
+import { CommitFormLoading } from "#web/components/social/commit/CommitFormParts.tsx";
 
-const classes = {
-  panel: cx("card side-box"),
-  heading: cx("side-h"),
-  terms: cx("terms"),
-};
-
+/** The buy form before its sale is read, as tall as it will be. */
 export default function Loading() {
-  return <SaleRailLoading classes={classes} />;
+  return (
+    <div aria-busy="true" aria-label="Loading presale action" className={cx("card side-box")} data-route-loading="rail" role="status">
+      <CommitFormLoading />
+    </div>
+  );
 }

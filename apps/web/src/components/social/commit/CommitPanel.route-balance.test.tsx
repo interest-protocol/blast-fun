@@ -84,10 +84,10 @@ test("a route shows the estimate and the swap action, and never says there is no
   await panel.type("6");
   assert.doesNotMatch(panel.text(), /No route/, "typing alone is not a refusal");
   assert.match(panel.text(), /Finding a route/);
-  await waitFor(() => panel.buy().textContent === "Buy allocation · 6 WAL" && !isOff(panel.buy()), "the route answered");
+  await waitFor(() => panel.buy().textContent === "Buy TIDE · 6 WAL" && !isOff(panel.buy()), "the route answered");
   assert.match(panel.text(), /You commit at least/);
   assert.deepEqual(panel.marked(), [null, null]);
-  assert.equal(panel.buy().textContent, "Buy allocation · 6 WAL");
+  assert.equal(panel.buy().textContent, "Buy TIDE · 6 WAL");
   assert.equal(isOff(panel.buy()), false);
   assert.doesNotMatch(panel.text(), /No route/, "a valid route never says there is no route");
   await panel.press();
@@ -128,7 +128,7 @@ test("a timeout or an error is retryable and never claims there is no route", as
   assert.ok(isOff(panel.buy()));
   healthy = true;
   await act(async () => panel.buy().click());
-  await waitFor(() => panel.buy().textContent === "Buy allocation · 6 WAL" && !isOff(panel.buy()), "the retry found the route");
+  await waitFor(() => panel.buy().textContent === "Buy TIDE · 6 WAL" && !isOff(panel.buy()), "the retry found the route");
   assert.equal(isOff(panel.buy()), false);
 });
 

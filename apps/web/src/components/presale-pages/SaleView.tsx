@@ -3,18 +3,17 @@
 import { RecentCoins } from "#web/components/social/recent-coins/RecentCoins.tsx";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CheckIcon, ClockIcon, CoinsIcon, LockIcon, PencilIcon, PeopleIcon, PieIcon, RefundIcon, RocketIcon, ShareIcon, ShieldIcon, SwapIcon, TrendIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CheckIcon, CoinsIcon, LockIcon, PeopleIcon, RefundIcon, RocketIcon, SwapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinPromoteLink, LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { SolidActivity } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { useCommitmentCues } from "./use-commitment-cues.ts";
 
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { fundingCap } from "./catalog-model";
 
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
-import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
@@ -22,78 +21,63 @@ import { CoinTradePlacement, useNarrowCoin } from "#web/components/blast-ui/bloc
 import { ChecksPanel, CoinCover, CoinTradingActivity, Fact } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CoinIdentityHeader } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
-import { AllocationDonut, type AllocationPortion } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
+import { AllocationDonut } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { CoinAge } from "#web/components/blast-ui/blocks/coin/CoinAge.tsx";
-import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "#web/components/blast-ui/BlastMenu.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useTabBarAutoHide } from "#web/components/blast-ui/use-tabbar-autohide.ts";
 import { useChartClock } from "#web/components/launchpad/chart/use-chart-clock.ts";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { Seg, SegTabs, type SegItem } from "#web/components/blast-ui/kit/Seg.tsx";
-import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { SegTabs, type SegItem } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
-
-import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 
 import clsx from "clsx";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
-import { PublicOpeningRow, SaleAccessCard } from "./SaleAccess";
+import { SaleButton } from "./SaleButton";
+import { FundingRuleRows, PerWalletRow, WhoCanJoinRows } from "./SaleFacts";
+import { SaleFirstScreen } from "./SaleFirstScreen";
+import { SaleEdit, SaleHead, SaleShareMenu } from "./SaleHead";
+import { SaleRows } from "./SaleRows";
+import { raisePortions, supplyCaption, supplyPortions, supplyText, type SaleTerms } from "./sale-splits";
+import { useAgoClock, useSaleScreen } from "./use-sale-screen";
 import { followedBackerRows } from "./followed-backers.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
 
 import { short } from "@blast/core/lib/format.ts";
-import { NO_VALUE, NOT_OPEN_YET, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, opensAt, personName, ppmPct, qm, qty, quoteOf, raisedAmount, readsInCoin, servedUsd, shortAddress, shortQty, usdc } from "@blast/core/web/format.ts";
-import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { NO_VALUE, ago, atomsGrouped, atomsValue, bpsShare, dollarsText, personName, ppmPct, qm, qty, quoteOf, readsInCoin, servedUsd, shortAddress, shortQty } from "@blast/core/web/format.ts";
 import { bpsMultiple } from "@blast/core/lib/bps.ts";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { CoinDetailTabs } from "#web/components/blast-ui/blocks/coin/CoinDetailTabs.tsx";
-import { CoinProjectLinks } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
 import { PoolCoinLinks } from "#web/components/social/bonding/PoolCoinLinks.tsx";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { usePoolActivity } from "#web/components/social/bonding/PoolActivity.tsx";
-import { saleCheckStats } from "#web/components/social/bonding/sale-checks.ts";
 import { SaleRewards } from "./SaleRewards.tsx";
 import { SaleTheses } from "./SaleTheses.tsx";
 import { SaleTradePanel } from "./SaleTradePanel";
 import { CoinPositionProvider } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
-import { COPY_TOAST, useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { coinCount, wholeCount } from "#web/components/blast-ui/tween-num.ts";
-import { CoinTweenNum, TweenNum } from "#web/components/blast-ui/use-tween-num.tsx";
-import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { useSignInGate, useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { unlockRows } from "#web/components/social/commit/presale-rows.tsx";
-import { useHeldBlast } from "#web/components/social/commit/use-held-blast.ts";
 import { FollowCoin } from "#web/components/social/watchlist/FollowCoin.tsx";
-import { presaleXIntent } from "#web/modules/presale/share/metadata.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { tradesInApp } from "@blast/core/web/contracts/trades.ts";
-import type { PresaleMomentumWindow, SocialPresaleBacker, SocialPresaleDetail, SocialPresaleRecipient, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
+import type { SocialPresaleBacker, SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 
 import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
-import { RelTag, Row, TimeLeft, WalletAvatar } from "./bits";
-
-import { dyn } from "#web/components/blast-ui/csp-style.ts";
+import { RelTag, Row, WalletAvatar } from "./bits";
 import { cx, presaleSlots } from "./cx";
 import { BuyerVestingCard } from "./BuyerVestingCard";
 import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
-import { heldTargetOfSale } from "./held-target";
-import { PHASE_LABEL, barStage, cappedFrom, everyonePhase, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, nextSaleTurn, perWalletText, refundsBackers, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
-import { saleChartMarks } from "./raise-geometry";
-import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
+import { fundingState, n, nextFigure, nextSaleTurn, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
+import { RaiseChart } from "./RaiseChart";
 import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
 import { chartedPoolKey } from "#web/components/launchpad/coin/coin-chart-options.ts";
 import { usePresalePoolRead } from "./presale-pool-read.ts";
@@ -110,30 +94,15 @@ import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/soci
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
-import { PresaleCover } from "./PresaleCover";
-import { EditDetailsSheet, SaleLinks, useSaleDetails } from "./SaleDetails";
-import { shareSale } from "./share-sale.ts";
+import { saleLinkRows, useSaleDetails, type SaleDetailsState } from "./SaleDetails";
 import { promotedSale, useSaleLink } from "./use-sale-link.ts";
 import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
 
 /** The live page's cards share Home's surface; inside a graduated coin's tabs the same cards draw flat. */
 const SALE_CARD = clsx(cx("card sale-card"), fade.surface);
 
-/** "See all" in the right column asks the page to show the Backers tab with "Following only" on. */
-export const SHOW_FOLLOWING_EVENT = "blast:presale-show-following";
-
 /** The commit hook: the commit dialog (§4/§11) registers it once the presale contract is live. */
 export type SaleCommit = Readonly<{ open: (presaleId: string) => void }>;
-
-/** The trust pills read the operator's flags. The verified mark sits beside the sale name. */
-export function TrustBadges({ sale }: Readonly<{ sale: Pick<SocialPresaleDetail["presale"], "verified_team" | "audited"> }>) {
-  return (
-    <>
-      {sale.verified_team ? null : <span className={cx("sale-pill warn")}><ShieldIcon />Project team unconfirmed</span>}
-      {sale.audited ? <span className={cx("sale-pill")}>Audited</span> : null}
-    </>
-  );
-}
 
 /** The sale's creator, named "Dev" as on every coin page. */
 function SaleCreator({ creator }: Readonly<{ creator: SocialPresaleDetail["creator"] }>) {
@@ -148,69 +117,21 @@ function SaleCreator({ creator }: Readonly<{ creator: SocialPresaleDetail["creat
   );
 }
 
-function SaleShareMenu({ sale, metadata }: Readonly<{ sale: SocialPresaleDetail["presale"]; metadata: SocialSaleMetadata | null }>) {
-  const toast = useToast();
-  const url = useSaleLink(sale, metadata);
-  async function copy(value: string, message: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast(message, { id: COPY_TOAST });
-    } catch {
-      toast("Copying isn't allowed here", { id: COPY_TOAST, tone: "error", life: 7000 });
-    }
-  }
-  return (
-    <BlastMenu
-      className={cx(presaleSlots.discoveryMenu)}
-      label="Share"
-      placement={() => ({ side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 18px)" })}
-      trigger={<BlastMenuTrigger aria-label="Share" render={<IconButton aria-label="Share" className={coinStyles.projectLink} size="xs"><ShareIcon /></IconButton>} />}
-    >
-      <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => void shareSale(url, sale.name, toast)}>Share…</BlastMenuItem>
-      <BlastMenuItem className={cx(presaleSlots.discoveryOption)} closeOnClick onClick={() => copy(url, "Link copied")}>Copy link</BlastMenuItem>
-      <BlastMenuLinkItem className={cx(presaleSlots.discoveryOption)} href={presaleXIntent({ ...sale, metadata }, url)} rel="noopener noreferrer" target="_blank">Share on X</BlastMenuLinkItem>
-    </BlastMenu>
-  );
-}
-
-/** The project's own links, in the order the coin header shows them. */
-const saleLinkRows = (metadata: SocialSaleMetadata | null) => [
-  { label: "Website", url: metadata?.site },
-  { label: "X", url: metadata?.x_handle && `https://x.com/${metadata.x_handle}` },
-  { label: "Telegram", url: metadata?.telegram && `https://t.me/${metadata.telegram}` },
-  { label: "Docs", url: metadata?.docs_url },
-  { label: "Audit", url: metadata?.audit_url },
-].flatMap(({ label, url }) => url ? [{ label, url }] : []);
-
-/**
- * A sale's Share, follow, project links and the creator's edits. Once it trades in a pool with a chart it shares the
- * same card as every other coin; before that, or without one, no market cap can fill a card, so Share sends the presale's page.
- */
-function SaleHeaderLinks({ sale, details }: Readonly<{ sale: Sale; details: ReturnType<typeof useSaleDetails> }>) {
-  const { metadata, editable } = details;
-  const [editing, setEditing] = useState(false);
-  const links = saleLinkRows(metadata);
-  const follow = <FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />;
-  const edits = editable && <>
-    <IconButton aria-haspopup="dialog" aria-label="Edit details" className={coinStyles.projectLink} onClick={() => setEditing(true)} size="xs" title="Edit details"><PencilIcon /></IconButton>
-    <EditDetailsSheet details={details} onClose={() => setEditing(false)} open={editing} sale={sale} />
-  </>;
-  if (sale.phase === "trading") return <TradingSaleLinks sale={sale} metadata={metadata} links={links} follow={follow}>{edits}</TradingSaleLinks>;
-  return <CoinProjectLinks links={links} follow={<><SaleShareMenu metadata={metadata} sale={sale} />{follow}</>}>{edits}</CoinProjectLinks>;
-}
-
-function TradingSaleLinks({ sale, metadata, ...row }: Readonly<{ sale: Sale; metadata: SocialSaleMetadata | null }> & Pick<Parameters<typeof PoolCoinLinks>[0], "links" | "follow" | "children">) {
+/** A launched coin's Share, follow, project links and the creator's edits. It shares the same card as every other coin; in a pool with no chart no market cap can fill a card, so Share sends the presale's page. */
+function SaleHeaderLinks({ sale, details }: Readonly<{ sale: Sale; details: SaleDetailsState }>) {
+  const { metadata } = details;
   const { market, marketReading } = useSaleMarketReads(sale);
   const uncharted = !marketReading && chartedPoolKey(market?.pool) === null;
-  return <PoolCoinLinks {...row} read={usePresalePoolRead(market?.pool)} reading={marketReading}
+  return <PoolCoinLinks links={saleLinkRows(metadata)} read={usePresalePoolRead(market?.pool)} reading={marketReading}
+    follow={<FollowCoin coinType={sale.sale_token} symbol={sale.symbol} quoteType={sale.quote_type} sale={sale} />}
     shareMenu={uncharted ? <SaleShareMenu metadata={metadata} sale={sale} /> : null}
     units={market && { memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }}
     coin={{ coinType: sale.sale_token, symbol: sale.symbol.replace(/^\$/, ""), name: sale.name, iconUrl: sale.icon_url, quoteSymbol: sale.quote_symbol,
-      graduated: true, note: metadata?.tagline }} />;
+      graduated: true, note: metadata?.tagline }}><SaleEdit details={details} sale={sale} /></PoolCoinLinks>;
 }
 
-/** The coin header's row for a sale, raising or graduated: Coin, Promote and Dev, then `SaleHeaderLinks`. */
-function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleDetail; details: ReturnType<typeof useSaleDetails> }>) {
+/** The coin header's row: Coin, Promote and Dev, then `SaleHeaderLinks`. */
+function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleDetail; details: SaleDetailsState }>) {
   const sale = detail.presale;
   return <>
     <span className={coinStyles.addresses}>
@@ -222,225 +143,11 @@ function SaleCoinMetadata({ detail, details }: Readonly<{ detail: SocialPresaleD
   </>;
 }
 
-/** A sale's mark, name and ticker, drawn by the coin pages' own header; the loading page draws a pressed row's with it. */
-export function SaleIdentity({ coin, name, symbol, verified, graduated = false }: Readonly<{
-  coin: Parameters<typeof CoinIdentityHeader>[0]["coin"]; name: string; symbol: string; verified: boolean; graduated?: boolean;
-}>) {
-  return <CoinIdentityHeader coin={coin} name={name} symbol={symbol.replace(/^\$/, "")} status="" graduated={graduated} compact metadataInChart
-    mark={verified ? <CoinVerifiedMark /> : null} />;
-}
-
-/** `SaleIdentity`'s props, read from the sale. */
-function identityOf(sale: Sale) {
-  return {
-    coin: { key: sale.presale_id, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, round: false },
-    name: sale.name, symbol: sale.symbol, verified: sale.verified_team, graduated: sale.phase === "trading",
-  };
-}
-
-/** A raising sale's head: the coin header, with the stage and trust pills beside the name. About shows the cover. */
-function SaleHead({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
-  const sale = detail.presale;
-  const phase = fundingState(detail, now).phase;
-  const details = useSaleDetails(sale);
-  return (
-    <div className={clsx(coinStyles.presaleHead, cx("sale-head"))}>
-      <div className={coinStyles.presaleTitle}>
-        <SaleIdentity {...identityOf(sale)} />
-        <span className={cx("sale-pills")}>
-          <span className={cx("status sale-status")} data-tone={phase}>{PHASE_LABEL[phase]}</span>
-          <TrustBadges sale={sale} />
-        </span>
-      </div>
-      <div className={coinStyles.headerMetadata}><SaleCoinMetadata detail={detail} details={details} /></div>
-    </div>
-  );
-}
-
-/** The raise's clock as one pair: the date it opens, closes or closed, and how long is left. */
-function raiseTime(sale: SocialPresaleDetail["presale"], open: boolean, now: number): Readonly<{ key: string; label: ReactNode; value: ReactNode }> | null {
-  if (sale.phase === "pending") {
-    const opens = opensAt(sale.start_ms);
-    return opens === null
-      ? { key: "Opens", label: "No date set", value: NOT_OPEN_YET }
-      : { key: "Opens", label: <>Opens <DateStamp at={opens} label="presale opening time" /></>, value: <>In <TimeLeft now={now} to={opens} /></> };
-  }
-  if (open) return { key: "Closes", label: <>Closes <DateStamp at={sale.end_ms} label="presale closing time" /></>, value: <><TimeLeft now={now} to={sale.end_ms} /> left</> };
-  const next = nextFigure(sale.phase === "open" ? { ...sale, phase: "closed" } : sale);
-  return next.at === null ? null : { key: next.label, label: next.label, value: <DateStamp at={next.at} label={`presale ${next.label === "Closed" ? "closing" : "end"} time`} /> };
-}
-
-function RaiseTime({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
-  const time = raiseTime(detail.presale, fundingState(detail, now).open, now);
-  return time && <span className={cx("sale-raise-time")} data-raise-fact={time.key}><span>{time.label}</span><b className="num">{time.value}</b></span>;
-}
-
-/** What the raise's figure leaves out: who is in and where it trades next. */
-function RaiseFacts({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
-  // The gate's `[data-ppl]`: the backers count to the new figure after a commit (`paintRaise`).
-  const backers = <TweenNum format={wholeCount} value={sale.participants} />;
-  const venue = <DexIdentity venue={sale.venue} />;
-  const facts: (readonly [string, ReactNode])[] = [sale.phase === "pending" ? ["Interested", sale.interested.toLocaleString("en-US")] : ["Backers", backers]];
-  if (sale.phase !== "cancelled") facts.push(["Launches on", venue]);
-  return (
-    <span className={cx("sale-facts")}>
-      {facts.map(([label, value]) => <span data-raise-fact={label} key={label}><span>{label}</span><b className="num">{value}</b></span>)}
-    </span>
-  );
-}
-
-/** The raise's target, exact like the raise so the pair never reads past a target it missed, and the raise in dollars when it reads in a coin. */
-function raiseFigures(sale: SocialPresaleDetail["presale"]): Readonly<{ target: string; dollars: string }> {
-  const quote = quoteOf(sale);
-  const inDollars = readsInCoin(quote) && sale.raised_usd !== null && sale.phase !== "pending";
-  const target = tinySaleFunding(sale)?.target ?? saleExact(sale, sale.target_usd, sale.target_atoms);
-  return {
-    target: target === NO_VALUE ? "Unavailable" : target,
-    dollars: inDollars ? ` · ≈ ${dollarsText(servedUsd(sale.raised_usd, sale.raised_atoms))}` : "",
-  };
-}
-
-/**
- * The Sale board's main card: the raise in its own coin (R3-40) with its
- * target and, for a coin-quoted sale, its dollars, beside its clock; the
- * fill; the facts, with the state's line when it has one. An upcoming sale
- * leads with its target instead.
- */
-function RaiseCard({ detail, now, timingPending }: Readonly<{ detail: SocialPresaleDetail; now: number; timingPending: boolean }>) {
-  const sale = detail.presale;
-  const funding = fundingState(detail, now);
-  const { target, dollars } = raiseFigures(sale);
-  const currency = coreCoin(sale.quote_type);
-  const coin = { key: sale.quote_type, coinType: sale.quote_type, iconUrl: currency?.logoUrl ?? null, round: true, symbol: sale.quote_symbol };
-  const pending = sale.phase === "pending";
-  return (
-    <section aria-label="Raise" className={clsx(cx("card sale-raise"), fade.surface)} data-phase={funding.phase} data-timing-state={timingPending ? "pending" : "settled"} data-timing-as-of={detail.as_of?.timestamp_ms ?? undefined}>
-      <div className={cx("sale-raise-head")}>
-        <span className={cx("sale-raised")}>
-          <CoinMark coin={coin} size={28} />
-          {/* The gate's `[data-raised0]`: it counts to the new figure after a commit, in the sale's own coin (R3-40). */}
-          <b className="num">{pending ? target : tinySaleFunding(sale)?.raised ?? <RaisedTween sale={sale} />}</b>{" "}
-          <span className="num">{pending ? "target" : `of ${target}${dollars}`}</span>
-          {funding.open ? <RaiseCommitmentCue sale={sale} /> : null}
-        </span>
-        <RaiseTime detail={detail} now={now} />
-      </div>
-      {pending ? null : <RaiseProgress sale={sale} funding={funding} />}
-      <div className={cx("sale-raise-foot")}>
-        <RaiseFacts sale={sale} />
-        <SaleNotice detail={detail} now={now} />
-      </div>
-    </section>
-  );
-}
-
-/** The raise and, once the sale has ended, the viewer's box where there is no right column: a refund to claim leads, anything else follows the raise. */
-function RaiseAndPosition({ detail, ended, now, refund, timingPending }: Readonly<{ detail: SocialPresaleDetail; ended: ReactNode; now: number; refund: boolean; timingPending: boolean }>) {
-  const { phase } = detail.presale;
-  const raise = <RaiseCard detail={detail} key="raise" now={now} timingPending={timingPending} />;
-  if (!ended || phase === "pending" || fundingState(detail, now).open) return raise;
-  const position = <div className={cx("trading-mobile-claims sale-position")} key="position">{ended}</div>;
-  return phase === "cancelled" && refund ? [position, raise] : [raise, position];
-}
-
-function RaiseCommitmentCue({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
-  const commitments = useCommitmentCues([sale]);
-  return <SolidActivity cue={commitments.get(sale.presale_id) ?? null} />;
-}
-
-function RaiseProgress({ sale, funding }: Readonly<{ sale: SocialPresaleDetail["presale"]; funding: ReturnType<typeof fundingState> }>) {
-  return <div className={cx("sale-raise-progress")}>
-    <div aria-label="Committed toward target" aria-valuemin={0} aria-valuemax={100} aria-valuenow={funding.progress} aria-valuetext={`${funding.percentage} of target; ${funding.label}; ${funding.participation}`} className={cx("sale-raise-bar")} data-progress-bar="" data-trade-coin={sale.presale_id} data-stage={barStage(sale.phase) ?? undefined} role="progressbar">
-      <i {...dyn({ width: `${funding.progress}%` })} />
-    </div>
-    {funding.relationship === "unknown" ? null : <span aria-hidden="true" className={clsx(cx("sale-raise-percent"), "num")}>{funding.percentage} funded</span>}
-  </div>;
-}
-
-/** What the raise's figures cannot say about a sale's state: nothing while it simply runs or waits to open. */
-function saleNews(detail: SocialPresaleDetail, now: number): string | null {
-  const sale = detail.presale;
-  const funding = fundingState(detail, now);
-  if (funding.phase === "cancelled") {
-    const reason = funding.relationship === "below" ? "The target was missed." : "Sale cancelled.";
-    return `${reason} Everyone can claim a full refund.`;
-  }
-  if (sale.phase === "pending") return null;
-  if (funding.phase === "funded") return "Claims open when trading starts.";
-  if (!funding.open) return "The result settles on chain shortly.";
-  return funding.participation === "Commitments open" ? null : funding.participation;
-}
-
-/**
- * The state's one line, beside the facts so the card keeps its height. It
- * stays mounted, so a change of state is announced; while a sale simply runs
- * it holds the milestone the bar already shows, for screen readers alone.
- */
-function SaleNotice({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
-  const news = saleNews(detail, now);
-  const funding = fundingState(detail, now);
-  const milestone = funding.relationship === "reached" || funding.relationship === "oversubscribed" ? funding.label : null;
-  return <p className={cx("sale-notice", news === null && "sr-only")} role="status">{news ?? milestone}</p>;
-}
-
-/** "5m ago" labels move on every 30 s, not with the countdown's second; `now` is the page's time until the first step. */
-const AGO_STEP_MS = 30_000;
-function useAgoClock(now: number): number {
-  return Math.max(useChartClock(AGO_STEP_MS, true) ?? 0, now);
-}
-
-/** "People you follow" in this sale (the Sale board's card): the five largest, then "See all N". */
-export function FriendsCard({
-  detail,
-  entry,
-  narrow,
-  onSeeAll,
-}: Readonly<{ detail: SocialPresaleDetail; entry: SocialPresaleViewerEntry | null; narrow?: boolean; onSeeAll: () => void }>) {
-  const sale = detail.presale;
-  const list = entry?.following ?? [];
-  if (sale.phase === "pending" || list.length === 0) return null;
-  return (
-    <section aria-label={`People you follow in ${sale.name}`} className={clsx(cx("card friends", narrow && "only-narrow"), fade.surface)}>
-      <h2>People you follow</h2>
-      <div className={cx("fr-list")}>
-        {list.slice(0, 5).map((row) => (
-          <Link className={cx(presaleSlots.followerRow)} href={`/@${row.account.callsign}`} key={row.account.callsign}>
-            <PersonAvatar person={row.account} size={34} />
-            <span className={cx("t")}>
-              <b>{personName(row.account, "@")}</b>
-              {row.why ? <span className={cx("fr-why")}>{row.why}</span> : null}
-            </span>
-            <b className={cx("fr-amt num")}>{qm(quoteOf(sale), { usd: row.commitment_usd, atoms: row.commitment_atoms }, readsInCoin(quoteOf(sale)) ? 2 : 0) ?? "Unavailable"}</b>
-          </Link>
-        ))}
-      </div>
-      {list.length > 5 ? (
-        <KitButton className={cx(presaleSlots.moreFollowers)} onClick={onSeeAll} size="xs" variant="text">
-          See all {list.length}
-        </KitButton>
-      ) : null}
-    </section>
-  );
-}
-
-const usdcCents = (value: number): string => usdc(value, 2);
-
-/**
- * The raise counting to its new total (OA-28 M3) in the sale's own coin
- * (R3-40): a USDC sale's dollars, a coin-quoted sale's coins. At rest it is
- * the read's exact figure (`saleMoney`); only the frames in between are
- * rounded.
- */
-function RaisedTween({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
-  const quote = quoteOf(sale);
-  // Beside a target with cents the raise counts in whole cents too, never rounded up to one it missed.
-  if (!readsInCoin(quote) && sale.raised_usd !== null && !Number.isInteger(n(sale.target_usd))) {
-    return <TweenNum format={usdcCents} value={Math.floor(n(sale.raised_atoms) / 10 ** (sale.quote_decimals - 2)) / 100} />;
-  }
-  const raised = raisedAmount(quote, { usd: sale.raised_usd, atoms: sale.raised_atoms }, { usd: sale.target_usd, atoms: sale.target_atoms });
-  if (!readsInCoin(quote)) return raised.usd === null ? <>Unavailable</> : <TweenNum format={usdc} value={servedUsd(raised.usd, raised.atoms)} />;
-  const count = coinCount(quote, raised.atoms);
-  return count === null ? <>{saleMoney(sale, raised.usd, raised.atoms)}</> : <CoinTweenNum count={count} />;
+/** A launched sale's mark, name and ticker, drawn by the coin pages' own header. */
+function SaleIdentity({ sale }: Readonly<{ sale: Sale }>) {
+  return <CoinIdentityHeader coin={{ key: sale.presale_id, coinType: sale.sale_token || undefined, iconUrl: sale.icon_url, round: false }}
+    name={sale.name} symbol={sale.symbol.replace(/^\$/, "")} status="" graduated compact metadataInChart
+    mark={sale.verified_team ? <CoinVerifiedMark /> : null} />;
 }
 
 /**
@@ -476,32 +183,6 @@ function dollarMcap(detail: SocialPresaleDetail, priceUsd: string | null): strin
   const supply = atomsValue(detail.terms?.supply.total ?? null, detail.presale.sale_decimals);
   const price = priceUsd === null ? NaN : Number(priceUsd);
   return supply === null || !(price > 0) ? null : short(price * supply);
-}
-
-const WINDOWS: readonly SegItem<PresaleMomentumWindow>[] = [{ value: "5m", label: "5M" }, { value: "1h", label: "1H" }, { value: "4h", label: "4H" }, { value: "1d", label: "1D" }];
-
-function Momentum({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const [win, setWin] = useState<PresaleMomentumWindow>("1h");
-  const m = detail.momentum[win];
-  const money = (usd: string | null, atoms: string | null) => qm(quoteOf(detail.presale), { usd, atoms }, readsInCoin(quoteOf(detail.presale)) ? 2 : 0) ?? "Unavailable";
-  const usdAvailable = !m.commits || m.average_usd !== null;
-  return (
-    <section className={SALE_CARD} id="momBox">
-      <div className={cx("sec-title")}>
-        <h3>Momentum</h3>
-        <Seg aria-label="Window" fit items={WINDOWS} onValueChange={setWin} size="sm" value={win} />
-      </div>
-      <div className={cx("mtiles")}>
-        <div><span>Commits</span><b className={cx("num")}>{m.commits}</b><em>{m.commits ? `${money(m.total_usd, m.total_atoms)} in` : "None yet"}</em></div>
-        <div><span>New backers</span><b className={cx("num")}>{m.backers}</b><em>of {detail.presale.participants.toLocaleString("en-US")} in all</em></div>
-        <div><span>Average commit</span><b className={cx("num")}>{m.commits ? money(m.average_usd, m.average_atoms) : NO_VALUE}</b><em>{m.commits ? `Median ${money(m.median_usd, m.median_atoms)}` : "No commits yet"}</em></div>
-        <div>
-          <span>Big vs small</span>
-          {usdAvailable ? <><span className={cx("bs")}><i {...dyn({ width: `${m.big_bps / 100}%` })} /></span><em>{Math.round(m.big_bps / 100)}% from $1K+ commits</em></> : <em>USD breakdown unavailable</em>}
-        </div>
-      </div>
-    </section>
-  );
 }
 
 type TabKey = "backers" | "thesis" | "activity";
@@ -761,63 +442,15 @@ function ActivityRows({ detail, now }: Readonly<{ detail: SocialPresaleDetail; n
   );
 }
 
-/** The supply's caption: its size, then `burnable` or `fixed supply` once the terms read says which (R3-90). */
-function supplyCaption(supply: string, burnable: boolean | null): string {
-  return burnable === null ? supply : `${supply}, ${burnable ? "burnable" : "fixed supply"}`;
-}
-
-function teamUnlockRead(detail: SocialPresaleDetail, query: Readonly<{ isFetching: boolean; isError: boolean }>) {
-  return query.isFetching && detail.terms === null ? "loading" : query.isError ? "error" : "ready";
-}
-
-/** A schedule from its length and its cliff: "12 mo, 3-mo cliff" or "6 mo". */
-function vestText(durationMs: number, cliffMs: number): string {
-  return `${vestingDurationText(durationMs)}${cliffMs ? `, ${vestingDurationText(cliffMs).replace(" ", "-")} cliff` : ""}`;
-}
-
-/**
- * The Terms card's team row: the confirmed schedule ("12 mo, 3-mo cliff"),
- * or its explicit state: not confirmed, no allocation, no lock, wallets that
- * differ, loading, failed with a retry, unavailable. A cancelled sale has no team unlocks.
- */
-export function TeamVestingRow({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const queries = useAppQueryClient();
-  const query = useQuery({ ...presaleDetailQuery(detail.presale.presale_id), enabled: false }, queries);
-  const state = teamUnlockState(detail, teamUnlockRead(detail, query));
-  if (state.kind === "cancelled") return null;
-  const value = {
-    configured: state.kind === "configured" ? vestText(state.durationMs, state.cliffMs) : "",
-    pending: "Not confirmed yet",
-    none: "No team tokens",
-    unlocked: "None, paid at launch",
-    mixed: "Differs by wallet",
-    loading: "",
-    error: "Couldn’t load",
-    unavailable: "Unavailable",
-  }[state.kind];
-  return (
-    <div>
-      <dt><LockIcon />Team vesting</dt>
-      <dd className="num">
-        <span aria-busy={state.kind === "loading" || undefined} aria-label={state.kind === "loading" ? "Loading team schedule" : undefined} role={state.kind === "configured" ? undefined : state.kind === "error" ? "alert" : "status"}>
-          {state.kind === "loading" ? <SkeletonText>12 mo, 3-mo cliff</SkeletonText> : value}
-        </span>
-        {state.kind === "error" || state.kind === "unavailable" ? <KitButton className={cx("row-retry")} onClick={() => void query.refetch()} size="xs" variant="text">Try again</KitButton> : null}
-      </dd>
-    </div>
-  );
-}
-
-/** Rules: who can join and with how much, what comes back over and under the target, and how long the money is locked. The buy form says each in the same words. */
+/** Rules: who could join and with how much, what came back over and under the target, and how long the money was locked. The buy form says each in the same words. */
 function RulesCard({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
   const sale = detail.presale;
-  const perWallet = perWalletText(detail, now);
   return (
     <section aria-labelledby={`rules-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
       <div className={cx("sec-title")}><h2 id={`rules-${sale.presale_id.slice(-6)}`}>Rules</h2></div>
       <dl className={cx("kv")}>
         <WhoCanJoinRows detail={detail} now={now} />
-        {perWallet === NO_VALUE ? null : <Row icon={<WalletIcon />} label="Per wallet">{perWallet}</Row>}
+        <PerWalletRow detail={detail} now={now} />
         <FundingRuleRows detail={detail} />
         <Row icon={<RefundIcon />} label="If target missed">Full refund</Row>
         <Row icon={<LockIcon />} label="Locked">Until close</Row>
@@ -827,191 +460,18 @@ function RulesCard({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now:
   );
 }
 
-/** An allowlist by its size, and when everyone may join after it, or since when they do. */
-function WhoCanJoinRows({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
-  const { presale: sale, terms } = detail;
-  const wallets = terms?.eligibility.kind === "allowlisted" ? terms.eligibility.wallets : null;
-  if (!sale.allowlisted && wallets === null) return <Row icon={<PeopleIcon />} label="Who can join">Anyone</Row>;
-  const opensMs = terms?.public_buy?.from_ms;
-  const opened = everyonePhase(detail, now) !== null;
-  const list = wallets === null ? "Allowlist" : `Allowlist, ${wallets.toLocaleString("en-US")} ${wallets === 1 ? "wallet" : "wallets"}`;
-  return <>
-    <Row icon={<PeopleIcon />} label="Who can join">{opened ? "Anyone" : list}</Row>
-    {opensMs === undefined ? null : <PublicOpeningRow at={opensMs} opened={opened} start={sale.start_ms} />}
-  </>;
-}
-
-function FundingRuleRows({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const { presale: sale, terms } = detail;
-  const capped = terms?.hard_cap ?? sale.hard_cap ?? null;
-  const capFrom = cappedFrom(detail);
-  const capStartsLater = capFrom !== null && capFrom > sale.start_ms;
-  const aboveTarget = isOversubscribed(sale);
-  return (
-    <>
-      {capped === true && <Row icon={<ShieldIcon />} label="Funding cap">{fundingCap(sale) ?? "Amount unavailable"}{capStartsLater ? <> from <DateStamp at={capFrom} label="funding cap start time" /></> : null}</Row>}
-      {aboveTarget ? (
-        <Row icon={<PieIcon />} label="Above target">{sale.phase === "cancelled" ? "Full refund, no tokens" : OVERFLOW}</Row>
-      ) : (
-        <OverflowRuleRow capped={capped} capStartsLater={capStartsLater} />
-      )}
-    </>
-  );
-}
-
-/** Past the target everyone gets their share of the tokens, and the rest of their money comes back. */
-const OVERFLOW = "Shared out, rest refunded";
-
-function OverflowRuleRow({ capped, capStartsLater }: Readonly<{ capped: boolean | null; capStartsLater: boolean }>) {
-  if (capped === false) return <Row icon={<PieIcon />} label="Above target">{OVERFLOW}</Row>;
-  if (capped === true && capStartsLater) return <Row icon={<PieIcon />} label="Above target before the cap">{OVERFLOW}</Row>;
-  return null;
-}
-
-/** Buyers without a schedule get everything at claim: a Terms row says so, and no empty card does. */
-function paidAtClaim(detail: SocialPresaleDetail): boolean {
-  return detail.terms?.buyer_vesting === null && !detail.buyer_vesting?.schedules;
-}
-
-/** A cancelled sale pays no tokens: its card shows only schedules that already exist. */
-function hasBuyerSchedule(detail: SocialPresaleDetail): boolean {
-  return detail.presale.phase === "cancelled" ? Boolean(detail.buyer_vesting?.schedules) : !paidAtClaim(detail);
-}
-
-/**
- * The Sale board's terms in pairs: Tokenomics beside Where the money goes,
- * Rules beside Terms, then Buyer vesting when buyers have a schedule (or it
- * could not be read). Without terms (the projection unreadable) the
- * allocations are left out, and so are a cancelled sale's Terms, which would
- * hold nothing.
- */
-function TermsCards({ detail, now }: Readonly<{ detail: SocialPresaleDetail; now: number }>) {
-  const { presale: sale, terms } = detail;
-  return (
-    <div className={cx("sale-grid")}>
-      {terms ? <><TokenomicsCard sale={sale} terms={terms} /><MoneyCard sale={sale} terms={terms} /></> : null}
-      <RulesCard detail={detail} now={now} />
-      {sale.phase === "cancelled" && !terms ? null : <SaleTermsCard detail={detail} />}
-      {hasBuyerSchedule(detail) ? <BuyerVestingCard detail={detail} /> : null}
-    </div>
-  );
-}
-
-type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
-
-/** A share in the legend, its amount one tap away. */
-function shareValue(bps: number, amount: string, what: string) {
-  return <CopyValue value={amount} label={what}>{bpsShare(bps)}</CopyValue>;
-}
-
-/** A recipient in a ring: the team by role, anyone else by wallet, as a curve coin's ring does, with a visible copy action. */
-function recipientPortion(recipient: SocialPresaleRecipient, index: number, value: ReactNode, team = "Team"): AllocationPortion {
-  const name = recipient.vesting ? "Team" : shortAddress(recipient.address);
-  return {
-    key: `recipient-${index}`, name, tone: "other", bps: recipient.bps, value,
-    label: <CopyAddress inline value={recipient.address} name={recipient.vesting ? team : name} copyLabel={recipient.vesting ? "Copy team wallet address" : "Copy recipient address"} />,
-  };
-}
-
-const shown = (portions: readonly AllocationPortion[]): readonly AllocationPortion[] => portions.filter(({ bps }) => bps > 0);
-
-/** Who gets the supply: presale buyers, the pool, the recipients, then Blast. */
-function supplyPortions(sale: SocialPresaleDetail["presale"], { supply }: SaleTerms): readonly AllocationPortion[] {
-  const tokens = (atoms: string) => supplyText(sale, atoms);
-  return shown([
-    { key: "buyers", name: "Buyers", label: "Presale buyers", tone: "public", bps: supply.participants.bps, value: shareValue(supply.participants.bps, tokens(supply.participants.amount), "Presale buyers' tokens") },
-    { key: "pool", name: "Pool", label: "Liquidity pool", tone: "pool", bps: supply.liquidity.bps, value: shareValue(supply.liquidity.bps, tokens(supply.liquidity.amount), "Liquidity pool tokens") },
-    ...supply.recipients.map((recipient, index) => recipientPortion(recipient, index, shareValue(recipient.bps, tokens(recipient.amount), recipient.vesting ? "Team tokens" : "Recipient tokens"))),
-    { key: "blast", name: "Blast", tone: "blast", bps: supply.protocol.bps, value: shareValue(supply.protocol.bps, tokens(supply.protocol.amount), "Blast tokens") },
-  ]);
-}
-
-/** Who gets the raise at its target: the pool, the recipients, then Blast. */
-function raisePortions(sale: SocialPresaleDetail["presale"], { raise }: SaleTerms): readonly AllocationPortion[] {
-  const share = (bps: number, what: string) => shareValue(bps, saleShare(sale, sale.target_usd, sale.target_atoms, bps), what);
-  return shown([
-    { key: "pool", name: "Pool", label: "Liquidity pool", tone: "pool", bps: raise.pool_bps, value: share(raise.pool_bps, "Liquidity pool share of the raise") },
-    ...raise.recipients.map((recipient, index) => recipientPortion(recipient, index, share(recipient.bps, "Recipient share of the raise"), "Team, vests")),
-    { key: "blast", name: "Blast", label: "Blast fee", tone: "blast", bps: raise.protocol.bps, value: share(raise.protocol.bps, "Blast fee") },
-  ]);
-}
-
-/** An amount of the sale's coin: "450M MRDN". */
-function supplyText(sale: SocialPresaleDetail["presale"], atoms: string): string {
-  const count = atomsValue(atoms, sale.sale_decimals);
-  return count === null ? NO_VALUE : `${qty(count)} ${sale.symbol.replace(/^\$/, "")}`;
-}
-
-/** What stands beside Tokenomics: the supply it splits; a cancelled sale's was only planned. */
-function tokenomicsCaption(sale: SocialPresaleDetail["presale"], terms: SaleTerms): string {
-  return sale.phase === "cancelled" ? "Planned" : supplyCaption(supplyText(sale, terms.supply.total), terms.burnable);
-}
-
-/** Tokenomics: the supply and how it splits (presale buyers, the locked pool, recipients, Blast). */
-export function TokenomicsCard({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SaleTerms }>) {
-  return (
-    <section aria-labelledby={`tok-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
-      <div className={cx("sec-title")}>
-        <h2 id={`tok-${sale.presale_id.slice(-6)}`}>Tokenomics</h2>
-        <span>{tokenomicsCaption(sale, terms)}</span>
-      </div>
-      <AllocationDonut label="Tokenomics" portions={supplyPortions(sale, terms)} />
-    </section>
-  );
-}
-
-/** Where the money goes: the raise target's split (the pool, recipients, the Blast fee). */
-function MoneyCard({ sale, terms }: Readonly<{ sale: SocialPresaleDetail["presale"]; terms: SaleTerms }>) {
-  return (
-    <section aria-labelledby={`money-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
-      <div className={cx("sec-title")}>
-        <h2 id={`money-${sale.presale_id.slice(-6)}`}>Where the money goes</h2>
-        <span>At target</span>
-      </div>
-      <AllocationDonut label="Where the money goes" portions={raisePortions(sale, terms)} />
-    </section>
-  );
-}
-
-/** The phases between a sale's opening and its trading. */
-const RAISED_PHASES: ReadonlySet<SocialPresaleDetail["presale"]["phase"]> = new Set(["open", "closed", "funded"]);
-
-function OpenedRow({ sale }: Readonly<{ sale: SocialPresaleDetail["presale"] }>) {
-  const opened = sale.opened_ms ?? sale.start_ms;
-  if (!RAISED_PHASES.has(sale.phase) || opened <= 0) return null;
-  return <Row icon={<ClockIcon />} label="Opened"><DateStamp at={opened} label="presale opening time" /></Row>;
-}
-
-function PaidAtClaimRow({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const { phase } = detail.presale;
-  if (phase === "trading" || phase === "cancelled" || !paidAtClaim(detail)) return null;
-  return unlockRows(null).map(({ label, value }) => <Row icon={<CoinsIcon />} key={label} label={label}>{value}</Row>);
-}
-
-/**
- * Terms: when it opened, backers' entry and launch market caps in the raise coin (owner
- * ruling, 2026-12-17: never lead with tiny per-token prices), when buyers
- * and the team get their tokens, and the pool's trading fee. The raise's
- * target is the main card's.
- */
+/** Terms: the launch market cap in the raise coin (owner ruling, 2026-12-17: never lead with tiny per-token prices) and the pool's trading fee. */
 export function SaleTermsCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const { presale: sale, terms } = detail;
-  const entry = saleMcap(detail, terms?.presale_price_quote ?? null);
   // The indexed FDV at the opening price when there is one, else the opening price times the supply.
   const launch = terms?.launch_fdv_quote ? `${shortQty(Number(terms.launch_fdv_quote))}\u00a0${sale.quote_symbol}` : saleMcap(detail, terms?.launch_price_quote ?? null);
   // The migration pool's swap fee; an Aftermath sale, or a tier not indexed yet, has none and the row is omitted.
   const fee = terms?.trading_fee_ppm ?? null;
-  const planned = sale.phase === "cancelled" ? "Planned launch MCap" : "Launch MCap";
   return (
     <section aria-labelledby={`terms-${sale.presale_id.slice(-6)}`} className={SALE_CARD}>
       <div className={cx("sec-title")}><h2 id={`terms-${sale.presale_id.slice(-6)}`}>Terms</h2></div>
       <dl className={cx("kv")}>
-        <OpenedRow sale={sale} />
-        {entry && sale.phase !== "trading" ? <Row icon={<TrendIcon />} label="Entry MCap">{entry}</Row> : null}
-        {launch ? <Row icon={<RocketIcon />} label={planned}>{launch}</Row> : null}
-        {terms && sale.phase !== "trading" && sale.phase !== "cancelled" ? <Row icon={<ShieldIcon />} label="Pool liquidity">Locked forever</Row> : null}
-        <PaidAtClaimRow detail={detail} />
-        {sale.phase !== "trading" && <TeamVestingRow detail={detail} />}
+        {launch ? <Row icon={<RocketIcon />} label="Launch MCap">{launch}</Row> : null}
         {fee === null ? null : <Row icon={<SwapIcon />} label="Trading fee">{ppmPct(fee)}</Row>}
       </dl>
     </section>
@@ -1023,57 +483,6 @@ function saleMcap(detail: SocialPresaleDetail, priceQuote: string | null): strin
   const supply = atomsValue(detail.terms?.supply.total ?? null, detail.presale.sale_decimals);
   const price = priceQuote === null ? NaN : Number(priceQuote);
   return supply === null || !(price > 0) ? null : `${shortQty(price * supply)}\u00a0${detail.presale.quote_symbol}`;
-}
-
-/** About: the creator's tagline, the whole 3:1 cover and links. */
-function AboutCard({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
-  const sale = detail.presale;
-  const { metadata } = useSaleDetails(sale);
-  const tagline = metadata?.tagline?.trim();
-  const hasLinks = Boolean(metadata?.site || metadata?.x_handle || metadata?.telegram || metadata?.docs_url || metadata?.audit_url);
-  if (!tagline && !hasLinks && !metadata?.cover) return null;
-  return (
-    <section aria-labelledby={`about-${sale.presale_id.slice(-6)}`} className={clsx(SALE_CARD, cx("sale-about"))}>
-      <h2 id={`about-${sale.presale_id.slice(-6)}`}>About</h2>
-      {tagline && <p className={cx("sale-tag")}>{tagline}</p>}
-      {metadata?.cover && <PresaleCover className={cx("sale-about-cover")} cover={metadata.cover} presaleId={sale.presale_id} />}
-      {hasLinks && <span className={cx("links")}><SaleLinks metadata={metadata} /></span>}
-    </section>
-  );
-}
-
-/**
- * The phone's bar while the sale takes commitments; reaching a target alone never closes this flow. A tap opens the
- * commit dialog, where a visitor finds Sign in. Signed in it is also hold to blast (R3-13): a hold charges
- * $50 → $1,000 within the wallet's USDC and commits on release through the one commit module.
- */
-function CommitBar({ detail, now, commit, timingPending }: Readonly<{ detail: SocialPresaleDetail; now: number; commit: SaleCommit; timingPending: boolean }>) {
-  const sale = detail.presale;
-  const funding = fundingState(detail, now);
-  const gate = useSignInGate();
-  const held = useHeldBlast(funding.open && !timingPending && gate.signedIn && !gate.sessionPending ? heldTargetOfSale(sale) : null);
-  if (!funding.open) return null;
-  return (
-    <div className={cx("m-commitbar onSale")}>
-      <span className={cx("t")}>
-        <b className={cx("num")}>{funding.label}</b>
-        <span>Closes in <TimeLeft now={now} to={sale.end_ms} /></span>
-      </span>
-      <KitButton
-        aria-busy={held.blasting || undefined}
-        aria-label={held.ariaLabel}
-        className={held.className}
-        data-charge-level={held.chargeLevel}
-        onClick={() => commit.open(sale.presale_id)}
-        size="xl"
-        variant="primary"
-        wrap
-        {...held.holdProps}
-      >
-        {held.label(`Commit ${sale.quote_symbol}`)}
-      </KitButton>
-    </div>
-  );
 }
 
 /** The Coin board's range switch: the price windows the read serves, named as the board names them. */
@@ -1100,11 +509,8 @@ type TradingProps = Readonly<{
   nowMs: number;
 }>;
 
-const NO_MARKS: readonly ChartMark[] = [];
-const NO_OVERLAYS: ChartOverlays = { mine: false, following: false, big: false, thesis: false };
-
 /** The Presale tab of a graduated coin: what the sale did, how the coin has done since, and where the raise went. */
-function PresaleRecord({ detail, nowMs }: TradingProps) {
+function PresaleRecord({ detail }: Pick<TradingProps, "detail">) {
   const sale = detail.presale;
   const launch = nextFigure(sale);
   return <section className={coinStyles.card} aria-label="Presale">
@@ -1122,7 +528,7 @@ function PresaleRecord({ detail, nowMs }: TradingProps) {
     </section>}
     {detail.raise.points.length > 0 && <section aria-label="Raise" className={coinStyles.launchHistory}>
       <h3 className={coinStyles.splitTitle}>Raise</h3>
-      <RaiseChart detail={detail} nowMs={nowMs} marks={NO_MARKS} overlays={NO_OVERLAYS} />
+      <RaiseChart detail={detail} />
     </section>}
   </section>;
 }
@@ -1197,7 +603,7 @@ function PresaleDetails(props: TradingProps & { metadata: SocialSaleMetadata | n
   const { presale: sale, terms } = detail;
   const cover = metadata?.cover;
   const [selected, select] = useState<string | null>(null);
-  const historyLink = useSearchParams()?.get("tab") === "activity";
+  const historyLink = useActivityLink("coin-details");
   // About sits at the foot of Supply, as on a curve coin; without a Supply tab it stays under the tabs.
   const about = <SaleAbout name={sale.name} tagline={metadata?.tagline?.trim()} />;
   const tabs = saleDetailTabs(props, about);
@@ -1300,7 +706,7 @@ function TradingSale(props: TradingProps) {
       <div className={coinStyles.market}>
         <SaleTradeFeed key={sale.presale_id} sale={sale}>
           <SaleMarket sale={sale} terms={detail.terms} nowMs={nowMs} windows={COIN_WINDOWS}
-            header={{ identity: <SaleIdentity {...identityOf(sale)} />, claim: besideChart ? null : due, metadata: <><span className={coinStyles.stage}>Graduated</span><SaleCoinMetadata detail={detail} details={details} /></>,
+            header={{ identity: <SaleIdentity sale={sale} />, claim: besideChart ? null : due, metadata: <><span className={coinStyles.stage}>Graduated</span><SaleCoinMetadata detail={detail} details={details} /></>,
               recentCoins: <RecentCoins coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} /> }}
             activity={() => <>
               {/* A phone has no side panel: the Checks sit above the activity tabs, as on a bonding coin. */}
@@ -1325,76 +731,93 @@ function TradingSale(props: TradingProps) {
   </div></CoinLink>;
 }
 
-function useLinkedSaleTab(trading: boolean): TabKey {
-  const activityLink = useSearchParams()?.get("tab") === "activity";
+/** An activity link lands on the sale's record, wherever the page keeps it. */
+function useActivityLink(id: string): boolean {
+  const linked = useSearchParams()?.get("tab") === "activity";
   useEffect(() => {
-    if (!activityLink) return;
-    document.getElementById(trading ? "coin-details" : "saleTabs")?.scrollIntoView({ block: "start" });
-  }, [activityLink, trading]);
-  return activityLink ? "activity" : "backers";
+    if (linked) document.getElementById(id)?.scrollIntoView({ block: "start" });
+  }, [linked, id]);
+  return linked;
 }
 
-function SaleAnalytics({ detail, viewerEntry, me, now }: Readonly<{
+const BUYERS_ID = "saleTabs";
+
+/** Who bought and with how much, why, and what happened in the sale. */
+function SaleBuyers({ detail, entry, now, linked }: Readonly<{ detail: SocialPresaleDetail; entry: SocialPresaleViewerEntry | null; now: number; linked: boolean }>) {
+  const [tab, setTab] = useState<TabKey>(linked ? "activity" : "backers");
+  const [filters, setFilters] = useState({ following: false, big: false });
+  const body = useRef<HTMLDivElement>(null);
+  useFeedbackReveal(tab, body);
+  return <div className={cx("sale-buyers")} id={BUYERS_ID}>
+    <SegTabs aria-label="Sale details" fit items={SALE_TABS} onValueChange={setTab} size="sm" value={tab} />
+    <div aria-labelledby={`saleTab-${tab}`} className={cx("tabBody")} id="tabBody" ref={body} role="tabpanel">
+      {tab === "thesis" ? <Theses detail={detail} /> : null}
+      {tab === "activity" ? <ActivityRows detail={detail} now={now} /> : null}
+      {tab === "backers" ? <BackersTable detail={detail} entry={entry} followingOnly={filters.following} now={now} overOneK={filters.big}
+        onFilter={(key) => setFilters((current) => ({ ...current, [key]: !current[key] }))} /> : null}
+    </div>
+  </div>;
+}
+
+/** The purchase that just came in. */
+function CommitmentCue({ sale }: Readonly<{ sale: Sale }>) {
+  const commitments = useCommitmentCues([sale]);
+  return <SolidActivity cue={commitments.get(sale.presale_id) ?? null} />;
+}
+
+/** A control reached by keyboard never hides behind the phone's button. A press must not scroll: it would end on something else and open nothing. */
+function keepAboveBar(event: FocusEvent<HTMLElement>) {
+  if (!event.target.matches(":focus-visible")) return;
+  const bar = event.currentTarget.querySelector<HTMLElement>(".m-commitbar");
+  if (!bar || bar.contains(event.target)) return;
+  const boundary = bar.getBoundingClientRect();
+  const focused = event.target.getBoundingClientRect();
+  if (boundary.height > 0 && focused.bottom > boundary.top && focused.top < boundary.bottom) event.target.scrollIntoView({ block: "center", behavior: "instant" });
+}
+
+/**
+ * A presale until it launches (Jose, 2026-12-25: "The line", "super minimalist and clean"): the head, a first screen that
+ * answers whether I can buy, at what market cap, where trading starts and how full it is, then quiet rows for the rest.
+ */
+function RaisingSale({ detail, entry, now, commit, ended, position, timingPending }: Readonly<{
   detail: SocialPresaleDetail;
-  viewerEntry: SocialPresaleViewerEntry | null;
-  me: Readonly<{ avatar_url: string | null }> | null;
+  entry: SocialPresaleViewerEntry | null;
   now: number;
-}>) {
-  const phone = usePhoneLayout();
-  const viewer = useSocialViewer();
-  const [overlays, setOverlays] = useState<ChartOverlays>({ mine: true, following: true, big: true, thesis: false });
-  const marks = useMemo<ChartMark[]>(
-    () => saleChartMarks({ detail, viewerEntry, overlays, me, viewerCallsign: viewer.callsign }),
-    [detail, viewerEntry, overlays, me, viewer.callsign],
-  );
+  timingPending: boolean;
+}> & Pick<Parameters<typeof SaleView>[0], "commit" | "ended" | "position">) {
   const sale = detail.presale;
-  // An open sale's chart runs to the current minute.
-  const plotNow = Math.max(useChartClock(60_000, sale.phase === "open") ?? 0, now);
-  const hasMomentum = sale.phase === "open" && detail.backers.top.length > 0;
-  const hasRaise = detail.raise.points.length > 0;
-  if (!hasMomentum && !hasRaise) return null;
-  const charts = <>
-    {hasRaise ? (
-      <section className={SALE_CARD}>
-        <div className={cx("sec-title")}>
-          <h2>Raise</h2>
-          <div aria-label="Show on chart" className={cx("overlays")} role="group">
-            {([["mine", "My commits"], ["following", "Following"], ["big", "Big commits"], ["thesis", "Thesis"]] as const).map(([key, label]) => (
-              <ButtonBase
-                aria-pressed={overlays[key]}
-                className={cx(presaleSlots.overlay, overlays[key] && presaleSlots.on)}
-                key={key}
-                onClick={() => setOverlays((current) => ({ ...current, [key]: !current[key] }))}
-                onFocus={(event) => {
-                  if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-                }}
-              >
-                <CheckIcon strokeWidth={2.6} />
-                {label}
-              </ButtonBase>
-            ))}
-          </div>
+  const details = useSaleDetails(sale);
+  const read = useSaleScreen(detail, now, entry);
+  const linked = useActivityLink(BUYERS_ID);
+  const { open } = fundingState(detail, now);
+  const over = sale.phase !== "pending" && !open;
+  return (
+    <div className={cx("sale-page")} data-sale-page="" data-timed-page="coin" data-shell-aside="wide" onFocusCapture={keepAboveBar}>
+      <PageBack header />
+      {/* The recent coins stand above both columns; the buy box starts beside the name. */}
+      <div className={cx("sale-top")}>
+        <RecentCoins raising coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
+      </div>
+      <div className={cx("sale-main")}>
+        <SaleHead detail={detail} details={details} />
+        <div className={cx("sale-body")} data-sale-content="" data-timing-as-of={detail.as_of?.timestamp_ms ?? undefined} data-timing-state={timingPending ? "pending" : "settled"}>
+          {position}
+          <SaleFirstScreen coin={sale.presale_id} cue={open ? <CommitmentCue sale={sale} /> : null} now={now} screen={read.screen} />
+          {over && ended ? <div className={cx("trading-mobile-claims sale-position")}>{ended(now)}</div> : null}
+          <SaleRows buyers={<SaleBuyers detail={detail} entry={entry} linked={linked} now={now} />} buyersOpen={linked} detail={detail} details={details} entry={entry} now={now} />
+          {commit ? <SaleButton holds={open && !timingPending} now={now} onOpen={() => commit.open(sale.presale_id)} read={read} sale={sale} /> : null}
         </div>
-        <RaiseChart detail={detail} marks={marks} nowMs={plotNow} overlays={overlays} />
-      </section>
-    ) : null}
-    {hasMomentum ? <Momentum detail={detail} /> : null}
-  </>;
-  return phone ? (
-    <details className={cx("sale-disclosure")}>
-      <DisclosureSummary className={cx(presaleSlots.card)}><b>{hasMomentum ? "Raise and momentum" : "Raise history"}</b></DisclosureSummary>
-      {charts}
-    </details>
-  ) : charts;
+      </div>
+    </div>
+  );
 }
 
-/** Everything the sale page shows in its main column (FEATURE-MAP §10.1–§10.3), as the Sale board (live) or the Coin board (trading) draws it. */
+/** Everything the sale page shows in its main column: a presale until it launches, then the coin's own page. */
 export function SaleView({
   detail,
   viewerEntry,
   nowMs,
   commit,
-  me,
   tradingClaims,
   ended,
   position,
@@ -1402,96 +825,21 @@ export function SaleView({
 }: Readonly<{
   timingPending?: boolean;
   tradingClaims?: ReactNode;
-  /** The viewer's box once a sale has ended, for widths without the right column. */
-  ended?: ReactNode;
+  /** The viewer's box once a sale has ended, for widths without the right column. It starts at the page's own time, or it would open as the buy form. */
+  ended?: (now: number) => ReactNode;
   /** The viewer's position read state; it sits in the body so the page keeps the shell's two rows (head, then body beside the column). */
   position?: ReactNode;
   detail: SocialPresaleDetail;
   viewerEntry: SocialPresaleViewerEntry | null;
   nowMs: number;
   commit?: SaleCommit;
-  me?: Readonly<{ avatar_url: string | null }> | null;
 }>) {
-  const sale = detail.presale;
-  // The page's time moves only when an open sale turns: anyone may buy, its limits lift, it ends. The countdowns,
-  // "ago" labels and chart read their own clocks. Opening waits for the server's read.
+  // The page's time moves only when an open sale turns: anyone may buy, its limits lift, it ends. The countdowns and
+  // "ago" labels read their own clocks. Opening waits for the server's read.
   const now = useBoundaryClock((clockMs) => nextSaleTurn(detail, clockMs), nowMs);
-  const trading = sale.phase === "trading";
+  const trading = detail.presale.phase === "trading";
   useTabBarAutoHide(!trading);
-  const initialTab = useLinkedSaleTab(trading);
-  const [tab, setTab] = useState<TabKey>(initialTab);
-  const tabBody = useRef<HTMLDivElement>(null);
-  useFeedbackReveal(tab, tabBody);
-  const [filters, setFilters] = useState({ following: false, big: false });
-  useEffect(() => {
-    const show = () => {
-      setTab("backers");
-      setFilters({ following: true, big: false });
-      document.getElementById("saleTabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
-    window.addEventListener(SHOW_FOLLOWING_EVENT, show);
-    return () => window.removeEventListener(SHOW_FOLLOWING_EVENT, show);
-  }, []);
-  if (trading) return <CoinOpenedAtProvider key={sale.presale_id}><TradingSale detail={detail} claims={tradingClaims} position={position}
+  if (trading) return <CoinOpenedAtProvider key={detail.presale.presale_id}><TradingSale detail={detail} claims={tradingClaims} position={position}
     nowMs={now} viewerEntry={viewerEntry} /></CoinOpenedAtProvider>;
-  const seeAll = () => window.dispatchEvent(new Event(SHOW_FOLLOWING_EVENT));
-  const hasBackers = detail.backers.top.length > 0;
-  const record = (<>
-      <SaleAnalytics detail={detail} me={me ?? null} now={now} viewerEntry={viewerEntry} />
-      {hasBackers ? (
-        <section className={SALE_CARD} id="saleTabs">
-          <div className={cx("sec-title")}>
-            <SegTabs aria-label="Sale details" fit items={SALE_TABS} onValueChange={setTab} size="sm" value={tab} />
-          </div>
-          <div aria-labelledby={`saleTab-${tab}`} className={cx("tabBody")} id="tabBody" ref={tabBody} role="tabpanel">
-            {tab === "thesis" ? <Theses detail={detail} />
-              : tab === "activity" ? <ActivityRows detail={detail} now={now} />
-                : (
-                  <BackersTable
-                    detail={detail}
-                    entry={viewerEntry}
-                    followingOnly={filters.following}
-                    now={now}
-                    onFilter={(key) => setFilters((current) => ({ ...current, [key]: !current[key] }))}
-                    overOneK={filters.big}
-                  />
-                )}
-          </div>
-        </section>
-      ) : null}
-  </>);
-  // The Sale board's column: the raise, the paired terms and About.
-  const board = (<>
-      <RaiseAndPosition detail={detail} ended={ended} now={now} refund={Boolean(viewerEntry?.mine)} timingPending={timingPending} />
-      <SaleAccessCard detail={detail} nowMs={now} />
-      {refundsBackers(sale, now) ? null : <ChecksPanel stats={saleCheckStats(detail)} surface={SALE_CARD} />}
-      <TermsCards detail={detail} now={now} />
-      <AboutCard detail={detail} />
-      <FriendsCard detail={detail} entry={viewerEntry} narrow onSeeAll={seeAll} />
-      {record}
-  </>);
-  return (
-    <div className={cx("sale-page")} data-sale-page="" data-timed-page="coin" data-shell-aside="wide" onFocusCapture={(event) => {
-      const bar = event.currentTarget.querySelector<HTMLElement>(".m-commitbar");
-      if (!bar || bar.contains(event.target)) return;
-      const boundary = bar.getBoundingClientRect();
-      const focused = event.target.getBoundingClientRect();
-      if (boundary.height > 0 && focused.bottom > boundary.top && focused.top < boundary.bottom) event.target.scrollIntoView({ block: "center", behavior: "instant" });
-    }}>
-      <PageBack header />
-      {/* The recent coins stand above both columns; the buy box starts beside the name. */}
-      <div className={cx("sale-top")}>
-        <RecentCoins raising coinType={sale.sale_token} quoteType={sale.quote_type} presaleId={sale.presale_id} symbol={sale.symbol} iconUrl={sale.icon_url} />
-      </div>
-      <div className={cx("sale-main")}>
-        <SaleHead detail={detail} now={now} />
-        <div className={cx("sale-body")} data-sale-content="">
-          {position}
-          {board}
-          <LiveCoinPromotions coin={promotedSale(sale)} />
-          {commit ? <CommitBar commit={commit} detail={detail} now={now} timingPending={timingPending} /> : null}
-        </div>
-      </div>
-    </div>
-  );
+  return <RaisingSale commit={commit} detail={detail} ended={ended} entry={viewerEntry} now={now} position={position} timingPending={timingPending} />;
 }

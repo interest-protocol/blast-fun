@@ -18,7 +18,7 @@ export function HeldCommitment(held: Parameters<typeof heldRows>[0]) {
   return (
     <section aria-label="Your commitment" className={styles.held} data-held-commitment="">
       <FactRows rows={[
-        { label: "You committed", total: true, value: <CoinAmount amount={amount} coinType={quote.coinType} iconUrl={quote.iconUrl} own symbol={quote.symbol} /> },
+        { label: "You put in", total: true, value: <CoinAmount amount={amount} coinType={quote.coinType} iconUrl={quote.iconUrl} own symbol={quote.symbol} /> },
         ...heldRows(held),
       ]} />
     </section>

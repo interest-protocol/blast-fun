@@ -251,7 +251,7 @@ test("Buy estimates nothing before an amount, says its terms as rows, and sends 
     amount.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
   const buy = goOf(container);
-  assert.equal(buy.textContent, "Buy allocation · 10.000000001 TSUI");
+  assert.equal(buy.textContent, "Buy ALON · 10.000000001 TSUI");
   assert.equal(isOff(buy), false);
   assert.match(form.textContent!, /≈ 90,000/);
   await act(async () => buy.click());
@@ -321,7 +321,7 @@ test("reading an allowlist again keeps the amount, and no press buys before it h
     await settle();
     assert.equal(typed(), "10", `the amount stays when the read ${end}`);
   }
-  assert.equal(goOf(container).textContent, "Buy allocation · 10 TSUI");
+  assert.equal(goOf(container).textContent, "Buy ALON · 10 TSUI");
   assert.equal(sends, 0, "reading again never sends");
   await press();
   assert.equal(sends, 1);
@@ -426,6 +426,6 @@ test("the buy box of a list sale opens to everyone by itself, and says so where 
   assert.equal(row("Who can join"), "Anyone");
   assert.equal(container.querySelectorAll("dt").length, rows, "the button under the pointer stays where it is");
   await typeAmount(container, "2");
-  assert.equal(goOf(container).textContent, "Buy allocation · 2 TSUI");
+  assert.equal(goOf(container).textContent, "Buy ALON · 2 TSUI");
   assert.equal(isOff(goOf(container)), false);
 });

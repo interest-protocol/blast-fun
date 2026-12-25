@@ -14,6 +14,9 @@ button:global(.k-btn).blocked:global(:is([data-blast-ui] *)) {
   box-shadow: var(--control-field-edge);
 }
 
+/* Only time opens a locked one: a filled shape without an edge, as a press leads nowhere. */
+button:global(.k-btn).blocked.shut:global(:is([data-blast-ui] *)) { background: var(--track); box-shadow: none; }
+
 /* It lights up when the price is there. The turn to quiet waits as long as the ring, so a quick read again shows nothing.
    The wait moves nothing, so it opts back in past the keyboard's and reduced motion's cuts. */
 button:global(.k-btn).main.waiting:global(:is([data-blast-ui] *)) {
@@ -39,11 +42,12 @@ button:global(.k-btn).main.waiting:global(:is([data-blast-ui] *)) {
 }
 
 /* Beside the first word, also when the reason takes two lines. */
-.warning {
+.mark {
   display: inline-block;
   inline-size: 1.125rem;
   block-size: 1.125rem;
   margin-inline-end: .5rem;
   vertical-align: -.25rem;
-  color: var(--down);
 }
+.mark.wrong { color: var(--down); }
+.mark.locked { color: var(--warn); }

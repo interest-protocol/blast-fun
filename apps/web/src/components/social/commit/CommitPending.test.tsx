@@ -289,6 +289,6 @@ test("R3-41-AC-7 and OA-43: an inline SUI contribution sends nine-decimal atoms 
   await waitFor(() => confirmed === 1 && provider.counts.moved === 2, "a buy that landed counts, answer or not");
   assert.equal(container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value, "12.345678901");
   assert.equal(committedAtoms(client, provider.detail.presale.presale_id), "12345678901");
-  assert.match(container.querySelector("[data-held-commitment]")?.textContent ?? "", /^You committed12\.3\d* SUI/);
+  assert.match(container.querySelector("[data-held-commitment]")?.textContent ?? "", /^You put in12\.3\d* SUI/);
   assert.equal(container.querySelector('[data-inline-commit] [data-commit-pending]'), null);
 });

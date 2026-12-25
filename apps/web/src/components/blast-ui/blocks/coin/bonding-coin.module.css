@@ -1657,10 +1657,10 @@
   /* The phone column has no gap of its own: each card, and the place kept for it over a reload, brings the space below it. */
   .positionSlot > *, .positionSlot .positionPlace { margin-block-end: 1rem; }
 }
-:is(.page[data-coin-page], .presaleHead) .addresses .creator > span { min-inline-size: 0; }
-:is(.page[data-coin-page], .presaleHead) .addresses .creator > a { flex: none; }
-:is(.page[data-coin-page], .presaleHead) .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
-:is(.page[data-coin-page], .presaleHead) .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.page[data-coin-page] .addresses .creator > span { min-inline-size: 0; }
+.page[data-coin-page] .addresses .creator > a { flex: none; }
+.page[data-coin-page] .addresses .creator button > span:last-child { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+.page[data-coin-page] .addresses .creator button > span:last-child > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /*
  * After a full sell the card fades where it stands, then the cards below glide up into its place. A first buy opens the
  * place, and the card settles into it. `Collapse` owns the height and says when it is over; under reduced motion or from
@@ -1901,54 +1901,46 @@
   }
 }
 
-/*
- * A raising presale wears the coin header. Its column is too narrow for one line, so the name and stage lead
- * and the Coin, Promote, Dev and icon row sits under them.
- */
-.presaleHead { display: flex; flex-direction: column; gap: .25rem; min-inline-size: 0; }
-.presaleTitle { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-inline-size: 0; }
-.presaleHead .identity { min-inline-size: 0; max-inline-size: 100%; padding: 0; gap: .75rem; align-items: center; }
+/* A raising presale wears the coin header: its mark and ticker, one quiet line under them, its few actions at the far end. */
+.presaleHead { min-inline-size: 0; }
+.presaleHead .identity { display: flex; align-items: center; gap: .75rem; min-inline-size: 0; max-inline-size: 100%; padding: 0; }
+.presaleHead .identity [data-page-head] { flex: 1 1 0; }
 .presaleHead .identity h1 { margin: 0; font-size: 1.25rem; line-height: 1.5rem; }
-.presaleHead .identity .coinName { align-items: center; }
-.presaleHead .identity .byline:empty { display: none; }
+.presaleHead .identity .coinName { flex-wrap: nowrap; align-items: center; }
+.presaleHead .identity .coinName > small { flex: none; }
+.presaleHead .identity .coinName > :global(.ticker) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.presaleHead .identity .byline { padding-block-start: .125rem; }
 .presaleHead .identity .heroMark { padding: 0; }
 .presaleHead .identity .heroMark > span { inline-size: 2.5rem; block-size: 2.5rem; border-radius: var(--rd-m); }
-.presaleHead .headerMetadata { gap: 0 .5rem; min-block-size: 2rem; }
-.presaleHead .headerMetadata .addresses { --address-preview: none; gap: .25rem; font-size: .8125rem; font-weight: 550; }
-.presaleHead .headerMetadata .addresses .creator { --address-preview: inline; max-inline-size: 11rem; white-space: nowrap; }
-.presaleHead .headerMetadata .coinActions { gap: .25rem; }
-/* One row for the name at any length, so the page arrives at the height its loading frame held. */
-@media not all and (max-width: 760px) {
-  .presaleTitle { flex-wrap: nowrap; }
-  .presaleHead .identity .coinName { flex-wrap: nowrap; }
-  .presaleHead .identity .coinName > :not(.coinNameText) { flex: none; }
-  .presaleHead .identity .coinNameText { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .presaleTitle > :last-child { flex: none; }
-}
+/* The last icon, not the room around it, ends where the column ends. */
+.presaleHead .identity .identityActions { flex: none; align-self: center; display: flex; gap: .25rem; margin-inline-end: -.375rem; }
+/* Who made it, and in amber that nobody has confirmed their team: one line at any length, so what stands under it stays put. */
+.madeBy { display: flex; align-items: center; gap: .625rem; min-inline-size: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; white-space: nowrap; }
+.madeBy > span:first-child { display: flex; align-items: center; gap: .25rem; min-inline-size: 0; }
+.madeBy > span:first-child > a { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A maker without a profile: the address keeps its full target and takes the line's height. */
+.presaleHead .makerAddress { --address-inset: 0; --address-outset: 0; margin-block: -.375rem; }
+.madeBy > [data-warns] { flex: none; display: inline-flex; align-items: center; gap: .25rem; color: var(--warn); }
+.madeBy > [data-warns] > svg { inline-size: .875rem; block-size: .875rem; }
 @media (max-width: 760px) {
-  /* A coin page's picture, name and gaps on a phone, `.terminalHeader` above. */
+  /* A coin page's picture and name on a phone, `.terminalHeader` above. */
   .presaleHead .identity { column-gap: .5rem; min-block-size: 3rem; }
   .presaleHead .identity .heroMark { padding-inline: .125rem; }
   .presaleHead .identity .heroMark > span { inline-size: 3rem; block-size: 3rem; }
   .presaleHead .identity h1 { font-size: 1.0625rem; }
-  .presaleHead .identity[data-compact] .coinName { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
-  .presaleHead .identity[data-compact] .coinName[data-has-symbol] .coinNameText { display: block; }
-  .presaleHead .identity[data-compact] .mobileCoinSymbol { display: none; }
-  .presaleHead .identity[data-compact] .secondaryCoinSymbol { display: inline; font-size: .75rem; line-height: 1.25rem; }
-  /* One row of 44px targets at any count: the addresses, then Share, Follow and a creator's edit. The project's own
-     links are the chips in About. */
-  .presaleHead .headerMetadata { flex-wrap: nowrap; gap: .25rem; min-block-size: 2.75rem; font-size: .875rem; color: var(--ink); }
-  .presaleHead .headerMetadata .addresses { flex: 1 1 0; justify-content: start; min-inline-size: 0; flex-wrap: nowrap; font-size: .875rem; font-weight: 500; }
-  .presaleHead .headerMetadata .addresses .creator { --address-preview: none; }
-  .presaleHead .headerMetadata .coinActions { inline-size: auto; flex: none; flex-wrap: nowrap; gap: 0; margin: 0; }
-  .presaleHead .headerMetadata .coinActions > a { display: none; }
-  .presaleHead .headerMetadata .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; color: var(--ink); }
+  .presaleHead .identity .identityActions { gap: 0; margin-inline-end: -.75rem; }
+  .presaleHead .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; color: var(--ink); }
+  .madeBy { gap: .375rem; font-size: .75rem; }
+  .presaleHead .makerAddress { margin-block: -.75rem; }
 }
 @media (max-width: 410px) {
   .presaleHead .identity .heroMark > span { inline-size: 2.5rem; block-size: 2.5rem; }
+  .madeBy { --address-start-display: none; }
 }
 @media (max-width: 360px) {
   .presaleHead .identity h1 { font-size: 1rem; }
+  /* No room for both: the warning stays whole, and the maker is in the page's details. */
+  .madeBy:has([data-warns]) > span:first-child:not([data-warns]) { display: none; }
 }
 
 .coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }

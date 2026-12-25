@@ -3,7 +3,6 @@
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
 import { useSaleCommit } from "#web/components/social/feed-ui/shell-bridge.tsx";
-import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 
 import { CspStyles } from "./csp-style";
 import { useSaleDetailRead, useViewerPresalesRead } from "./presales-client";
@@ -30,7 +29,6 @@ export function SalePage({
   const { detail, timingPending } = useSaleDetailRead(served, nowMs);
   const viewer = useViewerPresalesRead([detail.presale.presale_id]);
   const entry = viewer.data?.[detail.presale.presale_id] ?? null;
-  const { account } = useSocialAccount();
   // Under the shell's commit dialog, "Blast" opens it (UI-09/10's hand-off).
   const hostCommit = useSaleCommit();
   return (
@@ -41,12 +39,11 @@ export function SalePage({
           commit={commit ?? hostCommit}
           detail={detail}
           timingPending={timingPending}
-          me={account ? { avatar_url: account.avatar_url } : null}
           nowMs={nowMs}
           position={<ViewerPositionFeedback read={viewer} />}
           tradingClaims={detail.presale.phase === "trading" ? <SaleAside compact detail={detail} nowMs={nowMs} /> : null}
           // The failed read's alert above already says it, so the box waits for an answer.
-          ended={viewer.status === "error" && !viewer.data ? null : <SaleAside compact detail={detail} nowMs={nowMs} />}
+          ended={viewer.status === "error" && !viewer.data ? undefined : (now) => <SaleAside compact detail={detail} nowMs={now} />}
           viewerEntry={entry}
         />
       </SaleTransition>

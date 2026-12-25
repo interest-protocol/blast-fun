@@ -43,7 +43,7 @@ test("a sale open to everyone from the start: one stretch, and the time left", (
   const shown = screen(sale());
   assert.deepEqual(says(shown), ["can_buy", "go", "You can buy", left, "buy"]);
   const { at, ...line } = shown.line!;
-  assert.deepEqual(line, { entry: "$556K", launch: "$625K", gain: line.gain, stretches: [{ name: null, tone: "go" }], lock: null });
+  assert.deepEqual(line, { entryLabel: "Market cap you buy at", entry: "$556K", launch: "$625K", gain: line.gain, stretches: [{ name: null, tone: "go" }], names: false, lock: null });
   assert.equal(at.toFixed(2), "0.87", "42 of 48.2 hours");
   assert.deepEqual(shown.fill, { text: "73% full", percent: 73.68, target: "250,000 USDC", note: ["Not full by the end:", "all your money back"] });
   assert.deepEqual(says(screen(sale(), OUT)), ["anyone", "go", "Anyone can buy", left, "Sign in to buy"]);
@@ -59,6 +59,7 @@ test("the allowlist first: who is not on it waits for everyone's turn, and the p
   // On the list the sale is one stretch: the viewer may buy in all of it.
   const listed = screen(listFirst(), LISTED);
   assert.deepEqual([says(listed), listed.line?.stretches], [["can_buy", "go", "You can buy", left, "buy"], [{ name: null, tone: "go" }]]);
+  assert.deepEqual([waits.line?.names, listed.line?.names], [true, true], "the names keep their line for every viewer, so nothing moves once the list is read");
   const turned = screen(listFirst(), NOT_LISTED, { now: OPENS });
   assert.deepEqual([says(turned), turned.line?.stretches], [["can_buy", "go", "You can buy", left, "buy"], [{ name: null, tone: "go" }]]);
 });
@@ -72,7 +73,7 @@ test("the allowlist only: never the viewer's turn, so the page says when they ca
 
 test("a list that is still read or could not be read is never told as not listed", () => {
   const { state, sub, action } = screen(list(), { viewer: "signed_in", wallet: WALLET, leaf: undefined });
-  assert.deepEqual([state, sub, action], ["checking", null, { kind: "blocked", words: "Checking the allowlist" }]);
+  assert.deepEqual([state, sub, action], ["checking", null, { kind: "waiting", words: "Checking the allowlist" }]);
   assert.deepEqual(says(screen(list(), { viewer: "signed_in", wallet: WALLET, leaf: { status: "error" } })), ["unchecked", "wait", "Can’t check the allowlist", "Nothing is wrong with your wallet", "Try again"]);
 });
 
@@ -89,7 +90,7 @@ test("before it opens the button is the time it opens to this viewer", () => {
   const soon = { phase: "pending" as const, start_ms: opens, end_ms: opens + 2 * DAY, raised_atoms: "0" };
   const opensIn = { before: "Opens in ", to: opens, after: "" };
   const open = screen(sale(soon));
-  assert.deepEqual([says(open), open.line?.at, open.line?.stretches, open.fill?.text], [["soon", "wait", "Opens soon", "Open to everyone", opensIn], 0, [{ name: null, tone: "next" }], "0% full"]);
+  assert.deepEqual([says(open), open.line?.at, open.line?.stretches, open.fill?.text], [["soon", "wait", "Opens soon", "For everyone", opensIn], 0, [{ name: null, tone: "next" }], "0% full"]);
   assert.deepEqual(says(screen(list({}, soon), LISTED)), ["soon", "wait", "Opens soon", "You’re on the allowlist", opensIn]);
   assert.deepEqual(says(screen(list({}, soon))), ["soon", "wait", "Opens soon", "You’re not on the allowlist", "You’re not on the allowlist"]);
   const later = opens + DAY;
@@ -97,8 +98,8 @@ test("before it opens the button is the time it opens to this viewer", () => {
   assert.deepEqual(says(screen(first)), ["soon", "wait", "Opens soon", "You’re not on the allowlist", { ...toAll, to: later }]);
   assert.deepEqual(says(screen(first, OUT)), ["soon", "wait", "Opens soon", "Allowlist first, then everyone", opensIn]);
   // Everyone from its first moment: the list keeps nobody out.
-  assert.equal(screen(list({ public_buy: { from_ms: opens, min_atoms: "1", hard_cap_from_ms: null } }, soon)).sub, "Open to everyone");
-  assert.deepEqual(says(screen(sale({ ...soon, start_ms: 0 }))), ["soon", "wait", "Not open yet", "Open to everyone", "Not open yet"]);
+  assert.equal(screen(list({ public_buy: { from_ms: opens, min_atoms: "1", hard_cap_from_ms: null } }, soon)).sub, "For everyone");
+  assert.deepEqual(says(screen(sale({ ...soon, start_ms: 0 }))), ["soon", "wait", "Not open yet", "For everyone", "Not open yet"]);
 });
 
 test("buyers' coins are locked: the lock says how long after their own claim, and a lock nobody read is unknown", () => {
@@ -142,7 +143,7 @@ test("too much money: the line stays, the bar says how much of a payment gets in
 
 test("a sale that stops at its target is full once it has it, and not a moment before its cap begins", () => {
   const shown = screen(sale(full, { ...HARD_CAP, launch_window_ms: 7 * DAY }));
-  assert.deepEqual(says(shown), ["full", "rest", "Full", "Launches by Oct 11, or all money back", "Sale is full"]);
+  assert.deepEqual(says(shown), ["full", "rest", "Full", "Launches by 11 Oct ’26, or all money back", "Sale is full"]);
   assert.deepEqual([shown.line?.at, shown.line?.stretches, shown.fill?.note], [1, [{ name: null, tone: "off" }], null]);
   assert.equal(screen(sale(full, { hard_cap: true, hard_cap_from_ms: NOW + 1 })).state, "can_buy");
   assert.equal(screen(sale({}, HARD_CAP)).state, "can_buy", "room is left");
@@ -151,10 +152,10 @@ test("a sale that stops at its target is full once it has it, and not a moment b
 
 test("ended with its target: no button, and the last day to launch when the read says it", () => {
   const closed = screen(sale({ ...full, phase: "closed" }, { launch_window_ms: 7 * DAY }), NOT_LISTED, { now: END });
-  assert.deepEqual(says(closed), ["ended", "rest", "Launching soon", "By Oct 11, or all money back", null]);
+  assert.deepEqual(says(closed), ["ended", "rest", "Launching soon", "By 11 Oct ’26, or all money back", null]);
   assert.equal(closed.line?.at, 1);
   // It filled and closed a day early: its last day comes a day earlier too.
-  assert.equal(screen(sale({ ...full, phase: "funded", ended_ms: END - DAY }, { launch_window_ms: 7 * DAY })).sub, "By Oct 10, or all money back");
+  assert.equal(screen(sale({ ...full, phase: "funded", ended_ms: END - DAY }, { launch_window_ms: 7 * DAY })).sub, "By 10 Oct ’26, or all money back");
   assert.equal(screen(sale({ ...full, phase: "funded" })).sub, "If not, all money back");
   assert.equal(screen(sale(full, HARD_CAP)).sub, "Launches next. If not, all money back");
   assert.deepEqual(screen(sale({ phase: "funded", raised_atoms: "1000000000000" })).fill?.note, ["25 of every 100 got in,", "75 comes back"]);

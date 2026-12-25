@@ -138,8 +138,8 @@ test("OA-43: signed in under the commit host, the open sale's box is the dialog'
   assert.equal(panel?.getAttribute("data-key"), MRDN);
   assert.equal(reads.length, 1, "one quote read on arrival");
   assert.equal(primary(root)?.textContent, "Enter an amount", "a fresh box is empty: no default amount to type into (#1012)");
-  for (const label of ["You pay", "You get", "At most, if the target is met", "If target missed"]) assert.ok(root.textContent?.includes(label), label);
-  assert.match(panel!.querySelector("[data-held-commitment]")?.textContent ?? "", /^You committed100 USDCIf target met≈ .*MRDNTokens unlock/, "what the viewer has in it stands in the same form, in the sale's coin");
+  for (const label of ["You pay", "You get", "Your money is locked until the sale ends."]) assert.ok(root.textContent?.includes(label), label);
+  assert.match(panel!.querySelector("[data-held-commitment]")?.textContent ?? "", /^You put in100 USDCIf target met≈ .*MRDNTokens unlock/, "what the viewer has in it stands in the same form, in the sale's coin");
   assert.equal(button(root, /Blast in$/), undefined, "no Blast in button beside it");
   assert.ok(panel?.contains(primary(root) as unknown as Node));
 });
@@ -152,7 +152,7 @@ test("the presale page explains an exhausted wallet allocation before entering a
   const panel = root.querySelector('[data-kind="commit"]');
   assert.equal(panel?.querySelector("input, textarea, [aria-label='Amount presets']"), null);
   assert.doesNotMatch(panel?.textContent ?? "", /You pay|Thesis/);
-  assert.match(panel?.textContent ?? "", /You committed100 USDC/);
+  assert.match(panel?.textContent ?? "", /You put in100 USDC/);
   await act(async () => primary(root)!.click());
   assert.equal(sends.length, 0);
 });
@@ -165,7 +165,7 @@ test("OA-43: one write per press, through the kit's send (the dialog's blastWith
   const { kit, sends } = recordingKit(() => new Promise((resolve) => (release = resolve)));
   const root = await mount(t, kit);
   await typeCommit(root, "100");
-  assert.equal(primary(root)?.textContent, "Buy allocation · $100");
+  assert.equal(primary(root)?.textContent, "Buy MRDN · $100");
   // Each press is its own event, as in a browser (React renders a discrete event's update before the next one).
   await act(async () => primary(root)!.click());
   await act(async () => primary(root)!.click());
@@ -256,7 +256,7 @@ test("the coin the person picked stays picked after a commit lands: only the amo
   const field = () => root.querySelector<HTMLInputElement>('[data-kind="commit"] input')!;
   await act(async () => { setInputValue(field() as unknown as HTMLElement, "10"); field().dispatchEvent(new (globalThis as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); });
   await settle(350);
-  assert.equal(primary(root)?.textContent, "Buy allocation · 10 SUI", root.textContent ?? "");
+  assert.equal(primary(root)?.textContent, "Buy MRDN · 10 SUI", root.textContent ?? "");
   await act(async () => primary(root)!.click());
   await settle();
   assert.equal(sends.length, 1);
@@ -272,7 +272,7 @@ test("a refusal stays in an announced error, with a stable action label", async 
   await act(async () => primary(root)!.click());
   await settle();
   assert.equal(sends.length, 1);
-  assert.equal(primary(root)?.textContent, "Buy allocation · $100");
+  assert.equal(primary(root)?.textContent, "Buy MRDN · $100");
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "You didn’t confirm it. Nothing was sent.");
   await settle(2_700);
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "You didn’t confirm it. Nothing was sent.", "the error outlasts the former 2.6s timeout");
@@ -282,7 +282,7 @@ test("a refusal stays in an announced error, with a stable action label", async 
   await typeCommit(other, "100");
   await act(async () => primary(other)!.click());
   await settle();
-  assert.equal(primary(other)?.textContent, "Buy allocation · $100");
+  assert.equal(primary(other)?.textContent, "Buy MRDN · $100");
   assert.equal(other.querySelector('[role="alert"]')?.textContent, "That didn’t go through. Nothing was sent. Code: request_refused.");
 });
 
@@ -297,7 +297,7 @@ test("an unconfirmed transaction keeps wallet recovery instructions until a retr
   await typeCommit(root, "100");
   await act(async () => primary(root)!.click());
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "This commitment could not be confirmed. Check your wallet before retrying.");
-  assert.equal(primary(root)?.textContent, "Buy allocation · $100");
+  assert.equal(primary(root)?.textContent, "Buy MRDN · $100");
   await act(async () => primary(root)!.click());
   assert.equal(root.querySelector('[role="alert"]'), null);
   assert.equal(primary(root)?.textContent, "Preparing your buy…");
@@ -326,6 +326,6 @@ test("the box is laid out the same while the sale is read as once it is ready", 
     .map((element) => element.tagName === "DT" || element.tagName === "LABEL" ? element.textContent : element.tagName);
   const ready = await mount(t, kit);
   const waiting = await mount(t, null);
-  assert.ok(rows(ready).includes("If target missed"), "the terms are read");
+  assert.ok(rows(ready).includes("You pay"), "the form is read");
   assert.deepEqual(rows(waiting), rows(ready));
 });

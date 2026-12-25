@@ -40,13 +40,13 @@ test("the detail back link returns to the exact Home view after a client-side na
     Reflect.deleteProperty(window, "navigation");
   });
   await act(async () => root.render(page(detail)));
-  assert.equal(container.querySelector("header a"), null, "Next can render the detail before the navigation commits");
+  assert.equal(container.querySelector("header a[data-page-return]"), null, "Next can render the detail before the navigation commits");
   await act(async () => {
     window.history.pushState(null, "", entries[1].url);
     navigation.currentEntry = entries[1];
     navigation.dispatchEvent(new window.Event("currententrychange"));
   });
-  const link = container.querySelector<HTMLAnchorElement>("header a")!;
+  const link = container.querySelector<HTMLAnchorElement>("header a[data-page-return]")!;
   assert.equal(link.getAttribute("href"), "/?w=7d&sort=volume");
   await act(async () => link.click());
   assert.equal(returns, 1);
@@ -92,7 +92,7 @@ test("contextual Back works without the Navigation API and retains the originati
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); window.history.back = originalBack; });
   await act(async () => root.render(page(detail)));
-  const link = container.querySelector<HTMLAnchorElement>("header a")!;
+  const link = container.querySelector<HTMLAnchorElement>("header a[data-page-return]")!;
   assert.equal(link.textContent, "Home");
   assert.equal(link.getAttribute("href"), "/?src=watchlist&w=7d&sort=volume");
   assert.equal(window.history.state.__NA, true);
@@ -114,7 +114,7 @@ test("the way back stays while a presale opens under the reader", async (t) => {
     <HeaderBack />
     <SaleTransition sale={{ ...detail.presale, phase }}><SaleView detail={{ ...detail, presale: { ...detail.presale, phase } }} nowMs={FIXTURE_NOW} viewerEntry={null} /></SaleTransition>
   </HeaderExtrasProvider>)));
-  const back = () => container.querySelector("header a")?.getAttribute("href");
+  const back = () => container.querySelector("header a[data-page-return]")?.getAttribute("href");
   await show("pending");
   assert.equal(back(), "/?w=7d");
   await show("open");

@@ -59,7 +59,7 @@ test("with no USDC, a held coin funds the presale with one clear swap-and-buy ac
   await type("25");
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
   const buy = () => container.querySelector<HTMLButtonElement>('[id^="go-"]')!;
-  assert.equal(buy().textContent, "Buy allocation · 25 WAL");
+  assert.equal(buy().textContent, "Buy TIDE · 25 WAL");
   assert.equal(isOff(buy()), false);
   assert.match(row("You commit at least") ?? "", /49\.75\sUSDC/);
   for (const label of ["Blast fee", "Network fee", "Exchange rate", "Price impact", "Max slippage", "Route"]) assert.ok(row(label), label);
@@ -115,7 +115,7 @@ test("SUI can be paid directly at full precision or bought with WAL; switching c
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
   assert.equal(asked[0]!.out_coin, SUI.coinType);
   assert.match([...container.querySelectorAll("dt")].find((term) => term.textContent === "You commit at least")?.nextElementSibling?.textContent ?? "", /49\.75\sSUI/);
-  assert.equal(buy().textContent, "Buy allocation · 25 WAL");
+  assert.equal(buy().textContent, "Buy ALON · 25 WAL");
   await act(async () => buy().click());
   assert.equal(sent[1]!.quoteAtoms, "49750000000");
   assert.equal(sent[1]!.paymentSymbol, "WAL");

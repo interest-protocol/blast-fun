@@ -29,8 +29,8 @@ export function SaleTransition({ sale, children, aside = false }: Readonly<{ sal
     {changing ? <div className={cx("sale-transition-skeleton")} role="status">
       <span className="sr-only">{sale.phase === "trading" ? "Preparing trading and your claim…" : "Updating presale…"}</span>
       {aside ? <div className={cx("card side-box")}>
-        <SkeletonText>Trading and your tokens</SkeletonText>
-        <SkeletonText>Your claimable allocation</SkeletonText>
+        <SkeletonText>Trading and your coins</SkeletonText>
+        <SkeletonText>What you can claim</SkeletonText>
         <SkeletonText>Preparing your next action</SkeletonText>
       </div> : <SaleSkeleton listed={sale.phase === "trading"} />}
     </div> : null}

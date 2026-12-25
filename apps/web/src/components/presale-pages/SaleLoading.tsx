@@ -1,6 +1,5 @@
 "use client";
 
-import clsx from "clsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { useParams } from "next/navigation";
 import { useState } from "react";
@@ -16,9 +15,11 @@ import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import styles from "#web/components/blast-ui/RouteLoading.module.css";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
-import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { cx } from "./cx";
-import { SaleIdentity, SaleView } from "./SaleView";
+import { SaleFirstScreenLoading } from "./SaleFirstScreen";
+import { RaisingHead } from "./SaleHead";
+import { SaleRowsLoading } from "./SaleRows";
+import { SaleView } from "./SaleView";
 
 export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: string }> = {}) {
   const params = useParams<{ presaleId: string }>();
@@ -42,16 +43,8 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
   return <><PageBack header /><SaleSkeleton coin={pressed} listed={raising ? false : undefined} /></>;
 }
 
-/** The terms cards with their usual row counts. */
-const SKELETON_CARDS = [
-  { title: "Tokenomics", rows: 4 },
-  { title: "Where the money goes", rows: 4 },
-  { title: "Rules", rows: 6 },
-  { title: "Terms", rows: 6 },
-];
-
 /**
- * The Sale board's frame while the sale reads: the head (mark, name, pills, metadata), the main card and the terms.
+ * The page's frame while the sale reads: the head, the first screen and the rows, each as tall as it will be.
  * `coin` is what the pressed row already showed of it; `note` says why it takes longer than a read.
  */
 export function SaleSkeleton({ listed, coin, note }: Readonly<{ listed?: boolean; coin?: OpeningCoin; note?: string }>) {
@@ -67,46 +60,17 @@ export function SaleSkeleton({ listed, coin, note }: Readonly<{ listed?: boolean
     >
       <div className={cx("sale-top")} />
       <div className={cx("sale-main")}>
-        <div className={clsx(coinStyles.presaleHead, cx("sale-head"))}>
-          <div className={coinStyles.presaleTitle}>
-            {coin ? <SaleIdentity coin={{ key: coin.address ?? coin.symbol, coinType: coin.address, iconUrl: coin.logo, round: false }}
-              name={coin.name} symbol={coin.symbol} verified={coin.verified === true} /> : <div aria-hidden="true" className={coinStyles.identity} data-compact="">
-              <span className={coinStyles.heroMark}><span className={styles.shape} /></span>
-              <h1><Text>Presale name</Text></h1>
-            </div>}
-            <span aria-hidden="true" className={cx("sale-pills")}>{["Live", coin?.verified ? "Audited" : "Project team status"].map((pill) => <span className={cx("sale-pill")} key={pill}><Text>{pill}</Text></span>)}</span>
-          </div>
-          <div aria-hidden="true" className={coinStyles.headerMetadata}>{note ?? <Text>Coin Promote Dev account</Text>}</div>
-        </div>
+        {coin ? <RaisingHead byline={<Text>by the creator</Text>} coin={{ key: coin.address ?? coin.symbol, coinType: coin.address, iconUrl: coin.logo, round: false }}
+          symbol={coin.symbol} verified={coin.verified === true} /> : <div aria-hidden="true" className={cx("sale-head")}><div className={coinStyles.presaleHead}><div className={coinStyles.identity}>
+          <span className={coinStyles.heroMark}><span className={styles.shape} /></span>
+          <div><h1><Text>$COIN</Text></h1><span className={coinStyles.byline}><Text>by the creator</Text></span></div>
+        </div></div></div>}
+        {note ? <p>{note}</p> : null}
         {listed === false ? <div className={cx("sale-body")} data-sale-content="">
-          <section aria-hidden="true" className={clsx(cx("card sale-raise"), fade.surface)}>
-            <div className={cx("sale-raise-head")}>
-              <span className={cx("sale-raised")}><b><Text>00,000 SUI</Text></b><span><Text>of 000K SUI</Text></span></span>
-              <span className={cx("sale-raise-time")} data-raise-fact="Closes"><span><Text>Closes 00 Mon ’00</Text></span><b><Text>0d 0h left</Text></b></span>
-            </div>
-            <div className={cx("sale-raise-progress")}>
-              <div className={cx("sale-raise-bar")} data-progress-bar="" />
-              <span className={cx("sale-raise-percent")}><Text>00% funded</Text></span>
-            </div>
-            <div className={cx("sale-raise-foot")}>
-              <span className={cx("sale-facts")}>
-                {["Backers", "Launches on"].map((label) => <span data-raise-fact={label} key={label}><span>{label}</span><b><Text>Figure</Text></b></span>)}
-              </span>
-            </div>
-          </section>
-          <div aria-hidden="true" className={cx("sale-grid")}>
-            {SKELETON_CARDS.map(({ title, rows }) => (
-              <section className={clsx(cx("card sale-card"), fade.surface)} key={title}>
-                <div className={cx("sec-title")}><h2>{title}</h2></div>
-                <dl className={cx("kv")}>
-                  {Array.from({ length: rows }, (_, key) => <div key={key}><dt><Text>Details</Text></dt><dd><Text>Details</Text></dd></div>)}
-                </dl>
-              </section>
-            ))}
-          </div>
+          <SaleFirstScreenLoading />
+          <SaleRowsLoading />
           <div className={cx("m-commitbar onSale")}>
-            <span className={cx("t")}><b><Text>Presale action</Text></b><span><Text>Presale status</Text></span></span>
-            <KitButton aria-label="Loading presale action" disabled size="xl"><Text>Commit USDC</Text></KitButton>
+            <KitButton aria-label="Loading presale action" block disabled size="xl"><Text>Buy COIN</Text></KitButton>
           </div>
         </div> : null}
       </div>

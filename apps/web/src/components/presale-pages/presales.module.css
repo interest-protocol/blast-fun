@@ -16,8 +16,6 @@
 :global([data-blast-ui]) .sale-transition { position: relative; }
 :global([data-blast-ui]) .side-box .side-note { overflow-wrap: anywhere; }
 :global([data-blast-ui]) .side-box :global(.coin-amount) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .side-box .cd-big { overflow-wrap: anywhere; }
-:global([data-blast-ui]) .side-box .cd-big :global([data-amount-fit]) > span { font-size: max(1rem, var(--amount-font-size)); }
 :global([data-blast-ui]) .sale-transition-content { opacity: 1; transition: opacity var(--t2) var(--ease); }
 :global([data-blast-ui]) [data-sale-transition="loading"] .sale-transition-content { opacity: 0; }
 :global([data-blast-ui]) .sale-transition-skeleton { position: absolute; inset: 0; }
@@ -26,35 +24,21 @@
 }
 :global([data-blast-ui]) .side-h { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
 :global([data-blast-ui]) .side-h b { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.02em; }
-:global([data-blast-ui]) .overlays, :global([data-blast-ui]) .bfilters { display: flex; gap: 0.375rem; flex-wrap: wrap; }
+:global([data-blast-ui]) .bfilters { display: flex; gap: 0.375rem; flex-wrap: wrap; }
 :global([data-blast-ui]) .muted { color: var(--muted); font-weight: 400; }
 
 /* Creator actions share the solid footer surface. */
-:global([data-blast-ui]) .sale-status { display: inline-flex; flex: none; align-items: center; gap: 0.375rem; white-space: nowrap; font-size: .8125rem; line-height: 1.5; color: var(--ink-2); }
 :global([data-blast-ui]) .links { display: flex; gap: 0.375rem; flex-wrap: wrap; }
 :global([data-blast-ui]) .links a, :global([data-blast-ui]) .links button { min-height: max(max(44px, 2.75rem), 2.75rem); max-width: 100%; padding: .5rem; overflow-wrap: anywhere; border-radius: var(--r-sm); background: transparent; color: var(--ink-2); font-size: .8125rem; font-weight: 500; line-height: 1.5; display: inline-flex; align-items: center; gap: .375rem; transition: background var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
 :global([data-blast-ui]) .links svg { flex: none; width: 0.875rem; height: 0.875rem; }
 :global([data-blast-ui]) .links a > span { min-width: 0; }
 @media (hover: hover) { :global([data-blast-ui]) .links a:hover, :global([data-blast-ui]) .links button:hover { background: var(--hair-2); } }
-:global([data-blast-ui]) .mtiles { display: grid; grid-template-columns: repeat(4, minmax(0px, 1fr)); gap: 1rem 1.5rem; }
-/* Momentum's figures, open on the card like the raise's facts. */
-:global([data-blast-ui]) .mtiles > div { min-width: 0px; display: flex; flex-direction: column; gap: 0.125rem; }
-:global([data-blast-ui]) .mtiles span { font-size: 0.75rem; color: var(--muted); }
-:global([data-blast-ui]) .mtiles b { font-size: 1.0625rem; font-weight: 600; font-variant-numeric: tabular-nums; }
-:global([data-blast-ui]) .mtiles em { font-style: normal; font-size: 0.75rem; color: var(--muted); }
 /* Read unpriced volume in its own coin, one amount per line. */
 :global([data-blast-ui]) .sale-volume-amount { display: block; font-style: normal; }
-/* An inspectable figure sits on the same baseline as a plain one (Holders): the trigger's vertical padding is dropped inside a tile. */
-:global([data-blast-ui]) .mtiles b [data-copy-value] { position: relative; padding-block: 0; }
 /* On touch, each inspectable figure keeps a target at least 44px tall, as the switches do. */
-@media (pointer: coarse) {
-  :global([data-blast-ui]) .mtiles b [data-copy-value]::after { content: ""; position: absolute; inset: min(-8px, calc((100% - 44px) / 2)) -2px; }
-}
-:global([data-blast-ui]) .bs { display: block; height: 0.5rem; margin: 0.5rem 0px 0.25rem; border-radius: var(--r-button); background: var(--hair-2); overflow: hidden; }
-:global([data-blast-ui]) .bs i { display: block; height: 100%; background: var(--ink); border-radius: inherit; }
 :global([data-blast-ui]) .conc { display: flex; flex-direction: column; gap: 0.375rem; font-size: 0.8125rem; color: var(--muted); }
 :global([data-blast-ui]) .conc b { color: var(--ink); }
-:global([data-blast-ui]) .tbl-wrap { overflow-x: auto; margin: 0px -1.3125rem; padding: 0px 1.3125rem; }
+:global([data-blast-ui]) .tbl-wrap { overflow-x: auto; }
 :global([data-blast-ui]) .tbl { width: 100%; min-width: 37.5rem; border-collapse: collapse; font-size: 0.8125rem; }
 :global([data-blast-ui]) .tbl th { padding: 0.5rem; border-bottom: 1px solid var(--hair); text-align: left; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
 :global([data-blast-ui]) .tbl td { padding: 0.5625rem 0.5rem; border-bottom: 1px solid var(--hair); vertical-align: middle; }
@@ -82,22 +66,16 @@
 :global([data-blast-ui]) .terms dt { color: var(--muted); }
 :global([data-blast-ui]) .terms dd { min-width: 0; margin: 0px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .m-commitbar { display: none; }
-@media (width < 1220px) { :global([data-blast-ui]) .m-commitbar { position: sticky; bottom: calc(var(--shell-dock-clearance, 0px) + 0.8125rem); z-index: 35; margin-top: 0.8125rem; display: flex; align-items: center; gap: 0.8125rem; padding: 0.625rem 0.625rem 0.625rem 1.125rem; border-radius: var(--rd-f); background: var(--card); box-shadow: var(--sh-pop); } }
-@media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t { flex: 1 1 0%; display: flex; flex-direction: column; line-height: 1.3; } }
-@media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t b { font-size: 0.9375rem; font-weight: 700; } }
-@media (max-width: 1219px) { :global([data-blast-ui]) .m-commitbar .t span { font-size: 0.75rem; color: var(--muted); } }
-@media (max-width: 760px) { :global([data-blast-ui]) .mtiles { grid-template-columns: 1fr 1fr; } :global([data-blast-ui]) .mtiles b { font-size: 1rem; } }
+/* The page's one button where the buy form does not stand beside it: it stays in view over the page, with nothing drawn around it. */
+@media (width < 1220px) { :global([data-blast-ui]) .m-commitbar { position: sticky; bottom: calc(var(--shell-dock-clearance, 0px) + 0.8125rem); z-index: 35; margin-top: 1rem; display: grid; } }
 @media (max-width: 760px) {
   :global([data-blast-ui]) .m-commitbar { bottom: calc(var(--shell-phone-nav-height, 5.25rem) + .375rem); transition: transform var(--t3) var(--ease-drawer); }
-  /* While the tab bar slides away, Sell / Buy follows it down to the bottom edge. */
+  /* While the tab bar slides away, the button follows it down to the bottom edge. */
   :global(html[data-tabbar="hidden"] [data-kit]:has([data-shell-tabbar]):not(:has([data-shell-tabbar] :focus-visible)) ~ #main) .m-commitbar:not(:global([data-coin-page] *)) { transform: translateY(calc(var(--shell-phone-nav-height, 5.25rem) + .375rem - max(.625rem, env(safe-area-inset-bottom, 0px)))); }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   :global([data-blast-ui]) .m-commitbar { transition: none; }
 }
-/* The smallest phones: the button keeps its words on one line. */
-@media (max-width: 374px) { :global([data-blast-ui]) .m-commitbar { gap: .5rem; padding-inline-start: .75rem; } :global([data-blast-ui]) .m-commitbar.m-commitbar :global(.k-btn) { flex: none; max-width: none; } }
-:global([data-blast-ui]) .friends { padding: 1.3125rem; display: flex; flex-direction: column; gap: 0.5rem; }
 :global([data-blast-ui]) .fr-list { display: flex; flex-direction: column; margin: 0px -0.5rem; }
 :global([data-blast-ui]) .fr-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.5rem; border-radius: var(--r-sm); transition: background var(--t1) var(--ease-std); }
 @media (hover: hover) { :global([data-blast-ui]) .fr-row:hover { background: var(--raised); } }
@@ -107,13 +85,10 @@
 :global([data-blast-ui]) .fr-top .when { flex: 0 0 auto; font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .fr-top .fr-amt { flex: 0 0 auto; margin-left: auto; font-weight: 600; }
 :global([data-blast-ui]) .fr-why { font-size: 0.8125rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (min-width: 1220px) { :global([data-blast-ui]) .only-narrow { display: none !important; } }
 :global([data-blast-ui]) .ftag { flex: 0 0 auto; height: 1.125rem; padding: 0px 0.4375rem; border-radius: 62.4375rem; background: var(--info-soft); color: var(--info); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.01em; display: inline-flex; align-items: center; }
 :global([data-blast-ui]) .bk .ftag { font-weight: 600; }
 :global([data-blast-ui]) .wav { flex: 0 0 auto; border-radius: 62.4375rem; background: linear-gradient(140deg, hsl(var(--h) 70% 66%), hsl(calc(var(--h) + 52) 64% 50%)); }
 :global([data-blast-ui]) .tbl-note { margin: 0.625rem 0px 0px; font-size: 0.75rem; color: var(--muted); }
-:global([data-blast-ui]) .friends .side-h b { font-size: 0.9375rem; letter-spacing: -0.01em; }
-:global([data-blast-ui]) .cd-big { font: 700 2.125rem/1.1 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .side-note { margin: -0.375rem 0px 0px; }
 :global([data-blast-ui]) .side-note b { font-weight: 700; }
 :global([data-blast-ui]) .side-note b:global(.up) { color: var(--up); }
@@ -125,7 +100,7 @@
 @media (hover: hover) { :global([data-blast-ui]) .ovl:hover { color: var(--ink); } }
 @media (hover: hover) { :global([data-blast-ui]) .ovl:not(.on):hover { box-shadow: inset 0 0 0 1px var(--faint); } }
 :global([data-blast-ui]) .ovl:active { transform: scale(0.97); }
-:global([data-blast-ui]) .tabBody > .conc { margin: 0.125rem 0px 0.8125rem; }
+:global([data-blast-ui]) .tabBody > .conc { margin: 1rem 0px 0.8125rem; }
 :global([data-blast-ui]) .conc :global([data-progress-bar]) i { background: var(--ink-2); }
 :global([data-blast-ui]) .bfilters { margin-bottom: 0.3125rem; }
 :global([data-blast-ui]) .th-amt { font-size: 0.8125rem; color: var(--muted); }
@@ -133,17 +108,10 @@
 :global([data-blast-ui]) .fr-top .fr-amt b { font-weight: 700; }
 :global([data-blast-ui]) .fr-top .fr-amt b:global(.up) { color: var(--up); }
 :global([data-blast-ui]) .fr-top .fr-amt b:global(.down) { color: var(--down); }
-:global([data-blast-ui]) .m-commitbar .t b span { font-size: inherit; color: inherit; }
-@media (max-width: 760px) { :global([data-blast-ui]) .overlays::-webkit-scrollbar { display: none; } }
-@media (max-width: 760px) { :global([data-blast-ui]) .sec-title:has(> .overlays) { flex-wrap: wrap; row-gap: 0.625rem; } }
-@media (max-width: 760px) { :global([data-blast-ui]) .sec-title > .overlays { flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -1.3125rem; padding-inline: 1.3125rem; } }
 @media (max-width: 1219px) {
   :global([data-blast-ui]) .sale-page { padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); }
   :global([data-blast-ui]) .sale-page :is(a, button, [tabindex]) { scroll-margin-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
-  :global([data-blast-ui]) .m-commitbar .t { min-width: 0; overflow-wrap: anywhere; }
-  :global([data-blast-ui]) .m-commitbar > :is(a, button) { flex-shrink: 0; max-width: 50%; }
 }
-@media (max-width: 360px) { :global([data-blast-ui]) .m-commitbar .t b { font-size: 0.875rem; } }
 
 /* OA-13 additions in the design's language: paging, loading placeholders, errors and the disabled commit state. */
 :global([data-blast-ui]) .side-note-muted { margin: 0; font-size: 0.8125rem; color: var(--muted); text-align: center; }
@@ -151,7 +119,6 @@
 :global([data-blast-ui]) .err b { color: var(--ink); font-size: 1.0625rem; font-weight: 600; }
 
 /* CSP-safe styles (csp-style.tsx): neutral defaults until hydration applies the per-element values. */
-:global([data-blast-ui]) .bs i[data-csp-style] { width: 0; }
 :global([data-blast-ui]) .err-page { margin-top: 3.4375rem; }
 :global([data-blast-ui]) .plain.flush { margin: 0; }
 
@@ -203,8 +170,6 @@
 @media (max-width: 760px) {
   :global([data-blast-ui]) .sale-page { padding-bottom: 0; }
   :global([data-blast-ui]) .sale-page .sale-sec { padding: 1rem; }
-  :global([data-blast-ui]) .sale-page .sec-title > .overlays { margin-inline: -1rem; margin-block: -0.25rem; padding-inline: 1rem; padding-block: 0.25rem; scroll-padding-inline: 1rem; }
-  :global([data-blast-ui]) .sale-page .m-commitbar { border-radius: var(--rd-toolbar); }
 }
 
 :global([data-blast-ui]) .trading-chart-loading { height: 100%; display: grid; place-items: center; border-left: 1px solid var(--hair); border-bottom: 1px solid var(--hair); color: var(--muted); background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--hair) calc(25% - 1px), var(--hair) 25%); }
@@ -254,21 +219,13 @@
 :global([data-blast-ui]) .sale-top { min-width: 0; min-height: 2.875rem; padding-block: 0.125rem 0.5rem; }
 @media (min-width: 761px) and (pointer: coarse) { :global([data-blast-ui]) .sale-top { min-height: 3.625rem; } }
 :global([data-blast-ui]) .sale-main { min-width: 0; }
-:global([data-blast-ui]) .sale-head { margin-bottom: 1rem; }
+:global([data-blast-ui]) .sale-head { margin-bottom: 2.25rem; }
+@media (max-width: 760px) { :global([data-blast-ui]) .sale-head { margin-block: 0.5rem 1.75rem; } }
 @media (min-width: 1220px) {
   :global([data-blast-ui]) .sale-page { padding-inline-end: 0; }
   :global([data-blast-ui]) .sale-top { margin-right: calc(-1 * (var(--gap) + var(--aside))); }
 }
-:global([data-blast-ui]) .sale-body { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
-
-/* Pills: the stage and trust labels (24px, 12/600); the coin page's are 7px tiles. */
-:global([data-blast-ui]) .sale-pills { display: flex; flex-wrap: wrap; gap: 0.375rem; }
-:global([data-blast-ui]) .sale-pills :is(:global(.status), .sale-pill) { height: 1.5rem; padding: 0 0.625rem; gap: 0.3125rem; border-radius: 62.4375rem; font-size: 0.75rem; font-weight: 600; letter-spacing: 0; }
-:global([data-blast-ui]) .sale-pill { display: inline-flex; align-items: center; white-space: nowrap; background: var(--chip); color: var(--muted); }
-:global([data-blast-ui]) .sale-pill svg { width: 0.75rem; height: 0.75rem; flex: none; }
-:global([data-blast-ui]) .sale-pill.warn { background: var(--warn-soft); color: var(--warn); }
-/* The loading raise keeps the size of the real one, so nothing moves when the sale arrives. */
-:global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-foot { min-height: 2.75rem; }
+:global([data-blast-ui]) .sale-body { display: flex; flex-direction: column; gap: 1.5rem; min-width: 0; }
 
 /* The board cards: the card surface, 22px corners, 20px 22px inside. */
 :global([data-blast-ui]) .sale-card { display: flex; flex-direction: column; gap: 0.875rem; min-width: 0; margin: 0; padding: 1.25rem 1.375rem; }
@@ -276,59 +233,24 @@
 :global([data-blast-ui]) .sale-card .sec-title :is(h2, h3) { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -.02em; white-space: normal; }
 :global([data-blast-ui]) .sale-card .sec-title > span { color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 /* Rows: label left, value right in 600, set apart by space alone, as on a graduated coin's tabs. */
-:global([data-blast-ui]) .sale-card .kv { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
-:global([data-blast-ui]) .sale-card .kv > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 1rem; padding: 0; border: 0; font-size: 0.9375rem; line-height: 1.5rem; }
+:global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv { margin: 0; display: flex; flex-direction: column; gap: 0.75rem; }
+:global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.25rem 1rem; padding: 0; border: 0; font-size: 0.9375rem; line-height: 1.5rem; }
 /* A date that copies keeps its touch height without making its row taller than the others. */
-:global([data-blast-ui]) .sale-card .kv dd > span > button { margin-block: -0.25rem; }
-:global([data-blast-ui]) .sale-card .kv dt { color: var(--muted); }
-:global([data-blast-ui]) .sale-card .kv dd { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin: 0 0 0 auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+:global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv dd > span > button { margin-block: -0.25rem; }
+:global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv dt { color: var(--muted); }
+:global([data-blast-ui]) :is(.sale-card, .sale-flat) .kv dd { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem; margin: 0 0 0 auto; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 :global([data-blast-ui]) .sale-card .plain { margin: 0; color: var(--muted); font-size: 0.875rem; }
 :global([data-blast-ui]) .sale-card .row-retry { align-self: flex-start; }
-
-/* The main card: the raise at 44/650 in its coin beside its clock, a 10px fill, then the facts, 16px apart, 22px inside. */
-:global([data-blast-ui]) .sale-raise { display: flex; flex-direction: column; gap: 1rem; padding: 1.375rem; }
-:global([data-blast-ui]) .sale-raise-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.5rem 1.5rem; min-width: 0; min-height: 3.5rem; }
-:global([data-blast-ui]) .sale-raised { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.625rem; min-width: 0; }
-:global([data-blast-ui]) .sale-raised > :first-child { align-self: center; }
-:global([data-blast-ui]) .sale-raised > b { font-family: var(--display); font-size: 2.75rem; font-weight: 650; line-height: 1; letter-spacing: -.04em; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .sale-raised > :where(span:not([data-solid-activity])) { color: var(--muted); font-size: 0.9375rem; }
-:global([data-blast-ui]) .sale-raise-progress { display: flex; align-items: center; gap: 0.75rem; }
-:global([data-blast-ui]) .sale-raise-progress .sale-raise-bar { flex: 1; min-inline-size: 0; }
-:global([data-blast-ui]) .sale-raise-percent { color: var(--muted); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
-:global([data-blast-ui]) .sale-raise .sale-raise-bar { height: 0.625rem; margin: 0; border-radius: 62.4375rem; background: var(--track); }
-:global([data-blast-ui]) .sale-raise .sale-raise-bar:not([data-stage]) i { border-radius: 62.4375rem; background: linear-gradient(90deg, var(--pink), var(--pink-text)); }
-/* Label over figure: the raise's clock and the facts, open on the card. */
-:global([data-blast-ui]) :is(.sale-raise-time, .sale-facts > span) { display: flex; flex-direction: column; min-width: 0; line-height: 1.45; }
-:global([data-blast-ui]) :is(.sale-raise-time, .sale-facts > span) > span { color: var(--muted); font-size: 0.8125rem; }
-:global([data-blast-ui]) .sale-raise-time { margin-left: auto; align-items: flex-end; }
-:global([data-blast-ui]) .sale-raise-time b { font-size: 1.5rem; font-weight: 650; line-height: 1.2; letter-spacing: -.02em; }
-:global([data-blast-ui]) .sale-facts { display: flex; flex-wrap: wrap; gap: 0.75rem 2.5rem; }
-:global([data-blast-ui]) .sale-facts b { font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
-/* Without the right column the bar at the foot counts down, so the card keeps only the date. */
-@media (max-width: 1219px) {
-  :global([data-blast-ui]) .sale-raise-time[data-raise-fact="Closes"] b, :global([data-blast-ui]) .sale-raise-time[data-raise-fact="Opens"] { display: none; }
-}
-/* The state's line, only when the figures cannot say it: at the row's end, so the card keeps its height. */
-:global([data-blast-ui]) .sale-raise-foot { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0.75rem 1.5rem; }
-:global([data-blast-ui]) .sale-notice { margin: 0; color: var(--ink-2); font-size: 0.875rem; line-height: 1.45; }
-/* The terms in pairs, 16px apart; a card left without a pair takes the row; one column on phones. */
-:global([data-blast-ui]) .sale-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 1rem; }
-:global([data-blast-ui]) .sale-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* On a very wide screen the four cards share one row, so a label keeps its figure near. */
-@media (min-width: 2200px) { :global([data-blast-ui]) .sale-grid:has(> :nth-child(4)) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 :global([data-blast-ui]) .sale-about-cover { width: 100%; max-width: 36rem; aspect-ratio: 3 / 1; border-radius: var(--r-inner); }
 :global([data-blast-ui]) .sale-about-cover img { object-fit: contain; }
 /* About: the tagline and the creator's links as chips. */
-:global([data-blast-ui]) .sale-about { gap: 0.625rem; }
-/* The copy bylines' icons line up with the heading; their buttons' inline padding hangs outside. */
-:global([data-blast-ui]) .sale-about h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -.02em; }
+:global([data-blast-ui]) .sale-about { display: grid; justify-items: start; gap: 0.75rem; }
 :global([data-blast-ui]) .sale-about .sale-tag { max-width: 64ch; color: var(--muted); font-size: 0.9375rem; line-height: 1.45; }
 :global([data-blast-ui]) .sale-about .links { gap: 0.375rem; }
 :global([data-blast-ui]) .sale-about .links a { min-height: 2rem; padding: 0 0.75rem; border-radius: 0.5625rem; background: var(--chip); color: var(--ink); font-size: 0.8125rem; font-weight: 600; }
 @media (hover: hover) { :global([data-blast-ui]) .sale-about .links a:hover { background: var(--hair-2); } }
 @media (pointer: coarse) { :global([data-blast-ui]) .sale-about .links a { min-height: 44px; } }
-/* The record beyond the board's cards keeps the board's card. */
-:global([data-blast-ui]) .sale-card .tbl-wrap { margin: 0 -1.375rem; padding: 0 1.375rem; }
 
 /* The right column: the Blast ticket and People you follow. */
 :global([data-blast-ui]) .side-box { padding: 1.125rem; gap: 0.75rem; }
@@ -341,93 +263,28 @@
 :global([data-blast-ui]) .due-what > span { color: var(--ink-2); font-size: 0.8125rem; }
 :global([data-blast-ui]) .due-box > :is(a, button) { flex: 1 0 auto; width: auto; }
 :global([data-blast-ui]) .due-box > p { flex: 1 0 100%; margin: 0; text-align: start; }
-/* In the main column between phone and desktop widths, the box lines up with the raise and its button fits its words. */
+/* Money that came back, and that there is none to claim, take the height of the claim's button. */
+:global([data-blast-ui]) .one-line { min-height: 3rem; display: grid; align-content: center; }
+/* In the main column it stands on the page itself, without a box around it. Between phone and desktop widths its button fits its words. */
+:global([data-blast-ui]) .sale-position .side-box.side-box { padding: 0; background: none; }
 @media (min-width: 761px) and (max-width: 1219px) {
-  :global([data-blast-ui]) .sale-position .side-box { padding: 1.375rem; }
   :global([data-blast-ui]) .sale-position .side-box :is(:global(.k-btn), :global([data-claim])) { align-self: flex-start; width: auto; min-width: 15rem; }
   :global([data-blast-ui]) .sale-position .side-note-muted { text-align: start; }
-}
-:global([data-blast-ui]) :global(.card).friends { padding: 1rem 0.5rem 0.5rem; gap: 0; }
-/* An upcoming sale's access (approved 2026-11-20): the allowlist status line, then the viewer's figure or one sentence. */
-:global([data-blast-ui]) .access-status { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
-:global([data-blast-ui]) .access-mark { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 50%; background: var(--chip); color: var(--ink-2); }
-:global([data-blast-ui]) .access-mark > svg { width: 1.125rem; height: 1.125rem; }
-:global([data-blast-ui]) .access-mark[data-kind="listed"] { background: var(--ink); color: var(--card); }
-:global([data-blast-ui]) .access-mark[data-kind="not_listed"] { background: none; box-shadow: inset 0 0 0 0.09375rem var(--hair-2); color: var(--muted); }
-:global([data-blast-ui]) .access-who { display: flex; flex-direction: column; gap: 0.125rem; min-width: 0; }
-:global([data-blast-ui]) .access-who > b { font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.01em; }
-:global([data-blast-ui]) .access-who > span { font-size: 0.8125rem; color: var(--muted); overflow-wrap: anywhere; }
-:global([data-blast-ui]) .access-figure { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
-/* Every answer to the allowlist check takes the skeleton's height, so the button under it stays put. */
-:global([data-blast-ui]) :is(.access-figure, .access-answer) { min-height: 4.875rem; }
-:global([data-blast-ui]) .access-figure > span { font-size: 0.8125rem; color: var(--muted); }
-:global([data-blast-ui]) .access-figure > b { font-family: var(--display); font-size: 1.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -.04em; overflow-wrap: anywhere; }
-:global([data-blast-ui]) .access-retry { align-self: flex-start; }
-/* The failure wrapper keeps the box's column rhythm, like the checking region below. */
-:global([data-blast-ui]) .access-alert { display: flex; flex-direction: column; gap: inherit; }
-/* MA-8: the checking skeleton shows only after 300 ms, so a quick answer never flashes it. */
-:global([data-blast-ui]) .access-checking { display: flex; flex-direction: column; gap: inherit; animation: accessWait var(--t4) step-end; }
-@keyframes accessWait { from { opacity: 0; } }
-/* Reduced motion keeps the 300ms wait: it moves nothing, so it opts back in past the global cut (as LoadingIndicator does). */
-@media (prefers-reduced-motion: reduce) { :global([data-blast-ui]) .access-checking { animation: accessWait var(--t4) step-end !important; } }
-:global([data-blast-ui]) .access-note { margin: 0; font-size: 0.8125rem; color: var(--muted); }
-/* The phone and tablet card above the bottom bar. */
-:global([data-blast-ui]) :global(.card).access-card { padding: 1.125rem; }
-:global([data-blast-ui]) .access-flow { display: flex; flex-direction: column; gap: 0.875rem; }
-:global([data-blast-ui]) .access-flow > :global(.k-btn) { align-self: flex-start; }
-:global([data-blast-ui]) .friends h2 { margin: 0; padding: 0 0.625rem 0.5rem; font-size: 0.9375rem; font-weight: 650; }
-:global([data-blast-ui]) .friends .fr-list { margin: 0; }
-:global([data-blast-ui]) .friends .fr-row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) auto; align-items: center; gap: 0.625rem; min-height: 3.25rem; padding: 0.375rem 0.625rem; border-radius: var(--r-sm); }
-:global([data-blast-ui]) .friends .fr-row :global([data-person-avatar]) { width: 2rem; height: 2rem; }
-:global([data-blast-ui]) .friends .fr-row .t { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
-:global([data-blast-ui]) .friends .fr-row .t b { font-size: 0.875rem; font-weight: 600; }
-:global([data-blast-ui]) .friends .fr-why { color: var(--muted); font-size: 0.75rem; }
-:global([data-blast-ui]) .friends .fr-amt { font-size: 0.875rem; font-weight: 600; }
-:global([data-blast-ui]) .friends .fr-more { width: calc(100% - 1.25rem); margin: 0.25rem 0.625rem 0.375rem; }
-:global([data-blast-ui]) .sale-body .friends { margin: 0; }
-
-/* Momentum's four figures need about 9rem each to keep a label and figure on one line; a narrower card sets them 2 × 2. */
-:global([data-blast-ui]) .sale-card:has(> .mtiles) { container: tiles / inline-size; }
-@container tiles (max-width: 37.5rem) {
-  :global([data-blast-ui]) .mtiles { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* The Coin board's column cards are 18px inside. */
 :global(#aside) .sale-card { padding: 1.125rem; }
 
 @media (max-width: 760px) {
   :global([data-blast-ui]) .sale-top { min-height: calc(44px + 0.4375rem); padding-block: 0.25rem 0.1875rem; }
-  :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-head { min-height: 4.1875rem; }
-  :global([data-blast-ui]) .sale-page[aria-busy="true"] .sale-raise-foot { min-height: 0; }
-  :global([data-blast-ui]) .sale-raised > b { font-size: 2.25rem; }
-  :global([data-blast-ui]) .sale-grid { grid-template-columns: minmax(0, 1fr); }
   :global([data-blast-ui]) .sale-card { padding: 1.125rem; }
 }
 
 :global([data-blast-ui]) :is(.backer-expand, .backer-expanded) { display: none; }
 @media (max-width: 760px) {
-  :global([data-blast-ui]) .sale-raise { gap: .625rem; padding: 1rem; }
-  /* The target and the closing date share the line under the figure; a live commitment is a badge set into the card's edge, so nothing below moves. */
-  :global([data-blast-ui]) .sale-raised { display: contents; }
-  :global([data-blast-ui]) .sale-raise:not([data-phase="pending"]) .sale-raised > b { flex: 1 1 calc(100% - 2.25rem); }
-  :global([data-blast-ui]) .sale-raise { position: relative; }
-  :global([data-blast-ui]) .sale-raise .sale-raised > :global([data-solid-activity]) { position: absolute; top: -0.6875rem; right: 1rem; padding-inline: 0.5rem; background: linear-gradient(var(--chip), var(--chip)), var(--bg); box-shadow: 0 0 0 0.1875rem var(--bg); }
-  :global([data-blast-ui]) .sale-raise-head { min-height: 0; align-items: baseline; justify-content: flex-start; gap: 0.25rem 0.5rem; }
-  :global([data-blast-ui]) .sale-raise-head > .sale-raised > :first-child { align-self: center; }
-  :global([data-blast-ui]) .sale-raise-head > .sale-raise-time { flex-direction: row; align-items: baseline; gap: 0.375rem; margin-left: 0; }
-  :global([data-blast-ui]) .sale-raise-time b { font-size: 0.8125rem; line-height: inherit; letter-spacing: 0; }
-  :global([data-blast-ui]) .sale-raise-foot { gap: 0.5rem; }
-  :global([data-blast-ui]) .sale-notice { order: -1; flex-basis: 100%; }
-  :global([data-blast-ui]) .sale-facts { gap: 0.25rem 1rem; }
-  :global([data-blast-ui]) .sale-facts > span { flex-direction: row; align-items: baseline; gap: 0.375rem; }
-  :global([data-blast-ui]) .sale-facts b { font-size: 0.875rem; }
-  /* Its label starts where the cards' headings do. */
-  :global([data-blast-ui]) .sale-disclosure > summary[data-ui-disclosure][data-ui-variant] { --control-pad-start: 1.125rem; --control-pad-end: 1.125rem; }
-  :global([data-blast-ui]) .sale-disclosure > summary { --control-height: max(44px, 2.75rem); display: flex; width: 100%; height: auto; color: var(--ink); font-size: 1.0625rem; letter-spacing: -.02em; }
-  :global([data-blast-ui]) .sale-disclosure > .sale-card { margin-top: .75rem; }
-  :global([data-blast-ui]) .sale-page .sec-title > .overlays { flex-wrap: wrap; margin: 0; padding: 0; overflow: visible; }
-  :global([data-blast-ui]) .sale-card .tbl-wrap { margin: 0; padding: 0; overflow: visible; }
+  :global([data-blast-ui]) .tbl-wrap { overflow: visible; }
   :global([data-blast-ui]) .sale-page .tbl { min-width: 0; table-layout: fixed; }
   :global([data-blast-ui]) .sale-page .tbl :is(th, td) { height: auto; padding: .25rem; overflow-wrap: anywhere; }
+  :global([data-blast-ui]) .sale-page .tbl :is(th, td):nth-child(2) { padding-inline-start: 0; }
   :global([data-blast-ui]) .sale-page .tbl .r { width: 36%; }
   :global([data-blast-ui]) .tbl .backer-desktop, :global([data-blast-ui]) .tbl .ftag { display: none; }
   :global([data-blast-ui]) .tbl .backer-expand { display: table-cell; width: 2.75rem; padding-inline: 0; }

@@ -80,7 +80,7 @@ test("a confirmed contribution closes its window and says so once, and one that 
     // on a later macrotask, and until then a short balance still offers "Add TSUI", which closes the dialog.
     const buy = await waitFor(() => {
       const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [id^="go-"]');
-      return button && !isOff(button) && button.textContent!.startsWith("Buy allocation") && button;
+      return button && !isOff(button) && button.textContent!.startsWith("Buy ALON") && button;
     }, "an enabled buy button");
     await act(async () => { buy.click(); buy.click(); });
     await waitFor(() => calls > 0 && /Confirm in your wallet/.test(container.textContent!), "the press to reach signing");

@@ -5,26 +5,26 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { creatorNextStep } from "./creator-next-step.tsx";
 
-const words = (node: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(<>{node}</>).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+function step(detail: ReturnType<typeof fixtureDetail>, now = FIXTURE_NOW) {
+  const next = creatorNextStep(detail, now);
+  return next && [renderToStaticMarkup(<>{next.say}</>).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), next.share];
+}
 
 test("the creator's next step follows the contract and the keeper: share while it raises, never a close or launch button", () => {
-  const live = creatorNextStep(fixtureDetail("mrdn"), FIXTURE_NOW)!;
-  assert.deepEqual([live.title, live.tone, live.share], ["Live", "open", true]);
-  assert.match(words(live.say), /Share it to fill it\. At the target Blast launches the pool on .*under it, backers are refunded\./);
+  const live = fixtureDetail("mrdn");
+  const ended = FIXTURE_NOW + 7 * 3_600_000;
+  const raised = (atoms: string) => ({ ...live, presale: { ...live.presale, raised_atoms: atoms } });
 
-  const pending = creatorNextStep(fixtureDetail("sabl"), FIXTURE_NOW)!;
-  assert.deepEqual([pending.title, pending.tone, pending.share], ["Opens soon", "upcoming", true]);
+  assert.deepEqual(step(raised("1")), ["Share it to fill it. Once full, Blast launches it on Cetus .", true]);
+  assert.deepEqual(step(raised(live.presale.target_atoms)), ["When it closes, Blast launches it on Cetus for you.", true]);
+  assert.match(String(step(fixtureDetail("sabl"))), /^Opens .*\. Share it so buyers are ready\.,true$/);
+  assert.match(String(step(fixtureDetail("cblt"))), /^Blast launches it on .* for you\.,false$/);
 
-  const funded = creatorNextStep(fixtureDetail("cblt"), FIXTURE_NOW)!;
-  assert.deepEqual([funded.title, funded.tone, funded.share], ["Funded", "funded", false]);
-  assert.match(words(funded.say), /Blast launches the pool on .* for you\./);
+  // Past its end an open sale is closed until the keeper settles it, and what it took says how.
+  assert.deepEqual(step(raised(live.presale.target_atoms), ended), ["Blast launches it on Cetus for you.", false]);
+  assert.deepEqual(step(raised("1"), ended), ["It is not full, so buyers get all their money back.", false]);
 
-  // Past its end an open sale is closed until the keeper settles it.
-  const ended = creatorNextStep(fixtureDetail("mrdn"), FIXTURE_NOW + 7 * 3_600_000)!;
-  assert.deepEqual([ended.title, ended.share], ["Closed", false]);
-
-  // A trading coin has its own page and a missed sale its refunds: no creator card.
-  assert.equal(creatorNextStep(fixtureDetail("kstl"), FIXTURE_NOW), null);
-  assert.equal(creatorNextStep(fixtureDetail("hlcn"), FIXTURE_NOW), null);
-  for (const key of ["mrdn", "sabl", "cblt"]) assert.doesNotMatch(words(creatorNextStep(fixtureDetail(key), FIXTURE_NOW)!.say), /price/i);
+  // A trading coin has its own page and a cancelled sale its refunds.
+  assert.equal(step(fixtureDetail("kstl")), null);
+  assert.equal(step(fixtureDetail("hlcn")), null);
 });

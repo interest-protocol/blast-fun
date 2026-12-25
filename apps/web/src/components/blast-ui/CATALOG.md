@@ -2894,19 +2894,6 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-phone-withdraw-counting` | Phone wallet, Withdraw flow sheet: Undo enabled | phone |
 | `wallet-phone-withdraw-done` | Phone wallet, Withdraw flow sheet: Sent | phone |
 
-### CreatorStepCard
-
-[blocks/launch/CreatorStepCard.tsx](blocks/launch/CreatorStepCard.tsx) · examples [blocks/launch/CreatorStepCard.example.tsx](blocks/launch/CreatorStepCard.example.tsx) · `/dev/ui#blocks/launch/CreatorStepCard`
-
-The creator's own card on their presale: the stage as a status chip, one line on what happens next, and Share while it raises.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `creator-step-live` | Raising: share to fill it | both |
-| `creator-step-upcoming` | Before it opens | both |
-| `creator-step-funded` | Funded: the keeper launches | both |
-| `creator-step-closed` | Closed: settling | both |
-
 ### LaunchBalance
 
 [blocks/launch/LaunchBalance.tsx](blocks/launch/LaunchBalance.tsx) · examples [blocks/launch/LaunchBalance.example.tsx](blocks/launch/LaunchBalance.example.tsx) · `/dev/ui#blocks/launch/LaunchBalance`

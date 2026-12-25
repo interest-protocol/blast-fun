@@ -12,7 +12,7 @@ type Dock = NonNullable<ComponentProps<typeof TransactionForm>["dock"]>;
 export type CommitPlace = "sheet" | "window" | "page" | Readonly<{ dock: Dock }>;
 
 /** Its frame. The window scrolls the form behind its button; a sheet does that itself. */
-export const panelClass = (place: CommitPlace) => clsx(styles.panel, place === "window" && styles.window);
+export const panelClass = (place: CommitPlace) => clsx(styles.panel, place === "window" && styles.window, place === "page" && styles.page);
 
 const sheetDock: Dock = (end) => <SheetDock>{end}</SheetDock>;
 const windowDock: Dock = (end) => <div className={styles.windowDock}>{end}</div>;

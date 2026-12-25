@@ -5,7 +5,7 @@ import { useRef, type ComponentPropsWithRef, type KeyboardEvent, type MouseEvent
 
 import { useStateReveal } from "./form-motion.tsx";
 import { guardDoubleTap, isSecondTap } from "./double-tap.ts";
-import { AlertCircleIcon } from "../Icons.tsx";
+import { AlertCircleIcon, LockIcon } from "../Icons.tsx";
 import { KitButton } from "./KitButton.tsx";
 import { Spinner } from "./Spinner.tsx";
 import styles from "./MainAction.module.css";
@@ -14,8 +14,13 @@ import styles from "./MainAction.module.css";
 export type ActionBlock = Readonly<{
   /** Replaces the verb: what to do ("Enter an amount") or what is wrong ("Not enough SUI"). No full stop. */
   reason: string;
-  /** `fill` (default): something is still missing. `wrong`: what was entered cannot go through; it gets a warning mark. */
-  tone?: "fill" | "wrong";
+  /**
+   * `fill` (default): something is still missing. `wrong`: what was entered cannot go through; it gets a warning mark.
+   * `locked`: nothing the trader enters opens it, only time or somebody else; it gets a lock.
+   */
+  tone?: "fill" | "wrong" | "locked";
+  /** Read out in place of a reason that holds a running time, which would be read again at every tick. */
+  said?: string;
   /** A press solves it, and `reason` names what the press does ("Use $5 minimum"). It never runs the action itself. */
   fix?: () => void;
   /** Without a fix, where a press leads: focus the field to fill in, open the part of the form that holds it, or read a balance again. */
@@ -43,7 +48,7 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
 }>;
 
 /** The kit look of each state; a reason sits on the quiet fill. */
-const VARIANTS = { blocked: "default", wrong: "default", waiting: "default", fix: "ink", done: "primary" } as const;
+const VARIANTS = { blocked: "default", wrong: "default", locked: "default", waiting: "default", fix: "ink", done: "primary" } as const;
 
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
@@ -177,14 +182,15 @@ export function MainAction({ verb, block, waiting, working, done, onPress, buys 
       aria-disabled={act === null}
       block
       data-cursor={buys && act?.kind === "trade" ? "buy" : undefined}
-      className={clsx(styles.main, (look === "blocked" || look === "wrong" || look === "waiting") && styles.blocked, look === "waiting" && styles.waiting, className)}
+      className={clsx(styles.main, look && VARIANTS[look] === "default" && styles.blocked, look === "locked" && styles.shut, look === "waiting" && styles.waiting, className)}
       size="xl"
       status={look === "done" ? "done" : "idle"}
       variant={look ? VARIANTS[look] : "primary"}
       wrap
     >
       <span className={clsx("num", styles.words)} ref={shown}>
-        {look === "wrong" ? <AlertCircleIcon strokeWidth={2.2} className={styles.warning} /> : null}
+        {look === "wrong" ? <AlertCircleIcon className={clsx(styles.mark, styles.wrong)} strokeWidth={2.2} /> : null}
+        {look === "locked" ? <LockIcon className={clsx(styles.mark, styles.locked)} /> : null}
         {busy ? <span className={styles.ring}><Spinner weight="thin" /></span> : null}
         {words}
       </span>
@@ -212,9 +218,9 @@ function stateOf({ verb, block, waiting, working, done, onPress }: Omit<MainActi
   if (done) return { words: done, spoken: done, look: "done" };
   if (working) return { words: working, spoken: working, busy: true };
   if (block) {
-    const { reason, tone, fix, goTo } = block;
-    if (fix) return { words: reason, spoken: reason, look: "fix", act: { kind: "fix", run: fix } };
-    return { words: reason, spoken: reason, look: tone === "wrong" ? "wrong" : "blocked", ...(goTo && { act: { kind: "go", run: goTo } }) };
+    const { reason, said = reason, tone = "fill", fix, goTo } = block;
+    if (fix) return { words: reason, spoken: said, look: "fix", act: { kind: "fix", run: fix } };
+    return { words: reason, spoken: said, look: tone === "fill" ? "blocked" : tone, ...(goTo && { act: { kind: "go", run: goTo } }) };
   }
   if (waiting) return { words: verb, spoken: typeof waiting === "string" ? waiting : undefined, look: "waiting", busy: true };
   return { words: verb, act: { kind: "trade", run: onPress } };

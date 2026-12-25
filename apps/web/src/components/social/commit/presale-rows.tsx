@@ -32,10 +32,26 @@ export function unlockRows(vesting: NonNullable<CommitSaleRead["terms"]>["buyer_
   ];
 }
 
+/** How long after a buyer's own claim their coins come: "1 mo", "over 4 mo", "1 mo to 4 mo". */
+export function unlockSpan({ cliff_ms, duration_ms }: NonNullable<NonNullable<CommitSaleRead["terms"]>["buyer_vesting"]>): string {
+  const cliff = Number(cliff_ms), whole = Number(duration_ms);
+  if (cliff >= whole) return vestingDurationText(whole);
+  return cliff > 0 ? `${vestingDurationText(cliff)} to ${vestingDurationText(whole)}` : `over ${vestingDurationText(whole)}`;
+}
+
+/** Until when the money is locked and when the coins come: the one sentence of the form on the presale's own page. */
+export function moneyNote(vesting: NonNullable<CommitSaleRead["terms"]>["buyer_vesting"]): string {
+  const locked = "Your money is locked until the sale ends.";
+  if (vesting === undefined) return locked;
+  return `${locked} Coins come ${vesting === null ? "at launch" : `${unlockSpan(vesting)} after you claim`}.`;
+}
+
 const FULL_REFUND = "Full refund";
 /** Only for a sale that has its target: under the amount it gets, and on the row of what is filled. */
 export const CLOSED_NOW = "If it closed now";
 export const TARGET_MISSED = "If target missed";
+
+const walletRow = (label: string, wallet: string | null): FormFact[] => (wallet ? [{ label, value: shortAddress(wallet) }] : []);
 
 /**
  * Who may buy, which wallet that was checked for, and when everyone may. A sale that never had a list has nothing to say
@@ -43,16 +59,15 @@ export const TARGET_MISSED = "If target missed";
  */
 function accessRows({ detail, input: { viewer: { allowlist }, nowMs }, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; wallet: string | null }>): FormFact[] {
   if (!detail.presale.allowlisted) return [];
-  const walletRow = (label: string): FormFact[] => (wallet ? [{ label, value: shortAddress(wallet) }] : []);
   if (everyonePhase(detail, nowMs)) return [
     { label: "Who can join", value: "Anyone" },
-    ...walletRow("Your wallet"),
+    ...walletRow("Your wallet", wallet),
     { label: "Open to everyone", value: "Now" },
   ];
   const opensMs = detail.terms?.public_buy?.from_ms ?? 0;
   return [
     { label: "Who can join", value: allowlist?.on ? "Allowlist, you’re on it" : "Allowlist only", tone: allowlist?.on === false ? "warn" : undefined },
-    ...walletRow(allowlist ? "Wallet checked" : "Your wallet"),
+    ...walletRow(allowlist ? "Wallet checked" : "Your wallet", wallet),
     ...(opensMs > nowMs ? [{ label: "Open to everyone", value: `In ${timeLeft(opensMs - nowMs)}` }] : []),
   ];
 }
@@ -62,14 +77,20 @@ function accessRows({ detail, input: { viewer: { allowlist }, nowMs }, wallet }:
  * out again, so a target once met stays met: then it takes only a part of each payment, and the rest comes back. A
  * sale that stops at its target takes only what is left of it, and the rest comes back with the buy.
  */
-function outcomeRow({ presale }: CommitSaleRead, { accepted, partly, met, fill }: CommitTerms): FormFact {
-  if (partly && accepted > 0n) {
-    const room = saleMoney(presale, atomsText(accepted, presale.quote_decimals), accepted.toString());
-    return { label: "Room left", value: `${room}, rest back at once`, tone: "warn" };
-  }
+function outcomeRow(detail: CommitSaleRead, terms: CommitTerms): FormFact {
+  const [room] = roomRow(detail, terms);
+  if (room) return room;
+  const { met, fill } = terms;
   if (!met) return { label: TARGET_MISSED, value: FULL_REFUND };
   const percent = fill < 1 ? Math.max(1, Math.min(99, Math.round(fill * 100))) : 100;
   return { label: CLOSED_NOW, ...(percent < 100 ? { value: `${percent}% filled, rest refunded`, tone: "warn" as const } : { value: "100% filled" }) };
+}
+
+/** A payment over what is left of a sale that stops at its target. */
+function roomRow({ presale }: CommitSaleRead, { accepted, partly }: CommitTerms): FormFact[] {
+  if (!partly || accepted === 0n) return [];
+  const room = saleMoney(presale, atomsText(accepted, presale.quote_decimals), accepted.toString());
+  return [{ label: "Room left", value: `${room}, rest back at once`, tone: "warn" }];
 }
 
 /** What a commitment made now comes to. `held`: the trader already has one, whose own rows say when it unlocks. `wallet`: the address it comes from. */
@@ -110,6 +131,12 @@ export function presaleDetails({ detail, input, page }: Readonly<{ detail: Commi
     ...mcapRows(detail),
     ...(page ? [{ label: "All terms", value: <KitButtonLink href={`/presale/${detail.presale.presale_id}`} intent onClick={page.onOpen} size="xs" variant="text">Presale page</KitButtonLink> }] : []),
   ];
+}
+
+/** On the presale's own page, which says the terms around the form: only what this payment changes, and the rest behind Details. */
+export function pageFormRows({ detail, input, terms, wallet }: Readonly<{ detail: CommitSaleRead; input: CommitInput; terms: CommitTerms; wallet: string | null }>): Readonly<{ facts: readonly FormFact[]; details: readonly FormFact[] }> {
+  const { allowlist } = input.viewer;
+  return { facts: roomRow(detail, terms), details: [...limitRows(detail, input), ...(allowlist ? walletRow("Wallet checked", wallet) : [])] };
 }
 
 /** What a commitment gets, and when. `ended`: the sale takes no more, so a missed target is certain. */

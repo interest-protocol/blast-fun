@@ -11,15 +11,23 @@ import { isRounding } from "./curve-risk.ts";
 
 type TokenRecipient = SocialPresaleTerms["supply"]["recipients"][number];
 
-/** The price the pool opens at against the price backers pay. Both are fixed when the sale is created. */
-function launchStat(terms: SocialPresaleTerms): CoinStat | undefined {
-  const entry = exactDecimal(terms.presale_price_quote);
-  const launch = exactDecimal(terms.launch_price_quote);
+export type LaunchChange = Readonly<{ dir: "up" | "down" | "flat"; pct: string; bps: number }>;
+
+/** The price the pool opens at against the price backers pay, both in the sale's own coin and fixed when it is created. Flat within a rounding of each other. */
+export function launchChange(terms: SocialPresaleTerms | null): LaunchChange | null {
+  const entry = exactDecimal(terms?.presale_price_quote);
+  const launch = exactDecimal(terms?.launch_price_quote);
   const change = entry && launch && gainOver(launch, entry);
+  if (!change) return null;
+  const bps = (Number(terms?.launch_price_quote) / Number(terms?.presale_price_quote) - 1) * 10_000;
+  return isRounding(bps) ? { dir: "flat", pct: "0%", bps: 0 } : { dir: change.dir, pct: change.pct, bps };
+}
+
+function launchStat(terms: SocialPresaleTerms): CoinStat | undefined {
+  const change = launchChange(terms);
   if (!change) return undefined;
-  const value = (Number(terms.launch_price_quote) / Number(terms.presale_price_quote) - 1) * 10_000;
-  if (isRounding(value)) return { text: "Same", value: 0, unbanded: true, say: "The coin launches at the price backers pay" };
-  return { text: change.pct, value, say: `The coin launches ${change.pct.slice(1)} ${change.dir === "down" ? "below" : "above"} the price backers pay` };
+  if (change.dir === "flat") return { text: "Same", value: 0, unbanded: true, say: "The coin launches at the price backers pay" };
+  return { text: change.pct, value: change.bps, say: `The coin launches ${change.pct.slice(1)} ${change.dir === "down" ? "below" : "above"} the price backers pay` };
 }
 
 /** Whether the team can sell at launch. The schedule is linear and nobody can cancel it. A lock nobody read is unknown, never "unlocked". */
