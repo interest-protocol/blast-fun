@@ -10,7 +10,7 @@ import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindo
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { followSwipe, UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { OpenOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
 import { actionVerb } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
@@ -149,7 +149,7 @@ function Types({ type, onType, pages }: Readonly<{ type: TradeType; onType: (typ
   return <>
     <div className={styles.types} ref={bar} onClick={({ target }) => {
       // The tab that is open already goes to the top of its list.
-      if (target instanceof Element && target.closest('[role="tab"]')?.getAttribute("aria-selected") === "true") window.scrollTo({ top: 0, behavior: "smooth" });
+      if (target instanceof Element && target.closest('[role="tab"]')?.getAttribute("aria-selected") === "true") window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
     }}><UnderlineTabs label="Ways to trade" names={TRADE_NAMES} onTab={pick} tab={type} tabs={TRADE_TYPES} /></div>
     <div className={styles.lane} onPointerDownCapture={() => { finger.current = true; }}>
       <PhoneListCard flush heading={TRADE_NAMES[type]} onPage={(page) => onType(TRADE_TYPES[page]!)} onSwipe={(position) => { if (finger.current) followSwipe(bar.current, position); }}

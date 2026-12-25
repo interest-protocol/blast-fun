@@ -148,6 +148,8 @@ export function PositionList({ coins, closed = [], pending = false, action, clos
     action: Boolean(action),
     pending,
     search: { placeholder: "Search positions", value: query, onChange: pending ? undefined : (text: string) => change({ query: text }) },
+    // Such a page puts the cash right under these rows.
+    short: onPick ? 5 : undefined,
     filter: onPick ? undefined : <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
     empty: searching && all.length ? <NoMatches what="positions" onClear={() => change({ query: "" })} /> : none,
     end: total > shown || dust ? <End dust={dust} folded={folded} more={total > shown ? () => set({ view, query, shown: shown + PAGE }) : undefined} onFold={onHideSmallBalancesChange} /> : undefined,
