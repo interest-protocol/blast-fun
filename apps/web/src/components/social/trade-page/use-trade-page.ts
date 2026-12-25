@@ -61,7 +61,8 @@ export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; un
   const press = (next: TradePageState) => { if (!held) go(next); };
   return {
     state: current,
-    pickType: (type: TradeType) => press(pickType(current, type)),
+    /** `side`: the one the type opens on; left out, the side stays. */
+    pickType: (type: TradeType, side?: TradeSide) => press(pickType(side && coin !== null ? openSide(current, coin, side) : current, type)),
     openCoin: (coin: string) => press(openCoin(current, coin)),
     open: (coin: string, side: TradeSide) => press(openSide(current, coin, side)),
     openSide: (side: TradeSide) => { if (coin !== null) press(openSide(current, coin, side)); },

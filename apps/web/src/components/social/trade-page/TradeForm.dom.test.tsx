@@ -6,6 +6,8 @@ import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/soci
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { ALON_ID, ALON_READ } from "../../../../test/fixtures/social/commit/alon.ts";
+import { WALLET_FACTS } from "../../../../test/fixtures/social/commit/wallet-reads.ts";
+import type { CommitFacts, CommitKit } from "../commit/commit-kit.ts";
 import type { MarketView } from "./trade-market-view.ts";
 import type { TradeSendInput, TradeSendResult } from "../trade/trade-kit.ts";
 
@@ -28,6 +30,8 @@ const { createSessionSignerSource } = await import("#web/components/launchpad/tr
 const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { createCommitQuotes } = await import("../commit/commit-quote.ts");
+const { commitSaleOf, commitViewerOf } = await import("../commit/commit-view.ts");
 const { TradeForm } = await import("./TradeForm.tsx");
 const { useTradeCoin } = await import("./use-trade-coin.ts");
 const { useTradePage } = await import("./use-trade-page.ts");
@@ -47,11 +51,11 @@ function Page({ owner }: Readonly<{ owner: string }>) {
   const { coin } = useTradeCoin(state.coin, KNOWN);
   return <>
     <button data-row="" onClick={() => openCoin(coinKey(LUMEN.coinType)!)}>Lumen</button>
-    <TradeForm balances={null} closed={false} coin={coin} onForm={({ type, side }) => followForm(type, side)} onHeld={setHeld} onSide={ignore} onSwap={() => pickType("swap")} retry={null} state={state} view={state.coin === coinKey(KESTREL.coinType) ? KESTREL_VIEW : undefined} />
+    <TradeForm balances={null} closed={false} coin={coin} onForm={({ type, side }) => followForm(type, side)} onHeld={setHeld} onSide={ignore} onSwap={() => pickType("swap", "buy")} retry={null} state={state} view={state.coin === coinKey(KESTREL.coinType) ? KESTREL_VIEW : undefined} />
   </>;
 }
 
-async function open(t: TestContext) {
+async function open(t: TestContext, commitKit?: CommitKit) {
   const sent: TradeSendInput[] = [];
   const quoted = Promise.withResolvers<void>();
   const traded = Promise.withResolvers<TradeSendResult>();
@@ -86,7 +90,7 @@ async function open(t: TestContext) {
   const render = (owner: string) => act(async () => root.render(withQueryClient(client, (
     <AppRouterContext value={{} as never}><SearchParamsContext value={new URLSearchParams(window.location.search)}>
       <SocialViewerProvider signedIn getAccessToken={async () => null}>
-        <FeedOverlaysProvider value={{ tradeKit: { send } } as never}><LaunchpadSignerSourceProvider source={signers.source}><Page owner={owner} /></LaunchpadSignerSourceProvider></FeedOverlaysProvider>
+        <FeedOverlaysProvider value={{ tradeKit: { send }, commitKit } as never}><LaunchpadSignerSourceProvider source={signers.source}><Page owner={owner} /></LaunchpadSignerSourceProvider></FeedOverlaysProvider>
       </SocialViewerProvider>
     </SearchParamsContext></AppRouterContext>
   ))));
@@ -170,6 +174,31 @@ test("a limit on a coin still in presale says so and leads to its form, which is
   await waitFor(() => !page.container.querySelector(`a[href="/presale/${ALON_ID}"]`) && page.pays() === "", "an ordinary swap with nothing typed", 5_000);
   await page.back(`type=limit&coin=${ALON.coinType}`);
   await waitFor(() => page.title() === "Limit order" && !page.button().textContent!.includes("presale"), "a limit that waits for its price", 5_000);
+});
+
+test("a buy into a presale that went in leaves an empty form on the page, so a second press sends nothing", async (t) => {
+  const detail = { ...ALON_READ, presale: { ...ALON_READ.presale, start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000 } };
+  const facts = commitSaleOf(detail, { suiUsd: null })!;
+  const quotesClient = createTestQueryClient();
+  const quotes = createCommitQuotes<CommitFacts>({ client: quotesClient, read: async () => ({
+    detail, sale: facts, viewer: { ...commitViewerOf({ sale: facts, wallet: null, entry: null, allowlist: null }), quoteBalance: 50 }, wallet: { ...WALLET_FACTS, address: WALLET }, blockers: [], proof: null,
+  }) });
+  t.after(() => { quotes.dispose(); quotesClient.clear(); });
+  let sends = 0;
+  const page = await open(t, { quotes, quotePayment: async () => assert.fail("the sale takes SUI"), signedIn: true, signIn: ignore, deposit: ignore, send: async (_facts, _input, options) => {
+    sends += 1;
+    options?.onConfirmed?.();
+    return { status: "sent", digest: "presale-buy" } as Awaited<ReturnType<CommitKit["send"]>>;
+  } });
+  await page.back(`coin=${ALON.coinType}`);
+  const go = () => page.container.querySelector<HTMLButtonElement>('[id^="go-"]');
+  await waitFor(go, "the presale's form", 5_000);
+  await page.type("2");
+  await waitFor(() => go()!.getAttribute("aria-disabled") !== "true", "a ready button", 5_000);
+  await act(async () => go()!.click());
+  await waitFor(() => sends === 1 && page.pays() === "", "an empty form after the buy", 5_000);
+  await act(async () => go()!.click());
+  assert.equal(sends, 1);
 });
 
 test("an amount goes from Swap to Limit and back, but text an order refuses never becomes a number in Swap", async (t) => {

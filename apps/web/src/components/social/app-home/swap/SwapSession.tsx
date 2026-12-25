@@ -98,8 +98,8 @@ type SwapSessionProps = Readonly<{
   trendingLimit: number;
   desktopQuickPicks: boolean;
   recent: readonly WalletCoinView[];
-  /** Closes the window it stands in: a buy into a presale went in, or its page opens. */
-  onClose: () => void;
+  /** Closes the window it stands in: a buy into a presale went in, or its page opens. Left out by a page the form is part of, where the next buy starts empty. */
+  onClose?: () => void;
   onRecent: (coin: WalletCoinView) => void;
   /** A trade filled: the screen's celebration. */
   onTraded?: (end: SwapTradeEnd) => void;
@@ -436,7 +436,7 @@ function CoinPageSwap({ coin, onFlip, state }: Readonly<{ coin: WalletCoinView; 
     reading: false,
     cta: { label: `Open ${coin.symbol}’s page`, enabled: true, busy: false, action: "page" },
     press: () => {
-      state.onClose();
+      state.onClose?.();
       router.push(coinPagePath(coin.coinType));
     },
     flip: () => onFlip(EMPTY_TRADE_AMOUNT),
@@ -552,9 +552,10 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
 function SwapPresale({ sale, state: { active, onClose, pair, setPicking, turn, saleDraft, setSaleDraft, setBuyingSale } }: Readonly<{ sale: OpenPresale; state: ViewState }>) {
   const form = `${turn}:${sale.presaleId}`;
   return pair.get && <PresaleForm active={active} coin={pair.get} draft={saleDraft?.form === form ? saleDraft.draft : undefined} key={form} onChangeCoin={() => setPicking({ side: "get", query: "" })}
-    onClose={onClose} onDraftChange={(draft) => setSaleDraft({ form, draft })} onPendingChange={setBuyingSale} payCoin={pair.pay} place={SWAP_PLACE} sale={sale} />;
+    closes={onClose !== undefined} onClose={onClose ?? stay} onDraftChange={(draft) => setSaleDraft({ form, draft })} onPendingChange={setBuyingSale} payCoin={pair.pay} place={SWAP_PLACE} sale={sale} />;
 }
 const SWAP_PLACE = { dock: swapDock };
+const stay = () => undefined;
 
 function slippageView(
   state: ViewState, controls: SwapControls, locked: boolean, action: SwapDialogView["action"],

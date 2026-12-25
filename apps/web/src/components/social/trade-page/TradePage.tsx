@@ -106,7 +106,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
 type DesktopProps = Omit<ComponentProps<typeof TradeForm>, "onSwap"> & Pick<ComponentProps<typeof TradeMarketCard>, "expected" | "onMoved"> & Readonly<{
   address: string | undefined; guest: boolean; held: boolean; nowMs: number;
   portfolio: TradePortfolio; switching: boolean; orders: OpenOrders | undefined;
-  onType: (type: TradeType) => void;
+  onType: (type: TradeType, side?: TradeSide) => void;
   onCoin: (coinType: string) => void;
   onFollowed: (coin: WalletCoinView) => void;
   /** Takes the form to a side of the coin on the page. */
@@ -138,7 +138,7 @@ function DesktopTrade({ address, guest, held, nowMs, portfolio, switching, order
         </div>
       </div>
       <div className={styles.trade} ref={place}>
-        <TradeForm {...form} onSwap={() => onType("swap")} />
+        <TradeForm {...form} onSwap={() => onType("swap", "buy")} />
         <CoinPositionSlot orders={false} />
       </div>
       <div className={clsx("k-card m", fade.surface, styles.portfolio)} id="trade-list-portfolio-panel" inert={held}>
