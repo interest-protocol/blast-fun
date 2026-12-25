@@ -26,13 +26,13 @@ import { PasteChip } from "../../../kit/PasteChip.tsx";
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile, type TileTone } from "../../../kit/Tile.tsx";
-import dock from "../../../kit/window-dock.module.css";
 import type { AmountPick, QuickPercents } from "../../../preset-prefs.ts";
 import { AmountPresets } from "../../coin/AmountPresets.tsx";
 import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
 import { quoteRows, type QuoteRows } from "../../coin/quote-rows.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
+import { swapDock } from "./swap-dock.tsx";
 import styles from "./SwapDialog.module.css";
 
 /** One coin as the Swap dialog draws it: a logo, or a letter tile on the coin's art or tint. */
@@ -60,6 +60,8 @@ export type SwapPickRow = Readonly<{
   /** Your amount and ticker, else the day's change. */
   sub: string;
   dir: SwapDir;
+  /** Still in presale, so it has no price or market cap to show. */
+  presale?: true;
   /** "STONE, Stone Cut, you hold $2,677.68" or "DRIFT, Drift, market cap $1.2M". */
   label: string;
   /** The coin already on the side being picked. */
@@ -156,6 +158,8 @@ export type SwapDialogProps = Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
   view: SwapDialogView;
+  /** In place of the swap form, for a coin with no market to swap on: a presale's own form, which docks its button with `swapDock`. */
+  form?: ReactNode;
   onAmount: (text: string) => void;
   onPreset: (pick: AmountPick) => void;
   onSlippage: (draft: string) => void;
@@ -171,13 +175,29 @@ export type SwapDialogProps = Readonly<{
   onPress: () => void;
 }>;
 
+/** Where the form's focus opens: a mouse or a keyboard goes to the amount; a finger does not, so no keyboard covers the form. */
+function formFocus(type: string, amount: HTMLInputElement | null, select: boolean | undefined) {
+  if (select) return focusForTyping(amount, true);
+  if (type === "touch" || window.matchMedia?.("(pointer: coarse)").matches) return true;
+  return amount ?? true;
+}
+
+/** The coin's price under the title; as tall while there is none. */
+function PriceLine({ price }: Pick<SwapDialogView, "price">) {
+  return <div className={clsx("num", styles.price)}>
+    {price ? <span>{price.text}</span> : null}
+    {price?.change ? <Delta dir={price.change.dir} period={price.change.period} text={price.change.text} /> : null}
+  </div>;
+}
+
 /**
  * Home's Swap dialog. The form holds the amounts and trade controls; the picker offers
  * search, base coins and groups of eligible markets.
  */
-export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on }: SwapDialogProps) {
+export function SwapDialog({ open, onOpenChange, view, form, selectAmountOnOpen, ...on }: SwapDialogProps) {
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const payId = useId();
   const picking = view.picker !== null;
   const first = useRef(true);
@@ -187,31 +207,21 @@ export function SwapDialog({ open, onOpenChange, view, selectAmountOnOpen, ...on
       first.current = false;
       return;
     }
-    (picking ? queryRef : payRef).current?.focus();
+    (picking ? queryRef.current : payRef.current ?? formRef.current)?.focus();
   }, [picking]);
   return (
     <KitWindow onOpenChange={onOpenChange} open={open}>
       <KitWindowPopup
         className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
-        initialFocus={picking ? queryRef : (type) => {
-          if (selectAmountOnOpen) return focusForTyping(payRef.current, true);
-          return type === "touch" || window.matchMedia?.("(pointer: coarse)").matches ? true : payRef.current;
-        }}
+        initialFocus={picking ? queryRef : (type) => formFocus(type, payRef.current, selectAmountOnOpen)}
         onBack={picking ? on.onBack : undefined}
-        sub={picking ? undefined : (
-          <div className={clsx("num", styles.price)}>
-            {view.price ? (
-              <>
-                <span>{view.price.text}</span>
-                {view.price.change ? <Delta dir={view.price.change.dir} period={view.price.change.period} text={view.price.change.text} /> : null}
-              </>
-            ) : null}
-          </div>
-        )}
+        sub={picking ? undefined : <PriceLine price={view.price} />}
         title={view.title}
       >
         {view.picker ? (
           <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />
+        ) : form ? (
+          <div className={styles.form} ref={formRef} tabIndex={-1}>{form}</div>
         ) : (
           <FormStep on={on} payId={payId} payRef={payRef} view={view} />
         )}
@@ -296,7 +306,7 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
       error={view.error}
       notice={view.notice}
       action={{ ...action, block: action.block && { ...action.block, goTo: action.block.field && goTo[action.block.field] }, onPress: on.onPress }}
-      dock={(end) => <div className={dock.dock}>{end}</div>}
+      dock={swapDock}
     />
   </div>;
 }
@@ -409,7 +419,7 @@ function PickerStep({ picker, feedback, onQuery, onQueryEnter, onTrendingRetry, 
 function PickRow({ row, onPress }: Readonly<{ row: SwapPickRow; onPress: () => void }>) {
   const { key, symbol, name, logo, verified = false, verifiedCommunity = false, warning } = row.coin;
   return <div className={clsx("k-row sw-row", styles.pickRow)} data-current={row.current || undefined}>
-    <CoinLine coin={{ coinType: key, symbol, name, iconUrl: logo }} marks={{ verified: verified || verifiedCommunity, community: verifiedCommunity, warning }}
+    <CoinLine coin={{ coinType: key, symbol, name, iconUrl: logo }} marks={{ verified: verified || verifiedCommunity, community: verifiedCommunity, warning }} presale={row.presale}
       press={{ label: row.label, current: row.current, onPress }} />
     <span className="sw-rv num">
       <span>{row.top}</span>

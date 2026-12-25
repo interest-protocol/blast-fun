@@ -55,7 +55,7 @@
   }
 }
 
-.form { flex: none; }
+.form { flex: none; outline: none; }
 
 [data-blast-ui] .dialog.picking {
   /* The window's own ceiling still holds with the keyboard open. */

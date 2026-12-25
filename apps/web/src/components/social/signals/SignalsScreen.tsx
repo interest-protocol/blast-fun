@@ -221,7 +221,7 @@ function BuyNow({ buy, todo, store, tap }: Readonly<{ buy: RowBuy; todo: ToDo; s
   const key = buy.action.coin.coin_type;
   const { busy } = useCoinBuy(store, key);
   const { symbol } = todo.mark;
-  return <DoButton buy busy={busy} label="Buy" name={quickBuyLabel(buy.pill, symbol)} onPress={() => tap(buy, { key, href: todo.href, symbol })} />;
+  return <DoButton buy busy={busy} label={buy.route === "join" ? "Join" : "Buy"} name={quickBuyLabel(buy.pill, symbol)} onPress={() => tap(buy, { key, href: todo.href, symbol })} />;
 }
 
 /** Everything the page knows now: the notifications, the active wallet's own money, and the two trades worth a press. */
