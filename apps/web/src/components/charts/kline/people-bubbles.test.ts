@@ -273,7 +273,7 @@ test("a name over the newest candles sends a group's sell to another of its cand
   const crowd = [person(A, 97, { ...sell, sold: 900 }), person(B, 94, { ...sell, sold: 300 })];
   const [free] = layoutBubbles(crowd, place, 1_000, 400, SIZE, { topInset: 150 });
   assert.equal(free!.x, 970);
-  const [mark] = layoutBubbles(crowd, place, 1_000, 400, SIZE, { topInset: 150, names: [{ left: 956, right: 1_000, top: 175, bottom: 191 }] });
+  const [mark] = layoutBubbles(crowd, place, 1_000, 400, SIZE, { topInset: 150, names: [{ left: 960, right: 1_000, top: 175, bottom: 191 }] });
   assert.equal(mark!.x, 940);
   assert.ok(gapOver(mark!.y, px(20)) >= CLEAR && gapOver(mark!.y, px(20)) < CLEAR + 1, String(mark!.y));
 });
