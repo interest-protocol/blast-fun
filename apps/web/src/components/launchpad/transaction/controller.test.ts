@@ -35,8 +35,6 @@ function harness(
     onSigned?: (signed: Readonly<{ digest: string; input: FixtureInput }>) => void;
     restart?: (input: FixtureInput) => FixtureInput;
     adapter?: typeof fixtureBuyAdapter;
-    canSubmit?: () => boolean;
-    onTurn?: (now: string) => void;
   }> = {},
 ) {
   const fixture = createFixtureChain(overrides);
@@ -71,8 +69,6 @@ function harness(
     newReviewId: () => `review-${(reviews += 1)}`,
     ...(options.onSigned ? { onSigned: options.onSigned } : {}),
     ...(options.restart ? { restart: options.restart } : {}),
-    canSubmit: options.canSubmit,
-    onTurn: options.onTurn,
   });
   controller.onInvalidate((keys, checkpoint) => { counts.invalidated.push(keys); counts.checkpoints.push(checkpoint); });
   return { fixture, counts, controller, wallet, disconnect: () => { connected = null; } };
@@ -458,28 +454,26 @@ async function behind(t: import("node:test").TestContext, options: Parameters<ty
   return { h, go: async () => { earlier.resolve(); await before; t.mock.timers.reset(); return settle(h); } };
 }
 
-test("an action that waited is held to the price of its press, renewed when its turn comes", async (t) => {
-  const said: string[] = [];
+test("an action that waited is held to the price of its press", async (t) => {
   let price = "press";
   const inputs: string[] = [];
   const adapter: typeof fixtureBuyAdapter = {
     ...spendsSui,
     async hold({ input }) { inputs.push(`held at ${price}`); return { ...input, amount: "11" }; },
-    async renew(input) { inputs.push(`renewed ${input.amount}`); return { ...input, amount: "10" }; },
     readFresh: (context) => { inputs.push(`built ${context.input.amount}`); return fixtureBuyAdapter.readFresh(context); },
   };
-  const { h, go } = await behind(t, { adapter, onTurn: (now) => said.push(now) });
+  const { h, go } = await behind(t, { adapter });
   price = "later";
-  assert.deepEqual([inputs, said], [["held at press"], ["waiting"]]);
+  assert.deepEqual(inputs, ["held at press"]);
   assert.equal((await go()).phase, "succeeded");
-  assert.deepEqual([inputs, said], [["held at press", "renewed 11", "built 10"], ["waiting", "going"]]);
+  assert.deepEqual(inputs, ["held at press", "built 11"]);
 
   inputs.length = 0;
   const alone = harness({}, { adapter });
   alone.controller.submit({ confirmInWallet: true });
   alone.controller.chooseSigner("privy");
   assert.equal((await settle(alone)).phase, "succeeded");
-  assert.deepEqual(inputs, ["renewed 12.5", "built 10"], "one that is alone reads no price twice");
+  assert.deepEqual(inputs, ["built 12.5"], "one that is alone reads no price twice");
   assert.equal(h.counts.signatures, 1);
 });
 
@@ -516,21 +510,14 @@ test("an action whose price does not come says so after two seconds, not when it
   assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
 });
 
-test("an action whose page is left while its turn reads the price builds nothing", async (t) => {
-  let here = true;
+test("an action whose account is switched while its price is read builds nothing", async (t) => {
   const reading = Promise.withResolvers<void>();
-  const { h, go } = await behind(t, { adapter: { ...spendsSui, renew: async (input) => { here = false; reading.resolve(); return input; } }, canSubmit: () => here });
-  const state = await go();
-  await reading.promise;
-  assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent. Code: ineligible.");
-  assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
-});
-
-test("an action whose page was left while it waited builds nothing", async (t) => {
-  let here = true;
-  const { h, go } = await behind(t, { adapter: spendsSui, canSubmit: () => here });
-  here = false;
-  const state = await go();
+  const { h, go } = await behind(t, { adapter: { ...spendsSui, hold: async ({ input }) => { await reading.promise; return input; } } });
+  const ended = go();
+  await pause();
+  switchAccount(t);
+  reading.resolve();
+  const state = await ended;
   assert.equal(state.phase === "blocked" && state.block.message, "Your wallet changed. Nothing was sent. Code: ineligible.");
   assert.deepEqual([h.fixture.calls.simulate, h.counts.signatures], [0, 0]);
 });

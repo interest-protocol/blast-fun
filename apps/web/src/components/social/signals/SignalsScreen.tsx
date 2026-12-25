@@ -276,7 +276,7 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
   const quick = useQuickPreset();
   const balances = usePayBalances();
   const store = useQuickBuys();
-  const { tap, runner } = useQuickBuy(store, "page");
+  const { tap } = useQuickBuy(store);
   const buyOf = (coinType: string) => {
     const coin = market(coinType);
     return coin ? rowBuy(coin as unknown as AppHomeCoin, quick, now, trading, balances) : null;
@@ -309,7 +309,7 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
     const buy = row.buy ? buyOf(row.buy) : null;
     return buy ? <Bolt buy={buy} href={row.href} store={store} symbol={row.mark.symbol} tap={tap} /> : null;
   };
-  return { act, bolt, runner };
+  return { act, bolt };
 }
 
 /** The page the bell opens, with its data. A sign-out or a switch of account starts it again. */
@@ -347,7 +347,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   if (!opened && settled) show();
   const { shown: todo, later } = toDoFor(who, first, doing.all, claimRows, search, hidden);
 
-  const { act, bolt, runner } = useRowActions({ claims, market, now });
+  const { act, bolt } = useRowActions({ claims, market, now });
 
   return <>
     <SignalsView
@@ -376,6 +376,5 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       you={who ? null : you}
       week={who ? personWeek(uniqueItems([...live, ...older.items]), who, now) : null}
     />
-    {runner}
   </>;
 }

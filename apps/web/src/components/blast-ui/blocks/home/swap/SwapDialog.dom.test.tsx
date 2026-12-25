@@ -131,3 +131,19 @@ test("a row of the coin list picks its coin, and its copy copies the whole addre
   await act(async () => list.querySelector<HTMLButtonElement>('button[aria-label^="USDC, USD Coin"]')!.click());
   assert.deepEqual(chosen, [[type, "get"]]);
 });
+
+test("a form of its own that takes the amount's place opens at its top", async (t) => {
+  const mount = document.createElement("div");
+  mount.dataset.blastUi = "";
+  document.body.appendChild(mount);
+  const root = createRoot(mount);
+  t.after(async () => { await act(async () => root.unmount()); mount.remove(); });
+  const focused = t.mock.method(window.HTMLElement.prototype, "focus");
+  const render = (view: Parameters<typeof SwapDialog>[0]["view"]) => act(async () => root.render(<SwapDialog form={<button type="button">Buy allocation</button>} onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={none} onPick={none} onPreset={none} onPress={none} onQuery={none} onQueryEnter={none}
+    onSlippage={none} onDetailsOpen={none} open view={view} />));
+  await render(SWAP_VIEWS.pickGet);
+  focused.mock.resetCalls();
+  await render(BUY_VIEW);
+  const form = focused.mock.calls.find(({ this: element }) => (element as HTMLElement).tabIndex === -1 && (element as HTMLElement).textContent === "Buy allocation");
+  assert.deepEqual(form?.arguments, [{ preventScroll: true }]);
+});

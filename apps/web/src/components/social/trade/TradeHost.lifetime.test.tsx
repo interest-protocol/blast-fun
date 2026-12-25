@@ -123,6 +123,27 @@ test("the shell looks for a trade that is still on its way after its panel is do
 });
 
 const OTHER_WALLET = normalizeSuiAddress("0xb0b");
+
+test("a round hears when the account trades with another wallet, and a wallet that drops out for a moment stays the same one", async (t) => {
+  const address = fixtureWallet("wallet").address!;
+  let active: string | null = address;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ ...fixtureWallet("wallet"), address: active, signer: "wallet", coins: null }));
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  let kit: TradeKit;
+  function Host() { kit = useTradeHost({ balances: { version: 0, changed() {} } }).tradeKit; return null; }
+  const root = createRoot(dom.document.createElement("div"));
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  await act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}><SocialViewerProvider signedIn callsign="kai"><Host /></SocialViewerProvider></AppRouterContext>)));
+  const round = await kit!.batch();
+  assert.ok("stillActive" in round);
+  const now = async (wallet: string | null) => {
+    active = wallet;
+    await act(async () => { await client.fetchQuery({ ...walletIdentityQuery(walletIdentityScope({ callsign: "kai" }), async () => null), staleTime: 0 }); });
+    return round.stillActive(address);
+  };
+  assert.deepEqual([await now(address), await now(null), await now(OTHER_WALLET)], [true, true, false]);
+});
+
 for (const [what, during, callsign, address, end, balancesRead] of [
   ["signed after another account came in is not sent", "signing", "mia", fixtureWallet("wallet").address, "wallet_changed", 0],
   ["signed after another wallet of the account came in is not sent", "signing", "kai", OTHER_WALLET, "wallet_changed", 1],

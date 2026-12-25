@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import type { PressEnd } from "../trade/trade-rounds.ts";
+import type { RowBuy } from "./phone-home-model.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
@@ -9,18 +11,17 @@ const { toast } = await import("sonner");
 const { createRoot } = await import("react-dom/client");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
 const { tradeToastId } = await import("./own-trades.ts");
-const { alreadyTrading, correctPaid, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
-const { followTurn, showBuyResult, showLeftBuy } = await import("./quick-buy-result.ts");
+const { alreadyTrading, showFailedTrade, showTradeReceipt, showTradeStarted } = await import("./trade-receipt-toast.tsx");
+const { showBuyResult } = await import("./quick-buy-result.ts");
+const { NOBODY_KNOWS } = await import("../trade/trade-settlement.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { BUY_MODE_COIN } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
 const { LONGEST_MS, ownTrades, showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
 const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
-const { keepOpenTrade, leaveOpenTrade, leftOpen } = await import("#web/components/launchpad/trade/open-trade.ts");
 
 const NOVA = { coinType: "0xc01::nova::NOVA", symbol: "NOVA" };
-const BUY = { action: { coin: { coin_type: NOVA.coinType, symbol: "NOVA", icon_url: null } }, amount: "2", pill: { coin: "SUI" } } as unknown as Parameters<typeof correctPaid>[0]["buy"];
-const boughtBy = (toast: string) => ({ buy: BUY, toast, isCurrentViewer: () => true });
+const BUY = { action: { coin: { coin_type: NOVA.coinType, symbol: "NOVA", icon_url: null } }, amount: "2", pill: { coin: "SUI" } } as unknown as RowBuy;
 const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " "));
 const says = (text: string) => words().some((each) => each.includes(text));
 
@@ -67,27 +68,45 @@ test("a second press on a coin on its way says why it does nothing", async () =>
   await waitFor(() => says("Already selling NOVA. One press is enough."), "a second sale");
 });
 
-test("a buy the curve gave change for says what it paid, also when a late check shows the receipt again", async () => {
-  const digest = "c".repeat(44);
-  const receipt = { id: "quick-buy:change", coin: NOVA, side: "buy", digest, paid: "2 SUI" } as const;
+test("a receipt shown again by a late check says so in the same toast", async () => {
+  const receipt = { id: "quick-buy:again", coin: NOVA, side: "buy", digest: "c".repeat(44), paid: "1.25 SUI" } as const;
   showTradeReceipt({ ...receipt, status: "pending" });
-  await waitFor(() => says("Buying NOVA for 2 SUI"), "the sent buy");
-  correctPaid(boughtBy(receipt.id), digest, "1.25 SUI");
-  await waitFor(() => says("Bought NOVA for 1.25 SUI"), "what was paid");
+  await waitFor(() => says("Buying NOVA for 1.25 SUI"), "the sent buy");
   showTradeReceipt({ ...receipt, status: "confirmed" });
-  await act(async () => undefined);
-  assert.equal(words().filter((each) => each.includes("NOVA for 1.25 SUI")).length, 1, "still what was paid, once");
+  await waitFor(() => says("Bought NOVA for 1.25 SUI"), "the same toast says it landed");
   assert.ok(!says("Buying NOVA"));
 });
 
-test("a buy paid with another coin says what left the wallet, also when Sui confirms it later; its coin page is told", async () => {
+test("coins bought in one transaction each keep their own receipt", async () => {
+  const digest = "9".repeat(44);
+  const other = { coinType: "0xc02::kite::KITE", symbol: "KITE" };
+  for (const coin of [NOVA, other]) showTradeReceipt({ id: `press:${coin.symbol}`, coin, side: "buy", status: "confirmed", digest, paid: "3 SUI" });
+  await waitFor(() => says("Bought NOVA for 3 SUI") && says("Bought KITE for 3 SUI"), "both receipts");
+  showFailedTrade({ id: "press:KITE", coin: other, digest, message: "KITE not bought." });
+  await waitFor(() => says("KITE not bought.") && !says("Bought KITE"), "one changes");
+  assert.ok(says("Bought NOVA for 3 SUI"), "the other stays");
+});
+
+test("a buy that did not happen names its coin and why, and one nobody could check never says it did not", async () => {
+  const end = async (outcome: Extract<PressEnd, { kind: "failed" | "cancelled" }>) => {
+    const toast = showTradeStarted({ coin: NOVA, side: "buy", paid: "2 SUI" }, () => true);
+    let shown = false;
+    showBuyResult({ key: "nova", buy: BUY, walletAddress: "0x1", isCurrentViewer: () => true, show: () => undefined, toast }, outcome, () => { shown = true; });
+    await waitFor(() => shown, outcome.message);
+    return words().filter((each) => each.includes(outcome.message));
+  };
+  const [moved] = await end({ kind: "failed", message: "The price moved past your slippage." });
+  assert.match(moved!, /NOVA not bought\. The price moved past your slippage\./);
+  const [declined] = await end({ kind: "cancelled", message: "You said no." });
+  assert.match(declined!, /NOVA not bought\. You said no\./);
+  const [unsure] = await end({ kind: "failed", message: "Couldn’t check the trade.", unsure: true });
+  assert.match(unsure!, /NOVA: Couldn’t check the trade\./);
+  assert.doesNotMatch(unsure!, /not bought/);
+});
+
+test("a buy paid with another coin says what left the wallet, also when Sui confirms it later", async () => {
   const ended: unknown[] = [];
-  const place = { launchId: "0x1a", address: "0xb0b" };
-  const buy = { ...BUY, action: { coin: { ...BUY.action.coin, launch_id: place.launchId } } };
-  keepOpenTrade(place, { digest: "d".repeat(44), side: "buy", sponsored: true });
-  leaveOpenTrade("d".repeat(44));
-  assert.equal(leftOpen(place).length, 1);
-  const job = { buy, walletAddress: place.address, toast: "quick-buy:other-coin", isCurrentViewer: () => true, show: (how: string, _why?: string, money?: string) => ended.push([how, money]) } as unknown as Parameters<typeof showBuyResult>[0];
+  const job = { buy: BUY, toast: "quick-buy:other-coin", isCurrentViewer: () => true, show: (how: string, _why?: string, money?: string) => ended.push([how, money]) } as unknown as Parameters<typeof showBuyResult>[0];
   let asked = 0;
   const recheck = async () => { asked += 1; return "confirmed" as const; };
   showBuyResult(job, { kind: "ok", sent: true, digest: "d".repeat(44), paid: "12.4 USDC → 5 SUI", recheck }, () => {});
@@ -95,34 +114,22 @@ test("a buy paid with another coin says what left the wallet, also when Sui conf
   assert.deepEqual(ended, []);
   await waitFor(() => ended.length > 0, "the answer of Sui", 6_000);
   assert.deepEqual([ended, asked], [[["confirmed", "12.4 USDC"]], 1]);
-  assert.deepEqual(leftOpen(place), []);
 });
 
-test("a curve buy whose page is left was not sent while it waited, and may have been sent after its turn came", async () => {
+test("a sent buy nobody can speak for any more says so, and never that it did not happen", async () => {
   const ended: unknown[] = [];
-  const job = (toast: string) => ({ ...boughtBy(toast), ...followTurn((...said) => ended.push(said.slice(0, 2))) });
-  const [waiting, going, wallet] = [job("quick-buy:left-in-line"), job("quick-buy:left-going"), job("quick-buy:left-wallet")];
-  waiting.show("waiting");
-  showLeftBuy(waiting, "page");
-  await waitFor(() => says("NOVA not bought. You left the page before its turn. Nothing was sent."), "nothing was sent");
-  going.show("waiting");
-  going.show("going");
-  showLeftBuy(going, "page");
-  await waitFor(() => says("Couldn’t follow the buy. See your activity before trying again."), "nobody can say");
-  assert.deepEqual(ended, [
-    ["waiting", undefined], ["failed", "You left the page before its turn. Nothing was sent."],
-    ["waiting", undefined], ["going", undefined], ["unknown", "Couldn’t follow the buy. See your activity before trying again."],
-  ]);
-  wallet.show("waiting");
-  showLeftBuy(wallet, "shell");
-  await waitFor(() => says("NOVA not bought. The screen changed before its turn. Nothing was sent. Try again."), "the wallet went, the trader left no page");
+  const job = { buy: BUY, toast: "quick-buy:nobody-knows", isCurrentViewer: () => true, show: (...end: unknown[]) => ended.push(end) } as unknown as Parameters<typeof showBuyResult>[0];
+  showBuyResult(job, { kind: "ok", sent: true, digest: "7".repeat(44), paid: "9 SUI", recheck: async () => "gone" }, () => {});
+  await waitFor(() => ended.length > 0, "the end", 6_000);
+  assert.deepEqual(ended, [["unknown", NOBODY_KNOWS.message]]);
+  await waitFor(() => says(`NOVA: ${NOBODY_KNOWS.message}`) && !says("Buying NOVA for 9 SUI"), "it takes the place of Buying");
 });
 
 test("a sale that fails on Sui takes the place of Selling, and reports itself too", async () => {
   const id = showTradeStarted({ coin: NOVA, side: "sell", share: "25%" }, () => true);
   await waitFor(() => says("Selling 25% of NOVA"), "the Selling message");
   let shown = 0;
-  showFailedTrade(id, "b".repeat(44), "Sale failed on Sui.", () => { shown += 1; });
+  showFailedTrade({ id, coin: NOVA, digest: "b".repeat(44), message: "Sale failed on Sui.", onShown: () => { shown += 1; } });
   assert.equal(shown, 0);
   await waitFor(() => shown === 1 && says("Sale failed on Sui."), "the failure");
   await waitFor(() => !says("Selling 25%"), "Selling is gone");
@@ -207,7 +214,7 @@ test("the message comes when the coin is out of sight at the answer, still with 
 test("the message comes when the trade was not made, and when nobody can say", async (t) => {
   const { heard, press } = await coinOnPage(t, true);
   const sale = press("sell");
-  showFailedTrade(sale.id, "h".repeat(44), "Sale failed on Sui.", () => sale.show("failed", "Sale failed on Sui."));
+  showFailedTrade({ id: sale.id, coin: NOVA, digest: "h".repeat(44), message: "Sale failed on Sui.", onShown: () => sale.show("failed", "Sale failed on Sui.") });
   await waitFor(() => says("Sale failed on Sui."), "the failure");
 
   const buy = press("buy");
@@ -245,24 +252,8 @@ test("a late first buy brings its own message while a second buy of the same coi
   showTradeReceipt({ ...receipt, status: "confirmed", onShown: () => first.show("confirmed") });
   await waitFor(() => says("Bought NOVA for 2 SUI"), "the first buy's own message");
   showTradeReceipt({ id: second.id, coin: NOVA, side: "buy", status: "confirmed", digest: "p".repeat(44), paid: "2 SUI", onShown: () => second.show("confirmed") });
-  assert.deepEqual(messages(), [tradeToastId(receipt.digest)], "the coin tells the second");
+  assert.deepEqual(messages(), [tradeToastId(receipt.digest, NOVA.coinType)], "the coin tells the second");
   assert.deepEqual([...new Set(heard)], [`buy ${"o".repeat(44)}`, `buy ${"p".repeat(44)}`]);
-});
-
-test("change from a curve is told by the coin, or by a message once the coin has stopped", async (t) => {
-  const { press } = await coinOnPage(t, true);
-  const { id, show } = press("buy");
-  const digest = "j".repeat(44);
-  showTradeReceipt({ id, coin: NOVA, side: "buy", status: "confirmed", digest, paid: "2 SUI", onShown: () => show("confirmed") });
-  ownTrades.setState(new Map(), true);
-  correctPaid(boughtBy(id), digest, "1.25 SUI");
-  await waitFor(() => says("Bought NOVA for 1.25 SUI"), "what was paid");
-
-  const next = press("buy");
-  const nextDigest = "k".repeat(44);
-  showTradeReceipt({ id: next.id, coin: NOVA, side: "buy", status: "confirmed", digest: nextDigest, paid: "2 SUI", onShown: () => next.show("confirmed") });
-  correctPaid(boughtBy(next.id), nextDigest, "1.5 SUI");
-  assert.deepEqual(messages(), [tradeToastId(digest)], "the coin says it");
 });
 
 test("a coin that shows no words keeps its messages: outside Blast mode, and in a post", async (t) => {

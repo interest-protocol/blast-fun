@@ -3,12 +3,19 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { readBrowserStorage, removeBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";
 import { followTrade, LOST_ANSWER_MS } from "#web/components/social/trade/trade-settlement.ts";
-import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
+import type { TradeLook, TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
 
 import type { TradeDirection } from "./curve-adapter";
 
 /** A trade that was signed and that nobody has said the end of yet. */
-export type OpenTrade = Readonly<{ digest: string; side: TradeDirection; atMs: number; untilMs: number }>;
+export type OpenTrade = Readonly<{
+  digest: string;
+  side: TradeDirection;
+  atMs: number;
+  untilMs: number;
+  /** A one-tap trade: its own coin says the end, also after a reload (`sent-trades.ts`), so a form stays quiet. */
+  tapped?: boolean;
+}>;
 
 type Place = Readonly<{ launchId: string; address: string }>;
 
@@ -18,6 +25,7 @@ type Place = Readonly<{ launchId: string; address: string }>;
  */
 const SPONSORED_MS = 15 * 60_000;
 const OWN_GAS_MS = 48 * 60 * 60_000;
+export const lastMoment = (sentMs: number, sponsored: boolean): number => sentMs + (sponsored ? SPONSORED_MS : OWN_GAS_MS);
 
 /** How long the form that sent it has to say the end itself. */
 const OWN_FORM_MS = 4_000;
@@ -43,9 +51,9 @@ function isOpenTrade(kept: unknown): kept is OpenTrade {
 }
 
 /** Written before the trade is sent, so a reload or another tab knows of it. */
-export function keepOpenTrade(place: Place, { digest, side, sponsored }: Readonly<{ digest: string; side: TradeDirection; sponsored: boolean }>, atMs = Date.now()): void {
-  attended.add(digest);
-  const trade: OpenTrade = { digest, side, atMs, untilMs: atMs + (sponsored ? SPONSORED_MS : OWN_GAS_MS) };
+export function keepOpenTrade(place: Place, { sponsored, ...sent }: Pick<OpenTrade, "digest" | "side" | "tapped"> & Readonly<{ sponsored: boolean }>, atMs = Date.now()): void {
+  attended.add(sent.digest);
+  const trade: OpenTrade = { ...sent, atMs, untilMs: lastMoment(atMs, sponsored) };
   writeBrowserStorage("local", keyOf(place), JSON.stringify([...openTrades(place), trade]));
   changed();
 }
@@ -55,11 +63,9 @@ export function leaveOpenTrade(digest: string): void {
   if (attended.delete(digest)) changed();
 }
 
-/** Its end is known. Whether it was still open: whoever closes it says how it ended. Only a curve's trade was ever kept. */
-export function dropOpenTrade({ launchId, address }: Readonly<{ launchId?: string | null; address: string }>, digest: string | null): boolean {
-  if (!launchId || digest === null) return false;
+/** Its end is known. Whether it was still open: whoever closes it says how it ended. */
+export function dropOpenTrade(place: Place, digest: string): boolean {
   attended.add(digest);
-  const place = { launchId, address };
   const trades = openTrades(place);
   const others = trades.filter((trade) => trade.digest !== digest);
   if (others.length === 0) removeBrowserStorage("local", keyOf(place));
@@ -81,17 +87,6 @@ export function onOpenTrade(listener: () => void): () => void {
     listeners.delete(listener);
     window.removeEventListener("storage", listener);
   };
-}
-
-/** One-tap trades that are followed by their own toast, which says the end wherever the trader is. */
-const tapped = new Set<string>();
-
-/** Follows a one-tap trade that was only sent. A form of the coin may look for it too, and stays quiet. */
-export async function followTapTrade(digest: string | null, check: () => Promise<TradeSettlement>, wanted: () => boolean): Promise<TradeSettlement> {
-  if (digest !== null) tapped.add(digest);
-  const end = await followTrade(check, wanted);
-  if (digest !== null && end === "pending") tapped.delete(digest);
-  return end;
 }
 
 type Look = { readonly wanted: () => boolean; unsure: boolean };
@@ -120,27 +115,32 @@ async function lookFor(place: Place, trade: OpenTrade, ask: () => Promise<TradeS
   // The viewer left: the trade stays open for the day they are back.
   if (end === "pending" || !wanted()) return unsure();
   looks.delete(trade.digest);
-  if (dropOpenTrade(place, trade.digest) && end !== "gone" && !tapped.has(trade.digest)) tell(trade, end);
+  if (dropOpenTrade(place, trade.digest) && end !== "gone" && !trade.tapped) tell(trade, end);
+}
+
+/**
+ * One look at a sent trade. `gone`: Sui does not know it, and answered so after the last moment it could go through. A
+ * look without an answer proves nothing: it throws, and the trade stays open.
+ */
+export async function lookAtTrade(ask: () => Promise<TradeSettlement>, untilMs: number): Promise<TradeLook> {
+  const over = Date.now() > untilMs;
+  try {
+    return await ask();
+  } catch (error) {
+    // Only this says that Sui does not know it. A trade it is still settling answers "pending".
+    if (over && error instanceof TransactionError && error.reason === "notFound") return "gone";
+    throw error;
+  }
 }
 
 /**
  * Asks Sui how an open trade ended. `onUnsure`: half a minute after its press nobody can say, so the form no longer
- * waits; the look goes on until it settles or nobody is there. `gone`: Sui does not know it, and answered so after the
- * last moment it could go through. A look without an answer proves nothing, so the trade stays open.
+ * waits; the look goes on until it settles or nobody is there.
  */
-async function settleOpenTrade(ask: () => Promise<TradeSettlement>, { atMs, untilMs }: OpenTrade, wanted: () => boolean, onUnsure: () => void): Promise<TradeSettlement | "gone"> {
+async function settleOpenTrade(ask: () => Promise<TradeSettlement>, { atMs, untilMs }: OpenTrade, wanted: () => boolean, onUnsure: () => void): Promise<TradeLook> {
   // A clock that was set back since must not make the form wait longer.
   const sentMs = Math.min(atMs, Date.now());
-  const look = async () => {
-    const over = Date.now() > untilMs;
-    try {
-      return await ask();
-    } catch (error) {
-      // Only this says that Sui does not know it. A trade it is still settling answers "pending".
-      if (over && error instanceof TransactionError && error.reason === "notFound") return "gone";
-      throw error;
-    }
-  };
+  const look = () => lookAtTrade(ask, untilMs);
   // Another tab may be on it.
   await new Promise((resolve) => setTimeout(resolve, sentMs + OWN_FORM_MS - Date.now()));
   if (!wanted()) return "pending";

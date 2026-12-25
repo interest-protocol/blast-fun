@@ -7,14 +7,12 @@ import { commitSignedOutcome, type VerifiedOutcomeReport } from "#web/modules/la
 import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/contracts.ts";
 import type { ActionState } from "../transaction/action-machine";
 import { followTrade, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
-import type { TurnNews } from "#web/components/social/trade/trade-turns.ts";
 import { createActionController, type ActionController, type CaptureReceipt, type SignerSource } from "../transaction/controller";
 
 import type { LaunchpadChain } from "../transaction/preflight";
 import type { LaunchpadSigner } from "../transaction/signer";
 import { DEFAULT_SLIPPAGE_BPS, freshTrade } from "./amount";
 import { readCompletedTrade, withRoutedPayment, type CompletedTrade } from "./completed-trade";
-import type { Curve } from "./curve-read";
 import { curveTradeAdapter, type CurveTradeInput, type TradeDirection } from "./curve-adapter";
 
 import { completionDiagnostics, createCurveDiagnosticsReporter, curveDiagnostics, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
@@ -63,39 +61,26 @@ export function createCurveTradeControllers({
   chain,
   signers,
   launchId,
-  onFreshCurve,
   commitOutcome = commitSignedOutcome,
   captureReceipt,
-  onTurn,
 }: Readonly<{
   canSubmit?: (direction: TradeDirection) => boolean;
   chain: LaunchpadChain;
   signers: SignerSource;
   launchId: string;
-  onFreshCurve?: (curve: Curve) => void;
   commitOutcome?: (outcome: OutcomeReport) => void;
   captureReceipt?: (direction: TradeDirection, signer: LaunchpadSigner, controller: ActionController<CurveTradeInput>) => ReturnType<CaptureReceipt>;
-  onTurn?: (now: TurnNews) => void;
 }>): Controllers {
   const create = (direction: TradeDirection) => {
-    const adapter = curveTradeAdapter(direction);
     const commit = direction === "buy" ? commitSignedBuy(commitOutcome) : null;
     let sent: Readonly<{ digest: string; address: string }> | null = null;
     const controller: ActionController<CurveTradeInput> = createActionController({
       canSubmit: () => canSubmit?.(direction) !== false,
-      adapter: onFreshCurve ? {
-        ...adapter,
-        async readFresh(context) {
-          const fresh = await adapter.readFresh(context);
-          if (fresh.value) onFreshCurve(fresh.value.curve);
-          return fresh;
-        },
-      } : adapter,
+      adapter: curveTradeAdapter(direction),
       chain,
       signers,
       input: { launchId, direction, amount: "", slippageBps: DEFAULT_SLIPPAGE_BPS },
       restart: freshTrade,
-      onTurn,
       captureReceipt: (signer) => captureReceipt?.(direction, signer, controller),
       onSigned: (signed) => {
         const { digest, review } = signed;
