@@ -200,12 +200,11 @@ export function isOlderRead(read: CommitSaleRead, other: CommitSaleRead): boolea
   return raised(read) < raised(other);
 }
 
-/** The facts with the raise of a newer read of the same sale. */
-function withRaise(facts: CommitFacts, newer: CommitSaleRead | undefined, nowMs: number): CommitFacts {
-  if (!newer || !isOlderRead(facts.detail, newer)) return facts;
+/** A sale's read with the raise of a newer read of it. */
+export function withRaise(detail: CommitSaleRead, newer: CommitSaleRead | undefined): CommitSaleRead {
+  if (!newer || !isOlderRead(detail, newer)) return detail;
   const { raised_atoms, raised_usd, fill_bps, participants } = newer.presale;
-  const detail = { ...facts.detail, presale: { ...facts.detail.presale, raised_atoms, raised_usd, fill_bps, participants } };
-  return { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
+  return { ...detail, presale: { ...detail.presale, raised_atoms, raised_usd, fill_bps, participants } };
 }
 
 /** The cached facts now: their price and eligibility as the hold or public window progresses, and the raise of `newer`, a later read of the sale. */
@@ -213,7 +212,9 @@ export function commitFactsAt(facts: CommitFacts, nowMs: number, newer?: CommitS
 export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: CommitSaleRead): CommitFacts | null;
 export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: CommitSaleRead): CommitFacts | null {
   if (!facts) return null;
-  facts = withRaise(refreshCommitQuote(facts, nowMs), newer, nowMs);
+  facts = refreshCommitQuote(facts, nowMs);
+  const detail = withRaise(facts.detail, newer);
+  if (detail !== facts.detail) facts = { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
   if (!facts.sale || !publicBuyActive(facts.detail, nowMs)) return facts;
   const hardCapFrom = facts.detail.terms?.public_buy?.hard_cap_from_ms;
   const hardCapped = hardCapFrom != null && hardCapFrom <= nowMs;

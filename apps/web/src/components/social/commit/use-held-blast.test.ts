@@ -131,7 +131,7 @@ test("R3-13: the balance, the wallet cap and the blasting-off wall all refuse be
   assert.equal(capped.refusal, "The most one wallet can put in is $1,000");
   // No deployment manifest here: the published line, the same as the dialog's.
   const off = await hold(tideFacts({ blockers: ["presale_not_deployed"] }), 100);
-  assert.equal(off.refusal, "Blasting opens once the sale contract is live on Sui mainnet. Nothing is sent until then.");
+  assert.equal(off.refusal, "Buying opens once the sale contract is live on Sui mainnet. Nothing is sent until then.");
   // An unreadable sale.
   const unreadable = await hold(null, 100);
   assert.equal(unreadable.refusal, "That didn’t go through");
