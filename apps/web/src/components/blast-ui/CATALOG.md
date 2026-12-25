@@ -2198,6 +2198,16 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `blast-mode-bar-buy` | Blast mode's bar, a buy held to its second step | desktop |
 | `blast-mode-bar-sell` | Blast mode's bar, a sale held to its third step | desktop |
 | `blast-mode-bar-none` | Blast mode's bar over a coin you do not hold, with large balances | desktop |
+| `blast-mode-bar-round-gathering` | Blast mode's bar, three quick buys, not sent yet | desktop |
+| `blast-mode-bar-round-buying` | Blast mode's bar, three buys on their way | desktop |
+| `blast-mode-bar-round-asking` | Blast mode's bar, a wallet that asks | desktop |
+| `blast-mode-bar-round-more` | Blast mode's bar, two more behind three on their way | desktop |
+| `blast-mode-bar-round-bought` | Blast mode's bar, three bought | desktop |
+| `blast-mode-bar-round-partly` | Blast mode's bar, one of three not bought | desktop |
+| `blast-mode-bar-round-failed` | Blast mode's bar, none of three bought | desktop |
+| `blast-mode-bar-round-unknown` | Blast mode's bar, nobody can say yet | desktop |
+| `blast-mode-bar-round-eight` | Blast mode's bar, eight buys | desktop |
+| `blast-mode-bar-round-sells` | Blast mode's bar, three sells on their way | desktop |
 
 ### BuyMode
 
