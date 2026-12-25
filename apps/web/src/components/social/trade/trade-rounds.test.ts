@@ -10,7 +10,7 @@ import { WALLET_SIGN_IN_STORAGE_KEY } from "#web/components/sign-in/wallet-sign-
 import { batchAsk, batchWorld, browserStorage, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import "./batch-send.ts";
-import { dropPress, pressTrade, tradeRounds, type PressEnd } from "./trade-rounds.ts";
+import { dropPress, dropWaitingBuys, pressTrade, tradeRounds, type PressEnd } from "./trade-rounds.ts";
 import { inTurn } from "./trade-turns.ts";
 
 let wallets = 0xd000;
@@ -355,6 +355,30 @@ test("a click can be taken out while it waits, not once it is on its way", async
   assert.deepEqual([symbols(world.requests), ends["buy NOVA"]], [[["NOVA"]], []]);
   await pass(5_000);
   assert.deepEqual(ends["buy SOL"], [{ kind: "cancelled", message: "You took it out." }], "its price never came, and it ended once");
+});
+
+test("clicks on one coin are each their own transaction, and dropping the buys stops only those that have not left", async (t) => {
+  const { wallet, world, ends, rounds, press, pass } = trader(t, "privy");
+  assert.equal(dropWaitingBuys(wallet), false, "nothing waits");
+  press("MOON");
+  const first = ends["buy MOON"]!;
+  press("MOON");
+  const second = ends["buy MOON"]!;
+  await pass(3_000);
+  assert.deepEqual([symbols(world.requests), first.length, second.length], [[["MOON"], ["MOON"]], 1, 1]);
+  world.outcome = () => null;
+  press("MOON");
+  const out = ends["buy MOON"]!;
+  await pass(400);
+  assert.equal(world.requests.length, 3);
+  press("MOON");
+  press("NOVA", { priceMs: null });
+  press("SOL", { side: "sell" });
+  await pass(100);
+  assert.equal(dropWaitingBuys(wallet), true);
+  for (const symbol of ["MOON", "NOVA"]) assert.deepEqual(ends[`buy ${symbol}`], [{ kind: "cancelled", message: "Waiting buys canceled", together: true }], symbol);
+  assert.deepEqual([out, ends["sell SOL"], rounds().next?.coins.map(({ symbol }) => symbol)], [[], [], ["SOL"]], "the one on its way and a sale stay");
+  assert.equal(dropWaitingBuys(wallet), false);
 });
 
 test("after a change of account a click that waited sends nothing, also when the new account has the same wallet", async (t) => {

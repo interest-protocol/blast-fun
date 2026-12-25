@@ -91,10 +91,15 @@ test("every trade that begins flies to its own coin, whatever was pressed since"
   assert.equal(await shown(1), 1);
   assert.match(String(motion.all[0]!.keyframes[0]!.transform), /^translate\(50px, 640px\)/, "from the bar's balance, seen from the coin");
 
+  const again = trade(DOG);
+  assert.equal(await shown(2), 2, "a second buy of a coin has its own money");
+  dog("confirmed");
+  assert.equal(await shown(3), 2, "and the end of the first sends none");
+
   stop();
   const late = trade(CAT);
-  assert.equal(await shown(2), 1, "nothing listens any more");
-  for (const end of [left, dog, late]) end("unknown");
+  assert.equal(await shown(3), 2, "nothing listens any more");
+  for (const end of [left, dog, again, late]) end("unknown");
 });
 
 test("a trade confirmed in a hidden tab is not celebrated later, and nothing of it stays", async (t) => {
