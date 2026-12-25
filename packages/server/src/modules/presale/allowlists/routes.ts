@@ -91,7 +91,7 @@ export function createAllowlistRoutes(dependencies: AllowlistRouteDependencies) 
         : null;
       const entries = holders?.entries ?? upload.entries;
       const built = await buildAllowlistOffThread(entries, context.request.signal);
-      const warnings = allowed && !allowed.includes(upload.quote) ? [QUOTE_NOT_ALLOWED, ...upload.warnings] : upload.warnings;
+      const warnings = allowed && !allowed.includes(upload.quote) ? [QUOTE_NOT_ALLOWED] : [];
       const totalCap = entries.reduce((sum, entry) => sum + entry.walletCap, 0n);
       const id = randomUUID();
       await insertAllowlist(dependencies.pool(), {

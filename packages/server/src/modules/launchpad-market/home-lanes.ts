@@ -4,7 +4,7 @@ import { observeMetric } from "@blast/core/lib/metrics.ts";
 import type { RedisCommands } from "@blast/core/lib/redis.ts";
 import { coinStatsFrameSchema } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
-import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeLaneRows, compareBondingProgress, compareNewProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_COLUMN_ROWS, APP_HOME_COLUMNS, appHomeLaneRows, appHomeNewRows, compareBondingProgress, compareNewProgress, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import {
   HOME_LANE_FLUSH_MS, HOME_LANE_MAX_POOLS, HOME_LANES_FRESH_MS, HOME_LANES_SNAPSHOT_MAX_BYTES, advanceHomeLaneStat, encodeHomeLaneFrames,
   homeLaneLaunchOf, homeLanesSnapshotKey, homeLanesSnapshotSchema, homeLaneStatOf, lastTrade, mergeHomeLaneStat,
@@ -165,7 +165,7 @@ function progressOrder(coins: ReadonlyMap<number, HomeLaneCoin>, compare: typeof
   return (a: number, b: number) => compare(position(a), position(b));
 }
 
-/** A presale past its end and short of its target leaves with the next read, so it holds no seat until then. */
+/** A presale past its end and short of its target leaves with the next read, so it holds no seat, and does not stand first in New, until then. */
 const holdsSeat = (sale: HomeLaneCoin["r"], nowMs: number) => sale !== undefined && (sale[4] > nowMs || BigInt(sale[0]) >= BigInt(sale[1]));
 
 /**
@@ -481,13 +481,15 @@ export class HomeLanes {
     for (const lane of [this.#lanes.new, this.#lanes.graduating]) if (lane.changed.size) this.#rank(lane);
   }
 
-  /** The lane's rows from the read's and the launches since: Graduated in the read's order, New and Bonding by their newest fill. */
+  /** The lane's rows from the read's and the launches since: Graduated in the read's order, New (its open presales first) and Bonding by their newest fill. */
   #rank(lane: Lane): void {
     if (lane === this.#lanes.graduated) return this.#setOrder(lane, lane.indexed);
-    const byFill = progressOrder(lane.coins, lane === this.#lanes.new ? compareNewProgress : compareBondingProgress);
+    const isNew = lane === this.#lanes.new;
+    const byFill = progressOrder(lane.coins, isNew ? compareNewProgress : compareBondingProgress);
+    const rowsOf = isNew ? appHomeNewRows<number> : appHomeLaneRows<number>;
     const nowMs = Date.now();
     this.#setOrder(lane, Object.fromEntries(HOME_WINDOWS.map((window) => [
-      window, appHomeLaneRows([...lane.indexed[window], ...lane.launched.keys()].sort(byFill), (id) => holdsSeat(lane.coins.get(id)?.r, nowMs)),
+      window, rowsOf([...lane.indexed[window], ...lane.launched.keys()].sort(byFill), (id) => holdsSeat(lane.coins.get(id)?.r, nowMs)),
     ])) as Record<HomeWindow, number[]>);
   }
 

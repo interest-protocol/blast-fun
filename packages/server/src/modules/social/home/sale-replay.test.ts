@@ -62,16 +62,22 @@ test("the line runs from the first buy to the sale and passes through each trade
   assert.ok(!JSON.stringify(replay).includes(WALLET));
 });
 
+test("a sale plays without a known profit: its line needs trades and prices only", async () => {
+  const rows = [row("trade_buy", 1_000_000, "100", "100"), row("trade_sell", 5_800_000, "100", "300")];
+  const { trades } = await readSaleReplay(database(rows, { profitUsd: null }), rows[1]!.activity_id);
+  assert.deepEqual(trades.map(t => [t.side, t.usd]), [["buy", "100"], ["sell", "300"]]);
+});
+
 test("a long round keeps its first buy and its sale", async () => {
   const rows = [...Array.from({ length: 150 }, (_, i) => row("trade_buy", 1_000 + i, "10", String(i + 1))), row("trade_sell", 9_000, "1500", "9000")];
   const { trades } = await readSaleReplay(database(rows), rows.at(-1)!.activity_id);
   assert.deepEqual([trades.length, trades[0]!.usd, trades[1]!.usd, trades.at(-1)!.side], [100, "1", "53", "sell"]);
 });
 
-test("a hidden sale, a buy, an unknown profit and a ledger that ends early are not found", async () => {
+test("a hidden sale, a buy and a ledger that ends early are not found", async () => {
   const rows = [row("trade_buy", 1, "100", "100"), row("trade_sell", 2, "100", "300")];
   const sale = rows[1]!.activity_id;
-  for (const shown of [null, { side: "buy" }, { profitUsd: null }]) await assert.rejects(readSaleReplay(database(rows, shown), sale), /Not found/);
+  for (const shown of [null, { side: "buy" }]) await assert.rejects(readSaleReplay(database(rows, shown), sale), /Not found/);
   await assert.rejects(readSaleReplay(database(rows.slice(0, 1)), sale), /Not found/);
 });
 

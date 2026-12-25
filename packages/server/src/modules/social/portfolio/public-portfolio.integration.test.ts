@@ -394,6 +394,46 @@ test("a bonding-curve coin has a gain; a trade of a coin Blast never launched se
     assert.deepEqual(coin(other), ["500.00", null, false, null, null]);
   }));
 
+test("coins bought in one transaction, and sold in one, each keep their own cost", { skip }, () =>
+  withFixture(async ({ admin, own }) => {
+    const at = NOW - 30_000;
+    // $60 of one and $140 of the other for one payment, then half of each sold for $100 and $50.
+    const coins = [{ coin: `${hex("c0a")}::kite::KITE`, bought: 60, sold: 100 }, { coin: `${hex("c0b")}::nova::NOVA`, bought: 140, sold: 50 }];
+    const rows = coins.flatMap(({ coin, bought, sold }, part) => [
+      { coin, part, checkpoint: 80_003, kind: "trade_buy", atoms: "1000000000000", usd: bought } as const,
+      { coin, part, checkpoint: 80_004, kind: "trade_sell", atoms: "500000000000", usd: sold } as const,
+    ]);
+    const types = coins.map(({ coin }) => coin);
+    await admin.query(`INSERT INTO coins (coin_type, decimals, launcher, pool_key, created_checkpoint, created_at_ms)
+      SELECT coin, 9, $2, 'blast_curve:' || coin, 900, $3 FROM unnest($1::text[]) coin`, [types, KAI_SECOND, NOW - 120_000]);
+    await admin.query(`INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms)
+      SELECT 'blast_curve:' || coin, 'blast_curve', coin, $2, 'bonding', 900, $3 FROM unnest($1::text[]) coin`, [types, SUI, NOW - 120_000]);
+    await seedChainRead(admin, {
+      // As the indexer writes them: no event of their own, one part for each coin.
+      activity: rows.map(({ coin, part, checkpoint, kind, atoms, usd }) => ({
+        checkpoint, tx_slot: 0, event_slot: 4294967295, part, timestamp_ms: at, digest: `Pd${checkpoint}`.padEnd(44, "1"),
+        kind, product: "market", actor: KAI_SECOND, tx_sender: KAI_SECOND, presale_id: null,
+        coin_type: coin, quote_type: SUI, quote_amount: `${usd}000000000`, coin_amount: atoms, quote_refund: null,
+        usd_value: String(usd), usd_price_as_of_ms: at, venue: "other", participants_after: null, total_commitments_after: null,
+      })),
+      coin_metadata: types.map((coin_type) => ({ coin_type, name: null, symbol: coin_type.split("::")[2], description: null, icon_url: null, decimals: 9 })),
+      coin_balances: types.map((coin_type) => ({ coin_type, owner: KAI_SECOND, balance: "500000000000", updated_checkpoint: 80_004 })),
+      prices: types.map((coin_type) => ({ coin_type, usd_price: "0.5", as_of_ms: NOW - 10_000, source: "pool" as const })),
+    });
+    await seedTradeReceipts(admin);
+    // The wallet's receipts show one payment for both coins, so they prove none: each coin's pool swap has to.
+    await admin.query("DELETE FROM blast_infra_fixture.pnl_receipt_settlements WHERE checkpoint IN (80003, 80004)");
+    for (const { coin, part, checkpoint, usd } of rows) {
+      await admin.query("INSERT INTO blast_infra_fixture.dex_swap_volume VALUES ($1, 0, $2, $3, 'cetus', 'pool', $4, $5, $6, $7)",
+        [checkpoint, part + 1, at, coin, SUI, `${usd}000000000`, usd]);
+    }
+    const mine = await portfolio(await own(KAI), "private, no-store");
+    assert.deepEqual(types.map((type) => {
+      const held = mine.coins?.find((coin) => coin.coin_type === type);
+      return [held?.value_usd, held?.basis_usd, held?.basis_complete];
+    }), [["250.00", "30.00", true], ["250.00", "70.00", true]]);
+  }));
+
 test("receipt lag uses an earlier verified balance for every linked wallet or withholds basis", { skip }, () =>
   withFixture(async ({ admin, own }) => {
     await seedTradeReceipts(admin, 80001);

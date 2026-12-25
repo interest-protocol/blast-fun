@@ -202,7 +202,7 @@ test("receipt renderer inputs are pinned to the receipt renderer version", async
   // acceptance and rendered SVG stay identical.
   assert.deepEqual(
     { fingerprint: hash.digest("hex"), version: PRESALE_RECEIPT_RENDERER_VERSION },
-    { fingerprint: "559a8d3e19a9831a86f02d65e89f11e71e11d4a7e10ad6f38e2d5a8d61b11fbd", version: "presale-receipt-renderer/1" },
+    { fingerprint: "250c86d42de7fdc92b05b2e46a4b22f9305e12db817c54e8f38b7132a24b066e", version: "presale-receipt-renderer/1" },
     "Receipt layout or renderer inputs changed. If rendered pixels can differ, bump " +
       "PRESALE_RECEIPT_RENDERER_VERSION (card-renderer/version.ts), then record the new fingerprint here.",
   );
