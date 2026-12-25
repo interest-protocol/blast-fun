@@ -43,7 +43,7 @@ export function ThesisPages({ read, more = "Show more", children }: Readonly<{ r
       {children}
       {read.hasNextPage ? (
         <KitButton className={styles.more} aria-disabled={read.isFetchingNextPage || undefined} loading={read.isFetchingNextPage} loadingLabel="Loading more theses" onClick={onMore}>
-          {read.isFetchNextPageError ? "Retry" : more}
+          {read.isFetchNextPageError ? "Try again" : more}
         </KitButton>
       ) : null}
     </div>
