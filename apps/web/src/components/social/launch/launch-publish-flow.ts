@@ -12,6 +12,7 @@ import { PublicError, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
+import { pastStopping, type TransactionPress } from "#web/components/social/transaction-delay.ts";
 import { recordLaunchPublished, requestLaunchStep, requestPostQuantumPublication, type LaunchApiOptions } from "./launch-client.ts";
 import { validPublishingPayment } from "./launch-prepayment.ts";
 import { LaunchFundingError } from "./launch-funding.ts";
@@ -137,6 +138,7 @@ export type LaunchPublishInput = Readonly<{
   recorded?(draft: LaunchDraftResponse): void;
   /** The server answers `recovery`: a refunded publication comes back as an editable draft. */
   refundsToDraft?: boolean;
+  press?: TransactionPress;
 }>;
 
 export const launchProgressKey = (draftId: string, creator: string) => `blast:launch:publish:v1:${creator}:${draftId}`;
@@ -280,7 +282,7 @@ export async function registeredOrSigned(
   }
 }
 
-type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage" | "recorded">;
+type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage" | "recorded" | "press">;
 
 /** Every launch this browser remembers besides `current`. The one it signed counts too: another device may have replaced it. */
 function replacedHere(checkpoint: Pick<Checkpoint, "superseded" | "transactions"> | null | undefined, current?: string): NonNullable<Checkpoint["superseded"]> {
@@ -335,6 +337,7 @@ export async function launchReceipt(
 
 /** A paid launch may only be missing its server record. Never prepare or sign a step here. */
 export async function recordConfirmedLaunch(input: RecoveryInput, launchId: string): Promise<string> {
+  pastStopping(input.press);
   input.api.signal?.throwIfAborted();
   const recorded = await recordLaunchPublished(input.api, input.draftId, launchId);
   if (recorded.status !== "ok") {

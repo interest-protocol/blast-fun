@@ -9,13 +9,14 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { SOCIAL_CLAIM_KINDS } from "@blast/core/web/contracts/claims.ts";
 import { LAUNCH_CLAIM_KINDS } from "@blast/core/web/contracts/launch-claims.ts";
 
-import { CREATOR_CAPS_KIND, isCreatorCapsClaimTarget, isLaunchClaimTarget, type ClaimKind, type ClaimOutcome, type ClaimPath } from "./claims";
+import { CREATOR_CAPS_KIND, isCreatorCapsClaimTarget, isLaunchClaimTarget, type ClaimKind, type ClaimOutcome, type ClaimPath, type ClaimTarget } from "./claims";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers";
 import { readViewerWallet } from "../coins/wallet-read";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { walletQuery } from "../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
-import type { ClaimSigner } from "./claim-flow";
+import { fromPress } from "../transaction-delay.ts";
+import type { ClaimFlowDependencies, ClaimSigner } from "./claim-flow";
 
 /**
  * The shell's claim transaction (R3-63): the one `ClaimPath` every claim
@@ -50,6 +51,19 @@ export type ClaimHostValue = Readonly<{
   node: ReactNode;
 }>;
 
+async function sendClaim(deps: ClaimFlowDependencies, target: ClaimTarget, signal: AbortSignal): Promise<ClaimOutcome> {
+  if (isCreatorCapsClaimTarget(target)) {
+    const { runCreatorCapsClaim } = await import("./creator-caps-flow");
+    return runCreatorCapsClaim(deps, target, signal);
+  }
+  if (isLaunchClaimTarget(target)) {
+    const { runLaunchClaim } = await import("./launch-claim-flow");
+    return runLaunchClaim(deps, target, signal);
+  }
+  const { runClaim } = await import("./claim-flow");
+  return runClaim(deps, target, signal);
+}
+
 export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostValue {
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
@@ -66,8 +80,7 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
   const claimPath = useMemo<ClaimPath | undefined>(() => {
     if (!presaleDeployed || !signedIn) return undefined;
     const api = { getAccessToken: getAccessToken ?? (async () => null) };
-    const path = async (...args: Parameters<ClaimPath>) => {
-      const [target, signal] = args;
+    const path = (...[target, signal]: Parameters<ClaimPath>) => fromPress(async (press) => {
       // The viewer who pressed: a switch before the flow asks for its signer leaves this claim without one.
       const sameViewer = captureViewer();
       const signer = async (): Promise<ClaimSigner | null> => {
@@ -76,26 +89,13 @@ export function useClaimHost({ presaleDeployed }: ClaimHostOptions): ClaimHostVa
         if (target.expectedWallet && wallet?.address !== target.expectedWallet) return null;
         return blastWalletSigner(wallet, (address) => privy.current?.signer(address) ?? null);
       };
-      try {
-        const deps = { api, signer };
-        let outcome: ClaimOutcome;
-        if (isCreatorCapsClaimTarget(target)) {
-          const { runCreatorCapsClaim } = await import("./creator-caps-flow");
-          outcome = await runCreatorCapsClaim(deps, target, signal);
-        } else if (isLaunchClaimTarget(target)) {
-          const { runLaunchClaim } = await import("./launch-claim-flow");
-          outcome = await runLaunchClaim(deps, target, signal);
-        } else {
-          const { runClaim } = await import("./claim-flow");
-          outcome = await runClaim(deps, target, signal);
-        }
-        if (!signal.aborted && outcome.status === "confirmed") play({ kind: "claim" });
-        return outcome;
-      } finally {
+      const outcome = await sendClaim({ api, signer, press }, target, signal).finally(() => {
         // Confirmed or refused, the claim may have moved the wallet, the position and the log (OA-38).
         if (!signal?.aborted) void invalidateAfter(queries, { kind: "claim", presaleId: target.presaleId ?? null });
-      }
-    };
+      });
+      if (!signal.aborted && outcome.status === "confirmed") play({ kind: "claim" });
+      return outcome;
+    });
     // Refunds, tokens, vested shares (P-13), presale creator actions, launch creator fees (LP-12) and creator rights (LP-17).
     const kinds: readonly ClaimKind[] = [...SOCIAL_CLAIM_KINDS, ...LAUNCH_CLAIM_KINDS, CREATOR_CAPS_KIND];
     return Object.assign(path, { kinds, requiresWallet: true });

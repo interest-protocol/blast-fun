@@ -8,6 +8,7 @@ import { invalidateAfter } from "#web/lib/query/invalidate.ts";
 import { coinTextIssues } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
+import { fromPress, type TransactionPress } from "../transaction-delay.ts";
 import type { CreateApiOptions } from "./create-client.ts";
 import { review } from "./create-navigation.ts";
 import { createStore, presaleRaiseIssue, shownPresaleFee, type CreateState } from "./create-store.ts";
@@ -54,17 +55,18 @@ export function useCreatePublish(options: PublishOptions): () => void {
     publishing.current = true;
     createStore.set({ publishProgress: "Save draft", publishError: null, publishedPresaleId: null, publishLocked: true, reviewOpen: true });
 
-    void runPublishing(options, presaleFee, controller, toast, captureConfirmation(), (publishedDraftId, presaleId) => {
+    void fromPress((press) => runPublishing(press, options, presaleFee, controller, toast, captureConfirmation(), (publishedDraftId, presaleId) => {
       // A refreshed sign-in ends the session it began in, never the presale it made. Another account or draft is not its page.
       if (createStore.get().draftId === publishedDraftId) createStore.published(presaleId);
       void invalidateAfter(client, { kind: "publish" });
-    }).finally(() => {
+    })).finally(() => {
       publishing.current = false;
     });
   }, [options, toast, captureConfirmation, client]);
 }
 
 async function runPublishing(
+  press: TransactionPress,
   options: PublishOptions,
   presaleFee: bigint | null,
   controller: AbortController,
@@ -118,6 +120,7 @@ async function runPublishing(
             if (!controller.signal.aborted) createStore.set({ publishProgress });
           },
           onConfirmed,
+          press,
         });
       },
     );

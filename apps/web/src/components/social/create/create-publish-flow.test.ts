@@ -7,6 +7,8 @@ import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import { EMPTY_SALE_METADATA } from "@blast/core/modules/social/contracts/sales.ts";
 
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
+import { fromPress } from "../transaction-delay.ts";
 import { publishPresale } from "./create-publish-flow.ts";
 
 const address = (suffix: string) => `0x${suffix.padStart(64, "0")}`;
@@ -267,6 +269,28 @@ test("publishing hands the derived shared currency to the presale and resumes a 
     currency: { object_id: SHARED_CURRENCY_ID, initial_shared_version: "13" },
   });
   assert.ok(![...flow.stored.values()].some((value) => value.includes("test-signature")));
+});
+
+test("Escape while a later step is built stops the publish before its countdown, and resuming goes on from there", async (context) => {
+  const { counted, escape } = countdownOn(context);
+  const flow = fixture(context);
+  const heard: boolean[] = [];
+  const publish = () => fromPress((press) => publishPresale({
+    ...flow.input,
+    press,
+    api: {
+      ...flow.input.api,
+      async fetch(url, init) {
+        if (flow.requested.length === 1 || String(url).includes("/published")) heard.push(escape());
+        return flow.input.api.fetch(url, init);
+      },
+    },
+  }));
+  await assert.rejects(publish(), /cancelled/);
+  assert.deepEqual([flow.signed, counted], [[1], ["Publish"]]);
+  await publish();
+  assert.deepEqual([flow.executed, counted.length], [[1, 2, 3], 3]);
+  assert.deepEqual(heard, [true, false, true], "a signed step, and a publish with all its steps on Sui, leave Escape to the form");
 });
 
 test("leaving after broadcast still confirms the submitted step and stops the next one", async (context) => {

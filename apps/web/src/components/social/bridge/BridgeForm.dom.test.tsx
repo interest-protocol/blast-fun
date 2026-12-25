@@ -6,6 +6,7 @@ import test, { beforeEach, type TestContext } from "node:test";
 
 import { addresses, type Quote } from "@mayanfinance/swap-sdk";
 
+import { countdowns } from "../../../../test/fixtures/social/escape-key.ts";
 import { installTestDom, pressDuring, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 import { CHAINS } from "./bridge-model.ts";
@@ -1303,6 +1304,48 @@ for (const moment of ["the quote loads", "the SDK builds the approval"]) {
       await waitFor(() => form.button().textContent === "I checked, start over", "the other tab's send");
       assert.equal(calls.approves, 0);
       assert.match(form.codes(), /bridge_send_unconfirmed/);
+    } finally {
+      await form.unmount();
+    }
+  });
+}
+
+for (const [step, moment] of [["Approve USDC", "the quote loads"], ["Bridge", "the allowance is read, which then fails"]] as const) {
+  test(`“${step}” stops on Escape while ${moment}: no countdown, no error, and the next press goes out`, async (t) => {
+    const calls = newCalls();
+    const counted = countdowns(t);
+    let stops = false;
+    /** True when the page hears the key: there was nothing to stop. */
+    const escape = () => dom.document.body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    const heardAtWallet: boolean[] = [];
+    const sdk = fakeSdk(calls, [QUOTE], {
+      allowanceEnough: async () => {
+        if (step === "Approve USDC") return false;
+        if (!stops) return true;
+        escape();
+        throw new Error("offline");
+      },
+      approve: async () => { calls.approves += 1; heardAtWallet.push(escape()); },
+      send: async (_quote, _request, _wallet, onSigned) => {
+        calls.sends += 1;
+        heardAtWallet.push(escape());
+        onSigned("0xhash");
+        return "0xhash";
+      },
+    });
+    const form = await mount({ ...sdk, quote: async (input) => { if (stops && step === "Approve USDC") escape(); return sdk.quote(input); } }, calls);
+    try {
+      await form.pickUsdc();
+      await form.type("20");
+      await waitFor(() => form.button().textContent === step && !form.blocked(), "a ready button");
+      const words = form.text();
+      stops = true;
+      await form.press();
+      assert.deepEqual([counted, calls.sends + calls.approves, form.text()], [[], 0, words]);
+      stops = false;
+      await form.press();
+      assert.deepEqual([counted.length, calls.sends + calls.approves], [1, 1]);
+      assert.deepEqual(heardAtWallet, [true], "once the wallet asks, Escape is the page's");
     } finally {
       await form.unmount();
     }

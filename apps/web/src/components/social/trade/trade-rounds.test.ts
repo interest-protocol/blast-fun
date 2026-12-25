@@ -8,8 +8,10 @@ import { leftOpen } from "#web/components/launchpad/trade/open-trade.ts";
 import { installTransactionDelay } from "#web/components/social/transaction-delay.ts";
 import { WALLET_SIGN_IN_STORAGE_KEY } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
 import { batchAsk, batchWorld, browserStorage, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
 import "./batch-send.ts";
 import { dropPress, dropWaitingBuys, pressTrade, tradeRounds, type PressEnd } from "./trade-rounds.ts";
 import { inTurn } from "./trade-turns.ts";
@@ -188,6 +190,60 @@ test("a no in the wallet ends every coin of the round, sends nothing, and the ne
   await pass(1_000);
   assert.deepEqual([world.signed.length, world.sent.length], [2, 1]);
   assert.deepEqual(ends["buy MOON"]?.map(({ kind }) => kind), ["ok"]);
+});
+
+const STOPPED: PressEnd = { kind: "cancelled", message: TRADE_NOT_SIGNED };
+
+test("Escape before the countdown stops the round that is built and the clicks behind it, and the next click trades", async (t) => {
+  const { counted, escape } = countdownOn(t);
+  const { world, ends, rounds, press, pass } = trader(t, "wallet");
+  world.answer = (build) => {
+    press("CC", { priceMs: null });
+    escape();
+    return { ...build, trades: without(build, "BB"), later: [fixtureCoinType("BB")] };
+  };
+  press("AA");
+  press("BB");
+  await pass(1_500);
+  assert.deepEqual({ ...ends }, { "buy AA": [STOPPED], "buy BB": [STOPPED], "buy CC": [STOPPED] });
+  assert.deepEqual([counted, world.signed, world.requests.length, rounds().next], [[], [], 1, null]);
+  world.answer = (build) => build;
+  press("DD");
+  await pass(1_500);
+  assert.deepEqual([ends["buy DD"]?.map(({ kind }) => kind), counted], [["ok"], ["Trade"]]);
+});
+
+test("once the wallet asks, Escape is the page's, and stops only a click that waits behind it", async (t) => {
+  const { escape } = countdownOn(t);
+  const { world, ends, press, pass } = trader(t, "wallet");
+  const heard: boolean[] = [];
+  world.sign = async () => {
+    heard.push(escape());
+    press("BB");
+    heard.push(escape());
+  };
+  press("AA");
+  await pass(1_500);
+  assert.deepEqual(heard, [true, false]);
+  assert.deepEqual([ends["buy AA"]?.map(({ kind }) => kind), ends["buy BB"]], [["ok"], [STOPPED]]);
+
+  press("CC", { priceMs: null });
+  await pass(5_100);
+  assert.deepEqual([ends["buy CC"]?.length, escape()], [1, true], "a click whose price never came is over");
+});
+
+test("Escape stops the second try of a round Sui refused, and a build that then fails is no failure", async (t) => {
+  const { counted, escape } = countdownOn(t);
+  const { world, ends, press, pass } = trader(t, "privy");
+  world.outcome = () => stoppedAt(0);
+  world.answer = (build) => {
+    if (world.requests.length === 1) return build;
+    escape();
+    throw new Error("offline");
+  };
+  press("AA");
+  await pass(1_500);
+  assert.deepEqual([ends["buy AA"], counted, world.signed.length], [[STOPPED], ["Trade"], 1]);
 });
 
 test("a round Sui refuses names the coin that stopped it, and asks the trader's wallet for nothing more", async (t) => {

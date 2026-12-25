@@ -12,6 +12,7 @@ import { presaleAbortMessage, presaleExecutionMessage } from "@blast/core/module
 import { CREATE_PUBLISH_BLOCKERS, savedPublishPackageSchema, type CreatePublishStep } from "@blast/core/web/contracts/create.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { cannotRun, findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
+import { pastStopping, type TransactionPress } from "#web/components/social/transaction-delay.ts";
 import { recordPublished, requestPublish, type CreateApiOptions } from "./create-client.ts";
 import { presaleFeeText, publishOffLine } from "./create-review-model.ts";
 import { isEmptyPublishCheckpoint, publishStorageKey, savedPresaleFeeSchema } from "./create-publish-storage.ts";
@@ -54,6 +55,7 @@ type PublishInput = Readonly<{
   sign: PublishSigner["sign"];
   progress(message: string): void;
   onConfirmed?(step: PublishStep, digest: string): void;
+  press?: TransactionPress;
 }>;
 
 /** The draft's presale was already created, from a browser that never recorded it. */
@@ -72,6 +74,7 @@ export async function publishPresale(input: PublishInput): Promise<string> {
     throw error;
   });
 
+  pastStopping(input.press);
   input.api.signal?.throwIfAborted();
   input.progress("4 of 4 · Finalizing coin");
   const recorded = await recordPublished(input.api, input.draftId, presaleId);

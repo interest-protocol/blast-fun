@@ -8,7 +8,9 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { CreatorCapsClaim } from "@blast/core/modules/social/contracts/creator-claims.ts";
 
+import { fromPress } from "../transaction-delay.ts";
 import { claimCanRetry, claimRefusalDescription, claimSettled, creatorCapsClaimTarget } from "./claims";
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
 import { FAKE_SIGNATURE, FAKE_SPONSOR, sponsoredSigner, transactionBytesFor } from "../../../../test/fixtures/social/claim/claim-doubles.ts";
 import { CLAIM_PENDING, type ClaimSigner } from "./claim-flow";
 import { isCreatorCapsClaim, isCreatorCommitment } from "./creator-caps-client";
@@ -56,14 +58,17 @@ const ok = (body: CreatorCapsClaim): Answer => ({ status: 200, body });
 const refusal = (status: number, code: string): Answer => ({ status, body: { error: { code, message: "refused" } } });
 
 /** LP-16's route answering `requests` in turn, and the sponsor's execute answering `execute`. */
-function server(requests: readonly Answer[], execute: Answer = { status: 200, body: { digest: SPONSORED_DIGEST, effects: { status: "success" } } }) {
+function server(requests: readonly Answer[], execute: Answer = { status: 200, body: { digest: SPONSORED_DIGEST, effects: { status: "success" } } }, onAsked?: (times: number) => void) {
   const calls: { path: string; body: unknown }[] = [];
   let asked = 0;
   const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);
     calls.push({ path, body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
     let answer: Answer;
-    if (path === "/api/social/me/creator-caps") answer = requests[Math.min(asked++, requests.length - 1)]!;
+    if (path === "/api/social/me/creator-caps") {
+      answer = requests[Math.min(asked++, requests.length - 1)]!;
+      onAsked?.(asked);
+    }
     else if (path === "/api/presale/sponsor/res-1/execute") answer = execute;
     else answer = refusal(404, "not_found");
     return new Response(JSON.stringify(answer.body), { status: answer.status, headers: { "content-type": "application/json" } });
@@ -74,15 +79,16 @@ function server(requests: readonly Answer[], execute: Answer = { status: 200, bo
 async function run(
   signer: ClaimSigner | null,
   requests: readonly Answer[],
-  options: Partial<{ execute: Answer; clock: { ms: number } }> = {},
+  options: Partial<{ execute: Answer; clock: { ms: number }; press: AbortController; asked: (times: number) => void }> = {},
 ) {
-  const fake = server(requests, options.execute);
+  const fake = server(requests, options.execute, options.asked);
   const clock = options.clock ?? { ms: NOW };
   mock.method(Date, "now", () => clock.ms);
   fastTimeouts();
   const deps: CreatorCapsFlowDependencies = {
     api: { getAccessToken: async () => null, fetch: fake.fetch },
     signer: async () => signer,
+    press: options.press,
   };
   const outcome = await runCreatorCapsClaim(deps, TARGET, new AbortController().signal);
   const steps = fake.calls.map((call) => (call.path.endsWith("/execute") ? "execute" : call.path.endsWith("/creator-caps") ? "request" : call.path));
@@ -157,6 +163,19 @@ test("LP-17: an attestation that ran out while the wallet was open is dropped; t
   assert.deepEqual(result.outcome, { status: "failed", code: "creator_caps_claimed" });
   // No execute step: the stale signature is never sent.
   assert.deepEqual(result.steps, ["request", "request"]);
+});
+
+test("Escape while a claim is asked for again stops it before its second countdown", async (t) => {
+  const { counted, escape } = countdownOn(t);
+  const signed: Uint8Array[] = [];
+  const clock = { ms: NOW };
+  const wallet = sponsoredSigner(KAI, { signed });
+  // The first signature comes too late to send.
+  const signer: ClaimSigner = { ...wallet, signTransaction: async (bytes) => { clock.ms += 300_000; return wallet.signTransaction(bytes); } };
+  const again = claim({ attestation_expires_at_ms: NOW + 900_000, sponsored: { ...SPONSORSHIP, expires_at_ms: NOW + 900_000 } });
+  const { outcome, steps } = await fromPress((press) => run(signer, [ok(claim()), ok(again)], { clock, press, asked: (times) => { if (times === 2) escape(); } }));
+  assert.deepEqual(outcome, { status: "failed", code: "rejected" });
+  assert.deepEqual([steps, counted, signed.length], [["request", "request"], ["Claim"], 1]);
 });
 
 test("LP-17: a launch claimed elsewhere before the request is refused; one claimed between the request and execution fails on Sui", async () => {

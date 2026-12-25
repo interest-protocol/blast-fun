@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
-import { beforeTransaction, fromPress, installTransactionDelay, transactionDelayEnabled, type DelayedTransaction } from "./transaction-delay.ts";
+import { beforeTransaction, fromPress, installTransactionDelay, stoppable, transactionDelayEnabled, type DelayedTransaction } from "./transaction-delay.ts";
 
 const { document, window } = installTestDom();
 
@@ -113,6 +113,17 @@ test("Escape before the countdown is drawn stops the trade that is being built, 
   trade.built();
   assert.equal(await trade.sent, false);
   assert.deepEqual(shown, [], "no countdown");
+});
+
+test("a trade that Escape stopped takes no second Escape on its way out: that one is the form's", async (t) => {
+  install(t, true);
+  const { behind, press } = keyboard(t);
+  await fromPress(async (trade) => {
+    press("Escape");
+    stoppable(trade);
+    press("Escape");
+  });
+  assert.deepEqual(behind, ["Escape"]);
 });
 
 test("an Escape held down stops one thing and never closes the form: only the next press is the form's", async (t) => {

@@ -35,10 +35,15 @@ export function pastStopping(press: TransactionPress | undefined): void {
   if (press) building.delete(press);
 }
 
+/** The press goes on to build another transaction, so Escape stops it again. One that was stopped stays stopped. */
+export function stoppable(press: TransactionPress | undefined): void {
+  if (press && !press.signal.aborted) building.add(press);
+}
+
 /** Non-React transaction runners share the current document's account. Public wallet-only pages have no account. */
-export function beforeTransaction(action: string, signal?: AbortSignal, press?: TransactionPress) {
-  pastStopping(press);
-  if (signal?.aborted || press?.signal.aborted) return false;
+export function beforeTransaction(action: string, signal?: AbortSignal, ...presses: readonly (TransactionPress | undefined)[]) {
+  presses.forEach(pastStopping);
+  if (signal?.aborted || presses.some((press) => press?.signal.aborted)) return false;
   return check?.(action, signal) ?? true;
 }
 
