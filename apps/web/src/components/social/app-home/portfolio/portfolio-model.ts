@@ -6,6 +6,7 @@
 import { exactAtoms, exactNumber, exactText, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -37,13 +38,6 @@ export function atomsNumber(atoms: string, decimals: number): number {
   const value = BigInt(atoms);
   const scale = 10n ** BigInt(decimals);
   return Number(value / scale) + Number(value % scale) / Number(scale);
-}
-
-/** `atoms` / 10^`decimals` exactly, as a decimal string ("1234.5"): what a trade form takes. */
-export function atomsDecimal(atoms: bigint, decimals: number): string {
-  const scale = 10n ** BigInt(decimals);
-  const fraction = decimals === 0 ? "" : (atoms % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
-  return fraction ? `${atoms / scale}.${fraction}` : `${atoms / scale}`;
 }
 
 /** Match walletHoldingValue on the server. Test SUI and empty holdings have a fixed value of zero. */
@@ -350,6 +344,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
+    ...coinMarks(coin.coin_type, coin.verified_team),
     icon: coin.icon_url ?? null,
     amount: hidden ? HIDDEN_AMOUNT : amountWithReceived(units(coin.balance), received === null ? null : units(received)),
     usd: hidden || usd === null ? null : cents(usd),

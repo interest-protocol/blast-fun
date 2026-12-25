@@ -41,6 +41,13 @@ export type Person = TraderIdentity & Readonly<{
   trades: readonly PersonTrade[];
 }>;
 
+/** What a fill paid, in dollars at the paying coin's price now, for a trade served without its own. Null when either is unknown. */
+export function dollarsNow(quote: bigint | null | undefined, quoteDecimals: number | null, quoteUsd: string | null): number | null {
+  if (quote == null || quoteDecimals === null || !quoteUsd) return null;
+  const usd = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(quoteUsd);
+  return Number.isFinite(usd) ? usd : null;
+}
+
 /** Trades from the activity rows, sized in USD (the indexer's figure, else quote × the quote's USD price). */
 export function personTrades(rows: readonly ActivityRow[], deployer: string | null, quoteDecimals: number | null, quoteUsd: string | null): PersonTrade[] {
   return rows.flatMap((row): PersonTrade[] => {
@@ -48,7 +55,7 @@ export function personTrades(rows: readonly ActivityRow[], deployer: string | nu
     const quote = row.amounts.quote;
     let usd: number | null = null;
     if (row.volumeUsd !== undefined) usd = servedUsd(row.volumeUsd, quote);
-    else if (row.actor !== deployer && quote !== undefined && quoteDecimals !== null && quoteUsd !== null) usd = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(quoteUsd);
+    else if (row.actor !== deployer) usd = dollarsNow(quote, quoteDecimals, quoteUsd);
     const side = row.kind === "curve_buy" || row.kind === "venue_buy" ? "buy" : "sell";
     return [{ id: row.position, address: row.actor, timestampMs: row.timestampMs, side, usd: usd !== null && Number.isFinite(usd) ? usd : null, labels: tradeWalletLabels(row, deployer),
       quote: quote ?? null, meme: row.amounts.meme ?? null }];

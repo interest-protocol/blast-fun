@@ -3,6 +3,11 @@
  * such rule has matched, Chrome restyles every part named in any `:has()` rule of the site each time anything is added
  * to the page or taken away: about 200 ms for one digit on Home, against 2 ms without them. The outer part can set a custom
  * property on itself, or the inner part can ask about itself (`.rail:has(~ .main …)`).
+ *
+ * The parts named to the right of a `:has()` are one list for the whole site. A bare tag there (`.menu:has(…) > svg`)
+ * puts every icon on it, and a part with no name at all (`> :first-child`, `:where(:hover)`) puts everything on it: each
+ * row of Home that holds a `:has()` of its own was then restyled whole at every trade. Name the part by its class or
+ * attribute, or let it ask about itself (`> :first-child:has(~ .open)`).
  */
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -32,16 +37,63 @@ function parts(selector: string): string[] {
 const marksOuterPart = (selector: string, outer = OUTER): boolean =>
   parts(selector).slice(0, -1).some((part) => part.includes(":has(") && outer.test(part));
 
-test("a :has() rule never styles what is inside the page's outer parts", () => {
-  const files = readdirSync(SRC, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".css"));
+/** `:is(.a, b > .c)` → its pseudo-class, what is in the brackets, and what is left of the part without them. */
+function brackets(part: string): { rest: string; groups: { name: string; inner: string }[] } {
+  const groups: { name: string; inner: string }[] = [];
+  let rest = "";
+  let depth = 0;
+  for (const piece of part.match(/:[\w-]+\(|[()]|[^()]/g) ?? []) {
+    if (piece.endsWith("(") && depth === 0) groups.push({ name: piece.slice(1, -1), inner: "" });
+    else if (piece === ")" && depth === 1) { depth = 0; continue; }
+    else if (depth > 0) groups.at(-1)!.inner += piece;
+    else rest += piece;
+    if (piece.endsWith("(")) depth += 1;
+    if (piece === ")") depth -= 1;
+  }
+  return { rest, groups };
+}
+
+/** A class, id or attribute says which part it is; `:is()` and `:where()` do when each choice in them does. */
+function isNamed(part: string): boolean {
+  const { rest, groups } = brackets(part);
+  return /[.#[]/.test(rest) || groups.some(({ name, inner }) =>
+    (name === "is" || name === "where") && postcss.list.comma(inner).every((choice) => isNamed(parts(choice).at(-1) ?? "")));
+}
+
+const stylesUnnamedPart = (selector: string): boolean => {
+  const all = parts(selector);
+  return all.slice(0, -1).some((part) => part.includes(":has(")) && !isNamed(all.at(-1)!);
+};
+
+function rulesWhere(breaks: (selector: string, file: string) => boolean): string[] {
   const found: string[] = [];
-  for (const file of files) {
+  for (const file of readdirSync(SRC, { recursive: true, encoding: "utf8" })) {
+    if (!file.endsWith(".css")) continue;
     postcss.parse(readFileSync(new URL(file, SRC), "utf8")).walkRules((rule) => {
-      const inShell = file.endsWith("AppShell.module.css");
-      for (const selector of rule.selectors) if (marksOuterPart(selector) || (inShell && marksOuterPart(selector, SHELL_COLUMN))) found.push(`${file}:${rule.source?.start?.line} ${selector}`);
+      for (const selector of rule.selectors) if (breaks(selector, file)) found.push(`${file}:${rule.source?.start?.line} ${selector}`);
     });
   }
-  assert.deepEqual(found, []);
+  return found;
+}
+
+test("a :has() rule never styles what is inside the page's outer parts", () => {
+  assert.deepEqual(rulesWhere((selector, file) =>
+    marksOuterPart(selector) || (file.endsWith("AppShell.module.css") && marksOuterPart(selector, SHELL_COLUMN))), []);
+});
+
+test("a :has() rule names the part it styles inside", () => {
+  assert.deepEqual(rulesWhere(stylesUnnamedPart), []);
+});
+
+test("the check tells a named part from a bare tag and from no name at all", () => {
+  for (const unnamed of [
+    ".item:has([data-pending]) > svg", ".setting:has(> .two) > :first-child", ".row:has(.x) > div:last-child:not([data-check])",
+    '[data-blast-ui] :where(button, label:has([type="checkbox"])) :where(:hover)', ".wrap:has(.menu) :is(.link, button)",
+  ]) assert.equal(stylesUnnamedPart(unnamed), true, unnamed);
+  for (const named of [
+    ".cell:has([data-change]) > .label", ".wrap:has(.menu) :is(.link, button[type])", ".amount > :first-child:has(~ .open)",
+    ".row:has(.x) > [data-check]:last-child", ".row:has(.cue)::after", ':global(.k-seg):has(> button:active) > :global(.k-thumb)',
+  ]) assert.equal(stylesUnnamedPart(named), false, named);
 });
 
 test("the check tells an outer part's own style from the style of something inside it", () => {
@@ -50,6 +102,6 @@ test("the check tells an outer part's own style from the style of something insi
   assert.equal(marksOuterPart(":global(html[data-tabbar]:not(:has(:focus-visible))) .shell"), true);
   assert.equal(marksOuterPart(":global([data-coin-page]:not([data-sale-page]):has(#coin-trade)) .chart"), true);
   assert.equal(marksOuterPart(".shell:has(.asideCards > *)::after"), false);
-  assert.equal(marksOuterPart(":global([data-blast-ui] .k-amt-sub):has(> .open) > :first-child"), false);
+  assert.equal(marksOuterPart(":global([data-blast-ui] .k-amt-sub):has(> .open) > .dollars"), false);
   assert.equal(marksOuterPart(".rail:has(~ .main [data-sale-page]) .navItem"), false);
 });

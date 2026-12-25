@@ -319,6 +319,7 @@ export const homeCoinSchema = z.strictObject({
   dex_swaps: homeDexSwapsSchema.optional().describe("Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
   trader_stats: homeTraderStatsSchema.optional().describe("Last-known holder health and the window's net flow, as of the read's market checkpoint, so Trending shows Net, Top 10 and Dev before the coin's next live frame. Only a Discover read that asks with trader_stats=1 returns it; live `coin_stats` frames replace it."),
   dex_swaps_1h: homeDexSwapsSchema.optional().describe("The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a trade in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start."),
+  volume_5m: homeRecentVolumeSchema.optional().describe("Trading volume from the first whole minute in the last five minutes through the committed market checkpoint, in any window. Only a Discover or by-ids read that asks with recent_volume=1 returns it. Check usd_complete before treating a partial sum as a total."),
   discussion: z.strictObject({
     posts: homeIntegerSchema.min(0),
   }),
@@ -348,14 +349,14 @@ export const homeCoinSchema = z.strictObject({
 
 /** Older documents retain this unused definition; live coins include market spark and holders. */
 export const homePublishedCoinSchema = homeCoinSchema
-  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, trader_stats: true, past_line: true })
+  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, volume_5m: true, trader_stats: true, past_line: true })
   .extend({
     presale_id: homeCoinSchema.shape.presale_id.unwrap(),
     sale: homeCoinSchema.shape.sale.unwrap(),
   });
 
 /** The published Following contract names every listed coin (a presale's or one without, as Discover does) and caps its holder preview at ten. */
-export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, trader_stats: true, past_line: true }).extend({
+export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, volume_5m: true, trader_stats: true, past_line: true }).extend({
   top_holders: homeCoinSchema.shape.top_holders.extend({
     holders: z.array(homeHolderSchema).max(10),
   }),

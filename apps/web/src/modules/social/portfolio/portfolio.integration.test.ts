@@ -26,8 +26,9 @@ import { createSocialValidator } from "@blast/core/modules/social/contracts/vali
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_QUOTE_TYPE, FEED_STORY_WALLETS, seedFeedStory, type FeedStory } from "../../../../../../packages/core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit, type SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
 import { readCostBasisLedger, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { periodPnlWithEstimateSchema, type SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
+import { periodPnlWithEstimateSchema, pnlReplaySchema, type SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { createSocialPnlRoutes } from "@blast/server/modules/social/portfolio/pnl-route.ts";
+import { publicReplayReader } from "@blast/server/modules/social/portfolio/public-replay.ts";
 import { readTraderPortfolios } from "@blast/server/modules/social/home/traders.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialPortfolioRoute } from "@blast/server/modules/social/portfolio/route.ts";
@@ -196,8 +197,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       read: () => Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })),
     };
     const routeDown = createSocialPortfolioRoute({ kit, wallets: accounts, activeWallet, database: () => down, now: () => NOW });
-    const pnlRoutes = createSocialPnlRoutes({ kit, wallets: accounts, database: () => primary, now: () => NOW });
-    const pnlDown = createSocialPnlRoutes({ kit, wallets: accounts, database: () => down, now: () => NOW });
+    const pnlRoutes = createSocialPnlRoutes({ kit, wallets: accounts, database: () => primary, publicReplay: publicReplayReader("profile", () => primary, undefined, () => NOW), now: () => NOW });
+    const pnlDown = createSocialPnlRoutes({ kit, wallets: accounts, database: () => down, publicReplay: publicReplayReader("profile", () => down), now: () => NOW });
     const request = (headers: Record<string, string>, query = "") =>
       new Request(`${ORIGIN}/api/social/me/portfolio${query}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
@@ -1058,7 +1059,7 @@ test("live markets exclude test-quoted launches from profiles, wallets, periods 
 });
 
 test("selecting a linked wallet isolates its closed trade from the account total", { skip }, async () => {
-  await withFixture(async ({ admin, getPnl }) => {
+  await withFixture(async ({ admin, getPnl, publicPnl }) => {
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
     await admin.query("DELETE FROM blast_infra_fixture.activity");
@@ -1069,14 +1070,27 @@ test("selecting a linked wallet isolates its closed trade from the account total
     await seedChainRead(admin, { activity: [...roundTrip(W.kai, "145"), ...roundTrip(KAI_SECOND_WALLET, "90")] });
     await seedTradeReceipts(admin);
     for (const [wallet, expected] of [[W.kai, "45.00"], [KAI_SECOND_WALLET, "-10.00"], [undefined, "35.00"]] as const) {
-      const result = await getPnl({ authorization: KAI }, wallet ? "?wallet=" + wallet : "");
+      const only = wallet ? "&wallet=" + wallet : "";
+      const result = await getPnl({ authorization: KAI }, only.replace("&", "?"));
       assert.equal(result.status, 200);
       const body = await result.json();
       assert.equal(body.wallet, wallet);
       assert.deepEqual(body.assets[0].last_closed_trade, wallet ? { invested_usd: "100.00", realized_usd: expected, bought: true, prices: [1e-7, wallet === W.kai ? 1.45e-7 : 9e-8] } : undefined);
       assert.equal(body.totals.total_usd, expected);
       assert.equal(body.assets[0].tracked_balance, "0");
+      // The card's replay counts the same wallets.
+      const replay = "replay=coin&trade=all&coin=" + encodeURIComponent(body.assets[0].coin_type) + only;
+      const owners = pnlReplaySchema.parse(await (await getPnl({ authorization: KAI }, "?" + replay)).json());
+      const { points, trades } = owners;
+      if (!wallet) assert.deepEqual(await (await publicPnl("kai", "?" + replay)).json(), owners, "a visitor's card plays what the owner's does");
+      assert.deepEqual([points.at(-1)!.pnl_usd, trades.length], [Number(expected), wallet ? 2 : 4]);
+      for (const bad of ["&trade=open", "&range=1w&replay=1w"]) assert.equal((await getPnl({ authorization: KAI }, "?" + replay + bad)).status, 400);
     }
+    assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&trade=open")).status, 400);
+    assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&wallet=" + W.kai)).status, 200);
+    // Somebody else's wallet and one that does not exist get one answer, so it never says who holds a wallet.
+    const [taken, unknown] = [W.nova, hex("dead")].map(wallet => getPnl({ authorization: KAI }, "?replay=1w&wallet=" + wallet));
+    assert.deepEqual(await refused(await taken!, 404, "not_found"), await refused(await unknown!, 404, "not_found"));
   });
 });
 

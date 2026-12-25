@@ -1,64 +1,59 @@
 "use client";
-import { atomsToField, parseAtoms } from "#web/components/social/trade/trade-ticket.ts";
 
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
-
-import clsx from "clsx";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { flushSync } from "react-dom";
 
-import { SheetDock } from "#web/components/blast-ui/Sheet.tsx";
-import { groupedExact } from "@blast/core/web/exact-amount.ts";
+import { atomsText, atomsValue, qty } from "@blast/core/web/format.ts";
+import type { CommitBlocker } from "@blast/core/web/contracts/commit.ts";
+import { coinMoney, commitAmounts, commitRefusal, commitTerms, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPayCoin, type CommitRefusal, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
+
+import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
+import { TradeBalance } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
+import { quoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
+import { AmountField } from "#web/components/blast-ui/kit/Field.tsx";
+import { SteadyForm } from "#web/components/blast-ui/kit/SteadyForm.tsx";
+import { FormSection, TransactionForm, type FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
+import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
-import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
-import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { qty } from "@blast/core/web/format.ts";
-import { commitOffLine, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
-import { USED_ALLOCATION_MESSAGE, allocationLine, balanceLine, commitAmounts, commitRefusal, commitTerms, conversionLine, sanitizeAmount, toAtoms, walletRoom, type CommitInput, type CommitPayCoin, type CommitSale, type CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
+import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
+import { balanceFigure } from "#web/lib/market-format.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
+import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
+import { coinQuoteFacts, usdText } from "../coins/swap-model";
+import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-wallet-coin-balance";
 import { checkThesis } from "../post/thesis-check.ts";
 import { ThesisCard, ThesisCardTitle, ThesisField } from "../post/ThesisBox.tsx";
+import { WHY_TEXT_MESSAGES } from "../post/why-client";
+import { presaleViewerQuery } from "../queries";
 import { useSignInDraft } from "../sign-in-draft";
 import { useSocialViewer } from "../SignInGate";
-import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { WHY_TEXT_MESSAGES } from "../post/why-client";
+import { parseAtoms, sellPresetAtoms, typedPreset } from "../trade/trade-ticket.ts";
+import { isOffered } from "../trades/trade-quote-view";
 import { commitButton, type CommitButton } from "./commit-button.ts";
-import { CommitEstimate, CommitExtras, CommitLock, RouteDetails } from "./CommitFormParts.tsx";
-import styles from "./commit.module.css";
-import { coinTypeName, withPreferredCoins, maxWithdrawAtoms, type WalletCoinView } from "../coins/coin-model";
+import type { CommitPhase } from "./commit-flow";
 import { CHECKING_LAST_BUY } from "./commit-input";
 import { fundedPaymentInput, saleQuoteCoin } from "./commit-payment";
-import { canTrade } from "../coins/swap-model";
-import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
-import type { AmountPick } from "#web/components/blast-ui/preset-prefs.ts";
-import { sellPresetAtoms, typedPreset } from "../trade/trade-ticket.ts";
-import { atomsText, atomsValue } from "@blast/core/web/format.ts";
-import { impactText, isOffered } from "../trades/trade-quote-view";
-import { useCommitSwap } from "./use-commit-swap";
-import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-wallet-coin-balance";
-import type { CommitPhase } from "./commit-flow";
-import { PaymentCoinSelector } from "./PaymentCoinSelector";
+import { ownCommitment, type CommitSaleRead } from "./commit-view";
+import { commitDock, panelClass, type CommitPlace } from "./commit-place.tsx";
+import { AllocationOutput, DollarLine, OtherCoin } from "./CommitFormParts.tsx";
 import { CommitPendingNotice } from "./CommitPendingNotice";
+import { PaymentCoinSelector } from "./PaymentCoinSelector";
+import { HeldCommitment } from "./HeldCommitment.tsx";
+import { presaleDetails, presaleFacts, saleCoin } from "./presale-rows.tsx";
+import { useCommitSwap } from "./use-commit-swap";
+import { useRefusal } from "./use-refusal.ts";
+import { useWhileActive } from "./use-while-active.ts";
 
 /**
- * The commit panel (FEATURE-MAP §4, with R3's changes): "You pay", the
- * pay-with toggle, the amount with its presets, the terms, the why, and one
- * primary button that is the only thing in the product that can start a
- * signature (AC-092).
+ * The one form that buys into a presale: over a post, in the coin window and on the presale's own page. It is a
+ * `TransactionForm`, as every form that builds a transaction: what you pay and get, what you already committed, your
+ * thesis, the terms as rows, and one button that says why it cannot go yet.
  *
- * Commitment terms come from `commit/quote.ts`; routed payments use the
- * router's guaranteed quote-coin minimum. The panel owns the pay coin, amount and why.
- *
- * Accessibility beyond the reference, which the Definition of Done requires
- * and FEATURE-MAP §4 asks for in as many words ("the prototype does not; add
- * it"): the why's hint is tied to the textarea with `aria-describedby`, and an
- * amount the panel refuses points the amount field at the button that says
- * why, so a screen reader hears the reason on the field rather than only on a
- * control it may never reach.
+ * Commitment terms come from `commit/quote.ts`; a payment in another coin counts the swap's guaranteed minimum.
+ * An amount the form refuses points its field at the button that says why, so a screen reader hears it on the field.
  */
 
 export type CommitBlastInput = Readonly<{
@@ -81,6 +76,8 @@ export type CommitBlastInput = Readonly<{
 export type CommitDraft = Readonly<{ coinType: string; amount: string; why: string; paymentCoin?: WalletCoinView }>;
 
 export type CommitPanelProps = Readonly<{
+  /** The sale as it was read: its coin, its terms and who may buy. */
+  detail: CommitSaleRead;
   sale: CommitSale;
   viewer: CommitViewer;
   walletCoins?: readonly WalletCoinView[];
@@ -89,6 +86,7 @@ export type CommitPanelProps = Readonly<{
   initialPaymentCoin?: WalletCoinView;
   draft?: CommitDraft;
   onDraftChange?: (draft: CommitDraft) => void;
+  /** The way to the presale's own page was taken: the window around the form closes. */
   onDetails?: () => void;
   walletFee?: "wallet" | "sponsored";
   walletAddress?: string | null;
@@ -97,38 +95,32 @@ export type CommitPanelProps = Readonly<{
   nowMs: number;
   /** Starts the commit. The panel shows the phase and any refusal it answers. */
   onBlast: (input: CommitBlastInput, onPhase: (phase: CommitPhase) => void) => Promise<Readonly<{ ok: true; digest?: string; pending?: string } | { ok: false; message?: string; cancelled?: true }>>;
-  /** "Add USDC" / "Add SUI": the Deposit sheet for that coin. */
+  /** "Add SUI": the Deposit sheet for that coin. */
   onDeposit: (coin: CommitPayCoin) => void;
+  /** Reads the sale and what the viewer brings to it again, under the form as it stands. */
+  onReadAgain?: () => void;
+  /** That read is on its way. */
+  readingAgain?: boolean;
   /** The dialog's handle on the amount field, so the sheet can focus it on open. */
   amountRef?: RefObject<HTMLInputElement | null>;
-  /**
-   * Drawn in a page's column rather than a sheet (the sale page's side box,
-   * OA-43's `panelHTML(…, 'side')`): the primary button sits in the panel
-   * itself, as the gate's does, not in the sheet's dock. Nothing else changes.
-   */
-  inline?: boolean;
-  /** The Buy sheet keeps its form body scrolling between a fixed header and action. */
-  purchase?: boolean;
+  /** Set where the coin being bought can be changed from the form. */
+  onChangeCoin?: () => void;
+  place?: CommitPlace;
   active?: boolean;
+  /** Over the form, and scrolling with it: how far the raise is. */
   summary?: ReactNode;
-  details?: ReactNode;
 }>;
 
 const BUSY_LABEL: Readonly<Record<CommitPhase, string>> = {
-  preparing: "Preparing commitment",
+  preparing: "Preparing your buy…",
   signing: "Confirm in your wallet",
-  executing: "Blasting",
+  executing: "Buying…",
   checking: CHECKING_LAST_BUY,
 };
 
 function whyValidationMessage(why: string): string | null {
   const { problem } = checkThesis(why);
   return problem && WHY_TEXT_MESSAGES[problem];
-}
-
-function blastPhaseLabel(phase: CommitPhase | null, routed: boolean, payWith: CommitPayCoin, quoteCoin: CommitPayCoin): string {
-  if (phase === null) return "";
-  return phase === "executing" && (routed || payWith !== quoteCoin) ? "Swapping and blasting" : BUSY_LABEL[phase];
 }
 
 function initialSwapType(quoteType: string, coin: string | undefined): string | null {
@@ -138,12 +130,6 @@ function initialSwapType(quoteType: string, coin: string | undefined): string | 
 /** What the wallet can pay with now: the fresh balance less the SUI a wallet-paid fee needs. Null until it is verified. */
 function spendableAtoms(coin: WalletCoinView | null, balance: WalletCoinBalance, fee: CommitPanelProps["walletFee"]): bigint | null {
   return coin && balance.status === "ready" ? maxWithdrawAtoms({ ...coin, atoms: balance.atoms }, fee === "sponsored" ? "sponsored" : "wallet") : null;
-}
-
-function commitStatusText(blockers: readonly CommitBlocker[], allocationUsed: boolean, walletExpected: boolean): string | null {
-  if (allocationUsed) return USED_ALLOCATION_MESSAGE;
-  const reasons = blockers.filter(reason => reason !== "wallet_missing" || walletExpected);
-  return reasons.length > 0 ? commitOffLine(reasons) : null;
 }
 
 /** The sealed swap a payment in another coin goes with. Null without one that still holds: the order would spend the sale's own coin instead. */
@@ -159,22 +145,13 @@ function useViewerChanges(viewer: string): number {
   return seen.changes;
 }
 
-function amountAccessibility(refusal: ReturnType<typeof commitRefusal>, short: boolean, offLine: string | null, primaryId: string, noteId: string) {
-  const invalidAmount = short || refusal === "min" || refusal === "cap" || refusal === "insufficient";
-  return { invalidAmount, amountDescribedBy: [invalidAmount ? primaryId : null, offLine ? noteId : null].filter(Boolean).join(" ") };
-}
-
-function paymentChoices(quoteCoin: WalletCoinView, coins: readonly WalletCoinView[]) {
-  return [quoteCoin, ...coins.filter(coin => coin.atoms > BigInt(0) && coin.coinType !== quoteCoin.coinType)];
-}
-
 function initialPayment(quoteCoin: WalletCoinView, coins: readonly WalletCoinView[], options: Pick<CommitPanelProps, "draft" | "initialPayCoin" | "initialPaymentCoin">) {
   const type = options.draft?.coinType ?? options.initialPayCoin;
   const amount = options.draft?.amount;
   const known = coins.find((each) => each.coinType === type) ?? options.draft?.paymentCoin ?? options.initialPaymentCoin;
   const coin = type === quoteCoin.coinType ? quoteCoin : known?.coinType === type ? known : undefined;
   const atoms = coin && amount ? parseAtoms(amount, coin.decimals) : null;
-  return { type: type ?? coin?.coinType, amount: amount !== undefined ? coin && atoms !== null ? atomsText(atoms, coin.decimals) : amount : null, changed: Boolean(type && !coin) };
+  return { type: type ?? coin?.coinType, amount: amount !== undefined ? coin && atoms !== null ? atomsText(atoms, coin.decimals) : amount : null };
 }
 
 function selectedPaymentCoin(type: string | null, coins: readonly WalletCoinView[], picked: WalletCoinView | null, accepted: WalletCoinView): WalletCoinView | null {
@@ -200,7 +177,6 @@ function useCommitFields({ sale, quoteCoin, walletCoins, signedIn, active, busy,
   const swapCoin = selectedPaymentCoin(swapType, withPreferredCoins(walletCoins), pickedCoin, quoteCoin);
   // The box holds only what the person typed (or their own draft): no default amount, so typing never joins one (#1012).
   const [typed, setTypedState] = useState(initial.amount ?? "");
-  const [paymentChanged, setPaymentChanged] = useState(initial.changed);
   const [why, setWhyState] = useState(draft?.why ?? "");
   const saveDraft = (patch: Partial<CommitDraft>) => onDraftChange?.({
     coinType: swapType ?? quoteCoin.coinType, amount: typed, why,
@@ -209,7 +185,6 @@ function useCommitFields({ sale, quoteCoin, walletCoins, signedIn, active, busy,
   });
   const setTyped = (value: string) => {
     setTypedState(value);
-    setPaymentChanged(false);
     saveDraft({ amount: value });
   };
   const setWhy = (value: string) => { setWhyState(value); saveDraft({ why: value }); };
@@ -228,10 +203,9 @@ function useCommitFields({ sale, quoteCoin, walletCoins, signedIn, active, busy,
     setTypedState("");
     setPickedCoin(coin);
     saveDraft({ coinType: type, amount: "", paymentCoin: coin });
-    setPaymentChanged(false);
     return true;
   };
-  return { swapCoin, routed: swapType !== null, typed, setTyped, why, setWhy, paymentChanged, setPaymentChanged, selectPayment };
+  return { swapCoin, routed: swapType !== null, typed, setTyped, why, setWhy, selectPayment };
 }
 
 type CommitPaymentOptions = Pick<CommitPanelProps, "walletAddress" | "walletCoinsState" | "walletFee"> & Readonly<{
@@ -269,37 +243,68 @@ function useCommitPayment({ direct, swapCoin, quoteCoin, routed, active, busy, w
   const canQuote = active && walletExpected && !allocationUsed;
   const scope = `${direct.sale.presaleId}:mainnet:${walletAddress ?? ""}`;
   const payment = useCommitSwap(swapCoin, quoteCoin, direct.typed, busy, canQuote, undefined, scope);
-  const quotedAtoms = payment.ready ? payment.quote?.min_out ?? null : null;
+  // An amount over the balance still says what it would buy.
+  const quotedAtoms = payment.ready || payment.state === "insufficient-balance" ? payment.quote?.min_out ?? null : null;
   const input = routed ? fundedPaymentInput(directInput, quotedAtoms, quoteCoin.decimals) : directInput;
   const inputAtoms = routed ? payment.atoms : parseAtoms(direct.typed, quoteCoin.decimals);
   const insufficient = exceedsSpendable(inputAtoms, spendableAtoms(payBase, balance, walletFee));
   const refusal = commitRefusal(input) ?? (!routed && insufficient ? "insufficient" : null);
-  return { balance, payCoin, allocationUsed, payment, quotedAtoms, input, amounts: commitAmounts(input), insufficient, refusal };
+  return { balance, payCoin, allocationUsed, payment, input, amounts: commitAmounts(input), insufficient, refusal };
 }
 
-function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDeposit, amountRef, inline = false, purchase = false, active = true, walletCoins = [], walletCoinsState = "ready", initialPayCoin, initialPaymentCoin, walletFee, walletAddress, draft, onDraftChange, onDetails }: CommitPanelProps) {
+const noToken = async () => null;
+
+/**
+ * What the viewer has in the sale: the one read its page shows too, raised by every buy the moment it goes in. The
+ * host reads it with the sale's facts and after each buy, so the form only listens. Null before it is there.
+ */
+function useOwnCommitment(sale: CommitSale, member: boolean, active: boolean): ReturnType<typeof ownCommitment> | null {
+  const { getAccessToken } = useSocialViewer();
+  const { data } = useQuery({ ...presaleViewerQuery(getAccessToken ?? noToken, [sale.presaleId]), enabled: false }, useAppQueryClient());
+  const entry = useWhileActive(data?.presales[sale.presaleId], active);
+  return member && entry ? ownCommitment(sale, entry) : null;
+}
+
+const NO_COINS: readonly WalletCoinView[] = [];
+
+/** No amount changes these, so none can be set: the button says which it is. Another coin can still be picked. */
+const SHUT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["closed", "full", "allowlist"]);
+/** What the trader typed cannot go: the field turns red with the button. */
+const WRONG_AMOUNT: ReadonlySet<CommitRefusal> = new Set<CommitRefusal>(["min", "cap", "insufficient"]);
+
+/** A press while the last one still runs does nothing. */
+function useOneAtATime(run: () => Promise<void>): () => void {
+  const running = useRef(false);
+  return () => {
+    if (running.current) return;
+    running.current = true;
+    void run().finally(() => { running.current = false; });
+  };
+}
+
+function useCommitPanelControls({ detail, sale, viewer: read, blockers, nowMs, onBlast, onDeposit, onReadAgain, readingAgain, amountRef, place = "sheet", active = true, walletCoins = NO_COINS, walletCoinsState = "ready", initialPayCoin, initialPaymentCoin, walletFee, walletAddress, draft, onDraftChange, onDetails, onChangeCoin }: CommitPanelProps) {
   const session = useSocialViewer();
   const run = useShellActions();
-  const prefix = useId();
-  const amountId = `amt-${prefix}`;
-  const whyId = `why-${prefix}`;
-  const primaryId = `go-${prefix}`;
-  const noteId = `note-${prefix}`;
+  const id = useId();
+  const whyId = `${id}-why`;
+  const primaryId = `go-${id}`;
   const payWith = sale.quoteCoin;
   const quoteCoin = saleQuoteCoin(sale, walletCoins);
-  const canSwap = true;
   const [phase, setPhase] = useState<CommitPhase | null>(null);
   const busy = phase !== null;
-  const { swapCoin, routed, typed, setTyped, why, setWhy, paymentChanged, setPaymentChanged, selectPayment } = useCommitFields({
+  const { swapCoin, routed, typed, setTyped, why, setWhy, selectPayment } = useCommitFields({
     sale, quoteCoin, walletCoins, signedIn: session.signedIn, active, busy, draft, initialPayCoin, initialPaymentCoin, onDraftChange,
   });
-  const walletExpected = session.signedIn && !session.sessionPending;
-  const viewerChanges = useViewerChanges([walletExpected, session.sessionIdentity, session.callsign, walletAddress].join(" "));
+  const member = session.signedIn && !session.sessionPending;
+  const own = useOwnCommitment(sale, member, active);
+  const viewer = own === null ? read : { ...read, committed: own.wallet };
+  const held = own?.total ?? read.committed;
+  const viewerChanges = useViewerChanges([member, session.sessionIdentity, session.callsign, walletAddress].join(" "));
   const [picking, setPicking] = useState(false);
   // The coin on screen is being paid with: its list closes, and stays closed afterwards.
   if (busy && picking) setPicking(false);
-  /** The last blast's refusal; `cancelled` when the trader said no in the wallet (a calm status, not an alert). */
-  const [refused, setRefused] = useState<Readonly<{ message: string; cancelled: boolean }> | null>(null);
+  const [thesisOpen, setThesisOpen] = useState(false);
+  const [refused, setRefused] = useRefusal(sale.presaleId, active);
   const [pending, setPending] = useState<Readonly<{ message: string; digest?: string }> | null>(null);
   const ownAmount = useRef<HTMLInputElement | null>(null);
 
@@ -311,108 +316,76 @@ function useCommitPanelControls({ sale, viewer, blockers, nowMs, onBlast, onDepo
   }, [amountRef]);
 
   const whyError = whyValidationMessage(why);
-  const { balance, payCoin, allocationUsed, payment, quotedAtoms, input, amounts, insufficient, refusal } = useCommitPayment({
+  const { balance, payCoin, allocationUsed, payment, input, amounts, insufficient, refusal } = useCommitPayment({
     direct: { sale, viewer, payWith, typed, why, whyError, blockers, nowMs },
-    swapCoin, quoteCoin, routed, active, busy, walletExpected, signedIn: session.signedIn, walletAddress, walletFee, walletCoinsState,
+    swapCoin, quoteCoin, routed, active, busy, walletExpected: member, signedIn: session.signedIn, walletAddress, walletFee, walletCoinsState,
   });
-  const terms = commitTerms(sale, amounts.quote);
-  const phaseLabel = blastPhaseLabel(phase, routed, payWith, sale.quoteCoin);
-  const offLine = commitStatusText(blockers, allocationUsed, walletExpected);
+  const paidAtoms = parseAtoms(typed, payCoin.decimals);
 
-  const submitting = useRef(false);
-  async function submit() {
-    if (submitting.current) return;
+  const submit = useOneAtATime(async () => {
     // Recheck the quote immediately before requesting a signature.
     const order = routed ? swapOrder(payment, swapCoin) : { quoteAtoms: (parseAtoms(typed, quoteCoin.decimals) ?? BigInt(0)).toString() };
     if (!order) { payment.refresh(); return; }
-    submitting.current = true;
     setRefused(null);
     setPending(null);
-    setPaymentChanged(false);
     setPhase("preparing");
-    return await (async () => {
-      const result = await onBlast({ payWith, pay: routed ? Number(typed.replaceAll(",", "")) : amounts.pay, usd: amounts.usd, quote: amounts.quote, why: why.trim(),
+    await (async () => {
+      const result = await onBlast({ payWith, pay: routed ? Number(typed.replaceAll(",", "")) || 0 : amounts.pay, usd: amounts.usd, quote: amounts.quote, why: why.trim(),
         ...order,
       }, setPhase);
       if (!result.ok) setRefused({ message: result.message ?? diagnosticMessage("That didn’t go through. Nothing was sent.", { code: "request_refused" }), cancelled: result.cancelled === true });
       else if (result.pending) setPending({ message: result.pending, digest: result.digest });
     })().catch((error) => {
       setRefused({ message: publicErrorMessage(error, "This commitment could not be confirmed. Check your wallet before retrying.", "execution_unconfirmed"), cancelled: false });
-    }).finally(() => {
-      submitting.current = false;
-      setPhase(null);
-    });
-  }
-
-  const { invalidAmount, amountDescribedBy } = amountAccessibility(refusal, insufficient, offLine, primaryId, noteId);
+    }).finally(() => setPhase(null));
+  });
 
   const pickPayment = (coin: WalletCoinView) => {
     if (selectPayment(coin)) setRefused(null);
   };
-  const paymentChoice = <PaymentCoinSelector accepted={quoteCoin} coins={walletCoins} busy={busy} selected={payCoin} onPick={pickPayment} open={picking} onOpenChange={setPicking} purchase={purchase} />;
-
-  const conversion = paymentConversion(input, routed, quotedAtoms);
-  const balanceLine = paymentBalance(input, routed, payCoin, walletExpected);
-  const mainAction = (): CommitButton => ({
+  const action: CommitButton & Readonly<{ id: string }> = {
     ...commitButton({
-      session, active, working: phaseLabel || null, input, refusal, pay: amounts.pay, purchase, route: routed ? payment.state : null,
-      paySymbol: payCoin.symbol, balance, short: insufficient,
+      session, active, working: phase && BUSY_LABEL[phase], input, refusal, route: routed ? payment.state : null,
+      pays: paidAtoms === null ? null : { n: paidAtoms, scale: payCoin.decimals },
+      paySymbol: payCoin.symbol, balance, short: insufficient, readingAgain,
     }, {
       signIn: () => run("openSignIn"),
-      commit: () => void submit(),
+      commit: submit,
       deposit: () => onDeposit(quoteCoin.key),
       refreshQuote: payment.refresh,
-      focusAmount: () => ownAmount.current?.focus(),
+      focusAmount: () => document.getElementById(`${id}-amount`)?.focus(),
       pickCoin: () => setPicking(true),
+      readAgain: () => onReadAgain?.(),
       openMessage: () => {
-        const field = document.getElementById(whyId);
-        const disclosure = field?.closest("details");
-        if (disclosure) disclosure.open = true;
-        field?.focus();
+        // A closed section keeps its field out of reach.
+        flushSync(() => setThesisOpen(true));
+        document.getElementById(whyId)?.focus();
       },
     }),
     asPressed: true,
     terms: [sale.presaleId, viewerChanges, payCoin.coinType, typed, why].join(" "),
-  });
+    id: primaryId,
+  };
 
   const attachAmount = (element: HTMLInputElement | null) => {
     ownAmount.current = element;
     if (amountRef) amountRef.current = element;
   };
-  return { active, allocationUsed, conversion, balanceLine, balance, payCoin, insufficient, canSwap, walletCoinsState, walletFee, walletCoins, quoteCoin, swapCoin, routed, payment, paymentChanged, pickPayment, paymentChoice, attachAmount, sale, inline, purchase, onDetails, amounts, amountId, whyId, noteId, payWith, setTyped, typed, why, setWhy, whyError, input, terms, busy, session, offLine, invalidAmount, amountDescribedBy, mainAction, primaryId, refused, pending };
+  return {
+    id, whyId, primaryId, detail, sale, place, onDetails, onChangeCoin, member, wallet: walletAddress ?? null, action, busy, off: busy || SHUT.has(refusal), refused, pending,
+    input, amounts, typed, setTyped, attachAmount, wrong: insufficient || WRONG_AMOUNT.has(refusal), held: held > 0 ? held : null, allocationUsed,
+    routed, payment, payCoin, quoteCoin, walletCoins, walletCoinsState, walletFee, balance, balancePending: session.sessionPending === true || (session.signedIn && walletCoinsState === "loading"),
+    picking, setPicking, pickPayment, why, setWhy, whyError, thesisOpen, setThesisOpen,
+  };
 }
 
-function paymentConversion(input: CommitInput, routed: boolean, atoms: string | null): string {
-  if (!routed) return conversionLine(input);
-  return atoms === null ? "" : `You contribute ${atomsToField(BigInt(atoms), input.sale.quoteDecimals ?? 6)} ${input.sale.quoteCoin} · swap minimum`;
-}
-
-function paymentBalance(input: CommitInput, routed: boolean, coin: WalletCoinView | null, signedIn: boolean): string {
-  if (!signedIn) return "";
-  return routed && coin ? `Balance ${atomsToField(coin.atoms, coin.decimals)} ${coin.symbol}` : balanceLine(input);
-}
-
-function settlementText(atoms: string | null, coin: WalletCoinView): string {
-  return atoms === null ? "Unavailable" : `${atomsToField(BigInt(atoms), coin.decimals)} ${coin.symbol}`;
-}
-
-function swapTerms(quote: NonNullable<ReturnType<typeof useCommitSwap>["quote"]>, coin: WalletCoinView, fee: CommitPanelProps["walletFee"]) {
-  return [
-    ["Estimated swap output", settlementText(quote.amount_out, coin)],
-    ["Minimum contribution", settlementText(quote.min_out, coin)],
-    ["Swap route", quote.route_label ?? "Unavailable"],
-    ["Price impact", quote.price_impact_bps === null ? "Unavailable" : impactText(quote.price_impact_bps)],
-    ["Slippage", impactText(quote.slippage_bps)],
-    ["Blast swap fee", quote.blast_fee_bps === null ? "Unavailable" : `${impactText(quote.blast_fee_bps)} · ${settlementText(quote.blast_fee_amount, coin)}`],
-    ["Network fee", fee === "sponsored" ? "Paid by Blast" : "Paid in SUI · shown in wallet"],
-  ];
-}
+type Controls = Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>;
 
 /** The trader's own percents and Max of the pay coin's spendable balance, as on every trade ticket. */
-function CommitPresets({ coin: heldCoin, routed, busy, signedIn, input, typed, onPick, walletFee }: Readonly<{ coin: WalletCoinView | null; routed: boolean; busy: boolean; signedIn: boolean; input: CommitInput; /** The amount in the field: paid with another coin, `input` holds what the swap brings. */ typed: string; onPick: (value: string) => void; walletFee: CommitPanelProps["walletFee"] }>) {
-  const textOf = presetText(heldCoin, walletFee, routed ? null : input);
-  return <AmountPresets disabled={busy || !signedIn || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => onPick(textOf?.(pick) ?? "")}
-    selected={(percents) => heldCoin && textOf ? typedPreset(typed, (text) => parseAtoms(text, heldCoin.decimals), textOf, percents) : null} />;
+function CommitPresets({ controls: { payCoin, walletFee, routed, input, typed, setTyped, off, member, balance } }: Controls) {
+  const textOf = presetText(payCoin, walletFee, routed ? null : input);
+  return <AmountPresets disabled={off || !member || balance.status !== "ready" || !textOf} off={(pick) => !textOf?.(pick)} onPick={(pick) => setTyped(textOf?.(pick) ?? "")}
+    selected={(percents) => textOf ? typedPreset(typed, (text) => parseAtoms(text, payCoin.decimals), textOf, percents) : null} />;
 }
 
 /** What a pick types, as plain digits, never "1,500", and nothing for a share of no atoms; null until the balance is read. Paying in the sale's own coin (`commit`), Max stops at what this wallet may still commit. */
@@ -429,146 +402,97 @@ function presetText(coin: WalletCoinView | null, walletFee: CommitPanelProps["wa
 
 const minAtoms = (a: bigint, b: bigint) => (a < b ? a : b);
 
-/** The thesis that goes out with the contribution. */
-function CommitWhy({ controls: { why, whyId, busy, setWhy } }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  return (
-    <ThesisCard head={<ThesisCardTitle>Why are you in?</ThesisCardTitle>}>
-      <ThesisField text={why} onText={setWhy} label="Why are you in?" placeholder="Add a note" disabled={busy} fieldId={whyId} />
-    </ThesisCard>
-  );
+/** The pay coin's balance beside the label. Signed out there is none to show; a failed read is on the button, which reads it again. */
+function PayBalance({ controls: { balance, balancePending, member, payCoin, walletCoinsState, wrong } }: Controls) {
+  if (balancePending) return <TradeBalance pending />;
+  if (!member) return <TradeBalance />;
+  if (walletCoinsState !== "ready" || balance.status === "unavailable") return <TradeBalance>Balance didn’t load</TradeBalance>;
+  if (balance.status === "loading") return <TradeBalance pending />;
+  return <TradeBalance figure={balanceFigure(payCoin.atoms, payCoin.decimals)} tone={wrong ? "down" : null} unit={payCoin.symbol} />;
 }
 
-function PaymentGuidance({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { sale, walletCoins, quoteCoin, walletCoinsState, canSwap, session, input, routed } = controls;
-  if (!session.signedIn || session.sessionPending || walletCoinsState !== "ready") return null;
-  if (!canSwap && paymentChoices(quoteCoin, walletCoins).length > 1) return <p className={styles.note}>Other coins unavailable.</p>;
-  if (canSwap && !routed && commitRefusal(input) === "insufficient" && walletCoins.some(coin => coin.coinType !== quoteCoin.coinType && coin.atoms > BigInt(0) && canTrade(coin))) return <p className={styles.note}>Choose another coin or add {sale.quoteCoin}.</p>;
-  return null;
+/** The dollars of what is paid: the swap's own figure for a payment in another coin. */
+function payDollars({ routed, payment, amounts }: Controls["controls"]): string | null {
+  if (routed) return payment.quote?.amount_in_usd == null ? null : `≈ ${usdText(payment.quote.amount_in_usd)}`;
+  return amounts.usd > 0 ? `≈ ${coinMoney(amounts.usd, "USDC", 2)}` : null;
 }
 
-function CommitAmount({ controls, presets }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls>; presets?: ReactNode }>) {
-  const { conversion, quoteCoin, swapCoin, routed, paymentChoice, attachAmount, amountId, setTyped, typed, busy, invalidAmount, amountDescribedBy } = controls;
-  return (
-      <div className={styles.amt}>
-        <div className={styles.amtTop}>
-          <label htmlFor={amountId}>You pay</label>
-          <PayBalance controls={controls} />
-        </div>
-        <div className={styles.amtRow}>
-          <FieldBoxInput
-            line
-            aria-describedby={amountDescribedBy === "" ? undefined : amountDescribedBy}
-            aria-invalid={invalidAmount ? true : undefined}
-            autoComplete="off"
-            className={styles.amtInput}
-            disabled={busy}
-            id={amountId}
-            inputMode="decimal"
-            placeholder="0"
-            {...decimalFieldProps((text) => setTyped(sanitizeAmount(text, swapCoin?.decimals ?? quoteCoin.decimals)))}
-            ref={attachAmount}
-            value={typed}
-          />
-          {paymentChoice}
-        </div>
-        <div className={styles.amtFoot}>
-          <span data-routed={routed || undefined}>{routed ? conversion : null}</span>
-          {presets}
-        </div>
-      </div>
-  );
-}
-
-/** The pay coin's balance beside the label. Signed out there is none to show. */
-function PayBalance({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { balanceLine, balance, payCoin, walletCoinsState, session, invalidAmount } = controls;
-  if (session.sessionPending || (session.signedIn && walletCoinsState === "loading")) return <span role="status"><SkeletonLine label="Loading coins" status={false} /></span>;
-  if (!session.signedIn) return null;
-  if (walletCoinsState !== "ready") return <span role="status">Coins unavailable. Refresh.</span>;
-  return balance.status === "ready" ? <CommitBalance balance={balanceLine} coin={payCoin} wrong={invalidAmount} /> : <PendingBalance balance={balance} />;
-}
-
-function PendingBalance({ balance }: Readonly<{ balance: WalletCoinBalance }>) {
-  if (balance.status !== "unavailable") return <span role="status"><SkeletonLine label="Loading balance" status={false} /></span>;
-  return <span role="status">Balance unavailable. {balance.retry ? <KitButton onClick={balance.retry} size="xs" variant="text">Try again</KitButton> : "Refresh."}</span>;
-}
-
-/** `wrong`: over the balance, or a refused amount. Colour only, so the line never moves. */
-function CommitBalance({ balance, coin, wrong }: Readonly<{ balance: string; coin?: WalletCoinView | null; wrong: boolean }>) {
-  const { amountsHidden } = useShellPrefs();
-  if (amountsHidden) return <span className={styles.balance}>Balance {HIDDEN_AMOUNT}</span>;
-  if (!coin) return <span>{balance}</span>;
-  const value = { n: coin.atoms, scale: coin.decimals };
-  const exact = groupedExact(value, coin.decimals);
-  const compact = groupedExact(value, Math.min(coin.decimals, 4), "floor");
-  const displayed = coin.atoms > BigInt(0) && compact === "0" ? "<0.0001" : compact;
-  return <span className={styles.balance} data-tone={wrong ? "down" : undefined} role="group" aria-label={`Balance ${exact === compact || compact === "0" ? "" : "approximately "}${displayed} ${coin.symbol}`}>Balance {exact === compact || compact === "0" ? "" : "≈ "}{displayed} {coin.symbol}</span>;
-}
-
-export function CommitPanel(props: Parameters<typeof useCommitPanelControls>[0]) {
-  const controls = useCommitPanelControls(props);
-  const { allocationUsed, sale, purchase, noteId, offLine, refused, pending } = controls;
-  return (
-    <div className={clsx(styles.panel, purchase && styles.purchase, props.summary && styles.dialogPanel)} data-kind="commit" data-key={sale.presaleId}>
-      <div className={purchase || props.summary ? styles.purchaseBody : styles.panel}>
-        {props.summary}
-        {!allocationUsed ? <CommitFields controls={controls} /> : null}
-        {props.details}
-
-        {offLine ? (
-          <p className={styles.note} id={noteId} role="status">
-            {offLine}
-          </p>
-        ) : null}
-
-        {refused?.cancelled ? <p className={styles.note} key="cancelled" role="status">{refused.message}</p> : null}
-        {refused && !refused.cancelled ? <p className={styles.note} key="refused" role="alert"><DiagnosticText message={refused.message} /></p> : null}
-        <CommitPendingNotice pending={pending} />
-      </div>
-      <CommitAction controls={controls} />
-    </div>
-  );
-}
-
-function CommitFields({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { walletFee, payCoin, balance, routed, busy, session, input, typed, setTyped, purchase, sale, onDetails, whyError } = controls;
+function CommitInputs({ controls }: Controls) {
+  const { id, primaryId, detail, sale, input, amounts, typed, setTyped, attachAmount, wrong, held, allocationUsed, off, payCoin, quoteCoin, walletCoins, picking, setPicking, pickPayment, onChangeCoin } = controls;
+  const mine = held === null ? null : <HeldCommitment committed={held} detail={detail} sale={sale} />;
+  // Its limit is spent: there is no amount left to set, only what the trader has.
+  if (allocationUsed) return <><OtherCoin coin={saleCoin(detail)} onChange={onChangeCoin} />{mine}</>;
+  const { tokens } = commitTerms(input.sale, amounts.quote);
   return <>
-    <CommitAmount controls={controls} presets={<CommitPresets walletFee={walletFee} coin={payCoin} routed={routed} busy={busy || (session.signedIn && !session.sessionPending && balance.status !== "ready")} signedIn={session.signedIn && !session.sessionPending} input={input} typed={typed} onPick={setTyped} />} />
-    <CommitPayment controls={controls} />
-    <CommitEstimates controls={controls} />
-    <CommitExtras onDetails={onDetails} presaleId={sale.presaleId} purchase={purchase} thesisError={whyError}><CommitWhy controls={controls} /></CommitExtras>
-  </>;
-}
-
-function CommitPayment({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { paymentChanged, routed, payment } = controls;
-  return <>
-    <PaymentGuidance controls={controls} />
-    {paymentChanged ? <p className={styles.note} role="status">Payment coin unavailable. Choose another coin.</p> : null}
-    {routed ? <p className={styles.note} role="status">{payment.message}</p> : null}
-  </>;
-}
-
-function CommitEstimates({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { purchase, amounts, terms, sale, routed, payment, walletFee, quoteCoin } = controls;
-  const hasEstimate = amounts.quote > 0;
-  const allocation = purchase ? `${Math.round(terms.fill * 100)}% at current funding` : allocationLine(terms);
-  return <>
-    <CommitEstimate
-      allocation={hasEstimate ? allocation : null}
-      purchase={purchase}
-      tokens={hasEstimate && terms.tokens !== null ? `≈ ${qty(terms.tokens)} ${sale.symbol}` : null}
+    <AmountField
+      {...decimalFieldProps((text) => setTyped(sanitizeAmount(text, payCoin.decimals)))}
+      aria-describedby={wrong ? primaryId : undefined}
+      aria-invalid={wrong || undefined}
+      disabled={off}
+      fit
+      id={`${id}-amount`}
+      label="You pay"
+      ref={attachAmount}
+      sub={<><DollarLine usd={payDollars(controls)} /><CommitPresets controls={controls} /></>}
+      top={<PayBalance controls={controls} />}
+      trailing={<PaymentCoinSelector accepted={quoteCoin} busy={off} coins={walletCoins} onOpenChange={setPicking} onPick={pickPayment} open={picking} selected={payCoin} />}
+      value={typed}
     />
-    {routed ? <RouteDetails rows={payment.ready && payment.quote ? swapTerms(payment.quote, quoteCoin, walletFee) : []} /> : null}
+    <AllocationOutput coin={saleCoin(detail)} onChangeCoin={onChangeCoin} tokens={amounts.quote > 0 && tokens !== null ? qty(tokens) : null} />
+    {mine}
   </>;
 }
 
-function CommitAction({ controls }: Readonly<{ controls: ReturnType<typeof useCommitPanelControls> }>) {
-  const { allocationUsed, purchase, inline, mainAction, offLine, noteId, primaryId } = controls;
-  const dock = <>
-    <MainAction {...mainAction()} aria-describedby={offLine ? noteId : undefined} id={primaryId} />
-    {!allocationUsed ? <CommitLock /> : null}
-  </>;
-  if (purchase) return <div className={styles.purchaseFooter}>{dock}</div>;
-  return inline ? dock : <SheetDock>{dock}</SheetDock>;
+/** The thesis that goes out with the contribution. */
+function CommitThesis({ controls: { id, whyId, why, setWhy, whyError, off, thesisOpen, setThesisOpen } }: Controls) {
+  return (
+    <FormSection disabled={off} id={`${id}-thesis`} label="Thesis" onToggle={() => setThesisOpen(!thesisOpen)} open={thesisOpen} value={why.trim() === "" ? "Optional" : "Added"} warning={whyError ? "Check thesis" : undefined}>
+      <ThesisCard head={<ThesisCardTitle>Why are you in?</ThesisCardTitle>}>
+        <ThesisField disabled={off} fieldId={whyId} label="Why are you in?" onText={setWhy} placeholder="Add a note" text={why} />
+      </ThesisCard>
+    </FormSection>
+  );
+}
+
+/** What paying costs. In another coin, the swap into the sale's own goes first, and both succeed or neither does. */
+function paymentRows({ routed, payment, payCoin, quoteCoin, walletFee }: Controls["controls"]): Readonly<{ least: readonly FormFact[]; costs: readonly FormFact[]; swap: readonly FormFact[] }> {
+  const facts = coinQuoteFacts({ inCoin: payCoin, outCoin: quoteCoin, quote: routed ? payment.quote : null, walletFee: walletFee ?? null });
+  if (!routed) return { least: [], costs: [{ label: "Network fee", value: facts.network }], swap: [] };
+  const rows = quoteRows({ facts, leastLabel: "You commit at least" });
+  return {
+    least: rows.facts.slice(0, 1),
+    costs: rows.facts.slice(1),
+    swap: [...rows.details, { label: "If the swap fails", value: "Nothing is sent" }, { label: `Extra ${quoteCoin.symbol}`, value: "Comes back to you" }],
+  };
+}
+
+function CommitForm({ controls }: Controls) {
+  const { detail, sale, input, amounts, held, allocationUsed, routed, payment, place, onDetails, action, busy, refused, pending, wallet } = controls;
+  const { least, costs, swap } = paymentRows(controls);
+  const cancelled = refused?.cancelled ? refused.message : null;
+  return (
+    <TransactionForm
+      action={action}
+      aria-label={`Buy ${sale.symbol}`}
+      details={[...presaleDetails({ detail, input, page: onDetails && { onOpen: onDetails } }), ...swap]}
+      dock={commitDock(place)}
+      error={refused && !refused.cancelled ? refused.message : null}
+      facts={[...least, ...presaleFacts({ detail, input, terms: commitTerms(input.sale, amounts.quote), held: held !== null, wallet }), ...costs]}
+      inputs={<CommitInputs controls={controls} />}
+      locked={busy}
+      notice={pending ? <CommitPendingNotice pending={pending} /> : cancelled}
+      settings={allocationUsed ? undefined : <CommitThesis controls={controls} />}
+      waiting={routed && payment.loading}
+    />
+  );
+}
+
+export function CommitPanel(props: CommitPanelProps) {
+  const controls = useCommitPanelControls(props);
+  const { active = true, sale, summary } = props;
+  return (
+    <SteadyForm active={active} className={panelClass(controls.place)} data-kind="commit" data-key={sale.presaleId}>
+      {summary}<CommitForm controls={controls} />
+    </SteadyForm>
+  );
 }

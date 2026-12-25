@@ -244,8 +244,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     refuse(route.request().url());
     return route.abort("blockedbyclient").catch(ignoreClosed);
   });
-  // Serve the coin-page fixture's icon and curated logos entirely on loopback.
-  await context.route((url) => url.href === "https://example.com/froggy.png"
+  // Serve the fixtures' coin pictures and curated logos entirely on loopback.
+  await context.route((url) => url.href === "https://example.com/froggy.png" || url.hostname === "pictures.test"
     || (url.hostname === "statics.noodles.fi" && url.pathname.startsWith("/logo/")), (route) =>
     route.request().resourceType() === "image" ? route.fulfill({
       contentType: "image/svg+xml",
@@ -472,21 +472,57 @@ export async function expectNoDialog(page: Page): Promise<void> {
   assert.deepEqual(labels, [], "no dialog should be open");
 }
 
+/** The server draws Home for both frames; once the page runs it keeps one of them. A press before that does nothing. */
+export async function waitForPress(page: Page) {
+  await page.waitForFunction(() => document.querySelectorAll("[data-phone-home], [data-desktop-home]").length === 1, undefined, { timeout: 30_000 });
+}
+
 /** The server paints the toolbar before it handles input. Its ref measures the row on mount. */
 export async function waitForDesktopToolbar(page: Page) {
   await page.locator('[data-desktop-home][style*="--home-tabs-height"]').waitFor({ timeout: 30_000 });
 }
 
-/** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. */
-export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
-  const toast = page.locator("[data-sonner-toast]").filter({ hasText: text }).last();
-  try {
-    await toast.waitFor({ state: "visible", timeout });
-  } catch {
-    const shown = await page.locator("[data-sonner-toast]").allInnerTexts();
-    assert.fail(`no toast matched ${text}; toasts shown: ${JSON.stringify(shown.map((line) => line.replace(/\s+/g, " ").trim()))}`);
+/** Waits until `check` holds; `what` names it when it never does. */
+export async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
+  const end = Date.now() + timeout;
+  while (!(await check())) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : await what()}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
+}
+
+/** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. A miss names every toast that came by. */
+export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
+  const toasts = page.locator("[data-sonner-toast]");
+  const toast = toasts.filter({ hasText: text }).last();
+  const seen = new Set<string>();
+  await eventually(async () => {
+    for (const line of await toasts.allInnerTexts()) seen.add(line.replace(/\s+/g, " ").trim());
+    return toast.isVisible();
+  }, () => `a toast like ${text}; toasts seen: ${JSON.stringify([...seen])}`, timeout);
   return { text: (await toast.innerText()).trim(), type: await toast.getAttribute("data-type") };
+}
+
+/** The least a quote brings, every digit of it: the "You get at least" row's figure, which a press copies. */
+export const leastOut = (form: Locator, symbol: string) => form.getByRole("button", { name: new RegExp(`^Copy full the least you get: [\\d.,]+\\s${symbol}$`) });
+
+/** `leastOut` as a number's text, "212266.5", once the quote is in. */
+export async function readLeastOut(form: Locator, symbol: string): Promise<string> {
+  const row = leastOut(form, symbol);
+  await row.waitFor({ timeout: 15_000 });
+  return /: ([\d.,]+)\s/.exec((await row.getAttribute("aria-label"))!)![1]!.replaceAll(",", "");
+}
+
+/** Opens Details and types a slippage of the trader's own; gives its field. */
+export async function typeSlippage(form: Locator, percent: string): Promise<Locator> {
+  const field = form.getByRole("textbox", { name: "Max slippage" });
+  if (await field.count() === 0) {
+    const details = form.getByRole("button", { name: "Details", exact: true });
+    if (await details.getAttribute("aria-expanded") !== "true") await details.click();
+    await form.getByRole("button", { name: /^Edit max slippage/ }).click();
+  }
+  await field.fill(percent);
+  return field;
 }
 
 /** Check the signed bytes against the explorer selected by the stub profile. */

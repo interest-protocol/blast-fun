@@ -14,7 +14,7 @@ import type { SocialIntentWhyResult } from "@blast/core/web/contracts/intents.ts
 
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import type { TradeSettlement } from "#web/components/social/trade/trade-kit.ts";
-import { followTrade, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { followTrade, lastMayLand, LOST_ANSWER_MS, readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
 import {
   createMainnetClient,
   requestSponsorship,
@@ -117,6 +117,13 @@ export type CommitResult =
 /** The Blast wallet the commit would come from is not the one signing (or not there yet). */
 export const COMMIT_WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 
+/** The trader's own clock, at the first whole minute a next try can go. */
+function retryMoment(afterSeconds: number | null): string {
+  if (afterSeconds === null) return "in a few minutes";
+  const minute = Math.ceil((Date.now() + afterSeconds * 1_000) / 60_000) * 60_000;
+  return `at ${new Date(minute).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
 /**
  * The user-facing reason for a refused call. Every line says what happened to
  * the money, because that is the only thing the reader needs: the reference's
@@ -124,27 +131,29 @@ export const COMMIT_WALLET_NOT_READY = "Your Blast wallet is not ready. Reload a
  * house style (OA-13) where it does not.
  */
 export function commitRefusalMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
-  if (result.status === "error") return diagnosticMessage("The blast could not reach Blast. Nothing was sent. Try again.", result);
+  if (result.status === "error") return diagnosticMessage("Your buy could not reach Blast. Nothing was sent. Try again.", result);
   switch (result.code) {
     case "rate_limited":
     case "budget_exceeded":
-      return diagnosticMessage("Too many blasts for now. Nothing was sent. Try again later.", result);
+      return diagnosticMessage("Too many buys for now. Nothing was sent. Try again later.", result);
     case "pool_unavailable":
     case "deployment_unavailable":
     case "deployment_mismatch":
     case "service_unavailable":
     case "identity_unavailable":
-      return diagnosticMessage("Blasting is paused for a moment. Nothing was sent. Try again soon.", result);
+      return diagnosticMessage("Buying is paused for a moment. Nothing was sent. Try again soon.", result);
     case "dry_run_failed":
-      return diagnosticMessage("This blast would fail on Sui. Check the amount. Nothing was sent.", result);
+      return diagnosticMessage("This buy would fail on Sui. Check the amount. Nothing was sent.", result);
     case "not_eligible":
       return diagnosticMessage("You’re not on this sale’s allowlist. Nothing was sent.", result);
+    case "payment_pending":
+      return diagnosticMessage(`Your last buy is not confirmed yet. Try again ${retryMoment(result.retryAfterSeconds)}.`, result);
     case "blast_wallet_missing":
     case "not_embedded_wallet":
       return diagnosticMessage(COMMIT_WALLET_NOT_READY, result);
     case "unauthorized":
     case "account_required":
-      return diagnosticMessage("Sign in again to blast.", result);
+      return diagnosticMessage("Sign in again to buy.", result);
     default:
       return diagnosticMessage("That didn’t go through. Nothing was sent.", result);
   }
@@ -193,9 +202,6 @@ function buildFailure(built: Exclude<ApiResult<unknown>, { status: "ok" }>): Com
   const code = built.status === "refused" && built.code === "insufficient_balance" ? built.code : undefined;
   return { status: "failed", message: commitBuildRefusalMessage(built), digest: null, ...(code && { code }) };
 }
-
-/** How long the button waits for a buy whose answer got lost. */
-const LOST_ANSWER_MS = 30_000;
 
 /** How a buy that was sent ended. One whose answer got lost is looked for on Sui itself, so nobody pays twice for one that landed. */
 async function settledBuy({ api, onPhase, client = createMainnetClient }: CommitDependencies, digest: string, executed: "success" | "failure" | "unknown"): Promise<TradeSettlement> {
@@ -283,7 +289,7 @@ export async function runCommit(deps: CommitDependencies, request: CommitRequest
     case "pending":
       return {
         status: "pending",
-        message: diagnosticMessage("Your last buy may still go through. Check your activity before you buy again.", { code: "execution_unconfirmed", requestId: sent.requestId }),
+        message: diagnosticMessage(lastMayLand("buy"), { code: "execution_unconfirmed", requestId: sent.requestId }),
         digest,
       };
     case "failed":

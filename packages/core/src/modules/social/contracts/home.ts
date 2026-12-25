@@ -36,7 +36,8 @@ import type { FeedItemActor } from "@blast/core/modules/social/contracts/items.t
  *   `limit` rows per page; the answer carries `page`, `pages` and `total`;
  *   `cursor=` still names a keyset page for older readers). JSON Schema
  *   `schemas/home-coins-page.schema.json`. Opt-in row figures: `dex_swaps=1`,
- *   `dex_sides=1`, `dex_hour=1`, `trader_stats=1` and, with it, `top25=1`
+ *   `dex_sides=1`, `dex_hour=1`, `recent_volume=1` (`HOME_RECENT_VOLUME_PARAM`:
+ *   `volume_5m`), `trader_stats=1` and, with it, `top25=1`
  *   (`HOME_TOP25_PARAM`: `trader_stats.top25_bps`) and `launcher=1`
  *   (`HOME_LAUNCHER_PARAM`: `trader_stats.launcher`), `past_line=1`
  *   (`HOME_PAST_LINE_PARAM`: a quiet coin's last trades), and on 5m and 6h
@@ -117,6 +118,11 @@ export const HOME_DEX_SIDES_PARAM = "dex_sides";
  */
 export const HOME_DEX_HOUR_PARAM = "dex_hour";
 export const HOME_LIVE_METRICS_PARAM = "live_metrics";
+/**
+ * Opts a Discover or by-ids read into `HomeCoin.volume_5m`, the last five minutes' volume. A tab loaded before the
+ * field shipped rejects a field it does not know, so only a client that sends this receives it.
+ */
+export const HOME_RECENT_VOLUME_PARAM = "recent_volume";
 /**
  * Opts a Discover read into `HomeCoin.trader_stats`. A tab loaded before the field shipped rejects
  * a field it does not know, so only a client that sends this receives it.
@@ -200,9 +206,12 @@ export function withHomeRowDetails(path: string): string {
   return `${withHomeMarketDetails(path)}&${HOME_DEX_SWAPS_PARAM}=1&${HOME_DEX_SIDES_PARAM}=1&${HOME_DEX_HOUR_PARAM}=1&${HOME_LIVE_METRICS_PARAM}=1&${HOME_TRADER_STATS_PARAM}=1&${HOME_PAST_LINE_PARAM}=1&${HOME_CURVE_LIQUIDITY_PARAM}=1`;
 }
 
-/** Opt into a Trending row's figures and confirmed buy details on the Discover read. */
+/**
+ * Opt into a Trending row's figures, confirmed buy details and the last five minutes' volume on the Discover read. Only
+ * the list asks for that volume: a server process reads it for one page at a time, so coin pages would queue behind it.
+ */
 export function withHomeDiscoverDetails(path: string): string {
-  return `${withHomeRowDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}`;
+  return `${withHomeRowDetails(path)}&${HOME_RECENT_BUYS_PARAM}=${HOME_RECENT_BUYS_WITH_USD}&${HOME_RECENT_VOLUME_PARAM}=1`;
 }
 
 /**
@@ -280,7 +289,8 @@ export function isHomeTrendingWindow(value: unknown): value is HomeTrendingWindo
  *
  * A Blast coin whose raise, curve target or market cap is under $1,000
  * (`HOME_DUST_USD`) is left out of every order and every stage but `new`; a
- * graduated coin's market cap line is $500 instead.
+ * coin still on its curve is held to its FDV instead of its market cap, and a
+ * graduated coin's market cap line is $500.
  */
 export const HOME_SORTS = ["relevant", "trending", "newest", "held", "progress", "market_cap", "last_trade"] as const;
 export type HomeSort = (typeof HOME_SORTS)[number];

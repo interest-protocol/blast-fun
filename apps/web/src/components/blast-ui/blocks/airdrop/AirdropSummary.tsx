@@ -38,7 +38,7 @@ export function AirdropSummary({ coin = null, headline, note, tone = "muted", pr
         <span>Sui Mainnet</span>
       </div>
       <p className={styles.headline}>
-        {coin ? <CoinMark showInitial coin={coin} size={34} /> : null}
+        {coin ? <CoinMark coin={coin} size={34} /> : null}
         <span>{headline}</span>
       </p>
       <p className={styles.note} data-tone={tone}>

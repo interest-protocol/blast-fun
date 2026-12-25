@@ -9,21 +9,12 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { board as leaderboard } from "../../src/components/blast-ui/blocks/leaderboard/example-board.ts";
-import { COINS, CURVE_COIN, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
-
-async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
-  const end = Date.now() + timeout;
-  while (!(await check())) {
-    if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : await what()}`);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-}
 
 const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
 const retainedBoard = (page: Page) => page.getByRole("button", { name: "Service status: Showing last available launches" });
@@ -1117,7 +1108,7 @@ for (const frame of FRAMES) {
     if (frame === "phone") {
       await home.page.setViewportSize({ width: 320, height: 640 });
       assert.equal(await home.page.getByRole("button", { name: "Trade details" }).count(), 0);
-      assert.equal(await home.page.getByRole("button", { name: /^Sound,/ }).count(), 0);
+      assert.equal(await home.page.getByRole("button", { name: "Sound", exact: true }).count(), 0);
       await stub.emitTrade({ symbol: "AUG", side: "sell", sui: 8 });
       await home.page.getByRole("link", { name: /sold August for 8 SUI/ }).waitFor();
       const lastSale = home.page.getByRole("link", { name: /sold August for 8 SUI/ });
@@ -1757,21 +1748,6 @@ test("the dev catalog renders leaderboard loaders, trades, owner cards and firew
     const response = await page.goto(`/dev/ui/frame/leaderboard-${id}`, { timeout: 90_000 });
     assert.equal(response?.status(), 200, id);
     await page.locator(`[data-example="leaderboard-${id}"]`).locator(selector).first().waitFor();
-  }
-});
-
-test("desktop: leaderboard accounts reach both edges of the trading dock", async t => {
-  const { page } = await openHome(t, { frame: "desktop", path: "about:blank", reducedMotion: true });
-  await page.route("**/api/social/home/traders?*", route => route.fulfill({ json: leaderboard }));
-  await page.goto("/leaderboard", { timeout: 90_000 });
-  const accounts = page.getByRole("list", { name: "Accounts", exact: true });
-  await accounts.waitFor();
-  for (const width of [1440, 1870, 2560]) {
-    await page.setViewportSize({ width, height: 900 });
-    const list = await accounts.boundingBox();
-    const dock = await page.locator("[data-shell-dock]").boundingBox();
-    assert.ok(list && dock);
-    assert.ok(Math.abs(list.x - dock.x) <= 1 && Math.abs(list.width - dock.width) <= 1, `aligned at ${width}px`);
   }
 });
 

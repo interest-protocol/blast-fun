@@ -8,7 +8,7 @@ import type { DisplayPrice, DisplayPriceClock, DisplayPriceFrame } from "@blast/
 export type StreamPriceFrame = DisplayPriceFrame & Readonly<{ lapsed?: readonly string[] }>;
 
 // Match the reader's lag limit. Both times are supplied by the relay.
-const MAX_PRICE_LAG_MS = 30_000;
+export const MAX_PRICE_LAG_MS = 30_000;
 /**
  * A tab shown again keeps its prices at least this long while the socket returns, unless they are older than the
  * app's price limit. One still inside its own 30 seconds keeps those.

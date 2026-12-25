@@ -2,7 +2,7 @@
  * The Home read plus its live state, as the Home blocks draw a coin. Phone and desktop share the
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
-import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
@@ -455,7 +455,9 @@ function tradeSidesView(row: AppHomeCoin, figures: LiveFigures): CoinActivityVie
   return { buys: shortQty(sides.buys), sells: shortQty(sides.sells), label: tradeSidesLabel(sides, window) };
 }
 
-function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
+function recentVolumeView(volume: LiveFigures["recentVolume"], window: HomeTrendingWindow, nowMs: number): CoinActivityView["recentVolume"] {
+  // On the 5m window the coin's volume is this figure already.
+  if (window === "5m") return undefined;
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) < 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
   // A complete count of nothing is a reading, not a gap: a quiet five minutes shows $0, never "no reading yet".
@@ -557,7 +559,7 @@ function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, fir
   if (firstBuy) return { volume: figures.volume, firstBuy: true };
   return {
     volume: figures.volume,
-    recentVolume: recentVolumeView(figures.recentVolume, nowMs),
+    recentVolume: recentVolumeView(figures.recentVolume, figures.volume.window, nowMs),
     liquidity: poolLiquidityView(row),
     tradeSides: tradeSidesView(row, figures),
     ...previewStats(row, figures.volume.window),
@@ -673,8 +675,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
     links: linksView(row.links),
     hot,
-    ...communityMarks(row.coin_type),
-    verified: row.verified_team === true,
+    ...coinMarks(row.coin_type, row.verified_team),
     ...(row.post_quantum ? { postQuantum: row.post_quantum } : {}),
     ...(presale ? { presale } : {}),
     // Commits are not trades: a sale has no volume or trade count until its pool opens.
@@ -754,11 +755,10 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     young: false,
     links: {},
     hot: false,
-    ...communityMarks(row.coin_type),
-    verified: false,
+    ...coinMarks(row.coin_type),
     activity: {
       volume: rankVolume(row.metrics, window),
-      recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
+      recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), window, nowMs),
       trades: trades === null ? undefined : { text: shortQty(trades), label: tradeCountLabel(trades, window) },
       tradeSides: sides && {
         buys: shortQty(sides.buys),

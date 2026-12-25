@@ -24,7 +24,8 @@ import { createLastGood, readCoinPage, type LastGood } from "@blast/server/modul
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 
 import type { ChartControls } from "../chart/chart-model";
-import { coinChartOptions, coinScreenSlots, type ActivityOptions, type CoinActionSlots } from "./CoinSlots";
+import { coinChartOptions } from "./coin-chart-options.ts";
+import { coinScreenSlots, type ActivityOptions, type CoinActionSlots } from "./CoinSlots";
 import { coinIdentity, sectionData } from "./coin-view.ts";
 
 test("coin follow announces the visible action for accounts and presales", () => {

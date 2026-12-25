@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useId, useState } from "react";
-import { CoinInitial } from "./CoinArtwork.tsx";
-import { IdentityGradient } from "./IdentityGradient.tsx";
-import { coinArtworkIdentity } from "./coin-artwork-identity.ts";
+import { CoinFace } from "./CoinFace.tsx";
+import { coinHue } from "./coin-artwork-identity.ts";
 import { coinBrand } from "./coin-brand.ts";
 import { coinLogoUrl, useCoinImages } from "./coin-images.ts";
 import { prepareCoinIcon } from "./social-card-icon.ts";
@@ -29,7 +28,7 @@ export function useCardLogo(coinType: string, iconUrl: string | null | undefined
 
 export type CardLogo = ReturnType<typeof useCardLogo>;
 
-/** The coin's logo on a share card, or its identity gradient and initial when it has none. */
+/** The coin's logo on a share card, or its generated picture when it has none. */
 export function CardCoin({ logo, type, symbol, x = 44, y = 130, size = 80 }: Readonly<{
   logo: CardLogo; type: string; symbol: string; x?: number; y?: number; size?: number;
 }>) {
@@ -41,8 +40,7 @@ export function CardCoin({ logo, type, symbol, x = 44, y = 130, size = 80 }: Rea
       {logo.png ? <image href={logo.png} x={inset} y={inset} width={size - inset * 2} height={size - inset * 2}
         preserveAspectRatio={inset ? "xMidYMid meet" : "xMidYMid slice"} /> :
         <g transform={`scale(${size})`}>
-          <IdentityGradient identity={coinArtworkIdentity(type, type)} />
-          <CoinInitial symbol={symbol} />
+          <CoinFace hue={coinHue(type, type)} symbol={symbol} />
         </g>}
     </g>
   </g>;

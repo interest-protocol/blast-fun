@@ -1,3 +1,6 @@
+/* Withdraw's and Bridge's sides and foot, in the unit their docked button's ground counts in: on a large phone the kit's 16px is less. */
+[data-blast-ui] .docked.docked { padding-inline: 1rem; padding-block-end: 1rem; }
+
 /*
  * Bridge keeps one height: the form with its rate, a picker, a bridge on its way and Recent landing late
  * all change what is inside. A sheet stands on the screen's foot, so each change would move its top and

@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { lazy, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { HeaderWalletPreview } from "#web/components/blast-ui/header-profile-preview.ts";
@@ -18,7 +18,7 @@ import type { PayCoin } from "#web/components/blast-ui/kit/icons-coin.tsx";
 import type { QuickBuyTip } from "#web/components/blast-ui/kit/QuickBuy.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
-import { showTrade } from "#web/components/blast-feel/trade-show.ts";
+import { showTrade, type ShownTrade } from "#web/components/blast-feel/trade-show.ts";
 import { PORTFOLIO_LOADING, type HomeWallet, type PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -26,10 +26,10 @@ import { presaleIdsOf } from "../app-home-following";
 import { statKey } from "../app-home-live";
 import type { Positions } from "../LaunchFilters";
 import { coinKey, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
+import { useCurveChain } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { OrdersLine } from "#web/components/launchpad/trade/orders/OrdersLine.tsx";
-import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
-import { usePortfolioSales } from "./use-portfolio-sales.tsx";
-import type { SellJob } from "./SellRunner";
+import { MAX_PRICE_LAG_MS, type StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
+import { usePortfolioSales, type SellJob } from "./use-portfolio-sales.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
@@ -38,6 +38,8 @@ import { useWalletSuiName } from "../../account-wallets";
 import { coinPageAnswer } from "../../coin-home/home-client.ts";
 import { curveLaunchQuery } from "../../blast-mode/workspace/panels/curve-launch";
 import { useTradeKit } from "../../feed-ui/shell-bridge";
+import { loadPrices } from "../../trade/load-trade";
+import { pressTrade } from "../../trade/trade-rounds";
 import { useLastFinished } from "./use-last-finished.ts";
 import { exactBalance, withinPress } from "./exact-balance.ts";
 import { currentWalletSync, warmHoldings } from "./warm-holdings.ts";
@@ -49,7 +51,6 @@ import type { Board } from "../app-home-live";
 import type { LiveFigures, QuickBuy, QuickPay } from "../app-home-model";
 import { cashCoinOf, balanceFigures, portfolioCoinOf } from "../desktop/desktop-home-model";
 import type { RowBuy } from "../phone-home-model";
-import { quickSellSwap } from "../quick-swap";
 import { homeSlippage } from "../quick-buy-model";
 import { useQuickBuyState, type QuickBuys } from "../use-home-controller";
 import type { QuickBuyTap } from "../use-quick-buy";
@@ -57,7 +58,6 @@ import { alreadyTrading, notTraded, showTradeStarted } from "../trade-receipt-to
 import { homeWallet, useHomeWalletPortfolio } from "../use-trading-portfolio";
 import { useWalletView } from "../wallet/wallet-store";
 import {
-  atomsDecimal,
   boardCoin,
   boardPlan,
   heldBuy,
@@ -174,13 +174,14 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const { quick, quickBuys, tap, board, balances, trading } = input;
   const viewer = useSocialViewer();
   const kit = useTradeKit();
+  const chain = useCurveChain();
   const captureViewer = useCaptureViewerScope();
   const client = useAppQueryClient();
   const { accountId, address, portfolio, shellState, summaryUpdatedAt, refresh, retryHoldings, holdingsMessage } = useHomeWalletPortfolio(true, input.rowTrades);
   const name = useWalletSuiName(address);
   const activeWallet = homeWallet(address, name);
   const owner = accountId && address ? saleKey(accountId, address) : null;
-  const { isOwner, reconcile, reserve, busy, endPress, pendingSale, spent, nextId, enqueue, recheckPendingSale, onSettled, bindOwner, bindReplan } = usePortfolioSales();
+  const { isOwner, reconcile, reserve, busy, endPress, pendingSale, spent, recheckPendingSale, onSettled, bindOwner, bindReplan } = usePortfolioSales();
   useLayoutEffect(() => bindOwner(owner), [bindOwner, owner]);
   const { amountsHidden: hidden } = useShellPrefs();
   const signedIn = viewer.signedIn;
@@ -189,7 +190,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const buys = useQuickBuyState(quickBuys, open);
   const rowTrades = input.rowTrades === true && (!portfolio || portfolio.wallet_sync?.status === "ready");
   const { state, coins, suiPrice, holdingsReady, confirmed, holdingsPending, positions, liveMarks, holdingsError, snapshot, readAt, walletAt } = usePortfolioFigures({
-    portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken,
+    portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions: input.filterPositions === true, board, token: viewer.getAccessToken, readAgain: retryHoldings,
   });
   useEffect(() => {
     if (owner && holdingsReady && snapshot && spent.size) reconcile(owner, snapshot, readAt);
@@ -246,6 +247,7 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
   const onSell = async (key: string, pct: PortfolioSellPct, source?: AppHomeCoin) => {
     const coin = held(key) ?? listed(key);
     if (!coin || !owner || !address || !trading || typeof coin.decimals !== "number") return;
+    const { decimals } = coin;
     const scopedKey = saleKey(owner, key);
     if (!held(key) && !pendingSale(scopedKey)) return;
     if (!reserve(scopedKey)) return alreadyTrading("sell", coin.symbol);
@@ -253,7 +255,8 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
     const isCurrentViewer = () => sameViewer() && isOwner(owner);
     const pending = pendingSale(scopedKey);
     if (pending) return recheckPendingSale(scopedKey, isCurrentViewer, pending);
-    const show = showTrade({ side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%`, into: sellOut, iconUrl: coin.icon_url });
+    const shown: ShownTrade = { side: "sell", coin: coinKey(coin.coin_type) ?? coin.coin_type, symbol: coin.symbol, wallet: address, amount: `${pct}%`, into: sellOut, iconUrl: coin.icon_url };
+    const show = showTrade(shown);
     const toast = showTradeStarted({ coin: { coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }, side: "sell", share: `${pct}%` }, isCurrentViewer);
     const stop = (why: string) => {
       const freeButton = endPress(scopedKey);
@@ -261,10 +264,11 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
         freeButton();
         show("failed", why);
       };
-      if (isCurrentViewer()) return showToast(why, { tone: "neutral", id: toast, onShown: free });
+      if (isCurrentViewer()) return showToast(notTraded("sell", coin.symbol, why), { tone: "neutral", id: toast, onShown: free });
       dismissToast(toast);
       free();
     };
+    if (!kit) return stop("Nothing was sent. Try again.");
     // The button stands on the last finished read. The amount never does.
     // It is read last, so a trade that lands while the route resolves is counted.
     const readSale = async () => {
@@ -273,37 +277,38 @@ export function usePortfolio(input: PortfolioInput): Portfolio {
       const from = await exactBalance(client, viewer.getAccessToken ?? noToken, captureViewer, address, coin.coin_type);
       return from === null ? null : { plan, from };
     };
-    const sale = await withinPress(readSale());
-    if (!sale || !isCurrentViewer()) return stop("Could not read your balance in time. Nothing was sold. Try again.");
-    const { plan, from } = sale;
-    if (plan.route === "none") return stop(plan.why);
-    const left = unsold(from, spent.get(scopedKey));
-    if (left === "0") {
-      stop(`No ${coin.symbol} available to sell. Check your activity.`);
-      refresh();
-      return;
-    }
-    const atoms = sellAtoms(left, pct, coin.coin_type);
-    if (!atoms) return stop("Amount too small to sell.");
-    const job: SellJob = {
-      id: nextId(),
-      key,
-      owner,
-      walletAddress: address,
-      isCurrentViewer,
-      coin: { coin_type: coin.coin_type, symbol: coin.symbol, decimals: coin.decimals, icon_url: coin.icon_url ?? null },
-      ...(plan.route === "curve" ? { launchId: plan.launchId } : {}),
-      atoms,
-      payout: quick.pay,
-      amount: atomsDecimal(atoms, coin.decimals),
-      slippageBps: quick.slippageBps,
-      from, readAt, show, toast,
+    /** What this press sells; null with the reason it sells nothing. */
+    const cut = async (): Promise<SellJob | string> => {
+      const sale = await withinPress(readSale());
+      if (!sale) return "Could not read your balance in time. Try again.";
+      const { plan, from } = sale;
+      if (plan.route === "none") return plan.why;
+      const left = unsold(from, spent.get(scopedKey));
+      if (left === "0") {
+        refresh();
+        return `No ${coin.symbol} available to sell. Check your activity.`;
+      }
+      const atoms = sellAtoms(left, pct, coin.coin_type);
+      if (!atoms) return "Amount too small to sell.";
+      return {
+        key, owner, isCurrentViewer, atoms, from, readAt, show, toast,
+        coin: { coin_type: coin.coin_type, symbol: coin.symbol, decimals, icon_url: coin.icon_url ?? null },
+        ...(plan.route === "curve" ? { launchId: plan.launchId } : {}),
+        payout: quick.pay,
+        slippageBps: quick.slippageBps,
+      };
     };
-    if (plan.route === "swap") {
-      void quickSellSwap(kit, job).then((outcome) => onSettled(job, outcome));
-      return;
-    }
-    enqueue(job);
+    let job: SellJob | null = null;
+    pressTrade({
+      shown, kit, isCurrentViewer, turn: show,
+      price: async () => {
+        const [prices, sale] = await Promise.all([loadPrices(), cut()]);
+        if (typeof sale === "string") return { end: { kind: "failed", message: sale } };
+        job = sale;
+        return prices.priceSale(kit, sale, chain);
+      },
+      ended: (end) => job ? onSettled(job, end) : stop("message" in end ? end.message : ""),
+    });
   };
 
   const onBuy = (key: string) => {
@@ -430,7 +435,7 @@ function readyCommitments(portfolio: SocialPortfolio | null) {
 const wideDock = mediaStore("(min-width: 970px)");
 const noHoldingsPrices: LivePrices = new Map();
 
-function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token }: Readonly<{
+function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address, open, rowTrades, filterPositions, board, token, readAgain }: Readonly<{
   portfolio: SocialPortfolio | null;
   shellState: PortfolioSummaryState | null;
   summaryUpdatedAt: number;
@@ -440,6 +445,7 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   filterPositions: boolean;
   board: PortfolioInput["board"];
   token: AccessTokenSource | undefined;
+  readAgain: () => void;
 }>) {
   const read = useMemo<PortfolioSummaryState>(() => {
     if (shellState) return shellState;
@@ -450,7 +456,7 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions);
   const { holdings, owned, dataUpdatedAt, holdingsReady, confirmed, holdingsPending, positions, holdingsError, walletAt } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
-  const streamed = usePortfolioPrices(owned, showQuote && !!address);
+  const streamed = usePortfolioPrices(owned, showQuote && !!address, address ? { open: open || walletOpen, run: readAgain } : undefined);
   // A standalone dock quote must never change a wallet valuation or its coverage.
   const prices = useMemo(() => owned ? boardPrices(streamed, owned, board) : noHoldingsPrices, [streamed, owned, board]);
   const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
@@ -602,12 +608,25 @@ function boardPrices(streamed: LivePrices, portfolio: SocialPortfolio | null, bo
   return prices ?? streamed;
 }
 
-/** Live USD prices for SUI and the held coins, on the tab's shared price stream (no polling). */
-export function usePortfolioPrices(portfolio: HeldCoins | null, dockQuote = false): LivePrices {
+const READ_AGAIN_MS = 60_000;
+
+/**
+ * Live USD prices for SUI and the held coins, on the tab's shared price stream. The tab follows a limited number
+ * of coins, so rows on screen can take a held coin's place: `reread` then reads the wallet for its figure, and
+ * once a minute while the wallet is `open`.
+ */
+export function usePortfolioPrices(portfolio: HeldCoins | null, dockQuote = false, reread?: Readonly<{ open: boolean; run: () => void }>): LivePrices {
   const wanted = portfolioPriceCoins(portfolio, coinKey, dockQuote).filter((type) => displayPriceCoinSchema.safeParse(type).success);
   const subscriptionKey = wanted.join("|");
   const quotes = useMemo(() => portfolioQuotes(subscriptionKey), [subscriptionKey]);
   useEffect(() => quotes.refreshed(portfolio), [quotes, portfolio]);
+  const check = useEffectEvent(() => {
+    if (quotes.needsRead(reread?.open ?? false)) reread?.run();
+  });
+  useEffect(() => {
+    const timer = setInterval(() => check(), 5_000);
+    return () => clearInterval(timer);
+  }, []);
   return useSyncExternalStore(quotes.subscribe, quotes.read, quotes.read);
 }
 
@@ -617,17 +636,40 @@ function portfolioQuotes(subscriptionKey: string) {
   let prices: LivePrices = new Map();
   let snapshot: HeldCoins | null = null;
   let changed = () => {};
-  /** Prices the stream stopped confirming. They clear the figure until a price returns or the wallet is read again. */
+  /** The stream is up, and other coins took the place of a held one. */
+  let crowded = false;
+  let readAt = 0;
+  let askedAt = 0;
+  /**
+   * Prices the stream stopped confirming, until a price returns or the wallet is read again.
+   * A lost stream clears their figures. A crowded one keeps them for the moment that read takes.
+   */
   const lapsed = new Set<string>();
   function refreshed(portfolio: HeldCoins | null) {
     if (portfolio === snapshot) return;
     snapshot = portfolio;
+    readAt = Date.now();
+    handOver();
+  }
+  /** The wallet's read stands in for the lapsed prices. */
+  function handOver() {
     if (!lapsed.size) return;
     const next = new Map(prices);
     for (const type of lapsed) next.delete(type);
     lapsed.clear();
     prices = next;
     changed();
+  }
+  /** Whether to read the wallet now for the coins without a live price. True once per read. */
+  function needsRead(open: boolean): boolean {
+    if (!crowded) return false;
+    const now = Date.now();
+    // The stream lets a price go this long after its last live data, so a later read is the newer figure.
+    if (now - readAt <= MAX_PRICE_LAG_MS) handOver();
+    const wanted = lapsed.size > 0 || open;
+    if (!wanted || now - Math.max(readAt, askedAt) < READ_AGAIN_MS) return false;
+    askedAt = now;
+    return true;
   }
   function subscribe(notify: () => void) {
     if (!subscriptionKey) return () => {};
@@ -653,37 +695,45 @@ function portfolioQuotes(subscriptionKey: string) {
       notify();
     };
     const receive = (frame: StreamPriceFrame) => {
-      const next = withFrame(prices, subscribed, frame, times);
       for (const { coin_type } of frame.prices) lapsed.delete(coinKey(coin_type) ?? coin_type);
       for (const type of frame.removed ?? []) lapsed.delete(type);
       for (const type of frame.lapsed ?? []) if (subscribed.has(type)) lapsed.add(type);
+      const lost = frame.lapsed && !crowded ? lapsed : [];
+      const next = withFrame(prices, subscribed, frame, [...frame.removed ?? [], ...lost], times);
       if (next === prices) return;
       prices = next;
       notify();
     };
     prices = new Map();
     lapsed.clear();
+    crowded = false;
     changed = notify;
     const subscription = tabMarketStream()?.subscribe({
       pools: [], priceCoins, expected: null,
-      listener: { state: (state) => { if (state !== "live") resetLegacy(); }, prices: receive },
+      listener: {
+        state: (state) => {
+          crowded = state === "over_budget";
+          if (state !== "live") resetLegacy();
+        },
+        prices: receive,
+      },
     });
     const timer = setInterval(expire, 5_000);
     return () => { clearInterval(timer); subscription?.stop(); };
   }
-  return { subscribe, refreshed, read: () => prices };
+  return { subscribe, refreshed, needsRead, read: () => prices };
 }
 
-function withFrame(previous: LivePrices, priceCoins: ReadonlySet<string>, frame: StreamPriceFrame, times: Map<string, number>): LivePrices {
+function withFrame(previous: LivePrices, priceCoins: ReadonlySet<string>, { prices }: StreamPriceFrame, cleared: readonly string[], times: Map<string, number>): LivePrices {
   let next: Map<string, number | null> | null = null;
-  for (const type of [...frame.removed ?? [], ...frame.lapsed ?? []]) {
+  for (const type of cleared) {
     if (!priceCoins.has(type) || previous.get(type) === null) continue;
     times.delete(type);
     next ??= new Map(previous);
     next.set(type, null);
   }
   const oldest = Date.now() - PORTFOLIO_PRICE_MAX_AGE_MS;
-  for (const price of frame.prices) {
+  for (const price of prices) {
     const type = coinKey(price.coin_type);
     const usd = Number(price.usd_price);
     if (!type || !priceCoins.has(type) || !(usd > 0) || !Number.isFinite(usd)) continue;

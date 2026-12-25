@@ -15,6 +15,8 @@ import type { ActionState } from "#web/components/launchpad/transaction/action-m
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { usdText } from "../../coins/swap-model.ts";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
+import type { LastTrade } from "#web/components/launchpad/trade/use-open-trade.ts";
+import { checkingLast, formNotice, lastMayLand } from "../../trade/trade-settlement.ts";
 import { isBaseCoin, OPEN_AMOUNT, suiCoin, usdcCoin, type ControlsState, type SwapOpen, type SwapPair } from "./swap-dialog-model.ts";
 
 export type CurveDirection = "buy" | "sell";
@@ -138,11 +140,15 @@ export type CurveControlsInput = Readonly<{
   amountAtoms: bigint | null;
   /** The pay coin's balance, null while unknown. */
   balance: bigint | null;
+  /** The session, its wallet or that balance is still being read: a press would be for a wallet nobody knows yet. */
+  walletPending: boolean;
   curve: Readonly<{ status: "reading" | "unavailable" | "mismatch" }> | Readonly<{ status: "ok"; live: boolean }>;
   estimate: CurveEstimate | null;
   /** The curve, read and settled, gives no price for this amount. */
   unpriced: boolean;
   state: ActionState<unknown>;
+  /** The wallet's last trade of this coin, while its end is not known. */
+  lastTrade: LastTrade | null;
   /** The curve stopped the last press before signing, because its price had moved; the figures are the new ones. */
   moved: boolean;
   /** What the trade gives and costs (`curveQuoteRows`). */
@@ -153,50 +159,64 @@ const BUSY: ReadonlySet<string> = new Set(["choosing-signer", "connecting", "pre
 
 /** The curve controller's state as the dialog's `actionView` reads the swap controller's. */
 export function curveControls(input: CurveControlsInput): ControlsState & Readonly<{ locked: boolean; out: Readonly<{ text: string; muted: boolean }> }> {
-  const { pair, state, estimate } = input;
+  const { state, estimate } = input;
   const successful = state.phase === "succeeded";
-  const pending = state.phase === "ambiguous";
+  const checking = state.phase === "ambiguous" ? input.direction : input.lastTrade?.now === "checking" ? input.lastTrade.side : null;
+  const problem = curveError(input);
+  const mayLand = problem === null && state.phase === "editing" && input.lastTrade?.now === "unsure" ? lastMayLand(input.lastTrade.side) : null;
+  const pending = checking !== null;
   const busy = BUSY.has(state.phase);
-  const pay = pair.pay;
-  const get = pair.get;
-  const block = curveBlock(input);
-  const label = input.direction === "buy" ? `Buy ${get?.symbol ?? ""}` : `Sell ${pay.symbol}`;
-  const enabled = !busy && !successful && !pending && block === undefined && input.curve.status === "ok" && estimate !== null;
-  const priceChanged = input.moved && enabled;
+  const locked = busy || successful || pending;
+  const cta = { ...curveButton(input, !locked), busy };
+  const priceChanged = input.moved && cta.enabled;
   return {
-    cta: { label, enabled, busy, action: input.signedIn || block === NOT_TRADING ? "trade" : "sign-in", ...(block ? { block } : {}) },
+    cta,
     successful,
     pending,
+    checking: checking && checkingLast(checking),
     waiting: false,
     review: priceChanged ? { verb: `Price changed. Confirm ${input.direction}`, priceChanged } : null,
     // The new price is on the button and in the rows, so what stopped the press has nothing left to say.
-    quoteError: priceChanged ? null : curveError(input),
-    cancelled: state.phase === "rejected",
+    quoteError: priceChanged ? null : problem ?? mayLand,
+    cancelled: state.phase === "rejected" || mayLand !== null,
     rows: { ...input.rows, priceChanged },
     reading: input.curve.status === "reading",
-    locked: busy || successful || pending,
+    locked,
     out: estimate === null ? { text: "", muted: true } : { text: estimate.outText, muted: false },
   };
 }
 
+function curveButton(input: CurveControlsInput, idle: boolean): Omit<ControlsState["cta"], "busy"> {
+  const { pair, walletPending, curve, estimate } = input;
+  const block = curveBlock(input);
+  const trades = input.signedIn || walletPending || block === NOT_TRADING;
+  return {
+    label: input.direction === "buy" ? `Buy ${pair.get?.symbol ?? ""}` : `Sell ${pair.pay.symbol}`,
+    enabled: idle && !walletPending && block === undefined && curve.status === "ok" && estimate !== null,
+    action: trades ? "trade" : "sign-in",
+    ...(block ? { block } : {}),
+  };
+}
+
 /** Why the button is off before anything is sent: a closed curve, the amount, the balance, or no price. */
-function curveBlock({ refusal, amountAtoms, balance, pair, curve, unpriced }: CurveControlsInput): TradeBlock | undefined {
+function curveBlock({ refusal, amountAtoms, balance, walletPending, pair, curve, unpriced }: CurveControlsInput): TradeBlock | undefined {
   // Signing in or another amount does not open a closed curve.
   if (curve.status === "ok" && !curve.live) return NOT_TRADING;
+  if (walletPending) return undefined;
   if (refusal !== null) return amountBlock(refusal);
   if (amountAtoms !== null && balance !== null && amountAtoms > balance) return { reason: `Not enough ${pair.pay.symbol}`, tone: "wrong", field: "pay", short: true };
   return unpriced ? NO_PRICE : undefined;
 }
 
 /** What went wrong, said once: the curve read, or the press's refusal or failure. */
-function curveError({ curve, state }: CurveControlsInput): string | null {
+function curveError({ curve, state, lastTrade }: CurveControlsInput): string | null {
   if (curve.status === "mismatch") return diagnosticMessage("This launch belongs to another coin.", { code: "trade_coin_mismatch" });
   if (curve.status === "unavailable") return diagnosticMessage("The launch could not be read from Sui.", { code: "service_unavailable" });
   switch (state.phase) {
     case "failed":
     case "rejected": return state.message;
     case "blocked": return state.block.message;
-    case "editing": return state.notice?.message ?? null;
+    case "editing": return formNotice(state.notice, lastTrade);
     default: return null;
   }
 }

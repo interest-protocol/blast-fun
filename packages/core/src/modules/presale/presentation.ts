@@ -339,7 +339,7 @@ export function raisedText(sale: SocialPresaleSummary): string {
  * allowlist leaf's).
  */
 export function perWalletText(sale: SocialPresaleDetail["presale"]): string {
-  if (sale.allowlisted) return "up to each wallet's cap";
+  if (sale.allowlisted) return "Its own limit";
   const coin = readsInCoin(quoteOf(sale));
   const [min, cap] = coin ? [sale.min_commitment_atoms, sale.wallet_cap_atoms] : [sale.min_commitment_usd, sale.wallet_cap_usd];
   if (min === null) return NO_VALUE;

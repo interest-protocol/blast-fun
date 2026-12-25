@@ -23,6 +23,7 @@ import { numberTiming, type NumberTiming } from "./number-timing.ts";
 export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
+import { rowFacts } from "./coin-market-facts.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -61,7 +62,7 @@ export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: Nu
 export const ABSENT = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
 
 export function MarketOverview({
-  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing, facts: given,
+  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing, facts: given, inHeader = false,
 }: Readonly<{
   fdv?: string | null; fdvFigure?: ReactNode; fdvTiming?: NumberTiming;
   holders?: number | null; holdersFigure?: ReactNode;
@@ -75,6 +76,8 @@ export function MarketOverview({
    * the two screens cannot drift apart in how a figure is drawn -- only in which figures they show.
    */
   facts?: readonly MarketFact[];
+  /** The desktop header shows some of `facts` (`HEADER_FACT_LABELS`), so they leave the row. */
+  inHeader?: boolean;
 }>) {
   const fdvLabel = fdv == null ? null : readableUsd(fdv);
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
@@ -92,11 +95,11 @@ export function MarketOverview({
   // read lands and the chart under it never moves. Only a cell this coin can never fill (`null`)
   // goes. The default row keeps dropping both, which is what a sale's row has always done with a
   // DEX it has no venue for, and what the screens built on it are written against.
-  const available = given ? given.filter(({ value }) => value !== null) : facts.filter(({ value }) => value != null);
-  if (available.length === 0) return null;
+  const { cells, moved } = rowFacts(given ?? facts.filter(({ value }) => value != null), inHeader);
+  if (cells.length === 0) return null;
   return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
-    <dl className={styles.stats}>
-      {available.map(({ label, value, timing: factTiming, note }) => <Fact key={label} label={label} note={note} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
+    <dl className={styles.stats} data-moved-facts={moved}>
+      {cells.map(({ label, value, timing: factTiming, note }) => <Fact key={label} label={label} note={note} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }

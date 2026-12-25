@@ -26,7 +26,10 @@ import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
 import { useWarmThesisTurn } from "../theses/use-theses.ts";
-import { loadTrade } from "./load-trade";
+import { useCaptureActiveWallet } from "../use-active-wallet.ts";
+import { loadResume, loadSigning, loadTrade } from "./load-trade";
+import { anySentTrade } from "./sent-trades";
+import type { TradeSendDependencies } from "./trade-send";
 import { followTrade } from "./trade-settlement";
 
 /** The browser's route estimate, loaded at the first estimate. */
@@ -70,6 +73,7 @@ export type TradeHostValue = Readonly<{ tradeKit: TradeKit; node: ReactNode }>;
 export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {}): TradeHostValue {
   const viewer = useSocialViewer();
   const captureViewer = useCaptureViewerScope();
+  const captureWallet = useCaptureActiveWallet();
   const run = useShellActions();
   const toast = useToast();
   const feel = useFeelSound();
@@ -115,8 +119,48 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
     latest.current = { toast, feel, balances, readyViewer };
   }, [toast, feel, balances, readyViewer]);
 
-  const tradeKit = useMemo<TradeKit>(
-    () => ({
+  const tradeKit = useMemo<TradeKit>(() => {
+    /** The account that may send now, or why none may. */
+    const sender = (): Readonly<{ account: string }> | Readonly<{ code: string | null; message: string }> => {
+      if (accountSwitchPending()) return { code: null, message: "Switching wallets." };
+      if (readyViewer === null || readyViewer !== latest.current.readyViewer) return { code: "sign_in", message: "Sign in before trading." };
+      return { account: readyViewer };
+    };
+    /** The wallet that signs and the balances that move, as they are at the press. */
+    const press = (account: string) => {
+      const shell = latest.current;
+      const sameViewer = captureViewer();
+      const stillActive = captureWallet();
+      const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(walletIdentityQuery(account, api.getAccessToken)));
+      // Overlap the embedded signer import with the wallet read and transaction build.
+      if (privy.current) void loadPrivyKey().catch(() => undefined);
+      const signing = (Client: typeof SuiGrpcClient, walletSigner: TradeSendDependencies["walletSigner"]) => ({
+        api,
+        client: () => {
+          if (client.current === null) client.current = new Client({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
+          return client.current;
+        },
+        wallet: async () => {
+          const identity = await wallet;
+          return account === latest.current.readyViewer ? identity : null;
+        },
+        stillActive,
+        // The withdraw sheet's embedded signer signs bytes and executes nothing: the sponsored arm.
+        embedded: (address: string) => {
+          const embedded = privy.current?.signer(address) ?? null;
+          return embedded?.fee === "sponsored" ? embedded : null;
+        },
+        walletSigner,
+        // A trade can settle after another account signed in: its balances did not move.
+        moved: () => {
+          if (!sameViewer()) return;
+          walletReads.clear();
+          shell.balances.changed();
+        },
+      });
+      return { shell, sameViewer, signing };
+    };
+    return {
       signedIn,
       signIn: () => run("openSignIn"),
       async quote(request, signal) {
@@ -126,34 +170,16 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
       route: findBrowserRoute,
       wallet: () => (signedIn ? walletReads.get() : Promise.resolve(null)),
       send(input) {
-        if (accountSwitchPending()) return Promise.resolve({ status: "refused" as const, code: null, message: "Switching wallets." });
-        if (readyViewer === null || readyViewer !== latest.current.readyViewer) return Promise.resolve({ status: "refused" as const, code: "sign_in", message: "Sign in before trading." });
+        const now = sender();
+        if (!("account" in now)) return Promise.resolve({ status: "refused" as const, ...now });
         const quoteId = input.quote.quote_id === null ? null : `${viewerKey}:${input.quote.quote_id}`;
         const existing = quoteId === null ? undefined : submitted.get(quoteId);
         if (existing) return existing;
-        const shell = latest.current;
-        const sameViewer = captureViewer();
-        const wallet = readViewerWallet(sameViewer, () => queries.fetchQuery(walletIdentityQuery(readyViewer, api.getAccessToken)));
-        // Overlap the embedded signer import with the wallet read and transaction build.
-        if (privy.current) void loadPrivyKey().catch(() => undefined);
-        const outcome = loadTrade().then(([{ sendTrade }, { walletCommitSigner }, { SuiGrpcClient }, flow]) => sendTrade(
+        const { shell, sameViewer, signing } = press(now.account);
+        const outcome = loadTrade().then(([{ sendTrade }, [{ walletCommitSigner }, { SuiGrpcClient }], flow]) => sendTrade(
           {
-            api,
-            client: () => {
-              if (client.current === null) client.current = new SuiGrpcClient({ network: "mainnet", baseUrl: SUI_MAINNET_GRPC_URL });
-              return client.current;
-            },
-            wallet: async () => {
-              const identity = await wallet;
-              return readyViewer === latest.current.readyViewer ? identity : null;
-            },
+            ...signing(SuiGrpcClient, walletCommitSigner),
             suiBalance: (address) => queries.fetchQuery({ ...walletCoinBalanceQuery(address, SUI_COIN_TYPE, api.getAccessToken), staleTime: 0 }).then((balance) => balance.atoms, () => null),
-            // The withdraw sheet's embedded signer signs bytes and executes nothing: the sponsored arm.
-            embedded: (address) => {
-              const embedded = privy.current?.signer(address) ?? null;
-              return embedded?.fee === "sponsored" ? embedded : null;
-            },
-            walletSigner: walletCommitSigner,
             flow: () => Promise.resolve(flow),
             key: () => crypto.randomUUID(),
             play: (cue) => shell.feel.play(cue),
@@ -161,12 +187,6 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
               if (sameViewer()) shell.toast(title, options);
             },
             own: claimOwnTrade,
-            // A trade can settle after another account signed in: its balances did not move.
-            moved: () => {
-              if (!sameViewer()) return;
-              walletReads.clear();
-              shell.balances.changed();
-            },
             follow: (check) => void followTrade(check, sameViewer),
           },
           { ...input, canSubmit: () => sameViewer() && input.canSubmit?.() !== false },
@@ -185,9 +205,21 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         }
         return outcome;
       },
-    }),
-    [api, captureViewer, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn],
-  );
+      async batch() {
+        const now = sender();
+        if (!("account" in now)) return { refused: now.message };
+        const { sameViewer, signing } = press(now.account);
+        const [{ walletCommitSigner }, { SuiGrpcClient }] = await loadSigning();
+        return { ...signing(SuiGrpcClient, walletCommitSigner), canSubmit: sameViewer };
+      },
+    };
+  }, [api, captureViewer, captureWallet, queries, readyViewer, run, signedIn, submitted, viewerKey, walletReads, warmThesisTurn]);
+
+  // A trade sent before the page was loaded again still says on its coin how it ended.
+  useEffect(() => {
+    if (readyViewer === null || !anySentTrade()) return;
+    void loadResume().then(({ resumeSentTrades }) => resumeSentTrades(tradeKit)).catch(() => undefined);
+  }, [readyViewer, tradeKit]);
 
   const node = privyMounted ? <PrivyCoinSignerBridge onChange={onPrivy} /> : null;
   return { tradeKit, node };

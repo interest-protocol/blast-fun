@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
+import { AllocationDonut } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FactRows, FormSection } from "#web/components/blast-ui/kit/TransactionForm.tsx";
@@ -11,15 +11,16 @@ import { ppmPct } from "@blast/core/web/format.ts";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import {
   LAUNCH_VENUES, launchCreatorFeeRecipient, launchFeeTotalBps, launchFigures, launchSplit,
-  launchVenueTiers, pct, poolQuoteBps, sumBps, type LaunchDraft, type LaunchRecipient, type LaunchRules, type LaunchVenue,
+  launchVenueTiers, pct, sumBps, type LaunchDraft, type LaunchRecipient, type LaunchRules, type LaunchVenue,
 } from "@blast/core/modules/social/launch/model.ts";
-import { CrErr, CrField, CrSeg } from "../create/fields";
-import { splitShades } from "../create/create-colors.ts";
+import { cx } from "../create/cx";
+import { CrErr, CrField, CrMessage, CrSeg } from "../create/fields";
 import { CreatorRecipientField, Field, RecipientRows } from "./LaunchForm";
 import { edit, launchAmountsFact, shown, supplyTotalBps, type Form } from "./launch-form-model";
 import { compact, creatorRecipientLabel, quoteLabel } from "./launch-format";
 import { advancedRowOfIssue, isCreatorRecipientIssue, launchFieldsLocked, launchStore, visibleIssues, type LaunchAdvancedRow } from "./launch-store";
 import { revealControl } from "./launch-reveal";
+import { launchRaisePortions, poolFeePortions, supplyPortions } from "./launch-splits.ts";
 import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
 import styles from "./launch-card.module.css";
 
@@ -71,11 +72,6 @@ export function LaunchSection({ aside, children, icon, locked, name, open, onTog
   );
 }
 
-function Allocation({ parts }: Readonly<{ parts: readonly (readonly [string, number])[] }>) {
-  const colors = splitShades(parts.map(([, bps]) => bps));
-  return <SplitBar parts={parts.map(([label, bps], i) => [bps, colors[i]!, label] as const)} />;
-}
-
 function Fixed({ label, scope, value, suffix = "%" }: Readonly<{ label: string; scope: string; value: string; suffix?: string }>) {
   return (
     <CrField label={label}>
@@ -89,8 +85,10 @@ function Fixed({ label, scope, value, suffix = "%" }: Readonly<{ label: string; 
 
 function Share({ form, path, label }: Readonly<{ form: Form; path: string; label: string }>) {
   const id = useId();
-  return <CrField error={<CrErr message={shown(form, path)} path={path} />} htmlFor={id} label={label}>
-    <Field form={form} id={id} label={label + (path === "sell_burn_bps" ? " (%)" : path.endsWith("_fee_bps") ? " (% of pool fees)" : " (% of supply)")} path={path} suf="%" type="pct" />
+  // What is wrong with a share of the pool fees is their sum, said once under all of them.
+  const fee = path.endsWith("_fee_bps");
+  return <CrField error={fee ? undefined : <CrErr message={shown(form, path)} path={path} />} htmlFor={id} label={label}>
+    <Field form={form} id={id} label={label + (path === "sell_burn_bps" ? " (%)" : fee ? " (% of pool fees)" : " (% of supply)")} path={path} suf="%" type="pct" />
   </CrField>;
 }
 
@@ -102,17 +100,18 @@ function PoolSplit({ form }: Readonly<{ form: Form }>) {
   return (
     <div className={styles.group}>
       <div className={styles.fact}><h3>Pool fee split</h3><span className={styles.total} data-over={total !== 10_000 || undefined}>Adds up to {pct(total)}</span></div>
-      <Allocation parts={[["Creator", draft.creator_fee_bps], ["Holders", draft.holders_fee_bps], ["Auto LP", draft.auto_lp_fee_bps], ["Burn", draft.burn_fee_bps], ["Wallets", sumBps(draft.fee_recipients)]]} />
+      <AllocationDonut label="Pool fee split" portions={poolFeePortions(draft)} />
       <div className={styles.feeFields}>
         <Share form={form} path="creator_fee_bps" label="Creator" />
         <Share form={form} path="holders_fee_bps" label="Holders" />
         <Share form={form} path="auto_lp_fee_bps" label="Auto LP" />
         <Share form={form} path="burn_fee_bps" label="Burn" />
       </div>
-      <CrErr message={form.state.reviewed ? message : ""} path="fee_total" />
-      {message && remaining >= 0 && <KitButton variant="text" onClick={() => edit({ holders_fee_bps: remaining })}>Set holders to {pct(remaining)}</KitButton>}
-      {!launchFieldsLocked(form.state) && <RecipientRows add="Add fee wallet" form={form} label="Pool fees" list="fee_recipients" />}
-      <CrErr message={shown(form, "fee_recipients")} path="fee_recipients" />
+      <div className={cx("cr-fix")}>
+        <CrMessage><CrErr message={form.state.reviewed ? message : ""} path="fee_total" /></CrMessage>
+        {message && remaining >= 0 && <KitButton size="xs" onClick={() => edit({ holders_fee_bps: remaining })}>Set holders to {pct(remaining)}</KitButton>}
+      </div>
+      {!launchFieldsLocked(form.state) && <RecipientRows add="Add fee wallet" error={shown(form, "fee_recipients")} form={form} label="Pool fees" list="fee_recipients" />}
     </div>
   );
 }
@@ -175,7 +174,6 @@ function Curve({ form }: Readonly<{ form: Form }>) {
   const { draft } = form.state;
   const unit = quoteLabel(draft.quote_type);
   const figures = launchFigures(draft, form.rules);
-  const pool = poolQuoteBps(form.rules);
   const amounts = launchAmountsFact(form, unit);
   return <>
     <div className={styles.group}>
@@ -192,11 +190,7 @@ function Curve({ form }: Readonly<{ form: Form }>) {
     </div>
     <div className={styles.group}>
       <h3>Raise allocation</h3>
-      <Allocation parts={[["Pool", pool], ["Blast", form.rules.protocol_quote_bps]]} />
-      <div className={styles.feeFields}>
-        <Fixed scope="Raise allocation" label="Pool" value={String(pool / 100)} />
-        <Fixed scope="Raise allocation" label="Blast" value={String(form.rules.protocol_quote_bps / 100)} />
-      </div>
+      <AllocationDonut label="Raise allocation" portions={launchRaisePortions(form.rules)} />
       <FactRows rows={[{ label: "Pool opens with", value: figures ? <>{compact(figures.poolQuote)} <Unit symbol={unit} /></> : null }]} />
     </div>
   </>;
@@ -218,30 +212,27 @@ function TeamWallets({ form }: Readonly<{ form: Form }>) {
   const { over, curve, lands } = supplyFix(draft, form.rules);
   return <div className={styles.group} data-f={lands === "team" ? "recipients" : undefined}>
     <div className={styles.fact}><h3>Team wallets</h3><b>{split.allocated_bps > 0 ? pct(split.allocated_bps) : "None"}</b></div>
-    {launchFieldsLocked(form.state) ? null : <RecipientRows add="Add team wallet" form={form} label="Team wallet" list="recipients" />}
+    {launchFieldsLocked(form.state) ? null : <RecipientRows add="Add team wallet" error={over > 0 ? "" : shown(form, "recipients")} form={form} label="Team wallet" list="recipients" />}
     <FactRows rows={[
-      ...(draft.recipients.length > 0 ? [{ label: "Tokens arrive", value: "At graduation" }] : []),
-      ...(split.unallocated_bps > 0 ? [{ label: "Locked forever", value: pct(split.unallocated_bps) }] : []),
       { label: "Total supply", value: pct(10_000 + Math.max(over, 0)), total: true, ...(over > 0 && { tone: "down" as const }) },
     ]} />
-    {lands === "curve" ? <KitButton data-f="recipients" onClick={() => edit({ curve_bps: curve })} size="lg">Set curve to {pct(curve)}</KitButton> : null}
-    <CrErr message={over > 0 ? "" : shown(form, "recipients")} path="recipients" />
+    <div className={cx("cr-fix")}>
+      {lands === "curve" ? <KitButton data-f="recipients" onClick={() => edit({ curve_bps: curve })} size="xs">Set curve to {pct(curve)}</KitButton> : null}
+    </div>
   </div>;
 }
 
 function Supply({ form }: Readonly<{ form: Form }>) {
   const { draft } = form.state;
-  const split = launchSplit(draft, form.rules);
   const id = useId();
   return <>
     <div className={styles.group}>
       <div className={styles.fact}><h3>Token supply</h3><b>{compact(Number(memeAtomicSupply(draft.decimals)) / 10 ** draft.decimals)}</b></div>
-      <Allocation parts={[["Curve", split.curve_bps], ["Pool", split.pool_bps], ["Blast", split.protocol_bps], ["Team", split.allocated_bps], ["Locked", split.unallocated_bps]]} />
+      <AllocationDonut label="Token supply" portions={supplyPortions(draft, form.rules)} />
       <div className={styles.allocationFields}>
         <Share form={form} path="curve_bps" label="Curve" />
         <div data-f={supplyFix(draft, form.rules).lands === "pool" ? "recipients" : undefined}><Share form={form} path="pool_bps" label="Pool" /></div>
       </div>
-      <FactRows rows={[{ label: "Blast", value: pct(split.protocol_bps) }]} />
     </div>
     <TeamWallets form={form} />
     <div className={styles.group}>

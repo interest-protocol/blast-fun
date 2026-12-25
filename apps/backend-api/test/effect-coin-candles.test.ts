@@ -299,6 +299,12 @@ const MARKET_READS = [
     MARKET_CACHE_CONTROL,
   ],
   [
+    `coins/${encodeURIComponent(COIN)}/trades?limit=150&min_usd=10`,
+    `coins/${COIN}/trades?limit=150&min_usd=10`,
+    "launchpad_market_trades",
+    MARKET_CACHE_CONTROL,
+  ],
+  [
     `launches/${CURVE.id}/rewards`,
     `launches/${CURVE.id}/rewards`,
     "launchpad_market_rewards",

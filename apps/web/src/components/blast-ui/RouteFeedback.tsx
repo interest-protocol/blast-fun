@@ -132,8 +132,8 @@ export function useRoutePush() {
   const router = useRouter();
   const begin = useRouteFeedback();
 
-  return useCallback((href: string) => {
-    begin?.(href);
+  return useCallback((href: string, coin?: OpeningCoin) => {
+    begin?.(href, coin);
     router.push(href);
   }, [begin, router]);
 }

@@ -8,6 +8,7 @@ import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { SignalTrade } from "@blast/core/web/contracts/signals.ts";
 import { atomsValue, dollarsText, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { quickBuyLabel, quickBuyTip } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import { activityTime } from "#web/components/blast-ui/blocks/profile/activity-time.ts";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import { CLAIMS_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -35,6 +36,7 @@ import { BuyBolt, DoButton, SignalsView, type SignalsViewProps } from "./Signals
 import { claimView, claimWord, useClaimsToDo } from "./use-claims-to-do.ts";
 import { NO_WALLET, useOwnSignals } from "./use-own-signals.ts";
 import { stillNew, useSeenPage } from "./use-seen-page.ts";
+import { useOlderSignals, type Looked } from "./use-older-signals.ts";
 import { useSignalPages } from "./use-signal-pages.ts";
 
 /** Rows an opened group shows at first, and more on each press. */
@@ -89,12 +91,15 @@ function picked({ choice, ...filters }: ReturnType<typeof useFilters>, first: Op
   // The person and the search first, then what waits: a row that only now has them is news too.
   const pick = (from: readonly SignalItem[]) => itemsOf(from, who).filter(item => search.matches(...signalWords(item)));
   const { rows, waiting } = steady(pick(first.items), pick(live));
-  const groups = signalGroups(uniqueItems([...rows, ...pick(older)]), { kind, limit, you: who || searching ? null : you });
+  // A coin or a sale stands once, as it is now: an older week can carry it again.
+  const all = uniqueItems([...rows, ...pick(older)]);
+  const groups = signalGroups(all, { kind, limit, you: who || searching ? null : you });
+  const adds = (item: SignalItem) => !all.some(({ key }) => key === item.key) && signalGroups(pick([item]), { kind, limit }).some(({ total }) => total > 0);
   // While You loads its rows stand behind the skeleton, but for a search of the whole board.
   const loading = you === "loading" && !who && (kind === "you" || !searching);
   const onScreen = groups.flatMap(({ group, items }) => loading && group === "you" ? [] : items);
   const unseen = [...waiting, ...steady(first.items, live).waiting].some(({ isNew }) => isNew);
-  return { ...filters, kind, people, person, who, pick, groups, waiting, unseen, news: newRows(first.items, live, onScreen, who) };
+  return { ...filters, kind, people, person, who, adds, groups, waiting, unseen, news: newRows(first.items, live, onScreen, who) };
 }
 
 /** What the page opened with. Another wallet's money never stays on it. */
@@ -133,10 +138,29 @@ function toDoFor(who: string | null, { todo, known }: Opened, live: readonly ToD
   return { shown: hidden ? shown.map(maskedToDo) : shown, later: live.filter(({ key }) => !known.has(key)) };
 }
 
-/** What more of an opened group is: rows the page already has, else older weeks until one has a wanted row. Null when that was all. */
-function nextRows(here: boolean, { hasMore, more }: Pick<ReturnType<typeof useSignalPages>, "hasMore" | "more">, wanted: (item: SignalItem) => boolean): (() => Promise<boolean>) | null {
-  if (here) return async () => true;
-  return hasMore ? () => more(wanted) : null;
+/**
+ * What brings more of an opened group: rows the page already has, else older weeks until one adds a row. Null when that
+ * was all. A press that brought none leaves a line that says so, for the person and the search it looked for.
+ */
+function useNextRows({ kind, person, search, searching, limit, groups, adds, grow }: ReturnType<typeof picked>, { hasMore, more, opening, reading }: ReturnType<typeof useOlderSignals>, now: number): SignalsViewProps["older"] {
+  const [last, setLast] = useState<(Looked & Readonly<{ asked: string }>) | null>(null);
+  const asked = JSON.stringify([kind, person?.callsign, search.field(true).value]);
+  if (groups.some(({ total }) => total > limit)) return { more: grow, reading: "idle" };
+  if (opening) return "opening";
+  const note = last?.asked === asked ? lookedText(last, person, searching, now) : undefined;
+  if (!hasMore) return note ? { note } : null;
+  const read = async () => {
+    grow();
+    const came = await more(adds);
+    setLast(typeof came === "boolean" ? null : { ...came, asked });
+    return came !== false;
+  };
+  return { more: read, reading, note };
+}
+
+function lookedText({ back }: Looked, person: SignalFace | null, searching: boolean, now: number): string {
+  if (back !== null) return `Looked back to ${activityTime(new Date(back), now)}`;
+  return `Nothing older${person ? ` from ${person.name}` : ""}${searching ? " for this search" : ""}`;
 }
 
 /** Everything worth a press now, and what of it the page opens with. */
@@ -221,7 +245,7 @@ function BuyNow({ buy, todo, store, tap }: Readonly<{ buy: RowBuy; todo: ToDo; s
   const key = buy.action.coin.coin_type;
   const { busy } = useCoinBuy(store, key);
   const { symbol } = todo.mark;
-  return <DoButton buy busy={busy} label="Buy" name={quickBuyLabel(buy.pill, symbol)} onPress={() => tap(buy, { key, href: todo.href, symbol })} />;
+  return <DoButton buy busy={busy} label={buy.route === "join" ? "Join" : "Buy"} name={quickBuyLabel(buy.pill, symbol)} onPress={() => tap(buy, { key, href: todo.href, symbol })} />;
 }
 
 /** Everything the page knows now: the notifications, the active wallet's own money, and the two trades worth a press. */
@@ -252,7 +276,7 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
   const quick = useQuickPreset();
   const balances = usePayBalances();
   const store = useQuickBuys();
-  const { tap, runner } = useQuickBuy(store, "page");
+  const { tap } = useQuickBuy(store);
   const buyOf = (coinType: string) => {
     const coin = market(coinType);
     return coin ? rowBuy(coin as unknown as AppHomeCoin, quick, now, trading, balances) : null;
@@ -285,7 +309,7 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
     const buy = row.buy ? buyOf(row.buy) : null;
     return buy ? <Bolt buy={buy} href={row.href} store={store} symbol={row.mark.symbol} tap={tap} /> : null;
   };
-  return { act, bolt, runner };
+  return { act, bolt };
 }
 
 /** The page the bell opens, with its data. A sign-out or a switch of account starts it again. */
@@ -306,7 +330,10 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
 
   const filters = useFilters(`signals:${accountId ?? ""}`);
   const { opened, first, open, you, whole } = useOpened(claims.wallet, own, filters.still);
-  const { kind, choose, search, limit, grow, people, person, who, pick, groups, waiting, unseen, news } = picked(filters, first, you, live, pages.olderItems);
+  const older = useOlderSignals({ accountId: accountId ?? "", kind: filters.choice.kind, cursor: pages.cursor, fresh: pages.fresh !== null, getAccessToken: viewer.getAccessToken });
+  const shown = picked(filters, first, you, live, older.items);
+  const { kind, choose, search, people, person, who, groups, waiting, unseen, news } = shown;
+  const next = useNextRows(shown, older, now);
   useSeenPage(accountId, pages.fresh, news, { whole, unseen });
 
   const { market } = useCoinMarkets(pricedCoins(groups.flatMap(group => group.items), [sale, crowd]), pages.status === "ready");
@@ -320,21 +347,19 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
   if (!opened && settled) show();
   const { shown: todo, later } = toDoFor(who, first, doing.all, claimRows, search, hidden);
 
-  const { act, bolt, runner } = useRowActions({ claims, market, now });
-
-  const moreRows = nextRows(groups.some(({ total }) => total > limit), pages, item => signalGroups(pick([item]), { kind, limit }).some(({ total }) => total > 0));
+  const { act, bolt } = useRowActions({ claims, market, now });
 
   return <>
     <SignalsView
       act={act}
       allClaims={claimRows.some(({ key }) => !first.todo.some(shown => shown.key === key)) ? CLAIMS_PATH : null}
       buy={bolt}
-      hasOlder={pages.hasMore}
+      hasOlder={pages.cursor !== null}
       kind={kind}
       message={pages.message}
       mode={pageMode(viewer, { status, account }, pages.status, opened !== null)}
       now={now}
-      older={moreRows && { more: () => { grow(); return moreRows(); }, reading: pages.reading }}
+      older={next}
       onKind={next => choose({ kind: next })}
       onPerson={next => choose({ person: next })}
       onRetry={account ? pages.retry : refresh}
@@ -349,8 +374,7 @@ function Visit({ account, status, refresh }: Pick<UseSocialAccount, "account" | 
       todo={todo.map(row => withSale(row, soldBy))}
       waiting={opened ? waitingFor(kind, waiting, later) : 0}
       you={who ? null : you}
-      week={who ? personWeek(uniqueItems([...live, ...pages.olderItems]), who, now) : null}
+      week={who ? personWeek(uniqueItems([...live, ...older.items]), who, now) : null}
     />
-    {runner}
   </>;
 }

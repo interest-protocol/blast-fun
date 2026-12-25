@@ -294,7 +294,7 @@ function Summary({ order, asset, quote, waiting, paid, received, input, output, 
   const left = balanceLabel(order);
   return <>
     <div className={styles.identity}>
-      <CoinMark coin={{ key: order.asset, ...asset }} size={34} showInitial />
+      <CoinMark coin={{ key: order.asset, ...asset }} size={34} />
       <div><strong>{orderTitle(order, asset.symbol, quote.symbol)}</strong><small>{stamp(order.created.timestamp)} UTC</small></div>
       <span className={styles.status} data-status={order.status}>{order.status}</span>
     </div>

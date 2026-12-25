@@ -42,13 +42,13 @@ export function windowPressure(activity: HomeCoin["activity"] | null) {
  * Keep the same columns across launch types. The first three are visible on phones. `topExcludesServices`
  * (the read's `top10_excludes_services`) makes Top 10's label state that service wallets are left out.
  */
-export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topExcludesServices = false, fdv, waiting, timing, fdvTiming, holdersFirst }: Readonly<{
+export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topExcludesServices = false, fdv, waiting, holdersWaiting = waiting, timing, fdvTiming, holdersFirst }: Readonly<{
   liquidity: ReactNode; volume: ReactNode; buyers?: number | null; holders?: number | null;
-  top?: number | null; topExcludesServices?: boolean; fdv: ReactNode; waiting?: ReactNode; holdersFirst: boolean;
+  top?: number | null; topExcludesServices?: boolean; fdv: ReactNode; waiting?: ReactNode; holdersWaiting?: ReactNode; holdersFirst: boolean;
   timing?: MarketFact["timing"]; fdvTiming?: MarketFact["timing"];
 }>): readonly MarketFact[] {
   const buyerCount = { label: "Buyers", value: buyers?.toLocaleString("en-US") ?? waiting };
-  const holderCount = { label: "Holders", value: holders === null ? null : holders?.toLocaleString("en-US") ?? waiting };
+  const holderCount = { label: "Holders", value: holders === null ? null : holders?.toLocaleString("en-US") ?? holdersWaiting };
   return [
     { label: "Liquidity", value: liquidity },
     { label: "24h volume", value: volume, timing },
@@ -60,6 +60,15 @@ export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topEx
   ];
 }
 
-/** The facts a desktop coin header shows beside the cap; the row under the chart leaves them out. */
-export const HEADER_FACT_LABELS: ReadonlySet<string> = new Set(["Liquidity", "24h volume", "Holders"]);
-export const withoutHeaderFacts = (facts: readonly MarketFact[], inHeader: boolean) => inHeader ? facts.filter((fact) => !HEADER_FACT_LABELS.has(fact.label)) : facts;
+/** The facts a desktop coin header shows beside the cap and the price; the row under the chart leaves them out. */
+export const HEADER_FACT_LABELS: ReadonlySet<string> = new Set(["24h volume", "Holders"]);
+
+/**
+ * The cells of the row under the chart: every figure this coin can have, less those a desktop header shows.
+ * `moved` counts the latter, and the stylesheet keeps their room on a narrow screen, where they come down on hydration.
+ */
+export function rowFacts(facts: readonly MarketFact[], inHeader: boolean): Readonly<{ cells: readonly MarketFact[]; moved: number | undefined }> {
+  const available = facts.filter(({ value }) => value !== null);
+  const cells = inHeader ? available.filter(({ label }) => !HEADER_FACT_LABELS.has(label)) : available;
+  return { cells, moved: available.length - cells.length || undefined };
+}

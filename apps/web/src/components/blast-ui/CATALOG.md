@@ -70,7 +70,7 @@ One image policy and deterministic fallback across every coin surface.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-artwork-logo` | Issuer artwork | both |
-| `coin-artwork-initial` | Export fallback | both |
+| `coin-artwork-initial` | No logo | both |
 
 ### CoinMark
 
@@ -705,6 +705,16 @@ Preserve the mounted panel, including canvas state and nested popup targets, in 
 | --- | --- | --- |
 | `coin-fullscreen` | Expand and restore focus | both |
 
+### GoldGradient
+
+[kit/GoldGradient.tsx](kit/GoldGradient.tsx) · examples [kit/GoldGradient.example.tsx](kit/GoldGradient.example.tsx) · `/dev/ui#kit/GoldGradient`
+
+The gold of a tier-4 bonding ring.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `gold-gradient` | Gold of a ring from 90%, shining | both |
+
 ### HoverTip
 
 [kit/HoverTip.tsx](kit/HoverTip.tsx) · examples [kit/HoverTip.example.tsx](kit/HoverTip.example.tsx) · `/dev/ui#kit/HoverTip`
@@ -968,6 +978,16 @@ The board's pending ring (`.k-spin`): an 18 px quarter-open arc in the text colo
 | `spinner-row` | Loading more, phone lane card | phone |
 | `spinner-row-feed` | Loading more posts, desktop feed | desktop |
 
+### SteadyForm
+
+[kit/SteadyForm.tsx](kit/SteadyForm.tsx) · examples [kit/SteadyForm.example.tsx](kit/SteadyForm.example.tsx) · `/dev/ui#kit/SteadyForm`
+
+The form of a window that closes once its payment is confirmed: the message in the corner tells the rest.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `steady-form` | A window's form, live and on its way out | both |
+
 ### Switch
 
 [kit/Switch.tsx](kit/Switch.tsx) · examples [kit/Switch.example.tsx](kit/Switch.example.tsx) · `/dev/ui#kit/Switch`
@@ -1004,7 +1024,7 @@ The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pi
 
 [kit/Tile.tsx](kit/Tile.tsx) · examples [kit/Tile.example.tsx](kit/Tile.example.tsx) · `/dev/ui#kit/Tile`
 
-The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the square, or else the ticker's first letter on one of four tints.
+The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the square, or else the ticker's first letter on the coin's generated art.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1156,7 +1176,7 @@ The airdrop's wallets as rows of address and (with amounts per wallet) amount, 5
 | Example | Title | Frame |
 | --- | --- | --- |
 | `airdrop-wallet-rows-empty` | One empty row to paste into | both |
-| `airdrop-wallet-rows-same` | Same amount: a repeat and a row to fix | both |
+| `airdrop-wallet-rows-same` | Same amount: a repeat, a system address and a row to fix | both |
 | `airdrop-wallet-rows-amounts` | Amount per wallet: a long symbol and a missing amount | both |
 | `airdrop-wallet-rows-undo` | A removed wallet with Undo | both |
 | `airdrop-wallet-rows-largest` | Amount per wallet, 12 rows: search and Largest first | both |
@@ -1166,12 +1186,13 @@ The airdrop's wallets as rows of address and (with amounts per wallet) amount, 5
 
 [blocks/coin/AllocationDonut.tsx](blocks/coin/AllocationDonut.tsx) · examples [blocks/coin/AllocationDonut.example.tsx](blocks/coin/AllocationDonut.example.tsx) · `/dev/ui#blocks/coin/AllocationDonut`
 
-A coin's split as a ring beside its legend: one ring for a curve coin's supply, a presale's supply or its raise.
+How something is split, as a ring with its largest share in the middle: a coin's supply, a raise or its fees, on a coin's page, in a form as it is typed and on its review.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-allocation-curve` | Curve coin | both |
 | `coin-allocation-presale` | Graduated presale with team and wallets | both |
+| `allocation-typing` | While the shares are typed | both |
 
 ### AmountPresets
 
@@ -1239,13 +1260,15 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 
 [blocks/coin/ChartLegend.tsx](blocks/coin/ChartLegend.tsx) · examples [blocks/coin/ChartLegend.example.tsx](blocks/coin/ChartLegend.example.tsx) · `/dev/ui#blocks/coin/ChartLegend`
 
-The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off.
+The chart's legend: the dev's vesting and transfers, and which trades the marks leave out.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-chart-legend` | Chart legend: dev vested and hidden small trades | both |
 | `coin-chart-legend-dev` | Chart legend: dev only | both |
 | `coin-chart-legend-hidden` | Chart legend: hidden small trades only | both |
+| `coin-chart-legend-since` | Chart legend: dev, and big trades from a day on | both |
+| `coin-chart-legend-all` | Chart legend: every size, from a time on | both |
 
 ### ChartPriceStatus
 
@@ -1552,13 +1575,15 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 
 [blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
 
-A coin header's market facts, one wrapping line under the cap: a short muted label beside each figure.
+A coin header's market facts, beside the cap and the price: a short muted label over each figure.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `header-facts-graduated` | Graduated coin: liquidity, volume, holders and ATH | both |
-| `header-facts-bonding` | On the curve: no pool, so no liquidity | both |
-| `header-facts-waiting` | Figures still arriving; ATH unknown on a capped history | both |
+| `header-facts-graduated` | Every figure: volume, holders and the high | both |
+| `header-facts-bonding` | On the curve | both |
+| `header-facts-no-high` | A listed coin: its chart starts late, so no high | both |
+| `header-facts-missing` | No figure for the volume: its place and label stay | both |
+| `header-facts-waiting` | Figures still arriving | both |
 
 ### HistoryMore
 
@@ -2175,6 +2200,16 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `blast-mode-bar-buy` | Blast mode's bar, a buy held to its second step | desktop |
 | `blast-mode-bar-sell` | Blast mode's bar, a sale held to its third step | desktop |
 | `blast-mode-bar-none` | Blast mode's bar over a coin you do not hold, with large balances | desktop |
+| `blast-mode-bar-round-gathering` | Blast mode's bar, three quick buys, not sent yet | desktop |
+| `blast-mode-bar-round-buying` | Blast mode's bar, three buys on their way | desktop |
+| `blast-mode-bar-round-asking` | Blast mode's bar, a wallet that asks | desktop |
+| `blast-mode-bar-round-more` | Blast mode's bar, two more behind three on their way | desktop |
+| `blast-mode-bar-round-bought` | Blast mode's bar, three bought | desktop |
+| `blast-mode-bar-round-partly` | Blast mode's bar, one of three not bought | desktop |
+| `blast-mode-bar-round-failed` | Blast mode's bar, none of three bought | desktop |
+| `blast-mode-bar-round-unknown` | Blast mode's bar, nobody can say yet | desktop |
+| `blast-mode-bar-round-eight` | Blast mode's bar, eight buys | desktop |
+| `blast-mode-bar-round-sells` | Blast mode's bar, three sells on their way | desktop |
 
 ### BuyMode
 
@@ -2738,7 +2773,7 @@ The contents of Home's Search dialog: topic tabs, the grouped results as a listb
 
 [blocks/home/swap/SwapDialog.tsx](blocks/home/swap/SwapDialog.tsx) · examples [blocks/home/swap/SwapDialog.example.tsx](blocks/home/swap/SwapDialog.example.tsx) · `/dev/ui#blocks/home/swap/SwapDialog`
 
-Home's Swap dialog.
+Home's Swap dialog: the swap's steps in the one window part.
 
 | Example | Title | Frame |
 | --- | --- | --- |

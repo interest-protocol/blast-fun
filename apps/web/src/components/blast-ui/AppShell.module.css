@@ -2,7 +2,7 @@
 
 /* ---------- frame ---------- */
 /* One rail and header on a 160rem workspace. A page is one of two widths inside it: a reading page
-   (forms, lists, records) stops at 67.5rem and centres; Home and a coin's terminal use the whole workspace.
+   (forms, lists, records) stops at 67.5rem and centres; Home, a coin's terminal and a presale use the whole workspace.
    A page with one short column can be narrower still. A new page is a reading page until it says otherwise. */
 /* What the shell learns from the page inside it, it says as a custom property on itself, or the part asks `:has()` about
    itself. Never `.shell:has(…) .part`: the browser then restyles the whole page each time anything is added to it. */
@@ -192,17 +192,16 @@
   transition: background var(--t1) var(--ease-std), color var(--t1) var(--ease-std);
 }
 .navItem svg { width: 1.125rem; height: 1.125rem; flex: none; transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
+.navItem > svg { color: var(--nav-pressed, inherit); }
 .navItem:is([aria-current="page"], [data-current]) { background: var(--nav-on); }
-.navItem:is([aria-current="page"], [data-current]) > svg { color: var(--ink); stroke-width: 2.2; }
+.navItem:is([aria-current="page"], [data-current]) > svg { color: var(--nav-left, var(--ink)); stroke-width: var(--nav-stroke, 2.2); }
 .navItem:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0; }
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
 .rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])),
-.rail:has(~ :where(.main) [data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; }
-.rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])) > svg,
-.rail:has(~ :where(.main) [data-missing-page]) .navItem:is([aria-current="page"], [data-current]) > svg { color: inherit; stroke-width: inherit; }
-.rail .navItem:has([data-pending]) { background: var(--nav-on); }
-.rail .navItem:has([data-pending]) > svg { color: var(--ink); }
+.rail:has(~ :where(.main) [data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; --nav-stroke: 1; }
+.rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])) { --nav-left: currentColor; }
+.rail .navItem:has([data-pending]) { background: var(--nav-on); --nav-pressed: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
 .rail .places { display:flex; flex-direction:column; gap:inherit; }
@@ -445,7 +444,7 @@
     backdrop-filter: var(--home-glass-filter);
     color: var(--ink-2);
   }
-  .shell .rail .navItem:is([aria-current="page"], [data-current]) > svg { color:var(--pink-text); }
+  .shell .rail .navItem:is([aria-current="page"], [data-current]) > svg { color:var(--nav-left, var(--pink-text)); }
   .shell .rail .navItem:is([aria-current="page"], [data-current]) {
     color: var(--ink); background: var(--ink-tint-10); border-radius: var(--rd-toolbar);
     box-shadow: inset 0 1px var(--ink-tint-10);

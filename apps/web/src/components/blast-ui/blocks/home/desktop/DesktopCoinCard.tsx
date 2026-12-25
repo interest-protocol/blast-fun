@@ -23,6 +23,7 @@ import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
 import { Ticker } from "../../../Ticker.tsx";
+import { coinInitial } from "../../../coin-artwork-identity.ts";
 import { bondingPercent, tileFace } from "../../../kit/Tile.tsx";
 import { useBefore } from "../use-before.ts";
 import { FirstBuyCue, type CoinActivityView, type FirstBuyPress } from "../CoinActivity.tsx";
@@ -175,7 +176,7 @@ function CardImage({ coin, pop, quickBuy, quickSell, busy, onQuickBuy }: Readonl
           onError={() => images.fail(url)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, url, images.fail)} />
       ) : (
-        <span aria-hidden="true">{[...coin.symbol][0] ?? ""}</span>
+        <span aria-hidden="true">{coinInitial(coin.symbol)}</span>
       )}
       {spark ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {spark ? <Sparkline form="card" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={spark} /> : null}
@@ -363,7 +364,7 @@ function holdersFigure(coin: DesktopCoin): Pick<Cell, "value" | "say" | "empty">
   };
 }
 
-/** Trending's 3 × 2: the window's volume, the last 5 minutes, trades, holders, the top 10's share and the dev. */
+/** Trending's 3 × 2: the window's volume, the last 5 minutes (unless that is the window), trades, holders, the top 10's share and the dev. */
 function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFirstBuy: FirstBuyPress | undefined }>) {
   const { activity, stats, statsPending } = coin;
   const window = activity?.volume.window ?? "24h";
@@ -377,7 +378,7 @@ function TrendingStats({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; onFir
   const cells: Cell[] = [
     { key: "vol", label: `Vol ${window}`, ...volumeFigure(activity, statsPending, onFirstBuy), notable: coin.standout?.volume },
     // A complete 5m count of nothing reads $0; stale or unpriced alike stay unknown.
-    { key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, activity?.firstBuy ? "No 5m volume yet" : "Vol 5m: no reading yet") },
+    ...(window === "5m" ? [] : [{ key: "vol5", label: "Vol 5m", ...lineFigure(activity?.recentVolume, statsPending && !activity, activity?.recentVolume?.label, activity?.firstBuy ? "No 5m volume yet" : "Vol 5m: no reading yet") }]),
     { key: "txns", label: `Txns ${window}`, ...lineFigure(trades, statsPending && !trades, tradesSaid, noTrades) },
     { key: "holders", label: "Holders", ...holdersFigure(coin), notable: coin.standout?.holders },
     { key: "top10", label: "Top 10", ...statFigure(stats?.top10, statsPending, "Top 10 share: no reading yet") },

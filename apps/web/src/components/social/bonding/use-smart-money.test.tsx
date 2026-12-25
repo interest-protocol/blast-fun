@@ -92,7 +92,7 @@ test("the chart and the Holders tab mark one wallet from one request", async t =
   t.after(() => { globalThis.IntersectionObserver = observer; });
   const pool: string = TRADES.trades[0].pool_key;
   function Chart() {
-    const levels = useTradeLevels({ quoteDecimals: 9, memeDecimals: 6, marketCap: false, expected: null, pool });
+    const levels = useTradeLevels({ quoteDecimals: 9, memeDecimals: 6, marketCap: false, expected: null, pool, from: null });
     return <output>{levels?.result?.levels.map(level => level.group + " " + level.side).join()}</output>;
   }
   const coinType = `0x${"5a".repeat(32)}::bell::BELL`;

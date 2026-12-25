@@ -5,6 +5,7 @@
  */
 import { atomsValue, HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { coreCoin, fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { realCoinsFirst } from "@blast/core/modules/social/trades/search-order.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
 import type { AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -14,21 +15,27 @@ import { balanceFigure } from "#web/lib/market-format.ts";
 import { BALANCE_FAILED, CANT_TRADE, type TradeBlock } from "../../trade/trade-ticket.ts";
 
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
+import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
 import type { Move } from "#web/components/blast-ui/kit/Delta.tsx";
+import { canTrade, openPresaleOf, presaleOf } from "../../coins/pay-route.ts";
 import { coinQuantity, emptyCoinView, priceText, publicPreferredCoins, rowMarks, type WalletCoinView } from "../../coins/coin-model.ts";
 import { ecosystemCoinViews, pickerFigures, pickerMatch, pickerQuery, tradableCoinView, type Review } from "../../coins/swap-model.ts";
 
-/** An eligible Home board market and its lane and displayed figures. */
-export type SwapMarket = Readonly<{
+/** A coin and the figures its row shows. */
+export type CoinFigures = Readonly<{
   coin: SocialTradeCoin;
-  column: AppHomeColumn;
   marketCap: string | null;
   price: string | null;
   change: Move | null;
   verified?: boolean;
+}>;
+
+/** An eligible Home board market and its lane and displayed figures. */
+export type SwapMarket = CoinFigures & Readonly<{
+  column: AppHomeColumn;
   /** The coin's line over the change's window, for the Hot cards. */
   spark?: readonly number[];
   sparkTrend?: SwapDir;
@@ -123,9 +130,14 @@ export function choosePair(pair: SwapPair, side: SwapSide, coin: WalletCoinView)
   return { pair: { pay, get: coin }, clear: true };
 }
 
+/** The coin alone, without what a wallet held of it: another wallet can be here when it is used again. */
+export function unheldCoin(coin: WalletCoinView): WalletCoinView {
+  return { ...coin, atoms: 0n, amount: 0, value: null };
+}
+
 /** The recent picks, newest first, at most four kept. */
 export function withRecent(recent: readonly WalletCoinView[], coin: WalletCoinView): readonly WalletCoinView[] {
-  return [coin, ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
+  return [unheldCoin(coin), ...recent.filter((each) => each.coinType !== coin.coinType)].slice(0, 4);
 }
 
 export function swapCoinOf(coin: WalletCoinView, checked = false): SwapCoin {
@@ -135,10 +147,9 @@ export function swapCoinOf(coin: WalletCoinView, checked = false): SwapCoin {
 }
 
 /** What a picker row or card says for the mark it draws. */
-function checkWords({ verified, verifiedCommunity, warning }: Pick<SwapCoin, "verified" | "verifiedCommunity" | "warning">): string {
-  if (verifiedCommunity) return ", Verified community";
-  if (warning) return ", unverified";
-  return verified ? ", verified" : "";
+function checkWords(coin: Pick<SwapCoin, "verified" | "verifiedCommunity" | "warning">): string {
+  const words = coin.warning ? "Unverified" : verifiedText(coin);
+  return words ? `, ${words}` : "";
 }
 
 /** The holdings the shell's portfolio read already has (SUI and USDC included), as swap coins. No new request. */
@@ -173,6 +184,8 @@ type PickerInput = Readonly<{
   trendingFeedback?: SwapPicker["trendingFeedback"];
   /** The coins route's answer for the query; null while it is asked. */
   results: readonly WalletCoinView[] | null;
+  /** The figures of those coins, as they arrive. */
+  resultFigures?: readonly CoinFigures[];
   hidden: boolean;
 }>;
 
@@ -190,7 +203,7 @@ function otherMarkets(markets: readonly SwapMarket[], held: readonly WalletCoinV
 const moveText = (change: Move | null | undefined): string => [change?.text, change?.period].filter(Boolean).join(" ");
 
 /** One picker row: what you hold (worth over amount), else the market cap or price over the day's move. */
-export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | "markets" | "hidden" | "current">): SwapPickRow {
+export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | "hidden" | "current"> & Readonly<{ markets: readonly CoinFigures[] }>): SwapPickRow {
   const own = input.held.find((each) => each.coinType === coin.coinType && each.atoms > 0n);
   const market = input.markets.find((each) => each.coin.coin_type === coin.coinType);
   const swapCoin = swapCoinOf(own ?? coin, market?.verified ?? false);
@@ -201,6 +214,8 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
     const sub = figures.amount === HIDDEN_AMOUNT ? HIDDEN_AMOUNT : `${figures.amount ?? coinQuantity(own.amount)} ${own.symbol}`;
     return { coin: swapCoin, top: figures.value, sub, dir: "flat", label: `${own.symbol}, ${own.name}, you hold ${figures.value ?? sub}${check}`, current };
   }
+  if (openPresaleOf(coin)) return { coin: swapCoin, top: null, sub: "", dir: "flat", presale: true, label: `${coin.symbol}, ${coin.name}, in presale${check}`, current };
+  if (presaleOf(coin)) return { coin: swapCoin, top: null, sub: "Not trading", dir: "flat", label: `${coin.symbol}, ${coin.name}, not trading${check}`, current };
   const top = market?.marketCap ?? market?.price ?? (coin.price === null ? null : priceText(coin.price));
   const what = market?.marketCap ? "market cap" : "price";
   const sub = moveText(market?.change);
@@ -208,7 +223,8 @@ export function pickRow(coin: WalletCoinView, input: Pick<PickerInput, "held" | 
   return { coin: swapCoin, top, sub, dir: market?.change?.dir ?? "flat", label, current };
 }
 
-const marketCoin = (market: SwapMarket) => tradableCoinView(market.coin);
+/** The coin keeps the check its market wears, so it still has it once picked, on either side. */
+const marketCoin = ({ coin, verified }: SwapMarket): WalletCoinView => tradableCoinView(verified ? { ...coin, verified_team: true } : coin);
 
 /**
  * A trending market as a Hot card: no href, since the picker takes the coin instead of opening it.
@@ -246,21 +262,32 @@ export function canPickCoin(coinType: string, { opposite, oppositeQuote }: Pick<
   return oppositeQuote === undefined || coinType === oppositeQuote || coinType === opposite;
 }
 
+/** A coin with no market yet pays for nothing, so it is no choice on the pay side. One the trader holds is listed all the same, and the button says why it cannot be sold. */
+const canPay = (coin: WalletCoinView): boolean => canTrade(coin) || coin.atoms > 0n;
+
+/** A held coin's own read does not say that its presale is still open, and a coin picked earlier may have launched since; the coins route's answer says both. */
+function withPresale(coin: WalletCoinView, results: PickerInput["results"]): WalletCoinView {
+  const fresh = results?.find((each) => each.coinType === coin.coinType) ?? null;
+  return fresh && (presaleOf(fresh) || presaleOf(coin)) ? { ...coin, presale: fresh.presale } : coin;
+}
+
 /** Resolve either picker's choices, including base coins the wallet does not hold. */
 export function pickedCoin(coinType: string, pair: SwapPair, input: Pick<PickerInput, "held" | "recent" | "markets" | "results">): WalletCoinView | null {
   const available = [...input.held, suiCoin(), usdcCoin(), ...input.recent, ...publicPreferredCoins(), ...input.markets.map(marketCoin), ...(input.results ?? []), ...pickerEcosystem(), pair.pay, pair.get];
-  return available.find((coin) => coin?.coinType === coinType) ?? null;
+  const coin = available.find((each) => each?.coinType === coinType) ?? null;
+  return coin && withPresale(coin, input.results);
 }
 
 /** The picker groups use the same eligible rows as Home, with base coins in their own shortcuts. */
 export function pickerView(input: PickerInput): SwapPicker {
   const available = { ...input, markets: [...input.markets, ...input.trending] };
-  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, input);
+  const canPick = (coin: WalletCoinView) => canPickCoin(coin.coinType, input) && (input.side === "get" || canPay(coin));
   const markets = input.markets.filter(({ coin }) => !isBaseCoin(coin.coin_type) && canPickCoin(coin.coin_type, input));
   const trending = otherMarkets(input.trending, input.held).filter(({ coin }) => canPickCoin(coin.coin_type, input)).slice(0, 8);
   const chipCoins = [suiCoin(), usdcCoin()].filter(canPick);
   const chips = chipCoins.map((coin) => ({ coin: swapCoinOf(coin, input.markets.find((each) => each.coin.coin_type === coin.coinType)?.verified ?? false), current: coin.coinType === input.current }));
-  const row = (coin: WalletCoinView) => pickRow(coin, available);
+  const figures = { ...input, markets: [...available.markets, ...(input.resultFigures ?? [])] };
+  const row = (coin: WalletCoinView) => pickRow(coin, figures);
   const query = pickerQuery(input.query);
   if (query !== "") {
     const rows = searchCoins(available, query, canPick).map(row);
@@ -290,7 +317,10 @@ export function pickerView(input: PickerInput): SwapPicker {
   };
 }
 
-/** A search's coins: your coins and the screen's that match, then the coins route's answer, twelve at most. */
+/** How many coins a search lists. */
+export const SEARCH_ROWS = 12;
+
+/** A search's coins: your coins, the screen's and the search's answer, real ones above their copies as in every search, twelve at most. */
 function searchCoins(
   input: Pick<PickerInput, "held" | "markets" | "results">,
   query: string,
@@ -298,7 +328,8 @@ function searchCoins(
 ): readonly WalletCoinView[] {
   const local = [...input.held, ...publicPreferredCoins(), ...input.markets.map(marketCoin)].filter((coin) => pickerMatch(coin, query));
   const seen = new Set<string>();
-  return [...local, ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType)).slice(0, 12);
+  const found = [...local.map((coin) => withPresale(coin, input.results)), ...(input.results ?? [])].filter((coin) => !seen.has(coin.coinType) && canPick(coin) && seen.add(coin.coinType));
+  return realCoinsFirst(found, query.toLowerCase(), ({ symbol, name, coinType, verifiedTeam }) => ({ symbol, name, coinType, verified: verifiedTeam })).slice(0, SEARCH_ROWS);
 }
 
 /** Offer eligible base shortcuts and the first three eligible coins in Home's Trending order. */
@@ -326,10 +357,12 @@ export type ControlsState = Readonly<{
   cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; block?: TradeBlock }>;
   successful: boolean;
   pending: boolean;
+  /** The sent trade is being looked for on Sui, and the form is free again soon. */
+  checking?: string | null;
   waiting: boolean;
   review: Review | null;
   quoteError: string | null;
-  /** `quoteError` is the trader's own no in the wallet, which is no error. */
+  /** `quoteError` is no error: the trader's own no in the wallet, or a last trade that may still go through. */
   cancelled?: boolean;
   /** What the trade gives and costs. */
   rows: QuoteRows;
@@ -369,6 +402,7 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   const quiet = { error: null, notice: null };
   if (pair.get === null) return { ...quiet, action: { verb, block: { reason: "Select a coin", field: "get" } } };
   if (controls.successful) return { ...quiet, action: { verb, done } };
+  if (controls.checking) return { ...quiet, action: { verb, working: controls.checking } };
   if (controls.pending) return {
     error: null, notice: "Check your wallet or explorer before submitting again.",
     action: { verb, block: { reason: "Status unknown", tone: "wrong" } },

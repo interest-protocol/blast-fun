@@ -34,6 +34,7 @@ test("failed Home account and token images retain generated identity marks", asy
           presaleId="treasury"
           src="https://design-assets.blast.fun/missing-token.png"
           size={34}
+          symbol="TRSY"
         />
       </QueryProvider>,
     ),

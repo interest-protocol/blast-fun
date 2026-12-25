@@ -220,12 +220,10 @@ where it stands now.
     is neutral ink, with no glow. A button that says "Successful" keeps its
     own fill (#1347).
     Stage colours come from `.status` with `data-tone`.
-  - Use ink and grey for neutral comparisons. A split's shades go by
-    place, not by category (`splitShades`): each visible segment takes the
-    next of ink, `--ink-tint-2`, `--ink-tint-1`, `--ink-tint-3`, so dark and
-    light alternate and neighbours differ by 3:1 or more in both themes
-    (values in `blast-ui.css`). Segments sit 2px apart, and a tiny share
-    still shows at least 0.5rem wide (2026-11-14 flows pass).
+  - Use ink and grey for neutral comparisons.
+  - A split is one ring everywhere (`AllocationDonut`): a coin's page, a form as
+    it is typed, its review and a presale's page. Whoever takes part, the pool and
+    Blast keep one colour each; other wallets take the `--allocation-color-*` in order.
 - **Motion.** Use `--t1` (120 ms), `--t2` (200 ms), `--t3` (280 ms), `--t4`
   (300 ms) and `--ease-std` (the strong ease-out; `--ease-io` for on-screen movement,
   `--ease-drawer` for sheets and sidebars; script reads the same values from
@@ -250,7 +248,8 @@ where it stands now.
   unboxed. Reserve translucency for useful layering, avoid stacked weak glass,
   and provide solid/high-contrast alternatives.
 - A page is one of two widths, and the shell sets both (`--page-max` in `blast-ui.css`).
-  - Home and a coin's terminal use the whole workspace, up to 160rem.
+  - Home, a coin's terminal and a presale use the whole workspace, up to 160rem. A presale's picture and name
+    stand exactly where a coin's do, so going from one to the other moves nothing.
   - Every other page is a reading page: one column of at most 67.5rem, centred beside the rail. A form
     with a single column can be narrower. `lint:ui` refuses a page that sets its own cap.
   - The header and the dock keep the workspace's edges on every page.

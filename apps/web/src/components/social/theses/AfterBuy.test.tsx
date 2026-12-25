@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { LISTED_COIN } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
@@ -51,7 +52,7 @@ test("nobody has to write: a confirmed buy has one link, and only a press on it 
   assert.equal(thesisWindow.getState().open, false);
   await act(async () => container.querySelector("button")!.click());
   assert.equal(dismiss.mock.callCount(), 1, "the message makes room");
-  assert.deepEqual(thesisWindow.getState(), { open: true, coin, viewer: "did:jose" });
+  assert.deepEqual(thesisWindow.getState(), { open: true, coin, Picker: null, viewer: "did:jose" });
 });
 
 test("within 6 hours of the last thesis, and for somebody else than the buyer, a buy offers nothing", async (t) => {
@@ -107,7 +108,7 @@ test("of the messages of trades only a buy that went through has the link, and t
   const digest = (letter: string) => letter.repeat(44);
   await act(async () => {
     showTradeReceipt({ id: "sell", coin, side: "sell", status: "confirmed", digest: digest("s"), amount: "5" });
-    showFailedTrade("failed", digest("f"), "Buy failed on Sui.");
+    showFailedTrade({ id: "failed", coin, digest: digest("f"), message: "Buy failed on Sui." });
     showToast("Bought", { transaction: { digest: digest("n"), status: "confirmed", side: "buy" } });
   });
   await waitFor(() => messages().length === 3, "the three messages");
@@ -115,9 +116,9 @@ test("of the messages of trades only a buy that went through has the link, and t
   await act(async () => showTradeReceipt({ id: "buy", coin, side: "buy", status: "confirmed", digest: digest("b"), paid: "2 SUI" }));
   await waitFor(() => link() !== undefined, "the link on the buy");
   const bought = link()!.closest("[data-sonner-toast]")!;
-  assert.match(bought.textContent, /Bought\s+MANIFEST/);
+  assert.match(wordsOf(bought), /Bought\s+MANIFEST/);
   await act(async () => link()!.click());
-  assert.deepEqual(thesisWindow.getState(), { open: true, coin, viewer: "did:jose" });
+  assert.deepEqual(thesisWindow.getState(), { open: true, coin, Picker: null, viewer: "did:jose" });
   await waitFor(() => !bought.isConnected, "the message to close");
   assert.equal(messages().length, 3, "the others stay");
 });

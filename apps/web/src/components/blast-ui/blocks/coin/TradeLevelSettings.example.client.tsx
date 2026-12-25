@@ -32,7 +32,7 @@ export function LevelsExample({ sparse = false, empty = false, lines: ids = ["at
     { group: "Whale", side: "buy", count: 6, label: "$18.2K" }, { group: "Whale", side: "sell", count: 4, label: "$24.9K" },
     { group: "Smart Money", side: "buy", count: 3, label: "$13.8K" },
   ] as const;
-  const result = sparse ? { sample: 57, levels: levels.slice(0, 1) } : { sample: 100, levels };
+  const result = sparse ? { sample: 57, whalesSince: null, levels: levels.slice(0, 1) } : { sample: 100, whalesSince: Date.UTC(2026, 11, 3), levels };
   return <TradersMenu phone={phone} dev={{ on: dev, toggle: showDev }} wallets={{ on: wallets, toggle: showWallets }}
     size={{ value: size, set: setSize }} own={{ on: own, toggle: showOwn }} lines={all.filter(line => ids.includes(line.id))}
     visibility={{ on: visible, toggle: setVisible }}

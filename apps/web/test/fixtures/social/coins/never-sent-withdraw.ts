@@ -2,17 +2,20 @@ import { registerHooks } from "node:module";
 
 import type { WithdrawDependencies, WithdrawRequest, WithdrawResult } from "#web/components/social/coins/withdraw-flow.ts";
 
+const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
 const presses: Readonly<{ requestId: string; knownDigest?: string | null }>[] = [];
+/** What the next sends answer, in order. */
+const answers: (() => WithdrawResult | Promise<WithdrawResult>)[] = [];
 
-/** Import before a screen that withdraws: its send gets a digest, then turns out never to have left. Answers what each press asked for. */
+/** Import before a screen that withdraws: its send gets a digest, then turns out never to have left, unless `answers` says otherwise. `presses` is what each press asked for. */
 Object.assign(globalThis, {
   neverSentWithdraw: async (deps: WithdrawDependencies, { requestId }: WithdrawRequest): Promise<WithdrawResult> => {
     presses.push({ requestId, knownDigest: deps.knownDigest });
-    deps.onDigest?.("4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", { id: "reservation", sendByMs: 1 });
-    return { status: "failed", message: "Not sent", digest: null, neverSent: true };
+    if (!deps.knownDigest) deps.onDigest?.(DIGEST, { id: "reservation", sendByMs: 1 });
+    return answers.shift()?.() ?? { status: "failed", message: "Not sent", digest: null, neverSent: true };
   },
 });
 const url = `data:text/javascript,${encodeURIComponent("export const runWithdraw = (...input) => globalThis.neverSentWithdraw(...input);")}`;
 registerHooks({ resolve: (specifier, context, next) => /\/withdraw-flow(\.ts)?$/.test(specifier) ? { shortCircuit: true, url } : next(specifier, context) });
 
-export { presses };
+export { answers, DIGEST, presses };

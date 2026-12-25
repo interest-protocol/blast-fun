@@ -54,6 +54,32 @@ function stage(lifecycle: string | null | undefined, curve: boolean): CoinShareM
   return curve ? "bonding" : "trading";
 }
 
+/** The pair as the card names it: SUI goes without saying. */
+const pairedWith = (quoteSymbol: string) => quoteSymbol && quoteSymbol !== "SUI" ? quoteSymbol : null;
+
+/** A coin that never had a Blast curve, or whose presale ended: the card's facts are the header's own figures. */
+export type PoolCoinShare = Readonly<{
+  coinType: string; symbol: string; name: string | null; iconUrl: string | null; quoteSymbol: string; graduated: boolean;
+  note?: string | null;
+  /** The coin's one link (`coinLink`), on the card and in its code. */
+  url: string;
+}>;
+
+/** `price`: already written for display, for a card that cannot lead with a market cap. */
+export function poolCoinShareModel(coin: PoolCoinShare, capUsd: string | null, price: string | null): CoinShareModel {
+  const { coinType, symbol, name, iconUrl, quoteSymbol, graduated, note, url } = coin;
+  return {
+    coinType, symbol, name, iconUrl,
+    quote: pairedWith(quoteSymbol),
+    stage: graduated ? "graduated" : "trading",
+    cap: capUsd && readableUsd(capUsd),
+    price,
+    start: null, end: null, progress: null, sellBurnBps: null,
+    note: shortNote(note),
+    url,
+  };
+}
+
 /** The card's facts from the page's own reads: no request of its own. */
 export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
   const { page, coinType, curve, quoteSymbol, quoteDecimals, economics } = input;
@@ -68,7 +94,7 @@ export function coinShareModel(input: CoinShareInput): CoinShareModel | null {
     iconUrl: input.iconUrl,
     symbol: input.symbol,
     name: input.name,
-    quote: quoteSymbol && quoteSymbol !== "SUI" ? quoteSymbol : null,
+    quote: pairedWith(quoteSymbol),
     stage: stage(input.lifecycle, caps !== null),
     cap: capText(now, rate, quoteSymbol),
     capPending: input.capPending,

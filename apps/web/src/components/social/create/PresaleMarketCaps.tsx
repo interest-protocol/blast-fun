@@ -1,5 +1,6 @@
 import type { CreateFeePolicy, CreateDraft } from "@blast/core/web/contracts/create.ts";
-import { draftQuote, draftTerms, pctText } from "@blast/core/modules/social/create/model.ts";
+import { pctText } from "@blast/core/lib/format.ts";
+import { draftQuote, draftTerms } from "@blast/core/modules/social/create/model.ts";
 
 import { MarketCapPath, type PoolPrice } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";

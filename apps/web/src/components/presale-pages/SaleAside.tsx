@@ -4,9 +4,10 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 import clsx from "clsx";
 import { useCallback, useState, type ReactNode } from "react";
 
-import { dollarsText, opensAt, qty, quoteOf, readsInCoin } from "@blast/core/web/format.ts";
+import { atomsValue, dollarsText, opensAt, qty, quoteOf, readsInCoin } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, exactNumber, groupedExact, shortFloorExact, type Exact } from "@blast/core/lib/exact-amount.ts";
 import { AmountFit } from "#web/components/blast-ui/AmountFit.tsx";
+import { FactRows } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
@@ -17,6 +18,9 @@ import type { Claims } from "#web/components/social/claim/use-claims.tsx";
 import type { CommitKit } from "#web/components/social/commit/commit-kit.ts";
 import { CommitFormLoading } from "#web/components/social/commit/CommitFormParts.tsx";
 import { InlineCommit } from "#web/components/social/commit/InlineCommit.tsx";
+import { commitSaleOf } from "#web/components/social/commit/commit-view.ts";
+import { HeldCommitment } from "#web/components/social/commit/HeldCommitment.tsx";
+import { heldRows, saleCoin } from "#web/components/social/commit/presale-rows.tsx";
 import { useCommitKit, useShellClaimPath } from "#web/components/social/feed-ui/shell-bridge.tsx";
 import { useSignInGate } from "#web/components/social/SignInGate.tsx";
 import { useBoundaryClock } from "#web/components/social/use-boundary-clock.ts";
@@ -76,7 +80,8 @@ function SaleTokenAmount({ sale, amount }: Readonly<{ sale: SocialPresaleDetail[
 /** Use the same units for the commitment and price when estimating token allocations. */
 function sideMoney(sale: SocialPresaleDetail["presale"], mine: SocialPresaleViewerEntry["mine"] | null) {
   const coin = readsInCoin(quoteOf(sale));
-  const inCoin = (usdValue: string | null | undefined, atoms: string | null | undefined) => (coin ? n(atoms) / 10 ** sale.quote_decimals : n(usdValue));
+  // Without its dollars yet (a buy that just went in), a dollar sale reads its atoms too: they are the dollars.
+  const inCoin = (usdValue: string | null | undefined, atoms: string | null | undefined) => (coin || usdValue == null ? n(atoms) / 10 ** sale.quote_decimals : n(usdValue));
   const price = coin ? sale.presale_price_quote : sale.presale_price_usd;
   return {
     inCoin,
@@ -92,7 +97,6 @@ function useSideBoxContext({
   entry,
   now,
   kit = null,
-  onCommitted,
   claims = NO_CLAIMS,
   position = "ready",
 }: Readonly<{
@@ -103,8 +107,6 @@ function useSideBoxContext({
   now: number;
   /** The commit host's kit: with it, an open sale's box draws the commit panel inline (OA-43). */
   kit?: CommitKit | null;
-  /** A blast from the inline panel landed: the page reads the viewer's position again. */
-  onCommitted?: () => void;
   claims?: SaleClaims;
 }>) {
   const gate = useSignInGate();
@@ -112,7 +114,7 @@ function useSideBoxContext({
   const mine = gate.signedIn ? entry?.mine ?? null : null;
   const money = sideMoney(sale, mine);
   const noteId = `commit-note-${sale.presale_id.slice(-6)}`;
-  return { detail, sale, mine, gate, position, now, kit, onCommitted, claims, noteId, ...money };
+  return { detail, sale, mine, gate, position, now, kit, claims, noteId, ...money };
 }
 
 type SideBoxContext = ReturnType<typeof useSideBoxContext>;
@@ -137,25 +139,40 @@ function NoCommitmentBox({ gate, position }: Pick<SideBoxContext, "gate" | "posi
   );
 }
 
-function CommitSideBox({ detail, sale, mine, gate, position, now, kit, onCommitted }: SideBoxContext) {
+function CommitSideBox({ detail, sale, mine, gate, position, now, kit }: SideBoxContext) {
   const funding = fundingState(detail, now);
   // The main card says a sale has closed and what happens next: the box then holds only the viewer's commitment.
   if (!funding.open) return mine ? (
     <div className={SIDE_BOX}>
       <div className={cx("side-h")}><h2>You committed</h2></div>
       <div className={cx("cd-big num")}><QuoteAmount atoms={mine.commitment_atoms} prominent sale={sale} /></div>
+      <ClosedCommitment detail={detail} mine={mine} />
     </div>
   ) : <NoCommitmentBox gate={gate} position={position} />;
-  const loading = <CommitFormLoading presaleId={sale.presale_id} quoteCoin={sale.quote_symbol} quoteType={sale.quote_type} />;
+  const own = mine && ownCommitted(detail, mine);
+  const held = own && <HeldCommitment {...own} />;
+  const loading = <CommitFormLoading coin={saleCoin(detail)} held={held} quoteCoin={sale.quote_symbol} quoteType={sale.quote_type} />;
   // The Sale board's ticket: the commit panel, which starts at its amount; the time left is the main card's.
   return (
     <div className={SIDE_BOX}>
       <h2 className="sr-only">Commit {sale.quote_symbol}</h2>
       {/* OA-43: the box is the commit panel itself, the dialog's, with the same flow. While the sale is read it stands there as tall as it will be. */}
-      {kit ? <InlineCommit fallback={loading} key={sale.presale_id} kit={kit} onCommitted={onCommitted} presaleId={sale.presale_id} /> : loading}
-      {mine ? <div className={cx("side-pos")}>You&apos;ve committed <b><QuoteAmount atoms={mine.commitment_atoms} sale={sale} /></b></div> : null}
+      {kit ? <InlineCommit fallback={loading} held={held} key={sale.presale_id} kit={kit} presaleId={sale.presale_id} /> : loading}
     </div>
   );
+}
+
+/** The viewer's commitment as its rows read it, from all their linked wallets. Null for a sale that cannot be read. */
+function ownCommitted(detail: SocialPresaleDetail, mine: Mine): Parameters<typeof heldRows>[0] | null {
+  const sale = commitSaleOf(detail, { suiUsd: null });
+  const committed = atomsValue(mine.commitment_atoms, detail.presale.quote_decimals);
+  return sale && committed ? { detail, sale, committed } : null;
+}
+
+/** What a commitment to a closed sale gets, while it settles: the same rows it had while the sale was open. */
+function ClosedCommitment({ detail, mine }: Readonly<{ detail: SocialPresaleDetail; mine: Mine }>) {
+  const own = ownCommitted(detail, mine);
+  return own && <FactRows rows={heldRows(own)} />;
 }
 
 /** When a listed or open-sale viewer can buy; the countdown itself is the main card's. */
@@ -335,16 +352,14 @@ function FundedSideBox({ sale, mine, committed, presalePrice }: SideBoxContext) 
   return (
     <div className={SIDE_BOX}>
       <div className={cx("side-h")}><h2>Allocation</h2></div>
-      <p className={cx("plain flush")}>
-        {share === null ? "Everyone gets tokens for their full amount." : `Everyone gets ${share} of their amount in tokens and the rest back.`}
-      </p>
-      {mine ? (
-        <dl className={cx("terms")}>
+      <dl className={cx("terms")}>
+        <div><dt>Filled</dt><dd>{share === null ? "100%" : `${share}, rest refunded`}</dd></div>
+        {mine ? <>
           <div><dt>You committed</dt><dd className={cx("num")}><QuoteAmount atoms={mine.commitment_atoms} sale={sale} /></dd></div>
-          {tokens !== null ? <div><dt>Estimated tokens</dt><dd className={cx("num")}><SaleTokenAmount amount={qty(tokens)} sale={sale} /></dd></div> : null}
-          <div><dt>Estimated refund</dt><dd className={cx("num")}><QuoteAmount atoms={overflowRefund(sale, mine.commitment_atoms)} sale={sale} /></dd></div>
-        </dl>
-      ) : null}
+          {tokens !== null ? <div><dt>You get</dt><dd className={cx("num")}><SaleTokenAmount amount={qty(tokens)} sale={sale} /></dd></div> : null}
+          <div><dt>You get back</dt><dd className={cx("num")}><QuoteAmount atoms={overflowRefund(sale, mine.commitment_atoms)} sale={sale} /></dd></div>
+        </> : null}
+      </dl>
     </div>
   );
 }
@@ -450,7 +465,6 @@ export function SaleAside({
           entry={entry}
           kit={kit === undefined ? hostKit : kit}
           now={now}
-          onCommitted={() => setReads((count) => count + 1)}
           position={viewer.data && viewer.status === "error" ? "ready" : viewer.status}
         />
       </SaleTransition>

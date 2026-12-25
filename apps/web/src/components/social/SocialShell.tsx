@@ -262,7 +262,7 @@ function SocialShellContent({
           <SearchSheet trading={trading} />
           {panel && <BoardSettings panel={panel} close={closePanel}
             walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
-          {!home && <ShellSwap key={`swap-${watchlistViewerKey}`} />}
+          <ShellSwap home={home} key={home ? "home-swap" : "page-swap"} />
           <CoinsOverlay />
           <CelebrationHost />
           <ThesisWindow />

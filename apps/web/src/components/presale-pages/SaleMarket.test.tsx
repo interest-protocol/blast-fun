@@ -1,20 +1,20 @@
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { HomeCoinMarket } from "@blast/core/modules/social/contracts/coin-market.ts";
 import type { HomeAmount } from "@blast/core/modules/social/contracts/home.ts";
-import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
+import { installNoopCanvas, installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.ts";
 import { installLiveSocket, LIVE_TICKET_PATH, liveTicket } from "../../../test/fixtures/lib/live-socket.testing.ts";
 import type { MarketExtras } from "./SalePriceChart.tsx";
 
-const { document } = installTestDom();
+const { document, window: testWindow } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { SaleMarket, SaleMarketView } = await import("./SaleMarket.tsx");
 const { SaleView } = await import("./SaleView.tsx");
-const { SaleTradeFeed } = await import("./SaleTrades.tsx");
-const { ChartLastTrade } = await import("#web/components/launchpad/chart/ChartLastTrade.tsx");
+const { ChartTradeContext } = await import("#web/components/launchpad/chart/chart-trade-context.ts");
 const { coinsByIdsQuery } = await import("../social/coin-home/home-client.ts");
 const { marketVolume } = await import("../social/coin-home/home-model.ts");
 const { createTestQueryClient, withQueryClient } = await import(
@@ -342,13 +342,13 @@ test("a graduated pool shows a skeleton until its current close is confirmed", (
   assert.match(html, dashed);
   assert.doesNotMatch(html, /\+\$0\.0137/);
   // The chart's axis reads the same market cap.
-  assert.match(html, /<h2>Market cap<\/h2>/);
+  assert.match(html, /<h2[^>]*>Market cap<\/h2>/);
   // Without a circulating supply the price leads, as before.
   client.setQueryData([...queryKeys.home.all, "market", sale.sale_token], { ...market, supply: null });
   const priced = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   assert.match(priced, /<span>Price<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong>/);
   assert.match(priced, /data-cap-price="" aria-hidden="true"><\/span>/, "the shared price row retains an empty slot");
-  assert.doesNotMatch(priced, /<h2>Market cap/);
+  assert.doesNotMatch(priced, /<h2[^>]*>Market cap/);
   // The currency switch names the unit, so the chart beside the row may drop its unit title.
   assert.match(html, /data-unit-shown/);
   client.clear();
@@ -374,19 +374,19 @@ test("while the dollar rate is read, a sale with a supply already leads with a w
   const reading = render();
   // No rate yet: the labels are the ones the rate will fill, so nothing renames when it lands.
   assert.match(reading, /<span>Market cap<\/span><strong><span aria-hidden="true" class="text">00\.0K<\/span><\/strong><span class="priceChange" data-held="true"/);
-  assert.match(reading, /<h2>Market cap<\/h2>/);
+  assert.match(reading, /<h2[^>]*>Market cap<\/h2>/);
   assert.doesNotMatch(reading, /<span>Price<\/span>/);
   // The rate lands: the same labels (the figure waits on the pool's confirmed close).
   client.setQueryData(rateKey, { price_usd: "2.5", price_as_of_ms: Date.now() } as never);
   const rated = render();
   assert.match(rated, /<span>Market cap<\/span>/);
-  assert.match(rated, /<h2>Market cap<\/h2>/);
+  assert.match(rated, /<h2[^>]*>Market cap<\/h2>/);
   assert.doesNotMatch(rated, /<span>Price<\/span>/);
   // The read ends with no rate: the price leads in SUI, and the chart plots it.
   client.setQueryData(rateKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
   const unrated = render();
   assert.match(unrated, /<span>Price<\/span>/);
-  assert.match(unrated, /<h2>Price<\/h2>/);
+  assert.match(unrated, /<h2[^>]*>Price<\/h2>/);
   assert.doesNotMatch(unrated, /<span>Market cap<\/span>/);
   client.clear();
 });
@@ -402,7 +402,7 @@ test("a sale with no coins in circulation leads with the price while its rate is
   const html = renderToStaticMarkup(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={sale} terms={detail.terms} />));
   // A zero supply has no market cap, so the label it would rename to is never shown.
   assert.match(html, /<span>Price<\/span>/);
-  assert.doesNotMatch(html, /<span>Market cap<\/span>|<h2>Market cap/);
+  assert.doesNotMatch(html, /<span>Market cap<\/span>|<h2[^>]*>Market cap/);
   client.clear();
 });
 
@@ -411,14 +411,6 @@ test("the price row says it shows the unit only when a visible figure or the cur
   const unitShown = (html: string) => /data-unit-shown/.test(html);
   assert.equal(unitShown(renderToStaticMarkup(<MarketPriceRow price="—" />)), false);
   assert.equal(unitShown(renderToStaticMarkup(<MarketPriceRow price="$0.40" priceNamesUnit />)), true);
-});
-
-test("before its first trade read, the headline reserves no pill width", () => {
-  const client = createTestQueryClient();
-  const sale = fixtureDetail("kstl").presale;
-  const html = renderToStaticMarkup(withQueryClient(client, <SaleTradeFeed sale={sale}><ChartLastTrade placement="headline" /></SaleTradeFeed>));
-  assert.doesNotMatch(html, new RegExp(`data-width-sample="Large buy · 8+\\u00a0${sale.quote_symbol}"`));
-  client.clear();
 });
 
 const SWAP_CHART = "/api/social/prices?source=pool_swaps";
@@ -478,8 +470,10 @@ test("a graduated sale's coin read asks for the row details, which carry its tra
   assert.deepEqual(asked[0]!.getAll("presale"), [presale.presale_id]);
 });
 
-/** A graduated sale's market on a pool of `venue`, with every read answering not found. */
-async function mountGraduatedSale(t: test.TestContext, venue: string, expectedMessage: string) {
+const LAST_TRADE = { cursor: "9:0:0:0", timestampMs: FIXTURE_NOW, side: "buy", quoteAmount: 2_500_000n } as const;
+
+/** A graduated sale's market on a pool of `venue`, its last trade known, with every read but `candles` answering not found. */
+async function mountGraduatedSale(t: test.TestContext, venue: string, ready: string | (() => boolean), candles?: (interval: CandleInterval) => Response) {
   // A market socket that stays quiet.
   const live = installLiveSocket();
   const client = createTestQueryClient();
@@ -491,6 +485,7 @@ async function mountGraduatedSale(t: test.TestContext, venue: string, expectedMe
     if (String(input) === LIVE_TICKET_PATH) return liveTicket();
     const url = new URL(String(input), "https://blast.test");
     asked.push(url.pathname + (url.searchParams.get("source") ? `?source=${url.searchParams.get("source")}` : ""));
+    if (candles && url.pathname.endsWith("/candles")) return candles(url.searchParams.get("interval") as CandleInterval);
     return Response.json({ error: { code: "not_found" } }, { status: 404 });
   });
   const container = document.createElement("div");
@@ -502,21 +497,42 @@ async function mountGraduatedSale(t: test.TestContext, venue: string, expectedMe
     container.remove();
     live.restore();
   });
-  await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
-  await waitFor(() => document.body.textContent!.includes(expectedMessage), "the empty state", 5_000);
+  await act(async () => root.render(withQueryClient(client,
+    <ChartTradeContext value={{ trade: LAST_TRADE, poolKey: null, receivedAt: null, decimals: 6, symbol: "USDC", placement: "headline" }}>
+      <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />
+    </ChartTradeContext>)));
+  await waitFor(() => typeof ready === "string" ? document.body.textContent!.includes(ready) : ready(), "the settled chart", 5_000);
   return {
+    lastTrades: [...container.querySelectorAll("[data-chart-last-trade]")].map((trade) => trade.getAttribute("data-chart-last-trade")),
     asked, headline: container.querySelector('[aria-label="Price chart"] strong')?.textContent, shared: `/api/launchpad/market/pools/${venue}/${pool.id}/candles`,
     priceTiming: container.querySelector("[data-cap-price]")?.closest("[data-timing-state]")?.getAttribute("data-timing-state"),
   };
 }
 
 test("a graduated sale charts its verified pool on the shared market read, and shows the empty state when that read does not know the pool", async (t) => {
-  const { asked, headline, shared, priceTiming } = await mountGraduatedSale(t, "bluefin", UNCHARTED);
+  const { asked, headline, shared, priceTiming, lastTrades } = await mountGraduatedSale(t, "bluefin", UNCHARTED);
+  assert.deepEqual(lastTrades, ["headline"], "no chart can carry the last trade, so the header names it");
   assert.equal(headline, "—", "a pool without a chart has no figure on its way");
   assert.ok(asked.includes(shared), "the verified venue and pool id select the candles");
   assert.equal(asked.filter((path) => path === shared).length, 1);
   assert.ok(!asked.includes(SWAP_CHART), "never the database swap candles");
   assert.equal(priceTiming, "pending", "a pool the chart service does not know cannot confirm an empty price");
+});
+
+/** On 2026-12-23 a graduated presale named its last trade in the header while a launched coin had it on the chart. */
+test("a graduated sale with a chart puts its last trade on the chart, and only there", async (t) => {
+  t.mock.method(Date, "now", () => FIXTURE_NOW);
+  installNoopCanvas({ window: testWindow }, (text) => text.length * 8);
+  const { lastTrades } = await mountGraduatedSale(t, "bluefin", () => document.querySelector("[data-kline-plot]") !== null, (interval) => Response.json({
+    provenance: { network: "mainnet", deployment_fingerprint: "a".repeat(64), checkpoint: 1, timestamp_ms: FIXTURE_NOW, observed_ms: FIXTURE_NOW, lag_ms: 0 },
+    interval, migration: null,
+    candles: [{
+      bucket_start: candleBucketStart(interval, FIXTURE_NOW), interval, open: "1", high: "1", low: "1", close: "1",
+      volume_quote: "1000000000", volume_meme: "1000000000", volume_usd: null, buys: 1, sells: 0, trades: 1,
+    }],
+  }));
+  assert.deepEqual(lastTrades, ["candle"]);
+  assert.equal(document.querySelector("[data-attached]"), null, "the feed does not name the trade's pool, so the flag points at no candle");
 });
 
 test("a graduated sale on a venue the shared market feed does not index shows the empty state", async (t) => {
