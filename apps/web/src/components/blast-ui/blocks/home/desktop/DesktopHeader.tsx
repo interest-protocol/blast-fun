@@ -376,8 +376,8 @@ function useInertWhenWrapped(box: RefObject<HTMLDivElement | null>, pill: string
         item.inert = item.getBoundingClientRect().top - top > room.clientHeight / 2;
       }
     };
-    check();
-    // The room, and each pill: a pill that widens in a room that does not (a late font) can wrap too.
+    // The room, and each pill: a pill that widens in a room that does not (a late font) can wrap too. It answers for a
+    // new pill in the same frame, once the page is laid out: asking here made the whole page lay itself out twice.
     const observer = new ResizeObserver(check);
     observer.observe(room);
     for (const item of room.querySelectorAll("[data-home-live-trade]")) observer.observe(item);
