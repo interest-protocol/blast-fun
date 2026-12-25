@@ -1,5 +1,11 @@
 # Coin competitions v1
 
+**Off the website since 2026-12-25** (Jose: "for now"). The pages, the Swap notice
+and the featured coin shortcut are kept on the branch `keep/competitions`; old
+`/competitions` links open Home (`apps/web/next.config.ts`). The tables, the API
+and the operator command below still exist. What this page says about the
+website describes that branch.
+
 Competitions reuse the continuous, chain-verified frontend swap receipts from
 `social_swap_receipts`. Creating a competition does not start a collector, change
 swap execution, or scan historical chain transactions. Deploy swap tracking
