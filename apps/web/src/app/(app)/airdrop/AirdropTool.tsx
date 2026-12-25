@@ -164,7 +164,7 @@ function RecipientsSection({ form, locked, request, onFix }: Readonly<{ form: Ai
           ) : null}
         </div>
       </SmoothHeight>
-      <HoldersFill off={locked || form.walletLoading} onFill={rows.load} rows={list.rows} sender={form.sender} />
+      <HoldersFill locked={locked} walletLoading={form.walletLoading} onFill={rows.load} rows={list.rows} sender={form.sender} />
       <div className={styles.listFoot}>
         <span className={styles.listCount}>
           {count ? <span><b>{count.toLocaleString("en-US")}</b> {count === 1 ? "wallet" : "wallets"}</span> : <span>Paste a list anywhere, or drop a CSV here.</span>}

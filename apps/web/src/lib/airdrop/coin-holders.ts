@@ -60,11 +60,12 @@ function answered<T>(read: RoutedRead<V1Answer<T>>): T | null {
 export async function readCoinHolders(coinType: string, market: MarketDataDependencies): Promise<CoinHolders | null> {
   const links = answered(await readCoinLinks(coinType, { ...market, timeoutMs: HOLDER_HISTORY_WAIT_MS.page }));
   if (!links || links.holders.length === 0) return null;
-  const pays = links.holders.filter((holder) => holder.service === null && !SERVICES.has(holder.address));
+  const serves = (holder: (typeof links.holders)[number]) => holder.service !== null || SERVICES.has(holder.address);
+  const pays = links.holders.filter((holder) => !serves(holder));
   const known = {
     coinType,
     largest: pays.map((holder) => holder.address),
-    services: links.holders.filter((holder) => !pays.includes(holder)).map((holder) => holder.address),
+    services: links.holders.filter(serves).map((holder) => holder.address),
   };
   if (links.holders.length < LARGEST) return { ...known, total: pays.length, launchId: null };
   const coin = answered(await readCoinMarketSummary(coinType, market));

@@ -23,22 +23,25 @@ import { WalletCoinPicker } from "../_tools/WalletCoinPicker.tsx";
 const FRESH_MS = 60_000;
 
 type Fill = Readonly<{ count: HolderCount; sender: string | null }>;
+type Filled = Fill & Readonly<{ wallets: readonly string[] }>;
 
-/** Fills the wallets from a coin's holders: the coin, then how many of its largest. */
-export function HoldersFill({ sender, off, rows, onFill }: Readonly<{
+type HoldersFillProps = Readonly<{
   /** The wallet that sends, left out of the list; null while signed out. */
   sender: string | null;
-  /** The list is being paid, or the sending wallet is not known yet. */
-  off: boolean;
+  /** The list is being paid. */
+  locked: boolean;
+  /** The sending wallet is not known yet. */
+  walletLoading: boolean;
   rows: readonly DraftRow[];
   /** One address to a line, as a file brings them; false when the list took none. */
   onFill: (list: string) => boolean;
-}>) {
-  const hidden = useShellPrefs().amountsHidden;
+}>;
+
+/** The chosen coin's holders, and the list they last filled. */
+function useHoldersFill({ sender, off, rows, onFill }: Pick<HoldersFillProps, "sender" | "rows" | "onFill"> & Readonly<{ off: boolean }>) {
   const queries = useAppQueryClient();
-  const [open, setOpen] = useState(false);
   const [coin, setCoin] = useState<WalletCoinView | null>(null);
-  const [filled, setFilled] = useState<Fill & { wallets: readonly string[] } | null>(null);
+  const [filled, setFilled] = useState<Filled | null>(null);
   const [filling, setFilling] = useState<Fill | null>(null);
   const [failed, setFailed] = useState<HolderCount | null>(null);
   // The wallets of the last press only, and never into a list that is being paid or for another sender.
@@ -76,42 +79,71 @@ export function HoldersFill({ sender, off, rows, onFill }: Readonly<{
     setFilling(null);
     setFailed(null);
   }
+  return {
+    coin, choose, fill, filling,
+    holders: holders.data,
+    reading: (coin !== null && holders.isPending) || filling !== null,
+    broken: failed !== null || holders.isError,
+    kept: keptFill(filled, sender, rows),
+    again: () => void (failed ? fill(failed) : holders.refetch()),
+  };
+}
 
-  const reading = (coin !== null && holders.isPending) || filling !== null;
-  const broken = failed !== null || holders.isError;
-  // The count stays marked only while the list is still the one it filled.
-  const kept = filled && filled.sender === sender && rows.length === filled.wallets.length && rows.every((row, at) => row.address === filled.wallets[at]) ? filled : null;
-  const again = () => void (failed ? fill(failed) : holders.refetch());
+/** The last fill, only while the list is still the one it filled. */
+function keptFill(filled: Filled | null, sender: string | null, rows: readonly DraftRow[]): Filled | null {
+  if (!filled || filled.sender !== sender || rows.length !== filled.wallets.length) return null;
+  return rows.every((row, at) => row.address === filled.wallets[at]) ? filled : null;
+}
+
+/** Fills the wallets from a coin's holders: the coin, then how many of its largest. */
+export function HoldersFill({ sender, locked, walletLoading, rows, onFill }: HoldersFillProps) {
+  const hidden = useShellPrefs().amountsHidden;
+  const off = locked || walletLoading;
+  const [open, setOpen] = useState(false);
+  const { coin, choose, fill, filling, holders, reading, broken, kept, again } = useHoldersFill({ sender, off, rows, onFill });
+  const pick = (count: HolderCount | "") => { if (count) void fill(count); };
   return (
     <div className={styles.holders}>
-      <DisclosureButton
-        aria-haspopup="dialog"
-        aria-label={coin ? `Change holders' coin, ${coin.symbol}` : "Fill from a coin’s holders"}
-        variant="field"
-        disabled={off}
-        onClick={() => setOpen(true)}
-        type="button"
-      >
-        {coin ? <span className={styles.holdersCoin}><CoinIdentity coin={coin} compact /><span>holders</span></span> : <span>Fill from a coin’s holders</span>}
-      </DisclosureButton>
+      <HoldersCoin coin={coin} off={off} onOpen={() => setOpen(true)} />
       <Seg<HolderCount | "">
         aria-label="How many holders"
         className={styles.holderCount}
-        disabled={off || !holders.data}
+        disabled={off || !holders}
         fit
         size="lg"
-        items={countItems(holders.data ?? null, coin?.symbol ?? "")}
-        onRepick={(count) => { if (count) void fill(count); }}
-        onValueChange={(count) => { if (count) void fill(count); }}
-        value={filling?.count ?? kept?.count ?? ""}
+        items={countItems(holders ?? null, coin?.symbol ?? "")}
+        onRepick={pick}
+        onValueChange={pick}
+        value={(filling ?? kept)?.count ?? ""}
       />
-      <p className={styles.holdersNote} data-tone={!reading && (broken || holders.data === null) ? "warn" : undefined} role="status">
-        {reading ? <SkeletonLine label="Reading holders" status={false} /> : broken ? (
-          <><AlertCircleIcon aria-hidden="true" />Holders could not load.<KitButton disabled={off} onClick={again} size="xs" type="button" variant="text">Retry</KitButton></>
-        ) : noteText(coin, holders.data, kept, sender !== null)}
-      </p>
+      <HoldersNote broken={broken} missing={holders === null} off={off} onAgain={again} reading={reading} text={noteText(coin, holders, kept, sender !== null)} />
       <WalletCoinPicker open={open} onClose={() => setOpen(false)} owner={sender} current={coin} hidden={hidden} onChoose={choose} />
     </div>
+  );
+}
+
+function HoldersCoin({ coin, off, onOpen }: Readonly<{ coin: WalletCoinView | null; off: boolean; onOpen: () => void }>) {
+  return (
+    <DisclosureButton
+      aria-haspopup="dialog"
+      aria-label={coin ? `Change holders' coin, ${coin.symbol}` : "Fill from a coin’s holders"}
+      variant="field"
+      disabled={off}
+      onClick={onOpen}
+      type="button"
+    >
+      {coin ? <span className={styles.holdersCoin}><CoinIdentity coin={coin} compact /><span>holders</span></span> : <span>Fill from a coin’s holders</span>}
+    </DisclosureButton>
+  );
+}
+
+/** The one line under the coin, kept in every state. */
+function HoldersNote({ broken, missing, off, onAgain, reading, text }: Readonly<{ broken: boolean; /** Nobody lists this coin's holders. */ missing: boolean; off: boolean; onAgain: () => void; reading: boolean; text: string }>) {
+  if (reading) return <p className={styles.holdersNote} role="status"><SkeletonLine label="Reading holders" status={false} /></p>;
+  return (
+    <p className={styles.holdersNote} data-tone={broken || missing ? "warn" : undefined} role="status">
+      {broken ? <><AlertCircleIcon aria-hidden="true" />Holders could not load.<KitButton disabled={off} onClick={onAgain} size="xs" type="button" variant="text">Retry</KitButton></> : text}
+    </p>
   );
 }
 
