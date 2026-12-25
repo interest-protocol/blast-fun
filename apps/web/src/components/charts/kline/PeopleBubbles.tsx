@@ -94,7 +94,8 @@ function useCreatorHistory(coin: string | null) {
 
 /**
  * The eligible trades: each layer the viewer switched on (wallet bubbles, dev trades, their own trades), cut to the
- * size filter. `hidden`: the filter left some off. `sinceMs`: where the wallet bubbles begin (`useWiderTrades`).
+ * size filter. `hidden`: the filter left some off. `unsized`: it kept some whose size nobody knows. `sinceMs`: where
+ * the wallet bubbles begin (`useWiderTrades`).
  */
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
   const activity = useWalletTrades();
@@ -111,7 +112,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const any = enabled || mine || (showDev && !!launch);
   const tape = useMemo(() => any && coinTrades === null
     ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
-  const { trades: wide, sinceMs } = useWiderTrades(coinTrades ?? tape, min, enabled);
+  const { trades: wide, sinceMs } = useWiderTrades(coinTrades ?? tape, min, enabled, { decimals: quoteDecimals, usd: quoteUsd });
   const recent = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
   const sized = useMemo(() => {
@@ -125,7 +126,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   }, [any, enabled, showDev, showOwn, coinTrades, recent, deployer, history, kept, min, own, callsign]);
   const signals = showDev && launch ? history?.signals ?? NO_EVENTS : NO_EVENTS;
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval) : NO_PEOPLE, [sized, bars, own, callsign, interval]);
-  return { people, signals, hidden: sized?.hidden ?? false, sinceMs, hasMarkers: people.length > 0 || signals.length > 0 };
+  return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, hasMarkers: people.length > 0 || signals.length > 0 };
 }
 
 /**

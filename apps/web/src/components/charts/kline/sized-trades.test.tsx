@@ -17,18 +17,31 @@ const { createTestQueryClient, settleQueries, withQueryClient } = await import("
 const CETUS = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
 const COIN = `0x${"3".repeat(64)}::froggy::FROGGY`;
 const POOL: string = CETUS.trades[0].pool_key;
+const SUI = { decimals: 9, usd: "3" };
 const FROM: TradesFrom = { source: { coinType: COIN }, expected: null, pools: [POOL] };
 const live = (id: string, usd: number | null, timestampMs = Number(id.split(":")[0])) =>
   ({ id, address: "0xa", timestampMs, side: "buy", usd, labels: [] }) satisfies PersonTrade;
 
 test("a trade on another pool keeps its dollars, not an amount in a coin the chart is not priced in", () => {
   const page = parseSizedTradesPage(FROM.source, {}, CETUS);
-  const [own] = sizedPersonTrades(page, page.trades[0]!.trader, [POOL]);
+  const [own] = sizedPersonTrades(page, page.trades[0]!.trader, [POOL], SUI);
   assert.equal(own!.quote, page.trades[0]!.quoteAmount);
   assert.ok(own!.labels.includes("deployer"), "the launch wallet's trades stay the Dev layer's");
-  const [other] = sizedPersonTrades(page, null, []);
+  const [other] = sizedPersonTrades(page, null, [], SUI);
   assert.equal(other!.quote, null);
   assert.equal(other!.usd, own!.usd);
+});
+
+/** On 2026-12-25 NOGAS, paid in USDSUI, was served no dollars: the chart kept a 1 cent sale under "Trades of $500 or more". */
+test("a trade served without dollars is what was paid times the paying coin's price now, and unknown without one", () => {
+  const paid = (atoms: string) => parseSizedTradesPage(FROM.source, {}, { ...CETUS, trades: [{ ...CETUS.trades[0], volume_usd: null, quote_amount: atoms }] });
+  assert.equal(sizedPersonTrades(paid("2000000000"), null, [POOL], SUI)[0]!.usd, 6, "2 SUI at $3");
+  const page = paid("13643");
+  const usd = (deployer: string | null, pools: readonly string[], rate: string | null) => sizedPersonTrades(page, deployer, pools, { decimals: 6, usd: rate })[0]!.usd;
+  assert.equal(usd(null, [POOL], "1"), 0.013643);
+  assert.equal(usd(null, [POOL], null), null, "no price yet");
+  assert.equal(usd(null, [], "1"), null, "paid in another coin");
+  assert.equal(usd(page.trades[0]!.trader, [POOL], "1"), null, "the dev's sizes come from their own history");
 });
 
 test("a big live trade stays after the tape rolls past it, and a small one never takes its place", () => {
@@ -53,7 +66,7 @@ test("the marks reach past the tape, once per size, and say where they begin", a
   const root = createRoot(host);
   let seen: ReturnType<typeof useWiderTrades> | undefined;
   function Probe({ tape, min, enabled }: Readonly<{ tape: readonly PersonTrade[]; min: MinTradeSize; enabled: boolean }>) {
-    const wider = useWiderTrades(tape, min, enabled);
+    const wider = useWiderTrades(tape, min, enabled, SUI);
     return <output ref={() => { seen = wider; }} />;
   }
   const show = async (tape: readonly PersonTrade[], min: MinTradeSize, enabled = true, from = FROM) => {

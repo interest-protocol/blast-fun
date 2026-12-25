@@ -194,7 +194,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const circulating = useCirculating();
   const coins = marketCap ? circulating : 1;
   const bars = useLiveBars(sources, interval, { memeDecimals, quoteDecimals, quoteUsd, coins }, trade, tradeUsd);
-  const { people, signals, hidden: hiddenPeople, sinceMs, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
+  const { people, signals, hidden: hiddenPeople, unsized, sinceMs, hasMarkers } = useBarPeople(traders, bars, interval, coinTrades, quoteDecimals, tradeUsd);
   const units = useMemo<MarkerUnits>(() => ({ quoteSymbol, quoteDecimals, memeDecimals, tradeUsd: tradeUsd ?? null, circulating }), [quoteSymbol, quoteDecimals, memeDecimals, tradeUsd, circulating]);
   const minTrade = useContext(MinTrade);
   const dollar = Boolean(quoteUsd);
@@ -587,7 +587,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
   }
 
-  const note = marksNote(hiddenPeople || hidden, minTrade.value, marksSince(sinceMs, bars, interval));
+  const note = marksNote({ hidden: hiddenPeople || hidden, unsized }, minTrade.value, marksSince(sinceMs, bars, interval));
   return (
     <MarkerUnitsContext value={units}>
     <div className={styles.chart} data-kline-chart="">
