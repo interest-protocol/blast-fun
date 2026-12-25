@@ -88,7 +88,7 @@ function LaunchDetails({ facts, backed }: Readonly<{ facts: SaleFacts | null; ba
   };
   return <section className={styles.details}>
     <h3><RocketIcon />At launch{facts?.yours && <b className={styles.yours}>{facts.yours}</b>}</h3>
-    <div>Price vs entry{figure("price", "+63.3%")}</div>
+    <div>Trading starts{figure("price", "+63%")}</div>
     <div>Pool{figure("pool", "$13.1K")}</div>
     <div>Team{figure("team", "19.0% · unlocked")}</div>
     {backed && <div>Top 10 backers{figure("top10", "12.3%")}</div>}

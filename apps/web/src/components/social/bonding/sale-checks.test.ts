@@ -34,7 +34,7 @@ function risk(detail: SocialPresaleDetail, counted?: number) {
 test("the worst check sets a sale's level and names it", () => {
   assert.deepEqual([risk(sale()).level, risk(sale()).reason], ["ok", null]);
   const below = risk(sale({ terms: { presale_price_quote: "14.8133333333", launch_price_quote: "12.0975555556" } }));
-  assert.deepEqual([below.level, below.reason], ["watch", "launch −18.3%"]);
+  assert.deepEqual([below.level, below.reason], ["watch", "starts −18%"]);
   const team = risk(sale({ recipients: [wallet(1_900)], terms: { presale_price_quote: "14.8", launch_price_quote: "12" } }));
   assert.deepEqual([team.level, team.reason], ["risk", "team 19.0%"], "a High is named over the launch price's Medium");
   assert.deepEqual([risk(sale({ presale: { target_usd: "2500" } })).level, risk(sale({ presale: { target_usd: "2500" } })).reason], ["watch", "pool $4.9K"], "both sides of the pool, as on a coin's page");
@@ -78,8 +78,9 @@ test("the team's row says whether it can sell at launch, and that it does not kn
   ], ["None", "19.0% · lock unknown", "19.0% · lock unknown", "19.0% · unlocked", "19.0% · vests 6 mo", "19.0% · part unlocked", "None"]);
 });
 
-// Fails if the form's rounding reads as a choice the creator made.
-test("a launch price within rounding of the entry is the same price", () => {
-  const same = risk(sale({ terms: { presale_price_quote: "1", launch_price_quote: "0.997" } }));
-  assert.deepEqual([same.text("launch"), same.level], ["Same", "ok"]);
+// Fails if the start against the entry is rounded up, a real move reads as none, or the form's rounding reads as a choice the creator made.
+test("the start against the entry is a whole percent, cut", () => {
+  const start = (launch_price_quote: string) => risk(sale({ terms: { presale_price_quote: "1", launch_price_quote } }));
+  assert.deepEqual(["1.1299", "1.9999", "2.5", "0.817", "0.991"].map((price) => start(price).text("launch")), ["+12%", "+99%", "+150%", "−18%", "−<1%"]);
+  assert.deepEqual([start("0.997").text("launch"), start("0.997").level], ["Same price", "ok"]);
 });

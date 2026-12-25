@@ -15,16 +15,16 @@ function backer(name: string, amount: string, when: string, followed = false): S
 const FILLING: SaleFacts = {
   line: [0, 2, 3, 8, 9, 14, 22, 30, 41, 60, 78, 97],
   openToAll: false,
-  price: { text: "+25.9%" }, pool: { text: "$490K" }, team: { text: "4.0% · vests 6 mo" }, top10: { text: "10.1%" }, yours: null,
+  price: { text: "+25%" }, pool: { text: "$490K" }, team: { text: "4.0% · vests 6 mo" }, top10: { text: "10.1%" }, yours: null,
   backers: [backer("Luca Romano", "$15K", "23m", true), backer("Mira Chen", "$2K", "6m"), backer("0x1a2b…9f0e", "$12.4K", "38m")],
   level: "Low", reason: null,
 };
 const EMPTY: SaleFacts = {
-  ...FILLING, line: null, price: { text: "+63.3%" }, pool: { text: "$1.96M" }, team: { text: "19.0% · lock unknown", warning: "High" }, top10: null, yours: "Your lock unknown",
+  ...FILLING, line: null, price: { text: "+63%" }, pool: { text: "$1.96M" }, team: { text: "19.0% · lock unknown", warning: "High" }, top10: null, yours: "Your lock unknown",
   backers: [], level: "High", reason: "team 19.0%",
 };
 const WORST: SaleFacts = {
-  ...FILLING, yours: "You vest 12 mo", price: { text: "−80.0%", warning: "Medium" }, team: { text: "20.1% · part unlocked", warning: "High" },
+  ...FILLING, yours: "You vest 12 mo", price: { text: "−80%", warning: "Medium" }, team: { text: "20.1% · part unlocked", warning: "High" },
   backers: [0, 1, 2].map((n) => backer(LONG_NAME, "1.28M SUI", `${n + 21}d`, n === 0)), level: "High", reason: "top backer 10.04%",
 };
 const UNREAD: SaleFacts = { line: null, openToAll: false, price: null, pool: null, team: null, top10: null, yours: null, backers: [], level: "Unrated", reason: null };

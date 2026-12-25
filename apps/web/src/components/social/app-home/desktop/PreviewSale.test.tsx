@@ -56,7 +56,7 @@ test("a sale's preview asks once and fills the room it opened with", async (t) =
   assert.ok(card().querySelector('[data-level="pending"]'));
   await passSecond(t);
   assert.deepEqual(lines(), opened);
-  assert.match(card().textContent!, /At launchYou vest 6 moPrice vs entry\+12\.4%Pool\$375KTeam25\.0% · lock unknownTop 10 backers11\.3%RiskHigh · team 25\.0%2 backers/);
+  assert.match(card().textContent!, /At launchYou vest 6 moTrading starts\+12%Pool\$375KTeam25\.0% · lock unknownTop 10 backers11\.3%RiskHigh · team 25\.0%2 backers/);
   await render(saleCoin(3));
   assert.match(card().textContent!, /3 backers/);
   assert.deepEqual(lines(), opened, "a new backer changes the count, never the card's height");
@@ -69,7 +69,7 @@ test("a sale nobody could read is Unrated, and one with no backers says so in on
   const { card, lines } = await openPreview(t, saleCoin(0, { raised: "0\u00a0SUI", target: "20K\u00a0SUI" }));
   await waitFor(() => card().querySelector('b[data-level="Unrated"]'), "an unrated sale", 3_000);
   assert.match(card().textContent!, /Raised0 of 20K\u00a0SUI · 73%/);
-  assert.match(card().textContent!, /Price vs entryUnknownPoolUnknownTeamUnknownRiskUnratedNo backers yet$/);
+  assert.match(card().textContent!, /Trading startsUnknownPoolUnknownTeamUnknownRiskUnratedNo backers yet$/);
   assert.equal(lines().at(-1), 1);
 });
 

@@ -59,7 +59,7 @@ export type CheckStats = CoinStats & Readonly<{
 }>;
 
 /** Each check's label: Home's word, and the one the coin page adds. */
-export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, holders: "Holders", trades: "24h trades", largest: "Largest holder", launcher: "Launcher", launch: "Launch vs entry" };
+export const CHECK_WORD: Readonly<Record<CheckKey, string>> = { ...STAT_WORD, holders: "Holders", trades: "24h trades", largest: "Largest holder", launcher: "Launcher", launch: "Trading starts" };
 
 /** What the shared checks are about before a sale launches: who gets the coins, not who holds them. */
 const SALE_WORD: Readonly<Partial<Record<CheckKey, Readonly<{ label: string; reason: string; note: string }>>>> = {
@@ -283,7 +283,7 @@ const REASON_ORDER: readonly CheckKey[] = ["launch", "dev", "launcher", "largest
 /** The check a level names as its cause, as the start of a short phrase. */
 const REASON_WORD: Readonly<Record<CheckKey, string>> = {
   top10: "top 10 hold", largest: "largest holder", dev: "dev", launcher: "launcher", snipers: "snipers",
-  holders: "holders", trades: "24h trades", liq: "liquidity", launch: "launch",
+  holders: "holders", trades: "24h trades", liq: "liquidity", launch: "starts",
 };
 
 /**
