@@ -44,7 +44,7 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   const running = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
   assert.doesNotMatch(running, />Launch</);
   assert.doesNotMatch(running, /You pay/);
-  assert.match(running, /Follow your wallet’s prompts/);
+  assert.match(running, /Approve each step in your wallet/);
   const failed = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, publishError: "Rejected in the wallet." }} />);
   assert.match(failed, />Resume launching</);
   assert.match(failed, /class="cr-launch-error[^"]*" role="alert"/);

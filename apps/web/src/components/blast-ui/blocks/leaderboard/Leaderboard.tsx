@@ -63,16 +63,11 @@ import {
 const surface = "k-card " + fade.surface;
 const SCORE_HELP =
   "Realized + unrealized across linked wallets on Blast coins, in USD";
-/** What the ranking counts. A phone keeps the window on the line and the rest behind a tap. */
-const BASIS = <>
-  <span className={styles.ruleWide}>All time: realized + unrealized across linked wallets</span>
-  <span className={styles.rulePhone}>
-    <KitPopover>
-      <KitPopoverTrigger className={styles.ruleAsk} openOnHover aria-label={`All time. ${SCORE_HELP}`}>All time</KitPopoverTrigger>
-      <KitPopoverNote align="start">{SCORE_HELP}</KitPopoverNote>
-    </KitPopover>
-  </span>
-</>;
+/** What the ranking counts: the window on the line, the rest behind a tap. */
+const BASIS = <KitPopover>
+  <KitPopoverTrigger className={styles.ruleAsk} openOnHover aria-label={`All time. ${SCORE_HELP}`}>All time</KitPopoverTrigger>
+  <KitPopoverNote align="start">{SCORE_HELP}</KitPopoverNote>
+</KitPopover>;
 const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_MAX_LENGTH = 128;
 const PILE = 3;

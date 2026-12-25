@@ -150,7 +150,7 @@ test("OA-44: the gate's copy and structure: 89px avatar with the upload badge, t
   assert.equal(label.querySelector<HTMLElement>(".sr")!.textContent, "Change picture");
 
   assert.equal(s.querySelector("b")!.textContent, "Profile picture");
-  assert.ok(s.textContent.includes("PNG, JPG or WebP, up to 2 MB."));
+  assert.ok(!s.textContent.includes("up to 2 MB"), "a limit is said when a picture breaks it");
   assert.equal(buttonNamed("Upload photo"), null, "the badge replaces the old Upload photo button");
 
   assert.equal(s.querySelector<HTMLElement>("#edit-profile-name-msg")!.textContent, "");

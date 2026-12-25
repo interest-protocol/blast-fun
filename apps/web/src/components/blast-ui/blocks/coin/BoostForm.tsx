@@ -62,8 +62,8 @@ export function BoostForm({ coin, price, hours, places, until, signedIn, step, p
   </section>;
 }
 
-function statusOf({ note, error }: Readonly<{ note: string; error: string }>): PurchaseStatusLine {
+function statusOf({ note, error }: Readonly<{ note: string; error: string }>): PurchaseStatusLine | null {
   if (note) return { tone: "warn", text: note };
   if (error) return { tone: "down", text: error };
-  return { tone: "ink", text: "Traders see a gold megaphone on the coin." };
+  return null;
 }

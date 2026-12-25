@@ -23,7 +23,7 @@ export type TelegramStep = "loading" | "signin" | "consent" | "pending" | "uncon
 
 const copy = {
   loading: ["Blast on Telegram", "", ""],
-  signin: ["Blast on Telegram", "Get alerts, check your SUI balance and chat with AI. Sign in with your existing Blast account.", "Sign in to Blast"],
+  signin: ["Blast on Telegram", "Alerts, your SUI balance and AI chat.", "Sign in to Blast"],
   consent: ["Connect your private chat?", "Allow wallet balance checks and alerts. AI chat uses your Blast account credits. With this link alone, Telegram can’t trade or transfer funds.", "Continue to Telegram"],
   pending: ["Connect Telegram", "Check the bot name and tap Start. Enter the code from your own private chat within five minutes.", ""],
   unconfirmed: ["Connection unconfirmed", "Telegram may already be connected. Check the status before trying again.", "Check status"],
@@ -219,7 +219,7 @@ function OwnerRecovery({ step, account, busy, onRecover, recovery, offlineAuto }
   );
 }
 
-function ConnectionNote({ step, disconnected, account, signer, offlineAuto }: TelegramPanelProps) {
+function ConnectionNote({ step, disconnected, signer, offlineAuto }: TelegramPanelProps) {
   if (step === "linked" && (offlineAuto?.enabled || signer === "pending" || signer === "uncertain")) {
     return <p className={styles.help}>Disconnect stops Telegram commands. Turn off Auto below to revoke wallet access.</p>;
   }
@@ -228,9 +228,6 @@ function ConnectionNote({ step, disconnected, account, signer, offlineAuto }: Te
   }
   if (step === "pending") {
     return <p className={styles.help}>Read-only wallet access and alerts. AI chat uses your Blast account credits. No trades or transfers.</p>;
-  }
-  if (step === "linked" && account?.wallet) {
-    return <p className={styles.help}>Disconnecting keeps your AI wallet in Blast.</p>;
   }
   return null;
 }

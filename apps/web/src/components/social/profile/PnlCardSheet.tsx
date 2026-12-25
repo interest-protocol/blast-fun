@@ -169,10 +169,7 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
     </div>
     {stage}
     {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
-    <p className={styles.pnlNote}>
-      {card.returnText ? card.days ? "Return on opening value plus purchases. " : "Return on total purchases. " : null}
-      {publicOnly ? null : "Share on X creates a public card link."}
-    </p>
+    {publicOnly ? null : <p className={styles.pnlNote}>Share on X creates a public card link.</p>}
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === CREATING || sharing ? <span className="sr">{status}</span> : status}</p>
     {publicOnly ? <VisitorActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed} />
       : <CardActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} />}

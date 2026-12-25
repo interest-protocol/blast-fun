@@ -287,14 +287,14 @@ function Board(props: BoardProps) {
   if (searching) return board ?? <div className="k-card"><NoMatches onClear={search.clear} what="signals" /></div>;
   return <>
     {board}
-    {empty ? <EmptyState action={<FindTraders />} framed icon={<BellIcon />} title="No signals yet">Follow traders to see what they buy and sell, and what is about to bond.</EmptyState> : null}
+    {empty ? <EmptyState action={<FindTraders />} framed icon={<BellIcon />} title="No signals yet" /> : null}
   </>;
 }
 
 function Body(props: BoardProps) {
   switch (props.mode) {
     case "loading": return <Loading {...props} />;
-    case "visitor": return <EmptyState action={props.signIn} framed icon={<BellIcon />} title="Sign in to see your signals">See what the traders you follow buy and sell, what is about to bond and what you can claim.</EmptyState>;
+    case "visitor": return <EmptyState action={props.signIn} framed icon={<BellIcon />} title="Sign in to see your signals" />;
     case "no-account": return <EmptyState framed icon={<BellIcon />} title="Finish setting up your account to see your signals" />;
     case "error": return <EmptyState action={<RetryButton retry={props.onRetry} />} framed role="alert" title="Your signals couldn’t load">{props.message}</EmptyState>;
     case "ready": return <Board {...props} />;

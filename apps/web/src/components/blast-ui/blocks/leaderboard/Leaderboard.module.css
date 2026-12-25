@@ -1131,9 +1131,6 @@
     inset: 0.125rem 0.125rem auto auto;
   }
 }
-.rulePhone {
-  display: none;
-}
 .ruleAsk {
   position: relative;
   padding: 0;
@@ -1166,12 +1163,6 @@
   }
   .main [data-page-head] > div:first-child > :first-child {
     grid-column: 1 / -1;
-  }
-  .ruleWide {
-    display: none;
-  }
-  .rulePhone {
-    display: contents;
   }
   .search {
     flex-basis: 100%;

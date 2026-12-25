@@ -201,7 +201,7 @@ function useForget(user: Owner, reread: () => Promise<unknown>) {
 }
 
 /** Under the visits: a failed change, where they are kept, and the way to clear them. */
-function VisitsEnd({ guest, busy, failed, onClear }: Readonly<{ guest: boolean; busy: boolean; failed: boolean; onClear: () => void }>) {
+function VisitsEnd({ busy, failed, onClear }: Readonly<{ busy: boolean; failed: boolean; onClear: () => void }>) {
   const [confirm, setConfirm] = useState(false);
   const error = failed ? <span role="alert">Couldn’t update history. Try again.</span> : null;
   if (confirm) return <>
@@ -211,7 +211,7 @@ function VisitsEnd({ guest, busy, failed, onClear }: Readonly<{ guest: boolean; 
     <KitButton size="sm" danger disabled={busy} onClick={onClear}>Clear all</KitButton>
   </>;
   return <>
-    {error ?? (guest ? <span>Saved on this device</span> : null)}
+    {error}
     <KitButton size="sm" variant="text" onClick={() => setConfirm(true)}>Clear browsing history</KitButton>
   </>;
 }
@@ -253,7 +253,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
     action={!likes}
     columns={HISTORY_COLUMNS[tab]}
     empty={<Nothing failed={result.isError} failedCoins={failedCoins} onClear={clear} reread={() => readAgain(result)} retry={retry} searching={searching} tab={tab} />}
-    end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} guest={guest} onClear={() => void forget()} /> : undefined}
+    end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} onClear={() => void forget()} /> : undefined}
     itemKey={item => "id" in item ? item.id : item.visit.key}
     items={result.isError ? [] : rows}
     label={HISTORY_NAMES[tab]}

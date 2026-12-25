@@ -53,7 +53,7 @@ export function walletMonogram(name: string): string {
 
 export const LINK_COPY = {
   title: "Link a Sui wallet",
-  lead: "You'll sign one message. Nothing is sent and it costs no gas.",
+  lead: "Sign one message. No gas.",
   signing: (name: string) => `Sign in ${name}`,
 } as const;
 

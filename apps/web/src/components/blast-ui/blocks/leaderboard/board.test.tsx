@@ -117,8 +117,8 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
     .map((n) => n.getAttribute("data-stat"));
   assert.deepEqual(podium, ["c:mira", "c:long_leaderboard_nm", "c:kai"]);
   assert.match(
-    host.querySelector("header")!.textContent!,
-    /All time: realized \+ unrealized across linked wallets/,
+    host.querySelector('header [aria-label^="All time"]')!.getAttribute("aria-label")!,
+    /Realized \+ unrealized across linked wallets/,
   );
   assert.equal(host.querySelector("[data-page-head] [role=status]"), null);
   const labels = host.querySelector('[class*="labels"]')!;
