@@ -297,6 +297,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
         raiseQuotePrice: async () => ({ usd_price: "2", as_of_ms: Date.now() }),
         coinPublication: async () => null,
         usedCoin: async () => null,
+        ownedObjectRefs: async (ids) => ids.map((objectId) => ({ ...SEALED_TREASURY_CAP, object_id: objectId, owner: ACCOUNTS.kai.wallet })),
         prepareWalletPublication(transaction, signal) {
           transaction.setGasBudget(20_000_000);
           transaction.setGasPayment([{ objectId: wallet("ee"), version: "1", digest: PUBLISHED_OBJECT_DIGEST }]);
@@ -970,6 +971,7 @@ test("the presale fee goes to the treasury inside the creation, and is refused b
     const treasury = wallet("b1a57");
     const fee = 10_000_000_000n;
     let held = fee + 1n;
+    let cap: Awaited<ReturnType<SocialCreateRoutesDependencies["ownedObjectRefs"]>>[number] = { ...SEALED_TREASURY_CAP, owner: creator };
     const client = { core: {
       getBalance: async ({ coinType }: { coinType: string }) => ({ balance: { coinType, balance: String(held), coinBalance: String(held), addressBalance: "0" } }),
       listCoins: async () => ({ hasNextPage: false, cursor: null, objects: [{ objectId: wallet("d0"), version: "11", digest: PUBLISHED_OBJECT_DIGEST, balance: String(held), type: "0x2::coin::Coin<0x2::sui::SUI>" }] }),
@@ -982,6 +984,7 @@ test("the presale fee goes to the treasury inside the creation, and is refused b
       creationPolicy: async () => ({ quotes: [draft.quote_type], witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::${draft.venue}::Venue`)] }),
       cetusTiers: async () => ({ [draft.quote_type]: [[200, 10_000]] }),
       presaleFee,
+      ownedObjectRefs: async () => [cap],
       async sponsorCreation({ transaction }) {
         sponsored.push(transaction.getData());
         return { reservation_id: uuid(0xf1), transaction_bytes: "AA==" };
@@ -1027,6 +1030,20 @@ test("the presale fee goes to the treasury inside the creation, and is refused b
     }
     await refusal(await publish({ step: "publish_coin", presale_fee: "0" }), 400, "invalid_request");
     await refusal(await publish({ step: "publish_coin", presale_fee }, routesPaying(async () => null)), 503, "service_unavailable");
+
+    // A creation that ran and failed on Sui moved the sealed cap. The page still names the published version; the next press builds on the live one.
+    held = fee;
+    cap = { ...SEALED_TREASURY_CAP, version: "13", owner: creator };
+    const again = await commands(await publish({ ...createSale, presale_fee }));
+    const caps = again.inputs.flatMap(({ Object: object }) => object?.ImmOrOwnedObject?.objectId === SEALED_TREASURY_CAP.object_id ? [String(object.ImmOrOwnedObject.version)] : []);
+    assert.deepEqual(caps, ["13"]);
+    cap = null;
+    const gone = await refusal(await publish({ ...createSale, presale_fee }), 400, "invalid_request");
+    assert.deepEqual([gone.field, gone.reason], ["coin", "not_owned"]);
+
+    // A coin's package cannot carry a ticker that starts with a digit (three 503 on 23 Dec 2026): refused by name, before anything is built.
+    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 1, draft: { ...draft, symbol: "100X" } } }), testClient()), 200, "create-draft-response");
+    assert.equal((await refusal(await publish({ step: "publish_coin", presale_fee, version: 2 }), 422, "draft_incomplete")).issue_count, 1);
   }));
 
 test("a presale pays the price it began with; anything else the page did not show is refused with the current price", { skip }, () =>

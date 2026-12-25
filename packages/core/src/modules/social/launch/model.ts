@@ -11,6 +11,7 @@ import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/s
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { COIN_PACKAGE_WORD_ISSUE, isCoinPackageWord } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle, normalizeSaleLink, normalizeSaleTagline, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
@@ -289,6 +290,7 @@ function validateLaunchCoin(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
   if (!draft.name.trim()) add("coin", "name", "Add a name");
   if (!draft.symbol) add("coin", "symbol", "Add a ticker");
   else if (!SYMBOL.test(draft.symbol)) add("coin", "symbol", "Start the ticker with a letter; use letters, digits or _");
+  else if (isCoinPackageWord("launch", draft.symbol)) add("coin", "symbol", COIN_PACKAGE_WORD_ISSUE);
   if (!rules.meme_decimals.includes(draft.decimals)) add("coin", "decimals", `Decimals must be ${rules.meme_decimals.join(" or ")}`);
   if (draft.sell_burn_bps > LAUNCH_MAX_SELL_BURN_BPS) add("coin", "sell_burn_bps", "Sell burn can be at most 50%");
 

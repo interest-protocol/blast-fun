@@ -36,6 +36,7 @@ import type { SaleEditorSource } from "@blast/server/modules/social/sales/editor
 import { publicCover, publicSaleMetadata, readStoredSaleMetadata, writeSaleMetadata, type SaleMetadataChange } from "@blast/server/modules/social/sales/store.ts";
 import { normalizeSaleTagline } from "@blast/core/modules/social/sales/validate.ts";
 import { buildAfterStep } from "@blast/server/modules/social/route-kit/after-step.ts";
+import { liveOwnedRefs, type OwnedObjectRefs, type OwnedRef } from "@blast/server/modules/social/route-kit/owned-refs.ts";
 import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createPresaleTransaction, publishAvailability, registerCurrencyTransaction, type CoinTemplate, type FeePolicySource } from "@blast/server/modules/social/create/chain.ts";
 import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
@@ -96,6 +97,8 @@ export type SocialCreateRoutesDependencies = Readonly<{
   coinPublication: (coin: PublicationCoin, creator: string, identity: PresaleRuntimeIdentity, signal: AbortSignal) => Promise<CoinPublication | null>;
   /** The coin an approved publication made, once a presale took it (`readUsedCoin`). */
   usedCoin: (digest: string, identity: PresaleRuntimeIdentity, signal: AbortSignal) => Promise<string | null>;
+  /** Owned objects as the node holds them now: `create_presale` takes the sealed cap at its live version. */
+  ownedObjectRefs: OwnedObjectRefs;
   prepareWalletPublication: (transaction: Transaction, signal: AbortSignal) => Promise<Readonly<{ transaction: string; digest: string }>>;
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<CreatePublishPlan["steps"][number]["sponsorship"]>>;
@@ -611,7 +614,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
               }
               const issue = await raiseIssue(draft);
               if (issue && !(await approvedPublication(context, row, stepInput, coin))) refuseRaise(issue);
-            }, context.request.signal),
+            }, async (objectId) => (await liveOwnedRefs(dependencies.ownedObjectRefs, [objectId], creator, context.request.signal))[0]!, context.request.signal),
             presale_package: {
               package_id: identity.presale.packageId,
               original_package_id: identity.presale.originalPackageId,
@@ -678,6 +681,7 @@ async function stepPlan(
   body: Record<string, unknown>,
   input: StepInput,
   authorizeCreation: (coin: PublicationCoin) => Promise<void>,
+  liveRef: (objectId: string) => Promise<OwnedRef>,
   signal: AbortSignal,
 ): Promise<CreatePublishPlan["steps"][number]> {
   const rawCoin = body.coin;
@@ -707,16 +711,19 @@ async function stepPlan(
     };
     await authorizeCreation(publicationCoin);
     const shared = { objectId: objectIdOf(currency.object_id), initialSharedVersion: decimalOf(currency.initial_shared_version) };
-    const creation = () => {
-      const tx = createPresaleTransaction({ identity: input.identity, args: input.args, creator: input.creator, coin: { ...publicationCoin, currency: shared } });
+    const { coinType } = publicationCoin;
+    const creation = async () => {
+      const { object_id: objectId, version, digest } = await liveRef(publicationCoin.sealedTreasuryCap.objectId);
+      const sealedTreasuryCap = { objectId, version, digest };
+      const tx = createPresaleTransaction({ identity: input.identity, args: input.args, creator: input.creator, coin: { coinType, sealedTreasuryCap, currency: shared } });
       tx.setSenderIfNotSet(input.creator);
       return tx;
     };
     const { presaleFee } = input;
-    if (!presaleFee) return { kind: "create_presale", transaction: await creation().toJSON() };
+    if (!presaleFee) return { kind: "create_presale", transaction: await (await creation()).toJSON() };
     // The node picks the creator's coins here, so the sponsored bytes and the ones the browser checks are the same.
-    const transaction = await buildAfterStep({ flow: "presale", step: "create_presale", signal }, () => {
-      const tx = creation();
+    const transaction = await buildAfterStep({ flow: "presale", step: "create_presale", signal }, async () => {
+      const tx = await creation();
       addTreasuryPayment(tx, { treasury: presaleFee.treasury, amountMist: presaleFee.amountMist });
       return tx.toJSON({ client: presaleFee.client });
     }).catch((error: unknown) => {

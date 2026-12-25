@@ -48,7 +48,7 @@ import {
   type CreateVenue,
 } from "@blast/core/modules/social/contracts/create.ts";
 import { bareTelegram, bareXHandle, normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
-import { isReservedCoinIdentity } from "@blast/core/modules/social/create/reserved-coins.ts";
+import { COIN_PACKAGE_WORD_ISSUE, isCoinPackageWord, isReservedCoinIdentity } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 
 /**
@@ -377,6 +377,9 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
     if (!draft.symbol) add("token", "symbol", "Add a ticker");
     else if (isReservedCoinIdentity(draft.symbol)) add("token", "symbol", "This ticker is reserved for an existing coin. Choose another ticker.");
     else if (!/^[A-Z0-9]{2,10}$/.test(draft.symbol)) add("token", "symbol", "Use 2 to 10 letters or digits");
+    // The coin's Move module is named after the ticker, and a Move name starts with a letter.
+    else if (/^[0-9]/.test(draft.symbol)) add("token", "symbol", "Start with a letter");
+    else if (isCoinPackageWord("presale", draft.symbol)) add("token", "symbol", COIN_PACKAGE_WORD_ISSUE);
   }
 
   function tokenAndLinks() {
