@@ -115,6 +115,12 @@ test("USD text keeps cents, rounded down, and rejects anything that is not a pla
   assert.equal(usdText("1e9"), "—");
 });
 
+test("an amount's dollars are short from a million up, so they never push the presets to a second line", () => {
+  assert.equal(usdText("999999.999"), "$999,999.99");
+  assert.equal(usdText("1000000"), "$1M");
+  assert.equal(usdText("3199999996.80"), "$3.19B", "rounded down, as the cents are");
+});
+
 test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exact atoms; a keystroke visibly leaves it", () => {
   const max = sellPresetAmount("max", SUI);
   assert.deepEqual(max, { typed: "412.38", mode: "all", unit: "token" });
