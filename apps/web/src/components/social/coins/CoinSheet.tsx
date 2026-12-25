@@ -64,6 +64,7 @@ import { SwapForm, type CoinSheetTrading } from "./SwapForm";
 import { PresaleForm } from "../commit/PresaleForm";
 import { useWhileActive } from "../commit/use-while-active.ts";
 import { presaleOf } from "./pay-route";
+import { TradeDock } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import type { CommitDraft } from "../commit/CommitPanel";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import { CoinBrowser, type CoinBrowserState, type HoldingsLoader } from "./CoinBrowser";
@@ -1035,8 +1036,12 @@ function WithdrawForm({
         }}
       />
       <WithdrawTerms coinType={coin.coinType} fee={fee} known={address !== null} pending={listingPending} />
-      <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
-        funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+      <TradeDock docked>
+        <div className={styles.withdrawEnd}>
+          <WalletFundingSwitch reason={withdrawSwitchReason(coin, check.atoms)} draft={{ screen: { kind: "wd", key: coin.key }, coins: [coin], amount, recipient: to }}
+            funding={funding.funding} qualifies={funding.qualifies} surface={draftSurface} fallback={withdrawActions} />
+        </div>
+      </TradeDock>
     </>
   );
 }
