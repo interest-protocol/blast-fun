@@ -53,7 +53,7 @@ import { useTrendingRead } from "../use-trending-read.ts";
 import type { KeptAmounts } from "../../trade/kept-amounts.ts";
 import { EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
-  actionView, canPickCoin, canPress, choosePair, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
+  actionView, canPickCoin, canPress, choosePair, isBaseCoin, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, quickPicks, SEARCH_ROWS, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, tradedCoin, unheldCoin, usdFigure,
   type CoinFigures, type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
