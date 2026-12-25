@@ -27,12 +27,13 @@ test("quick buy: signed out signs in; one buy per coin in flight; success counts
   assert.equal(press({ wallet: false, reconnected: true }), "signInAgain");
 
   const busy = quickBuyReducer(NO_QUICK_BUYS, { type: "start", key: "a" });
-  assert.equal(quickBuyReducer(busy, { type: "start", key: "a" }), busy, "a second tap while busy changes nothing");
+  const twice = quickBuyReducer(busy, { type: "start", key: "a" });
+  assert.deepEqual([...quickBuyReducer(twice, { type: "success", key: "a" }).busy], [["a", 1]], "two clicks are two buys: the coin is busy until both are answered");
   const submitted = quickBuyReducer(busy, { type: "submitted", key: "a" });
   assert.equal(submitted.bought.has("a"), false, "submission is not a confirmed buy");
   const both = quickBuyReducer(busy, { type: "start", key: "b" });
   const landed = quickBuyReducer(both, { type: "success", key: "a" });
-  assert.deepEqual([...landed.busy], ["b"]);
+  assert.deepEqual([...landed.busy.keys()], ["b"]);
   assert.equal(landed.bought.get("a"), 1);
   assert.equal(quickBuyReducer(landed, { type: "success", key: "a" }), landed, "an answer for a coin not in flight is ignored");
   const failed = quickBuyReducer(landed, { type: "failure", key: "b" });
@@ -40,19 +41,20 @@ test("quick buy: signed out signs in; one buy per coin in flight; success counts
   assert.equal(failed.bought.has("b"), false);
 });
 
-test("quick buys publish a synchronous lock once per tap and stay local to the mounted board", () => {
+test("quick buys publish every tap at once and stay local to the mounted board", () => {
   const board = createQuickBuys();
   const other = createQuickBuys();
   const changes: string[][] = [];
-  const stop = board.subscribe(() => changes.push([...board.read().busy]));
+  const stop = board.subscribe(() => changes.push([...board.read().busy].map(([key, count]) => `${key}${count}`)));
   board.buy({ type: "start", key: "a" });
   assert.equal(board.read().busy.has("a"), true);
   board.buy({ type: "start", key: "a" });
   board.buy({ type: "start", key: "b" });
   board.buy({ type: "success", key: "a" });
+  board.buy({ type: "failure", key: "a" });
   stop();
   board.buy({ type: "failure", key: "b" });
-  assert.deepEqual(changes, [["a"], ["a", "b"], ["b"]]);
+  assert.deepEqual(changes, [["a1"], ["a2"], ["a2", "b1"], ["a1", "b1"], ["b1"]]);
   assert.equal(board.read().bought.get("a"), 1);
   assert.equal(board.read().busy.size, 0);
   assert.equal(other.read(), NO_QUICK_BUYS);

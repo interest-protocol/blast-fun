@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { forgetTrades } from "../../../../../test/fixtures/social/forget-trades.ts";
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
@@ -17,7 +18,7 @@ const { BOARD_TRENDING } = await import("#web/components/blast-ui/blocks/home/de
 const { SEEN_MS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { faceIn } = await import("./buy-mode-press.ts");
-const { ownTrades, showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
+const { showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
 
 type BuyModeCoin = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeCoin;
 type Handle = import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts").BuyModeFaceHandle;
@@ -69,7 +70,7 @@ test("on every real coin, its page link and its figures trade, and each other co
 test("every real coin is gray only while the wallet does not hold it, and tells its trade under its name", async (t) => {
   document.documentElement.setAttribute("data-blast-ui", "");
   t.after(() => act(async () => {
-    ownTrades.setState(new Map(), true);
+    forgetTrades();
     document.documentElement.removeAttribute("data-blast-ui");
   }));
   const lookOf = (held: boolean | null) => {
@@ -84,7 +85,7 @@ test("every real coin is gray only while the wallet does not hold it, and tells 
     assert.equal((await draw(t, drawn, () => none)).querySelector("[data-held]"), null, `${name}: ${held}`);
   }
   for (const [name, drawn] of Object.entries(lookOf(false))) {
-    ownTrades.setState(new Map(), true);
+    forgetTrades();
     const page = await draw(t, drawn, () => none);
     const root = page.querySelector("[data-buy-mode-coin]")!;
     const parts = () => Object.values(buyModeSlots).map((slot) => root.querySelectorAll(`.${slot}`).length);

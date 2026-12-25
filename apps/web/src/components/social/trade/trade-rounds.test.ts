@@ -5,12 +5,13 @@ import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { leftOpen } from "#web/components/launchpad/trade/open-trade.ts";
+import { installTransactionDelay } from "#web/components/social/transaction-delay.ts";
 import { WALLET_SIGN_IN_STORAGE_KEY } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
 import { batchAsk, batchWorld, browserStorage, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import "./batch-send.ts";
-import { dropPress, pressTrade, tradeRounds, type PressEnd } from "./trade-rounds.ts";
+import { dropPress, dropWaitingBuys, pressTrade, tradeRounds, type PressEnd } from "./trade-rounds.ts";
 import { inTurn } from "./trade-turns.ts";
 
 let wallets = 0xd000;
@@ -357,6 +358,30 @@ test("a click can be taken out while it waits, not once it is on its way", async
   assert.deepEqual(ends["buy SOL"], [{ kind: "cancelled", message: "You took it out." }], "its price never came, and it ended once");
 });
 
+test("clicks on one coin are each their own transaction, and dropping the buys stops only those that have not left", async (t) => {
+  const { wallet, world, ends, rounds, press, pass } = trader(t, "privy");
+  assert.equal(dropWaitingBuys(wallet), false, "nothing waits");
+  press("MOON");
+  const first = ends["buy MOON"]!;
+  press("MOON");
+  const second = ends["buy MOON"]!;
+  await pass(3_000);
+  assert.deepEqual([symbols(world.requests), first.length, second.length], [[["MOON"], ["MOON"]], 1, 1]);
+  world.outcome = () => null;
+  press("MOON");
+  const out = ends["buy MOON"]!;
+  await pass(400);
+  assert.equal(world.requests.length, 3);
+  press("MOON");
+  press("NOVA", { priceMs: null });
+  press("SOL", { side: "sell" });
+  await pass(100);
+  assert.equal(dropWaitingBuys(wallet), true);
+  for (const symbol of ["MOON", "NOVA"]) assert.deepEqual(ends[`buy ${symbol}`], [{ kind: "cancelled", message: "Waiting buys canceled", together: true }], symbol);
+  assert.deepEqual([out, ends["sell SOL"], rounds().next?.coins.map(({ symbol }) => symbol)], [[], [], ["SOL"]], "the one on its way and a sale stay");
+  assert.equal(dropWaitingBuys(wallet), false);
+});
+
 test("after a change of account a click that waited sends nothing, also when the new account has the same wallet", async (t) => {
   const { world, ends, press, pass } = trader(t, "privy");
   press("MOON");
@@ -422,4 +447,61 @@ test("a round Sui had no room for says so to every coin, and blames none", async
   await pass(2_000);
   assert.deepEqual(ends["buy MOON"], [{ kind: "failed", message: "Sui was too busy. Nothing was bought." }]);
   assert.deepEqual(ends["sell NOVA"], [{ kind: "failed", message: "Sui was too busy. Nothing was sold." }]);
+});
+
+/** The page a countdown stands on, for tests without a DOM. */
+function pageOf(t: TestContext) {
+  const { window: windowBefore, document: documentBefore } = globalThis;
+  const page = Object.assign(new EventTarget(), { location: { href: "https://blast.test/" } });
+  Object.assign(globalThis, { window: page, document: Object.assign(new EventTarget(), { hidden: false }) });
+  t.after(() => { Object.assign(globalThis, { window: windowBefore, document: documentBefore }); });
+  return page;
+}
+
+test("a no to the countdown of one buy stops every buy that waits behind it, and a click made after it buys", async (t) => {
+  const page = pageOf(t);
+  const counted: string[] = [];
+  let answer: "escape" | "cancel" | "proceed" = "escape";
+  t.after(installTransactionDelay(true, (request) => {
+    if (!request) return;
+    counted.push(request.action);
+    if (answer === "escape") page.dispatchEvent(Object.assign(new Event("keydown", { cancelable: true }), { key: "Escape" }));
+    else queueMicrotask(request[answer]);
+  }, () => undefined, new AbortController().signal));
+
+  const { world, ends, press, pass } = trader(t, "privy");
+  const out: PressEnd = { kind: "cancelled", message: "Waiting buys canceled", together: true };
+  for (const no of ["escape", "cancel"] as const) {
+    answer = no;
+    const seen = counted.length;
+    const clicks: PressEnd[][] = [];
+    for (let click = 0; click < 5; click += 1) {
+      press("MOON", { priceMs: click === 4 ? null : 300 });
+      clicks.push(ends["buy MOON"]!);
+    }
+    await pass(2_000);
+    assert.deepEqual(clicks, Array.from({ length: 5 }, (): PressEnd[] => [out]), no);
+    assert.deepEqual([counted.length - seen, world.signed], [1, []], "one countdown, and nothing was signed");
+  }
+
+  answer = "proceed";
+  press("MOON");
+  await pass(2_000);
+  assert.deepEqual([ends["buy MOON"]?.map(({ kind }) => kind), world.signed.length], [["ok"], 1]);
+});
+
+test("a buy refused while the trader's settings are still read takes no other buy with it", async (t) => {
+  pageOf(t);
+  const account = new AbortController().signal;
+  // The first look starts the read; it is there, with no countdown, for the next buy.
+  t.after(installTransactionDelay(undefined, () => undefined, () => { t.after(installTransactionDelay(false, () => undefined, () => undefined, account)); }, account));
+  const { world, ends, press, pass } = trader(t, "privy");
+  const clicks: PressEnd[][] = [];
+  for (let click = 0; click < 3; click += 1) {
+    press("MOON");
+    clicks.push(ends["buy MOON"]!);
+  }
+  await pass(3_000);
+  assert.deepEqual(clicks.map((said) => said.map((end) => [end.kind, "together" in end])), [[["cancelled", false]], [["ok", false]], [["ok", false]]]);
+  assert.equal(world.signed.length, 2);
 });

@@ -1,6 +1,6 @@
 import type { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 import type { MoneyFlight, Place, Point } from "#web/components/blast-feel/money-flight.ts";
-import { ownTrades, TRADE_COIN, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { pressedTrades, TRADE_COIN, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { BUY_MODE_COIN, tradeWords } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 
@@ -83,12 +83,12 @@ async function fly(scope: FeelScope, trade: OwnTrade): Promise<void> {
 
 /** Shows the money of every trade that begins, between the balance and the coin, until the returned function is called. */
 export function flyTrades(scopeNow: () => FeelScope | null): () => void {
-  return ownTrades.subscribe((trades, before) => {
+  return pressedTrades.subscribe((trades, before) => {
     const scope = scopeNow();
     if (!scope) return;
-    for (const [key, trade] of trades) {
+    for (const [id, trade] of trades) {
       // Without its picture show a trade is still a trade.
-      if (trade.id !== before.get(key)?.id) fly(scope, trade).catch(() => undefined);
+      if (!before.has(id)) fly(scope, trade).catch(() => undefined);
     }
   });
 }
