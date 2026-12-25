@@ -42,7 +42,7 @@ function split(coins: readonly Position[]) {
 function gainOf({ gain, gainMissing, ...coin }: Position, pending: boolean): NonNullable<DataRowProps["result"]> {
   const under = coin.value || quantity(coin);
   if (gain) return { under, usd: <Delta digits dir={gain.dir} text={SIGN[gain.dir] + gain.amount} />, pct: gain.pct ? <Delta digits dir={gain.dir} text={gain.pct} /> : undefined };
-  if (pending && !gainMissing?.text) return { under, usd: <SkeletonText>+$00.0</SkeletonText> };
+  if (pending && !gainMissing?.text) return { under, usd: <SkeletonText>+00.0%</SkeletonText> };
   return { under, missing: true, usd: <span title={gainMissing?.note}>{gainMissing?.text ?? NO_VALUE}</span> };
 }
 

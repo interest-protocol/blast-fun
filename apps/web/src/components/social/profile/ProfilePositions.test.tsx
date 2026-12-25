@@ -97,6 +97,10 @@ test("each row has the coin's whole PnL, sold and still held together, and the s
   assert.ok(row(container, "KSTL")!.querySelector('[aria-label="PnL card for KSTL"]'));
   assert.ok(row(container, "LUMN")!.querySelector('[aria-label="PnL card for LUMN"]'));
   assert.equal(button(container, /^(Open|Closed)$/), undefined);
+  // On a phone the value goes under the name and the PnL is the figure; both are in the row, and the list's width shows one.
+  assert.equal(row(container, "KSTL")!.querySelector(".sub.tight")!.textContent, "$200.00");
+  assert.equal(row(container, "LUMN")!.querySelector(".sub.tight")!.textContent, "Sold");
+  assert.equal(row(container, "KSTL")!.querySelector(".pill")!.textContent, "+20%", "the pill that opens the card");
 });
 
 test("a part is never shown as the whole: the row says so when the record is incomplete, behind the wallet, or not read", async (t) => {
