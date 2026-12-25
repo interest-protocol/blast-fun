@@ -108,7 +108,7 @@ test("ALON with nullable USD valuations and TSUI 10 reaches an actionable exact-
 test("closed, missing, unpriced terms and failed reads resolve to explicit recoverable states", async (t) => {
   const cases = [
     { read: async () => factsOf({ ...ALON_READ, presale: { ...ALON_READ.presale, phase: "cancelled" } }), state: "unavailable", text: /was cancelled/ },
-    { read: async () => factsOf({ ...ALON_READ, presale: { ...ALON_READ.presale, phase: "settling" } }), state: "unavailable", text: /has ended/ },
+    { read: async () => factsOf({ ...ALON_READ, presale: { ...ALON_READ.presale, phase: "closed" } }), state: "unavailable", text: /has ended/ },
     { read: async () => factsOf({ ...ALON_READ, presale: { ...ALON_READ.presale, phase: "pending", start_ms: ALON_NOW + 60_000 } }), state: "unavailable", text: /hasn’t opened yet/ },
     { read: async () => factsOf({ ...ALON_READ, terms: null }), state: "unavailable", text: /terms are unavailable/ },
     { read: async () => factsOf({ ...ALON_READ, terms: { ...ALON_READ.terms!, presale_price_quote: null } }), state: "unavailable", text: /pricing terms are unavailable/ },
