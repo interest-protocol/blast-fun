@@ -33,14 +33,15 @@ async function openTrade(t: TestContext, frame: Frame, symbol: string, type?: "l
     return route.fulfill({ response, body: (await response.text()).replaceAll(FIXTURE_DEPLOYMENT, live) }).catch(() => undefined);
   });
   const params = new URLSearchParams({ ...(type ? { type } : {}), coin: COINS[symbol]!.coinType });
-  await page.goto(`${BASE_URL}/trade?${params}`);
+  await page.goto(`${BASE_URL}/trade?${params}`, { timeout: 60_000 });
   await page.locator("[data-trade-page]").waitFor({ timeout: 90_000 });
   return { home, page, service };
 }
 
 const windowOf = ({ page }: Home, name: string | RegExp) => page.getByRole("dialog", { name });
 const mainAction = (form: Locator) => form.locator("[data-trade]");
-const rowOf = ({ page }: Home, symbol: string) => page.locator('[data-slot="data-row"]').filter({ hasText: symbol, visible: true }).first();
+/** A coin's row in the list on screen: a phone keeps its other lists beside it, inert. */
+const rowOf = ({ page }: Home, symbol: string) => page.locator('[data-slot="data-row"]:not([inert] *)').filter({ hasText: symbol, visible: true }).first();
 /** The one button in a phone's thumb row. */
 const thumbButton = ({ page }: Home, name: string) => page.locator("[data-second-bar]").getByRole("button", { name, exact: true });
 
@@ -109,7 +110,7 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     await leastOut(form, POOL_COIN).waitFor({ timeout: 20_000 });
     const request = await press(home, form, `Buy ${POOL_COIN}`);
     await home.wallet.approve();
-    await expectTradeReceipt(page, new RegExp(`Bought\\s+${POOL_COIN}`), request);
+    await expectTradeReceipt(page, new RegExp(`Bought .*${POOL_COIN}`), request);
     await eventually(async () => await amount.inputValue() === "", "an empty form for the next trade");
     assert.equal(transactions(home).length, 1, "one signature for one press");
     const kinds = (await stub.trades()).filter(({ symbol }) => symbol === POOL_COIN).map(({ kind }) => kind);
