@@ -583,6 +583,16 @@ body[data-sheet-open] { overflow: hidden; }
   }
 }
 
+/*
+ * A window takes the focus in its first frame, still in the kit's closed look, and nothing hidden can. That look is
+ * see-through already. Only with a mouse: on a touch screen some windows would bring the keyboard up over themselves.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] :is(.k-sheet, .k-dialog)[data-starting-style][aria-hidden] { visibility: visible; }
+  /* Closed with Escape and opened again with the mouse, the browser would still ring what the window focuses. */
+  html[data-blast-input="pointer"] [data-blast-ui] :is(.k-sheet, .k-dialog) :focus-visible:not(input, textarea) { outline: none; }
+}
+
 /* ---------- the bars at the page's foot, and the toasts above them (Toasts.module.css) ---------- */
 /* On html itself: `html:has(…) .toasts` would make the browser restyle the whole page each time anything is added to it. */
 @media (min-width: 761px) {
