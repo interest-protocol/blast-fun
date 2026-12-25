@@ -131,6 +131,8 @@ const typeIdentity = z.discriminatedUnion("kind", [
     iconUrl: financialIconUrlSchema.optional(),
     /** The publish digest of a coin an operator marked quantum-safe. */
     postQuantum: z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).optional(),
+    /** Blast checked who is behind the coin (`social_coin_trust`); sent only when true. */
+    verifiedTeam: z.literal(true).optional(),
   }),
   z.object({ kind: z.literal("not-found"), coinType: z.string() }),
 ]);

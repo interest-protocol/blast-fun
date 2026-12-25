@@ -46,8 +46,12 @@ test("the admin website marks an outside coin quantum, takes it back, and never 
 
     assert.deepEqual([(await mark(OUTSIDE, true, "Jose: QCAT")).body.changed, (await mark(OUTSIDE, true, "again")).body.changed], [true, false]);
     assert.deepEqual(await atoms(), [DIGEST, DIGEST]);
-    const page = await resolveCoinType(OUTSIDE, autocommitReader(replica, "social", { label: "quantum-page" }), async () => ({ name: "QCAT", symbol: "QCAT", iconUrl: null }));
-    assert.deepEqual(page, { kind: "generic", coinType: OUTSIDE, name: "QCAT", symbol: "QCAT", postQuantum: DIGEST }, "the coin's own page has the mark");
+    const page = () => resolveCoinType(OUTSIDE, autocommitReader(replica, "social", { label: "quantum-page" }), async () => ({ name: "QCAT", symbol: "QCAT", iconUrl: null }));
+    const marked = { kind: "generic", coinType: OUTSIDE, name: "QCAT", symbol: "QCAT", postQuantum: DIGEST } as const;
+    assert.deepEqual(await page(), marked, "the coin's own page has the mark");
+    await admin.query("INSERT INTO social_coin_trust (coin_type, verified_by, verified_at_ms, note) VALUES ($1, 'test', 1790000000000, 'Checked')", [OUTSIDE]);
+    assert.deepEqual(await page(), { ...marked, verifiedTeam: true }, "and the check, once we know who is behind it");
+    await admin.query("DELETE FROM social_coin_trust");
     const listed = await (await route(new Request("https://backend.test/api/admin/quantum-mark"))).json() as { coins: { marked_at_ms: number }[]; truncated: boolean };
     assert.deepEqual({ ...listed, coins: listed.coins.map((row) => ({ ...row, marked_at_ms: null })) }, {
       coins: [{ target: OUTSIDE, publish_digest: DIGEST, marked_by: "admin-console", marked_at_ms: null, note: "Jose: QCAT" }], truncated: false,
