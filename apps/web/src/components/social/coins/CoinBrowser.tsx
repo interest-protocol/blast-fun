@@ -7,7 +7,7 @@ import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Pager } from "#web/components/blast-ui/Pager.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { visibleHoldings, type WalletCoinView } from "./coin-model";

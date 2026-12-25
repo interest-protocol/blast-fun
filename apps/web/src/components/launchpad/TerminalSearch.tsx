@@ -1,6 +1,6 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { FocusSurface } from "./FocusSurface";
@@ -37,7 +37,7 @@ export function TerminalSearch({ children }: Readonly<{ children: ReactNode }>) 
 
   return (
     <>
-      <ButtonBase
+      <BoardAction surface="plain"
         ref={triggerRef}
         className={styles.searchTrigger}
         aria-haspopup="dialog"
@@ -48,7 +48,7 @@ export function TerminalSearch({ children }: Readonly<{ children: ReactNode }>) 
         <span aria-hidden="true" className={styles.searchGlyph}>⌕</span>
         Search coins
         <kbd aria-hidden="true" className={styles.searchKey}>/</kbd>
-      </ButtonBase>
+      </BoardAction>
       <FocusSurface
         open={open}
         onClose={() => setOpen(false)}

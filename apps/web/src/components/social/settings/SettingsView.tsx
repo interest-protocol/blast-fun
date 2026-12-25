@@ -1,7 +1,7 @@
 "use client";
 
 import { transactionDelayEnabled } from "#web/components/social/transaction-delay.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { AudioMenu } from "#web/components/blast-ui/AudioMenu.tsx";
 import { useTouchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { Switch } from "./SettingsSwitch";
@@ -312,12 +312,12 @@ export function SettingsView(input: SettingsViewProps) {
 
       <Group id="settings-account" title="Account">
         {mode === "visitor" ? (
-          <ButtonBase className={clsx(styles.row, styles.action)} onClick={props.onSignIn}>
+          <BoardAction surface="plain" className={clsx(styles.row, styles.action)} onClick={props.onSignIn}>
             <Text title={COPY.signIn.title} />
             <NextIcon className={styles.chev} />
-          </ButtonBase>
+          </BoardAction>
         ) : (
-          <ButtonBase
+          <BoardAction surface="plain"
             aria-busy={props.loggingOut || undefined}
             aria-label={props.callsign ? `Log out @${props.callsign}` : undefined}
             className={clsx(styles.row, styles.action, styles.dangerRow)}
@@ -325,7 +325,7 @@ export function SettingsView(input: SettingsViewProps) {
             onClick={props.onLogOut}
           >
             <Text danger title={COPY.logOut.title} />
-          </ButtonBase>
+          </BoardAction>
         )}
       </Group>
     </div>
@@ -400,12 +400,12 @@ function WalletSettings({ props, busy }: Readonly<{ props: SettingsViewProps; bu
           />
         ))
       )}
-      <ButtonBase className={clsx(styles.row, styles.tall, styles.wallet, styles.action)} disabled={busy} id={LINK_WALLET_BUTTON_ID} onClick={props.onLinkWallet}>
+      <BoardAction surface="plain" className={clsx(styles.row, styles.tall, styles.wallet, styles.action)} disabled={busy} id={LINK_WALLET_BUTTON_ID} onClick={props.onLinkWallet}>
         <span aria-hidden="true" className={styles.walletIcon}>
           <PlusIcon />
         </span>
         <Text title={COPY.link.title} />
-      </ButtonBase>
+      </BoardAction>
     </Group>
   );
 }

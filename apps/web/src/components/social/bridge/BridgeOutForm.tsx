@@ -34,7 +34,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
-import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { readBrowserStorage } from "#web/lib/browser-storage.ts";
 import { diagnosticMessage, publicErrorMessage, withoutDiagnostic } from "#web/lib/errors.ts";

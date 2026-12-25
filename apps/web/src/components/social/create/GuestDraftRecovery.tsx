@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import { useId, useRef, type ChangeEvent, type RefObject } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { FileField } from "#web/components/blast-ui/TextField.tsx";
+import { FileField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import type { GuestDraftRestore, GuestDraftSnapshot } from "./guest-draft-storage.ts";
 import { cx } from "./cx";

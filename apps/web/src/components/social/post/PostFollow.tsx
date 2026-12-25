@@ -1,7 +1,7 @@
 "use client";
 
 import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { FollowIcon, FollowingIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useState } from "react";
@@ -43,7 +43,7 @@ export function PostFollow({ callsign, iconOnly = false, persistent = false }: R
   const label = on ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`;
   if (persistent && !iconOnly) return <CoinFollow following={on} callsign={callsign} onToggle={toggle} />;
   return (
-    <ButtonBase
+    <BoardAction surface="plain"
       aria-label={label}
       aria-pressed={on}
       className={clsx(styles.follow, on && styles.on)}
@@ -55,6 +55,6 @@ export function PostFollow({ callsign, iconOnly = false, persistent = false }: R
       <span aria-hidden="true" className={styles.lOn}>Following</span>
       <span aria-hidden="true" className={styles.lHover}>Unfollow</span>
       </>}
-    </ButtonBase>
+    </BoardAction>
   );
 }

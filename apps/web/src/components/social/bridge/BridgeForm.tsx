@@ -20,7 +20,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useSheetOpen } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
-import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useCaptureViewerScope } from "#web/components/social/SignInGate.tsx";
 import { readBrowserStorage, writeBrowserStorage } from "#web/lib/browser-storage.ts";

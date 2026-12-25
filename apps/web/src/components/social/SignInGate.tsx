@@ -1,6 +1,7 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
@@ -192,7 +193,7 @@ export function GatedAction({
   className,
 }: Readonly<{ children: ReactNode; onAction?: () => void; className?: string }>) {
   const gate = useSignInGate();
-  if (gate.sessionPending) return <ButtonBase className={className} disabled aria-busy="true">{children}</ButtonBase>;
+  if (gate.sessionPending) return <BoardAction surface="plain" className={className} disabled aria-busy="true">{children}</BoardAction>;
   if (!gate.signedIn) {
     return (
       <Link className={className} href={gate.signInHref} onClick={gate.openSignIn} prefetch={false} data-gated="sign-in">
@@ -201,9 +202,9 @@ export function GatedAction({
     );
   }
   return (
-    <ButtonBase className={className} onClick={onAction}>
+    <BoardAction surface="plain" className={className} onClick={onAction}>
       {children}
-    </ButtonBase>
+    </BoardAction>
   );
 }
 

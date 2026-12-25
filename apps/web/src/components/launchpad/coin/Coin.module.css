@@ -61,13 +61,3 @@
   gap: 8px;
 }
 
-.closedTrade button {
-  min-height: 44px;
-  border: 1px solid var(--lp-line);
-  border-radius: var(--lp-radius);
-  background: var(--lp-raised);
-  color: var(--lp-muted);
-  font: inherit;
-  font-weight: 600;
-  cursor: not-allowed;
-}

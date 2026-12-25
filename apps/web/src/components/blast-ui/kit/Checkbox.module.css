@@ -33,6 +33,6 @@
   .row:active > i { transform: none; opacity: .7; }
 }
 [data-blast-ui] .row.row:disabled { cursor: default; }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   [data-blast-ui] .row.row:hover:not(:disabled) { background: var(--board-tint-8, color-mix(in srgb, var(--ink) 6%, transparent)); }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import clsx from "clsx";
 import { IntentLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
 import { useState } from "react";
@@ -89,7 +89,7 @@ export function RocketButton({ entryId, count }: Readonly<{ entryId: string; cou
   }
 
   return (
-    <ButtonBase
+    <BoardAction surface="plain"
       aria-label={label}
       aria-pressed={pressed}
       className={className}
@@ -100,6 +100,6 @@ export function RocketButton({ entryId, count }: Readonly<{ entryId: string; cou
     >
       <RocketIcon />
       {number}
-    </ButtonBase>
+    </BoardAction>
   );
 }

@@ -11,7 +11,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 

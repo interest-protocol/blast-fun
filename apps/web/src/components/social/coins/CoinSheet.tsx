@@ -2,7 +2,7 @@
 
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { EMPTY_TRADE_AMOUNT, type TradeAmount } from "../trade/trade-ticket.ts";
 import { fmtLive } from "#web/components/social/trade/trade-ticket.ts";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
@@ -358,7 +358,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
   coin: WalletCoinView; balanceKnown: boolean; balancePending: boolean; hidden: boolean; disabled: boolean; onPick: () => void;
 }>) {
   const balance = balanceKnown ? (hidden ? HIDDEN_AMOUNT : coinSub(coin, coin.amount)) : balancePending ? <SkeletonText>Balance 0.00</SkeletonText> : null;
-  return <ButtonBase className={clsx(styles.lrow, styles.coinRow)} disabled={disabled} onClick={onPick}>
+  return <BoardAction surface="plain" className={clsx(styles.lrow, styles.coinRow)} disabled={disabled} onClick={onPick}>
     <CoinMark coin={coin} />
     <span className={styles.t}>
       <b>{coin.name}<WalletCoinCheck coin={coin} /></b>
@@ -368,7 +368,7 @@ function CoinPickerRow({ coin, balanceKnown, balancePending, hidden, disabled, o
     {balanceKnown && coin.value !== null ? <span className={styles.v}>
       <b className="num">{hidden ? HIDDEN_AMOUNT : coinValue(coin)}</b>
     </span> : null}
-  </ButtonBase>;
+  </BoardAction>;
 }
 
 function CoinSheetForm(props: CoinSheetProps & Readonly<{ titleId: string }>) {
@@ -651,7 +651,7 @@ export function AllCoins({
       {favourites.length > 0 ? (
         <div aria-label="Pinned coins" className={styles.coinFavs} role="group">
           {favourites.map((coin) => (
-            <ButtonBase
+            <BoardAction surface="plain"
               aria-label={`${coin.name}, ${value(coin)}`}
               className={styles.coinFav}
               key={coin.key}
@@ -662,7 +662,7 @@ export function AllCoins({
                 <b>{coin.symbol}</b>
                 <span className="num">{value(coin)}</span>
               </span>
-            </ButtonBase>
+            </BoardAction>
           ))}
         </div>
       ) : null}
@@ -673,7 +673,7 @@ export function AllCoins({
           const label = pinLabel(coin.name, pinned, full);
           return (
             <div className={clsx(styles.coinPinrow, pinned && styles.on)} key={coin.key}>
-              <ButtonBase className={clsx(styles.lrow, styles.coinRow)} onClick={() => onOpen(coin.key, coin)}>
+              <BoardAction surface="plain" className={clsx(styles.lrow, styles.coinRow)} onClick={() => onOpen(coin.key, coin)}>
                 <CoinMark coin={coin} />
                 <span className={styles.t}>
                   <b>{coin.name}<WalletCoinCheck coin={coin} /></b>
@@ -683,7 +683,7 @@ export function AllCoins({
                   <b className="num">{value(coin)}</b>
                 </span>
                 {/* OA-24: no chevron here; the pin is the row's trailing control, and a chevron before it read as a second action. */}
-              </ButtonBase>
+              </BoardAction>
               <IconButton
                 aria-label={label}
                 aria-pressed={pinned}

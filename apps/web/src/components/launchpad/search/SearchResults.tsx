@@ -1,12 +1,11 @@
 
 import { SkeletonBox, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import clsx from "clsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { isSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { shortAddress as shortId, venueName } from "@blast/core/lib/format.ts";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 
@@ -236,16 +235,18 @@ function GroupMatches({ entry, state, rows, busy, onMore, onChoose }: Readonly<{
       {entry.pageError ? <StateNote kind="unavailable">More results couldn’t load. Try again.</StateNote> : null}
       {state.value.nextCursor && entry.group !== "profiles" ? (
         // aria-disabled, not disabled: a focused button that is disabled drops focus to the page.
-        <ButtonBase
+        <KitButton
           className={styles.more}
+          size="sm"
           onClick={() => {
             if (!entry.loadingMore && !busy) onMore(entry.group as PagedGroup);
           }}
           aria-disabled={entry.loadingMore || busy || undefined}
-          aria-busy={entry.loadingMore || undefined}
+          loading={entry.loadingMore}
+          loadingLabel={`Loading more ${info.more}`}
         >
-          {entry.loadingMore ? <LoadingIndicator label={`Loading more ${info.more}`}>Show more {info.more}</LoadingIndicator> : `Show more ${info.more}`}
-        </ButtonBase>
+          Show more {info.more}
+        </KitButton>
       ) : null}
     </>
   );
@@ -281,7 +282,7 @@ export function SearchResults({
         <div className={styles.state}>
           <StateNote kind="unavailable">Search couldn’t finish.</StateNote>
           <p className={styles.actions}>
-            <ButtonBase className={styles.textButton} onClick={onRetry}>Try again</ButtonBase>
+            <KitButton size="sm" onClick={onRetry}>Try again</KitButton>
           </p>
         </div>
       );
@@ -299,7 +300,7 @@ export function SearchResults({
             <div className={styles.state}>
               <StateNote kind="unavailable">Search couldn’t finish.</StateNote>
               <p className={styles.actions}>
-                <ButtonBase className={styles.textButton} onClick={onRetry}>Try again</ButtonBase>
+                <KitButton size="sm" onClick={onRetry}>Try again</KitButton>
               </p>
             </div>
           ) : nothing ? (
@@ -308,7 +309,7 @@ export function SearchResults({
                 No Blast {listing(empty.map((entry) => NOUNS[entry.group]), "or")} matches “{view.query}”.
               </StateNote>
               <p className={styles.actions}>
-                <ButtonBase className={styles.textButton} onClick={onClear}>Clear search</ButtonBase>
+                <KitButton size="sm" onClick={onClear}>Clear search</KitButton>
                 <Link href="/launch" onClick={onChoose}>Launch a coin</Link>
               </p>
             </div>
