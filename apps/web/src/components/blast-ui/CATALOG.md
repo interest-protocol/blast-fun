@@ -2417,7 +2417,7 @@ A coin still raising has no market to read, so its preview answers what a backer
 | --- | --- | --- |
 | `presale-details` | Presale preview: nearly full, low risk, a followed backer first | desktop |
 | `presale-details-empty` | Presale preview: no backers yet, the team's share sets High | desktop |
-| `presale-details-worst` | Presale preview: worst case, longest names and figures | desktop |
+| `presale-details-worst` | Presale preview: worst case, longest names and figures, the coins locked | desktop |
 | `presale-details-loading` | Presale preview: the sale is still read | desktop |
 | `presale-details-unread` | Presale preview: the read failed | desktop |
 

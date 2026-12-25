@@ -1,4 +1,5 @@
 import { ago, personName, quoteOf, readsInCoin, servedUsd, shortAddress, shortDollars } from "@blast/core/web/format.ts";
+import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import { saleShort } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleBacker, SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 import { RISK_WORD } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -13,7 +14,7 @@ const UNRATED = "Unrated";
 
 /** A preview whose read did not answer: every figure is unknown, and nothing says "Low". */
 export const UNREAD_SALE: SaleFacts = {
-  line: null, openToAll: false, price: null, pool: null, team: null, top10: null, backers: [], level: UNRATED, reason: null,
+  line: null, openToAll: false, price: null, pool: null, team: null, top10: null, yours: null, backers: [], level: UNRATED, reason: null,
 };
 
 const LINE_POINTS = 32;
@@ -61,6 +62,7 @@ function backerLines({ presale, backers }: SocialPresaleDetail, entry: SocialPre
 export function saleFacts(detail: SocialPresaleDetail, entry: SocialPresaleViewerEntry | null, nowMs: number): SaleFacts {
   const { checks, level } = judgedChecks(saleCheckStats(detail), "none");
   const opensMs = detail.terms?.public_buy?.from_ms;
+  const lock = detail.terms?.buyer_vesting;
   return {
     line: raiseLine(detail, nowMs),
     openToAll: opensMs !== undefined && opensMs <= nowMs,
@@ -68,6 +70,7 @@ export function saleFacts(detail: SocialPresaleDetail, entry: SocialPresaleViewe
     pool: figureOf(checks, "liq"),
     team: figureOf(checks, "dev"),
     top10: figureOf(checks, "top10"),
+    yours: lock ? `You vest ${vestingDurationText(Number(lock.duration_ms))}` : null,
     backers: backerLines(detail, entry, nowMs),
     level: level ? RISK_WORD[level] : UNRATED,
     reason: levelReason(checks, level),

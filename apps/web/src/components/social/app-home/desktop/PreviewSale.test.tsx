@@ -34,9 +34,9 @@ async function openPreview(t: TestContext, opened: ReturnType<typeof saleCoin>) 
   return { render, card, lines: () => [...card().querySelectorAll("section")].map((section) => section.children.length) };
 }
 
-// Fails if the card asks before it settles, asks twice, or gains or loses a line when the read or a new backer lands.
+// Fails if the card asks before it settles, asks twice, gains or loses a line when the read or a new backer lands, or keeps quiet about a lock on the backers' own coins.
 test("a sale's preview asks once and fills the room it opened with", async (t) => {
-  const asked = t.mock.method(globalThis, "fetch", async () => Response.json(detail));
+  const asked = t.mock.method(globalThis, "fetch", async () => Response.json({ ...detail, terms: { ...detail.terms, buyer_vesting: { cliff_ms: "0", duration_ms: "15552000000" } } }));
   // A slow machine must not settle the preview before it is looked at, so its clock moves by hand.
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const { card, lines, render } = await openPreview(t, saleCoin(2));
@@ -45,7 +45,7 @@ test("a sale's preview asks once and fills the room it opened with", async (t) =
   assert.ok(card().querySelector('[data-level="pending"]'));
   for (let ms = 0; ms < 1_000 && !card().querySelector('[data-level="High"]'); ms += 10) await act(async () => t.mock.timers.tick(10));
   assert.deepEqual(lines(), opened);
-  assert.match(card().textContent!, /At launchPrice vs entry\+12\.4%Pool\$375KTeam25\.0% · lock unknownTop 10 backers11\.3%RiskHigh · team 25\.0%2 backers/);
+  assert.match(card().textContent!, /At launchYou vest 6 moPrice vs entry\+12\.4%Pool\$375KTeam25\.0% · lock unknownTop 10 backers11\.3%RiskHigh · team 25\.0%2 backers/);
   await render(saleCoin(3));
   assert.match(card().textContent!, /3 backers/);
   assert.deepEqual(lines(), opened, "a new backer changes the count, never the card's height");

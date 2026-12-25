@@ -25,6 +25,8 @@ export type SaleFacts = Readonly<{
   price: SaleFigure | null;
   pool: SaleFigure | null;
   team: SaleFigure | null;
+  /** How long a backer's own coins take to unlock: "You vest 12 mo". Null when they are paid at once, or the read does not say. */
+  yours: string | null;
   top10: SaleFigure | null;
   /** Null while the people the viewer follows are still read. */
   backers: readonly SaleBackerLine[] | null;
@@ -85,7 +87,7 @@ function LaunchDetails({ facts, backed }: Readonly<{ facts: SaleFacts | null; ba
     return <b className={styles.risk} data-level={known ? known.warning : "Unrated"}>{known?.text ?? "Unknown"}</b>;
   };
   return <section className={styles.details}>
-    <h3><RocketIcon />At launch</h3>
+    <h3><RocketIcon />At launch{facts?.yours && <b className={styles.yours}>{facts.yours}</b>}</h3>
     <div>Price vs entry{figure("price", "+63.3%")}</div>
     <div>Pool{figure("pool", "$13.1K")}</div>
     <div>Team{figure("team", "19.0% · unlocked")}</div>
