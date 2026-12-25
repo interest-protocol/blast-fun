@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import styles from "#web/components/blast-ui/blocks/airdrop/Airdrop.module.css";
@@ -44,9 +44,9 @@ function useHoldersFill({ sender, off, rows, onFill }: Pick<HoldersFillProps, "s
   const [filled, setFilled] = useState<Filled | null>(null);
   const [filling, setFilling] = useState<Fill | null>(null);
   const [failed, setFailed] = useState<HolderCount | null>(null);
-  // The wallets of the last press only, and never into a list that is being paid or for another sender.
+  // The wallets of the last press only, and never over a list changed since, one that is being paid or for another sender.
   const press = useRef(0);
-  useEffect(() => () => { press.current += 1; }, [off, sender]);
+  useLayoutEffect(() => () => { press.current += 1; }, [off, rows, sender]);
   const read = {
     queryKey: ["blast", "public", "airdrop-holders", coin?.coinType],
     queryFn: () => readCoinHolders(coin!.coinType, browserMarketDependencies(null)),
@@ -149,7 +149,7 @@ function HoldersNote({ broken, missing, off, onAgain, reading, text }: Readonly<
 
 function noteText(coin: WalletCoinView | null, holders: CoinHolders | null | undefined, kept: Readonly<{ count: HolderCount; wallets: readonly string[] }> | null, signedIn: boolean): string {
   if (coin && holders === null) return `No holder list for ${coin.symbol}. Choose another coin.`;
-  const left = signedIn ? "Pools, Blast’s wallets and yours are left out." : "Pools and Blast’s wallets are left out.";
+  const left = signedIn ? "Pools, known services and your wallet are left out." : "Pools and known services are left out.";
   if (kept && kept.count !== "all" && kept.wallets.length < Number(kept.count)) return `Only ${kept.wallets.length} fit. ${left}`;
   if (!coin) return `Optional. ${left}`;
   if (!holders?.total) return left;

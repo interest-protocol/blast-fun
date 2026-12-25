@@ -12,7 +12,7 @@ const LAUNCH = `0x${"c".repeat(64)}`;
 const wallet = (n: number) => `0xa${n.toString(16).padStart(63, "0")}`;
 const wallets = (count: number, from = 1) => Array.from({ length: count }, (_, at) => wallet(from + at));
 const EXCHANGE = wallet(3);
-const TREASURY = "0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2";
+const BURN = `0x${"dead".padStart(64, "0")}`;
 
 type Chain = Readonly<{
   /** Every holder, largest first; a function gives them as they stand at the nth page read. */
@@ -106,7 +106,7 @@ async function filled(chain: Chain, count: HolderCount, { sender = null as strin
 
 test("the largest holders fill the count, in order, past every address that is not a holder's own wallet", async () => {
   const [, second, , , fifth] = wallets(5);
-  const paid = await filled({ holders: [TREASURY, ...wallets(180)] }, "50", { sender: second!, sui: node([fifth!]) });
+  const paid = await filled({ holders: [BURN, ...wallets(180)] }, "50", { sender: second!, sui: node([fifth!]) });
   const left = [second, EXCHANGE, fifth];
   assert.deepEqual(paid, wallets(60).filter((address) => !left.includes(address)).slice(0, 50));
 });
@@ -119,7 +119,7 @@ test("a coin with fewer than 200 holders is known whole", async () => {
 
 test("All reads every page of a larger launch, each wallet once", async () => {
   const sui = node();
-  const paid = await filled({ holders: [...wallets(449), TREASURY] }, "all", { sui });
+  const paid = await filled({ holders: [...wallets(449), BURN] }, "all", { sui });
   assert.deepEqual(paid, wallets(449).filter((address) => address !== EXCHANGE));
   assert.ok(sui.asked.every((size) => size <= 50));
 });

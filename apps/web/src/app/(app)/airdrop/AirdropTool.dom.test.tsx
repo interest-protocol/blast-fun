@@ -291,6 +291,19 @@ test("a coin's holders replace the list, keep the amount each, and Undo brings t
   assert.equal(count("Top 50").getAttribute("aria-checked"), "false", "the list is not theirs now");
 });
 
+test("holders that arrive after the list was changed by hand leave it alone", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  const count = await chooseHolders(page);
+  const read = Promise.withResolvers<string[]>();
+  t.mock.method(air, "holders", () => read.promise);
+  await act(async () => count("Top 50").click());
+  await page.draft(wallet(4));
+  await act(async () => { read.resolve([wallet(2), wallet(3)]); await read.promise; });
+  assert.deepEqual(page.shown(), [wallet(4)]);
+  assert.ok(!page.container.textContent!.includes("Holders could not load"));
+});
+
 test("holders that arrive after Send fill nothing, then or later", async (t) => {
   const page = await open(t);
   await page.draft(wallet(1));

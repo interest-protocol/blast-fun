@@ -20,22 +20,8 @@ const PASSES = 3;
 const NODE_BATCH = 50;
 const NODE_READS = 4;
 
-/**
- * Wallets that hold a coin for others: blast-infra's list (`deploy/wallet-link-services.mainnet.toml`). The largest holders
- * arrive with this mark; the pages "All" reads do not, so the list is repeated here. A holder read that marks them lets this go.
- */
-const SERVICES: ReadonlySet<string> = new Set([
-  "0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2", // Blast treasury
-  "0x0c87ff0fe06e7a32181cdca7f45f2eeaa81ec29aa9f825aeb3fcf24e2e0d60fe", // Blast gas pool
-  "0x69002e1a31084536ae6850510e2ee304a55db7cf3b1486e33680970a0b67cbe5", // Blast operational worker
-  "0x280d4510f7f669a67046d8e9eeb772f0a5eebdad65c90ab4d7dc818135c1603a", // Blast presale lifecycle worker
-  "0x6c0bd3e93f303b550245a55e1d92245d1a8776bfe37e1083186686a148626dff", // Blast presale rewards worker
-  "0x52e32b1799a165419a2cc012162dfc1779c454d64a1e503ef771e9c03bb2dcb2", // Blast launch rewards worker
-  "0x88e0fc76c0a8682c01afe09dea541d364a537a7e81cdd790557acd974f6651e5", // Blast buyback worker
-  "0x9f63425709069336fec108bd4ba69a8f3d23e8ab237311f3ce58ae2bb0ed4d7f", // Aggregator partner fee
-  "0x0000000000000000000000000000000000000000000000000000000000000000", // Burn address (0x0)
-  "0x000000000000000000000000000000000000000000000000000000000000dead", // Burn address
-]);
+/** An address of almost only zeros (0x0, 0x…dead) burns what it gets: nobody has its key. */
+const BURNS = /^0x0{40}/;
 
 export type CoinHolders = Readonly<{
   coinType: string;
@@ -60,7 +46,7 @@ function answered<T>(read: RoutedRead<V1Answer<T>>): T | null {
 export async function readCoinHolders(coinType: string, market: MarketDataDependencies): Promise<CoinHolders | null> {
   const links = answered(await readCoinLinks(coinType, { ...market, timeoutMs: HOLDER_HISTORY_WAIT_MS.page }));
   if (!links || links.holders.length === 0) return null;
-  const serves = (holder: (typeof links.holders)[number]) => holder.service !== null || SERVICES.has(holder.address);
+  const serves = (holder: (typeof links.holders)[number]) => holder.service !== null || BURNS.test(holder.address);
   const pays = links.holders.filter((holder) => !serves(holder));
   const known = {
     coinType,
@@ -125,14 +111,15 @@ async function walletsOnly(addresses: readonly string[], node: Node): Promise<st
 }
 
 /**
- * The wallets an airdrop to `count` of the coin's holders pays, largest first: no service, no object, and not the sender.
+ * The wallets an airdrop to `count` of the coin's holders pays, largest first: no object, no burn
+ * address, no service among the largest holders (the pages "All" reads don't mark one), and not the sender.
  * `wanted` false ends a long read between two pages.
  */
 export async function holderWallets(holders: CoinHolders, count: HolderCount, sender: string | null, market: MarketDataDependencies, node: Node, wanted: () => boolean = () => true): Promise<string[]> {
   if (count === "all" && holders.total === null) throw new Error("Only the largest holders are known");
   const all = count === "all" && holders.launchId !== null;
   const from = all ? await everyHolder(holders.coinType, holders.launchId!, market, wanted) : holders.largest;
-  const left = new Set([...holders.services, ...SERVICES, ...(sender ? [sender] : [])]);
-  const wallets = await walletsOnly(from.filter((address) => !left.has(address)), node);
+  const left = new Set([...holders.services, ...(sender ? [sender] : [])]);
+  const wallets = await walletsOnly(from.filter((address) => !left.has(address) && !BURNS.test(address)), node);
   return count === "all" ? wallets : wallets.slice(0, Number(count));
 }
