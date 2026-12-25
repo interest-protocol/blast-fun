@@ -253,6 +253,9 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     }).catch(ignoreClosed) : route.fallback());
   // A signed-in screen reads the wallet's DCA orders and past limit orders straight from Aftermath: none here.
   await context.route(/^https:\/\/aftermath\.finance\/api\/(dca\/active|dca\/past|limit-orders\/past)$/, (route) => route.fulfill({ json: [] }).catch(ignoreClosed));
+  // The browser prices a trade through pools, and the portfolio's Sell all, with Cetus' route finder. It is away here:
+  // the page asks the backend, as it does when the route finder is down.
+  await context.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, json: {} }).catch(ignoreClosed));
   // Registered after the block above, so it is matched first.
   await context.route((url) => url.hostname === FULLNODE_HOST, (route) => node(route).catch(ignoreClosed));
   async function node(route: Route) {
@@ -495,6 +498,14 @@ export async function eventually(check: () => boolean | Promise<boolean>, what: 
 }
 
 /** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. A miss names every toast that came by. */
+/** The words a person hears: a picture is hidden from them, and so is the first letter of a coin drawn in it. Runs in the page. */
+export function heard(element: Element): string {
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const words: string[] = [];
+  while (texts.nextNode()) if (!texts.currentNode.parentElement!.closest('[aria-hidden="true"]')) words.push(texts.currentNode.textContent!);
+  return words.join(" ").replace(/\s+/g, " ").trim();
+}
+
 export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
   const toasts = page.locator("[data-sonner-toast]");
   const toast = toasts.filter({ hasText: text }).last();
@@ -504,14 +515,6 @@ export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): 
     return toast.isVisible();
   }, () => `a toast like ${text}; toasts seen: ${JSON.stringify([...seen])}`, timeout);
   return { text: (await toast.innerText()).trim(), type: await toast.getAttribute("data-type") };
-}
-
-/**
- * STUB (ours): the swap's browser estimate asks the Cetus aggregator, which the loopback harness does not serve.
- * It answers "unavailable", and the dialog quotes from the backend as it does when the aggregator is down.
- */
-export async function aggregatorDown(page: Page): Promise<void> {
-  await page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
 }
 
 /** The least a quote brings, every digit of it: the "You get at least" row's figure, which a press copies. */
