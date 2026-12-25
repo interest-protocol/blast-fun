@@ -23,6 +23,7 @@ import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
+import { HoldersFill } from "./HoldersFill.tsx";
 import { WalletCoinPicker } from "../_tools/WalletCoinPicker.tsx";
 import { useOpenSignIn } from "#web/components/social/SignInGate.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -163,6 +164,7 @@ function RecipientsSection({ form, locked, request, onFix }: Readonly<{ form: Ai
           ) : null}
         </div>
       </SmoothHeight>
+      <HoldersFill off={locked || form.walletLoading} onFill={rows.load} rows={list.rows} sender={form.sender} />
       <div className={styles.listFoot}>
         <span className={styles.listCount}>
           {count ? <span><b>{count.toLocaleString("en-US")}</b> {count === 1 ? "wallet" : "wallets"}</span> : <span>Paste a list anywhere, or drop a CSV here.</span>}
