@@ -208,4 +208,5 @@ function coinTerm(raw: string): string | null {
 
 const coinsKey = (term: string) => [...queryKeys.search(term), "coins"] as const;
 
-export type SearchClient = ReturnType<typeof createSearchClient>;
+/** What the search sheet asks of the client. */
+export type SearchClient = Pick<ReturnType<typeof createSearchClient>, "failure" | "remembered" | "search" | "rememberedCoins" | "coins">;
