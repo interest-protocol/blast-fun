@@ -742,7 +742,6 @@ test("recent trades show only a matched curve sell’s return, including two fil
   assert.deepEqual(badges(), [], "a stale activity page cannot keep a cached return");
 });
 
-/** The name reads this page sent: a shared one says how many wallets it named, a trade's own says which trade. */
 for (const { kind, title, older } of [
   { kind: "curve_buy", title: "a trade far down the list names its trader too, from the answers the chart reads", older: ["15:0:1:0", "14:0:1:0"] },
   { kind: "venue_buy", title: "a pool's swaps, which the server cannot find one by one, share a read", older: [2] },
@@ -754,6 +753,7 @@ for (const { kind, title, older } of [
   const rows = [1, 2, 3, 4, 5, 6, 7].map((index) => ({ ...buy, position: `${20 - index}:0:1:0`, actor: actorOf(index), timestampMs: buy.timestampMs - index }));
   const dev = rows[5]!, below = rows[6]!;
   const shown = { ...state, view: { ...state.view!, rows } };
+  // The name reads this page sent: a shared one says how many wallets it named, a trade's own says which trade.
   const requests: (number | string)[] = [];
   const named = (address: string | null) => address === dev.actor ? { callsign: "dev", avatarUrl: null } : null;
   t.mock.method(globalThis, "fetch", async (resource: string) => {

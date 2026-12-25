@@ -267,7 +267,7 @@ test("a visit keeps the highs it saw before the one now: the first read's, and t
   let read = 7;
   function Chart({ trade }: Readonly<{ trade: CandleTrade | null }>) {
     const lifetime = usePoolAllTimeHigh("0x1::a::A", "cetus:0x1", undefined, true, {
-      chart: async () => ({ ...pool("venue", [candle(1, String(read), "1000")])[1] as ChartPoolRead, readAt: 9 * DAY }),
+      chart: async () => ({ ...pool("venue", [candle(1, String(read), "1000")])[1] as unknown as ChartPoolRead, readAt: 9 * DAY }),
       candles: async () => null,
     });
     useRaiseHighByTrade("0x1::a::A", trade, "1", 0, lifetime !== null);
