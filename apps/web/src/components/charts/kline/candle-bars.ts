@@ -118,6 +118,11 @@ function barRates(bars: readonly Bar[], now?: number): readonly number[] {
   return held === undefined ? [] : bars.map((_, index) => held = rates.get(index) ?? held!);
 }
 
+/** Rates divided out of volumes differ in their last digits. That is not a move. */
+function sameDollars(a: number, b: number): boolean {
+  return Math.abs(a - b) <= b * 1e-9;
+}
+
 /**
  * Bars in the quote coin at what one quote coin was `worth` as each traded, and what it is worth `closing` each. A bar
  * at most `step` ms after one that traded opens at that one's close.
@@ -137,8 +142,7 @@ function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonl
     const carried = inherited && before.volume > 0 && timestamp - before.timestamp <= step ? drawn[index - 1]!.close : null;
     const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
     const open = priced(bar.open);
-    // Rates divided out of volumes differ in their last digits. That is not a move.
-    const close = Math.abs(value - open) < open * 1e-9 ? open : value;
+    const close = sameDollars(value, open) ? open : value;
     drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume, ...(inherited && { inherited }) });
   }
   return drawn;
@@ -245,6 +249,7 @@ export function atPeak(bars: readonly Bar[], interval: CandleInterval, peak: Dol
   return bars.map((bar) => {
     const traded = bar.timestamp === reached ? peak.usd : Math.min(bar.high, peak.usd);
     const high = Math.max(traded, bar.open, bar.close);
-    return high === bar.high ? bar : { ...bar, high };
+    // The same bar where nothing moved: an older bar that changes reloads the whole chart.
+    return sameDollars(high, bar.high) ? bar : { ...bar, high };
   });
 }

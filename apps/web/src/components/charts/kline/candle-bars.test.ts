@@ -129,6 +129,9 @@ test("a day's candle tops out at the dollar high the line is drawn at, and no ca
   assert.deepEqual(highs(days, "1d", { usd: 7.21 }), [6.9, 7.21, 4], "an hour nobody could read names no candle");
   assert.equal(atPeak(days, "1h", { usd: 7.21, at: DAY }), days, "an hour's candle says its own high");
   assert.equal(atPeak(days, "1d", null), days);
+  // A redrawn older bar reloads the whole chart: the high of a coin paid in dollars differs from its candle's in the last digits only.
+  const [top] = dollarBars([{ ...priced(0, 5, 1), high: 6, low: 4 }], 1, 1, "1d", 0);
+  for (const usd of [6 * (1 - 1e-15), 6 * (1 + 1e-15)]) assert.equal(atPeak([top!], "1d", { usd, at: 0 })[0], top);
 });
 
 test("the high on screen is a trade's or the price now, never a quiet bar repriced since", () => {
