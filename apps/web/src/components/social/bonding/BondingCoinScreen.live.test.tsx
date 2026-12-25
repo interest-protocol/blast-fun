@@ -8,7 +8,6 @@ import { wireProvenance, curvePoolSummary, CURVE_POOL_KEY, VENUE_POOL_KEY } from
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { quotePriceType } from "@blast/core/web/contracts/create.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 
 installTestDom();
 const { PriceCurrencySelect } = await import("#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx");
@@ -440,10 +439,10 @@ test("curve progress advances and a delayed trade or page read cannot undo the b
   assert.equal(tradeCue()?.textContent, "Buy 500\u00a0SUI");
   assert.equal(tradeCue()?.getAttribute("data-large"), "true", "the current rate values a 500 SUI buy at $1,000");
   await act(async () => setShellPref("amountsHidden", true));
-  assert.equal(tradeCue()?.textContent, `Buy ${HIDDEN_AMOUNT}`);
-  assert.equal(tradeCue()?.hasAttribute("title"), false);
+  assert.equal(tradeCue()?.textContent, "Buy 500\u00a0SUI", "a market trade is public");
+  assert.deepEqual(figures(), baseline, "and so are the coin's own figures");
   assert.equal(tradeAge()?.getAttribute("datetime"), tradeIso);
-  assert.equal(tradeAge()?.getAttribute("title"), tradeTitle, "hiding amounts keeps the exact trade time inspectable");
+  assert.equal(tradeAge()?.getAttribute("title"), tradeTitle, "hiding balances keeps the exact trade time inspectable");
   await act(async () => setShellPref("amountsHidden", false));
   // Same page, same checkpoint. The sell is newer even when the buy is delivered again.
   await send(19, after);

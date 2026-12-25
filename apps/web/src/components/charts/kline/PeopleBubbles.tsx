@@ -425,14 +425,14 @@ function sizeLabel(count: number, buy: boolean) {
 function personKind(person: Person) {
   if (person.labels.includes("deployer")) return "Dev";
   if (person.own) return "Your trade";
-  return person.labels[0] ? WALLET_LABELS[person.labels[0]].name : "Trader";
+  return person.labels[0] ? WALLET_LABELS[person.labels[0]] : "Trader";
 }
 
 function CardLabels({ labels }: Readonly<{ labels: Person["labels"] }>) {
   return <>
     {labels.includes("deployer") && <p className={styles.cardLabels}>Dev trades · Up to 200 recent fills</p>}
     {labels.length > 0 && <p className={styles.cardLabels}>
-      {labels.map((label) => <span key={label}><WalletConceptIcon concept={label} /> {WALLET_LABELS[label].name}</span>)}
+      {labels.map((label) => <span key={label}><WalletConceptIcon concept={label} /> {WALLET_LABELS[label]}</span>)}
     </p>}
   </>;
 }
@@ -520,7 +520,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
               {person.address !== null && <TraderWallet address={person.address} />}
               <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>
               {person.labels.length > 0 && <span className={styles.cardLabels}>
-                {person.labels.map(label => WALLET_LABELS[label].name).join(" · ")}
+                {person.labels.map(label => WALLET_LABELS[label]).join(" · ")}
               </span>}
             </div>
             <div className={styles.groupTrade}>

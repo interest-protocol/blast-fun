@@ -705,6 +705,16 @@ Preserve the mounted panel, including canvas state and nested popup targets, in 
 | --- | --- | --- |
 | `coin-fullscreen` | Expand and restore focus | both |
 
+### GoldGradient
+
+[kit/GoldGradient.tsx](kit/GoldGradient.tsx) · examples [kit/GoldGradient.example.tsx](kit/GoldGradient.example.tsx) · `/dev/ui#kit/GoldGradient`
+
+The gold of a tier-4 bonding ring.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `gold-gradient` | Gold of a ring from 90%, shining | both |
+
 ### HoverTip
 
 [kit/HoverTip.tsx](kit/HoverTip.tsx) · examples [kit/HoverTip.example.tsx](kit/HoverTip.example.tsx) · `/dev/ui#kit/HoverTip`
@@ -1166,12 +1176,13 @@ The airdrop's wallets as rows of address and (with amounts per wallet) amount, 5
 
 [blocks/coin/AllocationDonut.tsx](blocks/coin/AllocationDonut.tsx) · examples [blocks/coin/AllocationDonut.example.tsx](blocks/coin/AllocationDonut.example.tsx) · `/dev/ui#blocks/coin/AllocationDonut`
 
-A coin's split as a ring beside its legend: one ring for a curve coin's supply, a presale's supply or its raise.
+How something is split, as a ring with its largest share in the middle: a coin's supply, a raise or its fees, on a coin's page, in a form as it is typed and on its review.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-allocation-curve` | Curve coin | both |
 | `coin-allocation-presale` | Graduated presale with team and wallets | both |
+| `allocation-typing` | While the shares are typed | both |
 
 ### AmountPresets
 
@@ -1757,6 +1768,8 @@ The price grid and axes, with no line that could read as a trade.
 
 [blocks/coin/PoolTraders.tsx](blocks/coin/PoolTraders.tsx) · examples [blocks/coin/PoolTraders.example.tsx](blocks/coin/PoolTraders.example.tsx) · `/dev/ui#blocks/coin/PoolTraders`
 
+`own`: the viewer's own rows (`ownKeys`), whose money hides with their balances.
+
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-pool-traders` | Volume by trader | both |
@@ -1954,7 +1967,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-traders-exit` | Full exit | both |
-| `coin-traders-hidden` | Hidden amounts | both |
+| `coin-traders-hidden` | The viewer’s own row while balances are hidden | both |
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
 | `coin-buyers-pending` | New to Blast on its way | both |

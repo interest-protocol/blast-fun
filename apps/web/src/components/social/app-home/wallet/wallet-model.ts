@@ -3,8 +3,10 @@
  * the Withdraw form's checks, labels and lines, and the Deposit QR. Pure, so the tests pin the copy.
  */
 import { shortAddress as cutAddress } from "@blast/core/lib/format.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
 import { maxWithdrawAtoms, USDC_MIN_WITHDRAW_ATOMS, type WalletCoinView } from "../../coins/coin-model.ts";
 import { parseAtoms } from "../../trade/trade-ticket.ts";
@@ -107,9 +109,14 @@ export function withdrawRows(coins: readonly WalletCoinView[], query: string): W
     .sort((a, b) => cashRank(a) - cashRank(b) || (b.value ?? -1) - (a.value ?? -1) || a.symbol.localeCompare(b.symbol));
 }
 
-/** A row's accessible name: "SUI, 140.1, worth $448.32. Withdraw". */
+/** A coin as its row says it aloud: "POP, Verified community". */
+export function coinWords(coin: WalletCoinView): string {
+  return [coin.symbol, verifiedText(coinMarks(coin.coinType, coin.verifiedTeam))].filter(Boolean).join(", ");
+}
+
+/** A row's accessible name: "SUI, Verified, 140.1, worth $448.32. Withdraw". */
 export function rowAria(coin: WalletCoinView): string {
-  return `${coin.symbol}, ${kfmt(coin.amount)}${coin.value === null ? "" : `, worth ${shortUsd(coin.value)}`}. Withdraw`;
+  return `${coinWords(coin)}, ${kfmt(coin.amount)}${coin.value === null ? "" : `, worth ${shortUsd(coin.value)}`}. Withdraw`;
 }
 
 const HEX = /^0x[0-9a-fA-F]{64}$/;

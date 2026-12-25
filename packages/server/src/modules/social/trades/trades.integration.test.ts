@@ -396,11 +396,15 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
 });
 
 test("a pasted type finds the presale page even after commitments closed", { skip }, async () => {
-  await withFixture(async ({ coins }) => {
+  await withFixture(async ({ admin, coins }) => {
     const query = `?q=${encodeURIComponent(OPEN_COIN)}`;
     assert.deepEqual((await coinPageOf(await coins(query))).coins, [], "the trade picker excludes the closed sale");
     const result = await coinPageOf(await coins(`${query}&include_launch=1`));
-    assert.deepEqual(result.coins.map((coin) => [coin.coin_type, coin.presale_id, coin.in_presale]), [[OPEN_COIN, OPEN_SALE, undefined]]);
+    assert.deepEqual(result.coins.map((coin) => [coin.coin_type, coin.presale_id, coin.in_presale]), [[OPEN_COIN, OPEN_SALE, false]], "and says it has no market");
+    for (const lifecycle of ["pending", "funded", "cancelled"]) {
+      await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle = $1 WHERE presale_id = $2", [lifecycle, OPEN_SALE]);
+      assert.equal((await coinPageOf(await coins(`${query}&include_launch=1`))).coins[0]?.in_presale, false, lifecycle);
+    }
   });
 });
 

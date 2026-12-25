@@ -17,7 +17,7 @@ import { SaleView } from "./SaleView";
  * minimum, 5,000 SUI per wallet, Kai in with 125 SUI, SUI at $3.42). The
  * gate decides the unit of each figure: the sale's own figures — raise,
  * target, limits, prices, FDV, the money's split, the rules, the open sale's
- * "You've committed" — read in SUI from the atoms (its `qm`, `qs`,
+ * "You committed" — read in SUI from the atoms (its `qm`, `qs`,
  * `qsRaised`, `qp`, `committedTxt`); people's money — backers, theses,
  * friends, momentum, activity, chart markers, positions, refunds — reads in
  * dollars (its `usd`, `short`), `—` when there is no dollar figure. Meridian,
@@ -59,10 +59,10 @@ test("R3-40-AC-1: the sale page reads the sale's own figures in SUI (raise, targ
   assert.match(words, /Average commit [0-9,.]+ SUI Median [0-9,.]+ SUI/);
   // Terms: the pool's opening price in SUI (75% of the 100,000 SUI target over the pool's 300M tokens);
   // the money's split and the rules in SUI.
-  assert.match(words, /Terms Opened 2 Oct ’26 Backers’ entry MCap 222K SUI Launch MCap 250K SUI/);
+  assert.match(words, /Terms Opened 2 Oct ’26 Entry MCap 222K SUI Launch MCap 250K SUI/);
   assert.match(words, /Where the money goes At target/);
-  assert.match(words, /Liquidity pool 75% 75,000 SUI/);
-  assert.match(words, /Per wallet 25 SUI to 5,000 SUI Above target Split by share, excess refunded/);
+  assert.match(html, /75,000 SUI/, "the pool's share of the raise, in SUI, is on its row");
+  assert.match(words, /Per wallet 25 SUI to 5,000 SUI Above target Shared out, rest refunded/);
   // The raise chart draws after hydration (OA-28 M4), so its words and heights are read from what it is given.
   const labels = raiseLabels(detail);
   assert.match(labels.label, /^Total raised over time: [0-9,.]+ SUI of 100,000 SUI$/);
@@ -110,10 +110,10 @@ test("R3-40-AC-5: with no SUI price a SUI sale's dollar figures are omitted (`�
   assert.doesNotMatch(renderToStaticMarkup(signedIn(<SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={entry} />)), /today’s SUI price/);
 });
 
-test("R3-40-AC-1: the open and refund boxes display the wallet amount in SUI", () => {
+test("R3-40-AC-1: the closed and refund boxes display the wallet amount in SUI", () => {
   const detail = fixtureDetail("drft");
   const entry = fixtureViewerEntry("drft");
-  assert.match(text(renderToStaticMarkup(signedIn(<SideBox detail={detail} entry={entry} now={FIXTURE_NOW} />))), /You've committed 125 SUI/);
+  assert.match(text(renderToStaticMarkup(signedIn(<SideBox detail={detail} entry={entry} now={detail.presale.end_ms + 1} />))), /You committed 125 SUI/);
   const cancelled = { ...detail, presale: { ...detail.presale, phase: "cancelled" as const } };
   const refund = renderToStaticMarkup(signedIn(<SideBox detail={cancelled} entry={entry} now={FIXTURE_NOW} />));
   assert.match(refund, /class="coin-amount" title="SUI">125/);

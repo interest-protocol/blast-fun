@@ -5,11 +5,13 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { PrivyRuntime, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 
-import { installTestDom, isOff, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("https://dev.blast.fun/");
 const { act } = await import("react");
@@ -183,3 +185,28 @@ for (const page of ["bridge", "deposit"] as const) {
     assert.equal(wallet.createWallet.mock.callCount(), 1);
   });
 }
+
+test("a withdrawal that was never sent is let go, so the next press is a new one", async (t) => {
+  const sui = { coin_type: SUI_COIN_TYPE, name: "Sui", symbol: "SUI", decimals: 9, atoms: "5000000000", usd_price: "3", value_usd: "15.00", icon_url: null, presale: null };
+  const wallet = await newAccount(t, "deposit", async () => undefined);
+  await waitFor(wallet.retry, "the way to read the wallet again");
+  t.mock.method(globalThis, "fetch", async () => Response.json({ address: ADDRESS, signer: "wallet", fee: "sponsored", coins: [sui], as_of_ms: 1 }));
+  await act(async () => wallet.retry()?.click());
+  await waitFor(wallet.ready, "the page with its wallet");
+  await act(async () => openWallet("withdraw"));
+  const row = () => document.querySelector<HTMLButtonElement>('ul[aria-label="Your coins"] button');
+  await waitFor(row, "the coin");
+  await act(async () => row()!.click());
+  for (const [id, text] of [["ws-wd-amt", "1"], ["ws-wd-to", `0x${"b".repeat(64)}`]] as const) {
+    const input = document.getElementById(id) as HTMLInputElement;
+    await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
+  }
+  for (const count of [1, 2]) {
+    await waitFor(() => !isOff(document.getElementById("ws-wd-go")), "the Withdraw button");
+    await act(async () => document.getElementById("ws-wd-go")!.click());
+    await waitFor(() => presses.length === count, `press ${count}`);
+  }
+  assert.equal(presses[1]!.knownDigest, null);
+  assert.notEqual(presses[1]!.requestId, presses[0]!.requestId);
+  await wallet.close();
+});

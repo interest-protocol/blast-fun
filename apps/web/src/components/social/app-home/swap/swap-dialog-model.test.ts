@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import test from "node:test";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { tradableCoinView } from "../../coins/swap-model.ts";
 import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import {
-  actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, quickPicks, suiCoin, swapKind, swapTitle, usdFigure, usdcCoin, withRecent,
+  actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, portfolioCoinViews, quickPicks, suiCoin, swapKind, swapTitle, usdFigure, usdcCoin, withRecent,
   type ControlsState, type SwapMarket,
 } from "./swap-dialog-model.ts";
 
@@ -78,7 +80,7 @@ test("the picker checks the original community coin, not a copy of its ticker", 
   const copy = { ...market("BELL", "+9%"), coin: { ...tradeCoin("BELL"), coin_type: type.replace(/^0x[^:]+/, "0x1") } };
   const view = pickerView({ side: "get", query: "", current: null, opposite: null, recent: [], held: [], markets: [real, copy], trending: [real, copy], results: null, hidden: false });
   const label = "BELL, BELL, market cap $40.6K";
-  const said = [[true, undefined, `${label}, +3% 3h, Verified community`], [false, "This is not the BELL listed on Blast", `${label}, +9%, unverified`]];
+  const said = [[true, undefined, `${label}, +3% 3h, Verified community`], [false, "This is not the BELL listed on Blast", `${label}, +9%, Unverified`]];
   assert.deepEqual(view.groups[0]!.rows.map((row) => [row.coin.verifiedCommunity, row.coin.warning, row.label]), said);
   assert.deepEqual(view.hot?.map((card) => [!!card.verified, card.warning, card.label]), said, "a Hot card says what its row says");
   assert.deepEqual(view.groups[0]!.rows.map((row) => row.sub), ["+3% 3h", "+9%"], "a move that covers less than a day says so");
@@ -213,4 +215,20 @@ test("an unread balance or an unpriced amount shows nothing, never a dash", () =
   assert.equal(usdFigure(null, true), null);
   assert.equal(usdFigure("—", true), null, "a panel's dash for no price becomes nothing");
   assert.equal(usdFigure(null, false), "$0.00");
+});
+
+test("the picker checks a held coin our list or the server verified, not a copy of its ticker", (t) => {
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(withSitePictures(LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, verified_team: true } : row))));
+  const holding = (symbol: string, coin_type: string, value_usd: string) => ({ coin_type, symbol, name: symbol, decimals: 6, balance: "5000000", value_usd });
+  const held = portfolioCoinViews({ balances: null, coins: [
+    holding("LEAF", listedType("LEAF"), "30.00"),
+    holding("LEAF", `0x${"5a".repeat(32)}::leaf::LEAF`, "20.00"),
+    { ...holding("JOEY", `0x${"70".repeat(32)}::joey::JOEY`, "10.00"), verified_team: true },
+  ] } as unknown as SocialPortfolio);
+  const view = pickerView({ side: "pay", query: "", current: null, opposite: null, recent: [], held, markets: [], trending: [], results: null, hidden: false });
+  const yours = view.groups.find(({ id }) => id === "yours")!.rows;
+  assert.deepEqual(yours.map((row) => [row.coin.symbol, row.coin.verified, row.label.endsWith(", Verified")]), [
+    ["LEAF", true, true], ["LEAF", false, false], ["JOEY", true, true],
+  ]);
 });

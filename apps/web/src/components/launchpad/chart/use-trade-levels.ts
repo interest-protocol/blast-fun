@@ -72,7 +72,7 @@ export function useTradeLevels({ pool, expected, ...market }: LevelMarket & Read
     };
   }
   const groups = { smart: { ...smart, toggle: rememberDisplay(smart.toggle), list, rule }, marks };
-  return pool ? { ...whale, toggle: rememberDisplay(whale.toggle), result: canPriceLevels(market) ? result : null, pending, groups, averages } : null;
+  return pool ? { ...whale, toggle: rememberDisplay(whale.toggle), result: canPriceLevels(market) ? result : null, pending, groups, averages, place: pool.startsWith("blast_curve:") ? "curve" as const : "pool" as const } : null;
 }
 
 function useLevelHistory(pool: string | null, expected: ExpectedDeployment | null) {

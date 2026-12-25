@@ -40,7 +40,7 @@ import { tradeWalletLabels } from "../activity/wallet-labels";
 import { walletMarkerKey, type WalletChartTrade, type WalletRipple } from "#web/components/charts/wallet-markers.ts";
 import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { mediaStore, stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
 import { AllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade } from "./use-all-time-high.ts";
@@ -70,7 +70,7 @@ import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
-import { HIDDEN_AMOUNT, NO_VALUE, venueName } from "@blast/core/lib/format.ts";
+import { NO_VALUE, venueName } from "@blast/core/lib/format.ts";
 
 export const PRICE_HISTORY_UNAVAILABLE = "Price history couldn’t load.";
 
@@ -153,9 +153,8 @@ function direction(candle: ChartCandlePage["candles"][number]): string {
 }
 
 function CandleTable({ page, label, source, quoteUsd }: Readonly<{ page: ChartCandlePage; label: string; source: ChartViewSource; quoteUsd?: string | null }>) {
-  const { amountsHidden } = useShellPrefs();
   const prices = poolPrices(source.memeDecimals, source.quoteDecimals, quoteUsd);
-  const price = (value: string) => candleTablePrice(prices, source, value, amountsHidden);
+  const price = (value: string) => candleTablePrice(prices, source, value);
   const onCandle = (cell: (candle: ChartCandlePage["candles"][number]) => string) => (row: Row) =>
     row.kind === "candle" ? cell(row.candle) : "";
   const columns: DataTableColumn<Row>[] = [
@@ -177,7 +176,7 @@ function CandleTable({ page, label, source, quoteUsd }: Readonly<{ page: ChartCa
     { header: "Low", numeric: true, cell: onCandle((candle) => price(candle.low)) },
     { header: "Close", numeric: true, cell: onCandle((candle) => price(candle.close)) },
     { header: "Direction", cell: onCandle(direction) },
-    { header: "Volume", numeric: true, cell: onCandle((candle) => candleTableVolume(candle.volumeQuote, source, amountsHidden)) },
+    { header: "Volume", numeric: true, cell: onCandle((candle) => candleTableVolume(candle.volumeQuote, source)) },
     {
       header: "Trades",
       numeric: true,
@@ -197,15 +196,13 @@ function CandleTable({ page, label, source, quoteUsd }: Readonly<{ page: ChartCa
   );
 }
 
-function candleTablePrice(prices: ReturnType<typeof poolPrices>, source: ChartViewSource, value: string, hidden: boolean) {
-  if (hidden) return HIDDEN_AMOUNT;
+function candleTablePrice(prices: ReturnType<typeof poolPrices>, source: ChartViewSource, value: string) {
   if (source.memeDecimals === null || source.quoteDecimals === null) return NO_VALUE;
   const exact = prices.price(value);
   return prices.usd ? `$${exact}` : `${exact} ${source.quoteSymbol}`;
 }
 
-function candleTableVolume(atoms: bigint, { quoteDecimals, quoteSymbol }: ChartViewSource, hidden: boolean) {
-  if (hidden) return HIDDEN_AMOUNT;
+function candleTableVolume(atoms: bigint, { quoteDecimals, quoteSymbol }: ChartViewSource) {
   if (quoteDecimals === null) return NO_VALUE;
   return `${shiftDecimal(atoms.toString(), -quoteDecimals)} ${quoteSymbol}`;
 }
@@ -787,7 +784,7 @@ function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
 function CompactChartTitle({ view }: Readonly<{ view: ChartViewControls }>) {
   const { source, quoteUsd, marketCap, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
-  return <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>;
+  return <h2 className={styles.unitTitle}>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>;
 }
 
 /** The pool whose trades the Overlays menu sorts into groups; null for a chart outside a coin page. */
@@ -1226,9 +1223,8 @@ function emptyHistory(view: ChartViewControls, { pageRanges, retained }: { pageR
 }
 
 function EmptyHistory({ view }: Readonly<{ view: ChartViewControls }>) {
-  const { amountsHidden } = useShellPrefs();
   const opening = compactOpeningPrice(view);
-  return <CoinHistoryEmpty opening={opening ? openingTitle(view, opening, amountsHidden) : undefined} />;
+  return <CoinHistoryEmpty opening={opening ? openingTitle(view, opening) : undefined} />;
 }
 
 function CompactChartBody({ view, traders, empty }: Readonly<{ view: ChartViewControls; traders: boolean; empty: boolean }>) {
@@ -1240,12 +1236,11 @@ function CompactChartBody({ view, traders, empty }: Readonly<{ view: ChartViewCo
 }
 
 function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChartViewControls> }>) {
-  const { amountsHidden } = useShellPrefs();
   const autoRecover = useContext(CoinPageRanges) !== null;
   const opening = compactOpeningPrice(view);
   const visible = view.sources.filter(({ name }) => view.shown(name));
   const state = `${klineStyles.sized} ${styles.chartEmpty}`;
-  if (opening) return <EmptyState className={state} title={openingTitle(view, opening, amountsHidden)}>The chart starts with the first trade.</EmptyState>;
+  if (opening) return <EmptyState className={state} title={openingTitle(view, opening)}>The chart starts with the first trade.</EmptyState>;
   if (view.missingPriceUnits) return <EmptyState className={state} role="alert" title="Price units couldn’t load.">Reload the page to try again.</EmptyState>;
   if (!visible.length) return <EmptyState className={state} title="No chart series selected.">Open chart filters to show a series.</EmptyState>;
   if (loadingBars(view)) return <CompactPlotLoading />;
@@ -1274,8 +1269,8 @@ function CompactEmptyChart({ view }: Readonly<{ view: ReturnType<typeof useChart
   return <EmptyState className={state} title="No chart history yet" />;
 }
 
-function openingTitle(view: ChartViewControls, opening: string, amountsHidden: boolean): string {
-  const figure = amountsHidden ? HIDDEN_AMOUNT : figureText(opening, view.source, view.quoteUsd, view.marketCap);
+function openingTitle(view: ChartViewControls, opening: string): string {
+  const figure = figureText(opening, view.source, view.quoteUsd, view.marketCap);
   return `Opening ${view.marketCap ? "market cap" : "price"} ${figure}`;
 }
 

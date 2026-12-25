@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { use } from "react";
+import { use, type ReactElement } from "react";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { indexedPoolCoin, installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { SOCIAL_HOME_HOLDERS_PATH } from "@blast/core/web/contracts/coin-market.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
@@ -16,7 +16,7 @@ import { installNoopCanvas, installTestDom, recordAnimations, recordClipboardWri
 import { legacyCoinMarketQuery } from "./bonding-client.ts";
 import { fixtureMarket } from "../../../../test/fixtures/presale-pages/market-fixtures.ts";
 import { coinsByIdsQuery } from "../coin-home/home-client.ts";
-import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 const poolCoin = (symbol: string) => indexedPoolCoin(listedType(symbol))!;
 
@@ -180,7 +180,7 @@ test("a pool coin shows its on-chain description and project links with the shar
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
 
   await act(async () => root.render(withQueryClient(client,
-    <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} verifiedCommunity />,
+    <LegacyCoinScreen {...coin} chart={null} trade={null} legacy={false} />,
   )));
   await act(async () => settleQueries(client));
   assert.equal(container.querySelectorAll('button[aria-label^="Follow $"]').length, 1);
@@ -797,10 +797,8 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
     "a full secondary-pool window leaves the primary pool's latest chart marker visible");
   assert.equal(flashes().length, 3);
   await emit({ kind: "swap", swap: { ...shared(49, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(pill()?.hasAttribute("data-large"), false);
+  assert.equal(pill()?.hasAttribute("data-large"), true, "a large buy is public, also while the viewer hides their balances");
   container.setAttribute("data-amounts", "shown");
-  await emit({ kind: "swap", swap: { ...shared(50, "4000000"), side: "buy", usd_value: "1200" } });
-  assert.equal(pill()?.hasAttribute("data-large"), true);
 
   const sharedPrimary = {
     ...shared(51, pinned.quote_amount), venue: "cetus", pool_id: primary.split(":")[1],
@@ -1207,4 +1205,23 @@ test("a coin priced in USDC has the follow icon", async () => {
   const page = document.createElement("div");
   page.innerHTML = renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...vault} legacy={false} chart={null} trade={null} />));
   assert.equal(page.querySelectorAll('button[aria-label="Follow $vaultBTC"]').length, 1);
+});
+
+test("a pool coin's page wears the check our coin list gives it", async (t) => {
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(withSitePictures(LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, verified_team: true } : row))));
+  const { document } = installTestDom();
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  const { UntrackedCoinScreen } = await import("../coins/UntrackedCoinScreen.tsx");
+  const checks = (screen: ReactElement) => {
+    const page = document.createElement("div");
+    page.innerHTML = renderToStaticMarkup(withQueryClient(createTestQueryClient(), screen));
+    return [...page.querySelectorAll('h1 [role="img"]')].map((mark) => mark.getAttribute("aria-label"));
+  };
+  assert.deepEqual(checks(<LegacyCoinScreen {...poolCoin("LEAF")} legacy={false} chart={null} trade={null} />), ["Verified"]);
+  assert.deepEqual(checks(<LegacyCoinScreen {...poolCoin("CENT")} legacy={false} chart={null} trade={null} />), []);
+  assert.deepEqual(checks(<LegacyCoinScreen {...poolCoin("BELL")} legacy={false} chart={null} trade={null} />), ["Verified community"]);
+  // The same coin before it has a pool.
+  assert.deepEqual(checks(<UntrackedCoinScreen coinType={listedType("LEAF")} name="Leaf" symbol="LEAF" trading={false} />), ["Verified"]);
 });

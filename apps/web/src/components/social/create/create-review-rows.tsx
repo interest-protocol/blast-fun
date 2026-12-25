@@ -1,14 +1,17 @@
+import type { ReactNode } from "react";
+
 import type { CreateBuyerVesting, CreateDraft, CreateIssue } from "@blast/core/web/contracts/create.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { VESTING_UNIT_LABEL } from "@blast/core/web/contracts/vesting.ts";
-import { draftQuote, draftTerms, pctText } from "@blast/core/modules/social/create/model.ts";
-import { fieldNumber, ppmPct, utc } from "@blast/core/web/format.ts";
-import { venueName } from "@blast/core/lib/format.ts";
+import { draftQuote, draftTerms } from "@blast/core/modules/social/create/model.ts";
+import { ppmPct, utc } from "@blast/core/web/format.ts";
+import { pctText, venueName } from "@blast/core/lib/format.ts";
 
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 
 import { SignLabelText } from "./fields";
-import { draftMoney, draftTarget } from "./create-money";
+import { CoinAmount, RaiseAmount } from "./amounts.tsx";
+import { feePortions, raisePortions, tokenPortions } from "./create-splits.ts";
 import { liftsFromStart, walletLabel } from "./create-field-model";
 import { PRESALE_WALLET_STEPS, presaleFeeText, presaleSignLabel, reviewLinks } from "./create-review-model";
 import type { CreateState } from "./create-store";
@@ -20,7 +23,7 @@ const DAY = 86_400_000;
 const LIFT_LABELS: Readonly<Record<number, string>> = { 1: "Last hour", 6: "Last 6 hours", 24: "Last day" };
 
 type Recipient = Readonly<{ label: string; address: string; bps: number; vest: boolean }> & CreateBuyerVesting;
-type ReviewInput = Pick<CreateState, "draft" | "fees" | "selfAddress"> & Readonly<{ allowlistWallets: number | null }>;
+type ReviewInput = Pick<CreateState, "draft" | "fees" | "logoPreview" | "logoUrl" | "selfAddress"> & Readonly<{ allowlistWallets: number | null }>;
 /** The sections of the form a group stands for, so a wrong value in one is said on its line. */
 type Group = ReviewGroup & Readonly<{ sections: readonly CreateIssue["section"][] }>;
 
@@ -30,14 +33,14 @@ export const presaleFeeRow = (fee: bigint | null): FormFact => ({ label: "Presal
 export const dayCount = (count: number) => (count === 1 ? "1 day" : `${count} days`);
 const wallets = (count: number) => (count > 0 ? count.toLocaleString("en-US") : "—");
 
-/** An amount the creator typed; a field still empty is a dash, never `$0`. */
-const money = (draft: CreateDraft, amount: number) => (amount > 0 ? draftMoney(draft, amount) : "—");
+/** An amount the creator typed; a field still empty is a dash, never `0`. */
+const money = (draft: CreateDraft, amount: number): ReactNode => (amount > 0 ? <RaiseAmount amount={amount} draft={draft} /> : "—");
 
 /** An amount worked out from the split: one that was rounded to be shown says so. From a million up it is whole, so its coin fits beside it. */
-function about(draft: CreateDraft, amount: number): string {
+function about(draft: CreateDraft, amount: number): ReactNode {
   const shown = Number(amount.toFixed(amount < 1_000_000 ? presaleTargetDecimals(draft.quote_type) : 0));
   if (shown === 0) return money(draft, amount);
-  return `${Math.abs(shown - amount) > 1e-7 ? "About " : ""}${draftMoney(draft, shown)}`;
+  return <>{Math.abs(shown - amount) > 1e-7 ? "About " : null}<RaiseAmount amount={shown} draft={draft} /></>;
 }
 
 /** How long a share vests, and its cliff on a line of its own: a schedule saved in milliseconds is long. */
@@ -54,12 +57,13 @@ const recipients = (rows: readonly Recipient[]): readonly ReviewWallet[] =>
 const walletVesting = (rows: readonly Recipient[]): readonly FormFact[] =>
   rows.flatMap((row, index) => (row.vest ? vesting(row, `Wallet ${index + 1} vests`, `Wallet ${index + 1} cliff`) : []));
 
-function coinGroup({ draft }: ReviewInput): Group {
+function coinGroup(input: ReviewInput): Group {
+  const { draft } = input;
   const after = draft.burnable ? "Burn only" : "Fixed supply";
   return {
     title: "Coin", value: `${after} · ${draft.decimals} decimals`, sections: ["token"], payees: [],
     rows: [
-      { label: "Total supply", value: fieldNumber(draft.supply) },
+      { label: "Total supply", value: <CoinAmount amount={draft.supply} state={input} /> },
       { label: "After launch", value: after },
       { label: "Decimals", value: draft.decimals },
     ],
@@ -124,9 +128,9 @@ function joinRows(draft: CreateDraft, allowlistWallets: number | null): readonly
 function raiseGroup({ draft, allowlistWallets }: ReviewInput): Group {
   // Without a start of its own the sale opens when it is published, so it has no date to name yet.
   const closes = draft.start_ms === null ? `${dayCount(draft.days)} after it opens` : utc(draft.start_ms + draft.days * DAY);
-  const target = draft.target > 0 ? draftTarget(draft) : "—";
+  const target = money(draft, draft.target);
   return {
-    title: "Raise", value: `${target} · ${dayCount(draft.days)}`, sections: ["raise", "join"], payees: [],
+    title: "Raise", value: <>{target} · {dayCount(draft.days)}</>, sections: ["raise", "join"], payees: [],
     rows: [
       { label: "Target", value: target },
       { label: "Opens", value: draft.start_ms === null ? "When you publish" : utc(draft.start_ms) },
@@ -141,10 +145,8 @@ function tokenGroup({ draft, fees }: ReviewInput): Group {
   const { buyer_vesting: buyers } = draft;
   return {
     title: "Token split", value: `Buyers ${pctText(draft.buyers_bps)} · pool ${pctText(draft.pool_bps)}`, sections: ["split"], payees: recipients(draft.token_recipients),
+    split: { portions: tokenPortions({ draft, fees }) },
     rows: [
-      { label: "Buyers", value: pctText(draft.buyers_bps) },
-      { label: "Pool", value: pctText(draft.pool_bps) },
-      { label: "Blast", value: pctText(fees.token_bps) },
       ...(buyers.vest ? [...vesting(buyers, "Buyers vest", "Buyers’ cliff"), { label: "Vesting starts", value: "At each buyer’s claim" }] : [{ label: "Buyers vest", value: "No" }]),
       ...walletVesting(draft.token_recipients),
     ],
@@ -155,15 +157,12 @@ function raiseSplitGroup({ draft, fees }: ReviewInput): Group {
   const pool = pctText(Math.max(0, draftTerms(draft, fees).lpBps));
   return {
     title: "Raise split", value: `Pool ${pool}`, sections: ["rsplit"], payees: recipients(draft.raise_recipients),
-    rows: [
-      { label: "Pool", value: pool },
-      { label: "Blast", value: pctText(fees.raise_bps) },
-      ...walletVesting(draft.raise_recipients),
-    ],
+    split: { portions: raisePortions({ draft, fees }) }, rows: walletVesting(draft.raise_recipients),
   };
 }
 
-function launchGroup({ draft, fees }: ReviewInput): Group {
+function launchGroup(input: ReviewInput): Group {
+  const { draft, fees } = input;
   const terms = draftTerms(draft, fees);
   const venue = venueName(draft.venue);
   return {
@@ -174,7 +173,7 @@ function launchGroup({ draft, fees }: ReviewInput): Group {
       { label: "Can launch", value: draft.launch_when_filled ? "At the target" : "At the scheduled end" },
       { label: "Launch window", value: `${dayCount(draft.lp_days)} after close` },
       { label: "If not launched", value: "Anyone can refund all" },
-      { label: "Pool tokens", value: fieldNumber(Number(terms.poolTokens.toPrecision(15)), draft.decimals) },
+      { label: "Pool tokens", value: <CoinAmount amount={Number(terms.poolTokens.toPrecision(15))} exact state={input} /> },
       { label: "Raise in pool", value: about(draft, terms.poolQuote) },
     ],
   };
@@ -185,11 +184,11 @@ function feesGroup({ draft, fees, selfAddress }: ReviewInput): Group {
   const self = draft.fee_recipients.find((row) => row.self);
   return {
     title: "Trading fees", value: `Holders ${pctText(draft.holders_bps)}${self ? ` · you ${pctText(self.bps)}` : ""}`, sections: ["fees"],
+    split: { portions: feePortions({ draft }), note: fees.lp_fee_meme_bps === fees.lp_fee_quote_bps ? `Of the other ${pctText(10_000 - fees.lp_fee_quote_bps)}` : "Of what Blast leaves" },
     rows: [
       ...(fees.lp_fee_meme_bps === fees.lp_fee_quote_bps
         ? [{ label: "Blast", value: `${pctText(fees.lp_fee_quote_bps)} of all fees` }]
         : [{ label: "Blast, tokens", value: `${pctText(fees.lp_fee_meme_bps)} of fees` }, { label: `Blast, ${symbol}`, value: `${pctText(fees.lp_fee_quote_bps)} of fees` }]),
-      { label: "Holders", value: `${pctText(draft.holders_bps)} of the rest` },
       ...(draft.holders_bps > 0 ? [{ label: "Holder rewards", value: "Daily" }] : []),
     ],
     payees: draft.fee_recipients.map((row, index) => ({

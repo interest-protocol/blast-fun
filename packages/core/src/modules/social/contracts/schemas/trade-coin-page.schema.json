@@ -55,7 +55,7 @@
           },
           "in_presale": {
             "type": "boolean",
-            "description": "An open presale, purchased through the commit flow."
+            "description": "True for an open presale, purchased through the commit flow. False for one that has not opened yet or is over: its coin has no market. Left out for every coin that can trade."
           },
           "quote_symbol": {
             "type": "string",

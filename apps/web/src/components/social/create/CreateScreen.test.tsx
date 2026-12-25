@@ -26,8 +26,10 @@ const { CreateScreen } = await import("./CreateScreen");
 const { CreateView } = await import("./CreateView");
 const { filledSample } = await import("../../../../../../packages/core/test/fixtures/social/create/create-fixtures.ts");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const pushed: string[] = [];
+beforeEach(() => { pushed.length = 0; });
 const router = {
-  push() {},
+  push(href: string) { pushed.push(href); },
   replace() {},
   refresh() {},
   back() {},
@@ -85,7 +87,7 @@ test("Create updates the target check when the selected coin’s price arrives",
         </SocialViewerProvider>
       </SocialAccountContext>
     </AppRouterContext>)));
-    assert.match(message() ?? "", /Wait for a price or choose another raise coin/);
+    assert.match(message() ?? "", /No price yet. Wait, or pick another coin/);
     const now = Date.now();
     await act(async () => {
       price.resolve(Response.json({
@@ -508,8 +510,7 @@ test("launch timing can be changed independently of wallet limits", async () => 
     assert.deepEqual(createStore.get().draft, { ...draft, launch_when_filled: true });
     await render();
     assert.equal(buttons[0]!.getAttribute("aria-checked"), "true");
-    const helpers = container.querySelectorAll(":is(#cr-raise, #cr-launch) .cr-either");
-    assert.equal(helpers.length, 3);
+    const helpers = ["Runs for", "Launch timing"].map((name) => container.querySelector(`[aria-label="${name}"]`)!.closest(".cr-field")!.querySelector(".cr-either")!);
     for (const helper of helpers) {
       assert.equal(helper.children[0]!.getAttribute("aria-hidden"), "false");
       assert.equal(helper.children[1]!.getAttribute("aria-hidden"), "true");
@@ -1108,7 +1109,7 @@ test("a completed presale shows success once, then Create opens a fresh editable
     assert.equal(state.allowlist, null);
     assert.equal(container.querySelector<HTMLInputElement>('[aria-label="Name"]')!.value, "");
     assert.equal(container.querySelector<HTMLFieldSetElement>("fieldset")!.disabled, false);
-    assert.doesNotMatch(container.textContent ?? "", /Your presale is published\./);
+    assert.doesNotMatch(container.textContent ?? "", /Your presale is live\./);
     assert.equal(dom.document.querySelector("canvas"), null);
   };
   const complete = () => createStore.set({ draft: filledSample(), version: 7, publishedPresaleId: `0x${"1".repeat(64)}`, publishLocked: true, reviewOpen: true });
@@ -1116,17 +1117,15 @@ test("a completed presale shows success once, then Create opens a fresh editable
     await act(async () => root.render(page()));
     assertFresh();
     await act(async () => complete());
-    assert.match(dom.document.body.textContent ?? "", /Your presale is published\./);
+    assert.deepEqual(pushed, [`/presale/0x${"1".repeat(64)}?new=1`], "the creator lands on the new presale's own page");
+    assert.equal(createStore.get().draft.name, filledSample().name, "the form is not emptied behind it");
+    assert.equal(dom.document.querySelector('[aria-label="Close"]'), null, "there is no form to go back to");
     const completedId = createStore.get().draftId;
     await act(async () => root.render(null));
     await act(async () => root.render(page()));
     assertFresh();
     assert.notEqual(createStore.get().draftId, completedId);
     assert.deepEqual(reads, [`${SOCIAL_CREATE_DRAFTS_PATH}?catalog_quotes=1&limit=1&resume=true`], "the completed draft is never fetched again");
-    await act(async () => complete());
-    assert.match(dom.document.body.textContent ?? "", /Your presale is published\./);
-    await act(async () => dom.document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
-    assertFresh();
     await act(async () => root.render(null));
     await act(async () => root.render(page("loading")));
     await act(async () => root.render(page()));
@@ -1152,7 +1151,7 @@ test("a completed presale shows success once, then Create opens a fresh editable
 });
 
 
-test("Create resumes unfinished publishing but replaces a draft published in another tab", async () => {
+test("Create resumes unfinished publishing, and opens the presale its draft became meanwhile", async () => {
   const originalFetch = globalThis.fetch;
   const draftId = "00000000-0000-4000-8000-000000000002";
   const container = dom.document.createElement("div");
@@ -1174,12 +1173,14 @@ test("Create resumes unfinished publishing but replaces a draft published in ano
           </SocialViewerProvider>
         </SocialAccountContext>
       </AppRouterContext>));
-      assert.equal(createStore.get().publishedPresaleId, null);
-      assert.equal(createStore.get().publishLocked, !publishedElsewhere);
-      assert.equal(createStore.get().reviewOpen, !publishedElsewhere);
-      assert.equal(createStore.get().draft.name, publishedElsewhere ? "" : filledSample().name);
-      assert.equal(createStore.get().draftId === draftId, !publishedElsewhere);
-      assert.equal(createStore.get().version, publishedElsewhere ? 0 : 7);
+      // Published meanwhile: in another tab, or here while the sign-in was refreshed. Never an empty form.
+      const presaleId = `0x${"2".repeat(64)}`;
+      assert.equal(createStore.get().publishedPresaleId, publishedElsewhere ? presaleId : null);
+      assert.deepEqual(pushed, publishedElsewhere ? [`/presale/${presaleId}?new=1`] : []);
+      assert.equal(createStore.get().publishLocked, true);
+      assert.equal(createStore.get().reviewOpen, true);
+      assert.equal(createStore.get().draft.name, filledSample().name);
+      assert.equal(createStore.get().draftId, draftId);
       assert.equal(dom.document.querySelector("canvas"), null);
       await act(async () => root.render(null));
     }
