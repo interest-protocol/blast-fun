@@ -189,7 +189,7 @@ function OrderWindow({ type, state, coin, price, holdings, held, onCoin, onClose
   // With no coin yet, the first step is to pick one.
   const list = picking || state.coin === null;
   return <KitWindow onOpenChange={(open) => { if (!open && !held) close(); }} open={type !== null}>
-    <KitWindowPopup onBack={picking && state.coin !== null ? () => setPicking(false) : undefined} title={list ? "Select coin" : ORDER_TITLES[shown]}>
+    <KitWindowPopup className={list ? undefined : styles.order} onBack={picking && state.coin !== null ? () => setPicking(false) : undefined} title={list ? "Select coin" : ORDER_TITLES[shown]}>
       {list ? <div className={styles.picker}>
         <TokenPicker catalogCoins={ecosystemCoinViews()} current={coin} hidden={amountsHidden} listCoins={listCoins} listHoldings={listHoldings} pins={[]} wallet={holdings}
           onPick={(picked) => { onCoin(picked); setPicking(false); }} />
