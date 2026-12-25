@@ -83,7 +83,7 @@ const coinOf = (match: CoinMatch) => ("home" in match ? match.home.address : mat
 /**
  * The coins on screen for one term: each stays where it first stood, and what the answer or a live change of Home
  * brings comes below, so a tap never lands on a row that has just moved in. The best `limit` always show; past twice
- * that, the last of the others leave.
+ * that, the last of the others leave, and what comes for them takes their places.
  */
 export function standingCoins(standing: readonly CoinMatch[], ranked: readonly CoinMatch[], limit: number, term: string): CoinMatch[] {
   const now = new Map(ranked.map((match) => [coinOf(match), match]));
@@ -91,10 +91,9 @@ export function standingCoins(standing: readonly CoinMatch[], ranked: readonly C
   const placed = new Set(standing.map(coinOf));
   const others = [...placed].filter((coin) => !best.has(coin)).slice(0, 2 * limit - best.size);
   const kept = new Set([...best, ...others]);
-  return realTickerFirst([
-    ...standing.filter((match) => kept.has(coinOf(match))).map((match) => now.get(coinOf(match)) ?? offHome(match)),
-    ...ranked.slice(0, limit).filter((match) => !placed.has(coinOf(match))),
-  ], term);
+  const coming = ranked.slice(0, limit).filter((match) => !placed.has(coinOf(match))).values();
+  const inPlace = standing.flatMap((match) => kept.has(coinOf(match)) ? now.get(coinOf(match)) ?? offHome(match) : coming.next().value ?? []);
+  return realTickerFirst([...inPlace, ...coming], term);
 }
 
 /** Whether two lists hold the same coins in the same places. */

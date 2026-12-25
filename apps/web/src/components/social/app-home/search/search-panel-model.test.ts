@@ -95,7 +95,7 @@ test("coins on screen stay where they stand; the best others come below, twice t
 
 test("with twice the page on screen, a new best coin takes the place of the last one that is not among the best", () => {
   assert.deepEqual(symbolsOf(standingCoins(named("A", "B", "C", "D"), named("E", "F"), 2, "zap")), ["A", "B", "E", "F"]);
-  assert.deepEqual(symbolsOf(standingCoins(named("A", "B", "C", "D"), named("D", "E"), 2, "zap")), ["A", "B", "D", "E"], "D is one of the best");
+  assert.deepEqual(symbolsOf(standingCoins(named("A", "B", "C", "D"), named("D", "E"), 2, "zap")), ["A", "B", "E", "D"], "D is one of the best, and does not move up to where C stood");
   assert.deepEqual(symbolsOf(standingCoins(named("A", "B", "C", "D"), named("A", "E"), 2, "zap")), ["A", "B", "C", "E"], "only one leaves for one that comes");
 });
 
