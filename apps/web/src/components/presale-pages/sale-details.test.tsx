@@ -6,9 +6,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { EMPTY_SALE_METADATA, SALE_METADATA_FIELDS, type SocialSaleMetadata } from "@blast/core/modules/social/contracts/sales.ts";
 
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
+import { fixtureCoinMarket } from "../../../test/fixtures/presale-pages/market-fixtures.ts";
 import {
   EDIT_DETAILS_FIELDS,
   coverTooLarge,
@@ -74,6 +77,24 @@ test("a raising presale wears the coin header: one matching name, its stage, Dev
   assert.equal(document.querySelectorAll("[data-follow-button]").length, 0, "the icon is the only follow control");
   assert.ok(header.querySelector('a[href="/@lucaromano"]'));
   assert.equal(document.querySelector("[data-sale-page]")?.getAttribute("data-shell-aside"), "wide", "the page asks the shell for the boards' 380px column");
+});
+
+/** On 2026-12-24 a graduated presale whose pool no chart follows offered a share card that said "Market cap \u2014" and never filled. */
+test("a graduated presale offers the share card only where a charted pool can fill it, and holds its place while the pool is read", () => {
+  const detail = fixtureDetail("kstl");
+  const trading = { ...detail, presale: { ...detail.presale, phase: "trading" as const } };
+  const pool = { id: `0x${"9".repeat(64)}`, venue: "bluefin", coin_atoms: "1", quote_atoms: "1", as_of_ms: FIXTURE_NOW };
+  function share(market?: ReturnType<typeof fixtureCoinMarket> | null) {
+    const client = createTestQueryClient();
+    if (market !== undefined) client.setQueryData([...queryKeys.home.all, "market", detail.presale.sale_token], market);
+    const page = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <SaleView detail={trading} nowMs={FIXTURE_NOW} viewerEntry={null} />)));
+    return [...page.querySelectorAll<HTMLButtonElement>('button[aria-label^="Share"]')]
+      .map((button) => `${button.getAttribute("aria-label")!.startsWith("Share card") ? "card" : "menu"}${button.disabled ? ", waiting" : ""}`);
+  }
+  assert.deepEqual(share(), ["card, waiting"]);
+  assert.deepEqual(share(fixtureCoinMarket({ pool })), ["card"]);
+  assert.deepEqual(share(fixtureCoinMarket({ pool: { ...pool, venue: "aftermath" } })), ["menu"], "a venue the chart does not follow");
+  assert.deepEqual(share(null), ["menu"], "no market answered");
 });
 
 test("a presale raising test money has no follow icon, as on a coin page", () => {

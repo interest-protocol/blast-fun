@@ -98,6 +98,26 @@ test("a newer unpriced history trade cannot inherit the previous trade's size", 
   assert.equal(quiet?.hasAttribute("data-large"), false);
 });
 
+/** On 2026-12-24 a trade paid in a coin the page could not name left an empty pill on the chart. */
+test("the chart gets no place for a trade whose size cannot be said, and its marker stays mounted", async t => {
+  const host = dom.document.createElement("div");
+  const root = createRoot(host);
+  t.after(() => act(() => root.unmount()));
+  const trade = { cursor: "10:0:1:0", timestampMs: TRADE_TIME, side: "buy", quoteAmount: 5_000_000n } as MarketTrade["trade"];
+  const render = (quote: Readonly<{ decimals: number | null; symbol: string }>) => act(() => root.render(
+    <ChartTradeContext value={{ trade, poolKey: null, receivedAt: null, ...quote, placement: "candle" }}>
+      <ChartLastTrade placement="candle" renderMarker={(at, content) => <div data-at={at}>{content}</div>} />
+    </ChartTradeContext>,
+  ));
+  await render({ decimals: null, symbol: "" });
+  const marker = host.querySelector("[data-chart-last-trade]");
+  assert.ok(marker, "the pill waits on the page for the next trade");
+  assert.equal(host.querySelector("[data-at]"), null);
+  await render({ decimals: 6, symbol: "USDC" });
+  assert.equal(host.querySelector("[data-at]")?.getAttribute("data-at"), String(TRADE_TIME));
+  assert.equal(host.querySelector("[data-chart-last-trade]"), marker);
+});
+
 test("the pill names the trade the chart drew: a tiny trade never, a trade under a dollar quietly", async t => {
   const { CREATE_QUOTE_TYPE } = await import("@blast/core/web/contracts/create.ts");
   const host = dom.document.createElement("div");

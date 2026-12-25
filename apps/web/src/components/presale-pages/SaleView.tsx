@@ -181,8 +181,8 @@ const saleLinkRows = (metadata: SocialSaleMetadata | null) => [
 ].flatMap(({ label, url }) => url ? [{ label, url }] : []);
 
 /**
- * A sale's Share, follow, project links and the creator's edits. Once it trades it shares the same card as every
- * other coin; before that there is no market cap to put on one, so Share sends the presale's page.
+ * A sale's Share, follow, project links and the creator's edits. Once it trades in a pool with a chart it shares the
+ * same card as every other coin; before that, or without one, no market cap can fill a card, so Share sends the presale's page.
  */
 function SaleHeaderLinks({ sale, details }: Readonly<{ sale: Sale; details: ReturnType<typeof useSaleDetails> }>) {
   const { metadata, editable } = details;
@@ -198,8 +198,10 @@ function SaleHeaderLinks({ sale, details }: Readonly<{ sale: Sale; details: Retu
 }
 
 function TradingSaleLinks({ sale, metadata, ...row }: Readonly<{ sale: Sale; metadata: SocialSaleMetadata | null }> & Pick<Parameters<typeof PoolCoinLinks>[0], "links" | "follow" | "children">) {
-  const { market } = useSaleMarketReads(sale);
-  return <PoolCoinLinks {...row} read={usePresalePoolRead(market?.pool)} priced={chartedPoolKey(market?.pool) !== null}
+  const { market, marketReading } = useSaleMarketReads(sale);
+  const uncharted = !marketReading && chartedPoolKey(market?.pool) === null;
+  return <PoolCoinLinks {...row} read={usePresalePoolRead(market?.pool)} reading={marketReading}
+    shareMenu={uncharted ? <SaleShareMenu metadata={metadata} sale={sale} /> : null}
     units={market && { memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }}
     coin={{ coinType: sale.sale_token, symbol: sale.symbol.replace(/^\$/, ""), name: sale.name, iconUrl: sale.icon_url, quoteSymbol: sale.quote_symbol,
       graduated: true, note: metadata?.tagline }} />;

@@ -127,7 +127,7 @@ import { CoinTopTraders } from "./CoinTopTraders.tsx";
 import { useListVisit, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import { CoinTradePlacement, CoinTerminal, useNarrowCoin } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
-import { coinMarketFacts, windowPressure, withoutHeaderFacts } from "./coin-market-facts.ts";
+import { coinMarketFacts, rowFacts, windowPressure } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
@@ -440,10 +440,10 @@ function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false
   // goes. `undefined` is a figure that has not arrived: that cell stays, holding its place with a
   // dash, because dropping it and putting it back when the read lands is what moved the chart 0.17
   // on a graduated coin whose liquidity was missing.
-  const facts = withoutHeaderFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader).filter((fact) => fact.value !== null);
-  if (facts.length === 0 && !venue) return null;
-  return <dl className={styles.stats}>
-    {facts.map(({ label, value, timing, note }) => (
+  const { cells, moved } = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
+  if (cells.length === 0 && !venue) return null;
+  return <dl className={styles.stats} data-moved-facts={moved}>
+    {cells.map(({ label, value, timing, note }) => (
       <Fact key={label} label={label} note={note} timing={timing}>
         {value === undefined ? ABSENT : label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
       </Fact>
@@ -1318,7 +1318,7 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, display
   const holders = useHoldersCell(view, streamed);
   // Three figures fit above Trade on a phone. Keep holders next to volume and liquidity.
   const phone = usePhoneLayout();
-  return <MarketOverview facts={withoutHeaderFacts(marketFacts(market, holders, poolFacts(view), fdv, phone), inHeader)}
+  return <MarketOverview facts={marketFacts(market, holders, poolFacts(view), fdv, phone)} inHeader={inHeader}
     timing={market} tradeId={tradeId} />;
 }
 
@@ -1548,9 +1548,9 @@ function ListedHeaderFacts({ tradeId, ...listed }: ListedMarket & Readonly<{ tra
 function LegacyOverview({ inHeader, ...listed }: ListedMarket & Readonly<{ inHeader: boolean }>) {
   const phone = usePhoneLayout();
   const { homeMarket, venue } = listed;
-  const facts = withoutHeaderFacts(listedFacts(listed, phone), inHeader);
+  const facts = listedFacts(listed, phone);
   return <>
-    <MarketOverview facts={venue ? [...facts, { label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> }] : facts} timing={homeMarket} />
+    <MarketOverview facts={venue ? [...facts, { label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> }] : facts} inHeader={inHeader} timing={homeMarket} />
     <CoinPositionSlot preview={!phone} />
     {homeMarket.pressure && <PressureBar pressure={homeMarket.pressure} />}
   </>;
@@ -1624,7 +1624,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
   const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
   const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={promotions.link} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
-    links={<PoolCoinLinks coin={{ coinType, symbol, name, iconUrl: logoUrl, quoteSymbol: quote.symbol, graduated }} units={units} read={price} priced
+    links={<PoolCoinLinks coin={{ coinType, symbol, name, iconUrl: logoUrl, quoteSymbol: quote.symbol, graduated }} units={units} read={price}
       follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} />} />;
   const marks = coinMarks(coinType, homeMarket.verifiedTeam);
   const mark = <CoinIdentityMarks coinName={name} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? marks.postQuantum} />;

@@ -50,10 +50,12 @@ export function ChartLastTrade({ placement, showAge = false, renderMarker }: Rea
   if (!shown) return null;
   // The viewer's own trade, or one that may be theirs, says only "Buy" or "Sell" while they hide their balances.
   const largeBuy = !hidesOwn(trade?.trader ?? null) && isLargeBuy(cue, shown, currency, ownRate, touchAudioDevice() ? 2 : 3);
-  const content = <SolidHeadline trade={trade} source={shown} cue={cue} large={largeBuy} showAge={showAge} />;
+  const activity = activityCue(trade, shown, cue, largeBuy);
+  const content = <SolidHeadline trade={trade} activity={activity} placement={placement} cue={cue} large={largeBuy} showAge={showAge} />;
   if (!renderMarker) return content;
   const pool = trade === observed ? shown.pool : trade?.pool;
-  return renderMarker(trade?.timestampMs, content, shown.chartPool === undefined || pool === shown.chartPool);
+  // With no size to say there is nothing to point at, so the chart keeps its marker hidden.
+  return renderMarker(activity ? trade?.timestampMs : undefined, content, shown.chartPool === undefined || pool === shown.chartPool);
 }
 
 /**
@@ -119,18 +121,18 @@ function activityCue(trade: LastTrade | null, source: ChartTradeSource, cue: Cha
   };
 }
 
-function SolidHeadline({ trade, source, cue, large, showAge }: Readonly<{
+function SolidHeadline({ trade, activity, placement, cue, large, showAge }: Readonly<{
   trade: LastTrade | null;
-  source: ChartTradeSource;
+  activity: SolidCue | null;
+  placement: TradePlacement;
   cue: ChartTradeCue | null;
   large: boolean;
   showAge: boolean;
 }>) {
   const status = useTradeNotice(cue, large);
-  const activity = activityCue(trade, source, cue, large);
   const showLabel = showAge && activity !== null;
   // SolidActivity stays mounted before the first event so it can tell a new print from history.
-  return <span data-chart-last-trade={source.placement}>
+  return <span data-chart-last-trade={placement}>
     {showLabel && <span>Last trade</span>}
     <SolidActivity cue={activity} showSide={showAge} />
     {showLabel && trade && <TradeAge at={trade.timestampMs} />}

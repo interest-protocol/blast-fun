@@ -62,4 +62,13 @@ export function coinMarketFacts({ liquidity, volume, buyers, holders, top, topEx
 
 /** The facts a desktop coin header shows beside the cap and the price; the row under the chart leaves them out. */
 export const HEADER_FACT_LABELS: ReadonlySet<string> = new Set(["24h volume", "Holders"]);
-export const withoutHeaderFacts = (facts: readonly MarketFact[], inHeader: boolean) => inHeader ? facts.filter((fact) => !HEADER_FACT_LABELS.has(fact.label)) : facts;
+
+/**
+ * The cells of the row under the chart: every figure this coin can have, less those a desktop header shows.
+ * `moved` counts the latter, and the stylesheet keeps their room on a narrow screen, where they come down on hydration.
+ */
+export function rowFacts(facts: readonly MarketFact[], inHeader: boolean): Readonly<{ cells: readonly MarketFact[]; moved: number | undefined }> {
+  const available = facts.filter(({ value }) => value !== null);
+  const cells = inHeader ? available.filter(({ label }) => !HEADER_FACT_LABELS.has(label)) : available;
+  return { cells, moved: available.length - cells.length || undefined };
+}

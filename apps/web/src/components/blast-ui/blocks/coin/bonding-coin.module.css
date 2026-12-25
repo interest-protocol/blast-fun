@@ -2090,21 +2090,15 @@
   @media (width > 760px) {
     .page[data-coin-page] .terminalHeader > [data-recent-coins] { display: none; }
   }
-  /* Liquidity, volume and holders move from the hidden header into the overview on hydration. A listed coin with only its volume there keeps one row. */
-  .page[data-bonding-coin] .marketChart:has([data-header-facts]) .marketStats .stats {
+  /* The figures a desktop header holds come down into this row on hydration: it keeps the room of as many cells. */
+  .page[data-coin-page] .marketChart .stats[data-moved-facts] {
     grid-auto-rows: 1fr;
-    &::before { content: ""; grid-column: span 3; }
-  }
-  .page[data-legacy-coin] .marketChart:has([data-header-facts] > :nth-child(2)) .marketStats .stats {
-    grid-auto-rows: 1fr;
-    &::before { content: ""; grid-column: span 3; }
-  }
-  .page[data-bonding-coin] .marketChart:has([data-header-facts]) .curveMetrics .marketStats .stats::before {
-    grid-column: span 2;
+    &::before { content: ""; }
+    &[data-moved-facts="2"]::before { grid-column: span 2; }
   }
   @container (width < 44rem) {
-    .page[data-bonding-coin] .marketChart:has([data-header-facts]) .marketStats .stats,
-    .page[data-legacy-coin] .marketChart:has([data-header-facts] > :nth-child(2)) .marketStats .stats {
+    /* Six with those two, so the same two even rows. */
+    .page[data-coin-page] .marketChart .marketStats .stats[data-moved-facts="2"]:has(> :nth-child(4):last-child) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }

@@ -38,7 +38,7 @@ function mountLinks(t: test.TestContext) {
       await act(async () => root.render(withQueryClient(client,
         <CoinPriceCurrencyProvider quoteType={quote.type} quoteSymbol={quote.symbol}>
           <ChartMarketCapSupply value={supply}>
-            <PoolCoinLinks coin={{ ...COIN, quoteSymbol: quote.symbol }} units={{ memeDecimals: 6, quoteDecimals: 6 }} read={read} priced follow={null} />
+            <PoolCoinLinks coin={{ ...COIN, quoteSymbol: quote.symbol }} units={{ memeDecimals: 6, quoteDecimals: 6 }} read={read} follow={null} />
           </ChartMarketCapSupply>
         </CoinPriceCurrencyProvider>)));
       await act(async () => settleQueries(client));
