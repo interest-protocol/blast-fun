@@ -731,12 +731,15 @@
   font-variant-numeric: tabular-nums;
 }
 .quote { display: flex; flex-wrap: wrap; align-items: baseline; gap: .125rem .5rem; min-width: 0; flex-basis: 100%; }
+/* The figure and its label. A phone sets them on one line over the price and the move; elsewhere the headline lays them out itself. */
+.quoteLead { display: contents; }
 .quoteLabel { color: var(--muted); font-size: .75rem; flex-basis: 100%; }
 .headerPrice .quote strong { color: var(--market-value); font-size: 1.75rem; font-weight: 700; line-height: 2rem; letter-spacing: -.035em; }
-.headerPrice .quote .priceChange { white-space: nowrap; font-size: .9375rem; font-weight: 600; color: var(--muted); }
-.headerPrice .quote .priceChange[data-direction="up"] { color: var(--up); }
-.headerPrice .quote .priceChange[data-direction="down"] { color: var(--down); }
-.headerPrice .quote .priceChange > span { color: var(--muted); font-size: .75rem; font-weight: 500; }
+.headerPrice :is(.quote, .capPrice) .priceChange { white-space: nowrap; font-size: .9375rem; font-weight: 600; color: var(--muted); }
+.headerPrice :is(.quote, .capPrice) .priceChange[data-direction="up"] { color: var(--up); }
+.headerPrice :is(.quote, .capPrice) .priceChange[data-direction="down"] { color: var(--down); }
+.headerPrice :is(.quote, .capPrice) .priceChange > span { color: var(--muted); font-size: .75rem; font-weight: 500; }
+.headerPrice .capPrice:empty { display: none; }
 .headerPrice .marketPrice .capPrice { flex-basis: auto; font-size: .8125rem; line-height: 1.25rem; min-height: 1.25rem; }
 .headerPrice .marketPrice .capPrice strong { color: var(--market-value); font: inherit; font-weight: 550; letter-spacing: 0; }
 .headerPrice .holderLine {
@@ -1195,7 +1198,7 @@
 .page[data-coin-page] .quoteLabel { flex-basis: auto; font-size: .875rem; font-weight: 600; }
 .page[data-coin-page] .quoteLabel[data-cap-label] { font-size: 0; }
 .page[data-coin-page] .quoteLabel[data-cap-label]::after { content: "MC"; font-size: 1rem; }
-.page[data-coin-page] .quote > :is(strong, .priceHold) { order: -1; }
+.page[data-coin-page] .quoteLead > :is(strong, .priceHold) { order: -1; }
 .page[data-coin-page] .headerMetadata { gap: .25rem .5rem; }
 /* Live data stopped: an amber word covers one label, which keeps its space so no figure moves. Under a market cap
    that is the "Price" label: the cap's own opens what it counts. */
@@ -1265,23 +1268,40 @@
   .page[data-coin-page] .stage { order: -2; }
   .page[data-coin-page] .headerPrice { grid-area: price; display: flex; align-items: center; margin: .25rem 0 0; }
   .page[data-coin-page] .headerPrice .marketPriceRow { inline-size: 100%; }
+  /* Five places, the same for every coin and sized without their figures: nothing moves when a figure lands, and
+     one a coin never has leaves its place empty. */
   .page[data-coin-page] .headerPrice .marketPrice {
-    flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem;
+    display: grid; grid-template-columns: min(21.5%, 11rem) min(27.5%, 14.5rem) repeat(3, min(17%, 9rem)) minmax(0, 1fr);
+    align-items: start; gap: .5rem 0;
     font-variant-numeric: tabular-nums; padding-block-start: .5rem;
   }
-  .page[data-coin-page] .headerPrice .marketPrice .quote { order: -2; }
-  /* Room for a usual figure while it is a dash, so one landing does not push the others aside. */
-  .page[data-coin-page] .headerPrice .marketPrice .quote { min-inline-size: 5.5rem; }
-  .page[data-coin-page] .headerPrice .marketPrice .capPrice { min-inline-size: 4.5rem; }
-  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { min-inline-size: 3rem; }
-  /* Label over value; a 24h move, where a page passes one, sits beside the value. */
-  .page[data-coin-page] .headerPrice .quote {
-    display: grid; grid-template-columns: auto auto; align-items: center; gap: 0 .5rem; flex-basis: auto; min-block-size: 0;
+  .page[data-coin-page] .headerPrice .marketPrice > * { grid-column: 1 / -1; }
+  .page[data-coin-page] .headerPrice .marketPrice > .quote { grid-area: 1 / 1; }
+  .page[data-coin-page] .headerPrice .marketPrice > .capPrice { grid-area: 1 / 2; }
+  /* With no market cap the price leads, and takes both places. */
+  .page[data-coin-page] .headerPrice .marketPrice > .quote:has(.quoteLabel:not([data-cap-label])) { grid-column: 1 / 3; }
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="24h volume"] { grid-area: 1 / 3; }
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="Holders"] { grid-area: 1 / 4; }
+  .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { grid-area: 1 / 5; }
+  @container (width < 40rem) {
+    .page[data-coin-page] .headerPrice .marketPrice { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .page[data-coin-page] .headerPrice .marketPrice > .capPrice { grid-column: 2 / -1; }
+    .page[data-coin-page] .headerPrice .marketPrice > .quote:has(.quoteLabel:not([data-cap-label])) { grid-column: 1 / -1; }
+    .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="24h volume"] { grid-area: 2 / 1; }
+    .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="Holders"] { grid-area: 2 / 2; }
+    .page[data-coin-page] .headerPrice .headerFacts > [data-market-fact="USD high"] { grid-area: 2 / 3; }
   }
-  .page[data-coin-page] .headerPrice .quote > .quoteLabel { grid-column: 1 / -1; }
-  .page[data-coin-page] .headerPrice .quote > :is(strong, .priceHold) { order: 1; }
-  .page[data-coin-page] .headerPrice .quote > .priceChange { order: 2; font-size: .75rem; }
-  .page[data-coin-page] .headerPrice .capPrice { display: flex; flex-direction: column; flex-basis: auto; gap: 0; min-block-size: 0; }
+  /* Label over value; the 24h move sits beside the price. */
+  .page[data-coin-page] .headerPrice .quote {
+    display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 .5rem; min-block-size: 0;
+  }
+  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel { grid-column: 1 / -1; }
+  .page[data-coin-page] .headerPrice .quoteLead > :is(strong, .priceHold) { order: 1; }
+  .page[data-coin-page] .headerPrice .priceChange { order: 2; font-size: .75rem; line-height: 1.5rem; }
+  .page[data-coin-page] .headerPrice .capPrice:not(:empty) {
+    display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0 .5rem; min-block-size: 0;
+  }
+  .page[data-coin-page] .headerPrice .capPrice > span:first-child { grid-column: 1 / -1; }
   .page[data-coin-page] .headerPrice .quoteLabel { position: relative; block-size: 1rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
   .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label]::after { content: "Market cap"; font-size: .8125rem; }
   .page[data-coin-page] .marketPrice[data-delayed] .quoteLabel:not([data-cap-label])::after,
@@ -1290,11 +1310,10 @@
   .page[data-coin-page] .headerPrice .quoteLabel[data-cap-label] .explained {
     position: absolute; inset: 0; margin: 0; padding: 0; min-block-size: 0; block-size: auto;
   }
-  .page[data-coin-page] .headerPrice :is(.quoteLabel:not([data-cap-label]), .capPrice > span) { font-size: .8125rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
+  .page[data-coin-page] .headerPrice :is(.quoteLabel:not([data-cap-label]), .capPrice > span:first-child) { font-size: .8125rem; font-weight: 400; line-height: 1rem; color: var(--muted); }
   .page[data-coin-page] .headerPrice .quote strong { font-size: 1.375rem; line-height: 1.5rem; letter-spacing: -.02em; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice strong { font-size: .9375rem; line-height: 1.5rem; font-weight: 600; }
   .page[data-coin-page] .headerPrice .headerFacts { display: contents; }
-  .page[data-coin-page] .headerPrice .headerFacts > div:last-child { align-items: end; }
   .page[data-coin-page] .headerPrice .headerFacts > div { flex-direction: column; align-items: flex-start; gap: 0; }
   .page[data-coin-page] .headerPrice .headerFacts dt { font-size: .8125rem; line-height: 1rem; }
   .page[data-coin-page] .headerPrice .headerFacts dd { font-size: 1rem; line-height: 1.5rem; }
@@ -1303,7 +1322,7 @@
   }
   /* The last trade, then your position, each on a short line under the figures. */
   .page[data-coin-page] .headerPrice .marketPrice > :is(:global([data-chart-last-trade="headline"]), .holderLine) {
-    flex-basis: 100%; justify-content: flex-end; font-size: .75rem; line-height: 1rem;
+    font-size: .75rem; line-height: 1rem;
     contain: inline-size; /* the figures, not these lines, size the column */
   }
   /* One line from the first paint, so the chart under it stays put when the trade and the wider figures arrive. */
@@ -1348,10 +1367,11 @@
 }
 @media (max-width: 760px) {
   .page[data-coin-page] .terminalHeader {
-    grid-template-columns: minmax(0, 1fr) minmax(min(7.5rem, 40%), auto);
+    /* The market cap, over the day's move and the price. The price comes last, so it ends on the edge with or without a move. */
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas: "history history" "identity price" "identity unit" "trade trade" "position position";
     min-block-size: calc(var(--coin-heading-height, 4rem) + var(--phone-history-height, 0px));
-    gap: 0 .5rem;
+    gap: 0;
     padding: .25rem var(--coin-chart-heading-inset, .5rem) .5rem;
   }
   /* Reserve the shell, identity, trade buttons and gap before the measured dock takes over. */
@@ -1360,7 +1380,7 @@
     --coin-plot-top: calc(var(--shell-header-height, 3rem) + var(--phone-history-height, 0px) + var(--coin-heading-height) + env(safe-area-inset-top, 0px));
     --coin-plot-estimate: calc(var(--coin-plot-top) + 3.25rem + var(--shell-phone-nav-height, 4.5rem));
   }
-  .marketChart:has(.terminalHeader > [data-recent-coins="tabs"]:not(:empty)) {
+  .marketChart:has(.terminalHeader > [data-recent-coins]:not(:empty)) {
     --phone-history-height: 44px;
     /* Reserve the same line above the dock through feed reconnects. */
     --phone-status-height: 1.25rem;
@@ -1369,10 +1389,34 @@
   .marketChart:has(.headerPrice [data-chart-last-trade="headline"]) {
     --coin-heading-height: 5.25rem;
   }
-  .page[data-coin-page] .headerPrice .quote { align-self: end; }
-  .page[data-coin-page] .headerPrice .quote > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quote > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
-  .page[data-coin-page] .headerPrice .marketPrice .capPrice { align-self: start; }
-  .page[data-coin-page] .marketPrice[data-delayed] .capPrice > span:first-child::after { inset-inline-end: .25rem; }
+  /* With no market cap, the price stands over its own longer label and the move. */
+  .marketChart:has(.headerPrice .quoteLabel:not([data-cap-label])) { --coin-heading-height: 4.5rem; }
+  .page[data-coin-page] .headerPrice .quote { display: contents; }
+  .page[data-coin-page] .headerPrice .quoteLead {
+    grid-area: price; align-self: end;
+    display: flex; align-items: center; justify-content: flex-end; column-gap: .5rem;
+    text-align: end;
+  }
+  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
+  .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) {
+    display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; white-space: nowrap;
+  }
+  .page[data-coin-page] .headerPrice .capPrice .priceChange { order: -1; }
+  /* A dollar figure under the cap needs no "Price": the word is still read out, and comes back to say "Delayed",
+     in the move's place. A move in dollars beside a price in SUI goes too. The ticker needs the room, and the 1D tile
+     under the chart keeps the move. */
+  .page[data-coin-page] .headerPrice .marketPrice:not([data-delayed]) .capPrice > span:first-child,
+  .page[data-coin-page] .headerPrice .marketPrice[data-delayed] .capPrice .priceChange,
+  .page[data-coin-page] .headerPrice .capPrice .priceChange[data-names-dollars] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* The word needs its own room: it is longer than the "Price" it stands for. */
+  .page[data-coin-page] .headerPrice .marketPrice[data-delayed] .capPrice > span:first-child { font-size: 0; }
+  .page[data-coin-page] .headerPrice .marketPrice[data-delayed] .capPrice > span:first-child::after { position: static; font-size: .75rem; }
   .page[data-coin-page] .marketPrice[data-delayed] .quoteLabel:not([data-cap-label])::after { inset-inline-end: 0; }
   /* A phone reads these under the chart; the server's page, which cannot know it draws for a phone, still carries them. */
   .page[data-coin-page] .headerPrice .headerFacts { display: none; }
@@ -1387,6 +1431,7 @@
     column-gap: .5rem;
   }
   .terminalHeader .headerIdentity, .terminalHeader .identity h1 { min-inline-size: 0; }
+  .page[data-coin-page] .terminalHeader .headerIdentity { padding-inline-end: .5rem; }
   .terminalHeader .coinName > [data-copy-value],
   .terminalHeader .coinName > :global(.ticker),
   .terminalHeader .coinName .coinNameText, .terminalHeader .coinName .mobileCoinSymbol {
@@ -1396,24 +1441,21 @@
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  .page[data-coin-page] .headerPrice .quote { display: grid; grid-template-columns: auto auto; align-items: center; }
   .page[data-coin-page] .headerPrice .quote strong { font-size: 1.5rem; }
   /* The full pool label beside a price can leave less room than the coin icon. */
-  .page[data-coin-page] .headerPrice .quote:has(.quoteLabel:not([data-cap-label])) {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: end;
-    align-content: center;
-    row-gap: 0;
+  .page[data-coin-page] .headerPrice .quoteLead:has(.quoteLabel:not([data-cap-label])) {
+    flex-direction: column;
+    align-items: flex-end;
   }
   .page[data-coin-page] .headerPrice .quoteLabel:not([data-cap-label]) {
     font-size: .75rem;
     line-height: 1rem;
     font-weight: 500;
   }
-  .page[data-coin-page] .headerPrice .marketPrice:has(.quoteLabel:not([data-cap-label])) > [data-chart-last-trade] {
-    grid-column: 1 / -1;
-  }
-  .page[data-coin-page] .headerPrice .quote .priceChange { grid-column: 1 / -1; }
+  .page[data-coin-page] .headerPrice .priceChange { line-height: 1.25rem; white-space: nowrap; }
+  .page[data-coin-page] .headerPrice .quote .priceChange { grid-area: unit; justify-self: end; }
+  /* A smaller 24h suffix on the same baseline must fit inside the 20px row. */
+  .page[data-coin-page] .headerPrice .priceChange > span { line-height: 1rem; }
   .page[data-coin-page] .headerPrice .marketPrice > [data-chart-last-trade] { gap: .25rem; flex-wrap: wrap; }
   .page[data-coin-page] .headerPrice .marketPrice > [data-chart-last-trade] > span:first-child:not([data-solid-activity]) {
     position: absolute;
@@ -1422,25 +1464,10 @@
     overflow: hidden;
     clip-path: inset(50%);
   }
-  /* Pool coins share the last trade's row with the daily move, even while either read is pending. */
   .page[data-coin-page] .headerPrice .marketPrice > [data-chart-last-trade="headline"] {
     line-height: 1rem;
     min-block-size: 1.25rem;
   }
-  .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote:has(.priceChange) {
-    grid-row: price-start / trade-end;
-    grid-template-rows: subgrid;
-    align-self: stretch;
-    row-gap: 0;
-  }
-  .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote .priceChange {
-    grid-row: 3;
-    line-height: 1.25rem;
-    --suffix-line: 1rem;
-  }
-  /* A smaller 24h suffix on the same baseline must fit inside the 20px row. */
-  .page[data-coin-page] .marketPrice .quote .priceChange > span { line-height: var(--suffix-line, inherit); }
-  .page[data-coin-page] .marketPrice:has(.quote .priceChange) > [data-chart-last-trade="headline"] { grid-column: 1; }
   .page[data-coin-page] .headerPrice [data-chart-last-trade] time { margin-inline-start: .25rem; }
 
   .page[data-coin-page] .headerMetadata { gap: 0 .25rem; }
@@ -1566,7 +1593,7 @@
 }
 @media (max-width: 410px) {
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
-  .page[data-coin-page] .headerPrice .quote > .quoteLabel:not([data-cap-label]) ~ strong, .page[data-coin-page] .headerPrice .quote > .quoteLabel:not([data-cap-label]) ~ .priceHold > strong { font-size: 1.375rem; }
+  .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel:not([data-cap-label]) ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel:not([data-cap-label]) ~ .priceHold > strong { font-size: 1.375rem; }
 }
 @media (max-width: 360px) {
   .page[data-coin-page] .headerMetadata { column-gap: 0; }
@@ -1579,12 +1606,18 @@
     justify-items: start;
     line-height: 1.25rem;
   }
-  .page[data-coin-page] .headerPrice .marketPrice .capPrice { max-inline-size: 8rem; }
-  .page[data-coin-page] .headerPrice .quote,
-  .page[data-coin-page] .headerPrice .quote:has(.quoteLabel:not([data-cap-label])) {
-    justify-content: end; justify-items: end; text-align: end;
-  }
   .page[data-coin-page] .headerPrice .quote strong { font-size: 1.25rem; }
+  .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) { gap: .25rem; }
+  /* The ticker needs this room; the 1D tile under the chart names the same day. */
+  .page[data-coin-page] .headerPrice .capPrice .priceChange > span:not([data-short-period]) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .page[data-coin-page] .terminalHeader .identity h1 { font-size: 1rem; }
+  .page[data-coin-page] .terminalHeader .headerIdentity { padding-inline-end: .25rem; }
 }
 
 .positionSlot { display: contents; }
@@ -1856,7 +1889,7 @@
 .presaleHead { display: flex; flex-direction: column; gap: .25rem; min-inline-size: 0; }
 .presaleTitle { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; min-inline-size: 0; }
 .presaleHead .identity { min-inline-size: 0; max-inline-size: 100%; padding: 0; gap: .75rem; align-items: center; }
-.presaleHead .identity h1 { margin: 0; font-size: 1.375rem; line-height: 1.75rem; }
+.presaleHead .identity h1 { margin: 0; font-size: 1.25rem; line-height: 1.5rem; }
 .presaleHead .identity .coinName { align-items: center; }
 .presaleHead .identity .byline:empty { display: none; }
 .presaleHead .identity .heroMark { padding: 0; }
@@ -1865,17 +1898,38 @@
 .presaleHead .headerMetadata .addresses { --address-preview: none; gap: .25rem; font-size: .8125rem; font-weight: 550; }
 .presaleHead .headerMetadata .addresses .creator { --address-preview: inline; max-inline-size: 11rem; white-space: nowrap; }
 .presaleHead .headerMetadata .coinActions { gap: .25rem; }
+/* One row for the name at any length, so the page arrives at the height its loading frame held. */
+@media not all and (max-width: 760px) {
+  .presaleTitle { flex-wrap: nowrap; }
+  .presaleHead .identity .coinName { flex-wrap: nowrap; }
+  .presaleHead .identity .coinName > :not(.coinNameText) { flex: none; }
+  .presaleHead .identity .coinNameText { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .presaleTitle > :last-child { flex: none; }
+}
 @media (max-width: 760px) {
+  /* A coin page's picture, name and gaps on a phone, `.terminalHeader` above. */
+  .presaleHead .identity { column-gap: .5rem; min-block-size: 3rem; }
+  .presaleHead .identity .heroMark { padding-inline: .125rem; }
+  .presaleHead .identity .heroMark > span { inline-size: 3rem; block-size: 3rem; }
+  .presaleHead .identity h1 { font-size: 1.0625rem; }
   .presaleHead .identity[data-compact] .coinName { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .presaleHead .identity[data-compact] .coinName[data-has-symbol] .coinNameText { display: block; }
   .presaleHead .identity[data-compact] .mobileCoinSymbol { display: none; }
   .presaleHead .identity[data-compact] .secondaryCoinSymbol { display: inline; font-size: .75rem; line-height: 1.25rem; }
-  /* Two rows of 44px targets, as the coin page's phone card has: the addresses, then the icons. */
-  .presaleHead .headerMetadata { flex-wrap: wrap; gap: 0; min-block-size: 5.5rem; font-size: .875rem; color: var(--ink); }
-  .presaleHead .headerMetadata .addresses { flex-wrap: nowrap; font-size: .875rem; font-weight: 500; }
-  /* One line at any count: a creator with every link has eight icons, which narrow a little on the smallest phones. */
-  .presaleHead .headerMetadata .coinActions { flex-wrap: nowrap; gap: 0; }
-  .presaleHead .headerMetadata .projectLink { flex: 0 1 2.75rem; min-inline-size: 0; min-block-size: 2.75rem; color: var(--ink); }
+  /* One row of 44px targets at any count: the addresses, then Share, Follow and a creator's edit. The project's own
+     links are the chips in About. */
+  .presaleHead .headerMetadata { flex-wrap: nowrap; gap: .25rem; min-block-size: 2.75rem; font-size: .875rem; color: var(--ink); }
+  .presaleHead .headerMetadata .addresses { flex: 1 1 0; justify-content: start; min-inline-size: 0; flex-wrap: nowrap; font-size: .875rem; font-weight: 500; }
+  .presaleHead .headerMetadata .addresses .creator { --address-preview: none; }
+  .presaleHead .headerMetadata .coinActions { inline-size: auto; flex: none; flex-wrap: nowrap; gap: 0; margin: 0; }
+  .presaleHead .headerMetadata .coinActions > a { display: none; }
+  .presaleHead .headerMetadata .projectLink { min-inline-size: 2.75rem; min-block-size: 2.75rem; color: var(--ink); }
+}
+@media (max-width: 410px) {
+  .presaleHead .identity .heroMark > span { inline-size: 2.5rem; block-size: 2.5rem; }
+}
+@media (max-width: 360px) {
+  .presaleHead .identity h1 { font-size: 1rem; }
 }
 
 .coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -2032,25 +2086,19 @@
 
 /* The narrow terminal leads with identity and valuation. Keep controls within thumb reach. */
 @media (max-width: 1024px) {
-  .page[data-coin-page] .terminalHeader > :is(.headerMetadata, [data-recent-coins=""]) { display: none; }
+  .page[data-coin-page] .terminalHeader > .headerMetadata { display: none; }
   @media (width > 760px) {
     .page[data-coin-page] .terminalHeader > [data-recent-coins] { display: none; }
   }
-  /* Liquidity, volume and holders move from the hidden header into the overview on hydration. A listed coin with only its volume there keeps one row. */
-  .page[data-bonding-coin] .marketChart:has([data-header-facts]) .marketStats .stats {
+  /* The figures a desktop header holds come down into this row on hydration: it keeps the room of as many cells. */
+  .page[data-coin-page] .marketChart .stats[data-moved-facts] {
     grid-auto-rows: 1fr;
-    &::before { content: ""; grid-column: span 3; }
-  }
-  .page[data-legacy-coin] .marketChart:has([data-header-facts] > :nth-child(2)) .marketStats .stats {
-    grid-auto-rows: 1fr;
-    &::before { content: ""; grid-column: span 3; }
-  }
-  .page[data-bonding-coin] .marketChart:has([data-header-facts]) .curveMetrics .marketStats .stats::before {
-    grid-column: span 2;
+    &::before { content: ""; }
+    &[data-moved-facts="2"]::before { grid-column: span 2; }
   }
   @container (width < 44rem) {
-    .page[data-bonding-coin] .marketChart:has([data-header-facts]) .marketStats .stats,
-    .page[data-legacy-coin] .marketChart:has([data-header-facts] > :nth-child(2)) .marketStats .stats {
+    /* Six with those two, so the same two even rows. */
+    .page[data-coin-page] .marketChart .marketStats .stats[data-moved-facts="2"]:has(> :nth-child(4):last-child) {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
@@ -2140,7 +2188,7 @@
   }
   .page[data-coin-page] .headerPrice { margin: 0; }
   /* The last trade and your position each keep their own line, as on desktop. Beside the figures they crush them. */
-  .page[data-coin-page] .headerPrice .marketPrice { padding: 0; border: 0; gap: 0 1rem; }
+  .page[data-coin-page] .headerPrice .marketPrice { grid-template-columns: 7rem 14.5rem; gap: 0; padding: 0; }
   .page[data-coin-page] .headerPrice .headerFacts { display: none; }
   .chartActions { padding-inline: 0; }
 }

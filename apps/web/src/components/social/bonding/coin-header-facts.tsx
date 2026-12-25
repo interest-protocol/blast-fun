@@ -44,8 +44,13 @@ function RecordedHighFigure({ high }: Readonly<{ high: RecordedHigh }>) {
   </KitPopover>;
 }
 
-export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId }: Readonly<{
+/**
+ * The day's volume and the holders stand on every coin: with no figure they hold their place with a dash, or with `pending`
+ * while the read that could answer is out. The high comes last and leaves no hole, so a coin that can have none has no label.
+ */
+export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId, pending }: Readonly<{
   facts: readonly MarketFact[]; coinType: string | null; high?: RecordedHigh; price: string | null | undefined; tradeId: string | null;
+  pending?: ReactNode;
 }>) {
   useRaiseAllTimeHigh(coinType, price, useQuoteAtomUsd());
   // The figure is the chart's, so the two always agree.
@@ -53,7 +58,10 @@ export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId }: Rea
   let highest: ReactNode = <WaitingFigure sample="00.0K" />;
   if (charted) highest = <CoinCapFigure cap={charted} tradeId={null} />;
   else if (charted === null) highest = high ? <RecordedHighFigure high={high} /> : null;
-  const shown = facts.filter((fact) => HEADER_FACT_LABELS.has(fact.label))
-    .map((fact) => fact.label === "Holders" && typeof fact.value === "string" ? { ...fact, value: <HoldersShortcut count={fact.value} /> } : fact);
+  const shown = Array.from(HEADER_FACT_LABELS, (label) => {
+    const fact = facts.find((candidate) => candidate.label === label);
+    const value = fact?.value ?? pending;
+    return { ...fact, label, value: label === "Holders" && typeof value === "string" ? <HoldersShortcut count={value} /> : value };
+  });
   return <HeaderFacts tradeId={tradeId} facts={[...shown, { label: "USD high", value: highest }]} />;
 }

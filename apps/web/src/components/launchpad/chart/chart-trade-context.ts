@@ -13,7 +13,8 @@ export type ChartTrade = Pick<MarketTrade["trade"], "cursor" | "timestampMs" | "
 
 export type ChartTradeCue = Pick<ChartTrade, "cursor" | "timestampMs" | "side" | "quoteAmount" | "trader">;
 
-export type TradePlacement = "chart" | "headline" | "candle";
+/** On the newest candle, or in the header of a page that has no chart to carry it. */
+export type TradePlacement = "headline" | "candle";
 
 export type ChartTradeSource = Readonly<{
   /** Null for trades known through catch-up or a retained market read. */
@@ -23,11 +24,18 @@ export type ChartTradeSource = Readonly<{
   quoteType?: string | null;
   tradeUsd?: string | null;
   venue?: string;
-  placement?: TradePlacement;
+  /** The pool this trade was in, when the source follows several of the coin's pools. */
+  pool?: string;
+  /** The one pool whose candles the chart draws, when trades come from several. */
+  chartPool?: string;
+  placement: TradePlacement;
 }> & (
   | Readonly<{ poolKey: string; trade: ChartTrade | null }>
   | Readonly<{ poolKey: null; trade: ChartTradeCue | null }>
 );
+
+/** A coin's newest trade in any of its pools: `poolKey` is null, so it never moves a candle, and `pool` says where it was. */
+export type CoinTradeCue = Omit<ChartTradeSource, "poolKey" | "placement" | "trade"> & Readonly<{ trade: ChartTradeCue }>;
 
 export const ChartTradeContext = createContext<ChartTradeSource | null>(null);
 export const PoolCandleTradeContext = createContext<CandleTrade | null>(null);

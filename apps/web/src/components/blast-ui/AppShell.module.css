@@ -2,7 +2,7 @@
 
 /* ---------- frame ---------- */
 /* One rail and header on a 160rem workspace. A page is one of two widths inside it: a reading page
-   (forms, lists, records) stops at 67.5rem and centres; Home and a coin's terminal use the whole workspace.
+   (forms, lists, records) stops at 67.5rem and centres; Home, a coin's terminal and a presale use the whole workspace.
    A page with one short column can be narrower still. A new page is a reading page until it says otherwise. */
 /* What the shell learns from the page inside it, it says as a custom property on itself, or the part asks `:has()` about
    itself. Never `.shell:has(…) .part`: the browser then restyles the whole page each time anything is added to it. */

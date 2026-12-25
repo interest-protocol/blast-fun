@@ -146,28 +146,28 @@ function CoinRail(props: RailProps) {
 }
 
 // A pinned coin can precede this one. Wait for the saved order before placing a label.
-function PendingTabs() {
+function PendingRow() {
   return <div className={styles.pending} aria-hidden="true"><SkeletonBox className={styles.loading} /></div>;
 }
 
-function SavedCoins({ scope, coin, tabs }: Readonly<{ scope: string; coin: RecentCoin; tabs: boolean }>) {
+function SavedCoins({ scope, coin }: Readonly<{ scope: string; coin: RecentCoin }>) {
   const phone = usePhoneLayout();
   const [store] = useState(() => recentStore(scope, coin));
   const history = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
-  if (!history) return tabs ? <PendingTabs /> : null;
-  if (history.coins.length < (tabs ? 1 : 2)) return null;
-  return <CoinRail coin={coin} history={history} store={store} compact={tabs && phone} />;
+  if (!history) return <PendingRow />;
+  if (!history.coins.length) return null;
+  return <CoinRail coin={coin} history={history} store={store} compact={phone} />;
 }
 
-export function RecentCoins({ tabs = false, raising = false, ...props }: CoinVisit & { tabs?: boolean; raising?: boolean }) {
+export function RecentCoins({ raising = false, ...props }: CoinVisit & { raising?: boolean }) {
   const account = useContext(SocialAccountContext);
   const viewer = useSocialViewer();
   const scope = viewer.sessionPending || viewer.signingOut ? null : historyKey(account);
   const coin = recentCoin(props);
   useRecordVisit(coin, !raising);
   useEffect(() => { if (coin?.symbol) namePage(coin.symbol); }, [coin?.coinType, coin?.symbol]);
-  return <div className={tabs ? styles.tabs : styles.slot} data-recent-coins={tabs ? "tabs" : ""}>
-    {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} tabs={tabs} />
-      : tabs && coin && <PendingTabs />}
+  return <div className={styles.recent} data-recent-coins="">
+    {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} />
+      : coin && <PendingRow />}
   </div>;
 }
