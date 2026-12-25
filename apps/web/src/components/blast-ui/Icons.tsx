@@ -364,7 +364,7 @@ export function VerifiedBadge({ className, size }: IconProps) {
   );
 }
 
-/** Coins: the trader's own followed coins, and Quick Buy Settings, where they set what each quick buy spends. */
+/** Coins: the trader's own followed coins, and Buy preset, where they set what each quick buy spends. */
 export const CoinsIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="9" cy="9" r="5.5" />

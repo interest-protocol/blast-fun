@@ -737,7 +737,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   await act(async () => activityTab("Top traders").click());
   const ranking = container.querySelector('[data-activity-panel="top"]');
   assert.match(ranking?.textContent ?? "", /Traders unavailable/);
-  const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Retry");
+  const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Try again");
   assert.ok(retryTraders);
   refuseGapRead = false;
   await act(async () => { retryTraders.click(); await settleQueries(client); });

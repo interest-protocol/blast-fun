@@ -2287,7 +2287,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (port
 | `desktop-header-unavailable` | Header with no portfolio valuation | desktop |
 | `desktop-header-empty` | Header, zero portfolio and zero balances | desktop |
 | `desktop-header-loading` | Header with balance and account controls waiting for the active wallet | desktop |
-| `desktop-header-preset` | Header, Quick Buy Settings open | desktop |
+| `desktop-header-preset` | Header, Buy preset open | desktop |
 | `desktop-header-shortcuts` | Hotkeys (from the rail, Search or ?): press a key chip, then a key; Escape cancels | desktop |
 | `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |
 | `desktop-home-frame-empty` | Home frame, a trader at $0 | desktop |
@@ -2296,7 +2296,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (port
 | `desktop-home-frame-portfolio-deposit` | Home frame, portfolio drawer on its Deposit page | desktop |
 | `desktop-home-frame-portfolio-withdraw` | Home frame, portfolio drawer on its Withdraw page | desktop |
 | `desktop-home-frame-portfolio-bridge` | Home frame, portfolio drawer on its Bridge page | desktop |
-| `desktop-home-frame-preset` | Home frame, Quick Buy Settings open | desktop |
+| `desktop-home-frame-preset` | Home frame, Buy preset open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-hints` | Header, market events in the pill: bonded, big launch, 90% and 50% bonded, market cap, buy rush, volume | desktop |
 | `desktop-header-hint-worst` | Worst case: a market event on the longest ticker | desktop |
@@ -2356,11 +2356,11 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 
 [blocks/home/desktop/DesktopPreset.tsx](blocks/home/desktop/DesktopPreset.tsx) · examples [blocks/home/desktop/DesktopPreset.example.tsx](blocks/home/desktop/DesktopPreset.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopPreset`
 
-Quick Buy Settings: what one ⚡ press spends and in which coin, set once and forgotten.
+Buy preset: what one ⚡ press spends and in which coin, set once and forgotten.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-preset-empty` | Quick Buy Settings with an empty wallet | desktop |
+| `desktop-preset-empty` | Buy preset with an empty wallet | desktop |
 
 ### DesktopSearch
 

@@ -1490,8 +1490,8 @@ test("phone: the profile menu's quick-buy amount sets the one-tap pill", async (
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: "Quick Buy Settings" }).click();
-  const sheet = home.page.getByRole("dialog", { name: "Quick Buy Settings" });
+  await home.page.getByRole("menuitem", { name: "Buy preset" }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Buy preset" });
   await sheet.getByRole("textbox", { name: "Amount" }).fill("3");
   await sheet.getByRole("button", { name: "Done" }).click();
   await sheet.waitFor({ state: "hidden" });
@@ -1618,7 +1618,7 @@ for (const frame of FRAMES) {
 test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
-  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Quick Buy Settings", exact: true }) });
+  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Buy preset", exact: true }) });
   const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
   await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });

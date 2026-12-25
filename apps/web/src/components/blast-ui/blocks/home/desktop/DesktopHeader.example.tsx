@@ -112,7 +112,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-header-preset",
-    title: "Header, Quick Buy Settings open",
+    title: "Header, Buy preset open",
     frame: "desktop",
     height: 480,
     render: () => <HeaderExample open="preset" />,
@@ -175,7 +175,7 @@ const examples: KitExample[] = [
   },
   {
     id: "desktop-home-frame-preset",
-    title: "Home frame, Quick Buy Settings open",
+    title: "Home frame, Buy preset open",
     frame: "desktop",
     height: 900,
     render: () => <HomeFrameExample open="preset" />,
