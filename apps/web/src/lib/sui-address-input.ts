@@ -29,7 +29,8 @@ function nameClient(): Promise<SuiGrpcClient> {
   return client;
 }
 
-function suiName(value: string): string | null {
+/** The name as it is looked up: "alice.sui" for `Alice.sui` and `@alice`, "pay.alice.sui" for `pay@alice`; null when it is no name. */
+export function suiName(value: string): string | null {
   const name = value.trim();
   return isValidSuiNSName(name) ? normalizeSuiNSName(name, "dot") : null;
 }

@@ -93,6 +93,8 @@ export type WalletWithdrawView =
       line: Readonly<{ text: string; address: string | null; err: boolean }>;
       /** The button: "Withdraw 2 SUI", why it cannot yet, or the send under way, which holds the form still. */
       action: Pick<MainActionProps, "verb" | "block" | "waiting" | "working" | "onPress" | "terms">;
+      /** Sent and not confirmed yet: the form holds still, and the button only asks after it. */
+      checking?: boolean;
       /** The 3 s before the send: Undo shows. */
       counting: boolean;
       onUndo: () => void;
@@ -218,8 +220,8 @@ function SkeletonCoins({ count = 3 }: Readonly<{ count?: number }>) {
 }
 
 function WithdrawForm({ view, from }: Readonly<{ view: Extract<WalletWithdrawView, { step: "form" }>; from?: WithdrawFrom }>) {
-  // While it counts or sends, the amount, coin and address hold still.
-  const held = Boolean(view.action.working);
+  // While it counts, sends or waits to be confirmed, the amount, coin and address hold still.
+  const held = view.checking === true || Boolean(view.action.working);
   const to = useRef<HTMLInputElement>(null);
   return (
     <>

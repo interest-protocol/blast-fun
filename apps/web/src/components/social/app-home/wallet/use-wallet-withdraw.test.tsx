@@ -8,7 +8,8 @@ import type { WalletWithdrawView } from "#web/components/blast-ui/blocks/home/wa
 
 const lookups: { answer: (address: string | null) => void; fail: () => void }[] = [];
 Object.assign(globalThis, { lookUpName: () => new Promise((resolve, reject) => lookups.push({ answer: resolve, fail: () => reject(new Error("offline")) })) });
-const namesUrl = `data:text/javascript,${encodeURIComponent("export const resolveSuiName = () => globalThis.lookUpName();")}`;
+const names = new URL("../../../../lib/sui-address-input.ts", import.meta.url).href;
+const namesUrl = `data:text/javascript,${encodeURIComponent(`export { suiName } from ${JSON.stringify(names)}; export const resolveSuiName = () => globalThis.lookUpName();`)}`;
 registerHooks({ resolve(specifier, context, next) {
   if (specifier === "#web/lib/sui-address-input.ts" && context.parentURL?.endsWith("/use-wallet-withdraw.ts")) return { shortCircuit: true, url: namesUrl };
   return next(specifier, context);
@@ -31,15 +32,13 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   const recipient = "0x" + "b".repeat(64);
   const send = t.mock.fn<WalletWithdrawInput["send"]>(async () => ({ status: "sent", digest: "receipt" }));
   let view!: WalletWithdrawView;
-  function Form({ preference, own }: Pick<WalletWithdrawInput, "preference" | "own">) {
-    view = useWalletWithdraw({
-      preference, own, active: true, fee: "sponsored", send, onSent: () => undefined, onDone: () => undefined,
-      coins: [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
-        atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }],
-    });
+  const sui: WalletWithdrawInput["coins"] = [{ key: "sui", coinType: "0x2::sui::SUI", symbol: "SUI", name: "Sui", decimals: 9,
+    atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: true, presale: null }];
+  function Form({ preference, own, coins }: Pick<WalletWithdrawInput, "preference" | "own" | "coins">) {
+    view = useWalletWithdraw({ preference, own, coins, active: true, fee: "sponsored", send, onResult: () => undefined, onDone: () => undefined });
     return <WalletWithdraw view={view} />;
   }
-  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64)) => act(async () => root.render(<Form own={own} preference={preference} />));
+  const render = (preference: WithdrawalPreference, own = "0x" + "a".repeat(64), coins = sui) => act(async () => root.render(<Form coins={coins} own={own} preference={preference} />));
   await render(initial);
   await act(async () => {
     assert.equal(view.step, "list");
@@ -75,7 +74,7 @@ test("the withdraw list draws and says the check of a verified coin, with amount
   const held = { key: "a", coinType: "0x1::a::A", symbol: "AAA", name: "Coin A", decimals: 9, atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: false, presale: null };
   const coins = [{ ...held, verifiedTeam: true as const }, { ...held, key: "b", coinType: "0x1::b::B", symbol: "BBB", value: 10 }];
   function List() {
-    return <WalletWithdraw view={useWalletWithdraw({ preference: { status: "ready" }, own: "0x" + "a".repeat(64), active: true, fee: "sponsored", send: async () => ({ status: "sent", digest: "" }), onSent: () => undefined, onDone: () => undefined, coins })} />;
+    return <WalletWithdraw view={useWalletWithdraw({ preference: { status: "ready" }, own: "0x" + "a".repeat(64), active: true, fee: "sponsored", send: async () => ({ status: "sent", digest: "" }), onResult: () => undefined, onDone: () => undefined, coins })} />;
   }
   await act(async () => root.render(<List />));
   const rows = () => [...host.querySelectorAll('[aria-label="Your coins"] button')].map((row) => [row.getAttribute("aria-label"), row.querySelectorAll(".k-vb").length]);
@@ -119,6 +118,34 @@ test("a send that breaks off gives the button back, and says to check the wallet
   await press();
   assert.equal(send.mock.callCount(), 2);
   assert.equal(view().step, "done");
+});
+
+test("a pending withdrawal stays checkable after its exact balance falls to zero", async (t) => {
+  const { button, form, host, press, render, send, view } = await ready(t);
+  const attempt = { key: "all of it", requestId: "one", digest: "sent" };
+  const pending = async () => ({ status: "pending" as const, message: "Still confirming.", attempt });
+  await act(async () => form().onPreset(100));
+  const answer = Promise.withResolvers<Awaited<ReturnType<typeof pending>>>();
+  send.mock.mockImplementationOnce(() => answer.promise);
+  await press();
+  await render({ status: "ready" }, undefined, []);
+  assert.equal(form().amount, "5", "the form stays while the send is out and the coin has left");
+  await act(async () => answer.resolve(await pending()));
+  assert.match(host.textContent!, /Available 0\u00a0SUI/);
+  assert.deepEqual(form().line, { text: "Still confirming.", address: null, err: false });
+  await act(async () => { form().onAmount("1"); form().onTo("0x12"); form().onPreset(50); form().onChange(); });
+  assert.deepEqual([form().amount, form().to], ["5", "0x" + "b".repeat(64)]);
+  assert.ok(host.querySelector<HTMLInputElement>("#ws-wd-amt")!.readOnly);
+  // Sui says nothing, then the check itself breaks off, then it has landed.
+  send.mock.mockImplementationOnce(pending);
+  send.mock.mockImplementationOnce(async () => { throw new Error("connection lost"); });
+  for (let check = 1; check <= 3; check += 1) {
+    assert.equal(button().textContent, "Check withdrawal");
+    await press();
+  }
+  assert.equal(view().step, "done");
+  assert.deepEqual(send.mock.calls.map(({ arguments: [, atoms, to, check] }) => [atoms, to, check]),
+    [undefined, attempt, attempt, attempt].map((check) => [5_000_000_000n, "0x" + "b".repeat(64), check]), "every later press only asks after the one that was sent");
 });
 
 test("switching between opted-in accounts cancels the original timer and releases the form", async (t) => {

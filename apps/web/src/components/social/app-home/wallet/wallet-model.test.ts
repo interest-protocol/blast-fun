@@ -104,6 +104,9 @@ test("a name.sui sends only once it resolves", () => {
   const found = form({ amount: "1", to: "pal.sui", lookup: { name: "pal.sui", status: "resolved", address: FRIEND } });
   assert.deepEqual(found.line, { text: "Send 1 SUI ($3.20) to pal.sui", address: FRIEND, err: false }, "the name, and the whole address it leads to");
   assert.equal(found.ready?.recipient, FRIEND);
+  for (const [to, name] of [["pay.alice.sui", "pay.alice.sui"], ["@Alice", "alice.sui"], ["pay@alice", "pay.alice.sui"]] as const) {
+    assert.equal(form({ amount: "1", to, lookup: { name, status: "resolved", address: FRIEND } }).line.text, `Send 1 SUI ($3.20) to ${name}`, to);
+  }
   const old = form({ amount: "1", to: "pal.sui", lookup: { name: "old.sui", status: "resolved", address: FRIEND } });
   assert.deepEqual([old.ready, old.waiting], [null, "Looking up pal.sui"], "another name's address is never used");
 });

@@ -6,6 +6,7 @@ import { shortAddress as cutAddress } from "@blast/core/lib/format.ts";
 import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
+import { suiName } from "#web/lib/sui-address-input.ts";
 import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 
 import { maxWithdrawAtoms, USDC_MIN_WITHDRAW_ATOMS, type WalletCoinView } from "../../coins/coin-model.ts";
@@ -120,7 +121,6 @@ export function rowAria(coin: WalletCoinView): string {
 }
 
 const HEX = /^0x[0-9a-fA-F]{64}$/;
-const NAME = /^[a-z0-9-]{3,63}\.sui$/i;
 
 /** A name.sui lookup for the To field. */
 export type NameLookup = Readonly<{ name: string; status: "pending" | "resolved" | "missing" | "error"; address: string | null }>;
@@ -189,16 +189,16 @@ type Recipient = Readonly<{
 function recipientOf(input: WithdrawInput): Recipient {
   const to = input.to.trim();
   const isHex = HEX.test(to);
-  const isName = NAME.test(to);
-  const lookup = isName && input.lookup?.name === to.toLowerCase() ? input.lookup : null;
+  const name = suiName(to);
+  const lookup = name !== null && input.lookup?.name === name ? input.lookup : null;
   const recipient = isHex ? to.toLowerCase() : lookup?.status === "resolved" ? lookup.address : null;
   return {
     typed: to !== "",
     recipient,
     mine: recipient !== null && recipient === input.own.toLowerCase(),
-    toText: isName ? to.toLowerCase() : shortAddress(to),
+    toText: name ?? shortAddress(to),
     isHex,
-    lookup: isName ? (lookup?.status ?? "pending") : null,
+    lookup: name === null ? null : (lookup?.status ?? "pending"),
   };
 }
 
@@ -269,10 +269,20 @@ export function withdrawForm(input: WithdrawInput, paths: WithdrawPaths): Withdr
   };
 }
 
-/** The name.sui in the To field that needs a lookup, or null. */
-export function nameToLookUp(to: string): string | null {
-  const value = to.trim();
-  return NAME.test(value) ? value.toLowerCase() : null;
+/** A withdrawal that was sent and is not confirmed yet: whatever the balance is by now, the form only asks after it. */
+export function checkForm(form: WithdrawFormView, message: string, checking: boolean): WithdrawFormView {
+  return {
+    ...form,
+    amountBad: false,
+    toBad: false,
+    line: { text: message, address: null, err: false },
+    verb: "Check withdrawal",
+    block: null,
+    waiting: false,
+    working: checking ? "Asking Sui…" : null,
+    ready: null,
+    announce: "",
+  };
 }
 
 /**
