@@ -1,5 +1,5 @@
-import { createContext, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
-import { notifyManager, replaceEqualDeep, useQuery } from "@tanstack/react-query";
+import { createContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
 import { candleBucketStart, readPoolCandles, type CandleRequest, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -8,6 +8,7 @@ import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-le
 import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
 import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
@@ -226,18 +227,13 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, quo
  * The dollars per coin atom the chart opens at (`firstUsd`) or was highest at (`usd`), from the same shared read, which
  * this never starts. Undefined until that read answers, null when no bar has a dollar price or the history cannot prove
  * a lifetime high. Null after a failure too, also while the chart asks again, so the header does not flicker.
- *
- * It looks at the cache and is no `useQuery`: that would put its own options on the chart's query, which have no way to
- * read, and the chart's retry of a failed read would end on them.
  */
 export function useSharedLifetimeUsd(coinType: string | null, figure: "usd" | "firstUsd"): number | null | undefined {
-  const client = useAppQueryClient();
-  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [client]);
-  const read = () => client.getQueryState<Lifetime | null>(allTimeHighKey(coinType));
-  const state = useSyncExternalStore(subscribe, read, read);
-  const known = state?.data;
-  if (known) return known[figure] ?? null;
-  return state?.errorUpdateCount ? null : known;
+  return useSharedRead<Lifetime | null, number | null | undefined>(allTimeHighKey(coinType), (state) => {
+    const known = state?.data;
+    if (known) return known[figure] ?? null;
+    return state?.errorUpdateCount ? null : known;
+  });
 }
 
 /** The high after a trade at `price` and time `at`, with the quote atom worth `rate` dollars then. Undefined, which saves nothing, where the trade is no higher. */
