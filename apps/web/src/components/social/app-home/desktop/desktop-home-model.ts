@@ -8,7 +8,7 @@ import { atomsValue, HIDDEN_AMOUNT, MINUS } from "@blast/core/lib/format.ts";
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { DesktopBuy } from "#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx";
@@ -383,6 +383,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     name,
     logo: coin.icon_url ?? null,
     toneKey: coin.coin_type,
+    ...coinMarks(coin.coin_type, coin.verified_team),
     presaleId: coin.presale_id,
     href: coinPagePath(coin.coin_type),
     value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),

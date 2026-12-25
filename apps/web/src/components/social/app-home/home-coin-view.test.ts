@@ -126,6 +126,12 @@ test("view: the latest five-minute volume is dated, discloses a priced subtotal 
   } }).recentVolume?.usd, "14.25", "an older frame cannot regress the indexed value");
 });
 
+test("view: on the 5m window the volume of five minutes shows once", () => {
+  const row = coin("a", { volume_5m: { usd: "25", usd_complete: true, market_checkpoint: 100, as_of_ms: NOW } });
+  const recent = (window: "5m" | "1h") => homeCoinView(row, liveFigures(row, { window, nowMs: NOW }), { column: "new", hot: false, nowMs: NOW }).activity?.recentVolume?.text;
+  assert.deepEqual([recent("1h"), recent("5m")], ["$25", undefined]);
+});
+
 test("view: a complete five-minute count of nothing reads $0, and a curve coin keeps its trade count", () => {
   // The launch lifecycle reads "migrated" from the moment the coin exists on chain. Its curve is
   // still live, so the coin trades on Blast, not on a DEX: its tracked count and a measured zero show.
