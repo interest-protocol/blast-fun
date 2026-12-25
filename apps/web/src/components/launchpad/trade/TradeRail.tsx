@@ -17,6 +17,7 @@ import { TransactionLink } from "#web/components/blast-ui/TransactionLink.tsx";
 import clsx from "clsx";
 import { useId, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 
+import { checkingLast, formNotice, lastMayLand } from "#web/components/social/trade/trade-settlement.ts";
 import { WAITING } from "#web/components/social/trade/trade-ticket.ts";
 import { CopyValue } from "#web/components/blast-ui/kit/CopyValue.tsx";
 import { pickedTradePreset, tradePresetAmount } from "./trade-display.ts";
@@ -35,6 +36,7 @@ import swapStyles from "#web/components/social/coins/coins.module.css";
 import { parseFormattedAtomic, parseTradeAmount } from "./amount";
 import type { TradeDirection } from "./curve-adapter";
 import { unresolvedTrade } from "./curve-trade-provider-model";
+import type { LastTrade } from "./use-open-trade";
 import { useConfirmedBondPreview, usePublishBondPreview } from "./BondPreview.tsx";
 import type { IndicativeEstimate } from "./curve-trade-rail-model";
 import type { QuoteAsset } from "./quote-asset";
@@ -66,6 +68,7 @@ type Session<Input> = Readonly<{
   refresh(): void;
   /** Reads the balances alone, in place: the number on screen stays until the new one lands. */
   rereadBalances(): void;
+  lastTrade?: LastTrade | null;
 }>;
 
 function quoteCoin(quote: QuoteAsset): UnitCoin {
@@ -174,13 +177,15 @@ function railUnits(direction: TradeDirection, amountAsset: Asset | null, asset: 
   return { pay: traded, receive: asset && quoteCoin(asset.quote) };
 }
 
-/** The side on screen, and the one whose sent trade has no known result yet, which stays in front. */
-function useSides<Input extends TradeInput>({ controllers, direction, setDirection }: Session<Input>) {
+/** The side on screen, and the side of a sent trade with no known result yet, which holds both. */
+function useSides<Input extends TradeInput>({ controllers, direction, setDirection, lastTrade }: Session<Input>) {
   const buy = useSyncExternalStore(controllers.buy.subscribe, controllers.buy.getState, controllers.buy.getState);
   const sell = useSyncExternalStore(controllers.sell.subscribe, controllers.sell.getState, controllers.sell.getState);
-  const unresolved = unresolvedTrade({ buy, sell })?.direction ?? null;
+  const sent = unresolvedTrade({ buy, sell })?.direction ?? null;
+  // Its answer got lost, and Sui itself is asked.
+  const unresolved = sent ?? (lastTrade?.now === "checking" ? lastTrade.side : null);
   useTradeSideRequest(side => {
-    if (unresolved === null && direction !== side) setDirection(side);
+    if (sent === null && direction !== side) setDirection(side);
   });
   return { state: { buy, sell }[direction], unresolved };
 }
@@ -233,8 +238,9 @@ export function TradeRail<Input extends TradeInput>({
   const figures = useMarketFigures(asset?.coinType ?? coin?.coinType);
   const action = useCurveAction({
     state, controller,
-    conditions: { side: direction, unresolved, reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
-    paths: { toAmount: () => amountRef.current?.focus(), openSide: session.setDirection, refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
+    side: direction, unresolved,
+    conditions: { reading, problem, open: ready, payment: payment.block, amount, unpriced: payable && !tradable },
+    paths: { toAmount: () => amountRef.current?.focus(), refresh: session.refresh, rereadBalances: () => { session.rereadBalances(); payment.reread?.(); } },
     label: curveLabel(direction, state.input.amount, asset, received, traded?.symbol),
     ready: tradable, waitsFor: waitsFor(reading, payment), minimumOut: preview?.minimumAtomic,
   });
@@ -258,7 +264,7 @@ export function TradeRail<Input extends TradeInput>({
           <TradeReceive id={id} asset={asset} unit={units.receive} received={received} buying={amount.buying} balances={session.balances} pending={session.balancesPending === true} usd={usd.receive} />
         </TradePair>}
           {...quoteRows(rows, <SlippageChoices bps={Number(state.input.slippageBps)} disabled={!amount.editable} onChange={(slippageBps) => controller.edit({ ...state.input, slippageBps: BigInt(slippageBps) })} />)}
-          waiting={reading} locked={!amount.editable} {...curveMessage(state, direction, problem ?? payment.notice)} {...action}
+          waiting={reading} locked={!amount.editable} {...curveMessage(state, direction, problem ?? payment.notice, session.lastTrade ?? null)} {...action}
           dock={(end) => <TradeFooter docked={docked} pinned={pinned}>{end}</TradeFooter>} />
       </div>
       </OrderHost>
@@ -410,8 +416,9 @@ function curveLabel(direction: TradeDirection, input: string, asset: Asset | nul
   return `${verb} ${atoms === null ? "" : `${amtExact({ n: atoms, scale: asset.decimals })} `}${asset.symbol}`;
 }
 
-/** What the button says while a started trade runs; null in every other step. */
-function workingWords<Input>(state: ActionState<Input>, direction: TradeDirection): string | null {
+/** What the button says while a started trade runs, or while the `unresolved` one is looked for; null in every other step. */
+function workingWords<Input>(state: ActionState<Input>, direction: TradeDirection, unresolved: TradeDirection | null): string | null {
+  if (unresolved !== null) return checkingLast(unresolved);
   switch (state.phase) {
     case "connecting":
       return "Connecting wallet…";
@@ -434,9 +441,12 @@ function waitsFor(reading: boolean, { payBalance }: CurvePayment): string {
 }
 
 /** The one button of a curve trade: it stays in place through every step. */
-function useCurveAction<Input extends TradeInput>({ state, controller, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
+function useCurveAction<Input extends TradeInput>({ state, controller, side, unresolved, conditions, paths, label, ready, waitsFor, minimumOut }: Readonly<{
   state: ActionState<Input>;
   controller: ActionController<Input>;
+  side: TradeDirection;
+  /** The side of a sent trade with no known result yet. */
+  unresolved: TradeDirection | null;
   conditions: Omit<Parameters<typeof curveBlock>[0], "wallet">;
   paths: Parameters<typeof curveBlock>[1];
   label: string;
@@ -449,8 +459,8 @@ function useCurveAction<Input extends TradeInput>({ state, controller, condition
   const wallet = useCoinTradeWallet();
   const openSignIn = useOpenSignIn();
   const choosing = state.phase === "choosing-signer";
-  // A sent trade with no known result on the other side stops both, so its reason takes the place of the wallets.
-  if (choosing && conditions.unresolved === null) return { action: { link: <SignerChoice controller={controller} /> } };
+  // A sent trade with no known result stops both sides, so the button that says so takes the place of the wallets.
+  if (choosing && unresolved === null) return { action: { link: <SignerChoice controller={controller} /> } };
   const reviewing = state.phase === "review";
   const trade = () => {
     if (state.phase === "review") return controller.approve(state.review.id);
@@ -458,30 +468,34 @@ function useCurveAction<Input extends TradeInput>({ state, controller, condition
     controller.submit({ confirmInWallet: true });
   };
   const visitor = wallet !== null && !wallet.signedIn && !wallet.pending;
-  const verb = reviewing ? `Trade updated. Confirm ${conditions.side}` : label;
+  const verb = reviewing ? `Trade updated. Confirm ${side}` : label;
   return {
     action: {
-      verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && conditions.side === "buy",
+      verb: visitor ? "Sign in" : verb, onPress: visitor ? openSignIn : trade, buys: !visitor && side === "buy",
       block: stepBlock(state, conditions.amount.unit, controller, paths) ?? curveBlock({ ...conditions, wallet }, paths),
       waiting: wallet?.pending ? WAITING.session : !ready && !visitor && waitsFor,
-      working: workingWords(state, conditions.side),
+      working: workingWords(state, side, unresolved),
     },
     second: choosing || reviewing ? <KitButton variant="text" onClick={controller.cancel}>Cancel</KitButton> : null,
   };
 }
 
 /** What the last press came to, else `problem`, which kept the coin from being read. Why the button is off stands on the button. */
-function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direction: TradeDirection, problem: string | null): Readonly<{ error?: string | null; notice?: ReactNode }> {
+function curveMessage<Input extends TradeInput>(state: ActionState<Input>, direction: TradeDirection, problem: string | null, lastTrade: LastTrade | null): Readonly<{ error?: string | null; notice?: ReactNode }> {
   switch (state.phase) {
     case "succeeded":
       return { notice: <>{{ buy: "Buy", sell: "Sell" }[direction]} confirmed. {state.explorerUrl ? <TransactionLink href={state.explorerUrl} /> : null}</> };
+    // The button says that it is looked for.
     case "ambiguous":
-      return { error: `${state.message} ${state.digest}` };
     case "review":
       return {};
     // A no in the wallet is a cancel, not a failure.
     case "rejected":
       return { notice: state.message };
+    case "editing": {
+      const error = formNotice(state.notice, lastTrade) ?? problem;
+      return error === null && lastTrade?.now === "unsure" ? { notice: lastMayLand(lastTrade.side) } : { error };
+    }
     default:
       return { error: entryMessage(state) ?? problem };
   }
@@ -499,6 +513,5 @@ function SignerChoice<Input>({ controller }: Readonly<{ controller: ActionContro
 
 function entryMessage<Input>(state: ActionState<Input>): string | undefined {
   if (state.phase === "blocked") return state.block.message;
-  if (state.phase === "failed") return state.message;
-  return state.phase === "editing" ? state.notice?.message : undefined;
+  return state.phase === "failed" ? state.message : undefined;
 }

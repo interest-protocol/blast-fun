@@ -80,7 +80,7 @@ function requestIdOf(request: Request): string {
 function walletReadOptions(url: string) {
   const query = new URL(url).searchParams;
   const exact = query.has("balance_coin");
-  if (!exact && !query.has("identity")) return { mode: "listing", params: walletListParams(url) } as const;
+  if (!exact && !query.has("identity")) return { mode: "listing", params: walletListParams(url), marks: query.get("marks") === "1" } as const;
   const parameter = exact ? "balance_coin" : "identity";
   if (query.size !== 1) throw new SocialRouteError("invalid_parameter", { extra: { parameter } });
   if (exact) {
@@ -109,7 +109,8 @@ function isUniqueViolation(error: unknown): boolean {
  *   signs and who pays its fees, and its coins read from the fullnode for
  *   that one address (`coins: null` when the fullnode fails; the address
  *   still answers). `identity=1` returns wallet details only. `balance_coin`
- *   reads one canonical coin type directly from the fullnode.
+ *   reads one canonical coin type directly from the fullnode. `marks=1` adds
+ *   `verified_team` to the coins that wear a check.
  * - `PUT /api/social/me/transfers/{request_id}`: signed in with an account,
  *   bucket `social_transfer`, `private, no-store`. Records a withdrawal under
  *   the client's request id, adds its digest, and settles it against the
@@ -176,7 +177,7 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
         if (mode === "listing" && address !== null) {
           try {
             const balances = await timed("social.wallet", () => readOwnerBalances(fullnode(), address, dependencies.fullnodeTimeoutMs), { mode, step: "fullnode" }, WALLET_METRICS);
-            coins = await timed("social.wallet", () => walletCoins(database(), balances, now()), { mode, step: "enrich_coins" }, WALLET_METRICS);
+            coins = await timed("social.wallet", () => walletCoins(database(), balances, now(), { marks: read.marks }), { mode, step: "enrich_coins" }, WALLET_METRICS);
           } catch (error) {
             if (error instanceof SocialRouteError) throw error;
             recordMetric("social.wallet", { outcome: "coins_unavailable" });

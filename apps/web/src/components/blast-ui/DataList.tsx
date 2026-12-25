@@ -178,8 +178,8 @@ export type DataRowProps = Readonly<{
   /** A 40px coin mark or avatar. */
   mark?: ReactNode;
   name: string;
-  /** Blast checked who is behind the coin, or the `account` has a linked X. */
-  verified?: boolean | "account";
+  /** Blast checked who is behind the coin, its `community` is the real one, or the `account` has a linked X. */
+  verified?: boolean | "account" | "community";
   /** Not seen before this visit: a dot beside the name. */
   isNew?: boolean;
   /** Beside the name: copies the coin's or wallet's whole address and shows it on hover. */
@@ -227,7 +227,7 @@ export function DataRow({ mark, name, verified = false, isNew = false, copy, tag
     <span className={styles.main}>
       <span className={styles.name}>
         <RowName name={name} title={title} label={label} href={href} onOpen={onOpen} onSelect={onSelect} selected={selected} />
-        {verified ? <CoinVerifiedMark account={verified === "account"} /> : null}
+        {verified ? <CoinVerifiedMark account={verified === "account"} community={verified === "community"} /> : null}
         {isNew ? <span className={styles.new}><span className="sr-only">New</span></span> : null}
         {copy ? <CopyControl aria-label={copy.label} className={styles.copy} size="row" value={copy.value} /> : null}
       </span>

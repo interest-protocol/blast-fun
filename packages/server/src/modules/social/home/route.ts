@@ -2,7 +2,11 @@ import { isExactPoolCoin } from "@blast/server/config/exact-pool.ts";
 import { classifyMissing, readMarketBatch, type MarketSnapshot } from "./market-batch.ts";
 import { optionalSource } from "@blast/server/modules/social/optional-source.ts";
 import { SMART_MONEY_PATH, type SmartMoneyPage, type SmartMoneySale } from "@blast/core/modules/social/contracts/smart-money.ts";
+import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { parseSale, parseSmartMoney, readSmartMoney } from "./smart-money.ts";
+import { readListedTrader, type ListedTrader } from "./trader-pnl.ts";
+import { parseTraderResults } from "./trader-results.ts";
+import { readCoinSales, type TraderSales } from "./trader-sales.ts";
 import { readSaleReplay } from "./sale-replay.ts";
 import { TRADE_TRADER_ROUTE, TRADER_PROFILES_PATH, parseTradeTraderRequest, parseTraderProfilesRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { readSellReturns } from "./sell-returns.ts";
@@ -35,6 +39,7 @@ import {
   HOME_WINDOW_OPEN_PARAM,
   HOME_MOBILE_MARKET_PARAM,
   HOME_RECENT_BUYS_PARAM,
+  HOME_RECENT_VOLUME_PARAM,
   HOME_RECENT_BUYS_WITH_USD,
   HOME_ROLLING_CHANGE_PARAM,
   HOME_TOP_HOLDERS,
@@ -119,7 +124,7 @@ export type SocialHomeRouteDependencies = Readonly<{
   terms: PresaleTermsReader | null;
   trackedPoolMarket?: HomeReadContext["trackedPoolMarket"];
   trackedPoolLaunches?: HomeReadContext["trackedPoolLaunches"];
-  /** The replica in a short transaction with a statement timeout, for Discover's optional hour count; without it the count is skipped. */
+  /** The replica in a short transaction with a statement timeout, for Discover's optional hour count and five-minute volume; without it both are skipped. */
   boundedRead?: HomeReadContext["boundedRead"];
   now?: () => number;
   /** The fleet-wide tier for Discover pages (`publicReadCache("social")`); without it each process reads its own. */
@@ -143,6 +148,10 @@ export type SocialHomeRouteDependencies = Readonly<{
     holders?: ReadCache<HomeHoldersPage>;
     smartMoney?: ReadCache<SmartMoneyPage>;
     saleReplay?: ReadCache<SmartMoneySale>;
+    /** One listed account's lists. A miss is kept too. */
+    traderResults?: ReadCache<ListedTrader | null>;
+    /** The sales behind those lists. */
+    traderSales?: ReadCache<TraderSales>;
     /** Who made one fill, by its cursor: the live tape asks for the same one from every tab at once. */
     tradeTrader?: ReadCache<TradeTraderResult>;
     trades?: ReadCache<HomeChartTradesPage>;
@@ -209,6 +218,7 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const includeDexSides = includeDexSwaps && params.get(HOME_DEX_SIDES_PARAM) === "1";
     // Only a day read counts the hour, so only a day read keys on it.
     const includeDexHour = includeDexSwaps && window === "24h" && params.get(HOME_DEX_HOUR_PARAM) === "1";
+    const includeRecentVolume = params.get(HOME_RECENT_VOLUME_PARAM) === "1";
     const includeMinuteChange = window === "1m" && market.includeMobileMarket && params.get("minute_change") === "1";
     // Every read carries the hour's and the day's open, so only the windows between and beyond ask for theirs.
     const includeShortOpen = (window === "5m" || window === "6h") && market.includeLiveInputs && params.get(HOME_WINDOW_OPEN_PARAM) === "1";
@@ -220,16 +230,16 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     const includeCurveLiquidity = wantsPoolLiquidity(params) && params.get(HOME_CURVE_LIQUIDITY_PARAM) === "1";
     return {
       options: {
-        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeTraderStats, includeTop25, includeLauncher, includePastLine, includeCurveLiquidity,
+        includeDexVolume: market.includeDexVolume || includeDexSwaps, includeDexSwaps, includeDexSides, includeDexHour, includeRecentVolume, includeTraderStats, includeTop25, includeLauncher, includePastLine, includeCurveLiquidity,
         includeWindowOpen: includeMinuteChange || includeShortOpen,
-        boundedRead: includeDexHour || includeTraderStats ? dependencies.boundedRead : undefined,
+        boundedRead: includeDexHour || includeRecentVolume || includeTraderStats ? dependencies.boundedRead : undefined,
         holderHealth: includeTraderStats ? dependencies.caches?.holderHealth : undefined,
         netFromSides: dependencies.netFromSides ?? true,
         poolNets: includeTraderStats ? dependencies.caches?.poolNets : undefined,
       },
       // Only the new flags extend a key, so every existing URL keeps its cache entry.
       key: ([
-        [HOME_DEX_SWAPS_PARAM, includeDexSwaps], [HOME_DEX_SIDES_PARAM, includeDexSides], [HOME_DEX_HOUR_PARAM, includeDexHour],
+        [HOME_DEX_SWAPS_PARAM, includeDexSwaps], [HOME_DEX_SIDES_PARAM, includeDexSides], [HOME_DEX_HOUR_PARAM, includeDexHour], [HOME_RECENT_VOLUME_PARAM, includeRecentVolume],
         [HOME_TRADER_STATS_PARAM, includeTraderStats], [HOME_TOP25_PARAM, includeTop25], [HOME_LAUNCHER_PARAM, includeLauncher], ["minute_change", includeMinuteChange],
         [HOME_WINDOW_OPEN_PARAM, includeShortOpen], [HOME_PAST_LINE_PARAM, includePastLine], [HOME_CURVE_LIQUIDITY_PARAM, includeCurveLiquidity],
       ] as const).flatMap(([flag, on]) => (on ? [flag] : [])),
@@ -392,6 +402,17 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
     }),
     TRADERS: kit.route({ name: SOCIAL_HOME_TRADERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
       const params = new URL(ctx.request.url).searchParams;
+      const trader = parseTraderResults(params);
+      if (trader?.coin) {
+        const { callsign, coin } = trader;
+        const { traderResults: results, traderSales: sales } = dependencies.caches ?? {};
+        return cachedResponse(ctx, undefined, callsign, (readAt) =>
+          readCoinSales({ replica: database(), primary: ledgerDatabase(), wallets, results, sales }, callsign, coin, readAt), { fresh: true, now });
+      }
+      if (trader) {
+        return cachedResponse(ctx, dependencies.caches?.traderResults, trader.callsign,
+          () => readListedTrader(database(), ledgerDatabase(), trader.callsign), { fresh: true, project: listedResults });
+      }
       const { window, ...query } = parseTradersQuery(params);
       return ctx.json(await (dependencies.readTraders ?? readHomeTraders)(database(), window, { ...context(ctx), portfolios: { db: ledgerDatabase(), wallets, cache: dependencies.caches?.portfolios, shared: dependencies.shared }, candidates: dependencies.traderCandidates, infraRank: dependencies.tradersInfraRank, liveMarkets: livePnlMarkets(params) }, query));
     }),
@@ -530,7 +551,7 @@ export async function cachedResponse<T>(
   cache: ReadCache<T> | undefined,
   key: string,
   load: ReadLoad<T>,
-  options: Readonly<{ fresh?: boolean; now?: () => number; project?: (value: T) => T }> = {},
+  options: Readonly<{ fresh?: boolean; now?: () => number; project?: (value: T) => unknown }> = {},
 ): Promise<Response> {
   let ageMs = 0;
   let readAtMs = options.now?.() ?? 0;
@@ -545,6 +566,11 @@ export async function cachedResponse<T>(
     response.headers.set("cache-control", remaining > 0 ? `public, s-maxage=${remaining}${stale}` : "no-store");
   }
   return response;
+}
+
+function listedResults(trader: ListedTrader | null): HomeTraderResults {
+  if (!trader) throw new SocialRouteError("not_found");
+  return trader.results;
 }
 
 /** The app Home as a URL asked for it: `dex_swaps` only with `dex_swaps=1`, and the splits only with `dex_sides=1` too. */

@@ -784,7 +784,7 @@ function ExpandChartButton({ expanded, trigger, toggle, phone }: Readonly<{
 function CompactChartTitle({ view }: Readonly<{ view: ChartViewControls }>) {
   const { source, quoteUsd, marketCap, geometry } = view;
   const unit = geometry && (exactDecimal(quoteUsd) ? "USD" : source.quoteSymbol);
-  return <h2>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>;
+  return <h2 className={styles.unitTitle}>{marketCap ? "Market cap" : "Price"}{unit ? <span> · {unit}</span> : null}</h2>;
 }
 
 /** The pool whose trades the Overlays menu sorts into groups; null for a chart outside a coin page. */

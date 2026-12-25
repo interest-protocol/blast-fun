@@ -16,6 +16,7 @@ registerHooks({ resolve(specifier, context, next) {
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
+const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { createRoot } = await import("react-dom/client");
 const { useWalletWithdraw } = await import("./use-wallet-withdraw.ts");
 const { WalletWithdraw } = await import("#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx");
@@ -61,6 +62,27 @@ async function ready(t: TestContext, initial: WithdrawalPreference = { status: "
   });
   return { button, form, host, press, render, send, view: () => view };
 }
+
+test("the withdraw list draws and says the check of a verified coin, with amounts hidden too", async (t) => {
+  const host = document.body.appendChild(document.createElement("div"));
+  host.dataset.blastUi = "";
+  const root = createRoot(host);
+  t.after(async () => {
+    setShellPref("amountsHidden", false);
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  const held = { key: "a", coinType: "0x1::a::A", symbol: "AAA", name: "Coin A", decimals: 9, atoms: 5_000_000_000n, amount: 5, price: 3, value: 15, iconUrl: null, round: false, presale: null };
+  const coins = [{ ...held, verifiedTeam: true as const }, { ...held, key: "b", coinType: "0x1::b::B", symbol: "BBB", value: 10 }];
+  function List() {
+    return <WalletWithdraw view={useWalletWithdraw({ preference: { status: "ready" }, own: "0x" + "a".repeat(64), active: true, fee: "sponsored", send: async () => ({ status: "sent", digest: "" }), onSent: () => undefined, onDone: () => undefined, coins })} />;
+  }
+  await act(async () => root.render(<List />));
+  const rows = () => [...host.querySelectorAll('[aria-label="Your coins"] button')].map((row) => [row.getAttribute("aria-label"), row.querySelectorAll(".k-vb").length]);
+  assert.deepEqual(rows(), [["AAA, Verified, 5, worth $15.00. Withdraw", 1], ["BBB, 5, worth $10.00. Withdraw", 0]]);
+  await act(async () => setShellPref("amountsHidden", true));
+  assert.deepEqual(rows(), [["AAA, Verified. Withdraw", 1], ["BBB. Withdraw", 0]]);
+});
 
 test("Withdraw starts immediately by default and ignores a second press before React renders", async (t) => {
   const { form, send, view } = await ready(t);

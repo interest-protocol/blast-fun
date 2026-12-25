@@ -1,3 +1,4 @@
+import { coinMarks } from "../coins/coin-catalog.ts";
 import { APP_HOME_COLUMNS, type AppHomeColumn, type AppHomeCoin } from "./app-home.ts";
 
 const FILTER_FIELDS = [
@@ -69,7 +70,7 @@ export function appHomeFilterFacts(coin: AppHomeCoin): FilterFacts {
     marketCapUsd: coin.market_cap_usd === null ? null : Number(coin.market_cap_usd),
     holders: coin.holders,
     volumeUsd: coin.volume_usd === null ? null : Number(coin.volume_usd),
-    verified: coin.verified_team === true,
+    verified: coinMarks(coin.coin_type, coin.verified_team).verified,
     launchedMs: coin.launched_ms ?? coin.sale?.start_ms ?? null,
     progressBps: coin.progress_bps,
     lastTradeMs: coin.last_trade_ms,

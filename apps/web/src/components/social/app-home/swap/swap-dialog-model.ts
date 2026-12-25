@@ -14,6 +14,7 @@ import { balanceFigure } from "#web/lib/market-format.ts";
 import { BALANCE_FAILED, CANT_TRADE, type TradeBlock } from "../../trade/trade-ticket.ts";
 
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
+import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 import type { HotCoinCard } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import type { SwapCoin, SwapDialogView, SwapDir, SwapPicker, SwapPickGroup, SwapPickRow, SwapSide } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
 import type { QuoteRows } from "#web/components/blast-ui/blocks/coin/quote-rows.tsx";
@@ -140,10 +141,9 @@ export function swapCoinOf(coin: WalletCoinView, checked = false): SwapCoin {
 }
 
 /** What a picker row or card says for the mark it draws. */
-function checkWords({ verified, verifiedCommunity, warning }: Pick<SwapCoin, "verified" | "verifiedCommunity" | "warning">): string {
-  if (verifiedCommunity) return ", Verified community";
-  if (warning) return ", unverified";
-  return verified ? ", verified" : "";
+function checkWords(coin: Pick<SwapCoin, "verified" | "verifiedCommunity" | "warning">): string {
+  const words = coin.warning ? "Unverified" : verifiedText(coin);
+  return words ? `, ${words}` : "";
 }
 
 /** The holdings the shell's portfolio read already has (SUI and USDC included), as swap coins. No new request. */
@@ -331,10 +331,12 @@ export type ControlsState = Readonly<{
   cta: Readonly<{ label: string; enabled: boolean; busy: boolean; action: "trade" | "sign-in" | "retry" | null; block?: TradeBlock }>;
   successful: boolean;
   pending: boolean;
+  /** The sent trade is being looked for on Sui, and the form is free again soon. */
+  checking?: string | null;
   waiting: boolean;
   review: Review | null;
   quoteError: string | null;
-  /** `quoteError` is the trader's own no in the wallet, which is no error. */
+  /** `quoteError` is no error: the trader's own no in the wallet, or a last trade that may still go through. */
   cancelled?: boolean;
   /** What the trade gives and costs. */
   rows: QuoteRows;
@@ -374,6 +376,7 @@ export function actionView(pair: SwapPair, controls: ControlsState): Pick<SwapDi
   const quiet = { error: null, notice: null };
   if (pair.get === null) return { ...quiet, action: { verb, block: { reason: "Select a coin", field: "get" } } };
   if (controls.successful) return { ...quiet, action: { verb, done } };
+  if (controls.checking) return { ...quiet, action: { verb, working: controls.checking } };
   if (controls.pending) return {
     error: null, notice: "Check your wallet or explorer before submitting again.",
     action: { verb, block: { reason: "Status unknown", tone: "wrong" } },

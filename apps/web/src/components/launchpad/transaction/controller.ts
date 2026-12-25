@@ -10,6 +10,7 @@ import {
   type ActionEvent,
   type ActionPhase,
   type ActionState,
+  type FreshReview,
   type PreflightBlockCode,
   type ReconciliationOutcome,
   type SignerKind,
@@ -99,12 +100,12 @@ export function createActionController<Input, Fresh>({
   input: Input;
   newReviewId?: () => string;
   /**
-   * Optional: told the signed transaction's digest and the input it was
+   * Optional: told the signed transaction's digest, its review and the input it was
    * reviewed for, once per signature, after the wallet returns a valid
    * signature and before the transaction is submitted. It is not awaited and
    * a throw is ignored, so it never delays or changes the submission.
    */
-  onSigned?: (signed: Readonly<{ digest: string; input: Input }>) => void;
+  onSigned?: (signed: Readonly<{ digest: string; input: Input; review: FreshReview }>) => void;
   /** Captures feedback at signing, so a receipt can appear after a view unsubscribes. */
   captureReceipt?: CaptureReceipt;
   /** Hears that the action waits for the wallet's trades before it, and that its turn has come. */
@@ -255,7 +256,7 @@ export function createActionController<Input, Fresh>({
         onSigned &&
         ((digest) => {
           try {
-            onSigned({ digest, input: current.input });
+            onSigned({ digest, input: current.input, review });
           } catch {
             // The hook is optional; the submission goes ahead.
           }

@@ -45,7 +45,7 @@ import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revi
 import { refreshWalletCoinBalance, useWalletCoinBalance } from "./use-wallet-coin-balance";
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
 import { sameCoin } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
-import { useMarketFigures } from "#web/components/launchpad/trade/orders/order-store.ts";
+import { useTicketMarket } from "#web/components/launchpad/trade/orders/order-store.ts";
 import { useOrderTabs } from "#web/components/launchpad/trade/orders/OrderModeTabs.tsx";
 import { OrderHost } from "#web/components/launchpad/trade/orders/OrderHost.tsx";
 import { useSwapWalletFunding, useWalletFundingSwitch } from "./WalletFundingSwitch";
@@ -711,7 +711,7 @@ export function SwapForm(props: SwapFormProps) {
   return (
     <div ref={scope}>
       {form(<SwapPair balancePending={balancePending} inBalanceShown={inBalanceShown} outReading={outReading} payLabel={payLabel} flipWord={flipWord} field={field} flip={flip} id={id} inCoin={inCoin} inputRef={inputRef} locked={locked} onField={onField} onPick={onPick} outCoin={outCoin} panels={panels} short={controls.payShort}
-        presets={presets} />)}
+        presets={presets} />, props.persistent ? undefined : (end) => <TradeDock docked>{end}</TradeDock>)}
     </div>
   );
 }
@@ -774,7 +774,7 @@ function InlineOrders({ id, direction, flip, locked, coin, walletCoins, children
   /** Null while the wallet's balances are read. */
   walletCoins: readonly WalletCoinView[] | null; children: ReactNode;
 }>) {
-  const quote = useMarketFigures(coin.coinType)?.quote ?? null;
+  const quote = useTicketMarket(coin.coinType)?.quote ?? null;
   const asset = quote ? { symbol: coin.symbol, decimals: coin.decimals, coinType: coin.coinType, quote } : null;
   const orders = useOrderTabs(asset, null, direction, (side) => { if (side !== direction) flip(); });
   const phone = usePhoneLayout();

@@ -105,7 +105,10 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   const { refresh: traded } = useShellPortfolioContext();
   const { ticker, tradeHistory } = usePhoneTicker({ nowMs, live });
   // Off Launches, Swap reads its own rows while the reader picks a coin.
-  const markets = useMemo(() => board?.board ? boardCoins(board.board, board.figuresOf, nowMs).markets : undefined, [board, nowMs]);
+  const markets = useMemo(() => {
+    const lanes = board?.board;
+    return lanes ? () => boardCoins(lanes, board.figuresOf, nowMs).markets : undefined;
+  }, [board, nowMs]);
   const onSwap = () => swap.open();
   const switches = useLaunchSwitches(home.tab === "launches");
   const portfolio = usePortfolio({

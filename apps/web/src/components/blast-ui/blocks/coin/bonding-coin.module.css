@@ -106,7 +106,7 @@
 .curveComparison strong { color: var(--ink); }
 .curveChecks { font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .recipient { display: inline-flex; min-inline-size: 0; max-inline-size: 100%; vertical-align: middle; }
-.legend dt:has(.recipient), .detailPanel .facts dt:has(.recipient) { flex: 1 1 0; min-inline-size: 0; }
+.detailPanel .facts dt:has(.recipient) { flex: 1 1 0; min-inline-size: 0; }
 .curveChecks summary[data-ui-disclosure] {
   --control-chevron: 1.5rem;
   --control-pad-block: .75rem;
@@ -405,11 +405,8 @@
   /* Tabbing to a field behind the action scrolls it clear, Limit's sentence included. The page's own scroll padding
      already leaves room for the bottom bar (HomeDock.module.css). */
   .pinZone [role="tabpanel"] :is(a, button, input, select, [tabindex]):not([data-trade-action] *) { scroll-margin-block-end: 16rem; }
-  /* The line above the action clears it with the new minimum in view, and the button stays where it is (`useUncoveredNotice`). */
-  .pinZone [data-trade-notice] { scroll-margin-block: 12rem 4.5rem; }
   @media (max-height: 47.999rem) {
     .pinZone [data-trade-action] { bottom: calc(var(--shell-dock-clearance, 0px) - .75rem); }
-    .pinZone [data-trade-notice] { scroll-margin-block-end: 4rem; }
   }
 }
 /* The route skeleton and the first chart frame share one estimate until the plot is measured. */
@@ -1373,7 +1370,7 @@
     --coin-heading-height: 5.25rem;
   }
   .page[data-coin-page] .headerPrice .quote { align-self: end; }
-  .page[data-coin-page] .headerPrice .quote:has([data-cap-label]) strong { min-inline-size: 5.25rem; }
+  .page[data-coin-page] .headerPrice .quote > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quote > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice { align-self: start; }
   .page[data-coin-page] .marketPrice[data-delayed] .capPrice > span:first-child::after { inset-inline-end: .25rem; }
   .page[data-coin-page] .marketPrice[data-delayed] .quoteLabel:not([data-cap-label])::after { inset-inline-end: 0; }
@@ -1439,11 +1436,10 @@
   .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote .priceChange {
     grid-row: 3;
     line-height: 1.25rem;
+    --suffix-line: 1rem;
   }
   /* A smaller 24h suffix on the same baseline must fit inside the 20px row. */
-  .page[data-coin-page] .marketPrice:has(> [data-chart-last-trade="headline"]) .quote .priceChange > span {
-    line-height: 1rem;
-  }
+  .page[data-coin-page] .marketPrice .quote .priceChange > span { line-height: var(--suffix-line, inherit); }
   .page[data-coin-page] .marketPrice:has(.quote .priceChange) > [data-chart-last-trade="headline"] { grid-column: 1; }
   .page[data-coin-page] .headerPrice [data-chart-last-trade] time { margin-inline-start: .25rem; }
 
@@ -1558,11 +1554,11 @@
 }
 .page[data-coin-page] .checkRows .top25 > :first-child { color: var(--muted); font-weight: 400; }
 /* With Top 10 spanning the first row, the pairs start at the second tile: the orphan is an even last. */
-.page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(odd):not([data-check="top10"]) {
+.page[data-coin-page] .checkRows > [data-check="top10"] ~ div:last-child:nth-child(odd) {
   grid-column: auto;
   display: grid;
 }
-.page[data-coin-page] .checkRows:has(> [data-check="top10"]) > div:last-child:nth-child(even) {
+.page[data-coin-page] .checkRows > [data-check="top10"] ~ div:last-child:nth-child(even) {
   grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
@@ -1570,7 +1566,7 @@
 }
 @media (max-width: 410px) {
   .page[data-coin-page] .terminalHeader .heroMark > span { width: 2.5rem; height: 2.5rem; }
-  .page[data-coin-page] .headerPrice .quote:has(.quoteLabel:not([data-cap-label])) strong { font-size: 1.375rem; }
+  .page[data-coin-page] .headerPrice .quote > .quoteLabel:not([data-cap-label]) ~ strong, .page[data-coin-page] .headerPrice .quote > .quoteLabel:not([data-cap-label]) ~ .priceHold > strong { font-size: 1.375rem; }
 }
 @media (max-width: 360px) {
   .page[data-coin-page] .headerMetadata { column-gap: 0; }
@@ -1896,28 +1892,7 @@
 .aboutCover { margin-block-end: 1rem; }
 .detailPanel { container-type: inline-size; }
 .coinAge { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .75rem; color: var(--ink-2); font-size: .875rem; margin-block-end: .75rem; }
-.breakdown { display: grid; align-items: center; grid-template-columns: clamp(5rem, 26%, 9rem) minmax(0, 1fr); gap: 1.5rem; margin: 1rem 0 1.5rem; }
-.allocation { display: grid; place-items: center; max-width: 9rem; }
-.allocation svg, .allocation strong { grid-area: 1/1; }
-.allocation svg { width: 100%; display: block; stroke: var(--muted); }
-.allocation [data-tone="public"] { stroke: var(--up); }
-.allocation [data-tone="pool"] { stroke: var(--ink); }
-.allocation [data-tone="blast"] { stroke: var(--pink-text); }
-.allocation [data-tone="purple"] { stroke: var(--allocation-color-2); }
-.allocation [data-tone="blue"] { stroke: var(--allocation-color-3); }
-.allocation [data-tone="orange"] { stroke: var(--allocation-color-5); }
-.allocation [data-tone="teal"] { stroke: var(--allocation-color-1); }
-.allocation [data-tone="slate"] { stroke: var(--allocation-color-6); }
-.allocation [data-tone="lime"] { stroke: var(--allocation-color-4); }
-.allocation strong { font-size: 1rem; font-weight: 650; }
-@container (max-width: 21rem) {
-  .breakdown { gap: .75rem; grid-template-columns: 4.5rem minmax(0, 1fr); }
-  .allocation strong { font-size: .8125rem; }
-}
-@container (max-width: 17rem) {
-  .breakdown { grid-template-columns: 1fr; }
-  .allocation { width: 6rem; justify-self: center; }
-}
+.breakdown { margin: 1rem 0 1.5rem; }
 .splitTitle, .projectDescription { margin: var(--blast-space-6) 0 0; }
 .splitTitle { font-size: 1rem; line-height: 1.5rem; font-weight: 650; }
 .projectDescription { display: grid; gap: .75rem; font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
@@ -2047,37 +2022,6 @@
 .burnedShare { color: var(--muted); font-weight: 500; white-space: nowrap; }
 .burnedIcon { inline-size: 1em; block-size: 1em; flex: none; align-self: center; margin-inline-end: -.125rem; }
 .detailPanel .facts dd > button { max-inline-size: 100%; }
-.legend { display: grid; gap: 0; margin: 0; min-width: 0; }
-.legend > div { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .9375rem; }
-@container (max-width: 22rem) {
-  .legend > div { font-size: .875rem; gap: .25rem; flex-wrap: wrap; }
-  .legend dd { margin-inline-start: auto; }
-}
-.legend dd { font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; }
-/* A flex row, so a copyable address sits on the dot's line like a plain label. */
-.legend dt { display: flex; align-items: center; min-width: 0; color: var(--ink-2); }
-.legend dt::before { flex: none; }
-/*
- * A recipient's copy button keeps its touch height, so every legend row takes that height and the
- * pitch stays even within a ring and between rings on one page. Its words start on the other labels'
- * line and the glyph trails them.
- */
-.legend > div { min-block-size: 2rem; }
-.legend dt { --address-outset: calc(-1 * var(--row-inset)) 0; }
-.legend dt button > span[aria-hidden="true"] { order: 1; }
-@media (pointer: coarse), (max-width: 760px) {
-  .legend > div { min-block-size: 2.75rem; }
-}
-.legend dt::before { content: ""; display: inline-block; inline-size: .5rem; block-size: .5rem; border-radius: 50%; margin-inline-end: .5rem; background: var(--muted); }
-.legend > [data-tone="public"] dt::before { background: var(--up); }
-.legend > [data-tone="pool"] dt::before { background: var(--ink); }
-.legend > [data-tone="blast"] dt::before { background: var(--pink-text); }
-.legend > [data-tone="purple"] dt::before { background: var(--allocation-color-2); }
-.legend > [data-tone="blue"] dt::before { background: var(--allocation-color-3); }
-.legend > [data-tone="orange"] dt::before { background: var(--allocation-color-5); }
-.legend > [data-tone="teal"] dt::before { background: var(--allocation-color-1); }
-.legend > [data-tone="slate"] dt::before { background: var(--allocation-color-6); }
-.legend > [data-tone="lime"] dt::before { background: var(--allocation-color-4); }
 
 .page[data-coin-page] .marketChart .marketStats .stats dd { font-size: 1rem; }
 .page[data-coin-page] .marketChart .stats [data-market-fact="FDV"] dd { color: var(--ink-2); }

@@ -16,6 +16,7 @@ const { BUY_MODE_COIN } = await import("#web/components/blast-ui/blocks/home/des
 const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
 const { LONGEST_MS, ownTrades, showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
 const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { keepOpenTrade, leaveOpenTrade, leftOpen } = await import("#web/components/launchpad/trade/open-trade.ts");
 
 const NOVA = { coinType: "0xc01::nova::NOVA", symbol: "NOVA" };
 const BUY = { action: { coin: { coin_type: NOVA.coinType, symbol: "NOVA", icon_url: null } }, amount: "2", pill: { coin: "SUI" } } as unknown as Parameters<typeof correctPaid>[0]["buy"];
@@ -79,9 +80,14 @@ test("a buy the curve gave change for says what it paid, also when a late check 
   assert.ok(!says("Buying NOVA"));
 });
 
-test("a buy paid with another coin says what left the wallet, also when Sui confirms it later", async () => {
+test("a buy paid with another coin says what left the wallet, also when Sui confirms it later; its coin page is told", async () => {
   const ended: unknown[] = [];
-  const job = { buy: BUY, toast: "quick-buy:other-coin", isCurrentViewer: () => true, show: (how: string, _why?: string, money?: string) => ended.push([how, money]) } as unknown as Parameters<typeof showBuyResult>[0];
+  const place = { launchId: "0x1a", address: "0xb0b" };
+  const buy = { ...BUY, action: { coin: { ...BUY.action.coin, launch_id: place.launchId } } };
+  keepOpenTrade(place, { digest: "d".repeat(44), side: "buy", sponsored: true });
+  leaveOpenTrade("d".repeat(44));
+  assert.equal(leftOpen(place).length, 1);
+  const job = { buy, walletAddress: place.address, toast: "quick-buy:other-coin", isCurrentViewer: () => true, show: (how: string, _why?: string, money?: string) => ended.push([how, money]) } as unknown as Parameters<typeof showBuyResult>[0];
   let asked = 0;
   const recheck = async () => { asked += 1; return "confirmed" as const; };
   showBuyResult(job, { kind: "ok", sent: true, digest: "d".repeat(44), paid: "12.4 USDC → 5 SUI", recheck }, () => {});
@@ -89,6 +95,7 @@ test("a buy paid with another coin says what left the wallet, also when Sui conf
   assert.deepEqual(ended, []);
   await waitFor(() => ended.length > 0, "the answer of Sui", 6_000);
   assert.deepEqual([ended, asked], [[["confirmed", "12.4 USDC"]], 1]);
+  assert.deepEqual(leftOpen(place), []);
 });
 
 test("a curve buy whose page is left was not sent while it waited, and may have been sent after its turn came", async () => {

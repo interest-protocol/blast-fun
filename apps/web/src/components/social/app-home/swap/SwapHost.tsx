@@ -22,8 +22,8 @@ type SwapRequest = SwapOpener & Readonly<{ id: number }>;
 export type SwapHostProps = Readonly<{
   request: SwapRequest | null;
   onClose: () => void;
-  /** Eligible board rows with live figures for the picker and bought coin's price. */
-  markets?: readonly SwapMarket[];
+  /** Reads the eligible board rows with live figures, for the picker and the bought coin's price, while the dialog is open. */
+  markets?: () => readonly SwapMarket[];
   trendingLimit?: number;
   desktopQuickPicks?: boolean;
   /** A trade filled: the screen's celebration. */

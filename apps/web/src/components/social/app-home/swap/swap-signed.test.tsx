@@ -150,6 +150,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean) {
     await act(async () => root.unmount());
     client.clear();
     container.remove();
+    window.localStorage.clear();
   });
   // The first wallet, and what it holds, is already on the page when the window opens.
   const firstRead = queryKeys.me.walletIdentity(walletIdentityScope({ sessionIdentity: FIRST.session, callsign: FIRST.session }));
@@ -278,9 +279,10 @@ for (const [side, request, verb, inCoin, outCoin] of [
   assert.deepEqual([sent.length, signed.length], [1, 0]);
 });
 
-const TRADERS = [["another account", "become"], ["another wallet of the same account", "relink"]] as const;
+/** `told`: how many of two landed trades the account that is here hears of, its last wallet's and its own. */
+const TRADERS = [["another account", "become", 1], ["another wallet of the same account", "relink", 2]] as const;
 
-for (const [who, arrive] of TRADERS) {
+for (const [who, arrive, told] of TRADERS) {
   test(`a swap pressed for one wallet is never sent for ${who}`, async (t) => {
     const swap = await open(t, { to: tradeCoin(kestrel) }, false);
     const { quotes, sent, gates } = swap;
@@ -324,6 +326,7 @@ for (const [who, arrive] of TRADERS) {
     await waitFor(() => /Bought/.test(swap.dialog.textContent!), "the next wallet's trade", 5_000);
     assert.deepEqual([signed.length, Transaction.from(signed[1]!).getData().sender], [2, NEXT.signer.address]);
     assert.equal(chain.calls.execute, 1, "the first wallet's trade never left the page");
+    assert.deepEqual(Object.keys(window.localStorage).filter((key) => key.startsWith("blast:open-trade:")), [], "so nobody looks for it either");
   });
 
   test(`a swap that went through says so to the wallet that pressed it, never to ${who}`, async (t) => {
@@ -345,18 +348,19 @@ for (const [who, arrive] of TRADERS) {
 
   test(`a curve trade Sui is slow to settle locks nothing for ${who}`, async (t) => {
     const swap = await open(t, { to: toad }, true);
-    const { signed, chain } = swap;
+    const { signed, toasts, chain } = swap;
     Object.assign(chain.state, { execution: "unknown", confirmation: "pending" });
     await swap.enter("2.5");
     await swap.click("Buy TOAD");
-    await waitFor(() => /Status unknown/.test(swap.dialog.textContent!), "a trade with no known end", 5_000);
+    await waitFor(() => /Checking your last buy/.test(swap.dialog.textContent!), "a trade with no known end", 5_000);
     await swap[arrive](NEXT);
-    assert.doesNotMatch(swap.dialog.textContent!, /Status unknown/);
+    assert.doesNotMatch(swap.dialog.textContent!, /Checking your last buy/);
     Object.assign(chain.state, { execution: "complete", confirmation: "checkpointed" });
     await swap.enter("2.5");
     await swap.press("Buy TOAD");
     await waitFor(() => /Bought/.test(swap.dialog.textContent!), "the next wallet's own trade", 5_000);
     assert.deepEqual(signed.map((bytes) => Transaction.from(bytes).getData().sender), [FIRST.signer.address, NEXT.signer.address]);
+    await waitFor(() => toasts.filter((title) => title === "Bought TOAD").length === told, "the message in the corner", 10_000);
   });
 }
 

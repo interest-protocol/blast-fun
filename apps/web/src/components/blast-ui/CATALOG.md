@@ -705,6 +705,16 @@ Preserve the mounted panel, including canvas state and nested popup targets, in 
 | --- | --- | --- |
 | `coin-fullscreen` | Expand and restore focus | both |
 
+### GoldGradient
+
+[kit/GoldGradient.tsx](kit/GoldGradient.tsx) · examples [kit/GoldGradient.example.tsx](kit/GoldGradient.example.tsx) · `/dev/ui#kit/GoldGradient`
+
+The gold of a tier-4 bonding ring.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `gold-gradient` | Gold of a ring from 90%, shining | both |
+
 ### HoverTip
 
 [kit/HoverTip.tsx](kit/HoverTip.tsx) · examples [kit/HoverTip.example.tsx](kit/HoverTip.example.tsx) · `/dev/ui#kit/HoverTip`
@@ -1166,12 +1176,13 @@ The airdrop's wallets as rows of address and (with amounts per wallet) amount, 5
 
 [blocks/coin/AllocationDonut.tsx](blocks/coin/AllocationDonut.tsx) · examples [blocks/coin/AllocationDonut.example.tsx](blocks/coin/AllocationDonut.example.tsx) · `/dev/ui#blocks/coin/AllocationDonut`
 
-A coin's split as a ring beside its legend: one ring for a curve coin's supply, a presale's supply or its raise.
+How something is split, as a ring with its largest share in the middle: a coin's supply, a raise or its fees, on a coin's page, in a form as it is typed and on its review.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-allocation-curve` | Curve coin | both |
 | `coin-allocation-presale` | Graduated presale with team and wallets | both |
+| `allocation-typing` | While the shares are typed | both |
 
 ### AmountPresets
 
