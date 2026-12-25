@@ -5,7 +5,7 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { TradeBalance, TradeCoin } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { AmountField, AmountOutput } from "#web/components/blast-ui/kit/Field.tsx";
-import { FormSection, TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { FormSection, FormSetting, TransactionForm } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { CoinChip } from "../coins/CoinChip.tsx";
@@ -26,7 +26,7 @@ export function DollarLine({ usd }: Readonly<{ usd: string | null }>) {
   return usd === null ? <span aria-hidden="true">{"\u00a0"}</span> : <span>{usd}</span>;
 }
 
-type SaleCoinMark = ComponentProps<typeof TradeCoin>["coin"];
+export type SaleCoinMark = ComponentProps<typeof TradeCoin>["coin"];
 
 /** What the amount buys at the raise as it stands. */
 export function AllocationOutput({ tokens, coin, onChangeCoin }: Readonly<{ tokens: string | null; coin?: SaleCoinMark; onChangeCoin?: () => void }>) {
@@ -35,6 +35,11 @@ export function AllocationOutput({ tokens, coin, onChangeCoin }: Readonly<{ toke
 
 function BoughtCoin({ coin, onChange }: Readonly<{ coin: SaleCoinMark; onChange?: () => void }>) {
   return onChange ? <CoinChip aria-haspopup="dialog" aria-label={`Receive ${coin.symbol}. Change coin`} coin={coin} onClick={onChange} /> : <TradeCoin coin={coin} />;
+}
+
+/** The coin button alone, where there is no amount for it to stand beside: another coin can always be picked. */
+export function OtherCoin({ coin, onChange }: Readonly<{ coin?: SaleCoinMark; onChange?: () => void }>) {
+  return coin && onChange ? <FormSetting label="Coin"><BoughtCoin coin={coin} onChange={onChange} /></FormSetting> : null;
 }
 
 /**
@@ -54,7 +59,7 @@ function unreadFacts({ held, routed }: Readonly<{ held: boolean; routed: boolean
 
 const nothing = () => undefined;
 
-/** The form while the sale is read: the same rows in the same places, off, with its button saying what it waits for. */
+/** The form while the sale is read: the same rows in the same places, off, with its button saying what it waits for. Only the coin can already be changed. */
 export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin, place = "page", onChangeCoin, held }: Readonly<{
   /** The sale's own coin, where it is known before the sale is read. */
   coin?: SaleCoinMark;
@@ -79,13 +84,12 @@ export function CommitFormLoading({ coin, quoteCoin = "COIN", quoteType, payCoin
       dock={commitDock(place)}
       facts={unreadFacts({ held: Boolean(held), routed })}
       inputs={<>
-        <AmountField {...decimalFieldProps(nothing, { locked: true })} id={`${id}-amount`} label="You pay" readOnly sub={<><DollarLine usd={null} /><AmountPresets disabled /></>}
+        <AmountField {...decimalFieldProps(nothing, { locked: true })} disabled id={`${id}-amount`} label="You pay" sub={<><DollarLine usd={null} /><AmountPresets disabled /></>}
           top={<TradeBalance pending={signedIn || sessionPending === true} />} trailing={<CoinChip coin={payCoin ?? saleQuoteCoin({ quoteCoin, quoteType })} disabled />} value="" />
         <AllocationOutput coin={coin} onChangeCoin={onChangeCoin} tokens={null} />
         {held}
       </>}
-      locked
-      settings={<FormSection id={`${id}-thesis`} label="Thesis" onToggle={nothing} open={false} value="Optional">{null}</FormSection>}
+      settings={<FormSection disabled id={`${id}-thesis`} label="Thesis" onToggle={nothing} open={false} value="Optional">{null}</FormSection>}
       waiting
     />
   </div>;

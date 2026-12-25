@@ -8,6 +8,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { ALON_READ, TSUI } from "../../../../../test/fixtures/social/commit/alon.ts";
 import { ACCESS_TOKEN, WALLET_FACTS, walletReads } from "../../../../../test/fixtures/social/commit/wallet-reads.ts";
+import type { CommitSale, CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 import type { CommitFacts, CommitKit } from "../../commit/commit-kit.ts";
 
 const { document, window } = installTestDom();
@@ -236,17 +237,19 @@ test("picking a coin still in presale leaves Swap's quote for that presale", asy
   assert.ok(!reads.some(url => url.includes("/trades/quote")), "a presale is never asked for a quote");
 });
 
+type PresaleCase = Readonly<{ phone?: boolean; presale?: Partial<typeof ALON_READ.presale>; sale?: Partial<CommitSale>; viewer?: Partial<CommitViewer> }>;
+
 /** Swap with RAISE picked, a presale paid in SUI, over a kit that records its sends and answers when the test says. */
-async function mountPresale(t: TestContext) {
+async function mountPresale(t: TestContext, { phone = true, ...given }: PresaleCase = {}) {
   const presaleId = `0x${"7a".repeat(32)}`;
   const sale = { ...ALON_READ.presale, presale_id: presaleId, symbol: "RAISE", name: "Raise", price_usd: null, quote_symbol: "SUI", quote_type: SUI_COIN_TYPE,
-    start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000, wallet_cap_atoms: null, min_commitment_atoms: null };
+    start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000, wallet_cap_atoms: null, min_commitment_atoms: null, ...given.presale };
   const detail = { ...ALON_READ, presale: sale };
   const sui = { ...TSUI, key: "sui", coinType: SUI_COIN_TYPE, symbol: "SUI", name: "Sui" };
   const quotesClient = createTestQueryClient();
   const quotes = createCommitQuotes<CommitFacts>({ client: quotesClient, read: async () => {
-    const facts = commitSaleOf(detail, { suiUsd: null });
-    return { detail, sale: facts, viewer: { ...commitViewerOf({ sale: facts, wallet: null, entry: null, allowlist: null }), quoteBalance: 50 }, wallet: WALLET_FACTS, blockers: [], proof: null };
+    const facts = { ...commitSaleOf(detail, { suiUsd: null })!, ...given.sale };
+    return { detail, sale: facts, viewer: { ...commitViewerOf({ sale: facts, wallet: null, entry: null, allowlist: null }), quoteBalance: 50, ...given.viewer }, wallet: WALLET_FACTS, blockers: [], proof: null };
   } });
   const sends: Readonly<{ atoms: string | undefined; confirmed: (() => void) | undefined; end: (result: Awaited<ReturnType<CommitKit["send"]>>) => void }>[] = [];
   const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("the sale takes SUI"), signedIn: true, signIn() {}, deposit() {}, send: (_facts, input, options) => {
@@ -256,7 +259,7 @@ async function mountPresale(t: TestContext) {
   } };
   t.after(() => { quotes.dispose(); quotesClient.clear(); });
   const toasts: string[] = [];
-  const swap = await mount(t, true, true, <ToastRoute show={(title) => { toasts.push(title); }}><FeedOverlaysProvider value={{ commitKit: kit }}><ShellSwap home={false} /></FeedOverlaysProvider></ToastRoute>);
+  const swap = await mount(t, true, phone, <ToastRoute show={(title) => { toasts.push(title); }}><FeedOverlaysProvider value={{ commitKit: kit }}><ShellSwap home={false} /></FeedOverlaysProvider></ToastRoute>);
   t.mock.method(globalThis, "fetch", walletReads([sui]).wrap(globalThis.fetch));
   await swap.open();
   await act(async () => findButton("Select coin")!.click());
@@ -291,6 +294,37 @@ test("a presale is bought from Swap's own window, once, and a confirmed buy clos
   assert.deepEqual(sends.map(({ atoms }) => atoms), ["10000000000"]);
   await act(async () => { sends[0]!.confirmed!(); sends[0]!.end({ status: "sent", digest: "d" }); });
   await waitFor(() => document.querySelector('[role="dialog"]')?.getAttribute("aria-modal") !== "true", "the window closes");
+});
+
+const coinButton = () => document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Receive RAISE. Change coin"]');
+const coinList = () => document.querySelector('[aria-label="Search coins"]');
+
+/** On 2026-12-25 a wallet off the allowlist could not pick another coin: the refusal had turned the whole form off. */
+const REFUSED: Readonly<Record<string, PresaleCase & Readonly<{ says: string }>>> = {
+  "not on the allowlist": { presale: { allowlisted: true }, viewer: { allowlist: { on: false, cap: null } }, says: "You’re not on the allowlist" },
+  "a full raise": { sale: { hardCapped: true, remainingAtoms: "0" }, says: "Raise is full" },
+  "a spent wallet limit": { sale: { walletCap: 5 }, viewer: { committed: 5 }, says: "Wallet limit reached" },
+  "an ended sale": { presale: { end_ms: Date.now() - 1000 }, says: "This presale has ended." },
+};
+for (const [name, { says, ...refused }] of Object.entries(REFUSED)) for (const phone of [true, false]) {
+  test(`${name}: another coin can still be picked in Swap on a ${phone ? "phone" : "desktop"}`, async t => {
+    await mountPresale(t, { ...refused, phone });
+    await waitFor(() => document.querySelector('[role="dialog"]')?.textContent.includes(says), says);
+    const settable = [...document.querySelectorAll('[role="dialog"] input, [role="dialog"] .k-preset, [role="dialog"] [aria-label^="Pay with"]')].filter((control) => !control.matches(":disabled"));
+    assert.deepEqual(settable.map((control) => control.outerHTML), [], "no amount can be set");
+    await act(async () => coinButton()!.click());
+    await waitFor(coinList, "the coin list");
+  });
+}
+
+test("only a buy on its way holds the coin it is buying", async t => {
+  const { buy, sends } = await mountPresale(t);
+  await waitFor(coinButton, "the coin button");
+  assert.equal(coinButton()!.matches(":disabled"), false);
+  await buy("10");
+  assert.equal(coinButton()!.matches(":disabled"), true);
+  await act(async () => sends[0]!.end({ status: "refused", message: "Nothing was sent." }));
+  assert.equal(coinButton()!.matches(":disabled"), false);
 });
 
 test("a presale coin that launches while Swap shows it becomes an ordinary swap with nothing typed", async t => {

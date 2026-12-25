@@ -244,7 +244,7 @@ export function FormSetting({ label, htmlFor, children, more, open = false }: Re
 }
 
 /** A group of settings behind one full-width button: its name, then what is set in it now. It opens in one move. */
-export function FormSection({ icon, id, label, value, warning, open, onToggle, children, ...panel }: Readonly<{
+export function FormSection({ icon, id, label, value, warning, disabled, open, onToggle, children, ...panel }: Readonly<{
   /** Says at a glance whether there is something in it: a plus, then a check. */
   icon?: ReactNode;
   /** The panel's, for the button that names it. */
@@ -253,12 +253,14 @@ export function FormSection({ icon, id, label, value, warning, open, onToggle, c
   value: ReactNode;
   /** What is wrong in it, in place of the value: "Check fees". */
   warning?: string;
+  /** Nothing in it can be set now, while the rest of the form still works. */
+  disabled?: boolean;
   open: boolean;
   onToggle: () => void;
   children: ReactNode;
 }> & DataProps) {
   return <div>
-    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.section} leadingIcon={icon} onClick={onToggle}>
+    <DisclosureButton aria-controls={id} aria-expanded={open} className={styles.section} disabled={disabled} leadingIcon={icon} onClick={onToggle}>
       <span>{label}</span>
       <span data-warning={warning ? "" : undefined}>{warning ? <><AlertCircleIcon strokeWidth={2.2} />{warning}</> : value}</span>
     </DisclosureButton>

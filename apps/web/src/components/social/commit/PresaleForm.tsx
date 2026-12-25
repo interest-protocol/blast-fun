@@ -37,6 +37,6 @@ export function PresaleForm({ coin, sale, payCoin, draft, onDraftChange, active,
     key={sale.presaleId}
     kit={kit}
     presaleId={sale.presaleId}
-    purchase={{ active, draft, initialPayCoin: payCoin.coinType, initialPaymentCoin: payCoin, onChangeCoin, onConfirmed: closes ? onClose : undefined, onDetails: onClose, onDraftChange, onPendingChange, place }}
+    purchase={{ active, coin, draft, initialPayCoin: payCoin.coinType, initialPaymentCoin: payCoin, onChangeCoin, onConfirmed: closes ? onClose : undefined, onDetails: onClose, onDraftChange, onPendingChange, place }}
   />;
 }
