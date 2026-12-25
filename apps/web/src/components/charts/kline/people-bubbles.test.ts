@@ -101,6 +101,17 @@ test("the chart keeps room for one mark and its gap over the highest price, unde
   assert.ok(mark!.y - SIZE / 2 >= inset && gapOver(mark!.y, px(high)) >= CLEAR, String(mark!.y));
 });
 
+test("on a 390 px phone a counted sell stands over the highest price and a counted buy under the lowest", () => {
+  const face = 18, hit = 44, inset = 56, height = 520, room = bubbleHeadroom(face, hit);
+  assert.equal(room, 38);
+  const top = inset + room, bottom = height - room;
+  const many = [person(A, 0, { ...sell, sells: 12, sold: 900 }), person(B, 0, { buys: 12, bought: 900 })];
+  const marks = layoutBubbles(many, () => ({ x: 195, top, bottom }), 390, height, hit, { faceSize: face, topInset: inset, most: MOST_MARKS.narrow, spans: [{ x: 195, top, bottom }] });
+  const y = (side: "buy" | "sell") => marks.find((mark) => mark.side === side)!.y;
+  assert.ok(y("sell") - hit / 2 >= inset && y("sell") + face / 2 + RING + face * GAP <= top, String(y("sell")));
+  assert.ok(y("buy") + hit / 2 <= height && y("buy") - face / 2 - RING - face * GAP >= bottom, String(y("buy")));
+});
+
 test("a buyer and a seller on one busy bar split: the buy under the low, the sell over the high", () => {
   const marks = layoutBubbles([person(A, 0), person(B, 0, { ...sell, sells: 2, sold: 5 })], place, 1_000, 400, SIZE);
   const y = (side: "buy" | "sell") => marks.find((mark) => mark.side === side)!.y;

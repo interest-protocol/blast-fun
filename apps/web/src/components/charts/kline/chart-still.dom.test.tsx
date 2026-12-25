@@ -85,6 +85,17 @@ for (const [frame, width, height] of [["desktop", 1_000, 460], ["phone", 390, 34
     // "At most about": 20 on a computer, 10 on a phone.
     assert.ok(marks().length <= (frame === "phone" ? 10 : 20), `${marks().length} marks`);
     assert.ok(marks().some((mark) => mark.hasAttribute("data-own")), "the viewer's $3 trade shows under any size");
+    // Every sell over its candle and every buy under it, also beside the highest and the lowest price.
+    const drawn = bars.map((bar) => {
+      const [top, bottom] = chart.convertToPixel([{ timestamp: bar.timestamp, value: bar.high }, { timestamp: bar.timestamp, value: bar.low }], { paneId: "candle_pane" }) as { x: number; y: number }[];
+      return { x: top!.x, top: top!.y, bottom: bottom!.y };
+    });
+    for (const mark of marks()) {
+      const face = parseFloat(mark.style.width), x = parseFloat(mark.style.left) + face / 2, y = parseFloat(mark.style.top) + face / 2;
+      const under = drawn.filter((bar) => Math.abs(bar.x - x) < face / 2);
+      const clear = mark.dataset.side === "sell" ? under.every((bar) => y + face / 2 < bar.top) : under.every((bar) => y - face / 2 > bar.bottom);
+      assert.ok(under.length > 0 && clear, `${mark.getAttribute("aria-label")} at ${x}, ${y}`);
+    }
     const crowd = marks().find((mark) => Number(mark.dataset.traders) > 1)!;
     crowd.focus();
     still("a mark in focus");

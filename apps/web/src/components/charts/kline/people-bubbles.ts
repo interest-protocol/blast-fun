@@ -244,8 +244,8 @@ export const DOLLARS_FROM = 1_000;
 /** The dollars' box in px: a 12 px bold line, and one figure's width. */
 const LABEL = { height: 14, figure: 7.5 } as const;
 
-/** Px above the highest price the chart keeps free, so one mark and its gap fit over the top bar. */
-export const bubbleHeadroom = (size: number) => Math.ceil(size * GAP + RING + size) + 4;
+/** Px the chart keeps free over its highest price, so one mark fits there: its gap, its face, and its count or the touch target around it. */
+export const bubbleHeadroom = (face: number, hit = face) => Math.ceil(face * GAP + RING + face / 2 + Math.max(hit / 2, face / 2 + BADGE));
 
 /** Protect the 44px developer control and, where space allows, its row of event pins. */
 export function tradeMarkerInset(top: number, events: number, bottom: number, hit: number) {
