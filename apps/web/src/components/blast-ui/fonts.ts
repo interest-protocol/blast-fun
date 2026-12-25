@@ -27,10 +27,14 @@ import { Bricolage_Grotesque, Geist_Mono } from "next/font/google";
  */
 export { geist } from "./geist-font.ts";
 
+// Only Geist, the body face, is asked for ahead of the styles. The two below (100 KB) shared a phone's connection with
+// the styles the first picture waits for. They load as soon as text uses them, over fallbacks of the same width.
+
 export const geistMono = Geist_Mono({
   subsets: ["latin"],
   weight: "variable",
   display: "swap",
+  preload: false,
   variable: "--font-geist-mono",
 });
 
@@ -57,5 +61,6 @@ export const bricolage = Bricolage_Grotesque({
   weight: "variable",
   axes: ["opsz"],
   display: "swap",
+  preload: false,
   variable: "--font-bricolage",
 });
