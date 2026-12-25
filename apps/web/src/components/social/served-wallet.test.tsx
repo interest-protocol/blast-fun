@@ -141,6 +141,13 @@ test("a balance that arrives once the sign-in service has let go of someone else
   assert.ok(!seen.includes(OWN_SUI));
 });
 
+test("a balance that came with the page before its prices is not shown", async (t) => {
+  const { balances } = READY_PORTFOLIO;
+  const portfolio = { ...READY_PORTFOLIO, balances: { ...balances!, sui: { atoms: OWN_SUI, usd: null } } };
+  const { page } = await openPage(t, Promise.resolve({ ...served(), portfolio }));
+  assert.equal(page.shown, null, "the header keeps loading rather than show a part as the total");
+});
+
 test("signing out takes the page's balance away", async (t) => {
   const ended = Promise.withResolvers<void>();
   const { page } = await openPage(t, Promise.resolve(served()), { logout: () => ended.promise });

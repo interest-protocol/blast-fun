@@ -8,7 +8,7 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { DesktopBalance } = await import("./desktop/DesktopPortfolio.tsx");
-const { PortfolioWallet } = await import("./portfolio/PortfolioWallet.tsx");
+const { LOADING_WALLET, PortfolioWallet } = await import("./portfolio/PortfolioWallet.tsx");
 const { SellAllForm } = await import("./portfolio/SellAllForm.tsx");
 const { WalletDeposit } = await import("./wallet/WalletDeposit.tsx");
 const { WalletWithdraw } = await import("./wallet/WalletWithdraw.tsx");
@@ -136,7 +136,7 @@ test("an unavailable valuation keeps funding accessible and shows placeholders",
     await act(async () => pill.click());
     assert.ok(opened);
     await act(async () => root.render(<PortfolioWallet total={null} today={null} balances={[]} />));
-    assert.equal(container.querySelector(".wl-v")?.textContent, "$0.00*");
+    assert.equal(container.querySelector(".wl-v")?.textContent, "—*", "a failed read never reads as $0");
     assert.ok(container.textContent?.includes("* Portfolio value unavailable."));
   } finally {
     await dispose();
@@ -223,6 +223,19 @@ test("the phone wallet reserves rows until holdings arrive and opens compact whe
   await act(async () => root.render(null));
   await act(async () => root.render(sheet(false)));
   assert.equal(container.querySelector(".wl-bals.reserved"), null);
+});
+
+test("the phone wallet loads as stand-ins, with no figure, and keeps its rows' room once they arrive", async (t) => {
+  const { root, container, dispose } = mountHome();
+  t.after(dispose);
+  await act(async () => root.render(<PortfolioWallet {...LOADING_WALLET}><button type="button">Deposit</button></PortfolioWallet>));
+  assert.equal(container.querySelector(".wl-v [role=status]")!.getAttribute("aria-label"), "Loading portfolio");
+  assert.equal(container.querySelectorAll(".wl-bal").length, 5, "SUI, USDC and three coins");
+  assert.doesNotMatch(container.textContent!, /unavailable|unpriced|\*/);
+  assert.ok(container.querySelector("button"), "money can come in meanwhile");
+  await act(async () => root.render(<PortfolioWallet balances={[{ key: "sui", pay: "SUI", symbol: "SUI", amount: "0.02", usd: "$0.06" }]} today={null} total="$0.06"><button type="button">Deposit</button></PortfolioWallet>));
+  assert.equal(container.querySelector(".wl-v")!.textContent, "$0.06", "a small balance is a balance");
+  assert.ok(container.querySelector(".wl-bals")!.classList.contains("reserved"));
 });
 
 test("the mobile wallet shows its 24-hour percentage and holding gain", async () => {

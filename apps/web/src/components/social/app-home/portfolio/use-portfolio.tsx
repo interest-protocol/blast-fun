@@ -77,6 +77,8 @@ import {
   sellAtoms,
   unsold,
   walletBalances,
+  walletUnpriced,
+  withoutSubtotal,
   presaleFundsNote,
   type HeldCoins,
   type LivePrices,
@@ -471,7 +473,8 @@ function sellAllOffer(source: SellAllSource | null, client: ReturnType<typeof us
 }
 
 function balancesLoading(state: PortfolioSummaryState, portfolio: SocialPortfolio | null) {
-  return state.status === "loading" || portfolio?.wallet_sync?.status === "syncing";
+  // A total can still wait for its prices when the balances are in.
+  return (state.status === "loading" && portfolio === null) || portfolio?.wallet_sync?.status === "syncing";
 }
 
 function readyCommitments(portfolio: SocialPortfolio | null) {
@@ -501,14 +504,19 @@ function usePortfolioFigures({ portfolio, shellState, summaryUpdatedAt, address,
   // The phone's wallet sheet lists the same holdings as desktop Portfolio, and Sell all sells them.
   const walletView = useWalletView();
   const walletOpen = walletView === "wallet" || walletView === "sell-all";
-  const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions);
+  const unpriced = walletUnpriced(portfolio);
+  const demand = holdingsDemand(open, walletOpen, rowTrades, filterPositions, unpriced);
   const { holdings, owned, dataUpdatedAt, holdingsReady, confirmed, holdingsPending, positions, holdingsError, walletAt } = useHoldings({ token, demand, address, summary: portfolio, summaryUpdatedAt });
   const showQuote = useSyncExternalStore(wideDock.subscribe, wideDock.snapshot, () => false);
   const streamed = usePortfolioPrices(owned, showQuote && !!address, address ? { open: open || walletOpen, run: readAgain } : undefined);
   // A standalone dock quote must never change a wallet valuation or its coverage.
   const prices = useMemo(() => owned ? boardPrices(streamed, owned, board) : noHoldingsPrices, [streamed, owned, board]);
-  const state = useMemo(() => liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt }),
-    [read, portfolio, prices, holdings, dataUpdatedAt, summaryUpdatedAt]);
+  const state = useMemo(() => {
+    if (unpriced && holdingsPending) return PORTFOLIO_LOADING;
+    const live = liveSummary(read, portfolio, prices, coinKey, { portfolio: holdings, updatedAt: dataUpdatedAt, summaryUpdatedAt });
+    // `holdings` is the short read itself once the full one failed.
+    return unpriced && holdings === portfolio ? withoutSubtotal(live) : live;
+  }, [read, portfolio, prices, holdings, holdingsPending, unpriced, dataUpdatedAt, summaryUpdatedAt]);
   const coins = useMemo(() => holdings?.coins?.map((coin) => liveCoin(coin, priceOf(prices, coin))) ?? null, [holdings, prices]);
   // liveCoin preserves the original reference when this asset has no stream price.
   const liveMarks = useMemo(() => coins?.filter((coin, i) => coin !== holdings?.coins?.[i]) ?? [], [coins, holdings]);

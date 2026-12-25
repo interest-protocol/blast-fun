@@ -6,7 +6,7 @@ import { Fragment, useState, type ReactNode } from "react";
 
 import { SkeletonBox, SkeletonRegion, SkeletonText } from "../../../Skeleton.tsx";
 import { CopyAddress } from "../../../CopyAddress.tsx";
-import { UNAVAILABLE_NOTE, UNAVAILABLE_USD, UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
+import { UNAVAILABLE_NOTE, UNPRICED_NOTE, type HomeWallet } from "../../../portfolio.ts";
 import { Delta, type DeltaDir } from "../../../kit/Delta.tsx";
 import { PAY_COIN_ICON, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
@@ -50,6 +50,8 @@ export type PortfolioWalletProps = Readonly<{
   /** Presale funds counted in the total but not in available wallet coins. */
   presaleFunds?: string;
   holdingsPending?: boolean;
+  /** Nothing is read yet: every line is a stand-in. */
+  loading?: boolean;
   balances: readonly PortfolioWalletBalance[];
   /** Sell all, over the coins you hold; left out when nothing can be sold. */
   sellAll?: SellAllOffer;
@@ -58,33 +60,70 @@ export type PortfolioWalletProps = Readonly<{
   orders?: ReactNode;
 }>;
 
+export const LOADING_WALLET: PortfolioWalletProps = Object.freeze({ total: null, today: null, balances: [], holdingsPending: true, loading: true });
+
+/** Without a total the header's own sign, never a figure that reads as an empty wallet. */
+const NO_TOTAL = "—";
+
+const COINS = [0, 1, 2];
+const CASH_AND_COINS = [...COINS, 3, 4];
+
+function WalletTotal({ total, starred, loading }: Readonly<{ total: string | null; starred: boolean; loading: boolean }>) {
+  if (loading) return <span className="wl-v num"><SkeletonRegion inline label="Loading portfolio"><SkeletonText>$000.00</SkeletonText></SkeletonRegion></span>;
+  const [whole, cents] = splitCents(total ?? NO_TOTAL);
+  return (
+    <span aria-hidden={total === null || total === HIDDEN_AMOUNT || undefined} className="wl-v num">
+      {whole}{cents ? <span className="rf-c">{cents}</span> : null}{starred ? "*" : null}
+    </span>
+  );
+}
+
+function WalletScope({ wallet, loading }: Readonly<{ wallet: HomeWallet | undefined; loading: boolean }>) {
+  if (!wallet && !loading) return null;
+  return (
+    <div className={styles.walletScope}>
+      {wallet ? <CopyAddress copyLabel="Copy active wallet address" name={wallet.label} value={wallet.address} /> : <SkeletonText>0x0000…0000</SkeletonText>}
+    </div>
+  );
+}
+
+function PendingRows({ rows }: Readonly<{ rows: readonly number[] }>) {
+  return (
+    <SkeletonRegion label="Loading wallet holdings">
+      {rows.map((row) => (
+        <div aria-hidden="true" className="wl-bal" key={row}>
+          <SkeletonBox className={styles.mark} round />
+          <span className="wl-id">
+            <span className="wl-sym"><SkeletonText>COIN</SkeletonText></span>
+            <span className="wl-amt"><SkeletonText>0,000.00</SkeletonText></span>
+          </span>
+          <span className="wl-val"><SkeletonText>$000.00</SkeletonText></span>
+        </div>
+      ))}
+    </SkeletonRegion>
+  );
+}
+
 /**
  * The phone wallet sheet's total, 24-hour move, and balances.
  */
-export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today, presaleFunds, balances, sellAll, holdingsPending, orders, children, onSellAll }: PortfolioWalletProps & Readonly<{ onSellAll?: () => void }>) {
+export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today, presaleFunds, balances, sellAll, holdingsPending, loading = false, orders, children, onSellAll }: PortfolioWalletProps & Readonly<{ onSellAll?: () => void }>) {
   // Reserve the pending rows for this opening only. A known small wallet still opens compact.
   const [reserveRows] = useState(Boolean(holdingsPending));
-  const [whole, cents] = splitCents(total ?? UNAVAILABLE_USD);
   const firstHeld = balances.findIndex((balance) => !balance.pay);
-  const note = total === null ? UNAVAILABLE_NOTE : hasUnpricedAssets ? UNPRICED_NOTE : null;
+  const note = loading ? null : total === null ? UNAVAILABLE_NOTE : hasUnpricedAssets ? UNPRICED_NOTE : null;
   return (
     <>
       <div className="wl-tot">
         <h2 className="vh" id="wl-t">Wallet</h2>
         <div className={styles.total}>
-          <span aria-hidden={total === null || total === HIDDEN_AMOUNT || undefined} className="wl-v num">
-            {whole}{cents ? <span className="rf-c">{cents}</span> : null}{note ? "*" : null}
-          </span>
+          <WalletTotal loading={loading} starred={note !== null} total={total} />
           <BalancesEye className={styles.eye} />
         </div>
         {today ? <Delta dir={today.dir} num text={`${today.text} 24h`} /> : null}
       </div>
       {note ? <p className={clsx("k-row-sub", styles.note)}>* {note}</p> : null}
-      {activeWallet ? (
-        <div className={styles.walletScope}>
-          {activeWallet ? <CopyAddress copyLabel="Copy active wallet address" name={activeWallet.label} value={activeWallet.address} /> : null}
-        </div>
-      ) : null}
+      <WalletScope loading={loading} wallet={activeWallet} />
       {presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{presaleFunds}</p> : null}
       <div className={clsx("wl-bals", styles.balances, reserveRows && styles.reserved)}>
         {orders}
@@ -109,18 +148,7 @@ export function PortfolioWallet({ total, hasUnpricedAssets, activeWallet, today,
             </span>
           </div>
         </Fragment>)}
-        {holdingsPending ? <SkeletonRegion label="Loading wallet holdings">
-          {[0, 1, 2].map((row) => (
-            <div aria-hidden="true" className="wl-bal" key={row}>
-              <SkeletonBox className={styles.mark} round />
-              <span className="wl-id">
-                <span className="wl-sym"><SkeletonText>COIN</SkeletonText></span>
-                <span className="wl-amt"><SkeletonText>0,000.00</SkeletonText></span>
-              </span>
-              <span className="wl-val"><SkeletonText>$000.00</SkeletonText></span>
-            </div>
-          ))}
-        </SkeletonRegion> : null}
+        {holdingsPending ? <PendingRows rows={loading ? CASH_AND_COINS : COINS} /> : null}
       </div>
       {children}
     </>
