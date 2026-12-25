@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import type { CoinPage, CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
@@ -12,17 +12,24 @@ const LAUNCH_ID = `0x${"ab".repeat(32)}`;
 const page = (sellBurnBps: bigint) => ({ launchId: LAUNCH_ID, confirmed: true, fresh: { status: "read", launch: { sellBurnBps } } }) as unknown as CoinPage;
 const economics = { price: "0.000002", supply: 1_000_000_000_000_000_000n, inputs: { currencySupply: 1_200_000_000_000_000_000n, quoteDecimals: 9n } } as unknown as MarketEconomics;
 
+const one = 10n ** 9n;
+/** Every coin is worth 200K ONE at the first trade and 3M as the curve fills; a fifth of them never leave the curve. */
+const curve = {
+  launch: { economics: { inputs: { memeDecimals: 9n } } },
+  economics: { openingValuation: 200_000n * one, curveTerminalValuation: 3_000_000n * one, dexOpeningValuation: 3_000_000n * one, terminalCurveMeme: 200_000_000n * one },
+} as unknown as CurveRead;
+
 const input = (over: Partial<CoinShareInput> = {}): CoinShareInput => ({
   page: page(200n), coinType: "0xabc::qsui::QSUI", symbol: "QSUI", name: "Quantum SUI", iconUrl: null,
   quoteSymbol: "ONE", quoteDecimals: 9, lifecycle: "trading", progress: 41, economics, price: "0.000002",
-  opening: 180_000n * 10n ** 9n, terminal: 2_900_000n * 10n ** 9n, rate: null, description: null, boughtName: null, ...over,
+  curve, rate: null, description: null, boughtName: null, ...over,
 });
 
-test("the cap counts circulating coins, in dollars with a quote rate and in the quote coin without one", () => {
+test("the caps count the coins that can be owned, in dollars with a quote rate and in the quote coin without one", () => {
   const quoted = coinShareModel(input())!;
-  assert.deepEqual([quoted.cap, quoted.start, quoted.end, quoted.quote], ["2K\u00a0ONE", "180K\u00a0ONE", "2.9M\u00a0ONE", "ONE"]);
+  assert.deepEqual([quoted.cap, quoted.start, quoted.end, quoted.quote], ["2K\u00a0ONE", "160K\u00a0ONE", "2.4M\u00a0ONE", "ONE"]);
   const usd = coinShareModel(input({ rate: "2", quoteSymbol: "SUI" }))!;
-  assert.deepEqual([usd.cap, usd.start, usd.end, usd.quote], ["$4K", "$360K", "$5.8M", null]);
+  assert.deepEqual([usd.cap, usd.start, usd.end, usd.quote], ["$4K", "$320K", "$4.8M", null]);
   assert.equal(coinShareModel(input({ price: null }))!.cap, null);
 });
 

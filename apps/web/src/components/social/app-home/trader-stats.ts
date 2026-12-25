@@ -19,9 +19,8 @@ import type { LiveStat, LiveWindow } from "./app-home-live.ts";
  * Holder health and money flow for one coin. All optional: null or absent means unknown, which
  * shows nothing. Shares are basis points of live supply, dollars are plain numbers.
  *
- * Live supply, not the supply in wallets: a curve's unsold coins are in the denominator though the
- * curve is never a holder. Two shares here are therefore the same kind of number, but a share is not
- * comparable between a coin on its curve and one past it.
+ * Live supply, not the supply in wallets: the coins a curve has yet to sell are in the denominator though the
+ * curve is never a holder. The coins it can never sell are not, so a wallet's share stays the same as a coin graduates.
  */
 export type TraderHealth = Readonly<{
   devBps?: number | null;

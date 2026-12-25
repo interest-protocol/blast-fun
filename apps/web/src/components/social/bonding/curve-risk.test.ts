@@ -126,13 +126,18 @@ test("a large virtual reserve keeps Extreme visible even without holders or a ma
   assert.equal(curve.caps, undefined);
 });
 
+test("a default curve's market cap stays where it is as it graduates", () => {
+  const burns = { ...input.burns, burned: 0n, pending: 0n, toBurn: input.economics.terminalCurveMeme };
+  assert.deepEqual(curveRisk({ ...input, burns, quoteUsd: "1.775" }).caps, { end: "$15K", open: "$15K" });
+});
+
 test("USD market caps use the live reserve and deduct pending burns only once", () => {
   const burns = { ...input.burns, supply: 1100n, burned: 50n, pending: 50n, toBurn: 250n };
   const economics = { ...input.economics, liquidityQuote: 750_000_000n, liquidityMeme: 100n };
   const launch = { ...input, virtual: 100n * unit, target: 300n * unit, burns, economics, quoteDecimals: 6, quoteUsd: "0.001" };
-  // 400,000 quote × 1,000 / 200 and 750 quote × 800 / 100, at $0.001 per quote.
+  // 800 coins can be owned: 400,000 quote × 800 / 200 and 750 quote × 800 / 100, at $0.001 per quote.
   assert.deepEqual(curveRisk(launch).caps, {
-    end: "$2K", open: "$6",
+    end: "$1.6K", open: "$6",
   });
   assert.equal(curveRisk({ ...launch, quoteUsd: null }).caps, undefined);
   assert.equal(curveRisk({ ...launch, quoteUsd: "0" }).caps, undefined);

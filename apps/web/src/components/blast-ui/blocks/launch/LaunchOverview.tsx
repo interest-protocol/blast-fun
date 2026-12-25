@@ -1,18 +1,17 @@
 import type { ReactNode } from "react";
 import { FactRows } from "../../kit/TransactionForm.tsx";
-import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { SkeletonText } from "../../Skeleton.tsx";
 import styles from "./LaunchOverview.module.css";
 
-/** `supply` and `why` go together: the share that leaves the supply as the pool opens, and what that does to the market cap. */
-export type PoolPrice = Readonly<{ price: string; lower?: boolean } & ({ supply: string; why: string } | { supply?: never; why?: never })>;
+/** How the price itself moves as the pool opens: "Same", "9% higher", or "9% lower", which alone is a warning. */
+export type PoolPrice = Readonly<{ price: string; lower?: boolean }>;
 
 type Props = { loading: true } | {
   loading?: false;
   opening: ReactNode;
   graduation: ReactNode;
   pool: ReactNode;
-  /** How the price itself moves into the pool; null when it cannot be worked out. */
+  /** Null when it cannot be worked out. */
   poolPrice: PoolPrice | null;
 };
 
@@ -36,19 +35,7 @@ export function MarketCapPath({ figures, poolPrice, loading }: Readonly<{ figure
           </div>
         ))}
       </dl>
-      <FactRows rows={[{ label: "Pool price", value: poolPrice && <PoolPriceValue {...poolPrice} /> }]} waiting={loading} />
+      <FactRows rows={[{ label: "Pool price", value: poolPrice?.price, tone: poolPrice?.lower ? "warn" : undefined }]} waiting={loading} />
     </div>
-  );
-}
-
-/** "Same · 21% burned". Only a lower price is a warning. Hover or a tap says why the market cap moves. */
-function PoolPriceValue({ price, lower, supply, why }: PoolPrice) {
-  const move = <span data-lower={lower || undefined}>{price}</span>;
-  if (!why) return <span className={styles.move}>{move}</span>;
-  return (
-    <KitPopover>
-      <KitPopoverTrigger className={styles.move} openOnHover aria-description={why}>{move} · {supply}</KitPopoverTrigger>
-      <KitPopoverNote side="bottom">{why}</KitPopoverNote>
-    </KitPopover>
   );
 }
