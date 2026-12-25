@@ -360,7 +360,8 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
   assert.deepEqual(await geometry(), ready, "invalid slippage leaves the action in place");
 
   await slippage.fill("2");
-  await amount.fill("999999999");
+  // More than the wallet's 140.1 SUI, and less than fills the curve: that adds its own lines.
+  await amount.fill("150");
   await passDoubleTap(page);
   await dialog.getByRole("button", { name: "Not enough SUI", exact: true }).click();
   assert.equal(await isFocused(amount), true, "a press goes to the amount");

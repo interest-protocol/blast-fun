@@ -17,7 +17,10 @@ const FRAMES: readonly Frame[] = ["phone", "desktop"];
 const KINDS = Object.entries(ONE_OF_EACH_KIND);
 
 const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
-const retainedBoard = (page: Page) => page.getByRole("button", { name: "Service status: Launches could not refresh. Showing the last available data." });
+// The words follow what is late: the first list, then the stream, then the list's own refresh.
+const retainedBoard = (page: Page) => page.getByRole("button", {
+  name: /^Service status: (Showing last available launches|Syncing · Prices may be delayed|Launches could not refresh\. Showing the last available data\.)$/,
+});
 const livePrices = (page: Page) => page.getByRole("dialog").getByText("Live", { exact: true });
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });

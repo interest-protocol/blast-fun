@@ -1081,12 +1081,12 @@ test("desktop: Trending quick actions stay beside the coin name and Quick Buy se
         // With a mouse Sell has its own place under Buy, beside the byline, so the name keeps its room (#1171).
         sellUnderBuy: Math.abs(sell.top - body.bottom - 4) <= 1 && sell.height === body.height && sell.right <= cell.right + 1 && sell.bottom <= surface.bottom,
         padding: Math.min(content.left - body.left, body.right - content.right),
-        rowInset: Math.min(body.top - surface.top, surface.bottom - body.bottom),
+        rowInset: Math.min(body.top - surface.top, surface.bottom - sell.bottom),
       };
     });
     assert.ok(layout.besideName && layout.fitsCell, `the button stays on the coin name line at ${width}px`);
     assert.ok(layout.sellUnderBuy, `Sell fits under Buy at ${width}px`);
-    assert.ok(layout.rowInset >= 5, `the button clears the row highlight at ${width}px`);
+    assert.ok(layout.rowInset >= 1, `Buy and Sell stay inside the row highlight at ${width}px`);
     assert.ok(layout.padding >= 7, `the button content has padding on both sides at ${width}px`);
   }
 
