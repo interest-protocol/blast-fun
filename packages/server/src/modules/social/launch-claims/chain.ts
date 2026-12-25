@@ -1,8 +1,8 @@
 import { defineBlastDeployment, launchpadDeployment, type BlastDeploymentInput } from "@interest-protocol/blast-sdk/deployments";
-import { decodeLaunchObject, LaunchpadTransactions } from "@interest-protocol/blast-sdk/launchpad";
+import { decodeLaunchObject, LaunchpadTransactions, type LaunchState } from "@interest-protocol/blast-sdk/launchpad";
 import { decodeVaultObject } from "@interest-protocol/blast-sdk/vault";
 import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
-import { Transaction, type TransactionResult } from "@mysten/sui/transactions";
+import { Transaction, type TransactionObjectInput, type TransactionResult } from "@mysten/sui/transactions";
 import { normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { LaunchClaimKind } from "@blast/core/modules/social/contracts/launch-claims.ts";
@@ -99,6 +99,60 @@ function decoded<T>(decode: () => T): T | null {
   }
 }
 
+type Vault = ReturnType<typeof decodeVaultObject>;
+type FeeLaunch = Pick<LaunchState, "objectId" | "initialSharedVersion" | "lifecycle" | "creatorMemeFees" | "creatorQuoteFees">;
+type Types = Readonly<{ memeType: string; quoteType: string }>;
+
+/** The launch's own migration vault `vaultId`, or null when the launch has not migrated or it is not this launch's vault. */
+export async function readLaunchVault(
+  client: ClientWithCoreApi,
+  launchpad: ReturnType<typeof launchpadDeployment>,
+  launch: Pick<FeeLaunch, "objectId" | "lifecycle">,
+  types: Types,
+  vaultId: string | null,
+  signal?: AbortSignal,
+): Promise<Vault | null> {
+  if (launch.lifecycle !== "Migrated" || vaultId === null) return null;
+  const object = await sharedObject(client, vaultId, signal);
+  const vault = object && decoded(() => decodeVaultObject(object, launchpad.vault));
+  const launchWitness = normalizeStructTag(`${launchpad.originalPackageId}::blast_fun::PackageWitness`);
+  if (!vault || vault.terms.origin !== launch.objectId ||
+    normalizeStructTag(vault.terms.packageWitness) !== launchWitness ||
+    vault.memeType !== types.memeType || vault.quoteType !== types.quoteType) return null;
+  return vault;
+}
+
+/**
+ * Adds the claim of each ledger that holds something for the creator: the curve's
+ * `claim_creator_fees`, then `prove_owner` and the vault's `claim_owner_balances`. A ledger with
+ * nothing aborts, and would take the other down with it, so it is left out. `curveFeeCap` goes in
+ * by reference to both: a cap the wallet owns, or one an earlier call of `transaction` returned.
+ * `launchMutable`: the launch is already mutable in this transaction. Returns what was added.
+ */
+export function addFeeClaims(transaction: Transaction, transactions: LaunchpadTransactions, input: Readonly<{
+  launch: FeeLaunch; vault: Vault | null; types: Types; curveFeeCap: TransactionObjectInput; recipient: string; launchMutable?: boolean;
+}>): LaunchClaimLeg[] {
+  const { launch, vault, types, curveFeeCap, recipient, launchMutable = false } = input;
+  const launchRef = { objectId: launch.objectId, initialSharedVersion: launch.initialSharedVersion };
+  const pay = (coins: TransactionResult) => transaction.transferObjects([coins[0]!, coins[1]!], recipient);
+  const curve = launch.creatorMemeFees !== 0n || launch.creatorQuoteFees !== 0n;
+  const legs: LaunchClaimLeg[] = [];
+  if (curve) {
+    pay(transaction.add(transactions.call.claimCreatorFees({ ...types, launch: launchRef, curveFeeCap })));
+    legs.push("curve");
+  }
+  if (vault !== null && (vault.ownerMeme !== 0n || vault.ownerQuote !== 0n)) {
+    const proof = transaction.add(transactions.call.proveOwner({ ...types, launch: { ...launchRef, mutable: curve || launchMutable }, curveFeeCap }));
+    pay(transaction.add(transactions.vault.claimOwnerBalances({
+      ...types,
+      vault: { objectId: vault.objectId, initialSharedVersion: vault.initialSharedVersion },
+      proof,
+    })));
+    legs.push("vault");
+  }
+  return legs;
+}
+
 /** The chain reads over a Core API client, for the released deployment `manifest`. */
 export function createLaunchClaimChain(input: Readonly<{ client: ClientWithCoreApi; manifest: BlastDeploymentInput }>): LaunchClaimChain {
   const { client } = input;
@@ -106,10 +160,8 @@ export function createLaunchClaimChain(input: Readonly<{ client: ClientWithCoreA
   const launchpad = launchpadDeployment(deployment);
   const packages: LaunchClaimPackages = { launchpad: launchpad.originalPackageId, vault: launchpad.vault.originalPackageId };
   const transactions = new LaunchpadTransactions(launchpad);
-  const launchWitness = normalizeStructTag(`${launchpad.originalPackageId}::blast_fun::PackageWitness`);
 
   type Launch = ReturnType<typeof decodeLaunchObject> & Readonly<{ curveFeeCapId: string }>;
-  type Types = Readonly<{ memeType: string; quoteType: string }>;
 
   /** The curve's claim, or null when its ledger holds nothing for the creator. */
   function curveClaim(launch: Launch, types: Types, recipient: string): Transaction | null {
@@ -122,22 +174,9 @@ export function createLaunchClaimChain(input: Readonly<{ client: ClientWithCoreA
     });
   }
 
-  type Vault = ReturnType<typeof decodeVaultObject>;
-
-  /** The launch's own migration vault `vaultId`, or null when the launch has not migrated or it is not this launch's vault. */
-  async function launchVault(launch: Launch, types: Types, vaultId: string | null, signal?: AbortSignal): Promise<Vault | null> {
-    if (launch.lifecycle !== "Migrated" || vaultId === null) return null;
-    const object = await sharedObject(client, vaultId, signal);
-    const vault = object && decoded(() => decodeVaultObject(object, launchpad.vault));
-    if (!vault || vault.terms.origin !== launch.objectId ||
-      normalizeStructTag(vault.terms.packageWitness) !== launchWitness ||
-      vault.memeType !== types.memeType || vault.quoteType !== types.quoteType) return null;
-    return vault;
-  }
-
   /** The vault's claim, or null when there is no such vault of the launch or it holds nothing for the creator. */
   async function vaultClaim(launch: Launch, types: Types, vaultId: string | null, recipient: string, signal?: AbortSignal): Promise<Transaction | null> {
-    const vault = await launchVault(launch, types, vaultId, signal);
+    const vault = await readLaunchVault(client, launchpad, launch, types, vaultId, signal);
     if (vault === null || (vault.ownerMeme === 0n && vault.ownerQuote === 0n)) return null;
     return transactions.claimOwnerBalances({
       ...types,
@@ -148,37 +187,13 @@ export function createLaunchClaimChain(input: Readonly<{ client: ClientWithCoreA
     });
   }
 
-  /**
-   * Both ledgers in one transaction: the curve's `claim_creator_fees`, then `prove_owner` and the
-   * vault's `claim_owner_balances`, each only when its ledger holds something for the creator
-   * (a ledger with nothing aborts, and would take the other down with it). The cap goes in by
-   * reference to both; the launch is mutable when the curve is claimed in the same transaction.
-   * Null when the launch has no such vault or neither ledger holds anything.
-   */
+  /** Both ledgers in one transaction ({@link addFeeClaims}). Null when the launch has no such vault or neither ledger holds anything. */
   async function allClaims(launch: Launch, types: Types, vaultId: string | null, recipient: string, signal?: AbortSignal): Promise<Readonly<{ transaction: Transaction; legs: LaunchClaimLeg[] }> | null> {
-    const vault = await launchVault(launch, types, vaultId, signal);
+    const vault = await readLaunchVault(client, launchpad, launch, types, vaultId, signal);
     if (vault === null) return null;
-    const curve = launch.creatorMemeFees !== 0n || launch.creatorQuoteFees !== 0n;
-    const owner = vault.ownerMeme !== 0n || vault.ownerQuote !== 0n;
-    if (!curve && !owner) return null;
     const transaction = new Transaction();
-    const launchRef = { objectId: launch.objectId, initialSharedVersion: launch.initialSharedVersion };
-    const pay = (coins: TransactionResult) => transaction.transferObjects([coins[0]!, coins[1]!], recipient);
-    const legs: LaunchClaimLeg[] = [];
-    if (curve) {
-      pay(transaction.add(transactions.call.claimCreatorFees({ ...types, launch: launchRef, curveFeeCap: launch.curveFeeCapId })));
-      legs.push("curve");
-    }
-    if (owner) {
-      const proof = transaction.add(transactions.call.proveOwner({ ...types, launch: { ...launchRef, mutable: curve }, curveFeeCap: launch.curveFeeCapId }));
-      pay(transaction.add(transactions.vault.claimOwnerBalances({
-        ...types,
-        vault: { objectId: vault.objectId, initialSharedVersion: vault.initialSharedVersion },
-        proof,
-      })));
-      legs.push("vault");
-    }
-    return { transaction, legs };
+    const legs = addFeeClaims(transaction, transactions, { launch, vault, types, curveFeeCap: launch.curveFeeCapId, recipient });
+    return legs.length ? { transaction, legs } : null;
   }
 
   async function target(
