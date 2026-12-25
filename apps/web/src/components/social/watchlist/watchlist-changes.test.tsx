@@ -30,8 +30,10 @@ const price = (n: number, change: number | null): SocialPriceHistory => ({
 });
 const router = { bfcacheId: "test", back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() {}, replace() {}, prefetch: async () => {} };
 
+const NOW = Date.now();
+
 function Followed({ rows }: Readonly<{ rows: readonly WatchlistRow[] }>) {
-  return <FollowingList changes={useWatchedChanges(rows)} items={rows} nowMs={Date.now()} status="ready" />;
+  return <FollowingList changes={useWatchedChanges(rows)} items={rows} nowMs={NOW} status="ready" />;
 }
 
 /** The list of the given rows, the prices read answered by `answer` (its first call's path recorded). */
@@ -70,7 +72,7 @@ async function mount(t: TestContext, answer: () => Promise<Response>, rows = [co
 
 test("the followed coins read their 24h change once: a skeleton while it reads, then up, down, or nothing without one", async (t) => {
   let release: (response: Response) => void = () => undefined;
-  const { asked, values, container, waitForPrices } = await mount(t, () => new Promise((resolve) => (release = resolve)));
+  const { asked, values, waitForPrices } = await mount(t, () => new Promise((resolve) => (release = resolve)));
   assert.equal(asked.length, 1);
   assert.match(asked[0]!, /^\/api\/social\/prices\?/);
   assert.deepEqual(new URL(asked[0]!, "https://blast.test").searchParams.getAll("presale"), [id(1), id(2), id(3)]);

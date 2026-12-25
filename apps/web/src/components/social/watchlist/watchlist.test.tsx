@@ -10,7 +10,7 @@ import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client
 import { FollowingList } from "./FollowingPresales";
 import { cachedWatchlistCalls } from "./watchlist-cache.ts";
 import { fetchWatchlistKeys } from "./watchlist-client.ts";
-import { rowOfProfilePresale, rowOfSummary, watchedCoin, watchedCoinIds, watchlistLine, type WatchlistRow } from "./watchlist-model";
+import { rowOfProfilePresale, rowOfSummary, watchedCoin, watchedCoinIds, watchlistLine } from "./watchlist-model";
 import { WatchlistStore, type WatchlistCalls } from "./watchlist-store";
 
 const NOW = Date.UTC(2026, 9, 3, 18);
