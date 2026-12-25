@@ -37,7 +37,7 @@ export function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: 
   const { text, detail } = splitDiagnostic(message);
   return (
     <span className={styles.headerWalletFeedback} data-diagnostic={detail ?? undefined} data-header-wallet="" role="status" title={text}>
-      Account unavailable
+      Account couldn’t load
     </span>
   );
 }

@@ -403,7 +403,7 @@ export function RewardsFailed({
   message,
 }: Readonly<{ onRetry: () => void; card?: boolean; message?: string }>) {
   return (
-    <EmptyState action={<KitButton onClick={onRetry}>Try again</KitButton>} framed={card} role="alert" title="Couldn’t load your rewards">
+    <EmptyState action={<KitButton onClick={onRetry}>Try again</KitButton>} framed={card} role="alert" title="Your rewards couldn’t load">
       {message ?? diagnosticMessage("Your payouts are safe in your wallet. This page could not read them right now. Try again.")}
     </EmptyState>
   );

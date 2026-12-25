@@ -334,7 +334,7 @@ function Chart(execution: Execution) {
     {market.isPending ? <SkeletonRows count={4} label="Loading market prices" /> :
       <Plot order={order} prices={prices} selected={selected} select={select} market={points} current={current} now={now} figure={figure}
         measure={inCap ? "Market cap" : `${asset.symbol} price in ${quote.symbol}`} />}
-    {market.isError && !market.data && <div className={styles.note}>Price chart did not load <KitButton onClick={() => void market.refetch()}>Try again</KitButton></div>}
+    {market.isError && !market.data && <div className={styles.note}>The price chart couldn’t load <KitButton onClick={() => void market.refetch()}>Try again</KitButton></div>}
     <SelectedTrade {...execution} />
   </>;
 }
