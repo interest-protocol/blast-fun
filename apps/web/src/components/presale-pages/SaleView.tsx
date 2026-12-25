@@ -91,7 +91,7 @@ import { TeamVesting } from "./TeamVesting.tsx";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasSaleDue } from "./sale-claim-eligibility.ts";
 import { heldTargetOfSale } from "./held-target";
-import { PHASE_LABEL, barStage, cappedFrom, everyonePhase, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, nextSaleTurn, perWalletText, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
+import { PHASE_LABEL, barStage, cappedFrom, everyonePhase, fundingState, isOversubscribed, teamUnlockState, tinySaleFunding, n, nextFigure, nextSaleTurn, perWalletText, refundsBackers, saleExact, saleMoney, saleShare, saleShort, vestPlain } from "@blast/core/modules/presale/presentation.ts";
 import { saleChartMarks } from "./raise-geometry";
 import { RaiseChart, type ChartMark, type ChartOverlays } from "./RaiseChart";
 import { SaleMarket, useSaleMarketReads } from "./SaleMarket";
@@ -1464,7 +1464,7 @@ export function SaleView({
   const board = (<>
       <RaiseAndPosition detail={detail} ended={ended} now={now} refund={Boolean(viewerEntry?.mine)} timingPending={timingPending} />
       <SaleAccessCard detail={detail} nowMs={now} />
-      {sale.phase === "cancelled" ? null : <ChecksPanel stats={saleCheckStats(detail)} surface={SALE_CARD} />}
+      {refundsBackers(sale, now) ? null : <ChecksPanel stats={saleCheckStats(detail)} surface={SALE_CARD} />}
       <TermsCards detail={detail} now={now} />
       <AboutCard detail={detail} />
       <FriendsCard detail={detail} entry={viewerEntry} narrow onSeeAll={seeAll} />

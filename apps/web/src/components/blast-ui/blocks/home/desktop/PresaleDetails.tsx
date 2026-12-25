@@ -25,7 +25,7 @@ export type SaleFacts = Readonly<{
   price: SaleFigure | null;
   pool: SaleFigure | null;
   team: SaleFigure | null;
-  /** How long a backer's own coins take to unlock: "You vest 12 mo". Null when they are paid at once, or the read does not say. */
+  /** How long a backer's own coins take to unlock: "You vest 12 mo", or that it is unknown. Null when they are paid at once, and when nothing was read. */
   yours: string | null;
   top10: SaleFigure | null;
   /** Null while the people the viewer follows are still read. */

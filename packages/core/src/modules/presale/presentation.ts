@@ -24,6 +24,7 @@ import type {
   SocialPresaleVesting,
   SocialPresaleViewerEntry,
 } from "@blast/core/modules/social/contracts/presales.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
 import { vestingDurationText } from "@blast/core/modules/social/contracts/vesting.ts";
 
 import { exactAtoms, exactDecimal, groupedExact } from "@blast/core/lib/exact-amount.ts";
@@ -76,6 +77,15 @@ function takingText(detail: SocialPresaleDetail, relationship: ReturnType<typeof
   return cappedFrom(detail) === null ? "Check commitment availability" : "Commitments open";
 }
 
+/** Whether everyone gets their money back: the sale is cancelled, or ended below its target and waits to be settled. It launches nothing. */
+export function refundsBackers(
+  { phase, end_ms, raised_atoms, target_atoms }: Pick<SocialPresaleSummary, "end_ms" | "raised_atoms" | "target_atoms"> & Readonly<{ phase: string }>,
+  nowMs: number,
+): boolean {
+  const over = phase === "closed" || (phase === "open" && nowMs >= end_ms);
+  return phase === "cancelled" || (over && fundingAmount(raised_atoms, target_atoms).relationship === "below");
+}
+
 export function fundingState(detail: SocialPresaleDetail, nowMs: number) {
   const { presale: sale, terms } = detail;
   const { relationship, percentage, progress } = fundingAmount(sale.raised_atoms, sale.target_atoms);
@@ -92,9 +102,16 @@ export type TeamUnlockState =
   | Readonly<{ kind: "configured"; durationMs: number; cliffMs: number }>
   | Readonly<{ kind: "pending" | "loading" | "error" | "unavailable" | "none" | "unlocked" | "mixed" | "cancelled" }>;
 
+type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
+
+/** The coins set aside for the team's wallets. A share sent to a burn address is nobody's. */
+export function teamShares({ supply }: SaleTerms): SaleTerms["supply"]["recipients"] {
+  return supply.recipients.filter(({ address, amount }) => BigInt(amount) > 0n && !isBurnAddress(address));
+}
+
 /** The locks set when the sale was created: one schedule for all, none ("unlocked"), or not the same for every wallet. */
-function plannedLock(recipients: NonNullable<SocialPresaleDetail["terms"]>["supply"]["recipients"]): TeamUnlockState {
-  const locks = recipients.filter((recipient) => BigInt(recipient.amount) > 0n).map((recipient) => recipient.lock);
+function plannedLock(shares: SaleTerms["supply"]["recipients"]): TeamUnlockState {
+  const locks = shares.map((share) => share.lock);
   const [first] = locks;
   if (first === undefined || locks.includes(undefined)) return { kind: "pending" };
   if (locks.some((lock) => lock?.cliff_ms !== first?.cliff_ms || lock?.duration_ms !== first?.duration_ms)) return { kind: "mixed" };
@@ -109,10 +126,10 @@ export function teamUnlockState(detail: SocialPresaleDetail, read: "ready" | "lo
     if (schedule.durationMs > 0) return { kind: "configured", ...schedule };
     return { kind: "unavailable" };
   }
-  if (detail.terms?.supply.recipients.every((recipient) => BigInt(recipient.amount) === 0n)) return { kind: "none" };
+  if (detail.terms && teamShares(detail.terms).length === 0) return { kind: "none" };
   if (read !== "ready") return { kind: read };
   if (detail.terms === null || detail.presale.phase === "trading" || detail.terms.supply.recipients.some((recipient) => recipient.vesting !== null)) return { kind: "unavailable" };
-  return plannedLock(detail.terms.supply.recipients);
+  return plannedLock(teamShares(detail.terms));
 }
 
 /** A USD decimal string as a number (0 when absent). */

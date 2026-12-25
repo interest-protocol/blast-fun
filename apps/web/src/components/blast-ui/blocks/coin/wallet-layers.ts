@@ -1,5 +1,6 @@
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkInflow, LinkLeg, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
-import { burnAddress, reciprocalPairs } from "./wallet-connections.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
+import { reciprocalPairs } from "./wallet-connections.ts";
 
 export type Depth = "0" | "1";
 export type Layers = Readonly<{ funding: Depth; sent: Depth }>;
@@ -96,7 +97,7 @@ export function flowKey(row: Flow) {
 function payments(rows: readonly Flow[], excluded: Set<string>) {
   const seen = new Map<string, Flow>();
   for (const row of rows) {
-    if (row.from === row.to || excluded.has(row.from) || excluded.has(row.to) || burnAddress(row.from) || burnAddress(row.to)) continue;
+    if (row.from === row.to || excluded.has(row.from) || excluded.has(row.to) || isBurnAddress(row.from) || isBurnAddress(row.to)) continue;
     const key = flowKey(row);
     const previous = seen.get(key);
     const aggregate = previous && previous.count > row.count ? previous : row;
@@ -140,10 +141,10 @@ export function sharedWallet(group: HolderCluster | MediumGroup | null): Shared 
 /** Tiers expand a view, never the reader's ownership or Bundle classifications. */
 export function walletTrail(links: CoinLinks, base: readonly string[], layers: Layers, extra: readonly Flow[] = [], shared?: Shared) {
   const { excluded, known } = listedPayments(links);
-  const roots = [...new Set(base)].filter(address => !excluded.has(address) && !burnAddress(address));
+  const roots = [...new Set(base)].filter(address => !excluded.has(address) && !isBurnAddress(address));
   const all = extra.length ? book(payments([...known.rows, ...extra], excluded)) : known;
   const tiers = new Map<string, Tier>(roots.map(address => [address, 0]));
-  if (shared && !excluded.has(shared.address) && !burnAddress(shared.address)) tiers.set(shared.address, shared.tier);
+  if (shared && !excluded.has(shared.address) && !isBurnAddress(shared.address)) tiers.set(shared.address, shared.tier);
   const selected = new Set(roots);
   const rows = paymentsOf(all, roots);
   const funders = directLinks(tiers, selected, rows, true, layers.funding);

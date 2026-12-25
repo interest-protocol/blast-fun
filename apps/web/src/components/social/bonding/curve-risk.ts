@@ -3,6 +3,7 @@ import { atLeastPow10, divideExact, exactAtoms, exactDecimal, exactText, grouped
 import { readableUsd } from "#web/lib/market-format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { LAUNCH_CURVE_SHAPE, LAUNCH_DEAD_ADDRESS, LAUNCH_FIRST_CURVE_SHAPE } from "@blast/core/modules/social/launch/model.ts";
 import type { CoinRiskFact, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -91,12 +92,6 @@ function allocation(name: string, tokens: bigint, quote: bigint): Allocation {
 }
 
 const keyOf = (address: string) => address.toLowerCase().replace(/^0x0*/, "0x");
-
-/** Coins sent here are out of everyone's hands: a burn, not a wallet's share. */
-export function isBurnAddress(address: string): boolean {
-  const key = keyOf(address);
-  return key === "0x" || key === keyOf(LAUNCH_DEAD_ADDRESS);
-}
 
 type MakerWallets = Readonly<{ dev: string | null; launcher: string | null }>;
 

@@ -25,8 +25,8 @@ function sale(change: Readonly<{ presale?: Partial<SocialPresaleDetail["presale"
 }
 const wallet = (bps: number, lock?: Recipient["lock"], address = "0x7e"): Recipient => ({ address, bps, amount: "1", vesting: null, ...(lock !== undefined && { lock }) });
 
-function risk(detail: SocialPresaleDetail) {
-  const { checks, level } = judgedChecks(saleCheckStats(detail), "none");
+function risk(detail: SocialPresaleDetail, counted?: number) {
+  const { checks, level } = judgedChecks(saleCheckStats(detail, counted), "none");
   return { level, reason: levelReason(checks, level), text: (key: string) => checks?.rows.find((row) => row.key === key)?.stat.text };
 }
 
@@ -48,6 +48,14 @@ test("a figure the read did not answer never lets a sale say Low", () => {
   assert.equal(risk(sale({ terms: { launch_price_quote: null } })).level, null);
   assert.equal(risk(sale({ presale: { participants: 3 } })).level, null, "backers the read counts and does not list");
   assert.equal(risk({ ...sale({ presale: { participants: 3 }, recipients: [wallet(1_900)] }) }).level, "risk", "a High stands over it");
+  const early = sale({ presale: { raised_atoms: "1" }, commitments: ["1"] });
+  assert.deepEqual([risk(sale(), 3).level, risk(early, 2).level, risk(early, 1).level], [null, null, "ok"], "backers the screen counts and the read has not met");
+});
+
+// Fails if the first backer adds rows to the card, which pushes what is under it, or "None yet" stands over backers nobody listed.
+test("the backers' rows are there before the first backer", () => {
+  const rows = (detail: SocialPresaleDetail, counted?: number) => ["largest", "top10"].map(risk(detail, counted).text);
+  assert.deepEqual([rows(sale()), rows(sale(), 3), rows(sale({ presale: { participants: 3 } }))], [["None yet", "None yet"], [undefined, undefined], [undefined, undefined]]);
 });
 
 // Fails if the first backer of an empty sale reads as owning it, or an oversubscribed one keeps a share it no longer gets.

@@ -1,5 +1,6 @@
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
 import type { CoinLinks, HolderCluster, HolderLink, LinkedHolder, LinkHistory, MediumGroup, MediumRelation } from "@blast/core/modules/launchpad-contract/links.ts";
 import { atomsValue, countWords, NO_VALUE, shortQty } from "@blast/core/web/format.ts";
 
@@ -8,7 +9,7 @@ import { FEW_HOLDERS, type CoinRiskFact } from "./coin-risk-card.ts";
 import { share } from "./distribution-model.ts";
 import type { MapDays } from "./map-days.ts";
 import type { SupplyPart } from "./SupplySplit.tsx";
-import { bundles, burnAddress } from "./wallet-connections.ts";
+import { bundles } from "./wallet-connections.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 
 /**
@@ -69,7 +70,7 @@ export function outsideFunding(links: CoinLinks, members: readonly string[]) {
   const inside = new Set(members);
   return links.holders.flatMap(holder => {
     const source = holder.funder;
-    if (!source || holder.service || burnAddress(source.address) || !inside.has(holder.address) || inside.has(source.address)) return [];
+    if (!source || holder.service || isBurnAddress(source.address) || !inside.has(holder.address) || inside.has(source.address)) return [];
     const service = source.service ?? links.holders.find(other => other.address === source.address)?.service;
     return [{ holder, from: source.address, to: holder.address, service, source }];
   });

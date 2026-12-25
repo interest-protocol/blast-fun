@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
-import { fundingState, teamUnlockState } from "@blast/core/modules/presale/presentation.ts";
+import { fundingState, refundsBackers, teamUnlockState } from "@blast/core/modules/presale/presentation.ts";
 
 const base = fixtureDetail("mrdn");
 const amount = (raised: string, target = "50000000000000") => ({
@@ -61,6 +61,15 @@ test("team unlock states never substitute the aggregate schedule or failed reads
   const lock = { cliff_ms: "1000", duration_ms: "5000" };
   assert.deepEqual(planned(lock, lock), { kind: "configured", durationMs: 5_000, cliffMs: 1_000 }, "the lock set at creation is known before launch");
   assert.deepEqual([planned(null).kind, planned(lock, null).kind, planned(lock, undefined).kind], ["unlocked", "mixed", "pending"]);
+  const burned = (...recipients: readonly unknown[]) => teamUnlockState({ ...missing, terms: { ...base.terms!, supply: { ...base.terms!.supply, recipients: [...recipients, { address: "0xdead", bps: 1, amount: "1", vesting: null, lock: null }] } } } as never).kind;
+  assert.deepEqual([burned({ address: "0x7e", bps: 1, amount: "1", vesting: null, lock }), burned()], ["configured", "none"], "a share sent to the burn address is not the team's");
   const zeroLength = { start_ms: FIXTURE_NOW, cliff_end_ms: FIXTURE_NOW, end_ms: FIXTURE_NOW };
   assert.equal(teamUnlockState({ ...missing, team_vesting: zeroLength }).kind, "unavailable");
+});
+
+// Fails if a sale that missed its target is still judged on a launch it will not have, or one that made it loses its launch while it settles.
+test("a sale refunds its backers once it is cancelled or ends below its target", () => {
+  const refunds = (phase: "pending" | "open" | "closed" | "funded" | "cancelled", raised: string, nowMs = 10) => refundsBackers({ phase, end_ms: 10, raised_atoms: raised, target_atoms: "100" }, nowMs);
+  assert.deepEqual([refunds("open", "99"), refunds("closed", "99"), refunds("cancelled", "100")], [true, true, true]);
+  assert.deepEqual([refunds("open", "99", 9), refunds("open", "100"), refunds("closed", "100"), refunds("funded", "100"), refunds("pending", "0")], [false, false, false, false, false]);
 });

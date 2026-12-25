@@ -20,7 +20,7 @@ const FILLING: SaleFacts = {
   level: "Low", reason: null,
 };
 const EMPTY: SaleFacts = {
-  ...FILLING, line: null, price: { text: "+63.3%" }, pool: { text: "$1.96M" }, team: { text: "19.0% · lock unknown", warning: "High" }, top10: null,
+  ...FILLING, line: null, price: { text: "+63.3%" }, pool: { text: "$1.96M" }, team: { text: "19.0% · lock unknown", warning: "High" }, top10: null, yours: "Your lock unknown",
   backers: [], level: "High", reason: "team 19.0%",
 };
 const WORST: SaleFacts = {

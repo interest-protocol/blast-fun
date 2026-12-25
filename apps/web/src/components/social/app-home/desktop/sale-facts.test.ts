@@ -28,3 +28,9 @@ test("the raise line runs from nothing to the raise now, and an allowlist opens 
   assert.equal(line!.at(-1), Number(detail.raise.points.at(-1)![1]));
   assert.deepEqual([facts(FIXTURE_NOW).openToAll, facts(FIXTURE_NOW + 1).openToAll], [true, false]);
 });
+
+// Fails if a lock on the backers' own coins that nobody read looks like coins paid at once.
+test("the backers' own lock is named, unknown, or not there", () => {
+  const yours = (buyer_vesting?: { cliff_ms: string; duration_ms: string } | null) => saleFacts({ ...detail, terms: { ...detail.terms!, buyer_vesting } }, null, FIXTURE_NOW).yours;
+  assert.deepEqual([yours({ cliff_ms: "0", duration_ms: "15552000000" }), yours(), yours(null)], ["You vest 6 mo", "Your lock unknown", null]);
+});

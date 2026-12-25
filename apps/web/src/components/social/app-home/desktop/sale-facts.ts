@@ -58,11 +58,17 @@ function backerLines({ presale, backers }: SocialPresaleDetail, entry: SocialPre
   return [...newest(followed).map(line(true)), ...newest(others).map(line(false))].slice(0, 3);
 }
 
-/** What a sale's read adds to its preview on Home. The Risk is the presale page's own (`saleCheckStats`). */
-export function saleFacts(detail: SocialPresaleDetail, entry: SocialPresaleViewerEntry | null, nowMs: number): SaleFacts {
-  const { checks, level } = judgedChecks(saleCheckStats(detail), "none");
+/** How long a backer's own coins take to unlock. Coins paid at once need no line, so a lock nobody read says that it is unknown. */
+function ownLockText(terms: SocialPresaleDetail["terms"]): string | null {
+  const lock = terms?.buyer_vesting;
+  if (lock) return `You vest ${vestingDurationText(Number(lock.duration_ms))}`;
+  return terms && lock === undefined ? "Your lock unknown" : null;
+}
+
+/** What a sale's read adds to its preview on Home. The Risk is the presale page's own (`saleCheckStats`), over the backers the row counts. */
+export function saleFacts(detail: SocialPresaleDetail, entry: SocialPresaleViewerEntry | null, nowMs: number, counted?: number): SaleFacts {
+  const { checks, level } = judgedChecks(saleCheckStats(detail, counted), "none");
   const opensMs = detail.terms?.public_buy?.from_ms;
-  const lock = detail.terms?.buyer_vesting;
   return {
     line: raiseLine(detail, nowMs),
     openToAll: opensMs !== undefined && opensMs <= nowMs,
@@ -70,7 +76,7 @@ export function saleFacts(detail: SocialPresaleDetail, entry: SocialPresaleViewe
     pool: figureOf(checks, "liq"),
     team: figureOf(checks, "dev"),
     top10: figureOf(checks, "top10"),
-    yours: lock ? `You vest ${vestingDurationText(Number(lock.duration_ms))}` : null,
+    yours: ownLockText(detail.terms),
     backers: backerLines(detail, entry, nowMs),
     level: level ? RISK_WORD[level] : UNRATED,
     reason: levelReason(checks, level),

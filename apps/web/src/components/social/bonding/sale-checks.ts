@@ -1,12 +1,13 @@
 import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
 import type { SocialPresaleDetail, SocialPresaleTerms } from "@blast/core/web/contracts/presales.ts";
+import { teamShares } from "@blast/core/modules/presale/presentation.ts";
 import type { CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { gainOver } from "#web/lib/market-format.ts";
 
 import { checkShareText, largestShareText, poolStat } from "./coin-checks.ts";
 import type { CheckStats } from "./coin-risk.ts";
-import { isBurnAddress, isRounding } from "./curve-risk.ts";
+import { isRounding } from "./curve-risk.ts";
 
 type TokenRecipient = SocialPresaleTerms["supply"]["recipients"][number];
 
@@ -32,8 +33,8 @@ function lockText(recipients: readonly TokenRecipient[]): string {
 }
 
 /** The team's coins, judged as a curve's dev is. Locked coins count too: a schedule delays the selling, it does not take the coins away. */
-function teamStat({ supply }: SocialPresaleTerms): CoinStat {
-  const recipients = supply.recipients.filter(({ address, bps }) => bps > 0 && !isBurnAddress(address));
+function teamStat(terms: SocialPresaleTerms): CoinStat {
+  const recipients = teamShares(terms);
   const value = recipients.reduce((total, { bps }) => total + bps, 0);
   if (value === 0) return { text: "None", value, say: "The team takes no coins" };
   const share = checkShareText(value);
@@ -52,11 +53,18 @@ function supplyShareOf(commitments: bigint, sale: SocialPresaleDetail["presale"]
   return total === 0n ? 0 : Number((commitments * BigInt(participantsBps)) / total);
 }
 
+/** Whether the read leaves backers out: it counts some and lists none, or it is older than the screen, which already counts more (`counted`). */
+export function missesBackers({ presale, backers }: SocialPresaleDetail, counted: number): boolean {
+  return counted > presale.participants || (presale.participants > 0 && backers.top.length === 0);
+}
+
+const NO_BACKER: CoinStat = { text: "None yet", value: 0, unbanded: true, say: "Nobody has backed this sale yet" };
+
 /** The largest backer and the ten largest. `backers.top` comes largest first. */
-function backerStats({ presale, backers }: SocialPresaleDetail, participantsBps: number): Pick<CheckStats, "largest" | "top10"> {
+function backerStats({ presale, backers }: SocialPresaleDetail, participantsBps: number, missing: boolean): Pick<CheckStats, "largest" | "top10"> {
   const commitments = backers.top.slice(0, 10).map((backer) => BigInt(backer.commitment_atoms));
   const [first] = commitments;
-  if (first === undefined) return {};
+  if (first === undefined) return missing ? {} : { largest: NO_BACKER, top10: NO_BACKER };
   const largest = supplyShareOf(first, presale, participantsBps);
   const top10 = supplyShareOf(commitments.reduce((total, one) => total + one, 0n), presale, participantsBps);
   const [largestText, top10Text] = [largest === 0 ? "<0.1%" : largestShareText(largest), top10 === 0 ? "<0.1%" : checkShareText(top10)];
@@ -69,21 +77,23 @@ function backerStats({ presale, backers }: SocialPresaleDetail, participantsBps:
 /**
  * A sale's Risk before it launches, on the checks and bands of a coin's (`coin-risk.ts`): what it launches at, its
  * pool, the team's coins and the biggest backers. All but the backers are fixed when the sale is created. A figure
- * the read did not answer leaves its row out and keeps the level from ever saying Low (`unread`).
+ * the read did not answer leaves its row out and keeps the level from ever saying Low (`unread`). `counted` is how
+ * many backers the screen already shows, where that is fresher than this read.
  */
-export function saleCheckStats(detail: SocialPresaleDetail): CheckStats {
-  const { presale, terms, backers } = detail;
+export function saleCheckStats(detail: SocialPresaleDetail, counted = 0): CheckStats {
+  const { presale, terms } = detail;
   if (terms === null) return { sale: true, unread: true };
   const launch = launchStat(terms);
   // Both sides of the pool, as the coin page counts it once it trades.
   const liq = presale.target_usd === null ? undefined : poolStat(String((Number(presale.target_usd) * 2 * terms.raise.pool_bps) / 10_000));
-  const unread = !launch || !liq || (presale.participants > 0 && backers.top.length === 0);
+  const missing = missesBackers(detail, counted);
+  const unread = !launch || !liq || missing;
   return {
     sale: true,
     launch,
     liq,
     dev: teamStat(terms),
-    ...backerStats(detail, terms.supply.participants.bps),
+    ...backerStats(detail, terms.supply.participants.bps, missing),
     ...(unread && { unread: true as const }),
   };
 }
