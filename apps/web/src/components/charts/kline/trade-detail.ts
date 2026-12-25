@@ -3,6 +3,7 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import { compactFigure, numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { clearsMinimum, type MinTradeSize } from "./marker-filter.ts";
+import { dollarsNow } from "./people-bubbles.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
 /** What a marker's card needs to print a fill: the quote coin, both coins' decimals, and USD rates. */
@@ -30,11 +31,7 @@ export type TradeFigures = Readonly<{ usd: number | null; quote: string | null; 
 export function tradeFigures(quote: bigint | null | undefined, meme: bigint | null | undefined, usd: number | null | undefined, units: MarkerUnits): TradeFigures {
   const { quoteDecimals, memeDecimals, tradeUsd, circulating, quoteSymbol } = units;
   const amount = quote != null && quote > 0n && quoteDecimals !== null ? compactFigure(quote.toString(), quoteDecimals) : null;
-  let dollars = usd ?? null;
-  if (dollars === null && quote != null && quoteDecimals !== null && tradeUsd) {
-    const value = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(tradeUsd);
-    dollars = Number.isFinite(value) ? value : null;
-  }
+  const dollars = usd ?? dollarsNow(quote, quoteDecimals, tradeUsd);
   const cap = dollars && meme && memeDecimals !== null && circulating
     ? readableUsd(numberDecimal(dollars / Number(shiftDecimal(meme.toString(), -memeDecimals)) * circulating)) : null;
   return { usd: dollars, quote: amount ? `${amount} ${quoteSymbol}`.trim() : null, cap };
