@@ -268,9 +268,9 @@
 }
 
 @media not all and (max-width: 760px) {
-  /* A page reads at most 67.5rem wide, beside the shell's own gutters. Only a coin's terminal takes Home's whole workspace. */
+  /* A page reads at most 67.5rem wide, beside the shell's own gutters. A coin's terminal, and a presale, which becomes one, take Home's whole workspace. */
   [data-blast-ui] [data-app-shell] { --page-max: calc(67.5rem + 2 * var(--page-gutter)); }
-  [data-blast-ui] [data-app-shell]:has([data-coin-page=""]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
+  [data-blast-ui] [data-app-shell]:has([data-coin-page=""], [data-sale-page=""]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
 }
 /* An opening coin's frame starts under the header, so its ticket sticks to the frame's own top. */
 [data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
@@ -790,7 +790,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --creator-violet: #3b2f66;
   --creator-violet-ink: #cfc4ff;
   --cyan-14: rgba(95,214,242, 0.14);
-  --down-on-card-36: color-mix(in srgb, var(--down) 36%, var(--card));
   --down-on-track-20: color-mix(in srgb, var(--down) 20%, var(--track));
   --down-on-track-28: color-mix(in srgb, var(--down) 28%, var(--track));
   --down-tint-10: color-mix(in srgb, var(--down) 10%, transparent);
@@ -850,7 +849,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --board-fill-high: var(--c-fill-hi, var(--chip));
   --board-fill-secondary: var(--c-fill-2, var(--chip));
   --shadow-veil: #0008;
-  --up-on-card-36: color-mix(in srgb, var(--up) 36%, var(--card));
   --up-tint-10: color-mix(in srgb, var(--up) 10%, transparent);
   --up-tint-12: color-mix(in srgb, var(--up) 12%, transparent);
   --up-tint-33: color-mix(in srgb, var(--up) 33%, transparent);

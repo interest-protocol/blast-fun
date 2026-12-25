@@ -593,7 +593,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
         <Readout contextFrom={readoutFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
-        {!phone && <Floats hovered={view.hovered} />}
+        {/* A phone's plot has no room for the flag; screen readers still hear the last trade. */}
+        {phone ? <div className="sr-only"><ChartLastTrade placement="candle" showAge /></div> : <Floats hovered={view.hovered} />}
         {showPrint && <CandlePrint interval={interval} anchor={view.print} end={view.printEnd} rem={view.rem} hovered={view.hovered} away={view.away} />}
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
@@ -812,8 +813,8 @@ function CandlePrint({ interval, anchor, end, rem, hovered, away }: Readonly<{
   const unit = useSignal(rem);
   const reading = useSignal(hovered);
   const offset = useSignal(away);
-  return <ChartLastTrade placement="candle" showAge renderMarker={(at, content) => {
-    const onBar = point && at != null && candleBucketStart(interval, at) === point.timestamp ? point : null;
+  return <ChartLastTrade placement="candle" showAge renderMarker={(at, content, onChart) => {
+    const onBar = onChart && point && at != null && candleBucketStart(interval, at) === point.timestamp ? point : null;
     const place = chipPlace(onBar, names, unit);
     const hidden = reading !== null || offset !== null || at == null || !place;
     return <div className={styles.print} hidden={hidden} data-attached={place?.attached ? "" : undefined}

@@ -4,6 +4,7 @@ import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { MIGRATOR_POOL_KEY } from "@blast/core/modules/launchpad-contract/venues.ts";
 
+import type { VenuePoolKey } from "../activity/activity-live.ts";
 import type { ChartSource } from "../chart/chart-client.ts";
 import { DEFAULT_CHART_CONTROLS, type ChartControls } from "../chart/chart-model.ts";
 import { coinIdentity, describeReason, pageLifecycle, sectionData, venueRoute } from "./coin-view.ts";
@@ -70,8 +71,8 @@ export function coinChartOptions(page: ChartPage, market: BrowserMarket | null, 
 }
 
 /** A venue pool's key, or null for a pool blast-infra keeps no price history of. */
-export function chartedPoolKey(pool: Readonly<{ venue: string; id: string }> | null | undefined): string | null {
+export function chartedPoolKey(pool: Readonly<{ venue: string; id: string }> | null | undefined): VenuePoolKey | null {
   if (!pool) return null;
   const key = `${pool.venue}:${pool.id}`;
-  return MIGRATOR_POOL_KEY.test(key) ? key : null;
+  return MIGRATOR_POOL_KEY.test(key) ? key as VenuePoolKey : null;
 }

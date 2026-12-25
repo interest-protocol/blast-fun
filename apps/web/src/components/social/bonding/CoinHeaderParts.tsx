@@ -114,17 +114,18 @@ function showsUnit(switchShown: boolean, priceNamesUnit: boolean): "" | undefine
  */
 export type PriceMoveLabel = Readonly<{ value: ReactNode; direction?: "up" | "down" }>;
 
-/** A move's size with no direction: held unseen in a move's slot while its figure waits, so nothing below shifts when it lands. */
-const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(0)} <span>24h</span></> };
+/** A usual move's size with no direction: held unseen in a move's slot while its figure waits, so nothing beside or below shifts when it lands. */
+const HELD_CHANGE: PriceMoveLabel = { value: <>{formatChange(1000)} <span>24h</span></> };
 
 /**
  * The price's move, green or red. `held`: kept unseen while an
  * older price holds the slot. With no `change`, a move-sized slot is held unseen while it waits.
+ * `namesDollars`: the move says "USD", for one beside a price in another coin.
  */
-export function PriceChange({ change, held }: Readonly<{ change?: PriceMoveLabel | null; held?: true }>) {
+export function PriceChange({ change, held, namesDollars = false }: Readonly<{ change?: PriceMoveLabel | null; held?: true; namesDollars?: boolean }>) {
   const hold = held || !change ? true : undefined;
   const shown = change ?? HELD_CHANGE;
-  return <span className={styles.priceChange} data-direction={shown.direction} data-held={hold} aria-hidden={hold}>{shown.value}</span>;
+  return <span className={styles.priceChange} data-direction={shown.direction} data-held={hold} data-names-dollars={namesDollars || undefined} aria-hidden={hold}>{shown.value}{namesDollars && <span> USD</span>}</span>;
 }
 
 /** The headline's market cap: its figure, and the last confirmed one held unseen while it waits. */
@@ -136,13 +137,13 @@ export type CapFigure = Readonly<{ figure: ReactNode; reserve?: ReactNode; expla
  * read its figure is a skeleton. Null once the rate read ends with no rate: the price leads. Left out on
  * a page with no supply, or none in circulation: the price alone.
  * `change`: the move; undefined while it is on its way (beside a market cap its space is held unseen), null when there is none.
- * `coinHeader`: group the headline and put the holder on its own line. A sale chart also accepts a
+ * `coinHeader`: group the headline, put the move beside the price it is about, and the holder on its own line. A sale chart also accepts a
  * holder but keeps the price and holder together beside its independent currency controls.
  */
 export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, activity, showCurrency = true, priceNamesUnit = false, cap, holder, facts, coinHeader = false, timing, reserveCurrency, delayed = false }: Readonly<{
   price: ReactNode; reserve?: ReactNode; priceLabel?: string; change?: PriceMoveLabel | null;
   activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
-  /** A coin header's market facts under the cap (`HeaderFacts`): liquidity, the day's volume, holders, ATH. */
+  /** A coin header's market facts beside the cap and the price (`HeaderFacts`): the day's volume, holders, the high. */
   facts?: ReactNode;
   /** The figures stay but live data stopped: an amber word stands in a label's place, so nothing moves. */
   delayed?: boolean;
@@ -177,40 +178,49 @@ function CurrencyControls({ coinHeader, currency, quoteSymbol }: Readonly<{
 }
 
 /** Reserve a pending move beside a cap. A confirmed absence (null) needs no space. */
-function HeadlineChange({ cap, change, reserve }: Readonly<{
-  cap?: CapFigure | null; change?: PriceMoveLabel | null; reserve?: ReactNode;
+function HeadlineChange({ cap, change, reserve, namesDollars }: Readonly<{
+  cap?: CapFigure | null; change?: PriceMoveLabel | null; reserve?: ReactNode; namesDollars: boolean;
 }>) {
   if (!change && !(cap && change === undefined)) return null;
-  return <PriceChange change={change} held={reserve == null ? undefined : true} />;
+  return <PriceChange change={change} held={reserve == null ? undefined : true} namesDollars={namesDollars} />;
 }
 
-/** The headline figure, its move and the secondary price. */
 /** "Market cap" (opening what it counts, when the figure says) over a cap, the price's own label otherwise. */
 function FigureLabel({ cap, priceLabel }: Readonly<{ cap?: CapFigure | null; priceLabel: string }>) {
   if (!cap) return priceLabel;
   return cap.explain ? <Explained note={cap.explain}>Market cap</Explained> : "Market cap";
 }
 
+/** The price beside a cap that leads, with what follows it. With no cap its slot stays, empty. */
+function PriceBesideCap({ cap, price, reserve, labelled, children }: Readonly<{
+  cap: CapFigure | null; price: ReactNode; reserve?: ReactNode; labelled: boolean; children: ReactNode;
+}>) {
+  return <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
+    {cap && <>
+      <span className={labelled ? undefined : "sr-only"}>Price </span>
+      <PriceSlot price={price} reserve={reserve} />
+      {children}
+    </>}
+  </span>;
+}
+
+/** The headline figure, its move and the secondary price. */
 function MarketFigures({ price, reserve, priceLabel, change, cap, holder, facts, coinHeader }: Readonly<{
   coinHeader: boolean;
   price: ReactNode; reserve?: ReactNode; priceLabel: string; change?: PriceMoveLabel | null; cap?: CapFigure | null; holder?: ReactNode; facts?: ReactNode;
 }>) {
   const lead = cap ? cap.figure : price;
   const leadReserve = cap ? cap.reserve : reserve;
-  const headline = <>
+  const figure = <>
     <span className={coinHeader ? styles.quoteLabel : undefined} data-cap-label={coinHeader && cap ? "" : undefined}>
       <FigureLabel cap={cap} priceLabel={priceLabel} />
     </span>
     <PriceSlot price={lead} reserve={leadReserve} />
-    <HeadlineChange cap={cap} change={change} reserve={leadReserve} />
   </>;
-  const detail = cap !== undefined && <span className={styles.capPrice} data-cap-price="" aria-hidden={cap ? undefined : true}>
-    {cap && <>
-      <span className={coinHeader ? undefined : "sr-only"}>Price </span>
-      <PriceSlot price={price} reserve={reserve} />
-      {!coinHeader && holder}
-    </>}
-  </span>;
-  if (!coinHeader) return <>{headline}{detail}</>;
-  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}>{headline}</div>{detail}{facts}{cap && holder}</>;
+  // Every move is measured in dollars. A header's price may be in the coin it trades against.
+  const inQuote = useCoinPriceCurrency()?.currency === "quote";
+  const move = <HeadlineChange cap={cap} change={change} reserve={leadReserve} namesDollars={coinHeader && inQuote} />;
+  const detail = cap !== undefined && <PriceBesideCap cap={cap} price={price} reserve={reserve} labelled={coinHeader}>{coinHeader ? move : holder}</PriceBesideCap>;
+  if (!coinHeader) return <>{figure}{move}{detail}</>;
+  return <><div className={styles.quote} data-no-price={!cap && (price === undefined || price === NO_VALUE)}><div className={styles.quoteLead}>{figure}</div>{!cap && move}</div>{detail}{facts}{cap && holder}</>;
 }
