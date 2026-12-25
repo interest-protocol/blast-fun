@@ -1,11 +1,12 @@
-import { createContext, useEffect, useEffectEvent, useRef, useState } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { createContext, useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
+import { notifyManager, useQuery } from "@tanstack/react-query";
 import { readPoolCandles, type CandleRequest, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { barReader, dollarHighs, dollarOpen, dollarPeak, firstRate, opensAtTrade, preciseDollars, type Bar, type DollarPeak } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
+import { QueryTransientError } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
@@ -68,16 +69,18 @@ export async function readCandlePage(poolKey: string, request: CandleRequest, de
 }
 
 /**
- * The highest and the first price in a lifetime read. A pool that failed, or a page cut short by its limit, cannot
- * prove a lifetime high, so the answer is null rather than the high of what arrived. A curve opens at its launch price
- * (`opening`), before its first trade, as its chart does.
+ * The highest and the first price in a lifetime read. A page cut short by its limit cannot prove a lifetime high, so the
+ * answer is null rather than the high of what arrived. A pool that did not answer, or that the market read does not know
+ * yet, proves nothing: that is an error, which is asked again, never a saved "no high". A curve opens at its launch
+ * price (`opening`), before its first trade, as its chart does.
  */
 export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, { opening, quoteType }: Pick<ChartSource, "opening" | "quoteType"> = {}): Lifetime | null {
   const request = chartRequest(LIFETIME, now);
   const history: DrawnSeries[] = [];
   for (const [, { section, page }] of snapshot.pools) {
+    if (section.state === "unavailable") throw new QueryTransientError();
     if (section.state === "empty") continue;
-    if ((section.state !== "available" && section.state !== "stale") || !page || pageTruncated(page, request)) return null;
+    if (!page || pageTruncated(page, request)) return null;
     history.push({ source: page.source, page });
   }
   const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
@@ -192,25 +195,21 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, quo
 }
 
 /**
- * The same read for the page header, which never starts it: undefined until the chart's read answers, null when the
- * history cannot prove a lifetime high or the read failed.
- */
-export function useSharedAllTimeHigh(coinType: string | null): string | null | undefined {
-  const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
-  const known = data as LifetimeHigh | null | undefined;
-  if (known) return known.price;
-  return isError ? null : known;
-}
-
-/**
  * The dollars per coin atom the chart opens at (`firstUsd`) or was highest at (`usd`), from the same shared read, which
- * this never starts. Undefined until that read answers, null when it failed or no bar has a dollar price.
+ * this never starts. Undefined until that read answers, null when no bar has a dollar price or the history cannot prove
+ * a lifetime high. Null after a failure too, also while the chart asks again, so the header does not flicker.
+ *
+ * It looks at the cache and is no `useQuery`: that would put its own options on the chart's query, which have no way to
+ * read, and the chart's retry of a failed read would end on them.
  */
 export function useSharedLifetimeUsd(coinType: string | null, figure: "usd" | "firstUsd"): number | null | undefined {
-  const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
-  const known = data as Lifetime | null | undefined;
+  const client = useAppQueryClient();
+  const subscribe = useCallback((changed: () => void) => client.getQueryCache().subscribe(notifyManager.batchCalls(changed)), [client]);
+  const read = () => client.getQueryState<Lifetime | null>(allTimeHighKey(coinType));
+  const state = useSyncExternalStore(subscribe, read, read);
+  const known = state?.data;
   if (known) return known[figure] ?? null;
-  return isError ? null : known;
+  return state?.errorUpdateCount ? null : known;
 }
 
 /** The high after a trade at `price` and time `at`, with the quote atom worth `rate` dollars then. Undefined, which saves nothing, where the trade is no higher. */

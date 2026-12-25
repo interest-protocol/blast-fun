@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import type { ReactNode } from "react";
-import { QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
+import { useEffect, type ReactNode } from "react";
+import { environmentManager, isServer, QueryClient, QueryClientProvider, skipToken, useQuery } from "@tanstack/react-query";
 import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { JSDOM } from "jsdom";
@@ -10,10 +11,11 @@ import { waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { ChartSnapshot } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
 import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
-import { atFirstTrade, lifetimeHigh, peakUsd, useRaiseAllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade, useSharedAllTimeHigh, type LifetimeHigh } from "./use-all-time-high.ts";
+import { makeQueryClient } from "#web/lib/query/client.ts";
+import { atFirstTrade, lifetimeHigh, peakUsd, useAllTimeHigh, useRaiseAllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade, useSharedLifetimeUsd, type LifetimeHigh } from "./use-all-time-high.ts";
 
 function Shown() {
-  const high = useSharedAllTimeHigh("0x1::a::A");
+  const high = useSharedLifetimeUsd("0x1::a::A", "usd");
   return <>{high === undefined ? "waiting" : high ?? "none"}</>;
 }
 
@@ -25,7 +27,7 @@ test("the header waits for the chart's high, and gives up its place when that re
   assert.equal(shown(client), "waiting");
   await client.fetchQuery({ queryKey: key, queryFn: () => Promise.reject(new Error("down")) }).catch(() => null);
   assert.equal(shown(client), "none");
-  client.setQueryData(key, { price: "0.5", usd: null });
+  client.setQueryData(key, { price: "3", usd: .5 });
   assert.equal(shown(client), "0.5");
 });
 
@@ -77,7 +79,7 @@ test("the first price counts at the first trade's own quarter hour, not at its d
   assert.equal(await first([pool("venue", day)], []), usd(3 * .004));
   asked.length = 0;
   assert.equal(await first([pool("venue", [candle(1, "3", null)])], []), undefined);
-  assert.equal(await first([pool("curve", day), ["venue:0x2", { section: { state: "unavailable" }, page: null }] as unknown as ReturnType<typeof pool>], []), undefined);
+  await assert.rejects(first([pool("curve", day), ["venue:0x2", { section: { state: "unavailable" }, page: null }] as unknown as ReturnType<typeof pool>], []), "one pool of two proves nothing");
   assert.deepEqual(asked, [], "nothing is read for a history without dollars, or one cut short");
 });
 
@@ -132,6 +134,59 @@ test("a coin paired with a dollar coin has its dollars when its trades came with
     assert.equal(paired(dollar, null, "0.002")?.firstUsd, 4e-6, "a dollar price any trade did record leads");
   }
   assert.deepEqual(paired("0x2::sui::SUI", null, null), { price: "2", usd: null, firstUsd: null }, "another coin's dollars of the time are not known");
+});
+
+const sample = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-candles-curve.json", import.meta.url), "utf8"));
+
+for (const { title, failures, soon, later } of [
+  { title: "a history that failed once is asked again at once", failures: 1, soon: [undefined, 8], later: [undefined, 8] },
+  { title: "a history that stays out is asked again until it answers, never kept as no high", failures: 4, soon: [undefined, null], later: [undefined, null, 8] },
+]) test(title, async (t) => {
+  const client = makeQueryClient();
+  const { act, render, unmount } = await mount(client);
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  // The library was loaded before this file's window, so it takes the page for a server, which asks nothing again.
+  environmentManager.setIsServer(() => false);
+  t.after(() => environmentManager.setIsServer(() => isServer));
+  const provenance = { ...sample.provenance, lag_ms: 0 };
+  let asked = 0;
+  const answer = async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    const interval = url.searchParams.get("interval");
+    if (interval === "1d" && ++asked <= failures) return new Response(null, { status: 503 });
+    // One quote coin of volume at $2, in atoms: the high in dollars is twice its price.
+    const day = sample.candles[0].bucket_start - sample.candles[0].bucket_start % DAY;
+    const candles = [{ ...sample.candles[0], bucket_start: day, interval, high: "4", close: "4", volume_quote: "1", volume_usd: "2" }];
+    return Response.json(url.pathname.endsWith("/status") ? { provenance } : { ...sample, provenance, interval, migration: null, candles });
+  };
+  const dependencies = { origin: "https://market.test", fetch: answer as typeof fetch, now: Date.now, timeoutMs: 3_000, statusCacheMs: 0, expected: null };
+  const source = { curvePoolKey: sample.migration.curve_pool_key, venuePoolKey: null, migration: null, expected: null, memeDecimals: 9, quoteDecimals: 9, quoteSymbol: "SUI", symbol: "TEST" };
+  const said: unknown[] = [];
+  function Chart() {
+    useAllTimeHigh("0x1::a::A", source, dependencies, true);
+    return null;
+  }
+  // The header renders again on every trade, between the chart's read and its next try.
+  function Header() {
+    const high = useSharedLifetimeUsd("0x1::a::A", "usd");
+    useEffect(() => { said.push(high); }, [high]);
+    return null;
+  }
+  const after = async (seconds: number) => {
+    for (let trade = 0; trade < seconds * 2; trade++) {
+      await render(<><Chart /><Header /></>);
+      await act(async () => {
+        t.mock.timers.tick(500);
+        for (let turn = 0; turn < 20; turn++) await new Promise(setImmediate);
+      });
+    }
+  };
+  await after(3);
+  assert.deepEqual(said, soon);
+  assert.equal(asked, 2, "one more try, then a pause");
+  await after(60);
+  assert.deepEqual(said, later, "the header does not flicker while it is asked again");
+  await unmount();
 });
 
 async function mount(client: QueryClient) {
