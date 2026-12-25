@@ -10,6 +10,8 @@ export type SentTrade = Readonly<{
   sponsored: boolean;
   /** The coins it trades, as they are shown (`ShownTrade`). `launchId`: the curve one trades on, whose page is told too. */
   coins: readonly Readonly<{ side: "buy" | "sell"; coin: string; symbol: string; amount: string; iconUrl?: string | null; launchId?: string }>[];
+  /** One press of Sell all sent it: its coins have one message together. */
+  sellAll?: true;
   /** The wallet's own objects it uses, at the version it uses them. */
   objects: readonly Readonly<{ id: string; version: string }>[];
 }>;

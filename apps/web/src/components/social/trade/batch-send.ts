@@ -163,10 +163,10 @@ export async function signBatch(deps: BatchDependencies, signer: BatchSigner, bu
 }
 
 /** Sends a signed batch and waits for Sui, for as long as the wallet's next trades can wait. */
-export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wallet: string, coins: SentTrade["coins"]): Promise<BatchEnd> {
+export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wallet: string, coins: SentTrade["coins"], by: Pick<SentTrade, "sellAll"> = {}): Promise<BatchEnd> {
   const { bytes, digest, signature, transaction } = batch;
   const sponsored = transaction.payer === "blast";
-  const sent: SentTrade = { digest, sentAt: Date.now(), sponsored, coins, objects: ownObjects(bytes) };
+  const sent: SentTrade = { digest, sentAt: Date.now(), sponsored, coins, ...by, objects: ownObjects(bytes) };
   saveSentTrade(wallet, sent);
   const client = deps.client();
   const send = (): Promise<Sent> => transaction.payer === "blast" ? sendSponsored(deps.api, transaction.reservation_id, signature) : executeOnFullnode(client, bytes, signature);
