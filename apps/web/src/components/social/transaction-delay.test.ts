@@ -107,13 +107,12 @@ test("Escape before the countdown is drawn stops the trade that is being built, 
   const { behind, press } = keyboard(t);
   const trade = pressed("Swap");
   press("Escape");
+  assert.deepEqual(behind, []);
   press("Escape");
+  assert.deepEqual(behind, ["Escape"], "with nothing left to stop, Escape is the form's, also before the server has answered");
   trade.built();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual([shown, behind], [[], []], "no countdown, and an impatient second Escape is not the form's either");
   assert.equal(await trade.sent, false);
-  press("Escape");
-  assert.deepEqual(behind, ["Escape"], "with nothing left to stop, Escape is the form's");
+  assert.deepEqual(shown, [], "no countdown");
 });
 
 test("after a trade that failed while it was built, Escape is the form's", async (t) => {

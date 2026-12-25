@@ -13,6 +13,7 @@ let check: Check | undefined;
 
 /** A press whose transaction is not at its countdown yet. Aborted: the trader stopped it. */
 export type TransactionPress = AbortController;
+/** The presses Escape still stops. */
 const building = new Set<TransactionPress>();
 
 /**
@@ -92,7 +93,10 @@ export function installTransactionDelay(
     event.preventDefault();
     event.stopImmediatePropagation();
     if (pending) pending.cancel();
-    else for (const press of building) press.abort();
+    else {
+      for (const press of building) press.abort();
+      building.clear();
+    }
   };
   if (enabled) window.addEventListener("keydown", stopOnEscape, true);
   check = ask;
