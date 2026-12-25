@@ -20,6 +20,7 @@ import { warmAggregator } from "../app-home/swap/swap-aggregator-code.ts";
 import { SwapSession } from "../app-home/swap/SwapSession.tsx";
 import type { WalletCoinView } from "../coins/coin-model.ts";
 import { openPresaleOf, presaleOf } from "../coins/pay-route.ts";
+import { Hold, useHold } from "../trade/Hold.tsx";
 import type { MarketView } from "./trade-market-view.ts";
 import { TRADE_NAMES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
 import { formPair, pairOn } from "./trade-pair.ts";
@@ -64,20 +65,6 @@ export function TradeForm({ state, coin, ...form }: FormProps) {
 }
 
 const FormTitle = ({ type }: Readonly<{ type: TradeType }>) => <h2 className={styles.formTitle}>{TITLES[type]}</h2>;
-
-/** Tells the page about a press that is not over, and that it is once this form is gone. */
-function useHold(held: boolean, onHeld: (held: boolean) => void) {
-  useEffect(() => {
-    if (!held) return;
-    onHeld(true);
-    return () => onHeld(false);
-  }, [held, onHeld]);
-}
-
-function Hold({ held, onHeld }: Readonly<{ held: boolean; onHeld: (held: boolean) => void }>) {
-  useHold(held, onHeld);
-  return null;
-}
 
 const onVisibility = (change: () => void) => {
   document.addEventListener("visibilitychange", change);

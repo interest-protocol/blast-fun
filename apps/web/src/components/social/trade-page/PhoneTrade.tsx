@@ -3,14 +3,18 @@
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { PhoneListCard } from "#web/components/blast-ui/blocks/home/phone/PhoneListCard.tsx";
+import { TradeDock } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
+import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { followSwipe, UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { OpenOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
+import { actionVerb } from "#web/components/launchpad/trade/orders/use-order-ticket.tsx";
 
+import { suiCoin, usdcCoin } from "../app-home/swap/swap-dialog-model.ts";
 import { SwapHost } from "../app-home/swap/SwapHost.tsx";
 import { CoinChip } from "../coins/CoinChip";
 import type { WalletCoinView } from "../coins/coin-model.ts";
@@ -69,12 +73,28 @@ export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType
   const [swap, setSwap] = useState<ComponentProps<typeof SwapHost>["request"]>(null);
   const [ordering, setOrdering] = useState<OrderType | null>(null);
 
-  const swapOn = (of: WalletCoinView | null, side: TradeSide) => setSwap({ id: Date.now(), ...(of ? { pair: formPair(of, side, state.amounts) } : {}) });
+  /** A pressed row whose coin the page still has to name. */
+  const [asked, setAsked] = useState<Readonly<{ id: number; type: string; side: TradeSide }> | null>(null);
+
+  const request = (id: number, of: WalletCoinView | null, side: TradeSide) => setSwap({ id, ...(of ? { pair: formPair(of, side, state.amounts) } : {}) });
+  const swapOn = (of: WalletCoinView | null, side: TradeSide) => {
+    setAsked(null);
+    request(Date.now(), of, side);
+  };
+  if (asked && coin && coinKey(coin.coinType) === asked.type) {
+    setAsked(null);
+    request(asked.id, coin, asked.side);
+  }
   // A coin you hold opens on Sell: its Buy is one press away in the window.
   const pickHolding = (coinType: string) => {
-    const mine = holdings.find((one) => coinKey(one.coinType) === coinType);
-    onOpen(coinType, mine ? "sell" : "buy");
-    if (mine) swapOn(mine, "sell");
+    const type = coinKey(coinType) ?? coinType;
+    const isType = (one: WalletCoinView) => coinKey(one.coinType) === type;
+    const mine = holdings.find(isType);
+    // SUI and USDC keep their rows with nothing in them: those open on Buy.
+    const side = mine || ![suiCoin(), usdcCoin()].some(isType) ? "sell" : "buy";
+    onOpen(type, side);
+    if (mine) swapOn(mine, side);
+    else setAsked({ id: Date.now(), type, side });
   };
   const pickFollowed = (followed: WalletCoinView) => {
     onOpen(coinKey(followed.coinType) ?? followed.coinType, "buy", followed);
@@ -105,7 +125,7 @@ export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType
       {guest ? null : lists}
       <KitButton block onClick={start} size="xl" variant="primary">{guest ? "Sign in" : NEW[type]}</KitButton>
     </div>
-    <SwapHost amounts={state.amounts} onClose={() => setSwap(null)} onPair={(pair) => onForm(pairOn(pair))} request={swap} />
+    <SwapHost amounts={state.amounts} onHeld={onHeld} onClose={() => setSwap(null)} onPair={(pair) => onForm(pairOn(pair))} request={swap} />
     <OrderWindow {...form} coin={coin} held={held} holdings={holdings} onClose={() => setOrdering(null)} onCoin={(picked) => onOpen(coinKey(picked.coinType) ?? picked.coinType, "buy", picked)}
       onHeld={onHeld} onSide={onSide} onSwap={() => { setOrdering(null); onType("swap"); swapOn(coin, "buy"); }} state={state} type={ordering} />
   </div>;
@@ -167,13 +187,15 @@ function OrderWindow({ type, state, coin, price, holdings, held, onCoin, onClose
     onClose();
   };
   // With no coin yet, the first step is to pick one.
-  const list = picking || coin === null;
+  const list = picking || state.coin === null;
   return <KitWindow onOpenChange={(open) => { if (!open && !held) close(); }} open={type !== null}>
-    <KitWindowPopup onBack={picking && coin ? () => setPicking(false) : undefined} title={list ? "Select coin" : ORDER_TITLES[shown]}>
+    <KitWindowPopup onBack={picking && state.coin !== null ? () => setPicking(false) : undefined} title={list ? "Select coin" : ORDER_TITLES[shown]}>
       {list ? <div className={styles.picker}>
         <TokenPicker catalogCoins={ecosystemCoinViews()} current={coin} hidden={amountsHidden} listCoins={listCoins} listHoldings={listHoldings} pins={[]} wallet={holdings}
           onPick={(picked) => { onCoin(picked); setPicking(false); }} />
-      </div> : <>
+      </div> : coin === null ? <TradeDock docked>
+        <MainAction block={form.retry ? { reason: "This coin could not load. Try again", fix: () => void form.retry?.() } : null} onPress={() => undefined} verb={actionVerb(shown, state.side)} waiting="Reading the coin" />
+      </TradeDock> : <>
         <div className={styles.coin}>{price}<CoinChip aria-haspopup="dialog" aria-label={`${coin.symbol}. Change coin`} coin={coin} disabled={held} onClick={() => setPicking(true)} /></div>
         <OrderForm {...form} amounts={state.amounts} coin={coin} docked key={`${state.session}:${KINDS[shown]}`} side={state.side} type={shown} />
       </>}

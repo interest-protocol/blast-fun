@@ -12,6 +12,7 @@ import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
+import { Hold } from "../../trade/Hold.tsx";
 import { cashTradeCoin, withRecent, type SwapMarket, type SwapOpen } from "./swap-dialog-model.ts";
 import { SwapSession } from "./SwapSession.tsx";
 import { warmAggregator } from "./swap-aggregator-code.ts";
@@ -28,6 +29,8 @@ export type SwapHostProps = Pick<ComponentProps<typeof SwapSession>, "amounts" |
   desktopQuickPicks?: boolean;
   /** A trade filled: the screen's celebration. */
   onTraded?: (end: SwapTradeEnd) => void;
+  /** True from the press on the main button until its trade is over. */
+  onHeld?: (held: boolean) => void;
 }>;
 
 /**
@@ -56,7 +59,7 @@ export function useSwapActions(open: (what?: SwapOpener) => void) {
   useShellAction("openSwapByKey", () => open({ fromShortcut: true }));
 }
 
-export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded, amounts, onPair }: SwapHostProps) {
+export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded, onHeld, amounts, onPair }: SwapHostProps) {
   // The last request stays drawn while the dialog closes; a new one starts afresh.
   const [shown, setShown] = useState(request);
   if (request !== null && request !== shown) setShown(request);
@@ -68,7 +71,7 @@ export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_
   const selectAmount = (coin: unknown) => typedIn === shown.id ? false : shown.fromShortcut ? coin === null : undefined;
   return (
     <SwapSession key={shown.id} active={request !== null} amounts={amounts} onPair={onPair} desktopQuickPicks={desktopQuickPicks} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit}>
-      {(steps) => <SwapDialog {...steps} onAmount={(text) => { setTypedIn(shown.id); steps.onAmount(text); }} onOpenChange={(open) => { if (!open) onClose(); }} open={request !== null} selectAmountOnOpen={selectAmount(steps.view.get.coin)} />}
+      {(steps, held) => <><Hold held={held} onHeld={onHeld} /><SwapDialog {...steps} onAmount={(text) => { setTypedIn(shown.id); steps.onAmount(text); }} onOpenChange={(open) => { if (!open) onClose(); }} open={request !== null} selectAmountOnOpen={selectAmount(steps.view.get.coin)} /></>}
     </SwapSession>
   );
 }

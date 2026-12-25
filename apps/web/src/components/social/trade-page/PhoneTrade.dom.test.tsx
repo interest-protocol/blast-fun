@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { installTestDom, recordAnimations, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
+import type { TradeType } from "./trade-page-model.ts";
 
 const KESTREL = FIXTURE_COINS[2]!;
 
@@ -14,23 +15,28 @@ const { AppRouterContext } = await import("next/dist/shared/lib/app-router-conte
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { PhoneTrade } = await import("./PhoneTrade.tsx");
-const { openTradePage, pickType } = await import("./trade-page-model.ts");
+const { suiCoin, usdcCoin } = await import("../app-home/swap/swap-dialog-model.ts");
+const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
+const { openSide, openTradePage, pickType } = await import("./trade-page-model.ts");
 
 const ignore = () => undefined;
 
-async function mount(t: TestContext, guest = false) {
+/** A wallet that is read, with nothing in it. */
+const EMPTY = { state: { status: "ready", summary: { wallet: { sui: { units: 0, usd: "0.00" }, usdc: { units: 0, usd: "0.00" } } } }, positions: "ready", coins: [], hidden: false } as never;
+
+async function mount(t: TestContext, { guest = false, type = "limit" as TradeType, portfolio = { state: { status: "loading" }, positions: "pending", coins: null, hidden: false } as never } = {}) {
   const match = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => query === SHELL_PHONE_QUERY ? { ...match(query), matches: true } : match(query));
   t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 503 }));
   const motion = recordAnimations();
   let hold: (held: boolean) => void = ignore;
   function Phone() {
-    const [state, setState] = useState(() => openTradePage({ type: "limit", coin: KESTREL.coinType }));
+    const [state, setState] = useState(() => openTradePage({ type, coin: KESTREL.coinType }));
     const [held, setHeld] = useState(false);
     hold = setHeld;
-    return <PhoneTrade nowMs={0} balances={null} closed={false} coin={KESTREL} guest={guest} held={held} holdings={[KESTREL]} onForm={ignore} onHeld={ignore} onOpen={ignore} onSide={ignore}
+    return <PhoneTrade nowMs={0} balances={null} closed={false} coin={state.coin === null ? null : [KESTREL, suiCoin(), usdcCoin()].find((coin) => coinKey(coin.coinType) === coinKey(state.coin)) ?? null} guest={guest} held={held} holdings={[KESTREL]} onForm={ignore} onHeld={ignore} onOpen={(coin, side) => setState((now) => openSide(now, coin, side))} onSide={ignore}
       onType={(type) => setState((now) => pickType(now, type))} orders={{ dca: [], limit: null }} price={null} ordersOf={(type, showing) => <p data-list={type}>{showing}</p>}
-      portfolio={{ state: { status: "loading" }, positions: "pending", coins: null, hidden: false } as never} retry={null} state={state} switching={false} view={null} />;
+      portfolio={portfolio} retry={null} state={state} switching={false} view={null} />;
   }
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
@@ -55,6 +61,7 @@ async function mount(t: TestContext, guest = false) {
       await act(async () => (target as HTMLElement).click());
       await act(async () => motion.finishAll());
     },
+    cash: (name: string) => [...container.querySelectorAll('section[aria-labelledby="trade-cash"] button')].find((row) => row.textContent!.includes(name)),
     tab: (name: string) => [...container.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === name),
   };
 }
@@ -85,6 +92,13 @@ test("a new limit comes up in a window that says why it cannot be placed, and st
 });
 
 test("a guest's main button signs in", async (t) => {
-  const page = await mount(t, true);
+  const page = await mount(t, { guest: true });
   assert.equal(page.row().textContent, "Sign in");
+});
+
+test("a cash row with nothing in it still opens the swap form, on Buy", async (t) => {
+  const page = await mount(t, { type: "swap", portfolio: EMPTY });
+  await page.press(page.cash("USDC"));
+  const open = await waitFor(page.window, "the swap window", 5_000);
+  await waitFor(() => /SUI[^]*USDC/.test(open.textContent!), "a buy of USDC with SUI", 5_000);
 });

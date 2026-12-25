@@ -78,6 +78,9 @@
   .layout[data-below="orders"] .portfolio, .layout[data-below="portfolio"] .orders { display: none; }
 }
 
+/* In one column the picked list stands right under its tabs, before the form. */
+@media (width < 60rem) { .trade { order: 1; } }
+
 @media (width >= 60rem) {
   .layout { grid-template-columns: minmax(0, 1fr) 22rem; grid-template-areas: "types types" "view trade" "portfolio trade"; grid-template-rows: auto auto minmax(0, 1fr); }
   .types { grid-area: types; }

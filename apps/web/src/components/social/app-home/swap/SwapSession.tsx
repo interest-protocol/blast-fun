@@ -201,7 +201,9 @@ export function SwapSession(props: SwapSessionProps) {
       }
       const next = withQuoteCoin(pair, route.direction, quoteCoinOf(curve.quote, held));
       if (next === null) return;
-      changePair(next, keptField?.(next) ?? (next.pay.coinType === pair.pay.coinType ? field : typedAmount(switchedAmount(next, route.direction), next.pay.decimals)));
+      // The board's 10 SUI stands in for another cash coin only. A trader who chose to pay with a coin never sees a number they did not type.
+      const opens = isBaseCoin(pair.pay.coinType) ? switchedAmount(next, route.direction) : "";
+      changePair(next, keptField?.(next) ?? (next.pay.coinType === pair.pay.coinType ? field : typedAmount(opens, next.pay.decimals)));
     };
     return (
       <Suspense fallback={<SwapLoading state={state} />}>

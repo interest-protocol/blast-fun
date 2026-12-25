@@ -295,6 +295,13 @@ test("a sale on a curve paid in another coin signs for that coin, and says so", 
   assert.deepEqual([signed.length, quotes.length, sent.length], [1, 0, 0], "one signature, and nothing asked of the aggregator");
 });
 
+test("a pair of two coins that turns to SUI for its curve opens empty: no number the trader did not type", async (t) => {
+  const { dialog, amountField, signed, quotes } = await open(t, { from: tradeCoin(kestrel), to: toad }, true);
+  await waitFor(() => !dialog.textContent!.includes(kestrel.symbol), "SUI as the coin that pays", 5_000);
+  assert.equal((await amountField()).value, "");
+  assert.deepEqual([signed.length, quotes.length], [0, 0]);
+});
+
 /** On 2026-12-25 the window itself had the ring after a pick, and the header's portfolio button behind it one too. */
 for (const [how, launch, shows] of [["SUI", {}, "Blast curve"], ["another coin", PAID_IN_ANOTHER, "Open TOAD’s page"]] as const) {
   test(`a coin picked with Enter, on a curve paid in ${how}, leaves the keyboard in the amount and never behind the window`, async (t) => {

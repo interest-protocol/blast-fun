@@ -76,7 +76,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
   const [picked, setPicked] = useState<WalletCoinView | null>(null);
   const holdings = portfolioCoinViews(useHomeTradingPortfolio(true));
   const { coin, retry: retryCoin } = useTradeCoin(state.coin, picked ? [picked, ...holdings] : holdings);
-  const market = useTradeMarket(state.coin, expected, presaleOf(coin) !== null);
+  const { read: market, onMoved } = useTradeMarket(state.coin, expected, presaleOf(coin) !== null);
   const view = state.coin !== null && market.data ? marketView(state.coin, market.data) : undefined;
   const retryMarket = market.isError && !market.data ? () => void market.refetch() : null;
 
@@ -104,7 +104,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
     {/* The provider says orders have a place here, so the coin's price is shared with their form. */}
     {phone ? <CoinPositionProvider><PhoneTrade {...formProps} guest={guest} nowMs={now} held={held} holdings={holdings} onForm={onForm} onType={page.pickType} orders={orders} portfolio={portfolio} switching={switching}
       onOpen={(type, side, named) => { if (named) setPicked(named); page.open(type, side); }}
-      price={<TradeMarketPrice coin={coin} expected={expected} onMoved={() => void market.refetch()} view={view} />}
+      price={<TradeMarketPrice coin={coin} expected={expected} onMoved={onMoved} view={view} />}
       ordersOf={(type, showing) => <OrderList address={address} guest={guest} showing={showing} type={type} />} /></CoinPositionProvider>
     : <CoinPositionProvider><ActiveWalletAlone value><PositionActions value={<PositionButtons held={held} onFill={fill} />}>
       <div className={styles.layout} data-below={below}>
@@ -112,7 +112,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
         <div className={styles.view}>
           {/* The attribute gives the chart the coin page's toolbar and its fit to the window. */}
           <div className={clsx("k-card m", fade.surface, styles.chart)} data-coin-page="trade">
-            <TradeMarketCard coin={coin} expected={expected} onMoved={() => void market.refetch()} retry={retryCoin ?? retryMarket} view={view} />
+            <TradeMarketCard coin={coin} expected={expected} onMoved={onMoved} retry={retryCoin ?? retryMarket} view={view} />
           </div>
           <div className={styles.strip}><UnderlineTabs label="Lists" names={{ orders: state.type === "swap" ? "Trades" : "Orders", portfolio: "Portfolio" }} onTab={setBelow} panelGroup="trade-list" tab={below} tabs={BELOW} /></div>
           <div className={clsx("k-card m", fade.surface, styles.orders)} id="trade-list-orders-panel" inert={held}>

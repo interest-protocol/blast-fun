@@ -431,7 +431,8 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   // What came of the last press was about the amount before: once the trader changes it, nothing is held against the new one.
   const keepAmount = (amount: string, paid: WalletCoinView) => {
     setTyped(amount);
-    kept?.write(paid, { ...EMPTY_TRADE_AMOUNT, typed: amount });
+    // An order refuses a comma, and Swap reads "1,00" as 100: what one form refuses never reaches the other.
+    kept?.write(paid, { ...EMPTY_TRADE_AMOUNT, typed: amount.includes(",") ? "" : amount });
   };
   const setAmount = (amount: string, paid = payChoice.view) => {
     keepAmount(amount, paid);

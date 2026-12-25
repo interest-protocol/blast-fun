@@ -53,7 +53,9 @@ export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; un
   const go = (next: TradePageState) => {
     if (next === current) return;
     setState(next);
-    if (next.type !== type || next.coin !== coin) window.history.pushState(null, "", writeTradeAddress(next));
+    // Back goes to the last coin. A type is a tab, and a phone swipes through them: they are no steps to go back through.
+    if (next.coin !== coin) window.history.pushState(null, "", writeTradeAddress(next));
+    else if (next.type !== type) window.history.replaceState(null, "", writeTradeAddress(next));
   };
   /** A press elsewhere on the page. The form that is waiting for the wallet keeps its coin, side and type. */
   const press = (next: TradePageState) => { if (!held) go(next); };
