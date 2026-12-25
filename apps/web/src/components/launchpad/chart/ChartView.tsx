@@ -44,7 +44,7 @@ import type { ChartUnitChoice } from "./chart-market-cap";
 import { saveChartPreference, useChartPreference, type ShownPreference } from "./chart-preferences";
 import { AllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade } from "./use-all-time-high.ts";
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
-import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
+import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, OrderLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
 
 import { candleBucketStart, candleIntervalMs, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -749,16 +749,19 @@ function useKeyLevels(view: ChartViewControls) {
   const { asset } = useHolderPosition(view.keepContext ? coin : null);
   const entry = entryPrice(asset?.basis_usd_exact ?? asset?.basis_usd, asset?.tracked_balance, view.tradeUsd, view.source.quoteDecimals);
   const switches: Record<KeyLevelId, ReturnType<typeof useShownPreference>> = {
-    ath: useShownPreference("key-ath"), graduation: useGraduationPreference(), entry: useShownPreference("key-entry"),
+    ath: useShownPreference("key-ath"), graduation: useGraduationPreference(), entry: useShownPreference("key-entry"), orders: useShownPreference("key-orders"),
   };
-  const lines: KeyLine[] = KEY_LEVEL_IDS.filter(id => ({ ath, graduation, entry })[id] !== null)
+  const orders = useContext(OrderLevels);
+  const known = { ath: ath !== null, graduation: graduation !== null, entry: entry !== null, orders: orders.length > 0 };
+  const lines: KeyLine[] = KEY_LEVEL_IDS.filter(id => known[id])
     .map(id => ({ id, label: KEY_LEVEL_LABELS[id], hint: KEY_LEVEL_HINTS[id], ...switches[id] }));
-  const [athOn, graduationOn, entryOn] = [switches.ath.on, switches.graduation.on, switches.entry.on];
+  const [athOn, graduationOn, entryOn, ordersOn] = [switches.ath.on, switches.graduation.on, switches.entry.on, switches.orders.on];
   const shown = useMemo(() => [
     athOn && ath !== null && { id: "ath" as const, price: ath, usd: athUsd },
     graduationOn && graduation !== null && { id: "graduation" as const, price: graduation, note: graduationNote(graduationTarget) },
     entryOn && entry !== null && { id: "entry" as const, price: entry },
-  ].filter(level => level !== false), [ath, athUsd, graduation, graduationTarget, entry, athOn, graduationOn, entryOn]);
+    ...(ordersOn ? orders : []),
+  ].filter(level => level !== false), [ath, athUsd, graduation, graduationTarget, entry, orders, athOn, graduationOn, entryOn, ordersOn]);
   return { lines, shown, switches };
 }
 

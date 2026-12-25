@@ -652,11 +652,11 @@ function linesOf(levels: readonly KeyLevel[], barsHigh: number, { memeDecimals, 
   if (memeDecimals === null) return [];
   const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
   const format = (value: number) => marketCap ? marketCapLabel(value) : foldZeros(`${dollar ? "$" : ""}${value.toFixed(precision)}`);
-  return levels.flatMap(({ id, price, usd, note }) => {
+  return levels.flatMap(({ id, price, usd, note, label: own = KEY_LEVEL_LABELS[id] }) => {
     let value = usd && scale.usd && coins ? usd * 10 ** memeDecimals * coins : Number(scale.price(price));
     // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
     if (id === "ath") value = Math.max(value, barsHigh);
-    const label = note ? `${KEY_LEVEL_LABELS[id]} · ${note}` : KEY_LEVEL_LABELS[id];
+    const label = note ? `${own} · ${note}` : own;
     return Number.isFinite(value) && value > 0 ? [{ value, text: { label, value: format(value) } }] : [];
   });
 }

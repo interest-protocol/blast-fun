@@ -112,7 +112,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
         <div className={styles.view}>
           {/* The attribute gives the chart the coin page's toolbar and its fit to the window. */}
           <div className={clsx("k-card m", fade.surface, styles.chart)} data-coin-page="trade">
-            <TradeMarketCard coin={coin} expected={expected} onMoved={onMoved} retry={retryCoin ?? retryMarket} view={view} />
+            <TradeMarketCard coin={coin} expected={expected} limits={orders?.limit ?? undefined} onMoved={onMoved} retry={retryCoin ?? retryMarket} view={view} />
           </div>
           <div className={styles.strip}><UnderlineTabs label="Lists" names={{ orders: state.type === "swap" ? "Trades" : "Orders", portfolio: "Portfolio" }} onTab={setBelow} panelGroup="trade-list" tab={below} tabs={BELOW} /></div>
           <div className={clsx("k-card m", fade.surface, styles.orders)} id="trade-list-orders-panel" inert={held}>
