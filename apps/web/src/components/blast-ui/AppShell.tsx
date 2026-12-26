@@ -21,10 +21,10 @@ import styles from "./AppShell.module.css";
 import type { BlastMenuPlacement } from "./menu-placement.ts";
 import { BlastMenu, BlastMenuItem, BlastMenuLinkItem, BlastMenuTrigger } from "./BlastMenu";
 import { FeedbackSheet } from "./FeedbackSheet";
-import { BellIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, PlusIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
+import { BellIcon, ChartCandlesIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, PlusIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
-import { HOME_PATH, isHomePath, isListPage, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
+import { HOME_PATH, isHomePath, isListPage, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, TRADE_PATH, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { ShellActionsProvider, useShellAction, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
@@ -125,7 +125,7 @@ function homeHeaderFocusTarget(fallback: HTMLElement, board: HTMLElement) {
 
 /** Same first paint while a page hydrates or Home streams its board. */
 export function PendingPhoneFrame({ current, strip = true, onSearch, onSwap }: Readonly<{
-  current: "home" | "launch" | null;
+  current: "home" | "trade" | "launch" | null;
   /** Holds the 24h strip's row while it loads. A page without one passes false. */
   strip?: boolean;
   onSearch: () => void;
@@ -134,7 +134,7 @@ export function PendingPhoneFrame({ current, strip = true, onSearch, onSwap }: R
   return <>
     <PhoneHeader accountState="loading" homeHref={HOME_PATH} ticker={strip && <PhoneTicker buy={null} pending />} wallet={null} />
     <div className={styles.homeFallbackTabs}>
-      <PhoneTabBar current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
+      <PhoneTabBar current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={onSearch} tradeHref={TRADE_PATH} onSwap={onSwap} profile={<PhoneProfileMenu pending profileHref={HOME_PATH} />} searchHref={HOME_PATH} />
     </div>
   </>;
 }
@@ -204,6 +204,7 @@ function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly
       <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={swapKey && keyShortcuts(swapKey)} aria-label="Swap" title={tipWithKey("Swap", swapKey)} className={styles.navItem} onClick={onSwap}>
         <SwapIcon />
       </BoardAction>
+      {TRADE_PATH && <RailItem current={current} href={TRADE_PATH} icon={<ChartCandlesIcon />} item="trade" label="Trade" />}
       <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
       <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
       <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={searchKey && keyShortcuts(searchKey)} aria-label="Search" title={tipWithKey("Search", searchKey)} className={styles.navItem} onClick={onSearch}>

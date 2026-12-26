@@ -14,7 +14,7 @@ import { useViewerAvatar } from "./use-viewer-avatar.ts";
 import { PhoneQuickBuySheet } from "#web/components/blast-ui/blocks/home/phone/PhoneQuickBuySheet.tsx";
 import { PhoneTabBar } from "#web/components/blast-ui/blocks/home/phone/PhoneTabBar.tsx";
 import { isQuickAmount } from "#web/components/blast-ui/blocks/home/quick-preset.ts";
-import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath } from "#web/components/blast-ui/nav.ts";
+import { HOME_PATH, LAUNCH_PATH, NOTIFICATIONS_PATH, profilePath, TRADE_PATH } from "#web/components/blast-ui/nav.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -48,7 +48,7 @@ function usePendingWallet(portfolio: PortfolioSummaryState, loading: boolean, ac
 
 /** Home lends its live figures and lane pill. All pages use the same controls. */
 export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pill, children }: Readonly<{
-  current: "home" | "launch" | null;
+  current: "home" | "trade" | "launch" | null;
   ticker: ReactNode;
   priceStatus?: PriceStatus;
   onSwap: () => void;
@@ -91,7 +91,7 @@ export function PhoneFrame({ current, ticker, priceStatus, onSwap, portfolio, pi
     <div className={styles.over}>
       {pill}
       <PhoneTabBar
-        current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} onSwap={onSwap} searchHref={HOME_PATH}
+        current={current} homeHref={HOME_PATH} launchHref={LAUNCH_PATH} onSearch={() => run("openSearch")} tradeHref={TRADE_PATH} onSwap={onSwap} searchHref={HOME_PATH}
         profile={<PhoneProfileMenu
           service={service}
           actionsRef={profile}

@@ -63,6 +63,31 @@ test("phone coin history replaces the ticker and stays above the identity while 
   await page.waitForURL(url => decodeURIComponent(url.pathname) === "/coin/" + COINS.NIGHT!.coinType);
 });
 
+test("many recent coins scroll in their own row and never squeeze the coin page", async t => {
+  const { page } = await openHome(t, { frame: "desktop", path,
+    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins: Object.values(COINS).filter(coin => coin.symbol !== "AUG").slice(0, 8).map(coin => ({ coinType: coin.coinType, symbol: coin.symbol, iconUrl: null })), pin: null }) },
+  });
+  const recent = page.getByRole("navigation", { name: "Recent coins" });
+  await recent.getByRole("link").nth(7).waitFor({ state: "attached", timeout: 30_000 });
+  for (const width of [800, 1100, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const found = await page.evaluate(() => {
+      const row = document.querySelector("nav[aria-label=\"Recent coins\"]")!;
+      const heading = document.querySelector("[data-coin-identity] h1")!;
+      const chart = row.closest("[class*=marketChart]")!;
+      return {
+        page: document.documentElement.scrollWidth - innerWidth,
+        row: row.getBoundingClientRect().right - chart.getBoundingClientRect().right,
+        lines: heading.getBoundingClientRect().height / parseFloat(getComputedStyle(heading).lineHeight),
+      };
+    });
+    assert.ok(found.page <= 1, `${width}px: the page is ${found.page}px too wide`);
+    assert.ok(found.row <= 1, `${width}px: the recent coins pass the chart by ${found.row}px`);
+    assert.ok(found.lines < 1.5, `${width}px: the ticker takes ${found.lines} lines`);
+    if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/recent-${width}.png` });
+  }
+});
+
 test("hovering each trader icon explains its direction without toggling the overlay", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
   await page.getByRole("button", { name: /^Overlays/ }).first().click();
