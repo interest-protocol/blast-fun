@@ -49,6 +49,11 @@ async function answered(read: Promise<RewardsPage<PendingCreatorClaim>>): Promis
 
 const pages = { initialPageParam: null as string | null, getNextPageParam: (last: ClaimsPage) => last.next } as const;
 
+/** The wallet to ask for. A read that failed names none. */
+function walletRead(active: boolean, identity: ReturnType<typeof useActiveWallet>) {
+  return active && !identity.isError ? identity.wallet?.address : null;
+}
+
 /** The account's own read, or the rights assigned to it, did not answer. */
 function accountUnread(account: ReturnType<typeof useCreatorInbox>) {
   return account.status === "failed" || (account.status === "ready" && account.assigned?.state.status === "error");
@@ -83,7 +88,7 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
   const supported = claimPathSupports(path, "claim_creator_caps");
   const active = supported && !!accountId && viewer.signedIn && !viewer.sessionPending;
   const identity = useActiveWallet(active);
-  const wallet = active && !identity.isError ? identity.wallet?.address : null;
+  const wallet = walletRead(active, identity);
   const account = useCreatorInbox(accountId, active, inbox);
   const commitment = account.status === "ready" ? account.commitment : null;
   const options = {
