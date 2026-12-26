@@ -123,7 +123,8 @@ jobs:
           echo "total=${{ strategy.job-total }}" >> "$GITHUB_OUTPUT"
 
   contributor:
-    name: Contributor gate
+    # The dev ruleset requires this name. A passing main PR runs fewer lanes and cannot satisfy it.
+    name: ${{ github.base_ref == 'dev' && 'Dev Contributor gate' || 'Contributor gate' }}
     runs-on: ubuntu-24.04
     needs: checks
     if: always()
