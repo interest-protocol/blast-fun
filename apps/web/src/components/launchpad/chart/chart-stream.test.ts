@@ -1747,3 +1747,42 @@ test("an older read after the tab was hidden does not confirm the last price", a
   await settle();
   assert.equal(chartPriceRead(CURVE)?.behindFence, true);
 });
+
+// Fails if history that stops short of a trade the stream told of, read once the tab is back, passes the price before it for the current one.
+test("a missed trade is remembered while the tab is hidden, and by the next candle size", async (t) => {
+  const { next: s, lastPrices } = await afterTrade(t, answer(10));
+  s.source().ready(15);
+  s.show(false);
+  fire(s, 15_000);
+  s.loads.splice(0);
+  s.show(true);
+  s.loads.at(-1)!.resolve(answer(14));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  s.client.stop();
+  const next = setup([CURVE], undefined, null, undefined, lastPrices);
+  t.after(() => next.client.stop());
+  next.client.start();
+  next.loads.at(-1)!.resolve(answer(14));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true, "the next candle size waits for it too");
+  void next.client.refresh();
+  next.loads.at(-1)!.resolve(answer(15));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined, "history that holds the trade confirms the price with no stream");
+});
+
+// Fails if a cached copy of the history on screen confirms its price after the connection dropped, or if no read ever can on a quiet coin.
+test("after a drop only newer history confirms the price, and polls alone bring it", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(10);
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+  s.network(false);
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  const read = async (checkpoint: number) => { s.loads.splice(0); void s.client.refresh(); s.loads.at(-1)!.resolve(answer(checkpoint)); await settle(); return chartPriceRead(CURVE)?.behindFence; };
+  assert.equal(await read(10), true, "the cached copy");
+  assert.equal(await read(10), true);
+  assert.equal(await read(11), undefined);
+});
