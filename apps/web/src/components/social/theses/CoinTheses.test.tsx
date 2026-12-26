@@ -190,7 +190,7 @@ test("a coin without counted holders has no theses yet, and an outage of its hol
   assert.equal(count("holders"), 1, "the first answer is final");
   assert.equal(container.querySelector("[role=alert]"), null);
   const down = await tab(t, { theses: { body: thesisFeed([]) }, holders: { status: 503, body: null } });
-  await waitFor(() => /Theses did not load/.test(text(down.container.querySelector("[role=alert]"))), "the failure");
+  await waitFor(() => /Theses couldn’t load/.test(text(down.container.querySelector("[role=alert]"))), "the failure");
 });
 
 /** Theses written on a launch before its coin had the box. */
