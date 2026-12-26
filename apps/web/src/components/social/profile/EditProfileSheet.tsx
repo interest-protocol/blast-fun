@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
@@ -392,7 +393,7 @@ function useEditSheetViewControls({
 }
 
 function SheetError({ message }: Readonly<{ message: string | null | undefined }>) {
-  return message ? <p className={styles.msg} data-tone="bad" role="alert">{message}</p> : null;
+  return message ? <p className={styles.msg} data-tone="bad" role="alert"><DiagnosticText message={message} /></p> : null;
 }
 
 /** The whole line turns the switch. An account without X has nothing to hide. */
@@ -587,7 +588,7 @@ export function EditProfileSheet({
         setEdit(body);
       },
       (error: unknown) => {
-        if (read === reading.current) setLoadError({ message: publicErrorMessage(error, "Your profile could not load."), retry: true });
+        if (read === reading.current) setLoadError({ message: publicErrorMessage(error, "Your profile couldn’t load."), retry: true });
       },
     );
   }
@@ -714,7 +715,7 @@ function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, pickin
         )}
         <div className={styles.epT}>
           <b>Profile picture</b>
-          <span>{canUpload || !ready ? "PNG, JPG or WebP, up to 2 MB." : "Photo uploads are not available right now."}</span>
+          {canUpload || !ready ? null : <span>Photo uploads are not available right now.</span>}
           {canUseSource || canRemove ? (
             <div className={styles.epActs}>
               {canUseSource ? (

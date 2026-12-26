@@ -345,7 +345,8 @@
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
 /* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
 [data-phone-home] .wrap .row :global(.k-row-title) { display:flex; }
-[data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:center; }
+/* The glyph stands beside the ticker it copies. The rest of its 44px runs over the empty space after it. */
+[data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:flex-start; padding-inline-start:.25rem; }
 [data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
 [data-phone-home] .wrap .tile { transform:translateX(1px); }
 [data-phone-home] .wrap .row .tile :global(.k-tile) { flex-shrink:0; }

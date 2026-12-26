@@ -324,7 +324,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const preset = await openQuickBuySettings(page);
   await preset.getByRole("radio", { name: /^USDC/ }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.keyboard.press("Escape");
-  await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Buy preset", exact: true }).waitFor({ state: "hidden" });
   await page.locator("body").press("w");
   await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
   await page.locator("body").press("?");
@@ -425,7 +425,7 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
       assert.ok(digits.right <= outer.right && ticker.left >= outer.left, `at ${width}px both values fit inside the option`);
     }
     await page.keyboard.press("Escape");
-    await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
+    await page.getByRole("heading", { name: "Buy preset", exact: true }).waitFor({ state: "hidden" });
     await page.locator("button[data-header-profile]:focus").waitFor();
     assert.ok(await balance.locator(":scope > svg").isVisible(), `portfolio drawer icon at ${width}px`);
     // Home keeps the external links in More and the sound controls together.
@@ -471,7 +471,7 @@ test("desktop: the ⚡ Preset's amount, pay coin and slippage reach the buy requ
   await pop.getByRole("radio", { name: "Slippage 3%" }).click();
   // Presets are shares of the pay balance: a quarter of the stub's 140.1 SUI.
   await pop.getByRole("radio", { name: "25% of your SUI, 35.025 SUI" }).click();
-  await pop.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
+  await pop.getByRole("heading", { name: "Buy preset", exact: true }).waitFor({ state: "hidden" });
 
   const buy = home.buyButton("AUG");
   await assertEventually(async () => /35\.025 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 35.025 SUI pill");
@@ -1187,7 +1187,7 @@ test("desktop: the account menu includes display preferences and feedback opens 
   await menu.waitFor();
   assert.match(await menu.getByRole("menuitem", { name: "Profile" }).getAttribute("href") ?? "", /^\/@/);
   await menu.getByRole("menuitemradio", { checked: true }).waitFor();
-  for (const name of ["Settings", "Display", "Theme", "Keyboard shortcuts", "Home guide", "Quick Buy Settings", "Log out"]) {
+  for (const name of ["Settings", "Display", "Theme", "Keyboard shortcuts", "Home guide", "Buy preset", "Log out"]) {
     await menu.getByRole("menuitem", { name, exact: true }).waitFor();
   }
   assert.equal(await menu.getByRole("menuitem", { name: "Vesting" }).count(), 0);

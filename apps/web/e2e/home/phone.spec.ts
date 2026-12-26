@@ -580,8 +580,8 @@ test("phone: the Quick Buy sheet applies its currency and amount to curve and gr
   await home.row("MOON").waitFor();
 
   await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: "Quick Buy Settings" }).click();
-  const sheet = home.page.getByRole("dialog", { name: "Quick Buy Settings" });
+  await home.page.getByRole("menuitem", { name: "Buy preset" }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Buy preset" });
   await sheet.waitFor();
   await sheet.getByRole("radio", { name: /^Pay with USDC/ }).tap();
   const field = sheet.getByRole("textbox", { name: "Amount" });
@@ -837,7 +837,7 @@ test("phone: Back in every sheet the profile menu opens returns to it, and Close
   const menu = page.getByRole("menu", { name: "Profile menu", exact: true });
   await profile.tap();
   for (const [item, title] of [
-    ["Quick buy settings", "Quick Buy Settings"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
+    ["Buy preset", "Buy preset"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
   ] as const) {
     const sheet = page.getByRole("dialog", { name: title, exact: true });
     await menu.getByRole("menuitem", { name: item, exact: true }).tap();

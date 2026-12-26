@@ -57,7 +57,7 @@ export function useCreatorEarnings(enabled: boolean): CreatorEarningsRead {
           : ("loading" as const),
     earnings: read.data?.pages.flatMap((page) => page.earnings) ?? [],
     vestings: read.data?.pages[0]?.vestings ?? [],
-    error: publicErrorMessage(read.error, "Creator earnings could not load. Try again."),
+    error: publicErrorMessage(read.error, "Creator earnings couldn’t load. Try again."),
     retry: () => void read.refetch(),
     more: read.hasNextPage,
     loadingMore: read.isFetchingNextPage,

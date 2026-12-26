@@ -84,7 +84,7 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
     rows={rows}
     history={<Suspense fallback={null}><OrderHistory key={address} coinType={coinType} address={address} /></Suspense>}
     limitHidden={query.orders?.limit === null}
-    error={error ?? (query.isError ? "Your orders could not load. They still fill." : null)}
+    error={error ?? (query.isError ? "Your orders couldn’t load. They still fill." : null)}
     onShowLimit={() => void withSigner((current) => ensureCredential(current)).catch(() => undefined)}
     onCancel={(id) => withSigner((current) => cancelOpenOrder(current, query.orders?.dca.some((order) => order.objectId === id) ? "dca" : "limit", id))}
     onNew={(mode) => requestTradeMode({ mode, side: "buy" })}

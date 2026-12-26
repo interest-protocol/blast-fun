@@ -38,7 +38,7 @@ export async function readTradeMarket(coinType: string, market: MarketDataDepend
   return readLaunch(coinType, answerSection(read), market);
 }
 
-const unread = () => new Error("Where this coin trades could not load.");
+const unread = () => new Error("Where this coin trades couldn’t load.");
 
 async function readLaunch(coinType: string, coin: Section<CoinSummary>, market: MarketDataDependencies): Promise<TradeMarket> {
   const summary = sectionData(coin);

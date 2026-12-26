@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import clsx from "clsx";
 import { useRef, useState, type ChangeEvent } from "react";
 
@@ -274,7 +275,7 @@ function Action({ form, goTo, dock = false }: Readonly<{ form: AirdropForm; goTo
   const { action, note } = sendAction(form, goTo, useOpenSignIn());
   return (
     <>
-      {form.error ? <p className={styles.reason} data-tone="down" role="alert"><AlertCircleIcon aria-hidden="true" />{form.error}</p> : null}
+      {form.error ? <p className={styles.reason} data-tone="down" role="alert"><AlertCircleIcon aria-hidden="true" /><DiagnosticText message={form.error} /></p> : null}
       {dock || form.error ? null : <p className={styles.reason}>{note}</p>}
       <MainAction {...action} />
       {form.unfinished && form.canClear ? <KitButton className={styles.secondary} size="sm" variant="text" onClick={() => void form.clear()} type="button">Start over</KitButton> : null}

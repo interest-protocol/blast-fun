@@ -214,7 +214,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
         if (draftId === null) {
           const latest = await fetchLatestDraftId(api(controller.signal));
           if (controller.signal.aborted) return;
-          if (latest.status !== "ok") return createStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, "Your drafts could not load. Try again."), latest) });
+          if (latest.status !== "ok") return createStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, "Your drafts couldn’t load. Try again."), latest) });
           draftId = latest.body;
         }
         if (draftId === null) return createStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
@@ -637,7 +637,7 @@ function hasVerifiedAccount(status: UseSocialAccount["status"], accountId: strin
 }
 
 function accountViewState(current: CreateState, status: UseSocialAccount["status"], unknownAccount: boolean): CreateState {
-  return unknownAccount ? { ...current, phase: status === "loading" ? "loading" : "error", errorMessage: "Your account could not load. Try again." } : current;
+  return unknownAccount ? { ...current, phase: status === "loading" ? "loading" : "error", errorMessage: "Your account couldn’t load. Try again." } : current;
 }
 
 function setUnknownAccountPhase(current: CreateState, phase: "loading" | "error", fees: CreateFeePolicy, publish: CreatePublishAvailability): void {

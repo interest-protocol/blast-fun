@@ -276,7 +276,7 @@ export function prefillReadFailed(prefill: CurvePayPrefill | undefined, read: Pi
 
 /** What the prefill says above Buy's button: a failed wallet read with Try again, else the missing-coin words, else nothing. */
 export function prefillNotice(failed: boolean, read: Pick<PrefillWalletRead, "message" | "retry">, missing: MissingPayCoin | null): PrefillNoticeContent | null {
-  if (failed) return { text: read.message ?? "Your wallet could not load. Nothing changed.", retry: read.retry };
+  if (failed) return { text: read.message ?? "Your wallet couldn’t load. Nothing changed.", retry: read.retry };
   return missing === null ? null : { text: missing.text };
 }
 

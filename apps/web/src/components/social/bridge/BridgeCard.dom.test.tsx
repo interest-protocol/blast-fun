@@ -94,7 +94,7 @@ async function mount(load: () => Promise<PrivyRuntime>, reverseEnabled = false, 
     primary: () => container.querySelector<HTMLButtonElement>('button[id$="-go"]'),
     chain: () => container.querySelector<HTMLButtonElement>("[aria-label='From Base. Change chain']")!,
     loading: () => container.querySelector("[aria-label='Loading Bridge to Sui']") !== null,
-    failureCode: () => container.querySelector("[role=alert] .err-code")?.textContent?.trim() ?? null,
+    failureCode: () => container.querySelector("[role=alert] [data-diagnostic]")?.getAttribute("data-diagnostic")?.trim() ?? null,
     wallet: () => container.querySelector<HTMLButtonElement>("button[aria-label$='Change wallet']"),
     button: (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`),
     enterAmount: async (value: string) => act(async () => {

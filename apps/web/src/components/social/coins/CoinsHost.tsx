@@ -236,7 +236,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
         ? walletIdentityQuery(accountId ?? "", api.getAccessToken).queryKey
         : walletQuery(api.getAccessToken, listing).queryKey;
       if (answer === null) {
-        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet could not load.", "service_unavailable") });
+        setRead({ status: "error", owner: accountId, message: publicErrorMessage(queries.getQueryState(walletKey)?.error, "Your wallet couldn’t load.", "service_unavailable") });
         return null;
       }
       let wallet = answer;
@@ -418,7 +418,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     // A cancel from a sign-out or switch is not read again: the picker's signal aborts only after the viewer clear.
     const result = await rereadCancelled(() => queries.fetchQuery(walletQuery(api.getAccessToken, { ...listing, page, q: search, mode })), signal, captureViewer());
     if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-    if (result.coins === null || !result.listing) throw new Error("Your coins could not load. Try again.");
+    if (result.coins === null || !result.listing) throw new Error("Your coins couldn’t load. Try again.");
     return { coins: result.coins.map(coinView), total: result.listing.total, page: result.listing.page };
   }, [api, captureViewer, queries, listing]);
 
@@ -471,7 +471,7 @@ function coinSheetWallet(
 ): CoinSheetWallet {
   if (viewer.sessionPending) return { status: "loading" };
   if (!viewer.signedIn) return { status: "visitor" };
-  if (missingCoin) return coinPending ? { status: "loading" } : { status: "error", message: publicErrorMessage(coinError, "This coin could not load.", "service_unavailable") };
+  if (missingCoin) return coinPending ? { status: "loading" } : { status: "error", message: publicErrorMessage(coinError, "This coin couldn’t load.", "service_unavailable") };
   if (read.status !== "ready") return read;
   return { status: "ready", address: read.wallet.address!, fee: read.wallet.fee, coins: walletCoinViews(read.wallet), total: read.wallet.listing?.total, value: read.wallet.listing?.value_usd };
 }

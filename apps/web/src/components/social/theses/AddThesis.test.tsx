@@ -73,14 +73,14 @@ test("who holds nothing with a price, or has to wait for their next thesis, has 
   assert.ok((await tab(t, [held(LISTED_COIN, "MANIFEST", "12.00")], { nextAtMs: Date.now() + 3_600_000 })).button(/^Add thesis$/) === null);
 });
 
-test("a coin whose market did not answer is not listed, and Retry asks again", async (t) => {
+test("a coin whose market did not answer is not listed, and Try again asks again", async (t) => {
   const { markets, button, press } = await tab(t, [held(LISTED_COIN, "MANIFEST", "12.00")], { down: true });
   await press(/^Add thesis$/);
-  await waitFor(() => button(/^Retry$/), "the failure");
+  await waitFor(() => button(/^Try again$/), "the failure");
   assert.match(document.querySelector('[role="dialog"]')!.textContent, /Your coins couldn’t load/);
   assert.ok(button(/^MANIFEST/) === null);
   markets.down = false;
-  await press(/^Retry$/);
+  await press(/^Try again$/);
   await waitFor(() => button(/^MANIFEST/), "the coin");
 });
 

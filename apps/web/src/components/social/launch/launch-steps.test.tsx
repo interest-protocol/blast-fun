@@ -222,7 +222,7 @@ test("the form keeps invalid links editable, and the launch sheet marks only the
   // A paused launch: the error with its code on its own line, and no second line saying what was saved.
   const paused = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[1]!, publishError: "Launching could not finish. Code: launch_failed." }} />);
   assert.match(paused, /data-paused="true" data-published="false" data-stage="1"/);
-  assert.match(paused, /role="alert">Launching could not finish\.<span class="err-code"> Code: launch_failed\.<\/span><\/p>/);
+  assert.match(paused, /role="alert"><span data-diagnostic="Code: launch_failed\.">Launching could not finish\.<\/span><\/p>/);
   // Said once: one muted line under the steps, not in the error.
   assert.equal(paused.match(/saved\b/g)?.length, 1);
   assert.match(paused, /<p class="[^"]*snote[^"]*">Your progress is saved\.<\/p>/);

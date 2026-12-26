@@ -108,10 +108,20 @@ export function readableUsdPrice(raw: string): string {
   return price === "—" ? price : `$${price}`;
 }
 
+/** From 10,000% a gain is cut to its size, as Home cuts a move: `12K`, `1.2M`, `81M`, `3.4B`. */
+function longPercent(percent: Exact): string | null {
+  for (const [power, unit] of [[9, "B"], [6, "M"], [3, "K"]] as const) {
+    if (!atLeastPow10(percent, Math.max(power, 4))) continue;
+    const short = shiftExact(percent, power);
+    return fixedExact(short, unit === "K" || atLeastPow10(short, 1) ? 0 : 1, "floor").replace(/\.0$/, "") + unit;
+  }
+  return null;
+}
+
 /**
  * A gain's direction and percent over what was paid: the one rule for the coin page and the profile. Pass the cost
  * before its rounding to cents, or a small position reads several points off. Digits are cut, so a gain never rounds
- * up to a milestone: tenths under 100%, whole percents from there, and `<0.1%` for a real move below a tenth. Null
+ * up to a milestone: tenths under 100%, whole percents from there, thousands and more from 10,000%, and `<0.1%` for a real move below a tenth. Null
  * when nothing was paid.
  */
 export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "down" | "flat"; pct: string; move: Exact }> | null {
@@ -121,6 +131,6 @@ export function gainOver(value: Exact, cost: Exact): Readonly<{ dir: "up" | "dow
   if (!move || !ratio) return null;
   if (move.n === 0n) return { move, dir: "flat", pct: "0.0%" };
   const places = atLeastPow10(ratio, 0) ? 0 : 1;
-  const percent = ratio.n === 0n ? "<0.1" : groupDigits(fixedExact(shiftExact(ratio, -2), places, "floor"));
+  const percent = ratio.n === 0n ? "<0.1" : longPercent(shiftExact(ratio, -2)) ?? groupDigits(fixedExact(shiftExact(ratio, -2), places, "floor"));
   return gain ? { move, dir: "up", pct: `+${percent}%` } : { move, dir: "down", pct: `−${percent}%` };
 }

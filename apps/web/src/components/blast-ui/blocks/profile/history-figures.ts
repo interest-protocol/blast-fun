@@ -22,10 +22,11 @@ function paymentOf(event: HistoryEvent) {
   return (claim ? "Refund " : "") + amount + " " + symbol;
 }
 
-/** The row's figure, dollars first as in Trades, and the coins under it. The row names its own coin, so only another one is named here. */
+/** The row's figure, dollars first as in Trades, and the coins under it. Coins keep the second line, so a bare number never reads as money. */
 export function historyFigures(event: HistoryEvent): Readonly<{ value: string | null; under: string | null }> {
   const usd = PRICED.has(event.kind) ? dollars(event.usd_value) : null;
   const coins = amountOf(event.coin_atoms, event.decimals ?? coreCoin(event.coin_type)?.decimals);
   const payment = paymentOf(event);
-  return usd ? { value: usd, under: coins ?? payment } : { value: coins ?? payment, under: coins ? payment : null };
+  if (usd) return { value: usd, under: coins ?? payment };
+  return { value: payment ?? (coins ? "—" : null), under: coins };
 }

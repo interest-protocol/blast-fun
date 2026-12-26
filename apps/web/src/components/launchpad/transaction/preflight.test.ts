@@ -120,7 +120,7 @@ test("a preview the SDK refuses blocks the signature", async () => {
 
 test("a failed or unavailable simulation fails closed", async () => {
   const failed = await blockedWith(preflight(createFixtureChain({ simulation: "failure" })), "simulation-failed");
-  assert.equal(failed.message, "Sui rejected this transaction in simulation: the network rejected it. Nothing was signed. Code: simulation-failed.");
+  assert.equal(failed.message, "This would fail on Sui. Nothing was sent. Code: simulation-failed.");
   assert.doesNotMatch(failed.message, /abort 7/);
   await blockedWith(preflight(createFixtureChain({ simulation: "unavailable" })), "simulation-unavailable");
 });
@@ -143,8 +143,8 @@ test("a build that fails without an execution error is a node that cannot be ask
     const fixture = createFixtureChain({ build });
     const block = await blockedWith(preflight(fixture), "simulation-unavailable");
     assert.equal(block.stage, "simulation", build);
-    assert.equal(block.message, "Blast could not prepare this transaction for simulation. Nothing was signed. Try again shortly. Code: simulation-unavailable.", build);
-    assert.deepEqual(block.details, ["The external service could not complete this request. Retry shortly. Code: service_unavailable."], build);
+    assert.equal(block.message, "Couldn’t get this ready. Nothing was sent. Try again. Code: simulation-unavailable.", build);
+    assert.deepEqual(block.details, ["Something went wrong on our side. Try again. Code: service_unavailable."], build);
     assert.ok(!JSON.stringify(block).includes(detail), "raw transport diagnostics remain private");
     assert.equal(fixture.calls.simulate, 0, build);
   }
@@ -163,7 +163,7 @@ test("a wallet without SUI for gas gets funding guidance rather than an unavaila
       return tx;
     }};
     const block = await blockedWith(runFreshPreflight({ chain: chainFor(fixture), signer: fixtureWalletSigner(), adapter, input, reviewId: "gas" }), "insufficient-balance");
-    assert.equal(block.message, "Your wallet needs SUI for the network fee. Add SUI to this wallet, then review again. Nothing was signed. Code: insufficient-balance.");
+    assert.equal(block.message, "Your wallet needs SUI for the network fee. Add SUI to this wallet and try again. Code: insufficient-balance.");
     assert.deepEqual(block.details, []);
     assert.equal(fixture.calls.simulate, 0);
   }

@@ -35,7 +35,11 @@
   padding-inline: 1rem;
 }
 .toc .tocToggle { inline-size: 100%; margin-block: .125rem; color: var(--ink); }
-.toc ol { margin: 0; padding-inline-start: 1.5rem; color: var(--muted); font-size: .875rem; }
+.tocTitle { margin: 0; padding-block: .75rem .5rem; font-size: .875rem; line-height: 1.25rem; font-weight: 600; }
+.tocOpen { padding-block-end: .75rem; }
+.tocFold { display: none; }
+/* No numbers: a section can be 1A, which the list would count as 2. */
+.toc ol { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .875rem; }
 .toc a { display: block; min-block-size: 0; padding-block: .375rem; }
 .document { min-inline-size: 0; font-size: 1rem; line-height: 1.5rem; }
 .document section { scroll-margin-block-start: 1.5rem; }
@@ -63,6 +67,8 @@
   .columns { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .toc { grid-column: auto; grid-row: auto; position: static; max-block-size: none; }
   .toc a { padding-block: .75rem; }
+  .tocTitle, .tocOpen { display: none; }
+  .tocFold { display: block; }
   .nav a { padding-inline: .75rem; }
   .lede { margin-block-end: 1rem; }
 }

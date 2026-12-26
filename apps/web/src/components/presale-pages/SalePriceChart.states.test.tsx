@@ -47,7 +47,7 @@ test("a failed presale price read retries into a confirmed empty period without 
   });
   await act(async () => root.render(withQueryClient(client, <SalePriceChart sale={sale} trade={<ButtonBase>Trade</ButtonBase>} />)));
   await until(() => container.querySelector('[role="alert"]') !== null);
-  assert.match(container.querySelector('[role="alert"]')?.textContent ?? "", /Price history could not load/);
+  assert.match(container.querySelector('[role="alert"]')?.textContent ?? "", /Price history couldn’t load/);
   assert.doesNotMatch(container.textContent!, /0\.00%/);
   const retry = container.querySelector<HTMLButtonElement>('[aria-label="Retry price history"]');
   assert.ok(retry);
@@ -115,7 +115,7 @@ for (const outcome of ["success", "error"] as const) {
       const settled = container.querySelector<HTMLButtonElement>('[aria-label="Retry price history"]');
       assert.ok(settled);
       assert.equal(settled.disabled, false);
-      assert.match(container.querySelector('[role="alert"]')!.textContent!, /Price history could not load/);
+      assert.match(container.querySelector('[role="alert"]')!.textContent!, /Price history couldn’t load/);
     }
   });
 }

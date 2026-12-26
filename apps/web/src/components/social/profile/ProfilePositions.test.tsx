@@ -78,7 +78,7 @@ test("nothing held, still syncing, failed and hidden each say so, and none shows
   assert.match(await show({ ...none, holdings: { status: "syncing" } }), /Syncing positions…/);
   let retried = 0;
   const failed = await mount(<ProfilePositions callsign="kai" hidden={false} read={{ ...none, holdings: { status: "error", retry: () => { retried += 1; } } }} />, t);
-  assert.match(failed.textContent!, /Positions could not load\./);
+  assert.match(failed.textContent!, /Positions couldn’t load\./);
   assert.doesNotMatch(failed.textContent!, /No open positions/);
   await act(async () => button(failed, /Try again/)!.click());
   assert.equal(retried, 1);
@@ -106,7 +106,7 @@ test("Closed waits for the record, and a record that failed or is incomplete nev
     return container.innerHTML;
   };
   assert.match(await closed({ status: "loading" }), /aria-label="Loading positions"/);
-  assert.match(await closed({ status: "error" }), /Positions could not load\..*Try again/s);
+  assert.match(await closed({ status: "error" }), /Positions couldn’t load\..*Try again/s);
   assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], wallet_sync: { ...PROFILE_PNL.wallet_sync, status: "syncing" } } as never }), /Syncing positions/);
   assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: false } }), /No closed positions found yet/);
   assert.match(await closed({ status: "ready", value: { ...PROFILE_PNL, assets: [], history_complete: true } }), /No closed positions</);

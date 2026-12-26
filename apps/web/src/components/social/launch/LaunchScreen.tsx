@@ -5,6 +5,7 @@ import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { RocketIcon } from "#web/components/blast-ui/Icons.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
 import { coinName, coinTickers, publishingNote } from "./launch-review-model";
@@ -35,18 +36,24 @@ import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloa
 import { LaunchRecoveryNotices, LaunchRefundNotice } from "./LaunchRecoveryNotice";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
-  launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
-  launch_config: "Launch settings couldn’t be read. Try again in a minute.",
+  launchpad_not_deployed: "Launching isn’t open here yet.",
   quote_not_admitted: "No coin is open for launches right now.",
 };
+
+/** Launching is closed for a reason, or what it needs couldn't be read: only that one can be tried again. */
+function LaunchOff({ reason }: Readonly<{ reason: string | undefined }>) {
+  const line = OFF_LINES[reason ?? ""];
+  return line ? <EmptyState framed title="Launching is off">{line}</EmptyState>
+    : <EmptyState action={<KitButton size="sm" onClick={() => location.reload()}>Try again</KitButton>} framed role="alert" title="Launch couldn’t load" />;
+}
 
 /** The page's body: one card, or the state card that stands in for it. */
 export function StepBody({ state, payment, ...images }: LaunchImageActions & Readonly<{ state: LaunchState; payment: LaunchPayment }>) {
   const issues = useMemo(() => issuesOf(state), [state]);
-  if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
+  if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed icon={<RocketIcon />} title="Sign in to launch a coin" />;
   if (state.phase === "error") {
     return (
-      <EmptyState action={<KitButton onClick={() => location.reload()} size="sm">Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
+      <EmptyState action={<KitButton size="sm" onClick={() => location.reload()}>Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(NOT_LOADED)} />
       </EmptyState>
     );
@@ -270,7 +277,7 @@ export function LaunchAccountFallback({ accountState, context }: Readonly<{
   const unavailable = accountState.status === "error" || accountState.status === "signed_out";
   return <LaunchPageFrame state={initialLaunchState(context)}>
     {unavailable ? (
-      <EmptyState action={<KitButton onClick={accountState.refresh} size="sm">Try again</KitButton>} framed role="alert" title="Your account couldn’t load">
+      <EmptyState action={<KitButton size="sm" onClick={accountState.refresh}>Try again</KitButton>} framed role="alert" title="Your account couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={accountState.message ?? NOT_LOADED} />
       </EmptyState>
     ) : <LoadingFields />}
@@ -352,10 +359,10 @@ function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps)
     {privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}
     <LaunchAmounts key={state.draft.quote_type} state={state} />
   </>;
-  const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
+  const off = state.phase === "off" ? <LaunchOff reason={context.publish.reasons[0]} /> : null;
   return (
     <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} payment={payment} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} save={save} state={state}>
-      {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
+      {off ?? (
         <>
           {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
           <div className={lcx("lc-fields")}>

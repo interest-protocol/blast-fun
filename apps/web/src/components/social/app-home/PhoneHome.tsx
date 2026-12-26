@@ -282,7 +282,7 @@ type LaneBoard = Omit<NonNullable<PortfolioInput["board"]>, "nowMs">;
 
 function launchReadState(hasRows: boolean, status: ReturnType<ReturnType<typeof useFilteredLaunches>["status"]>) {
   if (hasRows) return { loading: false, error: null };
-  if (status.failed) return { loading: false, error: status.active ? "Filters did not load" : "Home did not load" };
+  if (status.failed) return { loading: false, error: status.active ? "Filters couldn’t load" : "Home couldn’t load" };
   return { loading: !status.current, error: null };
 }
 
@@ -481,7 +481,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
     <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(nowMs, page.promotionClock)}>
       <ListCard
         settledEmpty={page.data || page.shownRank ? <TrendingEmpty home={home} /> : null}
-        empty={page.failed ? "Trending did not load" : null}
+        empty={page.failed ? "Trending couldn’t load" : null}
         figuresOf={figuresOf} observe={observe} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
         rankGroup={order} motionVersion={page.motionVersion} rows={ordered} trading={trading} window={window} balances={balances}
         more={<ListEnd

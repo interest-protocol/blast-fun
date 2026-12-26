@@ -80,9 +80,9 @@ function WalletRecord({ address, nowMs, page, retry, month, receipts, readAt = n
       {section === "trades" ? hidden ? <TradesFrame empty={AMOUNTS_HIDDEN} />
         : pnl || page.status === "error" ? <WalletHistory address={address} icons={assetIcons(pnl)} nowMs={nowMs} seed={receipts} sync={pnl?.wallet_sync} />
         : <TradesFrame pending /> : null}
-      {section === "theses" ? <PublicAccount address={address} failed="Theses did not load">{(callsign) => <ProfileTheses callsign={callsign} />}</PublicAccount> : null}
+      {section === "theses" ? <PublicAccount address={address} failed="Theses couldn’t load">{(callsign) => <ProfileTheses callsign={callsign} />}</PublicAccount> : null}
       {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={scope} /> : null}
-      {section === "calls" ? <PublicAccount address={address} failed="Calls could not load">
+      {section === "calls" ? <PublicAccount address={address} failed="Calls couldn’t load">
         {(callsign) => <ProfileCalls callsign={callsign ?? ""} key={callsign} loading={callsign === null} nowMs={nowMs} />}
       </PublicAccount> : null}
     </ActivityTabs>

@@ -132,7 +132,7 @@ test("the balance never goes unknown while it is being re-read", async () => {
 
 test("a failed re-read keeps the number and leaves the rail working", async () => {
   /* Returning to a tab is when a read is most likely to fail -- a laptop waking, wifi reconnecting.
-     A failure must not empty the balance or replace the rail with "Trading couldn't load". */
+     A failure must not empty the balance or replace the rail with "Trading couldn’t load". */
   const reads: Reads = { n: 0 };
   const page = await mount(reads);
   const held = page.out().dataset.quote;

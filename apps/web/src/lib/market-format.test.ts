@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { balanceFigure, numberDecimal, readablePrice, readableUsd, readableUsdPrice, readableUsdWhole, subscriptZeros, tickerAmount } from "./market-format";
+import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
+import { balanceFigure, gainOver, numberDecimal, readablePrice, readableUsd, readableUsdPrice, readableUsdWhole, subscriptZeros, tickerAmount } from "./market-format";
 
 test("dollar totals keep cents under a dollar and read in cents under one (<$0.01 under half a cent), never a price's subscript or $0", () => {
   assert.equal(readableUsd("0.36"), "$0.36");
@@ -88,4 +89,10 @@ test("a large phone ticker leaves room for the symbol without abbreviating trade
   assert.equal(tickerAmount(1_234_567, "SUI", "compact"), "1.23M SUI");
   assert.equal(tickerAmount(1_234_567, "SUI"), "1,234,567 SUI");
   assert.equal(tickerAmount(0.000000001, "SUI", "compact"), "0.000000001 SUI");
+});
+
+test("a very large gain is cut to its size, so it fits a phone row", () => {
+  for (const [value, pct] of [["1.123", "+12.3%"], ["100.99", "+9,999%"], ["101", "+10K%"], ["129.99", "+12K%"], ["12001", "+1.2M%"], ["812884.8", "+81M%"], ["99999999", "+9.9B%"]] as const) {
+    assert.equal(gainOver(exactDecimal(value)!, exactDecimal("1")!)?.pct, pct);
+  }
 });

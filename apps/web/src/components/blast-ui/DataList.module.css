@@ -6,6 +6,8 @@
 
 /* Five rows tall in every state, so an empty tab and a loading one stand where a full one does. */
 [data-blast-ui] .frame.frame { padding: 0 .25rem .25rem; border-radius: var(--rd-l); min-block-size: calc(2.5rem + 5 * var(--list-row) + .25rem); display: flex; flex-direction: column; }
+/* With nothing to search the toolbar goes, and the frame takes its place, so nothing under the list moves. */
+[data-blast-ui] .frame.frame[data-bare]:not([data-short]) { min-block-size: calc(5.75rem + 5 * var(--list-row) + .25rem); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.5rem; padding-inline: var(--list-edge); font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
 [data-action] > .head { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
 
@@ -63,7 +65,13 @@
 .inset { margin-inline: -.75rem; }
 
 .empty { flex: 1; display: grid; align-content: center; }
+/* On a phone the middle of an empty list can sit under the bottom bar, so its message and button stand at the top. */
+@media (max-width: 760px) {
+  .empty { align-content: start; padding-block: 1.5rem; }
+}
 .end { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem; min-block-size: 3.25rem; margin-block-start: auto; }
+/* A section's note stands right under its rows. */
+.frame[data-short] > .end { margin-block-start: 0; }
 
 /* On the narrowest phones an amount stays whole and the name is cut. */
 @container data-list (width < 22rem) {
@@ -88,7 +96,11 @@
   .row { --list-mark: 2.25rem; --list-ring: .9; gap: .5rem; padding-inline-start: .5rem; }
   .inset { margin-inline-start: -.5rem; }
   .head, .day { padding-inline-start: .5rem; }
-  .bar > .search { flex-basis: 7rem; }
+  .bar > .search { flex-basis: 9rem; }
+}
+/* Beside an amount and a Claim the name needs the room more than its copy sign: the coin's page has it too. */
+@container data-list (width < 24rem) {
+  [data-blast-ui] [data-action="word"] .row .copy { display: none; }
 }
 /* Beside a long name the percent speaks alone, never a cut figure. */
 @container data-list (width < 22rem) {
@@ -100,4 +112,8 @@
   [data-blast-ui] .row .copy { display: none; }
   /* A figure is never cut: a shortened amount reads as another amount. */
   .figure { max-inline-size: 60%; }
+}
+/* On a phone a long second line gives way before the name does. */
+@container data-list (20rem <= width < 24rem) {
+  .main { min-inline-size: 5.5rem; }
 }

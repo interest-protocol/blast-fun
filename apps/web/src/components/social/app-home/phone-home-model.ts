@@ -25,7 +25,7 @@ import { TRENDING_SORT } from "#web/components/blast-ui/blocks/home/phone/home-f
 import { homeBuyRoute, homeCoinHref, tradeCoinOf, type HomeBuyRoute } from "../coin-home/home-model";
 import type { TradeAction } from "../coins/swap-model";
 import { LANE_WORD, quickBuyAction, type QuickBuy, type QuickPay, type TrendingWindow } from "./app-home-model";
-import { presetText } from "./wallet/wallet-model";
+import { kfmt, presetText } from "./wallet/wallet-model";
 import type { PresetPrefs } from "#web/components/blast-ui/preset-prefs.ts";
 import type { HomeTickerTrade } from "./use-home-board";
 
@@ -99,6 +99,13 @@ export function payAtoms(amount: string, pay: QuickPay): bigint | null {
 /** A balance as the Quick buy sheet shows it: grouped, two decimals ("1,930.12"). */
 const units = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Two balances share one line, so a million and more is short: "1.23M". Rounded down: never more than is there. */
+const shortUnits = (value: number) => {
+  if (value < 1_000_000) return units(value);
+  const step = value < 1e9 ? 1e4 : 1e7;
+  return kfmt(Math.floor(value / step) * step);
+};
+
 /**
  * A balance in atoms as a bolt says it. Two decimals everywhere else would turn a real holding into
  * "0.00" and read as nothing at all, so anything under a cent says so in words instead.
@@ -152,13 +159,13 @@ Pick<PhoneQuickBuySheetProps, "balances" | "low" | "note" | "receipt" | "presets
   const mine = wallet?.[pay] ?? null;
   const price = pay === "usdc" ? 1 : mine && mine.usd !== null && mine.units > 0 ? mine.usd / mine.units : null;
   return {
-    balances: { SUI: wallet ? units(wallet.sui.units) : null, USDC: wallet ? units(wallet.usdc.units) : null },
+    balances: { SUI: wallet ? shortUnits(wallet.sui.units) : null, USDC: wallet ? shortUnits(wallet.usdc.units) : null },
     presets: quickPercentPresets(quick, held),
     low,
     note: !good ? { text: "Enter an amount.", low: false } : low ? { text: `Not enough ${coin}. Lower the amount or switch coin.`, low: true } : null,
     receipt: good && !low && mine ? {
       each: price === null ? null : `$${units(amount * price)}`,
-      left: String(Math.floor(mine.units / amount)),
+      left: Math.floor(mine.units / amount).toLocaleString("en-US"),
     } : null,
   };
 }

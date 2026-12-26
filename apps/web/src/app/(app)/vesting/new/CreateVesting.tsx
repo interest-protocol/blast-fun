@@ -8,6 +8,7 @@ import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
 import { SmoothHeight, useStateReveal } from "#web/components/blast-ui/kit/form-motion.tsx";
+import { Presets } from "#web/components/blast-ui/kit/Field.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { AnimatePresence, domAnimation, LazyMotion, m, useIsPresent } from "motion/react";
@@ -387,7 +388,7 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
             />
           </div>
           <div className={createStyles.reviewAction}>
-            {form.receipt ? <p role="status">Previous creation awaiting confirmation · {form.receipt.digest}</p> : <CreationGas form={form} />}
+            {form.receipt ? <p role="status">Previous creation awaiting confirmation · {form.receipt.digest}</p> : null}
             {form.error && !form.review ? (
               <p className={styles.error} role="alert">
                 {form.error}
@@ -447,11 +448,6 @@ function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
   return <MainAction {...action} id="vesting-review" type="submit" working={checks ? "Checking transaction status…" : action.working} />;
 }
 
-function CreationGas({ form }: Readonly<{ form: CreationForm }>) {
-  if (form.wallet.walletLoading) return <p><SkeletonLine label="Checking network fee" /></p>;
-  return <p>Network gas is paid by Blast.</p>;
-}
-
 function FieldError({
   form,
   field,
@@ -502,7 +498,7 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />
-      {form.linkFailed && !coin ? <span className={createStyles.fieldError}>The linked coin could not load. Select it to continue.</span> : null}
+      {form.linkFailed && !coin ? <span className={createStyles.fieldError}>The linked coin couldn’t load. Select it to continue.</span> : null}
       <AmountField form={form} />
       {coin?.metadataAvailable === false ? (
         <p>
@@ -521,8 +517,12 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
     </section>
   );
 }
+const SHARES = ["25", "50", "75", "max"] as const;
+
 function AmountField({ form }: Readonly<{ form: CreationForm }>) {
   const { draft, coin, balance, update } = form;
+  const shareAtoms = (share: (typeof SHARES)[number]) => !coin || !balance ? ZERO_ATOMS
+    : share === "max" ? maxVestingAtoms(coin.coinType, balance.atoms, true) : vestingPortionAtoms(coin.coinType, balance.atoms, Number(share) as 25 | 50 | 75, true);
   return (
     <>
       <label htmlFor="vesting-total">Amount to lock</label>
@@ -540,62 +540,8 @@ function AmountField({ form }: Readonly<{ form: CreationForm }>) {
         </span>
       </FieldGroup>
       <div className={createStyles.amountFooter}>
-        <div className={createStyles.portions} role="group" aria-label="Amount shortcuts">
-          {([25, 50, 75] as const).map((percent) => {
-            const atoms =
-              coin && balance
-                ? vestingPortionAtoms(
-                    coin.coinType,
-                    balance.atoms,
-                    percent,
-                    true,
-                  )
-                : ZERO_ATOMS;
-            return (
-              <KitButton
-                variant="line" size="sm"
-                disabled={atoms === ZERO_ATOMS}
-                key={percent}
-                onClick={() =>
-                  update({
-                    total: formatVestingAmount(atoms, coin?.decimals ?? 0),
-                  })
-                }
-                type="button"
-              >
-                {percent}%
-              </KitButton>
-            );
-          })}
-          <KitButton
-            variant="line" size="sm"
-            disabled={
-              !coin ||
-              !balance ||
-              maxVestingAtoms(
-                coin.coinType,
-                balance.atoms,
-                true,
-              ) === ZERO_ATOMS
-            }
-            onClick={() => {
-              if (coin && balance)
-                update({
-                  total: formatVestingAmount(
-                    maxVestingAtoms(
-                      coin.coinType,
-                      balance.atoms,
-                      true,
-                    ),
-                    coin.decimals,
-                  ),
-                });
-            }}
-            type="button"
-          >
-            Max
-          </KitButton>
-        </div>
+        <Presets aria-label="Amount shortcuts" onPick={(share) => update({ total: formatVestingAmount(shareAtoms(share), coin?.decimals ?? 0) })}
+          options={SHARES.map((share) => ({ value: share, label: share === "max" ? "Max" : `${share}%`, off: shareAtoms(share) === ZERO_ATOMS }))} surface="toolbar" />
       </div>
       <FieldError form={form} field="total" />
     </>
@@ -641,7 +587,7 @@ function RecipientFields({ form }: Readonly<{ form: CreationForm }>) {
         form={form}
         field="beneficiary"
         label="Recipient wallet"
-        help="Only this wallet can ever claim these coins. Check it before you continue."
+        help="Only this wallet can ever claim these coins."
         permanent="Recipient can’t be changed"
       />
     </section>
@@ -713,9 +659,6 @@ function ScheduleFields({ form }: Readonly<{ form: CreationForm }>) {
               />
               <FieldError form={form} field="cliff" />
             </label>
-            <p>
-              Accrued tokens become claimable at the cliff.
-            </p>
 
       </div>
       ) : (
@@ -785,15 +728,12 @@ function CheckpointGenerator({ form }: Readonly<{ form: CreationForm }>) {
             />
           </label>
         </div>
-        <p>
-          Replaces release dates and splits the amount equally.
-        </p>
         <KitButton
           type="button"
           variant="line" size="sm"
           onClick={generate}
         >
-          Generate releases
+          Replace releases
         </KitButton>
         {error ? (
           <p className={createStyles.fieldError} role="alert">
@@ -898,7 +838,7 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
           onClick={split}
           type="button"
         >
-          Split equally
+          Make amounts equal
         </KitButton>
       </div>
       <div className={createStyles.allocation}>
@@ -919,9 +859,6 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
           </b>
         </span>
       </div>
-      <p>
-        Split equally replaces amounts and keeps dates.
-      </p>
       {splitError ? (
         <p className={createStyles.fieldError} role="alert">
           {splitError}
@@ -1011,13 +948,12 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
       <div>
         <Collapse open={!draft.cancelable} keepMounted={false}>
           <PermanentNotice title="Irrevocable">
-            Nobody can stop this schedule, including you. Every coin goes to the recipient on schedule.
+            Nobody can stop this schedule, including you.
           </PermanentNotice>
         </Collapse>
         <Collapse open={draft.cancelable} className={createStyles.conditional}
           focusOnClose={() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Allow cancellation"]')}>
           <div className={createStyles.conditionalFields}>
-            <p>Accrued funds go to the recipient. Unvested funds return to the refund wallet.</p>
             <KitButton
               className={createStyles.bothWallets} variant="line" size="sm"
               disabled={!form.wallet.wallet}
@@ -1035,18 +971,16 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
               form={form}
               field="refund"
               label="Refund wallet"
-              help="Receives unvested funds if cancelled."
             />
             <WalletAddressField
               form={form}
               field="capRecipient"
               label="Who can cancel"
-              help="Receives the transferable authority to cancel this schedule."
             />
             <details className={createStyles.disclosure}>
-              <DisclosureSummary inline>How cancellation authority works</DisclosureSummary>
+              <DisclosureSummary inline>What happens if you cancel</DisclosureSummary>
               <p>
-                Cancellation authority transfers with the CancelCap. Claimed funds stay with the recipient.
+                Unlocked coins go to the recipient. The rest goes back to the refund wallet. Whoever holds the cancellation key can cancel.
               </p>
             </details>
           </div>

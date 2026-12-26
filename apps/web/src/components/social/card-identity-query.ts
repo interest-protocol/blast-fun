@@ -23,9 +23,9 @@ export function createCardIdentityLoader(request: typeof fetch = gatedFetch) {
       });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw responseError(body, response);
-      if (!body || typeof body !== "object") throw new PublicError("Card identities could not load. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+      if (!body || typeof body !== "object") throw new PublicError("Card identities couldn’t load. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
       for (const callsign of callsigns) {
-        if (!(callsign in body) || (Reflect.get(body, callsign) !== null && !isCardIdentity(Reflect.get(body, callsign)))) throw new PublicError("Card identity could not load. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+        if (!(callsign in body) || (Reflect.get(body, callsign) !== null && !isCardIdentity(Reflect.get(body, callsign)))) throw new PublicError("Card identity couldn’t load. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
       }
       for (const item of batch) item.resolve(Reflect.get(body, item.callsign));
     } catch (error) {

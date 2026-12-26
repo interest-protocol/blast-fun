@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { EmptyState } from "../../../EmptyState.tsx";
@@ -119,7 +119,9 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
   };
   const takeOver = () => { travelling.current = false; };
 
-  const skeleton = loading ? <SkeletonRows count={2} label="Loading more coins" /> : null;
+  // With no coin yet the skeletons fill the screen the coins will take; under coins two say more are coming.
+  const bare = !Children.count(pages[page]?.rows);
+  const skeleton = loading ? <SkeletonRows count={bare ? 8 : 2} label={bare ? "Loading coins" : "Loading more coins"} /> : null;
   const panels = pages.map((one, index) => {
     const message = !loading && index === page ? one.empty : null;
     const grid = view === "grid" && !message;

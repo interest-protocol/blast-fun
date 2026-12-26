@@ -204,8 +204,9 @@
 @media (max-width: 760px) {
   .wellSlot,
   .tail { margin-inline-start: calc(-2.5rem - 0.75rem); }
-  /* Without a well a stamped row's last line starts with the words. */
-  .stampedRow:not(:has(.wellSlot)) .tail { margin-inline-start: 0; }
+  /* Without a coin's well, or with only a line of figures in its place, everything starts with the words. */
+  .post:not(:has(.wellSlot), .tiles *) .tail,
+  .post:has([data-figure-line]) :is(.wellSlot, .tail) { margin-inline-start: 0; }
 }
 
 /* The position that backs the words: what it is on the left, up to three figures in fixed columns on the right. */

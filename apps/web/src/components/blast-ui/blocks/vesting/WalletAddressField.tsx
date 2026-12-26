@@ -1,4 +1,5 @@
 "use client";
+import clsx from "clsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 
@@ -27,7 +28,8 @@ export function WalletAddressField({
   };
   field: AddressField;
   label: string;
-  help: string;
+  /** Only for a choice that needs a caution; a clear label needs no line under it. */
+  help?: string;
   /** The field can never change after creation: its help reads as a caution with this title. */
   permanent?: string;
 }>) {
@@ -72,7 +74,7 @@ export function WalletAddressField({
         spellCheck={false}
         placeholder={SUI_ADDRESS_PLACEHOLDER}
         aria-invalid={!!error || undefined}
-        aria-describedby={`vesting-${field}-help${error ? ` vesting-${field}-error` : ""}`}
+        aria-describedby={clsx((own || help || findingAddress) && `vesting-${field}-help`, error && `vesting-${field}-error`) || undefined}
       />
       <FieldHelp id={`vesting-${field}-help`} own={own ? short(address!) : null} help={help} permanent={permanent} finding={findingAddress} />
       <span aria-live="polite" className={error ? styles.fieldError : undefined} hidden={!error} id={`vesting-${field}-error`}>
@@ -84,14 +86,15 @@ export function WalletAddressField({
 }
 
 /** Under the field: whose wallet it is, then the help, a caution when the choice is permanent. */
-function FieldHelp({ id, own, help, permanent, finding }: Readonly<{ id: string; own: string | null; help: string; permanent?: string; finding: boolean }>) {
+function FieldHelp({ id, own, help, permanent, finding }: Readonly<{ id: string; own: string | null; help?: string; permanent?: string; finding: boolean }>) {
   const lookup = finding ? <> <LoadingIndicator label={SUI_NAME_LOOKUP_LABEL} /></> : null;
   if (permanent) return <>
     {own ? <p className={styles.ownWallet}>Your wallet · {own}</p> : null}
     <PermanentNotice id={id} title={permanent}>{help}{lookup}</PermanentNotice>
   </>;
-  return <p id={id}>
-    {own ? <span className={styles.ownWallet}>Your wallet · {own}.{" "}</span> : null}
-    {help}{lookup}
+  // The line keeps its place, so finding a name or your own wallet moves nothing below.
+  return <p className={styles.helpLine} id={id}>
+    {own ? <span className={styles.ownWallet}>Your wallet · {own}</span> : null}
+    {own && help ? ". " : null}{help}{lookup}
   </p>;
 }

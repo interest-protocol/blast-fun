@@ -222,8 +222,20 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
       const fee: SocialTransferFee = "sponsored";
       const signed = account ? await accountAttestation(launch, account.commitment, claimant, account.key) : null;
       const labels = { recipient, fee };
-      const kindBytes = await reads.kind({ launch, claimant, attestation: signed?.attestation ?? null });
-      const simulation = await reads.simulate(kindBytes, claimant, { signal });
+      const attestation = signed?.attestation ?? null;
+      const dryRun = async (fees: boolean) => {
+        const built = await reads.kind({ launch, claimant, attestation, fees }, { signal });
+        return { ...built, simulation: await reads.simulate(built.kindBytes, claimant, { signal }) };
+      };
+      // Fees that cannot be claimed or read now (a paused vault, a node's bad answer) never keep the creator from the caps.
+      const withFees = await dryRun(true).catch(() => null);
+      const feesRefused = withFees === null || (withFees.simulation.status === "failure" && withFees.fees);
+      const claim = feesRefused ? await dryRun(false) : withFees;
+      if (feesRefused && claim.simulation.status === "success") {
+        const reason = withFees?.simulation.status === "failure" ? withFees.simulation.reason : "unreadable";
+        recordMetric("social.creator_caps", { outcome: "fees_left_out", reason, ...labels });
+      }
+      const { kindBytes, simulation } = claim;
       if (simulation.status === "failure") {
         recordMetric("social.creator_caps", { outcome: "dry_run_failed", reason: simulation.reason, ...labels });
         throw new SocialRouteError("nothing_to_claim");
@@ -239,6 +251,7 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
         transaction_kind_bytes: toBase64(kindBytes),
         sponsored,
         attestation_expires_at_ms: signed?.expiresAtMs ?? null,
+        fees_claimed: claim.fees,
       } satisfies CreatorCapsClaim);
     },
   );

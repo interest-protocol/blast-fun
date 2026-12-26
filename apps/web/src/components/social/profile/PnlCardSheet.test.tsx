@@ -58,7 +58,7 @@ test("a portfolio's failed read leaves its still card, says so, and Try again pl
   const week = { ...card, days: 7 as const, values: [0, -50, -170] };
   await act(async () => root.render(<PnlCardSheet card={week} onClose={() => {}} />));
   const failed = () => {
-    assert.equal(container.querySelector('[role="alert"]')?.textContent, "The trades could not load.");
+    assert.equal(container.querySelector('[role="alert"]')?.textContent, "The trades couldn’t load.");
     assert.deepEqual([shows(container, STILL), shows(container, "a[download]"), shows(container, 'input[type="range"]')], [true, true, false]);
   };
   failed();

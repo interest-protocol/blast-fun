@@ -33,7 +33,7 @@ export function OneTimeRelease({ schedule, now, unlock, symbol }: Props) {
         <strong><ScheduleIcon name="next" />{day}{clock && " · " + clock}</strong>
         {locked && <span>{duration(unlock - now, false)}</span>}
       </div>
-      <p>{locked ? "All tokens unlock at once." : "All tokens unlocked."}</p>
+      {locked ? null : <p>All tokens unlocked.</p>}
     </div>
   );
 }

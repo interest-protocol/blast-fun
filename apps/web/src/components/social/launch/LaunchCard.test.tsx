@@ -136,7 +136,7 @@ test("a missing X recipient can be retried unchanged and clears only when the re
   const state = { ...base, context, draft, recipientOpen: true, missingCreatorX: "Mira" };
   launchStore.reset(state);
   assert.deepEqual(issuesOf(state), [], "a retry can perform a fresh lookup");
-  assert.match(text(card(state)), /Retry launch/);
+  assert.match(text(card(state)), /Try again/);
   assert.equal(launchStore.get().advancedOpen, false);
   assert.match(text(card(launchStore.get())), /X account @Mira not found/);
   launchStore.edit(draft => ({ ...draft, x_handle: "Other" }));

@@ -102,8 +102,8 @@ function HistoryBody({ address }: Readonly<{ address?: string }>) {
   if (!signedIn) return <TransactionsFrame empty={<EmptyState title="Sign in to see your transactions" action={<SignInLink />} />} />;
   if (hidden) return <TransactionsFrame empty={AMOUNTS_HIDDEN} />;
   if (status === "loading") return <TransactionsFrame />;
-  if (status === "error") return <TransactionsFrame empty={<ActivityError title="Wallets could not load" retry={refresh}>
-    <DiagnosticText message={message ?? diagnosticMessage("Wallets unavailable.")} /></ActivityError>} />;
+  if (status === "error") return <TransactionsFrame empty={<ActivityError title="Wallets couldn’t load" retry={refresh}>
+    <DiagnosticText message={message ?? diagnosticMessage("Something went wrong on our side.")} /></ActivityError>} />;
   if (status !== "ready" || !scope) return <TransactionsFrame empty={<EmptyState title="Connect a wallet to see transactions" />} />;
   return <WalletHistory key={scope} scope={scope} address={address} />;
 }
@@ -127,13 +127,13 @@ function WalletHistory({ scope, address }: Readonly<{ scope: string; address?: s
   const stale = history.isError && !history.isFetchNextPageError && events.length > 0;
   let empty = <EmptyActivity title="No activity yet" />;
   if (searching && events.length) empty = <NoMatches what="transactions" onClear={clear} />;
-  else if (history.isError) empty = <ActivityError title="Transactions could not load" retry={history.hasNextPage ? undefined : () => readAgain(history)}>
-    <DiagnosticText message={publicErrorMessage(history.error, "History unavailable.")} /></ActivityError>;
+  else if (history.isError) empty = <ActivityError title="Transactions couldn’t load" retry={history.hasNextPage ? undefined : () => readAgain(history)}>
+    <DiagnosticText message={publicErrorMessage(history.error, "Something went wrong on our side.")} /></ActivityError>;
   return <DataList action columns={HISTORY_COLUMNS.transactions} empty={empty} items={shown} itemKey={event => event.id} label="Transactions" pending={pending}
     row={event => <HistoryRow event={event} icon={icons.get(event.coin_type)} nowMs={now ?? 0} />}
     search={field(!pending)}
     end={stale || history.hasNextPage ? <>
-      {stale ? <MissingRows text="New transactions could not load." retry={() => readAgain(history)} /> : null}
+      {stale ? <MissingRows text="New transactions couldn’t load." retry={() => readAgain(history)} /> : null}
       {history.hasNextPage ? <MoreRows query={history} /> : null}
     </> : undefined}
     virtual />;

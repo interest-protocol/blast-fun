@@ -18,6 +18,10 @@
 .under { grid-column: 1 / -1; }
 .under:empty { display: none; }
 
+/* A coin still loading stands where PhoneCoinRow puts it: the same height, picture and edges. */
+[data-blast-ui] .rows :global(.k-sk-visual > .k-row) { min-height: 72px; padding-inline: .5rem .25rem; gap: .5rem; }
+[data-blast-ui] .rows :global(.k-sk-tile) { box-sizing: content-box; width: 32px; height: 32px; border: 1px solid transparent; }
+
 /* Keep neighboring lanes swipeable without letting their rows set the pager height. */
 [data-blast-ui] .pager > [inert] {
   contain: size;

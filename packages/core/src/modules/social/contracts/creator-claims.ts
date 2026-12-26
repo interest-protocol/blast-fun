@@ -27,7 +27,9 @@ import { sponsorResponseSchema } from "../../presale/contracts/transaction-respo
  * `social_claim`, `private, no-store`. The route reads the launch from the chain, checks its
  * recipient is still unclaimed and is this caller. It checks the verified X user ID,
  * the Blast account commitment, or the claimant's wallet, then signs an account claim for the Blast
- * wallet, builds the claim with the SDK (both caps to the Blast wallet), and dry-runs it. Every
+ * wallet, builds the claim with the SDK (both caps to the Blast wallet, and in the same transaction
+ * the creator fees the launch already holds, on its curve and in its vault), and dry-runs it. Fees
+ * whose claim would abort, or that cannot be read, are left out, so they never block the caps. Every
  * caller's claim, a Privy embedded wallet's or a wallet session's, is sponsored in-process
  * (server-built `creator_caps` intent; the public sponsor route refuses it). Nothing is logged: the claim's `CreatorCapsClaimed` event, which
  * blast-infra indexes, is its record.
@@ -81,6 +83,8 @@ export const creatorCapsClaimSchema = z.looseObject({
   transaction_kind_bytes: base64Schema,
   sponsored: sponsorResponseSchema.nullable(),
   attestation_expires_at_ms: z.number().refine(Number.isSafeInteger).nullable(),
+  /** The same transaction claims the fees the launch holds. Absent from a server that claims only the caps. */
+  fees_claimed: z.boolean().optional(),
 }).refine((claim) => claim.recipient === "account"
   ? claim.attestation_expires_at_ms !== null
   : claim.attestation_expires_at_ms === null);

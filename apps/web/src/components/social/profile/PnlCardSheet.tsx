@@ -44,7 +44,7 @@ function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardI
 }
 
 function RetryCard({ retry }: Readonly<{ retry: () => void }>) {
-  return <SheetCta className={styles.pnlCardActions}><KitButton variant="line" onClick={retry}>Retry card</KitButton></SheetCta>;
+  return <SheetCta className={styles.pnlCardActions}><KitButton size="sm" onClick={retry}>Try again</KitButton></SheetCta>;
 }
 
 /** The row's buttons are in their places from the start, so they never push the sheet up when the card is ready. */
@@ -80,7 +80,7 @@ function VisitorActions({ plays, image, video, recording, failed, retry }: Reado
 
 /** The trades did not load, so the still card stands there. Said where the playing card has its controls. */
 function Unread({ retry }: Readonly<{ retry: () => unknown }>) {
-  return <><p className={styles.pnlUnread} role="alert">The trades could not load.</p><RetryButton line retry={retry} /></>;
+  return <><p className={styles.pnlUnread} role="alert">The trades couldn’t load.</p><RetryButton line retry={retry} /></>;
 }
 
 function CardPreview({ card, failed, image, notice, replay }: Readonly<{
@@ -169,10 +169,7 @@ export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = fals
     </div>
     {stage}
     {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
-    <p className={styles.pnlNote}>
-      {card.returnText ? card.days ? "Return on opening value plus purchases. " : "Return on total purchases. " : null}
-      {publicOnly ? null : "Share on X creates a public card link."}
-    </p>
+    {publicOnly ? null : <p className={styles.pnlNote}>Share on X creates a public card link.</p>}
     <p aria-live="polite" className={styles.pnlNote} role="status">{status === CREATING || sharing ? <span className="sr">{status}</span> : status}</p>
     {publicOnly ? <VisitorActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed} />
       : <CardActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} />}

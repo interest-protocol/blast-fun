@@ -364,7 +364,7 @@ export function VerifiedBadge({ className, size }: IconProps) {
   );
 }
 
-/** Coins: the trader's own followed coins, and Quick Buy Settings, where they set what each quick buy spends. */
+/** Coins: the trader's own followed coins, and Buy preset, where they set what each quick buy spends. */
 export const CoinsIcon = (p: IconProps) => (
   <LineIcon {...p}>
     <circle cx="9" cy="9" r="5.5" />
@@ -374,11 +374,6 @@ export const CoinsIcon = (p: IconProps) => (
 
 export const PeopleIcon = (p: IconProps) => (
   <LineIcon {...p}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /><circle cx="9" cy="7" r="4" /></LineIcon>
-);
-
-/** Follow this person: a person with a plus. */
-export const FollowIcon = (p: IconProps) => (
-  <LineIcon {...p}><path d="M14.5 20a6 6 0 0 0-12 0M8.5 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM18.5 9v6M15.5 12h6" /></LineIcon>
 );
 
 /** Followed, a person with a check: the coins you follow and the coins people you follow bought (Home's Following chip). */

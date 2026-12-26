@@ -53,7 +53,7 @@ export function useSignalPages(accountId: string | null, getAccessToken: AccessT
   const items = useMemo(() => page ? signalItems(page) : [], [page]);
   return {
     status: page ? "ready" as const : query.isError ? "error" as const : "loading" as const,
-    message: publicErrorMessage(query.error, "Your signals could not load. Try again."),
+    message: publicErrorMessage(query.error, "Check your connection, then try again."),
     /** The page as this visit read it, for `useSeenPage`. */
     fresh: data && fresh ? data : null,
     items, /** Where older weeks begin; null when there are none. */ cursor: page?.next_cursor ?? null, retry: () => void refetch(),

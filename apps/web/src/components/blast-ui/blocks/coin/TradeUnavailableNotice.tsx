@@ -6,12 +6,11 @@ import styles from "./TradeUnavailableNotice.module.css";
 export function TradeUnavailableNotice({ reason }: Readonly<{ reason: string }>) {
   const { text, detail } = splitDiagnostic(reason);
   return (
-    <p className={styles.notice} data-trade-unavailable="">
+    <p className={styles.notice} data-diagnostic={detail ?? undefined} data-trade-unavailable="">
       <span className={styles.caution}>
         <AlertCircleIcon strokeWidth={2.2} className={styles.icon} />
         <span className="sr-only">Caution: </span>{text}
       </span>
-      {detail !== null ? <span className="err-code">{detail}</span> : null}
     </p>
   );
 }

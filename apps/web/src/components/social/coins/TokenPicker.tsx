@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { coinPriority, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -10,6 +11,7 @@ import { Combobox } from "#web/components/blast-ui/ComboboxParts.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { SEARCH_KEYBOARD } from "#web/components/blast-ui/kit/Field.tsx";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CoinRowsLoading } from "./CoinRowsLoading";
@@ -171,7 +173,7 @@ function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string
                 cursor,
                 message: publicErrorMessage(
                   error,
-                  "More coins could not load. Try searching again.",
+                  "More coins couldn’t load. Try searching again.",
                   "service_unavailable",
                 ),
               }));
@@ -409,6 +411,7 @@ export function TokenPickerBody({
             <SearchIcon />
           </span>
           <Combobox.Input
+            {...SEARCH_KEYBOARD}
             aria-label="Search coins"
             autoComplete="off"
             maxLength={purpose === "vesting" ? 512 : 200}
@@ -524,7 +527,7 @@ function PickerStatus({
   ) : failed ? (
     <p className={styles.tpEmpty} role="status">
       {message ??
-        diagnosticMessage("More coins could not load. Try searching again.", {
+        diagnosticMessage("More coins couldn’t load. Try searching again.", {
           code: "service_unavailable",
         })}
     </p>
@@ -680,7 +683,7 @@ function usePickerHoldings(
                     : undefined,
                 error: publicErrorMessage(
                   error,
-                  "Your coins could not load. Try again.",
+                  "Your coins couldn’t load. Try again.",
                 ),
               }));
           });
@@ -731,7 +734,7 @@ function PickerMore({
         <CoinRowsLoading label="Loading your coins" />
       ) : null}
       {ownedReady && owned?.error ? (
-        <p className={styles.tpEmpty} role="alert">{owned.error}</p>
+        <p className={styles.tpEmpty} role="alert"><DiagnosticText message={owned.error} /></p>
       ) : null}
       {ownedReady &&
       owned?.data &&

@@ -151,7 +151,7 @@ export function tradeTicketCta(input: Readonly<{
   const off = (block?: TradeBlock, label = copy.label): TradeTicketCta => ({ label, enabled: false, action: null, busy: false, ...(block ? { block } : {}) });
   if (input.sessionPending) return off();
   if (!input.signedIn) return SIGN_IN;
-  if (input.balanceKnown === false) return off({ reason: "Your wallet could not load", tone: "wrong" });
+  if (input.balanceKnown === false) return off({ reason: "Your wallet couldn’t load", tone: "wrong" });
   if (input.busy) return { ...off(undefined, copy.busyLabel), busy: true };
   if (input.failed) return off(CANT_TRADE);
   if (input.amount === null || input.amount <= 0n) return off({ reason: "Enter an amount", field: "pay" });

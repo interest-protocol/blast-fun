@@ -58,6 +58,9 @@
 @media (pointer: coarse), (max-width: 760px) {
   [data-blast-ui] .filter:global(.k-chip) { min-height: 44px; }
 }
+/* Home's bar: filters and switches wear the corners and fill of its tabs, search and List/Grid. */
+[data-blast-ui] [data-desktop-home] :is(.control.control, .filter.filter) { border-radius: var(--rd-toolbar); }
+[data-blast-ui] [data-desktop-home] .filter.filter:not([aria-pressed=true]) { background: var(--track); }
 [data-blast-ui] .control.control,
 [data-blast-ui] .control > button,
 [data-blast-ui] .action.action,

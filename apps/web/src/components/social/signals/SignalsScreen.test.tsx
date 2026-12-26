@@ -173,15 +173,15 @@ test("what the reader earned before the page opened fills the place kept for it,
   assert.doesNotMatch(page.container.textContent!, /Show \d+ new/);
 });
 
-test("You says that a part of it could not load, and a retry brings it in as history", async (t) => {
+test("You says that a part of it couldn’t load, and a retry brings it in as history", async (t) => {
   let up = false;
   const page = await open(t, { "": { ...FIRST, payouts: [PAID] } }, { rewards: () => up ? Response.json(EARNED) : Response.json({ error: { code: "bad_request" } }, { status: 400 }) });
   await page.shows("You", 1);
-  assert.match(page.container.querySelector('[data-group="you"]')!.textContent!, /Some payouts and orders could not load/);
+  assert.match(page.container.querySelector('[data-group="you"]')!.textContent!, /Some payouts and orders couldn’t load/);
   up = true;
   await page.press("Try again");
   await page.shows("You", 2);
-  assert.doesNotMatch(page.container.textContent!, /could not load|Show \d+ new/);
+  assert.doesNotMatch(page.container.textContent!, /couldn’t load|Show \d+ new/);
 });
 
 test("Try again drops a read that hangs and asks anew", async (t) => {
@@ -190,7 +190,7 @@ test("Try again drops a read that hangs and asks anew", async (t) => {
   t.mock.method(window, "setTimeout", (run: () => void, ms?: number) => wait(run, ms === 10_000 ? 1 : ms));
   let asked = 0;
   const page = await open(t, { "": FIRST }, { rewards: () => ++asked === 1 ? new Promise(() => undefined) : Response.json(EARNED) });
-  await waitFor(() => page.container.textContent!.includes("Your payouts and orders could not load"), "that You waited long enough");
+  await waitFor(() => page.container.textContent!.includes("Your payouts and orders couldn’t load"), "that You waited long enough");
   await page.press("Try again");
   await page.shows("You", 1);
   assert.equal(asked, 2);
@@ -201,9 +201,9 @@ test("Try again asks for a wallet whose last read failed, though an earlier answ
   // The page's own read fails, and so does its one retry.
   const wallet = () => ++asked > 2 ? Response.json(WALLET) : Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
   const page = await open(t, { "": FIRST }, { rewards: () => Response.json(EARNED), wallet });
-  await waitFor(() => asked === 2 && page.container.textContent!.includes("Some payouts and orders could not load"), "what is missing");
+  await waitFor(() => asked === 2 && page.container.textContent!.includes("Some payouts and orders couldn’t load"), "what is missing");
   await page.press("Try again");
-  await waitFor(() => !page.container.textContent!.includes("could not load"), "that nothing is missing");
+  await waitFor(() => !page.container.textContent!.includes("couldn’t load"), "that nothing is missing");
   await page.shows("You", 1);
 });
 
@@ -469,7 +469,7 @@ test("a failed read offers a retry", async (t) => {
   let answer: () => Response = () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
   const page = await open(t, { "": () => answer() });
   const retry = await waitFor(() => page.container.querySelector<HTMLElement>('[role="alert"] button'), "the retry");
-  assert.match(page.container.textContent!, /Your signals could not load/);
+  assert.match(page.container.textContent!, /Your signals couldn’t load/);
   answer = () => Response.json(FIRST);
   await act(async () => { retry.click(); });
   await page.shows("Buys", 2);

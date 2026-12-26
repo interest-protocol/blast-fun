@@ -17,7 +17,7 @@
 /* The page's button rests on the bar at the bottom and fades what scrolls under it. Its own room is taken back, so at the end of the form it stands where it always did. */
 .dock {
   position: sticky;
-  bottom: var(--shell-phone-nav-height, var(--shell-dock-clearance, 0px));
+  bottom: var(--shell-phone-nav-height, calc(var(--shell-dock-clearance, .75rem) - .75rem));
   z-index: 5;
   margin-block: -1.3125rem -.75rem;
   padding-block: 1.3125rem .75rem;

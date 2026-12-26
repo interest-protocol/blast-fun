@@ -59,7 +59,7 @@ export function TraderPanel({ data, pending, fetching, message, retry, names, ow
   if (data?.public_traders) return <TraderResults data={data} hidden={amountsHidden ? own : undefined} names={names} />;
   return <div className={styles.retry} role="status">
     <DiagnosticText message={message} />
-    <KitButton size="lg" disabled={fetching} onClick={retry}>Retry</KitButton>
+    <KitButton size="lg" disabled={fetching} onClick={retry}>Try again</KitButton>
   </div>;
 }
 

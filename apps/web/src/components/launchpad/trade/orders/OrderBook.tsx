@@ -56,7 +56,7 @@ function ShowLimits({ address }: Readonly<{ address: string }>) {
       set("idle");
     } catch { set("failed"); }
   }
-  return <EmptyState compact role={state === "failed" ? "alert" : "status"} title={state === "failed" ? "Limits could not load" : "Sign once to see your limits"}
+  return <EmptyState compact role={state === "failed" ? "alert" : "status"} title={state === "failed" ? "Limits couldn’t load" : "Sign once to see your limits"}
     action={<KitButton size="sm" status={state === "busy" ? "busy" : "idle"} onClick={() => void show()}>{state === "failed" ? "Try again" : "Show limits"}</KitButton>}>
     A free signature. Nothing leaves your wallet.
   </EmptyState>;
@@ -220,7 +220,7 @@ type NoOrdersProps = Pick<ReturnType<typeof useOrderView>, "view" | "orders" | "
 function NoOrders({ address, page, view, orders, failed, retry, locked, onClear }: NoOrdersProps) {
   if (locked) return <ShowLimits address={address} />;
   if (orders.length) return <NoMatches what="orders" onClear={onClear} />;
-  if (failed) return <ActivityError title="Orders could not load" retry={retry} />;
+  if (failed) return <ActivityError title="Orders couldn’t load" retry={retry} />;
   const { title, how } = NONE[view];
   return page ? <EmptyActivity title={title}>{how}</EmptyActivity> : <EmptyState compact title={title} />;
 }
@@ -243,7 +243,7 @@ function Orders({ address, coinType, page = false, start = null }: Scope & Reado
       search={coinType ? undefined : { placeholder: "Search orders", value: list.query, onChange: pending ? undefined : text => change({ query: text }) }}
       filter={<ListSwitch aria-label="Orders shown" items={ORDER_VIEWS} value={view} onValueChange={next => change({ view: next, read: PAGE })} />}
       end={stale || more || reading ? <>
-        {stale ? <MissingRows text="Some orders could not load." retry={retry} /> : null}
+        {stale ? <MissingRows text="Some orders couldn’t load." retry={retry} /> : null}
         {more || reading ? <MoreButton loading={reading} onMore={() => more?.()} /> : null}
       </> : undefined} />
     {sheet}
@@ -261,7 +261,7 @@ function OrdersPanel({ address, coinType, trigger }: Scope & Readonly<{ trigger:
 
 /** "2 open", or "2+ open" while the limit orders wait for the wallet's signature to be read. */
 function openNote(data: ReturnType<typeof useOpenOrders>["data"], failed: boolean): string | null {
-  if (failed) return data ? "Could not refresh" : "Could not load";
+  if (failed) return data ? "Couldn’t refresh" : "Couldn’t load";
   if (!data) return null;
   const count = orderList(data.dca, data.limit ?? [], true).length;
   if (data.limit) return count + " open";
@@ -282,5 +282,5 @@ export default function OrderBook({ coinType, address, drawer }: Partial<Scope> 
   const wallet = address ?? current.wallet?.address;
   if (wallet) return drawer ? <DrawerOrders key={wallet} address={wallet} /> : <Orders page key={wallet} address={wallet} />;
   if (current.isPending) return <OrdersFrame />;
-  return <OrdersFrame empty={<ActivityError title="Your wallet could not load" retry={() => readAgain(current)} />} />;
+  return <OrdersFrame empty={<ActivityError title="Your wallet couldn’t load" retry={() => readAgain(current)} />} />;
 }

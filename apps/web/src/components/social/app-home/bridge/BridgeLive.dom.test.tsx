@@ -336,7 +336,7 @@ test("Mayan's refusal reads as one plain line, with its code on a quieter line b
   try {
     await panel.type("ws-br-amt", "0.0001");
     const line = await waitFor(() => (panel.q("#ws-br-line[data-err=true]")?.textContent ? panel.q("#ws-br-line") : null), "the error line");
-    assert.match(line.querySelector(".err-code")?.textContent ?? "", /Code: \w+\./);
+    assert.match(line.querySelector("[data-diagnostic]")?.getAttribute("data-diagnostic") ?? "", /Code: \w+\./);
     assert.equal(panel.q("output")?.textContent, "0");
     assert.ok(asked.quotes.length >= 1);
   } finally {
@@ -429,7 +429,7 @@ test("inbound: a moved rate never outlives its amount, and never hides a failure
   await panel.click(panel.primary());
   await says("Try again");
   assert.doesNotMatch(line(), /Rate moved/);
-  assert.match(line(), /Code: /, "the failure and its code");
+  assert.ok(panel.q("#ws-br-line [data-diagnostic]"), "the failure keeps its code");
 
   answer = quoted(suiRoute(23));
   await panel.click(panel.primary());
@@ -444,7 +444,8 @@ test("inbound: a moved rate never outlives its amount, and never hides a failure
     window.dispatchEvent(new window.StorageEvent("storage", { key: `blast:evm-bridge-submission:${SOURCE}` }));
   });
   await says("I checked, start over");
-  assert.match(line(), /Base.*bridge_send_unconfirmed/s);
+  assert.match(line(), /Base/);
+  assert.ok(panel.q("#ws-br-line [data-diagnostic*=bridge_send_unconfirmed]"));
 });
 
 test("inbound: an earlier send that is not settled is told before a short balance", async (t) => {
@@ -501,6 +502,8 @@ async function outbound(t: TestContext, options: Parameters<typeof mockBridgeOut
   t.after(() => FetchRequest.registerGetUrl(FetchRequest.createGetUrlFunc()));
   const panel = await mount({ signedIn: true, reverse: true, evm: [evmWallet("MetaMask", SOURCE, signatures)] });
   t.after(panel.unmount);
+  // These quotes pay out the network's own coin.
+  await payWithEth(panel);
   await panel.click(await waitFor(() => panel.q(".sw-flip"), "flip to outbound"));
   return { panel, signatures, ...asked };
 }
@@ -544,7 +547,7 @@ test("outbound: no route explains how to recover and blocks signing", async (t) 
   const { panel, signatures } = await outbound(t, { quote: () => rates() });
   await panel.type("ws-br-amt", "1");
   await waitFor(() => panel.text().includes("Try a different amount."), "no route guidance");
-  assert.match(panel.q("#ws-br-line .err-code")?.textContent ?? "", /bridge_no_route/);
+  assert.match(panel.q("#ws-br-line [data-diagnostic]")?.getAttribute("data-diagnostic") ?? "", /bridge_no_route/);
   await panel.click(panel.primary());
   await waitFor(() => dom.document.activeElement === panel.q("#ws-br-amt"), "a press leads to the amount");
   assert.deepEqual(signatures, []);
@@ -713,7 +716,7 @@ test("outbound: a reservation that ends while the Sui wallet reconnects is never
     t.mock.method(Date, "now", () => later);
   };
   await panel.click(panel.primary());
-  await waitFor(() => /bridge_quote_expired/.test(panel.text()), "the quote expired");
+  await waitFor(() => !!panel.q('[data-diagnostic*="bridge_quote_expired"]'), "the quote expired");
   assert.deepEqual(signed, []);
 });
 
@@ -849,6 +852,22 @@ test("Recent keeps a Base arrival and its receipt when the next quote goes out o
   assert.equal(panel.q(".ws-st")?.textContent?.match(/1\.8663/g)?.length, 1);
   assert.equal(panel.q(".ws-st")?.textContent?.match(/0\.00072895/g)?.length, 1);
   assert.match(panel.q(".ws-ex")?.getAttribute("href") ?? "", /tx\/0xabc$/);
+});
+
+test("turning the bridge round keeps both coins, there and back", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true, reverse: true });
+  t.after(panel.unmount);
+  const coins = () => [panel.coin("From"), panel.coin("Send"), panel.coin("Get")].flatMap((coin) => coin?.getAttribute("aria-label") ?? []);
+  await waitFor(() => coins().length === 2, "the form");
+  await panel.click(panel.q(".sw-flip"));
+  await waitFor(() => coins()[0]?.startsWith("Send"), "outbound");
+  assert.deepEqual(coins(), ["Send SUI on Sui. Change", "Get USDC on Base. Change"]);
+  await panel.click(panel.coin("Get"));
+  await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "ETH on Base"), "ETH"));
+  await panel.click(await waitFor(() => panel.q(".sw-flip"), "the form again"));
+  await waitFor(() => coins()[0]?.startsWith("From"), "inbound");
+  assert.deepEqual(coins(), ["From ETH on Base. Change", "Get SUI on Sui. Change"]);
 });
 
 test("opening moves nothing: the waiting panel is the live one, and the room for a rate opens once", async (t) => {

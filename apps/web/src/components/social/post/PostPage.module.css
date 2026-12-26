@@ -1,2 +1,4 @@
 /* A post's permalink page: a way back Home, the shared page header and the one card (FEATURE-MAP §3.7; the page is not drawn in the design). */
 .page { min-width: 0; max-inline-size: 45rem; margin-inline: auto; }
+.more { margin-block-start: 1.5rem; }
+.more h2 { margin: 0 0 .75rem; color: var(--ink); font-size: 1.0625rem; font-weight: 650; line-height: 1.5rem; letter-spacing: -0.02em; }
