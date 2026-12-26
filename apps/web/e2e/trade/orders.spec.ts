@@ -208,3 +208,17 @@ for (const frame of Object.keys(FRAMES) as Frame[]) {
     assert.ok(!home.net.fullnode.some((call) => call.startsWith("TransactionExecutionService/ExecuteTransaction")), "nothing reached the chain");
   });
 }
+
+test("desktop: on a short window, a DCA's market cap opens clear of the pinned button", async (t) => {
+  const { page } = await openTrade(t, "desktop", CURVE_COIN, "dca");
+  await page.setViewportSize({ width: 1440, height: 724 });
+  const form = page.locator('section[aria-label="DCA"]');
+  await form.getByRole("switch", { name: "Only below a market cap" }).click({ timeout: 45_000 });
+  const field = form.getByRole("textbox", { name: "Only below a market cap" });
+  await field.waitFor();
+  await eventually(async () => {
+    const [box, button] = await Promise.all([field.boundingBox(), mainAction(form).boundingBox()]);
+    return !!box && !!button && box.y > 0 && box.y + box.height <= button.y;
+  }, "the field stands over the button");
+  if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/dca-cap.png` });
+});

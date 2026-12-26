@@ -4,6 +4,7 @@ import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
 import { useContext } from "react";
 
+import { SwapIcon } from "../../../Icons.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitSheet, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { PortfolioWallet, type PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
@@ -21,6 +22,8 @@ export type PhoneWalletSheetProps = Readonly<{
   onOpenChange: (open: boolean) => void;
   /** Deposit, Withdraw, Bridge or Sell all: opens its flow sheet over this one. */
   onAction: (page: WalletPage) => void;
+  /** Opens the swap window in this sheet's place. */
+  onSwap: () => void;
   /**
    * The total, 24-hour move, and wallet balances.
    * null while it loads: its lines keep their places.
@@ -30,9 +33,9 @@ export type PhoneWalletSheetProps = Readonly<{
 
 /**
  * The phone wallet sheet (Mobile.dc.html `#wl-sheet`), opened from the header's wallet pill: what you
- * hold, then Deposit, Withdraw and Bridge (`.wl-acts`).
+ * hold, then Deposit, Withdraw, Bridge and Swap (`.wl-acts`).
  */
-export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: PhoneWalletSheetProps) {
+export function PhoneWalletSheet({ open, onOpenChange, onAction, onSwap, wallet }: PhoneWalletSheetProps) {
   // With nothing in the wallet, adding money is the one next step.
   const empty = wallet?.holdingsPending !== true && wallet?.hasUnpricedAssets !== true && wallet?.total === "$0.00";
   const actions = (
@@ -43,6 +46,7 @@ export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: Phone
           {WALLET_TAB_LABEL[tab]}
         </KitButton>
       ))}
+      <KitButton aria-haspopup="dialog" onClick={onSwap}><SwapIcon />Swap</KitButton>
     </div>
   );
   return (

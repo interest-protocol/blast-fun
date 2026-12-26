@@ -96,6 +96,13 @@ test("adding shortcuts preserves earlier bindings, including O and B", () => {
   assert.deepEqual(keysFrom(updated), updated);
 });
 
+test("Trade takes C in keys saved before it had one, and another key where the reader has C on something else", () => {
+  const { tabs } = DEFAULT_HOTKEYS;
+  const saved = Object.fromEntries(Object.entries(DEFAULT_HOTKEYS.actions).filter(([action]) => action !== "trade"));
+  assert.deepEqual(keysFrom({ actions: saved, tabs, version: 2 }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ actions: { ...saved, launch: "C" }, tabs, version: 2 }).actions, { ...saved, launch: "C", trade: "F" });
+});
+
 test("B turns Blast mode on, also with keys saved while it had T or before there was one; a key the reader set stays", () => {
   const { tabs } = DEFAULT_HOTKEYS;
   const rest = Object.fromEntries(Object.entries(DEFAULT_HOTKEYS.actions).filter(([action]) => action !== "buyMode"));

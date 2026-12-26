@@ -7,7 +7,7 @@ import { useIdlePreparation } from "../../../RouteFeedback.tsx";
 import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import type { ReactNode } from "react";
 
-import { HomeIcon, PlusIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
+import { ChartCandlesIcon, HomeIcon, PlusIcon, SearchIcon, SwapIcon } from "../../../Icons.tsx";
 import styles from "./PhoneTabBar.module.css";
 
 export type PhoneTabBarProps = Readonly<{
@@ -36,7 +36,7 @@ export function PhoneTabBar({ current, homeHref, searchHref, onSearch, launchHre
       </Link>
       {tradeHref ? (
         <Link aria-current={current === "trade" ? "page" : undefined} aria-label="Trade" className={clsx(kitSlots.tab, styles.tab)} href={tradeHref}>
-          <SwapIcon size={24} />
+          <ChartCandlesIcon size={24} />
         </Link>
       ) : (
         <BoardAction surface="tab" aria-expanded={swapOpen} aria-haspopup="dialog" aria-label="Swap" className={styles.tab} onClick={onSwap}>

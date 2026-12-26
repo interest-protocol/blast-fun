@@ -126,7 +126,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, presetTrigger }: R
   const tokens = amountsHidden ? null : payTokens(balances);
   const drawer = desktop ? {
     ...desktop, hotkey: keys?.portfolio, swapHotkey,
-    onSwap: (key: string) => run("openHomeSwap", key), onSwapKey: () => run("openSwapByKey"), ...pages,
+    onSwap: (key?: string) => run("openHomeSwap", key), onSwapKey: () => run("openSwapByKey"), ...pages,
   } : null;
   return <>
     <DesktopBalance header={headerWallet(state, amountsHidden)} tokens={tokens} onWallet={() => openWallet("deposit")} portfolio={drawer} />

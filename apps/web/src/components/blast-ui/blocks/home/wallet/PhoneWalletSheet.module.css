@@ -10,6 +10,5 @@
 .sheet.sheet { block-size: auto; max-block-size: min(35rem, calc(100% - 4rem)); overflow: clip; }
 .actions.actions { flex: 0 0 auto; grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); }
 
-@media (max-width: 359px) {
-  .actions.actions button > svg { display: none; }
-}
+/* Four side by side: the icon stands over its word, so the longest one fits on the narrowest phone. */
+.actions.actions.actions.actions button { --h: 3.5rem; --fs: .8125rem; flex-direction: column; gap: .25rem; padding-inline: 0; }

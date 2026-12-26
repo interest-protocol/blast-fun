@@ -26,7 +26,7 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { SoundChoice } from "#web/components/blast-feel/feel-sound-pref.ts";
 import { SignInSheet } from "#web/components/sign-in/SignIn.tsx";
-import { useSwapHotkey } from "./app-home/desktop/desktop-prefs.ts";
+import { useHotkey } from "./app-home/desktop/desktop-prefs.ts";
 import { ShellSwap } from "./app-home/swap/ShellSwap.tsx";
 import { DesktopHealth } from "#web/components/blast-ui/service-notices.ts";
 import { ServiceNotices, useServiceHealth } from "#web/components/blast-ui/ServiceStatus.tsx";
@@ -166,12 +166,14 @@ const BoardSettings = dynamic(() => import("./app-home/BoardSettings.tsx"), { ss
 
 function useBoardPanel(home: boolean) {
   const [boardPanel, setBoardPanel] = useState<"hotkeys" | "display" | null>(null);
-  const swapKey = useSwapHotkey();
+  const swapKey = useHotkey("swap");
+  const tradeKey = useHotkey("trade");
   const settings = useMemo(() => home ? undefined : {
     onDisplay: () => setBoardPanel("display"),
     onHotkeys: () => setBoardPanel("hotkeys"),
     swapKey,
-  }, [home, swapKey]);
+    tradeKey,
+  }, [home, swapKey, tradeKey]);
   // Closed once another page has made room for Home, never while Home is drawn: if that drawing is given up, React takes
   // the window's own close for no change (as in RouteFeedback).
   useEffect(() => home ? undefined : () => setBoardPanel(null), [home]);

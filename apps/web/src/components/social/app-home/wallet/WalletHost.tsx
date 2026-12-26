@@ -127,7 +127,7 @@ export function WalletHost({ frame, portfolio = null, sellAll = null, place = "s
   if (!signedIn || session === 0) return null;
   return <Fragment key={session}>
     {frame === "phone" && place === "sheet" && <>
-      <PhoneWalletSheet onAction={(next) => showWallet(next)} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio} />
+      <PhoneWalletSheet onAction={(next) => showWallet(next)} onSwap={() => { closeWallet(place); run("openHomeSwap"); }} onOpenChange={(next) => { if (!next) closeWallet(place); }} open={view === "wallet"} wallet={portfolio} />
       <SellAllSheet onBack={toWallet} open={opened === "sell-all"}><SellAllPage live={opened === "sell-all"} onBack={toWallet} phone source={sellAll} /></SellAllSheet>
     </>}
     <Suspense fallback={<WalletFrame finalFocus={finalFocus} frame={frame} panel={(tab) => <WalletWait tab={tab} />} place={place} view={view} />}>

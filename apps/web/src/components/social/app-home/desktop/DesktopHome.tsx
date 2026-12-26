@@ -35,7 +35,7 @@ import controls from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { DesktopTabs, type DesktopHomeTab } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
 import type { HomeAction, HomeHotkeys } from "#web/components/blast-ui/blocks/home/desktop/hotkeys.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
-import { LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, shortcutBlocked } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH, LEADERBOARD_PATH, NOTIFICATIONS_PATH, shortcutBlocked, TRADE_PATH } from "#web/components/blast-ui/nav.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
@@ -334,6 +334,10 @@ function useHomeKeys({ keys, home, walletReady, onPortfolio, onPreset, onSwap, o
       case "notifications": pushRoute(NOTIFICATIONS_PATH); return "Signals";
       case "leaderboard": pushRoute(LEADERBOARD_PATH); return "Leaderboard";
       case "launch": pushRoute(LAUNCH_PATH); return "Launch";
+      case "trade":
+        if (!TRADE_PATH) return null;
+        pushRoute(TRADE_PATH);
+        return "Trade";
       case "swap": onSwap(); return "Swap";
       case "buyMode": return onBuyMode();
       case "portfolio":

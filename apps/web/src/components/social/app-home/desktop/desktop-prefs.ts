@@ -45,7 +45,7 @@ export function keysFrom(raw: unknown, tabOrder: readonly DesktopHomeTab[] = DES
   // Retire the unused Blast mode binding. Never steal a reader's existing key.
   delete a.blast;
   if (version !== KEYS_VERSION) giveBlastModeB(a, t);
-  for (const id of ["display", "more", "preset", "account", "notifications", "leaderboard", "service", "buyMode"] as const) {
+  for (const id of ["trade", "display", "more", "preset", "account", "notifications", "leaderboard", "service", "buyMode"] as const) {
     if (id in a) continue;
     const used = new Set([...Object.values(a), ...Object.values(t)]);
     a[id] = Array.from(DEFAULT_HOTKEYS.actions[id] + "FVABCDEFGHIJKLMNOPQRSTUVWXYZ").find((key) => !used.has(key));
@@ -135,9 +135,9 @@ export function useDesktopPrefs(): DesktopPrefs {
   return useSyncExternalStore(subscribe, snapshot, () => DEFAULT_DESKTOP_PREFS);
 }
 
-/** The Swap key alone, so its reader is drawn again only when that key changes. */
-export function useSwapHotkey(): string {
-  return useSyncExternalStore(subscribe, () => snapshot().keys.actions.swap, () => DEFAULT_DESKTOP_PREFS.keys.actions.swap);
+/** One key alone, so its reader is drawn again only when that key changes. */
+export function useHotkey(action: HomeAction): string {
+  return useSyncExternalStore(subscribe, () => snapshot().keys.actions[action], () => DEFAULT_DESKTOP_PREFS.keys.actions[action]);
 }
 
 /** Keeps the keys or the tab order on this device and tells every reader; a refused write still holds for the visit. */

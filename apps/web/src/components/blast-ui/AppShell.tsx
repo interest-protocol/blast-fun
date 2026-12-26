@@ -185,9 +185,9 @@ function StreamingHomeHeader({ guest, onSearch, onSwap }: Readonly<{
   );
 }
 
-/** Off Home "/" opens Search, unless the trader gave that key to Swap. */
-function keysOffHome(swap: string | undefined): Readonly<{ swap?: string; search?: string }> {
-  return { swap, search: swap === "/" ? undefined : "/" };
+/** Off Home "/" opens Search, unless the trader gave that key to Swap or Trade. */
+function keysOffHome(swap: string | undefined, trade: string | undefined): Readonly<{ swap?: string; trade?: string; search?: string }> {
+  return { swap, trade, search: swap === "/" || (TRADE_PATH && trade === "/") ? undefined : "/" };
 }
 
 function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly<{
@@ -197,14 +197,15 @@ function RailPlaces({ current, onSearch, onSwap, onFeedback, moreRef }: Readonly
 }>) {
   const extras = useHeaderExtras();
   const keys = extras.railKeys;
-  const { swap: swapKey, search: searchKey } = keys ?? keysOffHome(extras.swapKey);
+  const { swap: swapKey, trade: tradeKey, search: searchKey } = keys ?? keysOffHome(extras.swapKey, extras.tradeKey);
   return <>
     <div className={styles.places}>
       <RailItem current={current} href={HOME_PATH} icon={<HomeIcon />} item="home" label="Home" />
-      <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={swapKey && keyShortcuts(swapKey)} aria-label="Swap" title={tipWithKey("Swap", swapKey)} className={styles.navItem} onClick={onSwap}>
+      {/* The menu holds pages. The swap window has this place only in a build without the trade page. */}
+      {TRADE_PATH ? <RailItem current={current} href={TRADE_PATH} icon={<ChartCandlesIcon />} item="trade" label="Trade" hotkey={tradeKey} />
+      : <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={swapKey && keyShortcuts(swapKey)} aria-label="Swap" title={tipWithKey("Swap", swapKey)} className={styles.navItem} onClick={onSwap}>
         <SwapIcon />
-      </BoardAction>
-      {TRADE_PATH && <RailItem current={current} href={TRADE_PATH} icon={<ChartCandlesIcon />} item="trade" label="Trade" />}
+      </BoardAction>}
       <RailItem current={current} href={LEADERBOARD_PATH} icon={<LeaderboardIcon />} item="leaderboard" label="Leaderboard" hotkey={keys?.leaderboard} />
       <RailMore current={current} trigger={moreRef} onFeedback={onFeedback} />
       <BoardAction surface="navigation" aria-haspopup="dialog" aria-keyshortcuts={searchKey && keyShortcuts(searchKey)} aria-label="Search" title={tipWithKey("Search", searchKey)} className={styles.navItem} onClick={onSearch}>

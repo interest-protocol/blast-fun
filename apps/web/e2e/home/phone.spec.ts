@@ -450,7 +450,7 @@ test("phone: the five navigation icons keep accessible names and Launch opens th
   assert.equal((await nav.innerText()).trim(), "", "the bar shows icons without text");
   const controls = nav.getByRole("link").or(nav.getByRole("button"));
   assert.deepEqual(await controls.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label"))),
-    ["Home", "Swap", "Launch a coin", "Search", "Profile menu"]);
+    ["Home", await nav.getByRole("link", { name: "Trade" }).count() ? "Trade" : "Swap", "Launch a coin", "Search", "Profile menu"]);
   assert.ok(await controls.evaluateAll((elements) => elements.every((element) => {
     const { width, height } = element.getBoundingClientRect();
     return width >= 44 && height >= 44;

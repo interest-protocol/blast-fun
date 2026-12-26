@@ -225,12 +225,12 @@ const PHONE_WALLET_FULL: PortfolioWalletProps = {
 
 /** The phone wallet sheet with a full wallet: the list scrolls, the sheet does not. */
 export function PhoneWalletFullExample() {
-  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={PHONE_WALLET_FULL} />;
+  return <PhoneWalletSheet onAction={noop} onSwap={noop} onOpenChange={noop} open wallet={PHONE_WALLET_FULL} />;
 }
 
 /** A wallet with one coin: the sheet hugs it instead of leaving dead space under the actions. */
 export function PhoneWalletSmallExample() {
-  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={{ total: "$0.35", today: null, balances: [{ key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" }] }} />;
+  return <PhoneWalletSheet onAction={noop} onSwap={noop} onOpenChange={noop} open wallet={{ total: "$0.35", today: null, balances: [{ key: "sui", symbol: "SUI", pay: "SUI", amount: "0.61", usd: "$0.35" }] }} />;
 }
 
 /** The phone wallet sheet; an action opens its flow sheet, Back returns. */
@@ -240,7 +240,7 @@ export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletPage }>) {
   const back = () => setPage(null);
   return (
     <>
-      <PhoneWalletSheet onAction={setPage} onOpenChange={noop} open={page === null} wallet={{ ...PHONE_WALLET, sellAll: { value: <SellAllFor value="~$10,266" /> } }} />
+      <PhoneWalletSheet onAction={setPage} onSwap={noop} onOpenChange={noop} open={page === null} wallet={{ ...PHONE_WALLET, sellAll: { value: <SellAllFor value="~$10,266" /> } }} />
       <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(open) => { if (!open) back(); }} open={tab !== null} tab={tab ?? "deposit"}>
         {tab === null ? null : <WalletPanelExample onBridge={() => setPage("bridge")} tab={tab} withdraw="list" />}
       </PhoneWalletFlowSheet>

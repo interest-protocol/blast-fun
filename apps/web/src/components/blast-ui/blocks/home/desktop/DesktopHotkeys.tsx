@@ -6,6 +6,7 @@ import { useId, useState, type KeyboardEvent } from "react";
 
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
+import { TRADE_PATH } from "../../../nav.ts";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip } from "../../../kit/Chip.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -78,7 +79,8 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
 
   const resetKeys = { ...DEFAULT_HOTKEYS, tabs: keysInOrder(DESKTOP_TAB_ORDER, tabOrder, DEFAULT_HOTKEYS.tabs) };
   const canReset = hotkeysChanged(keys, resetKeys);
-  const off = new Set(hidden);
+  // Trade has a key only where the page is built.
+  const off = new Set([...hidden, ...TRADE_PATH ? [] : ["trade" as const]]);
   const actionRows = (actions: readonly HomeAction[]) => actions.filter(action => !off.has(action)).map((action): HotkeyId => `a:${action}`);
   const groups: readonly Readonly<{ title: string; rows: readonly HotkeyId[] }>[] = [
     { title: "Tabs", rows: tabOrder.map((tab): HotkeyId => `t:${tab}`) },

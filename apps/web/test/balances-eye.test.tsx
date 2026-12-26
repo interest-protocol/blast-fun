@@ -82,7 +82,7 @@ async function loadSheets() {
   return {
     phone(total: number, hidden: boolean) {
       const { today, ...rest } = view(total, hidden);
-      return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={{
+      return <PhoneWalletSheet onSwap={() => {}} onAction={noop} onOpenChange={noop} open wallet={{
         ...rest, today: today && { text: today.amount, dir: today.dir }, balances: walletBalances(wallet(total).summary, [COIN], hidden),
       }} />;
     },

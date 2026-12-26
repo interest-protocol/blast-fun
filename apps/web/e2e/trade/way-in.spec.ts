@@ -1,4 +1,4 @@
-/** The ways into the Trade page: a phone's bottom bar and a computer's side menu. The Swap key keeps its window everywhere. */
+/** The ways into the Trade page: a phone's bottom bar and a computer's side menu. The Swap key keeps its window everywhere, and Portfolio has its button. */
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -40,5 +40,33 @@ for (const signedIn of [false, true]) {
       await page.keyboard.press("s");
       return swap.isVisible();
     }, "S opens the swap window");
+    await page.keyboard.press("Escape");
+    await swap.waitFor({ state: "hidden" });
+    assert.equal(await trade.getAttribute("title"), "Trade (C)");
+    await page.keyboard.press("c");
+    await page.waitForURL("**/trade");
+    // Off Home the key works too, and on its own page it changes nothing.
+    await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Leaderboard" }).click();
+    await page.waitForURL("**/leaderboard");
+    await eventually(async () => await trade.getAttribute("title") === "Trade (C)", "the menu names the key off Home too");
+    await page.keyboard.press("c");
+    await page.waitForURL("**/trade");
+  });
+}
+
+for (const frame of ["phone", "desktop"] as const) {
+  test(`${frame}: Portfolio's Swap opens the swap window in its place`, async (t) => {
+    const { page } = await openHome(t, { frame, signedIn: true });
+    await page.locator(frame === "phone" ? ".mp" : '[data-header-balance="ready"]').first().click({ timeout: 20_000 });
+    const portfolio = page.locator(frame === "phone" ? "#wl-sheet" : "#pf-sheet");
+    await portfolio.waitFor();
+    const swap = portfolio.getByRole("button", { name: "Swap", exact: true });
+    await swap.waitFor();
+    // Let the sheet finish coming in.
+    await page.waitForTimeout(500);
+    if (process.env.E2E_ARTIFACTS) await page.screenshot({ path: `${process.env.E2E_ARTIFACTS}/portfolio-swap-${frame}.png` });
+    await swap.click();
+    await portfolio.waitFor({ state: "hidden" });
+    await page.getByRole("dialog", { name: "Swap", exact: true }).waitFor({ timeout: 15_000 });
   });
 }

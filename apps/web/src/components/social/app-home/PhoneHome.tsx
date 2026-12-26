@@ -65,7 +65,7 @@ import { FollowingFailed, LaunchEmpty, TrendingEmpty } from "./FollowingEmpty";
 import { MyCoinsChip, PersonalListEmpty, PersonalListNotice } from "./MyCoins";
 import { useFollowingRows } from "./use-following-rows";
 import { useTrendingFilters } from "./use-trending-filters";
-import { SwapHost, useSwap } from "./swap";
+import { SwapHost, useSwap, useSwapActions } from "./swap";
 import { useShellPortfolioContext } from "../shell-portfolio-context";
 import { usePortfolio, type PortfolioInput } from "./portfolio/index.ts";
 import { HomePosts } from "./posts/HomePosts.tsx";
@@ -103,6 +103,7 @@ export function PhoneHome({ initial, initialAt, nowMs: serverNowMs, trading, hom
   // held coin on it moves the total with the row; elsewhere the holdings price on their own stream.
   const [board, setBoard] = useState<LaneBoard | null>(null);
   const swap = useSwap({ guestPreview: true });
+  useSwapActions(swap.open);
   const { refresh: traded } = useShellPortfolioContext();
   const { ticker, tradeHistory } = usePhoneTicker({ nowMs, live });
   // Off Launches, Swap reads its own rows while the reader picks a coin.

@@ -12,7 +12,7 @@ import type { Locator, Page, Request } from "playwright-core";
 
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
-import { COINS, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
+import { COINS, openDesktopSwap, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -454,7 +454,7 @@ test("desktop: a huge ⚡ amount keeps the header in the window at the desktop b
   await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
     && document.documentElement.scrollWidth <= window.innerWidth), "the narrow header fits");
   assert.ok(await page.locator("[data-shell-dock]").evaluate(box => box.scrollWidth <= box.clientWidth), "the long preset fits the dock");
-  await page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: "Swap", exact: true }).click();
+  await openDesktopSwap(page);
   await page.getByRole("dialog", { name: "Swap", exact: true }).waitFor();
 });
 
@@ -581,17 +581,19 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   await settings.click();
   await hotkeys.waitFor({ state: "hidden" });
   assert.equal(await dock.locator("[aria-busy=true]").count(), 0);
-  const swap = rail.getByRole("button", { name: "Swap" });
+  // Trade has Swap's place in a build with the trade page.
+  const built = await rail.getByRole("link", { name: "Trade" }).count() > 0;
+  const swap = built ? rail.getByRole("link", { name: "Trade" }) : rail.getByRole("button", { name: "Swap" });
   const initial = await rail.boundingBox();
   await swap.hover();
   await swap.focus();
-  assert.equal(await swap.getAttribute("title"), "Swap (S)");
+  assert.equal(await swap.getAttribute("title"), built ? "Trade (C)" : "Swap (S)");
   assert.deepEqual(await rail.boundingBox(), initial);
   assert.equal(await rail.getAttribute("data-open"), null);
   await rail.getByRole("button", { name: "Service status: Services online" }).waitFor();
   const actions = rail.locator(":is(a,button)[aria-label]:visible");
   assert.deepEqual(await actions.evaluateAll((items) => items.map((item) => item.getAttribute("aria-label"))), [
-    "Home", "Swap", ...(await rail.getByRole("link", { name: "Trade" }).count() ? ["Trade"] : []), "Leaderboard", "More", "Search", "Sound", "Service status: Services online",
+    "Home", built ? "Trade" : "Swap", "Leaderboard", "More", "Search", "Sound", "Service status: Services online",
   ]);
   assert.equal(await rail.getByRole("link", { name: "Home", exact: true }).getAttribute("href"), "/");
   assert.equal(await page.locator("[data-header-actions]").getByRole("link", { name: "Signals" }).getAttribute("href"), "/notifications");

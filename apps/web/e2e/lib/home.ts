@@ -500,6 +500,13 @@ export async function waitForDesktopToolbar(page: Page) {
 }
 
 /** Waits until `check` holds; `what` names it when it never does. */
+/** Swap from the computer's menu, or by its key in a build whose menu holds the trade page instead. */
+export async function openDesktopSwap(page: Page): Promise<void> {
+  const button = page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /^Swap/ });
+  if (await button.isVisible()) return button.click();
+  await page.locator("body").press("s");
+}
+
 export async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
   const end = Date.now() + timeout;
   while (!(await check())) {

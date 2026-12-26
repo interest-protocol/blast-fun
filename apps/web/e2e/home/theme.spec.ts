@@ -5,7 +5,7 @@ import test from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
-import { openHome } from "../lib/home.ts";
+import { openDesktopSwap, openHome } from "../lib/home.ts";
 
 const artifacts = process.env.E2E_ARTIFACTS;
 const widths = [320, 407, 768, 1054, 1414];
@@ -47,7 +47,7 @@ async function checkSearchAndSwap(page: Page, mobile: boolean, shot: (name: stri
   await page.keyboard.press("Escape");
   await search.waitFor({ state: "hidden" });
 
-  await nav.getByRole("button", { name: "Swap", exact: true }).click();
+  await openDesktopSwap(page);
   const swap = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Swap", exact: true }) });
   await swap.waitFor();
   const surface = await glassOf(swap);

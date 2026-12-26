@@ -129,8 +129,8 @@ export type DesktopPortfolioProps = Readonly<{
    * on its way out.
    */
   pageBody?: (live: boolean, back: () => void) => ReactNode;
-  /** A cash row's Swap, starting from that coin. Left out: cash rows carry no action. */
-  onSwap?: (key: string) => void;
+  /** Swap beside the money buttons, or a cash row's, starting from that coin. Left out: neither is shown. */
+  onSwap?: (key?: string) => void;
   /** The trader's Swap key ("S"), heard over the coins and never over a money page. */
   swapHotkey?: string;
   onSwapKey?: () => void;
@@ -368,7 +368,7 @@ function Drawer({ portfolio, finalFocus, onClose }: Readonly<{ portfolio: Deskto
     swapped.current = true;
     onClose();
   };
-  const swap = onSwap && ((key: string) => {
+  const swap = onSwap && ((key?: string) => {
     stepAside();
     onSwap(key);
   });
@@ -426,7 +426,7 @@ function DrawerPage({ page, body, live, onPage }: Readonly<{ page: WalletTab; bo
 }
 
 /** The drawer's home: the total, the money buttons, then your coins. */
-function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; onPage: (page: WalletPage) => void; onSwap?: (key: string) => void }>) {
+function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: DesktopPortfolioProps; onPage: (page: WalletPage) => void; onSwap?: (key?: string) => void }>) {
   const { coins } = portfolio;
   const offered = useContext(WalletTabs);
   const firstHeld = coins?.findIndex((coin) => coin.buy) ?? -1;
@@ -439,6 +439,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
           {offered.map((tab) => (
             <KitButton data-pf-io={tab} icon={<ActionGlyph tab={tab} />} key={tab} onClick={() => onPage(tab)} size="md" variant={tab === "deposit" && coins?.length === 0 ? "primary" : undefined}>{WALLET_TAB_LABEL[tab]}</KitButton>
           ))}
+          {onSwap && <KitButton aria-haspopup="dialog" icon={<SwapIcon />} onClick={() => onSwap()} size="md">Swap</KitButton>}
         </div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}
         {/* An empty wallet keeps the heading's box and hides its ink, so the empty note lands where the skeleton stood. */}
@@ -449,7 +450,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
   );
 }
 
-function CoinList({ coins, firstHeld, onSellAll, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; firstHeld: number; onSellAll: () => void; onSwap?: (key: string) => void; portfolio: DesktopPortfolioProps }>) {
+function CoinList({ coins, firstHeld, onSellAll, onSwap, portfolio }: Readonly<{ coins: DesktopPortfolioProps["coins"]; firstHeld: number; onSellAll: () => void; onSwap?: (key?: string) => void; portfolio: DesktopPortfolioProps }>) {
   // A sold coin's neighbours glide into its place, as rows do on Home. The first rows land without motion.
   const list = useRankMotion<HTMLUListElement>("coins", { group: coins === null ? "loading" : "coins", order: coins?.map((coin) => coin.key).join() });
   let body: ReactNode;
@@ -556,7 +557,7 @@ function GainCell({ coin, missing }: Readonly<{ coin: DesktopPortfolioCoin; miss
 }
 
 /** Sell and the one-tap buy; cash swaps instead. */
-function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; onSwap?: (key: string) => void }>) {
+function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; onSwap?: (key?: string) => void }>) {
   const { buy } = coin;
   if (!buy) {
     return (
@@ -574,7 +575,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
   );
 }
 
-function Row({ coin, portfolio, gap, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; gap: boolean; onSwap?: (key: string) => void }>) {
+function Row({ coin, portfolio, gap, onSwap }: Readonly<{ coin: DesktopPortfolioCoin; portfolio: DesktopPortfolioProps; gap: boolean; onSwap?: (key?: string) => void }>) {
   const missing = coin.gainMissing ?? {};
   return (
     <li className={clsx("pf-r", gap ? styles.gap : "")} data-list-row={coin.key} data-pt={coin.symbol}>

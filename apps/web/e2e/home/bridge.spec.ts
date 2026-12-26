@@ -317,7 +317,7 @@ test("desktop: signed out, the header offers no Bridge", async (t) => {
   const home = await openHome(t, { frame: "desktop" });
   await mayan(home.page);
   await home.row("MOON").waitFor();
-  await home.page.getByRole("button", { name: "Swap", exact: true }).first().waitFor();
+  await home.page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Leaderboard" }).waitFor();
   await home.page.locator("[data-shell-desk-header] [data-header-sign-in]").waitFor();
   assert.equal(await home.page.locator("[data-header-preset]").count(), 0);
   assert.equal(await home.page.locator("[data-header-balance]").count(), 0);

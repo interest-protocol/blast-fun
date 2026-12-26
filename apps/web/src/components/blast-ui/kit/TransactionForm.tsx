@@ -234,6 +234,8 @@ export function FormSetting({ label, htmlFor, children, more, open = false }: Re
   open?: boolean;
 }>) {
   const line = useRef<HTMLDivElement>(null);
+  const inside = useRef<HTMLDivElement>(null);
+  useOpenedInView(inside, open);
   const setting = <div ref={line} className={styles.setting}>
     {htmlFor ? <label htmlFor={htmlFor}>{label}</label> : <span>{label}</span>}
     <div>{children}</div>
@@ -242,8 +244,24 @@ export function FormSetting({ label, htmlFor, children, more, open = false }: Re
   const itsSwitch = () => line.current?.querySelector<HTMLElement>("[role='switch']") ?? null;
   return <div>
     {setting}
-    <Collapse focusOnClose={itsSwitch} keepMounted={false} open={open}><div className={styles.more}>{more}</div></Collapse>
+    <Collapse focusOnClose={itsSwitch} keepMounted={false} open={open}><div className={styles.more} ref={inside}>{more}</div></Collapse>
   </div>;
+}
+
+/** What a press opened never stays behind the form's pinned button: once it has its height, it scrolls just clear of it. */
+function useOpenedInView(inside: RefObject<HTMLDivElement | null>, open: boolean): void {
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const opened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opened) return;
+    let gone = false;
+    const growing = inside.current?.parentElement?.getAnimations?.() ?? [];
+    void Promise.allSettled(growing.map((each) => each.finished)).then(() => {
+      if (!gone) inside.current?.scrollIntoView?.({ block: "nearest" });
+    });
+    return () => { gone = true; };
+  }, [inside, open]);
 }
 
 /** A group of settings behind one full-width button: its name, then what is set in it now. It opens in one move. */

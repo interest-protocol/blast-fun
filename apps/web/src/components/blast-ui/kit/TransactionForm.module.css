@@ -30,7 +30,8 @@
 .setting > :last-child:has(> :nth-child(2)) { display: contents; }
 .setting > :last-child > :nth-child(2):last-child { min-inline-size: 11.75rem; justify-content: space-between; }
 
-.more { padding-block-start: var(--blast-space-2); }
+/* The margin is the pinned button's height, over what covers the window's foot. */
+.more { padding-block-start: var(--blast-space-2); scroll-margin-block-end: calc(6rem + var(--dock-lift, 0px)); }
 
 /* A group of settings behind a button as wide as the fields above it. What is set in it reads at its end, as a setting's does. */
 [data-blast-ui] .section.section.section { --control-height: 2.75rem; inline-size: 100%; max-inline-size: none; }

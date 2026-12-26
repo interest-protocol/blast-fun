@@ -106,7 +106,7 @@ const PHONE_WALLET: PortfolioWalletProps = {
 
 /** The phone wallet sheet open on its money; `wallet` changes it. */
 export function PortfolioWalletExample({ wallet = PHONE_WALLET }: Readonly<{ wallet?: PortfolioWalletProps }>) {
-  return <PhoneWalletSheet onAction={noop} onOpenChange={noop} open wallet={wallet} />;
+  return <PhoneWalletSheet onAction={noop} onSwap={noop} onOpenChange={noop} open wallet={wallet} />;
 }
 
 export const DOWN_DAY: PortfolioWalletProps = {
