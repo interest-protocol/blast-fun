@@ -3830,6 +3830,8 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     await admin.query("UPDATE coins SET metadata=jsonb_build_object('dev',$1::text) WHERE coin_type=$2", [W.mayaA, coinsByPercent.get(70)]);
     // A curve at 45 % traded a minute ago: fill alone orders the column, so it trails every dormant curve.
     const traded = await curve("e45", "T45", 45, DAY);
+    // Just launched and empty: the hundred curves above are all fuller, and New holds it all the same.
+    await curve("e00", "FRESH", 0, MINUTE);
     // A month old, so no recent-launch list holds it, and the widest held: a filter must still find it first.
     const old = await curve("e04", "OLD44", 44, 30 * DAY);
     await seedChainRead(admin, {
@@ -3879,7 +3881,7 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     const symbolsOf = (column: keyof AppHome["columns"]) => page.columns[column].map((coin) => coin.symbol);
     assert.deepEqual(symbolsOf("graduating"), ["READY", ...dormant.map((percent) => `D${percent}`), ...Array.from({ length: 10 }, (_, i) => `MID${i}`)]);
     assert.deepEqual(page.columns.graduating.map((coin) => coin.progress_bps), [10_000, ...dormant.map((percent) => percent * 100), ...Array(10).fill(5_500)]);
-    assert.deepEqual(symbolsOf("new"), ["HALO", "T45", "OLD44", ...Array.from({ length: APP_HOME_COLUMN_ROWS - 3 }, (_, i) => `LOW${i}`)], "the open presale first, even at 0.17 %, then fullest first and the newest launch");
+    assert.deepEqual(symbolsOf("new"), ["HALO", "T45", "OLD44", ...Array.from({ length: APP_HOME_COLUMN_ROWS - 4 }, (_, i) => `LOW${i}`), "FRESH"], "the open presale first, even at 0.17 %, then fullest first, and the newest launch however empty");
     assert.deepEqual(page.columns.new.filter((coin) => coin.allowlisted !== undefined).map((coin) => [coin.symbol, coin.allowlisted]), [["HALO", true]], "a presale without a wallet cap has an allowlist, and only a presale says so");
     assert.ok(page.columns.graduated.length > 0 && page.columns.graduated.every((coin) => coin.lifecycle === "migrated"), "Graduated holds migrated coins only");
     const row = (symbol: string) => [...page.columns.new, ...page.columns.graduating].find((coin) => coin.symbol === symbol)!;
@@ -3962,7 +3964,7 @@ test("App Home: Bonding is every curve at 50 % or more by fill, however many low
     assert.deepEqual(await lane("new", "min_holders=251"), ["OLD44"]);
     assert.deepEqual(await lane("new", "min_holders=6"), ["OLD44", "LOW104"], "T45 shows 5: its 42 is not committed yet");
     assert.deepEqual((await lane("new", "min_holders=5")).slice(0, 2), ["T45", "OLD44"]);
-    assert.deepEqual((await lane("new", "age_minutes=3")).filter((symbol) => symbol !== "HALO"), ["LOW0", "LOW1", "LOW2"]);
+    assert.deepEqual((await lane("new", "age_minutes=3")).filter((symbol) => symbol !== "HALO"), ["LOW0", "LOW1", "LOW2", "FRESH"]);
     assert.deepEqual(await lane("graduating", "min_holders=60"), ["D75"]);
     assert.deepEqual(await lane("graduating", "progress_bps=9000"), ["READY", "D99", "D95", "D90"]);
     assert.deepEqual(await lane("graduated", "min_holders=41"), ["ORBIT"]);

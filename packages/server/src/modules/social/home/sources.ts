@@ -2,7 +2,7 @@ import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-mode
 import { ecosystemListCoins, fromCatalog, trackedPoolCoins, usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { exactPools, isExactPoolCoin, poolDetails, type MarketPool } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS, APP_HOME_NEWEST_SEATS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
@@ -205,19 +205,20 @@ const LANE_CURVES = 2 * APP_HOME_COLUMN_ROWS;
 /**
  * The first `LANE_CURVES` of those curves on each side of `APP_HOME_BONDING_MIN_BPS`, in the lanes' own orders
  * (`compareNewProgress`, `compareBondingProgress`): what the app Home reads without a filter, so the per-coin reads see
- * at most 80 curves however many exist. A curve whose target is dust takes no place in Bonding, where the lane drops it.
+ * at most 85 curves however many exist: New's newest launches (`APP_HOME_NEWEST_SEATS`) come too, however empty. A curve whose target is dust takes no place in Bonding, where the lane drops it.
  */
 export const HOME_LANE_CURVE_SOURCES = `(SELECT f.source_id,f.presale_id,f.sale_token,f.sale_symbol,f.sale_name,f.sale_icon_url,
   f.sale_decimals,f.lifecycle,f.venue,f.pool_id,f.quote_type,f.quote_symbol,f.quote_decimals,
   f.start_ms,f.end_ms,f.raise_target,f.total_commitments,f.participants,f.tracked_pool_only
   FROM (
     SELECT c.*,row_number() OVER (PARTITION BY c.progress_bps >= ${APP_HOME_BONDING_MIN_BPS}
-      ORDER BY c.progress_bps DESC,CASE WHEN c.progress_bps < ${APP_HOME_BONDING_MIN_BPS} THEN c.launched_ms END DESC NULLS LAST,c.source_id COLLATE "C") AS place
+      ORDER BY c.progress_bps DESC,CASE WHEN c.progress_bps < ${APP_HOME_BONDING_MIN_BPS} THEN c.launched_ms END DESC NULLS LAST,c.source_id COLLATE "C") AS place,
+      row_number() OVER (PARTITION BY c.progress_bps >= ${APP_HOME_BONDING_MIN_BPS} ORDER BY c.launched_ms DESC NULLS LAST,c.progress_bps DESC,c.source_id COLLATE "C") AS newest
     FROM ${fillingCurves(",c.launched_ms,c.progress_bps,c.dust_target", `,lp.created_at_ms AS launched_ms,${dustTargetSql} AS dust_target,
       CASE WHEN lp.lifecycle='migration_ready' THEN 10000 ELSE div(lp.quote_reserve * 10000, nullif(lp.graduation_target, 0)) END AS progress_bps`)} c
     WHERE c.progress_bps < ${APP_HOME_BONDING_MIN_BPS} OR NOT c.dust_target
   ) f
-  WHERE f.place <= ${LANE_CURVES})`;
+  WHERE f.place <= ${LANE_CURVES} OR (f.newest <= ${APP_HOME_NEWEST_SEATS} AND f.progress_bps < ${APP_HOME_BONDING_MIN_BPS}))`;
 
 /**
  * Discover's New list (`stage=new`): the coins launched after `from` (a

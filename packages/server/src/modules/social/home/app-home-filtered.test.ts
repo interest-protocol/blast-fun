@@ -145,6 +145,15 @@ test("a lane past 20 rows keeps five seats for its presales, even ones nobody ba
   assert.deepEqual(rows.slice(-2), ["0xd3::c::C", "0xd4::c::C"]);
 });
 
+test("New keeps its five newest launches however empty, in their own place, and a paid coin changes none of it", () => {
+  const curves = base(Array.from({ length: 30 }, (_, index) => curve(`c${index}`, 100 + index * 100, { launched: CLOCK - (index + 1) * MINUTE })));
+  const rows = appHomeColumns({ curves, all: base([]) }, "24h").new.map(({ coinType }) => coinType);
+  assert.equal(rows.length, 20);
+  assert.deepEqual(rows, [...Array.from({ length: 15 }, (_, index) => `c${29 - index}`), "c4", "c3", "c2", "c1", "c0"]);
+  const paid = { ...base([curve("c9", 1_000, { cap: 50_000 })]), promotions: [{ coinKey: "c9", startedAtMs: 1, endsAtMs: CLOCK + MINUTE }] };
+  assert.deepEqual(appHomeColumns({ curves, all: base([]), sales: paid as never }, "24h").new.map(({ coinType }) => coinType), rows);
+});
+
 test("a catalog pool or an open sale of the same coin leaves its filling curve in Bonding: only a graduated coin moved", () => {
   const all = base([
     graduate("pool", { facts: { tracked_pool_only: true, curve_lifecycle: null } }),

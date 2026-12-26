@@ -1440,8 +1440,8 @@ export type HomeDiscoverBase = Readonly<{
  * (`homeNewCoinSources`); every other stage, the whole list.
  */
 const baseSetOf = (stage: HomeBaseStage) => (stage === "almost" || stage === "new" || isFillingBase(stage) ? stage : "all");
-/** The curves the app Home picks New and Bonding from: the fullest of each (`HOME_LANE_CURVE_SOURCES`). */
-export const LANE_CURVES_BASE = "app_lanes";
+/** The curves the app Home picks New and Bonding from (`HOME_LANE_CURVE_SOURCES`). Its number changes with their rules: copies of two releases share the facts. */
+export const LANE_CURVES_BASE = "app_lanes_2";
 /** Every curve still filling: what a filtered app Home picks them from instead, whatever the filters. */
 export const FILLING_CURVES_BASE = "app_filling";
 type FillingBase = typeof LANE_CURVES_BASE | typeof FILLING_CURVES_BASE;

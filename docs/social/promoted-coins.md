@@ -115,8 +115,8 @@ Trending lists only the live curves somebody traded inside the window, and a
 quiet coin is exactly the kind whose owner buys a spot. So the paid coins the
 list leaves out are read by id and added to its candidates on every read
 (`readUnlistedPaidFacts`), and the rule that hides coins without a trade in the
-window skips them. The Launches board reads the 40 fullest curves of a column,
-so it takes a paid coin that is not among them from the same list
+window skips them. The Launches board reads the 40 fullest curves of a column
+(and New's five newest), so it takes a paid coin that is not among them from the same list
 (`paidLaneCoins`). The live lanes carry a paid coin's numbers in its column
 without a place in the order.
 
