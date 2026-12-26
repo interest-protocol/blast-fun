@@ -604,8 +604,8 @@ test("a graduated pool waits for proof of its price and names its move as the la
     container.remove();
   });
   // A pool price in atoms per atom: 0.0004127 is $0.4127 a token (9 and 6 decimals, USDC at par before its first streamed rate).
-  const publish = (price: string, checkpoint: number, behindFence?: true) => act(async () => publishChartPrice(poolKey, {
-    poolKey, cursor: null, price, behindFence,
+  const publish = (price: string, checkpoint: number, behindFence?: true, retained?: true) => act(async () => publishChartPrice(poolKey, {
+    poolKey, cursor: null, price, behindFence, retained,
     provenance: { source: "blast-infra", network: "mainnet", deployment: null, checkpoint, timestampMs: FIXTURE_NOW + checkpoint, observedAt: FIXTURE_NOW + checkpoint, lagMs: 0 } as never,
   }));
   await act(async () => root.render(withQueryClient(client, <SaleMarket nowMs={FIXTURE_NOW} sale={detail.presale} terms={detail.terms} />)));
@@ -623,6 +623,11 @@ test("a graduated pool waits for proof of its price and names its move as the la
   assert.equal(headline()?.getAttribute("data-timing-state"), "settled", "an empty read past the latest known pool change counts");
   await act(async () => publishChartPrice(poolKey, null));
   assert.equal(headline()?.getAttribute("data-timing-state"), "pending", "expired proof no longer counts");
+  await publish("0.0004127", -1, true, true);
+  assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127", "a tab shown again keeps its last price, whatever the pool did since");
+  await publish("0.0004127", -1);
+  assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127", "a first answer from before the pool's last change does not blank it");
+  assert.equal(headline()?.getAttribute("data-timing-state"), "pending", "and does not confirm it");
   await publish("0.0004127", 5, true);
   assert.equal(container.querySelector("[data-cap-price]")?.textContent, "Price $0.4127", "the last price stays visible while the feed catches up");
   assert.equal(headline()?.getAttribute("data-timing-state"), "pending");

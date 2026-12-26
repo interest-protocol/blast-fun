@@ -7,6 +7,7 @@ import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 import { batchWorld } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { SellAllCoin, SellAllSource } from "./sell-all-model.ts";
 import type { ManySale } from "./use-portfolio-sales.tsx";
@@ -15,12 +16,14 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { environmentManager } = await import("@tanstack/react-query");
+const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
 const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
 const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { priceQuery } = await import("../../prices/price-client.ts");
+const { useQuoteUsdState } = await import("../../prices/use-quote-usd.ts");
 const { SellAllFigure, SellAllPanel } = await import("./SellAllPanel.tsx");
 const { toast } = await import("sonner");
 
@@ -97,6 +100,33 @@ test("40 coins only our server can route: none is asked for behind the button, a
   assert.equal(container.querySelectorAll('[role="checkbox"][aria-checked="true"]').length, 40, "they can still be sold");
   await pass(65_000);
   assert.equal(served.length, 40, "two repeats later");
+});
+
+// This fails if a returning tab judges a sale's price against the payout coin's rate from before it was away.
+test("the list asks for no price while the payout coin's rate is from before the tab was away", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  t.after(() => original ? Object.defineProperty(globalThis, "WebSocket", original) : Reflect.deleteProperty(globalThis, "WebSocket"));
+  let stream: MarketStreamListener | undefined;
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ priceCoins, listener }: { priceCoins?: readonly string[]; listener: MarketStreamListener }) => {
+    if (priceCoins?.length) stream = listener;
+    return { state: () => "live", ready: () => true, stop: () => undefined };
+  });
+  const { routes, show, pass } = shelf(t, [coin(1)], (request) => routed(request, 13_000_000_000n), "sui");
+  const price = () => ({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [{ coin_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: "3", as_of_ms: Date.now(), fresh_until_ms: Date.now() + 60_000 }] });
+  // The page behind the list already follows the rate.
+  function PageRate() { useQuoteUsdState(SOCIAL_TRADE_BASE_COINS.sui, { live: true }); return null; }
+  const page = createRoot(document.createElement("div"));
+  const pageClient = createTestQueryClient();
+  t.after(async () => { await act(async () => page.unmount()); pageClient.clear(); });
+  await act(async () => page.render(<QueryProvider client={pageClient}><PageRate /></QueryProvider>));
+  assert.ok(stream);
+  await act(async () => { stream!.prices?.(price()); stream!.state("live"); stream!.state("paused"); stream!.state("connecting"); });
+  await show("list");
+  assert.equal(routes.length, 0);
+  await act(async () => { stream!.prices?.(price()); stream!.state("live"); });
+  await pass(1_000);
+  assert.ok(routes.length > 0);
 });
 
 test("a coin that lost its tick to its price stays unticked when the price comes back, until the trader ticks it", async (t) => {

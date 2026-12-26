@@ -63,7 +63,7 @@ export type SellAllPrices = Readonly<{
 export function useSellAllPrices({ source, payout, curves, live, shownOn }: Readonly<{ source: SellAllSource; payout: QuickPay; curves: CurveChain | null; live: boolean; shownOn: "button" | "list" }>): SellAllPrices {
   const client = useAppQueryClient();
   const kit = useTradeKit();
-  const { rate, pending } = useQuoteUsdState(SOCIAL_TRADE_BASE_COINS[payout], { live: true });
+  const { rate, pending, late } = useQuoteUsdState(SOCIAL_TRADE_BASE_COINS[payout], { live: true });
   const payoutUsd = rate === null ? null : Number(rate);
   const list = shownOn === "list";
   const [opening] = useState(() => Date.now());
@@ -83,8 +83,8 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
     const pricing = { payout, slippageBps, payoutUsd, kit, asks, plan: list ? readPlan : knownPlan, curves };
     return answerInTime(() => estimateSale(pricing, coin, signal), PRICE_WITHIN_MS, "This price took too long.");
   });
-  // A coin's part of its worth needs the payout coin's rate.
-  const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && (list || !isDust(coin));
+  // A coin's part of its worth needs the payout coin's rate, and a current one: it decides which sales lose too much.
+  const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && !late && (list || !isDust(coin));
 
   const reads = useQueries({
     queries: coins.map((coin) => {

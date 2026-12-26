@@ -2,7 +2,6 @@ import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 
 import { tabMarketStream, type MarketStreamHub, type MarketStreamState, type MarketStreamSubscription } from "../market-stream-hub.ts";
 import { SLOW_READ_MS } from "../blast-infra-browser.ts";
@@ -83,11 +82,11 @@ type Options = Readonly<{
 const KEPT_PRICE_MS = WORKLOAD_ROUTES.market.maxLagMs;
 
 /**
- * How much longer a price may stay whose live data ended `age` ms ago. That can be long ago when the loss is
- * noticed, as after a computer slept: a read then has at least `RETURN_MS` to replace the price, unless it is too old to show.
+ * How much longer a price may stay on a page in view whose live data ended `age` ms ago. A page silent for longer than
+ * the limit was not watched meanwhile, as after a computer slept: it gets the whole limit, as a tab shown again does.
  */
 function keptFor(age: number): number {
-  return age > PORTFOLIO_PRICE_MAX_AGE_MS ? 0 : Math.max(RETURN_MS, KEPT_PRICE_MS - age);
+  return age > KEPT_PRICE_MS ? KEPT_PRICE_MS : Math.max(RETURN_MS, KEPT_PRICE_MS - age);
 }
 /** Frames one pool may hold while its history read runs; past either bound the pool is fenced again. */
 const MAX_BUFFER_FRAMES = 128;
@@ -281,6 +280,8 @@ export class ChartStream {
     const lostSocket = socketLost(state, this.visible());
     // Nobody sees a hidden tab: the screen stays as it was, and the read after its return replaces it.
     if (state === "paused" && !lostSocket) {
+      // A hidden tab paints nothing, so trades since it was hidden still wait for a frame: they are the last price.
+      this.publishPool(key);
       this.voidReads(pool);
       pool.away = true;
       pool.parkedAt ??= this.now() - silentMs;
@@ -288,7 +289,7 @@ export class ChartStream {
       return;
     }
     if (leftPool(state)) pool.away = true;
-    if (pool.parkedAt !== null) this.shown(key, pool.parkedAt);
+    if (pool.parkedAt !== null) this.shown(key, pool);
     // A result held only by the live stream ends with it; the reads that now run bring a proven one.
     if (!lostSocket && state !== "live" && pool.priceHeld && !pool.priceKept) this.invalidatePrice(key);
     this.holdLiveEmptyPrice(key, pool);
@@ -301,20 +302,26 @@ export class ChartStream {
     else this.dropFence(pool);
   }
 
-  /** The tab is shown again, on or offline. */
-  private shown(key: string, parkedAt: number): void {
-    this.pools.get(key)!.parkedAt = null;
-    const left = keptFor(this.now() - parkedAt);
-    if (left) this.keepPrice(key, left);
-    else this.endPrice(key);
+  /**
+   * The tab is shown again, on or offline. However long it was away, its last price stays while live data returns:
+   * the trader looks for that figure first. It is marked, so the page says it is late and prices no order with it.
+   */
+  private shown(key: string, pool: Pool): void {
+    pool.parkedAt = null;
+    this.keepPrice(key, KEPT_PRICE_MS);
+    const read = chartPriceRead(key);
+    if (pool.priced && read?.price != null) publishChartPrice(key, { ...read, behindFence: true, quiet: true, retained: true });
   }
 
-  /** The shown price stays for `ms` with no live data behind it. */
+  /** The shown price stays for `ms` in view with no live data behind it. Out of sight again, it waits for the next return. */
   private keepPrice(key: string, ms: number): void {
     const pool = this.pools.get(key)!;
     pool.cancelPriceExpiry?.();
     pool.priceKept = true;
-    pool.cancelPriceExpiry = this.schedule(() => this.endPrice(key), ms);
+    pool.cancelPriceExpiry = this.schedule(() => {
+      if (this.visible()) this.endPrice(key);
+      else if (pool.parkedAt === null) this.keepPrice(key, RETURN_MS);
+    }, ms);
   }
 
   private endPrice(key: string): void {
@@ -399,11 +406,10 @@ export class ChartStream {
     const hadPublication = this.pending.delete(key);
     this.pendingPrices.delete(key);
     if (hadPublication && pool.section) this.options.onSection(key, pool.section, pool.page?.migration ?? null);
-    const left = keptFor(silentMs);
-    if (pool.priceMissing || !read || read.price === null || !left) return this.invalidatePrice(key);
+    if (pool.priceMissing || !read || read.price === null) return this.invalidatePrice(key);
     // A price kept since an earlier drop had no live data since: its deadline stands.
-    if (!pool.priceKept) this.keepPrice(key, left);
-    publishChartPrice(key, { ...read, behindFence: true, quiet: true });
+    if (!pool.priceKept) this.keepPrice(key, keptFor(silentMs));
+    publishChartPrice(key, { ...read, behindFence: true, quiet: true, ...(silentMs > KEPT_PRICE_MS && { retained: true }) });
   }
 
   /** The shown history is no longer proven current: it stays on screen, marked delayed. */

@@ -760,7 +760,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   const recent = context && !chart && <ChartLastTrade placement="headline" />;
   const currency = useCoinPriceCurrency();
   const returns = useCoinReturns({ coinType: view.identity.coinType, decimals: units?.memeDecimals, enabled: !!chart, day, stats,
-    live: liveUsdPrice(units, currency?.rate, priceRead), launchedMs: view.curve?.launch.createdAtMs });
+    live: liveUsdPrice(units, currency, priceRead), launchedMs: view.curve?.launch.createdAtMs });
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
   const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
@@ -805,14 +805,16 @@ function curveGraduation(graduated: boolean, lifecycle: string | null, view: Vie
 }
 
 /**
- * The share card's price: the headline's own, which the card waits for (`capPending`) while the headline does. With
+ * The share card's price: the headline's own, which the card waits for (`capPending`) while the headline does, or
+ * while the headline only keeps a price or rate from before the tab was away: a card is a picture that stays. With
  * no headline price it is the curve's price as the page read it, never one from before the viewer's own trade.
  */
 function useSharePrice(launchId: string, view: View, checkpoint: number | null, read: ChartPriceRead | null, priced: boolean) {
   const ownTrade = useOwnTradeCheckpoint(launchId);
+  const late = useCoinPriceCurrency()?.late === true || (read?.price != null && read.retained === true);
   const beforeOwnTrade = ownTrade !== null && (checkpoint === null || checkpoint < ownTrade);
   const curvePrice = view.lifecycle === "migrated" || beforeOwnTrade ? null : view.economics?.price;
-  return { price: read?.price ?? curvePrice, capPending: priced && read === null, ownTrade };
+  return { price: read?.price ?? curvePrice, capPending: priced && (read === null || late), ownTrade };
 }
 
 /** The share card's facts, from the figures the page already shows. */

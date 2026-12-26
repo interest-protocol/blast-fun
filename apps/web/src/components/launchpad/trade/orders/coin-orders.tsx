@@ -27,7 +27,7 @@ type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: num
  * returns the wallet's open orders for the position slot. Pages without a
  * position slot get neither.
  */
-export function useCoinOrdersLink({ coinType, quoteType, capUsd, quotePerToken, quoteUsd, units }: Readonly<{
+export function useCoinOrdersLink({ coinType, quoteType, capUsd, quotePerToken, quoteUsd, units, behind = false }: Readonly<{
   coinType: string | null;
   /** The coin the page's market ticket pays with; orders trade against it too. */
   quoteType: string | null | undefined;
@@ -36,10 +36,12 @@ export function useCoinOrdersLink({ coinType, quoteType, capUsd, quotePerToken, 
   quotePerToken: string | null;
   quoteUsd: string | null;
   units: Units | null;
+  /** The price waits for live data to confirm it (`behindFence`), and so does the ticket. */
+  behind?: boolean;
 }>): ReactNode {
   const placed = useHasOrdersPlace();
   const rateLate = useCoinPriceCurrency()?.late === true;
-  usePublishedMarket({ coinType, quote: units && { coinType: quoteType, symbol: units.quoteSymbol, decimals: units.quoteDecimals }, capUsd, quotePerToken, quoteUsd }, placed && !rateLate);
+  usePublishedMarket({ coinType, quote: units && { coinType: quoteType, symbol: units.quoteSymbol, decimals: units.quoteDecimals }, capUsd, quotePerToken, quoteUsd }, placed && !rateLate && !behind);
   if (!placed || !coinType || !units) return null;
   return <CoinOrdersPlacement><WalletOrders coinType={coinType} units={units} /></CoinOrdersPlacement>;
 }
