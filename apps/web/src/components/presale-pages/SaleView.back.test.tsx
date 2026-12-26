@@ -109,6 +109,9 @@ test("the way back stays while a presale opens under the reader", async (t) => {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   const client = createTestQueryClient();
+  // The page opens once the viewer's part is read again: held here, so its loading moment lasts until this test has looked.
+  const read = Promise.withResolvers<void>();
+  t.mock.method(client, "invalidateQueries", () => read.promise);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const show = (phase: typeof detail.presale.phase) => act(async () => root.render(withQueryClient(client, <HeaderExtrasProvider>
     <HeaderBack />
@@ -120,6 +123,7 @@ test("the way back stays while a presale opens under the reader", async (t) => {
   await show("open");
   assert.ok(container.querySelector('[data-sale-transition="loading"]'));
   assert.equal(back(), "/?w=7d", "while the skeleton stands over the page");
+  read.resolve();
   await waitFor(() => container.querySelector('[data-sale-transition="ready"]') !== null, "the opened presale");
   assert.equal(back(), "/?w=7d");
 });
