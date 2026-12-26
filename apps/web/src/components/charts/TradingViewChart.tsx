@@ -18,8 +18,8 @@ import type {
   TickMarkType,
   Time,
 } from "lightweight-charts";
-import { useIsDark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { readChartColor } from "./chart-colors.ts";
+import { usePageTheme } from "./use-page-theme.ts";
 import { chartNumber } from "./chart-price";
 import {
   atLiveEdge,
@@ -178,11 +178,13 @@ function useTradingViewPlot({
   const active = useRef<ChartHandle | null>(null);
   const returnLive = useRef<(() => void) | null>(null);
   const savedView = useRef<Readonly<{ rollingWindow: boolean; view: SavedChartView | CoinChartView }> | null>(null);
+  /** The price range a reader set by hand. New colours draw the chart again, and must not put it back. */
+  const savedPrices = useRef<PricesByHand | null>(null);
   const [failed, setFailed] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [firstFramePainted, setFirstFramePainted] = useState(false);
   const zoomHint = useZoomHint();
-  const dark = useIsDark();
+  const theme = usePageTheme();
   const coinViewport = liveViewport && interactive;
   const ready = useEffectEvent((handle: ChartHandle) => onReady?.(handle));
   const handoffPreview = useEffectEvent(() => preview && !firstFramePainted
@@ -427,6 +429,8 @@ function useTradingViewPlot({
         if (event.time !== undefined) select(Number(event.time) * 1000);
       });
       restoreView(chart, previousView, times);
+      restorePrices(chart, savedPrices.current, theme);
+      savedPrices.current = null;
       retone(chart.timeScale().getVisibleRange());
       node!.dataset.ready = "true";
       setFailed(false);
@@ -531,6 +535,7 @@ function useTradingViewPlot({
       const scale = viewReady ? chart?.timeScale() : undefined;
       const logical = coinViewport && scale ? viewport.read() : null;
       const range = scale?.getVisibleRange();
+      savedPrices.current = viewReady && chart ? pricesByHand(chart, theme) : null;
       if (scale && logical && times.length) {
         savedView.current = { rollingWindow, view: { logical, times, width: scale.width() } };
       } else if (range && times.length) {
@@ -552,7 +557,7 @@ function useTradingViewPlot({
     coinViewport,
     intervalMs,
     scaleMargins,
-    dark,
+    theme,
   ]);
 
   useLayoutEffect(() => {
@@ -675,6 +680,18 @@ function restoreView(chart: IChartApi, previous: SavedChartView | CoinChartView 
   const range = restoredChartRange(previous, times.at(-1)! / 1000);
   if (range) scale.setVisibleRange({ from: chartTimestamp(range.from * 1000), to: chartTimestamp(range.to * 1000) });
   else scale.fitContent();
+}
+
+type PricesByHand = Readonly<{ theme: string; range: IRange<number> }>;
+
+function pricesByHand(chart: IChartApi, theme: string): PricesByHand | null {
+  const scale = chart.priceScale("right");
+  const range = scale.options().autoScale ? null : scale.getVisibleRange();
+  return range && { theme, range };
+}
+
+function restorePrices(chart: IChartApi, saved: PricesByHand | null, theme: string) {
+  if (saved && saved.theme !== theme) chart.priceScale("right").setVisibleRange(saved.range);
 }
 
 /** Keep fractional bar positions so an incoming bucket cannot round away the reader's zoom. */
