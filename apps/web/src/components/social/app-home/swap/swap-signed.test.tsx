@@ -110,7 +110,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
   /** Where the window led: closed, and the page it opened. */
   const left: string[] = [];
   const router = { push: (path: string) => { left.push(path); } };
-  const gates = { quote: gate(), wallet: gate(), balance: gate(), signature: gate(), trade: gate() };
+  const gates = { quote: gate(), wallet: gate(), balance: gate(), signature: gate(), trade: gate(), lookup: gate() };
   let here: Trader | null = FIRST;
   const chain = createTradeFixtureChain({ meme: { [FIRST.signer.address]: 5_000_000_000_000n, [NEXT.signer.address]: 5_000_000_000_000n }, ...launch });
   page.chain = { client: chain.client, manifest: NON_PRODUCTION_MANIFEST, mode: "non-production" };
@@ -137,6 +137,7 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
     }
     if (path.includes("/me/portfolio")) return Response.json(READY_PORTFOLIO);
     if (path.includes("/trades/coins?")) return Response.json({ coins: [toad], next_cursor: null });
+    await gates.lookup.passed;
     return Response.json({}, { status: 503 });
   });
   const watched = (trader: Trader) => ({ ...trader.signer, signTransaction: async (bytes: Uint8Array) => {
@@ -229,7 +230,11 @@ async function open(t: TestContext, request: SwapOpen, curves: boolean, launch: 
       await draw();
     },
     /** The answer to which launch a picked coin belongs to. */
-    launchFound: () => act(async () => { client.setQueryData(queryKeys.workspace.curveLaunch("mainnet", TRADE_MEME_TYPE), TRADE_LAUNCH_ID); }),
+    launchFound: () => act(async () => {
+      const queryKey = queryKeys.workspace.curveLaunch("mainnet", TRADE_MEME_TYPE);
+      await client.cancelQueries({ queryKey });
+      client.setQueryData(queryKey, TRADE_LAUNCH_ID);
+    }),
     /** The trader closes the window, and opens it again for another coin. */
     reopen: async (next: SwapOpen) => {
       opened = null;
@@ -309,6 +314,8 @@ for (const [how, launch, shows] of [["SUI", {}, "Blast curve"], ["another coin",
     t.after(() => behind.remove());
     behind.focus();
     const swap = await open(t, {}, true, launch);
+    // Left to fail, the lookup of the coin's curve would sometimes be over before the answer below.
+    swap.gates.lookup.hold();
     let ringed = 0;
     behind.addEventListener("focus", () => { ringed += 1; });
     await swap.amountField();
