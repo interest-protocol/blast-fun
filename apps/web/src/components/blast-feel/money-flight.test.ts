@@ -15,6 +15,8 @@ const scope = new FeelScope(dom.window as unknown as FeelScopeHost);
 const BALANCE: Point = { x: 500, y: 700 };
 const COIN: Point = { x: 100, y: 200 };
 const layers = () => document.querySelectorAll("[data-money-flight]").length;
+const aFrame = () => new Promise((resolve) => setTimeout(resolve, 40));
+const inSight = () => [...document.querySelectorAll<HTMLElement>("[data-money-flight]:not([hidden])")];
 
 /** One trade's money, and what it did since the last look. */
 function trade(t: TestContext, given: Partial<MoneyFlight> = {}) {
@@ -23,7 +25,7 @@ function trade(t: TestContext, given: Partial<MoneyFlight> = {}) {
   let seen = motion.all.length;
   const coin = given.coin ?? (() => COIN);
   const answer = ended.then((how) => ({ end: how, seen: coin() !== null }));
-  const over = flyMoney(scope, { side: "buy", src: "/sui.svg", coins: 3, balance: () => BALANCE, coin, answer, ...given });
+  const over = flyMoney(scope, { side: "buy", src: "/sui.svg", coins: 3, balance: () => BALANCE, coin, key: "cat", answer, ...given });
   t.after(async () => {
     end("unknown");
     for (let round = 0; layers() > 0 && round < 10; round += 1) { motion.finishAll(); await breath(); }
@@ -136,14 +138,51 @@ test("a sale pays into the balance, wherever the coin goes meanwhile", async (t)
   await sale.over;
 });
 
-test("many quick buys show three flights at most, and less motion shows none", async (t) => {
-  const buys = Array.from({ length: 6 }, () => trade(t));
+test("every one of many quick buys sends its money, waits over its coin as one, and goes in at its own answer", async (t) => {
+  const buys = ["cat", "cat", "cat", "dog", "dog", "cow", "pig"].map((key) => trade(t, { key }));
   await breath();
-  assert.equal(layers(), 3);
-  for (const buy of buys) buy.end("unknown");
-  for (const buy of buys) await buy.moves();
-  await Promise.all(buys.map((buy) => buy.over));
+  // The first three send all of it, and with those in sight each other one a single piece.
+  assert.equal((await buys[0]!.moves()).length, 3 * 3 + 4);
+  await aFrame();
+  assert.deepEqual([layers(), inSight().length, scope.active().frames], [7, 4, 4], "one for each coin is seen, and only that one follows the page");
 
+  for (const [at, left] of [[0, 4], [1, 4], [2, 3], [4, 3], [3, 2], [5, 1], [6, 0]] as const) {
+    await buys[at]!.moves();
+    buys[at]!.end("confirmed");
+    assert.deepEqual((await buys[at]!.moves()).map(to), at < 3 ? HOME : [[0, 0]], `buy ${at} goes in`);
+    await buys[at]!.over;
+    assert.equal(inSight().length, left, `after buy ${at}`);
+  }
+  assert.equal(layers(), 0);
+});
+
+test("the latest press waits on top, also when an earlier one arrives after it", async (t) => {
+  const [early, late] = [trade(t), trade(t)];
+  const [first, second] = inSight();
+  await breath();
+  const [slow, fast] = [motion.all.slice(-6, -3), motion.all.slice(-3)];
+  for (const move of fast) move.finish();
+  await breath();
+  for (const move of slow) move.finish();
+  await breath();
+  assert.deepEqual(inSight(), [second]);
+  late.end("confirmed");
+  await breath();
+  await breath();
+  assert.ok(inSight().includes(first!), "the one under it is seen once the later one goes in");
+  early.end("confirmed");
+});
+
+test("many sales at once ask nothing of the page before their answer, and pay out in one piece each after three", async (t) => {
+  const sales = Array.from({ length: 5 }, () => trade(t, { side: "sell" }));
+  await breath();
+  await aFrame();
+  assert.deepEqual([layers(), scope.active().frames], [0, 0]);
+  for (const sale of sales) sale.end("confirmed");
+  assert.equal((await sales[0]!.moves()).length, 3 * 3 + 2);
+});
+
+test("less motion shows no money", async (t) => {
   dom.window.reducedMotion = true;
   t.after(() => { dom.window.reducedMotion = false; });
   const still = trade(t);
@@ -157,9 +196,9 @@ test("motion that is switched off stops what flies, and what would still begin",
   const buy = trade(t);
   const sale = trade(t, { side: "sell" });
   assert.equal((await buy.moves()).length, 3);
-  assert.equal(layers(), 2);
+  assert.equal(layers(), 1);
   setMotionMode("Off");
-  await new Promise((resolve) => setTimeout(resolve, 40));
+  await aFrame();
   assert.equal(layers(), 0);
   const before = motion.all.length;
   buy.end("confirmed");
@@ -169,9 +208,21 @@ test("motion that is switched off stops what flies, and what would still begin",
 });
 
 test("a page that is left takes its money with it", async (t) => {
-  const buy = trade(t);
+  const [under, buy, sale] = [trade(t), trade(t), trade(t, { side: "sell" })];
   await buy.moves();
   scope.releaseNodes();
+  sale.end("confirmed");
+  await sale.over;
+  assert.equal(layers(), 0);
+  // A new page, and the same coin before either was answered.
+  const again = trade(t);
+  await again.moves();
+  assert.equal(inSight().length, 1);
+  again.end("confirmed");
+  await again.moves();
+  await again.over;
+  await buy.moves();
+  under.end("confirmed");
   buy.end("confirmed");
   assert.equal((await buy.moves()).length, 0);
   await buy.over;
