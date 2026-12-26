@@ -68,7 +68,7 @@ export type PnlHistory = Readonly<{
   settled: boolean;
   /** How many rows it was made from. */
   rows: number;
-}> & Pick<CostBasisLedger, "observation" | "overLimit" | "unread">;
+}> & Pick<CostBasisLedger, "observation" | "overLimit" | "unread" | "trailing">;
 
 /**
  * Coins held from before the period, a presale claim whose commitments have no dollars, a balance change its trades do
@@ -126,7 +126,7 @@ export function pnlHistory(ledger: CostBasisLedger, observer?: Parameters<typeof
     book: { coins, presales, saleCoins, truncated: ledger.truncated }, assetIds: pnlAssetIds(ledger), heldAssets: ledger.heldAssets ?? [],
     unaccounted, gaps, sold, boughtMs,
     settled: ledger.uncoveredAssets !== undefined, rows: ledger.rows.length,
-    observation: ledger.observation, overLimit: ledger.overLimit, unread: ledger.unread,
+    observation: ledger.observation, overLimit: ledger.overLimit, unread: ledger.unread, trailing: ledger.trailing,
   };
 }
 
@@ -349,6 +349,18 @@ export function unknownReasons({ gaps }: PnlHistory, { assets }: SocialPnl): Rea
     reasons.add(costKnown ? "price" : gaps.get(asset.launch_id ?? asset.presale_id!)!);
   }
   return reasons;
+}
+
+/**
+ * What a total that cannot be known is at least made of: every known part, with nothing for a part nobody can account
+ * for. Null when the next read may know it all: wallets, receipts or prices that are only late say nothing about it.
+ */
+export function countedTotal(history: PnlHistory, wallet: WalletHoldings, { assets, totals }: SocialPnl): string | null {
+  const late = history.book.truncated || history.trailing || !history.settled || wallet.sync.status !== "ready"
+    || wallet.holdings.some(({ missingCurve }) => missingCurve)
+    || assets.some((asset) => asset.total_usd === null && asset.realized_usd !== null && asset.basis_usd !== null);
+  if (late || totals.total_usd !== null) return null;
+  return sum(assets.map((asset) => asset.total_usd ?? asset.realized_usd ?? "0.00"));
 }
 
 /** The Blast launches named by a wallet's indexed history. */

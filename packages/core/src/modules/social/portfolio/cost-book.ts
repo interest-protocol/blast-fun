@@ -47,6 +47,8 @@ export type CostBasisRow = Readonly<{
 export type CostBasisLedger = Readonly<{ rows: readonly CostBasisRow[]; truncated: boolean; overLimit?: true; unread?: true;
   observation?: Readonly<{ checkpoint: string; as_of_ms: number }>;
   uncoveredAssets?: ReadonlySet<string>; heldAssets?: readonly string[];
+  /** The receipts had not reached the read for some coin: what is unknown now can be known in the next read. */
+  trailing?: true;
 }>;
 
 const USD_PLACES = 18;

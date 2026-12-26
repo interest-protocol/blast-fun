@@ -8,7 +8,7 @@ import type { SocialAccountWalletLister } from "@blast/server/modules/social/acc
 import { LEDGER_ACCOUNTS_PER_READ, priceTraderAccounts, traderHoldingsOf, traderPortfolioOf, type PricedTraderAccount } from "@blast/server/modules/social/home/traders.ts";
 import { namedResults, resultCoins, traderResults, type StoredTraderResults } from "@blast/server/modules/social/home/trader-results.ts";
 import { createTraderHistories } from "@blast/server/modules/social/home/trader-histories.ts";
-import { readPnlAssets, unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
+import { countedTotal, readPnlAssets, unknownReasons } from "@blast/server/modules/social/portfolio/pnl.ts";
 
 /**
  * The PnL leaderboard's stored ranking (0215 `social_trader_pnl`): every live account's last
@@ -194,16 +194,27 @@ const UPSERT_COMPLETE = `INSERT INTO social_trader_pnl AS t
   WHERE t.attempted_ms <= EXCLUDED.attempted_ms
   RETURNING t.state`;
 
+/** A total found unknowable keeps its last figure this long. Ours: a trade the indexer has yet to work out takes minutes. */
+export const TRADER_PNL_UNKNOWN_KEEP_MS = 30 * 60_000;
+
+const LIVE_LOWERS = "(t.live_markets->>'pnl_usd')::numeric > $7::numeric";
+
 /**
  * An attempt without a complete figure: a ranked row keeps its figure, digest and state, so it
  * stays listed and stays due (its digest still differs). A new account gets a pending row with no
  * figure, and a row with no history so far becomes one (it may have just traded): the empty digest
  * keeps either in the priority queue, retried every `TRADER_PNL_RETRY_MS`.
+ *
+ * Once the total has been unknowable for `TRADER_PNL_UNKNOWN_KEEP_MS`, the figure goes down to what still counts
+ * (`countedTotal`: `$6`, and `$7` for live markets). It never goes up that way, and the account stays listed.
  */
 const UPSERT_ATTEMPT = `INSERT INTO social_trader_pnl AS t (account_id, state, wallets_digest, attempted_ms, live_markets, live_holdings, live_results)
   VALUES ($1::uuid, 'pending', '', $2::bigint, $3::jsonb, $4::jsonb, $5::jsonb)
   ON CONFLICT (account_id) DO UPDATE SET attempted_ms = EXCLUDED.attempted_ms, live_holdings = coalesce(EXCLUDED.live_holdings, t.live_holdings),
-    live_markets = coalesce(EXCLUDED.live_markets, t.live_markets), live_results = coalesce(EXCLUDED.live_results, t.live_results),
+    pnl_usd = CASE WHEN t.state = 'ranked' THEN least(t.pnl_usd, $6::numeric) ELSE t.pnl_usd END,
+    live_markets = CASE WHEN EXCLUDED.live_markets IS NULL AND ${LIVE_LOWERS} THEN jsonb_set(t.live_markets, '{pnl_usd}', to_jsonb($7::text))
+      ELSE coalesce(EXCLUDED.live_markets, t.live_markets) END,
+    live_results = CASE WHEN EXCLUDED.live_markets IS NULL AND ${LIVE_LOWERS} THEN NULL ELSE coalesce(EXCLUDED.live_results, t.live_results) END,
     state = CASE WHEN t.state = 'no_history' THEN 'pending' ELSE t.state END,
     wallets_digest = CASE WHEN t.state = 'no_history' THEN '' ELSE t.wallets_digest END
   WHERE t.attempted_ms <= EXCLUDED.attempted_ms
@@ -293,10 +304,23 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
   const longHistory = new Set<string>();
   // Accounts last found over even the long bound: tried again only every `TRADER_PNL_OVER_LIMIT_RETRY_MS`.
   const overLimitAccounts = new Set<string>();
+  /** Since when an account's total has been unknowable, and not only late. */
+  const unknownSince = new Map<string, number>();
   const waits = () => new Map([
     ...[...longHistory].map((account) => [account, TRADER_PNL_RETRY_MS] as const),
     ...[...overLimitAccounts].map((account) => [account, TRADER_PNL_OVER_LIMIT_RETRY_MS] as const),
   ]);
+
+  /** What still counts of a total, for both scopes, once it has been unknowable for long enough. */
+  function unknownTotals(account: string, priced: PricedTraderAccount | undefined, nowMs: number): readonly (string | null)[] {
+    if (!priced) return [null, null];
+    const { history, holdings } = priced;
+    const totals = [priced.pnl, priced.livePnl].map((pnl) => countedTotal(history, holdings, pnl));
+    if (totals.every((total) => total === null)) return totals;
+    const since = unknownSince.get(account) ?? nowMs;
+    unknownSince.set(account, since);
+    return nowMs - since >= TRADER_PNL_UNKNOWN_KEEP_MS ? totals : [null, null];
+  }
 
   async function store(run: TickRun, account: string, priced: PricedTraderAccount | undefined, nowMs: number): Promise<void> {
     const complete = priced !== undefined && priced.pnl.totals.total_usd !== null;
@@ -304,9 +328,10 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
     const live = liveSnapshot(priced, nowMs);
     const [figure, , results] = live;
     if (figure !== null && figure !== NO_FIGURE && results === null) run.counts.unmatched_results += 1;
+    if (complete) unknownSince.delete(account);
     const result = complete
       ? await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_COMPLETE, [...completeValues(account, priced, nowMs, run.recent.has(account)), ...live]))
-      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs), ...live]));
+      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs), ...live, ...unknownTotals(account, priced, nowMs)]));
     const state = result.rows[0]?.state;
     // No row back: a newer attempt already wrote this account (the guard), so this one counts as neither.
     if (state === undefined) return recordOutcome(run, "superseded");
@@ -425,8 +450,8 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
   /** Forgets what is kept about every account that is not in `rows`. */
   function keepOnly(rows: ReadonlyMap<string, ListableRow>): void {
     histories.prune(rows);
-    for (const accounts of [longHistory, overLimitAccounts]) {
-      for (const account of accounts) if (!rows.has(account)) accounts.delete(account);
+    for (const accounts of [longHistory, overLimitAccounts, unknownSince]) {
+      for (const account of accounts.keys()) if (!rows.has(account)) accounts.delete(account);
     }
   }
 

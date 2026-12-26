@@ -277,13 +277,14 @@ function settledLedger(
     else changes.push(row);
   }
   if (overLimit(changes.map(row => row.owner), rowsPerWallet)) return overBound;
+  const trailing = uncoveredAssets.size > 0;
   const merged = mergePnlBalances(activity, changes, uncoveredAssets, new Set(wallets));
   // A coin the wallet was only ever paid as a reward and no longer holds has no cost or profit to be unsure about.
   const counted = new Set([...heldAssets, ...merged.map(row => row.asset_id)]);
   for (const id of uncoveredAssets) if (!counted.has(id)) uncoveredAssets.delete(id);
   return {
     rows: merged,
-    truncated: false, uncoveredAssets, heldAssets, ...(observation && { observation }),
+    truncated: false, uncoveredAssets, heldAssets, ...(trailing && { trailing }), ...(observation && { observation }),
   };
 }
 

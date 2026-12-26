@@ -195,7 +195,7 @@ export async function readTraderPortfolios(db: ReadableDatabase, ledger: TraderL
   // Only financial calculations are reused; identities/ranks are read afresh.
   // The accounting itself is the same for everyone, so the fleet shares one
   // pass of it (`sharedLoad`) and each process keeps that answer for its own TTL.
-  const entries = sharedLoad(ledger.shared, `home.traders.portfolios:v2:${key}`,
+  const entries = sharedLoad(ledger.shared, `home.traders.portfolios:v3:${key}`,
     async () => [...await calculateTraderPortfolios(db, ledger, shared, nowMs)]);
   const load: ReadLoad<ReadonlyMap<string, TraderPortfolioRead>> = async (readAt) => new Map(await entries(readAt));
   const values = ledger.cache ? await ledger.cache.read(key, load) : await load(() => {});
