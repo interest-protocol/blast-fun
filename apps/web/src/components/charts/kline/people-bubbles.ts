@@ -320,9 +320,9 @@ export function tradeTotals(people: readonly Person[]) {
   return { trades, usd, unsized };
 }
 
-/** Whose face a mark wears: the viewer's, the dev's, someone the viewer follows, then the trader with the most dollars there. */
+/** Whose face a mark wears: the viewer's or the dev's own, else the trader with the most dollars there, followed or not. */
 function leads(a: Leader, b: Leader) {
-  return priority(b.person) - priority(a.person) || Number(b.person.followed) - Number(a.person.followed) || b.usd - a.usd || b.person.lastMs - a.person.lastMs;
+  return priority(b.person) - priority(a.person) || b.usd - a.usd || b.person.lastMs - a.person.lastMs;
 }
 
 type Leader = Readonly<{ person: Person; usd: number }>;

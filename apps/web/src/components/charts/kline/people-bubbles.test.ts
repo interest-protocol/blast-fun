@@ -149,9 +149,10 @@ test("one trader's trades close together are one entry, so the face with the mos
   assert.deepEqual([mark!.people[0]!.bought, mark!.people[0]!.buys], [600, 2]);
 });
 
-test("someone the viewer follows wins the face, not the place among the biggest", () => {
+test("the trader with the most dollars has the face, also next to someone the viewer follows", () => {
   const [mark] = layoutBubbles([person(A, 0, { bought: 9_000 }), person(B, 1, { bought: 120, followed: true })], place, 1_000, 400, SIZE);
-  assert.deepEqual(addresses(mark!), [B, A]);
+  assert.deepEqual(addresses(mark!), [A, B]);
+  assert.equal(mark!.people[1]!.followed, true, "the card still says who is followed");
 });
 
 test("the viewer's and the dev's trades keep marks of their own, nearest the candle", () => {
