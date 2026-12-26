@@ -13,18 +13,28 @@ type Send<Stored> = (options: SocialApiOptions, file: File) => Promise<PictureUp
  * way, and every upload ends in time. `current` is the picture the box has now; a refusal goes away once
  * that changes another way, such as with a link.
  */
-export function usePicturePick<Stored>({ getAccessToken, current, send, failed, onStored }: Readonly<{
+export function usePicturePick<Stored>({ getAccessToken, current, send, failed, onStored, onFailed }: Readonly<{
   getAccessToken: TokenSource | undefined;
   current: string | null;
   send: Send<Stored>;
   /** What to say when the upload never answers. */
   failed: string;
   onStored: (stored: Stored) => void;
+  /** For a picture that counts by itself: its upload goes on when the box closes, and `open` says whether the box can still tell why it failed. */
+  onFailed?: (error: string, open: boolean) => void;
 }>) {
   const [preview, setPreview] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<Readonly<{ text: string; current: string | null }> | null>(null);
   const request = useRef<AbortController | null>(null);
-  useEffect(() => () => request.current?.abort(), []);
+  const open = useRef(false);
+  const goesOn = onFailed !== undefined;
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+      if (!goesOn) request.current?.abort();
+    };
+  }, [goesOn]);
 
   async function upload(file: File) {
     request.current?.abort();
@@ -43,12 +53,13 @@ export function usePicturePick<Stored>({ getAccessToken, current, send, failed, 
     if (controller.signal.aborted) return;
     controller.abort();
     setPreview(null);
-    if ("error" in result) setRefusal({ text: result.error, current });
-    else onStored(result.stored);
+    if ("stored" in result) return onStored(result.stored);
+    setRefusal({ text: result.error, current });
+    onFailed?.(result.error, open.current);
   }
   function onPick(file: File) {
     setRefusal(null);
     void upload(file);
   }
-  return { preview, uploading: preview !== null, error: refusal?.current === current ? refusal.text : "", onPick };
+  return { preview, uploading: preview !== null, error: refusal?.current === current ? refusal.text : "", onPick, clearError: () => setRefusal(null) };
 }

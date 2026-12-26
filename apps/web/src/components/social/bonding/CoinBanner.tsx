@@ -31,14 +31,23 @@ function BannerEditor({ launchId, cover }: Readonly<{ launchId: string; cover: C
   const [removing, setRemoving] = useState(false);
   const [refused, setRefused] = useState("");
 
+  const key = queryKeys.me.creatorLinks(walletIdentityScope(viewer), launchId);
+
   function show(next: CreatorBanner["cover"]) {
-    client.setQueryData<CreatorLinks | null>(queryKeys.me.creatorLinks(walletIdentityScope(viewer), launchId), (links) => links && { ...links, cover: next });
+    client.setQueryData<CreatorLinks | null>(key, (links) => links && { ...links, cover: next });
     toast(next ? "Banner updated" : "Banner removed");
     router.refresh();
   }
 
+  /** An answer that got lost may still have changed the banner. */
+  const reread = () => void client.invalidateQueries({ queryKey: key });
+
   const pick = usePicturePick({
     getAccessToken, current: cover?.url ?? null, failed: BANNER_FAILED, onStored: show,
+    onFailed: (error, open) => {
+      if (!open) toast(error, { tone: "error" });
+      reread();
+    },
     send: (options, file) => uploadCoinBanner({ launchId, options }, file),
   });
 
@@ -47,12 +56,13 @@ function BannerEditor({ launchId, cover }: Readonly<{ launchId: string; cover: C
     const options = { getAccessToken: getAccessToken ?? (async () => null), signal: AbortSignal.timeout(30_000) };
     const result = await removeCoinBanner({ launchId, options }).catch(() => ({ error: REMOVE_FAILED }));
     setRemoving(false);
-    if ("error" in result) setRefused(result.error);
-    else show(result.stored);
+    if ("stored" in result) return show(result.stored);
+    setRefused(result.error);
+    reread();
   }
 
   return <BannerField compact maxMb={BANNER_PICK_MAX_MB} state={{ cover, coverPreview: pick.preview }} busy={removing}
     error={pick.error || refused}
     onPick={(file) => { setRefused(""); pick.onPick(file); }}
-    onRemove={() => { setRefused(""); void remove(); }} />;
+    onRemove={() => { setRefused(""); pick.clearError(); void remove(); }} />;
 }

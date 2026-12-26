@@ -44,7 +44,7 @@ export async function uploadCoinBanner({ launchId, options }: BannerCall, file: 
   if (file.size > BANNER_PICK_MAX_MB * 1_000_000) return { error: `Use an image under ${BANNER_PICK_MAX_MB} MB.` };
   const picture = await cropImage(file, SHAPE);
   if (typeof picture === "string") {
-    return { error: picture === "small" ? `Use a larger image, at least ${MIN_HEIGHT * SHAPE.ratio} px wide.` : "Can’t read this image. Try another one." };
+    return { error: picture === "small" ? `Use a larger image, at least ${MIN_HEIGHT * SHAPE.ratio} × ${MIN_HEIGHT} px.` : "Can’t read this image. Try another one." };
   }
   const form = new FormData();
   form.set(SALE_COVER_FIELD, picture, "banner");

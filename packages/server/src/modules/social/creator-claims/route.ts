@@ -29,7 +29,7 @@ import type { SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import type { CreatorCapsChain } from "./chain.ts";
 import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { readLaunchCreatorXRecipient, recordLaunchPublished } from "@blast/server/modules/social/launch/store.ts";
-import { draftImageKeyPrefix, launchDraftCoverFolder, newDraftImageKey, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "@blast/server/modules/social/launch/media.ts";
+import { draftImageKeyPrefix, launchDraftCoverFolder, newDraftImageKey, retireReplacedLaunchCover, scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "@blast/server/modules/social/launch/media.ts";
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
 import { SALE_COVER_IMAGE, readCoverUpload, storeCover, type SaleCoverStore } from "@blast/server/modules/social/sales/cover.ts";
 import { publicCover } from "@blast/server/modules/social/sales/store.ts";
@@ -349,7 +349,11 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
       const folder = launchDraftCoverFolder(draftId);
       const cover = await storeCover(store, folder, sanitized, newDraftImageKey(draftImageKeyPrefix(folder, sanitized.bytes)));
       if (!cover) throw new SocialRouteError("cover_upload_unavailable");
-      return setBanner(context, launchId, cover);
+      return setBanner(context, launchId, cover).catch(async (error: unknown) => {
+        // A later drain removes the picture, unless the write did land and the page shows it.
+        await context.transaction((social) => retireReplacedLaunchCover(social, draftId, cover.url), { label: "social.creator_banner_unused" }).catch(() => undefined);
+        throw error;
+      });
     },
   );
 

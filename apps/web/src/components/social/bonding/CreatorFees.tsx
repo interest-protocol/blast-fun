@@ -168,7 +168,9 @@ function LinksForm({ launchId, links, close }: Readonly<{ launchId: string; link
       setMessage((saved.status === "refused" && LINK_REFUSALS[saved.code]) || "Couldn't save the links. Try again.");
       return;
     }
-    client.setQueryData(queryKeys.me.creatorLinks(walletIdentityScope(viewer), launchId), saved.body);
+    client.setQueryData(queryKeys.me.creatorLinks(walletIdentityScope(viewer), launchId), (now: CreatorLinks | null | undefined) =>
+      // A banner changed while the links were saved is newer than the one this answer carries.
+      now ? { ...saved.body, cover: now.cover } : saved.body);
     toast("Links saved", { sub: "They appear on the coin page within a minute." });
     close();
     router.refresh();
@@ -191,7 +193,7 @@ function CreatorHeading({ launch, units, metadataCapId, visible, setup, recipien
     <h2><span><CollectIcon /></span>Creator fees</h2>
     {active && <span className={styles.creatorActions}>
       {setup && metadataCapId && units.coinType && <Suspense fallback={null}>
-        <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol} bannerGate={gate}
+        <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol} bannerGate={{ ...gate, verified: true }}
           target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
       </Suspense>}
       <LinksEditor key={walletIdentityScope(viewer)} {...gate} />

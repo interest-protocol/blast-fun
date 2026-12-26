@@ -23,7 +23,7 @@ import { editProblem, readCoinFields, readEditAuthority, sameFields, type CoinFi
 import { confirmCoinEdit, pendingEdit, recordEdit, submitCoinEdit, type EditReceipt } from "./edit-submit.ts";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
 import { CoinBanner } from "./CoinBanner.tsx";
-import type { CreatorLinksGate } from "./creator-links.ts";
+import { useCreatorLinks, type CreatorLinksGate } from "./creator-links.ts";
 import { useLogoPick } from "./use-logo-pick.ts";
 import { CoinEditForm } from "#web/components/blast-ui/blocks/coin/CoinEditForm.tsx";
 
@@ -55,6 +55,8 @@ function EditAccess({ setup: { config }, target, visible, symbol, bannerGate }: 
 
 function Editor(props: EditorProps) {
   const { chain, target, address } = props;
+  // Read before the window opens, so the banner is in its place with the other fields.
+  useCreatorLinks(props.bannerGate);
   const [open, setOpen] = useState(false);
   const query = useQuery({
     queryKey: ["coin-edit-fields", chain.network, target.launchId, target.capId, address],

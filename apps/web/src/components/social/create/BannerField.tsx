@@ -65,7 +65,7 @@ function BannerNote({ compact, maxMb, shown, hint, error }: Readonly<{ compact: 
   const size = `${COVER_GUIDE.width} × ${COVER_GUIDE.height} px`;
   const problem = shown ? hint : null;
   if (compact) return <p className={cx("cr-cover-note")} data-tone={error ? "bad" : undefined} role="status">
-    {error || problem || `${size} fits best. PNG, JPG or WebP up to ${maxMb} MB`}
+    {error || `Goes live at once. ${problem ?? `${size} fits best, up to ${maxMb} MB`}`}
   </p>;
   return <FactRows aria-label="Banner size" rows={[
     { label: "Best size", value: size },
@@ -85,7 +85,7 @@ export function BannerField({ state: { cover, coverPreview }, busy = false, disa
   /** The banner is being removed. */
   busy?: boolean;
   disabled?: boolean;
-  /** Among other fields: one note under the picture instead of the facts. */
+  /** Among a live coin's other fields, where it saves by itself: one note says so, instead of the facts. */
   compact?: boolean;
   /** The largest file the form takes. */
   maxMb?: number;

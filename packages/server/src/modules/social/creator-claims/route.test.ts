@@ -100,6 +100,8 @@ type Options = Readonly<{
   /** Who holds the claimed metadata cap. */
   capOwner?: string;
   noStore?: boolean;
+  /** The database refuses the banner's write. */
+  coverWriteFails?: boolean;
   /** The launch's Blast publication body; absent: none. */
   draft?: Record<string, string>;
 }>;
@@ -121,6 +123,7 @@ function harness(options: Options = {}) {
     const published = Boolean(draft) && values[0] === LAUNCH_ID;
     if (text.startsWith("UPDATE social_launch_drafts SET body") && published) draft = { ...draft, ...JSON.parse(values[1] as string) };
     if (text.startsWith("SELECT draft_id::text")) return rows(published ? [{ draft_id: DRAFT_ID, cover_url: coverUrl }] : []);
+    if (text.startsWith("UPDATE social_launch_drafts SET cover_key") && options.coverWriteFails) throw new Error("write refused");
     if (text.startsWith("UPDATE social_launch_drafts SET cover_key")) coverUrl = values[2] as string | null;
     if (text.startsWith("INSERT INTO social_launch_retired_media")) retired.push(values[1]);
     if (text.startsWith("SELECT body, cover_key") || text.startsWith("UPDATE social_launch_drafts SET body")) {
@@ -558,6 +561,10 @@ test("the same creator replaces and removes a live coin's banner; a stranger's p
     await assertError(await stranger.banner(null), "not_creator_recipient");
     assert.equal(stranger.files.size, 0);
   }
+  const unwritten = harness({ draft, coverWriteFails: true });
+  assert.ok((await unwritten.banner(picture)).status >= 500);
+  assert.deepEqual(unwritten.retired, [...unwritten.files.keys()].map((key) => `https://blob.example/${key}`), "a stored picture no page got is left for the cleanup");
+  assert.equal(unwritten.retired.length, 1);
   await assertError(await own.banner(picture, "none"), "unauthorized");
   await assertError(await harness({}).banner(picture), "not_found");
   await assertError(await harness({ draft, noStore: true }).banner(picture), "cover_upload_unavailable");

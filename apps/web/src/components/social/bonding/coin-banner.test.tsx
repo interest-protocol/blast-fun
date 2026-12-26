@@ -48,7 +48,7 @@ test("a banner is cut from the middle at its own shape before it is sent; what c
   assert.deepEqual(await uploadCoinBanner(call, picture("image/gif")), { error: "Use a PNG, JPG or WebP image." });
   assert.deepEqual(await uploadCoinBanner(call, picture("image/png", 10_000_001)), { error: "Use an image under 10 MB." });
   globalThis.createImageBitmap = async () => bitmap(300, 300);
-  assert.deepEqual(await uploadCoinBanner(call, picture()), { error: "Use a larger image, at least 384 px wide." });
+  assert.deepEqual(await uploadCoinBanner(call, picture()), { error: "Use a larger image, at least 384 × 128 px." });
   assert.equal(sent.length, 1);
 });
 
@@ -56,7 +56,8 @@ test("the creator replaces and removes the live banner; a server that can't chan
   decodes(t, 1536, 512);
   const cover = (name: string) => ({ url: `https://blob.example/${name}.webp`, width: 1536, height: 512, source: { width: 1536, height: 512 } });
   let answer: { cover?: ReturnType<typeof cover> | null } = {};
-  let changed: () => Response = () => Response.json({ launch_id: launchId, cover: cover("new") });
+  const unmounts: (() => void)[] = [];
+  let changed: () => Response | Promise<Response> = () => Response.json({ launch_id: launchId, cover: cover("new") });
   t.mock.method(globalThis, "fetch", async (input: string, init: RequestInit) => {
     const path = new URL(input, "http://localhost").pathname;
     if (path.endsWith("/creator-caps")) return Response.json({ launch_id: launchId, claimant: launchId });
@@ -70,6 +71,7 @@ test("the creator replaces and removes the live banner; a server that can't chan
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     const client = createTestQueryClient();
+    unmounts.push(() => root.unmount());
     t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
     await act(async () => root.render(<AppRouterContext.Provider value={router}><QueryProvider client={client}>
       <SocialViewerProvider signedIn sessionIdentity="creator" getAccessToken={async () => "creator"}>
@@ -94,6 +96,7 @@ test("the creator replaces and removes the live banner; a server that can't chan
   await waitFor(() => shown() === cover("new").url, "the stored banner");
   assert.equal(refreshed, 1, "the page rereads its banner");
 
+  answer = { cover: cover("new") };
   changed = () => Response.json({ error: { code: "rate_limited" } }, { status: 429 });
   await pick();
   await waitFor(() => /Too many changes/.test(box.textContent ?? ""), "the refusal");
@@ -103,4 +106,12 @@ test("the creator replaces and removes the live banner; a server that can't chan
   await waitFor(() => box.querySelector('button[aria-label="Upload banner"]'), "the empty box");
   assert.doesNotMatch(box.textContent ?? "", /Too many changes/);
   assert.equal(refreshed, 2);
+
+  let answered: (answer: Response) => void = () => {};
+  const late = new Promise<Response>((resolve) => { answered = resolve; });
+  changed = () => late;
+  await pick();
+  await act(async () => unmounts.at(-1)!());
+  await act(async () => answered(Response.json({ launch_id: launchId, cover: cover("late") })));
+  await waitFor(() => refreshed === 3, "an upload that goes on after its window closes");
 });
