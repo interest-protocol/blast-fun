@@ -8,6 +8,7 @@ import { fetchPrices, pricesByKey } from "#web/components/social/prices/price-cl
 
 import { sameCoin } from "./aftermath-orders.ts";
 import { capTexts, type OrderMarket } from "./order-math.ts";
+import { correctMarket } from "./order-store.ts";
 import { OrderSignError } from "./use-orders.ts";
 
 /**
@@ -22,28 +23,35 @@ import { OrderSignError } from "./use-orders.ts";
  */
 const MOST_APART = 0.03;
 
+/** Two market caps closer than this read as one, so a message never names both. */
+const SAME_CAP = 0.001;
+
 /** A node that has not answered by then is not going to: the trader gets the button back. */
 const READ_MS = 5_000;
 
-/** What an order signs from the page's price. */
-export type SignedCaps = Readonly<{
-  /** Every market cap the order holds to. */
-  caps: readonly number[];
-  /** One of them was typed in dollars, so the quote coin's dollar rate is signed too. */
-  dollars: boolean;
-}>;
+/** A node this far behind answers with an old price. Wide, as it is measured with the trader's own clock. */
+const NODE_BEHIND_MS = 60_000;
+/** Sui's own clock, read with the pool: it says how current the node is. */
+const CLOCK = "0x6";
+
+/** A market cap an order holds to. One typed in dollars leans on the quote coin's dollar rate too; a percent does not. */
+export type SignedCap = Readonly<{ cap: number; inDollars: boolean }>;
 
 /** Whole quote coins per whole coin in the pool the page charts, as Sui has it now. Throws when that cannot be read. */
 export async function readPoolPrice(client: ClientWithCoreApi, market: Pick<OrderMarket, "poolKey" | "coinType" | "decimals" | "quoteType" | "quoteDecimals">): Promise<number> {
   const [venue, objectId] = market.poolKey.split(":");
-  const { object } = await client.core.getObject({ objectId: objectId!, include: { json: true }, signal: AbortSignal.timeout(READ_MS) });
+  const { objects } = await client.core.getObjects({ objectIds: [objectId!, CLOCK], include: { json: true }, signal: AbortSignal.timeout(READ_MS) });
+  const [object, clock] = objects;
+  if (!object || !clock || object instanceof Error || clock instanceof Error) throw new Error("No pool");
+  if (!(Date.now() - atomsIn(clock.json?.timestamp_ms) <= NODE_BEHIND_MS)) throw new Error("The node is behind");
   const pair = parseStructTag(object.type).typeParams.map((type) => normalizeStructTag(type));
   const coinFirst = sameCoin(pair[0]!, market.coinType);
   if (!sameCoin(pair[coinFirst ? 0 : 1]!, market.coinType) || !sameCoin(pair[coinFirst ? 1 : 0]!, market.quoteType)) throw new Error("Another pair's pool");
   const state = object.json ?? {};
-  // A graduated curve keeps its unsold coins, and they price nothing.
-  if (JSON.stringify(state.lifecycle ?? null).includes("Migrated")) throw new Error("The curve has closed");
-  const atoms = venue === "blast_curve"
+  const curve = venue === "blast_curve";
+  // A curve trades only while it is live: a graduated one keeps its unsold coins, and they price nothing.
+  if (curve ? !JSON.stringify(state.lifecycle ?? null).includes('"Live"') : state.is_pause === true || state.is_paused === true || !(atomsIn(state.liquidity) > 0)) throw new Error("The pool is closed");
+  const atoms = curve
     ? (atomsIn(state.virtual_quote) + atomsIn(state.real_quote_reserve)) / atomsIn(state.meme_reserve)
     // Cetus and Bluefin both keep the square root of coin B per coin A, times 2^64.
     : ((atomsIn(state.current_sqrt_price) / 2 ** 64) ** 2) ** (coinFirst ? 1 : -1);
@@ -62,28 +70,33 @@ function atomsIn(field: unknown): number {
 async function readQuoteUsd(quoteType: string): Promise<number> {
   const type = quotePriceType(quoteType);
   const answer = await fetchPrices({ coins: [type], window: "1h" }, AbortSignal.timeout(READ_MS));
-  const usd = answer && answer.as_of.lag_ms <= PORTFOLIO_PRICE_MAX_AGE_MS ? pricesByKey(answer).get(type)?.price_usd : null;
+  if (!answer || !(answer.as_of.lag_ms <= PORTFOLIO_PRICE_MAX_AGE_MS)) throw new Error("No current dollar rate");
   // A dollar coin nobody prices is a dollar, as on the page.
-  const rate = Number(usd ?? (isParQuote(quoteType) ? 1 : Number.NaN));
+  const rate = Number(pricesByKey(answer).get(type)?.price_usd ?? (isParQuote(quoteType) ? 1 : Number.NaN));
   if (!(rate > 0)) throw new Error("No dollar rate");
   return rate;
 }
 
 const apart = (ratio: number) => !(Math.abs(ratio - 1) <= MOST_APART);
 
-/** Throws, in words for the ticket, unless the price the order is worked out from is still the coin's price. */
-export async function checkOrderPrice(market: OrderMarket, { caps, dollars }: SignedCaps): Promise<void> {
+/**
+ * Throws, in words for the ticket, unless the price the order is worked out from is still the coin's price.
+ * A price that is not goes to the ticket, so the next press starts from the right one.
+ */
+export async function checkOrderPrice(market: OrderMarket, caps: readonly SignedCap[]): Promise<void> {
   if (caps.length === 0) return;
-  const [price, quoteUsd] = await Promise.all([
+  const [quotePerToken, quoteUsd] = await Promise.all([
     readPoolPrice(createMainnetClient(), market),
-    dollars ? readQuoteUsd(market.quoteType) : null,
+    caps.some(({ inDollars }) => inDollars) ? readQuoteUsd(market.quoteType) : null,
   ]).catch(() => { throw new OrderSignError("Couldn’t check the price. Try again."); });
-  const moved = price / market.quotePerToken;
+  const moved = quotePerToken / market.quotePerToken;
   const rateMoved = quoteUsd === null ? 1 : quoteUsd / (market.quoteUsd ?? Number.NaN);
-  // A target the price has already passed would fill at once, however small the move.
-  const passed = caps.some((cap) => (cap < market.cap) !== (cap / market.cap < moved));
-  if (!apart(moved) && !apart(rateMoved) && !passed) return;
+  // A target the price has reached would fill at once, however small the move.
+  const reached = (cap: number, now: number) => (cap < market.cap ? cap / market.cap >= now : cap / market.cap <= now);
+  if (!apart(moved) && !apart(rateMoved) && !caps.some(({ cap, inDollars }) => reached(cap, moved) || (inDollars && reached(cap, moved * rateMoved)))) return;
   const now = market.cap * moved * rateMoved;
+  if (!(now > 0)) throw new OrderSignError("Couldn’t check the price. Try again.");
+  correctMarket(market, { cap: now, quotePerToken, quoteUsd: quoteUsd ?? market.quoteUsd });
   const [is, was] = capTexts(now, market.cap);
-  throw new OrderSignError(now > 0 ? `Market cap is now ${is}, not ${was}. Check the order, then try again.` : "Couldn’t check the price. Try again.");
+  throw new OrderSignError(Math.abs(now / market.cap - 1) < SAME_CAP ? "The price just moved. Check the order, then try again." : `Market cap is now ${is}, not ${was}. Check the order, then try again.`);
 }

@@ -43,6 +43,8 @@ export type PaySwap = Readonly<{
   covers: (received: bigint) => boolean;
   /** Whether the order can take all that arrives: asked about what the swap is expected to bring. */
   fits: (received: bigint) => boolean;
+  /** The last thing before the wallet is asked: throws when the order the swap pays for would no longer be placed. */
+  checkPrice: () => Promise<void>;
 }>;
 
 export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Promise<Readonly<{ received: bigint; digest: string }>> {
@@ -70,6 +72,7 @@ export async function swapIntoQuote(signer: LaunchpadSigner, swap: PaySwap): Pro
   if (problem) throw new PaySwapError(`The swap moved coins Blast did not expect (${problem}). Nothing was signed.`);
   const brings = [quoted, gained(balanceChanges, signer.address, swap.quoteType)];
   if (!brings.every(swap.fits)) throw new PaySwapError("The swap would bring more than one order can hold. Nothing was sent. Enter a smaller amount.");
+  await swap.checkPrice();
   const signed = await signer.signTransaction(bytes);
   if (signed.bytes !== toBase64(bytes)) throw new PaySwapError("The wallet signed a different transaction. Nothing was sent.");
   const answer = await client.core.executeTransaction({ transaction: bytes, signatures: [signed.signature], include: { balanceChanges: true } })

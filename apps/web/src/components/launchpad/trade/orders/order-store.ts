@@ -14,8 +14,11 @@ import { sameCoin } from "./aftermath-orders.ts";
  */
 /** `quote` is the coin the page's own ticket pays with; `quotePerToken` and `quoteUsd` are in it. */
 export type MarketFigures = Readonly<{ observed: number; poolKey: string; cap: number; quotePerToken: number; quoteUsd: number | null; quote: OrderQuote }>;
-/** `late`: the live price has dropped out and these are its last figures. */
-type PageMarket = MarketFigures & Readonly<{ late?: true }>;
+/**
+ * `late`: the live price has dropped out and these are its last figures. `wrong`: the page's price that Sui
+ * answered with another one; while the page still says it, Sui's stands in for it.
+ */
+type PageMarket = MarketFigures & Readonly<{ late?: true; wrong?: number }>;
 export type OrderQuote = Readonly<{ coinType: string; symbol: string; decimals: number }>;
 
 type State = Readonly<{ markets: ReadonlyMap<string, PageMarket>; signer: LaunchpadSigner | null }>;
@@ -33,13 +36,26 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-export function publishMarket(coinType: string, figures: MarketFigures | null): void {
+export function publishMarket(coinType: string, read: MarketFigures | null): void {
   const current = state.markets.get(coinType);
+  const figures: PageMarket | null = read && current?.wrong === read.quotePerToken && current.poolKey === read.poolKey
+    ? { ...read, cap: read.cap * (current.quotePerToken / read.quotePerToken), quotePerToken: current.quotePerToken, wrong: current.wrong }
+    : read;
   if (figures === null ? current === undefined : current && !current.late && current.poolKey === figures.poolKey && current.cap === figures.cap && current.quotePerToken === figures.quotePerToken && current.quoteUsd === figures.quoteUsd && current.quote.coinType === figures.quote.coinType) return;
   const markets = new Map(state.markets);
   if (figures === null) markets.delete(coinType);
   else markets.set(coinType, figures);
   set({ ...state, markets });
+}
+
+/**
+ * Sui's own price for the pool the page charts, after an order found the page's to be another. The ticket works from it
+ * until the page has a new price; a page that already lost its price, or moved to another pool, keeps what it has.
+ */
+export function correctMarket({ coinType, poolKey }: Readonly<{ coinType: string; poolKey: string }>, now: Pick<MarketFigures, "cap" | "quotePerToken" | "quoteUsd">): void {
+  const current = state.markets.get(coinType);
+  if (!current || current.late || current.poolKey !== poolKey) return;
+  set({ ...state, markets: new Map(state.markets).set(coinType, { ...current, ...now, wrong: current.wrong ?? current.quotePerToken, observed: Date.now() }) });
 }
 
 /** The page's price dropped out. The figures leave the page, but a ticket someone is filling in stays up and waits for the next ones. */
