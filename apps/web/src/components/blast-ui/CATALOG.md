@@ -1708,6 +1708,7 @@ The whole view: headline, map and groups.
 | `holders-map-days` | Holders tab on Map for a coin with past days | both |
 | `holders-map-past` | Holders tab on Map on a past day | both |
 | `holders-map-past-failed` | Holders tab on Map, a past day that couldn't load | both |
+| `holders-map-empty` | Holders tab on Map for a coin with no holders | both |
 | `holders-map-loading` | Holders tab on Map while reading | both |
 | `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
 

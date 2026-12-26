@@ -671,7 +671,7 @@ function Legend({ links, series, age }: Readonly<{ links: CoinLinks; series: Rea
       {split ? <ul className={styles.keys}>
         {split.keys.map(({ tones, label, held }) => <li key={label}><SupplyKey tones={tones} />{label} <b>{held}</b></li>)}
         {salesKnown(links) && <li><RingKey />Lit ring: unsold</li>}
-      </ul> : links.holders.length ? <span>Supply unavailable</span> : null}
+      </ul> : <span>Supply unavailable</span>}
       <span className={styles.age}>{history ? <span>{history}</span> : null}{age}</span>
     </div>
   </div>;
@@ -691,7 +691,6 @@ function SidePanel({ links, units, listed, filter, onFilter, list, onList, allHo
   onSelect: (selection: LinkedSelection) => void;
 }>) {
   const ranked = useMemo(() => rankedHolders(links, filter.services), [links, filter.services]);
-  if (!links.holders.length) return <EmptyState icon={<MapIcon />} title="No holders yet" />;
   const wallets = <HolderRows links={links} units={units} series={series} ranked={ranked} all={allHolders} onAll={onAllHolders} names={names} dev={dev} returnTo={returnTo} onPoint={onPoint}
     onOpen={(holder) => onSelect({ kind: "wallet", address: holder.address })} />;
   if (!links.clusters.length && !hasTies(links)) return wallets;
@@ -891,6 +890,13 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
       {...settings} mapColumn={mapColumn} side={side} />
   </div></ReadTime>;
 
+  // Nothing to draw, find, filter or share. An earlier day can still have holders, so the slider stays.
+  if (!shown.holders.length) return <ReadTime value={readAt}><div {...frame}><div className={styles.none}>
+    <EmptyState icon={<MapIcon />} title="No holders yet" />
+    <MapNotice away={past && away} />
+    {calendar}
+  </div></div></ReadTime>;
+
   const point = (lit: Lit) => light(map.current, lit);
   return <ReadTime value={readAt}><div {...frame}><div className={styles.view} data-whole="">
     <Headline links={shown} units={units}>
@@ -904,7 +910,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
       <Legend links={shown} series={series} age={age} />
       <Omitted count={shown.linksOmitted} one="link" many="links" />
     </div>
-    <div ref={side} className={styles.side} data-empty={shown.holders.length ? undefined : ""}>
+    <div ref={side} className={styles.side}>
       <MapNotice gone={gone} away={past && away} count={shown.holders.length} />
       {service ? <ServiceDetail links={shown} holder={service} units={units} names={names} dev={dev} />
         : <SidePanel links={shown} units={units} listed={listed} filter={filter} onFilter={onFilter} list={list} onList={setList} allHolders={allHolders} onAllHolders={() => setAllHolders(true)}

@@ -8,6 +8,8 @@
 .head, .trailHead, .mapColumn, .side { transition: opacity var(--t2) var(--ease-std); }
 .frame[aria-busy="true"] :is(.head, .trailHead, .mapColumn > div:first-child, .diagram, .side) { opacity: .5; }
 
+.none { display: grid; gap: .75rem; }
+
 .view {
   display: grid;
   gap: .75rem 1rem;
@@ -408,12 +410,6 @@
 
 /* Under a list it starts where the list's own lines do. */
 .rows .dust { text-align: start; }
-
-/* With no groups and nothing open, the side's one message sits level with the map. */
-.view .side[data-empty] {
-  align-self: stretch;
-  align-content: center;
-}
 
 .relation {
   margin: 0;

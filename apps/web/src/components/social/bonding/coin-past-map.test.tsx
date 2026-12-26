@@ -196,6 +196,23 @@ test("a wallet traced from a group is left on a day whose answer does not name i
   assert.match(back()!, /Group 1/);
 });
 
+test("a coin with no holders says so once, with nothing to share, and its earlier days still open", async t => {
+  const { host, render, slider } = await mount(t);
+  const sold = { ...grouped(NOW_MS, []), holders: [] };
+  const screen = (day: number | null) => <LinkedHolders links={day === null ? sold : past} units={units} updatedAt={NOW_MS}
+    days={{ first: LAST - 9, last: LAST, day, choose: () => {}, links: day === null ? null : past, pending: false, failed: false, retry: () => {} }} />;
+  const past = grouped(NOW_MS, [[1, 4]]);
+  await render(screen(null));
+  assert.equal(host.textContent!.split("No holders yet").length, 2);
+  assert.equal(host.querySelector("[data-map]"), null);
+  assert.equal(host.querySelector('[aria-label="Share this map"]'), null);
+  assert.equal(host.querySelector('[aria-label="Find a wallet"]'), null);
+  assert.ok(slider());
+  await render(screen(LAST - 3));
+  assert.ok(host.querySelector("[data-map]"));
+  assert.doesNotMatch(host.textContent!, /No holders yet/);
+});
+
 test("one finger holds the slider, and a drag cut short leaves it working", async t => {
   const { act, render, move, press, letGo } = await mount(t);
   const chosen: (number | null)[] = [];
