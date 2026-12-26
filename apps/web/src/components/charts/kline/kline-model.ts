@@ -340,12 +340,23 @@ export function priceMarks(visible: readonly Bar[], close: number | null, y: (va
   return { high: !near(high), low: !near(low) };
 }
 
-/** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
-export function ticksUnderTag(ticks: readonly Readonly<{ coord: number; value: number | string }>[], value: number | null, height: number): number[] {
+type AxisTick = Readonly<{ coord: number; value: number | string }>;
+
+/** Where a value stands on the axis its ticks are on, in px; null when they give no scale. */
+export function tickScale(ticks: readonly AxisTick[]): ((value: number) => number) | null {
   const first = ticks[0], last = ticks.at(-1);
-  if (value === null || !first || !last || Number(first.value) === Number(last.value)) return [];
-  const coord = drawnTag(first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value)), height);
-  return ticks.flatMap((tick, index) => Math.abs(tick.coord - coord) < PRICE_TAG_PX ? [index] : []);
+  if (!first || !last || Number(first.value) === Number(last.value)) return null;
+  return (value) => first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value));
+}
+
+/** The axis ticks a tag at `row` px covers, by index. */
+export const ticksUnderRow = (ticks: readonly AxisTick[], row: number): number[] =>
+  ticks.flatMap((tick, index) => Math.abs(tick.coord - row) < PRICE_TAG_PX ? [index] : []);
+
+/** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
+export function ticksUnderTag(ticks: readonly AxisTick[], value: number | null, height: number): number[] {
+  const at = value === null ? null : tickScale(ticks);
+  return at === null || value === null ? [] : ticksUnderRow(ticks, drawnTag(at(value), height));
 }
 
 /** Keep the grid in the space reserved for volume and overlays. Prices cannot be negative. */

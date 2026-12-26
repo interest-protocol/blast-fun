@@ -1,7 +1,7 @@
 import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { positionSignals, traderMarks, type SignalMark, type NameBox } from "./trader-marks.ts";
 import { registerIndicator, utils, type Chart } from "klinecharts";
-import { drawnTag, PRICE_TAG_PX } from "./kline-model.ts";
+import { drawnTag, PRICE_TAG_PX, ticksUnderRow, ticksUnderTag, tickScale } from "./kline-model.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
 export const BLAST_LEVELS = "blastLargeTrades";
@@ -77,6 +77,13 @@ export function keyChipRows(pixels: readonly number[], height: number, tag: numb
   stackChips(ordered.slice(0, split), KEY_EDGE, tag - KEY_TAG_GAP, rows);
   stackChips(ordered.slice(split), tag + KEY_TAG_GAP, end, rows);
   return rows;
+}
+
+/** The axis ticks under the current price's tag and under the lines' values, by index: a number half behind a tag reads as another price. */
+export function ticksUnderTags(ticks: Parameters<typeof tickScale>[0], now: number | null, levels: readonly number[], height: number): number[] {
+  const at = tickScale(ticks);
+  const rows = at && levels.length ? keyChipRows(levels.map(at), height, now === null ? null : drawnTag(at(now), height)) : [];
+  return [...new Set([...ticksUnderTag(ticks, now, height), ...rows.flatMap(row => ticksUnderRow(ticks, row))])].sort((a, b) => a - b);
 }
 
 /** A level beyond the view points past the edge. The name and its axis value share one row. */

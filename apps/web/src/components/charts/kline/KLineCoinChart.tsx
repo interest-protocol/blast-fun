@@ -19,7 +19,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capDecimals, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capDecimals, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
@@ -33,7 +33,7 @@ import { chipPlace, chipRows, chipStart } from "./last-trade-chip.ts";
 import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
-import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, type KeyName } from "./level-study.ts";
+import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, ticksUnderTags, type KeyName } from "./level-study.ts";
 import { stackedCoinTicket } from "#web/components/ui-libraries/browser-prefs.ts";
 import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom, ShowGraduated } from "./chart-coin.ts";
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
@@ -289,7 +289,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   // Whether the viewer zoomed or scrolled since the bars were last fitted to the range.
   const moved = useRef(false);
   const fitted = useRef(false);
-  // The axis as last built: its ticks, which of them the tag covers, and how to build it again.
+  // The axis as last built: its ticks, which of them the tags cover, and how to build it again.
   const axis = useRef<{ axisName: string; interval: CandleInterval; ticks: readonly Readonly<{ coord: number; value: number | string }>[]; height: number; covered: string; range: Pick<AxisRange, "from" | "to"> | null; build: () => void } | null>(null);
   useLayoutEffect(() => {
     const element = host.current;
@@ -477,6 +477,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   const { floor, under, readoutSpace, bubbleInset, traderRoom } = chartSpacing({
     phone, touch: mobile, volumePane: Boolean(layout.pane), priceHeight, showReadout, showPrint,
   });
+  const coveredTicks = useEffectEvent((ticks: Parameters<typeof ticksUnderTags>[0], height: number) =>
+    ticksUnderTags(ticks, tag.current, keyNamesRef.current.map(({ value }) => value), height));
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
     if (view.priceRange.get()) return { top: 0, bottom: 0 };
@@ -502,7 +504,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         return range;
       },
       createTicks: ({ defaultTicks, bounding }) => {
-        const covered = ticksUnderTag(defaultTicks, tag.current, bounding.height);
+        const covered = coveredTicks(defaultTicks, bounding.height);
         built.ticks = defaultTicks;
         built.height = bounding.height;
         built.covered = covered.join();
@@ -535,7 +537,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     if (!built || !current) return;
     const follows = !view.priceRange.get() && newestInView(current);
     const left = follows && tagAt !== null && built.range !== null && !onAxis(built.range, tagAt);
-    if (left || ticksUnderTag(built.ticks, tagAt, built.height).join() !== built.covered) built.build();
+    if (left || coveredTicks(built.ticks, built.height).join() !== built.covered) built.build();
   }, [tagAt, view]);
   const anchor = bars[0]?.timestamp;
   useLayoutEffect(() => {
@@ -571,6 +573,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   useLayoutEffect(() => {
     if (keyNamesRef.current === keyNames) return;
     keyNamesRef.current = keyNames;
+    // A line's value stands on the axis too: no number shows from under it.
+    const built = axis.current;
+    if (built && coveredTicks(built.ticks, built.height).join() !== built.covered) built.build();
     // A new getter redraws the study, if there is one, with the names now in the ref. A getter, because
     // overrideIndicator deep-merges extendData and would keep the tail of a shorter list.
     chart.current?.overrideIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData: { keyNames: () => keyNamesRef.current } });

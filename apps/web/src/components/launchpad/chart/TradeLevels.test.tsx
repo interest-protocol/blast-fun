@@ -12,7 +12,7 @@ installTestDom();
 const { act, useContext, useMemo } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin, ChartLevels } = await import("../../charts/kline/chart-coin.ts");
-const { keyChipRows, keyLevelName, keyNameBoxes, namesFrom } = await import("../../charts/kline/level-study.ts");
+const { keyChipRows, keyLevelName, keyNameBoxes, namesFrom, ticksUnderTags } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
 const { signalDetail } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
@@ -620,6 +620,15 @@ test("on a wide plot a name covering the newest of a thousand candles moves left
   assert.equal(draw(100).left, 2, "the newest candles stand in its row");
   assert.ok(draw(150).left > width / 2, "nothing is in its row at the right");
   assert.ok(converted < bars.length / 5, `${converted} candles converted for two draws`);
+});
+
+test("no axis number shows from under a line's value, nor from under the price now", () => {
+  const ticks = [22_000, 20_000, 18_000, 16_000].map((value, index) => ({ value, coord: 40 + index * 60 }));
+  assert.deepEqual(ticksUnderTags(ticks, null, [], 300), []);
+  assert.deepEqual(ticksUnderTags(ticks, null, [20_300], 300), [1], "the Chart high's value covers 20K");
+  assert.deepEqual(ticksUnderTags(ticks, 16_100, [20_300], 300), [1, 3], "and the price now its own");
+  assert.deepEqual(ticksUnderTags(ticks, null, [19_000], 300), [], "a value between two numbers covers neither");
+  assert.deepEqual(ticksUnderTags(ticks.slice(0, 1), null, [20_300], 300), [], "one number gives no scale");
 });
 
 test("a row that came back while the menu is open stays when its next read fails", async () => {
