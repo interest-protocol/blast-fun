@@ -45,9 +45,9 @@ export function useCardSell(name: string, control: QuickSellControl | undefined,
   if (sell && !slot && !pinned) setSlot(true);
   if (!slot) return null;
   if (sell) return <PortfolioSell card compact name={name} {...sell} />;
-  return <KitButton className={styles.sellTrigger} data-card data-compact data-leaving={stays ? undefined : ""} inert size="sm" variant="default"
+  return <KitButton className={styles.sellTrigger} data-card data-compact data-leaving={stays ? undefined : ""} inert size="sm"
     onAnimationEnd={stays ? undefined : () => setSlot(false)}>
-    <span className={styles.sellLabel}>Sell</span>
+    Sell
   </KitButton>;
 }
 
@@ -93,8 +93,8 @@ export function PortfolioSell({ name, busy, disabled, disabledReason, onSell, sl
           title={disabledReason}
           disabled={busy || disabled}
           render={(
-            <KitButton className={styles.sellTrigger} data-card={card || undefined} data-compact={compact || undefined} size={compact ? "xs" : size}
-              loading={busy} variant={compact ? "default" : "line"}>
+            <KitButton className={styles.sellTrigger} data-card={card || undefined} data-compact={compact || undefined} size={compact ? "sm" : size}
+              loading={busy}>
               Sell
             </KitButton>
           )}
