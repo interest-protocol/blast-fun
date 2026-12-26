@@ -610,6 +610,8 @@ export class ChartStream {
   }
 
   private keepLastPrice(key: string, pool: Pool): void {
+    // The latest trade has no price, so none from before it is the price either.
+    if (pool.priceMissing) this.options.lastPrices?.delete(key);
     const pending = this.pendingPrices.get(key);
     const shown = pool.priced ? chartPriceRead(key) : null;
     const price = pending === undefined ? shown : pending;

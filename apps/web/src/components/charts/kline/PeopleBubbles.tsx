@@ -29,7 +29,7 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, mousePress, personIdentity, personTrades, bubbleProfile, heldPerson, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
@@ -494,9 +494,8 @@ function MoreBubble({ bubble: { people, x, y }, current, size, profile }: Readon
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group. Its name is read as it is drawn, so one taken back goes at once.
   const [rows, setRows] = useState<readonly Person[] | null>(null);
-  // Kept once seen, so a name taken back stays gone when its trade later leaves the chart.
-  const named = rows?.map(held => heldPerson(held, current));
-  if (named?.some((person, index) => person !== rows![index])) setRows(named);
+  const named = rows && currentRows(rows, current);
+  if (named !== rows) setRows(named);
   const total = people.length;
   const lead = people[0]!;
   const who = personIdentity(lead.address, profile(lead));

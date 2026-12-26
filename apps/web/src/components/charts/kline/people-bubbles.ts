@@ -593,25 +593,21 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
 }
 
 /**
- * A row an open list keeps in place, under the name its trades carry in the chart's `people` now: a refreshed history
- * can take a name back. `held` itself when that changes nothing, or when the chart no longer holds its trades.
+ * The rows an open list keeps in place, after the chart's `people` changed. Where a trade's name was taken back, its row
+ * gives way to the ones the chart draws for those trades now. `rows` itself when no name was.
  */
-export function heldPerson(held: Person, people: readonly Person[]): Person {
-  const ids = new Set(held.trades.map(({ id }) => id));
-  const found = people.filter(({ trades }) => trades.some(({ id }) => ids.has(id)));
-  // A name taken back from one of the trades is taken back from the row.
-  const now = found.find(({ address }) => address !== null) ?? found[0];
-  // A row that has lost its name does not get it back from the trades that still carry one.
-  if (!now || (now.address === null && held.trades.some(({ anonymous }) => anonymous))) return held;
-  const current = new Map(found.flatMap(({ trades }) => trades).map(trade => [trade.id, trade]));
-  const trades = held.trades.map(trade => current.get(trade.id) ?? trade);
-  const same = now.address === held.address && now.profile?.callsign === held.profile?.callsign && now.profile?.avatarUrl === held.profile?.avatarUrl;
-  if (same && trades.every((trade, index) => trade.anonymous === held.trades[index]!.anonymous)) return held;
-  // The row's place, side and figures stay as they were: only who it is comes from now.
-  const { bar, side, high, low, bought, sold, buys, sells, labels, own, followed, firstMs, lastMs } = held;
-  const row = { bar, side, high, low, bought, sold, buys, sells, labels, own, followed, firstMs, lastMs, trades };
-  return now.address === null ? { ...row, address: null, profile: now.profile } : { ...row, address: now.address };
+export function currentRows(rows: readonly Person[], people: readonly Person[]): readonly Person[] {
+  let lost = false;
+  const next = rows.flatMap(row => {
+    const ids = new Set(row.trades.map(({ id }) => id));
+    const now = people.filter(({ trades }) => trades.some(({ id }) => ids.has(id)));
+    if (!now.some(person => traderKey(person) !== traderKey(row) || (hidesName(person) && !hidesName(row)))) return [row];
+    lost = true;
+    return now;
+  });
+  return lost ? [...new Set(next)] : rows;
 }
+const hidesName = ({ trades }: Person) => trades.some(({ anonymous }) => anonymous);
 
 /** The profile to show for a wallet's trade at `timestampMs`, if one is known for that time. */
 export function profileAt(seen: ReadonlyMap<string, SeenProfile>, address: string, timestampMs: number): TraderProfile | null {
