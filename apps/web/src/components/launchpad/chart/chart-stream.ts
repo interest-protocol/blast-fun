@@ -121,6 +121,8 @@ function openingRefresh(section: Pool["section"]): section is Extract<Section<Po
   return section?.state === "stale" && section.reason === "refreshing-snapshot";
 }
 
+const refusedRead = (section: ChartPoolRead["section"]): boolean => section.state === "unavailable" && section.reason.startsWith("refused:");
+
 function latestClose(page: PoolCandlePage) {
   if (page.source === "curve" && page.migration) return undefined;
   return page.candles.at(-1)?.close;
@@ -538,7 +540,8 @@ export class ChartStream {
     } else if (!recovering) {
       this.options.onSection(key, { state: "unavailable", reason: "stream-history-unavailable" }, null);
       this.options.onStatus?.("unavailable");
-      this.invalidatePrice(key);
+      // A kept price has its own deadline.
+      if (!pool.priceKept) this.invalidatePrice(key);
     }
     if (this.options.retryReadErrors !== false) this.retry(key);
   }
@@ -563,10 +566,9 @@ export class ChartStream {
       this.acceptRead(key, answer.page, answer.section, checkpoint, "behind");
       // The read itself already waited once for the fence (`atCheckpoint`); wait longer before the next.
       pool.retryAttempts = Math.max(pool.retryAttempts, 2);
-    } else if (!answer.page && (!this.retainingHistory(pool) ||
-      (answer.section.state === "unavailable" && answer.section.reason.startsWith("refused:")))) {
+    } else if (!answer.page && (!this.retainingHistory(pool) || refusedRead(answer.section))) {
       this.options.onSection(key, answer.section, null);
-      this.invalidatePrice(key);
+      if (!pool.priceKept || refusedRead(answer.section)) this.invalidatePrice(key);
     } else if (pool.fence !== null) {
       this.markStale(key);
     }
@@ -688,10 +690,11 @@ export class ChartStream {
     else lastPrices.until?.delete(key);
   }
 
-  /** The price on screen stays, to its own limit, over history that does not say what the price is now: its close is too old to show. */
+  /** The price on screen stays, to its own limit, over history that does not say what the price is now: its close is too old to show, or older than the kept price. */
   private outlasts(key: string, pool: Pool, close: ChartPriceRead | null): boolean {
     const migrated = pool.page?.source === "curve" && pool.page.migration;
-    return (pool.priced || chartPriceRead(key)?.retained === true) && !migrated && (close === null || this.priceRemaining(close.provenance) <= 0);
+    return (pool.priced || chartPriceRead(key)?.retained === true) && !migrated && (close === null || this.priceRemaining(close.provenance) <= 0 ||
+      (pool.priceKept && close.behindFence === true && close.provenance === pool.newer?.provenance));
   }
 
   /** Every pool follows its fence on top of history that reaches it. */

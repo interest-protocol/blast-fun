@@ -1179,6 +1179,33 @@ test("a price kept over a return stays for the rest of its time through a change
   }
 });
 
+// This fails if that price ends early because the new size's first read fails, or its history is from before the price.
+test("a kept price outlasts a new candle size's failed read and its older history", async (t) => {
+  for (const answered of ["failed", "stream-history-unavailable", "older", "refused:unknown-pool"]) {
+    const lastPrices = new Map<string, KnownChartPrice>();
+    const s = await returned(answered === "older" ? 5_000 : 150_000, true, lastPrices);
+    s.client.stop();
+    const next = setup([CURVE], undefined, null, undefined, lastPrices);
+    t.after(() => next.client.stop());
+    next.advance(s.now() - next.now());
+    next.client.start();
+    const load = next.loads.shift()!;
+    if (answered === "failed") load.reject(new Error("Failed to fetch"));
+    else load.resolve(answered === "older" ? answer(9) : { page: null, section: { state: "unavailable", reason: answered } } as ChartPoolRead);
+    await settle();
+    const read = chartPriceRead(CURVE);
+    if (answered.startsWith("refused:")) {
+      assert.equal(read, null, "a pool the server refuses has no price");
+      next.client.stop();
+      continue;
+    }
+    assert.deepEqual([read?.price, read?.behindFence], ["1", true], answered);
+    fire(next, 30_000);
+    assert.equal(chartPriceRead(CURVE), null, "and still ends in time");
+    next.client.stop();
+  }
+});
+
 // This fails if a coin nobody has traded yet, whose price rests on its empty history, blanks when its tab comes back, or outlives 30 seconds.
 test("an untraded pool's empty history outlasts a hidden tab, marked, until live data answers", async () => {
   const empty = (checkpoint: number): ChartPoolRead => ({ page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(checkpoint) } });
