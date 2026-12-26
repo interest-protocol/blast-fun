@@ -1,8 +1,5 @@
-import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, listedMeme } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { hasSlur } from "@blast/core/modules/social/create/coin-text-policy.ts";
-
-/** Catalog coins small enough that a trade in one is news: community coins, and Blast's own V1 coins. */
-const TICKER_CATEGORIES: ReadonlySet<string> = new Set(["Community", "Legacy"]);
 
 /**
  * Whether a coin's trades and events may take Home's ticker. The big coins everybody knows (SUI, stablecoins,
@@ -14,6 +11,5 @@ const TICKER_CATEGORIES: ReadonlySet<string> = new Set(["Community", "Legacy"]);
  */
 export function homeTickerCoin({ coinType, name, symbol }: Readonly<{ coinType: string; name: string; symbol: string }>): boolean {
   if (hasSlur({ name, symbol })) return false;
-  const coin = coreCoin(coinType);
-  return coin === undefined || TICKER_CATEGORIES.has(coin.category) || ("verifiedCommunity" in coin && coin.verifiedCommunity === true);
+  return coreCoin(coinType) === undefined || listedMeme(coinType) !== undefined;
 }

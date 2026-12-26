@@ -6,6 +6,7 @@ import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DcaOrder, LimitOrder } from "#web/components/launchpad/trade/orders/aftermath-orders.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { coinRates, dearestFirst, limitLines, orderMoney, typeNote, walletParts } from "./trade-money.ts";
 
 const MOON = coinKey("0xa1::moon::MOON")!;
@@ -62,4 +63,9 @@ test("with 60 coins the page opens on the dearest, wherever the wallet lists it"
   const coins = Array.from({ length: 60 }, (_, index) => held(`0x${(index + 16).toString(16)}::coin::COIN`, "1", index === 55 ? "900" : index === 3 ? null : "1"));
   assert.equal(dearestFirst(coins)[0], coinKey("0x47::coin::COIN"));
   assert.equal(dearestFirst(coins).length, 60);
+});
+
+test("the page never opens by itself on a dollar or a listed coin without a chart, however much of it is held", () => {
+  const coins = [held(USDC_COIN_TYPE, "1", "9000"), held(listedType("HARBOR"), "1", "800"), held(MOON, "1", "2")];
+  assert.deepEqual(dearestFirst(coins), [MOON]);
 });

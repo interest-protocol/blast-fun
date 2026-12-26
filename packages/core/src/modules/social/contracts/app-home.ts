@@ -26,8 +26,8 @@ import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PAR
  *   empty.
  * - `graduating` (Bonding): live curves from that line, and curves ready to
  *   migrate, fullest first (`compareBondingProgress`).
- * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
- *   Trending score (`sort=relevant`) for the window.
+ * - `graduated`: coins that graduated on Blast and trade on a DEX, and the
+ *   listed meme coins (`listedMeme`), by the Trending score (`sort=relevant`) for the window.
  *
  * Curves in neither curve column: a curve in its opening round (its price is
  * not public until the round closes), a curve whose graduation target is
