@@ -274,12 +274,19 @@ export type DrawnPrice = Readonly<{
   halfBar?: number;
 }>;
 
-type Placed = Readonly<{ person: Person; point: BarSpan }>;
+/** `usd`: the person's known dollars, counted once for the whole layout. */
+type Placed = Readonly<{ person: Person; point: BarSpan; usd: number }>;
 /** Whose mark it is: the viewer's and the dev's trades never hide in another trader's mark. */
 type Kind = "own" | "dev" | "crowd";
 /** `candle` is where the mark's own candle stands; `x` where the mark does, moved in at the plot's edges. */
 type Column = Readonly<{ candle: number; x: number }>;
-type Group = Column & { kind: Kind; side: Person["side"]; members: Placed[]; /** The candles it may stand at, its own first. */ columns: readonly Column[] };
+type Group = {
+  candle: number; x: number; kind: Kind; side: Person["side"]; members: Placed[];
+  /** The known dollars of its members, and px its count reaches past its ring to the right. */
+  usd: number; count: number;
+  /** The candles it may stand at, its own first. */
+  columns: readonly Column[];
+};
 type Spot = Column & Readonly<{ y: number; way: Way }>;
 /** Down the plot is 1, up is -1. */
 type Way = 1 | -1;
@@ -313,17 +320,28 @@ export function tradeTotals(people: readonly Person[]) {
   return { trades, usd, unsized };
 }
 
-const known = (person: Person) => tradeTotals([person]).usd;
-
 /** Whose face a mark wears: the viewer's, the dev's, someone the viewer follows, then the trader with the most dollars there. */
-function leads(a: Person, b: Person) {
-  return priority(b) - priority(a) || Number(b.followed) - Number(a.followed) || known(b) - known(a) || b.lastMs - a.lastMs;
+function leads(a: Leader, b: Leader) {
+  return priority(b.person) - priority(a.person) || Number(b.person.followed) - Number(a.person.followed) || b.usd - a.usd || b.person.lastMs - a.person.lastMs;
 }
+
+type Leader = Readonly<{ person: Person; usd: number }>;
+const leader = (person: Person): Leader => ({ person, usd: tradeTotals([person]).usd });
+
+/** The trader a mark counts a trade under: the dev is one trader, whatever the wallet. */
+const whose = (person: Person) => isDev(person) ? "@launcher" : traderKey(person);
 
 /** One entry per trader and side, the leading trader first. */
 export function mergeTraders(people: readonly Person[]): readonly Person[] {
-  const traders = Map.groupBy(people, (person) => `${isDev(person) ? "@launcher" : traderKey(person)}:${person.side}`);
-  return [...traders.values()].map(mergeRuns).sort(leads);
+  // Safari has had `Map.groupBy` only since 17.4.
+  const traders = new Map<string, Person[]>();
+  for (const person of people) {
+    const key = `${whose(person)}:${person.side}`;
+    const runs = traders.get(key);
+    if (runs) runs.push(person);
+    else traders.set(key, [person]);
+  }
+  return [...traders.values()].map((runs) => leader(mergeRuns(runs))).sort(leads).map(({ person }) => person);
 }
 
 /** One trader's runs on one side as a single entry, named by its wallet when any run has one. */
@@ -350,8 +368,8 @@ const SIDES = ["buy", "sell"] as const;
 
 /**
  * Where each mark goes. Trades on one side whose bars stand closer than two faces are one mark, led by the biggest
- * trade there, so faces never touch and a mark never depends on how far the chart is scrolled. Past `most` marks in
- * view the smallest join their nearest neighbour. A buy sits under its candle and a sell over it, clear of the
+ * trade there, so faces never touch and scrolling regroups none. Only past `most` marks in view does it matter which
+ * are in view: the smallest of those join their nearest neighbour. A buy sits under its candle and a sell over it, clear of the
  * candles, the words on the plot, the signal pins and every other mark; it takes the candle's other side when its own
  * has no room, and joins a neighbour when neither has. No trade is left out while any mark is drawn.
  */
@@ -361,7 +379,7 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   if (size <= 0 || width < 2 * edge || height < topInset + size) return [];
   const placed = people.flatMap((person): Placed[] => {
     const point = place(person);
-    return point && [point.x, point.top, point.bottom].every(Number.isFinite) ? [{ person, point }] : [];
+    return point && [point.x, point.top, point.bottom].every(Number.isFinite) ? [{ ...leader(person), point }] : [];
   });
   const reach = Math.max(2 * face, size);
   const groups = KINDS.map((kind) => SIDES.flatMap((side) =>
@@ -373,48 +391,76 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
   foldSmallest(crowd, Math.max(2, most - own.length - dev.length));
   // Only the mark moves in from the plot's edge; its trades and their candle stay where they are.
   const standing = (group: Group): Group => {
-    const right = width - Math.max(edge, face / 2 + RING + countReach(group));
+    const right = width - Math.max(edge, face / 2 + RING + group.count);
     const candles = new Set(group.members.map(({ point }) => point.x).filter((x) => Math.abs(x - group.candle) < reach));
-    const columns = [group.candle, ...[...candles].filter((x) => x !== group.candle).sort((a, b) => Math.abs(a - group.candle) - Math.abs(b - group.candle))]
+    // Zoomed out, candles a few px apart are one place to stand.
+    const columns = [...candles].sort((a, b) => Math.abs(a - group.candle) - Math.abs(b - group.candle))
+      .reduce<number[]>((apart, x) => apart.some((other) => Math.abs(other - x) < COLUMN) ? apart : [...apart, x], [group.candle])
       .map((candle) => ({ candle, x: clamp(candle, edge, right) }));
     return { ...group, ...columns[0]!, columns };
   };
 
   const plot = new Plot(height, size, face, drawn);
   // The viewer's and the dev's marks take the place nearest the candle, then the biggest ones.
-  for (const group of [own, dev, crowd].flatMap((kind) => kind.toSorted((a, b) => worth(b) - worth(a)))) plot.add(standing(group), 2 * reach);
+  for (const group of [own, dev, crowd].flatMap((kind) => kind.toSorted((a, b) => b.usd - a.usd))) plot.add(standing(group), 2 * reach);
   return plot.marks(width);
 }
 
-/** Px a group's count reaches past its ring to the right. */
-function countReach({ members }: Pick<Group, "members">) {
-  const count = countText(tradeTotals(members.map(({ person }) => person)).trades);
-  return count ? BADGE + (count.length - 1) * FIGURE : 0;
+/** Px between two candles that count as different places for a mark. */
+const COLUMN = 4;
+
+/** Puts `members` in the group and counts it anew. */
+function join(group: Group, members: readonly Placed[]) {
+  group.members.push(...members);
+  group.usd = group.members.reduce((sum, { usd }) => sum + usd, 0);
+  const count = countText(group.members.reduce((sum, { person }) => sum + person.buys + person.sells, 0));
+  group.count = count ? BADGE + (count.length - 1) * FIGURE : 0;
 }
 
-const worth = (group: Group) => tradeTotals(group.members.map(({ person }) => person)).usd;
+/** Everyone closer than `reach` to the one at `index`, from a list in order of x: a chart holds hundreds of trades, a mark a few. */
+function around(across: readonly Placed[], index: number, reach: number): readonly Placed[] {
+  const { x } = across[index]!.point;
+  let from = index, to = index + 1;
+  while (from > 0 && x - across[from - 1]!.point.x < reach) from--;
+  while (to < across.length && across[to]!.point.x - x < reach) to++;
+  return across.slice(from, to);
+}
 
 /** People on one side as groups at least `reach` px apart: the biggest trade left takes everyone closer than that. */
 function gather(people: readonly Placed[], kind: Kind, side: Person["side"], reach: number): Group[] {
-  const groups: Group[] = [];
-  let left = people.toSorted((a, b) => leads(a.person, b.person));
-  while (left.length) {
-    const { x } = left[0]!.point;
-    const { near = [], far = [] } = Object.groupBy(left, ({ point }) => Math.abs(point.x - x) < reach ? "near" : "far");
-    groups.push({ kind, side, candle: x, x, members: near, columns: [] });
-    left = far;
+  const groups: Group[] = [], taken = new Set<Placed>();
+  const across = people.toSorted((a, b) => a.point.x - b.point.x);
+  const at = new Map(across.map((placed, index) => [placed, index]));
+  for (const first of people.toSorted(leads)) {
+    if (taken.has(first)) continue;
+    const { x } = first.point, near = around(across, at.get(first)!, reach).filter((placed) => !taken.has(placed));
+    for (const placed of near) taken.add(placed);
+    const group: Group = { kind, side, candle: x, x, members: [], usd: 0, count: 0, columns: [] };
+    join(group, near);
+    groups.push(group);
   }
   return groups;
 }
 
-/** Joins the smallest group to its nearest neighbour on the same side until at most `most` are left. */
+/**
+ * Joins the smallest group to its nearest neighbour on the same side until at most `most` are left. The mark stands
+ * at a candle of the trader whose face it wears, also when that trader came with the smaller group.
+ */
 function foldSmallest(groups: Group[], most: number) {
-  const ranked = groups.sort((a, b) => worth(b) - worth(a));
+  const ranked = groups.sort((a, b) => b.usd - a.usd), hosts = new Set<Group>();
   while (ranked.length > most) {
     const index = ranked.findLastIndex((group) => ranked.some((other) => other !== group && other.side === group.side));
-    if (index < 0) return;
+    if (index < 0) break;
     const [small] = ranked.splice(index, 1);
-    nearest(ranked.filter((other) => other.side === small!.side), small!.x)!.members.push(...small!.members);
+    const host = nearest(ranked.filter((other) => other.side === small!.side), small!.x)!;
+    join(host, small!.members);
+    hosts.delete(small!);
+    hosts.add(host);
+  }
+  for (const host of hosts) {
+    const [face] = mergeTraders(host.members.map(({ person }) => person));
+    const [first] = host.members.filter(({ person }) => whose(person) === whose(face!)).sort(leads);
+    host.candle = host.x = first!.point.x;
   }
 }
 
@@ -461,15 +507,14 @@ class Plot {
     const over = neighbour ? null : this.#anywhere(group);
     if (over) { this.#placed.push({ ...group, ...over }); return; }
     const host = neighbour ?? nearest(alike, group.x) ?? nearest(this.#placed.filter((mark) => mark.side === group.side), group.x) ?? nearest(this.#placed, group.x);
-    host?.members.push(...group.members);
+    if (host) join(host, group.members);
   }
 
   marks(width: number): Bubble[] {
     const boxes = this.#placed.map((mark) => this.#drawn(mark));
     const dollars = new Map<Group, Bubble["dollars"]>();
-    const totals = new Map(this.#placed.map((mark) => [mark, worth(mark)]));
-    for (const mark of this.#placed.toSorted((a, b) => totals.get(b)! - totals.get(a)!)) {
-      const usd = totals.get(mark)!;
+    for (const mark of this.#placed.toSorted((a, b) => b.usd - a.usd)) {
+      const { usd } = mark;
       if (usd < DOLLARS_FROM) break;
       const text = tradeUsd(usd);
       const box = this.#labelSpot(mark, Math.ceil(text.length * LABEL.figure), width, boxes);
@@ -477,7 +522,8 @@ class Plot {
       boxes.push(box);
       dollars.set(mark, { text, left: box.left, top: box.top, width: box.right - box.left });
     }
-    return this.#placed.map((mark) => ({
+    // Left to right, the order the Tab key walks them.
+    return this.#placed.toSorted((a, b) => a.x - b.x).map((mark) => ({
       key: `${mark.kind}:${mark.side}:${Math.min(...mark.members.map(({ person }) => person.bar))}`,
       side: mark.side, people: mergeTraders(mark.members.map(({ person }) => person)), x: mark.x, y: mark.y, dollars: dollars.get(mark) ?? null,
     }));
@@ -486,13 +532,13 @@ class Plot {
   /** The space a mark holds at `y`: its touch target, ring and count. */
   #box(group: Group, y: number): NameBox {
     const { x } = group;
-    return { left: x - this.#half, right: x + Math.max(this.#half, this.#face / 2 + RING + countReach(group)), top: y - this.#up, bottom: y + this.#half };
+    return { left: x - this.#half, right: x + Math.max(this.#half, this.#face / 2 + RING + group.count), top: y - this.#up, bottom: y + this.#half };
   }
 
   /** What is drawn of a mark, for the words beside it. */
   #drawn(mark: Group & Spot): NameBox {
     const { x, y } = mark, half = this.#face / 2 + RING;
-    return { left: x - half, right: x + half + countReach(mark), top: y - half - BADGE, bottom: y + half };
+    return { left: x - half, right: x + half + mark.count, top: y - half - BADGE, bottom: y + half };
   }
 
   /**
@@ -515,7 +561,7 @@ class Plot {
   #slide(group: Group, way: Way, blocked: readonly NameBox[]): number | null {
     const { x } = group, half = this.#face / 2 + RING;
     const own = group.members.map(({ point }) => point);
-    const under = [...drawnUnder(own, group.candle, half, this.#halfBar), ...drawnUnder([...own, ...this.#spans], x, half, this.#halfBar, countReach(group))];
+    const under = [...drawnUnder(own, group.candle, half, this.#halfBar), ...drawnUnder([...own, ...this.#spans], x, half, this.#halfBar, group.count)];
     const clear = this.#face * GAP + half;
     const highest = this.#top + this.#half, lowest = this.#height - this.#half;
     const start = way > 0 ? Math.max(highest, ...under.map(({ bottom }) => bottom + clear)) : Math.min(lowest, ...under.map(({ top }) => top - clear));

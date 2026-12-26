@@ -188,6 +188,27 @@ test("a busy chart shows at most 20 marks on a computer and 10 on a phone, the b
   assert.ok(mine.every((mark) => new Set(mark.people.map((one) => one.own)).size === 1));
 });
 
+test("a mark that took in others past the limit stands at a candle of the trader whose face it wears", () => {
+  // Ten small buyers on one candle outweigh one trader further on, who still has the most dollars of them all.
+  const crowd = Array.from({ length: 10 }, (_, index) => person(`0x${index + 1}00`, 10, { bought: 100 }));
+  const far = [person("0xb16", 30, { bought: 900 }), person("0xfa5", 80, { bought: 5_000 })];
+  const marks = layoutBubbles([...crowd, ...far], place, 1_000, 400, SIZE, { most: 2 });
+  assert.equal(marks.length, 2);
+  const joined = marks.find((mark) => mark.people.length === 11)!;
+  assert.deepEqual([addresses(joined)[0], joined.x], ["0xb16", 300]);
+});
+
+test("marks come left to right, so the Tab key walks the chart", () => {
+  const marks = layoutBubbles([person(A, 60, { own: true }), person(B, 5), person(C, 30, { bought: 9_000 })], place, 1_000, 400, SIZE);
+  assert.deepEqual(marks.map(({ x }) => x), [50, 300, 600]);
+});
+
+test("the marks need nothing Safari 16 lacks", (t) => {
+  t.mock.method(Map, "groupBy", () => { throw new Error("not in Safari 16"); });
+  t.mock.method(Object, "groupBy", () => { throw new Error("not in Safari 16"); });
+  assert.equal(layoutBubbles([person(A, 0), person(B, 1)], place, 1_000, 400, SIZE)[0]!.people.length, 2);
+});
+
 test("scrolling the chart moves the marks and regroups none", () => {
   const crowd = manyPeople(40, 2);
   const keys = (shift: number) => layoutBubbles(crowd, (one) => ({ ...place(one), x: place(one).x + shift }), 2_000, 400, SIZE).map((mark) => mark.key).sort();
