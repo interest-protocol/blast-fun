@@ -16,14 +16,14 @@ export function useLogoPick(getAccessToken: TokenSource | undefined, iconUrl: st
   // A refusal goes away once the logo is changed another way, such as with a link.
   const [refusal, setRefusal] = useState<Readonly<{ text: string; iconUrl: string }> | null>(null);
   const request = useRef<AbortController | null>(null);
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   useEffect(() => () => request.current?.abort(), []);
 
   async function upload(file: File) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setPreview(URL.createObjectURL(file));
+    const picked = URL.createObjectURL(file);
+    setPreview(picked);
     let timer: ReturnType<typeof setTimeout> | undefined;
     // The whole upload ends in time, also when reading the picture or the session never does.
     const late = new Promise<LogoUpload>(resolve => { timer = setTimeout(() => resolve({ error: UPLOAD_FAILED }), UPLOAD_MS); });
@@ -31,6 +31,7 @@ export function useLogoPick(getAccessToken: TokenSource | undefined, iconUrl: st
       .catch((): LogoUpload => ({ error: UPLOAD_FAILED }));
     const result = await Promise.race([sent, late]);
     clearTimeout(timer);
+    URL.revokeObjectURL(picked);
     if (controller.signal.aborted) return;
     controller.abort();
     setPreview(null);
