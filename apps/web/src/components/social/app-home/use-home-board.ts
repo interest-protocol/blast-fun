@@ -561,9 +561,9 @@ export type HomeLanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | 
 export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: AppHomeColumn) => string, open?: AppHomeColumn) {
   const seen = (column: AppHomeColumn) => open === undefined || open === column;
   const ranks = {
-    new: useRankHold(lanes.new ?? [], homeCoinKey, view + rankKey("new"), seen("new")),
-    graduating: useRankHold(lanes.graduating ?? [], homeCoinKey, view + rankKey("graduating"), seen("graduating")),
-    graduated: useRankHold(lanes.graduated ?? [], homeCoinKey, view + rankKey("graduated"), seen("graduated")),
+    new: useRankHold(lanes.new ?? [], homeCoinKey, view + rankKey("new"), { shown: seen("new") }),
+    graduating: useRankHold(lanes.graduating ?? [], homeCoinKey, view + rankKey("graduating"), { shown: seen("graduating") }),
+    graduated: useRankHold(lanes.graduated ?? [], homeCoinKey, view + rankKey("graduated"), { shown: seen("graduated") }),
   };
   const shown = { ...lanes };
   for (const column of APP_HOME_COLUMNS) {

@@ -29,7 +29,7 @@ import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/compone
 import { TrendingBar } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
 import { HeldNews } from "#web/components/blast-ui/blocks/home/HeldNews.tsx";
-import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
+import { useRankHold, type RankRead } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
@@ -485,7 +485,7 @@ function TrendingList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
         settledEmpty={page.data || page.shownRank ? <TrendingEmpty home={home} /> : null}
         empty={page.failed ? "Trending did not load" : null}
         figuresOf={figuresOf} observe={observe} heading="Trending" home={home} loading={page.loading} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
-        rankGroup={order} motionVersion={page.motionVersion} rows={ordered} trading={trading} window={window} balances={balances}
+        rankGroup={order} read={page.listRead} motionVersion={page.motionVersion} rows={ordered} trading={trading} window={window} balances={balances}
         more={<ListEnd
           key={order} label="Loading more coins"
           more={page.more}
@@ -525,7 +525,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
     {empty ? <PersonalListEmpty mine={home.myCoins} missing={read.missing} onAll={() => home.setFollowing(false)} why={empty} /> : <ListCard
       empty={read.state === "failed" ? failure : null}
       figuresOf={figuresOf} observe={observe} heading={name} home={home} loading={read.state === "loading"} nowMs={nowMs} onBuy={tap} quickSell={quickSell} pops={pops}
-      rankGroup={`following:${read.callsign}:${order}`} rows={ordered.slice(0, want)} trading={trading} window={window} balances={balances}
+      rankGroup={`following:${read.callsign}:${order}`} read={{ whole: !read.pending, size: want }} rows={ordered.slice(0, want)} trading={trading} window={window} balances={balances}
       more={<ListEnd
         key={order} label="Loading more coins"
         more={read.all.length > want || read.unread}
@@ -540,7 +540,7 @@ function FollowedList({ home, nowMs, trading, tap, balances, quickSell, tradeHis
 }
 
 /** One list of Home rows (Trending, or the coins your traders bought), each drawn in its own lane's style. */
-function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs, trading, balances, quickSell, onBuy, loading, empty, settledEmpty, more, rankGroup, motionVersion = 0 }: Readonly<{
+function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs, trading, balances, quickSell, onBuy, loading, empty, settledEmpty, more, rankGroup, read, motionVersion = 0 }: Readonly<{
   quickSell: TabProps["quickSell"];
   heading: string;
   observe?: ReturnType<typeof useRowFigures>["observe"];
@@ -559,9 +559,10 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
   settledEmpty?: ReactNode;
   more?: ReactNode;
   rankGroup: string;
+  read: RankRead;
   motionVersion?: number;
 }>) {
-  const { rows: shown, controls, inactive, anchor, news } = useRankHold(rows, homeCoinKey, rankGroup);
+  const { rows: shown, controls, inactive, anchor, news } = useRankHold(rows, homeCoinKey, rankGroup, { read });
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   function content(row: TrendingCoin, key: string, rank: number) {
     if (!("activity" in row)) {

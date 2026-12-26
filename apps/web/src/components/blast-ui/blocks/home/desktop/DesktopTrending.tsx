@@ -24,7 +24,7 @@ import { launchStage } from "../RowProgress.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { trendingShape, type TrendingWait } from "./trending-shape.ts";
 import { HeldNews } from "../HeldNews.tsx";
-import { useRankHold } from "../use-rank-hold.ts";
+import { useRankHold, type RankRead } from "../use-rank-hold.ts";
 import { sameCoin, writtenCoin } from "../same-coin.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
 import { CreatorLine, CreatorPlaceholder } from "../CoinCreatorLine.tsx";
@@ -104,6 +104,7 @@ export type DesktopTrendingProps = Readonly<{
   rows: readonly DesktopTrendingRow[];
   motionVersion?: number;
   rankGroup?: string;
+  read?: RankRead;
   sort: Readonly<{ key: TrendingColumn; asc: boolean }> | null;
   /** The headers that sort; the rest are plain labels. Every figure header sorts when left out. */
   sortable?: ReadonlySet<TrendingColumn>;
@@ -121,9 +122,9 @@ export type DesktopTrendingProps = Readonly<{
 type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; spoken?: string }>;
 
 
-export function DesktopTrending({ label, timeframe, other, liquidity, rows, rankGroup, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
+export function DesktopTrending({ label, timeframe, other, liquidity, rows, rankGroup, read, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const group = `${timeframe}:${motionVersion}`;
-  const { rows: shown, inactive, controls, anchor, news } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group);
+  const { rows: shown, inactive, controls, anchor, news } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group, { read });
   const waiting = wait !== undefined;
   const { tableRef, skeletonRef } = useBodyHeight(waiting, group, wait?.height ?? 0, onBodyHeight);
   // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in

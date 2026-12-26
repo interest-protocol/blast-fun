@@ -8,12 +8,13 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HeldNews } = await import("./HeldNews.tsx");
 const { useRankHold } = await import("./use-rank-hold.ts");
+type Read = import("./use-rank-hold.ts").RankRead;
 
 type Coin = Readonly<{ key: string; price: number }>;
 const coins = (...keys: readonly string[]): readonly Coin[] => keys.map((key) => ({ key, price: 1 }));
 
-function List({ rows, group }: Readonly<{ rows: readonly Coin[]; group: string }>) {
-  const held = useRankHold(rows, (coin) => coin.key, group);
+function List({ rows, group, read }: Readonly<{ rows: readonly Coin[]; group: string; read?: Read }>) {
+  const held = useRankHold(rows, (coin) => coin.key, group, { read });
   return <>
     <HeldNews news={held.news} />
     <ol {...held.controls}>{held.rows.map(({ key, price }) => <li data-list-row={key} inert={held.inactive.has(key)} key={key}>{price}</li>)}</ol>
@@ -35,12 +36,16 @@ async function open(t: Pick<TestContext, "after">, touch: boolean) {
     page.querySelector(`[data-list-row="${key}"]`)!.dispatchEvent(testEvent(type, { pointerType }));
   });
   return {
-    draw: (rows: readonly Coin[], group = "new") => act(async () => root.render(<List group={group} rows={rows} />)),
+    draw: (rows: readonly Coin[], group = "new", read?: Read) => act(async () => root.render(<List group={group} read={read} rows={rows} />)),
     order: () => Array.from(page.querySelectorAll("li"), (row) => row.dataset.listRow + (row.hasAttribute("inert") ? " gone" : "")),
     prices: () => Array.from(page.querySelectorAll("li"), (row) => row.textContent),
     says: () => pill()?.textContent ?? null,
     show: () => act(async () => { pill()!.click(); }),
     finger: (key: string) => point("pointerdown", "touch", key),
+    lift: async (key: string) => {
+      await point("pointerup", "touch", key);
+      await act(() => new Promise<void>((done) => { requestAnimationFrame(() => done()); }));
+    },
     hover: (key: string) => point("pointerover", "mouse", key),
   };
 }
@@ -125,4 +130,51 @@ test("mouse: the list stays live, until a finger touches it", async (t) => {
   await draw(coins("owl", "fox", "cat", "dog"));
   assert.deepEqual(order(), ["fox", "cat", "dog"]);
   assert.equal(says(), "1 new coin");
+});
+
+test("touch: a list just sorted takes its whole read at once, then holds it", async (t) => {
+  const { draw, order, says } = await open(t, true);
+  await draw(coins("cat", "dog"));
+  await draw(coins("cat", "dog"), "gainers", { whole: false, size: 0 });
+  await draw(coins("fox", "cat", "owl", "dog"), "gainers", { whole: true, size: 10 });
+  assert.deepEqual(order(), ["fox", "cat", "owl", "dog"]);
+  assert.equal(says(), null);
+  // Its end was in view, so it read on by itself: still no finger on it.
+  await draw(coins("fox", "cat", "owl", "dog"), "gainers", { whole: false, size: 0 });
+  await draw(coins("ant", "fox", "cat", "owl", "dog"), "gainers", { whole: true, size: 20 });
+  assert.deepEqual(order(), ["ant", "fox", "cat", "owl", "dog"]);
+  await draw(coins("bee", "ant", "fox", "cat", "owl", "dog"), "gainers", { whole: true, size: 20 });
+  assert.deepEqual(order(), ["ant", "fox", "cat", "owl", "dog"]);
+  assert.equal(says(), "1 new coin");
+});
+
+test("touch: once a finger is on the list, a longer read joins at the end and moves nothing", async (t) => {
+  const { draw, finger, lift, order, says, show } = await open(t, true);
+  await draw(coins("cat", "dog"), "gainers", { whole: true, size: 10 });
+  await finger("cat");
+  await lift("cat");
+  await draw(coins("cat", "dog"), "gainers", { whole: false, size: 0 });
+  await draw(coins("fox", "cat", "owl", "dog"), "gainers", { whole: true, size: 20 });
+  assert.deepEqual(order(), ["cat", "dog", "fox", "owl"]);
+  assert.equal(says(), "New order");
+  await show();
+  assert.deepEqual(order(), ["fox", "cat", "owl", "dog"]);
+});
+
+test("touch: a longer read that fails first, or is in at once, still counts as longer", async (t) => {
+  const { draw, finger, lift, order, says } = await open(t, true);
+  await draw(coins("cat", "dog"), "gainers", { whole: true, size: 10 });
+  await draw(coins("fox", "cat", "dog"), "gainers", { whole: true, size: 20 });
+  assert.deepEqual(order(), ["fox", "cat", "dog"], "untouched: in its own order");
+  assert.equal(says(), null);
+  await finger("cat");
+  await lift("cat");
+  await draw(coins("fox", "cat", "dog"), "gainers", { whole: true, size: 0 });
+  await draw(coins("owl", "fox", "cat", "dog"), "gainers", { whole: true, size: 30 });
+  assert.deepEqual(order(), ["fox", "cat", "dog", "owl"], "touched: at the end");
+  // Another order, and back: a new visit no finger has touched.
+  await draw(coins("dog", "cat"), "trending", { whole: true, size: 10 });
+  await draw(coins("cat", "dog"), "gainers", { whole: false, size: 0 });
+  await draw(coins("fox", "cat", "dog"), "gainers", { whole: true, size: 10 });
+  assert.deepEqual(order(), ["fox", "cat", "dog"]);
 });
