@@ -219,6 +219,9 @@ function howMany(rows: number) {
   return rows === 1 ? "one" : "some";
 }
 
+/** A list inside a card, or one record alone, never stands in columns. */
+const oneColumn = (inset: boolean, amount: ReturnType<typeof howMany>) => inset || amount === "one" || undefined;
+
 /** How many rows stand in while the first ones load. */
 const pendingCount = (short: number | undefined, inset: boolean) => short ?? (inset ? 1 : 5);
 
@@ -244,7 +247,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   const list = useRef<HTMLElement>(null);
   const amount = howMany(items.length);
   const across = useColumns(list, Boolean(virtual) && !inset, amount);
-  return <section aria-label={label} className={styles.list} data-one-column={inset || amount === "one" || undefined} ref={list}>
+  return <section aria-label={label} className={styles.list} data-one-column={oneColumn(inset, amount)} ref={list}>
     {bare ? null : <Bar filter={filter} search={search} />}
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={bareFrame(bare, !!(search || filter))} data-many={amount === "many" || undefined} data-short={shortness(short, kept)} data-slot="data-list">
       {inset || !columns || blank ? null : <Head columns={columns} />}
