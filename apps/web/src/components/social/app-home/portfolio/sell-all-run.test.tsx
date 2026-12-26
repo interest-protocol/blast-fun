@@ -45,7 +45,7 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
   const asked: SellAllInput[] = [];
   const sellAll = async (input: SellAllInput): Promise<SellAllEnd> => {
     asked.push(input);
-    input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false, sold: 0 });
+    input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false, sold: 0, walletPays: false });
     given.meanwhile?.(queue);
     return { sold: [], received: 0n, digest: null, kept: new Map(), stopped: null, ...end };
   };
@@ -64,6 +64,12 @@ test("what sold leaves the wallet, what stayed can be sold again and the receipt
   await waitFor(() => /Sold 1 coin for 3,038 SUI.*TWO kept: price moved/.test(words()), "the receipt");
   await waitFor(() => !sale.busy("one") && !sale.busy("two"), "both coins can be pressed again");
   assert.equal(sale.running(), null);
+});
+
+test("a wallet whose own network fees cost more than its dust brought is told so", async (t) => {
+  await press(t, { sold: [own("one"), own("two")], received: -20_000_000n, digest: "m".repeat(44) });
+  await waitFor(() => /Sold 2 coins.*Network fees cost 0\.02 SUI more than it brought/.test(words()), "the receipt");
+  assert.doesNotMatch(words(), /Sold 2 coins for/);
 });
 
 test("the live tape leaves a sold coin to the receipt, and shows other people's sales of a coin that stayed", async (t) => {

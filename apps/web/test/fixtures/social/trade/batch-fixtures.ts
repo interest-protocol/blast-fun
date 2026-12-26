@@ -22,9 +22,9 @@ export function batchAsk(symbol: string, side: "buy" | "sell" = "buy"): BatchAsk
   return { trade: { kind: "quote", coin_type: coin, quote_id: `${side}-${symbol}` }, inCoin, amountIn: 1_000_000_000n, outCoin, minOut: 95n };
 }
 
-const kindOf = (trades: number) => ({
+const kindOf = (trades: number, coin = BATCH_COIN) => ({
   ProgrammableTransaction: {
-    inputs: [{ Object: { ImmOrOwnedObject: BATCH_COIN } }],
+    inputs: [{ Object: { ImmOrOwnedObject: coin } }],
     commands: Array.from({ length: trades + 1 }, () => ({ SplitCoins: { coin: { GasCoin: true as const }, amounts: [] } })),
   },
 });
@@ -36,10 +36,10 @@ export const onOwnGas = (build: TradeBatchBuild): TradeBatchBuild => ({
 });
 
 /** The transaction of `trades`: one command takes the money, then one per trade. */
-export function batchBytes(sender: string, trades: number, nonce = 1): Uint8Array {
+export function batchBytes(sender: string, trades: number, nonce = 1, coin = BATCH_COIN): Uint8Array {
   return bcs.TransactionData.serialize({
     V1: {
-      kind: kindOf(trades),
+      kind: kindOf(trades, coin),
       sender,
       gasData: { payment: [], owner: normalizeSuiAddress("0x5b"), price: 750n, budget: BigInt(nonce) },
       expiration: { None: true as const },

@@ -163,7 +163,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
         asPressed: true, terms: [payout, ...picks.map(({ coin }) => `${coin.coinType}:${coin.atoms}`)].join(),
         onPress: () => void sell(),
       }}
-      facts={factsOf(picks, waiting, figures)} waiting={waiting}
+      facts={factsOf(picks, waiting, figures, running?.step?.walletPays)} waiting={waiting}
       {...stoppedWords(choices.stopped)}
       kept={places.kept.map(line)} loading={!ordered} locked={running !== null} phone={phone} sold={places.sold.map(line)}
       onPick={(key, picked) => setChoices((now) => ({ ...now, picks: new Map(now.picks).set(key, picked), stopped: null }))} />
@@ -217,12 +217,12 @@ function lineOf({ coin, picked, estimate, note }: SellAllRow, { coins, usd }: Fi
 }
 
 /** What the press brings now, and the least it can bring: below that the sale does not go through. */
-function factsOf(picks: Parameters<typeof sellAllTotals>[0], waiting: boolean, { coins, usd, payout }: Figures): readonly FormFact[] {
+function factsOf(picks: Parameters<typeof sellAllTotals>[0], waiting: boolean, { coins, usd, payout }: Figures, walletPays = false): readonly FormFact[] {
   const { out, minOut } = sellAllTotals(picks);
   // USDC says its dollars itself.
   const dollars = payout === "sui" ? saleDollars(usd(out)) : null;
   return [
     { label: "You get", value: waiting ? null : `${dollars ? `${dollars} · ` : ""}${coins(out)}`, total: true },
-    { label: "At least", value: waiting ? null : coins(minOut) },
+    { label: walletPays ? "At least, before network fees" : "At least", value: waiting ? null : coins(minOut) },
   ];
 }

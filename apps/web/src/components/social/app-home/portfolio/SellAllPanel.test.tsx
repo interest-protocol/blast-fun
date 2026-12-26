@@ -163,10 +163,13 @@ test("200 coins of dust: the button asks for none, the list once each, and again
 test("a sale under way: its page says how many are sold, and a message takes over once the page is left", async (t) => {
   const { container, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
   t.after(() => toast.dismiss());
-  const running: ManySale = { id: "sell-all:1", owner: `account:${WALLET}`, payout: "usdc", coins: [coin(1).coinType, coin(2).coinType], step: { phase: "preparing", sale: 2, more: false, asks: false, sold: 1 } };
+  const running: ManySale = { id: "sell-all:1", owner: `account:${WALLET}`, payout: "usdc", coins: [coin(1).coinType, coin(2).coinType], step: { phase: "preparing", sale: 2, more: false, asks: false, sold: 1, walletPays: false } };
   const messages = () => toast.getToasts().map(({ id }) => id).filter((id) => id === running.id);
   await show("list", running);
   assert.match(container.textContent ?? "", /Sold 1 of 2…/);
+  assert.doesNotMatch(container.textContent ?? "", /before network fees/);
+  await show("list", { ...running, step: { ...running.step!, walletPays: true } });
+  assert.match(container.textContent ?? "", /At least, before network fees/);
   assert.deepEqual(messages(), []);
   await show("none");
   assert.deepEqual(messages(), ["sell-all:1"]);

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { normalizeSuiAddress } from "@mysten/sui/utils";
+import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 
-import { batchWorld, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import { BATCH_COIN, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { sellAllCoins, type SellAllEnd, type SellAllInput, type SellAllStep } from "./sell-all-send.ts";
 import { saveSentTrade, sentTrades } from "./sent-trades.ts";
@@ -125,6 +125,35 @@ test("a sale Sui does not show yet blocks the next one for three minutes, and on
   assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
   assert.equal(world.spends.length, 2);
   assert.deepEqual(world.spends[1], world.spends[0], "both take the same coin at the same version, so Sui runs one of them");
+});
+
+test("a second sale that uses none of the first one's coins is not sent while the first may land", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
+  const { address, world, input, sell } = seller("0xe2");
+  world.outcome = () => null;
+  const first = sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.slice(0, 1) });
+  await pass(t.mock.timers, 50_000);
+  assert.equal((await first).stopped?.kind, "unsettled");
+
+  // More of it came in: the server takes that coin object, so Sui would run both.
+  const received = { ...BATCH_COIN, objectId: normalizeSuiAddress("0xc1") };
+  world.answer = (build) => ({ ...build, transaction: { ...build.transaction, transaction_bytes: toBase64(batchBytes(address, build.trades.length, 9, received)) } });
+  world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
+  t.mock.timers.tick(3 * 60_000);
+  assert.match(((await sell()).stopped as { message: string }).message, /last sale of MOON may still go through/);
+  assert.equal(world.sent.length, 1);
+  assert.deepEqual((await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.slice(1) })).sold, [NOVA, KITE], "coins it does not hold can go");
+
+  t.mock.timers.tick(15 * 60_000);
+  assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE], "Blast's gas for the first is long gone");
+});
+
+test("each step says once the wallet pays the network fee itself, and the end is less that fee", async () => {
+  const { address, world, steps, sell } = seller("0xe3", "wallet");
+  world.answer = (build) => world.requests.length === 1 ? onOwnGas(without(build, { later: [KITE] })) : build;
+  world.changes = [{ address, coinType: SOCIAL_TRADE_BASE_COINS.sui, amount: "-4" }];
+  assert.equal((await sell()).received, -8n);
+  assert.deepEqual(steps.map(({ walletPays }) => walletPays), [false, true, true, true, true, true]);
 });
 
 test("a sale whose coins were used by another transaction can no longer land, and the next one goes at once", async (t) => {

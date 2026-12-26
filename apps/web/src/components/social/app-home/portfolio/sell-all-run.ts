@@ -104,12 +104,15 @@ function keptWords(stayed: readonly SellAllPick[], kept: SellAllResult["kept"]):
   return `${first.coin.symbol} kept${reason ? `: ${REASON_WORDS[reason].toLowerCase()}` : ""}`;
 }
 
+/** A wallet that pays its own network fees can pay more than its dust brings. */
+const feesOver = (received: bigint, payout: QuickPay) => received < 0n ? `Network fees cost ${headerAmount(-received, quickPayCoin(payout))} more than it brought` : undefined;
+
 /** The toast that was up from the press now says how it ended, and the coins can be sold again. */
 function tellEnd({ id, payout, end, sub, onShown }: Readonly<{ id: string; payout: QuickPay; end: SellAllEnd; sub: string | undefined; onShown: () => void }>): void {
   const { stopped } = end;
   if (end.sold.length > 0) {
     const going = stopped?.kind === "unsettled" ? `${stopped.coins.length} more on the way` : undefined;
-    return showManySold({ id, coins: end.sold.length, status: "confirmed", digest: end.digest, received: end.received > 0n ? headerAmount(end.received, quickPayCoin(payout)) : undefined, sub: [going, sub].filter(Boolean).join(", ") || undefined, onShown });
+    return showManySold({ id, coins: end.sold.length, status: "confirmed", digest: end.digest, received: end.received < 0n ? undefined : headerAmount(end.received, quickPayCoin(payout)), sub: [going, feesOver(end.received, payout), sub].filter(Boolean).join(", ") || undefined, onShown });
   }
   if (stopped?.kind === "unsettled") return showManySold({ id, coins: stopped.coins.length, status: "pending", digest: stopped.digest, sub, onShown });
   if (stopped?.kind === "failed") return showNoneSold({ id, digest: stopped.digest ?? null, message: stopped.message, onShown });
