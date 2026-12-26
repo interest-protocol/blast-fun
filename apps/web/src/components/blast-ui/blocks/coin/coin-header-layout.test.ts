@@ -64,7 +64,7 @@ test("a dev's late profile has its room from the start, with and without its nam
     kept.push(`${(rule.parent as postcss.AtRule).params} ${prop}: ${value}`);
   }));
   // An empty picture where only the label shows; the byline's widest where the name shows too.
-  assert.deepEqual(kept, ["coin-actions (width < 32rem) inline-size: 2rem", "coin-actions (width >= 32rem) inline-size: 11rem"]);
+  assert.deepEqual(kept, ["(width < 60rem) inline-size: 2rem", "(width >= 60rem) inline-size: 11rem"]);
   const picture: string[] = [];
   css.walkRules(/\.headerMetadata \.creator > a$/, (rule) => rule.walkDecls("--s", ({ value }) => { picture.push(value); }));
   assert.deepEqual(picture, ["2rem"], "the picture's button is as wide as the room kept for it");
@@ -232,4 +232,20 @@ test("a coin without a chart history has no figures' card when nothing but its D
   assert.equal(shown("desktop", "Holders*", "FDV", "DEX"), true);
   assert.equal(shown("desktop", "Holders*", "FDV"), true);
   assert.equal(shown("phone", "Holders", "DEX"), true, "a phone's row shows them");
+});
+
+/** Jose, 2026-12-26: between 1025 and 1440px the links split into two crooked rows, and empty strips stood beside the page. */
+test("at in-between widths the header's links keep one line and the page fills its room", () => {
+  const columns: string[] = [];
+  const widths: string[] = [];
+  css.walkRules((rule) => {
+    const params = (rule.parent as postcss.AtRule).params;
+    if (params === "(min-width: 761px)" && /^\.page\[data-coin-page\] \.terminalHeader(:has\(.+\))?$/.test(rule.selector))
+      rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+    if (params === "(760px < width < 80rem)" && /\.page|\.tradeDock$/.test(rule.selector))
+      rule.walkDecls("max-inline-size", ({ value }) => { widths.push(value); });
+  });
+  assert.equal(columns.length, 2);
+  for (const value of columns) assert.match(value, /minmax\(0, max-content\).* minmax\(max-content, 1fr\)$/, "the name shortens before a link leaves the line");
+  assert.deepEqual(widths, ["none"]);
 });

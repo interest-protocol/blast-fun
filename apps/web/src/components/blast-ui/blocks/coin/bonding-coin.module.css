@@ -682,12 +682,8 @@
 .marketStats:not(.progressCard) .stats > div { align-content: end; }
 .marketStats .stats dd { font-size: .9375rem; margin-top: .25rem; font-variant-numeric: tabular-nums; }
 @media (760px < width < 80rem) {
-  /* Keep the dock and market aligned. A stacked ticket should not let the
-     chart grow a whole ticket wider just before the side panel appears. */
-  .page[data-coin-page]:not([data-sale-page]), .tradeDock {
-    max-inline-size: 51.5rem;
-    margin-inline: auto;
-  }
+  /* Chart, figures, Buy row and the cards below share the header's edges: no empty strips beside them. */
+  .page[data-coin-page]:not([data-sale-page]) { max-inline-size: none; }
   .tradeDock {
     position: fixed;
     z-index: 39;
@@ -1236,10 +1232,11 @@
     box-shadow: none;
     overflow: visible;
   }
+  @media (width < 80rem) { .page[data-coin-page] .marketChart { padding-inline: 0; } }
   /* Identity and project actions share the top line. The metrics span the entire plot. */
   .page[data-coin-page] .terminalHeader {
-    /* Dev, Coin and Follow keep their line; a long name shortens first. */
-    grid-template-columns: 2.5rem minmax(0, max-content) minmax(10.5rem, 1fr);
+    /* The addresses and links keep one line; a long name shortens first. */
+    grid-template-columns: 2.5rem minmax(0, max-content) minmax(max-content, 1fr);
     grid-template-areas: "history history history" "mark name metadata" "price price price";
     grid-template-rows: auto minmax(2.5rem, auto) auto;
     gap: 0 .75rem;
@@ -1247,7 +1244,7 @@
   }
   .page[data-coin-page] .terminalHeader > [data-recent-coins]:not(:empty) { margin-block-end: .5rem; }
   .page[data-coin-page] .terminalHeader:has(.identityActions:not(:empty)) {
-    grid-template-columns: 2.5rem minmax(0, max-content) auto minmax(0, 1fr);
+    grid-template-columns: 2.5rem minmax(0, max-content) auto minmax(max-content, 1fr);
     grid-template-areas: "history history history history" "mark name follow metadata" "price price price price";
   }
   .page[data-coin-page] .terminalHeader .identityActions { grid-area: follow; align-self: center; }
@@ -1262,8 +1259,7 @@
   .page[data-coin-page] .terminalHeader .coinNameText { max-inline-size: 15rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .page[data-coin-page] .terminalHeader .headerMetadata .addresses { gap: .25rem; }
   .page[data-coin-page] .terminalHeader .addresses { --address-preview: none; font-size: .8125rem; font-weight: 550; }
-  .page[data-coin-page] .terminalHeader .headerMetadata { container: coin-actions / inline-size; }
-  @container coin-actions (width >= 32rem) {
+  @container (width >= 60rem) {
     .page[data-coin-page] .terminalHeader .addresses .creator { --address-preview: inline; max-inline-size: 11rem; }
   }
   .page[data-coin-page] .terminalHeader :is(.headerMetadata, .addresses, .coinActions) {
@@ -1275,10 +1271,10 @@
   /* The dev's profile arrives after the page and goes last in its row. Its room is kept there, so it never breaks
      the row: an empty picture where only the label shows, and the full width where the name shows too.
      Behind a fee label it would be a hole, so there it keeps none. */
-  @container coin-actions (width < 32rem) {
+  @container (width < 60rem) {
     .page[data-coin-page] .terminalHeader .headerMetadata .pictureRoom:last-child::after { content: ""; flex: none; inline-size: 2rem; }
   }
-  @container coin-actions (width >= 32rem) {
+  @container (width >= 60rem) {
     .page[data-coin-page] .terminalHeader .headerMetadata .lateProfile:last-child { inline-size: 11rem; }
   }
   .page[data-coin-page] .stage { order: -2; }
