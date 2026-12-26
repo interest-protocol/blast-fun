@@ -16,7 +16,7 @@ import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
 import { executionUsd, recordedTradeUsd } from "../chart/last-trade-usd";
-import { TradeListRequested } from "./trade-list-requested";
+import { useTradeListRequested } from "./trade-list-requested";
 import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { tradeWalletLabels } from "./wallet-labels";
 import { useTraderProfile, useTraderProfiles } from "./trader-profiles";
@@ -571,7 +571,7 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   const [seen, observe] = useRowsInView(profileSource !== undefined, SEEN_MS);
   usePublishWalletSellReturns(sellReturns);
   // Keep the chart's return markers current even before the first visit to Trades.
-  const requested = useContext(TradeListRequested);
+  const requested = useTradeListRequested();
   // A page can include protocol records and filtered trades. Fill the first 25 visible
   // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.

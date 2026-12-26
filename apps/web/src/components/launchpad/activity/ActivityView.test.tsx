@@ -3,6 +3,7 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 import { ChartMarketCapSupply } from "../chart/chart-market-cap.ts";
 import { renderToStaticMarkup, renderToString } from "react-dom/server";
+import { use } from "react";
 
 import { classifiedActivityBody, fixtureDigest, FIXTURE_ALLOCATION_DESTINATION, FIXTURE_TREASURY } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
 import { COIN_FIXTURE, curvePoolBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
@@ -740,6 +741,45 @@ test("recent trades show only a matched curve sell’s return, including two fil
   assert.deepEqual(badges(), [], "an amount mismatch hides the badge");
   await show(shown, { ...shown, latest: { kind: "failed", reason: "unreachable" } });
   assert.deepEqual(badges(), [], "a stale activity page cannot keep a cached return");
+});
+
+for (const defaultTab of ["holders", "trades"] as const) test(`a reload that puts Trades back keeps what the server sent, on a page that opens on ${defaultTab}`, async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 503 }));
+  const { CoinTradingActivity } = await import("#web/components/social/bonding/CoinPageParts.tsx");
+  const { document, window } = installTestDom();
+  const client = createTestQueryClient();
+  const view = activityView({ compact: true, activity: activity("live") });
+  const visit = { current: null };
+  // The list's code can still be on its way when the tabs wake up and put Trades back.
+  let arrive = () => {};
+  let code: Promise<void> | null = null;
+  const List = () => { if (code) use(code); return view; };
+  const page = () => withQueryClient(client,
+    <CoinTradingActivity coin defaultTab={defaultTab} visitKey="coin-activity:reload" visit={visit} holders="Holders" trades={<List />} />);
+  const host = document.createElement("div");
+  host.innerHTML = renderToString(page());
+  assert.equal(host.querySelector('[aria-label="Recent trades"]') !== null, defaultTab === "trades");
+  document.body.append(host);
+  window.history.replaceState({ blastListContent: { "coin-activity:reload": "trades" } }, "");
+  const { act } = await import("react");
+  const { hydrateRoot } = await import("react-dom/client");
+  const panel = host.querySelector('[data-activity-panel="trades"]');
+  code = new Promise((resolve) => { arrive = resolve; });
+  const wrong: unknown[] = [];
+  let root: ReturnType<typeof hydrateRoot>;
+  await act(async () => { root = hydrateRoot(host, page(), { onRecoverableError: (error) => wrong.push(error) }); });
+  assert.equal(panel!.hasAttribute("hidden"), false, "the tab is back first");
+  await act(async () => arrive());
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    host.remove();
+    window.history.replaceState(null, "");
+  });
+  assert.deepEqual(wrong, []);
+  assert.equal(host.querySelector('[data-activity-panel="trades"]'), panel);
+  assert.equal(panel!.hasAttribute("hidden"), false);
+  assert.ok(panel!.querySelector('[aria-label="Recent trades"] li'));
 });
 
 for (const { kind, title, older, fresh, minuteOld } of [
