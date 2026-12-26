@@ -402,7 +402,7 @@ test("holders that arrive after the list was changed by hand leave it alone", as
   await page.draft(wallet(4));
   await act(async () => { read.resolve([wallet(2), wallet(3)]); await read.promise; });
   assert.deepEqual(page.shown(), [wallet(4)]);
-  assert.ok(!page.container.textContent!.includes("Holders could not load"));
+  assert.ok(!page.container.textContent!.includes("Holders couldn’t load"));
 });
 
 /** A list of coin A's holders, then coin B chosen in its place. */
@@ -430,7 +430,7 @@ test("the first coin's holders are never paid once another coin is chosen, while
   assert.equal(page.button("Send airdrop").getAttribute("aria-disabled"), "true");
   await page.press("Send airdrop");
   await act(async () => { read.reject(new Error("no answer")); await read.promise.catch(() => {}); });
-  await waitFor(() => page.container.textContent!.includes("Holders could not load. Your list has not changed."), "the failed fill");
+  await waitFor(() => page.container.textContent!.includes("Holders couldn’t load. Your list has not changed."), "the failed fill");
   assert.ok(page.button("Choose how many holders"));
   assert.deepEqual([page.shown(), air.paid.length], [[wallet(2), wallet(3)], 0]);
   holders.mock.mockImplementation(async () => [wallet(6)]);
