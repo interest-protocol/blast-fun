@@ -66,6 +66,17 @@ function arrivals<T>(rows: readonly T[], before: readonly T[], keyOf: (row: T) =
   return { waiting, joining: rows.filter(isNew).slice(waiting.length) };
 }
 
+/** The rows a hold keeps, and whether a longer read came in since. An untouched touch list starts again with that read. */
+function keptRows<T>(own: Readonly<{ rows: readonly T[]; size: number }> | null, waits: boolean, size: number, touched: boolean) {
+  const longer = own !== null && own.size < size;
+  return { kept: waits && longer && !touched ? null : own?.rows ?? null, longer };
+}
+
+/** What waits behind the pill; null when the list on screen is the live one. */
+function newsOf<T>(before: readonly T[], rows: readonly T[], waiting: readonly T[], keyOf: (row: T) => string, show: () => void): RankNews<T> | null {
+  return waiting.length || !sameOrder(before, rows, keyOf) ? { waiting, show } : null;
+}
+
 /**
  * A list where no coin moves. It keeps the order on screen when it stops, and a coin that left stays, inert.
  * - Buy mode, while the mouse is over the list: a new coin takes the next place at the end and keeps it.
@@ -77,8 +88,7 @@ function arrivals<T>(rows: readonly T[], before: readonly T[], keyOf: (row: T) =
 function useStillRows<T>(rows: readonly T[], keyOf: (row: T) => string, group: string, start: readonly T[] | null, waits: boolean, size: number, touched: boolean) {
   const [held, setHeld] = useState<Readonly<{ group: string; rows: readonly T[]; size: number }> | null>(null);
   const own = held?.group === group ? held : null;
-  const longer = own !== null && own.size < size;
-  const kept = own && !(waits && longer && !touched) ? own.rows : null;
+  const { kept, longer } = keptRows(own, waits, size, touched);
   if (!start) {
     if (held) setHeld(null);
     return null;
@@ -88,11 +98,10 @@ function useStillRows<T>(rows: readonly T[], keyOf: (row: T) => string, group: s
   const order = [...before, ...joining];
   if (!kept || joining.length || longer) setHeld({ group, rows: order, size: Math.max(own?.size ?? 0, size) });
   const live = new Map(rows.map((row) => [keyOf(row), row]));
-  const news: RankNews<T> | null = waits && (waiting.length || !sameOrder(before, rows, keyOf)) ? { waiting, show: () => setHeld(null) } : null;
   return {
     rows: order.map((row) => live.get(keyOf(row)) ?? row),
     inactive: new Set(order.map(keyOf).filter((key) => !live.has(key))),
-    news,
+    news: waits ? newsOf(before, rows, waiting, keyOf, () => setHeld(null)) : null,
   };
 }
 

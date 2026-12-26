@@ -31,15 +31,17 @@ export function quietLanes(lanes: HomeLanes, stats: LiveStats, nowMs: number, op
   const fullest = curves.toSorted((a, b) => fill(b) - fill(a));
   const closestOf = (from: readonly AppHomeCoin[]) => from.slice(0, Math.min(room, Math.max(0, curves.length - LANE_FLOOR)));
   const first = (coin: AppHomeCoin) => coin.sale !== null || movesToday(coin, statOf(coin), nowMs);
-  const without = (moved: readonly AppHomeCoin[]) => {
-    const rest = coins.filter((coin) => !moved.includes(coin));
+  const without = (closest: readonly AppHomeCoin[]) => {
+    const moved = new Set(closest);
+    const rest = coins.filter((coin) => !moved.has(coin));
     return [...rest.filter(first), ...rest.filter((coin) => !first(coin))];
   };
   const isPaid = (coin: AppHomeCoin) => paid.has(homeCoinKey(coin));
   const closest = closestOf(fullest.filter((coin) => !isPaid(coin)));
   const rows = without(closest);
+  const stays = new Set(rows);
   // First place is earned: a coin that stays in New only because it is paid does not lead it.
-  const leader = rows[0] && isPaid(rows[0]) ? without(closestOf(fullest)).find((coin) => rows.includes(coin)) : rows[0];
+  const leader = rows[0] && isPaid(rows[0]) ? without(closestOf(fullest)).find((coin) => stays.has(coin)) : rows[0];
   return {
     ...lanes,
     new: leader ? [leader, ...rows.filter((coin) => coin !== leader)] : rows,
