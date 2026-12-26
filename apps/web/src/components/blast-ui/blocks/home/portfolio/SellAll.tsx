@@ -19,7 +19,7 @@ export type SellAllOffer = Readonly<{
 
 /** " for ~$10,998": what the sale pays, never what the coins are worth. */
 export function SellAllFor({ value }: Readonly<{ value: string }>) {
-  return <span className={styles.worth}> for ~{value}</span>;
+  return <span className={styles.worth}> for {value}</span>;
 }
 
 /**

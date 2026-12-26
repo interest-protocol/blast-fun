@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type Query } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CreatorMarks, ShowDevTrades, ShowOwnTrades } from "./chart-coin.ts";
@@ -169,8 +169,8 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
 }
 
 /**
- * Every trader profile the trade list's lookup has answered this visit, per wallet.
- * The list asks only about its newest trades, so profiles build up as trades arrive.
+ * Every trader profile the trade list's lookup has answered this visit, per wallet. The list asks about its newest
+ * trades and those scrolled into view, so profiles build up, and a wallet has one name on the chart and in the list.
  */
 function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfile> {
   const client = useAppQueryClient();
@@ -178,10 +178,10 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
   useEffect(() => {
     if (!enabled) return;
     const cache = client.getQueryCache();
-    const read = () => setSeen((held) => rememberProfiles(held, cache.findAll({ queryKey: [TRADER_PROFILES_QUERY] }).map((query) => query.state.data)));
-    read();
+    const read = (queries: readonly Query[]) => setSeen((held) => rememberProfiles(held, queries.map((query) => query.state.data)));
+    read(cache.findAll({ queryKey: [TRADER_PROFILES_QUERY] }));
     return cache.subscribe((event) => {
-      if (event.type === "updated" && event.query.queryKey[0] === TRADER_PROFILES_QUERY) read();
+      if (event.type === "updated" && event.query.queryKey[0] === TRADER_PROFILES_QUERY) read([event.query]);
     });
   }, [client, enabled]);
   return seen;

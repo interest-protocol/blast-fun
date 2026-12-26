@@ -38,8 +38,8 @@ export type SellJob = Readonly<{
 
 type PendingSale = Readonly<{ job: SellJob; digest: string; recheck: () => Promise<TradeLook> }>;
 
-/** A Sell all under way: its page can close and open again meanwhile. */
-export type ManySale = Readonly<{ owner: string; payout: QuickPay; coins: readonly string[]; step: SellAllStep | null }>;
+/** A Sell all under way: its page can close and open again meanwhile. `id`: its message's. */
+export type ManySale = Readonly<{ id: string; owner: string; payout: QuickPay; coins: readonly string[]; step: SellAllStep | null }>;
 
 type Reservation = Spent & Readonly<{ owner: string; coin: string; readAt: number }>;
 

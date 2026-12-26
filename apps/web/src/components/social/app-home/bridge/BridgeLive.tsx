@@ -1,6 +1,6 @@
 "use client";
 
-import { skipToken, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useQuery, type QueryState, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 
 import {
@@ -13,6 +13,7 @@ import {
 import { focusBridgeField } from "#web/components/blast-ui/blocks/home/bridge/bridge-fields.ts";
 import type { AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
+import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 
 import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/mayan-bridge-out.ts";
 
@@ -120,13 +121,17 @@ function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWall
   return <BridgeSubmissions>{outgoing ? <Outbound {...shared} coins={props.coins} /> : <Inbound {...shared} />}</BridgeSubmissions>;
 }
 
+function secondsTaken(read: QueryState<TransferStatus> | undefined): TransferStatus["durationSeconds"] {
+  return read?.data?.durationSeconds;
+}
+
 /** The panel's own screen, the search, the open details and every bridge it watches. */
 function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
   const [screen, setScreen] = useState<Screen>(FORM);
-  // Only the open receipt needs timing. Observe the existing reads without starting another request.
+  // Only the open receipt needs timing, which the reads that follow it already have.
   const hash = screen.kind === "status" ? screen.hash : null;
-  const status = useQuery<TransferStatus>({ queryKey: ["bridge", "status", hash], queryFn: skipToken });
-  const receipt = useQuery<TransferStatus>({ queryKey: ["bridge", "receipt", hash], queryFn: skipToken });
+  const statusSeconds = useSharedRead(["bridge", "status", hash], secondsTaken);
+  const receiptSeconds = useSharedRead(["bridge", "receipt", hash], secondsTaken);
   const [query, setQuery] = useState("");
   const [details, setDetails] = useState(false);
   // Each direction is its own view, so what keeps the room for a rate open across a flip lives here.
@@ -150,7 +155,7 @@ function usePanel(sdk: BridgeSdk, onArrived: OnArrived) {
   const watchers = (rows: readonly BridgeRow[]) => rows.map((row) => <RowWatch key={row.hash} showing={screen.kind === "status" && screen.hash === row.hash} onArrived={onArrived} onWatch={watch} row={row} sdk={sdk} />);
   return {
     screen,
-    durationSeconds: status.data?.durationSeconds ?? receipt.data?.durationSeconds,
+    durationSeconds: statusSeconds ?? receiptSeconds,
     go,
     query,
     setQuery,

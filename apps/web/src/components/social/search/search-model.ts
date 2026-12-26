@@ -6,7 +6,7 @@ import { coinTypeStartsWith, normalizeTradeCoinQuery, type SocialTradeCoin } fro
 import { readableUsdWhole } from "#web/lib/market-format.ts";
 import { bpsToPct } from "@blast/core/modules/social/prices/change.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { listedCoins as catalogCoins, coinMarks, indexedPoolCoin, coinDisplayAlias, coreCoin, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedCoins as catalogCoins, coinMarks, coinNameMatches, indexedPoolCoin, coinDisplayAlias, coreCoin, type ListedCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { leadsLaunches, realCoinsFirst, type RankedCoin } from "@blast/core/modules/social/trades/search-order.ts";
 import { SUI_COIN_TYPE, walletCoinKey } from "@blast/core/lib/sui/coin-types.ts";
 import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
@@ -83,7 +83,7 @@ const SUI_LISTING: SearchCoinListing = { key: "sui", name: "Sui", symbol: "SUI",
  * what the coins route answered, ranked by `realCoinsFirst`; three with
  * nothing typed, `limit` otherwise. Null sale coins (no read yet) list nothing.
  */
-export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] | null, limit = SEARCH_COINS_LIMIT): SearchCoinListing[] {
+export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] | null, limit = SEARCH_COINS_LIMIT, answered = true): SearchCoinListing[] {
   if (saleCoins === null) return [];
   const term = normalizeSearchQuery(raw) ?? raw.trim();
   const sui = !term || "sui".includes(term) ? [SUI_LISTING] : [];
@@ -101,9 +101,10 @@ export function listedCoins(raw: string, saleCoins: readonly SocialTradeCoin[] |
   }));
   // The web catalog can ship before the search service, and the service can fail. Keep exact catalog matches
   // reachable, and coins people look for here by name from their first letters, so a copy of the ticker is never the only
-  // answer, and use the service's price when it has the coin.
+  // answer, and use the service's price when it has the coin. Until it has answered, the catalog names every coin of ours
+  // that the service will, so a real coin stands above its copies from the first letter on.
   const type = normalizeTradeCoinQuery(raw);
-  const local = catalogCoins().filter((coin) => (inCatalogAs(coin, term) || coinTypeStartsWith(coin.coinType, type))
+  const local = catalogCoins().filter((coin) => (inCatalogAs(coin, term, answered) || coinTypeStartsWith(coin.coinType, type))
     && !(sui.length && coin.coinType === SUI_COIN_TYPE)
     && !sales.some((sale) => sale.coinType === coin.coinType),
   ).map((coin): SearchCoinListing => ({
@@ -130,8 +131,9 @@ function inCatalogOrder(coins: readonly SearchCoinListing[], term: string): Sear
 }
 
 /** The term is a catalog coin's ticker or name; for one people look for here by name, the start of its ticker is enough. */
-function inCatalogAs(coin: ListedCoin, term: string): boolean {
+function inCatalogAs(coin: ListedCoin, term: string, answered: boolean): boolean {
   const ticker = coin.symbol.toLowerCase();
+  if (!answered && term !== "") return ticker.includes(term) || coinNameMatches(coin.coinType, coin.name, term);
   if (ticker === term || coin.name.toLowerCase() === term) return true;
   return term !== "" && ticker.startsWith(term) && leadsLaunches(coin);
 }

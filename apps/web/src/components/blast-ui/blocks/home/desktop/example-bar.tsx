@@ -189,7 +189,7 @@ export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready
   </> : null;
   return (
     <>
-      <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
+      <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
           profileHref: "#profile",
@@ -243,7 +243,7 @@ function examplePortfolio(empty: boolean, view: Readonly<{
     todayUsd: !empty && view.today && view.total === BOARD_TOTAL ? "$96.40" : null,
     empty,
     coins: empty ? [] : view.coins,
-    sellAll: empty ? undefined : { value: <SellAllFor value="$10,998" /> },
+    sellAll: empty ? undefined : { value: <SellAllFor value="~$10,998" /> },
     pageBody: (_live, back) => {
       if (view.page === "sell-all") return <SellAllExample onBack={back} />;
       return view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null;

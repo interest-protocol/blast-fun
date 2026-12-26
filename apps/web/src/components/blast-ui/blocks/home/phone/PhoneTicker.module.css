@@ -4,12 +4,8 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-block-size: max(44px, 2.5rem);
-  padding-inline: .75rem;
+  padding-inline: var(--page-gutter);
   font-size: .875rem;
-}
-
-@media (width < 360px) {
-  [data-blast-ui] .wrap { padding-inline: .5rem; }
 }
 
 /* A trade lies over the Top 10, which keeps its place in the round. */
