@@ -10,14 +10,6 @@ export function isHomeRankStreamEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";
 }
 
-/**
- * Public build-time opt-in for coin names (`docs/social/coin-names.md`): with it the coin
- * header holds the name's slot from the first paint, so the read landing moves nothing.
- */
-export function areCoinNamesEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_BLAST_COIN_NAMES === "1";
-}
-
 /** Limit active, distinct wallet lookups per tab while a map is open. */
 export function walletReadConcurrency(): number {
   const value = Number(process.env.NEXT_PUBLIC_WALLET_READ_CONCURRENCY);
