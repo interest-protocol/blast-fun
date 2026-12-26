@@ -7,6 +7,7 @@ import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { useIntervalPrefetch } from "./interval-prefetch";
 import { ChartHistory } from "./chart-history.ts";
+import type { KnownChartPrice } from "./chart-live-price.ts";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
@@ -66,6 +67,7 @@ export function CoinChart({
   const known = useRef(state.migration);
   const [requestAt, setRequestAt] = useState(entry?.readAt ?? 0);
   const handoff = useRef(entry);
+  const [lastPrices] = useState(() => new Map<string, KnownChartPrice>());
   const checkpoints = useRef<{ key: string; pools: Map<string, number> } | undefined>(undefined);
   const venuePoolKey = source.venuePoolKey ?? state.migration?.venuePoolKey ?? null;
   const curvePoolKey = source.curvePoolKey;
@@ -231,6 +233,7 @@ export function CoinChart({
         setRequestAt(Date.now());
       },
       livePolls: !liveScreen,
+      lastPrices,
     });
     stream.current = client;
     if (pendingRange.current) densityChecked.current = false;
@@ -240,7 +243,7 @@ export function CoinChart({
       client.stop();
       if (stream.current === client) stream.current = null;
     };
-  }, [coinType, compact, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry, prefetch, history]);
+  }, [coinType, compact, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry, prefetch, history, lastPrices]);
 
   const refresh = () => {
     setPending(true);

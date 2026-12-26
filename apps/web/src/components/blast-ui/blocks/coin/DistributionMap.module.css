@@ -17,11 +17,15 @@
   .split { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); }
 }
 .plot { justify-items: center; grid-template-columns: minmax(0,1fr); }
-.dot { fill: var(--series-1); }
-.bubble[data-repeat] .dot { fill: var(--series-2); }
-.bubble[data-empty] .dot { fill: none; stroke: var(--muted); stroke-width: 1.5; }
-.ring { fill: none; stroke: var(--ink); stroke-width: 2; }
-.bubble:hover .dot { stroke: var(--ink); stroke-width: 1.5; }
+.stage { inline-size: 100%; min-inline-size: 0; }
+.target { fill: transparent; }
+.dot { stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.bubble[data-series="none"] .dot { stroke: var(--bubble-edge); }
+.bubble[data-empty] .dot { fill: none; stroke: var(--muted); }
+@media (hover: hover) and (pointer: fine) {
+  .bubble:hover .dot { stroke: var(--ink); }
+}
+.bubble[data-active] .dot { stroke: var(--ink); stroke-width: .1875rem; }
 .key { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
 .key > span { display: inline-flex; gap: .5rem; align-items: center; }
 .key > span::before { content: ""; inline-size: .5rem; block-size: .5rem; border-radius: 50%; background: var(--series-1); }
@@ -41,6 +45,3 @@
 .coverage summary { padding-block: .75rem; cursor: pointer; color: var(--ink-2); }
 .coverage p + p { margin-block-start: .5rem; }
 .service { display: grid; gap: .25rem; padding-block-end: .75rem; overflow-wrap: anywhere; }
-
-/* A dense sample can reach every corner. Keep zoom off the bubbles. */
-.plot .zoomBar { position: static; inline-size: fit-content; margin: 0 .5rem .5rem auto; }

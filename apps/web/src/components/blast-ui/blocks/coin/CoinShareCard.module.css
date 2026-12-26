@@ -5,6 +5,8 @@
 .hint { font-size: .75rem; color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
 .actions > * { flex: 1; }
+/* Three side by side would cut their words on a phone, so the main one takes a row. */
+@media (max-width: 760px) { .actions > :first-child:nth-last-child(3) { flex-basis: 100%; } }
 .actions svg { width: 1.125rem; height: 1.125rem; }
 .feedback { min-height: 1.25rem; margin-top: .5rem; font-size: .8125rem; text-align: center; }
 .kind { margin-block-start: .75rem; }
