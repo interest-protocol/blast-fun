@@ -1349,6 +1349,8 @@ The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-edit` | Admin editing | both |
+| `coin-edit-logo-uploading` | Logo uploading | both |
+| `coin-edit-logo-refused` | Logo refused | both |
 | `coin-edit-busy` | Wallet approval | both |
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |

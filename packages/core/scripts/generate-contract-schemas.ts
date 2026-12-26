@@ -78,6 +78,7 @@ import {
 import {
   createDraftPageSchema,
   createDraftRequestSchema,
+  coinLogoResponseSchema,
   createDraftResponseSchema,
   createDraftSchema,
   createRecipientSchema,
@@ -417,6 +418,7 @@ const socialContracts = {
   "create-draft": createDraftSchema,
   "create-draft-page": createDraftPageSchema,
   "create-draft-request": createDraftRequestSchema,
+  "coin-logo-response": coinLogoResponseSchema,
   "create-draft-response": createDraftResponseSchema,
   "feed-item": socialFeedItemSchema,
   "feed-new-response": socialFeedNewResponseSchema,
