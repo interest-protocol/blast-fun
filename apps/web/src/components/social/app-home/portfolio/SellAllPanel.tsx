@@ -88,7 +88,7 @@ const NO_CHOICES: Choices = { picks: new Map(), refused: new Map(), stopped: nul
 
 /** The coins with their prices and ticks, in places that hold while prices move: no row leaves from under a finger. */
 function useRows({ source, payout, curves, live, running, choices }: Pick<SellAllPanelProps, "source" | "payout" | "live" | "running"> & Readonly<{ curves: CurveChain | null; choices: Choices }>) {
-  const { estimates, payoutUsd, askAgain } = useSellAllPrices({ source, payout, curves, live: live && running === null, shownOn: "list" });
+  const { estimates, payoutUsd, late: rateLate, askAgain } = useSellAllPrices({ source, payout, curves, live: live && running === null, shownOn: "list" });
   const [order, setOrder] = useState<SellAllGroups | null>(null);
   // Once the list stands, only the trader ticks: a coin that lost its tick to its price does not take it back.
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
@@ -110,7 +110,7 @@ function useRows({ source, payout, curves, live, running, choices }: Pick<SellAl
   if (order === null && rows.length > 0 && (read || late || running !== null)) setOrder(sellAllGroups(rows));
   const lost = order === null || inSale ? [] : rows.filter(({ coin, picked, estimate }) => estimate && !picked && !unticked.has(coin.coinType));
   if (lost.length > 0) setUnticked(new Set([...unticked, ...lost.map(({ coin }) => coin.coinType)]));
-  return { rows, places: sellAllPlaces(rows, order), ordered: order !== null || rows.length === 0, payoutUsd, askAgain };
+  return { rows, places: sellAllPlaces(rows, order), ordered: order !== null || rows.length === 0, payoutUsd, rateLate, askAgain };
 }
 
 function Panel({ source, payout, live, phone, running, curves, onBack }: SellAllPanelProps & Readonly<{ curves: CurveChain | null }>) {
@@ -118,7 +118,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const queue = usePortfolioSales();
   const captureViewer = useCaptureViewerScope();
   const [choices, setChoices] = useState(NO_CHOICES);
-  const { rows, places, ordered, payoutUsd, askAgain } = useRows({ source, payout, curves, live, running, choices });
+  const { rows, places, ordered, payoutUsd, rateLate, askAgain } = useRows({ source, payout, curves, live, running, choices });
   // A sale can end after its page has closed: it then leaves the screen as it is.
   const onScreen = useRef(false);
   // The button says how the sale goes, so its message only shows once the page is away.
@@ -136,7 +136,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
 
   const picks = sellAllPicks(rows);
   const ticked = rows.filter(({ picked }) => picked).length;
-  const waiting = !ordered || picks.length < ticked;
+  const waiting = !ordered || rateLate || picks.length < ticked;
   const figures = figuresOf({ payout, payoutUsd, hidden: source.hidden });
   const line = (row: SellAllRow) => lineOf(row, figures);
 
