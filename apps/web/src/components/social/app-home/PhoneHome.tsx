@@ -313,7 +313,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   useEffect(() => () => onBoard(null), [onBoard]);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, nowMs);
   const { personal, lanes: earned, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
-  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status);
+  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status, stats, nowMs);
 
   const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey, lane);
   const paidKeys = usePaidMarks(seated, shown);

@@ -266,7 +266,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, ctx.nowMs);
   const { personal, lanes: earned, figuresOf, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf: boardFigures, pops: boardPops, observe: observeBoard }, { nowMs: ctx.nowMs, tradeHistory });
-  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status);
+  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status, stats, ctx.nowMs);
   const limit = shownRows("launches", presses);
   const { shown, ranks } = useLaneHold(lanes, view + lane, filtered.rankKey);
   const paidKeys = usePaidMarks(seated, shown);
