@@ -111,7 +111,7 @@ import { CoinTradePlacement, CoinTerminal, useNarrowCoin } from "#web/components
 import { rowFacts } from "./coin-market-facts.ts";
 import { useCoinLinks } from "./coin-linked-holders.ts";
 import { bundleFact, linkedCheckState, withFewHolders, type LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
-import { ChecksLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
+import { ChecksLoading, TradeLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { ABSENT, type ActivityTab, ChecksPanel, CoinCover, CoinTradingActivity, Fact, MarketOverview, PressureBar } from "./CoinPageParts.tsx";
 import { CoinIdentityHeader } from "./CoinHeaderParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
@@ -309,12 +309,12 @@ function ProgressFacts({ view, tradeId, streamed, displayedFdv, inHeader = false
   // goes. `undefined` is a figure that has not arrived: that cell stays, holding its place with a
   // dash, because dropping it and putting it back when the read lands is what moved the chart 0.17
   // on a graduated coin whose liquidity was missing.
-  const { cells, moved } = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
-  if (cells.length === 0 && !venue) return null;
-  return <dl className={styles.stats} data-moved-facts={moved}>
-    {cells.map(({ label, value, timing, note }) => (
-      <Fact key={label} label={label} note={note} timing={timing}>
-        {value === undefined ? ABSENT : label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
+  const cells = rowFacts(marketFacts(market, holders, poolFacts(view), displayedFdv ?? market.fdvUsd ?? null), inHeader);
+  if (cells.every((fact) => fact.inHeader) && !venue) return null;
+  return <dl className={styles.stats}>
+    {cells.map(({ value, ...fact }) => (
+      <Fact key={fact.label} {...fact}>
+        {value === undefined ? ABSENT : fact.label === "24h volume" ? value : <LiveFigureCue tradeId={tradeId} value={String(value)}>{value}</LiveFigureCue>}
       </Fact>
     ))}
     {venue ? <Fact label={lifecycle === "migrated" ? "Trading on" : "Graduates to"}><DexIdentity venue={venue} size={18} /></Fact> : null}
@@ -906,7 +906,7 @@ function CoinMarketCards({ returns, displayedFdv, graduated, view, tick, tradeId
     <CoinPositionSlot preview={!phone} />
     {chart && <CoinPressure view={view} streamed={streamed} />}
   </>;
-  // A desktop chart's header carries liquidity, volume and holders (`CoinHeaderFacts`); the row under the chart keeps the rest.
+  // A desktop chart's header carries volume and holders (`CoinHeaderFacts`); the row under the chart hides them there.
   const inHeader = useHeaderFactsShown(chart);
   const overview = graduated
     ? <><GraduatedMarketOverview displayedFdv={displayedFdv} view={view} tick={tick} tradeId={tradeId} stats={stats} streamed={streamed} inHeader={inHeader} />{pressure}</>
@@ -955,9 +955,7 @@ function GraduatedMarketOverview({ view, tick, tradeId, stats, streamed, display
   // Home's row is older than all three on a coin being traded, so it is the last resort, not the first.
   const fdv = displayedFdv ?? stats?.fdvUsd ?? (tick ? tick.trade.fdvUsd : view.pool?.fdvUsd) ?? market.fdvUsd ?? null;
   const holders = useHoldersCell(view, streamed);
-  // Three figures fit above Trade on a phone. Keep holders next to volume and liquidity.
-  const phone = usePhoneLayout();
-  return <MarketOverview facts={marketFacts(market, holders, poolFacts(view), fdv, phone)} inHeader={inHeader}
+  return <MarketOverview facts={marketFacts(market, holders, poolFacts(view), fdv)} inHeader={inHeader}
     timing={market} tradeId={tradeId} />;
 }
 
@@ -1156,7 +1154,7 @@ function useLegacyCoinActivity(coinType: string, poolKey: VenuePoolKey, poolKeys
 function LegacyOverview({ inHeader, ...listed }: ListedMarket & Readonly<{ inHeader: boolean }>) {
   const phone = usePhoneLayout();
   const { homeMarket, venue } = listed;
-  const facts = listedFacts(listed, phone);
+  const facts = listedFacts(listed);
   return <>
     <MarketOverview facts={venue ? [...facts, { label: "DEX", value: <DexIdentity venue={venue} iconOnly size={18} /> }] : facts} inHeader={inHeader} timing={homeMarket} />
     <CoinPositionSlot preview={!phone} />
@@ -1271,7 +1269,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
           </div>
         </CoinPriceCurrencyProvider>
       </WalletTradesProvider>
-      {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
+      {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution" loading={<TradeLoading />}>{trade}</SectionBoundary>} symbol={symbol}
         {...tradeChecks} />}
       <LegacyMarketDetails promotions={promotions.card} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
@@ -1355,7 +1353,9 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
   const visit = useListVisit<ActivityTab>();
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, quoteType, showTheses, checkpoint } = coinPageMarket(page, view);
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
-  const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} loading={name === "chart" ? slots.chartLoading : undefined} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
+  // The chart and the ticket hold their own room until they stream in. A launch nobody could verify has a short reason for a ticket.
+  const loading: Partial<Record<keyof TerminalSlots, ReactNode>> = { chart: slots.chartLoading, execution: page.availability.kind === "unverified" ? undefined : <TradeLoading /> };
+  const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} loading={loading[name]} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
   const ticket = <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
     verdict={<BondingCheckVerdict view={view} page={page} poolKey={poolKey} expected={expected} />}

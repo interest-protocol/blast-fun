@@ -4,7 +4,7 @@
 /* Fills the plot over the canvas; only the bubbles take the pointer, so the chart still pans and zooms. */
 .layer { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
 
-.bubble, .more {
+.bubble {
   min-inline-size: 0;
   min-block-size: 0;
   position: absolute;
@@ -42,49 +42,55 @@
 
 .anonymous { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border-radius: 50%; background: var(--raised); color: var(--muted); }
 .anonymous svg { inline-size: 62%; block-size: 62%; }
+/* The wallet's ball fills the face, and drops its own shadow: the side's ring is the mark's edge. */
+.unnamed { position: absolute; inset: 0; display: grid; }
+.bubble .unnamed > :global(.k-av) { --k-s: 100%; font-size: .6875rem; box-shadow: none; }
 
-/* A wallet that traded more than once on the bar: the count over a veiled face, as one mark. */
+/* How many trades one mark stands for, in its side's colour on the face's top right corner; more figures grow away from the face. */
 .count {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--card);
-  background: color-mix(in oklab, var(--card) 58%, transparent);
-  color: var(--ink);
-  font-size: .75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  letter-spacing: -.02em;
-}
-
-
-.more {
-  padding-inline: 0;
+  inset-block-start: -.375rem;
+  inset-inline-start: calc(100% - .5625rem);
+  min-inline-size: .9375rem;
+  padding-inline: .1875rem;
+  box-sizing: border-box;
   border-radius: 62.4375rem;
-  background: var(--ink);
+  background: var(--coin-chart-up);
   color: var(--card);
-  border: 0;
-  font: inherit;
+  font-size: .6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: .9375rem;
+  text-align: center;
+}
+.bubble[data-side="sell"] .count { background: var(--coin-chart-down); }
+/* The trader's own tag moves down when the count has the corner. */
+.lowCorner { position: absolute; inset-inline-end: 0; inset-block-end: .5rem; block-size: 0; }
+
+/* A big total beside its face. It takes no press: the face opens the card. */
+.dollars {
+  position: absolute;
   font-size: .75rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  line-height: 1;
-  cursor: pointer;
+  line-height: .875rem;
+  text-align: center;
+  white-space: nowrap;
 }
+.dollars[data-side="buy"] { color: var(--coin-chart-up); }
+.dollars[data-side="sell"] { color: var(--coin-chart-down); }
+
 /* Match the space reserved by useBubbleLayout without enlarging the face. */
 @media (max-width: 760px), (pointer: coarse) {
-  .bubble::before, .more::before {
+  .bubble::before {
     content: "";
     position: absolute;
     inset: calc(50% - 1.375rem);
     border-radius: 50%;
   }
 }
-.more:active { opacity: .75; }
-.more:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
+.bubble:not([data-page]) { cursor: pointer; }
+.bubble:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
 
 .cardLayer { z-index: 30; }
 .card {
@@ -129,6 +135,11 @@
 .cardTrades li > :last-child { font-weight: 600; text-align: end; }
 .cardTrades [data-side="buy"], .cardPeople [data-side="buy"] { color: var(--coin-chart-up); }
 .cardTrades [data-side="sell"], .cardPeople [data-side="sell"] { color: var(--coin-chart-down); }
+.groupSide { white-space: nowrap; }
+.groupSide[data-side="buy"] { color: var(--coin-chart-up); }
+.groupSide[data-side="sell"] { color: var(--coin-chart-down); }
+.groupTrades { grid-column: 1 / -1; display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .75rem; }
+.groupTrades li { display: flex; justify-content: space-between; gap: .75rem; }
 .groupCard { max-inline-size: var(--available-width, 100dvw); }
 .cardPeople {
   gap: 0;
@@ -149,6 +160,11 @@
 .groupIdentity > .you { grid-area: 1 / 2; align-self: center; margin-inline-start: .5rem; }
 .groupProfileName { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groupTrade { display: grid; gap: .125rem; text-align: end; line-height: 1.2; }
+/* On a phone the wallet's line and its buttons need the row's whole width: the amount goes under them. */
+@media (max-width: 760px) {
+  .cardPeople > li { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: .25rem; }
+  .groupTrade { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: baseline; }
+}
 .groupIdentity > time, .groupTrade > span { color: var(--muted); font-size: .75rem; }
 .cardTrades:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--r-inner); }
 .cardLabels { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; color: var(--ink-2); font-size: .75rem; }

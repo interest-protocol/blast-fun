@@ -274,7 +274,7 @@ const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No fi
  * account's profile, or the wallet's own page. The full address copies from the button beside it.
  */
 function HolderName({ row }: Readonly<{ row: HolderRow }>) {
-  const name = <><AvatarBall name={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
+  const name = <><AvatarBall name={row.name} toneKey={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   const address = row.address;
   const href = row.path ?? (address ? walletPagePath(address) : null);
   return <>

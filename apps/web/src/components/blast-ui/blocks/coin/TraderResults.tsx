@@ -102,7 +102,7 @@ function TraderRow({ trader, rank, hidden, names }: Readonly<{ trader: Trader; r
     <Link data-ui-row="" className={styles.row} href={person.path} prefetch={false}>
       <span className={styles.rank}>{rank}</span>
       <span className={styles.person}>
-        <span className={styles.avatar}><AvatarBall name={person.name} src={person.avatar} tone={buyerTone(person.key)} size="xs" decorative /></span>
+        <span className={styles.avatar}><AvatarBall name={person.name} toneKey={person.key} src={person.avatar} tone={buyerTone(person.key)} size="xs" decorative /></span>
         <span className={styles.name} title={person.key}>{person.name}</span>
       </span>
       <span className={styles.figures}>

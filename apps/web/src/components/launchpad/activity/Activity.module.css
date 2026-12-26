@@ -177,7 +177,6 @@
 @media (hover: hover) and (pointer: fine) {
   .traderFace:hover > * { outline-color: var(--ink); }
 }
-.walletFace { --ic: 1.25rem; display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; background: var(--raised); color: var(--muted); }
 .traderWallet { display: flex; align-items: center; justify-content: space-between; gap: .25rem; min-width: 0; }
 
 .walletIcons {

@@ -135,8 +135,8 @@ function OpenMarket({ limits, ...props }: OpenProps & Pick<CardProps, "limits">)
   const { coinType, poolKey, quote, launch, major, graduation } = view;
   const { live, market, tradeId, price, frame } = useOpenMarket(props);
   const orders = useMemo(() => limitLines(limits ?? [], coinType, quote.coinType), [limits, coinType, quote.coinType]);
-  const facts = listedFacts({ untracked: false, homeMarket: market, major }, false).filter(({ label }) => HEADER_FACTS.has(label));
-  return <WalletTradesProvider deployer={null}>
+  const facts = listedFacts({ untracked: false, homeMarket: market, major }).filter(({ label }) => HEADER_FACTS.has(label));
+  return <WalletTradesProvider deployer={null} listed={false}>
     <PriceFrame {...frame}>
       <CoinSounds coinType={coinType} poolKey={poolKey} quoteDecimals={quote.decimals} />
       <GraduationLevel value={graduation}>

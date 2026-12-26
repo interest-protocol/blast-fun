@@ -24,6 +24,7 @@ export function LevelsExample({ sparse = false, empty = false, lines: ids = ["at
   const all = [useLine("ath"), useLine("graduation"), useLine("entry")];
   const [dev, showDev] = useState(true);
   const [wallets, showWallets] = useState(false);
+  const [following, showFollowing] = useState(true);
   const whale = useExampleGroup(!empty);
   const smart = useExampleGroup(!sparse && !empty);
   const [average, setAverage] = useState(true);
@@ -33,10 +34,10 @@ export function LevelsExample({ sparse = false, empty = false, lines: ids = ["at
     { group: "Smart Money", side: "buy", count: 3, label: "$13.8K" },
   ] as const;
   const result = sparse ? { sample: 57, whalesSince: null, levels: levels.slice(0, 1) } : { sample: 100, whalesSince: Date.UTC(2026, 11, 3), levels };
-  return <TradersMenu phone={phone} dev={{ on: dev, toggle: showDev }} wallets={{ on: wallets, toggle: showWallets }}
+  return <TradersMenu phone={phone} dev={{ on: dev, toggle: showDev }} wallets={{ on: wallets, toggle: showWallets }} following={{ on: following, toggle: showFollowing }}
     size={{ value: size, set: setSize }} own={{ on: own, toggle: showOwn }} lines={all.filter(line => ids.includes(line.id))}
     visibility={{ on: visible, toggle: setVisible }}
-    reset={() => { setVisible(true); showDev(true); showWallets(!phone); showOwn(true); setAverage(true); setSize(DEFAULT_MIN_TRADE); for (const line of all) line.toggle(true); }}
+    reset={() => { setVisible(true); showDev(true); showWallets(!phone); showFollowing(!phone); showOwn(true); setAverage(true); setSize(DEFAULT_MIN_TRADE); for (const line of all) line.toggle(true); }}
     levels={{ averages: { on: average, toggle: setAverage }, ...whale, pending: false, result, groups: {
       smart, marks: { on: marks, toggle: setMarks },
     } }} />;

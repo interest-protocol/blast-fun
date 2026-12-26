@@ -359,7 +359,6 @@ export function marketFacts(
   holders: number | null | undefined,
   pool: Readonly<{ exists: boolean; dayVolumeUsd: string | null; untracked?: boolean }>,
   fdvUsd: string | null,
-  holdersFirst = false,
 ): readonly MarketFact[] {
   const fdv = fdvUsd === null ? null : readableUsd(fdvUsd);
   // Liquidity, Buyers and Top have no answer in the page's own read, so on first paint they are a
@@ -377,7 +376,7 @@ export function marketFacts(
   // fill it: Home's figure when Home has one, the page's when it does not.
   const volume = market.volume ?? (pool.exists && !market.hasVolumeSource && pool.dayVolumeUsd !== null ? readableUsd(pool.dayVolumeUsd) : undefined);
   return coinMarketFacts({ liquidity, volume, buyers: market.buyers, holders, top: market.topShareBps,
-    topExcludesServices: market.topExcludesServices, fdv, waiting, holdersWaiting: market.figurePending, timing: market, fdvTiming: market.fdvTiming, holdersFirst });
+    topExcludesServices: market.topExcludesServices, fdv, waiting, holdersWaiting: market.figurePending, timing: market, fdvTiming: market.fdvTiming });
 }
 
 /** A legacy coin's market read; it rests while the live screen's stream carries the coin's numbers. */
@@ -396,9 +395,9 @@ export function useLegacyMarket(coinType: string, enabled: boolean, listening: b
 export type ListedMarket = Readonly<{ untracked: boolean; homeMarket: ReturnType<typeof useHomeCoinMarket>; major: boolean; venue?: string }>;
 
 /** A listed coin's figures, for its desktop header and the row under its chart. */
-export function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket, phone: boolean): readonly MarketFact[] {
+export function listedFacts({ homeMarket, major, venue, untracked }: ListedMarket): readonly MarketFact[] {
   return marketFacts(homeMarket, homeMarket.holders ?? (homeMarket.launchPending && !untracked ? undefined : null), { exists: true, dayVolumeUsd: null, untracked },
-    major ? null : homeMarket.fdvUsd ?? null, phone)
+    major ? null : homeMarket.fdvUsd ?? null)
     .map(fact => fact.label === "FDV" && fact.value == null ? { ...fact, value: homeMarket.fdvPending } : fact)
     // Keep the venue in its column if the pool read finishes without one of the primary figures.
     .filter(fact => (untracked && venue && (fact.label === "24h volume" || fact.label === "FDV"))
@@ -408,5 +407,5 @@ export function listedFacts({ homeMarket, major, venue, untracked }: ListedMarke
 /** Without a USD high: a listed coin's chart starts when we began to follow it, so its highest can be older. */
 export function ListedHeaderFacts({ tradeId, ...listed }: ListedMarket & Readonly<{ tradeId: string | null }>) {
   const { launchPending, figurePending } = listed.homeMarket;
-  return <CoinHeaderFactRow facts={listedFacts(listed, false)} pending={launchPending ? figurePending : undefined} coinType={null} price={null} tradeId={tradeId} />;
+  return <CoinHeaderFactRow facts={listedFacts(listed)} pending={launchPending ? figurePending : undefined} coinType={null} price={null} tradeId={tradeId} />;
 }
