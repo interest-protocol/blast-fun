@@ -1,0 +1,24 @@
+/* Under the page's pinned bars, over the first row. It has no height, so the list never moves for it. */
+.dock {
+  position: sticky;
+  top: var(--held-news-top, 10rem);
+  z-index: 5;
+  display: flex;
+  justify-content: center;
+  block-size: 0;
+  pointer-events: none;
+}
+
+/* Solid, because rows pass under it. */
+[data-blast-ui] .dock .pill {
+  block-size: 2.75rem;
+  margin-top: 0.75rem;
+  background: color-mix(in srgb, var(--c-pink-text, #ff80b8) 16%, var(--c-fill-hi, #24242b));
+  box-shadow: 0 0.5rem 1.5rem -0.5rem rgb(0 0 0 / 0.6);
+  pointer-events: auto;
+}
+
+/* A coin that left the live list keeps its place and does nothing, and looks it. */
+.dock:not(:empty) ~ * [data-list-row][inert] {
+  opacity: 0.45;
+}

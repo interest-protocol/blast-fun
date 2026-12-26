@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
+import { use, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type PointerEvent } from "react";
 
 import { rankAnchor, type RankAnchor } from "../../use-rank-motion.ts";
 import { BuyModeFaces } from "./desktop/buy-mode-faces.ts";
@@ -30,30 +30,65 @@ function orderedRows<T>(rows: readonly T[], keyOf: (row: T) => string, slot: Slo
   return { rows: shown, inactive };
 }
 
+const touchFirst = {
+  subscribe(listener: () => void) {
+    const query = window.matchMedia?.("(hover: none)");
+    query?.addEventListener("change", listener);
+    return () => query?.removeEventListener("change", listener);
+  },
+  get: () => window.matchMedia?.("(hover: none)").matches ?? false,
+  server: () => false,
+};
+
+/** What a still list keeps back until its reader asks for it: new coins, or only a new order (none). */
+export type RankNews<T> = Readonly<{ waiting: readonly T[]; show: () => void }>;
+
+/** The places in `before` that the live list still has, in the order the live list has them. */
+function sameOrder<T>(before: readonly T[], rows: readonly T[], keyOf: (row: T) => string) {
+  const known = new Set(before.map(keyOf));
+  const live = rows.map(keyOf).filter((key) => known.has(key));
+  return live.length === before.length && before.every((row, index) => keyOf(row) === live[index]);
+}
+
 /**
- * Buy mode: no coin moves while the mouse is over the list. It keeps the order on screen when it stops, a coin
- * that left stays, inert, and a new one takes the next place at the end and keeps it.
+ * A list where no coin moves. It keeps the order on screen when it stops, and a coin that left stays, inert.
+ * - Buy mode, while the mouse is over the list: a new coin takes the next place at the end and keeps it.
+ * - Touch (`waits`), always: a finger gives no warning before it lands on a Buy, so new coins and a new order wait
+ *   for the reader (`news`). Only rows after the last known one join, at the end, where they move nothing.
  */
-function useStillRows<T>(rows: readonly T[], keyOf: (row: T) => string, group: string, start: readonly T[] | null) {
+function useStillRows<T>(rows: readonly T[], keyOf: (row: T) => string, group: string, start: readonly T[] | null, waits: boolean) {
   const [held, setHeld] = useState<Readonly<{ group: string; rows: readonly T[] }> | null>(null);
   const kept = held?.group === group ? held.rows : null;
   if (!start) {
     if (held) setHeld(null);
     return null;
   }
-  const before = kept ?? start;
+  const last = new Set(kept?.map(keyOf));
+  const end = rows.findLastIndex((row) => last.has(keyOf(row)));
+  // A touch list with none of its coins left has no place to keep.
+  const before = kept && !(waits && end < 0) ? kept : start;
   const known = new Set(before.map(keyOf));
-  const order = [...before, ...rows.filter((row) => !known.has(keyOf(row)))];
-  if (!kept || order.length > kept.length) setHeld({ group, rows: order });
+  const fresh = rows.filter((row) => !known.has(keyOf(row)));
+  const waiting = waits ? rows.slice(0, end + 1).filter((row) => !known.has(keyOf(row))) : [];
+  const joining = fresh.slice(waiting.length);
+  const order = [...before, ...joining];
+  if (before !== kept || joining.length) setHeld({ group, rows: order });
   const live = new Map(rows.map((row) => [keyOf(row), row]));
+  const news: RankNews<T> | null = waits && (waiting.length || !sameOrder(before, rows, keyOf)) ? { waiting, show: () => setHeld(null) } : null;
   return {
     rows: order.map((row) => live.get(keyOf(row)) ?? row),
     inactive: new Set(order.map(keyOf).filter((key) => !live.has(key))),
+    news,
   };
 }
 
-export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, group: string) {
+/** `shown` is false for a list off screen (a phone lane beside the open one), which has nothing to press. */
+export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, group: string, shown = true) {
   const still = use(BuyModeFaces) !== null;
+  const touchScreen = useSyncExternalStore(touchFirst.subscribe, touchFirst.get, touchFirst.server);
+  // A laptop or tablet with both: the list follows whichever was used last.
+  const [finger, setFinger] = useState<boolean | null>(null);
+  const touch = (finger ?? touchScreen) && shown;
   const [slot, setSlot] = useState<Slot<T> | null>(null);
   const interaction = useRef<{ hover: Slot<T> | null; focus: Slot<T> | null; press: Slot<T> | null }>({
     hover: null, focus: null, press: null,
@@ -74,9 +109,11 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, gr
     }
     if (active.focus && !active.focus.element.contains(document.activeElement)) update("focus", null);
   });
-  const pinned = slot?.group === group ? slot : null;
+  // On touch every place is held, so there is no single one to pin.
+  const pinned = !touch && slot?.group === group ? slot : null;
   const ordered = orderedRows(rows, keyOf, pinned);
-  const shown = useStillRows(rows, keyOf, group, still && pinned ? ordered.rows : null) ?? ordered;
+  const start = touch ? (rows.length ? rows : null) : still && pinned ? ordered.rows : null;
+  const list = useStillRows(rows, keyOf, group, start, touch) ?? { ...ordered, news: null };
   const endPress = () => {
     if (!interaction.current.press) return;
     cancelAnimationFrame(releaseFrame.current);
@@ -85,12 +122,13 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, gr
   };
   const controls = {
     onFocusCapture: (event: FocusEvent<HTMLElement>) => {
-      if (event.target.matches(":focus-visible")) update("focus", findSlot(event, shown.rows, group));
+      if (event.target.matches(":focus-visible")) update("focus", findSlot(event, list.rows, group));
     },
     onBlurCapture: () => update("focus", null),
     onPointerOver: (event: PointerEvent<HTMLElement>) => {
       if (event.pointerType !== "mouse") return;
-      const next = findSlot(event, shown.rows, group);
+      if (finger) setFinger(false);
+      const next = findSlot(event, list.rows, group);
       // In Buy mode the gap between two coins is still the list.
       if (next || (!still && !interaction.current.hover?.element.inert)) update("hover", next);
     },
@@ -99,11 +137,12 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, gr
     },
     onPointerDownCapture: (event: PointerEvent<HTMLElement>) => {
       cancelAnimationFrame(releaseFrame.current);
-      update("press", findSlot(event, shown.rows, group));
+      if (event.pointerType === "touch" && !finger) setFinger(true);
+      update("press", findSlot(event, list.rows, group));
     },
     onPointerUpCapture: endPress,
     onPointerCancel: endPress,
     onPointerLeave: () => { update("hover", null); endPress(); },
   };
-  return { ...shown, controls, anchor: pinned ?? undefined };
+  return { ...list, controls, anchor: pinned ?? undefined };
 }

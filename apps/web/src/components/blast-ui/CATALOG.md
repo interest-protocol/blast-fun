@@ -2083,6 +2083,17 @@ One Blast identity above the menu actions, independent of the selected signer.
 | --- | --- | --- |
 | `home-display` | Top 10 and row density | desktop |
 
+### HeldNews
+
+[blocks/home/HeldNews.tsx](blocks/home/HeldNews.tsx) · examples [blocks/home/HeldNews.example.tsx](blocks/home/HeldNews.example.tsx) · `/dev/ui#blocks/home/HeldNews`
+
+What a still touch list keeps back ("3 new coins"), docked over its first row so that it moves nothing.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `held-news-coins` | New coins wait | both |
+| `held-news-order` | A new order waits | both |
+
 ### LaunchFilterControls
 
 [blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`

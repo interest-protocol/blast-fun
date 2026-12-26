@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
@@ -834,7 +834,7 @@ for (const frame of FRAMES) {
     const moving = waitForRowSlide(home.page, original);
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
     const comet = home.page.getByRole("link", { name: /Comet/ }).first();
-    await comet.waitFor();
+    await showNewCoin(home.page, comet);
     await moving;
     assert.equal(await moon.evaluate((element, previous) => element === previous, original), true, "moving an existing row keeps its DOM identity");
     await home.page.waitForFunction((node) => node.closest("[data-list-row]")?.getAnimations().length === 0, original);

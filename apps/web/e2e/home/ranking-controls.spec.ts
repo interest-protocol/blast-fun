@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openHome, waitForDesktopToolbar, stub } from "../lib/home.ts";
+import { openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
 for (const view of ["list", "grid"] as const) {
   test(`desktop ${view}: only the hovered coin stays put while arrivals and trades stay live`, async (t) => {
@@ -100,13 +100,30 @@ test("desktop: entering a moving row holds its current visual position", async (
   assert.ok(await moon.evaluate(node => node.matches(":hover")));
 });
 
-test("phone: arrivals go straight into the list without a pause control", async (t) => {
+test("phone: new coins wait behind a pill, so no Buy moves to another coin under the thumb", async (t) => {
   const home = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
-  await home.row("MOON").waitFor();
+  const { page } = home;
+  const moon = home.row("MOON");
+  await moon.waitFor();
   await home.live();
-  assert.equal(await home.page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+  const before = await moon.boundingBox();
+  assert.ok(before);
   await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
-  await home.page.getByRole("link", { name: /Comet/ }).first().waitFor();
+  await page.getByRole("button", { name: "1 new coin", exact: true }).waitFor();
+  await stub.addCoin({ lane: "new", symbol: "EMBERS", name: "Embers" });
+  const pill = page.getByRole("button", { name: "2 new coins", exact: true });
+  await pill.waitFor();
+  const comet = page.getByRole("link", { name: /Comet/ }).first();
+  assert.equal(await comet.count(), 0);
+  assert.deepEqual(await moon.boundingBox(), before);
+  // The held row stays live.
+  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+  await moon.locator('[data-side="buy"]').first().waitFor();
+  assert.deepEqual(await moon.boundingBox(), before);
+  await pill.click();
+  await comet.waitFor();
+  await pill.waitFor({ state: "detached" });
 });
 
 test("phone: filters contain focus and keep an invalid range editable", async (t) => {
@@ -170,7 +187,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const longest = "SUPERCYCLECOMMUNITYTOKEN2026SUIX";
     for (const symbol of [short, "MOONWHALES", longest]) {
       await stub.addCoin({ lane: "new", symbol, name: "Global Community", cap: 123400 });
-      await tickerFor(symbol).waitFor();
+      await showNewCoin(page, tickerFor(symbol));
     }
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     for (const width of frame === "phone" ? [407, 390, 320] : [1414, 1210, 768]) {
@@ -265,7 +282,7 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     const before = await buy.boundingBox();
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
-    await page.getByRole("link", { name: /Comet/ }).first().waitFor();
+    await showNewCoin(page, page.getByRole("link", { name: /Comet/ }).first());
     await page.locator('html[data-bursts="1"]').waitFor({ state: "attached", timeout: 5000 });
     await bursts.waitFor({ state: "detached" });
     if (frame === "desktop") {
@@ -280,7 +297,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const count = () => page.locator("html").getAttribute("data-bursts");
     assert.equal(await count(), "1");
     await stub.addCoin({ lane: "new", symbol: "ORBIT", name: "Orbit" });
-    await page.getByRole("link", { name: /Orbit/ }).first().waitFor();
+    await showNewCoin(page, page.getByRole("link", { name: /Orbit/ }).first());
     await page.locator('html[data-bursts="2"]').waitFor({ state: "attached", timeout: 5000 });
     if (frame === "desktop") await page.getByRole("radio", { name: "List" }).click();
     else await page.getByRole("radio", { name: "Show as list" }).click();
