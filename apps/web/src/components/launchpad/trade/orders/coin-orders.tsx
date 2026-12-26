@@ -27,8 +27,10 @@ type Units = Readonly<{ symbol: string; memeDecimals: number; quoteDecimals: num
  * returns the wallet's open orders for the position slot. Pages without a
  * position slot get neither.
  */
-export function useCoinOrdersLink({ coinType, quoteType, capUsd, quotePerToken, quoteUsd, units, behind = false }: Readonly<{
+export function useCoinOrdersLink({ coinType, poolKey, quoteType, capUsd, quotePerToken, quoteUsd, units, behind = false }: Readonly<{
   coinType: string | null;
+  /** The pool `capUsd` and `quotePerToken` were read from. */
+  poolKey: string | null | undefined;
   /** The coin the page's market ticket pays with; orders trade against it too. */
   quoteType: string | null | undefined;
   capUsd: string | null;
@@ -41,7 +43,7 @@ export function useCoinOrdersLink({ coinType, quoteType, capUsd, quotePerToken, 
 }>): ReactNode {
   const placed = useHasOrdersPlace();
   const rateLate = useCoinPriceCurrency()?.late === true;
-  usePublishedMarket({ coinType, quote: units && { coinType: quoteType, symbol: units.quoteSymbol, decimals: units.quoteDecimals }, capUsd, quotePerToken, quoteUsd }, placed && !rateLate && !behind);
+  usePublishedMarket({ coinType, poolKey, quote: units && { coinType: quoteType, symbol: units.quoteSymbol, decimals: units.quoteDecimals }, capUsd, quotePerToken, quoteUsd }, placed && !rateLate && !behind);
   if (!placed || !coinType || !units) return null;
   return <CoinOrdersPlacement><WalletOrders coinType={coinType} units={units} /></CoinOrdersPlacement>;
 }
@@ -57,7 +59,7 @@ function WalletOrders({ coinType, units }: Readonly<{ coinType: string; units: U
   const refresh = useRefreshOrders();
   const [error, setError] = useState<string | null>(null);
   // Without live figures (a price read down) the rows still show, with their amounts and Cancel, minus the cap.
-  const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, cap: figures?.cap ?? 0, quotePerToken: figures?.quotePerToken ?? 0, quoteUsd: figures?.quoteUsd ?? null };
+  const market: OrderMarket = { coinType, symbol: units.symbol, decimals: units.memeDecimals, quoteType: "", quoteSymbol: units.quoteSymbol, quoteDecimals: units.quoteDecimals, poolKey: figures?.poolKey ?? "", cap: figures?.cap ?? 0, quotePerToken: figures?.quotePerToken ?? 0, quoteUsd: figures?.quoteUsd ?? null };
   useFillNotices(query.orders, address, coinType, units);
   if (!address) return null;
   const now = query.dataUpdatedAt;

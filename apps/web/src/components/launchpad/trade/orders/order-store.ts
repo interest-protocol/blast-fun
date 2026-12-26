@@ -13,7 +13,7 @@ import { sameCoin } from "./aftermath-orders.ts";
  * orders card beside the position can sign a cancel without its own wallet.
  */
 /** `quote` is the coin the page's own ticket pays with; `quotePerToken` and `quoteUsd` are in it. */
-export type MarketFigures = Readonly<{ observed: number; cap: number; quotePerToken: number; quoteUsd: number | null; quote: OrderQuote }>;
+export type MarketFigures = Readonly<{ observed: number; poolKey: string; cap: number; quotePerToken: number; quoteUsd: number | null; quote: OrderQuote }>;
 /** `late`: the live price has dropped out and these are its last figures. */
 type PageMarket = MarketFigures & Readonly<{ late?: true }>;
 export type OrderQuote = Readonly<{ coinType: string; symbol: string; decimals: number }>;
@@ -35,7 +35,7 @@ const subscribe = (listener: () => void) => {
 
 export function publishMarket(coinType: string, figures: MarketFigures | null): void {
   const current = state.markets.get(coinType);
-  if (figures === null ? current === undefined : current && !current.late && current.cap === figures.cap && current.quotePerToken === figures.quotePerToken && current.quoteUsd === figures.quoteUsd && current.quote.coinType === figures.quote.coinType) return;
+  if (figures === null ? current === undefined : current && !current.late && current.poolKey === figures.poolKey && current.cap === figures.cap && current.quotePerToken === figures.quotePerToken && current.quoteUsd === figures.quoteUsd && current.quote.coinType === figures.quote.coinType) return;
   const markets = new Map(state.markets);
   if (figures === null) markets.delete(coinType);
   else markets.set(coinType, figures);
@@ -51,6 +51,8 @@ export function pauseMarket(coinType: string): void {
 /** A coin's price as its page reads it: text, or null while unknown. */
 export type MarketRead = Readonly<{
   coinType: string | null;
+  /** The pool `capUsd` and `quotePerToken` were read from: where an order checks them before it is signed. */
+  poolKey: string | null | undefined;
   /** The coin the page's market ticket pays with; orders trade against it too. */
   quote: Readonly<{ coinType: string | null | undefined; symbol: string; decimals: number }> | null;
   capUsd: string | null;
@@ -60,19 +62,19 @@ export type MarketRead = Readonly<{
 }>;
 
 /** Publishes the coin's figures while `enabled` and all of them are known, pauses them while one is missing, and takes them back when the page lets go of the coin. */
-export function usePublishedMarket({ coinType, quote, capUsd, quotePerToken, quoteUsd }: MarketRead, enabled: boolean): void {
+export function usePublishedMarket({ coinType, poolKey, quote, capUsd, quotePerToken, quoteUsd }: MarketRead, enabled: boolean): void {
   const cap = Number(capUsd);
   const perToken = Number(quotePerToken);
   const usd = quoteUsd === null ? null : Number(quoteUsd);
   const quoteType = quote?.coinType;
-  const live = enabled && coinType !== null && Boolean(quoteType) && cap > 0 && perToken > 0;
+  const live = enabled && coinType !== null && Boolean(quoteType) && Boolean(poolKey) && cap > 0 && perToken > 0;
   const quoteSymbol = quote?.symbol ?? "";
   const quoteDecimals = quote?.decimals ?? 0;
   useEffect(() => {
     if (!coinType) return;
-    if (live && quoteType) publishMarket(coinType, { observed: Date.now(), cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } });
+    if (live && quoteType && poolKey) publishMarket(coinType, { observed: Date.now(), poolKey, cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } });
     else pauseMarket(coinType);
-  }, [coinType, live, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
+  }, [coinType, live, poolKey, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
   useEffect(() => () => { if (coinType) publishMarket(coinType, null); }, [coinType]);
 }
 

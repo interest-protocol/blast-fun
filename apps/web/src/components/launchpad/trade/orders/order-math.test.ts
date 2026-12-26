@@ -10,7 +10,7 @@ import { amountWithSymbol, routedPaidText } from "#web/components/social/coins/p
 // A coin at $13.7K: 0.0000005 SUI per token, SUI at $0.56.
 const market: OrderMarket = {
   coinType: "0xabc::joey::JOEY", symbol: "JOEY", decimals: 6,
-  quoteType: "0x2::sui::SUI", quoteSymbol: "SUI", quoteDecimals: 9,
+  quoteType: "0x2::sui::SUI", quoteSymbol: "SUI", quoteDecimals: 9, poolKey: "cetus:0x9",
   cap: 13_700, quotePerToken: 0.0000005, quoteUsd: 0.56,
 };
 const wallet = `0x${"1".repeat(64)}`;

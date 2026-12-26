@@ -37,8 +37,24 @@ const usd = FIXTURE_COINS[0]!;
 const sui = FIXTURE_COINS[1]!;
 const coin = FIXTURE_COINS[2]!;
 
+const POOL = `0x${"9".repeat(64)}`;
+/** What the page says the coin is worth, in what, and what Sui says when that is another cap; null when Sui does not answer. */
+let page: Readonly<{ cap: number; quote: typeof usd }> = { cap: 0, quote: usd };
+let onChain: number | null | undefined;
+
 /** The coin at `cap`: 800M coins, so its price moves with it. */
-const marketAt = (cap: number, quote = usd) => publishMarket(coin.coinType, { observed: 1, cap, quotePerToken: cap / 800_000_000, quoteUsd: quote.price, quote });
+const marketAt = (cap: number, quote = usd) => {
+  page = { cap, quote };
+  publishMarket(coin.coinType, { observed: 1, poolKey: `cetus:${POOL}`, cap, quotePerToken: cap / 800_000_000, quoteUsd: quote.price, quote });
+};
+
+/** Its pool as a Sui node answers. */
+async function poolObject({ objectId }: Readonly<{ objectId: string }>) {
+  assert.equal(objectId, POOL);
+  if (onChain === null) throw new Error("no answer");
+  const atoms = (onChain ?? page.cap) / 800_000_000 * 10 ** (page.quote.decimals - coin.decimals);
+  return { object: { objectId, type: `0x1::pool::Pool<${coin.coinType}, ${page.quote.coinType}>`, json: { current_sqrt_price: String(BigInt(Math.round(Math.sqrt(atoms) * 2 ** 64))) } } };
+}
 
 const ME = `0x${"7".repeat(64)}`;
 const OTHER = `0x${"8".repeat(64)}`;
@@ -289,8 +305,12 @@ function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Respon
     return answer(path);
   });
   accountWallet(t, () => account);
+  onChain = undefined;
+  t.mock.method(GrpcCoreClient.prototype, "getObject", poolObject);
   return {
     asked, signed, address,
+    /** The market cap Sui answers with, whatever the page shows; null for no answer. */
+    chainAt: (cap: number | null) => { onChain = cap; },
     /** The wallet that signs; null when it is gone. */
     connect: (owner: string | null) => { signer = owner === null ? null : signerOf(owner); },
     /** The trader says no to every signature from now on. */
@@ -978,6 +998,72 @@ async function dcaKind(recipient: string) {
   transaction.moveCall({ ...ORDER_CALLS.dca[1]!, arguments: [...Array.from({ length: 6 }, () => transaction.pure.u64(1)), transaction.pure.address(recipient)] });
   return toBase64(await transaction.build({ onlyTransactionKind: true }));
 }
+
+/** The transaction Aftermath sends for a limit order. */
+async function limitKind() {
+  const transaction = new Transaction();
+  transaction.moveCall({ ...ORDER_CALLS.limit[2]!, arguments: [] });
+  return toBase64(await transaction.build({ onlyTransactionKind: true }));
+}
+
+/** A limit, with a stop loss on a sell, or a DCA with a market cap to stay within, pressed while the page says $1.6M. */
+async function pressedAt(t: test.TestContext, tab: "Limit" | "DCA", cap: number | null, set?: (ticket: Awaited<ReturnType<typeof openTicket>>) => Promise<void>, side: "buy" | "sell" = "sell") {
+  const kind = tab === "Limit" ? await limitKind() : await dcaKind(ME);
+  const { signed, signers, chainAt } = orderDesk(t, async () => Response.json({ txKind: kind }));
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => ({ $kind: "Transaction", Transaction: { digest: "digest" } }));
+  const ticket = await openTicket(t, { tab, side, signers });
+  await ticket.type("amount", side === "sell" ? "5000" : "20");
+  if (tab === "DCA") await ticket.press('[role="switch"][id$="-order-limit-on"]');
+  else if (side === "sell") await ticket.press('[role="switch"][id$="-order-stop-on"]');
+  await set?.(ticket);
+  chainAt(cap);
+  await ticket.press("[data-trade]");
+  await ticket.settle();
+  return { signed: signed.length, alert: ticket.text('[role="alert"]'), button: ticket.text("[data-trade]"), amount: ticket.field("amount").value };
+}
+
+// 26 Dec 2026: the page held an old price, so a stop loss 10% down was signed 10% under that one.
+for (const tab of ["Limit", "DCA"] as const) for (const side of ["buy", "sell"] as const) test(`an order is not signed at a price the coin has left: ${tab} ${side}`, async (t) => {
+  const { signed, alert, amount } = await pressedAt(t, tab, 1_280_000, undefined, side);
+  assert.deepEqual([signed, amount], [0, side === "sell" ? "5000" : "20"]);
+  assert.equal(alert, "Market cap is now $1.28M, not $1.6M. Check the order, then try again.");
+});
+
+test("an order is not signed when Sui does not say the price, and can be pressed again", async (t) => {
+  const { signed, alert, button } = await pressedAt(t, "Limit", null);
+  assert.deepEqual([signed, alert, button], [0, "Couldn’t check the price. Try again.", "Place limit sell"]);
+});
+
+test("an ordinary move since the page's last price does not stop an order", async (t) => {
+  assert.deepEqual(await pressedAt(t, "Limit", 1_570_000), { signed: 1, alert: null, button: "Enter an amount", amount: "" });
+});
+
+test("a stop loss the price has already passed is not signed, however small the move", async (t) => {
+  const { signed, alert } = await pressedAt(t, "Limit", 1_570_000, (ticket) => ticket.type("stop", "1580000"));
+  assert.equal(signed, 0);
+  assert.match(alert ?? "", /^Market cap is now \$1.57M, not \$1.6M/);
+});
+
+test("a DCA without a market cap signs no price, so it never asks for one", async (t) => {
+  const { signed } = await pressedAt(t, "DCA", null, (ticket) => ticket.press('[role="switch"][id$="-order-limit-on"]'));
+  assert.equal(signed, 1);
+});
+
+test("a swap is not sent for an order whose price is old", async (t) => {
+  const { signed, toasts, alert } = await routed(t, "Limit", "39000000n", () => assert.fail("no swap"), () => assert.fail("no order"), async (ticket) => {
+    onChain = 1_280_000;
+    await ticket.press("[data-trade]");
+  });
+  assert.deepEqual([signed.length, toasts], [0, []]);
+  assert.match(alert, /^Market cap is now/);
+});
+
+test("a price that moves while the swap lands stops the order, and says what the swap left in the wallet", async (t) => {
+  const { signed, toasts, alert } = await routed(t, "Limit", "39000000n", () => { onChain = 1_280_000; }, () => assert.fail("no order"));
+  assert.deepEqual([signed.length, toasts], [1, ["Second transaction failed: order not placed"]]);
+  assert.match(alert, /^Market cap is now/);
+});
 
 test("another wallet is chosen for one DCA, and never carried into the next", async (t) => {
   const friend = `0x${"ab".repeat(32)}`;

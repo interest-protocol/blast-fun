@@ -204,7 +204,7 @@ test("a buy into a presale that went in leaves an empty form on the page, so a s
 
 test("an amount goes from Swap to Limit and back, but text an order refuses never becomes a number in Swap", async (t) => {
   const page = await open(t);
-  await act(async () => publishMarket(KESTREL.coinType, { observed: Date.now(), cap: 20_000, quotePerToken: 0.1, quoteUsd: 3, quote: SUI }));
+  await act(async () => publishMarket(KESTREL.coinType, { observed: Date.now(), poolKey: "cetus:0x9", cap: 20_000, quotePerToken: 0.1, quoteUsd: 3, quote: SUI }));
   t.after(() => publishMarket(KESTREL.coinType, null));
   await page.type("2.5");
   await page.back(`type=limit&coin=${KESTREL.coinType}`);

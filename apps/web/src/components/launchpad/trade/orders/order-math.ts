@@ -25,6 +25,8 @@ export type OrderMarket = Readonly<{
   quoteType: string;
   quoteSymbol: string;
   quoteDecimals: number;
+  /** The pool the page's price comes from, `<venue>:<object id>`: where the price is checked before an order is signed. */
+  poolKey: string;
   /** The coin's market cap now, in dollars. */
   cap: number;
   /** Quote coins per one coin now (SUI per token). */
