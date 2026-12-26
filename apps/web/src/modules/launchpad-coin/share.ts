@@ -32,18 +32,23 @@ export function coinShareIdentity(resolved: Awaited<ReturnType<typeof readCoinRo
   };
 }
 
+/** A coin's link picture. A new design needs a new `v`: X and Telegram keep the picture they read under an address. */
+export function coinShareImage(name: string, coinPath: string) {
+  return {
+    url: `${new URL(coinPath, SITE_ORIGIN).href}/share-image?v=3`,
+    alt: `${name} on Blast`,
+    width: COIN_SHARE_WIDTH,
+    height: COIN_SHARE_HEIGHT,
+    type: "image/png",
+  };
+}
+
 export function coinShareMetadata(coin: { coinType: string | null; name: string; symbol: string; canonical: string }): Metadata {
   const { canonical } = coin;
   const title = `${coin.name} (${coin.symbol})`;
   const description = `Explore ${coin.name} on Blast.`;
   const pageUrl = new URL(canonical, SITE_ORIGIN).href;
-  const image = {
-    url: `${pageUrl}/share-image?v=3`,
-    alt: `${coin.name} on Blast`,
-    width: COIN_SHARE_WIDTH,
-    height: COIN_SHARE_HEIGHT,
-    type: "image/png",
-  };
+  const image = coinShareImage(coin.name, canonical);
   return {
     // The tab names the ticker (`QSUI | Blast`); the coin page adds the live market cap.
     title: { absolute: coinTabTitle(coin.symbol) },
