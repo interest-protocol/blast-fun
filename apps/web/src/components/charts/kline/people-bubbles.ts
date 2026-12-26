@@ -35,6 +35,8 @@ export type Person = TraderIdentity & Readonly<{
   sells: number;
   labels: readonly WalletLabel[];
   own: boolean;
+  /** The person the viewer follows, when that is who traded. */
+  followed: TraderProfile | null;
   firstMs: number;
   lastMs: number;
   /** Every trade merged into this marker, newest first. */
@@ -139,7 +141,7 @@ export const MERGE_BARS = 3;
  * run started on join that marker, with a count and a total; its sells form their own. Coin-wide trades land only on
  * the bar for their own time bucket.
  */
-export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval): Person[] {
+export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval, followed: (trade: PersonTrade) => TraderProfile | null = () => null): Person[] {
   type Held = { identity: TraderIdentity; index: number; side: Person["side"]; total: number | null; count: number; labels: Set<WalletLabel>; firstMs: number; lastMs: number; trades: PersonTrade[] };
   const held: Held[] = [];
   const open = new Map<string, Held>();
@@ -173,6 +175,7 @@ export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], 
       bought: buy ? person.total : null, sold: buy ? null : person.total, buys: buy ? person.count : 0, sells: buy ? 0 : person.count,
       labels: LABEL_ORDER.filter((label) => person.labels.has(label)),
       own: isOwnTrade(person.identity, own, callsign),
+      followed: followed(person.trades[0]!),
       firstMs: person.firstMs,
       lastMs: person.lastMs,
       trades: [...person.trades].sort((a, b) => b.timestampMs - a.timestampMs),
@@ -187,7 +190,9 @@ export function personKey(person: Pick<Person, "bar" | "side"> & TraderIdentity)
 }
 
 function priority(person: Person): number {
-  return person.own ? 2 : Number(person.labels.includes("deployer"));
+  if (person.own) return 3;
+  if (person.labels.includes("deployer")) return 2;
+  return Number(person.followed !== null);
 }
 
 /** A bar on screen: its x, and the y of its high (`top`) and low (`bottom`), in px. */
@@ -229,11 +234,11 @@ export const STACK_LIMIT = 3;
 export const GAP = .25;
 /** Px of the ring drawn around each bubble. */
 export const RING = 2;
-/** Empty px between two bubbles' rings, side by side or stacked. */
-const SPACING = 2;
+/** Empty px between two bubbles' rings, side by side or stacked. With the ring, the 6 px a count hangs off its face. */
+const SPACING = 4;
 /** Px from one bubble's centre to the next one's: the bubble, both rings and the space between them, so no two ever touch. */
 export const bubblePitch = (size: number) => size + 2 * RING + SPACING;
-/** Px wide a "+N" bubble is (no ring): `size` for "+9", wider for "+99", so the layout knows where the next column may start. */
+/** Px wide a "+N" bubble and its count are (no ring): `size` for "+9", wider for "+99", so the layout knows where the next column may start. */
 export const moreWidth = (count: number, size: number) => Math.max(size, Math.ceil(8 + 7.5 * `+${Math.min(count, 99)}`.length));
 /** Px from a bubble's centre to the price it floats over: the gap, the ring and half the bubble. */
 const clearance = (size: number) => size * GAP + RING + size / 2;
@@ -272,7 +277,7 @@ export type DrawnPrice = Readonly<{
  * overlap: columns keep a pitch apart, a column moves just clear of a wide "+N" before it
  * while it stays over its own traders and otherwise joins that column, and a column
  * stacks one pitch per bubble (overflow folds into one group on a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
- * viewer’s own first, then tagged wallets, then the newest, and folds the
+ * viewer’s own first, then the dev, then people they follow, then the newest, and folds the
  * rest into one "+N". Buys and sells take separate columns: a sell column floats `GAP`
  * bubbles over the highest price drawn under it, its own bars' and any of `drawn.spans`
  * within reach, and stacks up; a buy column sits the same gap under the lowest price and
@@ -547,32 +552,34 @@ export type SeenProfile = Readonly<{ profile: TraderProfile; sinceMs: number }>;
 /**
  * Folds trader-profile answers (keyed `address:timestampMs`) into what is known per
  * wallet. A profile counts from the earliest trade time it was returned for, so an
- * older trade is never credited to a profile linked after it. Returns `seen` itself
- * when nothing changed.
+ * older trade is never credited to a profile linked after it. A later answer of nobody for a
+ * time the profile covered says the trader took their name back: it is forgotten. `answers`
+ * come oldest first. Returns `seen` itself when nothing changed.
  */
 export function rememberProfiles(seen: ReadonlyMap<string, SeenProfile>, answers: readonly unknown[]): ReadonlyMap<string, SeenProfile> {
-  let next: Map<string, SeenProfile> | null = null;
-  for (const answer of answers) {
-    const parsed = traderProfilesSchema.safeParse(answer && typeof answer === "object" && "profiles" in answer ? answer.profiles : answer);
-    if (!parsed.success) continue;
-    for (const [key, profile] of Object.entries(parsed.data)) {
-      const split = key.lastIndexOf(":");
-      const address = key.slice(0, split).toLowerCase();
-      const sinceMs = Number(key.slice(split + 1));
-      if (!profile || split < 0 || !Number.isSafeInteger(sinceMs)) continue;
-      const merged = mergeProfile((next ?? seen).get(address), profile, sinceMs);
-      if (!merged) continue;
-      next ??= new Map(seen);
-      next.set(address, merged);
-    }
+  const next = new Map(seen);
+  for (const answer of answers) for (const { address, sinceMs, profile } of namedTimes(answer)) {
+    if (profile) next.set(address, mergeProfile(next.get(address), profile, sinceMs));
+    else if (profileAt(next, address, sinceMs)) next.delete(address);
   }
-  return next ?? seen;
+  // An answer still cached can name a trader a later one forgets, so compare where it ended.
+  return next.size === seen.size && [...next].every(([address, known]) => seen.get(address) === known) ? seen : next;
 }
 
-/** What a new answer changes for one wallet, or null when it adds nothing. A changed profile (new avatar, new callsign) replaces the old one from its own time. */
-function mergeProfile(known: SeenProfile | undefined, profile: TraderProfile, sinceMs: number): SeenProfile | null {
+/** One answer's wallets, each with the time asked about and who the naming rule says it was then. */
+function namedTimes(answer: unknown) {
+  const parsed = traderProfilesSchema.safeParse(answer && typeof answer === "object" && "profiles" in answer ? answer.profiles : answer);
+  return Object.entries(parsed.data ?? {}).flatMap(([key, profile]) => {
+    const split = key.lastIndexOf(":");
+    const sinceMs = Number(key.slice(split + 1));
+    return split < 0 || !Number.isSafeInteger(sinceMs) ? [] : [{ address: key.slice(0, split).toLowerCase(), sinceMs, profile }];
+  });
+}
+
+/** One wallet after a new answer: `known` itself when it adds nothing. A changed profile (new avatar, new callsign) replaces the old one from its own time. */
+function mergeProfile(known: SeenProfile | undefined, profile: TraderProfile, sinceMs: number): SeenProfile {
   const same = known?.profile.callsign === profile.callsign;
-  if (known && same && known.sinceMs <= sinceMs && known.profile.avatarUrl === profile.avatarUrl) return null;
+  if (known && same && known.sinceMs <= sinceMs && known.profile.avatarUrl === profile.avatarUrl) return known;
   return { profile, sinceMs: known && same ? Math.min(known.sinceMs, sinceMs) : sinceMs };
 }
 
@@ -581,7 +588,8 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
   if (person.address === null) return person.profile;
   const first = person.trades.at(-1);
   if (!first || person.trades.some(trade => trade.anonymous)) return null;
-  return person.own ? own : profileAt(seen, person.address, first.timestampMs);
+  if (person.own) return own;
+  return profileAt(seen, person.address, first.timestampMs);
 }
 
 /** The profile to show for a wallet's trade at `timestampMs`, if one is known for that time. */

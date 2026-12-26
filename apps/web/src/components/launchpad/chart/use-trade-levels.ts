@@ -16,7 +16,6 @@ import { useTraderSwitch } from "./use-trader-groups.ts";
 import { levelStream } from "./level-stream.ts";
 import { atCheckpoint, BEHIND_RETRY_MS } from "../blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "../use-market-poll.ts";
-import { saveChartPreference, useChartPreference } from "./chart-preferences.ts";
 
 export const LevelControls = createContext<ReturnType<typeof useTradeLevels>>(null);
 
@@ -26,14 +25,6 @@ async function levelHistory(pool: string, expected: ExpectedDeployment | null, s
     readPoolTrades(pool, { limit: LEVEL_WINDOW }, atCheckpoint({ ...market, expected }, through || null)));
   if (read.status !== "fresh" || read.provenance.checkpoint === null || read.provenance.checkpoint < through || read.data.kind === "refused") throw new PublicError(message, { code: "service_unavailable" });
   return { trades: read.data.value.trades, checkpoint: read.provenance.checkpoint };
-}
-
-function initialDisplay(saved: string | null, savedAverages: string | null, legacySmart: string | null) {
-  const migrated = savedAverages === "" && [saved, legacySmart].includes("on");
-  // Older charts could save selected filters with both outputs off. Recover their markers.
-  const selected = saved === "on" || !legacySmart || legacySmart === "on";
-  const restore = selected && !migrated && savedAverages !== "on";
-  return { restore };
 }
 
 type Levels = ReturnType<typeof tradeLevels>;
@@ -77,43 +68,19 @@ export function useTradeLevels({ pool, from, expected, ...market }: LevelMarket 
 }>) {
   const { quoteUsd, quoteDecimals, memeDecimals, marketCap } = market;
   const circulating = useCirculating();
-  const saved = useChartPreference("large-trades");
-  const savedAverages = useChartPreference("average-levels");
-  const [show, setShow] = useState<boolean>();
-  // Older switches displayed lines automatically. Keep that choice until the first display edit.
-  const legacySmart = useChartPreference("smart-money");
-  const { restore } = initialDisplay(saved, savedAverages, legacySmart);
   const smart = useTraderSwitch("smart-money");
-  const marks = useTraderSwitch("trader-marks", restore);
   const whale = useTraderSwitch("large-trades");
-  const averages = {
-    // Averages lead the display: on until the viewer turns them off.
-    on: show ?? savedAverages !== "off",
-    toggle(value: boolean) {
-      if (value && restore && marks.on) saveChartPreference("trader-marks", "on");
-      setShow(value);
-      saveChartPreference("average-levels", value ? "on" : "off");
-    },
-  };
-  const showMarks = marks.on;
   const { history, live, whales: liveWhales, pending } = useLevelHistory(whale.on || smart.on ? pool : null, expected);
   const big = useSizedTrades(from, WHALE_READ_SIZE, !!pool && whale.on);
   const { wallets, rule, list } = useSmartMoney(!!pool && smart.on);
   const smartWallets = useMemo(() => new Set(wallets?.flatMap(({ wallet }) => wallet ?? [])), [wallets]);
-  const scale = { quoteUsd, coins: marketCap ? circulating : 1, quoteDecimals, memeDecimals, marketCap, showMarks };
+  const scale = { quoteUsd, coins: marketCap ? circulating : 1, quoteDecimals, memeDecimals, marketCap };
   const recent = history ? tradeLevels(withLevelHistory(history.trades, history.checkpoint, live), scale, smartWallets) : null;
   const known = history || big.trades ? [...liveWhales, ...history?.trades ?? [], ...placedTrades(big.trades, from?.pools, scale)] : null;
   const whales = known && tradeLevels(known, scale, undefined, Infinity);
   const result = foundLevels(recent, whales, big.reachMs, { whale: whale.on, smart: smart.on });
-  function rememberDisplay(action: (enabled: boolean) => void) {
-    return (enabled: boolean) => {
-      if (restore && marks.on) saveChartPreference("trader-marks", "on");
-      if (!savedAverages && show === undefined) averages.toggle(averages.on);
-      action(enabled);
-    };
-  }
-  const groups = { smart: { ...smart, toggle: rememberDisplay(smart.toggle), list, rule }, marks };
-  return pool ? { ...whale, toggle: rememberDisplay(whale.toggle), result: canPriceLevels(market) ? result : null, pending: pending || big.pending, groups, averages, place: placeOf(pool) } : null;
+  const groups = { smart: { ...smart, list, rule } };
+  return pool ? { ...whale, result: canPriceLevels(market) ? result : null, pending: pending || big.pending, groups, place: placeOf(pool) } : null;
 }
 
 /** A whale trade is smaller on a curve than in a pool, so the words need to know which one is charted. */

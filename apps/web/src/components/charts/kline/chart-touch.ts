@@ -3,7 +3,7 @@ import type { AxisRange, Chart, Crosshair } from "klinecharts";
 type ChartTouchOptions = Readonly<{
   onInspect: (() => void) | null;
   /** The crosshair's x, and its y when it is on the price pane; both undefined when it goes (leave, lift). */
-  onCrosshair: (x: number | undefined, priceY?: number) => void;
+  onCrosshair: (x: number | undefined) => void;
   onPriceRange: (range: AxisRange) => void;
 }>;
 
@@ -33,7 +33,7 @@ export function bindChartTouch(
       held = true;
       onInspect?.();
     }
-    onCrosshair(x, point?.paneId === "candle_pane" ? point.y : undefined);
+    onCrosshair(x);
   };
   chart.subscribeAction("onCrosshairChange", crosshair);
   // KLineCharts reports no action when the mouse leaves.

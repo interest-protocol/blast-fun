@@ -1000,6 +1000,7 @@ The board's on/off control (`.k-sw`): a native `button` with `role="switch"` fro
 | `switch-on` | On | both |
 | `switch-settings` | Settings row (Sound mixer) | both |
 | `switch-sound-sm` | Small, on (Sound) | desktop |
+| `switch-menu-xs` | Extra small, on (chart Overlays) | both |
 | `switch-busy` | Saving | both |
 | `switch-disabled` | Unavailable | both |
 
@@ -1954,7 +1955,7 @@ The one thesis, everywhere it appears: Home, a coin, a profile, its own page.
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
 
-Trade averages and markers in the Traders popover and phone sheet.
+The trader groups in the Overlays popover and phone sheet: whose trades the chart marks.
 
 | Example | Title | Frame |
 | --- | --- | --- |

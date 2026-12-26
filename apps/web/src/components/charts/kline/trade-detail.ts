@@ -65,7 +65,7 @@ export function attachTraders(levels: readonly TradeLevel[], rows: readonly Acti
 
 /**
  * The marks that clear the size filter, each with its card figures, and whether any fill was left off. A level whose
- * marks were all hidden keeps its average line: the size filter thins markers, not averages.
+ * marks were all hidden keeps its average: the size filter thins markers, not what the menu says.
  */
 export function sizedLevels(levels: readonly TradeLevel[], min: MinTradeSize, units: MarkerUnits) {
   let hidden = false;

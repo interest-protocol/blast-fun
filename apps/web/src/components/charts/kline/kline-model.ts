@@ -259,8 +259,11 @@ export function axisWith<T extends AxisSpan>(range: T, now: number | null): T {
 
 export const onAxis = (range: Pick<AxisSpan, "from" | "to">, value: number) => value >= range.from && value <= range.to;
 
-/** Bars may widen to this px when few, so a coin only hours old still spreads across the plot. */
-const FEW_BARS_SPACE = 64;
+/**
+ * Bars may widen to this px when few, so a coin only hours old still spreads across the plot. KLineCharts takes at most
+ * 50 (`barSpaceLimit.max`) and ignores more, which would leave its own 10 px and a young coin's candles in a corner.
+ */
+export const FEW_BARS_SPACE = 48;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest

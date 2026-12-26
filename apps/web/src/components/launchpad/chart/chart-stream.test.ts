@@ -5,7 +5,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
-import { chartPriceRead, subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
+import { chartPriceRead, priceCoversHeader, subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
 import { subscribeChartRound, type ChartRoundUpdate } from "./chart-live-round.ts";
 import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
@@ -1363,4 +1363,24 @@ test("filling the first 64 hints cannot cancel recovery for a larger burst", asy
   assert.equal(grace.length, 1);
   grace[0]!.run();
   assert.deepEqual(s.loads.map(load => load.at), [75]);
+});
+
+test("a chart drawn from a page the stream added to reads it again, so no trade of its last checkpoint is lost", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  // The page holds the first trade of checkpoint 10; the second came while the candle size changed.
+  s.client.start([[CURVE, { ...answer(10), unsettled: true }]]);
+  assert.equal(s.sections.at(-1)?.section.state, "available", "drawn at once");
+  const price = chartPriceRead(CURVE);
+  assert.ok(price?.price && !priceCoversHeader(price, 10) && priceCoversHeader(price, 9), "its close does not stand for the whole checkpoint");
+  s.source().ready(10);
+  assert.equal(s.loads.length, 1);
+  s.source().emit("market", trade(11));
+  const both = answer(10);
+  const full = { ...both.page!, candles: [{ ...both.page!.candles[0]!, volumeQuote: 14n, trades: 2 }] };
+  s.loads[0]!.resolve({ page: full, section: { state: "available", data: full, provenance: provenance(10) } });
+  await settle();
+  s.flush();
+  const shown = s.sections.at(-1)?.section;
+  assert.equal(shown?.state === "available" && shown.data.candles[0]!.volumeQuote, 19n);
 });
