@@ -55,9 +55,9 @@
   }
 }
 
-/* In a card on a page, the card holds the sides. */
+/* In a card on a page, the card holds the sides, and the button's ground covers them: nothing shows under the button. */
 [data-blast-ui] .dialog.dialog.panel {
-  --sheet-px: 0rem;
+  --sheet-px: 1rem;
   display: flex;
   flex-direction: column;
   inline-size: auto;
