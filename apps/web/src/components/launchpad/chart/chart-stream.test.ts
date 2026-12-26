@@ -1712,3 +1712,38 @@ test("a price from before a trade without one does not come back with the next c
     assert.equal(lastPrices.has(CURVE), false, painted ? "painted" : "before the next paint");
   }
 });
+
+// Fails if orders and share cards take a price with no live data behind it as the current one.
+test("cached history at the kept price's own checkpoint does not confirm it", async (t) => {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const s = await returned(5_000, true, lastPrices);
+  s.client.stop();
+  const next = setup([CURVE], undefined, null, undefined, lastPrices);
+  t.after(() => next.client.stop());
+  next.advance(s.now() - next.now());
+  next.client.start([[CURVE, answer(10)]]);
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+});
+
+test("an older read after a missed trade and a hide does not confirm the last price", async (t) => {
+  const { next: s } = await afterTrade(t, answer(10));
+  s.source().ready(13);
+  s.loads.splice(0);
+  s.show(false);
+  fire(s, 15_000);
+  s.show(true);
+  s.loads.at(-1)!.resolve(answer(11));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+});
+
+test("an older read after the tab was hidden does not confirm the last price", async (t) => {
+  const { next: s } = await afterTrade(t, answer(10));
+  s.show(false);
+  fire(s, 15_000);
+  s.loads.splice(0);
+  s.show(true);
+  s.loads.at(-1)!.resolve(answer(11));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+});
