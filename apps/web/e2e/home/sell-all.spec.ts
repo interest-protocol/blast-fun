@@ -90,6 +90,46 @@ test("desktop: a no in the wallet sells nothing, keeps the ticks and lets the tr
   assert.deepEqual(await executed(), []);
 });
 
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: a coin our server priced and the sale then refuses comes back at its new price, and sells at that`, async (t) => {
+    // Without Cetus' routes every price here is our server's.
+    const { home, coins, page } = await openCoins(t, frame);
+    await coins.getByRole("button", { name: /^Sell all/ }).click();
+    const list = page.getByRole("list", { name: "Coins to sell" });
+    const row = list.getByRole("listitem").filter({ has: home.page.getByText("AUG", { exact: true }) });
+    const gets = async () => (await row.innerText()).match(/([\d,.]+)\s*SUI/)?.[1] ?? null;
+    for (const coin of HELD) await list.getByText(coin, { exact: true }).waitFor();
+    const sell = page.getByRole("button", { name: "Sell 3 coins" });
+    await sell.waitFor();
+    await eventually(async () => await gets() !== null, "AUG's first price");
+    const before = Number(await gets());
+
+    await stub.tick({ symbol: "AUG", capPct: -20 });
+    await sell.click();
+    await home.wallet.next();
+    await home.wallet.approve();
+    await eventually(async () => (await executed()).join() === "MOON,SNOW", "the two others to be sold");
+
+    await eventually(async () => {
+      const now = Number(await gets());
+      return now > 0 && now < before * 0.85 && now > before * 0.75;
+    }, "AUG's new price on its row");
+    const box = row.getByRole("checkbox");
+    assert.equal(await box.isChecked(), false, "a refused coin waits for the trader");
+    assert.match(await row.innerText(), /Price moved/);
+    await picture(home, `${frame}-refused`);
+
+    // The receipt of the first sale stands over the list on a phone until it leaves.
+    await home.page.locator("[data-sonner-toast]").filter({ visible: true }).waitFor({ state: "hidden", timeout: 20_000 });
+    await box.click();
+    await page.getByRole("button", { name: "Sell 1 coin", exact: true }).click();
+    await home.wallet.next();
+    await home.wallet.approve();
+    await eventually(async () => (await executed()).join() === HELD.join(), "AUG sold at the new price");
+    assert.equal(home.wallet.requests().length, 2, "one wallet window for each press");
+  });
+}
+
 test("desktop: Escape while the wallet asks closes the drawer, and the sale still says how it ended", async (t) => {
   const { home, page } = await openCoins(t, "desktop");
   await page.getByRole("button", { name: /^Sell all/ }).click();
