@@ -112,18 +112,9 @@ test("on a phone the price ends on the edge with or without a move", () => {
   assert.deepEqual(orders, ["(max-width: 760px) -1"]);
 });
 
-/** "Delayed" stood over "+12.34%" once the move came before the price's label, which is the shorter word. */
-test("on a phone a late price's word takes the move's place, with its own room", () => {
-  const hidden: string[] = [];
-  css.walkRules(/\.capPrice \.priceChange/, (rule) => {
-    if ((rule.parent as postcss.AtRule).params === "(max-width: 760px)") rule.walkDecls("clip-path", () => { hidden.push(...rule.selectors.map((selector) => selector.split(".marketPrice").at(-1)!)); });
-  });
-  assert.deepEqual(hidden, [":not([data-delayed]) .capPrice > span:first-child", "[data-delayed] .capPrice .priceChange", ".page[data-coin-page] .headerPrice .capPrice .priceChange[data-names-dollars]"]);
-  const word: string[] = [];
-  css.walkRules(/\.headerPrice \.marketPrice\[data-delayed\] \.capPrice > span:first-child::after$/, (rule) => rule.walkDecls("position", ({ value }) => {
-    word.push(`${(rule.parent as postcss.AtRule).params} ${value}`);
-  }));
-  assert.deepEqual(word, ["(max-width: 760px) static"]);
+/** Jose, 2026-12-26: a late price turns the status icon yellow and puts no word beside the figures. */
+test("a late price changes nothing beside the figures", () => {
+  assert.doesNotMatch(css.toString(), /data-delayed|Delayed/);
 });
 
 test("the narrowest phone drops only the period a tile names too", () => {

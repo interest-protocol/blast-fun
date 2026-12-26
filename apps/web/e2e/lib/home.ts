@@ -119,6 +119,17 @@ const APP_ORIGIN = new URL(BASE_URL).origin;
  */
 const FULLNODE_HOST = "fullnode.mainnet.sui.io";
 
+/** Waits for a coin that just came. A phone keeps it behind the pill until a tap, unless its list was drawn after it came. */
+export async function showNewCoin(page: Page, coin: Locator) {
+  const pill = page.getByRole("button", { name: /^\d+ new coins?$/ });
+  await pill.or(coin).first().waitFor();
+  if (await pill.isVisible()) await pill.click();
+  await coin.waitFor();
+}
+
+/** A phone keeps its rows in place when they rank anew, until a tap. */
+export const showNewOrder = (page: Page) => page.getByRole("button", { name: "New order", exact: true }).click();
+
 let browser: Promise<Browser> | null = null;
 const getBrowser = () => (browser ??= chromium.launch({ executablePath: chromePath(), headless: process.env.E2E_HEADED !== "1", args: ["--no-first-run", "--disable-features=Translate"] }));
 

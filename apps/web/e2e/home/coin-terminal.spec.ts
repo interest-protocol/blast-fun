@@ -91,7 +91,8 @@ for (const frame of ["phone", "desktop"] as const) {
     await earlier.first().waitFor();
     assert.equal(await earlier.count(), older.length);
     const box = await form.boundingBox();
-    await field.fill("https://example.org/research");
+    // Short enough for one line on a phone: a second line would grow the box, refused or not.
+    await field.fill("https://example.org");
     assert.ok(await form.getByRole("button", { name: "No links" }).isDisabled());
     assert.deepEqual(await form.boundingBox(), box, "a refusal moves nothing");
     await field.fill(mine);

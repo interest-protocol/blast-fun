@@ -73,6 +73,11 @@
     --quick-trade-height: 2.75rem;
   }
 
+  /* The height of a Buy on every row, so one that comes with a row's details moves no other Buy. */
+  .withBuy .coinTitle {
+    min-block-size: 2.75rem;
+  }
+
   :global([data-blast-ui]) .buyDock > :is(:global(.k-qbuy), [data-compact]) {
     min-block-size: 2.75rem;
     min-inline-size: 2.75rem;

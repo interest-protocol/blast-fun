@@ -16,6 +16,6 @@ export function ChartPriceStatus({ state, children, className, switching }: Read
   const updating = state === "refreshing";
   return <div className={className} data-plot-status="" role="status"
     aria-busy={updating || undefined} aria-label={updating ? "Updating price" : undefined}>
-    {state === "delayed" ? <p className={styles.reconnecting}>Prices delayed · Reconnecting…</p> : children}
+    {state === "delayed" ? <p className={styles.reconnecting}>Reconnecting…</p> : children}
   </div>;
 }

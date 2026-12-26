@@ -791,7 +791,7 @@ function CoinPageHeader({ page, view, details, marks, marketCatchingUp, compact 
         iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
     </>}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<KitButtonLink href={`/coin/${page.launchId}`}>Reload</KitButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
-    {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
+    {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is reconnecting. Trading follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">Live data is catching up with this launch. Trading follows the latest chain read.</p> : null}
   </>;
 }

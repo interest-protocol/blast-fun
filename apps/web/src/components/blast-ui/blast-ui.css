@@ -273,8 +273,12 @@
 [data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
 
 @media (max-width: 760px) {
-  /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
-  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 0.75rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
+  /* Mobile board: 16px gutters, which the header, the strip, the lane pill and the tab bar share; the title sits 8px under the header and 16px above the content. */
+  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 1rem; --page-title-top: 0.5rem; --page-title-gap: 1rem; }
+}
+/* Under 375px a list row needs its width: at 360 Home's rows drop to their smallest layout with 4px less on a side. */
+@media (width < 23.4375rem) {
+  [data-blast-ui] { --page-gutter: 0.75rem; }
 }
 
 /*
@@ -600,6 +604,9 @@ body[data-sheet-open] { overflow: hidden; }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
   html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 9rem; }
+  /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
+  html:has([data-held-news]) { --toast-foot: 7.5rem; }
+  html:has([data-second-bar]):has([data-held-news]) { --toast-foot: 11.25rem; }
   /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
   html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
   /* A coin opening over the page (CoinOpening.tsx): that bar floats above every page layer, and the coin has Buy and Sell in its place. */

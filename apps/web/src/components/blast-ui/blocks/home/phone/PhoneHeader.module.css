@@ -7,7 +7,7 @@
   top: 0;
   z-index: 20;
   height: var(--shell-header-height, 3rem);
-  padding: 0 .75rem;
+  padding: 0 var(--page-gutter);
   background: var(--bg);
   display: flex;
   align-items: center;
@@ -30,10 +30,6 @@
 }
 
 @media (max-width: 360px) {
-  [data-blast-ui] .bar.bar {
-    padding-inline: 0.5rem;
-  }
-
   [data-blast-ui] .bar.bar :global(.mp.num) {
     gap: 0.25rem;
     padding-inline: 0.25rem;

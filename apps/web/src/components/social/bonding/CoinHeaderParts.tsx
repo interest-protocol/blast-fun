@@ -145,7 +145,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
   /** A coin header's market facts beside the cap and the price (`HeaderFacts`): the day's volume, holders, the high. */
   facts?: ReactNode;
-  /** The figures stay but live data stopped: an amber word stands in a label's place, so nothing moves. */
+  /** The figures stay but live data stopped: the status icon says so, and here only a screen reader hears it. */
   delayed?: boolean;
 }>) {
   const displayCurrency = useCoinPriceCurrency();
@@ -154,7 +154,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const hasPrice = price !== null;
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null)}>
-    {hasPrice || activity ? <div className={styles.marketPrice} data-delayed={delayed || undefined} {...numberTiming(timing)}>
+    {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(timing)}>
       {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} facts={facts} />}
       {activity}
       {coinHeader && <span className="sr-only" role="status">{delayed ? "Prices delayed" : ""}</span>}

@@ -49,7 +49,7 @@ const coin = (symbol: string, price: number, at = NOW, lifecycle = "live") => ({
   mobile_market: { market_cap_usd: String(price * 2e8), change_1h_bps: null }, change_24h_bps: 100, holders: 10, holders_as_of_ms: at, volume_usd: "10.00", spark: [], links: {},
   live_inputs: { price_checkpoint: 1, circulating_supply: "200000000000000000", total_supply: "200000000000000000", baselines_until_ms: NOW + 600_000, open_1h_usd: null, open_24h_usd: String(price / 1.0105) },
   sale: null, top_holders: { holders: [], share_bps: null }, dex_volume: { usd: "10.00", usd_complete: true }, dex_swaps: null,
-  activity: { window: "24h", scope: "pool", from_ms: NOW - 86_400_000, to_ms: NOW, bought: [], sold: [], committed: [], events: 7 },
+  activity: { window: "24h", scope: "pool", from_ms: NOW - 86_400_000, to_ms: NOW, bought: [], sold: [], committed: [], events: 7, preview: [] },
 }) as unknown as AppHomeCoin;
 const asOf = { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 };
 const noop = () => {};

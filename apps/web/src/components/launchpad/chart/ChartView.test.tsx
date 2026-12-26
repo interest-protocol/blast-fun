@@ -247,7 +247,7 @@ test("an unchanged candle remains named Unchanged", () => {
 
 test("compact chart exposes controls and history notices without a chart disclosure", () => {
   const html = render({ ...MIGRATED, venue: { state: "unavailable", reason: "not_ready" } }, [], SOURCE, CONTROLS, true);
-  assert.match(text(html), /Prices delayed · Reconnecting/);
+  assert.match(text(html), /Reconnecting…/);
   assert.doesNotMatch(text(html), /Cetus pool price history|Try again/);
   assert.doesNotMatch(html, /Chart info|chart values/i);
   assert.doesNotMatch(html, /Source details/);
@@ -320,13 +320,13 @@ test("only an opening price refresh with readable candles can defer a warning", 
   assert.match(opening, /<figure/);
   assert.doesNotMatch(text(opening), /Reconnecting|Holding the last price|Show all trades/);
   const curve = { state: "unavailable", reason: "not_ready" } as const;
-  assert.match(text(render({ ...MIGRATED, curve, venue }, [], SOURCE, CONTROLS, true)), /Prices delayed/);
+  assert.match(text(render({ ...MIGRATED, curve, venue }, [], SOURCE, CONTROLS, true)), /Reconnecting…/);
 });
 
 test("a delayed source keeps history readable without a pool error card", () => {
   const venue = { state: "stale", data: VENUE_PAGE, reason: "not_ready", provenance: PROVENANCE } as const;
   const words = text(render({ ...MIGRATED, venue }, [], SOURCE, CONTROLS, true));
-  assert.match(words, /Prices delayed · Reconnecting/);
+  assert.match(words, /Reconnecting…/);
   assert.doesNotMatch(words, /Cetus pool price updates|Last update|Try again/);
 });
 

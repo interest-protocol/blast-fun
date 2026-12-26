@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openHome, waitForDesktopToolbar, stub } from "../lib/home.ts";
+import { eventually, openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
 for (const view of ["list", "grid"] as const) {
   test(`desktop ${view}: only the hovered coin stays put while arrivals and trades stay live`, async (t) => {
@@ -100,13 +100,44 @@ test("desktop: entering a moving row holds its current visual position", async (
   assert.ok(await moon.evaluate(node => node.matches(":hover")));
 });
 
-test("phone: arrivals go straight into the list without a pause control", async (t) => {
+test("phone: new coins wait behind a pill, so no Buy moves to another coin under the thumb", async (t) => {
   const home = await openHome(t, { frame: "phone", autoTicker: false, reducedMotion: true });
-  await home.row("MOON").waitFor();
+  const { page } = home;
+  const moon = home.row("MOON");
+  await moon.waitFor();
   await home.live();
-  assert.equal(await home.page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: /^(Pause|Resume) ranking$/ }).count(), 0);
+  const before = await moon.boundingBox();
+  assert.ok(before);
   await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
-  await home.page.getByRole("link", { name: /Comet/ }).first().waitFor();
+  await page.getByRole("button", { name: "1 new coin", exact: true }).waitFor();
+  await stub.addCoin({ lane: "new", symbol: "EMBERS", name: "Embers" });
+  const pill = page.getByRole("button", { name: "2 new coins", exact: true });
+  await pill.waitFor();
+  // Near the thumb, over the lane switch: the first coins stay whole.
+  const pressed = await pill.boundingBox();
+  const lanes = await page.getByRole("radiogroup", { name: "Launch stage" }).boundingBox();
+  assert.ok(pressed && lanes && pressed.y + pressed.height < lanes.y && lanes.y - pressed.y < 48);
+  const comet = page.getByRole("link", { name: /Comet/ }).first();
+  assert.equal(await comet.count(), 0);
+  assert.deepEqual(await moon.boundingBox(), before);
+  // The held row stays live.
+  await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
+  await moon.locator('[data-side="buy"]').first().waitFor();
+  assert.deepEqual(await moon.boundingBox(), before);
+  // A notice stands over the pill, never on it.
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("blocked")); });
+  await page.getByRole("button", { name: /^Copy .* address$/ }).filter({ visible: true }).first().click();
+  const toast = page.locator("[data-sonner-toast]");
+  await toast.waitFor();
+  await eventually(async () => {
+    const notice = await toast.boundingBox();
+    const button = await pill.boundingBox();
+    return !!notice && !!button && notice.y + notice.height <= button.y;
+  }, "the notice clears the pill");
+  await pill.click();
+  await comet.waitFor();
+  await pill.waitFor({ state: "detached" });
 });
 
 test("phone: filters contain focus and keep an invalid range editable", async (t) => {
@@ -170,7 +201,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const longest = "SUPERCYCLECOMMUNITYTOKEN2026SUIX";
     for (const symbol of [short, "MOONWHALES", longest]) {
       await stub.addCoin({ lane: "new", symbol, name: "Global Community", cap: 123400 });
-      await tickerFor(symbol).waitFor();
+      await showNewCoin(page, tickerFor(symbol));
     }
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     for (const width of frame === "phone" ? [407, 390, 320] : [1414, 1210, 768]) {
@@ -250,6 +281,8 @@ for (const frame of ["desktop", "phone"] as const) {
       await home.live({ scope: "home:graduated" });
     }
     await home.live();
+    // A launch from before the page follows its lanes never glows, and the socket can be fresh sooner than that.
+    if (frame === "phone") await page.locator('[data-phone-home][data-feed-live="true"]').waitFor();
     const bursts = page.locator('.blast-energy[data-cue="spawn"]');
     assert.equal(await bursts.count(), 0);
     await page.evaluate(() => {
@@ -265,7 +298,7 @@ for (const frame of ["desktop", "phone"] as const) {
     }
     const before = await buy.boundingBox();
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
-    await page.getByRole("link", { name: /Comet/ }).first().waitFor();
+    await showNewCoin(page, page.getByRole("link", { name: /Comet/ }).first());
     await page.locator('html[data-bursts="1"]').waitFor({ state: "attached", timeout: 5000 });
     await bursts.waitFor({ state: "detached" });
     if (frame === "desktop") {
@@ -280,7 +313,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const count = () => page.locator("html").getAttribute("data-bursts");
     assert.equal(await count(), "1");
     await stub.addCoin({ lane: "new", symbol: "ORBIT", name: "Orbit" });
-    await page.getByRole("link", { name: /Orbit/ }).first().waitFor();
+    await showNewCoin(page, page.getByRole("link", { name: /Orbit/ }).first());
     await page.locator('html[data-bursts="2"]').waitFor({ state: "attached", timeout: 5000 });
     if (frame === "desktop") await page.getByRole("radio", { name: "List" }).click();
     else await page.getByRole("radio", { name: "Show as list" }).click();

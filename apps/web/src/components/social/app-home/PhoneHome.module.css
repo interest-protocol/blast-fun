@@ -8,6 +8,10 @@
 }
 
 /* Launches: the lanes take the height the screen has left, down to the lane pill. */
+.paged {
+  --held-news-foot: 8.625rem;
+}
+
 .paged,
 .paged .section {
   display: flex;
@@ -26,7 +30,7 @@
 
 /* Home's list section pins under the shared phone header. */
 .section {
-  --phone-gutter: .75rem;
+  --phone-gutter: var(--page-gutter);
   margin-top: 0;
   padding: 0 var(--phone-gutter);
 }
@@ -89,8 +93,5 @@
 }
 
 .screen .deferredRow { block-size:var(--launch-height); }
-@media (width < 360px) {
-  .screen .section { --phone-gutter:0.5rem; }
-}
 
 .screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }
