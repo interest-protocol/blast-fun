@@ -1934,7 +1934,7 @@
 @media (max-width: 360px) {
   .presaleHead .identity h1 { font-size: 1rem; }
   /* No room for both: the warning stays whole, and the maker is in the page's details. */
-  .madeBy:has([data-warns]) > span:first-child:not([data-warns]) { display: none; }
+  .madeBy > span:first-child:has(~ [data-warns]) { display: none; }
 }
 
 .coinAddress { display: inline-flex; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
