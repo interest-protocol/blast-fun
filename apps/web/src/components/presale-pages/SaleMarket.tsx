@@ -468,7 +468,7 @@ function SaleHolders({ coin, liquidity, loading, failed, summary, onRetry }: Rea
     {coin ? (
       <>
         {summary && coin.top_holders.holders.length ? <PresaleHolderSummary coin={coin}>{table}</PresaleHolderSummary> : table}
-        {failed ? retry : null}
+        {failed ? <p className={cx("plain")} role="alert">New market data couldn’t load. {retry}</p> : null}
       </>
     ) : loading ? (
       <div className={cx("sale-holders-table")} aria-busy="true" aria-label="Loading holders" role="status">

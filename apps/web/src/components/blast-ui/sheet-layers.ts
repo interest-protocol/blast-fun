@@ -32,6 +32,21 @@ type Entry = SheetLayer & { open: boolean };
 
 const stack: Entry[] = [];
 
+let afterwards: (() => void) | null = null;
+
+/** Whether a shared `Sheet` is on the page, one that is closing too. A kit window is drawn beneath those. */
+const sheetShown = () => stack.some((entry) => !entry.backdrop);
+
+/**
+ * Opens a kit window once the sheet that asked for it has closed and handed focus back, or at once with no sheet: over
+ * one it could not be seen, and the sheet's end would take the focus out of it. The sheet's own code closes it. A sheet
+ * that opens meanwhile, or is dragged back open, calls it off.
+ */
+export function afterSheets(open: () => void): void {
+  if (sheetShown()) afterwards = open;
+  else open();
+}
+
 function restack(): void {
   const top = stack.findLastIndex((entry) => entry.open);
   stack.forEach((entry, index) => {
@@ -63,6 +78,7 @@ export function openSheetLayer(layer: SheetLayer): void {
   const index = stack.findIndex((entry) => entry.sheet === layer.sheet);
   if (index >= 0) stack.splice(index, 1);
   stack.push({ ...layer, open: true });
+  if (!layer.backdrop) afterwards = null;
   restack();
   lockScroll();
 }
@@ -86,6 +102,12 @@ export function removeSheetLayer(sheet: HTMLElement): HTMLElement | null {
   const [entry] = stack.splice(index, 1);
   restack();
   lockScroll();
+  if (afterwards && !sheetShown()) {
+    // After the sheet's own end, which still moves the focus.
+    const open = afterwards;
+    afterwards = null;
+    queueMicrotask(() => { if (!sheetShown()) open(); });
+  }
   if (stack.slice(index).some((above) => above.open)) return null;
   return entry!.returns.find((element) => element.isConnected && !stack.some((other) => !other.open && other.sheet.contains(element))) ?? null;
 }

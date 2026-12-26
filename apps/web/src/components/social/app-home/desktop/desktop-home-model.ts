@@ -131,9 +131,9 @@ export function passesTabFilter(filter: TabFilter, figures: RangeFigures): boole
   return true;
 }
 
-/** A tab's list: the rows shown first, and how many each growth adds (the board's). */
+/** A tab's list: the rows shown first, and how many each growth adds. All three lanes grow at once: two rows each fit one picture's work. */
 export const SHOW_MORE = {
-  launches: { first: 9, step: 4 },
+  launches: { first: 9, step: 2 },
   trending: { first: HOME_TRENDING_SEED_QUERY.limit, step: 10 },
 } as const satisfies Readonly<Record<string, Readonly<{ first: number; step: number }>>>;
 
@@ -345,6 +345,9 @@ export function worthDollars(total: number): string {
   return shortValue(total) ?? balanceDollars(total);
 }
 
+/** A row has room for a name and a figure: a holding is short from $1M, "$9.75B". */
+const holdingValue = (usd: number) => (usd >= 1_000_000 ? shortValue(usd) : null) ?? sheetValue(usd);
+
 const gainValue = (usd: number) => shortValue(usd) ?? sheetValue(usd);
 
 /** A holding's dollars as the sheet shows them; under half a cent reads <$0.01, never $0.00. */
@@ -393,7 +396,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     ...coinMarks(coin.coin_type, coin.verified_team),
     presaleId: coin.presale_id,
     href: coinPagePath(coin.coin_type),
-    value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
+    value: hidden ? HIDDEN_AMOUNT : value === null ? "" : holdingValue(value),
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
     received: hidden || received === null ? null : heldAmount(coin, received.toString()),

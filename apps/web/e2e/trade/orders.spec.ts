@@ -9,7 +9,7 @@ import { BLAST_DEPLOYMENTS, deploymentFingerprint } from "@interest-protocol/bla
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import type { Locator } from "playwright-core";
 
-import { BASE_URL, COINS, CURVE_COIN, FRAMES, aggregatorDown, eventually, expectTradeReceipt, leastOut, openHome, passDoubleTap, stub, type Frame, type Home } from "../lib/home.ts";
+import { BASE_URL, COINS, CURVE_COIN, FRAMES, eventually, expectTradeReceipt, leastOut, openHome, passDoubleTap, stub, type Frame, type Home } from "../lib/home.ts";
 import { openOrderService } from "../lib/orders.ts";
 import type { SignRequest } from "../lib/wallet.ts";
 import { POOL_COIN } from "../stub/board.ts";
@@ -24,7 +24,6 @@ const sameType = (a: string, b: string) => a.replace(/^0x0*/, "") === b.replace(
 async function openTrade(t: TestContext, frame: Frame, symbol: string, type?: "limit" | "dca") {
   const home = await openHome(t, { frame, signedIn: true, reducedMotion: true });
   const { page } = home;
-  await aggregatorDown(page);
   const service = await openOrderService(home);
   const live = deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!);
   await page.route("**/api/launchpad/market/**", async (route) => {

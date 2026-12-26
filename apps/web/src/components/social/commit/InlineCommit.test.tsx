@@ -73,7 +73,7 @@ for (const [pays, coin] of [["the presale's own coin", TSUI], ["another coin", P
   // The labels and controls on screen, in order: the same ones in the same places, whatever they say yet. A closed section takes no room.
   const rows = () => [...container.querySelectorAll("[data-transaction-form] :is(dt, label, button, input)")].filter((row) => !row.closest("[inert], [hidden]")).map((row) => row.tagName === "BUTTON" || row.tagName === "INPUT" ? row.tagName : row.textContent);
   const waiting = rows();
-  assert.ok(waiting.includes("Filled now"));
+  assert.ok(waiting.includes("If target missed"));
   assert.ok([...container.querySelectorAll('[role="status"]')].some((status) => status.textContent === "Loading presale terms"));
   await act(async () => { read.resolve(factsOf()); });
   await settle();
@@ -114,7 +114,7 @@ test("closed, missing, unpriced terms and failed reads resolve to explicit recov
     { read: async () => factsOf({ ...ALON_READ, terms: { ...ALON_READ.terms!, presale_price_quote: null } }), state: "unavailable", text: /pricing terms are unavailable/ },
     { read: async (): Promise<CommitFacts> => { throw new QueryRefusal("not_found"); }, state: "unavailable", text: /no longer available/ },
     { read: (): Promise<CommitFacts> => new Promise(() => {}), state: "error", text: /too long/ },
-    { read: async (): Promise<CommitFacts> => { throw new Error("offline"); }, state: "error", text: /could not load/ },
+    { read: async (): Promise<CommitFacts> => { throw new Error("offline"); }, state: "error", text: /couldn’t load/ },
   ];
   for (const scenario of cases) await t.test(scenario.state + String(scenario.text), async (sub) => {
     sub.mock.timers.enable({ apis: ["setTimeout"] });
@@ -240,9 +240,10 @@ test("Buy estimates nothing before an amount, says its terms as rows, and sends 
   assert.equal(goOf(container).textContent, "Enter an amount");
   assert.ok([...form.querySelectorAll("[aria-expanded]")].every((each) => each.getAttribute("aria-expanded") === "false"));
   const row = (label: string) => [...form.querySelectorAll("dt")].find((term) => term.textContent === label)?.nextElementSibling?.textContent;
-  assert.equal(row("Filled now"), "100%");
+  assert.equal(row("If it closed now"), undefined, "nothing is raised yet");
+  assert.match(form.textContent!, /At most, if the target is met/);
   assert.equal(row("If target missed"), "Full refund");
-  assert.match(row("Locked") ?? "", /^Until close, /);
+  assert.match(row("Locked") ?? "", /^Until launch, closes in /);
   assert.ok(row("Tokens unlock"), "when the tokens come is said before the press");
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
   await act(async () => {
@@ -250,7 +251,7 @@ test("Buy estimates nothing before an amount, says its terms as rows, and sends 
     amount.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
   });
   const buy = goOf(container);
-  assert.equal(buy.textContent, "Buy allocation · 10.000000001 TSUI");
+  assert.equal(buy.textContent, "Buy ALON · 10.000000001 TSUI");
   assert.equal(isOff(buy), false);
   assert.match(form.textContent!, /≈ 90,000/);
   await act(async () => buy.click());
@@ -272,19 +273,20 @@ test("the raise the page reads moves the open form's figures, and the form asks 
     client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, raise: {}, backers: {}, presale: { ...ALON_READ.presale, raised_atoms } });
     await settle();
   };
-  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "Filled now")?.nextElementSibling?.textContent;
+  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "If it closed now")?.nextElementSibling?.textContent;
   await render(true);
   await typeAmount(container, "10");
-  assert.equal(filled(), "100%");
+  assert.equal(filled(), undefined, "short of its target, no part of it is filled");
+  assert.match(container.textContent!, /At most, if the target is met.*If target missedFull refund/);
   assert.match(container.textContent!, /≈ 90,000/);
   await raise("200000000000000");
-  assert.equal(filled(), "25%, rest refunded", "four times the target is raised");
+  assert.equal(filled(), "24% filled, rest refunded", "four times the target is raised, and the typed amount on top: 24.99%, cut");
   assert.match(container.textContent!, /≈ 22,\d{3}/);
   await raise("100000000000000");
-  assert.equal(filled(), "25%, rest refunded", "an older read never takes the raise back");
+  assert.equal(filled(), "24% filled, rest refunded", "an older read never takes the raise back");
   await render(false);
   await raise("500000000000000");
-  assert.equal(filled(), "25%, rest refunded", "a window on its way out keeps its figures");
+  assert.equal(filled(), "24% filled, rest refunded", "a window on its way out keeps its figures");
   assert.equal(reads, 1);
   assert.equal(client.getQueryState(queryKeys.presales.detail(ALON_ID))?.fetchStatus, "idle");
 });
@@ -319,7 +321,7 @@ test("reading an allowlist again keeps the amount, and no press buys before it h
     await settle();
     assert.equal(typed(), "10", `the amount stays when the read ${end}`);
   }
-  assert.equal(goOf(container).textContent, "Buy allocation · 10 TSUI");
+  assert.equal(goOf(container).textContent, "Buy ALON · 10 TSUI");
   assert.equal(sends, 0, "reading again never sends");
   await press();
   assert.equal(sends, 1);
@@ -391,4 +393,39 @@ test("the buy box closes within a second of the sale's end, with no clock from t
   await pass(1_000);
   assert.ok(!container.querySelector('input[inputmode="decimal"]'), "closed half a second after the end");
   assert.match(container.textContent!, /This presale has ended\./);
+});
+
+test("the buy box of a list sale opens to everyone by itself, and says so where it said who may buy", async (t) => {
+  let now = ALON_NOW;
+  t.mock.method(Date, "now", () => now);
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const client = createTestQueryClient();
+  const list: typeof ALON_READ = {
+    ...ALON_READ,
+    presale: { ...ALON_READ.presale, allowlisted: true, min_commitment_atoms: null, min_commitment_usd: null, wallet_cap_atoms: null, wallet_cap_usd: null },
+    terms: { ...ALON_READ.terms!, public_buy: { from_ms: ALON_NOW + 1_500, min_atoms: "2000000000", hard_cap_from_ms: null } },
+  };
+  const sale = commitSaleOf(list, { suiUsd: null }, ALON_NOW);
+  const facts: CommitFacts = { ...factsOf(list), sale, viewer: { ...commitViewerOf({ sale, wallet: null, entry: null, allowlist: { on: false, cap: null } }), quoteBalance: 50 } };
+  const quotes = createCommitQuotes<CommitFacts>({ client, read: async () => facts });
+  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap"), signedIn: true, signIn() {}, deposit() {}, send: async () => assert.fail("preview only") };
+  const container = dom.document.createElement("div"); container.setAttribute("data-blast-ui", ""); dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); quotes.dispose(); client.clear(); container.remove(); });
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}>
+    <InlineCommit kit={kit} presaleId={ALON_ID} purchase={{ initialPayCoin: TSUI.coinType }} fallback={<p>Loading presale terms…</p>} />
+  </SocialViewerProvider>)));
+  await settle();
+  const row = (label: string) => [...container.querySelectorAll("dt")].find((term) => term.textContent === label)?.nextElementSibling?.textContent;
+  const pass = (ms: number) => act(async () => { now += ms; t.mock.timers.tick(ms); });
+  await pass(1_000);
+  assert.equal(row("Who can join"), "Allowlist only");
+  assert.equal(isOff(goOf(container)), true);
+  const rows = container.querySelectorAll("dt").length;
+  await pass(1_000);
+  assert.equal(row("Who can join"), "Anyone");
+  assert.equal(container.querySelectorAll("dt").length, rows, "the button under the pointer stays where it is");
+  await typeAmount(container, "2");
+  assert.equal(goOf(container).textContent, "Buy ALON · 2 TSUI");
+  assert.equal(isOff(goOf(container)), false);
 });

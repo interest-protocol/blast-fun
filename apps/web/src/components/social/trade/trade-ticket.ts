@@ -115,7 +115,7 @@ export type TradeTicketCta = Readonly<{
 export const WAITING = { session: "Restoring your session", balance: "Checking your balance", price: "Finding the best price" } as const;
 
 /** The one-press fix for a balance that could not be read. */
-export const BALANCE_FAILED = "Balance didn’t load. Try again";
+export const BALANCE_FAILED = "Balance couldn’t load. Try again";
 
 /** The coin takes no trades: no amount and no wallet changes that. */
 export const NOT_TRADING: TradeBlock = { reason: "This coin isn’t trading right now", tone: "wrong" };
@@ -151,7 +151,7 @@ export function tradeTicketCta(input: Readonly<{
   const off = (block?: TradeBlock, label = copy.label): TradeTicketCta => ({ label, enabled: false, action: null, busy: false, ...(block ? { block } : {}) });
   if (input.sessionPending) return off();
   if (!input.signedIn) return SIGN_IN;
-  if (input.balanceKnown === false) return off({ reason: "Your wallet could not load", tone: "wrong" });
+  if (input.balanceKnown === false) return off({ reason: "Your wallet couldn’t load", tone: "wrong" });
   if (input.busy) return { ...off(undefined, copy.busyLabel), busy: true };
   if (input.failed) return off(CANT_TRADE);
   if (input.amount === null || input.amount <= 0n) return off({ reason: "Enter an amount", field: "pay" });

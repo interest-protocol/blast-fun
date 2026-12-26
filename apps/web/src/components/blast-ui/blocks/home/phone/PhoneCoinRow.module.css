@@ -175,13 +175,29 @@
 /* Base the age on available room, independent of wallet readiness. */
 .row [data-one-line]:not([data-press]) { container: coin-details / inline-size; }
 @container coin-details (width < 6.5rem) {
-  [data-blast-ui] .row [data-part="age"],
-  [data-blast-ui] .row [data-part="age"] + [data-part]::before { display:none; }
+  [data-blast-ui] .wrap:not([data-sale]) .row [data-part="age"],
+  [data-blast-ui] .wrap:not([data-sale]) .row [data-part="age"] + [data-part]::before { display:none; }
+}
+/* A sale's tag is drawn twice and shown once. It starts the second line, so the name has the first line to itself;
+   that line runs on to Join, which is narrower than the raise above it, or to the edge where there is no Join.
+   A wider row has room for the tag beside a short name. */
+[data-phone-home] .wrap[data-sale] .row :global(.lr-tk) { flex:0 1 auto; min-width:0; }
+.row .saleTag { display:none; }
+[data-phone-home] .wrap[data-sale] .row [data-one-line] { margin-inline-end:calc(.25rem - var(--trade-width)); }
+[data-phone-home] .wrap[data-sale]:has(.actions > :global(.k-qbuy)) .row [data-one-line] { margin-inline-end:calc(6rem - var(--trade-width)); }
+/* Here Join gives way to a fixed 44px Sell slot, so it grows with the text and the line ends where that slot does. */
+@container phone-coin (width < 21rem) {
+  [data-phone-home] .wrap[data-sale]:has(.actions > :global(.k-qbuy)) .row [data-one-line] { margin-inline-end:-40px; }
+}
+@container phone-coin (width >= 22rem) {
+  [data-blast-ui] .wrap[data-sale="beside"] .row .saleTag { display:contents; }
+  [data-blast-ui] .wrap[data-sale="beside"] .row [data-part="lead"],
+  [data-blast-ui] .wrap[data-sale="beside"] .row [data-part="lead"] + [data-part]::before { display:none; }
 }
 
 /* An age without its unit is ambiguous. If space is tight, give the
    shortcut the whole line and keep the age in the coin link's name. */
-@container phone-coin (width < 24rem) {
+@container phone-coin (width < 23.5rem) {
   [data-blast-ui] .row [data-press] [data-part="age"],
   [data-blast-ui] .row [data-press] [data-part="first"]::before { display: none; }
 }
@@ -286,14 +302,15 @@
 [data-phone-home] .wrap .actions,
 [data-phone-home] .wrap .row { --trade-width:min(54cqi, 9.75rem); }
 [data-phone-home] .wrap .actions.actions { max-inline-size:var(--trade-width); }
-[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])) { margin-inline-end:var(--trade-width); }
+[data-phone-home] .wrap .row :global(.k-row-main):has(.copy):not(:has([data-press])),
+[data-phone-home] .wrap[data-sale] .row :global(.k-row-main) { margin-inline-end:var(--trade-width); }
 @container phone-coin (width < 21rem) {
   [data-phone-home] .wrap .actions,
   [data-phone-home] .wrap .row { --trade-width:8.25rem; }
   /* Sell starts where Copy ends here. One pixel keeps their taps apart and moves no text. */
   [data-phone-home] .row .copy { right:1px; }
 }
-@container phone-coin (width < 24rem) {
+@container phone-coin (width < 23.5rem) {
   /* Keep the symbol and Copy in place before and after wallet verification. */
   [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)) { display:none; }
 }
@@ -326,26 +343,11 @@
 }
 [data-phone-home] .row .tile :global(.lr-rsvg) { width:120%; height:120%; inset:-10%; }
 
-/* A long ticker uses the chart line too, then ends with "…". A third line would run into the next row. */
-[data-phone-home] .wrap .row :global(.lr-l1):has([data-long]) {
-  height:auto;
-  align-items:flex-start;
-}
-[data-phone-home] .wrap .row :global(.lr-tk)[data-long] :global(.ticker) {
-  display:-webkit-box;
-  -webkit-box-orient:vertical;
-  -webkit-line-clamp:2;
-  font-size:.75rem;
-  line-height:1rem;
-  overflow-wrap:anywhere;
-  white-space:normal;
-}
-[data-phone-home] .wrap .row :global(.k-row-main):has([data-long]) > [data-signals] { display:none; }
-
 [data-phone-home] .wrap .row :global(.lr-l1) { height:1.5rem; }
 /* A block line, so a long graduated ticker is cut at its column instead of running into the market cap. */
 [data-phone-home] .wrap .row :global(.k-row-title) { display:flex; }
-[data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:center; }
+/* The glyph stands beside the ticker it copies. The rest of its 44px runs over the empty space after it. */
+[data-phone-home] .wrap .row .copy { display:inline-flex; align-items:center; justify-content:flex-start; padding-inline-start:.25rem; }
 [data-phone-home] .wrap .tile :global(.k-tile) { font-size:.8125rem; font-weight:600; }
 [data-phone-home] .wrap .tile { transform:translateX(1px); }
 [data-phone-home] .wrap .row .tile :global(.k-tile) { flex-shrink:0; }

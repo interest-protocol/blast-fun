@@ -1,8 +1,5 @@
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
 import type { CoinLinks, HolderCluster, HolderLink, LinkProof, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
-
-export function burnAddress(address: string) {
-  return /^0x(?:0+|0*dead)$/i.test(address);
-}
 
 function pair(a: string, b: string) {
   return a < b ? a + "/" + b : b + "/" + a;
@@ -35,7 +32,7 @@ function strongerPairs(rows: readonly Receipt[]) {
   const seen = new Map<string, LinkProof[]>();
   const strong = new Map<string, Receipt>();
   for (const row of rows) {
-    if (row.from === row.to || burnAddress(row.from) || burnAddress(row.to)) continue;
+    if (row.from === row.to || isBurnAddress(row.from) || isBurnAddress(row.to)) continue;
     const key = pair(row.from, row.to);
     const earlier = seen.get(key) ?? [];
     if (coordinated(row) || earlier.some(first => distinct(first, row.first))) strong.set(key, row);
@@ -93,6 +90,6 @@ function components(rows: readonly Receipt[], balances: Map<string, bigint>): Bu
 /** The bundles found, the largest first. Only links the engine grades as one group count. Anyone can send to two
  * holders twice, so one-way payments, however many, stay on the map and never join wallets here. */
 export function bundles(links: CoinLinks): Bundle[] {
-  const balances = new Map(links.holders.filter(h => !h.service && !burnAddress(h.address)).map(h => [h.address, h.balance]));
+  const balances = new Map(links.holders.filter(h => !h.service && !isBurnAddress(h.address)).map(h => [h.address, h.balance]));
   return components(links.links, balances).sort((a, b) => (b.balance > a.balance ? 1 : b.balance < a.balance ? -1 : 0));
 }

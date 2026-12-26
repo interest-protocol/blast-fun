@@ -90,5 +90,5 @@ function ThesisCoins({ onPick }: Readonly<{ onPick: (coin: ToastCoin) => void }>
   return <HeldCoinList query={query} onQuery={setQuery} onPick={pick}
     rows={rows?.map((coin) => heldCoinRow(coin, amountsHidden, "Write a thesis")) ?? null}
     note={heldCoinNote(rows, coins.length > 0, failed ? "Your coins couldn’t load" : "None of your coins can have a thesis yet")}
-    emptyAction={failed && <KitButton onClick={readAgain} size="lg">Retry</KitButton>} />;
+    emptyAction={failed && <KitButton size="sm" onClick={readAgain}>Try again</KitButton>} />;
 }

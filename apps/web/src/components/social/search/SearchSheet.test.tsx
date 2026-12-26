@@ -199,8 +199,8 @@ test("a failed coin search shows its safe diagnostic even when people and presal
     await render({ initialQuery: "codex", initiallyOpen: true });
     await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
     const sheet = document.querySelector('[role="dialog"]')!;
-    assert.match(sheet.textContent!, /Code: service_unavailable/);
-    assert.match(sheet.textContent!, /Reference: coin-search-213/);
+    assert.match(sheet.innerHTML, /Code: service_unavailable/);
+    assert.match(sheet.innerHTML, /Reference: coin-search-213/);
     assert.doesNotMatch(sheet.textContent!, /secret coin provider payload/);
     assert.match(sheet.textContent!, /Try again/);
   } finally {

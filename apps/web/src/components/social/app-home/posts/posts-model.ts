@@ -19,7 +19,7 @@ import { statKey } from "../app-home-live";
 import { liveFigures } from "../app-home-model";
 import { homeCoinKey } from "../../coin-home/home-model";
 import { windowTrades } from "../home-coin-view";
-import { presaleHref } from "../../feed-ui/shell-bridge-model";
+import { presaleHref, saleCoin } from "../../feed-ui/shell-bridge-model";
 import { ago, decimal, multiple, px, transactionDigest } from "../../post/post-format";
 import { itemDollars, postView as canonicalPost, rocketCount, type PostView as CanonicalPost } from "../../post/post-model";
 
@@ -159,9 +159,7 @@ export function saleFill({ lifecycle, start_ms, end_ms, raised, raise_target }: 
 function coinOf(sale: FeedItemPresale, live: LiveCoin | undefined, nowMs: number): PostCoin {
   const figures: Omit<LiveCoin, "buy"> = live ? { marketCap: live.marketCap, price: live.price, change: live.change, spark: live.spark, curve: live.curve, ...(live.tick === undefined ? {} : { tick: live.tick }), ...(live.standout ? { standout: live.standout } : {}) } : readCoin(sale, nowMs);
   return {
-    symbol: sale.symbol,
-    name: sale.name,
-    logo: sale.icon_url || null,
+    ...saleCoin(sale),
     toneKey: coinKey(sale),
     href: presaleHref(sale.presale_id),
     ...figures,

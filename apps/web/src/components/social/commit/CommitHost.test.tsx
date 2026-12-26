@@ -9,13 +9,13 @@ import type { CommitHostValue } from "./CommitHost";
 import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
 
-declare global { var __contributionExecution: () => Promise<CommitResult>; }
+declare global { var __contributionExecution: (canSubmit: () => boolean) => Promise<CommitResult>; }
 const dom = installTestDom();
 dom.window.reducedMotion = true;
 const motion = recordAnimations();
 const execution = registerHooks({ load(url, context, nextLoad) {
   if (url.endsWith("/social/commit/commit-run.ts")) return { format: "module", shortCircuit: true,
-    source: `export async function runCommitFor(input) { input.onPhase?.("signing"); return globalThis.__contributionExecution(); }` };
+    source: `export async function runCommitFor(input) { input.onPhase?.("signing"); return globalThis.__contributionExecution(input.canSubmit); }` };
   return nextLoad(url, context);
 } });
 const { act } = await import("react");
@@ -31,6 +31,7 @@ const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/
 const { useBalances } = await import("../coins/balances");
 const { walletBalanceRevision } = await import("#web/lib/query/invalidate.ts");
 const { queryKeys } = await import("#web/lib/query/keys.ts");
+const { walletIdentityQuery, walletIdentityScope } = await import("../queries");
 const wallet: SocialWallet = { address: `0x${"a".repeat(64)}`, signer: "wallet", fee: "wallet", as_of_ms: 0,
   coins: [{ coin_type: TSUI_TYPE, symbol: "TSUI", name: "Test SUI", decimals: 9, atoms: "5000000000000", usd_price: null, value_usd: null, icon_url: null, presale: null }] };
 
@@ -40,6 +41,7 @@ test("a confirmed contribution closes its window and says so once, and one that 
   t.after(() => execution.deregister());
   let atoms = "5000000000000";
   let balanceReads = 0;
+  let canSubmit = () => false;
   t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => {
     const { pathname, searchParams } = new URL(String(url), "https://blast.test");
     if (pathname.endsWith("/viewer")) return Response.json({ presales: {} });
@@ -63,24 +65,26 @@ test("a confirmed contribution closes its window and says so once, and one that 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); client.clear(); });
   const router = { bfcacheId: "test", push() {}, replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {}, hmrRefresh() {} };
-  await act(async () => root.render(withQueryClient(client,
+  const token = async () => "test-access-token";
+  const show = (callsign: string) => act(async () => root.render(withQueryClient(client,
     <AppRouterContext value={router}><SocialAccountContext value={{ status: "signed_out", account: null, refresh() {} }}>
-      <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "test-access-token"}><ToastProvider><Host /></ToastProvider></SocialViewerProvider>
+      <SocialViewerProvider signedIn callsign={callsign} getAccessToken={token}><ToastProvider><Host /></ToastProvider></SocialViewerProvider>
     </SocialAccountContext></AppRouterContext>)));
+  await show("kai");
   const opener = container.querySelector<HTMLButtonElement>("button")!;
   const open = async () => { await act(async () => { opener.focus(); opener.click(); }); };
   // Wait on conditions, never a fixed delay: the first press loads `./commit-run` lazily, and a busy runner loses a tick race.
   const begin = async () => {
     const pending = Promise.withResolvers<CommitResult>();
     let calls = 0;
-    globalThis.__contributionExecution = () => { calls++; return pending.promise; };
+    globalThis.__contributionExecution = (check) => { calls++; canSubmit = check; return pending.promise; };
     const amount = await waitFor(() => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]'), "the amount field");
     await act(async () => { setInputValue(amount, "1000"); amount.dispatchEvent(testEvent("input")); });
     // The buy button itself, not any enabled primary: TanStack Query tells the panel about a new balance read
     // on a later macrotask, and until then a short balance still offers "Add TSUI", which closes the dialog.
     const buy = await waitFor(() => {
       const button = container.querySelector<HTMLButtonElement>('[data-kind="commit"] [id^="go-"]');
-      return button && !isOff(button) && button.textContent!.startsWith("Buy allocation") && button;
+      return button && !isOff(button) && button.textContent!.startsWith("Buy ALON") && button;
     }, "an enabled buy button");
     await act(async () => { buy.click(); buy.click(); });
     await waitFor(() => calls > 0 && /Confirm in your wallet/.test(container.textContent!), "the press to reach signing");
@@ -137,6 +141,9 @@ test("a confirmed contribution closes its window and says so once, and one that 
   assert.equal(sonner.getHistory().length, before + 3, "the same confirmed digest cannot notify twice");
 
   pending = await begin();
+  const identity = walletIdentityQuery(walletIdentityScope({ callsign: "kai" }), async () => null).queryKey;
+  const trades = (address: string | null) => { client.setQueryData(identity, { ...wallet, address, coins: null }); return canSubmit(); };
+  assert.deepEqual([canSubmit(), trades(null), trades(`0x${"b".repeat(64)}`), trades(wallet.address)], [true, true, false, true], "row 258: only another wallet of the account ends the buy");
   await act(async () => { pending.resolve({ status: "refused", message: "Signing cancelled." }); });
   assert.match(container.textContent!, /Signing cancelled/);
   pending = await begin();
@@ -145,6 +152,9 @@ test("a confirmed contribution closes its window and says so once, and one that 
   assert.equal(container.querySelector('[role="dialog"]')?.getAttribute("aria-modal"), "true", "a commitment that failed keeps its window open");
   assert.equal(sonner.getHistory().length, before + 3);
   pending = await begin();
+  assert.equal(canSubmit(), true);
+  await show("mia");
+  assert.equal(canSubmit(), false, "row 258: another account ends the buy");
   await act(async () => root.unmount());
   await act(async () => { pending.resolve(sent("n")); });
   assert.equal(sonner.getHistory().length, before + 4, "confirmation survives the submitting host unmounting");
@@ -239,19 +249,19 @@ test("the window over a post follows the raise while it is open, and keeps the f
     <AppRouterContext value={router}><SocialAccountContext value={{ status: "signed_out", account: null, refresh() {} }}>
       <SocialViewerProvider signedIn callsign="kai" getAccessToken={async () => "test-access-token"}><ToastProvider><Host /></ToastProvider></SocialViewerProvider>
     </SocialAccountContext></AppRouterContext>)));
-  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "Filled now")?.nextElementSibling?.textContent;
+  const filled = () => [...container.querySelectorAll("dt")].find((term) => term.textContent === "If it closed now")?.nextElementSibling?.textContent;
   const raise = (raised_atoms: string) => act(async () => { client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...ALON_READ, raise: {}, backers: {}, presale: { ...ALON_READ.presale, raised_atoms } }); });
   await act(async () => host.overlays.openCommitTo?.(ALON_ID, null));
   const amount = await waitFor(() => container.querySelector<HTMLInputElement>('input[inputmode="decimal"]'), "the amount field");
   await act(async () => { setInputValue(amount, "10"); amount.dispatchEvent(testEvent("input")); });
-  assert.equal(filled(), "100%");
+  assert.equal(filled(), undefined);
   await raise("200000000000000");
-  await waitFor(() => filled() === "25%, rest refunded", "the raise of the public read");
+  await waitFor(() => filled() === "24% filled, rest refunded", "the raise of the public read");
   assert.equal(amount.value, "10", "what was typed stays");
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
   let told = "";
   t.after(new QueryObserver<typeof ALON_READ>(client, { queryKey: queryKeys.presales.detail(ALON_ID), enabled: false }).subscribe(({ data }) => { told = data?.presale.raised_atoms ?? ""; }));
   await raise("500000000000000");
   await waitFor(() => told === "500000000000000", "every reader of the sale to hear of the new raise");
-  assert.equal(filled(), "25%, rest refunded", "a window on its way out keeps its figures");
+  assert.equal(filled(), "24% filled, rest refunded", "a window on its way out keeps its figures");
 });

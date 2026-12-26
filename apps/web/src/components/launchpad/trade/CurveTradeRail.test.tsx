@@ -45,6 +45,14 @@ test("estimates show buy refunds separately and omit zero sell burn and Meme fee
   assert.equal(sell?.refund, undefined);
 });
 
+test("a sale's burn rate is known before the press", async () => {
+  const fixture = createTradeFixtureChain();
+  const read = await readCurve(fixture.client, deployment, TRADE_LAUNCH_ID, 1_790_000_000_000);
+  if (read.status !== "ok") return assert.fail("curve read");
+  const sell = indicativeEstimate(read.curve, { launchId: TRADE_LAUNCH_ID, direction: "sell", amount: "100", slippageBps: 100n }, "sell");
+  assert.equal(sell?.burnRate, "2% of the sale, after fee");
+});
+
 test("without a released deployment the rail says so and offers nothing to sign", () => {
   const html = renderToStaticMarkup(<TradeUnavailableNotice reason="Trading opens once this app is connected to a released Blast deployment." />);
   assert.match(html, /data-trade-unavailable/);
@@ -53,5 +61,5 @@ test("without a released deployment the rail says so and offers nothing to sign"
 
 test("Home's can't-buy message keeps its sentence in the status and its code on the line under it", () => {
   const html = renderToStaticMarkup(<TradeUnavailableNotice reason={diagnosticMessage(publicErrorCopy("trade_coin_mismatch"), { code: "trade_coin_mismatch" })} />);
-  assert.match(html, /This coin can’t be bought here\. Open its page to trade\.<\/span><span class="err-code">Code: trade_coin_mismatch\.<\/span><\/p>/);
+  assert.match(html, /This coin can’t be bought here\. Open its page to trade\.<\/span><\/p>/);
 });

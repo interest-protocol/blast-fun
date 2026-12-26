@@ -184,6 +184,7 @@ import blocksHomeDesktopDesktopPreset from "#web/components/blast-ui/blocks/home
 import blocksHomeDesktopDesktopSearch from "#web/components/blast-ui/blocks/home/desktop/DesktopSearch.example.tsx";
 import blocksHomeDesktopDesktopTabs from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.example.tsx";
 import blocksHomeDesktopDesktopTrending from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.example.tsx";
+import blocksHomeDesktopPresaleDetails from "#web/components/blast-ui/blocks/home/desktop/PresaleDetails.example.tsx";
 import blocksHomePhoneLanePill from "#web/components/blast-ui/blocks/home/phone/LanePill.example.tsx";
 import blocksHomePhonePhoneCoinCard from "#web/components/blast-ui/blocks/home/phone/PhoneCoinCard.example.tsx";
 import blocksHomePhonePhoneCoinRow from "#web/components/blast-ui/blocks/home/phone/PhoneCoinRow.example.tsx";
@@ -216,7 +217,6 @@ import blocksHomeWalletPhoneWalletSheet from "#web/components/blast-ui/blocks/ho
 import blocksHomeWalletWalletDeposit from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.example.tsx";
 import blocksHomeWalletWalletDialog from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.example.tsx";
 import blocksHomeWalletWalletWithdraw from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.example.tsx";
-import blocksLaunchCreatorStepCard from "#web/components/blast-ui/blocks/launch/CreatorStepCard.example.tsx";
 import blocksLaunchLaunchBalance from "#web/components/blast-ui/blocks/launch/LaunchBalance.example.tsx";
 import blocksLaunchLaunchOverview from "#web/components/blast-ui/blocks/launch/LaunchOverview.example.tsx";
 import blocksLaunchLaunchPair from "#web/components/blast-ui/blocks/launch/LaunchPair.example.tsx";
@@ -229,9 +229,7 @@ import blocksLeaderboardArt from "#web/components/blast-ui/blocks/leaderboard/ar
 import blocksLeaderboardEffects from "#web/components/blast-ui/blocks/leaderboard/effects.example.tsx";
 import blocksLeaderboardTrades from "#web/components/blast-ui/blocks/leaderboard/trades.example.tsx";
 import blocksProfileClaimsLoadError from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.example.tsx";
-import blocksProfileClaimsSection from "#web/components/blast-ui/blocks/profile/ClaimsSection.example.tsx";
 import blocksProfileCoinResultSheet from "#web/components/blast-ui/blocks/profile/CoinResultSheet.example.tsx";
-import blocksProfileCreatorCaps from "#web/components/blast-ui/blocks/profile/CreatorCaps.example.tsx";
 import blocksProfileHistoryRow from "#web/components/blast-ui/blocks/profile/HistoryRow.example.tsx";
 import blocksProfilePnlCardButton from "#web/components/blast-ui/blocks/profile/PnlCardButton.example.tsx";
 import blocksProfilePnlReplayCard from "#web/components/blast-ui/blocks/profile/PnlReplayCard.example.tsx";
@@ -449,6 +447,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeDesktopDesktopSearch, { component: "DesktopSearch", path: "src/components/blast-ui/blocks/home/desktop/DesktopSearch.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopTabs, { component: "DesktopTabs", path: "src/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx", layer: 3 }),
   ...withSource(blocksHomeDesktopDesktopTrending, { component: "DesktopTrending", path: "src/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx", layer: 3 }),
+  ...withSource(blocksHomeDesktopPresaleDetails, { component: "PresaleDetails", path: "src/components/blast-ui/blocks/home/desktop/PresaleDetails.tsx", layer: 3 }),
   ...withSource(blocksHomePhoneLanePill, { component: "LanePill", path: "src/components/blast-ui/blocks/home/phone/LanePill.tsx", layer: 3 }),
   ...withSource(blocksHomePhonePhoneCoinCard, { component: "PhoneCoinCard", path: "src/components/blast-ui/blocks/home/phone/PhoneCoinCard.tsx", layer: 3 }),
   ...withSource(blocksHomePhonePhoneCoinRow, { component: "PhoneCoinRow", path: "src/components/blast-ui/blocks/home/phone/PhoneCoinRow.tsx", layer: 3 }),
@@ -481,7 +480,6 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksHomeWalletWalletDeposit, { component: "WalletDeposit", path: "src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletWalletDialog, { component: "WalletDialog", path: "src/components/blast-ui/blocks/home/wallet/WalletDialog.tsx", layer: 3 }),
   ...withSource(blocksHomeWalletWalletWithdraw, { component: "WalletWithdraw", path: "src/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx", layer: 3 }),
-  ...withSource(blocksLaunchCreatorStepCard, { component: "CreatorStepCard", path: "src/components/blast-ui/blocks/launch/CreatorStepCard.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchBalance, { component: "LaunchBalance", path: "src/components/blast-ui/blocks/launch/LaunchBalance.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchOverview, { component: "LaunchOverview", path: "src/components/blast-ui/blocks/launch/LaunchOverview.tsx", layer: 3 }),
   ...withSource(blocksLaunchLaunchPair, { component: "LaunchPair", path: "src/components/blast-ui/blocks/launch/LaunchPair.tsx", layer: 3 }),
@@ -494,9 +492,7 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksLeaderboardEffects, { component: "effects", path: "src/components/blast-ui/blocks/leaderboard/effects.tsx", layer: 3 }),
   ...withSource(blocksLeaderboardTrades, { component: "trades", path: "src/components/blast-ui/blocks/leaderboard/trades.tsx", layer: 3 }),
   ...withSource(blocksProfileClaimsLoadError, { component: "ClaimsLoadError", path: "src/components/blast-ui/blocks/profile/ClaimsLoadError.tsx", layer: 3 }),
-  ...withSource(blocksProfileClaimsSection, { component: "ClaimsSection", path: "src/components/blast-ui/blocks/profile/ClaimsSection.tsx", layer: 3 }),
   ...withSource(blocksProfileCoinResultSheet, { component: "CoinResultSheet", path: "src/components/blast-ui/blocks/profile/CoinResultSheet.tsx", layer: 3 }),
-  ...withSource(blocksProfileCreatorCaps, { component: "CreatorCaps", path: "src/components/blast-ui/blocks/profile/CreatorCaps.tsx", layer: 3 }),
   ...withSource(blocksProfileHistoryRow, { component: "HistoryRow", path: "src/components/blast-ui/blocks/profile/HistoryRow.tsx", layer: 3 }),
   ...withSource(blocksProfilePnlCardButton, { component: "PnlCardButton", path: "src/components/blast-ui/blocks/profile/PnlCardButton.tsx", layer: 3 }),
   ...withSource(blocksProfilePnlReplayCard, { component: "PnlReplayCard", path: "src/components/blast-ui/blocks/profile/PnlReplayCard.tsx", layer: 3 }),

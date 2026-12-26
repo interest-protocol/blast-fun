@@ -27,7 +27,7 @@ import { useActiveTradeSigner } from "../CoinTradeSignerProvider.tsx";
 import { pastDcaOrders, pastLimitOrders, sameCoin } from "./aftermath-orders.ts";
 import { ensureCredential, useOpenOrders, useRefreshOrders } from "./use-orders.ts";
 import { lastTrade, orderOutcome, orderPrices, orderList, type Order } from "./order-history.ts";
-import { assetQuery, useAsset } from "./order-asset.ts";
+import { assetQuery, isFirstRead, useAsset } from "./order-asset.ts";
 import { capText, shortSpan } from "./order-math.ts";
 import { usePageMarket } from "./order-store.ts";
 import { OrderDetail } from "./OrderDetail.tsx";
@@ -78,7 +78,7 @@ function useOrderCoins(order: Order) {
   };
   return {
     // The picture its issuer set, as on the coin page; a curated coin's own mark comes from its type.
-    coin: { type: asset, symbol, icon: assetMetadata.data?.iconUrl ?? null },
+    coin: { type: asset, symbol, icon: assetMetadata.data?.iconUrl ?? null, iconPending: isFirstRead(assetMetadata) },
     quoteSymbol, amount,
     prices: units && currency && orderPrices(order, units.decimals, currency.decimals),
   };
@@ -173,7 +173,7 @@ function useSearch(rows: readonly Order[], { query, shown, read }: ListState, ch
     return Promise.all(unread.map(type => client.prefetchQuery(assetQuery(type))));
   };
   const further = unread.length > 0 ? readMore : null;
-  return { found, reading: term !== "" && assets.some(asset => asset.isLoading), more: found.length > shown ? showMore : further };
+  return { found, reading: term !== "" && assets.some(isFirstRead), more: found.length > shown ? showMore : further };
 }
 
 /** Finished and cancelled orders, read once History is opened and again when an open order ends. */
@@ -284,7 +284,7 @@ function OrdersPanel({ address, coinType, trigger }: Scope & Readonly<{ trigger:
 
 /** "2 open", or "2+ open" while the limit orders wait for the wallet's signature to be read. */
 function openNote(data: ReturnType<typeof useOpenOrders>["data"], failed: boolean): string | null {
-  if (failed) return data ? "Could not refresh" : "Could not load";
+  if (failed) return data ? "Couldn’t refresh" : "Couldn’t load";
   if (!data) return null;
   const count = orderList(data.dca, data.limit ?? [], true).length;
   if (data.limit) return count + " open";

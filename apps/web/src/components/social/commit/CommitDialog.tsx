@@ -1,5 +1,6 @@
 "use client";
 
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { useId, useRef } from "react";
@@ -11,6 +12,8 @@ import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import type { CommitBlocker } from "@blast/core/web/contracts/commit.ts";
 import type { PresalePhase } from "@blast/core/web/contracts/presales.ts";
 import type { CommitPayCoin, CommitSale, CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
+
+import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 
 import type { WalletCoinView } from "../coins/coin-model";
 import { CommitPanel, type CommitPanelProps } from "./CommitPanel";
@@ -37,7 +40,7 @@ import styles from "./commit.module.css";
 
 const PHASE_LABEL: Readonly<Record<PresalePhase, string>> = {
   pending: "Upcoming",
-  open: "Open",
+  open: "Live",
   closed: "Closed",
   funded: "Funded",
   trading: "Trading",
@@ -45,7 +48,7 @@ const PHASE_LABEL: Readonly<Record<PresalePhase, string>> = {
 };
 
 /** The head: the mark, the name, the symbol, the stage chip and the countdown. */
-function SaleHead({ detail, nowMs }: Readonly<{ detail: CommitSaleRead; nowMs: number }>) {
+function SaleHead({ detail, nowMs, brief = false }: Readonly<{ detail: CommitSaleRead; nowMs: number; /** The page behind says the stage and the time. */ brief?: boolean }>) {
   const sale = detail.presale;
   return (
     <div className={styles.mhead}>
@@ -54,10 +57,10 @@ function SaleHead({ detail, nowMs }: Readonly<{ detail: CommitSaleRead; nowMs: n
         <b>{sale.name}</b>
         <span>
           {sale.symbol}
-          <span className="status" data-tone={sale.phase === "pending" ? "upcoming" : sale.phase}>
+          {brief ? null : <span className="status" data-tone={sale.phase === "pending" ? "upcoming" : sale.phase}>
             {PHASE_LABEL[sale.phase]}
-          </span>
-          {sale.phase === "open" ? <span className={styles.when}>closes in {timeLeft(Math.max(0, sale.end_ms - nowMs))}</span> : null}
+          </span>}
+          {sale.phase === "open" && !brief ? <span className={styles.when}>closes in {timeLeft(Math.max(0, sale.end_ms - nowMs))}</span> : null}
         </span>
       </span>
     </div>
@@ -113,6 +116,7 @@ export function CommitDialog({
   // `Sheet` focuses whatever this names when it opens, so the box is ready to
   // type into; the panel puts the caret at the end of a restored draft.
   const amount = useRef<HTMLInputElement | null>(null);
+  const onItsPage = usePublicPathname() === presalePath(detail.presale.presale_id);
   return (
     <Sheet
       className={styles.trade}
@@ -128,11 +132,11 @@ export function CommitDialog({
       <span className="sr-only" id={labelId}>
         {commitDialogLabel(detail.presale.name)}
       </span>
-      <SaleHead detail={detail} nowMs={nowMs} />
+      <SaleHead brief={onItsPage} detail={detail} nowMs={nowMs} />
       <CommitPanel
         summary={
           <>
-            <SaleRaise detail={detail} followed={followed} />
+            {onItsPage ? null : <SaleRaise detail={detail} followed={followed} />}
             {through ? (
               <div className={styles.via}>
                 {through.avatar}

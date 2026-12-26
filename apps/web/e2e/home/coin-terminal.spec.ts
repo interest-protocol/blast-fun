@@ -32,7 +32,9 @@ test("phone coin history replaces the ticker and stays above the identity while 
   await manage.waitFor({ timeout: 30_000 });
   assert.equal(await manage.innerText(), "");
   assert.equal(await manage.getAttribute("aria-description"), null);
-  assert.equal(await manage.locator("svg").getAttribute("fill"), "none");
+  // The pin's own shape takes the fill; the drawing around it is never filled.
+  const pinFill = () => manage.locator("svg path").evaluate(shape => getComputedStyle(shape).fill);
+  assert.equal(await pinFill(), "none");
   assert.equal(await links.count(), 0, "avoid a temporary link while saved coins are checked");
   const waiting = await recent.locator("ul").boundingBox();
   saved.resolve();
@@ -52,7 +54,7 @@ test("phone coin history replaces the ticker and stays above the identity while 
   await recent.getByRole("button", { name: "Pin AUG first" }).click();
   await recent.getByRole("button", { name: "Remove MOON from recent coins" }).click();
   await recent.getByRole("button", { name: "Done editing recent coins" }).click();
-  assert.equal(await manage.locator("svg").getAttribute("fill"), "currentColor");
+  assert.notEqual(await pinFill(), "none");
   assert.equal(await manage.getAttribute("aria-description"), "AUG is pinned first");
   assert.deepEqual(await manage.boundingBox(), pin);
   assert.deepEqual(await recent.boundingBox(), box);
@@ -63,7 +65,7 @@ test("phone coin history replaces the ticker and stays above the identity while 
 
 test("hovering each trader icon explains its direction without toggling the overlay", async t => {
   const { page } = await openHome(t, { frame: "desktop", path });
-  await page.getByRole("button", { name: /^Traders/ }).first().click();
+  await page.getByRole("button", { name: /^Overlays/ }).first().click();
   const smart = page.getByRole("switch", { name: "Smart Money" });
   const checked = await smart.getAttribute("aria-checked");
   const pair = page.locator("label").filter({ hasText: "Smart Money" });
@@ -286,6 +288,8 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
 for (const frame of ["phone", "desktop"] as const) {
   test(frame + " coin chart and bounded activity retain their positions", async t => {
     const { page } = await openHome(t, { frame, path });
+    // The stub has a thesis about this coin. This test is about the empty panel.
+    await page.route(url => url.pathname === "/api/social/home/theses", route => route.fulfill({ json: { theses: [], next_cursor: null } }));
     const activity = page.getByRole("region", { name: "Trading activity" });
     const trades = activity.getByRole("tab", { name: /^Trades/ });
     const panel = activity.locator('[data-activity-panel="trades"]');
@@ -305,19 +309,23 @@ for (const frame of ["phone", "desktop"] as const) {
     const box = await panel.boundingBox();
     assert.ok(box && box.height <= 480);
     await activity.evaluate(e => e.scrollIntoView({ block: "center" }));
-    const loaded = await rows.count();
+    // A live trade joins at the top, so older trades are the ones under the row that was last.
+    const oldest = async () => (await rows.last().elementHandle())!;
+    const isLast = (row: Awaited<ReturnType<typeof oldest>>) => row.evaluate(e => e.isConnected && !e.nextElementSibling);
+    const olderThan = (row: Awaited<ReturnType<typeof oldest>>) => page.waitForFunction(e => e.nextElementSibling, row);
+    const loaded = await oldest();
     await panel.getByRole("button", { name: "Show more", exact: true }).click();
-    await rows.nth(loaded).waitFor({ state: "attached" });
+    await olderThan(loaded);
     assert.ok(await panel.evaluate(e => e.scrollTop > 0));
-    const before = await rows.count();
+    const before = await oldest();
     await panel.evaluate(async e => {
       e.scrollTop = e.scrollHeight;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     });
     assert.equal(await panel.locator("[data-trade-page]").count(), 0);
-    assert.equal(await rows.count(), before);
+    assert.ok(await isLast(before), "scrolling alone loads no older trades");
     await panel.getByRole("button", { name: "Show more", exact: true }).click();
-    await rows.nth(before).waitFor({ state: "attached" });
+    await olderThan(before);
     const scroll = await panel.evaluate(e => e.scrollTop);
     assert.ok(scroll > 0);
     const first = await trades.boundingBox();
@@ -515,13 +523,11 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
     }));
     assert.deepEqual(geometry[0], geometry[1], "a Smart Money tag never shifts the wallet or stretches its row");
     assert.deepEqual(geometry[1], geometry[2]);
-    const position = rows.first().getByRole("button", { name: /Inspect full Balance/ });
+    // The row rounds the balance; a press copies it in full.
+    const position = rows.first().getByRole("button", { name: /^Copy full balance: 0\.000001/ });
     assert.match(await position.innerText(), /≈0/);
     await position.click();
-    const exact = page.getByRole("dialog", { name: "Balance", exact: true });
-    await exact.waitFor();
-    assert.match(await exact.innerText(), /0\.000001/);
-    await page.keyboard.press("Escape");
+    await page.waitForFunction(async () => /^0\.000001/.test(await navigator.clipboard.readText()));
     assert.equal(await holders.getByText("One row per wallet.").count(), 0);
   } else {
     await holders.getByRole("columnheader", { name: "Balance" }).waitFor();

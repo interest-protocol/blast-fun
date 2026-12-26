@@ -1,4 +1,5 @@
 import type { AllocationPortion } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
+import { pctText } from "@blast/core/lib/format.ts";
 import { draftTerms } from "@blast/core/modules/social/create/model.ts";
 
 import type { CreateState } from "./create-store";
@@ -27,3 +28,13 @@ export const feePortions = ({ draft }: Pick<CreateState, "draft">): readonly All
   { key: "holders", name: "Holders", tone: "public", bps: draft.holders_bps },
   ...recipients(draft.fee_recipients),
 ];
+
+/** A folded split's two shares, so a creator sees Blast's cut and their own before publishing. The ring inside names every share. */
+export const tokenSplitValue = ({ draft, fees }: Split) => `Buyers ${pctText(draft.buyers_bps)}, Blast ${pctText(fees.token_bps)}`;
+
+export const raiseSplitValue = ({ draft, fees }: Split) => `Pool ${pctText(Math.max(0, draftTerms(draft, fees).lpBps))}, Blast ${pctText(fees.raise_bps)}`;
+
+export function feeSplitValue({ draft }: Pick<CreateState, "draft">) {
+  const self = draft.fee_recipients.find((row) => row.self);
+  return `Holders ${pctText(draft.holders_bps)}${self ? `, you ${pctText(self.bps)}` : ""}`;
+}

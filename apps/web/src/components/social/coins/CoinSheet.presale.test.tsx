@@ -36,15 +36,16 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   const pending = Promise.withResolvers<Awaited<ReturnType<CommitKit["send"]>>>();
   let sends = 0;
   let closes = 0;
+  const deposits: number[] = [];
   const detail = { ...alonRead, presale: { ...alonRead.presale, end_ms: Date.now() + 86400000 } };
   const sale = commitSaleOf(detail, { suiUsd: null });
   const quotes = createCommitQuotes<CommitFacts>({ client, read: async () => ({ detail, sale, viewer: { ...commitViewerOf({ sale, wallet: null, entry: null, allowlist: null }), quoteBalance: 50 }, wallet: { ...WALLET_FACTS, address: WALLET }, blockers: [], proof: null }) });
-  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap quote"), signedIn: true, signIn: () => {}, deposit: () => {}, send: async () => { sends++; return pending.promise; } };
+  const kit: CommitKit = { quotes, quotePayment: async () => assert.fail("unexpected swap quote"), signedIn: true, signIn: () => {}, deposit: () => { deposits.push(closes); }, send: async () => { sends++; return pending.promise; } };
   const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); quotes.dispose(); client.clear(); container.remove(); });
   const render = (first: CoinScreen, session = 1) => withQueryClient(client, <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><FeedOverlaysProvider value={{ commitKit: kit }}>
-    <CoinSheet open session={session} first={first} wallet={{ status: "ready", address: WALLET, fee: "sponsored", coins: walletCoins }} extraCoins={[alon]} trading={{ signedIn: true, onSignIn: () => {}, requestQuote: async () => ({ status: "error" }), listCoins: async () => [alon], trade: async () => ({ status: "traded" }) }} onClose={() => { closes++; }} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} />
+    <CoinSheet open session={session} first={first} wallet={{ status: "ready", address: WALLET, fee: "sponsored", coins: walletCoins }} extraCoins={[alon]} trading={{ signedIn: true, onSignIn: () => {}, requestQuote: async () => ({ status: "error" }), listCoins: async () => [alon], trade: async () => ({ status: "traded" }) }} onClose={() => { closes++; }} onCopy={() => {}} onRetry={() => {}} />
   </FeedOverlaysProvider></SocialViewerProvider>);
   await act(async () => root.render(render({ kind: "trade", key: "usdc", out: "sui" })));
   await settle();
@@ -89,6 +90,9 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   await act(async () => root.render(render({ kind: "trade", key: quoteCoin.key, out: ALON_ID }, 2)));
   await settle();
   assert.equal($("h2")?.textContent, "Buy $ALON");
+  await type($('input[inputmode="decimal"]'), "60");
+  await click([...container.querySelectorAll("button")].find(button => /^Add .*SUI/.test(button.textContent ?? "")) ?? null);
+  assert.deepEqual(deposits, [1], "the sheet closes before Deposit, which it would cover");
   await click($('[aria-label="Back"]'));
   assert.equal($("h2")?.textContent, "Swap", "a directly opened Buy can return to Swap");
 });
@@ -100,7 +104,7 @@ test("a coin selected during presale becomes a swap as soon as fresh wallet meta
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
   const migrated = { ...alon, presale: { ...alon.presale, inPresale: false, trading: true } };
-  const render = (trading: boolean) => withQueryClient(client, <SocialViewerProvider signedIn callsign="kai"><CoinSheet open session={1} first={{ kind: "trade", key: "usdc", out: "sui" }} wallet={{ status: "ready", address: "0x" + "ab".repeat(32), fee: "sponsored", coins: [...PUBLIC_BASE_COINS, ...(trading ? [migrated] : [])] }} extraCoins={trading ? [migrated] : []} trading={{ signedIn: true, onSignIn: () => {}, requestQuote: async () => ({ status: "error" }), listCoins: async () => [alon], trade: async () => ({ status: "traded" }) }} onClose={() => {}} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} /></SocialViewerProvider>);
+  const render = (trading: boolean) => withQueryClient(client, <SocialViewerProvider signedIn callsign="kai"><CoinSheet open session={1} first={{ kind: "trade", key: "usdc", out: "sui" }} wallet={{ status: "ready", address: "0x" + "ab".repeat(32), fee: "sponsored", coins: [...PUBLIC_BASE_COINS, ...(trading ? [migrated] : [])] }} extraCoins={trading ? [migrated] : []} trading={{ signedIn: true, onSignIn: () => {}, requestQuote: async () => ({ status: "error" }), listCoins: async () => [alon], trade: async () => ({ status: "traded" }) }} onClose={() => {}} onCopy={() => {}} onRetry={() => {}} /></SocialViewerProvider>);
   await act(async () => root.render(render(false))); await settle();
   await click(container.querySelector('[aria-label="Change receive token (SUI)"]'));
   await click([...container.querySelectorAll('[role="option"]')].find(option => option.textContent?.includes('alon')) ?? null);
@@ -119,7 +123,7 @@ test("the amount a presale's window was opened with never stands in the swap the
   const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
-  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai"><CoinSheet open session={1} first={{ kind: "trade", key: "sui", out: ALON_ID, amount: "10" }} wallet={{ status: "ready", address: WALLET, fee: "sponsored", coins: walletCoins }} extraCoins={[alon]} trading={{ signedIn: true, onSignIn: () => {}, requestQuote: async () => assert.fail("nothing is priced before the trader types"), listCoins: async () => [alon], trade: async () => assert.fail("nothing is bought") }} onClose={() => {}} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} /></SocialViewerProvider>)));
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai"><CoinSheet open session={1} first={{ kind: "trade", key: "sui", out: ALON_ID, amount: "10" }} wallet={{ status: "ready", address: WALLET, fee: "sponsored", coins: walletCoins }} extraCoins={[alon]} trading={{ signedIn: true, onSignIn: () => {}, requestQuote: async () => assert.fail("nothing is priced before the trader types"), listCoins: async () => [alon], trade: async () => assert.fail("nothing is bought") }} onClose={() => {}} onCopy={() => {}} onRetry={() => {}} /></SocialViewerProvider>)));
   await settle();
   assert.equal(container.querySelector("[data-coin-focus]"), null, "the presale's own form stands first");
   await act(async () => client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...alonRead, presale: { ...alonRead.presale, phase: "trading", sale_decimals: alon.decimals, price_usd: null } })); await settle();
@@ -138,7 +142,7 @@ test("standalone Buy restores its pair and amount after OAuth without a presale 
     <CoinSheet open session={1} draftKey="coins:native-oauth" first={restored ? { kind: "trade", key: "usdc", out: "sui" } : { kind: "trade", key: "usdc", out: native.key, focus: native.key }}
       wallet={{ status: "ready", address: "0x" + "ab".repeat(32), fee: "sponsored", coins: PUBLIC_BASE_COINS }} extraCoins={restored ? [] : [native]}
       trading={{ signedIn, onSignIn: () => {}, requestQuote: async () => ({ status: "error" }), listCoins: async () => [], trade: async () => assert.fail("sign-in never sends a trade") }}
-      onClose={() => {}} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} />
+      onClose={() => {}} onCopy={() => {}} onRetry={() => {}} />
   </SocialViewerProvider>);
   await act(async () => root.render(render(false))); await settle();
   await type(container.querySelector("[data-coin-focus]"), "12.5");
@@ -163,7 +167,7 @@ test("a Buy of USDC keeps its pair and amount across sign-in", async t => {
     <CoinSheet open session={1} draftKey="coins:usdc-oauth" first={signedIn ? { kind: "trade", key: "usdc", out: "sui" } : { kind: "trade", key: pair.in, out: pair.out, focus: pair.out }}
       wallet={{ status: "ready", address: "0x" + "ab".repeat(32), fee: "sponsored", coins: PUBLIC_BASE_COINS }}
       trading={{ signedIn, onSignIn: () => {}, requestQuote: async () => ({ status: "error" }), listCoins: async () => [], trade: async () => assert.fail("sign-in never sends a trade") }}
-      onClose={() => {}} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} />
+      onClose={() => {}} onCopy={() => {}} onRetry={() => {}} />
   </SocialViewerProvider>);
   await act(async () => root.render(render(false))); await settle();
   await type(container.querySelector("[data-coin-focus]"), "3.5");

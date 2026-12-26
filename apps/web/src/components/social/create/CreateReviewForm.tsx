@@ -108,7 +108,7 @@ export function CreateReviewForm({ state, issues, onPublish }: Props) {
   return (
     <div aria-label="Presale terms to review" className={parts.review} id="cr-review" role="region" tabIndex={-1}>
       <ReviewHead banner={state.coverPreview ?? state.cover?.url} draft={draft} logo={state.logoPreview ?? state.logoUrl}
-        sub={draft.symbol ? <><Ticker symbol={draft.symbol} /> · Presale on Blast</> : "Presale on Blast"} />
+        sub={draft.symbol ? <Ticker symbol={draft.symbol} /> : null} />
       <div className={parts.caps}><PresaleMarketCaps draft={draft} fees={fees} /></div>
       <TransactionForm aria-label="Publish presale" action={action} details={finePrint(funds, amountsHidden)} facts={presaleTerms(shownPresaleFee(state))} locked={false}
         dock={(end) => <div className={cx("cr-sticky-action")}>{end}</div>}

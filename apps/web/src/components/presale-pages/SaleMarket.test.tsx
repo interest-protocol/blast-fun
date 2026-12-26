@@ -167,7 +167,7 @@ test("missing, loading, genuine zero, tiny ownership, and failed refresh remain 
   assert.match(tiny, /&lt;0\.01%/);
   assert.match(tiny, /0\.000000001 KSTL/);
   assert.match(tiny, /Updates delayed/);
-  assert.match(tiny, /Try again/);
+  assert.match(tiny, /New market data couldn’t load\. .*Try again/);
 });
 
 test("only a migrated sale mounts market data, with a separate query key from Home's ten holders", () => {

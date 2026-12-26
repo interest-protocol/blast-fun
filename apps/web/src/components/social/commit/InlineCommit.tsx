@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useState, useRef, useSyncExternalStore, useEffect, useLayoutEffect, type ReactNode } from "react";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -53,7 +54,7 @@ type ReadNotice = Readonly<{ state: "unavailable" | "error"; message: string; el
 
 function presaleReadNotice(snapshot: QuoteSnapshot<CommitFacts>, nowMs: number): ReadNotice | null {
   if (snapshot.error instanceof QueryRefusal && snapshot.error.code === "not_found") return { state: "unavailable", message: diagnosticMessage("This presale is no longer available.", snapshot.error) };
-  if (snapshot.failed) return { state: "error", message: publicErrorMessage(snapshot.error, snapshot.error?.name === "TimeoutError" ? "Presale terms took too long to load." : "Presale terms could not load. Try again.", "service_unavailable") };
+  if (snapshot.failed) return { state: "error", message: publicErrorMessage(snapshot.error, snapshot.error?.name === "TimeoutError" ? "Presale terms took too long to load." : "Presale terms couldn’t load. Try again.", "service_unavailable") };
   const facts = snapshot.facts;
   if (!facts?.sale || !facts.detail.terms) return { state: "unavailable", message: diagnosticMessage("Presale terms are unavailable.", { code: "service_unavailable" }) };
   if (facts.sale.presalePrice === null || facts.sale.presalePrice <= 0) return { state: "unavailable", message: diagnosticMessage("Presale pricing terms are unavailable.", { code: "service_unavailable" }) };
@@ -73,6 +74,8 @@ type InlineCommitPurchase = Readonly<{
   initialPaymentCoin?: WalletCoinView;
   draft?: CommitPanelProps["draft"];
   onDraftChange?: CommitPanelProps["onDraftChange"];
+  /** Instead of the kit's own Deposit. */
+  onDeposit?: () => void;
   onDetails?: () => void;
   /** The coin being bought, and the way to another: both stay when the sale's read fails. */
   coin?: SaleCoinMark;
@@ -98,7 +101,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
 }>) {
   const purchase = purchaseState !== undefined;
   const { initialPayCoin, initialPaymentCoin, draft, onDraftChange,
-    onDetails, coin, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
+    onDeposit = kit.deposit, onDetails, coin, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
   const place = placeOf(purchaseState);
   const frame = place === "window" ? styles.windowRead : undefined;
   const surface = useRef<HTMLDivElement>(null);
@@ -167,7 +170,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
         key={`${presaleId}:${round}`}
         nowMs={nowMs}
         onBlast={blast}
-        onDeposit={kit.deposit}
+        onDeposit={onDeposit}
         onReadAgain={() => { setPressedFor(presaleId); void quotes.refresh(presaleId); }}
         readingAgain={snapshot.loading}
         sale={sale}
@@ -197,8 +200,8 @@ function CommitReadNotice({ notice, place, coin, held, presaleId, onDetails, onR
     {coin}
     {held}
     <div className={styles.readNotice}>
-      <p role="status">{notice.message}</p>
-      {notice.elsewhere && onDetails ? <PresalePageLink onClose={onDetails} sale={{ presaleId }} /> : <KitButton onClick={onRetry}>Try again</KitButton>}
+      <p role="status"><DiagnosticText message={notice.message} /></p>
+      {notice.elsewhere && onDetails ? <PresalePageLink onClose={onDetails} sale={{ presaleId }} /> : <KitButton size="sm" onClick={onRetry}>Try again</KitButton>}
     </div>
   </div>;
 }

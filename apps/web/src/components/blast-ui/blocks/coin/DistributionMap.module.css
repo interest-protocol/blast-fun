@@ -43,5 +43,4 @@
 .proofs a { color: var(--pink-text); padding-block: .5rem; text-decoration: underline; text-underline-offset: .1875rem; }
 .coverage { border-top: 1px solid var(--chip); }
 .coverage summary { padding-block: .75rem; cursor: pointer; color: var(--ink-2); }
-.coverage p + p { margin-block-start: .5rem; }
 .service { display: grid; gap: .25rem; padding-block-end: .75rem; overflow-wrap: anywhere; }

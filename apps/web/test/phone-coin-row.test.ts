@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { cssOrders, openChrome, showMarkup, withStyles } from "./fixtures/styled-page.ts";
 
-import { assertHomeRowButtons, assertLaunchRowLayout, assertLongTickerLines } from "./fixtures/phone-coin-row.ts";
+import { assertHomeRowButtons, assertLaunchRowLayout, assertLongTickerLine } from "./fixtures/phone-coin-row.ts";
 
 // Hold each target down, then release outside it so no action runs.
 async function assertRowFeedback(page: Page, row: Locator, controls: Locator[]) {
@@ -45,6 +45,6 @@ test("Launches keeps one row height, one Buy size and stable trade targets in ei
     await assertRowFeedback(page, first, [first.locator("[data-press] button")]);
     await page.locator("main").evaluate(main => { main.dataset.phoneHome = ""; });
     await assertHomeRowButtons(page);
-    await assertLongTickerLines(page);
+    await assertLongTickerLine(page);
   }
 });

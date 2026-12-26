@@ -1,7 +1,5 @@
 "use client";
 
-import { ProgressBar } from "../../../ProgressBar.tsx";
-import { SkeletonLine } from "../../../Skeleton.tsx";
 import { HoverTip } from "../../../kit/HoverTip.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
@@ -40,12 +38,16 @@ import styles from "./DesktopCoinRow.module.css";
 import standout from "../Standout.module.css";
 import { progressLead } from "../RowProgress.tsx";
 import { PresaleLead, SaleRaiseFigures } from "../PresaleTag.tsx";
+import { PresaleDetails } from "./PresaleDetails.tsx";
+import { RiskLine } from "./RiskLine.tsx";
 
 export type DesktopLaneKey = "new" | "graduating" | "graduated";
 
 export type DesktopCoinRowProps = Readonly<{
   coin: DesktopCoin;
   holderRisk?: ReactNode;
+  /** A presale's preview with what its own read adds (`PreviewSale`). Without it the preview has the row's figures only. */
+  sale?: ReactNode;
   /** The lane it sits in: New shows the age; Graduated draws the line row with its chart and chevron. */
   lane: DesktopLaneKey;
   /** The footer's quick-buy amount; null hides the bolt (the pay coin's own row). */
@@ -65,7 +67,7 @@ export type DesktopCoinRowProps = Readonly<{
 /**
  * A desktop Home lane row (`CoinRow`). The quick buy floats in on hover or keyboard focus (kit.css).
  */
-export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, buyMode, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
+export function DesktopCoinRow({ coin, holderRisk, sale, lane, quickBuy, quickSell, buyMode, busy = false, onQuickBuy, pop, arrival }: DesktopCoinRowProps) {
   const holderId = useId();
   const [preview, setPreview] = useState(false);
   // In Buy mode the card would hide the coin beside it, which still takes the press.
@@ -79,13 +81,13 @@ export function DesktopCoinRow({ coin, holderRisk, lane, quickBuy, quickSell, bu
   return (
     <HoverTip say={coin.name} open={shown} onOpenChange={(open, { reason }) => {
       if (reason === "escape-key") setPreview(open);
-    }} detail={<CoinDetails coin={coin} holderId={holderId} holderRisk={holderRisk} />}>
+    }} detail={<CoinDetails coin={coin} holderId={holderId} holderRisk={holderRisk} sale={sale} />}>
       <div className={clsx("k-qb", quickBuy && (buyMode ? tradeStyles.room : tradeStyles.dock), quickSell && tradeStyles.row)} data-t={coin.symbol}
         onPointerEnter={(event) => { if (event.pointerType === "mouse") setPreview(true); }}
         onPointerLeave={() => setPreview(false)}
         onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) setPreview(true); }}
         onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setPreview(false); }}>
-        <CoinRow holderId={shown && !coin.presale ? holderId : undefined} pop={pop} arrived={arrived} before={before} buyMode={buyMode} coin={coin} firstBuy={firstBuy} lane={lane} />
+        <CoinRow holderId={shown ? holderId : undefined} pop={pop} arrived={arrived} before={before} buyMode={buyMode} coin={coin} firstBuy={firstBuy} lane={lane} />
         {!buyMode && <RowQuickBuy busy={busy} coin={coin} onQuickBuy={onQuickBuy} quickBuy={quickBuy} quickSell={quickSell} />}
         <BuyModeFace coin={buyMode} />
       </div>
@@ -194,34 +196,23 @@ function periodHeading(period: string) {
   return `Last ${windows[period] ?? period}`;
 }
 
-function CoinDetails({ coin, holderId, holderRisk }: { coin: DesktopCoin; holderId: string; holderRisk?: ReactNode }) {
+function CoinDetails({ coin, holderId, holderRisk, sale }: { coin: DesktopCoin; holderId: string; holderRisk?: ReactNode; sale?: ReactNode }) {
   const { activity, stats, priceUsd } = coin;
   const dev = stats?.dev && !stats.dev.none ? stats.dev : null;
   const holders = !coin.presale || coin.holders != null || activity?.largest || dev;
   return <>
     <div><strong>{coin.symbol}</strong> {priceUsd && <span>{readableUsdPrice(priceUsd)}</span>}</div>
-    {coin.presale && <PresaleDetails presale={coin.presale} progress={coin.progress} />}
+    {coin.presale && <div id={holderId} className={styles.sale}>
+      {sale ?? <PresaleDetails presale={coin.presale} progress={coin.progress} />}
+    </div>}
     <TradingDetails coin={coin} />
-    {holders && <section id={holderId} className={styles.details}>
+    {holders && <section id={coin.presale ? undefined : holderId} className={styles.details}>
       <h3><PeopleIcon />Holder snapshot</h3>
       {coin.presale ? <HolderCounts holders={coin.holders} largest={activity?.largest} />
         : holderRisk ?? <HolderRisk level="Unrated" holders={coin.holders} largest={activity?.largest} share={stats?.top10} />}
       {dev && <div>Dev<b>{dev.sold ? "Sold" : dev.text}{dev.old && " · old"}</b></div>}
     </section>}
   </>;
-}
-
-/** A coin still raising has no market to read, so its card shows the raise: how far it is, how long is left, who is in and who can join. */
-function PresaleDetails({ presale: { raised, target, backers, clock, allowlisted }, progress }: Readonly<{ presale: NonNullable<DesktopCoin["presale"]>; progress: DesktopCoin["progress"] }>) {
-  return <section className={styles.details}>
-    <h3><ScheduleIcon name="next" />Presale</h3>
-    {progress != null && <ProgressBar pct={progress} small />}
-    <div>Raised<b>{raised}{progress != null && ` · ${Math.floor(progress)}%`}</b></div>
-    <div>Target<b>{target}</b></div>
-    <div>Status<b>{clock}</b></div>
-    <div>Backers<b>{backers.toLocaleString("en-US")}</b></div>
-    {allowlisted !== undefined && <div>Open to<b>{allowlisted ? "Allowlist" : "Anyone"}</b></div>}
-  </section>;
 }
 
 function tradingFigures(activity: DesktopCoin["activity"]) {
@@ -309,7 +300,7 @@ export function HolderRisk({ level, holders, largest, warning, atGraduation, sha
 }>) {
   return <>
     <HolderCounts holders={holders} largest={largest} />
-    <div>Risk<b className={styles.risk} data-level={level ?? "pending"}>{level ?? <SkeletonLine label="Checking risk" />}</b></div>
+    <RiskLine level={level} />
     {warning && <div>
       <span>{warning.label}{atGraduation && " at graduation"}</span>
       <b className={styles.risk} data-level={level ?? undefined}>{warning.value}</b>

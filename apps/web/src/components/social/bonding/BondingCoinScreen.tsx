@@ -778,7 +778,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           {phone ? <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
             : view.identity.coinType && <SkeletonBox className={styles.phoneChecksPreview} />}
           {activity}
-          {phone && <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />}
+          {phone ? <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />
+            : hasFees(view) && <SkeletonBox className={styles.phoneFeesPreview} />}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} sharePending={currency?.reading} risk={risk} />}
@@ -1211,9 +1212,9 @@ function listedPromotions(major: boolean, coin: PromotedCoin) {
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
-export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chartLoading, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, postQuantum, dev = null }: Readonly<{
+export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chartLoading, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, postQuantum, verifiedTeam, dev = null }: Readonly<{
   coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; chartLoading?: ReactNode; decimals: number;
-  poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; postQuantum?: string; dev?: string | null;
+  poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; postQuantum?: string; verifiedTeam?: boolean; dev?: string | null;
 }>) {
   const graduated = legacy && !major;
   const venue = major ? undefined : poolKey.split(":")[0];
@@ -1232,7 +1233,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={promotions.link} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
     links={<PoolCoinLinks coin={{ coinType, symbol, name, iconUrl: logoUrl, quoteSymbol: quote.symbol, graduated }} units={units} read={price}
       follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} />} />;
-  const marks = coinMarks(coinType, homeMarket.verifiedTeam);
+  const marks = coinMarks(coinType, verifiedTeam || homeMarket.verifiedTeam);
   const mark = <CoinIdentityMarks coinName={name} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={postQuantum ?? homeMarket.postQuantum ?? marks.postQuantum} />;
   const checkProps = { coinType, live, units: { symbol, decimals, iconUrl: logoUrl, circulating: homeMarket.supply?.atoms } };
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
@@ -1277,12 +1278,14 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   </div></CoinOpenedAtProvider>;
 }
 
+const hasFees = ({ fresh, curve }: View) => Boolean(fresh || curve);
+
 function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<{
   setup: PoolFeeSetup | null;
   launchId: string; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
 }>) {
   const { fresh, identity, memeDecimals, quoteDecimals } = view;
-  if (!fresh && !view.curve) return null;
+  if (!hasFees(view)) return null;
   return (
     <CreatorFees
       launch={{ launchId, name: identity.name ?? identity.symbol }}

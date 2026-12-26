@@ -1842,7 +1842,7 @@ test("a published X assignment recovers after a closed tab and only the assigned
             memeType: COIN, accountCommitment: pinned.creator_x_commitment, claimant, expiryMs: BigInt(expiry),
           });
           assert.ok(await new Ed25519PublicKey(signer.publicKey).verify(message, Uint8Array.from(signature)));
-          return Uint8Array.of(1);
+          return { kindBytes: Uint8Array.of(1), fees: false };
         },
         async simulate() { return { status: "success" }; },
       }),

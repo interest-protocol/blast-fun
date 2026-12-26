@@ -62,7 +62,7 @@ test("bonding-curve creation flags slurs before signing and keeps saved launches
   assert.deepEqual(issues.map(({ path }) => path), ["name", "symbol", "description", "tagline"]);
   const coin = launchCard({ ...state, descriptionOpen: true });
   assert.match(coin, /<textarea(?=[^>]*aria-describedby="cr-error-description")(?=[^>]*aria-invalid="true")/);
-  assert.match(coin, /id="cr-error-description" role="status">Remove the slur from the description\./);
+  assert.match(coin, /id="cr-error-description" role="status"><svg.*?<\/svg>Remove the slur from the description\./);
   assert.match(text(launchCard(state)), /Fix the name, the ticker, the description and the tagline to launch/, "the card says what to fix, and Launch answers rather than going dead");
   const glued = { ...start, draft: { ...start.draft, name: "Mysten Faggots" } };
   assert.equal(launchBlockedReason(glued, issuesOf(glued)), "Fix the name to launch", "the button names the field and never repeats the word");
@@ -222,7 +222,7 @@ test("the form keeps invalid links editable, and the launch sheet marks only the
   // A paused launch: the error with its code on its own line, and no second line saying what was saved.
   const paused = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, sheetOpen: true, publishStep: LAUNCH_PUBLISH_STEPS[1]!, publishError: "Launching could not finish. Code: launch_failed." }} />);
   assert.match(paused, /data-paused="true" data-published="false" data-stage="1"/);
-  assert.match(paused, /role="alert">Launching could not finish\.<span class="err-code"> Code: launch_failed\.<\/span><\/p>/);
+  assert.match(paused, /role="alert"><span data-diagnostic="Code: launch_failed\.">Launching could not finish\.<\/span><\/p>/);
   // Said once: one muted line under the steps, not in the error.
   assert.equal(paused.match(/saved\b/g)?.length, 1);
   assert.match(paused, /<p class="[^"]*snote[^"]*">Your progress is saved\.<\/p>/);

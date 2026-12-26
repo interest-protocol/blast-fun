@@ -1,4 +1,4 @@
-import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
+import { beforeTransaction, type TransactionPress } from "#web/components/social/transaction-delay.ts";
 import { fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import {
@@ -64,6 +64,8 @@ export type ClaimFlowDependencies = Readonly<{
   api: SocialApiOptions;
   /** The Blast wallet's signer at the press, or null while it is not ready. */
   signer: () => Promise<ClaimSigner | null>;
+  /** Escape stops the claim until the wallet asks. */
+  press?: TransactionPress;
 }>;
 
 /** The claim was sent and has not shown up on Sui yet: the worker settles it; `This session` shows it `Pending`. */
@@ -174,7 +176,7 @@ export async function signClaim(
     return null;
   }
 
-  if (!await beforeTransaction("Claim", signal)) return { status: "unsigned", reason: "rejected" };
+  if (!await beforeTransaction("Claim", signal, deps.press)) return { status: "unsigned", reason: "rejected" };
   return signSponsored({ api: deps.api, sponsorship, kind, signer, signal });
 }
 

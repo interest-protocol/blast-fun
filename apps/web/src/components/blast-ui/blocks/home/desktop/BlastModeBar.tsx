@@ -43,7 +43,7 @@ export type BlastModeBarProps = Pick<BlastModeTradesProps, "rounds" | "onTakeOut
   onDraft: (draft: string | null) => void;
   /** What the wallet has of each, as shown. */
   balances: Readonly<Record<PayCoin, string>>;
-  /** Opens Quick Buy Settings, as the dock's own button does. */
+  /** Opens Buy preset, as the dock's own button does. */
   presetTrigger: KitPopoverTriggerProps;
   presetKey?: string;
   onExit: () => void;
@@ -132,7 +132,7 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
     </label>
     <IconButton aria-label="More" className={styles.round} disabled={stepAmount(pay, amount, "more") === null} onClick={() => move("more")} size="xs" steps><PlusIcon /></IconButton>
     <KitPopoverTrigger {...presetTrigger} aria-keyshortcuts={presetKey && keyShortcuts(presetKey)} data-guide-preset=""
-      render={<DisclosureButton aria-label="Quick Buy Settings" className={clsx(styles.round, styles.settings)} iconOnly size="sm" />} />
+      render={<DisclosureButton aria-label="Buy preset" className={clsx(styles.round, styles.settings)} iconOnly size="sm" />} />
   </span>;
 }
 

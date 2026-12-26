@@ -22,7 +22,7 @@ test("recovery exports exact retained copies, labels canonical import and expose
   try {
     await act(async () =>
       root.render(
-        <GuestDraftRecovery
+        <GuestDraftRecovery signedIn
           restored={{
             status: "recovery_required",
             snapshot: { retainedRaw: raw, canonicalRaw: null },
@@ -40,7 +40,7 @@ test("recovery exports exact retained copies, labels canonical import and expose
       ),
     );
     const exportButton = [...container.querySelectorAll("button")].find(
-      (button) => button.textContent === "Export retained draft",
+      (button) => button.textContent === "Download old copy",
     )!;
     await act(async () => exportButton.click());
     assert.deepEqual(exports, [[raw, "blast-retained-draft.json"]]);
@@ -51,7 +51,7 @@ test("recovery exports exact retained copies, labels canonical import and expose
     assert.doesNotMatch(container.textContent!, /private retained bytes/);
     await act(async () =>
       [...container.querySelectorAll("button")]
-        .find((button) => button.textContent === "Check browser storage again")!
+        .find((button) => button.textContent === "Check again")!
         .click(),
     );
     assert.equal(retries, 1);
@@ -79,7 +79,7 @@ test("a recovered file needs explicit adoption and protects unsaved account edit
   ) =>
     act(async () =>
       root.render(
-        <GuestDraftRecovery
+        <GuestDraftRecovery signedIn
           restored={restored}
           busy={busy}
           error={error}
@@ -96,7 +96,7 @@ test("a recovered file needs explicit adoption and protects unsaved account edit
     await render(false, true, null);
     const button = () =>
       [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-        (item) => item.textContent === "Use as a separate draft",
+        (item) => item.textContent === "Open as a new draft",
       )!;
     assert.equal(button().disabled, true);
     await act(async () => button().click());
@@ -141,8 +141,8 @@ test("unavailable, conflicting and already saved browser copies offer a non-dest
   let separate = 0;
   try {
     for (const restored of states) {
-      await act(async () => root.render(<GuestDraftRecovery restored={restored} busy={false} error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("unresolved copy cannot be adopted")} onRetry={() => {}} onContinueSeparate={() => separate++} />));
-      const button = [...container.querySelectorAll("button")].find((item) => item.textContent === "Continue with a separate draft");
+      await act(async () => root.render(<GuestDraftRecovery signedIn restored={restored} busy={false} error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("unresolved copy cannot be adopted")} onRetry={() => {}} onContinueSeparate={() => separate++} />));
+      const button = [...container.querySelectorAll("button")].find((item) => item.textContent === "Start a new draft");
       assert.ok(button, `separate draft option for ${restored.status}`);
       assert.ok(container.querySelector("h1"), "replacement page keeps a main heading");
       assert.match(container.textContent!, /keeps.*browser copies|browser copies.*kept/i);
@@ -158,13 +158,13 @@ test("active publishing or uploads disables adoption with an associated explanat
   dom.document.body.append(container);
   const root = createRoot(container);
   try {
-    await act(async () => root.render(<GuestDraftRecovery restored={{ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "source" }} busy={false} activeOperation error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("active operation")} onRetry={() => {}} />));
-    const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Use recovered draft")!;
+    await act(async () => root.render(<GuestDraftRecovery signedIn restored={{ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "source" }} busy={false} activeOperation error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("active operation")} onRetry={() => {}} />));
+    const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Open this draft")!;
     assert.equal(use.disabled, true);
     const description = use.getAttribute("aria-describedby");
     assert.ok(description);
-    assert.match(dom.document.getElementById(description)!.textContent!, /Finish publishing and uploads/);
-    assert.equal([...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Export retained draft")!.disabled, false);
+    assert.match(dom.document.getElementById(description)!.textContent!, /Finish publishing and uploads first/);
+    assert.equal([...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Download old copy")!.disabled, false);
     assert.equal(container.querySelector('[aria-label="Checking recovered draft"]'), null);
   } finally { await act(async () => root.unmount()); container.remove(); }
 });
@@ -173,7 +173,7 @@ test("file import moves focus to the recovery heading and announces successful r
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
-  const render = (restored: GuestDraftRestore) => root.render(<GuestDraftRecovery restored={restored} busy={false} error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => { render({ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "receipt" }); }} onUse={() => {}} onRetry={() => {}} />);
+  const render = (restored: GuestDraftRestore) => root.render(<GuestDraftRecovery signedIn restored={restored} busy={false} error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => { render({ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "receipt" }); }} onUse={() => {}} onRetry={() => {}} />);
   try {
     await act(async () => render({ status: "recovery_required", reason: "retained", snapshot: { retainedRaw: "raw", canonicalRaw: null } }));
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;

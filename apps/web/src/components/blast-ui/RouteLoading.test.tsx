@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { PathnameContext, PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
 import { SocialViewerProvider } from "../social/SignInGate";
-import { WatchlistCardView } from "../social/watchlist/WatchlistCard";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
@@ -94,16 +93,6 @@ test("profile loading preserves the destination's own and other-account headers 
   assert.ok(!theirs.includes("Edit") && !theirs.includes("Settings") && !theirs.includes("Vesting"));
 });
 
-test("the watchlist uses its row skeleton while loading and shows its empty state only after loading", () => {
-  const at = (status: "loading" | "ready") =>
-    renderToStaticMarkup(
-      <WatchlistCardView items={[]} total={0} status={status} nowMs={0} />,
-    );
-  assert.equal([...at("loading").matchAll(/class="lrow"/g)].length, 3);
-  assert.doesNotMatch(at("loading"), /No followed presales/);
-  assert.match(at("ready"), /No followed presales/);
-});
-
 test("thesis loading has the real back header and one thesis, with no fabricated balances", () => {
   const html = renderToStaticMarkup(<PostLoading />);
   assert.match(html, /aria-label="Back to Home"/);
@@ -136,7 +125,7 @@ test("cold visits reserve a neutral header and graduated sales reserve the coin 
     assert.doesNotMatch(html, /Buy allocation|LP locked|Loading presale action/);
   }
   client.setQueryData(queryKeys.presales.detail(fixtureId("mrdn")), fixtureDetail("mrdn"));
-  assert.match(at("mrdn"), /Refreshing presale.*Meridian/s);
+  assert.match(at("mrdn"), /Refreshing presale.*\$MRDN/s);
   client.clear();
 });
 
@@ -179,8 +168,7 @@ test("a sale opened from a row keeps that row's coin while it loads: a market on
   const raising = await at("bonding");
   assert.match(raising.html, /data-route-loading="sale"/);
   assert.match(raising.html, /data-sale-content/);
-  assert.match(raising.html, /aria-label="\$MRDN\. Meridian\. Copy the full name"/);
-  assert.match(raising.text, /Meridian\$MRDN/);
+  assert.match(raising.text, /\$MRDN/, "a presale's head is its ticker");
 });
 
 test("a sale loader without a route parameter remains a neutral pending view", () => {

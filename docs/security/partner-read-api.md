@@ -546,9 +546,11 @@ existing connection require a consumer reconnect to be checked. Lua checks every
 clock and TTLs align to fixed UTC windows. Counter keys use HMAC subjects and
 omit cap values, preserving usage when policies change. A configured connection
 failure, timeout, OOM or invalid decision refuses with 503, without PostgreSQL
-fallback. Uncertain commands are not replayed, with one exception: a quota count
-without a gateway nonce whose working connection was reset is sent once more on a
-new connection, since counting a request twice is the strict side. Connections and command
+fallback. Uncertain commands are not replayed, with two exceptions, each sent once
+more on a new connection when its working connection was reset: a quota count
+without a gateway nonce, since counting a request twice is the strict side, and the
+claim of a private request's one-time proof, which `SET NX` accepts only once: if the
+lost claim did run, the second is refused as a replay. Connections and command
 queues are bounded; in-flight deadlines close stalled sockets. Successful command
 latencies are sampled at 2%; failures retain fixed outcome labels. Cold warmup
 uses one coalesced promise retained by the originating request with waitUntil;

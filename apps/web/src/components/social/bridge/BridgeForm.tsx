@@ -1,6 +1,6 @@
 "use client";
 
-import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
+import { beforeTransaction, fromPress, type TransactionPress } from "#web/components/social/transaction-delay.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { track } from "@vercel/analytics";
@@ -432,6 +432,11 @@ function useBridgePress({ inputs, sourceId, solanaAddress, solanaSignature, note
     begin();
     step.mutate({ work, press, ...options });
   };
+  /** A press that asks the wallet for a transaction. Until then Escape stops it, as closing the card does. */
+  const runTransaction = (work: (press: TransactionPress) => Promise<void>) => run((card) => fromPress((press) => {
+    press.signal.addEventListener("abort", () => { ended.current = true; }, { once: true });
+    return work(press);
+  }, card));
   const walletStep = async <Result,>(work: () => Promise<Result>) => {
     setWalletPending(true);
     try {
@@ -453,7 +458,7 @@ function useBridgePress({ inputs, sourceId, solanaAddress, solanaSignature, note
     busy: step.isPending,
     switching: step.isPending && step.variables.switching === true,
     busyText: step.variables?.checkingAddress ? CHECKING_TEXT : waitingText,
-    run, walletStep, whileWanted, inputsShown, solanaShown,
+    run, runTransaction, walletStep, whileWanted, inputsShown, solanaShown,
   };
 }
 
@@ -478,7 +483,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
   const inputs = [...keys.quoteKey, sourceId].join("|");
   const notes = useSendNotes({ inputs, sourceId, blastAddress, held, solanaAddress, solanaSignature });
   const { setFailed, setSolanaNotice, setRateChangedFor } = notes;
-  const { run, walletStep, whileWanted, inputsShown, solanaShown, ...state } = useBridgePress({ inputs, sourceId, solanaAddress, solanaSignature, notes, onPaused });
+  const { run, runTransaction, walletStep, whileWanted, inputsShown, solanaShown, ...state } = useBridgePress({ inputs, sourceId, solanaAddress, solanaSignature, notes, onPaused });
   /** True when no wallet may open for this press: the card closed, it shows other coins, another amount or another wallet, or the latest balance no longer covers the amount. */
   const abandoned = (ask: BridgeRequest, press: AbortSignal) => {
     if (press.aborted || !inputsShown()) return true;
@@ -511,10 +516,10 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
     return guarded(fresh, ask) ? fresh : null;
   };
 
-  const approve = (ask: BridgeRequest, source: EvmWallet) => run(async (press) => {
+  const approve = (ask: BridgeRequest, source: EvmWallet) => runTransaction(async (press) => {
     // Another tab can start a send meanwhile. It settles before this wallet is asked for more.
-    const gone = () => abandoned(ask, press) || Boolean(openSend(source));
-    const fresh = await freshQuote(ask, press);
+    const gone = () => abandoned(ask, press.signal) || Boolean(openSend(source));
+    const fresh = await freshQuote(ask, press.signal);
     if (!fresh) return;
     if (shown && fresh.type !== shown.type) {
       queryClient.setQueryData(keys.quoteKey, fresh);
@@ -522,7 +527,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
       return;
     }
     if (gone()) return;
-    if (!await beforeTransaction("Approval", press) || gone() || !guarded(fresh, ask)) return;
+    if (!await beforeTransaction("Approval", press.signal, press) || gone() || !guarded(fresh, ask)) return;
     await sdk.approve(fresh, ask, source, whileWanted(gone), walletStep);
     // The approval succeeded. If the read fails, refresh the saved allowance independently.
     try {
@@ -538,9 +543,9 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
   };
 
   /** Use the quote and any fee warning the person saw at the press. */
-  const sendBridge = async (ask: BridgeRequest, source: SourceWallet, fromAmount: string, agreed: Quote | undefined, feeAccepted: boolean, press: AbortSignal) => {
+  const sendBridge = async (ask: BridgeRequest, source: SourceWallet, fromAmount: string, agreed: Quote | undefined, feeAccepted: boolean, press: TransactionPress) => {
     if (openSend(source)) return;
-    const fresh = await freshQuote(ask, press);
+    const fresh = await freshQuote(ask, press.signal);
     if (!fresh) return;
     queryClient.setQueryData(keys.quoteKey, fresh);
     if (quoteNeedsReview(fresh, agreed)) {
@@ -554,14 +559,14 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
       return;
     }
     // The wallet or the clock may have moved while the allowance was read.
-    if (abandoned(ask, press) || !guarded(fresh, ask)) return;
+    if (abandoned(ask, press.signal) || !guarded(fresh, ask)) return;
     if (!feeAccepted && estimatesBridgeInReceipt(fresh)) {
       setFeeReview({ inputs, agreed: fresh, ask, source, amount: fromAmount });
       setFeeOpen(true);
       return;
     }
-    if (!await beforeTransaction("Bridge", press) || abandoned(ask, press) || !guarded(fresh, ask)) return;
-    await sendQuotedBridge(fresh, ask, source, fromAmount, press);
+    if (!await beforeTransaction("Bridge", press.signal, press) || abandoned(ask, press.signal) || !guarded(fresh, ask)) return;
+    await sendQuotedBridge(fresh, ask, source, fromAmount, press.signal);
   };
 
   const sendQuotedBridge = async (fresh: Quote, ask: BridgeRequest, source: SourceWallet, fromAmount: string, press: AbortSignal) => {
@@ -614,7 +619,7 @@ function useBridgeSend({ sdk, selection, keys, shown, now, onPaused, onSent, sou
     queryClient.removeQueries({ queryKey: ["bridge", "allowance"] });
   };
 
-  const submit = (ask: BridgeRequest, source: SourceWallet, amount: string, agreed: Quote | undefined, feeAccepted: boolean) => run((press) => {
+  const submit = (ask: BridgeRequest, source: SourceWallet, amount: string, agreed: Quote | undefined, feeAccepted: boolean) => runTransaction((press) => {
     const lock = source.kind === "solana" ? withSolanaSubmissionLock : withEvmSubmissionLock;
     return lock(source.address, () => sendBridge(ask, source, amount, agreed, feeAccepted, press));
   });
@@ -1123,7 +1128,7 @@ function SendPanel({ id, amount, amountError, amountWarning, onAmount, balance, 
       </div>
       <div className={styles.amountPresets}>
         {balanceFailed ? (
-          <KitButton disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance} size="xs" variant="text">Try again</KitButton>
+          <KitButton size="sm" disabled={busy} aria-label="Try again, balance" onClick={onRetryBalance}>Try again</KitButton>
         ) : <SendPresets amount={amount} balance={balance} busy={busy} onAmount={onAmount} token={token} />}
       </div>
     </div>

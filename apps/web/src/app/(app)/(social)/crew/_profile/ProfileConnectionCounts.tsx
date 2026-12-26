@@ -5,8 +5,7 @@ import { Fragment } from "react";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { IntentLink } from "#web/components/blast-ui/NavigationLink.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
+import { PublicError } from "#web/lib/errors.ts";
 import { connectionsPagePath } from "@blast/core/web/contracts/connections.ts";
 import type { IdentityProfile } from "./ProfileFollow.tsx";
 import { useConnectionCounts, usePrefetchConnections } from "#web/components/social/profile/use-connections.ts";
@@ -25,10 +24,7 @@ export function ProfileConnectionCounts({ profile, inline, loading = false, clas
         <b>{counts.data ? counts.data[tab].toLocaleString("en-US") : counts.isPending ? <SkeletonText>000</SkeletonText> : "—"}</b> {tab === "followers" && counts.data?.followers === 1 ? "follower" : tab}
       </IntentLink>
     </Fragment>)}
-    {counts.isError ? <>
-      <small role="alert"><DiagnosticText message={publicErrorMessage(counts.error, "Counts unavailable.")} /></small>
-      <KitButton className={styles.retryCounts} onClick={() => void counts.refetch()} size="xs" variant="text">Retry counts</KitButton>
-    </> : null}
+    {counts.isError ? <KitButton size="sm" aria-label="Try again: followers and following" className={styles.retryCounts} onClick={() => void counts.refetch()}>Try again</KitButton> : null}
   </>;
   return inline ? links : <div className={clsx(styles.counts, className)} aria-busy={counts.isPending || undefined}>{links}</div>;
 }

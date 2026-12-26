@@ -4,6 +4,7 @@ import { ago, atomsValue, bxUsd, countWords, dollarsText, fillPct, HIDDEN_AMOUNT
 import { bondingPercent } from "#web/components/blast-ui/kit/Tile.tsx";
 import { deltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { ClaimTarget } from "../claim/claims.ts";
+import { shortUsd } from "../app-home/wallet/wallet-model.ts";
 
 /**
  * The Signals page's rules, without a browser: which row a signal is, what a person's share of it is,
@@ -28,7 +29,7 @@ type Tone = "up" | "down" | null;
 type LiveCurve = Partial<Pick<NonNullable<Bonding["curve"]>, "lifecycle" | "progress_bps" | "quote_remaining">> | null | undefined;
 
 /** A coin's mark: what draws its logo or its letter. */
-export type SignalMark = Readonly<{ key: string; coinType: string | null; symbol: string; icon: string | null }>;
+export type SignalMark = Readonly<{ key: string; coinType: string | null; symbol: string; icon: string | null; /** The logo is still being read. */ iconPending?: boolean }>;
 export type SignalFace = Readonly<{ callsign: string; name: string; src: string | null }>;
 
 /** Something of the reader's own that the notifications do not carry: a holder reward, a finished order. */
@@ -290,7 +291,7 @@ function noteMark(note: Note): SignalMark {
 
 /** Where a curve stands now: its fill over what is left, or where the coin trades since. */
 function curveFigures(curve: Bonding["curve"], note: Note): Readonly<{ value: string; note: string; ring: number | null }> {
-  if (note.kind === "graduated" || curve?.lifecycle === "migrated") return { value: "Graduated", note: note.kind === "graduated" ? note.sub : "", ring: null };
+  if (note.kind === "graduated" || curve?.lifecycle === "migrated") return { value: "Graduated", note: note.kind === "graduated" ? note.sub.replace("Now trading on", "On") : "", ring: null };
   if (curve?.lifecycle === "migration_ready") return { value: "100%", note: "Graduating", ring: 100 };
   if (curve === null || curve.progress_bps === null) return { value: "", note: "", ring: null };
   const progress = curve.progress_bps / 100;
@@ -481,8 +482,8 @@ export function crowdToDo(buy: SignalTrade, price: string | null, now: number): 
   };
 }
 
-/** "$41", "$41+" when part of it has no price, or nothing while no price is known. */
-export const worthText = ({ usd, floor }: Pick<ToDo, "usd" | "floor">) => usd ? `${dollarsText(usd)}${floor ? "+" : ""}` : "";
+/** "$41", "$41+" when part of it has no price, "$9.88B" from a million up, or nothing while no price is known. */
+export const worthText = ({ usd, floor }: Pick<ToDo, "usd" | "floor">) => usd ? `${usd >= 1e6 ? shortUsd(usd) : dollarsText(usd)}${floor ? "+" : ""}` : "";
 
 /** What the claims add up to: "$67", or "$67+" when one of them has no price. */
 export function claimTotal(claims: readonly ToDo[]): string {

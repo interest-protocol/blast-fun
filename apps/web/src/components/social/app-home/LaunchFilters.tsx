@@ -36,7 +36,7 @@ function followingRetry(follows: ReturnType<typeof useLaunchFollows>) {
 
 function filterNotice(error: string | null, waiting: boolean, clear: () => void, follows: ReturnType<typeof useLaunchFollows>) {
   if (error) {
-    const positions = error === "Positions unavailable";
+    const positions = error === "Positions couldn’t load";
     const code = positions ? "positions_unavailable" : "following_unavailable";
     return <EmptyState compact role="alert" title={error} action={<div className={styles.actions}>
       {!positions && followingRetry(follows)}
@@ -55,8 +55,8 @@ function followingNotice(follows: ReturnType<typeof useLaunchFollows>) {
 }
 
 function filterStatus(positions: Positions | undefined, followed: boolean, follows: ReturnType<typeof useLaunchFollows>) {
-  const error = positions === "unavailable" ? "Positions unavailable"
-    : followed && follows.failed ? "Following unavailable" : null;
+  const error = positions === "unavailable" ? "Positions couldn’t load"
+    : followed && follows.failed ? "Following couldn’t load" : null;
   const waiting = !error && ((positions === "pending") || (followed && !follows.keys));
   return { error, waiting };
 }

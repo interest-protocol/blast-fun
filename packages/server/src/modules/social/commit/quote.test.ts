@@ -5,7 +5,6 @@ import test from "node:test";
 import { COMMIT_BLOCKERS, commitAvailabilityOf, commitBlockers, commitOffLine } from "@blast/core/modules/social/contracts/commit.ts";
 import { commitAvailability, commitRoute, toAtoms } from "@blast/server/modules/social/commit/chain.ts";
 import {
-  allocationLine,
   balanceLine,
   capLabel,
   coinAmount,
@@ -96,7 +95,7 @@ test("T-028: the default panel is the gate's, down to the button's words", () =>
   );
   const terms = commitTerms(MERIDIAN, 50);
   assert.equal(terms.tokens, 90_000);
-  assert.equal(allocationLine(terms), "Under target · you get 100%");
+  assert.equal(terms.met, false);
   assert.equal(shareLine(terms), "0.02%");
   assert.deepEqual(commitPrimary(input), { label: "Blast $50", disabled: false, action: "commit" });
   assert.equal(commitRefusal(input), null);
@@ -298,12 +297,11 @@ test("T-028: the amount box takes digits and one dot with at most two decimals",
 });
 
 test("T-028-AC-3: the terms are the viewer's own, and oversubscription is shown as the reference words it", () => {
-  // Under target.
-  assert.equal(allocationLine(commitTerms(MERIDIAN, 50)), "Under target · you get 100%");
+  assert.equal(commitTerms(MERIDIAN, 50).met, false);
   // Over target: 1.3x oversubscribed gives ~77%.
   const nearly: CommitSale = { ...MERIDIAN, raised: 300_000 };
   const over = commitTerms(nearly, 25_000);
-  assert.equal(allocationLine(over), "1.3× oversubscribed · you'd get ~77%");
+  assert.deepEqual([over.met, over.multiple, Math.round(over.fill * 100)], [true, 1.3, 77]);
   assert.equal(shareLine(commitTerms(MERIDIAN, 1)), "<0.01%");
   // Without a price nothing is claimed about the tokens.
   assert.equal(commitTerms({ ...MERIDIAN, presalePrice: null }, 50).tokens, null);
@@ -438,6 +436,23 @@ test("the anyone route starts at its exact boundary and ends at close", () => {
   assert.equal(commitRoute(sale, 119n), "uncapped");
   assert.equal(commitRoute(sale, 120n), "allowlisted");
   assert.equal(commitRoute({ ...sale, publicFromMs: null }, 100n), "allowlisted");
+});
+
+// The contract takes only what is left of the target and hands the rest back in the same transaction.
+test("a sale that stops at its target sells what is left of it, whoever may buy", () => {
+  const capped: CommitSale = { ...MERIDIAN, quoteDecimals: 6, raised: 99_000, target: 100_000, presalePrice: 0.01, hardCapped: true, remainingAtoms: "1000000000" };
+  const bought = (sale: CommitSale, quote: number) => { const { met, tokens, fill, accepted } = commitTerms(sale, quote); return [met, tokens, Math.round(fill * 100), accepted]; };
+  assert.deepEqual(bought(capped, 5_000), [true, 100_000, 100, 1_000_000_000n]);
+  assert.deepEqual(bought(capped, 1_000), [true, 100_000, 100, 1_000_000_000n]);
+  assert.deepEqual(bought(capped, 999), [false, 99_900, 100, 999_000_000n]);
+  assert.deepEqual(bought({ ...capped, hardCapped: false }, 5_000), [true, 480_769, 96, 5_000_000_000n], "without its cap it takes all of it and shares the coins out");
+  assert.deepEqual(bought({ ...capped, raised: 150_000, remainingAtoms: "-50000000000" }, 5_000), [true, 0, 67, 0n], "full since before its cap began");
+
+  const last = panel({ sale: { ...capped, remainingAtoms: "4000000" }, typed: "4" });
+  assert.equal(commitRefusal(last), null, "the buy that fills it may be under the minimum");
+  assert.equal(commitRefusal({ ...last, typed: "3" }), "min");
+  assert.equal(commitRefusal({ ...last, typed: "3", viewer: { ...KAI, committed: 7 } }), null, "the minimum counts what the wallet already has in");
+  assert.equal(commitRefusal({ ...last, sale: { ...capped, remainingAtoms: "0" } }), "full");
 });
 
 test("a new day-five buyer can fill the last two MIST exactly", () => {

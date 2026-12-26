@@ -12,15 +12,11 @@ export const cx = scopedCx(styles);
 
 /** Named slots for shared controls in this stylesheet. Resolve with cx to keep scoped and global selectors together. */
 export const presaleSlots = {
-  accessChecking: "access-checking",
-  accessMark: "access-mark",
-  accessRetry: "access-retry",
   card: "card",
   discoveryMenu: "discovery-menu",
   discoveryOption: "discovery-option",
   followerRow: "fr-row",
   moreBacked: "bk-more",
-  moreFollowers: "fr-more",
   on: "on",
   overlay: "ovl",
   saleHolderAccount: "sale-holder-account",

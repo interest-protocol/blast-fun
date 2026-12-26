@@ -40,7 +40,7 @@ export function coinLogoUrl(src: string | null | undefined, coinKey: string | nu
  * reads the outcome off the element instead of waiting to be told: an image that has finished with
  * no pixels has failed, whatever events did or did not fire.
  *
- * It also marks a decoded image ready, which is what fades a coin picture in over its letter.
+ * It also marks a decoded image ready, which is what shows a coin picture on its quiet ground.
  */
 export function settledImage(image: HTMLImageElement | null, url: string, fail: (url: string) => void): void {
   if (!image?.complete) return;

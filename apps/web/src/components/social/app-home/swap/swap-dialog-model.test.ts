@@ -215,9 +215,9 @@ test("the button: select, enter, not enough, busy, done", () => {
   assert.deepEqual(short, { action: { verb: "Buy STONE", block: { reason: "Not enough SUI", tone: "wrong", field: "pay" } }, error: null, notice: null }, "said once, on the button");
   const off = (block?: TradeBlock, quoteError: string | null = null) => actionView(buy, { ...idle, quoteError, cta: { ...idle.cta, enabled: false, ...(block && { block }) } }).action;
   assert.deepEqual(off(), { verb: "Buy STONE", waiting: true }, "a quote on its way gives no reason");
-  const unread = { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Your wallet could not load", tone: "wrong" as const } } };
+  const unread = { ...idle, cta: { ...idle.cta, enabled: false, block: { reason: "Your wallet couldn’t load", tone: "wrong" as const } } };
   const retryBalance = () => undefined;
-  assert.deepEqual(actionView(buy, { ...unread, retryBalance }).action.block, { reason: "Balance didn’t load. Try again", fix: retryBalance });
+  assert.deepEqual(actionView(buy, { ...unread, retryBalance }).action.block, { reason: "Balance couldn’t load. Try again", fix: retryBalance });
   assert.equal(off(undefined, "Couldn’t get a price. Try again.").block?.reason, "Can’t trade right now", "the line has the details");
   const rereading = actionView(buy, { ...idle, quoteError: "Not enough USDC.", inBalancePending: true, cta: { ...idle.cta, enabled: false } });
   assert.deepEqual(rereading.action, { verb: "Buy STONE", waiting: true }, "a balance read again may clear the failure");

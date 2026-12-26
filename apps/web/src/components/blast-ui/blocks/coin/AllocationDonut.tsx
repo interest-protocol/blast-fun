@@ -31,6 +31,12 @@ const WHOLE = 10_000;
 const GAP = 80;
 const LEAST_ARC = 40;
 const LEAST_PLACE = LEAST_ARC + GAP;
+/**
+ * A browser draws a circle as four quarters. A dash that starts or ends exactly where two of them meet leaves a sliver
+ * of the next one, which shows as a notch. So the circle is turned by half a basis point, where no share starts or ends,
+ * and the arcs are moved back by as much.
+ */
+const TURN = 0.5;
 
 /** A share's colour. `other` is the recipient's place among the recipients, so its colour stays as shares change. */
 const shadeOf = (tone: AllocationTone, other: number): string => (tone === "other" ? OTHER_SHADES[other % OTHER_SHADES.length]! : tone);
@@ -95,7 +101,7 @@ export function AllocationDonut({ portions, label, note, settled = false, childr
           <svg fill="none" strokeWidth="14" viewBox="0 0 120 120">
             <circle cx="60" cy="60" r="52" />
             {arcs.map(({ key, length, shade, start }) => <circle className={styles.share} cx="60" cy="60" data-shade={shade} key={key} pathLength={WHOLE} r="52"
-              strokeDasharray={`${length} ${WHOLE}`} strokeDashoffset={-start} transform="rotate(-90 60 60)" />)}
+              strokeDasharray={`${length} ${WHOLE}`} strokeDashoffset={-(start + TURN)} transform={`rotate(${-90 - (TURN * 360) / WHOLE} 60 60)`} />)}
           </svg>
           <span className={styles.largest}><strong>{pctText(largest?.bps ?? 0)}</strong>{largest ? <span>{largest.name}</span> : null}</span>
         </div>

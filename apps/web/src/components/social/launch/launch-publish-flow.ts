@@ -12,6 +12,7 @@ import { PublicError, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
 import { findPublishedCurrency, findTransaction, readPublishProgress, savedTransactionFields, sendPublishTransaction, type ConfirmedTransaction, type PublishSigner, type TransactionResult } from "#web/components/social/publish-transaction.ts";
+import { pastStopping, type TransactionPress } from "#web/components/social/transaction-delay.ts";
 import { recordLaunchPublished, requestLaunchStep, requestPostQuantumPublication, type LaunchApiOptions } from "./launch-client.ts";
 import { validPublishingPayment } from "./launch-prepayment.ts";
 import { LaunchFundingError } from "./launch-funding.ts";
@@ -137,7 +138,10 @@ export type LaunchPublishInput = Readonly<{
   recorded?(draft: LaunchDraftResponse): void;
   /** The server answers `recovery`: a refunded publication comes back as an editable draft. */
   refundsToDraft?: boolean;
+  press?: TransactionPress;
 }>;
+
+const CANCELLED = "Launching was cancelled in your wallet.";
 
 export const launchProgressKey = (draftId: string, creator: string) => `blast:launch:publish:v1:${creator}:${draftId}`;
 
@@ -192,6 +196,7 @@ async function publishSteps(input: LaunchPublishInput): Promise<string> {
       return { objectId: shared.objectId, initialSharedVersion: String(shared.initialSharedVersion) };
     } catch (error) {
       input.api.signal?.throwIfAborted();
+      if (input.press?.signal.aborted) throw error;
       // Registration is permissionless; Blast's worker may have shared the currency first.
       const shared = await findPublishedCurrency(input, coin.coin_type, checkpoint.transactions.register_currency);
       if (!shared) throw error;
@@ -280,7 +285,7 @@ export async function registeredOrSigned(
   }
 }
 
-type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage" | "recorded">;
+type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage" | "recorded" | "press">;
 
 /** Every launch this browser remembers besides `current`. The one it signed counts too: another device may have replaced it. */
 function replacedHere(checkpoint: Pick<Checkpoint, "superseded" | "transactions"> | null | undefined, current?: string): NonNullable<Checkpoint["superseded"]> {
@@ -335,6 +340,7 @@ export async function launchReceipt(
 
 /** A paid launch may only be missing its server record. Never prepare or sign a step here. */
 export async function recordConfirmedLaunch(input: RecoveryInput, launchId: string): Promise<string> {
+  pastStopping(input.press);
   input.api.signal?.throwIfAborted();
   const recorded = await recordLaunchPublished(input.api, input.draftId, launchId);
   if (recorded.status !== "ok") {
@@ -468,6 +474,8 @@ async function confirmStep(input: LaunchPublishInput, checkpoint: Checkpoint, ru
 }
 
 async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, run: Run, step: LaunchPublishStepKind, coin: LaunchPublishCoin | null): Promise<TransactionResult> {
+  // Stopped between two countdowns: no plan of the next step is asked for.
+  if (input.press?.signal.aborted) throw new PublicError(CANCELLED, { code: "wallet_rejected" });
   const { saved: prepared, launchSui } = await prepare(input, run, step, coin, checkpoint);
   input.api.signal?.throwIfAborted();
   const confirmed = await findTransaction(input.client, prepared.digest);
@@ -489,7 +497,7 @@ async function signAndSubmit(input: LaunchPublishInput, checkpoint: Checkpoint, 
   saveProgress(input, checkpoint);
   if (confirmed) return confirmed;
   return sendPublishTransaction(input, prepared, {
-    cancelled: "Launching was cancelled in your wallet.",
+    cancelled: CANCELLED,
     unconfirmed: "Blast could not confirm this step.",
     fee: "wallet",
     keep: () => {

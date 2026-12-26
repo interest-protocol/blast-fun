@@ -4,7 +4,7 @@ import { lazy, Suspense, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.tsx";
-import { ActivityTabs, type Section } from "./ActivityTabs.tsx";
+import { ActivityTabs, ownerSections, publicSections, type Section } from "./ActivityTabs.tsx";
 import { ProfileCalls } from "./ProfileCalls.tsx";
 import { ProfileLaunches } from "./ProfileLaunches.tsx";
 import { ProfilePositions } from "./ProfilePositions.tsx";
@@ -40,6 +40,14 @@ function Orders({ active, hidden, loading, selected }: Readonly<{ active?: strin
   return loading ? <OrdersFrame /> : <Suspense fallback={<OrdersFrame />}><ProfileOrders /></Suspense>;
 }
 
+/** The tabs this reader may open, and the one they are on. */
+function useTabs(callsign: string, own: boolean, withheld: boolean | undefined) {
+  const { section, select } = useSection(callsign, own);
+  if (own) return { section, select, tabs: ownerSections };
+  if (withheld) return { section: publicSections.includes(section) ? section : publicSections[0]!, select, tabs: publicSections };
+  return { section, select };
+}
+
 /** What they hold, traded, wrote, launched and called, for the wallets the page shows. */
 export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, read, portfolio }: Readonly<{
   callsign: string;
@@ -53,15 +61,15 @@ export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, re
   /** The header wallet's own controls, on your page. */
   portfolio?: OwnPortfolio;
 }>) {
-  const { section, select } = useSection(callsign, own);
+  const { section, select, tabs } = useTabs(callsign, own, read.withheld);
   const pnl = read.pnl.status === "ready" ? read.pnl.value : undefined;
   const { selected, addresses } = wallets;
   const trade = own ? { portfolio, shown: !selected || selected === portfolio?.address, several: !selected && addresses.length > 1 } : undefined;
-  return <ActivityTabs section={section} select={select} orders={own}>
+  return <ActivityTabs section={section} select={select} tabs={tabs}>
     {section === "positions" ? <ProfilePositions callsign={read.unlinked ? undefined : callsign} hidden={hidden} read={read} trade={trade} wallet={selected || undefined} /> : null}
-    {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} withheld={read.withheld} /> : null}
+    {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} /> : null}
     {section === "theses" ? <ProfileTheses callsign={loading ? null : callsign} /> : null}
-    {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={wallets} withheld={read.withheld} /> : null}
+    {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={wallets} /> : null}
     {section === "calls" ? <ProfileCalls callsign={callsign} loading={loading} nowMs={nowMs} /> : null}
     {section === "orders" ? <Orders active={portfolio?.address} hidden={hidden} loading={loading} selected={selected} /> : null}
   </ActivityTabs>;

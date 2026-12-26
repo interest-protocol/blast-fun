@@ -115,6 +115,12 @@ test("USD text keeps cents, rounded down, and rejects anything that is not a pla
   assert.equal(usdText("1e9"), "—");
 });
 
+test("an amount's dollars are short from a million up, so they never push the presets to a second line", () => {
+  assert.equal(usdText("999999.999"), "$999,999.99");
+  assert.equal(usdText("1000000"), "$1M");
+  assert.equal(usdText("3199999996.80"), "$3.19B", "rounded down, as the cents are");
+});
+
 test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exact atoms; a keystroke visibly leaves it", () => {
   const max = sellPresetAmount("max", SUI);
   assert.deepEqual(max, { typed: "412.38", mode: "all", unit: "token" });
@@ -309,7 +315,7 @@ test("the button: every state the screen can be in (R3-33-AC-5, AC-6, AC-9)", ()
   // The line above keeps the exact figures of the fee.
   assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "insufficient_balance", quote_id: null, balance_failure: { reason: "gas", coin_type: SUI_COIN_TYPE, required_atoms: "2820419", available_atoms: "0" } })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Not enough SUI for the network fee", tone: "wrong" } });
   assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "blast_wallet_missing", quote_id: null })) }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Your Blast wallet isn’t ready yet", tone: "wrong" } });
-  assert.deepEqual(cta({ balanceKnown: false }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Your wallet could not load", tone: "wrong" } });
+  assert.deepEqual(cta({ balanceKnown: false }), { label: "Swap", enabled: false, action: null, busy: false, block: { reason: "Your wallet couldn’t load", tone: "wrong" } });
   // AC-9: a visitor's button signs in.
   assert.deepEqual(cta({ signedIn: false }), { label: "Sign in", enabled: true, action: "sign-in", busy: false });
   assert.deepEqual(cta({ snapshot: answered(quoteOf({ offer_refused: "sign_in", quote_id: null })) }), { label: "Sign in", enabled: true, action: "sign-in", busy: false });

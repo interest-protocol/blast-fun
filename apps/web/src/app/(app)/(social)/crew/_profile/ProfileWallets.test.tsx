@@ -145,13 +145,11 @@ test("more wallets than fit stay one press away, with search", async (t) => {
 });
 
 test("an account that does not share its portfolio names no wallet and shows no figure the browser still holds", async (t) => {
-  const { host, reads, press, record } = await visit(t, { [wallet("a")]: "80.00" }, { shares: false });
-  assert.match(record(), /keeps their PnL private/);
-  assert.doesNotMatch(record(), /\$/);
-  for (const what of ["Positions", "Trades", "Launches"]) {
-    await press(new RegExp(`^${what}$`));
-    assert.match(host.textContent!, new RegExp(`${what} are private`));
-  }
+  const { host, reads } = await visit(t, { [wallet("a")]: "80.00" }, { shares: false });
+  // One line says it. Only what anyone may read has a tab.
+  assert.match(host.textContent!, /PnL and trades are private/);
+  assert.doesNotMatch(host.textContent!, /\$/);
+  assert.deepEqual([...host.querySelectorAll('[role="tab"]')].map(tab => tab.textContent), ["Theses", "Calls"]);
   assert.doesNotMatch(host.textContent!, /No (trades|launches|open positions)/);
   for (const { symbol } of [...PROFILE_PNL.assets, ...PORTFOLIO.coins!]) assert.ok(!host.textContent!.includes(symbol), symbol);
   assert.equal(host.querySelector('[aria-label="Wallets"], [aria-label="Wallet"]'), null);

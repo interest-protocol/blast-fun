@@ -4,6 +4,7 @@ import test, { type TestContext } from "node:test";
 
 import type { Transaction } from "@mysten/sui/transactions";
 
+import type { AirdropSendRequest } from "@blast/core/modules/social/contracts/airdrops.ts";
 import type { AirdropRun } from "#web/components/airdrop/airdrop-run.ts";
 import type { ShowToast } from "#web/components/blast-ui/Toasts.tsx";
 import { installTransactionDelay, type DelayedTransaction } from "#web/components/social/transaction-delay.ts";
@@ -20,6 +21,8 @@ const wallet = (n: number) => `0x${String(n).padStart(64, "a")}`;
 const air = {
   signs: true,
   sameViewer: true,
+  /** The wallet the page shows. */
+  wallet: { address: SENDER, signer: "wallet" },
   paid: [] as string[][],
   toasts: [] as Parameters<ShowToast>[],
   coin: { key: PIP, coinType: PIP, symbol: "PIP", name: "Pip", decimals: 0, metadataAvailable: false, atoms: 1_000n, amount: 1_000, iconUrl: null, price: null, value: null, presale: null },
@@ -38,11 +41,19 @@ const air = {
     status: async () => "missing",
   },
   building: [] as string[],
+  /** What every browser of the wallet shares: the server's answer to each ask, and the asks. */
+  server: (() => ({ status: "go" })) as (ask: AirdropSendRequest) => object,
+  asks: [] as AirdropSendRequest[],
   /** The wallet signed in, or null; `switched` draws the page again. */
   sender: SENDER as string | null,
   switched: null as (() => void) | null,
   /** The wallets a coin's holders fill the list with. */
   holders: async (): Promise<string[]> => [],
+};
+globalThis.fetch = async (_input, init) => {
+  const ask = JSON.parse(String(init?.body)) as AirdropSendRequest;
+  air.asks.push(ask);
+  return Response.json(await air.server(ask));
 };
 Object.assign(globalThis, { air });
 
@@ -51,7 +62,7 @@ const { AirdropStopped } = await import("#web/components/airdrop/airdrop-run.ts"
 Object.assign(air, { AirdropStopped });
 const STUBS: Readonly<Record<string, string>> = {
   "./airdrop-chain.ts": "export const airdropChain = () => globalThis.air.chain; export const estimateAirdropGas = async () => ({ atoms: 1n, budget: 1n, key: '' });",
-  "#web/components/social/SignInGate.tsx": "const viewer = { signedIn: true, sessionPending: false }; export const useSocialViewer = () => viewer; export const useOpenSignIn = () => () => {}; export const useCaptureViewerScope = () => () => () => globalThis.air.sameViewer;",
+  "#web/components/social/SignInGate.tsx": "const viewer = { signedIn: true, sessionPending: false, getAccessToken: async () => 'token' }; export const useSocialViewer = () => viewer; export const useOpenSignIn = () => () => {}; export const useCaptureViewerScope = () => () => () => globalThis.air.sameViewer;",
   "#web/components/social/use-active-wallet.ts": `const wallets = {}; const query = { queryKey: ["wallet"] }; export const useActiveWallet = () => { const [, again] = globalThis.air.useReducer((n) => n + 1, 0); globalThis.air.switched = again; return { wallet: globalThis.air.sender ? wallets[globalThis.air.sender] ??= { address: globalThis.air.sender, signer: "wallet" } : null, isError: false, isPending: false, refetch: async () => {} }; }; export const useActiveWalletQuery = () => query;`,
   "#web/components/social/commit/commit-signers.ts": `export const blastWalletSigner = () => ({ address: "${SENDER}" });`,
   "#web/components/social/sponsored-transaction.ts": "export const createMainnetClient = () => ({}); export const signExactly = async () => globalThis.air.signs ? { status: 'signed', signature: 'signature' } : { status: 'refused', reason: 'rejected' };",
@@ -83,13 +94,14 @@ async function open(t: TestContext) {
   const root = createRoot(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(["wallet"], { address: SENDER });
-  await act(() => root.render(<QueryProvider client={client}><ToastRoute show={(...toast) => void air.toasts.push(toast)}><AirdropTool concurrency={1} /></ToastRoute></QueryProvider>));
+  const render = () => act(() => root.render(<QueryProvider client={client}><ToastRoute show={(...toast) => void air.toasts.push(toast)}><AirdropTool concurrency={1} /></ToastRoute></QueryProvider>));
+  await render();
   t.after(async () => {
     await act(() => root.unmount());
     client.clear();
     container.remove();
     window.localStorage.clear();
-    Object.assign(air, { signs: true, sameViewer: true, sender: SENDER, paid: [], toasts: [] });
+    Object.assign(air, { signs: true, sameViewer: true, sender: SENDER, paid: [], toasts: [], server: () => ({ status: "go" }), asks: [] });
   });
   const type = (selector: string, value: string) => act(async () => {
     const field = container.querySelector<HTMLInputElement>(selector)!;
@@ -100,6 +112,7 @@ async function open(t: TestContext) {
   const button = (name: string) => [...container.querySelectorAll("button")].find((item) => item.textContent === name)!;
   return {
     container,
+    render,
     button,
     type,
     press: (name: string) => act(async () => button(name).click()),
@@ -271,6 +284,94 @@ test("a kept airdrop shows its own wallets, and leaves the draft behind it alone
   assert.deepEqual(page.shown(), [wallet(2), wallet(3)], "the search ended with its field");
 });
 
+/** Another browser of the same wallet: it keeps nothing of the airdrop, so only the server knows. */
+test("a second browser cannot start an airdrop while the first one hangs, and is asked once it stopped part-way", async (t) => {
+  const page = await open(t);
+  const other = { run_id: crypto.randomUUID(), sent: 1, batches: 2 };
+  await page.draft(wallet(1));
+  air.server = () => ({ status: "waiting", ...other });
+  await page.press("Send airdrop");
+  await waitFor(() => /isn't confirmed yet/.test(page.container.textContent!), "why nothing was sent");
+  assert.deepEqual(air.paid, [], "a second airdrop went out beside the first");
+  assert.ok(page.button("Send airdrop"), "the list is still a draft");
+  assert.equal(readSavedRun(SENDER), null);
+
+  air.server = (ask) => (ask.replaces === other.run_id ? { status: "go" } : { status: "paid_before", ...other });
+  await page.press("Send airdrop");
+  await waitFor(() => page.button("Send anyway"), "the question");
+  assert.match(page.container.textContent!, /has paid at least 1 of 2 batches/);
+  assert.deepEqual(air.paid, []);
+  await page.press("Send anyway");
+  await waitFor(() => page.button("Send another"), "the airdrop paid");
+  assert.equal(air.paid.length, 1);
+  assert.deepEqual(air.asks.slice(-2).map(({ replaces, send }) => [replaces, send?.batch]), [[other.run_id, undefined], [other.run_id, 0]]);
+});
+
+test("an airdrop sends nothing while the server cannot be asked", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  air.server = () => { throw new Error("offline"); };
+  await page.press("Send airdrop");
+  await waitFor(() => /Couldn't check/.test(page.container.textContent!), "why nothing was sent");
+  assert.deepEqual(air.paid, []);
+});
+
+test("an airdrop a newer one took over can be cleared, also with a batch that has no answer", async (t) => {
+  keep(1, { batches: [{ bytes: "AA==", signature: "s", digest: "d", lastEpoch: "901" }, {}] });
+  const page = await open(t);
+  assert.equal(page.button("Start over"), undefined, "its batch may still land");
+  air.server = ({ run_id }) => ({ status: "replaced", run_id, sent: 1, batches: 2 });
+  await page.press("Resume");
+  await waitFor(() => page.button("Start over"), "the way on");
+  assert.match(page.container.textContent!, /At least 1 of its 2 batches paid\. Check your wallet's activity/);
+  await page.press("Start over");
+  await waitFor(() => readSavedRun(SENDER) === null, "the airdrop cleared");
+  assert.deepEqual(air.paid, []);
+});
+
+test("an answer about one wallet's airdrop never shows beside another wallet", async (t) => {
+  keep(1, { batches: [{ bytes: "AA==", signature: "s", digest: "d", lastEpoch: "901" }, {}] });
+  const page = await open(t);
+  const answer = Promise.withResolvers<object>();
+  air.server = () => answer.promise;
+  await page.press("Resume");
+  await waitFor(() => air.asks.length === 1, "the server asked");
+  air.sender = wallet(7);
+  await act(async () => air.switched!());
+  await act(async () => { answer.resolve({ status: "replaced", run_id: air.asks[0]!.run_id, sent: 1, batches: 2 }); await answer.promise; });
+  await waitFor(() => page.button("Choose a coin"), "the other wallet's own, empty form");
+  assert.doesNotMatch(page.container.textContent!, /newer airdrop/);
+  assert.ok(readSavedRun(SENDER), "the first wallet's airdrop is kept");
+});
+
+test("a payment refused after a switch of wallets says nothing beside the other wallet", async (t) => {
+  keep(1, { batches: [{}, {}] });
+  const page = await open(t);
+  const answer = Promise.withResolvers<object>();
+  air.server = () => answer.promise;
+  air.signs = false;
+  await page.press("Resume");
+  await waitFor(() => air.asks.length === 1, "the server asked");
+  const before = page.container.querySelectorAll('[role="alert"]').length;
+  air.sender = wallet(7);
+  await act(async () => air.switched!());
+  await act(async () => { answer.resolve({ status: "go" }); await answer.promise; });
+  await waitFor(() => page.button("Choose a coin"), "the other wallet's own, empty form");
+  assert.equal(page.container.querySelectorAll('[role="alert"]').length, before);
+  assert.doesNotMatch(page.container.textContent!, /cancel|declin|refus|not sent|stopped/i);
+  assert.deepEqual(air.paid, []);
+});
+
+test("a browser that saw its last airdrop paid is not asked about it", async (t) => {
+  const paid = keep(1, { batches: [{ digest: "d", outcome: "success" }, { digest: "e", outcome: "success" }] });
+  const page = await open(t);
+  if (page.button("Send another")) await page.press("Send another");
+  await page.draft(wallet(1));
+  await page.press("Send airdrop");
+  await waitFor(() => air.paid.length === 1, "the next airdrop paid");
+  assert.deepEqual(air.asks.map(({ replaces }) => replaces), [paid.id, paid.id]);
+});
+
 /** The count of a coin's holders, once its coin is chosen. */
 async function chooseHolders(page: Awaited<ReturnType<typeof open>>) {
   await act(async () => page.button("Fill from a coin’s holders").click());
@@ -402,7 +503,7 @@ test("holders that arrive after the list was changed by hand leave it alone", as
   await page.draft(wallet(4));
   await act(async () => { read.resolve([wallet(2), wallet(3)]); await read.promise; });
   assert.deepEqual(page.shown(), [wallet(4)]);
-  assert.ok(!page.container.textContent!.includes("Holders could not load"));
+  assert.ok(!page.container.textContent!.includes("Holders couldn’t load"));
 });
 
 /** A list of coin A's holders, then coin B chosen in its place. */
@@ -430,7 +531,7 @@ test("the first coin's holders are never paid once another coin is chosen, while
   assert.equal(page.button("Send airdrop").getAttribute("aria-disabled"), "true");
   await page.press("Send airdrop");
   await act(async () => { read.reject(new Error("no answer")); await read.promise.catch(() => {}); });
-  await waitFor(() => page.container.textContent!.includes("Holders could not load. Your list has not changed."), "the failed fill");
+  await waitFor(() => page.container.textContent!.includes("Holders couldn’t load. Your list has not changed."), "the failed fill");
   assert.ok(page.button("Choose how many holders"));
   assert.deepEqual([page.shown(), air.paid.length], [[wallet(2), wallet(3)], 0]);
   holders.mock.mockImplementation(async () => [wallet(6)]);

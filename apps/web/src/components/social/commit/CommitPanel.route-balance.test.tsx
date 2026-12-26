@@ -84,10 +84,10 @@ test("a route shows the estimate and the swap action, and never says there is no
   await panel.type("6");
   assert.doesNotMatch(panel.text(), /No route/, "typing alone is not a refusal");
   assert.match(panel.text(), /Finding a route/);
-  await waitFor(() => panel.buy().textContent === "Buy allocation · 6 WAL" && !isOff(panel.buy()), "the route answered");
+  await waitFor(() => panel.buy().textContent === "Buy TIDE · 6 WAL" && !isOff(panel.buy()), "the route answered");
   assert.match(panel.text(), /You commit at least/);
   assert.deepEqual(panel.marked(), [null, null]);
-  assert.equal(panel.buy().textContent, "Buy allocation · 6 WAL");
+  assert.equal(panel.buy().textContent, "Buy TIDE · 6 WAL");
   assert.equal(isOff(panel.buy()), false);
   assert.doesNotMatch(panel.text(), /No route/, "a valid route never says there is no route");
   await panel.press();
@@ -128,7 +128,7 @@ test("a timeout or an error is retryable and never claims there is no route", as
   assert.ok(isOff(panel.buy()));
   healthy = true;
   await act(async () => panel.buy().click());
-  await waitFor(() => panel.buy().textContent === "Buy allocation · 6 WAL" && !isOff(panel.buy()), "the retry found the route");
+  await waitFor(() => panel.buy().textContent === "Buy TIDE · 6 WAL" && !isOff(panel.buy()), "the retry found the route");
   assert.equal(isOff(panel.buy()), false);
 });
 
@@ -247,7 +247,7 @@ test("switching wallets never shows the previous wallet's balance", async (t) =>
 test("while the wallet address is still being read the balance is loading, not unavailable", async (t) => {
   const panel = await mount(t, ok);
   await panel.render(null, "loading");
-  assert.doesNotMatch(panel.text(), /Balance didn’t load/);
+  assert.doesNotMatch(panel.text(), /Balance couldn’t load/);
   assert.ok(panel.max().disabled);
   assert.ok(isOff(panel.buy()));
   await panel.render(WALLET_ADDRESS);
@@ -259,8 +259,8 @@ test("a balance that did not load is said beside the amount, and the button read
   await panel.type("6");
   panel.wallet.state.fail = true;
   await panel.reread();
-  await waitFor(() => panel.buy().textContent === "Balance didn’t load. Try again", "the button offers a retry");
-  assert.equal(panel.balance(), "Balance didn’t load");
+  await waitFor(() => panel.buy().textContent === "Balance couldn’t load. Try again", "the button offers a retry");
+  assert.equal(panel.balance(), "Balance couldn’t load");
   assert.ok(panel.max().disabled);
   panel.wallet.state.fail = false;
   await panel.press();

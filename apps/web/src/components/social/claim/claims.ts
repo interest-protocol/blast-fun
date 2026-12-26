@@ -105,7 +105,7 @@ export function creatorCapsClaimTarget(launch: Readonly<{ launchId: string; name
     kind: CREATOR_CAPS_KIND,
     launchId: launch.launchId,
     ...(expectedWallet && { expectedWallet }),
-    done: { title: "Creator caps claimed", sub: `${launch.name} · Manage fees and coin details` },
+    done: { title: "Creator rights claimed", sub: `${launch.name} · Its fees and details are yours to manage` },
   };
 }
 
@@ -153,7 +153,7 @@ export function saleClaimTarget(
 }
 
 export type ClaimOutcome =
-  | Readonly<{ status: "confirmed"; digest: string }>
+  | Readonly<{ status: "confirmed"; digest: string; /** A creator-rights claim that paid the coin's fees too. */ fees?: true }>
   | Readonly<{ status: "failed"; code: string; requestId?: string; digest?: string }>;
 
 /**
@@ -175,7 +175,7 @@ export type ClaimView =
   | Readonly<{ state: "idle" }>
   | Readonly<{ state: "claiming" }>
   | Readonly<{ state: "failed"; code: string; message: string; digest?: string }>
-  | Readonly<{ state: "done"; digest: string }>;
+  | Readonly<{ state: "done"; digest: string; fees?: true }>;
 
 export const CLAIM_IDLE: ClaimView = Object.freeze({ state: "idle" });
 
@@ -231,7 +231,7 @@ export function claimRefusalDescription(code: string): string {
     case "not_creator_recipient":
       return "This launch names another wallet or account as its creator. Nothing was claimed.";
     case "creator_caps_claimed":
-      return "These creator caps were already claimed or reassigned.";
+      return "These creator rights were already claimed, or given to someone else.";
     case "attestation_expired":
       return "Blast's approval for this claim ran out before it was sent. Nothing was claimed. Claim again for a new one.";
     case "claim_conflict":
@@ -294,7 +294,7 @@ export function failureShort(code: string | null): string {
 
 /** The view after a path answered (or threw). */
 export function claimSettled(outcome: ClaimOutcome | null): ClaimView {
-  if (outcome !== null && outcome.status === "confirmed") return { state: "done", digest: outcome.digest };
+  if (outcome !== null && outcome.status === "confirmed") return { state: "done", digest: outcome.digest, ...(outcome.fees && { fees: true }) };
   const code = publishedClaimCode(outcome === null ? null : outcome.code);
   const digest = outcome?.status === "failed" ? outcome.digest : undefined;
   return {

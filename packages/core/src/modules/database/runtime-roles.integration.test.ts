@@ -279,6 +279,9 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   // records and settles them, its trigger keeps every other column and only moves them forward, and nobody deletes one.
   social_bridge_withdrawals: ["blast_web:INSERT,SELECT,UPDATE"],
   social_bridge_withdraw_claims: ["blast_web:INSERT,SELECT,UPDATE"],
+  // 0240: airdrop batches about to be sent, the web runtime's alone; nobody deletes one.
+  social_airdrop_runs: ["blast_web:INSERT,SELECT,UPDATE"],
+  social_airdrop_sends: ["blast_web:INSERT,SELECT,UPDATE"],
   // 0135: creator-recipient commitments, the web runtime's alone; minted once, never changed or deleted.
   social_creator_commitments: ["blast_web:INSERT,SELECT"],
 };

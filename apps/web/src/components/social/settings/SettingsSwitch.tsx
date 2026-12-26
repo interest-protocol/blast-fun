@@ -16,5 +16,5 @@ export function Switch({
   disabled?: boolean;
 }>) {
   if (busy) return <SkeletonBox className={styles.switchSize} />;
-  return <KitSwitch variant="settings" aria-label={label} checked={on} disabled={disabled} onCheckedChange={onChange} />;
+  return <KitSwitch aria-label={label} checked={on} disabled={disabled} onCheckedChange={onChange} />;
 }

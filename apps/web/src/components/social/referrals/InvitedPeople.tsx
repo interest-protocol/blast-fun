@@ -72,7 +72,7 @@ export function InvitedPeople({ callsign, getAccessToken }: Readonly<{ callsign:
     columns={INVITE_COLUMNS.people}
     empty={empty}
     end={stale || invitees.hasNextPage ? <>
-      {stale ? <MissingRows text="New invites could not load." retry={reread} /> : null}
+      {stale ? <MissingRows text="New invites couldn’t load." retry={reread} /> : null}
       {invitees.hasNextPage ? <MoreRows query={invitees} /> : null}
     </> : undefined}
     itemKey={person => person.id}

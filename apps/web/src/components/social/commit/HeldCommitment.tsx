@@ -10,7 +10,7 @@ import { saleQuoteCoin } from "./commit-payment.ts";
 import { heldRows } from "./presale-rows.tsx";
 import styles from "./commit.module.css";
 
-/** The trader's own commitment, in its own box: how much, what it gets, when it unlocks and how it comes back. */
+/** The trader's own commitment, in its own box: how much, what it gets and when it unlocks. */
 export function HeldCommitment(held: Parameters<typeof heldRows>[0]) {
   const { sale, committed } = held;
   const quote = saleQuoteCoin(sale);
@@ -18,7 +18,7 @@ export function HeldCommitment(held: Parameters<typeof heldRows>[0]) {
   return (
     <section aria-label="Your commitment" className={styles.held} data-held-commitment="">
       <FactRows rows={[
-        { label: "You committed", total: true, value: <CoinAmount amount={amount} coinType={quote.coinType} iconUrl={quote.iconUrl} own symbol={quote.symbol} /> },
+        { label: "You put in", total: true, value: <CoinAmount amount={amount} coinType={quote.coinType} iconUrl={quote.iconUrl} own symbol={quote.symbol} /> },
         ...heldRows(held),
       ]} />
     </section>

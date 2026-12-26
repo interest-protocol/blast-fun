@@ -65,9 +65,11 @@ function useQuotes(records: HistoryRecord[], enabled: boolean, now: number) {
       quotes.set(key, historyQuote(row, newerHomePrice(latest, row, as_of.checkpoint), as_of.timestamp_ms, now));
     }
   }
-  // Who is behind a coin does not depend on its price: an old or missing one keeps the mark.
-  const verified = new Set(pages.flatMap(page => page.coins).filter(row => row.verified_team).map(row => coinKey(row.coin_type)));
-  return { quotes, verified, excluded: reads.flatMap(read => read.data?.excluded ?? []).join(","),
+  // A coin's logo and who is behind it do not depend on its price: an old or missing one keeps both.
+  const listed = reads.flatMap(read => read.data?.coins ?? []);
+  const verified = new Set(listed.filter(row => row.verified_team).map(row => coinKey(row.coin_type)));
+  const icons = new Map(listed.map(row => [coinKey(row.coin_type), row.icon_url]));
+  return { quotes, icons, verified, excluded: reads.flatMap(read => read.data?.excluded ?? []).join(","),
     pending: reads.some(read => read.isPending), failed: reads.some(read => read.isError), retry: () => Promise.all(reads.map(read => read.isError && readAgain(read))) };
 }
 
@@ -105,12 +107,15 @@ function LikeRow({ item, now }: Readonly<{ item: HistoryLike; now: number }>) {
   />;
 }
 
-type VisitProps = Readonly<{ item: HistoryRecord; now: number; quote: Quote; verified: boolean; busy: boolean; onRemove: () => void }>;
+/** The logo of a visited coin: null when it has none, undefined while it is still being read. */
+type VisitIcon = string | null | undefined;
 
-function VisitRow({ item, now, quote, verified, busy, onRemove }: VisitProps) {
+type VisitProps = Readonly<{ item: HistoryRecord; now: number; quote: Quote; icon: VisitIcon; verified: boolean; busy: boolean; onRemove: () => void }>;
+
+function VisitRow({ item, now, quote, icon, verified, busy, onRemove }: VisitProps) {
   const { visit, at } = item;
   const remove = (name: string) => <IconButton size="lg" tone="muted" aria-label={"Remove " + name + " from history"} disabled={busy} onClick={onRemove}><CloseIcon /></IconButton>;
-  if (visit.kind === "coin") return <VisitedCoin visit={visit} at={at} now={now} quote={quote} verified={verified} action={remove(visit.symbol)} />;
+  if (visit.kind === "coin") return <VisitedCoin visit={visit} at={at} now={now} quote={quote} icon={icon} verified={verified} action={remove(visit.symbol)} />;
   const wallet = visit.kind === "wallet";
   const name = wallet ? shortAddress(visit.key) : "@" + visit.key;
   return <DataRow
@@ -142,15 +147,14 @@ function quoteFigures(quote: Quote, before: string | null): Readonly<{ cap: stri
   };
 }
 
-function VisitedCoin({ visit, at, now, quote, verified, action }: Readonly<{
-  visit: Extract<HistoryRecord["visit"], { kind: "coin" }>; at: number; now: number; quote: Quote; verified: boolean; action: ReactNode;
+function VisitedCoin({ visit, at, now, quote, icon, verified, action }: Readonly<{
+  visit: Extract<HistoryRecord["visit"], { kind: "coin" }>; at: number; now: number; quote: Quote; icon: VisitIcon; verified: boolean; action: ReactNode;
 }>) {
-  const icon = quote?.icon ?? null;
   const { cap, change } = quoteFigures(quote, visit.price);
   return <CoinRow
     action={action}
-    coin={{ type: visit.key, symbol: visit.symbol, icon, verified }}
-    href={recentPath({ coinType: visit.key, presaleId: visit.presaleId, symbol: visit.symbol, iconUrl: icon })}
+    coin={{ type: visit.key, symbol: visit.symbol, icon, iconPending: icon === undefined, verified }}
+    href={recentPath({ coinType: visit.key, presaleId: visit.presaleId, symbol: visit.symbol, iconUrl: icon ?? null })}
     // Without a price there is one dash, as on a launch without one.
     note={cap === NO_VALUE && change.text === NO_VALUE ? null : <span title={change.title}>{change.text}</span>}
     noteTone={change.tone}
@@ -161,14 +165,19 @@ function VisitedCoin({ visit, at, now, quote, verified, action }: Readonly<{
 
 function useHistoryRows(records: HistoryRecord[], items: Row[], tab: Tab, found: (row: Row) => boolean, guest: boolean, now: number) {
   const guestCoins = tab === "coins" && guest;
-  const { quotes, verified, excluded, pending, failed: quoteError, retry } = useQuotes(records, tab === "coins", now);
+  const { quotes, icons, verified, excluded, pending, failed: quoteError, retry } = useQuotes(records, tab === "coins", now);
   useEffect(() => {
     if (guestCoins && excluded) void pruneGuestVisits(new Set(excluded.split(",")));
   }, [guestCoins, excluded]);
   const rows = items.filter(row => belongs(row, tab) && found(row) &&
     (!guestCoins || ("visit" in row && quotes.has(row.visit.key))));
   const checking = guestCoins && !rows.length;
-  return { rows, quotes, verified, loadingCoins: checking && pending, failedCoins: checking && quoteError, retry };
+  function iconOf(key: string): VisitIcon {
+    if (icons.has(key)) return icons.get(key);
+    // Nothing more comes once every read has answered or failed.
+    return pending ? undefined : null;
+  }
+  return { rows, quotes, iconOf, verified, loadingCoins: checking && pending, failedCoins: checking && quoteError, retry };
 }
 
 const NOTHING: Readonly<Record<Tab, Readonly<{ title: string; how?: string }>>> = {
@@ -201,7 +210,7 @@ function useForget(user: Owner, reread: () => Promise<unknown>) {
 }
 
 /** Under the visits: a failed change, where they are kept, and the way to clear them. */
-function VisitsEnd({ guest, busy, failed, onClear }: Readonly<{ guest: boolean; busy: boolean; failed: boolean; onClear: () => void }>) {
+function VisitsEnd({ busy, failed, onClear }: Readonly<{ busy: boolean; failed: boolean; onClear: () => void }>) {
   const [confirm, setConfirm] = useState(false);
   const error = failed ? <span role="alert">Couldn’t update history. Try again.</span> : null;
   if (confirm) return <>
@@ -211,7 +220,7 @@ function VisitsEnd({ guest, busy, failed, onClear }: Readonly<{ guest: boolean; 
     <KitButton size="sm" danger disabled={busy} onClick={onClear}>Clear all</KitButton>
   </>;
   return <>
-    {error ?? (guest ? <span>Saved on this device</span> : null)}
+    {error}
     <KitButton size="sm" variant="text" onClick={() => setConfirm(true)}>Clear browsing history</KitButton>
   </>;
 }
@@ -242,7 +251,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
   const guest = user.owner === "guest";
   const likes = tab === "likes";
   const { visits, result } = useBrowsing(user, likes);
-  const { rows, quotes, verified, loadingCoins, failedCoins, retry } = useHistoryRows(
+  const { rows, quotes, iconOf, verified, loadingCoins, failedCoins, retry } = useHistoryRows(
     visits.data ?? [], result.data ?? [], tab, row => matches(...wordsOf(row)), guest, now,
   );
   const { busy, failed, forget } = useForget(user, visits.refetch);
@@ -253,13 +262,13 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
     action={!likes}
     columns={HISTORY_COLUMNS[tab]}
     empty={<Nothing failed={result.isError} failedCoins={failedCoins} onClear={clear} reread={() => readAgain(result)} retry={retry} searching={searching} tab={tab} />}
-    end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} guest={guest} onClear={() => void forget()} /> : undefined}
+    end={!likes && rows.length ? <VisitsEnd busy={busy} failed={failed} onClear={() => void forget()} /> : undefined}
     itemKey={item => "id" in item ? item.id : item.visit.key}
     items={result.isError ? [] : rows}
     label={HISTORY_NAMES[tab]}
     pending={pending}
     row={item => "id" in item ? <LikeRow item={item} now={now} />
-      : <VisitRow busy={busy} item={item} now={now} onRemove={() => void forget(item.visit.key)} quote={quotes.get(item.visit.key) ?? null} verified={verified.has(item.visit.key)} />}
+      : <VisitRow busy={busy} item={item} now={now} onRemove={() => void forget(item.visit.key)} quote={quotes.get(item.visit.key) ?? null} icon={iconOf(item.visit.key)} verified={verified.has(item.visit.key)} />}
     search={field(!pending)}
   />;
 }
@@ -267,7 +276,7 @@ function BrowsingList({ user, tab }: Readonly<{ user: Owner; tab: Tab }>) {
 function BrowsingHistory({ tab }: Readonly<{ tab: Tab }>) {
   const user = useHistoryOwner();
   const account = useContext(SocialAccountContext);
-  if (account?.status === "error") return <BrowsingFrame tab={tab} empty={<ActivityError title="Couldn’t load your account" retry={() => account.refresh()} />} />;
+  if (account?.status === "error") return <BrowsingFrame tab={tab} empty={<ActivityError title="Your account couldn’t load" retry={() => account.refresh()} />} />;
   if (!user) return <BrowsingFrame tab={tab} />;
   return <BrowsingList key={user.owner + tab} user={user} tab={tab} />;
 }

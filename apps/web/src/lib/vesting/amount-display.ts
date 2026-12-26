@@ -24,6 +24,10 @@ export function displayVestingAmount(
   return atoms > 0n && amount === "0" ? "<0.01" : amount;
 }
 
+/** A list's figure. Without the coin's decimals its size is not known, so the row shows a dash, never raw units. */
+export const listVestingAmount = (value: bigint | string, decimals: number | null) =>
+  decimals === null ? "—" : compactVestingAmount(value, decimals);
+
 /** The list floors compact figures. The detail and signing flow keep every atom. */
 export function compactVestingAmount(value: bigint | string, decimals: number | null) {
   const n = BigInt(value);

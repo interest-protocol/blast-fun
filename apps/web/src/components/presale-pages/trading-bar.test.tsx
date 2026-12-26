@@ -1,23 +1,25 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
+import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { ShellActionsProvider } from "#web/components/blast-ui/shell-actions.tsx";
 import { SocialViewerProvider } from "#web/components/social/SignInGate.tsx";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { FIXTURE_NOW, fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
+import { inApp, openSalePage } from "../../../test/fixtures/presale-pages/sale-page.ts";
 import { SaleView } from "./SaleView";
 
 const KSTL = fixtureDetail("kstl");
 const classes = (html: string) => html.replace(/class="([^"]*)"/g, (_, names: string) => `class="${[...new Set(names.split(" "))].join(" ")}"`);
 const page = (signedIn: boolean, detail = KSTL) => {
   const client = createTestQueryClient();
-  const html = classes(renderToStaticMarkup(withQueryClient(client,
+  const html = classes(renderToStaticMarkup(withQueryClient(client, inApp(
     <ShellActionsProvider><SocialViewerProvider signedIn={signedIn}>
-      <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />
+      <SaleView commit={{ open: () => undefined }} detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />
     </SocialViewerProvider></ShellActionsProvider>,
-  )));
+  ))));
   client.clear();
   return html;
 };
@@ -49,15 +51,31 @@ test("the trade bar follows the app's supported venues", () => {
   assert.doesNotMatch(page(false, { ...KSTL, presale: { ...KSTL.presale, venue: "unknown" } }), /id="coin-trade"|trading-entry/);
 });
 
-test("R3-34-AC-6: the open bar names its target and commitment action; an upcoming or ended sale has no bar", () => {
-  const html = (key: string) => classes(renderToStaticMarkup(
-    <SocialViewerProvider callsign="kaimoreno" signedIn>
-      <SaleView commit={{ open: () => undefined }} detail={fixtureDetail(key)} nowMs={FIXTURE_NOW} viewerEntry={null} />
-    </SocialViewerProvider>,
-  ));
-  const bar = JSDOM.fragment(html("mrdn")).querySelector("div.m-commitbar.onSale");
-  assert.equal(bar?.querySelector(".t b.num")?.textContent, "73.68% of target");
-  assert.equal(bar?.querySelector(".t span")?.textContent, "Closes in 6h 12m");
-  assert.equal(bar?.querySelector('button.k-btn.pri[type="button"]:enabled')?.textContent, "Commit USDC");
-  for (const key of ["sabl", "cblt", "hlcn"]) assert.doesNotMatch(html(key), /m-commitbar/, key);
+test("the raising sale's button says what this viewer can do now, and an ended sale has none", () => {
+  const button = (key: string, signedIn = true) => JSDOM.fragment(page(signedIn, fixtureDetail(key))).querySelector("div.m-commitbar.onSale button");
+  assert.equal(button("mrdn")?.textContent, "Buy MRDN");
+  assert.equal(button("mrdn", false)?.textContent, "Buy MRDN", "a visitor is known to be signed out only in the browser");
+  const soon = button("sabl")!;
+  assert.match(soon.textContent!, /^Opens in 11d 0h/);
+  assert.equal(soon.getAttribute("aria-disabled"), "true");
+  for (const key of ["cblt", "hlcn"]) assert.equal(button(key), null, key);
+});
+
+// Fails if a press on a row near the phone's bottom button scrolls the page: it would end on something else and open nothing.
+test("a row under the phone's button moves clear of it for the keyboard, and stays for a press", async (t) => {
+  const { container } = await openSalePage(t, <SaleView commit={{ open: () => undefined }} detail={fixtureDetail("mrdn")} nowMs={FIXTURE_NOW} viewerEntry={null} />);
+  const row = container.querySelector<HTMLElement>("button[aria-expanded]")!;
+  const under = { top: 700, bottom: 744, height: 44 } as DOMRect;
+  row.getBoundingClientRect = () => under;
+  container.querySelector<HTMLElement>(".m-commitbar")!.getBoundingClientRect = () => under;
+  let scrolled = 0;
+  row.scrollIntoView = () => { scrolled += 1; };
+  const focus = (byKeyboard: boolean) => {
+    row.blur();
+    const matches = (selector: string) => (selector === ":focus-visible" ? byKeyboard : HTMLElement.prototype.matches.call(row, selector));
+    Object.defineProperty(row, "matches", { configurable: true, value: matches });
+    act(() => row.focus());
+    return scrolled;
+  };
+  assert.deepEqual([focus(false), focus(true)], [0, 1]);
 });

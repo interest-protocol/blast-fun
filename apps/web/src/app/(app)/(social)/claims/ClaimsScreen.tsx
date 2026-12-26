@@ -1,84 +1,65 @@
 "use client";
 
-import { publicErrorMessage } from "#web/lib/errors.ts";
-import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
-import { useNow } from "#web/components/presale-pages/presales-client.ts";
-import { useQuery } from "@tanstack/react-query";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { useAmountsHidden, useHydrated, useMePresales } from "#web/components/social/profile/use-profile-data.ts";
-import { useCreatorInbox } from "#web/components/social/claim/use-creator-inbox.ts";
-import { walletQuery } from "#web/components/social/queries.ts";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
-import { useCreatorEarnings } from "#web/components/social/creator-earnings/use-creator-earnings.ts";
-import { usePayoutToasts, useRewards } from "#web/components/social/rewards/use-rewards.ts";
-import { useSocialAccount, type UseSocialAccount } from "#web/components/social/use-social-account.ts";
-import type { CreatorWalletRead } from "#web/components/social/launch-rewards/LaunchRewards.tsx";
-import { RewardRoundsProvider } from "#web/components/social/rewards/RewardsPage.tsx";
-import { ClaimsView, type ClaimsMode } from "./ClaimsView";
-import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { profilePath } from "#web/components/blast-ui/nav.ts";
 import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
+import { ClaimsLoadError } from "#web/components/blast-ui/blocks/profile/ClaimsLoadError.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { profilePath } from "#web/components/blast-ui/nav.ts";
+import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
+import { useNow } from "#web/components/presale-pages/presales-client.ts";
+import { useAmountsHidden, useHydrated } from "#web/components/social/profile/use-profile-data.ts";
+import { RewardRoundsProvider, RewardsSection } from "#web/components/social/rewards/RewardsPage.tsx";
+import { usePayoutToasts, useRewards } from "#web/components/social/rewards/use-rewards.ts";
+import { claimView, claimWord } from "#web/components/social/signals/use-claims-to-do.ts";
+import type { ToDo } from "#web/components/social/signals/signals-model.ts";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { openWallet } from "#web/components/social/app-home/wallet/wallet-store.ts";
+import { useSocialAccount, type UseSocialAccount } from "#web/components/social/use-social-account.ts";
+import { ClaimsView, type ClaimsMode } from "./ClaimsView.tsx";
+import { useClaimsPage } from "./use-claims-page.ts";
+import styles from "./Claims.module.css";
 
-const noToken = async () => null;
-
-export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: number; embedded?: boolean }>) {
-  const currentTime = useNow(nowMs, 30_000);
+export function ClaimsScreen({ nowMs, embedded = false }: Readonly<{ nowMs: number; /** A tool of the profile, which has its own way back. */ embedded?: boolean }>) {
+  const now = useNow(nowMs, 30_000);
   const viewer = useSocialViewer();
   const hydrated = useHydrated();
-  const { status, refresh, message, account: liveAccount } = useSocialAccount();
-  const account = viewer.signedIn ? liveAccount : null;
-  const client = useAppQueryClient();
-  const getAccessToken = viewer.getAccessToken ?? noToken;
-  const active = hydrated && !viewer.sessionPending && account !== null;
-  const blastWallet = useQuery({ ...walletQuery(getAccessToken), enabled: active }, client);
-  const creatorAccount = useCreatorInbox(account?.account_id ?? null, active, true);
-  const presales = useClaimHoldings(active, blastWallet);
+  const { status, refresh, message, account: live } = useSocialAccount();
+  const ready = hydrated && !viewer.sessionPending;
+  const account = ready && viewer.signedIn ? live : null;
   const hidden = useAmountsHidden();
+  const { claims, page: read } = useClaimsPage(account, now);
   const rewards = useRewards();
-  const creatorEarnings = useCreatorEarnings(active);
   usePayoutToasts(rewards.view?.latest ?? null, hidden);
-  const mode = claimsMode(hydrated && !viewer.sessionPending, viewer.signedIn, status, account);
-  if (mode === "error") {
-    return <ClaimsLoadError message={message} retry={refresh} title="Your account could not load" />;
-  }
+  // One page, one message: whichever read failed, one press asks again.
+  const page = rewards.status === "error" ? { ...read, failed: true, retry: () => { read.retry(); rewards.retry(); } } : read;
+  const mode = claimsMode(ready, viewer.signedIn, status, account);
+  if (mode === "error") return <ClaimsLoadError message={message} retry={refresh} title="Your account couldn’t load" />;
 
-
-  return (
-    <>
-      {embedded ? null : <BackBar href={viewer.callsign ? profilePath(viewer.callsign) : "/"} label={viewer.callsign ? "Profile" : "Home"} />}
-      <PageHeader title="Claims" />
-      <RewardRoundsProvider meta={rewards.meta}><ClaimsView
-        data={{
-          mode,
-          ...presales,
-          hidden,
-          creatorEarnings,
-          launchWallets: account?.wallets.map((wallet) => wallet.address),
-          creatorWallet: walletRead(blastWallet),
-          creatorAccount,
-          rewards: rewardSectionData(rewards),
-        }}
-        nowMs={currentTime}
-      /></RewardRoundsProvider>
-    </>
-  );
+  const act = ({ act: press, name, href, mark }: ToDo) => {
+    if (press.kind === "wallet") return <KitButton aria-label={`Set up your wallet to claim: ${name}, ${mark.symbol}`} className={styles.do} onClick={() => openWallet("deposit")} size="sm" variant="primary">Set up</KitButton>;
+    if (press.kind !== "claim") return <KitButtonLink aria-label={`View claim: ${name}, ${mark.symbol}`} className={styles.do} href={href} size="sm">View</KitButtonLink>;
+    const view = claimView(claims, press.target);
+    const word = claimWord(view);
+    const still = view.state === "claiming" || word === "Claimed" || word === "Sent";
+    const said = `${word}: ${name}, ${mark.symbol}`;
+    return <KitButton aria-disabled={still || undefined} aria-label={said} className={styles.do} loading={view.state === "claiming"} loadingLabel={said}
+      onClick={still ? undefined : () => claims.run(press.target)} size="sm" variant={word === "Sent" ? "default" : "primary"}>{word}</KitButton>;
+  };
+  return <>
+    {embedded ? null : <BackBar href={viewer.callsign ? profilePath(viewer.callsign) : "/"} label={viewer.callsign ? "Profile" : "Home"} />}
+    <PageHeader title="Claims" />
+    <ClaimsView act={act} hidden={hidden} mode={mode} page={page}><HolderRewards hidden={hidden} nowMs={now} rewards={rewards} /></ClaimsView>
+  </>;
 }
 
-function useClaimHoldings(active: boolean, wallet: Readonly<{
-  data?: { address: string | null }; isError: boolean; error: unknown; isPending: boolean; refetch: () => Promise<unknown>;
-}>) {
-  const address = wallet.isError ? null : wallet.data?.address;
-  const me = useMePresales(active && Boolean(address), true, address ?? undefined);
-  if (!address) return {
-    claimWallet: null, holdings: null, holdingsFailed: active && !wallet.isPending,
-    holdingsErrorMessage: publicErrorMessage(wallet.error, "Connect a wallet to see your claims."),
-    retryHoldings: () => void wallet.refetch(),
-  };
-  return {
-    claimWallet: address, holdings: me.status === "ready" && me.value.wallet === address ? me.value : null,
-    holdingsFailed: me.status === "error", holdingsErrorMessage: me.status === "error" ? me.message : undefined,
-    retryHoldings: me.retry,
-  };
+/** Rewards pay themselves, so they are only to see, and only once a coin paid or owes some. */
+function HolderRewards({ rewards: { meta, view, retry }, hidden, nowMs }: Readonly<{ rewards: ReturnType<typeof useRewards>; hidden: boolean; nowMs: number }>) {
+  if (!view?.coins.length) return null;
+  return <section className={styles.rewards}>
+    <h2>Holder rewards</h2>
+    <RewardRoundsProvider meta={meta}>
+      <RewardsSection data={{ mode: "ready", status: "ready", coins: view.coins, latest: view.latest, retry }} hidden={hidden} nowMs={nowMs} />
+    </RewardRoundsProvider>
+  </section>;
 }
 
 function claimsMode(ready: boolean, signedIn: boolean, status: UseSocialAccount["status"], account: UseSocialAccount["account"]): ClaimsMode | "error" {
@@ -86,16 +67,4 @@ function claimsMode(ready: boolean, signedIn: boolean, status: UseSocialAccount[
   if (!signedIn || status === "signed_out") return "visitor";
   if (account) return "ready";
   return status === "error" ? "error" : "no-account";
-}
-
-type Read<Data> = Readonly<{ data: Data | undefined; isError: boolean; refetch: () => Promise<unknown> }>;
-
-/** The Blast wallet read the same way: a pending or failed read is never "no creator rights". */
-function walletRead(read: Read<Readonly<{ address: string | null }>>): CreatorWalletRead {
-  if (!read.isError && read.data !== undefined) return { status: "ready", address: read.data.address };
-  return read.isError ? { status: "failed", retry: () => void read.refetch() } : { status: "loading" };
-}
-
-function rewardSectionData(rewards: ReturnType<typeof useRewards>) {
-  return { errorMessage: rewards.errorMessage, status: rewards.status, coins: rewards.view?.coins ?? [], waitingComplete: rewards.view?.waitingComplete, latest: rewards.view?.latest ?? [], retry: rewards.retry };
 }

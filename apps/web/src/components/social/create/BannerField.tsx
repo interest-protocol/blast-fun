@@ -110,7 +110,6 @@ export function BannerField({ state: { cover, coverPreview }, busy = false, disa
         <SafeArea />
         {uploading || busy ? <span className={cx("cr-cover-busy")}><Spinner /></span> : null}
       </div> : <BoardAction aria-label="Upload banner" className={cx(createSlots.banner)} data-cr-upload="" disabled={off} onClick={choose} surface="plain">
-        <SafeArea />
         <span className={cx("cr-cover-empty")}><UploadIcon strokeWidth={2} />Upload banner</span>
       </BoardAction>}
       <FactRows aria-label="Banner size" rows={[

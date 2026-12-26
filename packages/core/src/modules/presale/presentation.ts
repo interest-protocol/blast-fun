@@ -1,4 +1,5 @@
 import {
+  atomsText,
   NOT_OPEN_YET,
   NO_VALUE,
   fillPct,
@@ -23,6 +24,7 @@ import type {
   SocialPresaleVesting,
   SocialPresaleViewerEntry,
 } from "@blast/core/modules/social/contracts/presales.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
 import { vestingDurationText } from "@blast/core/modules/social/contracts/vesting.ts";
 
 import { exactAtoms, exactDecimal, groupedExact } from "@blast/core/lib/exact-amount.ts";
@@ -67,6 +69,23 @@ export function fundingAmount(raisedAtoms: string, targetAtoms: string) {
   return { relationship, percentage, progress: Math.min(100, Number(percent ?? 0n) / 100) };
 }
 
+/** Whether an open sale still takes money, from what its read says. */
+function takingText(detail: SocialPresaleDetail, relationship: ReturnType<typeof fundingAmount>["relationship"], nowMs: number): string {
+  if (relationship === "unknown") return "Check commitment availability";
+  if (relationship === "below" || detail.terms?.hard_cap === false) return "Commitments open";
+  if (isCapped(detail, nowMs)) return "Sale is full";
+  return cappedFrom(detail) === null ? "Check commitment availability" : "Commitments open";
+}
+
+/** Whether everyone gets their money back: the sale is cancelled, or ended below its target and waits to be settled. It launches nothing. */
+export function refundsBackers(
+  { phase, end_ms, raised_atoms, target_atoms }: Pick<SocialPresaleSummary, "end_ms" | "raised_atoms" | "target_atoms"> & Readonly<{ phase: string }>,
+  nowMs: number,
+): boolean {
+  const over = phase === "closed" || (phase === "open" && nowMs >= end_ms);
+  return phase === "cancelled" || (over && fundingAmount(raised_atoms, target_atoms).relationship === "below");
+}
+
 export function fundingState(detail: SocialPresaleDetail, nowMs: number) {
   const { presale: sale, terms } = detail;
   const { relationship, percentage, progress } = fundingAmount(sale.raised_atoms, sale.target_atoms);
@@ -75,17 +94,29 @@ export function fundingState(detail: SocialPresaleDetail, nowMs: number) {
   const open = sale.phase === "open" && nowMs < sale.end_ms;
   const phase = sale.phase === "open" && !open ? "closed" : sale.phase;
   const label = { unknown: "Target unavailable", below: `${percentage} of target`, reached: "Target reached", oversubscribed: "Oversubscribed" }[relationship];
-  let participation = PHASE_LABEL[phase];
-  if (open) {
-    participation = "Commitments open";
-    if (relationship === "unknown" || (relationship !== "below" && !oversubscription)) participation = "Check commitment availability";
-  }
+  const participation = open ? takingText(detail, relationship, nowMs) : PHASE_LABEL[phase];
   return { relationship, percentage, progress, oversubscription, open, phase, label, participation };
 }
 
 export type TeamUnlockState =
   | Readonly<{ kind: "configured"; durationMs: number; cliffMs: number }>
-  | Readonly<{ kind: "pending" | "loading" | "error" | "unavailable" | "none" | "cancelled" }>;
+  | Readonly<{ kind: "pending" | "loading" | "error" | "unavailable" | "none" | "unlocked" | "mixed" | "cancelled" }>;
+
+type SaleTerms = NonNullable<SocialPresaleDetail["terms"]>;
+
+/** The coins set aside for the team's wallets. A share sent to a burn address is nobody's. */
+export function teamShares({ supply }: SaleTerms): SaleTerms["supply"]["recipients"] {
+  return supply.recipients.filter(({ address, amount }) => BigInt(amount) > 0n && !isBurnAddress(address));
+}
+
+/** The locks set when the sale was created: one schedule for all, none ("unlocked"), or not the same for every wallet. */
+function plannedLock(shares: SaleTerms["supply"]["recipients"]): TeamUnlockState {
+  const locks = shares.map((share) => share.lock);
+  const [first] = locks;
+  if (first === undefined || locks.includes(undefined)) return { kind: "pending" };
+  if (locks.some((lock) => lock?.cliff_ms !== first?.cliff_ms || lock?.duration_ms !== first?.duration_ms)) return { kind: "mixed" };
+  return first === null ? { kind: "unlocked" } : { kind: "configured", durationMs: Number(first.duration_ms), cliffMs: Number(first.cliff_ms) };
+}
 
 /** Missing terms or ambiguous post-launch reads cannot promise a future schedule. */
 export function teamUnlockState(detail: SocialPresaleDetail, read: "ready" | "loading" | "error" = "ready"): TeamUnlockState {
@@ -95,10 +126,10 @@ export function teamUnlockState(detail: SocialPresaleDetail, read: "ready" | "lo
     if (schedule.durationMs > 0) return { kind: "configured", ...schedule };
     return { kind: "unavailable" };
   }
-  if (detail.terms?.supply.recipients.every((recipient) => BigInt(recipient.amount) === 0n)) return { kind: "none" };
+  if (detail.terms && teamShares(detail.terms).length === 0) return { kind: "none" };
   if (read !== "ready") return { kind: read };
   if (detail.terms === null || detail.presale.phase === "trading" || detail.terms.supply.recipients.some((recipient) => recipient.vesting !== null)) return { kind: "unavailable" };
-  return { kind: "pending" };
+  return plannedLock(teamShares(detail.terms));
 }
 
 /** A USD decimal string as a number (0 when absent). */
@@ -111,23 +142,9 @@ export function ended(phase: PresalePhase): boolean {
   return phase !== "open" && phase !== "pending";
 }
 
-/** The colour a sale's progress bar takes once it has stopped filling (`Bar`'s `stage`). */
-export type BarStage = "funded" | "trading" | "cancelled";
+/** The colour the buy sheet's bar takes once a sale has stopped filling: funded blue, cancelled grey, else the fill's own. */
+export type BarStage = "funded" | "cancelled";
 
-/**
- * OA-24: a sale's bar wears its stage once it has stopped filling — funded
- * blue, trading neutral, cancelled grey — on the presale rows and the sale
- * page's strip; null (the pink fill) while it is open or before. A closed,
- * unsettled sale keeps the fill too: the gate draws no such stage.
- */
-export function barStage(phase: PresalePhase): BarStage | null {
-  return phase === "funded" || phase === "trading" || phase === "cancelled" ? phase : null;
-}
-
-/**
- * The sale sheet's bar takes only funded and cancelled, as the gate's sheet
- * rule and Blast mode's panel bar do; a trading sale's sheet keeps the fill.
- */
 export function sheetBarStage(phase: PresalePhase): BarStage | null {
   return phase === "funded" || phase === "cancelled" ? phase : null;
 }
@@ -332,25 +349,85 @@ export function raisedText(sale: SocialPresaleSummary): string {
   return tinySaleFunding(sale)?.raised ?? qsRaised(quote, raised, { usd: sale.target_usd, atoms: sale.target_atoms }) ?? qs(quote, raised) ?? NO_VALUE;
 }
 
+type Terms = NonNullable<SocialPresaleDetail["terms"]>;
+/** The part of a sale's read that says who may buy: the page's detail and the buy forms' smaller read both carry it. */
+type BuyRules = Readonly<{
+  presale: Pick<SocialPresaleDetail["presale"], "phase" | "end_ms" | "allowlisted">;
+  terms: Readonly<Pick<Terms, "public_buy" | "eligible_uncapped_from_ms" | "hard_cap_from_ms">> | null;
+}>;
+
+/** A later phase starts inside the sale's window: one that closed before it never had it. */
+function hasStarted(sale: BuyRules["presale"], fromMs: number | null | undefined, nowMs: number): boolean {
+  return fromMs != null && sale.phase !== "pending" && fromMs <= nowMs && fromMs < sale.end_ms;
+}
+
 /**
- * The Rules' "Per wallet": the limits in the sale's own coin (a SUI sale's
- * from its atoms, which an unpriced SUI never loses, R3-40). OA-13: an
+ * The sale's phase that any wallet may buy in, once it has come: it has its own least and no limit, whoever could buy
+ * before. The page and every buy form ask this one. An ended sale keeps the answer it closed with.
+ */
+export function everyonePhase({ presale, terms }: BuyRules, nowMs: number): NonNullable<Terms["public_buy"]> | null {
+  const phase = terms?.public_buy;
+  return phase && hasStarted(presale, phase.from_ms, nowMs) ? phase : null;
+}
+
+/** Whether only the wallets on the sale's allowlist may buy at `nowMs`. */
+export function listOnly(detail: BuyRules, nowMs: number): boolean {
+  return detail.presale.allowlisted && everyonePhase(detail, nowMs) === null;
+}
+
+/**
+ * From when a sale stops at its target, or null: it takes more and shares the coins out, or its read does not say. Once
+ * capped it takes only what is left of the target and hands the rest straight back, and a full one takes nothing.
+ */
+export function cappedFrom({ terms }: Pick<BuyRules, "terms">): number | null {
+  return terms?.hard_cap_from_ms ?? terms?.public_buy?.hard_cap_from_ms ?? null;
+}
+
+/** Whether the sale stops at its target at `nowMs`. The page and every buy form ask this one. */
+export function isCapped(detail: BuyRules, nowMs: number): boolean {
+  return hasStarted(detail.presale, cappedFrom(detail), nowMs);
+}
+
+/** When an open sale's rules turn next by the clock alone: anyone may buy, the limits lift, its cap begins, or it closes. */
+export function nextSaleTurn(detail: BuyRules, nowMs: number): number | null {
+  const { presale, terms } = detail;
+  if (presale.phase !== "open") return null;
+  const turns = [terms?.public_buy?.from_ms, terms?.eligible_uncapped_from_ms, cappedFrom(detail), presale.end_ms].filter((at): at is number => at != null && at > nowMs);
+  return turns.length === 0 ? null : Math.min(...turns);
+}
+
+/** The least and the most one wallet may put in at `nowMs`; null where the sale sets none for every wallet alike. */
+export function walletLimits(detail: Pick<SocialPresaleDetail, "presale" | "terms">, nowMs: number): Readonly<{ least: SaleAmount | null; most: SaleAmount | null; own: boolean }> {
+  const { presale: sale, terms } = detail;
+  const everyone = everyonePhase(detail, nowMs);
+  if (everyone) return { least: { usd: atomsText(everyone.min_atoms, sale.quote_decimals), atoms: everyone.min_atoms }, most: null, own: false };
+  const lifted = hasStarted(sale, terms?.eligible_uncapped_from_ms, nowMs);
+  if (sale.allowlisted) return { least: null, most: null, own: !lifted };
+  const limit = (usd: string | null, atoms: string | null) => ((readsInCoin(quoteOf(sale)) ? atoms : usd) === null ? null : { usd, atoms });
+  return { least: limit(sale.min_commitment_usd, sale.min_commitment_atoms), most: lifted ? null : limit(sale.wallet_cap_usd, sale.wallet_cap_atoms), own: false };
+}
+
+/**
+ * The Rules' "Per wallet" at `nowMs`: the limits in the sale's own coin (a SUI
+ * sale's from its atoms, which an unpriced SUI never loses, R3-40). OA-13: an
  * allowlisted sale takes any amount up to each wallet's own cap (its
  * allowlist leaf's).
  */
-export function perWalletText(sale: SocialPresaleDetail["presale"]): string {
-  if (sale.allowlisted) return "Its own limit";
-  const coin = readsInCoin(quoteOf(sale));
-  const [min, cap] = coin ? [sale.min_commitment_atoms, sale.wallet_cap_atoms] : [sale.min_commitment_usd, sale.wallet_cap_usd];
-  if (min === null) return NO_VALUE;
-  const from = saleExact(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
-  if (cap === null) return `From ${from}`;
-  if (Number(min) === Number(cap)) return from;
-  const to = saleExact(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms);
+export function perWalletText(detail: Pick<SocialPresaleDetail, "presale" | "terms">, nowMs: number): string {
+  const sale = detail.presale;
+  const { least, most, own } = walletLimits(detail, nowMs);
+  if (own) return "Its own limit";
+  if (least === null) return sale.allowlisted ? "No limit" : NO_VALUE;
+  const text = ({ usd, atoms }: SaleAmount) => saleExact(sale, usd, atoms);
+  const from = text(least);
+  if (most === null) return `From ${from}`;
+  const figure = ({ usd, atoms }: SaleAmount) => Number(readsInCoin(quoteOf(sale)) ? atoms : usd);
+  if (figure(least) === figure(most)) return `Exactly ${from}`;
+  const to = text(most);
   if (from !== to) return `${from} to ${to}`;
   // Two limits that round alike are still two limits: every place the coin has tells them apart.
-  const every = (usdValue: string | null | undefined, atoms: string | null | undefined) => saleMoney(sale, usdValue, atoms, sale.quote_decimals);
-  return `${every(sale.min_commitment_usd, sale.min_commitment_atoms)} to ${every(sale.wallet_cap_usd, sale.wallet_cap_atoms)}`;
+  const every = ({ usd, atoms }: SaleAmount) => saleMoney(sale, usd, atoms, sale.quote_decimals);
+  return `${every(least)} to ${every(most)}`;
 }
 
 /** FDV at the presale price: the price times the supply, in the sale's coin (`qs`); exact for a SUI sale. Null without a price. */

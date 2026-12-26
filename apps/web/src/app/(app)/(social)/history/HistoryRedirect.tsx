@@ -14,8 +14,8 @@ import { useSocialAccount } from "#web/components/social/use-social-account.ts";
 export function HistoryRedirect() {
   const { status, account, refresh } = useSocialAccount();
   if (status === "loading") return <><PageHeader title="History" /><HistoryFrame /></>;
-  if (status === "error") return <EmptyState role="alert" title="Couldn’t load your profile"
-    action={<KitButton size="sm" onClick={refresh}>Retry</KitButton>} />;
+  if (status === "error") return <EmptyState role="alert" title="Your profile couldn’t load"
+    action={<KitButton size="sm" onClick={refresh}>Try again</KitButton>} />;
   if (status === "signed_out") return <ProfileHistory initialTab="coins" />;
   redirect(account?.callsign ? profilePath(account.callsign) + "#history" : SETTINGS_PATH);
 }

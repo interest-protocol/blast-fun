@@ -217,7 +217,7 @@ function coinActionTitle(row: NotificationRow, who: string, name: string): strin
       return fees ? `${who} claimed ${fees} in creator fees from ${name}` : `${who} claimed creator fees from ${name}`;
     }
     case "creator_caps":
-      return `${who} claimed the creator caps of ${name}`;
+      return `${who} claimed the creator rights of ${name}`;
     case "vest":
       return `${who} locked ${what} in vesting`;
     case "vest_claim":

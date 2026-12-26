@@ -1,5 +1,5 @@
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
-import { AirdropIcon, BellIcon, BoltIcon, BookIcon, BoostedIcon, BurnIcon, CardIcon, ChevronDownIcon, ClockIcon, CoinCaretIcon, CoinsIcon, CollectIcon, DocIcon, DownloadIcon, ExpandIcon, FlagIcon, FollowIcon, FollowingIcon, FomoIcon, GiftIcon, GlobeIcon, HistoryIcon, ImageIcon, InvitesIcon, KeyboardIcon, LeaderboardIcon, LinkIcon, LockIcon, LogOutIcon, MinusIcon, PauseIcon, PinIcon, PlayIcon, PlusIcon, PumpFunIcon, RefreshIcon, RefundIcon, ReplayIcon, ReplyIcon, RocketIcon, ScheduleIcon, ShareIcon, ShieldIcon, SlidersIcon, SortIcon, SoundIcon, SoundOffIcon, TelegramIcon, TrashIcon, TrendIcon, UploadIcon, WalletIcon, YouTubeIcon } from "./Icons.tsx";
+import { AirdropIcon, BellIcon, BoltIcon, BookIcon, BoostedIcon, BurnIcon, CardIcon, ChevronDownIcon, ClockIcon, CoinCaretIcon, CoinsIcon, CollectIcon, DocIcon, DownloadIcon, ExpandIcon, FlagIcon, FollowingIcon, FomoIcon, GiftIcon, GlobeIcon, HistoryIcon, ImageIcon, InvitesIcon, KeyboardIcon, LeaderboardIcon, LinkIcon, LockIcon, LogOutIcon, MinusIcon, PauseIcon, PinIcon, PlayIcon, PlusIcon, PumpFunIcon, RefreshIcon, RefundIcon, ReplayIcon, ReplyIcon, RocketIcon, ScheduleIcon, ShareIcon, ShieldIcon, SlidersIcon, SortIcon, SoundIcon, SoundOffIcon, TelegramIcon, TrashIcon, TrendIcon, UploadIcon, WalletIcon, YouTubeIcon } from "./Icons.tsx";
 
 const examples: KitExample[] = [
   { id: "coin-creator-icons", title: "Claim", frame: "both", render: () => <div><CollectIcon /> Claim</div> },
@@ -19,7 +19,7 @@ const examples: KitExample[] = [
   { id: "list-icons", title: "Lists and filters", frame: "both", render: () => <div><PlusIcon /> Launches <ChevronDownIcon /> More <CoinCaretIcon /> Pick a coin <TrendIcon /> Trending <ReplyIcon /> Theses <SortIcon /> Sort <ClockIcon /> Time <PinIcon /> Pin <PinIcon filled /> Pinned</div> },
   { id: "post-icons", title: "A post, a trade and a file", frame: "both", render: () => <div><RocketIcon /> Rocket <ShareIcon /> Share <CardIcon /> Card <UploadIcon /> Upload <DownloadIcon /> Download <ImageIcon /> Picture</div> },
   { id: "chart-window-icons", title: "The chart's size, and reading again", frame: "both", render: () => <div><ExpandIcon expanded={false} /> Expand <ExpandIcon expanded /> Shrink <RefreshIcon /> Refresh</div> },
-  { id: "follow-icons", title: "Follow, and following", frame: "both", render: () => <div><FollowIcon /> Follow <FollowingIcon /> Following</div> },
+  { id: "following-icon", title: "Following", frame: "both", render: () => <div><FollowingIcon /> Following</div> },
   { id: "money-icons", title: "Money", frame: "both", render: () => <div><BoltIcon /> Quick Buy <GiftIcon /> Rewards <WalletIcon /> Wallet <RefundIcon /> Refund</div> },
   { id: "profile-site-icons", title: "Profile links", frame: "both", render: () => <div><TelegramIcon /> Telegram <YouTubeIcon /> YouTube <PumpFunIcon /> Pump.fun <FomoIcon /> Fomo</div> },
 ];

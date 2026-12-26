@@ -11,7 +11,8 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
-const { WalletCoins } = await import("./TradeWallet.tsx");
+const { showWallet, useWalletSheetOpen } = await import("../app-home/wallet/wallet-store.ts");
+const { MoneyLine, WalletCoins } = await import("./TradeWallet.tsx");
 
 const WALLET = "0x" + "a".repeat(64);
 const KSTL = PROFILE_PNL.assets[0]!;
@@ -81,4 +82,19 @@ test("a record that fails says so under the coins, and hidden amounts ask for no
   const hidden = await mount(t, { hidden: true });
   assert.deepEqual(hidden.asked, []);
   assert.doesNotMatch(hidden.text(), /0\.03|0\.31/);
+});
+
+test("Withdraw opens the one wallet", async (t) => {
+  const Open = () => <output>{String(useWalletSheetOpen())}</output>;
+  const portfolio = { state: { status: "loading" }, hidden: false } as unknown as Props["portfolio"];
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => { showWallet(null); root.unmount(); });
+    container.remove();
+  });
+  await act(async () => root.render(<><MoneyLine orders={undefined} portfolio={portfolio} switching={false} /><Open /></>));
+  assert.equal(container.querySelector("output")!.textContent, "false");
+  await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Withdraw")!.click());
+  assert.equal(container.querySelector("output")!.textContent, "true");
 });

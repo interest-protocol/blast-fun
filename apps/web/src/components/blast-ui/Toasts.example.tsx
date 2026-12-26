@@ -44,7 +44,7 @@ const examples: KitExample[] = [
     title: "Transaction toast of a coin's name",
     frame: "both",
     height: 300,
-    render: () => <LiveToast title="You own nova" options={{ sub: "blast.fun/coin/nova", transaction: { digest, status: "confirmed" }, also: { label: "Copy link", onClick: () => undefined } }} />,
+    render: () => <LiveToast title="You own nova" options={{ sub: "blast.fun/coin/nova", transaction: { digest, status: "confirmed" } }} also="Copy link" />,
   },
   {
     id: "toast-transaction-pending",
@@ -88,7 +88,7 @@ const examples: KitExample[] = [
     title: "Failed toast, long",
     frame: "both",
     height: 300,
-    render: () => <LiveToast title="Blast couldn’t read the latest on-chain state. Nothing was signed. Try again shortly." options={{ tone: "error" }} />,
+    render: () => <LiveToast title="Couldn’t check this right now. Nothing was sent. Try again." options={{ tone: "error" }} />,
   },
 ];
 

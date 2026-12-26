@@ -216,7 +216,7 @@ after(async () => {
 });
 
 /** A request still in flight when the test closes its context: its response is gone, and nobody is waiting for it. */
-function ignoreClosed(error: unknown): void {
+export function ignoreClosed(error: unknown): void {
   if (error instanceof Error && /disposed|has been closed|Target closed|Route is already handled/i.test(error.message)) return;
   throw error;
 }
@@ -256,7 +256,7 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     return route.abort("blockedbyclient").catch(ignoreClosed);
   });
   // Serve the fixtures' coin pictures and curated logos entirely on loopback.
-  await context.route((url) => url.href === "https://example.com/froggy.png" || url.hostname === "pictures.test"
+  await context.route((url) => url.href === "https://example.com/froggy.png" || url.hostname === "pictures.test" || url.hostname === "i.blast.test"
     || (url.hostname === "statics.noodles.fi" && url.pathname.startsWith("/logo/")), (route) =>
     route.request().resourceType() === "image" ? route.fulfill({
       contentType: "image/svg+xml",
@@ -264,6 +264,9 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     }).catch(ignoreClosed) : route.fallback());
   // A signed-in screen reads the wallet's DCA orders and past limit orders straight from Aftermath: none here.
   await context.route(/^https:\/\/aftermath\.finance\/api\/(dca\/active|dca\/past|limit-orders\/past)$/, (route) => route.fulfill({ json: [] }).catch(ignoreClosed));
+  // The browser prices a trade through pools, and the portfolio's Sell all, with Cetus' route finder. It is away here:
+  // the page asks the backend, as it does when the route finder is down.
+  await context.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, json: {} }).catch(ignoreClosed));
   // Registered after the block above, so it is matched first.
   await context.route((url) => url.hostname === FULLNODE_HOST, (route) => node(route).catch(ignoreClosed));
   async function node(route: Route) {
@@ -506,6 +509,14 @@ export async function eventually(check: () => boolean | Promise<boolean>, what: 
 }
 
 /** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. A miss names every toast that came by. */
+/** The words a person hears: a picture is hidden from them, and so is the first letter of a coin drawn in it. Runs in the page. */
+export function heard(element: Element): string {
+  const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  const words: string[] = [];
+  while (texts.nextNode()) if (!texts.currentNode.parentElement!.closest('[aria-hidden="true"]')) words.push(texts.currentNode.textContent!);
+  return words.join(" ").replace(/\s+/g, " ").trim();
+}
+
 export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
   const toasts = page.locator("[data-sonner-toast]");
   const toast = toasts.filter({ hasText: text }).last();
@@ -515,14 +526,6 @@ export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): 
     return toast.isVisible();
   }, () => `a toast like ${text}; toasts seen: ${JSON.stringify([...seen])}`, timeout);
   return { text: (await toast.innerText()).trim(), type: await toast.getAttribute("data-type") };
-}
-
-/**
- * STUB (ours): the swap's browser estimate asks the Cetus aggregator, which the loopback harness does not serve.
- * It answers "unavailable", and the dialog quotes from the backend as it does when the aggregator is down.
- */
-export async function aggregatorDown(page: Page): Promise<void> {
-  await page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
 }
 
 /** The least a quote brings, every digit of it: the "You get at least" row's figure, which a press copies. */
@@ -560,4 +563,20 @@ export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignR
   assert.equal(await link.getAttribute("target"), "_blank");
   await link.click({ trial: true, timeout: 2500 });
   return toast;
+}
+
+/**
+ * A finger dragging across the screen: raw touch points, so Chrome scrolls whichever way the drag goes
+ * (headless Chrome's synthesized scroll gesture does not move the nested horizontal pager).
+ */
+export async function swipe(page: Page, x: number, y: number, dx: number, dy: number) {
+  const cdp = await page.context().newCDPSession(page);
+  const steps = 12;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }] });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
 }

@@ -4,6 +4,7 @@ import type { CommitFacts } from "./commit-kit";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
 import { atomsValue, qm, qs, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
+import { everyonePhase, isCapped } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { SOCIAL_ENTRY_ID_PATTERN } from "@blast/core/web/contracts/viewer-state.ts";
@@ -63,7 +64,7 @@ export type CommitSaleRead = Readonly<{
     min_commitment_atoms: string | null;
     wallet_cap_atoms: string | null;
   }>;
-  terms: Readonly<{ eligible_uncapped_from_ms?: number; public_buy?: NonNullable<SocialPresaleDetail["terms"]>["public_buy"]; buyer_vesting?: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; presale_price_usd: string | null; presale_price_quote: string | null; launch_price_usd?: string | null; launch_price_quote?: string | null; supply: Readonly<{ total: string }> }> | null;
+  terms: Readonly<{ eligible_uncapped_from_ms?: number; hard_cap_from_ms?: number; public_buy?: NonNullable<SocialPresaleDetail["terms"]>["public_buy"]; buyer_vesting?: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; presale_price_usd: string | null; presale_price_quote: string | null; launch_price_usd?: string | null; launch_price_quote?: string | null; supply: Readonly<{ total: string }> }> | null;
   vesting: Readonly<{ start_ms: number; cliff_end_ms: number; end_ms: number }> | null;
 }>;
 
@@ -119,6 +120,17 @@ export function allowlistLeafOf(
   };
 }
 
+/** The phase any wallet may buy in, while it takes money. */
+const publicBuyOf = (detail: CommitSaleRead, nowMs: number) =>
+  detail.presale.phase === "open" && nowMs < detail.presale.end_ms ? everyonePhase(detail, nowMs) : null;
+
+function freshQuoteUsd(price: CommitSaleRead["quote_price"], nowMs: number): number | undefined {
+  if (!price) return undefined;
+  const age = nowMs - price.as_of_ms;
+  const usd = decimal(price.usd_price);
+  return 0 <= age && age <= PORTFOLIO_PRICE_MAX_AGE_MS && usd !== null && usd > 0 ? usd : undefined;
+}
+
 /**
  * The sale, in its own quote coin and exact on-chain type.
  *
@@ -130,18 +142,6 @@ export function allowlistLeafOf(
  * the price row was stale. The minimum the panel compares (`Minimum is 25 SUI`)
  * is now the chain's own `min_commitment`, with or without a price.
  */
-export function publicBuyActive(detail: CommitSaleRead, nowMs: number): boolean {
-  const window = detail.terms?.public_buy;
-  return !!window && detail.presale.phase === "open" && window.from_ms <= nowMs && nowMs < detail.presale.end_ms;
-}
-
-function freshQuoteUsd(price: CommitSaleRead["quote_price"], nowMs: number): number | undefined {
-  if (!price) return undefined;
-  const age = nowMs - price.as_of_ms;
-  const usd = decimal(price.usd_price);
-  return 0 <= age && age <= PORTFOLIO_PRICE_MAX_AGE_MS && usd !== null && usd > 0 ? usd : undefined;
-}
-
 export function commitSaleOf(
   detail: CommitSaleRead,
   prices: Readonly<{ suiUsd: number | null }>,
@@ -152,7 +152,7 @@ export function commitSaleOf(
   if (!quoteCoin) return null;
   void prices;
   const quoteUsd = freshQuoteUsd(detail.quote_price, nowMs);
-  const publicBuy = publicBuyActive(detail, nowMs) ? detail.terms?.public_buy : undefined;
+  const publicBuy = publicBuyOf(detail, nowMs);
   const coins = (atoms: string | null | undefined): number | null => atomsValue(atoms, presale.quote_decimals);
   return {
     presaleId: presale.presale_id,
@@ -168,11 +168,9 @@ export function commitSaleOf(
     walletCap: publicBuy || presale.allowlisted ? null : coins(presale.wallet_cap_atoms),
     allowlisted: !publicBuy && presale.allowlisted,
     ...(detail.terms?.eligible_uncapped_from_ms === undefined ? {} : { eligibleUncappedFromMs: detail.terms.eligible_uncapped_from_ms }),
-    ...(publicBuy ? {
-      publicBuy: true,
-      hardCapped: publicBuy.hard_cap_from_ms != null && publicBuy.hard_cap_from_ms <= nowMs,
-      remainingAtoms: (BigInt(presale.target_atoms) - BigInt(presale.raised_atoms)).toString(),
-    } : {}),
+    ...(publicBuy ? { publicBuy: true } : {}),
+    hardCapped: isCapped(detail, nowMs),
+    remainingAtoms: (BigInt(presale.target_atoms) - BigInt(presale.raised_atoms)).toString(),
     raised: coins(presale.raised_atoms) ?? 0,
     target: coins(presale.target_atoms) ?? 0,
     presalePrice: decimal(detail.terms?.presale_price_quote ?? null),
@@ -215,14 +213,14 @@ export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: 
   facts = refreshCommitQuote(facts, nowMs);
   const detail = withRaise(facts.detail, newer);
   if (detail !== facts.detail) facts = { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
-  if (!facts.sale || !publicBuyActive(facts.detail, nowMs)) return facts;
-  const hardCapFrom = facts.detail.terms?.public_buy?.hard_cap_from_ms;
-  const hardCapped = hardCapFrom != null && hardCapFrom <= nowMs;
-  if (facts.sale.publicBuy && facts.sale.hardCapped === hardCapped &&
-      !facts.proof && !facts.viewer.allowlist && !facts.blockers.includes("allowlist_unavailable")) return facts;
+  if (!facts.sale) return facts;
+  const everyone = publicBuyOf(facts.detail, nowMs) !== null;
+  if ((facts.sale.hardCapped ?? false) !== isCapped(facts.detail, nowMs) || (everyone && !facts.sale.publicBuy)) {
+    facts = { ...facts, sale: commitSaleOf(facts.detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
+  }
+  if (!everyone || (!facts.proof && !facts.viewer.allowlist && !facts.blockers.includes("allowlist_unavailable"))) return facts;
   return {
     ...facts,
-    sale: commitSaleOf(facts.detail, { suiUsd: facts.viewer.suiUsd }, nowMs),
     viewer: { ...facts.viewer, allowlist: null },
     proof: null,
     blockers: facts.blockers.filter((reason) => reason !== "allowlist_unavailable"),
@@ -310,27 +308,33 @@ export function sourceThroughName(item: FeedItem | null, viewerCallsign: string 
   return personName(actor).split(" ")[0] ?? actor.callsign;
 }
 
-/** What the whole coin is worth at the backers' price, and at the price its pool opens with. */
+/**
+ * What the whole coin is worth at the backers' price, and at the price its pool opens with: in dollars for every sale
+ * (Jose, 2026-12-25), both at the one price of the read. While that coin has no price both read in the coin, so the two
+ * always compare.
+ */
 export function saleMcaps(detail: CommitSaleRead): Readonly<{ entry: string | null; launch: string | null }> {
-  return {
-    entry: saleMcap(detail, detail.terms?.presale_price_usd ?? null, detail.terms?.presale_price_quote ?? null),
-    launch: saleMcap(detail, detail.terms?.launch_price_usd ?? null, detail.terms?.launch_price_quote ?? null),
-  };
+  const { terms } = detail;
+  const inCoin = { entry: coinMcap(detail, terms?.presale_price_quote), launch: coinMcap(detail, terms?.launch_price_quote) };
+  const inDollars = { entry: dollarMcap(detail, terms?.presale_price_usd), launch: dollarMcap(detail, terms?.launch_price_usd) };
+  const unpriced = (inCoin.entry !== null && inDollars.entry === null) || (inCoin.launch !== null && inDollars.launch === null);
+  return unpriced ? inCoin : inDollars;
 }
 
-/** A per-token price times the total supply, compact: in dollars for a USDC sale, in the coin for any other (R3-40, `qs`), exact from the atoms. */
-function saleMcap(detail: CommitSaleRead, priceUsd: string | null, priceQuote: string | null): string | null {
-  const quote = quoteOf(detail.presale);
-  const total = detail.terms?.supply.total ?? null;
-  if (readsInCoin(quote)) {
-    const coinPrice = exactDecimal(priceQuote);
-    return coinPrice === null || total === null || !/^(0|[1-9][0-9]*)$/.test(total)
-      ? null
-      : qs({ symbol: quote.symbol, decimals: coinPrice.scale + detail.presale.sale_decimals }, { usd: null, atoms: (coinPrice.n * BigInt(total)).toString() });
-  }
-  const price = decimal(priceUsd);
-  const supply = atomsValue(total, detail.presale.sale_decimals);
+/** A dollar price per token times the total supply, compact. */
+function dollarMcap({ presale, terms }: CommitSaleRead, priceUsd: string | null | undefined): string | null {
+  const price = decimal(priceUsd ?? null);
+  const supply = atomsValue(terms?.supply.total ?? null, presale.sale_decimals);
   return price === null || supply === null ? null : short(price * supply);
+}
+
+/** A price per token in the sale's coin times the total supply, compact and exact from the atoms. Null for a sale in dollars. */
+function coinMcap({ presale, terms }: CommitSaleRead, priceQuote: string | null | undefined): string | null {
+  const quote = quoteOf(presale);
+  const price = exactDecimal(priceQuote);
+  const total = terms?.supply.total;
+  if (!readsInCoin(quote) || price === null || !total || !U64.test(total)) return null;
+  return qs({ symbol: quote.symbol, decimals: price.scale + presale.sale_decimals }, { usd: null, atoms: (price.n * BigInt(total)).toString() });
 }
 
 /**
@@ -357,7 +361,7 @@ export function saleDialogLine(detail: CommitSaleRead, nowMs: number): string {
         : `Trading on ${venueName(sale.venue)} at ${times.toFixed(1)}× the presale price.`;
     }
     case "cancelled":
-      return "The target was missed, so everyone can claim a full refund.";
+      return `${BigInt(sale.raised_atoms) < BigInt(sale.target_atoms) ? "The target was missed" : "The sale was cancelled"}, so everyone can claim a full refund.`;
     case "closed":
       return "It closed. Blast is settling it on Sui; claims open once it has.";
     default:

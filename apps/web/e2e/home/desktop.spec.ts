@@ -12,7 +12,6 @@ import type { Locator, Page, Request } from "playwright-core";
 
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
-import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
 import { COINS, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
@@ -324,7 +323,7 @@ test("desktop: hotkeys remap, refuse a clash, swap with a holder, fire, persist 
   const preset = await openQuickBuySettings(page);
   await preset.getByRole("radio", { name: /^USDC/ }).and(page.locator('[aria-checked="true"]')).waitFor();
   await page.keyboard.press("Escape");
-  await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
+  await page.getByRole("heading", { name: "Buy preset", exact: true }).waitFor({ state: "hidden" });
   await page.locator("body").press("w");
   await page.getByRole("tab", { name: "Trending" }).and(page.locator('[aria-selected="true"]')).waitFor();
   await page.locator("body").press("?");
@@ -380,8 +379,11 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   await search.waitFor({ state: "hidden" });
   await page.keyboard.press("/");
   const swap = page.getByRole("dialog", { name: "Swap", exact: true });
+  // Search is still closing. Its return of the focus must not take it from Swap's amount.
+  await swap.waitFor();
+  await page.waitForTimeout(300);
   await page.keyboard.type("5");
-  assert.equal(await swap.getByRole("textbox", { name: "You pay", exact: true }).inputValue(), "5", "typing replaces the preset");
+  await assertEventually(async () => await swap.getByRole("textbox", { name: "You pay", exact: true }).inputValue() === "5", "typing replaces the preset");
   assert.equal(await search.count(), 0);
   await page.keyboard.press("Escape");
   await swap.waitFor({ state: "hidden" });
@@ -425,7 +427,7 @@ test("desktop: the header's money fits at every desktop width, and the Preset's 
       assert.ok(digits.right <= outer.right && ticker.left >= outer.left, `at ${width}px both values fit inside the option`);
     }
     await page.keyboard.press("Escape");
-    await page.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
+    await page.getByRole("heading", { name: "Buy preset", exact: true }).waitFor({ state: "hidden" });
     await page.locator("button[data-header-profile]:focus").waitFor();
     assert.ok(await balance.locator(":scope > svg").isVisible(), `portfolio drawer icon at ${width}px`);
     // Home keeps the external links in More and the sound controls together.
@@ -471,7 +473,7 @@ test("desktop: the ⚡ Preset's amount, pay coin and slippage reach the buy requ
   await pop.getByRole("radio", { name: "Slippage 3%" }).click();
   // Presets are shares of the pay balance: a quarter of the stub's 140.1 SUI.
   await pop.getByRole("radio", { name: "25% of your SUI, 35.025 SUI" }).click();
-  await pop.getByRole("heading", { name: "Quick Buy Settings", exact: true }).waitFor({ state: "hidden" });
+  await pop.getByRole("heading", { name: "Buy preset", exact: true }).waitFor({ state: "hidden" });
 
   const buy = home.buyButton("AUG");
   await assertEventually(async () => /35\.025 SUI/.test((await buy.getAttribute("aria-label")) ?? ""), "a 35.025 SUI pill");
@@ -857,8 +859,8 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     assert.match(hits.paint, /^rgb\(/, `the pinned switch is opaque (${hits.paint})`);
 
     // Tabbing out of the pinned switch into the cards lands below the pinned toolbar and switch, not under them.
-    // The window is tall enough to hold a card below the pinned bars (at 560px and a 20px root, none fits).
-    await page.setViewportSize({ width, height: 900 });
+    // The window is tall enough to hold a card between the pinned bars and the dock: 540px of card at a 20px root.
+    await page.setViewportSize({ width, height: 1100 });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await lanes.getByRole("radio", { name: "New" }).focus();
     await page.keyboard.press("Tab");
@@ -951,34 +953,32 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     // The pinned grid switch leaves with the cards. The compact list keeps the selected lane.
     await page.getByRole("radio", { name: "List" }).click();
     await panel.locator(".gc-tabs").waitFor({ state: "detached" });
-    await lanes.getByRole("radio", { name: "Graduated", checked: true }).waitFor();
+    // Three lanes fit side by side at 1440px, so only the narrow list still has a lane to pick.
+    if (width < 1440) await lanes.getByRole("radio", { name: "Graduated", checked: true }).waitFor();
+    else assert.equal(await panel.locator(".lane-hd").filter({ visible: true }).count(), 3);
     await panel.getByRole("heading", { name: "Graduated" }).waitFor();
     await page.setViewportSize({ width: 1920, height: 900 });
     await lanes.waitFor({ state: "hidden" });
   });
 }
 
-test("desktop: Posts switches from a list to a multi-column grid", async (t) => {
+test("desktop: Theses switch from a list to a multi-column grid", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
-  const post = (entry_id: string) => feedItem({
-    entry_id,
-    actor: { type: "address", address: FIXTURE_ADDRESS, short: "0x1a2b…9f0e" },
-    presale: fixturePresale({ icon_url: "" }),
-  });
-  await page.route(/\/api\/social\/feed\?/, (route) => route.fulfill({
-    json: feedPage({ items: [post("a:5000:1:0:0"), post("a:4999:1:0:0")], next_cursor: null }),
-  }));
   await row("MOON").waitFor();
   await page.getByRole("tab", { name: "Theses" }).click();
   const posts = page.getByRole("tabpanel", { name: "Theses" }).locator(".hp");
   await posts.nth(1).waitFor();
+  // The live list replaces the server's rows once: measure after it.
+  await assertEventually(async () => (await posts.nth(1).boundingBox()) !== null, "two theses are drawn");
   const firstInList = await posts.nth(0).boundingBox();
   const secondInList = await posts.nth(1).boundingBox();
   assert.ok(firstInList && secondInList && firstInList.x === secondInList.x && firstInList.y < secondInList.y);
   await page.getByRole("radio", { name: "Grid" }).click();
-  const firstInGrid = await posts.nth(0).boundingBox();
-  const secondInGrid = await posts.nth(1).boundingBox();
-  assert.ok(firstInGrid && secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y);
+  await assertEventually(async () => {
+    const firstInGrid = await posts.nth(0).boundingBox();
+    const secondInGrid = await posts.nth(1).boundingBox();
+    return !!firstInGrid && !!secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y;
+  }, "the theses stand side by side in the grid");
 });
 
 test("desktop: Trending gets new holder counts from a migrated coin's live pool", async (t) => {
@@ -1183,7 +1183,7 @@ test("desktop: the account menu includes display preferences and feedback opens 
   await menu.waitFor();
   assert.match(await menu.getByRole("menuitem", { name: "Profile" }).getAttribute("href") ?? "", /^\/@/);
   await menu.getByRole("menuitemradio", { checked: true }).waitFor();
-  for (const name of ["Settings", "Display", "Theme", "Keyboard shortcuts", "Home guide", "Quick Buy Settings", "Log out"]) {
+  for (const name of ["Settings", "Display", "Theme", "Keyboard shortcuts", "Home guide", "Buy preset", "Log out"]) {
     await menu.getByRole("menuitem", { name, exact: true }).waitFor();
   }
   assert.equal(await menu.getByRole("menuitem", { name: "Vesting" }).count(), 0);

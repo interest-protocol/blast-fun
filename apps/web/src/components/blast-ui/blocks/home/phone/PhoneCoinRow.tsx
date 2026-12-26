@@ -33,7 +33,7 @@ import standout from "../Standout.module.css";
 import { shownVolume } from "../card-figures.ts";
 import { holdersLabel } from "../holder-count-text.ts";
 import { launchStage, progressLead } from "../RowProgress.tsx";
-import { PresaleLead, SaleRaiseFigures } from "../PresaleTag.tsx";
+import { PresaleTag, SaleRaiseFigures } from "../PresaleTag.tsx";
 import { saleRaiseWords } from "../sale-raise.ts";
 
 export type PhoneCoinRowProps = Readonly<{
@@ -70,10 +70,13 @@ function rowClass(lane: PhoneLane, enter?: number, arrival?: number) {
 
 function TrendingFacts({ coin, blast, id }: Readonly<{ coin: PhoneCoin; blast: boolean; id: string }>) {
   return <span className="vh" id={id}>
-    {coin.holders ? holdersLabel(coin.holders) : null} {launchStage(coin, blast)}
+    {coin.holders ? holdersLabel(coin.holders) : null} {coin.presale ? null : launchStage(coin, blast)}
     {coin.sparkPeriod && hasSpark(coin.spark) ? ` Trend ${coin.sparkSpan ?? coin.sparkPeriod}` : null}
   </span>;
 }
+
+/** A sale's tag stands beside a short name where the row is wide enough. A longer name, or one with a rank, needs that room. */
+const tagPlace = (symbol: string, ranked: boolean) => (!ranked && symbol.length <= 7 ? "beside" : "below");
 
 /** A phone Home row. The quick buy is a separate button. */
 export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, pop, bought = 0, arrival, enter, trending, detailsPending, quickSell, pinned = false }: PhoneCoinRowProps) {
@@ -96,7 +99,7 @@ export function PhoneCoinRow({ coin, lane, quickBuy, onQuickBuy, busy = false, p
   ) : null;
 
   return (
-    <div className={clsx("m-qbw", styles.wrap)} data-trending={trending ? "" : undefined} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
+    <div className={clsx("m-qbw", styles.wrap)} data-sale={coin.presale ? tagPlace(coin.symbol, Boolean(trending)) : undefined} data-trending={trending ? "" : undefined} data-details-pending={detailsPending || undefined} data-sell={sell ? "" : undefined} ref={wrap}>
       {lane === "graduated" ? <LineLink {...link} held={Boolean(sell)} /> : <RichLink {...link} firstBuy={firstBuy} held={Boolean(sell)} showAge={lane === "new"} />}
       <div className={clsx(styles.actions, tradeStyles.phoneActions)}>
         {sell ? <span className={styles.sell}>{sell}</span> : null}
@@ -148,9 +151,11 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
       {paid && <PaidMark coin={coin.name} className={styles.paid} />}
       <span className="k-row-main" id={id + "-main"}>
         <span className="lr-l1">
-          <span className="lr-tk" data-long={coin.symbol.length > 14 || undefined}><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
+          <span className="lr-tk"><Ticker bare symbol={coin.symbol} /><span className="vh">, {coin.name}</span></span>
           {rank && <span className={clsx("num", styles.rank)}>#{rank}</span>}
-          {coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
+          {/* A sale's row has its tag where a coin's has Copy, or on the line below where that would squeeze the name (the CSS shows one). */}
+          {coin.presale ? <span className={styles.saleTag}><PresaleTag allowlisted={coin.presale.allowlisted} /></span>
+            : coin.address && <CopyControl className={styles.copy} aria-label={`Copy ${coin.name} address`} value={coin.address} />}
           {coin.postQuantum ? <CoinPostQuantumLink coinName={coin.name} digest={coin.postQuantum} size="sm" /> : null}
           {coin.hot ? <HotTag form="phone" /> : null}
         </span>
@@ -169,8 +174,7 @@ function RichLink({ coin, paid, className, enter, pop, rank, factsId, held = fal
 function RichByline({ coin, firstBuy, held, pop, showAge }: Pick<LinkProps, "coin" | "pop"> & Readonly<{
   held: boolean; showAge: boolean; firstBuy?: FirstBuyPress;
 }>) {
-  const progress = progressLead(!showAge || Boolean(coin.presale), coin.progress, coin.activity?.firstBuy);
-  return <CoinMeta board lead={coin.presale ? <PresaleLead allowlisted={coin.presale.allowlisted}>{progress}</PresaleLead> : progress}
+  return <CoinMeta board lead={coin.presale ? <PresaleTag allowlisted={coin.presale.allowlisted} /> : progressLead(!showAge, coin.progress, coin.activity?.firstBuy)}
     pop={pop} activity={coin.activity} age={coin.presale?.clock ?? (showAge ? coin.age : null)} compact holderChange={coin.holderChange} backers={coin.presale?.backers} holders={coin.holders}
     onFirstBuy={firstBuy} oneLine standout={coin.standout} tight={held} trail={hasLinks(coin.links) ? <Links links={coin.links} /> : null} />;
 }

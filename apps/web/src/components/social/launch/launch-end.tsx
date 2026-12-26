@@ -15,7 +15,7 @@ import styles from "./launch-card.module.css";
 export function launchVerb(state: LaunchState): string {
   if (state.stored?.payment_state === "waiting") return "Check payment";
   if (state.publishing) return "Resume launch";
-  if (state.missingCreatorX) return "Retry launch";
+  if (state.missingCreatorX) return "Try again";
   return state.draft.symbol ? `Launch $${state.draft.symbol}` : "Launch";
 }
 
@@ -37,7 +37,7 @@ function settledLaunch(state: LaunchState, payment: LaunchPayment): LaunchEnd | 
     };
   }
   if (payment.wrongWallet) return { facts: [], action: { verb: "Resume launch", block: { reason: "Switch to the original launching wallet", tone: "wrong" } } };
-  if (state.receiptError && state.publishing) return { facts: [], error: state.receiptError, action: { verb: "Retry progress", onPress: () => launchStore.set({ receiptError: null }) } };
+  if (state.receiptError && state.publishing) return { facts: [], error: state.receiptError, action: { verb: "Try again", onPress: () => launchStore.set({ receiptError: null }) } };
   if (payment.finish) return { facts: [{ label: "Your coin", value: "Live" }, { label: "Left to save", value: "Banner and links" }], action: { verb: "Finish saving" } };
   return null;
 }

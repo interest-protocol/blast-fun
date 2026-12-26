@@ -22,6 +22,7 @@ import type { OpenOrders } from "#web/components/launchpad/trade/orders/use-orde
 
 import { cashCoinOf } from "../app-home/desktop/desktop-home-model.ts";
 import type { usePortfolio } from "../app-home/portfolio";
+import { openWallet } from "../app-home/wallet";
 import { position, usePositionPreferences } from "../profile/use-marked-holdings.ts";
 import { recordState, resultNotice } from "../profile/trading-record.tsx";
 import { useWalletPnl } from "../profile/use-profile-data.ts";
@@ -71,7 +72,7 @@ export function MoneyLine(props: Parameters<typeof Figures>[0]) {
     <Figures {...props} />
     <div className={styles.moneyActions}>
       <KitButton onClick={() => run("openDeposit")} size="md">Deposit</KitButton>
-      <KitButton onClick={() => run("openWithdraw")} size="md">Withdraw</KitButton>
+      <KitButton onClick={() => openWallet("withdraw")} size="md">Withdraw</KitButton>
     </div>
   </section>;
 }

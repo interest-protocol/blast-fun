@@ -818,6 +818,7 @@ test("view: a presale raising now is tagged with its raise in the raise coin and
   assert.deepEqual(near(sui, "99970000000000", "100000000000000"), ["99.9K\u00a0SUI", "100K\u00a0SUI"], "just short of its target never reads as there");
   assert.deepEqual(near(usdc, "99970000000", "100000000000"), ["$99.9K", "$100K"]);
   assert.deepEqual([saleRaise({ ...sui, allowlisted: true }, NOW)?.allowlisted, saleRaise({ ...sui, allowlisted: false }, NOW)?.allowlisted], [true, false]);
+  assert.deepEqual([NOW, sale.end_ms].map((now) => saleRaise(sui, now)?.over), [undefined, true], "past its close nobody can join");
   assert.equal(saleRaise(coin("c"), NOW), null, "a curve coin is no presale");
   assert.equal(saleRaise({ ...sui, lifecycle: "migrated" }, NOW), null, "a migrated sale is a coin");
 
@@ -825,8 +826,8 @@ test("view: a presale raising now is tagged with its raise in the raise coin and
   const day = 86_400_000;
   assert.deepEqual([clock({ end_ms: NOW + 11.9 * day }), clock({ end_ms: NOW + 59_000 }), clock({ start_ms: NOW + 3.5 * 3_600_000, end_ms: NOW + day })],
     ["11d left", "<1m left", "Opens in 3h"]);
-  assert.deepEqual([clock({ end_ms: NOW }), clock({ end_ms: NOW, raised: sale.raise_target }), clock({}, "funded")], ["Ended", "Funded", "Funded"]);
-  assert.deepEqual([clock({ start_ms: 0, end_ms: 0 }, "pending"), clock({ start_ms: NOW + 2 * day, end_ms: NOW + 3 * day }, "pending"), clock({}, "cancelled")], ["Upcoming", "Opens in 2d", "Cancelled"]);
+  assert.deepEqual([clock({ end_ms: NOW }), clock({ end_ms: NOW, raised: sale.raise_target }), clock({}, "funded"), clock({ end_ms: NOW, participants: 0 }), clock({}, "closed")], ["Target missed", "Funded", "Funded", "Ended", "Target missed"]);
+  assert.deepEqual([clock({ start_ms: 0, end_ms: 0 }, "pending"), clock({ start_ms: NOW + 2 * day, end_ms: NOW + 3 * day }, "pending"), clock({}, "cancelled")], ["Upcoming", "Opens in 2d", "Refunds open"]);
 
   const bonding = homeCoinView(sui, liveFigures(sui), { column: "graduating", hot: false, nowMs: NOW });
   assert.equal(bonding.activity, undefined, "commits are not volume or trades");

@@ -12,13 +12,14 @@ import {
 import {
   PERSON_COLUMNS,
   Params,
-  addressesOfAccountsSql,
   firstCommitSql,
   identityJoinSql,
   latestThesisSql,
+  linksOfAccountsSql,
   personOf,
   quoteAtParSql,
   quoteUsdSql,
+  soleOwnerSql,
   usdSql,
   type PersonColumns,
 } from "@blast/core/modules/social/presales/sql.ts";
@@ -33,6 +34,8 @@ const MAX_COMMITS = 20;
 type FollowedRow = PersonColumns & Readonly<{
   followed_count: number;
   presale_id: string | null;
+  /** How many followed accounts backed the sale, also those past `MAX_FOLLOWED_PER_SALE`. */
+  backers: number;
   account_id: string;
   commitment_atoms: string;
   last_commit_ms: string;
@@ -84,32 +87,56 @@ function recentCommitsSql(wallets: string, presale: string, usd: string): string
  * placeholder), per presale and account, named by the position rule: each
  * wallet counts only when its account is public and shared both the account
  * and the wallet link no later than that wallet's first commit to the sale.
+ *
+ * Each step reads only what the one before kept: the sharing accounts' links,
+ * the positions those wallets hold in these sales, and only for these the
+ * wallet's one owner and its first commit. So a followed account without such a
+ * position costs its link alone. People, theses and commits are read last, for the sales
+ * and the backers `entries` can show (ties at either limit all come, and it cuts them).
+ *
  * Unpriced: `priceFollowed` adds the dollars from each sale's quote, so the
- * statement plans no price view. Identity is read once per grouped row.
- * One row carries only `followed_count` when no position matches.
+ * statement plans no price view. One row carries only `followed_count` when no position matches.
  */
 function followedSql(params: Params, viewer: string, presales: string): string {
-  const named = `SELECT pp.presale_id, o.account_id, pp.wallet, pp.commitment, pp.last_commit_ms
-      FROM (${addressesOfAccountsSql("followed.ids")}) o
-      JOIN social_accounts account ON account.account_id = o.account_id
-      JOIN chain_read_v1.presale_positions pp ON pp.wallet = o.address
+  return `SELECT * FROM (
+    WITH followed AS MATERIALIZED (
+      SELECT ARRAY(SELECT f.target_id::uuid FROM social_follows f
+        WHERE f.follower_account_id = ${params.add(viewer)}::uuid AND f.target_kind = 'account') AS ids
+    ), sharing AS MATERIALIZED (
+      SELECT ARRAY(SELECT a.account_id FROM social_accounts a
+        WHERE a.account_id = ANY(followed.ids) AND a.privacy = 'public' AND a.sharing_since IS NOT NULL) AS ids
+      FROM followed
+    ), held AS MATERIALIZED (
+      SELECT pp.presale_id, pp.wallet, pp.commitment, pp.last_commit_ms, link.account_id, link.linked_at
+      FROM (SELECT mine.account_id, mine.address, min(mine.linked_at) AS linked_at
+        FROM sharing CROSS JOIN LATERAL (${linksOfAccountsSql("sharing.ids")}) mine
+        GROUP BY mine.account_id, mine.address) link
+      JOIN chain_read_v1.presale_positions pp ON pp.wallet = link.address
       WHERE pp.presale_id = ANY(${presales}::text[])
-        AND account.privacy = 'public' AND account.sharing_since IS NOT NULL AND o.linked_at IS NOT NULL
-        AND extract(epoch FROM greatest(account.sharing_since, o.linked_at)) * 1000 <= ${firstCommitSql("pp.wallet", "pp.presale_id")}`;
-  const grouped = `SELECT n.presale_id, n.account_id, sum(n.commitment) AS commitment,
-        max(n.last_commit_ms) AS last_commit_ms, array_agg(n.wallet) AS wallets
-      FROM (${named}) n
-      GROUP BY n.presale_id, n.account_id`;
-  return `
-    SELECT cardinality(followed.ids) AS followed_count, g.presale_id, g.account_id::text AS account_id, ${PERSON_COLUMNS},
+    ), owned AS MATERIALIZED (
+      SELECT h.wallet, account.account_id, extract(epoch FROM greatest(account.sharing_since, h.linked_at)) * 1000 AS shared_ms
+      FROM (SELECT DISTINCT wallet, account_id, linked_at FROM held WHERE linked_at IS NOT NULL) h
+      JOIN social_accounts account ON account.account_id = h.account_id
+      WHERE ${soleOwnerSql("h.wallet", "h.account_id")}
+    ), backed AS MATERIALIZED (
+      SELECT h.presale_id, h.account_id, sum(h.commitment) AS commitment, max(h.last_commit_ms) AS last_commit_ms, array_agg(h.wallet) AS wallets,
+        rank() OVER (PARTITION BY h.presale_id ORDER BY sum(h.commitment) DESC) AS place
+      FROM held h JOIN owned o ON o.wallet = h.wallet AND o.account_id = h.account_id
+      WHERE o.shared_ms <= ${firstCommitSql("h.wallet", "h.presale_id")}
+      GROUP BY h.presale_id, h.account_id
+    ), sales AS MATERIALIZED (
+      SELECT presale_id, count(*)::int AS backers, rank() OVER (ORDER BY count(*) DESC) AS place FROM backed GROUP BY presale_id
+    )
+    SELECT cardinality(followed.ids) AS followed_count, g.presale_id, g.backers, g.account_id::text AS account_id, ${PERSON_COLUMNS},
       g.commitment::text AS commitment_atoms,
       g.last_commit_ms::text AS last_commit_ms,
       ${latestThesisSql("g.presale_id", "g.account_id")} AS why,
       ${recentCommitsSql("g.wallets", "g.presale_id", "round(a.usd_value, 2)::text")} AS commits
-    FROM (SELECT ARRAY(SELECT f.target_id::uuid FROM social_follows f
-        WHERE f.follower_account_id = ${params.add(viewer)}::uuid AND f.target_kind = 'account') AS ids) followed
-    LEFT JOIN LATERAL (${grouped}) g ON TRUE
-    ${identityJoinSql("g.account_id")}`;
+    FROM followed
+    LEFT JOIN (SELECT backed.*, sales.backers FROM backed JOIN sales ON sales.presale_id = backed.presale_id
+      WHERE sales.place <= ${PRESALE_VIEWER_MAX_IDS} AND backed.place <= ${MAX_FOLLOWED_PER_SALE}) g ON TRUE
+    ${identityJoinSql("g.account_id")}
+  ) read`;
 }
 
 /** What prices a sale's quote atoms: its decimals, whether it is a one-dollar quote, and USD per whole quote coin (null without a price). */
@@ -333,8 +360,7 @@ export async function readViewerBackedPresales(
     return rows.map((row) => row.presale_id);
   }, SHARED_CACHE_MS);
   const followed = await readFollowed(followingDatabase, viewerAccountId, inStatus, "status");
-  const counts = new Map<string, number>();
-  for (const row of followed) counts.set(row.presale_id, (counts.get(row.presale_id) ?? 0) + 1);
+  const counts = new Map(followed.map((row) => [row.presale_id, row.backers]));
   const summaries = await readSummaries(db, [...counts.keys()]);
   const ordered = summaries
     .sort((a, b) =>

@@ -85,7 +85,7 @@ export type WalletHostProps = Readonly<{
 /**
  * The V2 Home wallet, opened with `openWallet`: the desktop dialog (Deposit, Withdraw, Bridge), the phone
  * wallet sheet and its flow sheets, or (`place="drawer"`) a page inside the desktop portfolio drawer. It reads the Blast wallet
- * once per open (no polling), sends a withdrawal on the V1 path (`runWithdraw` with the wallet's own
+ * once per open, and again every few seconds while Deposit shows its address. It sends a withdrawal on the V1 path (`runWithdraw` with the wallet's own
  * signer and the per-request receipt) and opens sign-in instead for a visitor.
  */
 export function WalletHost({ frame, portfolio = null, sellAll = null, place = "sheet", active = true }: WalletHostProps) {

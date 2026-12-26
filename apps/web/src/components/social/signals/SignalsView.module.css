@@ -45,7 +45,7 @@
   /* A long ticker is cut before the money is. */
   .narrow { display: flex; min-inline-size: 0; }
   .narrow > * { white-space: pre; }
-  .narrow > :first-child { min-inline-size: 1.5rem; overflow: hidden; text-overflow: ellipsis; }
+  .narrow > :first-child { min-inline-size: 1ch; overflow: hidden; text-overflow: ellipsis; }
   .narrow > :last-child { flex: none; }
 }
 

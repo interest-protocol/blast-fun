@@ -74,6 +74,8 @@ export type DataListProps<T> = Readonly<{
   kept?: boolean;
   /** The message in the frame when there is no row: an `EmptyState`. */
   empty?: ReactNode;
+  /** There is no row to search or switch between: the message stands alone, without toolbar or column names. Known without it for a list with no switch. */
+  nothing?: boolean;
   /** Under the last row: the next page or what is folded away. */
   end?: ReactNode;
   /** For a list with no fixed length: only the rows near the screen are drawn. */
@@ -123,7 +125,7 @@ export function NoMatches({ what, onClear }: Readonly<{ what: string; onClear?: 
 }
 
 /** Under rows that are there, when some could not be read: `text` says which. */
-export function MissingRows({ text = "Some rows could not load.", retry }: Readonly<{ text?: string; retry: () => unknown }>) {
+export function MissingRows({ text = "Some rows couldn’t load.", retry }: Readonly<{ text?: string; retry: () => unknown }>) {
   return <><span role="status">{text}</span><RetryButton line retry={retry} /></>;
 }
 
@@ -159,6 +161,9 @@ function ListHead({ columns: [names, figures, narrow] }: Readonly<{ columns: Non
   </div>;
 }
 
+/** A list with a height of its own, and whether it keeps that once its rows are here. */
+const shortness = (short: number | undefined, kept: boolean) => !short ? undefined : kept ? "kept" : "";
+
 /**
  * The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as much as we can").
  * Search, one switch, two column names, then rows of one height: a mark, a name over one line, a
@@ -167,13 +172,15 @@ function ListHead({ columns: [names, figures, narrow] }: Readonly<{ columns: Non
  *
  * It draws what it is given. The screen owns the reads, the search and the order.
  */
-export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false }: DataListProps<T>) {
+export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false, nothing = !filter && !search?.value }: DataListProps<T>) {
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
+  const none = !pending && !items.length;
+  const bare = nothing && none;
   return <section aria-label={label} className={styles.list}>
-    <Bar filter={filter} search={search} />
-    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
-      {inset || !columns ? null : <ListHead columns={columns} />}
+    {bare ? null : <Bar filter={filter} search={search} />}
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={(bare && !!(search || filter)) || undefined} data-short={shortness(short, kept)} data-slot="data-list">
+      {inset || !columns || none ? null : <ListHead columns={columns} />}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}

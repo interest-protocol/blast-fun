@@ -26,6 +26,10 @@ import { MAX_PARTICIPANTS } from "@interest-protocol/blast-sdk/presale";
 
 export type PresaleTermsShare = Readonly<{ bps: number; amount: string }>;
 export type PresaleTermsRecipient = Readonly<{ address: string; bps: number; amount: string }>;
+/** How tokens unlock, counted from the claim: nothing before the cliff, everything after the duration. */
+export type PresaleTermsLock = Readonly<{ cliffMs: string; durationMs: string }>;
+/** `lock` is fixed when the sale is created: null pays the tokens out at launch, absent is unknown. */
+export type PresaleTermsTokenRecipient = PresaleTermsRecipient & Readonly<{ lock?: PresaleTermsLock | null }>;
 
 export type PresaleTerms = Readonly<{
   presaleId: string;
@@ -35,7 +39,7 @@ export type PresaleTerms = Readonly<{
     total: string;
     participants: PresaleTermsShare;
     liquidity: PresaleTermsShare;
-    recipients: readonly PresaleTermsRecipient[];
+    recipients: readonly PresaleTermsTokenRecipient[];
     protocol: PresaleTermsShare;
   }>;
   raise: Readonly<{
@@ -54,10 +58,16 @@ export type PresaleTerms = Readonly<{
    * (`hard_cap: null`). Null when the body does not say.
    */
   hardCap: boolean | null;
+  /** When that starts; absent without a hard cap, or when the body does not say. */
+  hardCapFromMs?: number;
+  /** How long after its end a funded sale may still launch; then everyone may take their money back. Absent when the body does not say. */
+  launchWindowMs?: number;
+  /** The coin's holders' part of the pool's trading fees, after Blast's own. Absent when the body does not say. */
+  holderFeeBps?: number;
   eligibleUncappedFromMs?: number;
   publicBuy?: Readonly<{ from_ms: number; min_atoms: string; hard_cap_from_ms: number | null }>;
   /** Claim-relative buyer vesting; absent on older projection responses. */
-  participantVesting?: Readonly<{ cliffMs: string; durationMs: string }> | null;
+  participantVesting?: PresaleTermsLock | null;
   /**
    * The migration pool's swap fee in millionths (`pool_tier.fee_rate`, the CLMM tier reserved before the sale's
    * creation and fixed with it: 2,500 is 0.25%). Null for an Aftermath sale (its venue carries none), a tier not
@@ -81,8 +91,9 @@ function atomsSchema(maximum: bigint = U64_MAX) {
     .pipe(z.string().refine((value) => BigInt(value) <= maximum));
 }
 
+const bpsSchema = atomsSchema(BASIS_POINTS_DENOMINATOR).transform(Number);
 const shareSchema = z.object({
-  bps: atomsSchema(BASIS_POINTS_DENOMINATOR).transform(Number),
+  bps: bpsSchema,
   amount: atomsSchema(),
 });
 const recipientSchema = shareSchema.extend({ address: addressSchema });
@@ -99,6 +110,11 @@ const vestingSchema = z
       BigInt(durationMs) <= U64_MAX &&
       BigInt(cliffMs) <= BigInt(durationMs),
   );
+// A lock this cannot read is unknown. It must neither hide the sale's other terms nor pass for "no lock".
+const tokenRecipientSchema = recipientSchema
+  .extend({ vesting: z.object({ terms: vestingSchema }).nullish().catch(undefined) })
+  .transform(({ vesting, ...recipient }) =>
+    vesting === undefined ? recipient : { ...recipient, lock: vesting && vesting.terms });
 const termsSchema = z.object({
   presale_id: z.string(),
   raise: z.object({
@@ -111,7 +127,7 @@ const termsSchema = z.object({
     total: atomsSchema(),
     participants: shareSchema,
     liquidity: shareSchema,
-    recipients: recipientsSchema,
+    recipients: z.array(tokenRecipientSchema).max(64),
     protocol: shareSchema,
     burnable: z.boolean().nullable().catch(null),
   }),
@@ -125,7 +141,14 @@ const termsSchema = z.object({
   windows: z.object({
     uncapped_from_ms: z.number().int().safe().nonnegative().nullish(),
     hard_cap_from_ms: z.number().int().safe().nonnegative().nullish(),
+    end_ms: z.number().int().safe().nonnegative().nullish(),
+    liquidity_deadline_ms: z.number().int().safe().nonnegative().nullish(),
   }).optional(),
+  fee_split: z
+    .object({ routes: z.array(z.object({ destination: z.object({ kind: z.string() }), bps: bpsSchema })) })
+    .nullish()
+    .catch(null),
+  protocol_fees: z.object({ lp_fee_meme_bps: bpsSchema, lp_fee_quote_bps: bpsSchema }).nullish().catch(null),
   uncapped: z.object({ access: z.union([
     z.literal("eligible"),
     z.object({ anyone: z.object({ min_commitment: atomsSchema() }) }),
@@ -169,6 +192,20 @@ export function presaleSplitIsFinal(body: unknown): boolean {
   return finalSplitSchema.safeParse(body).success;
 }
 
+/** An early close moves the end and the last day to launch together, so their distance is fixed and safe to keep. */
+function launchWindowOf(windows: z.infer<typeof termsSchema>["windows"]): Pick<PresaleTerms, "launchWindowMs"> {
+  if (windows?.end_ms == null || windows.liquidity_deadline_ms == null || windows.liquidity_deadline_ms <= windows.end_ms) return {};
+  return { launchWindowMs: windows.liquidity_deadline_ms - windows.end_ms };
+}
+
+/** Blast takes its part first, and may take another of the coin's side than of the quote's: the holders' is counted at the larger. */
+function holderFeeOf({ fee_split: split, protocol_fees: fees }: z.infer<typeof termsSchema>): Pick<PresaleTerms, "holderFeeBps"> {
+  if (!split || !fees) return {};
+  const whole = Number(BASIS_POINTS_DENOMINATOR);
+  const routed = split.routes.reduce((total, { destination, bps }) => total + (destination.kind === "holder_rewards" ? bps : 0), 0);
+  return { holderFeeBps: Math.floor((routed * (whole - Math.max(fees.lp_fee_meme_bps, fees.lp_fee_quote_bps))) / whole) };
+}
+
 /** The section 2.1 parts this reader keeps, or `TermsUnavailable` for a body off the contract. */
 export function parsePresaleTerms(presaleId: string, body: unknown): PresaleTerms {
   const parsed = termsSchema.safeParse(body);
@@ -192,6 +229,9 @@ export function parsePresaleTerms(presaleId: string, body: unknown): PresaleTerm
         : { kind: "open" },
     burnable: supply.burnable,
     hardCap: root.hard_cap,
+    ...(root.windows?.hard_cap_from_ms == null ? {} : { hardCapFromMs: root.windows.hard_cap_from_ms }),
+    ...launchWindowOf(root.windows),
+    ...holderFeeOf(root),
     ...(root.windows?.uncapped_from_ms != null && root.uncapped?.access === "eligible"
       ? { eligibleUncappedFromMs: root.windows.uncapped_from_ms }
       : {}),

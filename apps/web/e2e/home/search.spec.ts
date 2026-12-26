@@ -14,7 +14,7 @@ import type { Locator, Page } from "playwright-core";
 
 import { feedItem, fixturePresale, FIXTURE_NOW } from "../../test/fixtures/social/feed-fixtures.ts";
 import { listedType } from "../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
-import { COINS, openHome, type Frame } from "../lib/home.ts";
+import { COINS, openHome, showNewCoin, type Frame } from "../lib/home.ts";
 import { stub, STUB_URL } from "../lib/stub.ts";
 
 const SEARCH_PATH = process.env.E2E_SEARCH_PATH ?? "/";
@@ -259,6 +259,8 @@ for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone
     await page.route(/\/api\/social\/trades\/coins(\?|$)/, (route) => route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "Try again." } } }));
     await home.live();
     const copy = await stub.addCoin({ lane: "new", symbol: "HARBOR", name: "Harbor copy" });
+    // Home holds a new coin back until it is asked for, so nothing moves under a thumb.
+    await showNewCoin(page, page.getByRole("link", { name: /Harbor copy/ }).first());
     const nav = page.getByRole("navigation", { name: frame === "desktop" ? "Primary" : "Main" });
     await nav.getByRole("button", { name: "Search" }).click();
     const panel = page.getByRole("dialog").filter({ has: page.getByRole("combobox") });
@@ -266,7 +268,8 @@ for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone
     const coins = panel.getByRole("option").filter({ hasText: "HARBOR" });
     await field.fill("harbor");
     await field.press("Enter");
-    await coins.nth(1).waitFor();
+    // A phone's Search takes the copy from Trending, which is read again only every so often.
+    await coins.nth(1).waitFor({ timeout: 45_000 });
     assert.deepEqual(
       await coins.evaluateAll((rows) => rows.map((row) => decodeURIComponent((row.closest("a") ?? row.querySelector("a"))?.getAttribute("href") ?? ""))),
       [`/coin/${known}`, `/coin/${copy.coinType}`],

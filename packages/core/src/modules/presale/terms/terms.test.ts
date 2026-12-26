@@ -209,6 +209,15 @@ test("buyer vesting is read before any buyer claims and invalid terms fail close
   for (const value of [{ cliff_delay_ms: "1", period_duration_ms: "0", periods: "5" }, { cliff_delay_ms: "6", period_duration_ms: "1", periods: "5" }, { cliff_delay_ms: "0", period_duration_ms: "18446744073709551615", periods: "2" }]) assert.throws(() => parsePresaleTerms(ID, { ...BODY, participant_vesting: value }));
 });
 
+test("each token recipient's lock is read before launch, and one the reader cannot read is unknown, not unlocked", () => {
+  const [recipient] = BODY.supply.recipients;
+  const withVesting = (vesting: unknown) => parsePresaleTerms(ID, { ...BODY, supply: { ...BODY.supply, recipients: [{ ...recipient, vesting }] } }).supply.recipients[0]!;
+  assert.deepEqual(withVesting({ terms: { cliff_delay_ms: "60000", period_duration_ms: "60000", periods: "5" }, schedule: null }).lock, { cliffMs: "60000", durationMs: "300000" });
+  assert.equal(withVesting(null).lock, null);
+  assert.equal("lock" in withVesting(undefined), false);
+  assert.equal("lock" in withVesting({ terms: { cliff_delay_ms: "6", period_duration_ms: "1", periods: "5" }, schedule: null }), false);
+});
+
 test("only anyone access publishes a public commitment window", () => {
   const windows = { ...BODY.windows, uncapped_from_ms: BODY.windows.start_ms + 100, hard_cap_from_ms: BODY.windows.start_ms };
   const uncapped = { access: { anyone: { min_commitment: "1083560581" } } };
@@ -217,4 +226,25 @@ test("only anyone access publishes a public commitment window", () => {
   const eligible = parsePresaleTerms(ID, { ...BODY, windows, uncapped: { access: "eligible" } });
   assert.equal(eligible.publicBuy, undefined);
   assert.equal(eligible.eligibleUncappedFromMs, windows.uncapped_from_ms);
+  // The cap has its own start, whatever phases the sale has.
+  for (const phases of [{ uncapped }, { uncapped: { access: "eligible" } }, {}]) assert.equal(parsePresaleTerms(ID, { ...BODY, windows, ...phases }).hardCapFromMs, windows.hard_cap_from_ms);
+  assert.equal(parsePresaleTerms(ID, BODY).hardCapFromMs, undefined, "no cap has no start");
+});
+
+test("the time a sale has to launch is the distance to its last day, so an early close cannot make it stale", () => {
+  assert.equal(parsePresaleTerms(ID, BODY).launchWindowMs, 603_600_000);
+  const early = { ...BODY.windows, end_ms: BODY.windows.end_ms - 36_000_000, liquidity_deadline_ms: BODY.windows.liquidity_deadline_ms - 36_000_000 };
+  assert.equal(parsePresaleTerms(ID, { ...BODY, windows: early }).launchWindowMs, 603_600_000);
+  // A sale that is not shared yet has no windows.
+  assert.equal(parsePresaleTerms(ID, { ...BODY, windows: { ...BODY.windows, end_ms: 0, liquidity_deadline_ms: 0 } }).launchWindowMs, undefined);
+});
+
+test("the holders' part of the trading fees is counted after Blast's own", () => {
+  const routes = [{ destination: { kind: "address", address: ADDRESS }, bps: "5000" }, { destination: { kind: "holder_rewards" }, bps: "5000" }];
+  const holders = (fee_split: unknown, protocol_fees: unknown) => parsePresaleTerms(ID, { ...BODY, fee_split, protocol_fees }).holderFeeBps;
+  assert.equal(holders({ routes }, { lp_fee_meme_bps: "1500", lp_fee_quote_bps: "1500" }), 4250);
+  assert.equal(holders({ routes }, { lp_fee_meme_bps: "2000", lp_fee_quote_bps: "1500" }), 4000, "never more than both sides give");
+  assert.equal(holders({ routes: routes.slice(0, 1) }, { lp_fee_meme_bps: "1500", lp_fee_quote_bps: "1500" }), 0);
+  assert.equal(parsePresaleTerms(ID, BODY).holderFeeBps, undefined);
+  assert.equal(holders({ routes }, { lp_fee_meme_bps: "10001", lp_fee_quote_bps: "0" }), undefined, "off the contract: unknown");
 });

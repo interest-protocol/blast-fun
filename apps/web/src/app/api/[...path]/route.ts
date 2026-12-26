@@ -71,6 +71,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/browsing-history", ["GET", "HEAD", "POST"]],
   ["/api/launchpad/outcomes/commitments", ["POST"]],
   ["/api/social/trades/coins", ["GET", "HEAD"]],
+  ["/api/social/me/airdrops", ["POST"]],
   ["/api/social/me/launches", ["GET", "HEAD"]],
   ["/api/social/me/drafts", ["GET", "HEAD"]],
   ["/api/social/me/blast-workspace", ["GET", "HEAD", "PUT"]],

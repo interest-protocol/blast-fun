@@ -110,7 +110,7 @@ test("an unknown relationship cannot write; a failed read retries only the statu
   await act(async () => resolveRead(Response.json({ error: { code: "service_unavailable" } }, { status: 503 })));
   button = container.querySelector("button")!;
   assert.equal(button.disabled, false);
-  assert.match(button.textContent!, /Retry status/);
+  assert.match(button.textContent!, /Try again/);
   await act(async () => button.click());
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
   assert.equal(reads, 2);

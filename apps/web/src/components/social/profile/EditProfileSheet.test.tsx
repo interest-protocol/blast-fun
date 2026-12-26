@@ -150,7 +150,7 @@ test("OA-44: the gate's copy and structure: 89px avatar with the upload badge, t
   assert.equal(label.querySelector<HTMLElement>(".sr")!.textContent, "Change picture");
 
   assert.equal(s.querySelector("b")!.textContent, "Profile picture");
-  assert.ok(s.textContent.includes("PNG, JPG or WebP, up to 2 MB."));
+  assert.ok(!s.textContent.includes("up to 2 MB"), "a limit is said when a picture breaks it");
   assert.equal(buttonNamed("Upload photo"), null, "the badge replaces the old Upload photo button");
 
   assert.equal(s.querySelector<HTMLElement>("#edit-profile-name-msg")!.textContent, "");
@@ -399,16 +399,16 @@ test("while its read loads, the sheet holds every row's place", async (t) => {
 });
 
 test("a failed profile read shows its diagnostic without enabling a save", async (t) => {
-  await mount(t, null, null, undefined, "Your profile could not load. Close this and try again. Code: service_unavailable. Reference: profile-read-213.");
-  assert.match(sheet().textContent, /Code: service_unavailable/);
-  assert.match(sheet().textContent, /Reference: profile-read-213/);
+  await mount(t, null, null, undefined, "Your profile couldn’t load. Close this and try again. Code: service_unavailable. Reference: profile-read-213.");
+  assert.match(sheet().innerHTML, /Code: service_unavailable/);
+  assert.match(sheet().innerHTML, /Reference: profile-read-213/);
   blockedBy("Your profile can’t be edited here");
   assert.ok(isOff(main()));
 });
 
 test("a profile that did not load is read again from the button", async (t) => {
   let reads = 0;
-  await mount(t, null, null, undefined, "Your profile could not load.", undefined, undefined, () => void reads++);
+  await mount(t, null, null, undefined, "Your profile couldn’t load.", undefined, undefined, () => void reads++);
   blockedBy("Your profile didn’t load. Try again");
   await click(main());
   assert.equal(reads, 1);

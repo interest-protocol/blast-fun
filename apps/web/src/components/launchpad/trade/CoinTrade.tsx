@@ -413,7 +413,7 @@ function GraduatedSession({ page, active, children }: Readonly<{
       iconUrl={identity.iconUrl}
     />
   ) : (
-    <EmptyState title="Trading couldn't load" role="alert" action={<KitButton onClick={() => router.refresh()}>Try again</KitButton>}>
+    <EmptyState title="Trading couldn’t load" role="alert" action={<KitButton onClick={() => router.refresh()}>Try again</KitButton>}>
       The coin details could not be read. Try again shortly.
     </EmptyState>
   );

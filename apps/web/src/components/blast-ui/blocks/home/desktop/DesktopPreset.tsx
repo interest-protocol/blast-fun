@@ -72,7 +72,7 @@ function usePayKey(shown: boolean, popId: string, key: string | undefined, toggl
 }
 
 /**
- * Quick Buy Settings: what one ⚡ press spends and in which coin, set once and forgotten. It is
+ * Buy preset: what one ⚡ press spends and in which coin, set once and forgotten. It is
  * a preset, not a quick buy: its coin is also what every Sell pays out in, and its slippage covers
  * sells. Neutral on purpose, so pink stays on the ⚡ buttons that spend.
  */
@@ -122,7 +122,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
   return (
     <KitPopover handle={dock?.handle} triggerId={triggerId ?? null} onOpenChange={setOpen} open={shown}>
       <KitPopoverPopup anchor={fromDock ? undefined : profile} finalFocus={fromDock ? undefined : profile} className={clsx(kitSlots.lanePopup, styles.pop)} id={popId} placement={fromDock ? "above-end" : "below-end"}>
-        <KitPopoverTitle>Quick Buy Settings</KitPopoverTitle>
+        <KitPopoverTitle>Buy preset</KitPopoverTitle>
         <div className={styles.group}>
           <span className={styles.label} id={payId}>Buy with, sell to</span>
           <Seg aria-keyshortcuts={payKey ? keyShortcuts(payKey) : undefined} aria-labelledby={payId} className={styles.paySegment} fit onValueChange={switchPay} size="sm" value={pay}

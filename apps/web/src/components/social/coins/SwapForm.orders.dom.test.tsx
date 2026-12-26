@@ -725,7 +725,7 @@ async function openBuy(t: test.TestContext, held: Readonly<{ usdc: string; atoms
       wallet={{ status: "ready", address: now.address, fee: "wallet", coins: [usd, sui] }} extraCoins={[traded]}
       trading={{ signedIn: true, walletAddress: now.address, onSignIn: () => undefined, listCoins: async () => [],
         requestQuote: async () => ({ status: "error" }), trade: async () => assert.fail("opening the ticket trades nothing") }}
-      onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false} />
+      onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} />
   </CoinTradeRequest></SocialViewerProvider>)));
     // USDC is read first, and SUI only once there is none.
     await act(async () => settleQueries(client));

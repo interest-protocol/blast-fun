@@ -325,7 +325,8 @@ export function useHomeBoard({ initial, initialAt, nowMs, followed, tradeHistory
   useLayoutEffect(() => { boardRef.current = followedBoard; }, [followedBoard, boardRef]);
 
   // Stream pools only for visible fallback rows. The pool set changes at most once per delay.
-  const [inView, observeRow] = useRowsInView(usesPools);
+  // Each row that comes into view would draw all of Home again, so a scroll is heard once it rests.
+  const [inView, observeRow] = useRowsInView(usesPools, 200);
   const viewed = useMemo(() => followedBoard && usesPools && inView ? viewedPools(followedBoard, inView) : [], [followedBoard, usesPools, inView]);
   const poolKey = viewed.join(",");
   // The visible rows need coverage even before the subscription is applied.

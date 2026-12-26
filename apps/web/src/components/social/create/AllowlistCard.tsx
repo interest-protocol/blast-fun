@@ -1,11 +1,10 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { CrErr, CrMessage, CrSwitch } from "./fields";
+import { CrErr, CrMessage, CrSwitch, Info } from "./fields";
 import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
-import { cx, createSlots } from "./cx";
+import { cx } from "./cx";
 
 export type AllowlistActions = Readonly<{
   fileName: string | null;
@@ -17,16 +16,6 @@ export type AllowlistActions = Readonly<{
   onReview(): void;
   onDownload(): void;
 }>;
-
-function Info({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <Popover.Root>
-    <Popover.Trigger aria-label={label} className={cx(createSlots.info)}>ⓘ</Popover.Trigger>
-    <PopoverSurface
-      positioner={{ sideOffset: 8, collisionPadding: 16, className: cx("cr-info-layer") }}
-      popup={{ "aria-label": label, className: cx("cr-info-popup") }}
-    >{children}</PopoverSurface>
-  </Popover.Root>;
-}
 
 export function AllowlistCard({ actions, busy, count, error, input, onUpload, symbol }: Readonly<{
   actions?: AllowlistActions; busy: boolean; count: number | null; error: string; input: ReactNode; onUpload(): void; symbol: string;

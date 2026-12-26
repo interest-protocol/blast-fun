@@ -15,7 +15,7 @@ test("Sound switch thumbs stay inside their tracks after CSS minification", asyn
     return transform({ filename, code, minify: true }).code.toString();
   }).join("\n");
   const switches = [false, true].map(defaultChecked => renderToStaticMarkup(
-    createElement(Switch, { "aria-label": defaultChecked ? "Sound effects" : "Background music", variant: "settings", defaultChecked }),
+    createElement(Switch, { "aria-label": defaultChecked ? "Sound effects" : "Background music", defaultChecked }),
   )).join("");
   const browser = await chromium.launch({ executablePath: chromePath() });
   t.after(() => browser.close());
@@ -31,11 +31,12 @@ test("Sound switch thumbs stay inside their tracks after CSS minification", asyn
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     const positions = await insets();
-    assert.deepEqual(positions, [[3, 11, 19, 11], [19, 11, 3, 11]], `off/on insets at ${width}px`);
+    assert.deepEqual(positions, [[4, 4, 20, 4], [20, 4, 4, 4]], `off/on insets at ${width}px`);
     for (const control of await controls.all()) {
       await control.hover();
       await page.mouse.down();
-      assert.deepEqual(await insets(), positions, `held switch at ${width}px`);
+      // A held thumb stretches toward the middle and stays 4px from every edge.
+      assert.ok((await insets()).flat().every(inset => inset >= 4), `held switch at ${width}px`);
       await page.mouse.up();
     }
   }

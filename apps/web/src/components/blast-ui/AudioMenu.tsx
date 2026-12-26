@@ -19,7 +19,7 @@ import { usePhoneLayout } from "./use-shell-prefs.ts";
 
 function Music({ control }: Readonly<{ control: RefObject<HTMLButtonElement | null> }>) {
   const music = useSyncExternalStore(backgroundMusic.subscribe, backgroundMusic.getState, backgroundMusic.getInitialState);
-  const action = music === "failed" ? "Retry" : music === "paused" ? "Resume" : music === "blocked" ? "Play" : null;
+  const action = music === "failed" ? "Try again" : music === "paused" ? "Resume" : music === "blocked" ? "Play" : null;
   const title = <strong>Cozy Vinyl Groove</strong>;
   return <div className={styles.track}>
     <span aria-hidden="true" className={styles.record} data-playing={music === "playing"} />
@@ -47,7 +47,7 @@ function Music({ control }: Readonly<{ control: RefObject<HTMLButtonElement | nu
         ) : <span>{music === "playing" ? "Lo-fi · On repeat" : "Lo-fi · 3:08"}</span>}
       </>}
     </div>
-    <Switch ref={control} aria-label="Background music" checked={music !== "off"} data-background-music-toggle="" onCheckedChange={setBackgroundMusic} variant="settings" />
+    <Switch ref={control} aria-label="Background music" checked={music !== "off"} data-background-music-toggle="" onCheckedChange={setBackgroundMusic} />
   </div>;
 }
 
@@ -93,14 +93,14 @@ function Effects() {
       <Switch aria-label="Trades and alerts" checked={soundEnabled} onCheckedChange={(on) => {
         choose(on);
         if (on) preview("trades");
-      }} variant="settings" />
+      }} />
     </label>
     <label className={styles.row}>
       <span>Pages and menus{!soundEnabled && missing}</span>
       <Switch aria-label="Pages and menus" checked={pages} onCheckedChange={(on) => {
         saveLevels({ pages: on });
         if (on) preview("pages");
-      }} variant="settings" />
+      }} />
     </label>
     <div className={styles.row}>
       <span aria-hidden="true">Volume</span>

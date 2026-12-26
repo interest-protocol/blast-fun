@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -69,12 +70,12 @@ export function AllowlistReview({ parsed, fileName, symbol, busy, errors, upload
             <p className={cx("cr-list-summary")}>{parsed.n.toLocaleString("en-US")} wallets · Limits: {formatAmount(parsed.minAmount)}–{formatAmount(parsed.maxAmount)} {symbol}</p>
             {!saved ? <p>Accepting replaces your existing allowlist.</p> : null}
           </div>
-          {uploadError ? <div className={cx("cr-list-notice")} role="alert"><AlertCircleIcon /><div><strong>Your list couldn&apos;t upload</strong><p>{uploadError}</p></div></div> : null}
+          {uploadError ? <div className={cx("cr-list-notice")} role="alert"><AlertCircleIcon /><div><strong>Your list couldn&apos;t upload</strong><p><DiagnosticText message={uploadError} /></p></div></div> : null}
           <div aria-label="Allowlist wallets" className={cx("cr-list-scroll cr-list-body")} ref={scroll} role="region" tabIndex={0}>
             <table aria-label="Wallet contribution limits" className={cx("cr-list-table")}>
               <thead><tr><th scope="col">Wallet</th><th scope="col">Maximum ({symbol})</th></tr></thead>
               <tbody>
-                {parsed.entries.slice(start, start + PAGE_SIZE).map((entry) => <tr key={entry.wallet}><td><code>{entry.wallet}</code><span className={cx("cr-list-line")}>{saved ? "Saved row" : "CSV line"} {saved ? entry.line - 1 : entry.line}</span></td><td>{formatAmount(entry.amount)}</td></tr>)}
+                {parsed.entries.slice(start, start + PAGE_SIZE).map((entry) => <tr key={entry.wallet}><td><code title={entry.wallet}><span>{entry.wallet.slice(0, -8)}</span>{entry.wallet.slice(-8)}</code><span className={cx("cr-list-line")}>{saved ? "Saved row" : "CSV line"} {saved ? entry.line - 1 : entry.line}</span></td><td>{formatAmount(entry.amount)}</td></tr>)}
               </tbody>
             </table>
           </div>
@@ -120,7 +121,7 @@ function InvalidAllowlist({ parsed, errors, fileName, symbol, uploadError, focus
         {counts.map(([category, count]) => <li key={category}>{count} {CATEGORY_LABELS[category as AllowlistErrorCategory]}</li>)}
       </ul> : null}
       <p className={cx("cr-csv-rules")}>Addresses: the full Sui address, 0x and 64 characters. Amounts in {symbol}: positive plain numbers, no thousands separators, at most {parsed.decimals} decimal places. Amounts are never rounded.</p>
-      {uploadError ? <p className={cx("cr-csv-rules")}>{uploadError}</p> : null}
+      {uploadError ? <p className={cx("cr-csv-rules")}><DiagnosticText message={uploadError} /></p> : null}
     </header>
     <div aria-label="CSV diagnostics" className={cx("cr-csv-diagnostics")} role="region" tabIndex={0}>
       <ul className={cx("cr-list-errors")}>

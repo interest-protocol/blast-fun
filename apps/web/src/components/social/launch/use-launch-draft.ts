@@ -29,6 +29,7 @@ import { requestTradeQuote, tradeQuoteReader } from "../trades/trades-client";
 import { usePublishConfirmationToast, type PublishConfirmation } from "../use-publish-confirmation-toast";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import { useCaptureViewerScope, type SocialViewer } from "../SignInGate";
+import { fromPress, type TransactionPress } from "../transaction-delay.ts";
 import { COIN_STAYS_ADVICE } from "./launch-review-model";
 import { abandonLaunchDraft, fetchLaunchDrafts, fetchLaunchDraft, removeLaunchCover, reopenLaunchDraft, saveLaunchDraft, uploadLaunchCover, uploadLaunchLogo, type LaunchApiOptions, type LaunchApiResult } from "./launch-client";
 import { admittedLaunchDraft, awaitsDefaultAmounts, pausedCetusLaunchDraft, canRequestLaunchEdit, canResetToFreshLaunchDraft, canStartAnotherLaunchDraft, DRAFT_UNLOCKED, setLaunchStep, initialLaunchState, creationFeeOf, launchFeeOf, launchRecoveredLaunch, launchRefundNotice, launchStore, matchesStoredDraft, selectedPostQuantum, type LaunchDraftImages, type LaunchState } from "./launch-store";
@@ -361,7 +362,7 @@ export function useFreshLaunchReset(api: Api): () => void {
     }
     const retire = () => {
       const reportFailure = (sub: string) => {
-        if (scope()) toast("Reset couldn’t sync", { tone: "error", sub, action: { label: "Retry", onClick: retire } });
+        if (scope()) toast("Reset couldn’t sync", { tone: "error", sub, action: { label: "Try again", onClick: retire } });
       };
       void saveWithReloadWarning(() => queueLaunchWrite(old.accountId, async () => {
         if (!scope()) return;
@@ -1010,6 +1011,7 @@ function launchPaymentRouting(input: Readonly<{
 }
 
 async function runLaunch(
+  press: TransactionPress,
   api: Api,
   save: () => Promise<void>,
   privy: PrivyCoinSigner | null,
@@ -1085,6 +1087,7 @@ async function runLaunch(
       launchSuiMist: current.stored?.payment_state === "legacy" ? own : own - worker,
       paymentState: current.stored?.payment_state,
       refundsToDraft: current.stored?.recovery !== undefined,
+      press,
       ...(routing ? { payment: routing } : {}),
       sign: (bytes) => {
         requireSameDraft();
@@ -1251,7 +1254,7 @@ export function useLaunchPublish(api: Api, save: () => Promise<void>, privy: Ref
     const keepUnsavedDraft = () => saveFailedBeforeLaunch && launchStore.get().dirty && !launchStore.get().saveConflict;
     const submit = payment.finish
       ? finishConfirmedLaunch(current, api, sameDraft)
-      : runLaunch(api, saveForLaunch, privy.current, sameDraft, current, queries, captureConfirmation());
+      : fromPress((press) => runLaunch(press, api, saveForLaunch, privy.current, sameDraft, current, queries, captureConfirmation()));
     void submit
       .then((launchId) => {
         if (!sameDraft()) return;

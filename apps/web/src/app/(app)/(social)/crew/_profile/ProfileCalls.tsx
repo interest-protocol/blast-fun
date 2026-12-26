@@ -62,8 +62,8 @@ type Calls = ReturnType<typeof useCalls>;
 
 function NoCalls({ all, failed, posts, retry }: Calls) {
   if (all.length) return <NoMatches what="calls" />;
-  if (failed) return <ActivityError title="Calls could not load" retry={retry} />;
-  return posts.isError ? <ActivityError title="Calls could not load" /> : <EmptyActivity title="No calls yet" />;
+  if (failed) return <ActivityError title="Calls couldn’t load" retry={retry} />;
+  return posts.isError ? <ActivityError title="Calls couldn’t load" /> : <EmptyActivity title="No calls yet" />;
 }
 
 /** Under the last row: a read that is missing from the rows above, and the next page. */
@@ -92,6 +92,7 @@ export function ProfileCalls({ callsign, loading = false, nowMs }: Readonly<{ ca
     pending={calls.pending}
     search={{ placeholder: "Search calls", value: query, onChange: calls.pending ? undefined : text => set({ view, query: text }) }}
     filter={<ListSwitch aria-label="Calls shown" items={VIEWS} value={view} onValueChange={next => set({ view: next, query })} />}
+    nothing={!calls.all.length}
     empty={<NoCalls {...calls} />}
     end={endOf(calls)}
     virtual={shown.length > 60}

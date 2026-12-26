@@ -24,8 +24,6 @@ const PAGE_TITLE = { weight: "650", spacing: "-.04em", tabular: false };
 const FIGURE = { weight: "700", spacing: "-.02em", tabular: true };
 /** The 2026-10-27 boards' card figures: 650 at -.03em, tabular (Profile's 26px tiles, Create's 28px target, Rewards' and Settings' 30px totals). */
 const CARD_FIGURE = { weight: "650", spacing: "-.03em", tabular: true };
-/** R3-33: the coin sheet's header title is `.sheet h2`'s face at the gate's `.sheet .coin-top h2` weight (650), as the gate computes it. */
-const COIN_TITLE = { weight: "650", spacing: "-.025em", tabular: false };
 
 /** Each role's rule in the app, with the gate selector it stands for. */
 const ROLES = [
@@ -42,13 +40,10 @@ const ROLES = [
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-title`, { weight: "700", spacing: "-.035em", tabular: false }],
   ["components/social/create/create.module.css", `${SCOPE}.cr-launch-ticker`, { weight: "700", spacing: "-.02em", tabular: false }],
   ["components/social/rewards/Rewards.module.css", ".sideFig", CARD_FIGURE], // Rewards board: the side card's figure, 30/650
-  ["components/presale-pages/presales.module.css", `${SCOPE}.cd-big`, FIGURE], // .cd-big
-  ["components/social/coins/coins.module.css", "[data-blast-ui] .coinTop h2", COIN_TITLE], // .sheet .coin-top h2 (R3-33)
-  ["components/social/coins/coins.module.css", ".coinBal b", FIGURE], // .coin-bal b (R3-33's coin screen)
-  // The Sale and Coin boards (2026-10-27): the coin title, and the raise and price figures.
-  ["components/presale-pages/presales.module.css", `${SCOPE}.sale-raised > b`, { weight: "650", spacing: "-.04em", tabular: false }],
-  // The upcoming sale's allowlist answer (2026-11-20): the viewer's amount, set like the raise above.
-  ["components/presale-pages/presales.module.css", `${SCOPE}.access-figure > b`, { weight: "650", spacing: "-.04em", tabular: false }],
+  // A presale's first screen (2026-12-25): whether you can buy is the page's first read.
+  ["components/presale-pages/SaleFirstScreen.module.css", ".answer h2", { weight: "700", spacing: "-.02em", tabular: false }],
+  ["components/social/create/GuestDraftRecovery.module.css", ".recovery h1", { weight: "650", spacing: "-.03em", tabular: false }],
+  // The Coin board (2026-10-27): the price figure.
   ["components/blast-ui/blocks/coin/bonding-coin.module.css", ".marketPrice strong", { weight: "650", spacing: "-.04em", tabular: false }],
   // The Coin board's bonding block (`.gr-n`, 34/700 at -.02em, tabular): the coin page's own figure
   // role, where `.raised b` used to stand. The block it belonged to drew the amount paid in at hero
@@ -72,8 +67,8 @@ const ROLES = [
 /** Figures whose weight and tracking change by size or breakpoint, so they are listed here rather than as single-rule ROLES. */
 const REDESIGN_FIGURES = [
   'components/blast-ui/blocks/profile/CoinResultSheet.module.css .value',
-  // Claims' top line: how many claims are ready is the page's first read (2026-12-17).
-  'components/blast-ui/blocks/profile/Claims.module.css .summaryLine b',
+  // Claims' top line: the dollars that wait are the page's first read (2026-12-25).
+  'app/(app)/(social)/claims/Claims.module.css .total > b',
   // The wallet map's head: the share linked wallets hold is its first read, larger than the two beside it (2026-12-22).
   'components/blast-ui/blocks/coin/LinkedHolders.module.css .figures dd',
   // The boost and coin name forms: what is being bought is the form's first read (2026-12-22).

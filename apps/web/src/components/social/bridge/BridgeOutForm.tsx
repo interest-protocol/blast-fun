@@ -74,7 +74,10 @@ import { viewerSession } from "../viewer-session";
 
 type Approval = MayanBridgeOutTerms["approval"];
 type OutboundQuote = Readonly<{ approval: Approval; display?: MayanBridgeOutQuoteDisplay }>;
-export type BridgeOutFormProps = BridgeFormProps & Readonly<{ chainChoice: BridgeChainChoice; onFlip: MouseEventHandler<HTMLButtonElement> }>;
+/** The coin on Sui and the coin on the other network, whichever way the bridge runs. */
+export type BridgePair = Readonly<{ sui: "SUI" | "USDC"; chain: MayanBridgeOutput }>;
+
+export type BridgeOutFormProps = BridgeFormProps & Readonly<{ chainChoice: BridgeChainChoice; onFlip: MouseEventHandler<HTMLButtonElement>; opening?: BridgePair }>;
 type FeeReview = Readonly<{ pressKey: string; approval: Approval }>;
 const noToken = async () => null;
 const ZERO_ATOMS = 0n;
@@ -402,11 +405,11 @@ function outboundWork({ step, switchingTo, checking }: Readonly<{ step: string |
   return checking ? "Checking your last send…" : null;
 }
 
-export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice }: BridgeOutFormProps) {
+export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice, opening }: BridgeOutFormProps) {
   const { chain } = chainChoice;
   const info = CHAINS[chain];
-  const [from, setFrom] = useState<"SUI" | "USDC">("SUI");
-  const [to, setTo] = useState<MayanBridgeOutput>("native");
+  const [from, setFrom] = useState<BridgePair["sui"]>(opening?.sui ?? "SUI");
+  const [to, setTo] = useState<MayanBridgeOutput>(opening?.chain ?? "native");
   const [amount, setAmount] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

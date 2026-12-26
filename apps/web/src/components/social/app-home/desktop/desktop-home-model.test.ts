@@ -382,9 +382,9 @@ test("a tab's Filters keep rows inside each set range; an unknown figure fails a
   assert.deepEqual(withRange(filter, "mc", "min", "").ranges.mc, {});
 });
 
-test("a list grows by the board's step from each tab's first rows", () => {
+test("a list grows by its step from each tab's first rows", () => {
   assert.equal(shownRows("launches", 0), 9);
-  assert.equal(shownRows("launches", 2), 17);
+  assert.equal(shownRows("launches", 2), 13, "three lanes grow at once, so each takes two rows: twelve new rows in one go stop the scroll");
   assert.equal(shownRows("trending", 1), 22);
   assert.ok(shownRows("trending", 4) >= 50, "four reads can reach the last rows");
 });

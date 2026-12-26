@@ -20,9 +20,10 @@ import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { listOnly } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import { commitBlockers, type CommitBlocker } from "@blast/core/web/contracts/commit.ts";
-import type { CommitSale } from "@blast/core/modules/social/commit/quote.ts";
+import { acceptedAtoms, type CommitSale } from "@blast/core/modules/social/commit/quote.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import type { SocialPresaleViewerEntry } from "@blast/core/web/contracts/presales.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
@@ -39,6 +40,7 @@ import { tradableCoinView } from "../coins/swap-model";
 import { committedAtoms, recordLandedBuy } from "../landed-buys.ts";
 import { allowlistLeafQuery, presaleViewerQuery, walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
 import type { FeedOverlays } from "../feed-ui/shell-bridge";
+import { useCaptureActiveWallet } from "../use-active-wallet.ts";
 import { useSignInDraft } from "../sign-in-draft";
 import { useCaptureViewerScope, useSocialViewer, type SocialViewer } from "../SignInGate";
 import { useCommitClock } from "./commit-clock";
@@ -48,7 +50,7 @@ import { contributionReceipt, type ContributionReceipt } from "./commit-receipt"
 import type { CommitDialogProps, SaleDialogProps } from "./CommitDialog";
 import type { CommitBlastInput, CommitPanelProps } from "./CommitPanel";
 import { fetchCommitSale } from "./commit-client";
-import { COMMIT_COIN_DECIMALS, commitFactsAt, allowlistLeafOf, publicBuyActive, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, withRaise, type CommitSaleRead } from "./commit-view";
+import { COMMIT_COIN_DECIMALS, commitFactsAt, allowlistLeafOf, commitSaleOf, commitViewerOf, quoteCoinOf, sourceThroughName, withRaise, type CommitSaleRead } from "./commit-view";
 import { useSaleAround } from "./use-sale-around.ts";
 import type { CommitPhase, CommitResult, CommitSigner } from "./commit-flow";
 import { blastWalletSigner } from "./commit-signers";
@@ -170,7 +172,7 @@ function sharedViewerEntry(queries: QueryClient, api: SocialApiOptions, presaleI
 async function readViewerFacts(queries: QueryClient, api: SocialApiOptions, detail: CommitSaleRead, address: string | null): Promise<ViewerFacts> {
   const presaleId = detail.presale.presale_id;
   const quoteCoin = quoteCoinOf(detail.presale.quote_symbol);
-  const needsLeaf = detail.presale.allowlisted && !publicBuyActive(detail, Date.now());
+  const needsLeaf = listOnly(detail, Date.now());
   const [entry, leaf] = await Promise.all([
     sharedViewerEntry(queries, api, presaleId),
     // A cancelled shared read (sign-out, unmount) rejects; it reads as the failure the direct call returned.
@@ -230,6 +232,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const queries = useAppQueryClient();
   const walletScope = walletIdentityScope(viewer);
   const captureViewer = useCaptureViewerScope();
+  const captureWallet = useCaptureActiveWallet();
   const readIdentity = useCallback((signal?: AbortSignal) => readViewerWallet(captureViewer(), () => queries.fetchQuery(walletIdentityQuery(walletScope, api.getAccessToken)), signal),
     [api, captureViewer, queries, walletScope]);
   const { sale, wallet, facts, walletCoinsState, readAgain, readingAgain } = useCommitDialogRead(dialogSaleId, api, queries, viewer, readIdentity);
@@ -315,7 +318,7 @@ export function useCommitHost({ presaleDeployed, balances: shellBalances }: Comm
   const blastWith: ReturnType<typeof createCommitSender> = (...args) => {
     if (sending.current) return Promise.resolve({ ok: false, message: diagnosticMessage("A buy is already on its way. Check your wallet before trying again.", { code: "execution_unconfirmed" }) });
     sending.current = true;
-    return createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed, readAgain: readOpenForms })(...args)
+    return createCommitSender({ sameViewer: captureViewer(), stillActive: captureWallet(), api, privy, feel, toast, push, balances, queries, confirmed, readAgain: readOpenForms })(...args)
       .finally(() => { sending.current = false; });
   };
 
@@ -482,7 +485,10 @@ function contributionSub(
   return `Paid ${text} · ${receipt.symbol} presale${credit}`;
 }
 
-function createCommitSender({ api, privy, feel, toast, push, balances, queries, confirmed, readAgain }: Readonly<{
+function createCommitSender({ sameViewer, stillActive, api, privy, feel, toast, push, balances, queries, confirmed, readAgain }: Readonly<{
+  /** Both taken at the press: whether the same account is signed in, and whether it still trades with this wallet. */
+  sameViewer: () => boolean;
+  stillActive: (address: string) => boolean;
   api: SocialApiOptions;
   privy: RefObject<PrivyCoinSigner | null>;
   feel: ReturnType<typeof useFeelSound>;
@@ -552,6 +558,7 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
       sourceEntryId,
       allowlist: proof,
       onPhase: from.onPhase,
+      canSubmit: () => sameViewer() && stillActive(address),
     }));
     if (result.status === "pending") {
       try { toast("Contribution pending", { id: `commit:${result.digest}`, sub: result.message, transaction: { digest: result.digest, status: "pending" } }); } catch { /* Recovery remains pending if feedback is unavailable. */ }
@@ -564,10 +571,10 @@ function createCommitSender({ api, privy, feel, toast, push, balances, queries, 
     }
     if (confirmed.current.has(result.digest)) return { ok: true, digest: result.digest };
     confirmed.current.add(result.digest);
-    const receipt = contributionReceipt(target, result.amount);
-    // What landed is the built commitment (the swap's sealed `min_out` for a routed one), never the amount asked.
-    const landed = { atoms: BigInt(result.amount), decimals: target.quoteDecimals ?? COMMIT_COIN_DECIMALS[target.quoteCoin] ?? 0 };
-    showConfirmation(receipt, result.digest, from.onConfirmed, sourceEntryId === null ? null : through, input, landed);
+    // What landed is the built commitment (the swap's sealed `min_out` for a routed one), never the amount asked, less
+    // what a capped sale hands back.
+    const landed = { atoms: acceptedAtoms(target, BigInt(result.amount)), decimals: target.quoteDecimals ?? COMMIT_COIN_DECIMALS[target.quoteCoin] ?? 0 };
+    showConfirmation(contributionReceipt(target, landed.atoms.toString()), result.digest, from.onConfirmed, sourceEntryId === null ? null : through, input, landed);
     recordLandedBuy(queries, target, BigInt(before) + landed.atoms);
     moved(target.presaleId);
     return { ok: true, digest: result.digest };

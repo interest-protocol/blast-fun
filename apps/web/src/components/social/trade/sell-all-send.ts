@@ -5,6 +5,8 @@ import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage } from "#web/lib/errors.ts";
 
 import { SALE_FAILED } from "../app-home/trade-receipt-toast.tsx";
+import { TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
+import { fromPress, stoppable, type TransactionPress } from "../transaction-delay.ts";
 import { askForBatch, batchSigner, BatchStopped, ownObjects, sendBatch, sentTradeCheck, signBatch, type BatchAsk, type BatchDependencies, type BatchSigner, type Landed } from "./batch-send.ts";
 import { sentTrades, type SentTrade } from "./sent-trades.ts";
 import type { TradeKit, TradeLook } from "./trade-kit.ts";
@@ -85,27 +87,42 @@ function stopOf(error: unknown): SaleStop {
   return { kind: "failed", message: publicErrorMessage(error, "The sale stopped. Check your activity before trying again.") };
 }
 
+/** `lastFailed`: the sale right before this one failed on Sui. "Nothing was sent" is then not true of the press, so a no says that instead. */
+function whyStopped(error: unknown, press: TransactionPress, lastFailed: SaleStop | null): SaleStop {
+  // Escape reaches only a sale the wallet has not been asked for, so this one was never sent.
+  const stop: SaleStop = press.signal.aborted ? { kind: "cancelled", message: TRADE_NOT_SIGNED } : stopOf(error);
+  return stop.kind === "cancelled" ? lastFailed ?? stop : stop;
+}
+
 /** Sells the coins; it never throws, and says what sold, what stayed and why it stopped. */
-export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllInput): Promise<SellAllEnd> {
+export function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllInput): Promise<SellAllEnd> {
+  return fromPress((press) => sellFromPress(kit, input, press));
+}
+
+async function sellFromPress(kit: Pick<TradeKit, "batch">, input: SellAllInput, press: TransactionPress): Promise<SellAllEnd> {
   const sold: string[] = [];
   const kept = new Map<string, TradeBatchReason>();
   let received = 0n;
   let digest: string | null = null;
   let stopped: SaleStop | null = null;
+  let lastFailed: SaleStop | null = null;
   try {
     // Its code may never come: without an end, every ticked coin would stay locked.
-    const deps = await inTime(() => kit.batch(), STEP_MS, () => new Error(NOT_STARTED)).catch(() => ({ refused: NOT_STARTED }));
-    if ("refused" in deps) throw new BatchStopped(deps.refused);
+    const batch = await inTime(() => kit.batch(), STEP_MS, () => new Error(NOT_STARTED)).catch(() => ({ refused: NOT_STARTED }));
+    if ("refused" in batch) throw new BatchStopped(batch.refused);
+    const deps: BatchDependencies = { ...batch, presses: [press] };
     const { signer, asks } = await batchSigner(deps, input.walletAddress);
     let waiting = input.coins;
     let failures = 0;
     let walletPays = false;
     for (let sale = 1; waiting.length > 0; sale += 1) {
+      stoppable(press);
       // A sale shares the wallet's line with every other trade: its coins, and the gas a wallet may have to pay itself.
-      const { next, landed, failed, payer } = await inTurn(signer.address, null, () => sellOnce(deps, input, { coins: waiting, kept, signer, step: { sale, asks, walletPays, sold: sold.length } }));
+      const { next, landed, failed, payer } = await inTurn(signer.address, null, () => sellOnce(deps, input, { coins: waiting, kept, signer, step: { sale, asks, walletPays, sold: sold.length } }), undefined, press.signal);
       walletPays ||= payer === "wallet";
       // One that failed sold nothing, and still cost a wallet that pays its own fee.
       if (failed?.transaction) received += paidIn(failed.transaction, signer.address, input.payout);
+      lastFailed = failed?.stop.why ?? null;
       if (failed) {
         failures += 1;
         if (failures >= FAILURES_MAX || next.length === 0) throw failed.stop;
@@ -118,7 +135,7 @@ export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllI
       waiting = next;
     }
   } catch (error) {
-    stopped = stopOf(error);
+    stopped = whyStopped(error, press, lastFailed);
   }
   return { sold, received, digest, kept, stopped };
 }

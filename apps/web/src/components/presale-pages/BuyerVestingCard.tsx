@@ -44,14 +44,14 @@ export function BuyerVestingCard({ detail }: Readonly<{ detail: SocialPresaleDet
 }
 
 function BuyerTiming({ terms, pending }: Readonly<{ terms: BuyerTerms; pending: boolean }>) {
-  if (terms === undefined) return pending ? null : <p className={cx("plain")} role="status">The buyer schedule is unavailable.</p>;
+  if (terms === undefined) return pending ? null : <p className={cx("plain")} role="status">The buyer schedule couldn’t load.</p>;
   return <dl className={cx("kv")}>{unlockRows(terms).map(({ label, value }) => <Row icon={<ClockIcon />} key={label} label={label}>{value}</Row>)}</dl>;
 }
 
 function BuyerBalances({ detail, pending }: Readonly<{ detail: SocialPresaleDetail; pending: boolean }>) {
   const terms = detail.terms?.buyer_vesting;
   const totals = detail.buyer_vesting;
-  if (!totals) return terms && !pending ? <p className={cx("plain")} role="status">Buyer balances are unavailable.</p> : null;
+  if (!totals) return terms && !pending ? <p className={cx("plain")} role="status">Buyer balances couldn’t load.</p> : null;
   if (!terms && totals.schedules === 0) return null;
   const outstanding = terms && detail.terms && detail.presale.phase === "trading"
     ? BigInt(detail.terms.supply.participants.amount) - BigInt(totals.total)

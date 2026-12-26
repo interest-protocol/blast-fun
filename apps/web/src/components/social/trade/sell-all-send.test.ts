@@ -6,8 +6,10 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
 import { BATCH_COIN, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
 import { sellAllCoins, type SellAllEnd, type SellAllInput, type SellAllStep } from "./sell-all-send.ts";
 import { saveSentTrade, sentTrades } from "./sent-trades.ts";
 import { inTurn } from "./trade-turns.ts";
@@ -54,9 +56,18 @@ test("coins that all stay do not stop the ones that wait behind them", async () 
   assert.deepEqual([end.sold, end.kept.size, end.stopped, world.signed.length], [[KITE], 2, null, 1]);
 });
 
+test("the coins past the hundred one request holds are sold in the next sale", async () => {
+  const { world, input } = seller("0xe1");
+  const coins = Array.from({ length: 101 }, (_, at) => ({ coinType: fixtureCoinType(`C${at}`), symbol: `C${at}`, atoms: "7", minOut: 30n }));
+  const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, coins });
+  assert.deepEqual([end.stopped, world.requests.map((asked) => asked.length)], [null, [100, 1]]);
+  assert.deepEqual(end.sold, coins.map(({ coinType }) => coinType));
+});
+
 test("a server that puts every coin off is not asked for ever", async () => {
   const { world, sell } = seller("0xd3");
-  world.answer = (build) => without(build, { later: [MOON, NOVA, KITE] });
+  // A page that went on asking would get its sale at the third.
+  world.answer = (build) => world.requests.length > 2 ? build : without(build, { later: [MOON, NOVA, KITE] });
   assert.equal((await sell()).stopped?.kind, "failed");
   assert.equal(world.requests.length, 1);
 });
@@ -66,6 +77,32 @@ test("a no in the wallet sends nothing and says so calmly", async () => {
   world.sign = async () => { throw new Error("User rejected the request"); };
   const end = await sell();
   assert.deepEqual([end.stopped?.kind, end.sold, world.sent], ["cancelled", [], []]);
+});
+
+test("Escape while a sale is built stops it before its countdown, and what an earlier one sold stays sold", async (t) => {
+  const { counted, escape } = countdownOn(t);
+  const { world, sell } = seller("0xe5");
+  world.answer = (build) => {
+    if (world.requests.length === 1) return without(build, { later: [KITE] });
+    escape();
+    return build;
+  };
+  const end = await sell();
+  assert.deepEqual([end.sold, end.stopped], [[MOON, NOVA], { kind: "cancelled", message: TRADE_NOT_SIGNED }]);
+  assert.deepEqual([counted, world.signed.length], [["Sell all"], 1]);
+});
+
+test("Escape takes a sale out of the line behind another trade", async (t) => {
+  const { escape } = countdownOn(t);
+  const { address, world, sell } = seller("0xe6");
+  const before = Promise.withResolvers<void>();
+  t.after(() => before.resolve());
+  void inTurn(address, null, () => before.promise);
+  const sale = sell();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  escape();
+  const end = await Promise.race([sale, new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_000))]);
+  assert.deepEqual([end?.stopped, world.requests], [{ kind: "cancelled", message: TRADE_NOT_SIGNED }, []]);
 });
 
 test("a coin that fails on Sui stays, and the others are sold without it", async () => {
@@ -81,6 +118,26 @@ test("a coin that fails on Sui stays, and the others are sold without it", async
   assert.deepEqual([end.sold, end.received, end.kept, end.stopped], [[MOON, KITE], 86n, new Map([[NOVA, "try_again"]]), null]);
   assert.deepEqual(world.requests, [[MOON, NOVA, KITE], [MOON, KITE]]);
   assert.deepEqual(steps.map(({ sold }) => sold), [0, 0, 0, 0, 0, 0], "the failed transaction sold nothing");
+});
+
+test("a no after a sale that failed on Sui still says that it failed, with its digest", async (t) => {
+  const { escape } = countdownOn(t);
+  for (const [seed, no] of [["0xe7", "escape"], ["0xe8", "wallet"]] as const) {
+    const { world, sell } = seller(seed);
+    world.outcome = () => stoppedAt(1);
+    const sign = world.sign;
+    world.answer = (build) => {
+      if (world.requests.length === 1) return build;
+      if (no === "escape") escape();
+      else world.sign = async () => { throw new Error("User rejected the request"); };
+      return build;
+    };
+    const { sold, kept, stopped } = await sell();
+    world.sign = sign;
+    assert.ok(stopped?.kind === "failed" && stopped.digest === world.sent[0], `${no}: ${JSON.stringify(stopped)}`);
+    assert.match(stopped.message, /failed on Sui/);
+    assert.deepEqual([sold, [...kept], world.sent.length], [[], [[NOVA, "try_again"]], 1]);
+  }
 });
 
 test("200 coins go out sixteen at a time, and each step says how many are sold", async () => {
@@ -114,10 +171,10 @@ test("a sale Sui does not show yet blocks the next one for three minutes, and on
   assert.deepEqual([stopped.coins, sold], [[MOON, NOVA, KITE], []], "nobody says it sold");
   assert.deepEqual(sentTrades(address).map(({ sellAll }) => sellAll), [true], "a reload knows it was a Sell all");
 
+  world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
   assert.match(((await sell()).stopped as { message: string }).message, /last sale is still going through/);
   assert.equal(world.requests.length, 1, "a second press asks for nothing while the first may land");
 
-  world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
   t.mock.timers.tick(2 * 60_000);
   assert.match(((await sell()).stopped as { message: string }).message, /last sale is still going through/);
 
@@ -199,13 +256,14 @@ test("a buy of the same coin that Sui does not show yet holds up no sale", async
   assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
 });
 
-test("a sale of a coin on its curve is kept with its curve, so the coin's own page hears of it", async (t) => {
+test("a sale of a coin on its curve names the curve to the server and keeps it, so the coin's own page hears of it", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
   const { address, world, input } = seller("0xd9");
   world.outcome = () => null;
   const selling = sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.map((coin) => coin.symbol === "MOON" ? { ...coin, launchId: "0x1a" } : coin) });
   await pass(t.mock.timers, 50_000);
   await selling;
+  assert.deepEqual(world.curves, [["0x1a", undefined, undefined]]);
   assert.deepEqual(sentTrades(address)[0]?.coins.map(({ launchId }) => launchId), ["0x1a", undefined, undefined]);
 });
 

@@ -23,7 +23,6 @@
   "apps/web/src/components/social/commit/InlineCommit.test.tsx",
   "apps/web/src/components/social/create/CreateScreen.test.tsx",
   "apps/web/src/components/social/feed-query.test.tsx",
-  "apps/web/src/components/social/launch-rewards/LaunchRewards.test.tsx",
   "apps/web/src/components/social/notifications/use-notification-arrivals.test.tsx",
   "apps/web/src/components/social/profile/ConnectionsView.test.tsx",
   "apps/web/src/components/social/profile/EditProfileSheet.test.tsx",

@@ -34,6 +34,7 @@ import { useHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { usePhoneLayout, useRememberedAmounts } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { shellHeaderSession } from "./use-header-account-state.ts";
 import { ShellPhone } from "./ShellPhone";
+import { PageWallet } from "./app-home/wallet";
 import { ShellDesktopHeader } from "./ShellDesktopHeader.tsx";
 
 import { AccountAvatar } from "./AccountAvatar";
@@ -171,7 +172,9 @@ function useBoardPanel(home: boolean) {
     onHotkeys: () => setBoardPanel("hotkeys"),
     swapKey,
   }, [home, swapKey]);
-  if (home && boardPanel) setBoardPanel(null);
+  // Closed once another page has made room for Home, never while Home is drawn: if that drawing is given up, React takes
+  // the window's own close for no change (as in RouteFeedback).
+  useEffect(() => home ? undefined : () => setBoardPanel(null), [home]);
   return { settings, panel: home ? null : boardPanel, closePanel: () => setBoardPanel(null) };
 }
 
@@ -263,6 +266,7 @@ function SocialShellContent({
             walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
           <ShellSwap home={home} key={home ? "home-swap" : "page-swap"} />
           <CoinsOverlay />
+          <PageWallet home={home} />
           <CelebrationHost />
           <ThesisWindow />
           <LiveQueries />

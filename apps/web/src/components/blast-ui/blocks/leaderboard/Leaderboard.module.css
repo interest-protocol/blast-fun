@@ -214,14 +214,12 @@
 }
 .asOf {
   display: block;
+  white-space: nowrap;
   line-height: 1rem;
   text-align: right;
 }
 .step .asOf {
   text-align: center;
-}
-.keep {
-  white-space: nowrap;
 }
 .top {
   display: flex;
@@ -249,7 +247,7 @@
   box-shadow: 0 0 0 1.5px var(--card);
   border-radius: 50%;
 }
-.pile > span + span {
+.pile > span:not(:first-child) {
   margin-left: -0.25rem;
 }
 .more {
@@ -1131,9 +1129,6 @@
     inset: 0.125rem 0.125rem auto auto;
   }
 }
-.rulePhone {
-  display: none;
-}
 .ruleAsk {
   position: relative;
   padding: 0;
@@ -1166,12 +1161,6 @@
   }
   .main [data-page-head] > div:first-child > :first-child {
     grid-column: 1 / -1;
-  }
-  .ruleWide {
-    display: none;
-  }
-  .rulePhone {
-    display: contents;
   }
   .search {
     flex-basis: 100%;

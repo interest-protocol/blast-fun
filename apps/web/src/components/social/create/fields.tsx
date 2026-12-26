@@ -15,9 +15,10 @@ import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.t
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
+import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
-import { CheckIcon, ImageIcon } from "#web/components/blast-ui/Icons.tsx";
+import { AlertCircleIcon, CheckIcon, ImageIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
 import { fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
 import type { SignLabel } from "./create-review-model";
@@ -172,6 +173,7 @@ function CrStandardIn(props: CrInProps) {
 export function CrErr({ path, message }: Readonly<{ path: string; message: string }>) {
   return (
     <span className={cx("cr-err")} data-err={path} id={`cr-error-${path}`} role="status">
+      {message ? <AlertCircleIcon strokeWidth={2} /> : null}
       <DiagnosticText message={message} />
     </span>
   );
@@ -188,6 +190,17 @@ export function CrMessage({ help, helpId, children }: Readonly<{ help?: ReactNod
       {help ? <span className={cx("cr-help")} id={helpId}>{help}</span> : null}
     </span>
   );
+}
+
+/** A detail that most people need once: behind a button beside what it is about, never a line on the page. */
+export function Info({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
+  return <Popover.Root>
+    <Popover.Trigger aria-label={label} className={cx(createSlots.info)}>ⓘ</Popover.Trigger>
+    <PopoverSurface
+      positioner={{ sideOffset: 8, collisionPadding: 16, className: cx("cr-info-layer") }}
+      popup={{ "aria-label": label, className: cx("cr-info-popup") }}
+    >{children}</PopoverSurface>
+  </Popover.Root>;
 }
 
 /** Texts that take turns in one place, which stays as tall as the longest. */
@@ -303,7 +316,7 @@ export function CrTotal({ bps }: Readonly<{ bps: number }>) {
       {pctText(bps)}
     </span>
   ) : (
-    <span className={cx("cr-total bad")}>{pctText(bps)} of 100%</span>
+    <span className={cx("cr-total bad")}><AlertCircleIcon />{pctText(bps)} of 100%</span>
   );
 }
 

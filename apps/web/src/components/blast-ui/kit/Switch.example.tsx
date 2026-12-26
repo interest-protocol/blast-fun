@@ -42,11 +42,11 @@ const examples: KitExample[] = [
       <div className={clsx("k-glass-thick is-solid", styles.panel)}>
         <div className={styles.row}>
           <span id="switch-music-l">Background music</span>
-          <Switch aria-labelledby="switch-music-l" variant="settings" />
+          <Switch aria-labelledby="switch-music-l" />
         </div>
         <div className={styles.row}>
           <span id="switch-settings-l">Background music</span>
-          <Switch aria-labelledby="switch-settings-l" defaultChecked variant="settings" />
+          <Switch aria-labelledby="switch-settings-l" defaultChecked />
         </div>
       </div>
     ),

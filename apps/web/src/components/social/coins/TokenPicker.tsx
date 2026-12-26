@@ -26,10 +26,11 @@ import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import type { CoinSheetTrading } from "./SwapForm";
-import type { HoldingsLoader, HoldingsPage } from "./CoinBrowser";
 import {
   rowMarks,
   withPreferredCoins,
+  type HoldingsLoader,
+  type HoldingsPage,
   type WalletCoinCatalogPage,
   type WalletCoinView,
 } from "./coin-model";
@@ -175,7 +176,7 @@ function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string
                 cursor,
                 message: publicErrorMessage(
                   error,
-                  "More coins could not load. Try searching again.",
+                  "More coins couldn’t load. Try searching again.",
                   "service_unavailable",
                 ),
               }));
@@ -531,7 +532,7 @@ function PickerStatus({
   ) : failed ? (
     <p className={styles.tpEmpty} role="status">
       {message ??
-        diagnosticMessage("More coins could not load. Try searching again.", {
+        diagnosticMessage("More coins couldn’t load. Try searching again.", {
           code: "service_unavailable",
         })}
     </p>
@@ -699,7 +700,7 @@ function usePickerHoldings(
                     : undefined,
                 error: publicErrorMessage(
                   error,
-                  "Your coins could not load. Try again.",
+                  "Your coins couldn’t load. Try again.",
                 ),
               }));
           });

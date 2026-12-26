@@ -52,7 +52,7 @@ export type CoinRecord = Readonly<{
  */
 export async function readCoinSummary(asset: CoinAsset): Promise<(CoinSummary & Readonly<{ checkpoint: number | null }>) | null> {
   const read = await readCoinMarketSummary(asset.coin_type, marketReads());
-  if (read.status === "unavailable") throw new Error("The coin's market summary could not load.");
+  if (read.status === "unavailable") throw new Error("The coin's market summary couldn’t load.");
   return read.data.kind === "answer" && read.provenance.network === asset.network ? { ...read.data.value, checkpoint: read.provenance.checkpoint } : null;
 }
 

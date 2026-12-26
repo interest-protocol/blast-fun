@@ -12,7 +12,7 @@ const examples: KitExample[] = [
     result={<SheetResult amount="+$310.20" pct="+33.4%" tone="up" />}
     lines={[{ key: "coins", label: "Sold", value: "1,204,118.55 KITE" }, { key: "quote", label: "Received", value: "301.22 SUI" }, { key: "time", label: "Time", value: "2026-12-22 14:02 UTC" }]} /> },
   { id: "coin-sheet-note", title: "No result, and why", frame: "both", height: 480, render: () => <ExampleCoinResultSheet actions={actions} label="Value" mark={mark} title="KITE" value="$52.80"
-    result={<SheetNote>The purchase cost is unknown.</SheetNote>}
+    result={<SheetNote>No price or cost for this coin yet.</SheetNote>}
     facts={[{ key: "amount", label: "Amount", value: "20 KITE" }, { key: "cost", label: "Cost", value: "—" }]} /> },
 ];
 

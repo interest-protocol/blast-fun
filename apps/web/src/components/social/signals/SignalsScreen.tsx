@@ -20,6 +20,7 @@ import { rowBuy, type RowBuy } from "../app-home/phone-home-model.ts";
 import { useCoinBuy, useQuickBuys, useQuickPreset, type QuickBuys } from "../app-home/use-home-controller.ts";
 import { usePayBalances } from "../app-home/use-home-rows.ts";
 import { quickBuyPill, useQuickBuy, type QuickBuyTap } from "../app-home/use-quick-buy.tsx";
+import { openWallet } from "../app-home/wallet/index.ts";
 import { tradeCoinOf } from "../coin-home/home-model.ts";
 import { useCoinMarkets } from "../coin-home/use-coin-markets.ts";
 import { encodeTradeAction } from "../coins/swap-model.ts";
@@ -294,7 +295,7 @@ function useRowActions({ claims, market, now }: Readonly<{ claims: ReturnType<ty
         const word = claimWord(view);
         return <DoButton claim busy={view.state === "claiming"} done={word === "Claimed" || word === "Sent"} label={word} name={say(word)} onPress={() => claims.run(press.target)} />;
       }
-      case "wallet": return <DoButton label="Set up" name="Set up your wallet to claim" onPress={() => { run("openFund"); }} />;
+      case "wallet": return <DoButton label="Set up" name="Set up your wallet to claim" onPress={() => openWallet("deposit")} />;
       case "open": return <DoButton href={href} label="View" name={say("View claim")} />;
       // The button says why it is off when the words fit; a launcher's sale is on the coin's page.
       case "sold": return press.by === "Dev" ? <DoButton done label="Dev sold" name={say("Dev sold")} /> : <DoButton href={href} label="View" name={`View ${mark.symbol}`} />;

@@ -273,6 +273,9 @@ export const TABLE_OWNERSHIP = {
     // 0100: withdrawals over the removed Circle bridge, kept as history. The claims below serve the Mayan bridge.
     "social_bridge_withdrawals",
     "social_bridge_withdraw_claims",
+    // 0240: each batch of an airdrop, written right before the browser sends it, so a wallet has one airdrop at a time.
+    "social_airdrop_runs",
+    "social_airdrop_sends",
     // 0135: each account's creator-recipient commitment, minted once.
     "social_creator_commitments",
     // Read-only views: PostgreSQL refuses a write to any of them.

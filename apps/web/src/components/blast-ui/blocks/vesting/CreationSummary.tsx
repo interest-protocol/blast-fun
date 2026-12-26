@@ -92,13 +92,12 @@ export function LiveSummary({
     <>
       <div className={createStyles.summaryHeading}>
         <h2>Your vesting</h2>
-        <span>Sui Mainnet · All times UTC</span>
+        <span>UTC</span>
       </div>
       <div className={createStyles.summaryAmount}>
         {coin && <CoinMark coin={coin} size={34} />}
         <SummaryAmount compact={summary.compact} exact={summary.totalLabel} />
       </div>
-      <p>Locked in full at creation</p>
       <SmoothHeight>
         <dl className={styles.details}>
           <div>

@@ -30,7 +30,7 @@ class ToolBoundary extends Component<{ children: ReactNode }, { failed: boolean 
   render() {
     if (!this.state.failed) return this.props.children;
     return <div role="alert">
-      <DiagnosticText message={diagnosticMessage("This section could not load.", { code: "section_unavailable" })} />
+      <DiagnosticText message={diagnosticMessage("This section couldn’t load.", { code: "section_unavailable" })} />
       <KitButton size="sm" variant="text" onClick={() => window.location.reload()}>Reload</KitButton>
     </div>;
   }

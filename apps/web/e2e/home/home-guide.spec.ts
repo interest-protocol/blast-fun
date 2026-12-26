@@ -57,6 +57,8 @@ for (const frame of ["desktop", "phone"] as const) {
       // On short phones Launch stage covers part of Buy. Point to the profile menu instead.
       await check(4, "button[data-header-profile]");
       await page.setViewportSize({ width: 667, height: 440 });
+      await check(4, "button[data-header-profile]");
+      await page.setViewportSize({ width: 667, height: 456 });
       await check(4, '[data-phone-home] button[aria-label*="quick buy" i]');
       await page.setViewportSize({ width: 390, height: 844 });
     }
