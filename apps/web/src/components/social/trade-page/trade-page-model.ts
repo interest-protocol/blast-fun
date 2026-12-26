@@ -11,7 +11,11 @@ export const TRADE_PATH = "/trade";
 export const TRADE_TYPES = ["swap", "limit", "dca"] as const;
 export type TradeType = (typeof TRADE_TYPES)[number];
 export const TRADE_NAMES: Readonly<Record<TradeType, string>> = { swap: "Swap", limit: "Limit", dca: "DCA" };
+export const ORDER_TITLES = { limit: "Limit order", dca: "DCA" } as const;
 export type TradeSide = "buy" | "sell";
+/** Which coins stand beside the swap form. */
+export type CoinList = "portfolio" | "following";
+export const COIN_LISTS = [{ value: "portfolio", label: "Portfolio" }, { value: "following", label: "Following" }] as const;
 
 /** `coin` is a coin type in its one spelling (`coinKey`), or null when the address names none. */
 export type TradeAddress = Readonly<{ type: TradeType; coin: string | null }>;

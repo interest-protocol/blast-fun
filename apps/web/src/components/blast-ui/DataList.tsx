@@ -178,11 +178,11 @@ const shortness = (short: number | undefined, kept: boolean) => !short ? undefin
  *
  * It draws what it is given. The screen owns the reads, the search and the order.
  */
-export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false, nothing = !filter && !search?.value }: DataListProps<T>) {
+export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false, nothing }: DataListProps<T>) {
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
   const none = !pending && !items.length;
-  const bare = nothing && none;
+  const bare = (nothing ?? (!filter && !search?.value)) && none;
   return <section aria-label={label} className={styles.list}>
     {bare ? null : <Bar filter={filter} search={search} />}
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={bareFrame(bare, !!(search || filter))} data-short={shortness(short, kept)} data-slot="data-list">

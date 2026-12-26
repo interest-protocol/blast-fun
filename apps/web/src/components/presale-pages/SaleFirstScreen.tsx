@@ -64,7 +64,7 @@ function figuresLength(launch: string, gain: LaunchChange | null): "long" | "med
 function Line({ line: { entryLabel, entry, launch, gain, stretches, names, at, lock }, tone }: Readonly<{ line: SaleLine; tone: SaleScreen["tone"] }>) {
   const step = gain && gain.dir !== "flat" ? <Step gain={gain} /> : null;
   // Whoever watches a sale open to everyone keeps the names' room, so nothing below moves.
-  const [named] = useState(names);
+  const [named] = useState(() => names);
   return <div className={styles.line} data-tone={tone}>
     <dl data-length={figuresLength(launch ?? NO_VALUE, gain)}>
       <div><dt>{entryLabel}</dt><dd>{entry ?? NO_VALUE}</dd></div>

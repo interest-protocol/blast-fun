@@ -22,11 +22,10 @@ import type { WalletCoinView } from "../coins/coin-model.ts";
 import { openPresaleOf, presaleOf } from "../coins/pay-route.ts";
 import { Hold, useHold } from "../trade/Hold.tsx";
 import type { MarketView } from "./trade-market-view.ts";
-import { TRADE_NAMES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
+import { ORDER_TITLES, TRADE_NAMES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
 import { formPair, pairOn } from "./trade-pair.ts";
 import styles from "./trade-page.module.css";
 
-export const ORDER_TITLES = { limit: "Limit order", dca: "DCA" } as const;
 const TITLES: Readonly<Record<TradeType, string>> = { swap: "Swap", ...ORDER_TITLES };
 
 type FormProps = Readonly<{

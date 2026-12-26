@@ -6,7 +6,8 @@ import { flushSync } from "react-dom";
 
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { CoinPositionProvider, CoinPositionSlot, PositionActions } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import { CoinPositionProvider, CoinPositionSlot } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
+import { PositionActions } from "#web/components/blast-ui/blocks/coin/position-actions.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import { ClockIcon, SwapIcon, TrendIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -26,25 +27,25 @@ import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
 import { portfolioCoinViews } from "../app-home/swap/swap-dialog-model.ts";
 import { useHomeTradingPortfolio } from "../app-home/use-trading-portfolio.ts";
-import { ActiveWalletAlone } from "../bonding/HolderLine.tsx";
+import { ActiveWalletAlone } from "../bonding/active-wallet-alone.ts";
 import type { WalletCoinView } from "../coins/coin-model.ts";
 import { presaleOf } from "../coins/pay-route.ts";
 import { useWalletCoinBalance, type WalletCoinBalance } from "../coins/use-wallet-coin-balance.ts";
 import { useShellMoney } from "../ShellDesktopHeader.tsx";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { useAccountSwitchPending } from "../use-header-account-state.ts";
-import { COIN_LISTS, PhoneTrade, type CoinList, type Showing } from "./PhoneTrade.tsx";
+import { PhoneTrade, type Showing } from "./PhoneTrade.tsx";
 import { TradeForm } from "./TradeForm.tsx";
 import { FollowedCoins, WalletTrades } from "./TradeLists.tsx";
 import { TradeMarketCard, TradeMarketPrice } from "./TradeMarketCard.tsx";
 import { marketView, type MarketView } from "./trade-market-view.ts";
 import { dearestFirst, typeNote } from "./trade-money.ts";
-import { TRADE_NAMES, TRADE_TYPES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
+import { COIN_LISTS, type CoinList, TRADE_NAMES, TRADE_TYPES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
 import styles from "./trade-page.module.css";
 import { MoneyLine, Panel, SignInToSee, WalletCoins, type TradePortfolio } from "./TradeWallet.tsx";
 import { useTradeCoin } from "./use-trade-coin.ts";
 import { useTradeMarket } from "./use-trade-market.ts";
-import { useOpeningCoin, useTradePage } from "./use-trade-page.ts";
+import { useOpenedTradePage } from "./use-trade-page.ts";
 
 const OrderBook = lazy(() => import("#web/components/launchpad/trade/orders/OrderBook.tsx"));
 
@@ -59,12 +60,6 @@ export function TradePage(props: PageProps) {
   return <CoinTradeSignerProvider network={config.network} nonce={nonce} privyAppId={privyAppId}><TradeScreen {...props} closed={false} /></CoinTradeSignerProvider>;
 }
 
-/** A page whose address names no coin starts on one the wallet holds. */
-function useStart({ state, start }: Pick<ReturnType<typeof useTradePage>, "state" | "start">, held: Parameters<typeof useOpeningCoin>[1]) {
-  const opening = useOpeningCoin(state.coin === null, held);
-  if (state.coin === null && opening !== null) start(opening);
-}
-
 function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** No order can be signed here. */ closed: boolean }>) {
   const { signedIn, sessionPending } = useSocialViewer();
   const guest = !signedIn && !sessionPending;
@@ -74,9 +69,8 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
   const address = signedIn && !switching ? portfolio.address : undefined;
 
   const [held, setHeld] = useState(false);
-  const page = useTradePage({ owner: guest ? null : address, held });
+  const page = useOpenedTradePage({ owner: guest ? null : address, held, holdings: guest ? null : heldCoins(portfolio, address !== undefined) });
   const { state } = page;
-  useStart(page, guest ? null : heldCoins(portfolio, address !== undefined));
 
   // The coin the form itself went to: no list on the page has to know it.
   const [picked, setPicked] = useState<WalletCoinView | null>(null);

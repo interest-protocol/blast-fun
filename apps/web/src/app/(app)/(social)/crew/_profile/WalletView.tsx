@@ -28,7 +28,8 @@ import type { ReceiptSeed } from "#web/components/social/profile/wallet-snapshot
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { loadableOf, type Loadable } from "#web/lib/query/seed.ts";
-import { ActivityTabs, type Section } from "./ActivityTabs.tsx";
+import { ActivityTabs } from "./ActivityTabs.tsx";
+import type { Section } from "./profile-sections.ts";
 import { ProfileLaunches } from "./ProfileLaunches.tsx";
 import { ProfilePositions } from "./ProfilePositions.tsx";
 import { AMOUNTS_HIDDEN, TradesFrame } from "./ProfileTrades.tsx";

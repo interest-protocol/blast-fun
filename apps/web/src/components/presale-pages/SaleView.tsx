@@ -95,7 +95,8 @@ import { IndexedPoolTrades, useIndexedPoolTradeView } from "#web/components/soci
 import { indexedHistoryCue, useIndexedPoolSolid } from "#web/components/social/coins/use-indexed-pool-solid.ts";
 import { latestCoinTapeCue, useSharedCoinTape } from "#web/components/social/coins/use-shared-coin-tape.ts";
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
-import { saleLinkRows, useSaleDetails, type SaleDetailsState } from "./SaleDetails";
+import { useSaleDetails, type SaleDetailsState } from "./SaleDetails";
+import { saleLinkRows } from "./sale-link-rows.ts";
 import { promotedSale, useSaleLink } from "./use-sale-link.ts";
 import { CoinLink } from "#web/components/blast-ui/blocks/coin/coin-link-context.ts";
 

@@ -117,7 +117,8 @@ import { ABSENT, type ActivityTab, ChecksPanel, CoinCover, CoinTradingActivity, 
 import { CoinIdentityHeader } from "./CoinHeaderParts.tsx";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { ChartCoin, OwnTradeHistory, type CoinReturns } from "#web/components/charts/kline/chart-coin.ts";
-import { listedFacts, ListedHeaderFacts, type ListedMarket, livePriceCursor, marketFacts, MarketPrice, PoolTerminal, type PriceUnits, QuoteMark, rowFigures, useHeaderFactsShown, useHeaderMove, useHomeCoin, useHomeCoinMarket, useLegacyMarket } from "./coin-market.tsx";
+import { ListedHeaderFacts, MarketPrice, PoolTerminal, type PriceUnits, QuoteMark, useHeaderFactsShown, useHeaderMove, useHomeCoin, useHomeCoinMarket, useLegacyMarket } from "./coin-market.tsx";
+import { listedFacts, type ListedMarket, livePriceCursor, marketFacts, rowFigures } from "./market-facts.ts";
 
 const ZERO = BigInt(0);
 const ALL_BPS = BigInt(10_000);
