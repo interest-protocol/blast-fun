@@ -51,6 +51,14 @@ function savedCandles(client: QueryClient, poolKey: string, controls: ChartContr
   return (saved.data.section.provenance.checkpoint ?? -1) < shown ? undefined : { key, read: saved.data };
 }
 
+/** `read`, or when it misses a trade the chart already showed at `shown`, one more `readAgain` at that trade if it answers. */
+async function reachingShown(read: ChartPoolRead, shown: number, readAgain: () => Promise<ChartPoolRead>): Promise<ChartPoolRead> {
+  const reaches = ({ page, section }: ChartPoolRead) => page !== null && (section.provenance?.checkpoint ?? -1) >= shown;
+  if (reaches(read)) return read;
+  const again = await readAgain().catch(() => read);
+  return reaches(again) ? again : read;
+}
+
 const unframed = (chart: ReactNode) => chart;
 
 /**
@@ -202,12 +210,14 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     handoff.current = undefined;
     const previous = checkpoint.current;
     let plotted = previous?.key === key && previous.poolKey === poolKey ? previous.value : undefined;
+    // A new size's first read can be a cached one, or an early one from before the newest trade on screen.
+    const shown = previous?.poolKey === poolKey && previous.key !== key ? previous.value : -1;
     let lastSection: Section<ChartCandlePage>;
     const inspect = () => { if (lastSection) void fitContext(lastSection, () => stream.current === client ? lastSection : null); };
     const client = new ChartStream({
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
-      load: async (_, at, supersedes) => chartReadAtLeast(await load(at, supersedes), plotted),
+      load: async (_, at, supersedes) => chartReadAtLeast(await reachingShown(await load(at, supersedes), shown, () => load(shown, true)), plotted),
       pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices,
       onSection: (_, section) => {
         if (stream.current !== client) return;
