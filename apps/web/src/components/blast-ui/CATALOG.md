@@ -1595,7 +1595,7 @@ The press under a coin's list that brings rows the page does not have yet.
 | --- | --- | --- |
 | `coin-history-more` | More rows available | both |
 | `coin-history-loading` | Loading another page | both |
-| `coin-history-retry` | Retry older trades | both |
+| `coin-history-retry` | Try older trades again | both |
 
 ### HolderResults
 
