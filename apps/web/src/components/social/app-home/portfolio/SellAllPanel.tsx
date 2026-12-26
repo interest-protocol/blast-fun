@@ -83,8 +83,10 @@ type Choices = Readonly<{
   picks: ReadonlyMap<string, boolean>;
   refused: ReadonlyMap<string, TradeBatchReason>;
   stopped: SaleStop | null;
+  /** They have ticked, unticked or pressed Sell since the page opened. A coin a sale keeps gives up its tick, not this. */
+  chose: boolean;
 }>;
-const NO_CHOICES: Choices = { picks: new Map(), refused: new Map(), stopped: null };
+const NO_CHOICES: Choices = { picks: new Map(), refused: new Map(), stopped: null, chose: false };
 
 /**
  * A coin's tick once the list stands. `waits`: nobody knew its value yet, so it stays unticked until its first price is
@@ -123,7 +125,7 @@ function useRows({ source, payout, curves, live, running, choices }: Pick<SellAl
   const [hasSold, setHasSold] = useState(false);
   if (running && !hasSold) setHasSold(true);
   // For as long as the page is open: a coin that comes after a sale is the trader's to tick too.
-  const chose = choices.picks.size > 0 || hasSold;
+  const chose = choices.chose || hasSold;
   const moved = order === null ? [] : rows.flatMap((row): (readonly [string, Stand])[] => {
     const { coinType } = row.coin;
     const now = stands.get(coinType);
@@ -171,11 +173,11 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const line = (row: SellAllRow) => lineOf(row, figures);
   const unknown = rows.filter((row) => row.unknown);
   const unknownKeys = unknown.map(({ coin }) => coin.coinType);
-  const pick = (keys: readonly string[], picked: boolean) => setChoices((now) => ({ ...now, picks: new Map([...now.picks, ...keys.map((key) => [key, picked] as const)]), stopped: null }));
+  const pick = (keys: readonly string[], picked: boolean) => setChoices((now) => ({ ...now, picks: new Map([...now.picks, ...keys.map((key) => [key, picked] as const)]), stopped: null, chose: true }));
 
   const sell = async () => {
     if (!kit || running) return;
-    setChoices((now) => ({ ...now, stopped: null }));
+    setChoices((now) => ({ ...now, stopped: null, chose: true }));
     const result = await runSellAll({ sellAll: (input) => sellAllCoins(kit, input), queue, source, payout, picks, sameViewer: captureViewer() });
     if (!result) return;
     const { kept, stopped } = result;
@@ -185,7 +187,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
     }
     // A coin that was kept gives up its tick: the trader ticks it again at the new price.
     askAgain([...kept.keys()]);
-    setChoices((now) => ({ picks: new Map([...now.picks].filter(([type]) => !kept.has(type))), refused: new Map([...now.refused, ...kept]), stopped }));
+    setChoices((now) => ({ ...now, picks: new Map([...now.picks].filter(([type]) => !kept.has(type))), refused: new Map([...now.refused, ...kept]), stopped }));
   };
 
   return (

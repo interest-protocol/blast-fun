@@ -378,6 +378,24 @@ test("a coin of a sale opened again and called off does not tick itself once it 
   assert.deepEqual(ticks(), ["true", "false"]);
 });
 
+// Fails if a coin a sale kept takes with it that the trader had chosen, so that a later coin ticks itself.
+test("a coin that comes after a sale kept the trader's only pick is not ticked by itself", async (t) => {
+  const coins: SellAllCoin[] = [{ ...coin(1), usd: null }];
+  const { container, world, pass, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  world.answer = (build) => ({ ...build, trades: [], transaction: null, left_out: build.trades.map(({ coin_type }) => ({ coin_type, reason: "try_again" })) });
+  const boxes = () => [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  await show("list");
+  await act(async () => boxes()[0]!.click());
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-trade]")!.click());
+  await pass(1_000);
+  assert.deepEqual(boxes().map((box) => box.getAttribute("aria-checked")), ["false"], "the sale kept it");
+  coins.push({ ...coin(2), usd: null });
+  await show("list");
+  coins[1] = coin(2);
+  await show("list");
+  assert.deepEqual(boxes().map((box) => box.getAttribute("aria-checked")), ["false", "false"]);
+});
+
 // Fails if a coin that comes after a sale was called off joins the next one by itself.
 test("a coin that comes after a sale is not ticked once its value is in", async (t) => {
   const coins: SellAllCoin[] = [coin(1)];

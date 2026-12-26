@@ -108,7 +108,7 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
   const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && !late && (list || rated(coin) === true);
 
   const drifted = (coin: SellAllCoin, estimate: SellAllEstimate | undefined) => list && live && quoteDrifted(coin, estimate, payout, payoutUsd);
-  const again = (query: AnsweredQuery) => query.state.errorUpdatedAt > query.state.dataUpdatedAt ? pollInterval(PRICE_EVERY_MS * 2 ** Math.min(query.state.errorUpdateCount - 1, 4), query) : DRIFTED_AGAIN_MS;
+  const again = (query: AnsweredQuery & Readonly<{ state: Pick<QueryState, "status"> }>) => query.state.status === "error" ? pollInterval(PRICE_EVERY_MS * 2 ** Math.min(query.state.errorUpdateCount - 1, 4), query) : DRIFTED_AGAIN_MS;
 
   const reads = useQueries({
     queries: coins.map((coin) => {
