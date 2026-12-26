@@ -1,11 +1,11 @@
 import "server-only";
+import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitReloadLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { notFound } from "next/navigation";
 
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 
-import { cx } from "./cx";
 import { saleOf } from "./server-reads";
 import { SaleAside } from "./SaleAside";
 import { SaleArriving } from "./SaleArriving";
@@ -25,11 +25,7 @@ export async function SaleDetailPage({ presaleId, isNew = false }: Readonly<{ pr
     notFound();
   }
   return (
-    <div className={cx("card err err-page")} role="alert">
-      <b>This presale couldn’t load</b>
-      <span>Check your connection and try again.</span>
-      <KitReloadLink href={`/presale/${presaleId}`} size="xs">Try again</KitReloadLink>
-    </div>
+    <EmptyState action={<KitReloadLink href={`/presale/${presaleId}`} size="sm">Try again</KitReloadLink>} heading={1} page role="alert" title="This presale couldn’t load" />
   );
 }
 

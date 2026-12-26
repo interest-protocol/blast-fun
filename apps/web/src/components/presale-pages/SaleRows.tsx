@@ -7,6 +7,7 @@ import type { SocialPresaleDetail, SocialPresaleViewerEntry } from "@blast/core/
 import type { SocialSaleMetadata } from "@blast/core/web/contracts/sales.ts";
 import { AllocationDonut } from "#web/components/blast-ui/blocks/coin/AllocationDonut.tsx";
 import { RISK_WORD, UNRATED } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
+import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Disclosure } from "#web/components/blast-ui/Disclosure.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
@@ -33,7 +34,7 @@ function RiskRow({ detail }: Readonly<{ detail: SocialPresaleDetail }>) {
   const stats = saleCheckStats(detail);
   const { checks, level } = judgedChecks(stats, "none");
   const reason = levelReason(checks && { ...checks, rows: checks.rows.filter(({ key }) => key !== "launch") }, level);
-  return <Disclosure flush title="Risk" value={<><span data-level={level ?? undefined}>{level ? RISK_WORD[level] : UNRATED}</span>{reason ? <span className={styles.why}> · {reason}</span> : null}</>}>
+  return <Disclosure flush title="Risk" value={<><span data-level={level ?? undefined}>{level && level !== "ok" ? <AlertCircleIcon strokeWidth={2} /> : null}{level ? RISK_WORD[level] : UNRATED}</span>{reason ? <span className={styles.why}> · {reason}</span> : null}</>}>
     <ChecksPanel stats={stats} surface="" />
   </Disclosure>;
 }
@@ -48,7 +49,7 @@ function Split({ title, whole, ...ring }: Readonly<{ title: string; whole: strin
 /** Who gets the coins and who gets the money, as two rings. */
 function SplitsRow({ sale, terms }: Readonly<{ sale: Sale; terms: SaleTerms }>) {
   const supply = supplyText(sale, terms.supply.total);
-  return <Disclosure flush title="Where coins and money go" value={supply}>
+  return <Disclosure flush title="Coins and money" value={supplyText({ ...sale, symbol: "coins" }, terms.supply.total)}>
     <div className={styles.splits}>
       <Split label="Where the coins go" portions={supplyPortions(sale, terms)} title="Coins" whole={supply} />
       <Split label="Where the money goes" portions={raisePortions(sale, terms)} title="Money" whole={saleExact(sale, sale.target_usd, sale.target_atoms)} />
@@ -118,6 +119,6 @@ export function SaleRows({ detail, details: { metadata, editable }, entry, now, 
 /** The rows' names while the sale is read, each as tall as it will be. */
 export function SaleRowsLoading() {
   return <div aria-hidden="true" className={styles.rows}>
-    {["Risk", "Where coins and money go", "Details"].map((title) => <div className={styles.loading} key={title}><span>{title}</span><SkeletonText>Medium</SkeletonText></div>)}
+    {["Risk", "Coins and money", "Details"].map((title) => <div className={styles.loading} key={title}><span>{title}</span><SkeletonText>Medium</SkeletonText></div>)}
   </div>;
 }

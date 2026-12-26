@@ -240,8 +240,8 @@
 :global([data-blast-ui]) .sale-card .plain { margin: 0; color: var(--muted); font-size: 0.875rem; }
 :global([data-blast-ui]) .sale-card .row-retry { align-self: flex-start; }
 /* On a very wide screen the four cards share one row, so a label keeps its figure near. */
-:global([data-blast-ui]) .sale-about-cover { width: 100%; max-width: 36rem; aspect-ratio: 3 / 1; border-radius: var(--r-inner); }
-:global([data-blast-ui]) .sale-about-cover img { object-fit: contain; }
+:global([data-blast-ui]) .sale-about-cover { width: 100%; border-radius: var(--r-inner); }
+:global([data-blast-ui]) .sale-about-cover img { height: auto; max-height: 24rem; object-fit: contain; }
 /* About: the tagline and the creator's links as chips. */
 :global([data-blast-ui]) .sale-about { display: grid; justify-items: start; gap: 0.75rem; }
 :global([data-blast-ui]) .sale-about .sale-tag { max-width: 64ch; color: var(--muted); font-size: 0.9375rem; line-height: 1.45; }

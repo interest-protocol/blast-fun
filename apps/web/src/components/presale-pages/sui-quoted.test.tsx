@@ -107,7 +107,8 @@ test("the backers' money stays in SUI, priced or not", async (t) => {
 });
 
 test("R3-40-AC-1: the closed and refund boxes say the wallet's amount in SUI", () => {
-  const detail = fixtureDetail("drft");
+  const read = fixtureDetail("drft");
+  const detail = { ...read, as_of: { ...read.as_of!, timestamp_ms: read.presale.end_ms } };
   const entry = fixtureViewerEntry("drft");
   assert.match(text(renderToStaticMarkup(signedIn(<SideBox detail={detail} entry={entry} now={detail.presale.end_ms + 1} />))), /You put in 125 SUI You get Full refund/);
   const cancelled = { ...detail, presale: { ...detail.presale, phase: "cancelled" as const } };

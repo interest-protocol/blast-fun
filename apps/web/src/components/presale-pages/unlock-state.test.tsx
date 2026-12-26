@@ -33,7 +33,7 @@ test("only confirmed sales reserve the board while holdings wait for lifecycle d
   assert.equal(sale.querySelector("[data-sale-content]"), null);
   const known = new JSDOM(renderToStaticMarkup(<SaleSkeleton listed={false} />)).window.document;
   assert.deepEqual([...known.querySelectorAll("[data-sale-content] .line dt, [data-sale-content] .rows > div > span:first-child")].map((name) => name.textContent),
-    ["Market cap you buy at", "Trading starts at", "Risk", "Where coins and money go", "Details"]);
+    ["Market cap you buy at", "Trading starts at", "Risk", "Coins and money", "Details"]);
   assert.ok(known.querySelector(".m-commitbar button:disabled"));
   const portfolio = new JSDOM(renderToStaticMarkup(<PendingPanel label="Loading your holdings" />)).window.document;
   const pending = portfolio.querySelector('[role="status"][aria-label="Loading your holdings"]');

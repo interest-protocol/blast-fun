@@ -180,3 +180,10 @@ test("target missed or sale cancelled: all money goes back, and no launch is dra
 test("a raise without a readable target draws no bar", () => {
   assert.equal(screen(sale({ target_atoms: "0" })).fill, null);
 });
+
+test("what the viewer put in stands beside the time while the sale is open, and nowhere once their box says it", () => {
+  assert.equal(screen(sale(), LISTED).own, "100 USDC");
+  assert.equal(screen(sale(full, HARD_CAP), LISTED).own, "100 USDC", "a full sale has no other place for it");
+  assert.equal(screen(sale(), LISTED, { now: END + 1 }).own, null);
+  assert.equal(screen(listFirst(), OUT).own, null);
+});

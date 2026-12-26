@@ -36,11 +36,11 @@ import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/vali
 
 import { dayCount, presaleFeeRow } from "./create-review-rows.tsx";
 import { allowlistForChecks, createStore, selectedRaiseQuoteUsd, shownPresaleFee, type CreateState } from "./create-store";
-import { CheckIcon, CloseIcon, LockIcon, UploadIcon } from "#web/components/blast-ui/Icons.tsx";
+import { AlertCircleIcon, CheckIcon, CloseIcon, LockIcon, UploadIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
 import { CoinAmount, CoinUnit, RaiseAmount, RaiseUnit } from "./amounts.tsx";
-import { feePortions, raisePortions, tokenPortions } from "./create-splits.ts";
-import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrMessage, CrSeg, CrSwitch, CrTotal, EitherText, FoldList, FoldSection, OneOf, useFold, type Fold } from "./fields";
+import { feePortions, feeSplitValue, raisePortions, raiseSplitValue, tokenPortions, tokenSplitValue } from "./create-splits.ts";
+import { AllocationStep, CoinMark, CrErr, CrField, CrIn, CrMessage, CrSeg, CrSwitch, CrTotal, EitherText, FoldList, FoldSection, Info, OneOf, useFold, type Fold } from "./fields";
 import { liftsFromStart, parseStartField, saleDayOptions, startFieldText, vestingUnitOptions, walletLabel, type FieldType } from "./create-field-model";
 import { QuoteMark } from "./QuoteMark";
 import { availablePickerQuotes, quoteRowHelp, quoteUnavailableReason, venueAvailable } from "./quote-coins";
@@ -143,7 +143,7 @@ function Card({ id, title, titled = false, children, className }: Readonly<{ id:
   );
 }
 
-/** A part with several settings of its own, as one row that shows its `value` and opens in place. `about` says in a line what the part decides. */
+/** A part with several settings of its own, as one row that shows its `value` and opens in place. `about` is for what someone must know before they choose. */
 function FoldCard({ id, title, about, value, fold, children }: Readonly<{ id: string; title: string; about?: ReactNode; value: ReactNode; fold: Fold; children: ReactNode }>) {
   return (
     <FoldSection fold={fold} id={id} sectionId={`cr-${id}`} title={title} value={value}>
@@ -161,9 +161,6 @@ function useCardFold(form: Form, inside: (section: string, path: string) => bool
 }
 
 const inBuyerVesting = (path: string) => path.startsWith("buyer_vesting");
-
-/** ", +2" (two more recipients) after a folded split's shares, so the row stays one line; nothing without any. */
-const recipientsNote = (count: number) => (count ? `, +${count}` : "");
 
 // ---------- Token ----------
 
@@ -204,8 +201,8 @@ function TokenStep({ form, onLogo }: Readonly<{ form: Form; onLogo: (file: File)
         </div>
       </div>
       <div className={cx("cr-grid cr-grid-supply")}>
-        <CrField error={<CrErr message={form.shown("supply")} path="supply" />} help="Minted once when you publish. No one can mint more." helpId={`${ids}-supply-help`} htmlFor={`${ids}-supply`} label="Total supply">
-          <Field describedBy={`${ids}-supply-help`} form={form} id={`${ids}-supply`} label="Total supply" max={createMaxSupply(draft.decimals) * 10} path="supply" suf={<CoinUnit state={form.state} />} type="int" />
+        <CrField error={<CrErr message={form.shown("supply")} path="supply" />} htmlFor={`${ids}-supply`} label="Total supply">
+          <Field form={form} id={`${ids}-supply`} label="Total supply" max={createMaxSupply(draft.decimals) * 10} path="supply" suf={<CoinUnit state={form.state} />} type="int" />
         </CrField>
         <CrField label="After launch">
           <CrSeg label="Supply after launch" onChange={(burnable) => edit({ burnable })} options={[[false, "Fixed"], [true, "Burn only"]]} value={draft.burnable} />
@@ -267,13 +264,11 @@ function DetailsStep({ form, onCover, onCoverRemove }: Readonly<{ form: Form; on
       <CrField
         aside={`${[...draft.tagline].length} / ${CREATE_TAGLINE_MAX}`}
         error={<CrErr message={form.shown("tagline")} path="tagline" />}
-        help="Shown on cards and the presale page"
-        helpId={`${ids}-tag-help`}
         htmlFor={`${ids}-tag`}
         label="Short description"
       >
         <TextArea
-          aria-describedby={[bad ? "cr-error-tagline" : null, `${ids}-tag-help`].filter(Boolean).join(" ")}
+          aria-describedby={bad ? "cr-error-tagline" : undefined}
           aria-invalid={bad || undefined}
           className={cx(createSlots.description)}
           data-f="tagline"
@@ -441,7 +436,7 @@ function ReachLine({ draft, minimum, walletCount, noun }: Readonly<{ draft: Crea
   if (known) verdict = enough ? "Enough for the target" : "Below the target";
   return (
     <span className={cx("cr-check-line", known && (enough ? "ok" : "todo"))}>
-      {enough ? <CheckIcon strokeWidth={2.2} /> : <i />}
+      {enough ? <CheckIcon strokeWidth={2.2} /> : known ? <AlertCircleIcon strokeWidth={2} /> : <i />}
       <span className={cx("cr-capacity")}>
         <span>If all pay the minimum: <strong>{minimum > 0 && walletCount > 0 ? <RaiseAmount amount={minimum * walletCount} draft={draft} /> : "—"}</strong></span>
         <span>{walletCount > 0 ? walletCount.toLocaleString("en-US") : "0"} {noun} · {verdict}</span>
@@ -474,7 +469,7 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
       <SmoothHeight>
         <div className={cx("cr-parts")}>
           <div className={cx("cr-grid")}>
-            <CrField help={<EitherText on={liftsFromStart(draft)} yes="As long as the sale, so no maximum ever applies." no="From then on a wallet has no maximum." />} label="Starts">
+            <CrField help={liftsFromStart(draft) ? <><AlertCircleIcon strokeWidth={2} />No wallet ever has a maximum</> : null} label="Starts">
               <CrSeg label="When limits lift" onChange={(lift_hours) => edit({ lift_hours })} options={CREATE_LIFT_HOURS.map((hours) => [hours, LIFT_LABELS[hours]!] as const)} value={draft.lift_hours} />
             </CrField>
             <CrField label="Open to">
@@ -484,8 +479,8 @@ function LiftLimits({ form }: Readonly<{ form: Form }>) {
           {anyone ? (
             <div className={cx("cr-parts")} ref={newcomers}>
               <div className={cx("cr-grid")}>
-                <CrField error={<CrErr message={form.shown("lift_max_wallets")} path="lift_max_wallets" />} help="Counting everyone who joined before." htmlFor={`${ids}-lift-wallets`} label="Maximum participating wallets">
-                  <Field form={form} id={`${ids}-lift-wallets`} label="Maximum participating wallets once limits lift" max={CREATE_MAX_WALLETS * 10} path="lift_max_wallets" type="int" />
+                <CrField error={<CrErr message={form.shown("lift_max_wallets")} path="lift_max_wallets" />} htmlFor={`${ids}-lift-wallets`} label="Maximum wallets in total">
+                  <Field form={form} id={`${ids}-lift-wallets`} label="Maximum wallets in total once limits lift" max={CREATE_MAX_WALLETS * 10} path="lift_max_wallets" type="int" />
                 </CrField>
                 <CrField error={<CrErr message={form.shown("lift_min")} path="lift_min" />} htmlFor={`${ids}-lift-min`} label="Minimum contribution per wallet">
                   <Field form={form} id={`${ids}-lift-min`} label="Minimum contribution per new wallet" path="lift_min" suf={<RaiseUnit draft={draft} />} type="money" />
@@ -573,7 +568,7 @@ function JoinCard({ form, onList, allowlistActions }: Readonly<{ form: Form; onL
         </div>
       </SmoothHeight>
       <div className={cx("cr-toggle-row")}>
-        <span className={cx("cr-toggle-text")}><b>Lift limits near the end</b></span>
+        <span className={cx("cr-allowlist-heading")}><b>Lift limits near the end</b><Info label="What lifting limits does">From then on a wallet has no maximum. If this time is as long as the sale, no maximum ever applies.</Info></span>
         <CrSwitch checked={draft.lift} controls={liftId} label="Lift limits near the end" onChange={(lift) => edit({ lift })} />
       </div>
       <Collapse focusOnClose={() => document.querySelector<HTMLButtonElement>('[aria-label="Lift limits near the end"]')} id={liftId} keepMounted={false} open={draft.lift}>
@@ -778,7 +773,7 @@ function SplitCard({ form }: Readonly<{ form: Form }>) {
   const total = draft.buyers_bps + draft.pool_bps + fees.token_bps + sumBps(draft.token_recipients);
   const fold = useCardFold(form, (section, path) => section === "split" && !inBuyerVesting(path));
   return (
-    <FoldCard about={<>Who gets the <CoinAmount amount={draft.supply} state={form.state} /></>} fold={fold} id="split" title="Token split" value={`Buyers ${pctText(draft.buyers_bps)}, pool ${pctText(draft.pool_bps)}${recipientsNote(draft.token_recipients.length)}`}>
+    <FoldCard fold={fold} id="split" title="Token split" value={tokenSplitValue(form.state)}>
       <AllocationDonut label="Token split" note={<CrTotal bps={total} />} portions={tokenPortions(form.state)}>
         <div className={cx("cr-tiles")}>
           <Tile amount={<CoinAmount amount={terms.buyersTokens} state={form.state} />} error={<CrErr message={form.shown("buyers_bps")} path="buyers_bps" />} label="Presale buyers" note={draft.buyer_vesting.vest ? "Unlock from their claim" : "Claimed after launch"} tone="public" value={<Field className="cr-pct" form={form} label="Presale buyers share" path="buyers_bps" size="md" suf="%" type="pct" />} />
@@ -797,8 +792,8 @@ function RaiseSplitCard({ form }: Readonly<{ form: Form }>) {
   const terms = draftTerms(draft, fees);
   const fold = useCardFold(form, (section) => section === "rsplit");
   return (
-    <FoldCard about={<>Who gets the <RaiseAmount amount={draft.target} draft={draft} /> target. Anything above it goes back to buyers.</>} fold={fold} id="rsplit" title="Raise split" value={`Pool ${pctText(Math.max(0, terms.lpBps))}, Blast ${pctText(fees.raise_bps)}${recipientsNote(draft.raise_recipients.length)}`}>
-      <AllocationDonut label="Raise split" note={terms.lpBps === 0 ? <span className={cx("cr-total bad")}>Pool 0%</span> : <CrTotal bps={10_000 + Math.max(0, -terms.lpBps)} />} portions={raisePortions(form.state)}>
+    <FoldCard about="Anything raised above the target goes back to buyers." fold={fold} id="rsplit" title="Raise split" value={raiseSplitValue(form.state)}>
+      <AllocationDonut label="Raise split" note={terms.lpBps === 0 ? <span className={cx("cr-total bad")}><AlertCircleIcon />Pool 0%</span> : <CrTotal bps={10_000 + Math.max(0, -terms.lpBps)} />} portions={raisePortions(form.state)}>
         <div className={cx("cr-tiles")}>
           <Tile amount={<RaiseAmount amount={terms.poolQuote} draft={draft} />} error={<CrErr message={terms.lpBps > 0 ? "" : "No share left for the pool"} path="rsplit_total" />} label="Liquidity pool" locked note="Locked forever" tone="pool" value={<span className={cx("cr-tile-value")}>{pctText(Math.max(0, terms.lpBps))}</span>} />
           <Tile amount={<RaiseAmount amount={(draft.target * fees.raise_bps) / 10_000} draft={draft} />} label="Blast" locked note="Only if the sale succeeds" tone="blast" value={<Locked text={pctText(fees.raise_bps)} />} />
@@ -829,10 +824,8 @@ function FeesCard({ form }: Readonly<{ form: Form }>) {
     </div>
   );
   const fold = useCardFold(form, (section) => section === "fees");
-  const self = draft.fee_recipients.find((row) => row.self);
-  const others = draft.fee_recipients.length - (self ? 1 : 0);
   return (
-    <FoldCard about="Paid from every trade, for as long as the pool trades. These shares never vest." fold={fold} id="fees" title="Trading fees" value={`Holders ${pctText(draft.holders_bps)}${self ? `, you ${pctText(self.bps)}` : ""}${recipientsNote(others)}`}>
+    <FoldCard fold={fold} id="fees" title="Trading fees" value={feeSplitValue(form.state)}>
       <AllocationDonut label="Trading fees" note={<CrTotal bps={draft.holders_bps + sumBps(draft.fee_recipients)} />} portions={feePortions(form.state)}>
         <div className={cx("cr-fee-box")}>
           <span className={cx("cr-fee-box-text")}>
@@ -841,7 +834,8 @@ function FeesCard({ form }: Readonly<{ form: Form }>) {
           </span>
           <Locked text={equal ? pctText(fees.lp_fee_quote_bps) : `${pctText(fees.lp_fee_meme_bps)} / ${pctText(fees.lp_fee_quote_bps)}`} />
         </div>
-        <CrMessage help={`Shares of the other ${remaining}`}><CrErr message={form.shown("fee_total")} path="fee_total" /></CrMessage>
+        <span className={cx("cr-allowlist-heading")}><b>{`Shares of the other ${remaining}`}</b><Info label="How trading fees are paid">Paid from every trade, for as long as the pool trades. These shares never vest.</Info></span>
+        <CrMessage><CrErr message={form.shown("fee_total")} path="fee_total" /></CrMessage>
       </AllocationDonut>
       <Recipients form={form} lead={holders} list="fee_recipients" />
       <AddRecipient form={form} list="fee_recipients" max={CREATE_MAX_FEE_RECIPIENTS} />

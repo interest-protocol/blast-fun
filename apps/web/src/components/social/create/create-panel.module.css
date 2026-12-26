@@ -35,5 +35,5 @@
 
 /* The button is a child of the card, not of this section, so a phone can pin it while the terms scroll. */
 @container (max-width: 32rem) {
-  .panel :global(.cr-fold-label) { gap: var(--blast-space-2); }
+  .panel :global(.cr-fold-label) { gap: var(--blast-space-1); }
 }

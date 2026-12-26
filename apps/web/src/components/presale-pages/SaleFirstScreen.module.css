@@ -54,6 +54,10 @@
 .bar > .rest > i { background: var(--ink-2); }
 .fill > p { min-block-size: 1.25rem; font-size: .875rem; }
 .fill > p > span { color: var(--ink); }
+.screen p > .own { color: var(--muted); white-space: nowrap; }
+.own b { color: var(--ink); font-weight: 600; }
+/* The buy box beside the page says it from here on. */
+@media (min-width: 1220px) { .own { display: none; } }
 
 @container (min-width: 40rem) {
   .screen > * + * { margin-block-start: 2.5rem; }

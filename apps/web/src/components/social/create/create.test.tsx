@@ -118,7 +118,7 @@ function reviewGroup(state: CreateState, title: string) {
   return { ...group, facts: Object.fromEntries(group.rows.map(({ label, value }) => [label, words(renderToStaticMarkup(<>{value}</>)).trim()])) };
 }
 const publishButton = (html: string) => html.match(/<button[^>]*>(?:(?!<\/button>).)*Publish for 10 SUI(?:(?!<\/button>).)*<\/button>/s)?.[0] ?? "";
-const errors = (html: string) => [...html.matchAll(/data-err="([^"]+)" id="[^"]+" role="status">([^<]+)</g)].map((match) => `${match[1]}:${match[2]}`);
+const errors = (html: string) => [...html.matchAll(/data-err="([^"]+)" id="[^"]+" role="status">(?:<svg.*?<\/svg>)?([^<]+)</g)].map((match) => `${match[1]}:${match[2]}`);
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 /** A switch's choices as `[text, picked]`. */
 const choices = (html: string, label: string) =>
@@ -173,7 +173,7 @@ test("presale creation flags slurs in public text and allows an ordinary name af
 });
 
 test("the four steps, as the boards name them: the step bar checks each finished step before the current one and holds the thumb on it", () => {
-  for (const [step, title, done] of [["token", "Create a presale", []], ["raise", "Create a presale", ["Coin"]], ["details", "Create a presale", ["Coin", "Raise"]], ["review", "Review and publish", ["Coin", "Raise", "Details"]]] as const) {
+  for (const [step, title, done] of [["token", "Create a presale", []], ["raise", "Create a presale", ["Coin"]], ["details", "Create a presale", ["Coin", "Raise"]], ["review", "Review", ["Coin", "Raise", "Details"]]] as const) {
     const html = view(ready({ draft: filledSample(), step }));
     assert.match(html, new RegExp(`<h1>${title}</h1>`));
     const bar = html.match(/<nav aria-label="Steps"[^>]*>(.*?)<\/nav>/s)?.[1] ?? "";
@@ -197,8 +197,8 @@ test("each step holds its board's cards, in order, with no error shown before a 
   const rows = [...raise.matchAll(/<section[^>]*data-sec="([a-z]+)"[^>]*><h2[^>]*><button[^>]*aria-expanded="(true|false)"[^>]*>.*?id="cr-[a-z]+-title">([^<]+)<\/span> <span[^>]*><span[^>]*>· <\/span>([^<]+)<\/span>/g)].map(([, id, open, title, value]) => `${id} ${open === "true" ? "open" : "folded"}: ${title} · ${value}`);
   assert.deepEqual(rows, [
     "join folded: Who can join · Anyone, 30,000 max",
-    "split folded: Token split · Buyers 45%, pool 30%, +2",
-    "rsplit folded: Raise split · Pool 75%, Blast 2%, +1",
+    "split folded: Token split · Buyers 45%, Blast 1%",
+    "rsplit folded: Raise split · Pool 75%, Blast 2%",
     "fees folded: Trading fees · Holders 50%, you 50%",
   ]);
   const erring = view(ready({ step: "raise", tried: EVERY_STEP }));
@@ -220,13 +220,19 @@ test("each step holds its board's cards, in order, with no error shown before a 
   assert.match(raise, /<b class="[^"]*cr-me[^"]*">Holders<\/b><span class="[^"]*cr-wallet[^"]*">Daily rewards to eligible holders<\/span>/);
 });
 
+test("limits that lift as the sale opens warn that no wallet ever has a maximum", () => {
+  const lifted = (days: 1 | 3) => view(ready({ draft: { ...filledSample(), days, lift: true, lift_hours: 24 }, step: "raise" }));
+  assert.match(lifted(1), /<\/svg>No wallet ever has a maximum</);
+  assert.doesNotMatch(lifted(3), /No wallet ever has a maximum/);
+});
+
 test("a raise split that leaves the pool nothing says so at once, with no check mark", () => {
   const split = (bps: number) => section(view(ready({ draft: { ...filledSample(), raise_recipients: [{ ...filledSample().raise_recipients[0]!, bps }] }, step: "raise" })), "rsplit");
   assert.match(split(9_799), /cr-total ok/);
   assert.doesNotMatch(split(9_799), /No share left/);
   for (const [bps, pill] of [[9_800, "Pool 0%"], [9_900, "101% of 100%"]] as const) {
     assert.match(split(bps), /No share left for the pool/);
-    assert.match(split(bps), new RegExp(`cr-total bad[^>]*>${pill}<`));
+    assert.match(split(bps), new RegExp(`cr-total bad[^>]*><svg.*?</svg>${pill}<`));
   }
 });
 
@@ -361,6 +367,11 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
 
 test("UI-20: the form stays visible for every session state but a failed load", () => {
   assert.match(view(ready({ phase: "visitor" })), />Sign in to save your draft<\/p>.*<a href="\/sign-in">Sign in<\/a>/s);
+  const visiting = view(ready({ phase: "visitor" }));
+  assert.ok(visiting.indexOf("Sign in to save your draft") < visiting.indexOf("data-sec="), "it stands before the form");
+  const gone = view(ready({ phase: "gone" }));
+  assert.match(gone, /role="alert"><p class="[^"]*">This draft no longer exists<\/p>.*Start a new one<\/button>/s);
+  assert.doesNotMatch(gone, /data-sec=|Try again/);
   assert.match(view(ready({ phase: "error" })), /role="alert"><p class="[^"]*">Your draft couldn’t load<\/p>.*Try again<\/button>/s);
   assert.match(view(ready({ phase: "error" })), /<span class="err-code">Code: request_failed\.<\/span>/, "the draft-load error is its title and the code line only");
   assert.doesNotMatch(view(ready({ phase: "error" })), /Check your connection/);
@@ -457,7 +468,7 @@ test("Publish names the first gap of an incomplete draft instead of its price; a
 test("the review shows a long name and ticker in full: the ticker breaks only when it cannot fit, nothing is cut to an ellipsis", () => {
   const symbol = "ABCDEFGHIJKLMNOPQRSTUVWXYZ_12345";
   const html = view(ready({ draft: { ...filledSample(), symbol }, step: "review" }));
-  assert.match(words(html), new RegExp(`Meridian \\$${symbol} · Presale on Blast`));
+  assert.match(words(html), new RegExp(`Meridian \\$${symbol}`));
   assert.doesNotMatch(html, /title="[^"]*ABCDEFGHIJ/);
   const css = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
   // One shared ticker class: whole when it fits its line, broken anywhere only when it cannot, never clipped.
@@ -540,11 +551,11 @@ test("Review shows the coin under its banner, its market caps and every group; t
   const html = view(ready({ draft: filledSample(), step: "review", cover: { url: "https://blob.example/c.webp", width: 1_536, height: 512 } }));
   assert.match(html, /aria-label="Presale terms to review"[^>]*role="region"/);
   assert.match(html, /<img alt="Coin banner"[^>]*src="https:\/\/blob\.example\/c\.webp"/);
-  assert.match(words(html), /Meridian \$MRDN · Presale on Blast .*Entry MCap \$556K Pool opens at \$625K Pool price 12.5% above entry/);
+  assert.match(words(html), /Meridian \$MRDN .*Entry MCap \$556K Pool opens at \$625K Pool price 12.5% above entry/);
   const state = ready({ draft: filledSample() });
   const groups = presaleReviewGroups({ ...state, allowlistWallets: null }, []);
   assert.deepEqual(groups.map(({ title }) => title), ["Description & links", "Coin", "Raise", "Token split", "Raise split", "Pool", "Trading fees", "Signatures"]);
-  assert.equal(groups[3]!.value, "Buyers 45% · pool 30%");
+  assert.equal(groups[3]!.value, "Buyers 45%, Blast 1%");
   assert.equal(html.match(/aria-expanded="true"/g)?.length ?? 0, 0, "it opens none, so Review and Publish fit one phone screen");
   assert.doesNotMatch(html, /aria-label="Edit |cr-edit/);
   assert.doesNotMatch(view(ready({ draft: filledSample(), step: "review" })), /alt="Coin banner"/);
@@ -575,7 +586,7 @@ test("R3-25: Details carries the cover at 3:1 with its safe area, the descriptio
   assert.match(words(html), /Best size 3072 × 1024 px File JPG, PNG or WebP, 4 MB/, "the rows match the stored 3:1 banner and name the enforced 4 MB limit");
   assert.match(html, /<button aria-label="Upload banner"[^>]*>.*?Upload banner<\/span><\/button>/);
   assert.match(html, /<input accept="image\/png,image\/jpeg,image\/webp" hidden="" type="file" data-ui-file=""\/>/);
-  assert.match(html, /cr-cover-frame[^>]*><span aria-hidden="true" class="[^"]*cr-safe[^"]*"><\/span><span aria-hidden="true" class="[^"]*cr-safe-label[^"]*">Shown on phones<\/span>/);
+  assert.doesNotMatch(html, /Shown on phones/, "no picture yet, so there is no part of it to outline");
   assert.ok(!html.includes(">Remove<"));
   const covered = view(ready({ step: "details", cover: { url: "https://blob.example/draft-covers/c.webp", width: 1_536, height: 512 } }));
   assert.match(covered, /<div[^>]*class="[^"]*cr-cover-frame[^"]*has-cover[^"]*"><img alt="Banner preview" height="512" src="https:\/\/blob\.example\/draft-covers\/c\.webp" width="1536"\/>/);
@@ -1055,7 +1066,7 @@ test("a one-day sale that lifts the cap in its last day never has one, and says 
   assert.equal(rows["Wallet cap ends"], undefined);
   assert.match(words(view(ready({ draft: { ...filledSample(), ...start, lift_access: "anyone", lift_max_wallets: 50_000, eligibility: "allowlist" }, step: "raise" }))), /Who can join · Anyone, 50,000 max/);
   assert.deepEqual([reviewed({ ...start, lift_access: "eligible" })["Most per wallet"], reviewed({ ...start, lift_access: "eligible" })["Most wallets"]], ["No cap", filledSample().max_wallets.toLocaleString("en-US")]);
-  assert.match(words(view(ready({ draft: { ...filledSample(), ...start }, step: "raise" }))), /As long as the sale, so no maximum ever applies\./);
+  assert.match(view(ready({ draft: { ...filledSample(), ...start }, step: "raise" })), /aria-label="What lifting limits does"/);
 });
 
 test("a wrong pool or pool fee is marked on Pool, not on Raise", () => {

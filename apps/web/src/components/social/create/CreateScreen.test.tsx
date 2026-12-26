@@ -141,7 +141,7 @@ test("guest recovery file selection rejects an unrelated receipt and requires ex
     await select(guestSourceDigest(source));
     assert.equal(container.querySelector('[role="alert"]'), null);
     assert.equal(createStore.get().draft.name, "", "file selection and readback do not adopt a draft");
-    const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Use recovered draft")!;
+    const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open this draft")!;
     await act(async () => use.click());
     assert.equal(createStore.get().draft.name, recovered.name);
     assert.equal(createStore.get().ownerId, null);
@@ -169,7 +169,7 @@ test("an adopted guest stays editable through in-page sign-in and a pending or f
   const render = async (signedIn: boolean) => act(async () => root.render(<AppRouterContext value={router}><SocialAccountContext value={{ status: signedIn ? "ready" : "signed_out", account: signedIn ? account : null, refresh() {} }}><SocialViewerProvider signedIn={signedIn} getAccessToken={async () => signedIn ? "token" : null}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>));
   try {
     await render(false);
-    await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Use recovered draft")!.click());
+    await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open this draft")!.click());
     assert.equal(createStore.get().ownerId, null);
     const adoptedCanonical = dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY);
     assert.equal(JSON.parse(adoptedCanonical!).recovered_from, guestSourceDigest(source));
@@ -209,7 +209,7 @@ test("recovered adoption waits for publish and uploads, then clears only the pre
   dom.window.sessionStorage.setItem(RETAINED_GUEST_DRAFT_KEY, source);
   dom.window.sessionStorage.setItem(GUEST_DRAFT_KEY, canonical);
   const container = dom.document.createElement("div"); dom.document.body.append(container); const root = createRoot(container);
-  const adoptionButton = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Use as a separate draft")!;
+  const adoptionButton = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open as a new draft")!;
   try {
     await act(async () => root.render(<AppRouterContext value={router}><SocialAccountContext value={{ status: "ready", account, refresh() {} }}><SocialViewerProvider signedIn getAccessToken={async () => "token"}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={original.quotes} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>));
     const idle = { publishLocked: false, publishProgress: null, logoPreview: null, coverPreview: null, allowlistUploading: false };
@@ -262,7 +262,7 @@ test("continuing separately with unavailable browser storage preserves guest edi
   const render = async (signedIn: boolean) => act(async () => root.render(<AppRouterContext value={router}><SocialAccountContext value={{ status: signedIn ? "ready" : "signed_out", account: signedIn ? account : null, refresh() {} }}><SocialViewerProvider signedIn={signedIn} getAccessToken={async () => signedIn ? "token" : null}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>));
   try {
     await render(false);
-    await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Continue with a separate draft")!.click());
+    await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Start a new draft")!.click());
     assert.equal(container.querySelector("[data-guest-recovery]") === null, true);
     assert.match(container.querySelector('[role="status"]')!.textContent!, /not saved in this browser/);
     assert.equal(dom.document.activeElement?.textContent, "Create a presale", "leaving recovery must focus the visible page heading");
@@ -304,7 +304,7 @@ test("a successful adopted account save reports browser acknowledgement failure 
   const container = dom.document.createElement("div"); dom.document.body.append(container); const root = createRoot(container);
   try {
     await act(async () => root.render(<AppRouterContext value={router}><SocialAccountContext value={{ status: "ready", account, refresh() {} }}><SocialViewerProvider signedIn getAccessToken={async () => "token"}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={saved.quotes} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>));
-    await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Use as a separate draft")!.click());
+    await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open as a new draft")!.click());
     const adoptedId = createStore.get().draftId;
     await act(async () => new Promise((resolve) => setTimeout(resolve, 850)));
     Object.defineProperty(storagePrototype, "setItem", { configurable: true, value(this: Storage, key: string, value: string) {
@@ -358,7 +358,7 @@ for (const failedBeforeSwitch of [false, true]) test(`a ${failedBeforeSwitch ? "
   const render = (identity: typeof account) => act(async () => root.render(<AppRouterContext value={router}><SocialAccountContext value={{ status: "ready", account: identity, refresh() {} }}><SocialViewerProvider signedIn getAccessToken={async () => "token"}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={[filledSample().quote_type]} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>));
   try {
     await render(account);
-    await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Use as a separate draft")!.click());
+    await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open as a new draft")!.click());
     const pendingId = createStore.get().draftId;
     await act(async () => new Promise((resolve) => setTimeout(resolve, 850)));
     assert.equal(writes.length, 1);
@@ -372,7 +372,7 @@ for (const failedBeforeSwitch of [false, true]) test(`a ${failedBeforeSwitch ? "
     await render({ ...account, account_id: "second-existing-account", callsign: "second" });
     assert.equal(createStore.get().draftId, bId);
     assert.equal(createStore.get().draft.name, "Account B saved draft");
-    const accountBUse = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Use as a separate draft")!;
+    const accountBUse = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open as a new draft")!;
     assert.equal(accountBUse().disabled, false, "an aborted account A save cannot keep account B's recovery control busy");
     assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), source);
     assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), canonical);
@@ -408,7 +408,7 @@ test("unresolved guest bytes do not block account loading or overwrite its draft
     assert.equal(calls.length, 2);
     assert.ok(container.querySelector("[data-guest-recovery]"));
     await act(async () => new Promise((resolve) => setTimeout(resolve, 850)));
-    const keep = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Keep editing my account draft")!;
+    const keep = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Keep my account draft")!;
     const accountDraftBeforeKeep = createStore.get();
     let storeChanges = 0;
     const unsubscribe = createStore.subscribe(() => storeChanges++);
@@ -444,7 +444,7 @@ test("recovered guest adoption creates a separate draft and clears matching back
     await act(async () => root.render(<AppRouterContext value={router}><SocialAccountContext value={{ status: "ready", account, refresh() {} }}><SocialViewerProvider signedIn getAccessToken={async () => "token"}><CreateScreen fees={CREATE_DEFAULT_FEE_POLICY} publish={publish} quotes={original.quotes} suiPrice={null} /></SocialViewerProvider></SocialAccountContext></AppRouterContext>));
     assert.equal(createStore.get().draftId, originalId, "imported file does not silently adopt over the account draft");
     assert.equal(createStore.get().draft.name, "Original saved draft");
-    const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Use as a separate draft")!;
+    const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open as a new draft")!;
     await act(async () => use.click());
     const newId = createStore.get().draftId;
     assert.notEqual(newId, originalId);
@@ -486,7 +486,7 @@ test("keeping an account draft is an owner-scoped UI choice and never dismisses 
     for (const owner of ["A", "B", "A"] as const) {
       await render(owner);
       assert.ok(container.querySelector("[data-guest-recovery]"), "each owner transition requires an explicit new recovery choice");
-      await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Keep editing my account draft")!.click());
+      await act(async () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Keep my account draft")!.click());
       assert.equal(container.querySelector("[data-guest-recovery]") === null, true);
       assert.equal(container.querySelector<HTMLInputElement>('[aria-label="Name"]')!.value, `Account ${owner} draft`);
       assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), raw);
@@ -1707,7 +1707,7 @@ test("Opus N1 separate guest survives remount and sign-in without overwriting or
   const copies = recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
     await screen.render(false);
-    await screen.click("Continue with a separate draft");
+    await screen.click("Start a new draft");
     await screen.name("Independent unsaved work");
     await screen.remount(false);
     assert.equal(createStore.get().draft.name, "Independent unsaved work");
@@ -1730,7 +1730,7 @@ test("Opus N2 adopting from an account load error starts a ready unsaved draft i
   try {
     await screen.render(true); assert.equal(createStore.get().phase, "error");
     const loads = calls.length;
-    await screen.click("Use recovered draft");
+    await screen.click("Open this draft");
     assert.equal(createStore.get().phase, "ready");
     await pauseForDraftSave();
     assert.deepEqual(calls.slice(loads), ["PUT"], "new adopted UUID is saved, never loaded as an existing row");
@@ -1769,7 +1769,7 @@ test("Opus N4 an adopted account draft survives a failed save and remount with i
   };
   createStore.reset(); dom.window.sessionStorage.clear(); recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
-    await screen.render(true); await screen.click("Use as a separate draft");
+    await screen.render(true); await screen.click("Open as a new draft");
     const adoptedId = createStore.get().draftId;
     await pauseForDraftSave(); assert.equal(writes, 1); assert.equal(createStore.get().dirty, true);
     await screen.remount(true);
@@ -1790,7 +1790,7 @@ test("Opus N5 a readable changed guest copy remains exportable and is distinguis
     dom.window.sessionStorage.setItem(GUEST_DRAFT_KEY, foreign);
     await screen.name("Current unsaved work");
     assert.equal(screen.container.querySelector("h1")?.textContent, "Your browser copies changed");
-    assert.equal([...screen.container.querySelectorAll("button")].some((button) => button.textContent === "Export versioned draft"), true);
+    assert.equal([...screen.container.querySelectorAll("button")].some((button) => button.textContent === "Download new copy"), true);
     assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), foreign);
     assert.equal(createStore.get().draft.name, "Current unsaved work");
   } finally { await screen.close(); globalThis.fetch = previousFetch; }
@@ -1806,7 +1806,7 @@ test("Opus N4 remount retries an interrupted adopted save and ignores its late r
   };
   createStore.reset(); dom.window.sessionStorage.clear(); const copies = recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
-    await screen.render(true); await screen.click("Use as a separate draft");
+    await screen.render(true); await screen.click("Open as a new draft");
     const adoptedId = createStore.get().draftId;
     await pauseForDraftSave(); assert.equal(writes, 1); assert.equal(createStore.get().dirty, false);
     await screen.remount(true);
@@ -1861,14 +1861,14 @@ for (const disposition of ["separate", "adopted", "keep_current"] as const) {
     try {
       await screen.render(true);
       assert.equal(createStore.guestRecovery().choice.ownerId, account.account_id, "initial restoration must bind its known account after any store reset");
-      await screen.click({ separate: "Continue with a separate draft", adopted: "Use as a separate draft", keep_current: "Keep editing my account draft" }[disposition]);
+      await screen.click({ separate: "Start a new draft", adopted: "Open as a new draft", keep_current: "Keep my account draft" }[disposition]);
       assert.equal(createStore.guestRecovery().choice.disposition, disposition);
       owner = "B";
       await screen.remount(true, secondAccount);
       assert.equal(screen.container.querySelector("[data-guest-recovery]") !== null, true, "a different owner must make its own recovery choice after remount");
       assert.deepEqual(createStore.guestRecovery().choice, { ownerId: secondAccount.account_id, disposition: "review" });
       assert.equal(createStore.get().draft.name, "Account B draft");
-      await screen.click("Keep editing my account draft");
+      await screen.click("Keep my account draft");
       await screen.name("Account B explicitly edited work");
       await pauseForDraftSave();
       assert.equal(writes, 1, "visible editor and autosave must agree about B's explicit permission");
@@ -1896,7 +1896,7 @@ for (const disposition of ["separate", "adopted"] as const) {
     const copies = recoveredBrowserCopies(); const screen = recoveryScreenHarness();
     try {
       await screen.render(false);
-      await screen.click(disposition === "separate" ? "Continue with a separate draft" : "Use recovered draft");
+      await screen.click(disposition === "separate" ? "Start a new draft" : "Open this draft");
       if (disposition === "separate") await screen.name("Guest separate work belonging to A");
       await screen.render(true);
       assert.equal(createStore.get().ownerId, account.account_id);
@@ -1905,7 +1905,7 @@ for (const disposition of ["separate", "adopted"] as const) {
       await screen.remount(true, secondAccount);
       assert.equal(screen.container.querySelector("[data-guest-recovery]") !== null, true, "a guest choice already claimed by A must not transfer to B");
       assert.deepEqual(createStore.guestRecovery().choice, { ownerId: secondAccount.account_id, disposition: "review" });
-      await screen.click("Keep editing my account draft");
+      await screen.click("Keep my account draft");
       await screen.name("Account B deliberate edits"); await pauseForDraftSave();
       assert.equal(writes, 1);
       assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), copies.retained);
@@ -1932,7 +1932,7 @@ for (const unavailable of ["loading", "error", "pending"] as const) for (const d
     const screen = recoveryScreenHarness();
     try {
       await screen.render(false);
-      await screen.click(disposition === "separate" ? "Continue with a separate draft" : "Use recovered draft");
+      await screen.click(disposition === "separate" ? "Start a new draft" : "Open this draft");
       if (disposition === "separate") await screen.name("Separate work saved only for A");
       await screen.render(true);
       const before = createStore.get();
@@ -1974,14 +1974,14 @@ for (const path of ["separate", "changed"] as const) {
     const screen = recoveryScreenHarness();
     try {
       await screen.render(false);
-      if (path === "separate") await screen.click("Continue with a separate draft");
+      if (path === "separate") await screen.click("Start a new draft");
       else {
         await screen.name("Previous durable guest work");
         recoveredBrowserCopies();
       }
       await screen.name("Irreplaceable mounted guest work");
-      await screen.click(path === "separate" ? "Review browser draft" : "Check browser storage again");
-      const use = [...screen.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Use recovered draft");
+      await screen.click(path === "separate" ? "Review browser draft" : "Check again");
+      const use = [...screen.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open this draft");
       assert.equal(use !== undefined, true);
       assert.equal(use!.disabled, true, "Unsaved work must be protected for guests too");
       await act(async () => use!.click());
@@ -2023,13 +2023,13 @@ test("Opus R3 closing recovery restarts a blocked autosave without another edit"
   };
   createStore.reset(); dom.window.sessionStorage.clear(); recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
-    await screen.render(true); await screen.click("Keep editing my account draft");
+    await screen.render(true); await screen.click("Keep my account draft");
     await screen.name("Unsaved before reviewing recovery");
     await act(async () => createStore.chooseGuest("separate"));
     await screen.remount(true);
     await screen.click("Review browser draft");
     await pauseForDraftSave(); assert.equal(writes, 0, "Recovery pauses saves");
-    await screen.click("Keep editing my account draft");
+    await screen.click("Keep my account draft");
     await pauseForDraftSave(); assert.equal(writes, 1, "Clearing the recovery block must reschedule unchanged dirty work");
     assert.equal(createStore.get().draft.name, "Unsaved before reviewing recovery");
   } finally { await screen.close(); globalThis.fetch = previousFetch; }
@@ -2060,7 +2060,7 @@ test("Opus R4 saved guest cannot be adopted again after starting a new same-owne
   };
   createStore.reset(); storage.clear(); const copies = recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
-    await screen.render(false); await screen.click("Use recovered draft");
+    await screen.render(false); await screen.click("Open this draft");
     Object.defineProperty(prototype, "setItem", { configurable: true, value(this: Storage, key: string, value: string) {
       if (key === GUEST_DRAFT_ACKNOWLEDGED_KEY) throw new Error("Synthetic receipt quota refusal");
       descriptor.value.call(this, key, value);
@@ -2134,7 +2134,7 @@ test("Opus F1 partial browser cleanup keeps the saved account draft editable and
   };
   createStore.reset(); storage.clear(); recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
-    await screen.render(false); await screen.click("Use recovered draft");
+    await screen.render(false); await screen.click("Open this draft");
     const adoptedCanonical = storage.getItem(GUEST_DRAFT_KEY);
     Object.defineProperty(prototype, "removeItem", { configurable: true, value(this: Storage, key: string) {
       if (key === GUEST_DRAFT_KEY) { refusedRemovals++; throw new Error("Synthetic canonical removal refusal"); }
@@ -2168,7 +2168,7 @@ for (const persistence of ["healthy", "separate", "failed"] as const) {
     const leaving = () => { const event = new dom.window.Event("beforeunload", { cancelable: true }); dom.window.dispatchEvent(event); return event.defaultPrevented; };
     try {
       await screen.render(false);
-      if (persistence === "separate") await screen.click("Continue with a separate draft");
+      if (persistence === "separate") await screen.click("Start a new draft");
       assert.equal(leaving(), false, "An untouched guest draft needs no unload warning");
       if (persistence === "failed") {
         await screen.name("Last persisted guest edits");
@@ -2204,7 +2204,7 @@ test("Opus F3 a lost save acknowledgement followed by newer edits preserves the 
   };
   createStore.reset(); dom.window.sessionStorage.clear(); recoveredBrowserCopies(); const screen = recoveryScreenHarness();
   try {
-    await screen.render(false); await screen.click("Use recovered draft");
+    await screen.render(false); await screen.click("Open this draft");
     const retained = dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY);
     const canonical = dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY);
     await screen.render(true); await pauseForDraftSave();

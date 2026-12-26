@@ -82,6 +82,8 @@ export type SaleScreen = Readonly<{
   /** Null once nothing launches. */
   line: SaleLine | null;
   fill: SaleFill | null;
+  /** What the viewer has in it while it is open: once it closes, their box says it. */
+  own: string | null;
   /** Null when there is no button. */
   action: SaleAction | null;
 }>;
@@ -124,7 +126,7 @@ function buyerState(input: SaleScreenInput, nowMs: number): SaleState {
 const capUnread = (detail: SocialPresaleDetail) => detail.terms?.hard_cap === true && cappedFrom(detail) === null;
 
 /** Whether the raise was read once nobody could buy any more. A read without a time counts as one. */
-const readAfterEnd = ({ presale, as_of }: SocialPresaleDetail) => presale.phase !== "open" || (as_of?.timestamp_ms ?? presale.end_ms) >= presale.end_ms;
+export const readAfterEnd = ({ presale, as_of }: SocialPresaleDetail) => presale.phase !== "open" || (as_of?.timestamp_ms ?? presale.end_ms) >= presale.end_ms;
 
 export function saleState(input: SaleScreenInput, nowMs: number): SaleState {
   const { detail } = input;
@@ -279,6 +281,11 @@ function fillOf(state: SaleState, detail: SocialPresaleDetail, nowMs: number): S
   return { text: fillText(presale), percent: progress, target, note: fillNote(state, detail, relationship) };
 }
 
+function ownText(state: SaleState, { detail: { presale }, mine }: SaleScreenInput): string | null {
+  if (!mine || (state !== "can_buy" && state !== "in" && state !== "full")) return null;
+  return BigInt(mine.commitment_atoms) > 0n ? saleExact(presale, mine.commitment_usd, mine.commitment_atoms) : null;
+}
+
 const ANYONE: SaleAccess = { kind: "open", range: null, tokens: null, afterList: true };
 
 export function saleScreen(given: SaleScreenInput, nowMs: number): SaleScreen {
@@ -306,6 +313,7 @@ export function saleScreen(given: SaleScreenInput, nowMs: number): SaleScreen {
       lock: detail.terms ? lockText(detail.terms.buyer_vesting) : null,
     } : null,
     fill: fillOf(state, detail, nowMs),
+    own: ownText(state, input),
     action: actionOf(state, input),
   };
 }

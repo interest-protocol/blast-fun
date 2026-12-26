@@ -39,6 +39,8 @@
   text-align: start;
 }
 .row .title, .row .body { grid-column: 1; }
+/* A title alone stands level with its action. */
+.row .title:has(+ .action) { grid-row: 1 / span 2; }
 .row .action {
   grid-column: 2;
   grid-row: 1 / span 2;

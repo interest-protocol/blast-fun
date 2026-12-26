@@ -32,6 +32,7 @@ import { presaleDetailQuery } from "#web/components/social/queries.ts";
 import { vestingPath } from "@blast/core/modules/vesting/model.ts";
 import fade from "#web/components/blast-ui/FadeCard.module.css";
 import { hasOverflowClaim, overflowRefund, owedToAnotherWallet } from "./sale-claim-eligibility.ts";
+import { readAfterEnd } from "./sale-screen.ts";
 import { useLockedBlock, useSaleScreen } from "./use-sale-screen";
 import { claimableTokenText, fundingState, n, saleMoney } from "@blast/core/modules/presale/presentation.ts";
 import { useSaleDetail, useViewerPresalesRead } from "./presales-client";
@@ -178,7 +179,7 @@ function EndedSideBox({ detail, mine, gate, position }: Pick<SideBoxContext, "de
     <div className={SIDE_BOX}>
       <FactRows rows={[
         { label: "You put in", total: true, value: <QuoteAmount atoms={mine.commitment_atoms} sale={sale} /> },
-        ...(own ? heldRows({ ...own, ended: true }) : []),
+        ...(own ? heldRows({ ...own, ended: readAfterEnd(detail) }) : []),
         ...(back > 0n ? [{ label: "Comes back", value: <QuoteAmount atoms={back} sale={sale} /> }] : []),
       ]} />
     </div>

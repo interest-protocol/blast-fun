@@ -422,7 +422,7 @@ export function perWalletText(detail: Pick<SocialPresaleDetail, "presale" | "ter
   const from = text(least);
   if (most === null) return `From ${from}`;
   const figure = ({ usd, atoms }: SaleAmount) => Number(readsInCoin(quoteOf(sale)) ? atoms : usd);
-  if (figure(least) === figure(most)) return from;
+  if (figure(least) === figure(most)) return `Exactly ${from}`;
   const to = text(most);
   if (from !== to) return `${from} to ${to}`;
   // Two limits that round alike are still two limits: every place the coin has tells them apart.

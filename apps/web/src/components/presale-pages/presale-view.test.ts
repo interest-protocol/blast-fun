@@ -28,7 +28,7 @@ test("a wallet limit reads as one amount when the smallest and largest commitmen
   const { presale: sale, terms } = fixtureDetail("mrdn");
   const limits = (presale: typeof sale) => perWalletText({ presale, terms }, FIXTURE_NOW);
   const fixed = { ...sale, wallet_cap_atoms: sale.min_commitment_atoms, wallet_cap_usd: sale.min_commitment_usd };
-  assert.equal(limits(fixed), "10 USDC");
+  assert.equal(limits(fixed), "Exactly 10 USDC");
   assert.equal(limits(sale), "10 USDC to 25,000 USDC");
   const close = { ...sale, min_commitment_usd: "10.10", min_commitment_atoms: "10100000", wallet_cap_usd: "10.40", wallet_cap_atoms: "10400000" };
   assert.equal(limits(close), "10.10 USDC to 10.40 USDC", "a limit keeps its cents");

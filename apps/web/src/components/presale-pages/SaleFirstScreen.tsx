@@ -17,12 +17,17 @@ function SaleWords({ words, now }: Readonly<{ words: Words; now: number }>) {
   return useWords(words, now);
 }
 
+/** What the viewer put in, for widths without the buy box, which says it there. It ends a line that is there anyway, so it moves nothing when it comes. */
+function Own({ amount, lead = "" }: Readonly<{ amount: string; lead?: string }>) {
+  return <span className={styles.own}>{lead}You put in <b>{amount}</b></span>;
+}
+
 /** Can I buy, and until when. */
-function Answer({ screen: { state, title, sub, warns }, now }: Readonly<{ screen: SaleScreen; now: number }>) {
+function Answer({ screen: { state, title, sub, warns, own }, now }: Readonly<{ screen: SaleScreen; now: number }>) {
   const reading = state === "checking";
   return <div className={styles.answer}>
     <h2 aria-live="polite">{reading ? <SkeletonText>{title}</SkeletonText> : title}</h2>
-    <p className="num" data-warns={warns || undefined}>{sub ? <SaleWords now={now} words={sub} /> : <SkeletonText>2h 51m left</SkeletonText>}</p>
+    <p className="num" data-warns={warns || undefined}>{sub ? <><SaleWords now={now} words={sub} />{own && state !== "full" ? <Own amount={own} lead=" · " /> : null}</> : <SkeletonText>2h 51m left</SkeletonText>}</p>
   </div>;
 }
 
@@ -86,13 +91,13 @@ function Line({ line: { entryLabel, entry, launch, gain, stretches, names, at, l
 /** A raise that has taken anything shows a point of colour. */
 const LEAST_FILL = 1.5;
 
-function Fill({ fill: { text, percent, target, note }, tone, coin, cue }: Readonly<{ fill: SaleFill; tone: SaleScreen["tone"] } & Pick<Parameters<typeof SaleFirstScreen>[0], "coin" | "cue">>) {
+function Fill({ fill: { text, percent, target, note }, own, tone, coin, cue }: Readonly<{ fill: SaleFill; /** What the viewer put in, on the note's line where a full sale has no note. */ own: string | null; tone: SaleScreen["tone"] } & Pick<Parameters<typeof SaleFirstScreen>[0], "coin" | "cue">>) {
   return <div className={styles.fill}>
     <div className={styles.amounts}><b className="num">{text}</b>{cue}<span className="num">{target}</span></div>
     <div className={styles.bar} data-trade-coin={coin}>
       <ProgressBar className={tone === "go" ? styles.go : styles.rest} label={`Raised of ${target}`} pct={percent > 0 ? Math.max(LEAST_FILL, percent) : 0} smooth />
     </div>
-    <p className="num">{note ? <>{note[0]} <span>{note[1]}</span></> : null}</p>
+    <p className="num">{note ? <>{note[0]} <span>{note[1]}</span></> : own ? <Own amount={own} /> : null}</p>
   </div>;
 }
 
@@ -108,11 +113,11 @@ export function SaleFirstScreen({ screen, now, coin, cue }: Readonly<{
   /** The purchase that just came in, beside how full it is. */
   cue?: ReactNode;
 }>) {
-  const { line, fill, tone } = screen;
+  const { state, line, fill, own, tone } = screen;
   return <div className={styles.screen}>
     <Answer now={now} screen={screen} />
     {line ? <Line line={line} tone={tone} /> : null}
-    {fill ? <Fill coin={coin} cue={cue} fill={fill} tone={tone} /> : null}
+    {fill ? <Fill coin={coin} cue={cue} fill={fill} own={state === "full" ? own : null} tone={tone} /> : null}
   </div>;
 }
 

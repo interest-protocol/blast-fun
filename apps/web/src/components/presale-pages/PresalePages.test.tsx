@@ -94,13 +94,14 @@ test("a raising sale's page is its first screen, then its quiet rows, each fact 
   const mrdn = fixtureDetail("mrdn");
   const viewer = fixtureViewer()[fixtureId("mrdn")];
   const words = text(renderToStaticMarkup(signedIn(<SaleView detail={mrdn} nowMs={FIXTURE_NOW} viewerEntry={viewer} />))).trim();
-  assert.equal(words, "$MRDN Verified by Luca Romano You can buy 6h 12m left Market cap you buy at $556K Trading starts at $625K +12% Your coins: lock unknown "
-    + "73% full 250,000 USDC Not full by the end: all your money back Risk High · team 25.0% Where coins and money go 1B MRDN Backers 7 you follow · 1,012 Details");
+  assert.equal(words, "$MRDN Verified by Luca Romano You can buy 6h 12m left · You put in 100 USDC Market cap you buy at $556K Trading starts at $625K +12% Your coins: lock unknown "
+    + "73% full 250,000 USDC Not full by the end: all your money back Risk High · team 25.0% Coins and money 1B coins Backers 7 you follow · 1,012 Details");
 
-  // While the sale is open the form itself holds what the viewer put in; once it closes the box does.
-  const ended = (raised_atoms: string) => text(renderToStaticMarkup(signedIn(<SideBox detail={{ ...mrdn, presale: { ...mrdn.presale, raised_atoms } }} entry={viewer} now={mrdn.presale.end_ms + 1} />)));
+  // Once the sale closes the box says what the viewer put in, and only a total read after the end settles a missed target.
+  const ended = (raised_atoms: string, readAt = mrdn.presale.end_ms) => text(renderToStaticMarkup(signedIn(<SideBox detail={{ ...mrdn, as_of: { ...mrdn.as_of!, timestamp_ms: readAt }, presale: { ...mrdn.presale, raised_atoms } }} entry={viewer} now={mrdn.presale.end_ms + 1} />)));
   assert.match(ended(mrdn.presale.target_atoms), /You put in 100 USDC You get ≈ [\d,]+ MRDN Tokens unlock — $/);
   assert.match(ended(String(BigInt(mrdn.presale.target_atoms) - 1n)), /You put in 100 USDC You get Full refund $/, "one atom short of its target, a sale that ended gives everything back");
+  assert.match(ended("0", mrdn.presale.end_ms - 1), /You put in 100 USDC If target met ≈ [\d,]+ MRDN Tokens unlock/, "a last buy may be missing, so nothing is refunded yet");
 });
 
 test("the sale header names its creator and links their profile, with a wallet fallback", () => {

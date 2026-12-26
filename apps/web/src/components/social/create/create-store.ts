@@ -31,7 +31,8 @@ export { restoreGuestDraft } from "./guest-draft-storage.ts";
  * The Create page's state: an external store, one per browser tab. The page
  * loads and saves the draft; its steps, sheets and fixes all read this one.
  */
-export type CreatePhase = "loading" | "ready" | "error" | "visitor";
+/** `gone`: the draft this page was on no longer exists, so reading it again cannot help. */
+export type CreatePhase = "loading" | "ready" | "error" | "gone" | "visitor";
 export type GuestDisposition = "review" | "adopted" | "keep_current" | "separate";
 export type GuestChoice = Readonly<{ ownerId: string | null; disposition: GuestDisposition }>;
 export function guestDispositionForOwner(choice: GuestChoice, ownerId: string | null): GuestDisposition {
