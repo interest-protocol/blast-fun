@@ -13,7 +13,8 @@
   box-sizing: border-box;
   border-radius: 50%;
   pointer-events: auto;
-  box-shadow: 0 0 0 .125rem var(--card);
+  /* A thin edge of the ground outside the side's ring, so a mark stands off a candle or a line behind it. */
+  box-shadow: 0 0 0 .1875rem var(--bg);
 }
 /*
  * A bubble with a page (profile or explorer) is a link: the hand, and on a mouse a
@@ -26,7 +27,7 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .bubble[data-page]:hover { z-index: 2; transform: scale(1.15); outline-width: .1875rem; }
-  .bubble[data-page][data-own]:hover { box-shadow: 0 0 0 .3125rem var(--ink); }
+  .bubble[data-page][data-own]:hover { outline-width: .09375rem; box-shadow: 0 0 0 .1875rem var(--bg), 0 0 0 .3125rem var(--ink); }
 }
 .bubble[data-page]:active { transform: scale(.97); transition-duration: 0s; }
 @media (prefers-reduced-motion: reduce) {
@@ -36,8 +37,8 @@
 }
 .bubble[data-side="buy"] { outline: .125rem solid var(--coin-chart-up); }
 .bubble[data-side="sell"] { outline: .125rem solid var(--coin-chart-down); }
-/* The viewer's own trades: an ink ring outside the side's ring, so the bubble keeps its buy or sell; above the rest. */
-.bubble[data-own] { z-index: 1; box-shadow: 0 0 0 .25rem var(--ink); }
+/* The viewer's own trades: an ink ring outside the side's ring, with the ground between, so both read in every theme; above the rest. */
+.bubble[data-own] { z-index: 1; outline-width: .09375rem; box-shadow: 0 0 0 .1875rem var(--bg), 0 0 0 .25rem var(--ink); }
 .bubble :global(:is(img, svg[data-avatar])) { inline-size: 100%; block-size: 100%; border-radius: 50%; }
 
 .anonymous { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border-radius: 50%; background: var(--raised); color: var(--muted); }
@@ -62,6 +63,7 @@
   font-variant-numeric: tabular-nums;
   line-height: .9375rem;
   text-align: center;
+  box-shadow: 0 0 0 .0625rem var(--bg);
 }
 .bubble[data-side="sell"] .count { background: var(--coin-chart-down); }
 /* The trader's own tag moves down when the count has the corner. */
@@ -75,6 +77,9 @@
   font-variant-numeric: tabular-nums;
   line-height: .875rem;
   white-space: nowrap;
+  /* An edge of the ground around each figure, for the candle or line it may stand on. */
+  -webkit-text-stroke: .1875rem var(--bg);
+  paint-order: stroke fill;
   /* The text stands against its face's side of the box, so the gap is the same left and right. */
   display: flex;
   justify-content: center;

@@ -443,6 +443,7 @@ test("the legend stands on the foot it is given, short of the price axis, and Sh
 
 test("the chart takes the colours of every theme picked while it is open", async (t) => {
   const { HOME_PALETTES } = await import("#web/components/blast-ui/prefs.ts");
+  const { channels, gridOn } = await import("../chart-colors.ts");
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
@@ -464,7 +465,7 @@ test("the chart takes the colours of every theme picked while it is open", async
   for (const theme of [...themes, themes[0]!]) {
     await act(async () => pick(theme));
     const { grid, yAxis, xAxis, crosshair, candle, overlay } = chart.getStyles();
-    assert.deepEqual([grid.horizontal.color, yAxis.axisLine.color, xAxis.tickLine.color], Array(3).fill(colour("--hair")), `${theme.name}: lines`);
+    assert.deepEqual([grid.horizontal.color, yAxis.axisLine.color, xAxis.tickLine.color], Array(3).fill(gridOn(channels(colour("--bg"))!, channels(colour("--ink"))!)), `${theme.name}: lines`);
     assert.deepEqual([yAxis.tickText.color, crosshair.vertical.line.color], Array(2).fill(colour("--muted")), `${theme.name}: numbers`);
     assert.equal(crosshair.horizontal.text.backgroundColor, colour("--ink"), `${theme.name}: the pointer's tag`);
     assert.equal(overlay.text.color, colour("--card"), `${theme.name}: a line's tag`);

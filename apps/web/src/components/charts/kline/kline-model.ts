@@ -359,10 +359,21 @@ export function ticksUnderTag(ticks: readonly AxisTick[], value: number | null, 
   return at === null || value === null ? [] : ticksUnderRow(ticks, drawnTag(at(value), height));
 }
 
-/** Keep the grid in the space reserved for volume and overlays. Prices cannot be negative. */
-export function blankTicks<T extends Readonly<{ text: string; value: number | string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
-  const blank = new Set(covered);
-  return ticks.map((tick, index) => blank.has(index) || Number(tick.value) < 0 ? { ...tick, text: "" } : tick);
+/** The axis's numbers, and so the grid's lines: without the `covered` ones, and none under zero, where only volume and overlays stand. */
+export function shownTicks<T extends Readonly<{ value: number | string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
+  return ticks.filter((tick, index) => !covered.includes(index) && Number(tick.value) >= 0);
+}
+
+/** Px from one axis number to the next at least. */
+const TICK_ROOM = 48;
+
+/** Every second number where the axis is crowded: the even steps, so the same prices stay as the chart moves. */
+export function fewerTicks<T extends AxisTick>(ticks: readonly T[]): readonly T[] {
+  const [first, second] = ticks;
+  if (!first || !second || Math.abs(second.coord - first.coord) >= TICK_ROOM) return ticks;
+  const step = Number(second.value) - Number(first.value);
+  const even = ticks.filter(({ value }) => Math.round(Number(value) / step) % 2 === 0);
+  return even.length > 1 ? even : ticks;
 }
 
 /**

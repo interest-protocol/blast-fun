@@ -18,7 +18,7 @@ import type {
   TickMarkType,
   Time,
 } from "lightweight-charts";
-import { readChartColor } from "./chart-colors.ts";
+import { gridColor, readChartColor } from "./chart-colors.ts";
 import { usePageTheme } from "./use-page-theme.ts";
 import { chartNumber } from "./chart-price";
 import {
@@ -256,7 +256,7 @@ function useTradingViewPlot({
       times = chartTimes(current);
       const css = getComputedStyle(node!);
       const axisInk = readChartColor(css, coinAxes ? "--ink-2" : "--muted");
-      const hair = readChartColor(css, "--hair");
+      const grid = gridColor(node!);
       const neutral = readChartColor(css, crosshairTone);
       const tones = {
         up: readChartColor(css, "--up"),
@@ -282,13 +282,13 @@ function useTradingViewPlot({
           fontSize: coinAxes ? 12 : 11,
           fontFamily: css.fontFamily,
           attributionLogo: false,
-          panes: { separatorColor: hair },
+          panes: { separatorColor: grid },
         },
         grid: {
           vertLines: { visible: false },
           horzLines: {
             visible: !compact,
-            color: hair,
+            color: grid,
             style: library.LineStyle.Solid,
           },
         },

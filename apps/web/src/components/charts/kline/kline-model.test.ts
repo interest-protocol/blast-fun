@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, capDecimals, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fewerTicks, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -189,7 +189,7 @@ test("the price axis reaches the price now when the candles in view closed elsew
 
 test("price padding keeps its grid without negative market caps", () => {
   const ticks = ["-8000", 0, 8000, 16000].map(value => ({ value, text: String(value) }));
-  assert.deepEqual(blankTicks(ticks, [2]).map(tick => tick.text), ["", "0", "", "16000"]);
+  assert.deepEqual(shownTicks(ticks, [2]).map(tick => tick.text), ["0", "16000"], "no number, no line");
 });
 
 test("an overview keeps trader markers clear of duplicate high and low labels", () => {
@@ -213,7 +213,7 @@ test("the current-price tag covers no axis label and no high or low mark", () =>
   const ticks = [25_100, 25_200, 25_300, 25_400].map((value, index) => ({ coord: 300 - index * 40, value, text: String(value) }));
   const covered = ticksUnderTag(ticks, 25_210, 320);
   assert.deepEqual(covered, [1], "$25.21K covers the 25.2K beside it");
-  assert.deepEqual(blankTicks(ticks, covered).map((tick) => tick.text), ["25100", "", "25300", "25400"], "its grid line stays");
+  assert.deepEqual(shownTicks(ticks, covered).map((tick) => tick.text), ["25100", "25300", "25400"], "its grid line goes with it");
   assert.deepEqual(ticksUnderTag(ticks, null, 320), [], "no tag, every label");
   // A close far above the bars in view: the tag is drawn at 5% of a 320 px axis (16 px), over a label at 30 px.
   const edge = [{ coord: 300, value: 25_100, text: "25100" }, { coord: 30, value: 25_400, text: "25400" }];
@@ -311,3 +311,12 @@ test("graduation keeps the time axis legible on a phone", () => {
   assert.equal(graduationLabelX(180, 322, [tick]), 180);
 });
 
+
+test("a crowded axis keeps every second number, and the same prices as it moves", () => {
+  const ticks = (from: number, gap: number) => Array.from({ length: 10 }, (_, index) => ({ coord: 400 - index * gap, value: String(from + index * 10), text: "" }));
+  const kept = (from: number, gap: number) => fewerTicks(ticks(from, gap)).map(({ value }) => Number(value));
+  assert.deepEqual(kept(960, 34), [960, 980, 1_000, 1_020, 1_040]);
+  assert.deepEqual(kept(970, 34), [980, 1_000, 1_020, 1_040, 1_060]);
+  assert.equal(kept(960, 60).length, 10, "a roomy axis keeps them all");
+  assert.equal(fewerTicks(ticks(960, 34).slice(0, 2)).length, 2, "two give the axis its scale");
+});

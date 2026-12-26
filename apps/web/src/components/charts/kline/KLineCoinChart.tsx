@@ -16,11 +16,12 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
+import { channels, gridColor, tokenColors } from "../chart-colors.ts";
 import { usePageTheme } from "../use-page-theme.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capDecimals, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  axisWith, barChanges, chartBarFit, initialBarEnd, barTone, shownTicks, capDecimals, capLabels, capTickLabels, chartDate, fewerTicks, fillGaps, onAxis, priceMarks, steadyAxisRange, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
@@ -503,17 +504,18 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         return range;
       },
       createTicks: ({ defaultTicks, bounding }) => {
-        const covered = coveredTicks(defaultTicks, bounding.height);
-        built.ticks = defaultTicks;
+        const ticks = fewerTicks(defaultTicks);
+        const covered = coveredTicks(ticks, bounding.height);
+        built.ticks = ticks;
         built.height = bounding.height;
         built.covered = covered.join();
-        const texts = marketCap ? capTickLabels(defaultTicks.map((tick) => Number(tick.value))) : null;
+        const texts = marketCap ? capTickLabels(ticks.map((tick) => Number(tick.value))) : null;
         if (texts) view.capPlaces.set(Math.min(6, Math.max(1, capDecimals(texts))));
-        // On a phone the readout can extend across the axis. Keep the grid under it, without a second label.
-        if (mobile && showReadout) defaultTicks.forEach((tick, index) => {
+        // On a phone the readout can extend across the axis: no number and no line under it.
+        if (mobile && showReadout) ticks.forEach((tick, index) => {
           if (tick.coord < 34) covered.push(index);
         });
-        return blankTicks(texts ? defaultTicks.map((tick, index) => ({ ...tick, text: texts[index]! })) : defaultTicks, covered);
+        return shownTicks(texts ? ticks.map((tick, index) => ({ ...tick, text: texts[index]! })) : ticks, covered);
       },
     });
     axis.current = built;
@@ -1074,26 +1076,17 @@ function fitBars(chart: Chart, element: HTMLElement | null, count: number, showA
   }
 }
 
-type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "hair" | "card" | "ink2" | "info" | "tint1" | "tint2" | "tint3" | "family", string>>;
+type Palette = Readonly<Record<"up" | "down" | "ink" | "muted" | "grid" | "card" | "ink2" | "info" | "tint1" | "tint2" | "tint3" | "family", string>>;
 
-/** The page's tokens resolved to colours the canvas can use. */
+/** The page's tokens resolved to colours the canvas can use, and the grid's from them. */
 function palette(element: HTMLElement): Palette {
-  const probe = document.createElement("span");
-  element.append(probe);
-  const resolve = (token: string) => {
-    probe.style.color = `var(${token})`;
-    return getComputedStyle(probe).color;
-  };
-  const tokens = { up: "--coin-chart-up", down: "--coin-chart-down", ink: "--ink", muted: "--muted", hair: "--hair", card: "--card", ink2: "--ink-2", info: "--info", tint1: "--ink-tint-1", tint2: "--ink-tint-2", tint3: "--ink-tint-3" };
-  const colors = Object.fromEntries(Object.entries(tokens).map(([key, token]) => [key, resolve(token)]));
-  probe.remove();
-  return { ...colors, family: getComputedStyle(element).fontFamily } as Palette;
+  const tokens = { up: "--coin-chart-up", down: "--coin-chart-down", ink: "--ink", muted: "--muted", card: "--card", ink2: "--ink-2", info: "--info", tint1: "--ink-tint-1", tint2: "--ink-tint-2", tint3: "--ink-tint-3" };
+  return { ...tokenColors(element, tokens), grid: gridColor(element), family: getComputedStyle(element).fontFamily };
 }
 
-/** `color` (as the browser resolves it, `rgb(…)`) at `opacity`. */
+/** `color`, as the browser resolves it, at `opacity`. */
 function faded(color: string, opacity: number): string {
-  const [r = 0, g = 0, b = 0] = color.match(/[\d.]+/g)?.map(Number) ?? [];
-  return `rgba(${r}, ${g}, ${b}, ${opacity})`;
+  return `rgba(${(channels(color) ?? [0, 0, 0]).join(", ")}, ${opacity})`;
 }
 
 /** Volume bars under the price, in the candle colours, faded; the readout carries their value, so the pane has no legend. */
@@ -1107,7 +1100,7 @@ function floorVolumeCreate(colors: Palette): IndicatorCreate<unknown, unknown, F
 }
 
 function themeStyles(colors: Palette): DeepPartial<Styles> {
-  const { up, down, ink, muted, hair, card, family } = colors;
+  const { up, down, ink, muted, grid, card, family } = colors;
   const text = { color: muted, size: 12, family };
   const label = { color: card, family };
   const tones = {
@@ -1117,7 +1110,8 @@ function themeStyles(colors: Palette): DeepPartial<Styles> {
     held: { color: faded(muted, .45), borderColor: faded(muted, .45), wickColor: faded(muted, .45) },
   };
   return {
-    grid: { horizontal: { color: hair }, vertical: { show: false } },
+    // The background: solid and faint, so a dashed line is always a price. The library draws it under everything.
+    grid: { horizontal: { color: grid, style: "solid" }, vertical: { show: false } },
     candle: {
       type: "candle_solid",
       // A bucket nothing traded in carries the last price and is drawn faint, never as a trade (`barTone`).
@@ -1133,9 +1127,9 @@ function themeStyles(colors: Palette): DeepPartial<Styles> {
       bars: [{ upColor: up, downColor: down, noChangeColor: muted }],
       tooltip: { showRule: "always", offsetLeft: 8, offsetTop: 4, title: { show: true, showName: true, showParams: false, ...text, size: 11 }, legend: { ...text, size: 11 } },
     },
-    xAxis: { axisLine: { color: hair }, tickLine: { color: hair }, tickText: text },
-    yAxis: { axisLine: { color: hair }, tickLine: { color: hair }, tickText: text },
-    separator: { color: hair },
+    xAxis: { axisLine: { color: grid }, tickLine: { color: grid }, tickText: text },
+    yAxis: { axisLine: { color: grid }, tickLine: { color: grid }, tickText: text },
+    separator: { color: grid },
     crosshair: { horizontal: { line: { color: muted }, text: { ...label, backgroundColor: ink, borderColor: ink } }, vertical: { line: { color: muted }, text: { ...label, backgroundColor: ink, borderColor: ink } } },
     // The graduation chip's text, on the axis colour.
     overlay: { text: { color: card, family } },
