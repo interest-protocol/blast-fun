@@ -21,6 +21,8 @@ import styles from "./MapStage.module.css";
 
 /** A gesture ending this close to the fit snaps back to it, so the page scrolls over the map again. */
 const SNAP = 0.08;
+/** This far from the fit, the button back to it shows. */
+const OFF_FIT = 0.02;
 /** How much a drawing is scaled before it is drawn again. */
 const SOFT = 2;
 const inPixels = ({ x, y, k }: ZoomTransform, pixels: number) => zoomIdentity.translate(x * pixels, y * pixels).scale(k);
@@ -124,6 +126,7 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
   const transform = kept ?? first;
   /** The zoom the map was last drawn at. While a gesture runs, that drawing is moved and scaled as one picture. */
   const drawnAt = useRef<ZoomTransform>(zoomIdentity);
+  const drawnWide = useRef(0);
   const zoomer = useRef<ZoomBehavior<HTMLDivElement, unknown> | null>(null);
   /** Where the buttons are taking the zoom, so a second press builds on the first instead of its midpoint. */
   const target = useRef<number | null>(null);
@@ -132,10 +135,14 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
   /** Draws the map sharp at the zoom it has, and sizes its words for it. */
   const draw = useEffectEvent(() => {
     const element = svg.current;
-    if (!element || !picture.current) return;
+    if (!element || !picture.current || !box.current) return;
+    // The first drawing comes before the caller's own element is measured.
+    wide.current ||= box.current.clientWidth;
     const pixels = wide.current / width;
     const at = transform.current;
     drawnAt.current = at;
+    drawnWide.current = wide.current;
+    buttons.current?.toggleAttribute("data-off-fit", Math.abs(at.k - 1) > OFF_FIT);
     scene.current?.setAttribute("transform", at.toString());
     element.toggleAttribute("data-zoomed", at.k > PANS);
     picture.current.style.transform = "";
@@ -150,7 +157,7 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
     const element = picture.current;
     if (!element) return;
     transform.current = next;
-    buttons.current?.toggleAttribute("data-off-fit", Math.abs(next.k - 1) > 0.02);
+    buttons.current?.toggleAttribute("data-off-fit", Math.abs(next.k - 1) > OFF_FIT);
     const from = drawnAt.current;
     const grown = next.k / from.k;
     // Past this the picture would look soft, so a long zoom is drawn again on its way.
@@ -175,9 +182,14 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
     const element = box.current;
     if (!element) return;
     const pixels = () => wide.current / width || 1;
+    let held = false;
     const behavior = mapZoom({
       zoomed: () => transform.current.k > PANS,
-      onGesture: gesture,
+      onGesture: (on, byUser) => {
+        held = on;
+        if (!on) resize();
+        gesture(on, byUser);
+      },
       onZoom: ({ x, y, k }) => move(k === 1 && !x && !y ? zoomIdentity : zoomIdentity.translate(x / pixels(), y / pixels()).scale(k)),
     });
     zoomer.current = behavior;
@@ -188,12 +200,14 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
       selection.property("__zoom", inPixels(transform.current, pixels()));
     };
     fitBox();
-    const observer = new ResizeObserver(() => {
-      if (wide.current === element.clientWidth) return;
+    // A gesture counts from where it began, so a new width waits for its end.
+    function resize() {
+      if (held || !element || drawnWide.current === element.clientWidth) return;
       wide.current = element.clientWidth;
       fitBox();
       draw();
-    });
+    }
+    const observer = new ResizeObserver(resize);
     observer.observe(element);
     return () => {
       observer.disconnect();
@@ -214,9 +228,11 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
     }
     const goal = typeof next === "number" ? next : next.k;
     target.current = goal;
+    // A finger landing on the way in already pans: the browser reads this when it lands.
+    if (goal > PANS) svg.current?.setAttribute("data-zoomed", "");
     const glide = selection.transition().duration(T3).ease(easeOut);
     // A newer press interrupts this glide and owns the target from then on.
-    glide.on("end interrupt", () => { if (target.current === goal) target.current = null; });
+    glide.on("end interrupt cancel", () => { if (target.current === goal) target.current = null; });
     if (typeof next === "number") glide.call(behavior.scaleTo, next);
     else glide.call(behavior.transform, next);
   }

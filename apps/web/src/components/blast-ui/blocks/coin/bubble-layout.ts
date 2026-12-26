@@ -163,11 +163,13 @@ export function part({ x, y, vx, vy, r }: Discs) {
     const [xi, yi, ri] = [x[i]! + vx[i]!, y[i]! + vy[i]!, r[i]!];
     for (let j = i + 1; j < count; j += 1) {
       const reach = ri + r[j]!;
-      const dx = xi - x[j]! - vx[j]!;
+      let dx = xi - x[j]! - vx[j]!;
       if (dx >= reach || dx <= -reach) continue;
-      const dy = yi - y[j]! - vy[j]!;
+      let dy = yi - y[j]! - vy[j]!;
+      // Two on the very same spot have no way to go, so each pair is given one.
+      if (dx === 0 && dy === 0) [dx, dy] = [Math.cos(j) * 1e-6, Math.sin(j) * 1e-6];
       const apart = dx * dx + dy * dy;
-      if (apart >= reach * reach || apart === 0) continue;
+      if (apart >= reach * reach) continue;
       const push = reach / Math.sqrt(apart) - 1;
       const give = r[j]! * r[j]! / (ri * ri + r[j]! * r[j]!);
       vx[i]! += dx * push * give;

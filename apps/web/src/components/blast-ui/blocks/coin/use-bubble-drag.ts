@@ -6,7 +6,9 @@ import { T3 } from "../../motion-tokens.ts";
 
 type Disc = { x?: number; y?: number; r: number };
 type Pull = { index: number; dx: number; dy: number };
-type Grip = Pull & { id: number; x: number; y: number; clientX: number; clientY: number; moved: boolean };
+/** A pull belongs to the bubbles it began on: after a refresh its index can be another wallet's. */
+type Held = Pull & { nodes: readonly Disc[] };
+type Grip = Held & { id: number; x: number; y: number; clientX: number; clientY: number; moved: boolean };
 
 /** Deflect neighbours on a copy. The pack, balances and next live layout stay untouched. */
 export function pullBubbles<T extends Disc>(nodes: readonly T[], width: number, pull: Pull | null, height = width) {
@@ -33,7 +35,8 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
   const grip = useRef<Grip | null>(null);
   const frame = useRef(0);
   const suppressClick = useRef(false);
-  const [pull, setPull] = useState<Pull | null>(null);
+  const [latest, setPull] = useState<Held | null>(null);
+  const pull = latest?.nodes === nodes ? latest : null;
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   // A second touch hands both pointers to D3, including a pinch begun on a bubble.
@@ -55,7 +58,7 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     wallet.setPointerCapture(event.pointerId);
     const offset = pull?.index === index ? pull : null;
     grip.current = {
-      id: event.pointerId, index, x: x - (offset?.dx ?? 0), y: y - (offset?.dy ?? 0),
+      nodes, id: event.pointerId, index, x: x - (offset?.dx ?? 0), y: y - (offset?.dy ?? 0),
       dx: 0, dy: 0, clientX: event.clientX, clientY: event.clientY, moved: false,
     };
   }
@@ -69,7 +72,7 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     if (!held.moved && Math.hypot(event.clientX - held.clientX, event.clientY - held.clientY) < 5) return;
     held.moved = true;
     cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(() => setPull({ index: held.index, dx: held.dx, dy: held.dy }));
+    frame.current = requestAnimationFrame(() => setPull({ nodes: held.nodes, index: held.index, dx: held.dx, dy: held.dy }));
   }
 
   function end(event: PointerEvent<SVGGElement>) {
@@ -84,7 +87,7 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     const settle = (now: number) => {
       const remaining = Math.max(0, 1 - Math.max(0, now - startTime) / T3) ** 3;
       if (!remaining) return setPull(null);
-      setPull({ index: held.index, dx: held.dx * remaining, dy: held.dy * remaining });
+      setPull({ nodes: held.nodes, index: held.index, dx: held.dx * remaining, dy: held.dy * remaining });
       frame.current = requestAnimationFrame(settle);
     };
     frame.current = requestAnimationFrame(settle);

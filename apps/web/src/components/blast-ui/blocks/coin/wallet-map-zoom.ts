@@ -9,8 +9,9 @@ export const PANS = 1.05;
 export function canPullWallet(target: EventTarget | null) {
   const wallet = target instanceof Element ? target.closest<SVGGraphicsElement>("[data-wallet]") : null;
   const svg = wallet?.ownerSVGElement;
+  // The well, because the drawing in it can be mid-zoom, larger than what is seen of it.
   return Boolean(wallet && svg && (!svg.hasAttribute("data-zoomed")
-    || wallet.getBoundingClientRect().width < svg.getBoundingClientRect().width));
+    || wallet.getBoundingClientRect().width < (svg.closest("[data-map]") ?? svg).getBoundingClientRect().width));
 }
 
 /**
