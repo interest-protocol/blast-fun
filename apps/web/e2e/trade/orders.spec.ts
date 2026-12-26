@@ -29,8 +29,10 @@ async function openTrade(t: TestContext, frame: Frame, symbol: string, type?: "l
   const live = deploymentFingerprint(BLAST_DEPLOYMENTS.mainnet!);
   await page.route("**/api/launchpad/market/**", async (route) => {
     const response = await route.fetch().catch(() => null);
-    if (!response) return route.abort("failed").catch(() => undefined);
-    return route.fulfill({ response, body: (await response.text()).replaceAll(FIXTURE_DEPLOYMENT, live) }).catch(() => undefined);
+    // A read still on its way when the page closes has no text left to give.
+    const body = await response?.text().catch(() => null);
+    if (!response || typeof body !== "string") return route.abort("failed").catch(() => undefined);
+    return route.fulfill({ response, body: body.replaceAll(FIXTURE_DEPLOYMENT, live) }).catch(() => undefined);
   });
   const params = new URLSearchParams({ ...(type ? { type } : {}), coin: COINS[symbol]!.coinType });
   await page.goto(`${BASE_URL}/trade?${params}`, { timeout: 60_000 });
