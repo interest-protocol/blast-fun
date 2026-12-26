@@ -200,10 +200,7 @@ function SaleHeaderLinks({ sale, details }: Readonly<{ sale: Sale; details: Retu
 function TradingSaleLinks({ sale, metadata, ...row }: Readonly<{ sale: Sale; metadata: SocialSaleMetadata | null }> & Pick<Parameters<typeof PoolCoinLinks>[0], "links" | "follow" | "children">) {
   const { market, marketReading } = useSaleMarketReads(sale);
   const uncharted = !marketReading && chartedPoolKey(market?.pool) === null;
-  const read = usePresalePoolRead(market?.pool);
-  // The share card is a picture that stays: a price from before the pool's last change is none for it.
-  const behind = read?.behindFence === true && !read.retained;
-  return <PoolCoinLinks {...row} read={behind ? null : read} reading={marketReading}
+  return <PoolCoinLinks {...row} read={usePresalePoolRead(market?.pool)} reading={marketReading}
     shareMenu={uncharted ? <SaleShareMenu metadata={metadata} sale={sale} /> : null}
     units={market && { memeDecimals: market.decimals, quoteDecimals: market.quote.decimals }}
     coin={{ coinType: sale.sale_token, symbol: sale.symbol.replace(/^\$/, ""), name: sale.name, iconUrl: sale.icon_url, quoteSymbol: sale.quote_symbol,

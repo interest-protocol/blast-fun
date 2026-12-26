@@ -62,10 +62,13 @@ function lapse(entry: Entry, left: number): void {
     return;
   }
   if (entry.expiry) clearTimeout(entry.expiry);
-  // Nobody reads a hidden tab, and its return wants the last rate: the time in view counts.
+  // Nobody reads a hidden tab, and its return wants the last rate: that has its whole time from then.
   const end = () => {
     if (document.visibilityState !== "hidden") return clear(entry);
-    entry.expiry = setTimeout(end, MAX_PRICE_LAG_MS);
+    const lapsed = entry.rate;
+    document.addEventListener("visibilitychange", () => {
+      if (entry.rate.late && entry.rate.usd === lapsed.usd && entry.readers > 0) lapse(entry, MAX_PRICE_LAG_MS);
+    }, { once: true });
   };
   entry.expiry = setTimeout(end, left);
   publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false, late: true });

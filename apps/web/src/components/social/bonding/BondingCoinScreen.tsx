@@ -947,12 +947,12 @@ function useHeaderFactsShown(chart: ReactNode) {
 
 /**
  * The share card's price: the headline's own, which the card waits for (`capPending`) while the headline does, or
- * while the headline only keeps a price or rate from before the tab was away: a card is a picture that stays. With
+ * while live data has not confirmed its price or rate: a card is a picture that stays. With
  * no headline price it is the curve's price as the page read it, never one from before the viewer's own trade.
  */
 function useSharePrice(launchId: string, view: View, checkpoint: number | null, read: ChartPriceRead | null, priced: boolean) {
   const ownTrade = useOwnTradeCheckpoint(launchId);
-  const late = useCoinPriceCurrency()?.late === true || (read?.price != null && read.retained === true);
+  const late = useCoinPriceCurrency()?.late === true || read?.behindFence === true;
   const beforeOwnTrade = ownTrade !== null && (checkpoint === null || checkpoint < ownTrade);
   const curvePrice = view.lifecycle === "migrated" || beforeOwnTrade ? null : view.economics?.price;
   return { price: read?.price ?? curvePrice, capPending: priced && (read === null || late), capLate: priced && late, ownTrade };

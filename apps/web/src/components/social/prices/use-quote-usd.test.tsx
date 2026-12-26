@@ -254,10 +254,12 @@ test("a rate that ages out on a hidden tab waits for its return, marked late, th
   await act(async () => t.mock.timers.tick(20_000));
   assert.equal(unit(), "USD settled late", "a short hide");
   for (let minute = 0; minute < 10; minute += 1) await act(async () => t.mock.timers.tick(30_000));
+  await act(async () => t.mock.timers.tick(29_000));
   visibility = "visible";
-  await act(async () => listeners[0]!.state("connecting"));
-  assert.equal(unit(), "USD settled late");
-  await act(async () => t.mock.timers.tick(30_000));
+  await act(async () => { document.dispatchEvent(new window.Event("visibilitychange")); listeners[0]!.state("connecting"); });
+  await act(async () => t.mock.timers.tick(29_999));
+  assert.equal(unit(), "USD settled late", "its whole time from the return");
+  await act(async () => t.mock.timers.tick(1));
   assert.equal(unit(), "SUI settled");
 });
 
