@@ -268,7 +268,8 @@ for (const [frame, theme] of [["desktop", "light"], ["desktop", "dark"], ["phone
     const coins = panel.getByRole("option").filter({ hasText: "HARBOR" });
     await field.fill("harbor");
     await field.press("Enter");
-    await coins.nth(1).waitFor();
+    // A phone's Search takes the copy from Trending, which is read again only every so often.
+    await coins.nth(1).waitFor({ timeout: 45_000 });
     assert.deepEqual(
       await coins.evaluateAll((rows) => rows.map((row) => decodeURIComponent((row.closest("a") ?? row.querySelector("a"))?.getAttribute("href") ?? ""))),
       [`/coin/${known}`, `/coin/${copy.coinType}`],
