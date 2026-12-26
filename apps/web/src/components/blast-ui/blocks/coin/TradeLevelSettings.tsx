@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { EyeIcon, EyeOffIcon, InfoIcon, PeopleIcon } from "../../Icons.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
@@ -246,7 +246,8 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   const { reset, visibility } = overlays;
   const [info, setInfo] = useState(false);
   const turn = useRef<HTMLButtonElement>(null);
-  const [anchor] = useState(overlaysAnchor);
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
+  const anchor = useMemo(() => overlaysAnchor(opener), [opener]);
   /** The guide's button and its way back stand in one place, so the keyboard stays on whichever is there. */
   function show(next: boolean) {
     flushSync(() => setInfo(next));
@@ -279,7 +280,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
     </KitSheetPopup>
   </KitSheet>;
   return <KitPopover onOpenChange={onOpenChange}>
-    <KitPopoverTrigger ref={anchor.hangOn} render={trigger} />
+    <KitPopoverTrigger ref={setOpener} render={trigger} />
     <KitPopoverPanel beside anchor={anchor} sideOffset={PANEL_OFFSET} className={styles.panel} title={title} end={action}>{controls}{footer}</KitPopoverPanel>
   </KitPopover>;
 }

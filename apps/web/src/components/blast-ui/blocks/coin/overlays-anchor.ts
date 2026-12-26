@@ -12,13 +12,10 @@ export function panelAnchor(button: Pick<DOMRect, "x" | "y" | "width" | "height"
 }
 
 /** What the panel hangs on, read again whenever it is placed. */
-export function overlaysAnchor() {
-  let button: HTMLElement | null = null;
+export function overlaysAnchor(button: HTMLElement | null) {
   return {
-    /** The button's `ref`. */
-    hangOn: (opener: HTMLElement | null) => { button = opener; },
     // The panel follows the button's own moves too, as when a notice comes in over the chart.
-    get contextElement() { return button ?? undefined; },
+    contextElement: button ?? undefined,
     getBoundingClientRect: () => {
       const { x = 0, y = 0, width = 0, height = 0 } = button ? panelAnchor(button.getBoundingClientRect(), button.closest("[data-compact-chart]")?.getBoundingClientRect(), window.innerWidth) : {};
       return { x, y, width, height, left: x, top: y, right: x + width, bottom: y + height };

@@ -969,10 +969,11 @@ test("desktop: Theses switch from a list to a multi-column grid", async (t) => {
   const posts = page.getByRole("tabpanel", { name: "Theses" }).locator(".hp");
   await posts.nth(1).waitFor();
   // The live list replaces the server's rows once: measure after it.
-  await assertEventually(async () => (await posts.nth(1).boundingBox()) !== null, "two theses are drawn");
-  const firstInList = await posts.nth(0).boundingBox();
-  const secondInList = await posts.nth(1).boundingBox();
-  assert.ok(firstInList && secondInList && firstInList.x === secondInList.x && firstInList.y < secondInList.y);
+  await assertEventually(async () => {
+    const firstInList = await posts.nth(0).boundingBox();
+    const secondInList = await posts.nth(1).boundingBox();
+    return !!firstInList && !!secondInList && firstInList.x === secondInList.x && firstInList.y < secondInList.y;
+  }, "the theses stand one under the other in the list");
   await page.getByRole("radio", { name: "Grid" }).click();
   await assertEventually(async () => {
     const firstInGrid = await posts.nth(0).boundingBox();
@@ -1030,7 +1031,8 @@ test("desktop: legacy Launches lanes still show a migrated coin's live holders a
 });
 
 test("desktop: Trending displays five-minute DEX volume and discloses partial coverage", async (t) => {
-  const { page, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  const { page, row, live } = await openHome(t, { frame: "desktop", autoTicker: false, reducedMotion: true });
+  await row("MOON").waitFor();
   await page.getByRole("tab", { name: "Trending", exact: true }).click();
   const table = page.getByRole("table", { name: /^Trending coins/ });
   const august = table.getByRole("row").filter({ has: page.getByRole("link", { name: "August", exact: true }) });
