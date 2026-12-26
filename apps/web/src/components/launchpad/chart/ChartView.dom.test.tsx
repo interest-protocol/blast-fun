@@ -257,6 +257,8 @@ test("one click on an interval button changes the candles; Live has none", async
     await act(async () => root.render(chart({ interval: "5m", range: "all" })));
     const group = container.querySelector('[aria-label="Candle interval"]');
     assert.ok(group, "the intervals are one row of buttons");
+    // The kit's `tight` look squeezes them and marks the picked one with a grey fill of its own.
+    assert.ok(!group.classList.contains("tight") && group.querySelector(".k-thumb"), "in even steps, over the mark that slides");
     const hour = [...group.querySelectorAll("button")].find((button) => button.textContent === "1h")!;
     await act(async () => hour.click());
     assert.deepEqual(picked, [{ interval: "1h", range: "all" }], "one click, no picker to open or close");

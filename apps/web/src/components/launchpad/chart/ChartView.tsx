@@ -1189,7 +1189,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
   });
   // In Live no interval is chosen, so no segment shows as picked.
   return <span className={styles.intervalPicker} data-interval-choices="" data-every={every || undefined} data-unset={live || undefined}>
-    <Seg aria-label="Candle interval" tight items={items} value={controls.interval}
+    <Seg aria-label="Candle interval" items={items} value={controls.interval}
       onValueChange={(interval) => onControls?.(live ? { range: "all", interval } : { ...controls, interval }, true)} disabled={!onControls} />
   </span>;
 }

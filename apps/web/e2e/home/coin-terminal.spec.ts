@@ -92,6 +92,8 @@ test("hovering each trader icon explains its direction without toggling the over
   const { page } = await openHome(t, { frame: "desktop", path });
   await page.getByRole("button", { name: /^Overlays/ }).first().click();
   const smart = page.getByRole("switch", { name: "Smart Money" });
+  // The stub has no Smart Money list, so a row that is on soon says "Unavailable" in place of its signs.
+  if (await smart.getAttribute("aria-checked") === "true") await smart.click();
   const checked = await smart.getAttribute("aria-checked");
   const pair = page.locator("label").filter({ hasText: "Smart Money" });
   for (const side of ["buy", "sell"]) {
@@ -297,7 +299,7 @@ for (const [frame, coinPath] of [["phone", path], ["tablet", path], ["desktop", 
     const movement = await overview.evaluate(stop => stop());
     assert.ok(movement <= 1, `market overview or activity tabs moved by ${movement}px during refresh`);
     if (pool && frame === "phone") {
-      assert.equal(Math.round(early[0]!.y - before.y - before.height), 20, "reserve one compact feed warning above the dock");
+      assert.equal(Math.round(early[0]!.y - before.y - before.height), 28, "reserve one compact feed warning and the gap under it above the dock");
     }
     if (frame === "tablet") {
       const feed = page.locator("[data-plot-status]").first();

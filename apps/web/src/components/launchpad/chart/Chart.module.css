@@ -456,6 +456,8 @@
   opacity: 1;
 }
 .intervalPicker[data-unset] :global(.k-thumb) { visibility: hidden; }
+/* Seven even steps, so the mark under the picked one slides. The kit's 12 px sides would outgrow the row. */
+:global([data-blast-ui]) .intervalPicker [role="radiogroup"] > button { padding-inline: .5rem; }
 @media (min-width: 761px) and (pointer: fine), (min-width: 761px) and (pointer: none) {
   .compactHead:has([data-range-tools]) { min-block-size: 2rem; }
   /* Every control 36 px, the kit's small segment (28 px plus its 4 px track). */
