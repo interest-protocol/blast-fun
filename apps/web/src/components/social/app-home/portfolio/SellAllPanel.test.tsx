@@ -42,7 +42,7 @@ function routed({ from, target, amount }: TradeRouteRequest, out: bigint): Trade
 }
 
 /** A wallet's coins, on the button and in the list, with the browser's routes and our server's quotes counted. */
-function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc", decimals = 6, answer?: (signal: AbortSignal) => Promise<null> | null) {
+function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc", decimals = 6, answer?: (signal: AbortSignal) => Promise<unknown> | null) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const routes: string[] = [];
@@ -52,7 +52,7 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
   const kit = {
     batch: async () => world.deps,
     route: async (request: TradeRouteRequest) => { routes.push(request.from); return route(request); },
-    quote: async ({ in_coin }: SocialTradeQuoteRequest, signal: AbortSignal) => { served.push(in_coin); await answer?.(signal); return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? `41${"0".repeat(decimals)}` : `39${"0".repeat(decimals)}`, price_impact_bps: 20, unavailable_reason: null } }; },
+    quote: async ({ in_coin }: SocialTradeQuoteRequest, signal: AbortSignal) => { served.push(in_coin); const other = await answer?.(signal); if (other) return other; return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? `41${"0".repeat(decimals)}` : `39${"0".repeat(decimals)}`, price_impact_bps: 20, unavailable_reason: null } }; },
   } as unknown as TradeKit;
   const source: SellAllSource = {
     address: WALLET, owner: `account:${WALLET}`, readAt: 1, hidden: false, payout, slippageBps: 100, coins,
@@ -364,6 +364,45 @@ test("a coin without a value opens unticked, and one a sale left out stays so", 
   assert.equal(ticks().at(-1), "false");
 });
 
+// Fails if a coin of a sale that was called off ticks itself again after it lost its value.
+test("a coin of a sale opened again and called off does not tick itself once it lost its value", async (t) => {
+  const coins: SellAllCoin[] = [coin(1), coin(2)];
+  const { container, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await show("list", { id: "s", coins: coins.map(({ coinType }) => coinType), step: null } as unknown as ManySale);
+  coins[1] = { ...coin(2), usd: null };
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+  coins[1] = coin(2);
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+});
+
+// Fails if one refusal by a busy server leaves a coin it had priced without a price until the list is opened again.
+test("a coin whose new price our server refuses once is asked for again", async (t) => {
+  let busy = false;
+  const { client, container, served, pass, show } = shelf(t, [{ ...coin(1), usd: 43 }, coin(2)], () => ({ status: "no_route" }), "sui", 9, () => busy ? Promise.resolve({ status: "error" }) : null);
+  const key = priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey;
+  const rate = (price_usd: string) => act(async () => { await client.cancelQueries({ queryKey: key }); client.setQueryData(key, { price_usd, price_as_of_ms: Date.now(), points: [] } as unknown as SocialPriceHistory); });
+  await rate("1");
+  await show("list");
+  await rate("1");
+  await pass(0);
+  busy = true;
+  await rate("0.98");
+  await pass(100);
+  await pass(2_000);
+  assert.match(container.textContent ?? "", /No price/);
+  // The mocked clock repeats a request that real timers do not, so the query itself says whether it is asked again.
+  assert.ok(client.getQueryCache().getAll().some(({ state }) => state.status === "error" && (state.data as { status?: string } | undefined)?.status === "priced"));
+  busy = false;
+  const before = served.length;
+  // The rate stays fresh meanwhile.
+  for (let second = 0; second < 30; second += 1) { await rate("0.98"); await pass(1_000); }
+  assert.ok(served.length > before);
+  assert.doesNotMatch(container.textContent ?? "", /No price/);
+});
+
 // Fails if a press on Sell goes through although another coin was ticked and lost its tick again before it lifted.
 test("a press on Sell does nothing once the ticks changed under it, even if they changed back", async (t) => {
   const coins: SellAllCoin[] = [coin(1), { ...coin(2), usd: null }];
@@ -403,9 +442,7 @@ test("a price that cannot be read again leaves the sale to the other coins", asy
   stuck = true;
   await rate("0.98");
   await pass(100);
-  await pass(15_000);
-  await rate("0.98");
-  await pass(100);
+  for (let second = 0; second < 15; second += 1) { await rate("0.98"); await pass(1_000); }
   assert.match(container.textContent ?? "", /No price/);
   assert.match(container.textContent ?? "", /Sell 1 coin/);
   assert.notEqual(container.querySelector("[data-trade]")?.getAttribute("aria-busy"), "true");

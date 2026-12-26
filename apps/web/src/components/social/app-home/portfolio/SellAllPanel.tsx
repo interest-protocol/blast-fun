@@ -124,13 +124,19 @@ function useRows({ source, payout, curves, live, running, choices }: Pick<SellAl
   const moved = order === null ? [] : rows.flatMap((row): (readonly [string, Stand])[] => {
     const { coinType } = row.coin;
     const now = stands.get(coinType);
-    // A sale has begun, here or before this page opened: what it left out is the trader's to tick.
-    const left = now === "waits" || (!now && !inSale?.has(coinType)) ? "off" : now;
-    const next = inSale ? left : standOf(row, now, chose);
+    // A sale has begun, here or before this page opened: what it left out is the trader's to tick, and the rest was judged.
+    const next = inSale ? (now === "waits" ? "off" : now ?? (inSale.has(coinType) ? "judged" : "off")) : standOf(row, now, chose);
     return next && next !== now ? [[coinType, next]] : [];
   });
   if (moved.length > 0) setStands(new Map([...stands, ...moved]));
-  return { rows, places: sellAllPlaces(rows, order), ordered: order !== null || rows.length === 0, payoutUsd, rateLate, askAgain, stood: [...stands].join() };
+  return { rows, places: sellAllPlaces(rows, order), ordered: order !== null || rows.length === 0, payoutUsd, rateLate, askAgain };
+}
+
+/** How often `value` has changed. */
+function useChanges(value: string): number {
+  const [seen, setSeen] = useState({ value, times: 0 });
+  if (seen.value !== value) setSeen({ value, times: seen.times + 1 });
+  return seen.times;
 }
 
 function Panel({ source, payout, live, phone, running, curves, onBack }: SellAllPanelProps & Readonly<{ curves: CurveChain | null }>) {
@@ -138,7 +144,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const queue = usePortfolioSales();
   const captureViewer = useCaptureViewerScope();
   const [choices, setChoices] = useState(NO_CHOICES);
-  const { rows, places, ordered, payoutUsd, rateLate, askAgain, stood } = useRows({ source, payout, curves, live, running, choices });
+  const { rows, places, ordered, payoutUsd, rateLate, askAgain } = useRows({ source, payout, curves, live, running, choices });
   // A sale can end after its page has closed: it then leaves the screen as it is.
   const onScreen = useRef(false);
   // The button says how the sale goes, so its message only shows once the page is away.
@@ -155,6 +161,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   }, [live]);
 
   const picks = sellAllPicks(rows);
+  const offers = useChanges([payout, ...picks.map(({ coin }) => `${coin.coinType}:${coin.atoms}`)].join());
   const ticked = rows.filter(({ picked }) => picked).length;
   const waiting = !ordered || rateLate || picks.length < ticked;
   const figures = figuresOf({ payout, payoutUsd, hidden: source.hidden });
@@ -183,8 +190,8 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
       action={{
         verb: `Sell ${ticked} ${ticked === 1 ? "coin" : "coins"}`,
         block: blockOf(rows.length, ticked), waiting: waiting || kit === null, working: running && workingWords(running),
-        // A coin that ticked and lost its tick again during a press changed what the trader saw.
-        asPressed: true, terms: [payout, stood, ...picks.map(({ coin }) => `${coin.coinType}:${coin.atoms}`)].join(),
+        // Counted, so a press does nothing even if the coins changed under it and changed back.
+        asPressed: true, terms: String(offers),
         onPress: () => void sell(),
       }}
       facts={factsOf(picks, waiting, figures, running?.step?.walletPays)} waiting={waiting}

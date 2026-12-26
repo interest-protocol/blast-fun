@@ -142,7 +142,12 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
       const key = (judged = rated(coin)) => queryKeys.me.sellAllServerPrice(opening, coin.coinType, payout, judged, slippageBps, coin.atoms);
       return queryOptions({
         queryKey: key(),
-        queryFn: ({ signal }): Promise<SellAllEstimate> => ask("server", coin, signal),
+        queryFn: async ({ signal }): Promise<SellAllEstimate> => {
+          const answer = await ask("server", coin, signal);
+          // Our server was busy: a coin it priced before is asked for again, not left without a price.
+          if (answer.status === "unread" && client.getQueryData<SellAllEstimate>(key())?.status === "priced") throw new Error("This price could not be read.");
+          return answer;
+        },
         enabled: wanted(coin) && leftToServer(index),
         ...(rated(coin) === false ? unjudged(client.getQueryState<SellAllEstimate>(key(true))) : {}),
         staleTime: Infinity,
