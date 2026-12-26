@@ -21,7 +21,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { AvatarBall, personTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";

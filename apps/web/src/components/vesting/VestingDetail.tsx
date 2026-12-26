@@ -585,10 +585,26 @@ function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
   </div>;
 }
 
+/** What can be claimed now, or what was paid once the vesting is over. */
+function ClaimAmount({ view, over }: Readonly<{ view: DetailView; over: boolean }>) {
+  if (!view.amounts) return null;
+  const { releasable } = view.amounts;
+  return (
+    <div className={detailStyles.claimAmount} data-ready={(!over && releasable > BigInt(0)) || undefined}>
+      <DisplayAmount
+        view={view}
+        value={over ? BigInt(view.schedule.released) : releasable}
+        label={over ? "claimed amount" : "claimable amount"}
+        compact
+      />
+    </div>
+  );
+}
+
 /** The claim box: its amount, button and note follow the live amounts. */
 function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: DetailView }>) {
   const view = { ...page, amounts: useLiveAmounts(page) };
-  const { amounts, read, error, attempt } = view;
+  const { read, error, attempt } = view;
   const signIn = useOpenSignIn();
   const release = nextRelease(view);
   // A closed or canceled vesting has nothing left to claim: it says what was paid, and offers no button.
@@ -596,16 +612,7 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
   return (
     <div className={detailStyles.claim}>
       <h3>{over ? "Claimed" : <><ScheduleIcon name="ready" />Available to claim</>}</h3>
-      {amounts ? (
-        <div className={detailStyles.claimAmount} data-ready={(!over && amounts.releasable > BigInt(0)) || undefined}>
-          <DisplayAmount
-            view={view}
-            value={over ? BigInt(page.schedule.released) : amounts.releasable}
-            label={over ? "claimed amount" : "claimable amount"}
-            compact
-          />
-        </div>
-      ) : null}
+      <ClaimAmount view={view} over={over} />
       {phone && view.bounds ? <NextUnlock view={view} /> : null}
       <WalletRoute view={view} />
       {over && !attempt ? null : <MainAction {...claimAction(view, signIn)} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />}

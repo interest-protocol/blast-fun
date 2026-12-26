@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { EmptyState } from "../../EmptyState.tsx";
 import { ChartLineIcon } from "../../Icons.tsx";
-import { AvatarBall, personTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";

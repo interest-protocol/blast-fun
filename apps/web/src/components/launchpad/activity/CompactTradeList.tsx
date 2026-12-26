@@ -1,4 +1,4 @@
-import { AvatarBall, personTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import Link from "next/link";
 import { ChartLineIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { tradeAge } from "./trade-age.ts";
