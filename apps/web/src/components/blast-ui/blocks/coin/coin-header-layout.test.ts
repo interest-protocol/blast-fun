@@ -78,7 +78,7 @@ test("the order-type row is one thumb high, drawn or not", () => {
     return found;
   };
   assert.equal(decl("./coin-trade-card.module.css", ".modes", "min-block-size"), "2.75rem");
-  assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(/ (?![^(]*\))/)[1], "2.75rem");
+  assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], "2.75rem");
 });
 
 /** On 2026-12-23 a coin with no volume or high spread its three figures over the width another coin gave to five. */

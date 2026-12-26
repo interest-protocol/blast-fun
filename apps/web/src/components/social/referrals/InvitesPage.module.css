@@ -3,6 +3,8 @@
 @media (min-width: 1080px) {
   .top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; column-gap: 2rem; }
   .top > .linkControls { flex: 1 1 24rem; max-inline-size: 38rem; margin-block-end: 1rem; }
+  /* A link that could not load says so under the title, across the page. */
+  .top > :global([data-empty-state]) { flex-basis: 100%; }
 }
 
 .linkControls, .linkActions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
