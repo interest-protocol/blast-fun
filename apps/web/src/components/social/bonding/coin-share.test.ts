@@ -4,6 +4,7 @@ import test from "node:test";
 import type { CoinPage, CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { MarketEconomics } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import { COIN_CARD_VERSION } from "#web/lib/coin-link.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { coinShareModel, poolCoinShareModel, type CoinShareInput } from "./coin-share.ts";
 import { CARD_NOTE_LIMIT, cardText, shortNote, wrapNote } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
@@ -34,10 +35,11 @@ test("the caps count the coins that can be owned, in dollars with a quote rate a
 });
 
 test("the shared link is the short, reversible launch link, well inside a 100-character profile field", () => {
-  const { url } = coinShareModel(input())!;
-  assert.match(url, /^https?:\/\/[^/]+\/coin\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
-  assert.deepEqual(parseCoinPageKey(url.split("/coin/")[1]!), { kind: "launch-id", launchId: LAUNCH_ID });
-  assert.ok(new URL(url).host.length + url.split("/coin/")[1]!.length + "/coin/".length <= 100);
+  const url = new URL(coinShareModel(input())!.url);
+  assert.match(url.pathname, /^\/coin\/[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+  assert.deepEqual(parseCoinPageKey(url.pathname.split("/coin/")[1]!), { kind: "launch-id", launchId: LAUNCH_ID });
+  assert.equal(url.search, `?v=${COIN_CARD_VERSION}`, "X reads the preview again after a new card design");
+  assert.ok(`${url.host}${url.pathname}${url.search}`.length <= 100);
   assert.equal(coinShareModel(input({ boughtName: "qsui" }))!.url, `${SITE_ORIGIN}/coin/qsui`, "a bought name comes first");
 });
 

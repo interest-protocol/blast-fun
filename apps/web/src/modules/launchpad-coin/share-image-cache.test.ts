@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { page, POPULATED } from "#web/test/fixtures/workspace/home-tabs-fixtures.ts";
 import { readSharedPresaleCoin } from "#web/lib/backend-api/presale-coin.ts";
-import { presaleCoinUnfurl } from "./share-image-cache.ts";
+import { presaleCoinSubject, presaleCoinUnfurl } from "./share-image-cache.ts";
 
 const luma = POPULATED.find((coin) => coin.symbol === "LUMA")!;
 const asOf = Date.UTC(2026, 11, 26, 14, 30);
@@ -34,4 +34,11 @@ test("the coin is read by its sale, with its market cap and no visitor; a failed
   assert.equal(asked[0]!.pathname, "/api/social/home/coins");
   assert.equal(asked[0]!.searchParams.get("presale"), luma.presale_id);
   assert.equal(asked[0]!.searchParams.get("mobile_market"), "1");
+});
+
+test("every sale that moved to its pool gets the coin's picture, also where Blast cannot trade it; any other sale none", async () => {
+  const subject = (coin: typeof luma | null) => presaleCoinSubject(luma.presale_id!, async () => coin);
+  assert.equal((await subject({ ...luma, lifecycle: "migrated", tradable: false }))?.identity.coinType, luma.coin_type);
+  for (const lifecycle of ["open", "funded", "cancelled"]) assert.equal(await subject({ ...luma, lifecycle }), null);
+  assert.equal(await subject(null), null);
 });

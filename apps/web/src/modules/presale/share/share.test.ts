@@ -60,7 +60,11 @@ test("once the sale trades, its link shows the coin's own picture and X reads th
   assert.equal(tags.description, "Explore Kestrel on Blast.");
   assert.deepEqual(tags.alternates, { canonical: `${SITE_ORIGIN}/presale/${record.presale_id}` });
   const funded = { ...record, phase: "funded" as const };
-  assert.match(String(presaleShareMetadata(funded).description), /presale/);
+  for (const phase of ["pending", "open", "closed", "funded", "cancelled"] as const) {
+    const before = { ...record, phase };
+    const own = `${presaleShareUrl(record.presale_id)}/share-image?v=${presaleShareRevision(before)}`;
+    assert.deepEqual(presaleShareMetadata(before).openGraph?.images, [{ url: own, alt: "Kestrel presale on Blast", width: 1200, height: 675, type: "image/png" }]);
+  }
   assert.notEqual(xLink(record).href, xLink(funded).href, "the same figures under a new address");
 });
 

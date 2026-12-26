@@ -3,6 +3,7 @@ import { launchCoinType } from "@blast/core/modules/launchpad-coin/contracts.ts"
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coinTypeName } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { COIN_CARD_VERSION } from "#web/lib/coin-link.ts";
 import { SITE_NAME, SITE_ORIGIN } from "#web/lib/site.ts";
 import type { readCoinRoute } from "./read.ts";
 import { coinTabTitle } from "./tab-title.ts";
@@ -32,10 +33,10 @@ export function coinShareIdentity(resolved: Awaited<ReturnType<typeof readCoinRo
   };
 }
 
-/** A coin's link picture. A new design needs a new `v`: X and Telegram keep the picture they read under an address. */
+/** A coin's link picture. */
 export function coinShareImage(name: string, coinPath: string) {
   return {
-    url: `${new URL(coinPath, SITE_ORIGIN).href}/share-image?v=3`,
+    url: `${new URL(coinPath, SITE_ORIGIN).href}/share-image?v=${COIN_CARD_VERSION}`,
     alt: `${name} on Blast`,
     width: COIN_SHARE_WIDTH,
     height: COIN_SHARE_HEIGHT,

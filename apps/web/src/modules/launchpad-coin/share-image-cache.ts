@@ -69,10 +69,10 @@ async function coinSubject(resolved: Awaited<ReturnType<typeof readSharedCoinRou
 }
 
 /** A presale's coin has no launch page: its figures come from the coin read its own page makes. */
-async function presaleCoinSubject(presaleId: string) {
-  const coin = await readSharedPresaleCoin(presaleId);
-  // Before it trades, the sale's own picture stands for it.
-  if (!coin?.tradable) return null;
+export async function presaleCoinSubject(presaleId: string, read = readSharedPresaleCoin) {
+  const coin = await read(presaleId);
+  // As `tradingCoinPath` has it: before the sale's coin moves to its pool, the sale's own picture stands for it.
+  if (coin?.lifecycle !== "migrated") return null;
   return { identity: { coinType: coin.coin_type, iconUrl: coin.icon_url }, figures: presaleCoinUnfurl(coin, Date.now()) };
 }
 

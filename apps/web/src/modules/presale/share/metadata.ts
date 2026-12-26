@@ -3,6 +3,7 @@ import { presaleShareRevision } from "@blast/core/modules/presale/share/revision
 
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coinShareImage } from "#web/modules/launchpad-coin/share.ts";
+import { COIN_CARD_VERSION } from "#web/lib/coin-link.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import type { SocialPresaleSummary } from "@blast/core/modules/social/contracts/presales.ts";
 
@@ -14,7 +15,7 @@ function tradingCoinPath(sale: SocialPresaleSummary): string | null {
 /** What a shared address carries so X reads the preview again: the sale's figures, then the start of trading. */
 function shareRevision(sale: SocialPresaleSummary): string {
   const revision = presaleShareRevision(sale);
-  return tradingCoinPath(sale) ? `coin-${revision}` : revision;
+  return tradingCoinPath(sale) ? `coin-${COIN_CARD_VERSION}-${revision}` : revision;
 }
 
 export function presaleShareUrl(presaleId: string): string {
