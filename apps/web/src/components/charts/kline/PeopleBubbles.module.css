@@ -142,7 +142,7 @@
 .groupSide { white-space: nowrap; }
 .groupSide[data-side="buy"] { color: var(--coin-chart-up); }
 .groupSide[data-side="sell"] { color: var(--coin-chart-down); }
-.groupTrades { grid-column: 1 / -1; display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .75rem; }
+.groupTrades { flex: 1 1 100%; display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .75rem; }
 .groupTrades li { display: flex; justify-content: space-between; gap: .75rem; }
 /* One width, so a name that arrives moves nothing. */
 .groupCard { box-sizing: border-box; inline-size: 21rem; max-inline-size: var(--available-width, 100dvw); }
@@ -153,15 +153,17 @@
   padding-inline: .25rem;
   max-block-size: min(16rem, max(4.5rem, calc(var(--available-height) - 3rem)));
 }
-/* One edge for every line of a trader: who it is and the dollars, then its tags and time and the side, then its trades. */
+/* One edge for every line of a trader: who it is and the dollars, then its tags and time and the side, then its trades.
+   Each line shares its own width, so a long second line takes no room from the name. */
 .cardPeople > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(45%);
-  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 0 .75rem;
   padding-block: .125rem .375rem;
   border-block-start: 1px solid var(--hair);
 }
+.groupIdentity, .groupDetails { flex: 1 1 50%; }
 .groupIdentity, .cardWallet { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; }
 /* Beside a name the wallet is its three controls: copy, page and explorer. */
 .groupIdentity:has(.groupProfile) { --address-preview: none; gap: .125rem; }
