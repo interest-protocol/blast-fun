@@ -241,11 +241,12 @@ export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAc
   const wallets = new Map(await Promise.all(accountIds.map(async (id) =>
     [id, walletsByAccount?.get(id) ?? await lister.wallets(id)] as const)));
   const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
-  // Each account's wallet checkpoint bounds both activity and receipts on the replica.
+  // Each account's wallet checkpoint bounds both activity and receipts on the replica. The receipts trail it by a few
+  // blocks, so a wallet proven unchanged since is read at the receipts' block, as its own profile is.
   const holdings = await readWalletHoldingsBatch(db, addresses);
   const histories = known
     ? new Map([...holdings].map(([id, wallet]) => [id, known(id, addresses.get(id)!, wallet)]))
-    : new Map([...await readPnlLedgers(db, addresses, holdings, "pnl", "current", rowsPerWallet)].map(([id, ledger]) => [id, pnlHistory(ledger)]));
+    : new Map([...await readPnlLedgers(db, addresses, holdings, "pnl", "as-of", rowsPerWallet)].map(([id, ledger]) => [id, pnlHistory(ledger)]));
   const assets = await readPnlAssets(db, [...new Set([...histories.values()].flatMap((history) => history.assetIds))]);
   const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
   for (const [id, history] of histories) {
