@@ -411,7 +411,7 @@ function markLabel(people: readonly Person[], side: Person["side"], name: string
   const latest = Math.max(...people.map((person) => person.lastMs));
   const alone = people.length === 1;
   return [...whose, sideWord(people, side), !alone && tradersText(people), trades > 1 && tradeCount(trades), sizeText(people) + (trades > 1 ? " total" : ""),
-    tradeTime(latest), alone ? name : `${name} first`].filter(Boolean).join(" · ");
+    tradeTime(latest), alone ? name : `led by ${name}`].filter(Boolean).join(" · ");
 }
 
 function sideWord(people: readonly Person[], side: Person["side"]) {
@@ -539,7 +539,7 @@ function GroupCard({ rows, side }: Readonly<{ rows: readonly Row[]; side: Person
       <span>{sizeText(people)}</span>
     </Popover.Title>
     <p className={styles.scope}>{tradersText(people)} · {tradeCount(tradeTotals(people).trades)}</p>
-    <ul className={styles.cardPeople} aria-label="Traders" tabIndex={scrollable(people.length)}>
+    <ul className={styles.cardPeople} aria-label="Traders" tabIndex={scrollable(people.reduce((lines, { trades }) => lines + 1 + (trades.length > 1 ? trades.length : 0), 0))}>
       {rows.map(({ person, who }) => <li key={personKey(person)}>
         <div className={styles.groupIdentity}>
           {!who.anonymous && <KitButtonLink href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="text">

@@ -306,7 +306,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
 function TradeSize({ info, phone, size }: Readonly<{ info: boolean; phone: boolean; size: MinTradeChoice }>) {
   return <>
     <h3>Trade size</h3>
-    {info ? <div className={styles.definition}><span>The chart marks trades of at least this size. Dev sells and your own trades always show.</span></div>
+    {info ? <div className={styles.definition}><span>The chart marks trades of at least this size. Dev sells, your own trades and trades of unknown size always show.</span></div>
       : <Seg aria-label="Smallest trade shown" size={phone ? "md" : "sm"} fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
         value={String(size.value)} onValueChange={value => size.set(Number(value) as MinTradeChoice["value"])} />}
   </>;

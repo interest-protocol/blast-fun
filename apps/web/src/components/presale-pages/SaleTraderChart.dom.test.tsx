@@ -278,7 +278,7 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   const wallets = () => [...list.querySelectorAll("a[target=_blank]")].map((link) => link.getAttribute("href"));
   const initialWallets = wallets();
   const initialLabel = group.getAttribute("aria-label");
-  assert.match(initialLabel ?? "", /^Buy · 10 traders · 10 trades · \$1\.2K total/);
+  assert.match(initialLabel ?? "", /^Buy · 10 traders · 10 trades · \$1\.2K total · .+ · led by 0x/);
   assert.equal(list.querySelectorAll("time[datetime]").length, 10);
   copy.focus();
   await show(trades.slice(0, -1));
@@ -309,4 +309,13 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   await waitFor(() => !document.querySelector('ul[aria-label="Traders"]'), "the trader list to close", 2_000);
   await act(async () => group.click());
   await waitFor(() => document.querySelector(`ul[aria-label="Traders"] a[href="https://suiscan.xyz/mainnet/account/${recent}"]`), "the refreshed trader list", 2_000);
+
+  // Few traders with many trades fill the card too, and only a list that takes focus scrolls with the keys.
+  const busy = trades.slice(1, 5).flatMap((one) => [0, 1, 2].map((again) => ({ ...one, id: `${one.id}:${again}`, timestampMs: one.timestampMs + again * 10 })));
+  await act(async () => group.click());
+  await show(busy);
+  const few = await waitFor(() => container.querySelector<HTMLElement>('[data-traders="4"]'), "a marker of four traders", 2_000);
+  await act(async () => few!.click());
+  const lines = await waitFor(() => document.querySelector<HTMLElement>('ul[aria-label="Traders"]'), "their list", 2_000);
+  assert.deepEqual([lines!.querySelectorAll("time[datetime]").length, lines!.tabIndex], [12, 0]);
 });
