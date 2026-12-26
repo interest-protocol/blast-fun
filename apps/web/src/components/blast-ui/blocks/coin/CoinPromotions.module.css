@@ -11,7 +11,6 @@
 }
 .card:focus { outline: none; }
 .card h2 { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin: 0; font-size: 1.0625rem; font-weight: 650; }
-.note { font-size: .875rem; font-weight: 400; color: var(--muted); }
 
 .rows { display: grid; margin: 0; padding: 0; list-style: none; }
 .rows > li + li { border-block-start: 1px solid var(--hair); }

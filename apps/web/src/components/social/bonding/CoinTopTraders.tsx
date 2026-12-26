@@ -3,7 +3,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useContext } from "react";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
-import { publicErrorMessage } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -40,8 +39,8 @@ export function BuyerCheck({ coinType, visible }: Readonly<{ coinType: string; v
 
 /** A ranking the server declined (too many trades, or out of time) is stated, never shown as an empty board. */
 function traderMessage(read: ReturnType<typeof useCoinInsights>) {
-  if (!read.isSuccess) return publicErrorMessage(read.error, "Traders unavailable.", "coin_insights_unavailable");
-  return read.data.public_traders ? "" : "Not available right now.";
+  if (!read.isSuccess) return "Traders couldn’t load";
+  return read.data.public_traders ? "" : "Traders aren’t ranked right now";
 }
 
 export const CoinTopTraders = coinPanel(TraderPanel, function useTraderPanel(coinType) {

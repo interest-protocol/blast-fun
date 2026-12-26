@@ -98,7 +98,7 @@ function OrdersList({ rows, limitHidden, onShowLimit, onCancel, onNew, initialOp
       </li>)}
     </ul>
     {rows.length > SHOWN && <KitButton size="sm" variant="text" block aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${rows.length}`}</KitButton>}
-    {limitHidden && <p className={styles.note}>Limit orders show after one free signature. <KitButton size="xs" variant="text" onClick={onShowLimit}>Show them</KitButton></p>}
+    {limitHidden && <KitButton size="sm" variant="text" block onClick={onShowLimit}>Sign to show limit orders</KitButton>}
   </>;
 }
 
@@ -139,7 +139,7 @@ function OrderRow({ row, onCancel, open, confirming: startConfirming }: Readonly
 
 function Empty({ onNew, limitHidden, onShowLimit }: Readonly<{ onNew: (mode: OrderMode) => void; limitHidden: boolean; onShowLimit?: () => void }>) {
   return <p className={styles.empty}>
-    {limitHidden ? <>No DCA orders. Limit orders show after one free signature. <KitButton size="xs" variant="text" onClick={onShowLimit}>Show them</KitButton></>
+    {limitHidden ? <>No DCA orders. <KitButton size="xs" variant="text" onClick={onShowLimit}>Sign to show limit orders</KitButton></>
       : <>No open orders. <KitButton size="xs" variant="text" onClick={() => onNew("limit")}>Set a limit</KitButton></>}
   </p>;
 }

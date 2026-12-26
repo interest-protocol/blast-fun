@@ -1,5 +1,6 @@
 "use client";
 
+import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { isOverviewReturn } from "./nav.ts";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
@@ -73,6 +74,13 @@ function restoreTraversedLists(): boolean {
     return true;
   }
   return false;
+}
+
+/** The link's own page, or the profile a wallet link was sent on to with that wallet chosen (`/wallet/[address]`). */
+function arrivedFrom(to: string): boolean {
+  if (to === window.location.href) return true;
+  const wallet = new URL(window.location.href).searchParams.get("wallet");
+  return !!wallet && window.location.pathname.startsWith("/@") && new URL(to).pathname === walletPagePath(wallet);
 }
 
 /** Form-driven navigation uses the same contextual return path as a list link. */
@@ -482,7 +490,7 @@ export function useListOrigin(route: string): string | null {
       const raw = window.sessionStorage.getItem("blast:list-origin");
       if (!raw) return;
       const pending = JSON.parse(raw);
-      if (pending.to !== window.location.href || Date.now() - pending.at > 30_000) return;
+      if (!arrivedFrom(pending.to) || Date.now() - pending.at > 30_000) return;
       window.sessionStorage.removeItem("blast:list-origin");
       const from = new URL(pending.from);
       if (from.origin !== window.location.origin) return;

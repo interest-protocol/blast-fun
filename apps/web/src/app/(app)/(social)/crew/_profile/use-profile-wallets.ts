@@ -20,6 +20,8 @@ export type ProfileWallets = Readonly<{
   /** The wallets the lists read: the chosen one, or every one. */
   scope: readonly string[];
   pending: boolean;
+  /** A wallet is asked for, and the list that says whether it is theirs is still on its way. */
+  choosing?: boolean;
   failed: boolean;
   retry: () => void;
   /** The header's wallet, when the account has not linked it. */
@@ -29,25 +31,27 @@ export type ProfileWallets = Readonly<{
 const nothing = () => {};
 export const PENDING_WALLETS: ProfileWallets = { addresses: [], selected: "", choose: nothing, scope: [], pending: true, failed: false, retry: nothing };
 
-function useChoice(addresses: readonly string[], read: Pick<ProfileWallets, "pending" | "failed" | "retry">): ProfileWallets {
-  const [choice, choose] = useState("");
+function useChoice(addresses: readonly string[], read: Pick<ProfileWallets, "pending" | "failed" | "retry">, first: string, unread: boolean): ProfileWallets {
+  const [choice, choose] = useState(first);
   useListContent("profile:wallet", choice, choose, { restoreOnMount: true });
   // A wallet that was unlinked while the page is open falls back to all of them.
   const selected = addresses.length > 1 && addresses.includes(choice) ? choice : "";
+  // Until the list answers, no list on the page may read another wallet than the one asked for.
+  if (unread && choice) return { ...read, addresses, selected: "", choose, scope: [], choosing: true, pending: true };
   return { addresses, selected, choose, scope: selected ? [selected] : addresses, ...read };
 }
 
-/** Your linked wallets, the one in the header first. */
-export function useOwnWallets(active: string | undefined): ProfileWallets {
+/** Your linked wallets, the one in the header first. `first` is the one the page opens on. */
+export function useOwnWallets(active: string | undefined, first = ""): ProfileWallets {
   const { account, status, refresh } = useSocialAccount();
   const linked = account?.wallets.map(wallet => wallet.address) ?? [];
   const addresses = active ? [active, ...linked.filter(address => address !== active)] : linked;
-  const choice = useChoice(addresses, { pending: status === "loading" && !addresses.length, failed: status === "error" && !addresses.length, retry: refresh });
+  const choice = useChoice(addresses, { pending: status === "loading" && !addresses.length, failed: status === "error" && !addresses.length, retry: refresh }, first, status === "loading" && !account);
   return { ...choice, unlinked: status === "ready" && active && !linked.includes(active) ? active : undefined };
 }
 
 /** The wallets a public account shares. The list is read again each minute, so an unlinked one leaves the page. */
-export function usePublicWallets(callsign: string, enabled: boolean): ProfileWallets {
+export function usePublicWallets(callsign: string, enabled: boolean, first = ""): ProfileWallets {
   const query = useQuery({
     queryKey: queryKeys.profiles.read(callsign, "wallets"),
     queryFn: async ({ signal }) => {
@@ -60,7 +64,8 @@ export function usePublicWallets(callsign: string, enabled: boolean): ProfileWal
     enabled, gcTime: 0, refetchOnMount: "always", refetchInterval: 60_000, retry: false,
   }, useAppQueryClient());
   const addresses = enabled && query.isFetchedAfterMount ? query.data ?? [] : [];
-  return useChoice(addresses, { pending: enabled && query.isPending, failed: enabled && query.isError && !query.data, retry: () => void query.refetch() });
+  return useChoice(addresses, { pending: enabled && query.isPending, failed: enabled && query.isError && !query.data, retry: () => void query.refetch() },
+    first, enabled && !query.isFetchedAfterMount);
 }
 
 /** What a wallet made since launch: the total, or the total of the coins Blast can value. */

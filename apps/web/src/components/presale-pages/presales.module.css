@@ -110,7 +110,6 @@
 @media (min-width: 1220px) { :global([data-blast-ui]) .only-narrow { display: none !important; } }
 :global([data-blast-ui]) .ftag { flex: 0 0 auto; height: 1.125rem; padding: 0px 0.4375rem; border-radius: 62.4375rem; background: var(--info-soft); color: var(--info); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.01em; display: inline-flex; align-items: center; }
 :global([data-blast-ui]) .bk .ftag { font-weight: 600; }
-:global([data-blast-ui]) .wav { flex: 0 0 auto; border-radius: 62.4375rem; background: linear-gradient(140deg, hsl(var(--h) 70% 66%), hsl(calc(var(--h) + 52) 64% 50%)); }
 :global([data-blast-ui]) .tbl-note { margin: 0.625rem 0px 0px; font-size: 0.75rem; color: var(--muted); }
 :global([data-blast-ui]) .friends .side-h b { font-size: 0.9375rem; letter-spacing: -0.01em; }
 :global([data-blast-ui]) .cd-big { font: 700 2.125rem/1.1 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -431,7 +430,7 @@
   :global([data-blast-ui]) .tbl .backer-desktop, :global([data-blast-ui]) .tbl .ftag { display: none; }
   :global([data-blast-ui]) .tbl .backer-expand { display: table-cell; width: 2.75rem; padding-inline: 0; }
   :global([data-blast-ui]) .sale-page .tbl .bk { white-space: normal; }
-  :global([data-blast-ui]) .tbl .bk > :is(.wav, [data-person-avatar]) { flex: none; }
+  :global([data-blast-ui]) .tbl .bk > :is([data-tone], [data-person-avatar]) { flex: none; }
   :global([data-blast-ui]) .tbl .backer-expanded { display: table-row; background: var(--raised); }
   :global([data-blast-ui]) .tbl .backer-expanded dl { margin: 0; padding: .25rem .5rem; }
 }

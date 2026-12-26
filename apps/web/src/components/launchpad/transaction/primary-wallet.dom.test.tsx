@@ -92,7 +92,7 @@ for (const [label, linkedAccounts] of [
     assert.ok(bridge);
     assert.equal(bridge.current(), null);
     if (label === "AI only") {
-      assert.match(view.textContent, /wallet could not load/);
+      assert.match(view.textContent, /wallet couldn’t load/);
       await assert.rejects(bridge.connect("privy"), /verify your main Sui wallet/);
       assert.equal(bridge.current(), null);
       assert.equal(reads, 2);

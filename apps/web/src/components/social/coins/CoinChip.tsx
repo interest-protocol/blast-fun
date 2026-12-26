@@ -10,7 +10,7 @@ type ButtonProps = Pick<ComponentProps<"button">, "aria-label" | "aria-haspopup"
 export function CoinChip({ coin, side, ...button }: ButtonProps & Readonly<{ coin: ComponentProps<typeof CoinMark>["coin"] & Readonly<{ symbol: string }>; side?: "in" | "out" }>) {
   return (
     <DisclosureButton {...button} className={styles.tokPick} data-coin-pick={side} leadingIcon={<CoinMark coin={coin} size={28} />}>
-      <span className={clsx(styles.tokSymbol, "ticker")}>{coin.symbol}</span>
+      <span data-long={coin.symbol.length > 7 || undefined} className={clsx(styles.tokSymbol, "ticker")}>{coin.symbol}</span>
     </DisclosureButton>
   );
 }

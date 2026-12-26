@@ -82,7 +82,7 @@ function PrivyTradeSignerProvider({ network, children }: Props) {
           network,
           problem:
             viewer.signedIn && !pending && !signer
-              ? "Your Blast wallet could not load. Try again."
+              ? "Your Blast wallet couldn’t load. Try again."
               : null,
           retry: () => void query.refetch(),
         }}

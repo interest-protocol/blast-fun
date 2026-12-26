@@ -1,5 +1,5 @@
 import styles from "./Leaderboard.module.css";
-import { UserIcon } from "#web/components/blast-ui/Icons";
+import { WalletIcon } from "#web/components/blast-ui/Icons";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall";
 
 export type FaceIdentity = Readonly<{
@@ -9,8 +9,8 @@ export type FaceIdentity = Readonly<{
   avatarUrl: string | null;
 }>;
 
-// Use only the published identity. Anonymous wallets share the same
-// silhouette and raised surface as Blast's activity list.
+// Use only the published identity. The leaderboard lists named accounts and
+// carries no address, so a row without a name shows the wallet sign in grey.
 export function Face({ name, callsign, avatarUrl }: FaceIdentity) {
   return (
     <span className={styles.walletFace} aria-hidden="true">
@@ -23,7 +23,7 @@ export function Face({ name, callsign, avatarUrl }: FaceIdentity) {
           tone="neutral"
         />
       ) : (
-        <UserIcon />
+        <WalletIcon />
       )}
     </span>
   );

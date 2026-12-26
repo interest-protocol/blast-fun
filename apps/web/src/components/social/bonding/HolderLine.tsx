@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { isValidStructTag, isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -27,6 +27,9 @@ const HOLDER_STALE_MS = 30 * 60_000;
 /** A trade panel on screen reads its balance well inside this after the trader's own trade; past it, the card reads for itself. */
 const PANEL_READ_MS = 2_000;
 const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
+
+/** True where the position is the active wallet's alone, beside a form that spends from that wallet only (the Trade page). */
+export const ActiveWalletAlone = createContext(false);
 
 /** The account's open position, as its profile counts it: every linked wallet, the profile's cost basis.
  * The balance and position reads can resolve in either order after a trade. Show the position only once
@@ -156,6 +159,7 @@ export type AccountPosition = HeldCoin & Readonly<{ wallets: number; elsewhere: 
 // must agree with the index's balance of the same wallet before the account's position can price an entry.
 function useAccountPosition(coinType: string, holding: HeldBalance | null, getAccessToken: NonNullable<SocialViewer["getAccessToken"]>) {
   const client = useAppQueryClient();
+  const alone = useContext(ActiveWalletAlone);
   const address = holding?.address ?? "";
   const ownChanges = useWalletBalanceRevision();
   const atoms = holding?.outdated ? undefined : holding?.atoms;
@@ -164,7 +168,7 @@ function useAccountPosition(coinType: string, holding: HeldBalance | null, getAc
   const balance = `${address}:${atoms}:${coinType}`;
   const enabled = !!holding && isValidStructTag(coinType);
   const read = useQuery({
-    ...portfolioPositionQuery(getAccessToken, address, normalizedCoin(coinType)),
+    ...portfolioPositionQuery(getAccessToken, address, normalizedCoin(coinType), alone),
     enabled,
     // A read cut off by leaving the page can leave the answer from before the trade in the cache: it is stale at any age.
     staleTime: ({ state }) => state.data?.revision === walletBalanceRevision(client) ? HOLDER_STALE_MS : 0,

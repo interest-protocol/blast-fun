@@ -3,7 +3,7 @@
 /*
  * The Swap window: what opens and closes it, around the one swap session (`SwapSession.tsx`).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ComponentProps } from "react";
 
 import { HOME_PAGE_DEFAULT } from "@blast/core/modules/social/contracts/home.ts";
 import { SwapDialog } from "#web/components/blast-ui/blocks/home/swap/SwapDialog.tsx";
@@ -12,6 +12,7 @@ import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 
 import type { WalletCoinView } from "../../coins/coin-model.ts";
 import { useOpenSignIn, useSocialViewer } from "../../SignInGate.tsx";
+import { Hold } from "../../trade/Hold.tsx";
 import { cashTradeCoin, withRecent, type SwapMarket, type SwapOpen } from "./swap-dialog-model.ts";
 import { SwapSession } from "./SwapSession.tsx";
 import { warmAggregator } from "./swap-aggregator-code.ts";
@@ -19,7 +20,7 @@ import type { SwapTradeEnd } from "./use-swap-trading.ts";
 
 type SwapOpener = SwapOpen & Readonly<{ fromShortcut?: boolean }>;
 type SwapRequest = SwapOpener & Readonly<{ id: number }>;
-export type SwapHostProps = Readonly<{
+export type SwapHostProps = Pick<ComponentProps<typeof SwapSession>, "amounts" | "onPair"> & Readonly<{
   request: SwapRequest | null;
   onClose: () => void;
   /** Reads the eligible board rows with live figures, for the picker and the bought coin's price, while the dialog is open. */
@@ -28,6 +29,8 @@ export type SwapHostProps = Readonly<{
   desktopQuickPicks?: boolean;
   /** A trade filled: the screen's celebration. */
   onTraded?: (end: SwapTradeEnd) => void;
+  /** True from the press on the main button until its trade is over. */
+  onHeld?: (held: boolean) => void;
 }>;
 
 /**
@@ -56,16 +59,19 @@ export function useSwapActions(open: (what?: SwapOpener) => void) {
   useShellAction("openSwapByKey", () => open({ fromShortcut: true }));
 }
 
-export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded }: SwapHostProps) {
+export function SwapHost({ request, onClose, markets, trendingLimit = HOME_PAGE_DEFAULT, desktopQuickPicks = false, onTraded, onHeld, amounts, onPair }: SwapHostProps) {
   // The last request stays drawn while the dialog closes; a new one starts afresh.
   const [shown, setShown] = useState(request);
   if (request !== null && request !== shown) setShown(request);
+  // The dialog mounts again when the trading code is here. An amount typed by then is not selected, or the next digit would replace it.
+  const [typedIn, setTypedIn] = useState<number | null>(null);
   const [recent, setRecent] = useState<readonly WalletCoinView[]>([]);
   useEffect(() => idleCode(warmAggregator), []);
   if (shown === null) return null;
+  const selectAmount = (coin: unknown) => typedIn === shown.id ? false : shown.fromShortcut ? coin === null : undefined;
   return (
-    <SwapSession key={shown.id} active={request !== null} desktopQuickPicks={desktopQuickPicks} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit}>
-      {(steps) => <SwapDialog {...steps} onOpenChange={(open) => { if (!open) onClose(); }} open={request !== null} selectAmountOnOpen={shown.fromShortcut && steps.view.get.coin === null} />}
+    <SwapSession key={shown.id} active={request !== null} amounts={amounts} onPair={onPair} desktopQuickPicks={desktopQuickPicks} markets={markets} onClose={onClose} onRecent={(coin) => setRecent((list) => withRecent(list, coin))} onTraded={onTraded} recent={recent} request={shown} trendingLimit={trendingLimit}>
+      {(steps, held) => <><Hold held={held} onHeld={onHeld} /><SwapDialog {...steps} onAmount={(text) => { setTypedIn(shown.id); steps.onAmount(text); }} onOpenChange={(open) => { if (!open) onClose(); }} open={request !== null} selectAmountOnOpen={selectAmount(steps.view.get.coin)} /></>}
     </SwapSession>
   );
 }
