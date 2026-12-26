@@ -45,7 +45,7 @@ export function keysFrom(raw: unknown, tabOrder: readonly DesktopHomeTab[] = DES
   // Retire the unused Blast mode binding. Never steal a reader's existing key.
   delete a.blast;
   if (version !== KEYS_VERSION) giveBlastModeB(a, t);
-  for (const id of ["trade", "display", "more", "preset", "account", "notifications", "leaderboard", "service", "buyMode"] as const) {
+  for (const id of ["display", "more", "preset", "account", "notifications", "leaderboard", "service", "buyMode", "trade"] as const) {
     if (id in a) continue;
     const used = new Set([...Object.values(a), ...Object.values(t)]);
     a[id] = Array.from(DEFAULT_HOTKEYS.actions[id] + "FVABCDEFGHIJKLMNOPQRSTUVWXYZ").find((key) => !used.has(key));

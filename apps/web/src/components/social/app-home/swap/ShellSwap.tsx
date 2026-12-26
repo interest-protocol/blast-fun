@@ -1,21 +1,20 @@
 "use client";
 
-import { usePathname } from "next/navigation";
-
 import { TRADE_PATH } from "#web/components/blast-ui/nav.ts";
 import { useRoutePush } from "#web/components/blast-ui/RouteFeedback.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { useShellPortfolioContext } from "../../shell-portfolio-context";
 import { shownRows } from "../desktop/desktop-home-model";
 import { useShellKey } from "../desktop/use-shell-key.ts";
 import { SwapHost, useSwap, useSwapActions } from "./SwapHost.tsx";
 
-/** Outside Home the Trade key opens its page. On that page it has nothing to open. */
+/** Outside Home the Trade key opens its page. On that page it only keeps the key, so "/" given to Trade never opens Search there. */
 function TradeKey() {
   const push = useRoutePush();
-  const here = usePathname() === TRADE_PATH;
-  useShellKey("trade", TRADE_PATH && !here ? () => push(TRADE_PATH!) : null);
+  const here = usePublicPathname() === TRADE_PATH;
+  useShellKey("trade", TRADE_PATH ? () => { if (!here) push(TRADE_PATH!); } : null);
   return null;
 }
 

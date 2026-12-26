@@ -53,7 +53,7 @@ import { useTrendingRead } from "../use-trending-read.ts";
 import type { KeptAmounts } from "../../trade/kept-amounts.ts";
 import { EMPTY_TRADE_AMOUNT, exactMaxAmount, selectedSellPreset, sellPresetAmount, typedAmount, type TradeAmount } from "../../trade/trade-ticket.ts";
 import {
-  actionView, canPickCoin, canPress, choosePair, isBaseCoin, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
+  actionView, affordsOpening, canPickCoin, canPress, choosePair, isBaseCoin, OPEN_AMOUNT, openingPair, parseSwapSlippage, payBalance,
   pickedCoin, pickerView, portfolioCoinViews, quickPicks, SEARCH_ROWS, SLIPPAGE_REASON, swapCoinOf, swapKind, swapTitle, tradedCoin, unheldCoin, usdFigure,
   type CoinFigures, type SwapControls, type SwapMarket, type SwapOpen, type SwapPair,
 } from "./swap-dialog-model.ts";
@@ -151,7 +151,7 @@ export function SwapSession(props: SwapSessionProps) {
   const { request, active, onTraded } = props;
   const { accountId, address, portfolio } = useHomeTradingWallet(active);
   const held = useMemo(() => portfolioCoinViews(portfolio), [portfolio]);
-  const { pair, changePair, keptField, field, setField, turn, buyingSale, setBuyingSale } = usePair({ request, held, accountId, address, active, amounts: props.amounts, onPair: props.onPair });
+  const { pair, changePair, keptField, field, setField, turn, buyingSale, setBuyingSale } = usePair({ request, held, known: portfolio !== null, accountId, address, active, amounts: props.amounts, onPair: props.onPair });
   const [picking, setPicking] = useState<Picking | null>(request.side ? { side: request.side, query: "" } : null);
   const [migrated, setMigrated] = useState<ReadonlySet<string>>(() => new Set());
   // Each coin whose curve takes a coin the wallet did not hold, with that coin: once it is held, Swap pays with it.
@@ -203,7 +203,9 @@ export function SwapSession(props: SwapSessionProps) {
       if (next === null) return;
       // The board's 10 SUI stands in for another cash coin only. A trader who chose to pay with a coin never sees a number they did not type.
       const opens = isBaseCoin(pair.pay.coinType) ? switchedAmount(next, route.direction) : "";
-      changePair(next, keptField?.(next) ?? (next.pay.coinType === pair.pay.coinType ? field : typedAmount(opens, next.pay.decimals)));
+      const mine = keptField?.(next) ?? (next.pay.coinType === pair.pay.coinType ? field : null);
+      if (mine) changePair(next, mine);
+      else changePair(next, typedAmount(opens, next.pay.decimals), opens !== "");
     };
     return (
       <Suspense fallback={<SwapLoading state={state} />}>
@@ -227,7 +229,7 @@ export function SwapSession(props: SwapSessionProps) {
 const inSale = (pair: SwapPair) => presaleOf(pair.get) !== null;
 
 /** The two coins and the amount. The trader sets them; a sale that starts trading and a wallet that leaves change them too. */
-function usePair({ request, held, active, amounts, onPair, ...trader }: Pick<SwapSessionProps, "request" | "active" | "amounts" | "onPair"> & Pick<ViewState, "held"> & Trader) {
+function usePair({ request, held, known, active, amounts, onPair, ...trader }: Pick<SwapSessionProps, "request" | "active" | "amounts" | "onPair"> & Pick<ViewState, "held"> & Trader & Readonly<{ /** The wallet's coins are read. */ known: boolean }>) {
   const [chosen, setPair] = useState<SwapPair>(() => openingPair(request, held));
   const kept = (of: SwapPair) => {
     const { coin, side } = tradedCoin(of);
@@ -235,6 +237,12 @@ function usePair({ request, held, active, amounts, onPair, ...trader }: Pick<Swa
   };
   const keptField = amounts && ((of: SwapPair) => kept(of)?.read(of.pay.coinType) ?? EMPTY_TRADE_AMOUNT);
   const [field, showField] = useState<TradeAmount>(() => keptField?.(chosen) ?? typedAmount(chosen.pay.key === "sui" && !request.from ? OPEN_AMOUNT : "", chosen.pay.decimals));
+  // The board's amount stays only for a wallet that can pay it. One that is known a moment later empties it, unless the trader typed.
+  const [suggested, setSuggested] = useState(!keptField && field.typed === OPEN_AMOUNT);
+  if (suggested && known) {
+    setSuggested(false);
+    if (!affordsOpening(held)) showField(EMPTY_TRADE_AMOUNT);
+  }
   const [buyingSale, setBuyingSale] = useState(false);
   const pair = useLivePair(chosen, active && !buyingSale);
   if (inSale(chosen) && !inSale(pair)) {
@@ -249,11 +257,14 @@ function usePair({ request, held, active, amounts, onPair, ...trader }: Pick<Swa
   if (another || (left && field.mode !== "typed")) showField(EMPTY_TRADE_AMOUNT);
   const setField = (next: TradeAmount) => {
     showField(next);
+    setSuggested(false);
     kept(pair)?.write(pair.pay, next);
   };
-  const changePair = (next: SwapPair, amount: TradeAmount) => {
+  /** `opens`: the amount is the board's, not the trader's. */
+  const changePair = (next: SwapPair, amount: TradeAmount, opens = suggested && amount === field) => {
     setPair(next);
     showField(amount);
+    setSuggested(opens);
     kept(next)?.write(next.pay, amount);
     onPair?.(next);
   };

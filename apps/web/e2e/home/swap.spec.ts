@@ -504,3 +504,28 @@ for (const frame of ["desktop", "phone"] as const) {
     await home.wallet.reject();
   });
 }
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: Swap opens empty for a wallet that cannot spend the board's 10 SUI`, async (t) => {
+    const home = await openHome(t, { frame, signedIn: true });
+    const { page } = home;
+    await page.route(/\/api\/social\/me(?:\/portfolio(?:\?|$)|$)/, async (route) => {
+      const response = await route.fetch();
+      return route.fulfill({ response, body: (await response.text()).replaceAll("140100000000", "6280000000") });
+    });
+    await page.reload();
+    await home.row("MOON").waitFor();
+    await waitForPress(page);
+    // The wallet's coins are here once the header shows what they are worth.
+    await page.locator(frame === "phone" ? ".mp" : '[data-header-balance="ready"]').filter({ hasText: "$" }).first().waitFor();
+    await openSwap(page);
+    const dialog = swapDialog(page);
+    await dialog.getByRole("heading", { name: "Swap" }).waitFor({ timeout: 15_000 });
+    const amount = dialog.getByRole("textbox").first();
+    await eventually(async () => await amount.inputValue() === "", "the board's amount leaves");
+    // What the trader types stays.
+    await amount.fill("10");
+    await page.waitForTimeout(1_000);
+    assert.equal(await amount.inputValue(), "10");
+  });
+}

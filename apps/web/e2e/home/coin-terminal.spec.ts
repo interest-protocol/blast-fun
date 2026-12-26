@@ -65,7 +65,7 @@ test("phone coin history replaces the ticker and stays above the identity while 
 
 test("many recent coins scroll in their own row and never squeeze the coin page", async t => {
   const { page } = await openHome(t, { frame: "desktop", path,
-    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins: Object.values(COINS).filter(coin => coin.symbol !== "AUG").slice(0, 8).map(coin => ({ coinType: coin.coinType, symbol: coin.symbol, iconUrl: null })), pin: null }) },
+    storage: { "blast.recent-coins.v1/guest": JSON.stringify({ coins: Object.values(COINS).filter(coin => !decodeURIComponent(path).includes(coin.coinType)).slice(0, 8).map(coin => ({ coinType: coin.coinType, symbol: coin.symbol, iconUrl: null })), pin: null }) },
   });
   const recent = page.getByRole("navigation", { name: "Recent coins" });
   await recent.getByRole("link").nth(7).waitFor({ state: "attached", timeout: 30_000 });

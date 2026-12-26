@@ -11,6 +11,7 @@ import type { TradeBlock } from "../../trade/trade-ticket.ts";
 import {
   actionView, canPress, choosePair, openingPair, parseSwapSlippage, payBalance, pickedCoin, pickerView, portfolioCoinViews, quickPicks, suiCoin, swapCoinOf, swapKind, swapTitle, usdFigure, usdcCoin, withRecent,
   type ControlsState, type SwapMarket,
+  affordsOpening,
 } from "./swap-dialog-model.ts";
 
 const tradeCoin = (symbol: string) => ({ coin_type: `0x${symbol.length.toString(16)}a::${symbol.toLowerCase()}::${symbol}`, symbol, name: symbol, decimals: 6, icon_url: null, usd_price: null, presale_id: null });
@@ -289,4 +290,9 @@ test("the picker checks a held coin our list or the server verified, not a copy 
   assert.deepEqual(yours.map((row) => [row.coin.symbol, row.coin.verified, row.label.endsWith(", Verified")]), [
     ["LEAF", true, true], ["LEAF", false, false], ["JOEY", true, true],
   ]);
+});
+
+test("the board's 10 SUI is for a wallet that can pay it and keep its gas", () => {
+  const holding = (atoms: bigint) => affordsOpening([{ ...suiCoin(), atoms }]);
+  assert.deepEqual([affordsOpening([]), holding(6_280_000_000n), holding(10_000_000_000n), holding(140_100_000_000n)], [false, false, false, true]);
 });
