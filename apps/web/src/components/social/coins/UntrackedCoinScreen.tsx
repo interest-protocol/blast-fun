@@ -6,12 +6,12 @@ import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { CoinIdentityHeader } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { BuyKnownCoin } from "./BuyKnownCoin.tsx";
 
-type UntrackedCoinScreenProps = Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null; postQuantum?: string; trading: boolean }>;
+type UntrackedCoinScreenProps = Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null; postQuantum?: string; verifiedTeam?: boolean; trading: boolean }>;
 
 /** The page of a coin Blast has no market for: who it is, that nothing is charted yet, and Buy when the catalog has it. */
-export function UntrackedCoinScreen({ coinType, name, symbol, iconUrl = null, postQuantum, trading }: UntrackedCoinScreenProps) {
+export function UntrackedCoinScreen({ coinType, name, symbol, iconUrl = null, postQuantum, verifiedTeam, trading }: UntrackedCoinScreenProps) {
   const known = coreCoin(coinType);
-  const marks = { ...coinMarks(coinType), ...(postQuantum && { postQuantum }) };
+  const marks = { ...coinMarks(coinType, verifiedTeam), ...(postQuantum && { postQuantum }) };
   return (
     <div data-timed-page="coin" data-timing-state="settled">
       <PageBack header />

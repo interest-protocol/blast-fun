@@ -14,13 +14,13 @@ import { withinMarketTimeout } from "#web/modules/launchpad-coin/initial-market.
 const readObject = cache(readCoinObjectPageFromBackend);
 const readType = cache(readCoinTypePageFromBackend);
 
-// How long a tracked coin's page waits for its quantum mark. A late mark still comes with the coin's market.
+// How long a tracked coin's page waits for its marks. A late one still comes with the coin's market, where Home lists the coin.
 const MARK_BUDGET_MS = 150;
 
-/** The mark an operator gave a tracked outside coin, read here so the header is complete at first paint. */
-export async function readPostQuantumMark(coinType: string): Promise<string | undefined> {
+/** The check and the quantum mark an operator gave a tracked coin, read here so the header is complete at first paint. */
+export async function readListedMarks(coinType: string): Promise<Readonly<{ postQuantum?: string; verifiedTeam?: true }>> {
   const identity = await withinMarketTimeout(readType(coinType), MARK_BUDGET_MS).catch(() => null);
-  return identity?.kind === "generic" ? identity.postQuantum : undefined;
+  return identity && identity.kind !== "not-found" ? { postQuantum: identity.postQuantum, verifiedTeam: identity.verifiedTeam } : {};
 }
 
 export function parseCoinRouteKey(value: string): CoinPageKey | null {

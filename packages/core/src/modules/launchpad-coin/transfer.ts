@@ -123,14 +123,20 @@ export function parseCoinObjectPageTransfer(text: string, objectId: string) {
   return { kind: "launch", launchId: objectId, transfer: validateCoinPageTransfer(value, objectId) } as const;
 }
 
+/** What an operator marked, whatever kind of coin it is: a listed coin's page shows it beside the name. */
+const operatorMarks = {
+  /** The publish digest of a coin an operator marked quantum-safe. */
+  postQuantum: z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).optional(),
+  /** Blast checked who is behind the coin (`social_coin_trust`, or its sale's `social_sale_trust`); sent only when true. */
+  verifiedTeam: z.literal(true).optional(),
+};
+
 const typeIdentity = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("launch"), coinType: z.string(), launchId: indexedId }),
-  z.object({ kind: z.literal("presale"), coinType: z.string(), presaleId: indexedId }),
+  z.object({ kind: z.literal("launch"), coinType: z.string(), launchId: indexedId, ...operatorMarks }),
+  z.object({ kind: z.literal("presale"), coinType: z.string(), presaleId: indexedId, ...operatorMarks }),
   z.object({
     kind: z.literal("generic"), coinType: z.string(), name: z.string().min(1).max(256), symbol: z.string().min(1).max(128),
-    iconUrl: financialIconUrlSchema.optional(),
-    /** The publish digest of a coin an operator marked quantum-safe. */
-    postQuantum: z.string().regex(SUI_TRANSACTION_DIGEST_PATTERN).optional(),
+    iconUrl: financialIconUrlSchema.optional(), ...operatorMarks,
   }),
   z.object({ kind: z.literal("not-found"), coinType: z.string() }),
 ]);

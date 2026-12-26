@@ -12,7 +12,7 @@ import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { presaleExists } from "@blast/server/modules/social/read-model/presale-lookup.ts";
-import { postQuantumCoinSql } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 
 type CoinMetadata = Readonly<{ name: string | null; symbol: string | null; iconUrl: string | null }>;
 
@@ -29,11 +29,13 @@ export async function resolveCoinType(
     symbol: string | null;
     iconUrl: string | null;
     postQuantum?: string | null;
+    verifiedTeam?: boolean;
   }>(
     `SELECT curve.pool_id AS launch_id, sale.presale_id, metadata.coin_type AS metadata_coin_type, metadata.name, metadata.symbol,
             CASE WHEN sale.presale_id IS NULL AND curve.pool_id IS NULL AND length(metadata.icon_url) <= 2048
                  THEN metadata.icon_url END AS "iconUrl",
-            ${postQuantumCoinSql("requested.coin_type")} AS "postQuantum"
+            ${postQuantumCoinSql("requested.coin_type")} AS "postQuantum",
+            ${verifiedTeamSql("sale.presale_id", "requested.coin_type")} AS "verifiedTeam"
      FROM (SELECT $1::text AS coin_type) requested
      LEFT JOIN LATERAL (
        SELECT presale_id FROM ${SHOWN_PRESALES} p
@@ -50,8 +52,9 @@ export async function resolveCoinType(
     [coinType],
   );
   if (!row) return { kind: "not-found", coinType };
-  if (row.presale_id) return { kind: "presale", coinType, presaleId: row.presale_id };
-  if (row.launch_id) return { kind: "launch", coinType, launchId: row.launch_id };
+  const marks = { ...(row.postQuantum && { postQuantum: row.postQuantum }), ...(row.verifiedTeam && { verifiedTeam: true as const }) };
+  if (row.presale_id) return { kind: "presale", coinType, presaleId: row.presale_id, ...marks };
+  if (row.launch_id) return { kind: "launch", coinType, launchId: row.launch_id, ...marks };
   const curated = coreCoin(coinType);
   const metadata = curated ?? (row.metadata_coin_type ? row : await nodeMetadata(coinType));
   if (!metadata) return { kind: "not-found", coinType };
@@ -59,7 +62,7 @@ export async function resolveCoinType(
   const iconUrl = wireIconUrl(row.iconUrl) ?? wireIconUrl("iconUrl" in metadata ? metadata.iconUrl : metadata.logoUrl);
   return {
     kind: "generic", coinType, name: wireText(metadata.name, 128) ?? symbol, symbol,
-    ...(iconUrl ? { iconUrl } : {}), ...(row.postQuantum ? { postQuantum: row.postQuantum } : {}),
+    ...(iconUrl ? { iconUrl } : {}), ...marks,
   };
 }
 
