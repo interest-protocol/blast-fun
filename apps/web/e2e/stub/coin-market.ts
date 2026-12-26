@@ -157,6 +157,20 @@ function poolCandles(request: RouteRequest): Response {
   return json(forCoin(body, coin));
 }
 
+/** What a venue pool here trades at, in atoms of SUI per atom of the coin: its chart's last candle. */
+function lastClose(): number {
+  const { candles } = candleFixtureBody("venue", "migrated", { interval: "1m" }, Date.now(), { lagMs: 1_000 }) as unknown as { candles: { close: string }[] };
+  return Number(candles.at(-1)!.close);
+}
+
+/** A graduated coin's pool as its Sui object, at the price the page shows: an order checks its price there before it is signed. Null for another id. */
+export function venuePoolObject(coins: Iterable<BoardCoin>, id: string): Readonly<{ coinType: string; json: { current_sqrt_price: string; liquidity: string; is_pause: boolean } }> | null {
+  for (const { n, coinType } of coins) if (venuePoolOf(n) === id) {
+    return { coinType, json: { current_sqrt_price: String(BigInt(Math.round(Math.sqrt(lastClose()) * 2 ** 64))), liquidity: "1000000000", is_pause: false } };
+  }
+  return null;
+}
+
 /** Fixture cursors are bound to their launch. Rebind the same row position at both boundaries. */
 function rebind(cursor: string | null, from: string, to: string) {
   return cursor ? encodeCursor(activityCursor(to), [], decodeCursor(cursor, activityCursor(from)).tie) : null;

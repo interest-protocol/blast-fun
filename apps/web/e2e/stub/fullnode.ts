@@ -10,7 +10,8 @@
  *   it). Any other owner or coin holds nothing. Trades and withdrawals build their transactions from these.
  * - StateService/GetCoinInfo: SUI, USDC and board coins' metadata.
  * - LedgerService/GetServiceInfo (the mainnet manifest's chain id), GetEpoch (epoch, gas price, system state),
- *   GetObject and BatchGetObjects (the manifest's shared objects and each curve coin's `Launch`, chain.ts),
+ *   GetObject and BatchGetObjects (the manifest's shared objects and each curve coin's `Launch`, chain.ts; Sui's clock and
+ *   each graduated coin's pool, with the fields an order reads its price from),
  *   GetTransaction (what the chain executed, checkpointed).
  * - TransactionExecutionService/SimulateTransaction (BCS bytes: the chain's dry run, with effects and the trade
  *   event) and ExecuteTransaction (signed bytes: the chain lands them). Nothing reaches a real node. A wallet that pays its
@@ -25,6 +26,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { VIEWER } from "./board.ts";
 import { ALTERNATE_ADDRESS, ALTERNATE_NAME } from "./header-account.ts";
 import { EPOCH, execute, resetChain, MANIFEST, objectOf, REFERENCE_GAS_PRICE, simulate, SUI_TYPE, transactionOf, type NodeObject, type Ran } from "./chain.ts";
+import { venuePoolObject } from "./coin-market.ts";
 import type { StubLive } from "./route.ts";
 import { heldAtoms, walletCoins } from "./trades.ts";
 
@@ -52,6 +54,8 @@ for (const [file, name] of [
   services.set(service.typeName, service);
 }
 
+const { Value } = await import(new URL("../../../google/protobuf/struct.mjs", `file://${PROTO}`).href) as { Value: { fromJson(value: unknown): unknown } };
+
 const STATUS = { NOT_FOUND: 5, UNIMPLEMENTED: 12, UNAVAILABLE: 14, INVALID_ARGUMENT: 3 } as const;
 class GrpcStatus extends Error {
   constructor(readonly code: number, message: string) {
@@ -69,6 +73,19 @@ const objectMessage = (o: NodeObject) => ({
   objectId: o.objectId, version: o.version, digest: o.digest, owner: o.owner, objectType: o.objectType,
   contents: { name: o.objectType, value: o.contents }, previousTransaction: digestOf(`previous:${o.objectId}`),
 });
+
+const CLOCK = normalizeSuiAddress("0x6");
+
+/** Any object the node holds, as its message: the chain's own, Sui's clock, or a graduated coin's pool. Null for another id. */
+function objectAt({ board }: StubLive, objectId: string) {
+  const held = objectOf(board, objectId);
+  if (held) return objectMessage(held);
+  const id = normalizeSuiAddress(objectId);
+  const shared = { objectId: id, version: 1n, digest: digestOf(`object:${id}`), owner: { kind: 3, version: 1n } };
+  if (id === CLOCK) return { ...shared, objectType: "0x2::clock::Clock", json: Value.fromJson({ id, timestamp_ms: String(Date.now()) }) };
+  const pool = venuePoolObject(board.coins.values(), id);
+  return pool && { ...shared, objectType: `0x1::pool::Pool<${pool.coinType}, ${SUI_TYPE}>`, json: Value.fromJson({ id, ...pool.json }) };
+}
 
 /** A transaction the chain ran, as the gRPC `ExecutedTransaction` message carries it. */
 function executedMessage(ran: Ran) {
@@ -184,15 +201,15 @@ const handlers: Record<string, Handler> = {
     };
   },
   "sui.rpc.v2.LedgerService/GetObject"(input: { objectId?: string }, live) {
-    const object = objectOf(live.board, input.objectId ?? "0x0");
+    const object = objectAt(live, input.objectId ?? "0x0");
     if (!object) throw new GrpcStatus(STATUS.NOT_FOUND, "object not found");
-    return { object: objectMessage(object) };
+    return { object };
   },
   "sui.rpc.v2.LedgerService/BatchGetObjects"(input: { requests?: { objectId?: string }[] }, live) {
     return {
       objects: (input.requests ?? []).map(({ objectId }) => {
-        const object = objectOf(live.board, objectId ?? "0x0");
-        return { result: object ? { oneofKind: "object", object: objectMessage(object) } : { oneofKind: "error", error: { code: STATUS.NOT_FOUND, message: `object ${objectId} not found` } } };
+        const object = objectAt(live, objectId ?? "0x0");
+        return { result: object ? { oneofKind: "object", object } : { oneofKind: "error", error: { code: STATUS.NOT_FOUND, message: `object ${objectId} not found` } } };
       }),
     };
   },
