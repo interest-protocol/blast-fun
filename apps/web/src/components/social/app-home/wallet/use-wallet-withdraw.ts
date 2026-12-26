@@ -70,7 +70,6 @@ type Unconfirmed = Readonly<{ ready: Ready; result: WithdrawWaiting }>;
 /** What stands above the button when the press only settled an earlier withdrawal: the trader decides about another one. */
 const earlierWords = (amountText: string) => `Your earlier withdrawal of ${amountText} went through, and nothing new was sent. Press again to send another ${amountText}.`;
 
-/** The sent screen: what went where, and Done hands it back. */
 /** The first step: the coins the wallet holds. */
 function coinList(coins: readonly WalletCoinView[] | null, query: string, hidden: boolean, onQuery: (query: string) => void, onPick: (key: string) => void): WalletWithdrawView {
   const rows = coins === null ? null : heldCoins(coins, query);
@@ -85,6 +84,7 @@ function coinList(coins: readonly WalletCoinView[] | null, query: string, hidden
   };
 }
 
+/** The sent screen: what went where, and Done hands it back. */
 function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): WalletWithdrawView {
   return {
     step: "done",
