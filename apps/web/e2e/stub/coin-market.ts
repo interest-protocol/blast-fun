@@ -76,11 +76,20 @@ function busyCandles(body: Record<string, unknown>, from = 0, to = Infinity) {
   return { ...body, candles: candles.filter((candle) => candle.bucket_start >= from && candle.bucket_start <= to) };
 }
 
-/** The coin's newest pool trade, past what every read here has answered, for `volume_usd` dollars by `trader`: what the live line sends the coin's own page. */
+/** What one SUI costs here, as in the stub's price reads. */
+const SUI_USD = 3.2;
+
+/**
+ * The coin's newest pool trade, past what every read here has answered, for `volume_usd` dollars by `trader`: what the
+ * live line sends the coin's own page. Its amounts are worth those dollars at the same price, as the chart closes a candle
+ * at what its last trade paid.
+ */
 export function nextPoolTrade(coin: BoardCoin, now: number, trade: { side: string; trader: string; volume_usd: string }) {
   const [row] = (forCoin(venueTradesBody({ before: null, limit: 1 }, now), coin) as unknown as { trades: (Record<string, unknown> & { checkpoint: number; pool_key: string })[] }).trades;
   const checkpoint = row!.checkpoint + 100;
-  return { ...row!, ...trade, checkpoint, cursor: `${checkpoint}:0:0:0`, timestamp_ms: now };
+  const quote = BigInt(Math.round(Number(trade.volume_usd) / SUI_USD * 1e9));
+  const amounts = { quote_amount: String(quote), meme_amount: String(BigInt(String(row!.meme_amount)) * quote / BigInt(String(row!.quote_amount))) };
+  return { ...row!, ...amounts, ...trade, checkpoint, cursor: `${checkpoint}:0:0:0`, timestamp_ms: now };
 }
 
 /** Every pool's trades of one coin of at least `min_usd`, newest first: the busy chart's, from $20 to $2,400. */
