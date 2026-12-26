@@ -1823,7 +1823,7 @@
   }
   /* Reserve the heading and four rows before the phone layout and linked-wallet reads resolve. */
   .market .phoneChecksPreview { display: block; }
-  .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 16.5rem; }
+  .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 17.6875rem; } /* Three rows: Bundle and New to Blast stand in theirs while they load. */
   .page[data-coin-page] .market .checks {
     background: transparent;
     padding: 1rem 0 .75rem;
