@@ -900,7 +900,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
   const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
-  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.rate, boughtName);
+  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.late ? null : currency?.rate, boughtName);
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);

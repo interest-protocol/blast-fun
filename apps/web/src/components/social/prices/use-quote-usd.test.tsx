@@ -233,6 +233,34 @@ test("a lapsed rate with no read stands in, marked late, until it is too old to 
   assert.equal(unit(), "SUI settled");
 });
 
+// This fails if a rate with no deadline of its own is gone, or passes for a current one, when a hidden tab returns.
+test("a rate that ages out on a hidden tab waits for its return, marked late, then ends", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1_000_000 });
+  const { listeners, client, container, root } = harness(t);
+  t.mock.method(globalThis, "fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+  const unit = () => container.querySelector("data")?.textContent;
+  let visibility = "visible";
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+  t.after(() => { Reflect.deleteProperty(document, "visibilityState"); });
+  await act(async () => root.render(<QueryProvider client={client}>
+    <CoinPriceCurrencyProvider quoteType={CREATE_SUI_QUOTE_TYPE} quoteSymbol="SUI"><PageUnit /></CoinPriceCurrencyProvider>
+  </QueryProvider>));
+  await act(async () => {
+    listeners[0]!.state("live");
+    listeners[0]!.prices?.({ checkpoint: 1, prices: [{ coin_type: CREATE_SUI_QUOTE_TYPE, usd_price: "3.42", as_of_ms: 1_000_000 }] });
+    visibility = "hidden";
+    listeners[0]!.state("paused");
+  });
+  await act(async () => t.mock.timers.tick(20_000));
+  assert.equal(unit(), "USD settled late", "a short hide");
+  for (let minute = 0; minute < 10; minute += 1) await act(async () => t.mock.timers.tick(30_000));
+  visibility = "visible";
+  await act(async () => listeners[0]!.state("connecting"));
+  assert.equal(unit(), "USD settled late");
+  await act(async () => t.mock.timers.tick(30_000));
+  assert.equal(unit(), "SUI settled");
+});
+
 // This fails if the rate from before a hide passes for a current one until the stream answers: an order could use it.
 test("a rate kept over a hide is late until the stream answers again", async (t) => {
   const { listeners, client, container, root } = harness(t);

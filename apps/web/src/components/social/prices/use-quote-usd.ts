@@ -62,7 +62,12 @@ function lapse(entry: Entry, left: number): void {
     return;
   }
   if (entry.expiry) clearTimeout(entry.expiry);
-  entry.expiry = setTimeout(() => clear(entry), left);
+  // Nobody reads a hidden tab, and its return wants the last rate: the time in view counts.
+  const end = () => {
+    if (document.visibilityState !== "hidden") return clear(entry);
+    entry.expiry = setTimeout(end, MAX_PRICE_LAG_MS);
+  };
+  entry.expiry = setTimeout(end, left);
   publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false, late: true });
 }
 
@@ -199,11 +204,13 @@ export function useQuoteUsdState(quoteType: string | null, { live = false }: Rea
   const streamed = useStreamedRate(live && type && createQuoteOf(type) ? coinKey(type) : null);
   const read = useFallbackRead(type, !atPar && !streamed.removed && !currentRate(streamed));
   const rate = chooseRate(atPar, live && par, streamed, read.price);
+  // The stream's price is the one shown, not the read's or par.
+  const standsIn = streamed.usd !== null && (currentRate(streamed) !== null || read.price === null);
   // A mount that has had a rate is not waiting when it loses it: a poll after a cached rate goes stale is not the
   // mount's read, even though no read has answered since mount.
   const [ratedType, setRatedType] = useState<string | null>(null);
   if (rate !== null && type !== null && ratedType !== type) setRatedType(type);
-  return { rate, pending: rate === null && read.pending && ratedType !== type, late: (streamed.late === true && read.price === null) || (streamed.away === true && currentRate(streamed) !== null) };
+  return { rate, pending: rate === null && read.pending && ratedType !== type, late: standsIn && (streamed.late === true || streamed.away === true) };
 }
 
 /** Launch sizes and the 500-SUI minimum share one price snapshot per coin.

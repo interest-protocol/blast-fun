@@ -288,17 +288,18 @@ test("the first price after one kept from before the tab was away raises no doll
   const { priceInView } = await import("./chart-live-price.ts");
   const client = new QueryClient();
   const { render, unmount } = await mount(client);
-  function Header({ price, retained }: Readonly<{ price: string; retained?: true }>) {
-    useRaiseAllTimeHigh("0x1::a::A", priceInView({ price, retained } as never), .003);
+  function Header({ price, behindFence }: Readonly<{ price: string; behindFence?: true }>) {
+    useRaiseAllTimeHigh("0x1::a::A", priceInView({ price, behindFence } as never), .003);
     return null;
   }
-  const at = async (price: string, retained?: true) => {
-    await render(<Header price={price} retained={retained} />);
+  const at = async (price: string, behindFence?: true) => {
+    await render(<Header price={price} behindFence={behindFence} />);
     return client.getQueryData(key);
   };
   client.setQueryData(key, { price: "10", usd: .01 });
   await at("9");
   await at("9", true);
+  await at("9.5", true);
   assert.deepEqual(await at("12"), { price: "12", usd: .01 });
   assert.deepEqual(await at("11"), { price: "12", usd: 11 * .003, usdAt: 5 }, "a trade in view counts");
   await unmount();
