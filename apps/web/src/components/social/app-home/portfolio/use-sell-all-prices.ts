@@ -19,7 +19,7 @@ import { isDust, quoteDrifted, type SellAllCoin, type SellAllEstimate, type Sell
 
 /** A sale signs the price on screen, so the open list reads it again this often. */
 const PRICE_EVERY_MS = 25_000;
-/** A price the dollars have moved under holds the sale back, so it is read again at once; after a failure, at the usual pace. */
+/** A price the dollars have moved under holds the sale back, so it is read again at once; after a failure, at the usual pace, and half as often after each one more. */
 const DRIFTED_AGAIN_MS = 1_000;
 /** One slow coin never holds the others: it stays, with "No price". */
 const PRICE_WITHIN_MS = 12_000;
@@ -108,7 +108,7 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
   const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && !late && (list || rated(coin) === true);
 
   const drifted = (coin: SellAllCoin, estimate: SellAllEstimate | undefined) => list && live && quoteDrifted(coin, estimate, payout, payoutUsd);
-  const again = (query: AnsweredQuery) => query.state.errorUpdatedAt > query.state.dataUpdatedAt ? pollInterval(PRICE_EVERY_MS, query) : DRIFTED_AGAIN_MS;
+  const again = (query: AnsweredQuery) => query.state.errorUpdatedAt > query.state.dataUpdatedAt ? pollInterval(PRICE_EVERY_MS * 2 ** Math.min(query.state.errorUpdateCount - 1, 4), query) : DRIFTED_AGAIN_MS;
 
   const reads = useQueries({
     queries: coins.map((coin) => {

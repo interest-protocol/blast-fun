@@ -120,7 +120,10 @@ function useRows({ source, payout, curves, live, running, choices }: Pick<SellAl
   }));
   const read = rows.every(({ picked, estimate }) => picked === null || estimate !== undefined);
   if (order === null && rows.length > 0 && (read || late || running !== null)) setOrder(sellAllGroups(rows));
-  const chose = choices.picks.size > 0 || running !== null;
+  const [hasSold, setHasSold] = useState(false);
+  if (running && !hasSold) setHasSold(true);
+  // For as long as the page is open: a coin that comes after a sale is the trader's to tick too.
+  const chose = choices.picks.size > 0 || hasSold;
   const moved = order === null ? [] : rows.flatMap((row): (readonly [string, Stand])[] => {
     const { coinType } = row.coin;
     const now = stands.get(coinType);
@@ -161,7 +164,7 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   }, [live]);
 
   const picks = sellAllPicks(rows);
-  const offers = useChanges([payout, ...picks.map(({ coin }) => `${coin.coinType}:${coin.atoms}`)].join());
+  const offers = useChanges([payout, ...rows.filter(({ picked }) => picked).map(({ coin, estimate }) => `${coin.coinType}:${coin.atoms}:${estimate?.status}`)].join());
   const ticked = rows.filter(({ picked }) => picked).length;
   const waiting = !ordered || rateLate || picks.length < ticked;
   const figures = figuresOf({ payout, payoutUsd, hidden: source.hidden });

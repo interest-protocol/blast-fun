@@ -378,6 +378,47 @@ test("a coin of a sale opened again and called off does not tick itself once it 
   assert.deepEqual(ticks(), ["true", "false"]);
 });
 
+// Fails if a coin that comes after a sale was called off joins the next one by itself.
+test("a coin that comes after a sale is not ticked once its value is in", async (t) => {
+  const coins: SellAllCoin[] = [coin(1)];
+  const { container, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await show("list");
+  await show("list", { id: "s", coins: [coin(1).coinType], step: null } as unknown as ManySale);
+  await show("list");
+  coins.push({ ...coin(2), usd: null });
+  await show("list");
+  coins[1] = coin(2);
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+});
+
+// Fails if a press on Sell goes through although another ticked coin came and went, its price still being read.
+test("a press on Sell does nothing once a coin with no price yet was ticked under it", async (t) => {
+  let slow = false;
+  const coins: SellAllCoin[] = [coin(1), coin(2)];
+  const { container, world, pass, show } = shelf(t, coins, () => ({ status: "no_route" }), "usdc", 6, () => slow ? new Promise(() => undefined) : null);
+  let builds = 0;
+  world.answer = (build) => { builds += 1; return { ...build, trades: [], transaction: null, left_out: [] }; };
+  await show("list");
+  const [, second] = coins;
+  coins.pop();
+  await show("list");
+  const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+  const key = (type: string) => act(async () => { button.dispatchEvent(new window.KeyboardEvent(type, { key: " ", bubbles: true })); });
+  await key("keydown");
+  slow = true;
+  coins.push({ ...second!, atoms: "2000", balance: "2000" });
+  await show("list");
+  assert.match(button.textContent ?? "", /Sell 2 coins/);
+  coins.pop();
+  await show("list");
+  await key("keyup");
+  await act(async () => button.click());
+  await pass(1_000);
+  assert.equal(builds, 0);
+});
+
 // Fails if one refusal by a busy server leaves a coin it had priced without a price until the list is opened again.
 test("a coin whose new price our server refuses once is asked for again", async (t) => {
   let busy = false;
