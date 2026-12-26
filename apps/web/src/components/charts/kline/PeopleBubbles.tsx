@@ -6,7 +6,7 @@ import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CreatorMarks, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades } from "./chart-coin.ts";
 import { MinTrade, filterPersonTrades } from "./marker-filter.ts";
 import Link from "next/link";
-import type { Chart } from "klinecharts";
+import { utils, type Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
@@ -30,12 +30,11 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
 import { drawnNameBoxes, type KeyName } from "./level-study.ts";
-import type { NameBox } from "./trader-marks.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { MarkerUnitsContext, tradeFigures } from "./trade-detail.ts";
@@ -44,8 +43,6 @@ import styles from "./PeopleBubbles.module.css";
 /** Bubble size in px: a face you can tell apart, still narrow enough for neighbouring bars; a little smaller on phones. */
 export const BUBBLE_SIZE = 22;
 export const PHONE_BUBBLE_SIZE = 18;
-/** Px the price written beside the lowest candle takes, its arrow included. */
-const LOW_PRICE = { width: 56, height: 16 } as const;
 const bubbleSize = (plotWidth: number) => plotWidth < 560 ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
 const NO_PROFILES: ReadonlyMap<string, SeenProfile> = new Map();
 const NO_EVENTS: DevEvents = [];
@@ -158,17 +155,17 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
  * The chart shares activity and identity reads with the tape. Launch charts keep up to 200 recent
  * creator trades visible even when the wider Traders overlay is off.
  */
-export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, keyNames = NO_KEY_NAMES, lowPrice = false, tagAt = null, interval, allVenues, subscribePriceRange, arriving, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, keyNames = NO_KEY_NAMES, tagAt = null, priceHeight, interval, allVenues, subscribePriceRange, arriving, topInset = 0 }: Readonly<{
   chart: RefObject<Chart | null>;
   people: readonly Person[];
   signalStore?: SignalStore;
   signals?: DevEvents;
   /** The key levels named at the plot's right edge: no bubble covers one. */
   keyNames?: readonly KeyName[];
-  /** Whether the chart writes the lowest price beside its candle. */
-  lowPrice?: boolean;
   /** The current price's tag, null when the chart shows none: the names stand clear of it, so they move with it. */
   tagAt?: number | null;
+  /** The price pane's height: the price scale is built again for it, and the marks with it. */
+  priceHeight?: number;
   interval?: CandleInterval;
   allVenues: boolean;
   subscribePriceRange: (listener: () => void) => () => void;
@@ -181,7 +178,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
   const { profile: ownProfile } = useOwnTrader();
   const layer = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
-  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, arriving, signals, keyNames, lowPrice, tagAt, interval, signalStore);
+  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, arriving, signals, keyNames, tagAt, priceHeight, interval, signalStore);
 
   const profile = useCallback((person: Person) => {
     if (allVenues && person.address !== null) return null;
@@ -253,10 +250,10 @@ function legendBox(layer: HTMLElement | null, resize: ResizeObserver): LegendBox
   return { right: box.right - origin.left, top: box.top - origin.top };
 }
 
-function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, arriving: () => Bar | null, signals: DevEvents, keyNames: readonly KeyName[], lowPrice: boolean, tagAt: number | null, interval?: CandleInterval, signalStore?: SignalStore) {
+function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, arriving: () => Bar | null, signals: DevEvents, keyNames: readonly KeyName[], tagAt: number | null, priceHeight: number | undefined, interval?: CandleInterval, signalStore?: SignalStore) {
   const touch = useMobileChartLayout();
   const [layout, setLayout] = useState<{ bubbles: readonly Bubble[]; size: number; pins: { x: number; y: number; vest: boolean }[] }>({ bubbles: [], size: BUBBLE_SIZE, pins: [] });
-  const latest = useRef({ people, topInset, signals, keyNames, lowPrice, interval });
+  const latest = useRef({ people, topInset, signals, keyNames, interval });
   const schedule = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     let frame = 0;
@@ -269,7 +266,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       if (!current || !size) return;
       const target = current;
       const bubble = bubbleSize(size.width);
-      const { people, topInset, signals, keyNames, lowPrice, interval } = latest.current;
+      const { people, topInset, signals, keyNames, interval } = latest.current;
       // One conversion for every person's bar, read back by position.
       const spans = barSpans(target, people.map(({ bar, high, low }) => ({ timestamp: bar, high, low })));
       const at = new Map(people.map((person, index) => [person, spans[index] ?? null]));
@@ -299,7 +296,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       const taken = [...signalStore?.getSnapshot() ?? [], ...marks(false)];
       const pixel = (value: number) => [target.convertToPixel([{ value }], { paneId: "candle_pane" })].flat()[0]?.y ?? 0;
       setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, most: touch || bubble < BUBBLE_SIZE ? MOST_MARKS.narrow : MOST_MARKS.wide,
-        spans: visible, pins: taken, floorPins: marks(true), names: [...drawnNameBoxes(target, keyNames, pixel, size), ...lowPrice ? lowPriceBox(visible, size.width) : [], ...legend ? [{ left: 0, right: legend.right, top: legend.top, bottom: size.height }] : []], halfBar }) });
+        spans: visible, pins: taken, floorPins: marks(true), prices: edgePrices(target, arriving(), size.width), names: [...drawnNameBoxes(target, keyNames, pixel, size), ...legend ? [{ left: 0, right: legend.right, top: legend.top, bottom: size.height }] : []], halfBar }) });
     };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.
     const move = () => request();
@@ -348,10 +345,10 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
     };
   }, [chart, layer, subscribePriceRange, arriving, signalStore, touch]);
   useEffect(() => {
-    latest.current = { people, topInset, signals, keyNames, lowPrice, interval };
+    latest.current = { people, topInset, signals, keyNames, interval };
     // Wait a frame so the chart has drawn the new bars and axis first.
     schedule.current();
-  }, [people, topInset, signals, keyNames, lowPrice, tagAt, interval]);
+  }, [people, topInset, signals, keyNames, tagAt, priceHeight, interval]);
   return layout;
 }
 
@@ -372,13 +369,18 @@ function barsInView(chart: Chart, arriving: Bar | null): readonly PricedBar[] {
   return chart.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1)).map((bar) => bar.timestamp === arriving?.timestamp ? arriving : bar);
 }
 
-/** The price the chart library writes beside the lowest candle in view, which marks keep clear of. */
-function lowPriceBox(spans: readonly BarSpan[], width: number): NameBox[] {
-  const seen = spans.filter(({ x }) => x >= 0 && x < width);
-  if (!seen.length) return [];
-  const { x, bottom: top } = seen.reduce((best, span) => span.bottom > best.bottom ? span : best);
-  const left = x > width / 2 ? x - LOW_PRICE.width : x;
-  return [{ left, right: left + LOW_PRICE.width, top, bottom: top + LOW_PRICE.height }];
+/** The two prices the chart library writes on the plot. It reads them over `[realFrom, realTo)`, a bar cut by the plot's edge included, and so does this. */
+function edgePrices(chart: Chart, arriving: Bar | null, width: number) {
+  const { realFrom, realTo } = chart.getVisibleRange();
+  const bars = chart.getDataList().slice(Math.max(0, realFrom), Math.max(0, realTo)).map((bar) => bar.timestamp === arriving?.timestamp ? arriving : bar);
+  const { high, low } = chart.getStyles().candle.priceMark;
+  const wide = (price: number, { textSize, textWeight, textFamily }: typeof high) => {
+    const text = chart.getThousandsSeparator().format(utils.formatPrecision(price, chart.getSymbol()?.pricePrecision));
+    return Math.ceil(utils.calcTextWidth(chart.getDecimalFold().format(text), textSize, textWeight, textFamily));
+  };
+  return edgePriceBoxes(barSpans(chart, bars).filter((span) => span !== null), width, {
+    high: wide(Math.max(...bars.map((bar) => bar.high)), high), low: wide(Math.min(...bars.map((bar) => bar.low)), low),
+  });
 }
 
 /** A trader without a name wears the face of their wallet, whose address the card shows too; without an address, a plain icon. */

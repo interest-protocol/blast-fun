@@ -149,8 +149,8 @@ test("a buy on the newest candle leaves the name of the entry level readable", a
   for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) {
     t.mock.getter(window.HTMLElement.prototype, side, () => size);
   }
-  // Enough candles to fill the plot, so the newest one stands under the names at its right edge.
-  const count = 24;
+  // Candles at both edges of the plot, so the name keeps its place over the newest one.
+  const count = 200;
   const start = FIXTURE_NOW - count * 300_000;
   const sources: DrawnSeries[] = [{ source: "venue", page: {
     poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,

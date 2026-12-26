@@ -117,6 +117,19 @@ test("a first join gets 5 seconds, and a pool the stream does not serve is never
   assert.deepEqual([s.says(), s.waits()], [false, []]);
 });
 
+// This fails if a tab shown again passes its old price for a current one because the stream turned its pool away.
+test("a price kept from before the tab was away is delayed even while its pool is unavailable", async (t) => {
+  const s = await page(t);
+  await s.status("unavailable");
+  assert.deepEqual(s.waits(), []);
+  await s.show({ ...price, behindFence: true, retained: true } as ChartPriceRead);
+  assert.deepEqual(s.waits(), [3_000]);
+  await s.end();
+  assert.equal(s.says(), true);
+  await s.show(price);
+  assert.equal(s.says(), false, "a fresh read ends it");
+});
+
 // Fails if a page that opens while live data is down shows a dash with no word for it, or a live coin that never traded gets one.
 test("a page with no price yet is delayed once its first join takes too long", async (t) => {
   const s = await page(t, null);

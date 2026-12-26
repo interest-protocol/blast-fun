@@ -95,7 +95,7 @@ export function KitPopoverNote({ children, label, side = "top", align = "end" }:
 }
 
 /** Tall panels that can flip or slide at the viewport edge. Keep scrolling inside the body. */
-export function KitPopoverPanel({ title, end, children, beside = false, sideOffset = 8, className }: Readonly<{ sideOffset?: number; className?: string; beside?: boolean; title: string; end?: ReactNode; children: ReactNode }>) {
+export function KitPopoverPanel({ title, end, children, beside = false, sideOffset = 8, anchor, className }: Readonly<{ anchor?: ComponentProps<typeof Popover.Positioner>["anchor"]; sideOffset?: number; className?: string; beside?: boolean; title: string; end?: ReactNode; children: ReactNode }>) {
   const panel = useRef<HTMLDivElement>(null);
   const heading = useId();
   return (
@@ -103,7 +103,7 @@ export function KitPopoverPanel({ title, end, children, beside = false, sideOffs
       positioner={{
         side: beside ? "right" : "bottom", align: beside ? "start" : "end",
         collisionAvoidance: beside ? { side: "flip", align: "shift", fallbackAxisSide: "none" } : undefined,
-        sideOffset, collisionPadding: 12, className: styles.panelLayer,
+        anchor, sideOffset, collisionPadding: 12, className: styles.panelLayer,
       }}
       popup={{ className: clsx(styles.panel, className), ref: panel, initialFocus: panel }}
     >

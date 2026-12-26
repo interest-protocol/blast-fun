@@ -85,6 +85,9 @@ export function capLabels(values: readonly number[], from: number): string[] {
   return finest;
 }
 
+/** The most decimals among these market caps as written: 4 in "1.2298K", 0 in "84K". */
+export const capDecimals = (texts: readonly string[]) => Math.max(0, ...texts.map((text) => /\.(\d+)/.exec(text)?.[1]!.length ?? 0));
+
 /** Axis ticks, short as {@link capLabels}; ticks too close for six short places read in full: 1,250,000.2. */
 export function capTickLabels(values: readonly number[]): string[] {
   const texts = capLabels(values, 2);
@@ -337,18 +340,40 @@ export function priceMarks(visible: readonly Bar[], close: number | null, y: (va
   return { high: !near(high), low: !near(low) };
 }
 
-/** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
-export function ticksUnderTag(ticks: readonly Readonly<{ coord: number; value: number | string }>[], value: number | null, height: number): number[] {
+type AxisTick = Readonly<{ coord: number; value: number | string }>;
+
+/** Where a value stands on the axis its ticks are on, in px; null when they give no scale. */
+export function tickScale(ticks: readonly AxisTick[]): ((value: number) => number) | null {
   const first = ticks[0], last = ticks.at(-1);
-  if (value === null || !first || !last || Number(first.value) === Number(last.value)) return [];
-  const coord = drawnTag(first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value)), height);
-  return ticks.flatMap((tick, index) => Math.abs(tick.coord - coord) < PRICE_TAG_PX ? [index] : []);
+  if (!first || !last || Number(first.value) === Number(last.value)) return null;
+  return (value) => first.coord + (value - Number(first.value)) * (last.coord - first.coord) / (Number(last.value) - Number(first.value));
 }
 
-/** Keep the grid in the space reserved for volume and overlays. Prices cannot be negative. */
-export function blankTicks<T extends Readonly<{ text: string; value: number | string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
-  const blank = new Set(covered);
-  return ticks.map((tick, index) => blank.has(index) || Number(tick.value) < 0 ? { ...tick, text: "" } : tick);
+/** The axis ticks a tag at `row` px covers, by index. */
+export const ticksUnderRow = (ticks: readonly AxisTick[], row: number): number[] =>
+  ticks.flatMap((tick, index) => Math.abs(tick.coord - row) < PRICE_TAG_PX ? [index] : []);
+
+/** The axis ticks the current-price tag at `value` covers, by index: placed between the first and last tick, then where it is drawn. */
+export function ticksUnderTag(ticks: readonly AxisTick[], value: number | null, height: number): number[] {
+  const at = value === null ? null : tickScale(ticks);
+  return at === null || value === null ? [] : ticksUnderRow(ticks, drawnTag(at(value), height));
+}
+
+/** The axis's numbers, and so the grid's lines: without the `covered` ones, and none under zero, where only volume and overlays stand. */
+export function shownTicks<T extends Readonly<{ value: number | string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
+  return ticks.filter((tick, index) => !covered.includes(index) && Number(tick.value) >= 0);
+}
+
+/** Px from one axis number to the next at least. */
+const TICK_ROOM = 48;
+
+/** Every second number where the axis is crowded: the even steps, so the same prices stay as the chart moves. */
+export function fewerTicks<T extends AxisTick>(ticks: readonly T[]): readonly T[] {
+  const [first, second] = ticks;
+  if (!first || !second || Math.abs(second.coord - first.coord) >= TICK_ROOM) return ticks;
+  const step = Number(second.value) - Number(first.value);
+  const even = ticks.filter(({ value }) => Math.round(Number(value) / step) % 2 === 0);
+  return even.length > 1 ? even : ticks;
 }
 
 /**

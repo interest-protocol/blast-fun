@@ -12,7 +12,7 @@ installTestDom();
 const { act, useContext, useMemo } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin, ChartLevels } = await import("../../charts/kline/chart-coin.ts");
-const { keyChipRows, keyLevelName, keyNameBoxes, namesFrom } = await import("../../charts/kline/level-study.ts");
+const { keyChipRows, keyLevelName, keyNameBoxes, namesFrom, ticksUnderTags } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
 const { signalDetail } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
@@ -590,14 +590,52 @@ test("whale markers use individual fills and never change the weighted level", (
   assert.deepEqual(enriched.levels[0]?.marks?.map(mark => mark.trader), [trader, undefined]);
 });
 
-test("on a phone a level's name leaves the newest candles for the left edge, when that is free", async () => {
+test("a level's name leaves the newest candles for the left edge, when that is free", async () => {
   const { clearOfCandles } = await import("../../charts/kline/level-study.ts");
   const box = { top: 100, bottom: 116, left: 260, right: 318 };
   const candle = (x: number, high: number, low: number) => ({ left: x - 10, right: x + 10, high, low });
-  assert.deepEqual(clearOfCandles(box, [candle(300, 90, 140)], 320), { ...box, left: 2, right: 60 });
-  assert.equal(clearOfCandles(box, [candle(300, 90, 140), candle(30, 90, 140)], 320), box, "both sides are taken: it keeps its place by its value");
-  assert.equal(clearOfCandles(box, [candle(300, 20, 60)], 320), box, "no candle in its row");
-  assert.equal(clearOfCandles(box, [candle(300, 90, 140)], 900), box, "a wide plot has room at the right");
+  assert.deepEqual(clearOfCandles(box, [candle(300, 90, 140)]), { ...box, left: 2, right: 60 });
+  assert.equal(clearOfCandles(box, [candle(300, 90, 140), candle(30, 90, 140)]), box, "both sides are taken: it keeps its place by its value");
+  assert.equal(clearOfCandles(box, [candle(300, 20, 60)]), box, "no candle in its row");
+});
+
+test("on a wide plot a name covering the newest of a thousand candles moves left, reading only the candles near an edge", async t => {
+  const { utils } = await import("klinecharts");
+  t.mock.method(utils, "calcTextWidth", () => 60);
+  const { drawnNameBoxes } = await import("../../charts/kline/level-study.ts");
+  const width = 1_000, space = 4;
+  const bars = Array.from({ length: 1_000 }, (_, index) => ({ timestamp: index, high: index < 900 ? 20 : 110, low: index < 900 ? 10 : 90 }));
+  let converted = 0;
+  const chart = {
+    getDataList: () => bars,
+    getVisibleRange: () => ({ realFrom: 750, realTo: 1_000 }),
+    getBarSpace: () => ({ bar: space, halfGapBar: space / 2 }),
+    getOverlays: () => [],
+    getStyles: () => ({ yAxis: { tickText: { family: "sans-serif" } } }),
+    convertToPixel: (points: { timestamp: number }[]) => { converted += points.length; return points.map(({ timestamp }) => ({ x: (timestamp - 750) * space })); },
+  } as unknown as Parameters<typeof drawnNameBoxes>[0];
+  const draw = (value: number) => drawnNameBoxes(chart, [{ value, label: "Chart high", text: "$100" }], (price) => 200 - price, { width, height: 200 })[0]!;
+  assert.equal(draw(100).left, 2, "the newest candles stand in its row");
+  assert.ok(draw(150).left > width / 2, "nothing is in its row at the right");
+  assert.ok(converted < bars.length / 5, `${converted} candles converted for two draws`);
+});
+
+test("the Overlays panel stands beside the chart, or over its oldest candles where the chart ends at the window's edge", async () => {
+  const { panelAnchor } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
+  const button = { x: 700, y: 200, width: 100, height: 32 };
+  assert.deepEqual(panelAnchor(button, { x: 0 }, 1_290), button);
+  // A tablet: 13 px in from the chart's left once the popover adds its 64 px, under the button's row.
+  assert.deepEqual(panelAnchor(button, { x: 16 }, 820), { x: 16 + 13 - 64, y: 240, width: 0, height: 0 });
+  assert.deepEqual(panelAnchor(button, undefined, 820), button, "a chart it cannot find");
+});
+
+test("no axis number shows from under a line's value, nor from under the price now", () => {
+  const ticks = [22_000, 20_000, 18_000, 16_000].map((value, index) => ({ value, coord: 40 + index * 60 }));
+  assert.deepEqual(ticksUnderTags(ticks, null, [], 300), []);
+  assert.deepEqual(ticksUnderTags(ticks, null, [20_300], 300), [1], "the Chart high's value covers 20K");
+  assert.deepEqual(ticksUnderTags(ticks, 16_100, [20_300], 300), [1, 3], "and the price now its own");
+  assert.deepEqual(ticksUnderTags(ticks, null, [19_000], 300), [], "a value between two numbers covers neither");
+  assert.deepEqual(ticksUnderTags(ticks.slice(0, 1), null, [20_300], 300), [], "one number gives no scale");
 });
 
 test("a row that came back while the menu is open stays when its next read fails", async () => {

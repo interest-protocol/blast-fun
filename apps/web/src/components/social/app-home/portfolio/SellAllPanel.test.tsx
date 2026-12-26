@@ -7,6 +7,7 @@ import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 import { batchWorld } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { SellAllCoin, SellAllSource } from "./sell-all-model.ts";
 import type { ManySale } from "./use-portfolio-sales.tsx";
@@ -15,12 +16,14 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { environmentManager } = await import("@tanstack/react-query");
+const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
 const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
 const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
 const { priceQuery } = await import("../../prices/price-client.ts");
+const { useQuoteUsdState } = await import("../../prices/use-quote-usd.ts");
 const { SellAllFigure, SellAllPanel } = await import("./SellAllPanel.tsx");
 const { toast } = await import("sonner");
 
@@ -97,6 +100,45 @@ test("40 coins only our server can route: none is asked for behind the button, a
   assert.equal(container.querySelectorAll('[role="checkbox"][aria-checked="true"]').length, 40, "they can still be sold");
   await pass(65_000);
   assert.equal(served.length, 40, "two repeats later");
+});
+
+// This fails if a returning tab judges a sale's price against the payout coin's rate from before it was away.
+test("the list asks for no price while the payout coin's rate is from before the tab was away", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  t.after(() => original ? Object.defineProperty(globalThis, "WebSocket", original) : Reflect.deleteProperty(globalThis, "WebSocket"));
+  let stream: MarketStreamListener | undefined;
+  t.mock.method(MarketStreamHub.prototype, "subscribe", ({ priceCoins, listener }: { priceCoins?: readonly string[]; listener: MarketStreamListener }) => {
+    if (priceCoins?.length) stream = listener;
+    return { state: () => "live", ready: () => true, stop: () => undefined };
+  });
+  const { routes, container, show, pass } = shelf(t, [coin(1)], (request) => routed(request, 13_000_000_000n), "sui");
+  const price = () => ({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [{ coin_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: "3", as_of_ms: Date.now(), fresh_until_ms: Date.now() + 60_000 }] });
+  // The page behind the list already follows the rate.
+  function PageRate() { useQuoteUsdState(SOCIAL_TRADE_BASE_COINS.sui, { live: true }); return null; }
+  const page = createRoot(document.createElement("div"));
+  const pageClient = createTestQueryClient();
+  t.after(async () => { await act(async () => page.unmount()); pageClient.clear(); });
+  await act(async () => page.render(<QueryProvider client={pageClient}><PageRate /></QueryProvider>));
+  assert.ok(stream);
+  await act(async () => { stream!.prices?.(price()); stream!.state("live"); stream!.state("paused"); stream!.state("connecting"); });
+  await show("list");
+  assert.equal(routes.length, 0);
+  await act(async () => { stream!.prices?.(price()); stream!.state("live"); });
+  await pass(1_000);
+  assert.ok(routes.length > 0);
+  const waits = () => container.querySelector("[data-trade]")?.getAttribute("aria-busy") === "true";
+  assert.equal(waits(), false);
+  await act(async () => { stream!.state("paused"); stream!.state("connecting"); });
+  assert.equal(waits(), true, "nor can a price already read be sold at");
+  await act(async () => stream!.state("live"));
+  assert.equal(waits(), false);
+  // A rate with no end time of its own, and then nothing: neither the stream nor the read answers again.
+  await act(async () => { stream!.prices?.({ checkpoint: 2, prices: [{ coin_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: "3", as_of_ms: Date.now() }] }); stream!.state("reconnecting"); });
+  await pass(121_000);
+  assert.equal(waits(), true, "the rate is too old");
+  await pass(35_000);
+  assert.equal(waits(), false, "a rate that never comes does not stop the sale for good");
 });
 
 test("a coin that lost its tick to its price stays unticked when the price comes back, until the trader ticks it", async (t) => {
@@ -179,3 +221,52 @@ test("a sale under way: its page says how many are sold, and a message takes ove
   await show("none");
   assert.deepEqual(messages(), [], "the sale has ended");
 });
+
+// This fails if a sale stays shut for good because the payout coin's rate is missing or was lost.
+for (const [payout, after, lost, within] of [
+  ["sui", "its read answers", "line", 75], ["sui", "every read fails", "line", 130], ["usdc", "every read fails", "line", 0],
+  // A tab that comes back: its rate is an old one, with or without its own limit, until a new one comes or its time is over.
+  ["sui", "its read answers", "tab", 75], ["sui", "every read fails", "tab", 155], ["usdc", "every read fails", "tab", 40],
+  ["sui", "every read fails", "tab, no limit", 160], ["usdc", "every read fails", "tab, no limit", 160],
+] as const) {
+  test(`a ${payout.toUpperCase()} rate lost with the ${lost} holds the sale only for a while: ${after}`, async (t) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+    Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+    t.after(() => original ? Object.defineProperty(globalThis, "WebSocket", original) : Reflect.deleteProperty(globalThis, "WebSocket"));
+    let stream: MarketStreamListener | undefined;
+    t.mock.method(MarketStreamHub.prototype, "subscribe", ({ priceCoins, listener }: { priceCoins?: readonly string[]; listener: MarketStreamListener }) => {
+      if (priceCoins?.length) stream = listener;
+      return { state: () => "live", ready: () => true, stop: () => undefined };
+    });
+    const type = SOCIAL_TRADE_BASE_COINS[payout];
+    // Coin 2 has no price anywhere: it must not hold the others.
+    const unpriced = { ...coin(2), usd: null };
+    const { container, show, pass } = shelf(t, [coin(1), unpriced], (request) => request.from === unpriced.coinType ? { status: "no_route" } : routed(request, payout === "sui" ? 13_000_000_000n : 39_000_000n), payout);
+    const waits = () => container.querySelector("[data-trade]")?.getAttribute("aria-busy") === "true";
+    await show("list");
+    await act(async () => {
+      stream!.prices?.({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [{ coin_type: type, usd_price: payout === "sui" ? "3" : "1", as_of_ms: Date.now(), ...(lost !== "tab, no limit" && { fresh_until_ms: Date.now() + 60_000 }) }] });
+      stream!.state("live");
+    });
+    await pass(5_000);
+    assert.equal(waits(), false);
+    const lapse = () => act(async () => stream!.prices?.({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [], lapsed: [type] }));
+    await act(async () => { if (lost !== "line") stream!.state("paused"); stream!.state("reconnecting"); });
+    if (lost === "line") await lapse();
+    assert.equal(waits(), lost !== "line" || payout === "sui", "USDC falls back to a dollar at once when the line drops");
+    // The read is asked for again within a minute, before the lost rate is too old to stand in.
+    if (after === "its read answers") t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith("/api/social/prices?")
+      ? Response.json({ window: "1h", clock_ms: Date.now(), as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, prices: [{ presale_id: null, coin_type: new URL(String(input), "http://x").searchParams.get("coin"), tier: "5m", from_ms: 0, points: [], price_usd: "3", price_as_of_ms: Date.now(), price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null }] })
+      : new Response(null, { status: 503 }));
+    let seconds = 0;
+    // The hub ends a price that no live data followed 30 seconds after the tab is back.
+    for (; waits() && seconds <= within; seconds += 1) { if (lost === "tab" && seconds === 30) await lapse(); await pass(1_000); }
+    assert.ok(seconds <= within, `the sale opens again within ${within} seconds`);
+    t.diagnostic(`opens after ${seconds} s`);
+    const box = () => container.querySelector<HTMLElement>('[role="checkbox"]')!;
+    if (box().getAttribute("aria-checked") !== "true") await act(async () => box().click());
+    await pass(2_000);
+    const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+    assert.equal(waits() || button.disabled || button.getAttribute("aria-disabled") === "true", false, "and the coin can be sold");
+  });
+}
