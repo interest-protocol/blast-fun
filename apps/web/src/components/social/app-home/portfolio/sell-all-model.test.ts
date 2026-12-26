@@ -81,6 +81,8 @@ test("dust sells at any loss; what pays less than the smallest amount there is s
   const dust = coinsOf(held(RUG, "0.05"));
   assert.deepEqual(words(dust, undefined), [[true, undefined]]);
   assert.deepEqual(words(dust, priced(100n, 6_000)), [[true, undefined]]);
+  const paysHalf: SellAllEstimate = { status: "priced", out: 100n, minOut: 99n, impactBps: 0, share: 1, dustUsd: 0.05 };
+  assert.deepEqual([words(dust, paysHalf)[0]![0], words(coinsOf(held(RUG, "0.15")), paysHalf)[0]![0]], [true, false], "worth more since, it sells at that old price only if the trader says so");
   assert.deepEqual(words(dust, { status: "none", small: true }), [[null, "Too small"]]);
   assert.deepEqual(words(dust, { status: "none" }), [[null, "No market"]]);
   assert.deepEqual(words(dust, priced(100n, null)), [[false, "Value unknown"]]);

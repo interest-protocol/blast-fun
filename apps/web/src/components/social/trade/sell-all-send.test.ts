@@ -69,11 +69,16 @@ test("a no in the wallet sends nothing and says so calmly", async () => {
 });
 
 test("a coin that fails on Sui stays, and the others are sold without it", async () => {
-  const { world, steps, sell } = seller("0xe0");
+  const { address, world, steps, sell } = seller("0xe0");
   world.answer = (build) => world.requests.length === 1 ? without(build, { later: [KITE] }) : build;
-  world.outcome = (digest) => digest === world.signed[0] ? stoppedAt(1) : RAN_WELL;
+  const paid = world.changes;
+  world.outcome = (digest) => {
+    const fails = digest === world.signed[0];
+    world.changes = fails ? [{ address, coinType: SOCIAL_TRADE_BASE_COINS.sui, amount: "-9" }] : paid;
+    return fails ? stoppedAt(1) : RAN_WELL;
+  };
   const end = await sell();
-  assert.deepEqual([end.sold, end.received, end.kept, end.stopped], [[MOON, KITE], 95n, new Map([[NOVA, "try_again"]]), null]);
+  assert.deepEqual([end.sold, end.received, end.kept, end.stopped], [[MOON, KITE], 86n, new Map([[NOVA, "try_again"]]), null]);
   assert.deepEqual(world.requests, [[MOON, NOVA, KITE], [MOON, KITE]]);
   assert.deepEqual(steps.map(({ sold }) => sold), [0, 0, 0, 0, 0, 0], "the failed transaction sold nothing");
 });
@@ -90,6 +95,7 @@ test("200 coins go out sixteen at a time, and each step says how many are sold",
 test("a sale that keeps failing on Sui stops at the third time, and names the coins it failed on", async () => {
   const { world, input } = seller("0xd5");
   world.outcome = () => stoppedAt(1);
+  world.changes = [];
   const names = ["MOON", "NOVA", "KITE", "FOG", "LEAF"];
   const end = await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: names.map((symbol) => ({ coinType: fixtureCoinType(symbol), symbol, atoms: "7", minOut: 30n })) });
   assert.deepEqual([end.sold, end.received, [...end.kept.keys()]], [[], 0n, ["NOVA", "KITE", "FOG"].map(fixtureCoinType)]);

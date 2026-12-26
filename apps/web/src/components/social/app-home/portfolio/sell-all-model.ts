@@ -47,9 +47,10 @@ export type SellAllSource = Readonly<{
  * amount there is. `unread`: its price could not be read;
  * `serverMay`: the browser has no route for it, and our server may. `share`: the part of its worth the sale pays
  * (0.98), null when either has no dollars. `impactBps`: how much the trader loses, to the price or to fees and burns.
+ * `dustUsd`: it was dust when it was priced, and this was its worth.
  */
 export type SellAllEstimate =
-  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; launchId?: string }>
+  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; dustUsd?: number; launchId?: string }>
   | Readonly<{ status: "none"; small?: true }>
   | Readonly<{ status: "unread"; serverMay?: true }>;
 
@@ -138,7 +139,13 @@ type SellAllTick = Readonly<{
 const noBuyerWords = (coin: SellAllCoin, { small }: Extract<SellAllEstimate, { status: "none" }>) => small && isDust(coin) ? "Too small" : REASON_WORDS.no_market;
 
 /** Whether the trader must choose this sale. A few cents of dust are worth no such question. */
-const losesTooMuch = (coin: SellAllCoin, estimate: Extract<SellAllEstimate, { status: "priced" }> | undefined) => !isDust(coin) && (estimate?.impactBps ?? 0) > SELL_ALL_MAX_IMPACT_BPS;
+function losesTooMuch(coin: SellAllCoin, estimate: Extract<SellAllEstimate, { status: "priced" }> | undefined): boolean {
+  if (!estimate || isDust(coin)) return false;
+  const { impactBps, share, dustUsd } = estimate;
+  // Dust is priced once, so a coin that is worth more by now is measured against that.
+  const now = dustUsd && share !== null && coin.usd ? lossBps(share * dustUsd / coin.usd) : null;
+  return Math.max(impactBps ?? 0, now ?? 0) > SELL_ALL_MAX_IMPACT_BPS;
+}
 
 export function sellAllRow(coin: SellAllCoin, { estimate, pick, refused, sold }: SellAllTick): SellAllRow {
   const stays = (note: string): SellAllRow => ({ coin, picked: null, estimate, note });

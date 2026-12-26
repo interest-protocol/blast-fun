@@ -8,6 +8,7 @@ import { answerInTime } from "#web/lib/answer-in-time.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { saleQuoteConcurrency } from "#web/lib/site.ts";
 
 import { useTradeKit } from "../../feed-ui/shell-bridge";
 import { useQuoteUsdState } from "../../prices/use-quote-usd.ts";
@@ -22,8 +23,7 @@ const PRICE_EVERY_MS = 25_000;
 const PRICE_WITHIN_MS = 12_000;
 /** Where a coin trades changes once, when it leaves its curve, and a closed curve reads it again. */
 const PLAN_FOR_MS = 5 * 60_000;
-/** A full wallet asks for its prices a few at a time: at 0.7 seconds each, 200 coins take twelve. */
-const AT_ONCE = 12;
+const AT_ONCE = saleQuoteConcurrency();
 
 let asking = 0;
 const waiting: (() => void)[] = [];
@@ -98,7 +98,8 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
         ...(button?.data?.status === "priced" ? { initialData: button.data, initialDataUpdatedAt: button.dataUpdatedAt } : {}),
         // Dust, a coin nothing buys, or one left to our server, is not asked for again and again.
         refetchInterval: (query) => !list || isDust(coin) || query.state.data?.status === "none" || forServer(query.state.data) ? false : pollInterval(PRICE_EVERY_MS, query),
-        staleTime: PRICE_EVERY_MS,
+        // Dust asked for since this list opened is not asked for again when a sale ends either.
+        staleTime: ({ state }) => list && isDust(coin) && state.dataUpdatedAt >= since ? Infinity : PRICE_EVERY_MS,
         retry: false,
       });
     }),

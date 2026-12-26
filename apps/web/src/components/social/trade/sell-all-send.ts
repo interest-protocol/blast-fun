@@ -44,7 +44,7 @@ export type SellAllInput = Readonly<{
 export type SellAllEnd = Readonly<{
   /** The coins of the transactions that landed. */
   sold: readonly string[];
-  /** What came in, in the payout's atoms. */
+  /** What came in, in the payout's atoms, less the fee in it that the wallet paid itself. */
   received: bigint;
   /** The last transaction that landed. */
   digest: string | null;
@@ -97,9 +97,11 @@ export async function sellAllCoins(kit: Pick<TradeKit, "batch">, input: SellAllI
     for (let sale = 1; waiting.length > 0; sale += 1) {
       // A sale shares the wallet's line with every other trade: its coins, and the gas a wallet may have to pay itself.
       const { next, landed, failed } = await inTurn(signer.address, null, () => sellOnce(deps, input, { coins: waiting, kept, signer, step: { sale, asks, sold: sold.length } }));
+      // One that failed sold nothing, and still cost a wallet that pays its own fee.
+      if (failed?.transaction) received += paidIn(failed.transaction, signer.address, input.payout);
       if (failed) {
         failures += 1;
-        if (failures >= FAILURES_MAX || next.length === 0) throw failed;
+        if (failures >= FAILURES_MAX || next.length === 0) throw failed.stop;
       }
       if (landed) {
         received += paidIn(landed.transaction, signer.address, input.payout);
@@ -118,7 +120,7 @@ type OneSale = Readonly<{ coins: readonly SaleCoin[]; kept: Map<string, TradeBat
 
 /**
  * One transaction, from its prices to its end, and the coins that wait for the next one. A coin that stays goes into
- * `kept`. `failed`: Sui ran it, sold nothing and named the coin, so the others can go without that one.
+ * `kept`. `failed`: Sui sold nothing. When it named the coin, the others go without that one; else none waits.
  */
 async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, kept, signer, step }: OneSale) {
   const asked = new Map(coins.slice(0, TRADE_BATCH_MAX).map((coin) => [normalizeStructTag(coin.coinType), coin]));
@@ -141,8 +143,8 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
   const end = await sendBatch(deps, batch, signer.address, sells.map(({ coinType, symbol, launchId }) => ({ side: "sell", coin: coinType, symbol, amount: "100%", launchId })), { sellAll: true });
   if (end.status === "sent") throw new SaleStopped({ kind: "unsettled", coins: types, digest: end.digest, check: end.check });
   if (end.status === "failed") {
-    const failed = stoppedBy(SALE_FAILED, "execution_failed", end.digest);
-    if (!end.coin) throw failed;
+    const failed = { stop: stoppedBy(SALE_FAILED, "execution_failed", end.digest), transaction: end.transaction };
+    if (!end.coin) return { next: [], landed: null, failed };
     // The coin it failed on stays, unless the trader ticks it again.
     const at = own(end.coin);
     kept.set(at.coinType, "try_again");
