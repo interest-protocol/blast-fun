@@ -97,26 +97,25 @@ export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) =
   });
 }
 
-/** On a plot this narrow the newest candles stand under the names at its right edge; a wider one has room for both. */
-const NARROW_PLOT = 460;
-
 /** What the chart draws for one bar, in px: its left and right edge, and its high and low. */
 type DrawnBar = Readonly<{ left: number; right: number; high: number; low: number }>;
 
 /** `box`, or the same row at the plot's left edge when it would cover candles that the left edge would not. */
-export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[], width: number): NameBox {
-  if (width >= NARROW_PLOT) return box;
+export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[]): NameBox {
   const covers = ({ left, right, top, bottom }: NameBox) =>
     bars.some(bar => bar.right > left && bar.left < right && bar.low > top && bar.high < bottom);
   const moved = { ...box, left: KEY_NAME_INSET, right: KEY_NAME_INSET + box.right - box.left };
   return covers(box) && !covers(moved) ? moved : box;
 }
 
-function drawnBars(chart: Chart, pixel: (value: number) => number): DrawnBar[] {
+/** The visible bars near either edge, as far in as `reach` px: a name there can cover no other. */
+function drawnBars(chart: Chart, pixel: (value: number) => number, reach: number): DrawnBar[] {
   const bars = chart.getDataList();
   const { realFrom, realTo } = chart.getVisibleRange();
-  const half = chart.getBarSpace().halfGapBar;
-  const shown = bars.slice(Math.max(0, realFrom), Math.min(realTo, bars.length));
+  const { bar, halfGapBar: half } = chart.getBarSpace();
+  const from = Math.max(0, realFrom), to = Math.min(realTo, bars.length);
+  const near = Math.ceil(reach / bar) + 1;
+  const shown = to - from > 2 * near ? [...bars.slice(from, from + near), ...bars.slice(to - near, to)] : bars.slice(from, to);
   const points = [chart.convertToPixel(shown.map(({ timestamp }) => ({ timestamp })), { paneId: "candle_pane" })].flat();
   return shown.map(({ high, low }, index) => {
     const x = points[index]?.x ?? 0;
@@ -129,7 +128,7 @@ export function drawnNameBox(chart: Chart, name: Readonly<{ y: number; text: str
   const right = width - KEY_NAME_INSET;
   const top = name.y - KEY_CHIP_HEIGHT / 2;
   const box = { top, bottom: top + KEY_CHIP_HEIGHT, left: right - nameWidth(chart, name.text), right };
-  return width < NARROW_PLOT ? clearOfCandles(box, drawnBars(chart, pixel), width) : box;
+  return clearOfCandles(box, drawnBars(chart, pixel, width - box.left));
 }
 
 function nameWidth(chart: Chart, text: string) {
@@ -141,9 +140,8 @@ function nameWidth(chart: Chart, text: string) {
 export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (value: number) => number, { width, height }: Readonly<{ width: number; height: number }>): NameBox[] {
   if (!names.length) return [];
   const boxes = keyNameBoxes(names, pixel, height, width, text => nameWidth(chart, text) - 2 * KEY_CHIP_PAD, priceTagRow(chart, pixel, height));
-  if (width >= NARROW_PLOT) return boxes;
-  const bars = drawnBars(chart, pixel);
-  return boxes.map(box => clearOfCandles(box, bars, width));
+  const bars = drawnBars(chart, pixel, width - Math.min(...boxes.map(box => box.left)));
+  return boxes.map(box => clearOfCandles(box, bars));
 }
 
 /** The left end of the names in the rows from `top` to `bottom`, or null when there are none: what stands there ends before it. */

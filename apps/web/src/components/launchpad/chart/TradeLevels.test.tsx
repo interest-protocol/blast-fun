@@ -590,14 +590,34 @@ test("whale markers use individual fills and never change the weighted level", (
   assert.deepEqual(enriched.levels[0]?.marks?.map(mark => mark.trader), [trader, undefined]);
 });
 
-test("on a phone a level's name leaves the newest candles for the left edge, when that is free", async () => {
+test("a level's name leaves the newest candles for the left edge, when that is free", async () => {
   const { clearOfCandles } = await import("../../charts/kline/level-study.ts");
   const box = { top: 100, bottom: 116, left: 260, right: 318 };
   const candle = (x: number, high: number, low: number) => ({ left: x - 10, right: x + 10, high, low });
-  assert.deepEqual(clearOfCandles(box, [candle(300, 90, 140)], 320), { ...box, left: 2, right: 60 });
-  assert.equal(clearOfCandles(box, [candle(300, 90, 140), candle(30, 90, 140)], 320), box, "both sides are taken: it keeps its place by its value");
-  assert.equal(clearOfCandles(box, [candle(300, 20, 60)], 320), box, "no candle in its row");
-  assert.equal(clearOfCandles(box, [candle(300, 90, 140)], 900), box, "a wide plot has room at the right");
+  assert.deepEqual(clearOfCandles(box, [candle(300, 90, 140)]), { ...box, left: 2, right: 60 });
+  assert.equal(clearOfCandles(box, [candle(300, 90, 140), candle(30, 90, 140)]), box, "both sides are taken: it keeps its place by its value");
+  assert.equal(clearOfCandles(box, [candle(300, 20, 60)]), box, "no candle in its row");
+});
+
+test("on a wide plot a name covering the newest of a thousand candles moves left, reading only the candles near an edge", async t => {
+  const { utils } = await import("klinecharts");
+  t.mock.method(utils, "calcTextWidth", () => 60);
+  const { drawnNameBoxes } = await import("../../charts/kline/level-study.ts");
+  const width = 1_000, space = 4;
+  const bars = Array.from({ length: 1_000 }, (_, index) => ({ timestamp: index, high: index < 900 ? 20 : 110, low: index < 900 ? 10 : 90 }));
+  let converted = 0;
+  const chart = {
+    getDataList: () => bars,
+    getVisibleRange: () => ({ realFrom: 750, realTo: 1_000 }),
+    getBarSpace: () => ({ bar: space, halfGapBar: space / 2 }),
+    getOverlays: () => [],
+    getStyles: () => ({ yAxis: { tickText: { family: "sans-serif" } } }),
+    convertToPixel: (points: { timestamp: number }[]) => { converted += points.length; return points.map(({ timestamp }) => ({ x: (timestamp - 750) * space })); },
+  } as unknown as Parameters<typeof drawnNameBoxes>[0];
+  const draw = (value: number) => drawnNameBoxes(chart, [{ value, label: "Chart high", text: "$100" }], (price) => 200 - price, { width, height: 200 })[0]!;
+  assert.equal(draw(100).left, 2, "the newest candles stand in its row");
+  assert.ok(draw(150).left > width / 2, "nothing is in its row at the right");
+  assert.ok(converted < bars.length / 5, `${converted} candles converted for two draws`);
 });
 
 test("a row that came back while the menu is open stays when its next read fails", async () => {
