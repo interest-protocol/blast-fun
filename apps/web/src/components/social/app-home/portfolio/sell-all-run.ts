@@ -12,7 +12,7 @@ import { claimOwnTrade, dropOwnTrade } from "../own-trades.ts";
 import { showManyEnded, showManySold, showNoneSold } from "../trade-receipt-toast.tsx";
 import { saleKey } from "./portfolio-model.ts";
 import { REASON_WORDS, type SellAllPick, type SellAllSource } from "./sell-all-model.ts";
-import type { usePortfolioSales } from "./use-portfolio-sales.tsx";
+import type { ManySale, usePortfolioSales } from "./use-portfolio-sales.tsx";
 
 export type SellAllRun = Readonly<{
   sellAll: (input: SellAllInput) => Promise<SellAllEnd>;
@@ -23,11 +23,14 @@ export type SellAllRun = Readonly<{
   sameViewer: () => boolean;
 }>;
 
+/** The message of a sale under way, for a trader who left its page. */
+export const showSaleStarted = ({ id, coins }: Pick<ManySale, "id" | "coins">) => showManySold({ id, coins: coins.length, status: "pending", digest: null });
+
 /** Why each coin that stayed did, by coin type, and what stopped the sale. */
 export type SellAllResult = Readonly<{ kept: ReadonlyMap<string, TradeBatchReason>; stopped: SaleStop | null }>;
 
 /**
- * One press of Sell all, from its toast to its receipt. It outlives the page it was pressed on: the shell's queue
+ * One press of Sell all, to its receipt. Until then its page says how it goes (`SellAllPanel`). It outlives the page it was pressed on: the shell's queue
  * holds the coins, so no other Sell can take them meanwhile. Null when another account has taken over.
  */
 export async function runSellAll({ sellAll, queue, source, payout, picks, sameViewer }: SellAllRun): Promise<SellAllResult | null> {
@@ -43,14 +46,13 @@ export async function runSellAll({ sellAll, queue, source, payout, picks, sameVi
 
   const id = `sell-all:${crypto.randomUUID()}`;
   const claimOf = (coinType: string) => `${id}:${coinType}`;
-  const sale = { owner, payout, coins: ours.map(({ coin }) => coin.coinType) };
+  const sale = { id, owner, payout, coins: ours.map(({ coin }) => coin.coinType) };
   const onStep = (step: SellAllStep) => {
     queue.setManySale({ ...sale, step });
     // The live tape leaves these sales to the receipt.
     if (step.phase === "selling") for (const coinType of sale.coins) claimOwnTrade(claimOf(coinType), coinType, "sell");
   };
   queue.setManySale({ ...sale, step: null });
-  showManySold({ id, coins: ours.length, status: "pending", digest: null });
   const end = await sellAll({
     payout, slippageBps, walletAddress: address, onStep,
     coins: ours.map(({ coin: { coinType, symbol, atoms }, estimate: { minOut, launchId } }) => ({ coinType, symbol, atoms, minOut, ...(launchId ? { launchId } : {}) })),
@@ -102,12 +104,15 @@ function keptWords(stayed: readonly SellAllPick[], kept: SellAllResult["kept"]):
   return `${first.coin.symbol} kept${reason ? `: ${REASON_WORDS[reason].toLowerCase()}` : ""}`;
 }
 
+/** A wallet that pays its own network fees can pay more than its dust brings. */
+const feesOver = (received: bigint, payout: QuickPay) => received < 0n ? `Network fees cost ${headerAmount(-received, quickPayCoin(payout))} more than it brought` : undefined;
+
 /** The toast that was up from the press now says how it ended, and the coins can be sold again. */
 function tellEnd({ id, payout, end, sub, onShown }: Readonly<{ id: string; payout: QuickPay; end: SellAllEnd; sub: string | undefined; onShown: () => void }>): void {
   const { stopped } = end;
   if (end.sold.length > 0) {
     const going = stopped?.kind === "unsettled" ? `${stopped.coins.length} more on the way` : undefined;
-    return showManySold({ id, coins: end.sold.length, status: "confirmed", digest: end.digest, received: headerAmount(end.received, quickPayCoin(payout)), sub: [going, sub].filter(Boolean).join(", ") || undefined, onShown });
+    return showManySold({ id, coins: end.sold.length, status: "confirmed", digest: end.digest, received: end.received < 0n ? undefined : headerAmount(end.received, quickPayCoin(payout)), sub: [going, feesOver(end.received, payout), sub].filter(Boolean).join(", ") || undefined, onShown });
   }
   if (stopped?.kind === "unsettled") return showManySold({ id, coins: stopped.coins.length, status: "pending", digest: stopped.digest, sub, onShown });
   if (stopped?.kind === "failed") return showNoneSold({ id, digest: stopped.digest ?? null, message: stopped.message, onShown });

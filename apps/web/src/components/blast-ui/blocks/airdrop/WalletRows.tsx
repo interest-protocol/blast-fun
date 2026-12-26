@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { largestFirst, listedRows, type RowsView } from "#web/lib/airdrop/airdrop-model.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
@@ -68,12 +68,24 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
     setPage(Math.floor(rows.length / PAGE));
   }
   const lastPage = shownPage === pages - 1;
+  const actions = (announced: boolean) => (
+    <div className={styles.rowActions}>
+      <KitButton disabled={disabled || !appendable} icon={<PlusIcon />} onClick={add} size="sm" type="button" variant="line">Add wallet</KitButton>
+      {filled ? <KitButton disabled={disabled} onClick={handlers.onClear} size="sm" type="button" variant="text">Clear all</KitButton> : null}
+      {undo && handlers.onUndo ? (
+        <span className={styles.undo} role={announced ? "status" : undefined}>
+          {undo}
+          <KitButton disabled={disabled} onClick={handlers.onUndo} size="sm" type="button" variant="text">Undo</KitButton>
+        </span>
+      ) : null}
+    </div>
+  );
 
   return (
     <div className={styles.rows} data-amounts={column}>
       <div>
         <SmoothHeight>
-          <RowTools search={searchable} query={query} onQuery={setQuery} amounts={amounts} fixCount={toFix.size} checkCount={toCheck.size} view={view} onView={choose} />
+          <RowTools search={searchable} query={query} onQuery={setQuery} amounts={amounts} fixCount={toFix.size} checkCount={toCheck.size} view={view} onView={choose} actions={searchable ? actions(false) : null} />
           {/* The field's placeholder already says it takes a wallet, so only the amount column, which carries the unit, gets a heading. */}
           {column ? (
             <div className={styles.rowHead} aria-hidden="true">
@@ -105,16 +117,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
       </div>
       {query && listed.length === 0 ? <p className={styles.rowsMore}>No wallet matches “{query}”.</p> : null}
       {pages > 1 ? <Pager page={shownPage} pages={pages} total={listed.length} onPage={setPage} /> : null}
-      <div className={styles.rowActions}>
-        <KitButton disabled={disabled || !appendable} icon={<PlusIcon />} onClick={add} size="sm" type="button" variant="line">Add wallet</KitButton>
-        {filled ? <KitButton disabled={disabled} onClick={handlers.onClear} size="sm" type="button" variant="text">Clear all</KitButton> : null}
-        {undo && handlers.onUndo ? (
-          <span className={styles.undo} role="status">
-            {undo}
-            <KitButton disabled={disabled} onClick={handlers.onUndo} size="sm" type="button" variant="text">Undo</KitButton>
-          </span>
-        ) : null}
-      </div>
+      {actions(true)}
     </div>
   );
 }
@@ -178,7 +181,7 @@ function useRowsView(rows: readonly WalletRow[], notes: ReadonlyMap<number, Wall
 
 const viewThatApplies = (chosen: RowsView, applies: Readonly<Record<RowsView, boolean>>): RowsView => (applies[chosen] ? chosen : "added");
 
-function RowTools({ search, query, onQuery, amounts, fixCount, checkCount, view, onView }: Readonly<{
+function RowTools({ search, query, onQuery, amounts, fixCount, checkCount, view, onView, actions }: Readonly<{
   search: boolean;
   query: string;
   onQuery: (query: string) => void;
@@ -187,6 +190,8 @@ function RowTools({ search, query, onQuery, amounts, fixCount, checkCount, view,
   checkCount: number;
   view: RowsView;
   onView: (view: RowsView) => void;
+  /** Add wallet, Clear all and Undo again, so a long list needs no scroll to its end. */
+  actions: ReactNode;
 }>) {
   const views = [
     { value: "added", label: "As added" },
@@ -203,6 +208,7 @@ function RowTools({ search, query, onQuery, amounts, fixCount, checkCount, view,
           <TextField aria-label="Find a wallet" autoCapitalize="off" autoComplete="off" onChange={(event) => onQuery(event.currentTarget.value)} placeholder="Find a wallet" spellCheck={false} type="search" value={query} />
         </FieldGroup>
       ) : null}
+      {actions}
       {views.length > 1 ? <Seg aria-label="Order" className={styles.rowViews} items={views} size="sm" value={view} onValueChange={(next: string) => onView(next as RowsView)} /> : null}
     </div>
   );

@@ -342,6 +342,19 @@ export function HelmetMark({ className, size }: IconProps) {
   );
 }
 
+/** The helmet's outline, then the bolt cut out of it. */
+const HELMET_BOLT = brandPaths.helmet.slice(brandPaths.helmet.lastIndexOf("M"));
+
+/** The helmet with a second bolt, in the hole of its own, for the header to show alone while Blast mode is on. */
+export function HelmetBoltMark() {
+  return (
+    <svg aria-hidden="true" fill={artworkColors.blastPink} viewBox={HELMET_VIEW_BOX}>
+      <path d={brandPaths.helmet} data-part="helmet" fillRule="evenodd" />
+      <path d={HELMET_BOLT} data-part="bolt" />
+    </svg>
+  );
+}
+
 /**
  * The verified check next to a name (OA-8: the account has X linked). One check means verified
  * everywhere, so this draws `VERIFIED_CHECK_PATH`, the same circle-with-a-knocked-out-check the kit

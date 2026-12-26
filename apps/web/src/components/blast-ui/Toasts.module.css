@@ -214,8 +214,8 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 /* Always the same corner, right above the dock or Blast mode's bar in its place (3.25rem tall, .75rem up), whatever is open (Jose, 2026-12-24).
    `blast-ui.css` sets `--dock-clear` and `--toast-foot` for what the page has down there. */
 @media (min-width: 761px) {
-  /* `--over-button`: over the coin page's Buy or Sell while that stands in this corner (`clearTradeButton`). */
-  ol.toasts[data-sonner-toaster] { bottom: max(calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px)), var(--over-button, 0px)); }
+  /* `--over-button`: over the coin page's Buy or Sell while that stands in this corner (`clearTradeButton`), `--over-foot`: over an open form's foot. */
+  ol.toasts[data-sonner-toaster] { bottom: max(calc(var(--dock-clear, 0rem) + 1rem + env(safe-area-inset-bottom, 0px)), var(--over-button, 0px), var(--over-foot, 0px)); }
   /* Firefox 111 to 120 has no `:has()`: there the dock's room is always kept. */
   @supports not selector(:has(a)) { ol.toasts[data-sonner-toaster] { --dock-clear: 4rem; } }
 }
@@ -223,7 +223,7 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 @media (max-width: 760px) {
   ol.toasts[data-sonner-toaster] {
     right: auto;
-    bottom: calc(var(--toast-foot, 5.5625rem) + env(safe-area-inset-bottom, 0px));
+    bottom: max(calc(var(--toast-foot, 5.5625rem) + env(safe-area-inset-bottom, 0px)), var(--over-foot, 0px));
     left: 50%;
     transform: translateX(-50%);
     align-items: center;

@@ -2,19 +2,18 @@
 
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { Suspense, use, useState, useTransition } from "react";
-import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ShareIcon } from "../../Icons.tsx";
 import type { PnlCard } from "./pnl-card.ts";
 import { PnlCardDialog } from "./pnl-card-dialog.ts";
 
 /** Keep the opener focused through the first code load. Only the real sheet takes focus. */
-export function PnlCardButton({ snapshot, coin = false, icon = false, label, text }: Readonly<{
+export function PnlCardButton({ snapshot, coin = false, row = false, label, text }: Readonly<{
   label?: string;
   snapshot: () => PnlCard;
   coin?: boolean;
-  /** A row's own card: the share icon, named by `label`. */
-  icon?: boolean;
+  /** A list row's own card, beside its figures: the share icon and its words. On a narrow list the row draws them in its figure. */
+  row?: boolean;
   text?: string;
 }>) {
   const renderDialog = use(PnlCardDialog);
@@ -25,7 +24,7 @@ export function PnlCardButton({ snapshot, coin = false, icon = false, label, tex
     start(() => setCard(result));
   }
   return <>
-    {icon ? <IconButton aria-haspopup="dialog" aria-label={label ?? "PnL card"} disabled={!renderDialog} hit onClick={open} size="sm" title={label}><ShareIcon /></IconButton> : <KitButton className={toolbar.action} aria-label={label} aria-haspopup="dialog" disabled={!renderDialog} onClick={open} size="sm" status={pending ? "busy" : "idle"} variant={coin ? undefined : "line"}>
+    {row ? <KitButton aria-haspopup="dialog" aria-label={label ?? "PnL card"} disabled={!renderDialog} icon={<ShareIcon />} onClick={open} size="sm" title={label} variant="line"><span>PnL card</span></KitButton> : <KitButton className={toolbar.action} aria-label={label} aria-haspopup="dialog" disabled={!renderDialog} onClick={open} size="sm" status={pending ? "busy" : "idle"} variant={coin ? undefined : "line"}>
       {text ?? (coin ? "Coin card" : "PnL card")}
     </KitButton>}
     <Suspense fallback={null}>

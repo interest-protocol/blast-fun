@@ -10,6 +10,7 @@ import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
+import type { HeaderSignIn } from "#web/components/blast-ui/HeaderSignIn.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 
@@ -161,6 +162,18 @@ export function useSignInGate(): Readonly<{ signedIn: boolean; sessionPending: b
     signInHref: signInHref(usePublicPathname()),
     openSignIn: (event) => {
       if (sessionPending) { event.preventDefault(); return; }
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (run("openSignIn")) event.preventDefault();
+    },
+  };
+}
+
+/** The desktop header's Sign in: its page, and a plain press that opens the sheet over this one. Ctrl or Cmd still opens a new tab. */
+export function useHeaderSignIn(): HeaderSignIn {
+  const run = useShellActions();
+  return {
+    href: signInHref(usePublicPathname()),
+    onClick: (event) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       if (run("openSignIn")) event.preventDefault();
     },

@@ -1287,3 +1287,18 @@ test("a pool coin's page wears the check our coin list gives it", async (t) => {
   // The same coin before it has a pool.
   assert.deepEqual(checks(<UntrackedCoinScreen coinType={listedType("LEAF")} name="Leaf" symbol="LEAF" trading={false} />), ["Verified"]);
 });
+
+test("a pool coin's chart keeps its room on the page while its section streams in", async () => {
+  installTestDom();
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { CompactChartLoading } = await import("../../launchpad/chart/CoinChart.tsx");
+  const { LegacyCoinScreen } = await import("./BondingCoinScreen.tsx");
+  // A section that cannot render on the server leaves what a slow one shows: its stand-in.
+  const Late = (): never => { throw new Error("not here yet"); };
+  const page = document.createElement("div");
+  page.innerHTML = renderToStaticMarkup(withQueryClient(createTestQueryClient(), <LegacyCoinScreen {...poolCoin("LEAF")} legacy={false} trade={null}
+    chart={<Late />} chartLoading={<CompactChartLoading external controls={DEFAULT_CHART_CONTROLS} />} />));
+  const chart = page.querySelector('[aria-label="Price chart"]');
+  assert.ok(chart?.querySelector("[data-chart-skeleton]"));
+  assert.doesNotMatch(chart?.textContent ?? "", /Loading chart/);
+});

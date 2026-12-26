@@ -24,6 +24,12 @@ export function walletReadConcurrency(): number {
   return Number.isInteger(value) && value > 0 ? Math.min(4, value) : 3;
 }
 
+/** Sale prices a tab asks for at once: at 0.7 seconds each, twelve at a time price 200 coins in twelve seconds. */
+export function saleQuoteConcurrency(): number {
+  const value = Number(process.env.NEXT_PUBLIC_SALE_QUOTE_CONCURRENCY);
+  return Number.isInteger(value) && value > 0 ? Math.min(12, value) : 12;
+}
+
 export const SITE_NAME = "BLAST.FUN";
 export const SITE_X_URL = "https://x.com/blastdotfun";
 export const SITE_TELEGRAM_URL = "https://t.me/blastdofun";

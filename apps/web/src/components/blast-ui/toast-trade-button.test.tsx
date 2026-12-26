@@ -61,6 +61,11 @@ test("a button that comes under a message later has it right over it, and a page
   window.dispatchEvent(new window.Event("resize"));
   assert.equal(over(), "", "the window changed");
   place.button = { top: 740 };
+  window.dispatchEvent(new window.Event("transitionend"));
+  assert.equal(over(), "168px", "it slid in");
+  place.button = { top: 608 };
+  window.dispatchEvent(new window.Event("resize"));
+  place.button = { top: 740 };
   sizes.get(document.querySelector("#coin-trade")!)!();
   assert.equal(over(), "168px", "the card grew");
 
