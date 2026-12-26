@@ -779,11 +779,11 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --bonding-highlight: #ffe29a;
   --buyer-cyan-22: rgba(155,229,247, 0.22);
   --buyer-green-22: rgba(63,211,139, 0.22);
-  --buyer-green-ink: #7fe5b2;
-  --buyer-pink-ink: #ff80b8;
+  --buyer-green-ink: light-dark(#0b6b3c, #7fe5b2);
+  --buyer-pink-22: rgba(255,76,152, 0.22);
+  --buyer-pink-ink: light-dark(#b01663, #ff80b8);
   --buyer-rose-22: rgba(255,128,184, 0.22);
   --buyer-violet-22: rgba(201,190,255, 0.22);
-  --buyer-violet-ink: #c9beff;
   --creator-cyan: #164a55;
   --creator-cyan-ink: #9be5f7;
   --creator-gold: #5c4318;
@@ -840,7 +840,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --on-art-down: #ff6b7e;
   --on-art-warn: #f4c063;
   --on-art-warn-tint-14: color-mix(in srgb, var(--on-art-warn) 14%, transparent);
-  --pink-glow-22: rgba(255,76,152, 0.22);
   --pink-text-on-card-12: color-mix(in srgb, var(--pink-text) 12%, var(--card));
   --pink-text-on-track-20: color-mix(in srgb, var(--pink-text) 20%, var(--track));
   --pink-text-on-track-28: color-mix(in srgb, var(--pink-text) 28%, var(--track));
@@ -1613,7 +1612,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --pink-accent: var(--home-accent);
   --pink-soft: color-mix(in srgb, var(--home-accent) 12%, transparent);
   --pink-soft-2: color-mix(in srgb, var(--home-accent) 20%, transparent);
-  --pink-glow-22: color-mix(in srgb, var(--home-accent) 22%, transparent);
 }
 /* Working, done, and Sign in while the session is read are not refusals: they keep the accent, not the kit's disabled grey. */
 [data-blast-ui][data-applied-palette] :is(.k-btn.pri:is([aria-busy="true"], .is-ok), [data-header-sign-in]) {

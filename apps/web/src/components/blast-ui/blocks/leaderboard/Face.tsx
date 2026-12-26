@@ -1,5 +1,5 @@
 import styles from "./Leaderboard.module.css";
-import { UserIcon } from "#web/components/blast-ui/Icons";
+import { WalletIcon } from "#web/components/blast-ui/Icons";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall";
 
 export type FaceIdentity = Readonly<{
@@ -10,7 +10,7 @@ export type FaceIdentity = Readonly<{
 }>;
 
 // Use only the published identity. The leaderboard never carries an address,
-// so an anonymous row has no wallet to tint: it is a plain silhouette.
+// so an unnamed row has no wallet to tint: it shows the wallet sign in grey.
 export function Face({ name, callsign, avatarUrl }: FaceIdentity) {
   return (
     <span className={styles.walletFace} aria-hidden="true">
@@ -23,7 +23,7 @@ export function Face({ name, callsign, avatarUrl }: FaceIdentity) {
           toneKey={callsign ?? undefined}
         />
       ) : (
-        <UserIcon />
+        <WalletIcon />
       )}
     </span>
   );

@@ -2,13 +2,14 @@
  * Glue for AvatarBall: the ball's tint, which the board writes inline as --k-av-bg and --k-av-fg.
  * The server renders no inline style, so each tint is a rule. People and wallets have these six,
  * at every size and on every page; grey is for nobody yet.
+ * Every ink has a light and a dark value, so the letter or the wallet sign reads on both.
  */
 .ball[data-tone="neutral"] { --k-av-bg: var(--board-tint-8); --k-av-fg: var(--ink-2); }
-.ball[data-tone="buyer-pink"] { --k-av-bg: var(--pink-glow-22); --k-av-fg: var(--buyer-pink-ink); }
+.ball[data-tone="buyer-pink"] { --k-av-bg: var(--buyer-pink-22); --k-av-fg: var(--buyer-pink-ink); }
 .ball[data-tone="buyer-green"] { --k-av-bg: var(--buyer-green-22); --k-av-fg: var(--buyer-green-ink); }
-.ball[data-tone="buyer-cyan"] { --k-av-bg: var(--buyer-cyan-22); --k-av-fg: var(--creator-cyan-ink); }
-.ball[data-tone="buyer-violet"] { --k-av-bg: var(--buyer-violet-22); --k-av-fg: var(--buyer-violet-ink); }
-.ball[data-tone="buyer-gold"] { --k-av-bg: var(--gold-22); --k-av-fg: var(--bonding-gold); }
+.ball[data-tone="buyer-cyan"] { --k-av-bg: var(--buyer-cyan-22); --k-av-fg: var(--board-cyan-ink); }
+.ball[data-tone="buyer-violet"] { --k-av-bg: var(--buyer-violet-22); --k-av-fg: var(--board-violet-ink); }
+.ball[data-tone="buyer-gold"] { --k-av-bg: var(--gold-22); --k-av-fg: var(--warn); }
 .ball[data-tone="buyer-rose"] { --k-av-bg: var(--buyer-rose-22); --k-av-fg: var(--buyer-pink-ink); }
 
 .stack { display: inline-flex; vertical-align: top; margin-inline-end: .5rem; }
