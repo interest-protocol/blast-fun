@@ -2172,6 +2172,93 @@ test("Traders refresher: a history kept in memory gives the figures a full read 
     console.log(`Traders refresher, one wallet with ${trades.length} trades: a tick that reads every history ${first.ms}ms, one that knows them ${priced.ms}ms (local disposable PostgreSQL)`);
   }));
 
+test("Traders refresher: receipts a few blocks behind give a figure to a wallet proven unchanged since, and to no other", { skip }, () =>
+  withFixture(async ({ admin, traderPnl, now }) => {
+    const person = { account_id: uuid(5100), callsign: "behind", wallet: hex("c4ff") };
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+      VALUES ($1, 'did:privy:behind', $2, $2, 'x-behind', 'xbehind', 'public', to_timestamp($3 / 1000.0), to_timestamp($3 / 1000.0), true)`, [person.account_id, person.callsign, now - 3 * DAY]);
+    await admin.query("INSERT INTO social_account_wallets (account_id, address, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [person.account_id, person.wallet, now - 3 * DAY]);
+    await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms) VALUES ($1, $2)", [person.wallet, now]);
+    const quiet = coinOf(P.quiet, "QUIET");
+    await seedChainRead(admin, {
+      activity: [buy(person.wallet, QUIET, 1, now - 2 * HOUR)],
+      coin_balances: [{ coin_type: quiet, owner: person.wallet, balance: "20000000000", updated_checkpoint: checkpoint }],
+      prices: [{ coin_type: quiet, usd_price: "0.10", as_of_ms: now, source: "pool" }],
+    });
+    // The receipts reach 100,000; the wallet's snapshot and the market are three blocks further.
+    await seedTradeReceipts(admin, 100_000);
+    await admin.query(advanceWatermark(100_003));
+    await admin.query(advanceWatermark(100_003, 0, "presale"));
+    await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint = 100003");
+    const stored = async () => (await admin.query<{ state: string; pnl_usd: string | null; computed_ms: string | null }>("SELECT state, pnl_usd::text, computed_ms::text FROM social_trader_pnl WHERE account_id = $1", [person.account_id])).rows[0];
+
+    await traderPnl(() => now).tick();
+    assert.deepEqual(await stored(), { state: "pending", pnl_usd: null, computed_ms: null });
+
+    // Nothing in the wallet changed after the receipts' block, so its figure at that block is complete.
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_wallets VALUES ($1, 100000, $2)", [person.wallet, now]);
+    await traderPnl(() => now + 1_000).tick();
+    const ranked = { state: "ranked", pnl_usd: "1.00", computed_ms: String(now + 1_000) };
+    assert.deepEqual(await stored(), ranked);
+
+    // It trades past that block: the figure waits for the receipts, even if the proof was read a moment too early.
+    await seedChainRead(admin, { activity: [buy(person.wallet, QUIET, 1, now, { checkpoint: 100_001 })] });
+    await traderPnl(() => now + 2_000).tick();
+    assert.deepEqual(await stored(), ranked);
+  }));
+
+test("Traders refresher: coins that come back in the same transaction count as held ones, before and after the receipts show it", { skip }, () =>
+  withFixture(async ({ admin, traderPnl, now }) => {
+    const quiet = coinOf(P.quiet, "QUIET");
+    const people = ["holder", "mover"].map((callsign, i) => ({ account_id: uuid(5200 + i), callsign, wallet: hex(`c5f${i}`) }));
+    const mover = people[1]!.wallet;
+    for (const { account_id, callsign, wallet } of people) {
+      await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
+        VALUES ($1, 'did:privy:' || $2::text, $2, $2, 'x-' || $2::text, 'x' || $2::text, 'public', to_timestamp($3 / 1000.0), to_timestamp($3 / 1000.0), true)`, [account_id, callsign, now - 3 * DAY]);
+      await admin.query("INSERT INTO social_account_wallets (account_id, address, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [account_id, wallet, now - 3 * DAY]);
+      await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms) VALUES ($1, $2)", [wallet, now]);
+    }
+    // Both bought 20 for $1.
+    await seedChainRead(admin, {
+      activity: people.map(({ wallet }) => buy(wallet, QUIET, 1, now - 2 * HOUR)),
+      coin_balances: people.map(({ wallet }) => ({ coin_type: quiet, owner: wallet, balance: "20000000000", updated_checkpoint: checkpoint })),
+      prices: [{ coin_type: quiet, usd_price: "0.05", as_of_ms: now, source: "pool" }],
+    });
+    await seedTradeReceipts(admin);
+    let clock = now;
+    const figures = async (usd: string) => {
+      await admin.query("UPDATE blast_infra_fixture.prices SET usd_price = $1, as_of_ms = $2", [usd, clock]);
+      // A process that knows no history, as after a restart: every figure comes from a full read.
+      await traderPnl(() => clock).tick();
+      const { rows } = await admin.query<{ callsign: string; pnl_usd: string | null }>("SELECT i.callsign, t.pnl_usd::text FROM social_trader_pnl t JOIN social_account_identities i USING (account_id) WHERE i.callsign IN ('holder', 'mover')");
+      return Object.fromEntries(rows.map((row) => [row.callsign, row.pnl_usd]));
+    };
+    assert.deepEqual(await figures("0.05"), { holder: "0.00", mover: "0.00" });
+
+    // At 100,002 the mover's 20 leave and come back in one transaction. Its receipt is not there yet.
+    const trail = async (receipts: number) => {
+      await admin.query(advanceWatermark(100_003));
+      await admin.query(advanceWatermark(100_003, 0, "presale"));
+      await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint = 100003");
+      await admin.query("UPDATE blast_infra_fixture.pnl_receipt_coverage SET through_checkpoint = $1", [receipts]);
+      await admin.query("TRUNCATE blast_infra_fixture.pnl_receipt_wallets");
+      if (receipts < 100_003) for (const { wallet } of people) await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_wallets VALUES ($1, $2, $3)", [wallet, receipts, now]);
+    };
+    await trail(100_000);
+    clock += 1_000;
+    assert.deepEqual(await figures("0.10"), { holder: "1.00", mover: "1.00" }, "the same profit");
+    clock += 1_000;
+    assert.deepEqual(await figures("0.02"), { holder: "-0.60", mover: "-0.60" }, "the same loss");
+    clock += 1_000;
+    assert.deepEqual(await figures("0.10"), { holder: "1.00", mover: "1.00" });
+
+    // The receipts arrive.
+    await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, 100002, 0, $3, 'round', NULL, 20000000000, 20000000000, false)", [mover, quiet, now]);
+    await trail(100_003);
+    clock += 1_000;
+    assert.deepEqual(await figures("0.06"), { holder: "0.20", mover: "0.20" }, "they are the same coins, so the total goes on as for a holder");
+  }));
+
 test("Traders: the stored ranking serves a 5,000-account board's pages and searches inside its latency budget", { skip }, () =>
   withFixture(async ({ admin, traders, now }) => {
     const count = 5_000;
