@@ -360,7 +360,7 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
 test("UI-20: the form stays visible for every session state but a failed load", () => {
   assert.match(view(ready({ phase: "visitor" })), />Sign in to save your draft<\/p>.*<a href="\/sign-in">Sign in<\/a>/s);
   assert.match(view(ready({ phase: "error" })), /role="alert"><p class="[^"]*">Your draft couldn’t load<\/p>.*Try again<\/button>/s);
-  assert.match(view(ready({ phase: "error" })), /<span class="err-code">Code: request_failed\.<\/span>/, "the draft-load error is its title and the code line only");
+  assert.match(view(ready({ phase: "error" })), /<span class="err-code" data-code-only="">Code: request_failed\.<\/span>/, "the draft-load error is its title and the code line only");
   assert.doesNotMatch(view(ready({ phase: "error" })), /Check your connection/);
   for (const step of ["token", "raise", "details", "review"] as const) {
     // A draft that could not load replaces the step (as Launch does): nothing to fill in or continue.

@@ -85,7 +85,6 @@
   --toast-shadow: inset 0 0 0 1px var(--hair-2), var(--sh-pop);
   --sh-1: 0 1px 0.125rem rgba(0, 0, 0, .04);
   --sh-2: 0 1px 0.125rem rgba(15, 14, 19, .04), 0 0.625rem 1.75rem -1rem rgba(15, 14, 19, .18);
-  --sh-hover: 0 1px 0.125rem rgba(15, 14, 19, .04), 0 0 0 1px rgba(15, 14, 19, .07);
   --sh-pop: 0 0.125rem 0.375rem rgba(15, 14, 19, .06), 0 1.5rem 3.5rem -1.125rem rgba(15, 14, 19, .32);
   --focus: 0 0 0 0.125rem var(--ink);
   /* next/font sets --font-geist, --font-geist-mono and --font-bricolage on the root. */
@@ -151,7 +150,6 @@
     --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
     --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
     --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
-    --sh-hover: 0 0 0 1px rgba(255, 255, 255, .11);
     --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
     --focus: 0 0 0 0.125rem var(--ink);
   }
@@ -189,7 +187,6 @@
   --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
   --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
   --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
-  --sh-hover: 0 0 0 1px rgba(255, 255, 255, .11);
   --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
   --focus: 0 0 0 0.125rem var(--ink);
 }
@@ -276,8 +273,12 @@
 [data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
 
 @media (max-width: 760px) {
-  /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
-  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 0.75rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
+  /* Mobile board: 16px gutters, which the header, the strip, the lane pill and the tab bar share; the title sits 8px under the header and 16px above the content. */
+  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 1rem; --page-title-top: 0.5rem; --page-title-gap: 1rem; }
+}
+/* Under 375px a list row needs its width: at 360 Home's rows drop to their smallest layout with 4px less on a side. */
+@media (width < 23.4375rem) {
+  [data-blast-ui] { --page-gutter: 0.75rem; }
 }
 
 /*
@@ -482,8 +483,8 @@ body[data-sheet-open] { overflow: hidden; }
    so it is never clipped, cut to an ellipsis or pushed past its card. */
 [data-blast-ui] .ticker { min-width: 0; overflow-wrap: anywhere; }
 [data-blast-ui] .mono { font-family: var(--mono); font-size: max(.92em, var(--text-2xs)); letter-spacing: -.01em; }
-/* An error's code, on its own quieter line under the sentence (DiagnosticText): muted, 5.62:1 on the card, 5.15:1 on the warning tint. */
-[data-blast-ui] .err-code { display: block; margin-top: 0.125rem; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+/* An error's code and reference (DiagnosticText): in the page for support, never on screen or read out. */
+[data-blast-ui] .err-code { display: none; }
 [data-blast-ui] .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-blast-ui] .up { color: var(--up); }
 [data-blast-ui] .down { color: var(--down); }
@@ -603,6 +604,9 @@ body[data-sheet-open] { overflow: hidden; }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
   html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 9rem; }
+  /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
+  html:has([data-held-news]) { --toast-foot: 7.5rem; }
+  html:has([data-second-bar]):has([data-held-news]) { --toast-foot: 11.25rem; }
   /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
   html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
   /* A coin opening over the page (CoinOpening.tsx): that bar floats above every page layer, and the coin has Buy and Sell in its place. */
@@ -1184,6 +1188,10 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --c-seg-edge: #26262c;
   --c-selection: #29292f;
   --c-fill: var(--c-selection);
+  /* A button's fill and a skeleton's tint are worked out at the page root, so in a light theme they were light here too. */
+  --c-btn-hi: var(--c-selection);
+  --c-btn-lo: var(--c-seg-edge);
+  --ink-tint-10: rgba(255, 255, 255, 0.1);
   --board-tint-8: rgba(255, 255, 255, 0.08);
   --board-violet-ink: #c9beff;
   --board-cyan-ink: #9be5f7;

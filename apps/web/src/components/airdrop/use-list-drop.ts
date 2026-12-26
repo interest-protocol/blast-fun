@@ -7,7 +7,7 @@ import { useEffect, useEffectEvent, useState, type DragEvent } from "react";
  * the page), fills the rows. React's onPaste only reaches focused fields, so the page listens on
  * the document for the rest.
  */
-export function useListDrop(locked: boolean, paste: (id: number, text: string) => boolean, load: (text: string) => boolean) {
+export function useListDrop(locked: boolean, paste: (id: number, text: string) => boolean, load: (text: Promise<string>) => void) {
   const [dragging, setDragging] = useState(false);
   const onPagePaste = useEffectEvent((event: ClipboardEvent) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -34,7 +34,7 @@ export function useListDrop(locked: boolean, paste: (id: number, text: string) =
       if (!files(event)) return;
       event.preventDefault();
       const file = event.dataTransfer.files[0];
-      if (file) void file.text().then(load);
+      if (file) load(file.text());
     },
   };
 }

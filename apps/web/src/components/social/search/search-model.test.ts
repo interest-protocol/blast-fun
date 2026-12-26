@@ -437,3 +437,11 @@ test("a check on a listed coin shows on its row, and does not make its first let
   assert.equal(listedCoins("leaf", [])[0]?.verifiedTeam, true);
   assert.deepEqual(listedCoins("lea", []), []);
 });
+
+test("before the search service answers, our own coins are named as it will name them, so they stand first from the start", () => {
+  const symbols = (term: string, answered: boolean) => listedCoins(term, [], 20, answered).map((coin) => coin.symbol);
+  for (const [term, coin] of [["rook", "BROOK"], ["tether", "suiTETHER"], ["just", "SOLO"]] as const) {
+    assert.deepEqual(symbols(term, false), [coin], term);
+    assert.deepEqual(symbols(term, true), [], `${term}: an answer without it stands`);
+  }
+});

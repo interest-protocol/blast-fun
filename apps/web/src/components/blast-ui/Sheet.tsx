@@ -342,7 +342,7 @@ export function SheetHeading({ id, leadId, title, lead }: Readonly<{ id: string;
 
 /** The sticky action area at the bottom of a sheet, fading the content above it. `className` adds the caller's own layout (gap). */
 export function SheetCta({ children, className }: Readonly<{ children: ReactNode; className?: string }>) {
-  return <div className={clsx(styles.cta, className)}>{children}</div>;
+  return <div className={clsx(styles.cta, className)} data-sheet-dock="">{children}</div>;
 }
 
 /**
@@ -351,5 +351,5 @@ export function SheetCta({ children, className }: Readonly<{ children: ReactNode
  * what scrolls under it. The sheet passes `hasDock`.
  */
 export function SheetDock({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className={styles.dock}>{children}</div>;
+  return <div className={styles.dock} data-sheet-dock="">{children}</div>;
 }

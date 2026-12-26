@@ -22,20 +22,25 @@
   transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std);
 }
 /* The arrow alone keeps a full touch area and gives its empty end back to the title beside it. */
-.arrow { margin-inline-end: -.5rem; }
+.arrow { --back-alone: 1; margin-inline-end: -.5rem; }
 .back svg { flex: none; inline-size: 1.125rem; block-size: 1.125rem; }
 .back span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (hover: hover) { .back:hover { color: var(--ink); } }
 .back:active { color: var(--ink); transform: scale(.97); }
 .back:disabled { opacity: .5; }
-.back:focus-visible { outline: 0.125rem solid currentColor; outline-offset: 0; }
+/* The ring goes round the arrow and its words. An arrow alone has the ring round itself: its touch area is empty at one end. */
+.back:focus-visible { outline: calc(.125rem * (1 - var(--back-alone, 0))) solid currentColor; outline-offset: 0; }
+.back:focus-visible svg { border-radius: var(--rd-xs); outline: calc(.125rem * var(--back-alone, 0)) solid currentColor; outline-offset: .25rem; }
 @media (prefers-reduced-motion: reduce) { .back { transition: none; } .back:active { transform: none; opacity: .7; } }
 
 /* In a header: the helmet, a thin line, then the way back. */
 .header { display: flex; align-items: center; min-inline-size: 0; }
 .header::before { content: ""; flex: none; inline-size: 1px; block-size: 1.25rem; margin-inline: .75rem .875rem; background: var(--hair-2); }
 /* No room for a readable name beside the money: the arrow alone, never a cut letter. */
-@container (max-width: 9rem) { .header .back span { display: none; } }
+@container (max-width: 9rem) {
+  .header .back { --back-alone: 1; }
+  .header .back span { display: none; }
+}
 
 @media (max-width: 760px), (pointer: coarse) {
   /* A full thumb also when the browser's own text is set small. */
@@ -46,7 +51,8 @@
   .header { margin-inline-start: -.25rem; }
   .header::before { margin-inline: 0; }
   /* Beside a warning in the largest text it gives up its empty end first. */
-  .header .back { inline-size: var(--back-size); min-inline-size: 1.375rem; margin-inline-start: 0; padding: 0 0 0 .125rem; }
+  .header .back { --back-alone: 1; inline-size: var(--back-size); min-inline-size: 1.375rem; margin-inline-start: 0; padding: 0 0 0 .125rem; }
   .header .back span { display: none; }
-  .header .back svg { inline-size: 1.25rem; block-size: 1.25rem; }
+  /* The line stands close before it. */
+  .header .back svg { inline-size: 1.25rem; block-size: 1.25rem; outline-offset: .125rem; }
 }
