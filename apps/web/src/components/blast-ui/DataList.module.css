@@ -73,7 +73,7 @@
   .list .figure[data-result] { max-inline-size: none; flex: none; }
   .figure[data-result] .note { display: flex; flex-direction: column; align-items: flex-end; }
   .usd { font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
-  .pill { display: inline-flex; align-items: center; gap: .25rem; padding-inline: .375rem; border-radius: var(--rd-s); background: var(--board-tint-10); }
+  .pill { display: inline-flex; align-items: center; gap: .25rem; padding-inline: .5rem; border-radius: var(--rd-s); background: var(--board-tint-10); }
   .pill > svg { inline-size: .75rem; block-size: .75rem; color: var(--muted); }
   .figures:has(button:active) .pill { background: var(--board-tint-6); }
 }
