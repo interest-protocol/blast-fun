@@ -19,7 +19,7 @@ const groups = [
   ] },
   { title: "Chains", layout: "chains", choices: [
     ["sui", "Sui", "coins/sui.svg"], ["solana", "Solana", "chains/solana.svg"],
-    ["ethereum", "Ethereum", "coins/eth.svg"], ["bitcoin", "Bitcoin", "coins/btc.png"],
+    ["ethereum", "Ethereum", "chains/ethereum.svg"], ["bitcoin", "Bitcoin", "coins/btc.png"],
   ] },
   { title: "Coding classics", layout: "scales", choices: [
     ["dracula", "Dracula"], ["night-owl", "Night Owl"], ["cobalt2", "Cobalt2"],
