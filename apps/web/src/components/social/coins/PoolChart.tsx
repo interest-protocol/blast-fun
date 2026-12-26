@@ -36,17 +36,19 @@ async function readPoolChart(poolKey: string, controls: ChartControls, signal: A
   return { ...read, readAt };
 }
 
-/** Candles to draw before a stream reads its own. `aged`: past their refresh time or behind a trade already shown, so a newer read starts with them. */
-type Handoff = Readonly<{ key: string; read: ChartPoolRead; aged?: boolean }>;
+/** Candles to draw before a stream reads its own. */
+type Handoff = Readonly<{ key: string; read: ChartPoolRead }>;
 
-/** The candles this visit already read for `controls`, and whether they are behind `shown`, the newest checkpoint drawn. None for Live, which has its own tape. */
+/**
+ * The candles just read for `controls`, when they are as new as `shown`, the newest checkpoint drawn. Others could hide a
+ * trade already seen, so the chart keeps the size it shows until a new read lands. Live has its own tape.
+ */
 function savedCandles(client: QueryClient, poolKey: string, controls: ChartControls, shown: number): Handoff | undefined {
   if (controls.range === "live") return undefined;
   const key = chartKey(controls);
   const saved = client.getQueryState<ChartPoolRead>(["pool-candles", poolKey, key]);
-  if (!saved?.data) return undefined;
-  const behind = (saved.data.section.provenance?.checkpoint ?? -1) < shown;
-  return { key, read: saved.data, aged: behind || Date.now() - saved.dataUpdatedAt >= REFRESH_MS };
+  if (saved?.data?.section.state !== "available" || Date.now() - saved.dataUpdatedAt >= REFRESH_MS) return undefined;
+  return (saved.data.section.provenance.checkpoint ?? -1) < shown ? undefined : { key, read: saved.data };
 }
 
 const unframed = (chart: ReactNode) => chart;
@@ -196,7 +198,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   useEffect(() => {
     if (!ready || unknown) return;
     // A chart that streams nothing stays silent.
-    const { read: seed, aged } = handoff.current?.key === key ? handoff.current : {};
+    const seed = handoff.current?.key === key ? handoff.current.read : undefined;
     handoff.current = undefined;
     const previous = checkpoint.current;
     let plotted = previous?.key === key && previous.poolKey === poolKey ? previous.value : undefined;
@@ -221,7 +223,6 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     stream.current = client;
     if (pendingRange.current) checked.current = false;
     client.start(seed ? [[poolKey, seed]] : undefined);
-    if (aged) void client.refresh();
     return () => {
       if (stream.current === client) stream.current = null;
       client.stop();

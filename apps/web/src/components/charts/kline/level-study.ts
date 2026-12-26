@@ -100,8 +100,8 @@ export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) =
 /** What the chart draws for one bar, in px: its left and right edge, and its high and low. */
 type DrawnBar = Readonly<{ left: number; right: number; high: number; low: number }>;
 
-/** The rows at the plot's top left corner that the bar readout covers while a bar is read. */
-const READOUT_ROWS = 34;
+/** The rows at the plot's top left corner that the bar readout covers while a bar is read: two rows on a narrow plot. */
+const READOUT_ROWS = 56;
 
 /** `box`, or the same row at the plot's left edge when it would cover candles that the left edge would not. Never under the bar readout. */
 export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[]): NameBox {
