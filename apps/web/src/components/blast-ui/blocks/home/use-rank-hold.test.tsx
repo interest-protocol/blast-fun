@@ -31,16 +31,17 @@ async function open(t: Pick<TestContext, "after">, touch: boolean) {
     window.matchMedia = matchMedia;
   });
   const pill = () => page.querySelector("button");
+  const point = (type: string, pointerType: string, key: string) => act(async () => {
+    page.querySelector(`[data-list-row="${key}"]`)!.dispatchEvent(testEvent(type, { pointerType }));
+  });
   return {
     draw: (rows: readonly Coin[], group = "new") => act(async () => root.render(<List group={group} rows={rows} />)),
     order: () => Array.from(page.querySelectorAll("li"), (row) => row.dataset.listRow + (row.hasAttribute("inert") ? " gone" : "")),
     prices: () => Array.from(page.querySelectorAll("li"), (row) => row.textContent),
     says: () => pill()?.textContent ?? null,
     show: () => act(async () => { pill()!.click(); }),
-    finger: (key: string) => act(async () => {
-      const down = testEvent("pointerdown", { pointerType: "touch" });
-      page.querySelector(`[data-list-row="${key}"]`)!.dispatchEvent(down);
-    }),
+    finger: (key: string) => point("pointerdown", "touch", key),
+    hover: (key: string) => point("pointerover", "mouse", key),
   };
 }
 
@@ -78,6 +79,27 @@ test("touch: a coin that left keeps its place and does nothing", async (t) => {
   assert.equal(says(), "New order");
   await show();
   assert.deepEqual(order(), ["cat", "fox"]);
+});
+
+test("touch: when every coin was replaced, no other coin takes a pressed place", async (t) => {
+  const { draw, order, says, show } = await open(t, true);
+  await draw(coins("cat"));
+  await draw(coins("dog", "fox"));
+  assert.deepEqual(order(), ["cat gone"]);
+  assert.equal(says(), "2 new coins");
+  await show();
+  assert.deepEqual(order(), ["dog", "fox"]);
+});
+
+test("a finger after the mouse finds the list as the mouse left it", async (t) => {
+  const { draw, finger, hover, order, says } = await open(t, false);
+  await draw(coins("cat", "dog"));
+  await hover("dog");
+  await draw(coins("dog", "cat", "fox"));
+  assert.deepEqual(order(), ["cat", "dog", "fox"]);
+  await finger("dog");
+  assert.deepEqual(order(), ["cat", "dog", "fox"]);
+  assert.equal(says(), "New order");
 });
 
 test("touch: more rows join at the end, where they move nothing, and another list starts in its own order", async (t) => {

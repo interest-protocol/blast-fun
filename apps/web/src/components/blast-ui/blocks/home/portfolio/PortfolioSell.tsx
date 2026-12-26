@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { useState } from "react";
 
 import { holderSell } from "../card-figures.ts";
+import { useTouchScreen } from "../use-rank-hold.ts";
 
 import { BlastMenu, BlastMenuItem, BlastMenuTrigger } from "../../../BlastMenu.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -34,16 +35,18 @@ export type QuickSellControl = Readonly<{
 /**
  * A card's Sell and the slot it stands in. While the pointer holds the card (`pinned`) the slot cannot open or
  * close, so Buy never lands under it. When the position is gone, Sell fades, then the slot closes and Buy
- * slides over; only an inert face is left for that.
+ * slides over; only an inert face is left for that. On touch the slot stays: a thumb on its way to Sell must not
+ * land on Buy.
  */
 export function useCardSell(name: string, control: QuickSellControl | undefined, pinned: boolean) {
   const sell = holderSell(control);
   const [slot, setSlot] = useState(Boolean(sell));
+  const stays = useTouchScreen() || pinned;
   if (sell && !slot && !pinned) setSlot(true);
   if (!slot) return null;
   if (sell) return <PortfolioSell card compact name={name} {...sell} />;
-  return <KitButton className={styles.sellTrigger} data-card data-compact data-leaving={pinned ? undefined : ""} inert size="xs" variant="default"
-    onAnimationEnd={pinned ? undefined : () => setSlot(false)}>
+  return <KitButton className={styles.sellTrigger} data-card data-compact data-leaving={stays ? undefined : ""} inert size="xs" variant="default"
+    onAnimationEnd={stays ? undefined : () => setSlot(false)}>
     <span className={styles.sellLabel}>Sell</span>
   </KitButton>;
 }
