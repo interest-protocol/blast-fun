@@ -186,7 +186,8 @@ function SummaryRow(status: LevelStatus) {
 /** One averaged group's row. A read that fails while the menu is open keeps it until the next opening: the switch just pressed never leaves the finger or the keyboard. */
 function GroupChoice({ status, ...choice }: Parameters<typeof Choice>[0] & { status: LevelStatus }) {
   const canRead = readable(choice.setting.on, status);
-  const [opened] = useState(canRead);
+  const [opened, setOpened] = useState(canRead);
+  if (canRead && !opened) setOpened(true);
   if (!canRead && !opened) return null;
   return <>
     <Choice {...choice} status={status} />

@@ -16,9 +16,9 @@ export type CandleGlide = ReturnType<typeof candleGlide>;
  * Moves the open candle to each trade's price instead of jumping there, so a trader sees which way it was pushed. The
  * price line, its tag and the header take the trade at once; only the candle's body and wicks travel. A trade that lands
  * midway sets off from where the candle is. A trade that opens a candle grows it from its open.
- * `settled` runs once it arrives: what is measured off the candle is read then.
+ * Behind a modal (`covered`) nobody sees it move, so it is drawn once. `settled` runs once it arrives: what is measured off the candle is read then.
  */
-export function candleGlide(draw: (bar: Bar) => void, settled: () => void) {
+export function candleGlide(draw: (bar: Bar) => void, settled: () => void, covered: () => boolean = () => false) {
   let frame = 0;
   let shown: Bar | null = null;
   let target: Bar | null = null;
@@ -48,7 +48,7 @@ export function candleGlide(draw: (bar: Bar) => void, settled: () => void) {
       target = bar;
       // A correction or another rate is no trade: it is right at once.
       const traded = bar.volume > (same ? before.volume : 0);
-      if (!traded || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return paint(bar);
+      if (!traded || document.hidden || covered() || matchMedia("(prefers-reduced-motion: reduce)").matches) return paint(bar);
       const started = performance.now();
       const step = () => {
         const share = Math.min(1, (performance.now() - started) / T2);

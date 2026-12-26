@@ -48,15 +48,17 @@ test("a stream waits for a shorter page on its way, but never on Live or for a p
   const minute = { range: "all", interval: "1m" } as const;
   const prefetch = new IntervalPrefetch(), history = new ChartHistory();
   const gate = Promise.withResolvers<ChartPoolRead>();
-  prefetch.warm(minute, ["curve"], () => gate.promise, Date.now(), (pool, answer) => history.keep(pool, minute, answer.section, Date.now()));
+  prefetch.warm(minute, ["curve"], () => gate.promise, Date.now(), (pool, answer) => history.keep(pool, minute, answer.section, Date.now()), true);
   assert.equal(await prefetch.first({ range: "live", interval: "1s" }, "curve", null, async () => own, history), own, "Live reads its own tape at once");
-  prefetch.warm({ range: "all", interval: "15m" }, ["slow"], () => new Promise(() => {}), Date.now(), () => {});
+  prefetch.warm({ range: "all", interval: "15m" }, ["slow"], () => new Promise(() => {}), Date.now(), () => {}, true);
   assert.equal(await prefetch.first({ range: "all", interval: "5m" }, "slow", null, async () => own, history), own, "longer candles cannot answer it");
+  prefetch.warm(minute, ["targeted"], () => new Promise(() => {}), Date.now(), () => {});
+  assert.equal(await prefetch.first(hour, "targeted", null, async () => own, history), own, "nor may a read that need not hold the whole history");
   const waiting = prefetch.first(hour, "curve", 5, async () => own, history);
   gate.resolve(finest);
   assert.equal((await waiting).page?.interval, "1h", "joined from the shorter page");
 
   const touched = new ChartHistory();
-  prefetch.warm({ range: "all", interval: "5m" }, ["curve"], async () => finest, Date.now(), (pool, answer) => touched.keep(pool, minute, answer.section, Date.now(), false));
+  prefetch.warm({ range: "all", interval: "5m" }, ["curve"], async () => finest, Date.now(), (pool, answer) => touched.keep(pool, minute, answer.section, Date.now(), false), true);
   assert.equal(await prefetch.first(hour, "curve", 5, async () => own, touched), own, "it may lack trades: the stream reads for itself");
 });

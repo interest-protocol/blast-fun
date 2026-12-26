@@ -29,7 +29,8 @@ import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleB
 import { TradeFloats } from "./TradeFloats.tsx";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { candleGlide, type CandleGlide } from "./candle-glide.ts";
-import { chipPlace, chipRows } from "./last-trade-chip.ts";
+import { chipPlace, chipRows, chipStart } from "./last-trade-chip.ts";
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { TraderSignals } from "#web/components/blast-ui/blocks/coin/TraderSignals.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { BLAST_LEVELS, BLAST_PRICE_NOW, drawnNameBoxes, namesFrom, type KeyName } from "./level-study.ts";
@@ -159,13 +160,13 @@ function lastPrint(chart: Chart, visible: readonly Readonly<{ timestamp: number;
   return Number.isFinite(x) && Number.isFinite(y) ? { timestamp: last.timestamp, x, y } : null;
 }
 
-/** Where the line names in the chip's rows start; null when there are none. */
-function printLimit(chart: Chart, names: readonly KeyName[], y: (value: number) => number | null, rem: number): number | null {
+/** Where the line names in the chip's rows start; null when there are none. A name at the left edge (`clearOfCandles`) counts once the chip reaches it. */
+function printLimit(chart: Chart, anchor: PrintAnchor | null, names: readonly KeyName[], y: (value: number) => number | null, rem: number): number | null {
   const pane = chart.getSize("candle_pane", "main");
   const { top, bottom } = chipRows(rem);
   if (!pane) return null;
   const boxes = drawnNameBoxes(chart, names, value => y(value) ?? 0, pane);
-  return namesFrom(boxes.filter(box => box.right > pane.width / 2), top, bottom);
+  return namesFrom(boxes.filter(box => box.right > Math.min(pane.width / 2, chipStart(anchor?.x ?? pane.width, rem))), top, bottom);
 }
 
 const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
@@ -260,10 +261,11 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     // resize callback. Measure the settled axis before reserving readout space.
     const { height, width: axisWidth } = current.getSize("candle_pane", "yAxis") ?? {};
     if (showPrint) {
-      view.print.set(lastPrint(current, visible));
+      const anchor = lastPrint(current, visible);
+      view.print.set(anchor);
       const rem = rootFontSize();
       view.rem.set(rem);
-      view.printEnd.set(printLimit(current, keyNamesRef.current, y, rem));
+      view.printEnd.set(printLimit(current, anchor, keyNamesRef.current, y, rem));
     }
     if (height && height !== pricePane) setPricePane(height);
     if (axisWidth && axisWidth !== priceAxis) setPriceAxis(axisWidth);
@@ -302,7 +304,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     created.setFormatter({ formatDate: ({ timestamp, template }) => chartDate(timestamp, template, created.getTimezone()) });
     created.overrideXAxis({ createTicks: ({ bounding, defaultTicks }) => ticksInside(defaultTicks, bounding.width) });
     chart.current = created;
-    glide.current = candleGlide(bar => push.current?.({ ...bar }), () => readMarksAfterLayout());
+    glide.current = candleGlide(bar => push.current?.({ ...bar }), () => readMarksAfterLayout(), () => behindModal(element));
     created.setDataLoader({
       getBars: ({ callback }) => {
         callback([...shown.current], false);

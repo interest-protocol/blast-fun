@@ -22,10 +22,10 @@ export function neighbourControls(controls: ChartControls): ChartControls[] {
 /** Early candle reads, one per interval and pool. A press takes the read whether it has landed or is still on its way. */
 export class IntervalPrefetch {
   private readonly reads = new Map<string, { at: number; read: Promise<ChartPoolRead | null> }>();
-  /** Each pool's read of its whole history while it is on its way. */
+  /** Each pool's read of its `whole` history while it is on its way: any other read may turn out to answer only its own size. */
   private readonly landing = new Map<string, Readonly<{ controls: ChartControls; read: Promise<unknown> }>>();
 
-  warm(controls: ChartControls, pools: readonly string[], read: (pool: string) => Promise<ChartPoolRead>, now: number, landed?: (pool: string, read: ChartPoolRead) => void) {
+  warm(controls: ChartControls, pools: readonly string[], read: (pool: string) => Promise<ChartPoolRead>, now: number, landed?: (pool: string, read: ChartPoolRead) => void, whole = false) {
     for (const [key, entry] of this.reads) if (now - entry.at >= PREFETCH_FRESH_MS) this.reads.delete(key);
     for (const pool of pools) {
       const key = `${chartKey(controls)} ${pool}`;
@@ -37,7 +37,7 @@ export class IntervalPrefetch {
         return answer;
       }, () => null);
       this.reads.set(key, { at: now, read: landing });
-      if (landed) {
+      if (whole) {
         this.landing.set(pool, { controls, read: landing });
         void landing.then(() => { if (this.landing.get(pool)?.read === landing) this.landing.delete(pool); });
       }
@@ -98,14 +98,14 @@ export function useIntervalPrefetch({ controls, pools, read, history }: Readonly
   const [prefetch] = useState(() => new IntervalPrefetch());
   const dwell = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(dwell.current), []);
-  const load = (next: ChartControls, now: number) => prefetch.warm(next, pools(next, now), (pool) => read(pool, next), now,
-    (pool, answer) => history.keep(pool, next, answer.section, now));
+  const load = (next: ChartControls, now: number, whole = false) => prefetch.warm(next, pools(next, now), (pool) => read(pool, next), now,
+    (pool, answer) => history.keep(pool, next, answer.section, now), whole);
   const warm = (target: EventTarget, pressed: boolean) => {
     const next = intended(target, controls, pressed);
     if (!next.length) return;
     const now = Date.now();
     const finest = history.finest(pools({ range: "all", interval: controls.interval }, now), now);
-    if (finest) return load(finest, now);
+    if (finest) return load(finest, now, true);
     for (const one of next) {
       if (!history.snapshot(one, pools(one, now), now)) load(one, now);
     }

@@ -7,7 +7,7 @@ import type { Bar } from "./kline-model.ts";
 const bar = (over: Partial<Bar> = {}): Bar => ({ timestamp: 60_000, open: 10, high: 12, low: 9, close: 11, volume: 5, turnover: 0, ...over }) as Bar;
 
 /** A clock and a frame queue the test steps by hand. */
-function stage(t: TestContext, { hidden = false, reduced = false } = {}) {
+function stage(t: TestContext, { hidden = false, reduced = false, covered = false } = {}) {
   let now = 0;
   const frames = new Map<number, () => void>();
   let id = 0;
@@ -24,7 +24,7 @@ function stage(t: TestContext, { hidden = false, reduced = false } = {}) {
   }
   const drawn: Bar[] = [];
   let settled = 0;
-  const glide = candleGlide(shown => drawn.push(shown), () => { settled++; });
+  const glide = candleGlide(shown => drawn.push(shown), () => { settled++; }, () => covered);
   return {
     glide, drawn, frames, settled: () => settled,
     step(ms: number) {
@@ -76,14 +76,14 @@ test("a trade that opens a candle settles the one before it and grows the new on
   assert.equal(drawn.at(-1), next);
 });
 
-test("a correction, a hidden tab and Reduce Motion take the bar at once", async t => {
+test("a correction, a hidden tab, an open modal and Reduce Motion take the bar at once", async t => {
   await t.test("correction", t => {
     const { glide, drawn, frames } = stage(t);
     const corrected = bar({ close: 14, high: 14 });
     glide.to(corrected, bar());
     assert.deepEqual([drawn, frames.size], [[corrected], 0]);
   });
-  for (const view of [{ hidden: true }, { reduced: true }]) await t.test(Object.keys(view)[0], t => {
+  for (const view of [{ hidden: true }, { covered: true }, { reduced: true }]) await t.test(Object.keys(view)[0], t => {
     const { glide, drawn, frames } = stage(t, view);
     const traded = bar({ close: 14, high: 14, volume: 6 });
     glide.to(traded, bar());

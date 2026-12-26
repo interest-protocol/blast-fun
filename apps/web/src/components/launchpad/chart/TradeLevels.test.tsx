@@ -599,3 +599,22 @@ test("on a phone a level's name leaves the newest candles for the left edge, whe
   assert.equal(clearOfCandles(box, [candle(300, 20, 60)], 320), box, "no candle in its row");
   assert.equal(clearOfCandles(box, [candle(300, 90, 140)], 900), box, "a wide plot has room at the right");
 });
+
+test("a row that came back while the menu is open stays when its next read fails", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const show = (on: boolean, pending = false) => act(async () => root.render(<TradeLevelSettings on={on} toggle={() => {}} pending={pending} result={null} />));
+  const row = () => !!host.querySelector('[role="switch"][aria-label="Whale"]');
+  try {
+    await show(true);
+    assert.equal(row(), false, "unreadable when the menu opened");
+    await show(false);
+    assert.equal(row(), true, "Reset turned it off");
+    await show(true, true);
+    await show(true);
+    assert.equal(row(), true, "the switch just pressed stays");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

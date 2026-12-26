@@ -882,11 +882,13 @@ function useCompactLayout() {
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { tools, phone, pageRanges, ranges } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
-  const [visible, setVisible] = useOverlaysShown(groupedPool(view) !== null || creator !== undefined);
+  const menu = groupedPool(view) !== null || creator !== undefined;
+  const [visible, setVisible] = useOverlaysShown(menu);
   const minTrade = useMinTradeChoice();
   const own = useShownPreference("own-trades");
   const followedTrades = useShownPreference("followed-trades");
-  const following = useFollowedTraders().size > 0 ? followedTrades : undefined;
+  // Only the Overlays menu can turn it off, so a chart without one never draws it.
+  const following = useFollowedTraders().size > 0 && menu ? followedTrades : undefined;
   const keyLevels = useKeyLevels(view);
   // Indicators are a desktop coin page's (and its full screen's); a phone keeps the bare candles.
   const desktopPage = pageRanges && !phone;
