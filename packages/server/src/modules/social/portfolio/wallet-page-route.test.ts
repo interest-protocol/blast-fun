@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
-import { socialWalletPageSchema } from "@blast/core/modules/social/contracts/wallet-page.ts";
+import { socialWalletOwnerSchema, socialWalletPageSchema } from "@blast/core/modules/social/contracts/wallet-page.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -84,6 +84,16 @@ test("every address answers its figures and holdings; a public, sharing account'
     assert.deepEqual(page.coins?.map((coin) => [coin.symbol, coin.balance, coin.value_usd]), [["SUI", "2500000000", "7.50"]]);
     assert.ok(reads.some((sql) => sql.includes("chain_read_v1.coin_balances")), "PnL holdings come from every owner's balances");
     assert.ok(!reads.some((sql) => sql.includes("wallet_balances")));
+  }
+});
+
+test("the owner alone answers from one read, whatever the fullnode does", async () => {
+  for (const callsign of [null, "kai"]) {
+    const reads: string[] = [];
+    const response = await read(`${ADDRESS}?research=owner`, route(callsign, fullnode("down"), reads));
+    assert.equal(response.status, 200);
+    assert.deepEqual(socialWalletOwnerSchema.parse(await response.json()), { address: ADDRESS, callsign });
+    assert.equal(reads.length, 1);
   }
 });
 

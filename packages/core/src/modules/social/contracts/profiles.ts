@@ -136,3 +136,8 @@ export function socialProfileItemsPath(callsign: string): string {
 export function profilePagePath(callsign: string): string {
   return `/@${callsign}`;
 }
+
+/** The same page with one of the account's wallets already chosen. */
+export function profileWalletPath(callsign: string, address: string): string {
+  return `${profilePagePath(callsign)}?wallet=${address}`;
+}

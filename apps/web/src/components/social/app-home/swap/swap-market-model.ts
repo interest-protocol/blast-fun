@@ -9,7 +9,6 @@ import { liveFigures } from "../app-home-model";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view";
 import { listedFigures } from "../search/search-panel-model";
 import type { DatedMarket } from "../../search/search-model";
-import { quoteCoinOf } from "./swap-curve-model";
 import type { CoinFigures, SwapMarket } from "./swap-dialog-model";
 
 const shownPrice = (usd: string | null | undefined) => Number(usd ?? 0) > 0 ? priceText(Number(usd)) : null;
@@ -24,7 +23,6 @@ export function foundFigures(coin: SocialTradeCoin, market: DatedMarket): CoinFi
 export function swapMarketOf(home: HomeCoin, view: HomeCoinView, column: AppHomeColumn, nowMs: number): SwapMarket | null {
   const route = homeBuyRoute(home, nowMs);
   if (route !== "swap" && route !== "curve") return null;
-  if (route === "curve" && quoteCoinOf(home.quote.type, []) === null) return null;
   return {
     coin: tradeCoinOf(home, route),
     column,

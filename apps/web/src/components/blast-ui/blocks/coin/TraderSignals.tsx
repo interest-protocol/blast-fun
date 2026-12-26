@@ -19,6 +19,9 @@ type SignalMark = { x: number; y: number; bucket: number; side: Side; hit?: numb
 // Render only after hydration so the timestamp always uses the viewer’s timezone.
 const tradeTime = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format;
 
+/** The one wallet behind these trades; null when there are several or one is unknown, so no wallet lends the mark its colour. */
+export const onlyWallet = (fills: readonly SignalFill[]) => fills.every(fill => fill.trader === fills[0].trader) ? fills[0].trader : null;
+
 type Wallet = (address: string) => ReactNode;
 const copyWallet: Wallet = address => <CopyAddress inline value={address} copyLabel="Copy address" />;
 
@@ -42,7 +45,7 @@ function Signal({ mark, onInspect, wallet, place }: Readonly<{ mark: SignalMark;
     <KitPopoverTrigger openOnHover className={styles.marker} data-dim={mark.dim}
       aria-label={label}
       style={hydrated ? { left: x, top: y, width: hit, height: hit } : undefined}>
-      <TraderTag concepts={groups.map(group => SIGNAL_CONCEPTS[group])} side={both ? "both" : primary.side} />
+      <TraderTag concepts={groups.map(group => SIGNAL_CONCEPTS[group])} side={both ? "both" : primary.side} wallet={onlyWallet(fills)} />
       {groups.length === 1 && fills.length > 1 && <b aria-hidden="true">+</b>}
     </KitPopoverTrigger>
     <KitPopoverNote label={trades.join(", ")}>
@@ -67,7 +70,7 @@ function Breakdown({ fills, wallet, place }: Readonly<{ fills: SignalMark["fills
     if (!rows.length) return null;
     const total = rows.every(row => row.detail?.usd != null) ? rows.reduce((sum, row) => sum + row.detail!.usd!, 0) : null;
     return <section key={side}>
-      <strong><TraderTag concepts={[SIGNAL_CONCEPTS[name]]} side={side} />{name} · {side === "buy" ? "Buy ▲" : "Sell ▼"}{rows.length > 1 && <span className={styles.total}> · {rows.length} trades{total !== null && ` · ${dollars(total)}`}</span>}</strong>
+      <strong><TraderTag concepts={[SIGNAL_CONCEPTS[name]]} side={side} wallet={onlyWallet(rows)} />{name} · {side === "buy" ? "Buy ▲" : "Sell ▼"}{rows.length > 1 && <span className={styles.total}> · {rows.length} trades{total !== null && ` · ${dollars(total)}`}</span>}</strong>
       <span className={styles.hint}>{signalDetail(name, place)}</span>
       {rows.map(({ timestampMs, trader, detail }, i) => <div key={timestampMs + ":" + i} className={styles.fill}>
         <time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time>

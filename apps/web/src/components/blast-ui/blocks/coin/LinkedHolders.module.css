@@ -153,7 +153,7 @@
   transition: stroke var(--t2) var(--ease-std);
 }
 
-.edge:hover .line { stroke-width: 1.5px; }
+@media (hover: hover) and (pointer: fine) { .edge:hover .line { stroke-width: 1.5px; } }
 /* Another tie never joins a group, so its line is broken, quiet and still. */
 .line[data-tie] { stroke-dasharray: 3 3; stroke-opacity: .4; }
 
@@ -167,7 +167,7 @@
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
-.edge:hover .flow { stroke-width: .1875rem; }
+@media (hover: hover) and (pointer: fine) { .edge:hover .flow { stroke-width: .1875rem; } }
 
 /* Steps under half a pixel look smooth, and the map repaints 15 times a second instead of 60. */
 @media (prefers-reduced-motion: no-preference) {
@@ -178,7 +178,7 @@
 
 /* The wallet two holders share: outside the top holders, often empty, so it has no size to show. */
 .shared { fill: var(--toolbar-well); stroke: var(--ink-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: var(--blast-cursor-hand, pointer); }
-.shared:hover { stroke: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .shared:hover { stroke: var(--ink); } }
 
 .arrow { fill: var(--ink-2); }
 
@@ -317,7 +317,7 @@
   transition: background-color var(--t1) var(--ease-std);
 }
 
-.row:hover { background: var(--toolbar-hover); }
+@media (hover: hover) and (pointer: fine) { .row:hover { background: var(--toolbar-hover); } }
 /* Above the shell's button reset, so the figures line up under the header. */
 .clusters .row { padding: 0 .75rem; }
 
@@ -401,7 +401,8 @@
 .identity { display: flex; align-items: center; min-inline-size: 0; }
 .pick { flex: 1; text-align: start; display: flex; flex-direction: column; justify-content: center; align-items: start; min-block-size: 2.75rem; cursor: pointer; }
 .pick .address { max-inline-size: 100%; line-height: 1.25rem; }
-.pick:hover .address, .pick[aria-pressed="true"] .address { text-decoration: underline; }
+.pick[aria-pressed="true"] .address { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .pick:hover .address { text-decoration: underline; } }
 .badgeSlot { display: flex; align-items: center; gap: .25rem; grid-column: 1 / -1; }
 @container (max-width: 21rem) {
   .members li, .columns { grid-template-columns: minmax(0, 1fr) 4rem 3.75rem; }
@@ -469,7 +470,7 @@
 
 .address[data-name] { font-family: inherit; font-weight: 550; }
 
-.address:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) { .address:hover { text-decoration: underline; } }
 
 .proof {
   align-items: center;
@@ -747,7 +748,7 @@
   text-align: start;
 }
 
-.tieRow:hover { background: var(--toolbar-hover); }
+@media (hover: hover) and (pointer: fine) { .tieRow:hover { background: var(--toolbar-hover); } }
 /* Above the shell's button reset, as the group rows. */
 .clusters .tieRow { padding: 0 .75rem; }
 
@@ -765,7 +766,7 @@
   min-block-size: 3.75rem;
   background: var(--toolbar-well);
 }
-.lists .clusters :is(.row, .tieRow):hover { background: var(--toolbar-hover); }
+@media (hover: hover) and (pointer: fine) { .lists .clusters :is(.row, .tieRow):hover { background: var(--toolbar-hover); } }
 /* With no purchase history there is no Sold column. */
 .lists:not([data-sales]) :is(.rowHead, .row) { grid-template-columns: 1rem minmax(0, 1fr) var(--t-figure, 5rem); }
 /* Under the group rows, a tie's Holds sits in their Holds column. On its own it takes the edge. */
