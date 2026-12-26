@@ -80,13 +80,15 @@ function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
   useServiceNotice(delayed ? PRICE_DELAY_NOTICE : null);
   const { marketCap, priceUsd, holders, activity } = coin;
+  const listed = coin.address ? indexedPoolCoin(coin.address) : null;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}
     cap={{ figure: marketCap ?? undefined }} change={dayMove(coin)}
-    facts={<HeaderFacts waiting facts={[
+    // A major's page (SUI) names none of them.
+    facts={listed?.major ? null : <HeaderFacts waiting facts={[
       { label: "24h volume", value: dayVolumeText(activity) },
       { label: "Holders", value: holders?.toLocaleString("en-US") },
       // A listed coin's page has no high: its chart starts when we began to follow it.
-      { label: "USD high", value: coin.address && indexedPoolCoin(coin.address) ? null : undefined },
+      { label: "USD high", value: listed ? null : undefined },
     ]} />} />;
 }

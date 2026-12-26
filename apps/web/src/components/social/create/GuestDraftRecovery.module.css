@@ -25,6 +25,6 @@
 /* The file field itself is out of sight: its label is the button, and shows its focus. */
 .file { position: relative; display: inline-flex; }
 .file input { position: absolute; inset: 0; inline-size: 100%; opacity: 0; cursor: pointer; }
-.pick { display: inline-flex; align-items: center; block-size: 100%; padding-inline: 0.75rem; border-radius: var(--rd-s); background: var(--raised); color: var(--ink); font-size: 0.8125rem; font-weight: 600; pointer-events: none; }
-.file:has(input:focus-visible) .pick { outline: .125rem solid var(--ink); outline-offset: .125rem; }
-.file:has(input:disabled) .pick { opacity: 0.5; }
+.fileLabel { display: inline-flex; align-items: center; block-size: 100%; padding-inline: 0.75rem; border-radius: var(--rd-s); background: var(--raised); color: var(--ink); font-size: 0.8125rem; font-weight: 600; pointer-events: none; }
+.file:has(input:focus-visible) .fileLabel { outline: .125rem solid var(--ink); outline-offset: .125rem; }
+.file:has(input:disabled) .fileLabel { opacity: 0.5; }

@@ -404,8 +404,12 @@ export function listedFacts({ homeMarket, major, venue, untracked }: ListedMarke
       || (fact.value != null && (!venue || fact.label !== "Buyers")));
 }
 
-/** Without a USD high: a listed coin's chart starts when we began to follow it, so its highest can be older. */
+/**
+ * Without a USD high: a listed coin's chart starts when we began to follow it, so its highest can be older.
+ * A major (SUI) has no volume or holder count here at all, so it names neither.
+ */
 export function ListedHeaderFacts({ tradeId, ...listed }: ListedMarket & Readonly<{ tradeId: string | null }>) {
+  if (listed.major) return null;
   const { launchPending, figurePending } = listed.homeMarket;
   return <CoinHeaderFactRow facts={listedFacts(listed)} pending={launchPending ? figurePending : undefined} coinType={null} price={null} tradeId={tradeId} />;
 }

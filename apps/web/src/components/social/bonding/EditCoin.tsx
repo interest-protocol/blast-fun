@@ -22,6 +22,7 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { editProblem, readCoinFields, readEditAuthority, sameFields, type CoinFields, type EditTarget } from "./coin-edit.ts";
 import { confirmCoinEdit, pendingEdit, recordEdit, submitCoinEdit, type EditReceipt } from "./edit-submit.ts";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
+import { useLogoPick } from "./use-logo-pick.ts";
 import { CoinEditForm } from "#web/components/blast-ui/blocks/coin/CoinEditForm.tsx";
 
 type Props = Readonly<{ setup: PoolFeeSetup; visible: boolean; target: EditTarget; symbol: string }>;
@@ -156,9 +157,11 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
 }
 
 function EditForm(props: FormProps) {
-  const { before, symbol, target } = props;
+  const { before, symbol } = props;
   const { save, error, status, receipt } = useSaveCoin(props);
   const [draft, setDraft] = useState(receipt?.after ?? before);
+  const { getAccessToken } = useSocialViewer();
+  const logo = useLogoPick(getAccessToken, draft.iconUrl, iconUrl => setDraft(current => ({ ...current, iconUrl })));
   const pending = !!receipt;
   const after = {
     name: draft.name === before.name ? draft.name : draft.name.trim(),
@@ -169,6 +172,6 @@ function EditForm(props: FormProps) {
   const changed = !sameFields(before, after);
   const note = error || (pending ? "Check the previous transaction before editing again." :
     problem?.detail || "Your wallet will ask you to approve the changes on Sui.");
-  return <CoinEditForm draft={draft} setDraft={setDraft} symbol={symbol} coinType={target.coinType} iconUrl={before.iconUrl}
+  return <CoinEditForm draft={draft} setDraft={setDraft} symbol={symbol} logo={logo}
     problem={problem} changed={changed} status={status} pending={pending} note={note} onSave={() => void save(after)} />;
 }
