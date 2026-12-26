@@ -25,7 +25,7 @@
   :global([data-blast-ui] .k-btn).ink:not(:disabled, [aria-disabled="true"]):hover::before { opacity: .14; }
 }
 
-/* Closely spaced text links keep a full-height touch target. */
 @media (max-width: 47.5rem) {
-  :global([data-blast-ui] .k-btn).compactOnPhone { --px: .25rem; min-height: 2.75rem; gap: .25rem; }
+  :global([data-blast-ui] .k-btn).iconOnPhone { --px: 0; inline-size: 2.75rem; }
+  .iconOnPhone > .words { display: none; }
 }
