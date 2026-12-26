@@ -1,7 +1,7 @@
 "use client";
 
 import { RouteLink as Link } from "#web/components/blast-ui/NavigationLink.tsx";
-import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
+import { HelmetBoltMark } from "#web/components/blast-ui/Icons.tsx";
 import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 
 /*
@@ -100,7 +100,7 @@ function DesktopHeaderChrome({ trading, home, accountFailure, onAccountMenuOpen,
     } : null,
     accountState: viewer.signingOut ? "loading" : accountState,
     accountFailure, buy: extras.buy, hint: extras.hint, names: extras.names,
-    lead: <><Link aria-label="Blast home" href={HOME_PATH}><HelmetMark /></Link>{extras.lead}</>,
+    lead: <><Link aria-label="Blast home" data-blast-mode={extras.buyMode?.on || undefined} href={HOME_PATH}><HelmetBoltMark /></Link>{extras.lead}</>,
     signIn,
     switchingWallet,
   };
