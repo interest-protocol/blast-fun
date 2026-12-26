@@ -184,10 +184,10 @@
 [data-phone-home] .wrap[data-sale] .row :global(.lr-tk) { flex:0 1 auto; min-width:0; }
 .row .saleTag { display:none; }
 [data-phone-home] .wrap[data-sale] .row [data-one-line] { margin-inline-end:calc(.25rem - var(--trade-width)); }
-[data-phone-home] .wrap[data-sale]:has(.actions > :global(.k-qbuy)) .row [data-one-line] { margin-inline-end:calc(5.75rem - var(--trade-width)); }
+[data-phone-home] .wrap[data-sale]:has(.actions > :global(.k-qbuy)) .row [data-one-line] { margin-inline-end:calc(6rem - var(--trade-width)); }
 /* Here Join gives way to a fixed 44px Sell slot, so it grows with the text and the line ends where that slot does. */
 @container phone-coin (width < 21rem) {
-  [data-phone-home] .wrap[data-sale]:has(.actions > :global(.k-qbuy)) .row [data-one-line] { margin-inline-end:-44px; }
+  [data-phone-home] .wrap[data-sale]:has(.actions > :global(.k-qbuy)) .row [data-one-line] { margin-inline-end:-40px; }
 }
 @container phone-coin (width >= 22rem) {
   [data-blast-ui] .wrap[data-sale="beside"] .row .saleTag { display:contents; }
