@@ -65,7 +65,7 @@
 .tag {
   pointer-events: auto;
   cursor: pointer;
-  padding: 0 .375rem;
+  padding: 0 .25rem;
   border-radius: var(--rd-xs);
   background: var(--raised);
   color: var(--hue-ink, var(--ink));
