@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
@@ -1411,8 +1411,10 @@ for (const frame of FRAMES) {
     await home.live({ scope: "home:new" });
     await eventually(() => above(home, "RAD", "MOON"), "older RAD at 32% leads MOON at 24%");
     await stub.tick({ symbol: "MOON", capPct: 0, progress: 32 });
+    if (frame === "phone") await showNewOrder(home.page);
     await eventually(() => above(home, "MOON", "RAD"), "newer MOON wins a tie");
     await stub.tick({ symbol: "RAD", capPct: 0, progress: 48 });
+    if (frame === "phone") await showNewOrder(home.page);
     await eventually(() => above(home, "RAD", "MOON"), "older RAD at 48% leads again");
   });
 
@@ -1424,8 +1426,10 @@ for (const frame of FRAMES) {
     await home.live({ scope: "home:graduating" });
     assert.ok(await above(home, "SNOW", "STONE"));
     await stub.tick({ symbol: "SNOW", capPct: 0, progress: 90 });
+    if (frame === "phone") await showNewOrder(home.page);
     await eventually(() => above(home, "STONE", "SNOW"), "Snowball falls below Stone Cut after a sell");
     await stub.tick({ symbol: "SNOW", capPct: 0, progress: 99 });
+    if (frame === "phone") await showNewOrder(home.page);
     await eventually(() => above(home, "SNOW", "STONE"), "Snowball moves back above Stone Cut after a buy");
   });
 }
