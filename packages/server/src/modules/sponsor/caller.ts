@@ -17,6 +17,11 @@ export function sponsorAccountKey(caller: SponsorCaller): string {
   return caller.kind === "privy" ? caller.did : `sui:${caller.address}`;
 }
 
+/** The key's Privy DID, or null for a wallet session's `sui:` key (its commit is recorded unlinked). */
+export function privyAccountOf(accountKey: string): string | null {
+  return accountKey.startsWith("did:privy:") ? accountKey : null;
+}
+
 /** The sponsor caller of an `account_or_wallet` presale route; null when neither credential signed in. */
 export function routeSponsorCaller(
   context: Readonly<{ account: Readonly<{ did: string }> | null; wallet: Readonly<{ address: string }> | null }>,

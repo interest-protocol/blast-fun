@@ -2,12 +2,14 @@
 
 import { Popover } from "@base-ui/react/popover";
 import clsx from "clsx";
-import { useRef, useState } from "react";
+import { type ReactNode, type Ref, useMemo, useState } from "react";
+import { Notices, Publish, useServiceNotices } from "./service-notices.ts";
+import { keyShortcuts, tipWithKey } from "./blocks/home/desktop/hotkeys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
-import { Button } from "./Button";
-import { SkeletonBox } from "./Skeleton";
-import { connectionLabels, impactLine, useHealthRead } from "./service-status.ts";
+import { KitButton } from "./kit/KitButton.tsx";
+import { SkeletonBox, SkeletonLine, SkeletonText } from "./Skeleton";
+import { connectionLabels, HealthReadError, impactLine, priceWarning, useHealthRead, type HealthRead, type PriceStatus } from "./service-status.ts";
 import styles from "./ServiceStatus.module.css";
 
 /**
@@ -24,64 +26,85 @@ export function ListsLate({ className }: Readonly<{ className?: string }>) {
   };
   return <div className={clsx(styles.late, className)} data-list-empty="">
     <p className={styles.lateText} role="status">Lists are late. Your balances are safe.</p>
-    <Button loading={trying} loadingLabel="Trying lists again" onClick={retry} size="sm" variant="ghost">Try again</Button>
+    <KitButton loading={trying} loadingLabel="Trying lists again" onClick={retry} size="xs" variant="text">Try again</KitButton>
   </div>;
 }
 
-function useServiceHealth() {
-  const health = useHealthRead();
-  const fresh = health.data && !health.isError && !health.isStale ? health.data : null;
-  const backend = fresh?.backend ?? null;
-  const sui = fresh?.sui.status ?? null;
-  const pending = health.isPending;
-  const online = backend === "healthy" && sui === "healthy";
-  const label = statusLabel(pending, fresh !== null, online);
-  const tone = pending || !fresh ? "unknown" : online ? "healthy" : "degraded";
-  const { you: yourLabel, backend: backendLabel, sui: suiLabel } = connectionLabels(fresh);
-
-  // A failed or stale read says what to do instead of listing "Unknown" twice.
-  const checked = pending || fresh !== null;
-  const impact = checked ? impactLine(backend, sui) : "We can’t check right now.";
-
-  return { health, pending, label, tone, yourLabel, backendLabel, suiLabel, impact, checked };
+function serviceIndicator(warning: string | null, pending: boolean, fresh: HealthRead | null) {
+  if (warning) return { label: warning, tone: "degraded" };
+  if (pending) return { label: "Checking services", tone: "unknown" };
+  if (!fresh) return { label: "Status unavailable", tone: "unknown" };
+  if (fresh.backend !== "healthy" || fresh.sui.status !== "healthy") return { label: "Service disruption", tone: "degraded" };
+  return { label: "Services online", tone: "healthy" };
 }
 
-export function ServiceStatus({ mobile = false, navigation = false, popupId }: Readonly<{ mobile?: boolean; navigation?: boolean; popupId?: string }>) {
+export function useServiceHealth(prices?: PriceStatus, enabled = true) {
+  const health = useHealthRead(enabled);
+  const fresh = health.data && !health.isError && !health.isStale ? health.data : null;
+  const notices = useServiceNotices();
+  const warning = priceWarning(prices) ?? notices.at(0) ?? null;
+  const pending = health.isPending && !warning;
+  const indicator = serviceIndicator(warning, pending, fresh);
+  const connections = health.isPending || fresh ? connectionLabels(fresh) : null;
+  const denied = health.error instanceof HealthReadError && health.error.status === 401;
+  const impact = connections ? impactLine(fresh?.backend ?? null, fresh?.sui.status ?? null)
+    : denied ? "Access required. Reload the page to sign in." : "We can’t check right now.";
+
+  return {
+    prices, denied, pending, notices, ...indicator, connections, impact,
+    refreshing: health.isFetching, refresh: () => { void health.refetch(); },
+  };
+}
+
+export type ServiceHealthView = ReturnType<typeof useServiceHealth>;
+
+export function ServiceNotices({ children }: { children: ReactNode }) {
+  const [byId, setById] = useState<ReadonlyMap<string, string>>(() => new Map());
+  const publish = useMemo(() => (id: string, message: string | null) => {
+    setById(current => {
+      const next = new Map(current);
+      if (message) next.set(id, message);
+      else next.delete(id);
+      return next;
+    });
+  }, []);
+  const notices = useMemo(() => [...new Set(byId.values())], [byId]);
+  return <Publish value={publish}><Notices value={notices}>{children}</Notices></Publish>;
+}
+
+type StatusProps = Readonly<{
+  trigger?: Ref<HTMLButtonElement>;
+  finalFocus?: Popover.Popup.Props["finalFocus"];
+  hotkey?: string;
+  mobile?: boolean;
+  navigation?: boolean;
+  popupId?: string;
+}>;
+
+export function ServiceStatus({ prices, ...props }: StatusProps & { prices?: PriceStatus }) {
+  const status = useServiceHealth(prices);
+  return <ServiceStatusButton {...props} status={status} />;
+}
+
+/** The phone header and Profile share a single health subscription. */
+export function ServiceStatusButton({ trigger, finalFocus, hotkey, mobile = false, navigation = false, status, popupId }: StatusProps & { status: ServiceHealthView }) {
   const container = usePortalContainer();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
-  const [focused, setFocused] = useState(false);
-  const { health, pending, label, tone, yourLabel, backendLabel, suiLabel, impact, checked } = useServiceHealth();
-
-  if (!navigation && tone !== "degraded" && !open && !focused) return null;
-
+  const { pending, label, tone, notices } = status;
   return (
-    <div className={navigation ? styles.navigation : mobile ? styles.mobile : styles.desktop}>
-      <Popover.Root open={open} onOpenChange={setOpen}>
-        <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`} title={navigation ? undefined : label} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+    <div className={placeClass(navigation, mobile)}>
+      <Popover.Root>
+        <Popover.Trigger ref={trigger} className={styles.trigger} aria-label={`Service status: ${label}`}
+          aria-keyshortcuts={hotkey && keyShortcuts(hotkey)} aria-description={notices.join(" ") || undefined} title={tipWithKey("Service status", hotkey)}>
           <StatusIcon pending={pending} tone={tone} />
-          <span className={styles.label}>{navigation ? "Service status" : label}</span>
+          {navigation && <span>Service status</span>}
         </Popover.Trigger>
         <Popover.Portal container={container}>
           <Popover.Positioner sideOffset={8} collisionPadding={16} className={styles.layer}>
-            <Popover.Popup id={popupId} className={styles.popup} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }} finalFocus={() => {
-              if (trigger.current?.getClientRects().length && (navigation || tone === "degraded")) return true;
-              return Array.from(document.querySelectorAll<HTMLButtonElement>("[data-more-navigation]"))
-                .find((button) => button.getClientRects().length > 0) ?? true;
-            }}>
+            <Popover.Popup finalFocus={finalFocus} id={popupId} className={clsx("k-glass-thick", styles.popup)} onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}>
               <Popover.Title className={styles.title}>Service status</Popover.Title>
-              <p className={styles.summary} role="status">{label}</p>
-              {checked ? <dl className={styles.facts}>
-                <div><dt>Your connection</dt><dd>{yourLabel}</dd></div>
-                <div><dt>Backend connection</dt><dd>{backendLabel}</dd></div>
-                <div><dt>Sui connection</dt><dd>{suiLabel}</dd></div>
-              </dl> : null}
-              {impact ? <p className={styles.impact}>{impact}</p> : null}
-              <div className={styles.actions}>
-                {/* TS-4: Refresh is the one action; Close is the quiet way out. */}
-                <Button size="sm" loading={health.isFetching} loadingLabel="Refreshing service status" onClick={() => { void health.refetch(); }}>Refresh</Button>
-                <Popover.Close render={<Button size="sm" variant="ghost" />}>Close</Popover.Close>
-              </div>
+              <StatusDetails status={status}>
+                <Popover.Close render={<KitButton size="xs" variant="text" />}>Close</Popover.Close>
+              </StatusDetails>
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>
@@ -90,13 +113,38 @@ export function ServiceStatus({ mobile = false, navigation = false, popupId }: R
   );
 }
 
-function statusLabel(pending: boolean, fresh: boolean, online: boolean): string {
-  if (pending) return "Checking services";
-  if (!fresh) return "Status unavailable";
-  return online ? "Services online" : "Service disruption";
+function placeClass(navigation: boolean, mobile: boolean): string | undefined {
+  if (navigation) return styles.navigation;
+  if (mobile) return styles.mobile;
+  return styles.desktop;
 }
 
-function StatusIcon({ pending, tone }: Readonly<{ pending: boolean; tone: string }>) {
+/** A round trip not measured yet, at the size of one. */
+const PENDING_TRIP = <SkeletonText>000 ms</SkeletonText>;
+
+export function StatusDetails({ status, children }: Readonly<{ status: ServiceHealthView; children?: ReactNode }>) {
+  const { label, pending, connections, impact, denied, prices, refreshing, refresh } = status;
+  return <>
+    <p className={styles.summary} role="status">{pending ? <SkeletonLine label={label} status={false} /> : label}</p>
+    {status.notices.filter(note => note !== label).map(note => <p key={note} className={styles.impact}>{note}</p>)}
+    {connections || prices ? <dl className={styles.facts}>
+      {prices && <div><dt>Prices</dt><dd className={priceWarning(prices) ? styles.warning : undefined}>{prices === "Recovered" ? "Live" : prices}</dd></div>}
+      {connections && <>
+        <div><dt>Your wait</dt><dd>{connections.you ?? PENDING_TRIP}</dd></div>
+        <div><dt>Services</dt><dd>{connections.backend ?? PENDING_TRIP}</dd></div>
+        <div><dt>Sui connection</dt><dd>{connections.sui ?? PENDING_TRIP}</dd></div>
+      </>}
+    </dl> : null}
+    {impact ? <p className={styles.impact}>{impact}</p> : null}
+    <div className={styles.actions}>
+      {denied ? <KitButton size="xs" onClick={() => window.location.reload()}>Reload</KitButton>
+        : <KitButton size="xs" loading={refreshing} loadingLabel="Refreshing service status" onClick={refresh}>Refresh</KitButton>}
+      {children}
+    </div>
+  </>;
+}
+
+export function StatusIcon({ pending, tone }: Readonly<{ pending: boolean; tone: string }>) {
   if (pending) return <SkeletonBox className={styles.iconSkeleton} round />;
   const symbols: Record<string, string> = { healthy: "", degraded: "!", unknown: "?" };
   return <span className={styles.icon} data-tone={tone} aria-hidden="true">{symbols[tone]}</span>;

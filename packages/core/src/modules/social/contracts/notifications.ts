@@ -114,6 +114,9 @@ export const socialNotificationUnreadNewestSchema = socialNotificationUnreadSche
     description: `GET /api/social/me/notifications/unread?newest=1 200: the unread count (capped at ${NOTIFICATION_UNREAD_CAP}) and the highest unread notification id, or null when none is unread.`,
   });
 
+/** A backend from before `?newest=1` answers the count alone; the poll then only updates the count. */
+export const socialNotificationUnreadResultSchema = z.union([socialNotificationUnreadNewestSchema, socialNotificationUnreadSchema]);
+
 export type SocialNotificationUnreadNewest = Readonly<z.infer<typeof socialNotificationUnreadNewestSchema>>;
 
 export const socialNotificationPageSchema = z
@@ -203,6 +206,32 @@ export const socialNotificationSchema = socialNotificationPageSchema.shape.items
   sub: z.string(),
 });
 
+/**
+ * One row as a browser should read it: unknown fields kept rather than
+ * refused, the way every other V2 read does it (`appHomeCoinSchema`), because
+ * a response schema rejects only wrong fields (Jose, 2026-12-04). The kind
+ * stays an enum — a row whose kind this bundle has no words or badge for
+ * cannot be drawn, so it is dropped below.
+ */
+const wireNotificationSchema = z.looseObject(socialNotificationSchema.shape);
+
+/**
+ * The page a browser reads. A row it cannot parse is left out; the page still
+ * renders the rest.
+ *
+ * The strict `socialNotificationPageSchema` above is what the published JSON
+ * schema and the route tests hold the server to, so a server that emits the
+ * wrong shape is still caught there. Here the reader is what matters, and a
+ * reader losing every notification over one row it does not recognize is a
+ * worse answer than losing that row: a kind added while a tab is open used to
+ * blank the whole page until a reload.
+ */
 export const socialNotificationWirePageSchema = socialNotificationPageSchema.extend({
-  items: z.array(socialNotificationSchema).max(NOTIFICATION_PAGE_MAX_LIMIT),
+  items: z
+    .array(z.unknown())
+    .max(NOTIFICATION_PAGE_MAX_LIMIT)
+    .transform((rows) => rows.flatMap((row) => {
+      const parsed = wireNotificationSchema.safeParse(row);
+      return parsed.success ? [parsed.data] : [];
+    })),
 });

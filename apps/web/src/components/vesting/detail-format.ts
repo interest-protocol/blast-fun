@@ -1,16 +1,7 @@
-import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
-import { MAX_DATE_MS, vestingDate } from "./schedule-display";
-import { displayVestingAmount } from "./amount-display";
+import { MAX_DATE_MS, vestingDate } from "#web/lib/vesting/schedule-display.ts";
+import { displayVestingAmount, exactAmount } from "#web/lib/vesting/amount-display.ts";
 
-export function exactAmount(
-  value: bigint | string,
-  decimals: number | null,
-): string {
-  const raw = formatVestingAmount(value, decimals);
-  const [whole, fraction] = raw.replace(/ atoms$/, "").split(".");
-  const grouped = whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${grouped}${fraction ? `.${fraction}` : ""}${decimals === null ? " atoms" : ""}`;
-}
+export { exactAmount };
 
 export function compactAmount(
   value: bigint | string,

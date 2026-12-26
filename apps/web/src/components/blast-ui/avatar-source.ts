@@ -21,3 +21,8 @@ export function avatarImageSources(url: string): string[] {
   const candidates = xPhotoCandidates(url);
   return candidates.length ? candidates : [url];
 }
+
+/** On a card, keep even a stored thumbnail ahead of replacing the trader's photo with an initial. */
+export function cardAvatarSources(url: string): string[] {
+  return [...new Set([...avatarImageSources(url), url])];
+}

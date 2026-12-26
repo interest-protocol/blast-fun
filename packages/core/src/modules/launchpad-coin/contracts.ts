@@ -77,7 +77,7 @@ export type CoinPage = Readonly<{
 }>;
 
 
-export function launchCoinType(page: CoinPage): string | null {
+export function launchCoinType(page: Pick<CoinPage, "curve" | "fresh">): string | null {
   const curve = page.curve;
   if (curve.state === "available" || curve.state === "stale") return curve.data.launch.coinType;
   return page.fresh.status === "read" ? page.fresh.launch.memeType : null;

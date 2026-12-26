@@ -1,9 +1,9 @@
-import { z } from "zod";
 import {
   SOCIAL_WATCHLIST_KEYS_PATH,
   SOCIAL_WATCHLIST_PATH,
   WATCHLIST_INCLUDE_FOLLOWS,
   socialWatchlistKeysSchema,
+  socialWatchlistNoBodySchema,
   socialWatchlistPageSchema,
   socialWatchlistItemPath,
   type SocialWatchlistKeys,
@@ -18,30 +18,26 @@ import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/compo
  * cached.
  */
 
-/** A `204` has no body. */
-const noBodySchema = z.null();
-
 /** Every saved key, sales and curve coins, newest first. */
 export function fetchWatchlistKeys(options: SocialApiOptions): Promise<ApiResult<SocialWatchlistKeys>> {
   return callSocialApi(options, SOCIAL_WATCHLIST_KEYS_PATH, { method: "GET" }, socialWatchlistKeysSchema);
 }
 
 /**
- * One page of saved presales. `includeFollows` also returns followed presales.
+ * One page of followed presales: those followed with the icon, then those only
+ * the older Follow button knows (`include=follows`).
  */
 export function fetchWatchlistPage(
   options: SocialApiOptions,
   limit: number,
   cursor: string | null = null,
-  includeFollows = false,
 ): Promise<ApiResult<SocialWatchlistPage>> {
-  const query = new URLSearchParams({ limit: String(limit) });
-  if (includeFollows) query.set("include", WATCHLIST_INCLUDE_FOLLOWS);
+  const query = new URLSearchParams({ limit: String(limit), include: WATCHLIST_INCLUDE_FOLLOWS });
   if (cursor) query.set("cursor", cursor);
   return callSocialApi(options, `${SOCIAL_WATCHLIST_PATH}?${query}`, { method: "GET" }, socialWatchlistPageSchema);
 }
 
 /** Stars (`on`) or unstars a presale or curve coin; both are idempotent. */
 export function setWatched(options: SocialApiOptions, presaleId: string, on: boolean): Promise<ApiResult<null>> {
-  return callSocialApi(options, socialWatchlistItemPath(presaleId), { method: on ? "PUT" : "DELETE" }, noBodySchema);
+  return callSocialApi(options, socialWatchlistItemPath(presaleId), { method: on ? "PUT" : "DELETE" }, socialWatchlistNoBodySchema);
 }

@@ -2,16 +2,13 @@ import "server-only";
 import { headers } from "next/headers";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
 import {
-  featuredPresalesAsOf,
   socialPresaleListPath,
   socialPresalePath,
-  type FeaturedPresalesRead,
   type SocialPresaleDetail,
   type SocialPresaleListPage,
-  type SocialPresaleSummary,
 } from "@blast/core/modules/social/contracts/presales.ts";
 import { backendFirstPartyRead } from "#web/modules/partner-api/v1/relay.ts";
-import { readVisiblePage, withoutTestPresalePage, withoutTestPresales } from "#web/lib/test-launches.ts";
+import { readVisiblePage, withoutTestPresalePage } from "#web/lib/test-launches.ts";
 
 type Dependencies = Readonly<{
   headers: () => Promise<Headers>;
@@ -43,11 +40,6 @@ export function presaleBackendPageReads(dependencies: Dependencies) {
         (page) => page.presales.length,
         (page) => page.next_cursor,
       ),
-    featured: async (): Promise<FeaturedPresalesRead> => {
-      const response = await read("/api/social/presales/featured");
-      const { presales } = await json<{ presales: SocialPresaleSummary[] }>(response);
-      return { presales: withoutTestPresales(presales), asOfMs: featuredPresalesAsOf(response.headers) };
-    },
     detail: async (id: string): Promise<SocialPresaleDetail | null> => {
       const response = await read(socialPresalePath(id));
       return response.status === 404
@@ -63,8 +55,4 @@ const reads = () =>
     relay: backendFirstPartyRead,
     origin: SITE_ORIGIN,
   });
-export const readPresaleListFromBackend = (
-  query: Parameters<typeof socialPresaleListPath>[0],
-) => reads().list(query);
-export const readFeaturedPresalesFromBackend = () => reads().featured();
 export const readPresaleFromBackend = (id: string) => reads().detail(id);

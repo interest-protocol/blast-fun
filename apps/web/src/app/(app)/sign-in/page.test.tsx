@@ -29,7 +29,7 @@ async function backHref(next?: string | string[]): Promise<string> {
   const searchParams = Promise.resolve(next === undefined ? {} : { next });
   const html = renderToStaticMarkup((await SignInPage({ searchParams })) as ReactElement);
   assert.match(html, /<h1 class="sr">Sign in<\/h1>/);
-  const hrefs = [...html.matchAll(/<a class="back" href="([^"]*)"/g)].map((match) => match[1]!.replaceAll("&amp;", "&"));
+  const hrefs = [...html.matchAll(/data-page-return="parent"[^>]*href="([^"]*)"/g)].map((match) => match[1]!.replaceAll("&amp;", "&"));
   assert.equal(hrefs.length, 1);
   return hrefs[0]!;
 }
@@ -58,12 +58,12 @@ test("UI-08 (OA-2): inside the Privy session the page is the sign-in sheet's car
     </AppRouterContext>,
   );
   assert.match(html, /<h1 class="sr">Sign in<\/h1><div class="page"><section aria-labelledby="blast-sign-in-page-title" class="card">/);
-  assert.match(html, /<h2 class="title" id="blast-sign-in-page-title">Join Blast<\/h2>/);
+  assert.match(html, /<h2 class="k-title title" id="blast-sign-in-page-title">Join Blast<\/h2>/);
   const methods = [...html.matchAll(/<button[^>]*data-sign-in-method="(\w+)"[^>]*>/g)];
   // Wallet sign-in is offered only once the layout says it is configured (a WalletSessionProvider above).
   assert.deepEqual(methods.map((match) => match[1]), ["x", "google", "wallet"]);
   assert.ok(methods.every((match) => !/disabled/.test(match[0])));
-  assert.match(html, /<\/section><a class="back" href="\/crew\/kai">Back<\/a><\/div>/);
+  assert.match(html, /data-page-return="parent"[^>]*href="\/crew\/kai"/);
 });
 
 test("UI-99: with the feed on, /sign-in and /settings carry the social title form; off, the site default stays", async () => {

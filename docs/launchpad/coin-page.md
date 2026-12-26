@@ -271,7 +271,7 @@ venue list is gone, and blast-infra does not merge them yet.
 
 ## Fees
 
-**Fees and payouts**, the Overview's last group (`apps/web/src/components/launchpad/fees/`),
+**Fees and payouts**, the Overview's last group (`apps/web/src/components/social/bonding/CreatorFees.tsx`),
 reads `GET /v1/launches/{launch_id}/rewards` in the browser, through the market
 route and the validated client (`launchpad-contract/browser-rewards.ts`), and
 re-reads it every 15 s while visible, like Activity and Holders:
@@ -405,7 +405,7 @@ each viewer; slots that need faster data should refresh their own.
   as history.
 - **Action slots** (`CoinActionSlots` in
   `components/launchpad/coin/CoinExecution.tsx`), passed to
-  `coinTerminalSlots(page, actions)`:
+  `coinScreenSlots(page, actions, browserMarket, options)` on the coin page.
   - `trade({ launchId, coinType, poolKey, venue })`, rendered only for
     `curve` and `venue`; the page passes `coinTradeActions` (curve rail for
     `blast_curve`, the migrated-venue rail otherwise, [trades.md](trades.md));
@@ -421,8 +421,8 @@ each viewer; slots that need faster data should refresh their own.
     The coin page fills it with the public Complete migration action
     (`docs/launchpad/migration.md`).
 
-  Each vertical still runs its own fresh preflight before signing; the page's
-  eligibility never authorizes a transaction.
+  The phone loads the ticket when it opens. Every action still runs its own
+  fresh preflight before signing. Page eligibility never authorizes a transaction.
 
 ## Development fixtures
 

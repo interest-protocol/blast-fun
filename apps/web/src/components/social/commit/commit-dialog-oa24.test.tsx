@@ -73,14 +73,13 @@ function commitDialog(): string {
   );
 }
 
-test("OA-24: the commit sheet docks its one primary button to the bottom edge; the presale link stays in its scrollable body", () => {
+test("OA-24: the commit sheet docks its one primary button to the bottom edge, under the terms as rows", () => {
   const html = commitDialog();
-  assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="sheet hasDock trade" open=""/);
-  // The dock keeps the primary action and lock/refund terms visible together.
-  const bodyEnd = html.indexOf('<div class="dock">');
-  assert.ok(html.indexOf('class="purchaseBody"') < html.indexOf('class="sheetLink"'));
-  assert.ok(html.indexOf('class="sheetLink"') < bodyEnd);
-  assert.match(html.slice(bodyEnd), /<p class="commitTerms">Locked until close\. Unallocated payment refunded; full refund if the target is missed\.<\/p>/);
+  assert.match(html, /<dialog aria-labelledby="[^"]+" aria-modal="true" class="k-glass-thick sheet hasDock trade" open=""/);
+  const dock = html.indexOf('<div class="dock"');
+  const order = ['class="mhead"', "You pay", "You get", "Filled now", "If target missed"].map((part) => html.indexOf(part));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? -1) && at < dock), `the coin, the amounts, then the terms, all over the button: ${order}, ${dock}`);
+  assert.match(html.slice(dock), /id="go-/);
 
   assert.equal(html.match(/class="dock"/g)?.length, 1);
   // The sale sheet (every state but open) has no panel, so no dock.
@@ -96,17 +95,25 @@ test("a tiny target and the amount raised stay distinct on the sale sheet", () =
   assert.equal(document.querySelector(".raiseRow")?.textContent, "0.001 USDCof 0.004 USDC");
 });
 
-test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 13px fade, 28px under (21 + the safe area on phones)", () => {
+test("the raise counts one backer as one", () => {
+  const said = ([0, 1, 2] as const).map((participants) => {
+    const html = renderToStaticMarkup(<SaleDialog detail={read({ participants })} nowMs={START} onRequestClose={() => undefined} open />);
+    return new JSDOM(html).window.document.querySelector(".legend > span")?.textContent;
+  });
+  assert.deepEqual(said, ["0 backers", "1 backer", "2 backers"]);
+});
+
+test("OA-24: the dock's geometry is the gate's: sticky at 0, bleeding to the sheet's sides, a 12px fade, 24px under (16 on phones, where the sheet itself clears the home bar)", () => {
   const css = readFileSync(new URL("../../blast-ui/Sheet.module.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const phone = css.slice(css.indexOf("@media (max-width: 760px)"));
   assert.match(css, /\.sheet\.hasDock \{ padding-bottom: 0; \}/);
-  assert.match(css, /\.sheet\.hasDock > :last-child \{ margin-bottom: 21px; \}/);
+  assert.match(css, /\.sheet\.hasDock > :last-child \{ margin-bottom: 16px; \}/);
   assert.match(
     css,
-    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -13px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 13px var\(--sheet-px\) 28px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 13px\);\s*\}/,
+    /\.dock \{\s*position: sticky;\s*bottom: 0;\s*z-index: 2;\s*display: flex;\s*flex-direction: column;\s*margin: -12px calc\(var\(--sheet-px\) \* -1\) 0;\s*padding: 12px calc\(var\(--sheet-px\) - 1px\) 24px;\s*background: linear-gradient\(to bottom, transparent, var\(--card\) 12px\);\s*\}/,
   );
-  assert.match(phone, /\.dock \{ padding-bottom: calc\(21px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
-  assert.match(phone, /\.sheet\.hasDock > :last-child \{ margin-bottom: calc\(21px \+ env\(safe-area-inset-bottom, 0px\)\); \}/);
+  assert.match(phone, /\.scrim \{[^}]*max\(8px, env\(safe-area-inset-bottom, 0px\)\); \}/);
+  assert.match(phone, /\.cta, \.dock \{ padding-bottom: 16px; \}/);
 });
 
 test("OA-24: the sale sheet's bar wears funded and cancelled; open and trading keep the pink fill", () => {

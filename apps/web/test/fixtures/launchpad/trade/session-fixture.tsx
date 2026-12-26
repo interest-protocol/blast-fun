@@ -1,4 +1,4 @@
-import { createContext, use, useState, type ReactNode } from "react";
+import { createContext, use, useLayoutEffect, useState, type ReactNode } from "react";
 import type { ActionState } from "../../../../src/components/launchpad/transaction/action-machine.ts";
 import type { ActionController } from "../../../../src/components/launchpad/transaction/controller.ts";
 import type { CurveTradeInput } from "../../../../src/components/launchpad/trade/curve-adapter.ts";
@@ -36,7 +36,10 @@ function makeSession() {
 }
 const Context = createContext<CurveTradeSession | null>(null);
 export function CurveTradeProvider({ children }: Readonly<{ children: ReactNode }>) {
-  const [instance] = useState(() => { const instance = makeSession(); sessions.push(instance); return instance; });
+  // Suspense can discard a render before any wallet or subscriptions mount.
+  // Count every committed session so a remount still fails the recovery test.
+  const [instance] = useState(makeSession);
+  useLayoutEffect(() => { sessions.push(instance); }, [instance]);
   return <Context value={instance.session}>{children}</Context>;
 }
 export function useCurveTrade(): CurveTradeSession {

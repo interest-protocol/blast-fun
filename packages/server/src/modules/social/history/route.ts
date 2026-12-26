@@ -50,7 +50,7 @@ export async function readLikes(db: Social, owner: string, hidden: readonly stri
   config: Awaited<ReturnType<typeof getSocialConfig>>, artwork: boolean): Promise<HistoryLike[]> {
   const result = await db.read<{ entry_id: string; at: string }>(
     `SELECT entry_id, floor(extract(epoch FROM created_at) * 1000)::bigint AS at FROM social_reactions
-      WHERE account_id = $1 AND reaction = 'rocket' ORDER BY created_at DESC, entry_id LIMIT $2`, [owner, HISTORY_LIMIT]);
+      WHERE account_id = $1 AND reaction = 'rocket' AND entry_id NOT LIKE 't:%' ORDER BY created_at DESC, entry_id LIMIT $2`, [owner, HISTORY_LIMIT]);
   const entries = await visibleLikedEntries(db, result.rows.map(row => row.entry_id), {
     bigCommitUsd: config.big_commit_usd, bigTradeUsd: config.big_trade_usd,
   });

@@ -3,7 +3,7 @@
  * percentage every bps figure reads as.
  */
 
-import { exactText, fixedExact } from "./exact-amount.ts";
+import { exactText, fixedExact, MINUS } from "./exact-amount.ts";
 
 const ALL_BPS = 10_000n;
 const ALL_BPS_NUMBER = 10_000;
@@ -22,7 +22,7 @@ export function minimumOut(expected: bigint, slippageBps: bigint): bigint {
 export function bpsPercent(bps: bigint | number): string {
   const value = BigInt(bps);
   const text = exactText({ n: value < 0n ? -value : value, scale: 2 });
-  return `${value < 0n ? "-" : ""}${text}%`;
+  return `${value < 0n ? MINUS : ""}${text}%`;
 }
 
 /** Basis points as a plain ratio for bars and rings: `7500` → `0.75`, `12500` → `1.25`. */

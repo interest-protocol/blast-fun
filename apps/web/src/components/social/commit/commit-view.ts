@@ -2,8 +2,7 @@ import type { AllowlistProof } from "@interest-protocol/blast-sdk/presale";
 
 import type { CommitFacts } from "./commit-kit";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, qm, qp, qs, qty, quoteOf, readsInCoin, timeLeft, usd, venueName, personName } from "@blast/core/web/format.ts";
-import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
+import { atomsValue, qm, qs, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
@@ -64,7 +63,7 @@ export type CommitSaleRead = Readonly<{
     min_commitment_atoms: string | null;
     wallet_cap_atoms: string | null;
   }>;
-  terms: Readonly<{ eligible_uncapped_from_ms?: number; public_buy?: NonNullable<SocialPresaleDetail["terms"]>["public_buy"]; buyer_vesting?: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; presale_price_usd: string | null; presale_price_quote: string | null; supply: Readonly<{ total: string }> }> | null;
+  terms: Readonly<{ eligible_uncapped_from_ms?: number; public_buy?: NonNullable<SocialPresaleDetail["terms"]>["public_buy"]; buyer_vesting?: NonNullable<SocialPresaleDetail["terms"]>["buyer_vesting"]; presale_price_usd: string | null; presale_price_quote: string | null; launch_price_usd?: string | null; launch_price_quote?: string | null; supply: Readonly<{ total: string }> }> | null;
   vesting: Readonly<{ start_ms: number; cliff_end_ms: number; end_ms: number }> | null;
 }>;
 
@@ -195,12 +194,27 @@ function refreshCommitQuote(facts: CommitFacts, nowMs: number): CommitFacts {
   };
 }
 
-/** Re-evaluate the cached price and eligibility as the hold or public window progresses. */
-export function commitFactsAt(facts: CommitFacts, nowMs: number): CommitFacts;
-export function commitFactsAt(facts: CommitFacts | null, nowMs: number): CommitFacts | null;
-export function commitFactsAt(facts: CommitFacts | null, nowMs: number): CommitFacts | null {
+/** Whether one read of a sale is older than another. Nothing leaves an open sale, so the smaller raise is the older one. */
+export function isOlderRead(read: CommitSaleRead, other: CommitSaleRead): boolean {
+  const raised = ({ presale }: CommitSaleRead) => atomsValue(presale.raised_atoms, presale.quote_decimals) ?? 0;
+  return raised(read) < raised(other);
+}
+
+/** A sale's read with the raise of a newer read of it. */
+export function withRaise(detail: CommitSaleRead, newer: CommitSaleRead | undefined): CommitSaleRead {
+  if (!newer || !isOlderRead(detail, newer)) return detail;
+  const { raised_atoms, raised_usd, fill_bps, participants } = newer.presale;
+  return { ...detail, presale: { ...detail.presale, raised_atoms, raised_usd, fill_bps, participants } };
+}
+
+/** The cached facts now: their price and eligibility as the hold or public window progresses, and the raise of `newer`, a later read of the sale. */
+export function commitFactsAt(facts: CommitFacts, nowMs: number, newer?: CommitSaleRead): CommitFacts;
+export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: CommitSaleRead): CommitFacts | null;
+export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: CommitSaleRead): CommitFacts | null {
   if (!facts) return null;
   facts = refreshCommitQuote(facts, nowMs);
+  const detail = withRaise(facts.detail, newer);
+  if (detail !== facts.detail) facts = { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
   if (!facts.sale || !publicBuyActive(facts.detail, nowMs)) return facts;
   const hardCapFrom = facts.detail.terms?.public_buy?.hard_cap_from_ms;
   const hardCapped = hardCapFrom != null && hardCapFrom <= nowMs;
@@ -238,9 +252,6 @@ export function commitViewerOf(input: Readonly<{
   const sui = walletCoin(input.wallet, SUI_COIN_TYPE);
   const sale = input.sale;
   const quote = sale?.quoteType ? walletCoin(input.wallet, sale.quoteType) : null;
-  // R3-41: what the wallet already holds in the sale, in the sale's own coin from its atoms (no price needed).
-  const atoms = input.entry?.mine?.claim_wallet_commitment_atoms;
-  const committed = input.sale === null ? null : atomsValue(atoms, input.sale.quoteDecimals ?? COMMIT_COIN_DECIMALS[input.sale.quoteCoin]);
   return {
     usdc: usdc.amount,
     sui: sui.amount,
@@ -250,8 +261,20 @@ export function commitViewerOf(input: Readonly<{
       quoteBalance: quote.amount,
       quoteUsd: commitQuoteUsd(sale, { quoteCoin: sale.quoteCoin, quoteUsd: quote.usdPrice, suiUsd: sui.usdPrice }),
     } : {}),
-    committed: committed ?? 0,
+    committed: sale ? ownCommitment(sale, input.entry).wallet : 0,
     allowlist: input.allowlist,
+  };
+}
+
+/**
+ * R3-41: what the viewer has in the sale, in its own coin from its atoms (no price needed). `wallet`: from the wallet
+ * they pay with, which its limit and minimum count. `total`: from all their linked wallets, as the presale's page says it.
+ */
+export function ownCommitment(sale: CommitSale, entry: SocialPresaleViewerEntry | null | undefined): Readonly<{ wallet: number; total: number }> {
+  const decimals = sale.quoteDecimals ?? COMMIT_COIN_DECIMALS[sale.quoteCoin];
+  return {
+    wallet: atomsValue(entry?.mine?.claim_wallet_commitment_atoms, decimals) ?? 0,
+    total: atomsValue(entry?.mine?.commitment_atoms, decimals) ?? 0,
   };
 }
 
@@ -287,37 +310,27 @@ export function sourceThroughName(item: FeedItem | null, viewerCallsign: string 
   return personName(actor).split(" ")[0] ?? actor.callsign;
 }
 
-export type SaleFact = Readonly<{ label: string; value: string; note: string | null }>;
-
-function buyerVestingFact(buyer: NonNullable<CommitSaleRead["terms"]>["buyer_vesting"]): SaleFact {
-  if (buyer === undefined) return { label: "Buyer vesting", value: "Unavailable", note: "check the presale page" };
-  if (buyer === null) return { label: "Buyer vesting", value: "None", note: "full allocation at claim" };
-  return { label: "Buyer vesting", value: `Over ${vestingDurationText(Number(buyer.duration_ms))}`, note: `From your claim${buyer.cliff_ms !== "0" ? ` · ${vestingDurationText(Number(buyer.cliff_ms))} cliff` : ""}` };
+/** What the whole coin is worth at the backers' price, and at the price its pool opens with. */
+export function saleMcaps(detail: CommitSaleRead): Readonly<{ entry: string | null; launch: string | null }> {
+  return {
+    entry: saleMcap(detail, detail.terms?.presale_price_usd ?? null, detail.terms?.presale_price_quote ?? null),
+    launch: saleMcap(detail, detail.terms?.launch_price_usd ?? null, detail.terms?.launch_price_quote ?? null),
+  };
 }
 
-/** The three fact tiles of §11, with the reference's own words and formats. */
-export function saleFacts(detail: CommitSaleRead): readonly SaleFact[] {
+/** A per-token price times the total supply, compact: in dollars for a USDC sale, in the coin for any other (R3-40, `qs`), exact from the atoms. */
+function saleMcap(detail: CommitSaleRead, priceUsd: string | null, priceQuote: string | null): string | null {
   const quote = quoteOf(detail.presale);
-  const price = decimal(detail.terms?.presale_price_usd ?? null);
-  const supply = atomsValue(detail.terms?.supply.total ?? null, detail.presale.sale_decimals);
-  // R3-40: a SUI sale's price and FDV read in SUI (`qp`, `qs`), the FDV exact from the price and the supply's atoms.
-  const coinPrice = exactDecimal(detail.terms?.presale_price_quote ?? null);
   const total = detail.terms?.supply.total ?? null;
-  const coinFdv = coinPrice === null || total === null || !/^(0|[1-9][0-9]*)$/.test(total)
-    ? null
-    : qs({ symbol: quote.symbol, decimals: coinPrice.scale + detail.presale.sale_decimals }, { usd: null, atoms: (coinPrice.n * BigInt(total)).toString() });
-  const coin = readsInCoin(quote);
-  const priceText = coin ? qp(quote, { usd: null, quote: detail.terms?.presale_price_quote ?? null }) : price === null ? null : usd(price, 6);
-  const fdvText = coin ? coinFdv : price === null || supply === null ? null : short(price * supply);
-  return [
-    { label: "Presale price", value: priceText ?? "—", note: `per ${detail.presale.symbol}` },
-    {
-      label: "FDV at presale",
-      value: fdvText ?? "—",
-      note: supply === null ? null : `${qty(supply)} supply`,
-    },
-    buyerVestingFact(detail.terms?.buyer_vesting),
-  ];
+  if (readsInCoin(quote)) {
+    const coinPrice = exactDecimal(priceQuote);
+    return coinPrice === null || total === null || !/^(0|[1-9][0-9]*)$/.test(total)
+      ? null
+      : qs({ symbol: quote.symbol, decimals: coinPrice.scale + detail.presale.sale_decimals }, { usd: null, atoms: (coinPrice.n * BigInt(total)).toString() });
+  }
+  const price = decimal(priceUsd);
+  const supply = atomsValue(total, detail.presale.sale_decimals);
+  return price === null || supply === null ? null : short(price * supply);
 }
 
 /**
@@ -350,22 +363,5 @@ export function saleDialogLine(detail: CommitSaleRead, nowMs: number): string {
     default:
       return `Closes in ${timeLeft(Math.max(0, sale.end_ms - nowMs))}.`;
   }
-}
-
-/**
- * The footer link of the sale dialog, and *only* of the sale dialog: a quiet
- * `sheet-link` with a chevron next to a primary action (a pending sale's
- * "Notify me"), and a full-width line button when it stands alone.
- *
- * **This is the reference's rule, and it is the opposite of what
- * `FEATURE-MAP-R3.md` §11 and `R3-DELTA.md` §11 both say.** Driven in the
- * gate: a pending sale renders `a.sheet-link` and every other state renders
- * `a.btn.btn-line.btn-lg.btn-block`. The reference's own comment says why
- * ("next to a primary action it is a quiet link, as in the Blast dialog;
- * alone it is the button"). Recorded in the ticket as a documentation defect,
- * not resolved here: the gate wins (OA-23).
- */
-export function saleFooterLinkStyle(phase: PresalePhase): "quiet" | "button" {
-  return phase === "pending" ? "quiet" : "button";
 }
 

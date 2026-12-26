@@ -1141,7 +1141,7 @@ test("a set past the per-IP pools is refused after its removals; a full process 
   }
 });
 
-test("one address adds at most 48 pools a minute; one socket sends at most 10 sets a minute, then one refusal", async () => {
+test("one address adds at most 144 pools a minute; one socket sends at most 10 sets a minute, then one refusal", async () => {
   const { live, server, open } = harness();
   try {
     const [one, two, three] = [open("activity=true"), open("activity=true"), open("activity=true")];
@@ -1157,16 +1157,13 @@ test("one address adds at most 48 pools a minute; one socket sends at most 10 se
     assert.equal(rate.held.pools.length, 2, "a rate refusal changes nothing");
     sendSet(one, 12, []);
     assert.equal((await one.closed).code, LIVE_CLOSE.message, "a second set over the rate closes");
-    for (let i = 1; i < 10; i++) {
-      assert.equal((await set(two, i, [pool(100 + 2 * i), pool(101 + 2 * i)])).ok, true);
+    // 20 so far; five full sets make it 140.
+    for (let i = 1; i <= 5; i++) {
+      assert.equal((await set(two, i, rowsOf(100 * i, 24))).ok, true);
     }
-    assert.equal((await set(two, 10, [pool(200)])).ok, true);
-    const last = Array.from({ length: LIVE_SOCKET.perIp.addedPoolsPerMinute - 39 }, (_, i) =>
-      pool(300 + i),
-    );
-    assert.equal((await set(three, 1, last)).ok, true, "the 48th added pool");
-    const churn = await set(three, 2, [pool(399)]);
-    assert.equal(churn.reason, "churn", "the 49th");
+    assert.equal((await set(three, 1, rowsOf(600, 4))).ok, true, "the 144th added pool");
+    const churn = await set(three, 2, [pool(699)]);
+    assert.equal(churn.reason, "churn", "the 145th");
     assert.ok(churn.retry_ms! > 0 && churn.retry_ms! <= 60_000);
     assert.deepEqual(churn.held.pools, [], "its removal applied");
     for (const client of [one, two, three]) {
@@ -1207,11 +1204,42 @@ test("one address adds at most 48 pools a minute; one socket sends at most 10 se
   }
 });
 
+test("a first minute on Home, Trending, Home again and eight coin pages in a second tab is never refused", async () => {
+  const { live, server, open } = harness();
+  const coins = trackedPoolCoins().map(({ coinType }) => coinType);
+  const [launches, trending] = [coins.slice(0, 6), coins.slice(6, 12)];
+  try {
+    const [home, pages] = [open("activity=true"), open("activity=true")];
+    await admitted(home);
+    await admitted(pages);
+    const boards = [
+      [rowsOf(1, 16), launches],
+      [rowsOf(101, 3), trending],
+      [rowsOf(1, 16), launches],
+    ] as const;
+    for (const [i, [rows, shown]] of boards.entries()) {
+      const answer = await set(home, i + 1, rows, shown, { trade_cues: true });
+      assert.deepEqual([answer.ok, answer.held.pools], [true, rows], `board ${i + 1}`);
+    }
+    for (let page = 1; page <= 8; page++) {
+      const curveAndVenue = [pool(200 + page), pool(300 + page)];
+      const coin = coins.at(-page)!;
+      const answer = await set(pages, page, curveAndVenue, [coin], { swap_coin: coin });
+      assert.deepEqual([answer.ok, answer.held.pools], [true, curveAndVenue], `coin page ${page}`);
+    }
+    await closeAndWait(live, home);
+    await closeAndWait(live, pages);
+  } finally {
+    server.stop(true);
+  }
+});
+
 test("an open's pools share the churn budget; pools the address already holds cost nothing", async () => {
   const { live, server, open } = harness();
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
+    await spendAllBut({ live, open }, 48);
     const first = open(url(1, 24));
     await admitted(first);
     const sameRows = open(url(1, 24));
@@ -1223,7 +1251,7 @@ test("an open's pools share the churn budget; pools the address already holds co
     assert.equal(
       (await open(url(201, 1)).closed).code,
       LIVE_CLOSE.perIp,
-      "the 49th new pool in a minute, with room in the address's share",
+      "one new pool past the minute's budget, with room in the address's share",
     );
     for (const client of [first, sameRows]) {
       client.ws.close();
@@ -1245,12 +1273,13 @@ test("a reconnect never pays churn or hits a resume cap: set 24, drop twice, and
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   const rows = Array.from({ length: 24 }, (_, i) => pool(1 + i));
   try {
-    // Another tab spends the rest of the minute's budget, so any charge on a reconnect would refuse it.
+    // Other tabs spend the rest of the minute's budget, so any charge on a reconnect would refuse it.
+    await spendAllBut({ live, open }, 48);
     const other = open(url(101, 24));
     await admitted(other);
     let tab = open("activity=true");
     await admitted(tab);
-    assert.equal((await set(tab, 1, rows)).ok, true, "48 pools added this minute");
+    assert.equal((await set(tab, 1, rows)).ok, true, "the budget is spent");
     for (let drop = 1; drop <= 2; drop++) {
       tab.ws.close();
       await until(() => live.stats().sockets === 1);
@@ -1273,6 +1302,7 @@ test("a refused open costs no churn", async () => {
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
+    await spendAllBut({ live, open }, 48);
     for (const first of [1, 25]) {
       assert.equal((await open(url(first, 24), "junk").closed).code, LIVE_CLOSE.ticket);
     }
@@ -1296,7 +1326,8 @@ test("two opens at the edge of the churn budget do not both pass while Redis ans
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
-    // 40 pools added this minute, 16 still held, so the address's pool share has room for both opens.
+    // 8 left this minute and 16 pools held, so the address's pool share has room for both opens.
+    await spendAllBut({ live, open }, 48);
     const tab = open("activity=true");
     await admitted(tab);
     const rows = (first: number, count: number) =>
@@ -1307,7 +1338,7 @@ test("two opens at the edge of the churn budget do not both pass while Redis ans
     shared.admitting = new Promise((resolve) => {
       admit = resolve;
     });
-    // 40 of 48 used: each open alone fits, both together do not.
+    // Each open alone fits in the 8 left, both together do not.
     const first = open(url(201, 8));
     await until(() => live.stats().sockets === 2);
     const second = open(url(301, 8));
@@ -1395,6 +1426,21 @@ const rowsUrl = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
 const rowsOf = (first: number, count: number) =>
   Array.from({ length: count }, (_, i) => pool(first + i));
+/** Pays for new pools until the address has `left` in its minute, on a tab that leaves again. */
+const spendAllBut = async (
+  { live, open }: Pick<ReturnType<typeof harness>, "live" | "open">,
+  left: number,
+) => {
+  const tab = open("activity=true");
+  await admitted(tab);
+  const total = LIVE_SOCKET.perIp.addedPoolsPerMinute - left;
+  for (let paid = 0, seq = 1; paid < total; paid += 24, seq++) {
+    const count = Math.min(24, total - paid);
+    assert.equal((await set(tab, seq, rowsOf(10_001 + paid, count))).ok, true);
+  }
+  await closeAndWait(live, tab);
+};
+
 /** A churn clock the test moves by hand. */
 const fakeClock = () => {
   const clock = { at: 1_000_000_000, now: () => clock.at };
@@ -1435,9 +1481,10 @@ test("a socket cycling one pool pays again once its paid stamp is a minute old",
     }
     // At 76 s the paid stamp from 10 s is gone: spend the budget, then the rejoin must pay and is refused.
     clock.at = 1_000_000_000 + 76_000;
+    await spendAllBut({ live, open }, 48);
     const spender = open(rowsUrl(101, 24));
     await admitted(spender);
-    assert.equal((await set(spender, 1, rowsOf(201, 24))).ok, true, "48 paid this minute");
+    assert.equal((await set(spender, 1, rowsOf(201, 24))).ok, true, "the budget is spent");
     const again = open(P);
     await admitted(again);
     assert.match(
@@ -1454,11 +1501,12 @@ test("a socket cycling one pool pays again once its paid stamp is a minute old",
 test("a set gets no let-go window: flipping between two rows pays every re-add", async () => {
   const { live, server, open } = harness();
   try {
+    await spendAllBut({ live, open }, 48);
     const tab = open(rowsUrl(1, 24));
     await admitted(tab);
-    assert.equal((await set(tab, 1, rowsOf(101, 24))).ok, true, "48 paid");
+    assert.equal((await set(tab, 1, rowsOf(101, 24))).ok, true, "the budget is spent");
     const flip = await set(tab, 2, rowsOf(1, 24));
-    assert.equal(flip.reason, "churn", "the re-add pays, past 48");
+    assert.equal(flip.reason, "churn", "the re-add pays, past the budget");
     await closeAndWait(live, tab);
   } finally {
     server.stop(true);
@@ -1478,6 +1526,7 @@ test("reconnects inside the minute after a paid close are free; the next one aft
     clock.now,
   );
   try {
+    await spendAllBut({ live, open }, 48);
     let tab = open(rowsUrl(1, 24));
     await admitted(tab);
     clock.at += 5_000;
@@ -1496,6 +1545,7 @@ test("reconnects inside the minute after a paid close are free; the next one aft
     assert.match(other.messages[0]!, /^event: status/);
     // 66 s after the paid close: the rows pay again, and fit because the first payment expired.
     clock.at = 1_000_000_000 + 71_000;
+    await spendAllBut({ live, open }, 48);
     tab = open(rowsUrl(1, 24));
     await admitted(tab);
     assert.match(tab.messages[0]!, /^event: status/, "charged, not refused");
@@ -1526,10 +1576,11 @@ test("a set re-adding cue pools and a tape a sibling socket streams pays nothing
     return until(() => answers(client).length === seq).then(() => answers(client)[seq - 1]!);
   };
   try {
+    await spendAllBut({ live, open }, 48);
     const first = open(`activity=true&price_coin=${trackedCoin}`);
     await admitted(first);
     assert.equal((await watch(first, 1)).ok, true);
-    // Its cue pools and both tapes are paid; spend the rest of the 48 on rows.
+    // Its cue pools and both tapes are paid; spend the rest of the budget on rows.
     const topics =
       trackedCuePools([trackedCoin], true).length +
       trackedSwapCoins([trackedCoin], { tradeCues: true, swapCoin: tape }).length;
@@ -1569,6 +1620,7 @@ test("a paid cue pool gets the reconnect minute when its socket closes", async (
   const cuePools = trackedCuePools([trackedCoin], true);
   const topics = cuePools.length + trackedSwapCoins([trackedCoin], { tradeCues: true }).length;
   try {
+    await spendAllBut({ live, open }, 48);
     const watcher = open(`activity=true&price_coin=${trackedCoin}`);
     await admitted(watcher);
     assert.equal(
@@ -1599,6 +1651,7 @@ test("an open closed while Redis answers frees its churn reservation at once", a
   const shared = store();
   const { live, server, open } = harness(undefined, false, shared);
   try {
+    await spendAllBut({ live, open }, 48);
     const paid = open(rowsUrl(1, 24));
     await admitted(paid);
     shared.claims = [];
@@ -1668,7 +1721,8 @@ const topicsOf = (tab: Pick<Tab, "pools" | "cue">) =>
  *   lets go of a row or cue pool once it holds it as neither;
  * - a `set` pays for every other added pool, re-adds included;
  * - a request is refused when payments this minute, plus the distinct pools it and the opens
- *   waiting on Redis would still pay for (each open counting what it reserved), pass 48.
+ *   waiting on Redis would still pay for (each open counting what it reserved), pass the budget.
+ * All but 48 of the first minute's budget is spent before the first step, so runs reach its end.
  */
 class ChurnRun {
   readonly random: () => number;
@@ -1690,7 +1744,6 @@ class ChurnRun {
     readonly run: number,
   ) {
     this.random = mulberry32(seed + run);
-    this.shared.claims = this.claims;
     this.harness = harness(
       undefined,
       false,
@@ -1869,6 +1922,10 @@ class ChurnRun {
   }
   async play(steps: number) {
     try {
+      const spent = LIVE_SOCKET.perIp.addedPoolsPerMinute - 48;
+      await spendAllBut(this.harness, 48);
+      this.payments.push(...Array.from({ length: spent }, () => this.clock.at));
+      this.shared.claims = this.claims;
       for (let step = 0; step < steps; step++) {
         await this.step();
       }
@@ -1916,6 +1973,9 @@ test("a relay that refuses the subscribe costs no churn", async () => {
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
+    relay.refuse = false;
+    await spendAllBut({ live, open }, 48);
+    relay.refuse = true;
     for (const first of [1, 25]) {
       assert.equal((await open(url(first, 24)).closed).code, LIVE_CLOSE.busy);
     }
@@ -1939,12 +1999,13 @@ test("after the relay closes a socket, its reconnect is free", async () => {
   const url = (first: number, count: number) =>
     Array.from({ length: count }, (_, i) => `pool=${pool(first + i)}`).join("&");
   try {
+    await spendAllBut({ live, open }, 48);
     const other = open(url(101, 24));
     await admitted(other);
     const tab = open(url(1, 24));
     await admitted(tab);
-    // 48 added this minute; the relay ends the tab's stream (slow, or its own stop).
-    subs[1]!.sink.close();
+    // The budget is spent; the relay ends the tab's stream (slow, or its own stop).
+    subs.at(-1)!.sink.close();
     assert.equal((await tab.closed).code, LIVE_CLOSE.done);
     const again = open(url(1, 24));
     await admitted(again);

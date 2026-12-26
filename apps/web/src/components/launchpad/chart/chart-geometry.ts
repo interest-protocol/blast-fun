@@ -69,20 +69,8 @@ export type ChartGeometry = Readonly<{
 /** A canonical price string as a number, for placement only. */
 const place = (price: string) => Number(price);
 
-/**
- * Places the series' candles on one time axis from `from` (or the first
- * candle) to the later of the last candle's end and `chainTime` (the
- * committed checkpoint's time). In the bucket that holds the migration, the
- * curve's candle is drawn in the part before the marker and the venue's in
- * the part after it, so no candle crosses the committed boundary. Null when
- * there is nothing to draw.
- */
-export function chartGeometry(
-  series: readonly DrawnSeries[],
-  migration: MigrationMarker | null,
-  from: number | undefined,
-  chainTime: number | null,
-): ChartGeometry | null {
+/** Both renderers need the bounds. Only the static plot needs a coordinate for every wick. */
+export function chartExtents(series: readonly DrawnSeries[], from: number | undefined, chainTime: number | null) {
   const drawn = series.filter(({ page, carriedClose }) => page.candles.length > 0 || carriedClose);
   if (drawn.length === 0) return null;
   const interval = drawn[0].page.interval;
@@ -97,12 +85,36 @@ export function chartGeometry(
     ...drawn.flatMap(({ opening }) => opening ? [candleBucketStart(interval, opening.timestampMs)] : []),
   );
   const end = live && chainTime !== null ? chainTime : Math.max(chainTime ?? 0, ...all.map((candle) => candle.bucketStart + ms), start + 1);
-  const x = (time: number) => ((time - start) / (end - start)) * CHART_WIDTH;
-
   const highPrices = [...all.map(({ high }) => high), ...carries.map(({ price }) => price)];
   const lowPrices = [...all.map(({ low }) => low), ...carries.map(({ price }) => price)];
   const highest = highPrices.reduce((top, price) => place(price) > place(top) ? price : top);
   const lowest = lowPrices.reduce((bottom, price) => place(price) < place(bottom) ? price : bottom);
+  return { start, end, highest, lowest };
+}
+
+/**
+ * Places the series' candles on one time axis from `from` (or the first
+ * candle) to the later of the last candle's end and `chainTime` (the
+ * committed checkpoint's time). In the bucket that holds the migration, the
+ * curve's candle is drawn in the part before the marker and the venue's in
+ * the part after it, so no candle crosses the committed boundary. Null when
+ * there is nothing to draw.
+ */
+export function chartGeometry(
+  series: readonly DrawnSeries[],
+  migration: MigrationMarker | null,
+  from: number | undefined,
+  chainTime: number | null,
+): ChartGeometry | null {
+  const bounds = chartExtents(series, from, chainTime);
+  if (!bounds) return null;
+  const { start, end, highest, lowest } = bounds;
+  const drawn = series.filter(({ page, carriedClose }) => page.candles.length > 0 || carriedClose);
+  const interval = drawn[0].page.interval;
+  const ms = candleIntervalMs(interval);
+  const all = drawn.flatMap(({ page }) => page.candles);
+  const x = (time: number) => ((time - start) / (end - start)) * CHART_WIDTH;
+
   const [high, low] = [place(highest), place(lowest)];
   const pad = high === low ? Math.max(high * 0.05, Number.MIN_VALUE) : 0;
   const y = (price: string) => PRICE_TOP + ((high + pad - place(price)) / (high - low + 2 * pad)) * (PRICE_BOTTOM - PRICE_TOP);

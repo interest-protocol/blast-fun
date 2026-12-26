@@ -1,0 +1,35 @@
+/* One row under the map: the day, the slider, and the way back to now. Both ends keep their width, so a drag moves nothing. */
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) 3.5rem;
+  align-items: center;
+  gap: .5rem;
+  padding-inline: .25rem;
+}
+
+.label {
+  font-size: .9375rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+/* Over the foot of the map, clear of its zoom buttons, so it takes no room of its own. */
+.failed {
+  position: absolute;
+  z-index: 2;
+  inset-block-end: calc(100% + 1rem);
+  inset-inline-start: .5rem;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 0;
+  padding: .25rem .25rem .25rem .75rem;
+  border-radius: var(--rd-m);
+  background: var(--raised);
+  box-shadow: var(--sh-1);
+  font-size: .875rem;
+  color: var(--ink);
+}

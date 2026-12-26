@@ -16,12 +16,12 @@ const answered = (candles: ReturnType<typeof candle>[]) => ({ state: "available"
 
 type Hooks = Readonly<{ controls: ReturnType<typeof useCoinChartControls>; entry: ReturnType<typeof useEntryRange> }>;
 
-function harness(t: test.TestContext) {
+function harness(t: test.TestContext, native = true) {
   const root = createRoot(dom.document.createElement("div"));
   t.after(async () => { await act(() => root.unmount()); });
   let hooks: Hooks | null = null;
   function Probe({ initial, seeded }: Readonly<{ initial: ChartControls; seeded: boolean }>) {
-    hooks = { controls: useCoinChartControls(true, initial, true, true, seeded, () => "1d"), entry: useEntryRange() };
+    hooks = { controls: useCoinChartControls(true, initial, native, native, seeded, () => "1d"), entry: useEntryRange() };
     return null;
   }
   return {
@@ -92,4 +92,85 @@ test("a saved interval can adapt to this coin but a link or a new manual choice 
   const linked = harness(t);
   await linked.render({ range: "all", interval: "1h" });
   assert.equal(linked.hooks.controls.chosen, true);
+});
+
+test("an interval picked on its button leaves Live at that interval; a range tile from Live restores the range's own", async (t) => {
+  dom.window.history.replaceState(null, "", "/coin/x");
+  dom.window.localStorage.setItem("blast.coin-chart.controls", "range=all&interval.all=4h");
+  t.after(() => dom.window.localStorage.removeItem("blast.coin-chart.controls"));
+  const live = harness(t);
+  await live.render({ range: "live", interval: "1s" });
+  await act(async () => { live.hooks.controls.commit({ range: "all", interval: "5m" }, true, undefined, true); });
+  assert.deepEqual(live.hooks.controls.controls, { range: "all", interval: "5m" }, "the picked interval, not All's saved 4h");
+
+  const tile = harness(t);
+  await tile.render({ range: "live", interval: "1s" });
+  await act(async () => { tile.hooks.controls.commit({ range: "all", interval: "15m" }); });
+  assert.deepEqual(tile.hooks.controls.controls, { range: "all", interval: "4h" }, "a range pick still restores All's saved interval");
+});
+
+test("Launch restores the visible overview after zooming without saving it for other coins", async (t) => {
+  dom.window.history.replaceState(null, "", "/coin/x");
+  dom.window.localStorage.removeItem("blast.coin-chart.controls");
+  t.after(() => dom.window.localStorage.removeItem("blast.coin-chart.controls"));
+  const chart = harness(t);
+  await chart.render({ range: "all", interval: "1h" });
+  await act(async () => { chart.hooks.controls.commit({ range: "6h", interval: "5m" }, true, { range: "all", interval: "4h" }); });
+  await act(async () => { chart.hooks.controls.commit({ range: "all", interval: "15m" }); });
+  assert.deepEqual(chart.hooks.controls.controls, { range: "all", interval: "4h" });
+  assert.equal(new URLSearchParams(dom.window.localStorage.getItem("blast.coin-chart.controls") ?? "").has("interval.all"), false);
+});
+
+test("an explicit pool interval saves even when it matches the fetch beneath the overview", async t => {
+  const key = "blast.coin-chart.controls";
+  const { history, location, localStorage } = dom.window;
+  const url = location.href;
+  const blastListContent = { "coin-activity:launch": "trades" };
+  history.replaceState({ blastListContent }, "", "/coin/legacy");
+  t.after(() => { history.replaceState(null, "", url); localStorage.removeItem(key); });
+  const chart = harness(t, false);
+  const initial = { interval: "15m", range: "all" } as const;
+  await chart.render(initial, false);
+  await act(async () => { chart.hooks.controls.commit(initial, true, { interval: "4h", range: "all" }); });
+  assert.equal(new URLSearchParams(localStorage.getItem(key) ?? "").get("interval"), "15m");
+  assert.deepEqual(history.state.blastListContent, blastListContent);
+});
+
+test("switching a pool range restores its fitted Launch without pinning an interval on the next coin", async t => {
+  const key = "blast.coin-chart.controls";
+  const { history, location, localStorage } = dom.window;
+  const url = location.href;
+  history.replaceState(null, "", "/coin/legacy");
+  t.after(() => { history.replaceState(null, "", url); localStorage.removeItem(key); });
+  const chart = harness(t, false);
+  const initial = { interval: "15m", range: "all" } as const;
+  const fitted = { interval: "4h", range: "all" } as const;
+  await chart.render(initial, false);
+  await act(async () => { chart.hooks.controls.commit({ range: "24h", interval: "15m" }, true, fitted); });
+  await act(async () => { chart.hooks.controls.commit(initial); });
+  assert.deepEqual(chart.hooks.controls.controls, fitted);
+  assert.equal(new URLSearchParams(localStorage.getItem(key) ?? "").has("interval"), false);
+  history.replaceState(null, "", "/coin/next");
+  const next = harness(t, false);
+  await next.render(initial, false);
+  assert.equal(next.hooks.controls.chosen, false);
+});
+
+test("a pool opening on All fits its own launch even after a different saved interval", async t => {
+  const key = "blast.coin-chart.controls";
+  const { history, location, localStorage } = dom.window;
+  const url = location.href;
+  history.replaceState(null, "", "/presale/listed");
+  localStorage.setItem(key, "range=24h&interval=15m");
+  t.after(() => { history.replaceState(null, "", url); localStorage.removeItem(key); });
+  const chart = harness(t, false);
+  const initial = { interval: "1m", range: "all" } as const;
+  await chart.render(initial, false);
+  assert.deepEqual(chart.hooks.controls.controls, initial);
+  assert.equal(chart.hooks.controls.chosen, false);
+  history.replaceState(null, "", "/presale/listed?interval=4h&range=all");
+  const linked = harness(t, false);
+  await linked.render(initial, false);
+  assert.equal(linked.hooks.controls.chosen, true);
+  assert.equal(linked.hooks.controls.controls.interval, "4h");
 });

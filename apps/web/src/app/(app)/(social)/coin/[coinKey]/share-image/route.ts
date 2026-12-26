@@ -1,23 +1,28 @@
 import { recordMetric } from "@blast/core/lib/metrics.ts";
 import { SemaphoreTimeoutError } from "@blast/server/lib/concurrency.ts";
 import { parseCoinRouteKey } from "#web/modules/launchpad-coin/read.ts";
+import { keepListedCoins } from "#web/lib/listed-coins.server.ts";
 import { loadCoinShareImage } from "#web/modules/launchpad-coin/share-image-cache.ts";
 
 export const runtime = "nodejs";
 
 type Params = Promise<{ coinKey: string }>;
 const noStore = { "Cache-Control": "private, no-store" };
+// The figures are a snapshot stamped with their time; five minutes matches the process cache.
+const SHARED = "public, max-age=300, s-maxage=300, stale-while-revalidate=600";
 
 export async function GET(_request: Request, { params }: { params: Params }): Promise<Response> {
   const coin = parseCoinRouteKey((await params).coinKey);
   if (!coin) return new Response(null, { status: 404, headers: noStore });
 
   try {
+    await keepListedCoins();
     const card = await loadCoinShareImage(coin);
     if (!card) return new Response(null, { status: 404, headers: noStore });
     return new Response(new Uint8Array(card.bytes), {
       headers: {
-        "Cache-Control": card.transient ? noStore["Cache-Control"] : "private, max-age=300",
+        // One picture for every viewer: no viewer data, cookie, header or query reaches it, so the edge may share it.
+        "Cache-Control": card.transient ? noStore["Cache-Control"] : SHARED,
         "Content-Type": "image/png",
         "X-Content-Type-Options": "nosniff",
       },

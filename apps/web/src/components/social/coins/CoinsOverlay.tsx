@@ -7,7 +7,6 @@ import { T4 } from "#web/components/blast-ui/motion-tokens.ts";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
 import { useToast, type ShowToast } from "#web/components/blast-ui/Toasts.tsx";
-import { diagnosticMessage, splitDiagnostic } from "#web/lib/errors.ts";
 import { useSignInDraft } from "../sign-in-draft";
 import { useSocialViewer } from "../SignInGate";
 import { coinDraftKey, firstScreen, parseSavedCoinScreen, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
@@ -15,6 +14,7 @@ import type { CoinsHost } from "./CoinsHost";
 import type { CurveBuyRequest, CurveBuySheet } from "./CurveBuySheet";
 import { curveBuyOf, encodeTradeAction, tradableCoinView, tradeOpening } from "./swap-model";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
+import { viewerSession } from "../viewer-session";
 
 const loadingToast = "opening-wallet";
 const failureToast = "wallet-open-failed";
@@ -34,11 +34,9 @@ function loadLazily<T>(loading: { current: boolean }, toast: ShowToast, label: s
   sonner.dismiss(failureToast);
   const pending = window.setTimeout(() => toast(label, { id: loadingToast, tone: "pending" }), T4);
   void load().then(onLoaded, () => {
-    const { text, detail } = splitDiagnostic(diagnosticMessage("Wallet couldn’t open.", { code: "request_failed" }));
-    toast(text, {
+    toast("Wallet couldn’t open.", {
       id: failureToast,
       tone: "error",
-      sub: detail ?? undefined,
       action: { label: "Try again", onClick: () => loadLazily(loading, toast, label, load, onLoaded) },
     });
   }).finally(() => {
@@ -72,11 +70,12 @@ export function CoinsOverlay() {
   useShellAction("openFund", () => open({ kind: "fund" }));
   useShellAction("openDeposit", () => open(firstScreen("deposit", null)));
   useShellAction("openWithdraw", () => open(firstScreen("withdraw", null)));
+  useShellAction("openBridge", () => open(firstScreen("bridge", null)));
   useShellAction("openCoin", (key) => open(firstScreen("coin", key ?? null)));
   useShellAction("openAllCoins", () => open({ kind: "all" }));
   function openTrade(argument: string | undefined) {
     const trade = tradeOpening(argument);
-    if (trade) open(trade.screen, trade.action ? [tradableCoinView(trade.action.coin)] : []);
+    if (trade) open(trade.screen, [tradableCoinView(trade.action.coin)]);
   }
 
   useShellAction("openTrade", (argument) => {
@@ -89,7 +88,7 @@ export function CoinsOverlay() {
     const next = parseSavedCoinScreen(saved.screen);
     if (next) open(next);
   });
-  useWalletActionDraft("overlay", viewer.sessionIdentity === "wallet" ? "wallet" : "privy", restored => {
+  useWalletActionDraft("overlay", viewerSession(viewer) === "wallet" ? "wallet" : "privy", restored => {
     open(restored.screen, restored.coins, restored.walletDraft);
   }, viewer.signedIn && !viewer.sessionPending);
 

@@ -1,0 +1,2 @@
+/* Example glue: wells stacked in a container their narrow layouts answer to. */
+.wells { display: grid; gap: 8px; container-type: inline-size; }

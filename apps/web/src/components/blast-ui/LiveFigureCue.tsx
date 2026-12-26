@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { EASE_OUT, T3 } from "./motion-tokens";
 import { prefersReducedMotion } from "./use-shell-prefs";
@@ -21,7 +22,7 @@ export function LiveFigureCue({ tradeId, value, children }: Readonly<{
     if (tradeId === null || tradeId === before.tradeId || value === before.value) return;
 
     const now = performance.now();
-    if (now - lastFlash.current >= 1_000 && mark.current?.animate && !prefersReducedMotion()) {
+    if (now - lastFlash.current >= 1_000 && mark.current?.animate && !behindModal(mark.current) && !prefersReducedMotion()) {
       lastFlash.current = now;
       mark.current.animate([
         { opacity: 0.65 },

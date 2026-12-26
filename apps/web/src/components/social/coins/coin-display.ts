@@ -1,5 +1,4 @@
-import { coreCoin, coinDisplayAlias } from "@blast/core/modules/social/portfolio/core-coins.ts";
-import { shortAddress } from "@blast/core/web/format.ts";
+import { coreCoin, coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { CREATE_TEST_SUI_QUOTE_TYPE, createQuoteOf } from "@blast/core/web/contracts/create.ts";
 
@@ -27,7 +26,3 @@ export function shortTicker(symbol: string | null): string | undefined {
   return ticker && !/\s/.test(ticker) ? ticker : undefined;
 }
 
-export function shortCoinType(coinType: string): string {
-  const [address, ...rest] = coinType.split("::");
-  return [shortAddress(address), ...rest].join("::");
-}

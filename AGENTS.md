@@ -1,5 +1,38 @@
 # Working in Blast
 
+## Frontend design
+
+**Design for a one-second read.** Before coding, name the one thing the
+trader came to see or do. Give it the most space and visual priority.
+Decide what they should see second and third.
+
+**Every UI component follows the same rule**, including components used on
+one screen. Before editing, identify affected callers, variants and data
+states across routes and product versions. Fix equivalent presentations
+together. Follow the [component checks](apps/web/AGENTS.md#component-consistency)
+for implementation and review. Withhold approval if the PR lacks evidence
+for any affected presentation or a regression test for an inconsistency fix.
+
+- Keep frequent actions one tap away. Keep costs, risks, blockers and the
+  next action visible. Put secondary facts a short scroll away or behind
+  a clearly labeled control.
+- Use available width before adding a row. Keep comparable figures aligned
+  and leave enough room to scan and tap.
+- Design the phone layout independently. Keep frequent controls within
+  thumb reach. On a coin page, let the chart fill the space between the
+  compact header and trade bar. Put ranges and tools below it and make
+  optional overlays opt-in.
+- Show trades, changes of ownership and milestones as they happen. Keep
+  motion subtle and smooth. Loading, updates and opening or closing controls
+  must preserve the user's place and keep tap targets still.
+
+After implementation, make a **subtraction pass**. Challenge every default
+element and remove redundant containers, borders, labels, gaps and overlays.
+Verify the actual page in Chrome with live data on phone and desktop. Check
+the first screen, scroll and try the controls. Compare states with and
+without data and badges. Use [the web design direction](docs/design-system/BLAST-DESIGN-SYSTEM.md#direction)
+for details and [web checks](apps/web/AGENTS.md) for verification.
+
 ## Boundaries
 
 - Use the Blast SDK for reads, transactions and deterministic projections.
@@ -48,6 +81,9 @@ Before shipping a changed interaction, try it at normal speed on desktop and a p
   let us delete it and how to check that behavior. Reuse the established
   implementation for the same behavior across routes and product versions.
   Treat deviations as bugs unless an explicit product decision calls for them.
+- **One functionality, one component, one way of doing it.** A hard rule with no
+  exceptions (Jose, 2026-12-23). When something new replaces an old version, move
+  every place to it and delete the old one, its server path included, in the same work.
 - **Scale.** For endpoints and calls between browsers, servers, Sui nodes and
   third parties, follow [latency and capacity](docs/architecture/latency-and-capacity.md)
   for 10,000 visible tabs. Compute display estimates in the browser and perform
@@ -57,11 +93,17 @@ Before shipping a changed interaction, try it at normal speed on desktop and a p
   per second and state how each limit was measured or mark it as unmeasured.
 - **Product.** For launch creation, discovery, ranking, creator identity or
   post-graduation UX, read the [product decisions](docs/product/grill-me-and-explainable-discovery.md).
+  Trending's paid spots are their own rules: [promoted coins](docs/social/promoted-coins.md).
 - **UI.** For user-facing UI or CSS changes and reviews, follow the
   [web guidance](apps/web/AGENTS.md#interface-quality).
   New and substantially changed screens must pass the Blast UI skill's
   [competitive benchmark and readability gate](.claude/skills/blast-ui/SKILL.md#competitive-benchmark-gate)
   using real app components and data before release.
+- **UI copy.** Apply copy changes to every direction, variant, and state of the
+  component in the same change. Share the rendering for equivalent content.
+  Use amounts, familiar icons with text labels, and short rows for facts people
+  scan. Use brief sentences for actions or consequences that need explanation.
+  Check each affected variant before marking the change done.
 - **Database.** Before opening a code PR, run the
   [local migration rehearsal](README.md#rehearse-database-migrations) and record
   the local target and result in the PR. The `public` schema -- accounts,

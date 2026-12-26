@@ -2,7 +2,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { toBase64 } from "@mysten/sui/utils";
 import { match } from "ts-pattern";
 
-import { fetchWalletIdentity } from "../coins/coins-client.ts";
+import { fetchWallet } from "../coins/coins-client.ts";
 import type { PrivyCoinSigner } from "../coins/signers.tsx";
 import type { PublishSigner } from "../publish-transaction.ts";
 import { walletCommitSigner } from "../commit/commit-signers.ts";
@@ -19,17 +19,17 @@ export async function loadPublishSigner(
   expectedAddress: string | null,
   privy: PrivyCoinSigner | null,
   fee: PublishSigner["fee"] = "sponsored",
-): Promise<PublishSigner> {
-  const wallet = await fetchWalletIdentity(api);
-  if (wallet.status !== "ok") throw new PublicError("Your publishing wallet couldn’t be verified. Try again.", wallet);
-  if (!wallet.body.address || wallet.body.address !== expectedAddress) {
-    throw new PublicError("Your publishing wallet couldn’t be verified. Check the selected wallet and try again.", { code: "wallet_missing" });
+): Promise<PublishSigner & Readonly<{ kind: "privy" | "wallet" }>> {
+  const wallet = await fetchWallet(api);
+  if (wallet.status !== "ok" || !wallet.body.address || wallet.body.address !== expectedAddress) {
+    throw new PublicError("Your publishing wallet couldn’t be verified. Reload and try again.");
   }
 
   const address = wallet.body.address;
   return match(wallet.body.signer)
-    .with("privy", () => embeddedPublishSigner(privy, address, fee))
-    .with("wallet", () => externalPublishSigner(address, fee))
+    // `kind`: only the account's Blast wallet (embedded) may pay a launch from another coin.
+    .with("privy", () => ({ ...embeddedPublishSigner(privy, address, fee), kind: "privy" as const }))
+    .with("wallet", () => ({ ...externalPublishSigner(address, fee), kind: "wallet" as const }))
     .exhaustive();
 }
 

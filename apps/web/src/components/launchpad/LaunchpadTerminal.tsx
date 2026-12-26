@@ -63,7 +63,7 @@ const SLOT_SUBJECTS: Record<keyof TerminalSlots, string> = {
 
 const DESTINATION_LABELS: Record<DesktopDestination, string> = {
   overview: "Overview",
-  theses: "Thesis",
+  theses: "Theses",
   activity: "Activity",
   holders: "Holders",
 };
@@ -267,7 +267,7 @@ export function LaunchpadTerminal({
               Trade
             </ButtonBase>
           </li>
-          {mobileViewButton("theses", "Thesis")}
+          {mobileViewButton("theses", "Theses")}
         </ul>
       </nav>
     </div>

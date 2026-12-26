@@ -30,7 +30,7 @@ test("loading names its operation, is busy, and shows no facts", () => {
   assert.match(html, /data-state="loading"/);
   assert.match(html, /aria-busy="true"/);
   assert.match(html, /role="status"/);
-  assert.equal(text(html), "Loading Fetching holders…");
+  assert.equal(text(html), "Loading holders");
   assert.doesNotMatch(html, /Holders:/);
 });
 

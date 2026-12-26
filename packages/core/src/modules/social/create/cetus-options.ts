@@ -13,9 +13,9 @@ export function cetusDraftIssue(draft: CreateDraft, supported: CreateCetusTiers 
   const tiers = cetusTiersForQuote(draft.quote_type, supported);
   if (tiers.some(([, fee]) => fee === draft.pool_fee)) return null;
   const message = supported == null
-    ? "Cetus availability could not be checked. Reload to try again or choose Bluefin."
+    ? "Can't check Cetus. Reload, or pick Bluefin"
     : tiers.length === 0
-      ? `Cetus does not support ${createQuoteOf(draft.quote_type)?.symbol ?? "this raise coin"} for new presales. Choose another raise coin or Bluefin.`
-      : "Cetus does not support this pool fee and tick spacing for the raise coin. Choose an available pool fee.";
+      ? `Cetus doesn't take ${createQuoteOf(draft.quote_type)?.symbol ?? "this coin"}. Pick Bluefin`
+      : "Pick a pool fee Cetus offers";
   return { section: tiers.length === 0 ? "launch" : "raise", path: tiers.length === 0 ? "venue" : "pool_fee", message };
 }

@@ -34,6 +34,11 @@ const asset = z.object({
 });
 
 const atoms = z.string().regex(/^(0|[1-9][0-9]{0,29})$/);
+export const mayanBridgeOutQuoteDisplay = z.object({
+  expectedAmountOut: z.number().positive().optional().catch(undefined),
+  slippageBps: z.number().int().min(0).max(500),
+});
+export type MayanBridgeOutQuoteDisplay = z.infer<typeof mayanBridgeOutQuoteDisplay>;
 const quoteFacts = z.object({
   type: z.literal("FAST_MCTP"),
   fromChain: z.literal("sui"),
@@ -157,7 +162,7 @@ export function checkMayanBridgeOutQuote(raw: unknown, ask: MayanBridgeOutQuoteR
 
 export const MAYAN_BRIDGE_OUT_PATH = "/api/social/me/mayan-bridge-out";
 export const MAYAN_BRIDGE_OUT_SETTLE_PATH = "/api/social/me/mayan-bridge-out/:reservation_id/settle";
-export const MAYAN_BRIDGE_OUT_DEV_ORIGIN = "https://dev.blast.fun";
+export { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "./mayan-bridge-chains.ts";
 export const MAYAN_BRIDGE_OUT_GAS_CAP = 150_000_000n;
 export const MAYAN_BRIDGE_OUT_APPROVAL_MS = 120_000;
 export const MAYAN_BRIDGE_OUT_SETTLEMENT_GRACE_MS = 60_000;

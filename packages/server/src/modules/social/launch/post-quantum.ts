@@ -14,7 +14,9 @@ import {
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { withNamedSuiErrors } from "@blast/core/lib/sui/errors.ts";
 import { addTreasuryPayment, type TreasuryPayment } from "../promotions/payment.ts";
+import { waitForStep } from "../route-kit/after-step.ts";
 
 export type PublisherTransaction = Readonly<{ transaction: string; digest: string }>;
 type HandedOver = Pick<LaunchPostQuantumDelivery["coin"], "ticket" | "sealed_treasury_cap">;
@@ -65,6 +67,8 @@ export function createPostQuantumPublisher(client: SuiGrpcClient, signer: MLDSA6
     /** Receives what a prepaid fee leaves once its coin is published (`treasuryShare`); null keeps it with the worker. */
     treasury,
     read,
+    /** Until the node that builds the worker's next transaction shows this one. */
+    shown: (digest: string, signal: AbortSignal) => waitForStep(client, digest, signal),
     async expiredWithoutExecution(saved: PublisherTransaction, signal: AbortSignal): Promise<boolean> {
       const expiration = Transaction.from(saved.transaction).getData().expiration;
       const window = expiration?.$kind === "Validity" ? expiration.Validity : expiration?.$kind === "ValidDuring" ? expiration.ValidDuring : null;
@@ -101,7 +105,7 @@ export function createPostQuantumPublisher(client: SuiGrpcClient, signer: MLDSA6
       transaction.setGasPayment([]);
       transaction.setGasBudget(budget);
       signal.throwIfAborted();
-      const bytes = await transaction.build({ client });
+      const bytes = await withNamedSuiErrors(transaction.build({ client }));
       signal.throwIfAborted();
       return { transaction: await Transaction.from(bytes).toJSON(), digest: TransactionDataBuilder.getDigestFromBytes(bytes) };
     },

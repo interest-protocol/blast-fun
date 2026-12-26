@@ -5,11 +5,11 @@ import { addProtocolAllocation } from "@interest-protocol/blast-sdk/launchpad";
 import { deriveLaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 
-import { launchMaxAmount } from "../contracts/launch-amount.ts";
 import { launchDraftSchema } from "../contracts/launch.ts";
 import { createQuotes, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import {
   blankLaunchDraft,
+  launchMaxAmount,
   LAUNCH_CURVE_SHAPE,
   launchDefaultAmounts,
   launchFigures,
@@ -79,20 +79,20 @@ test("the default split is the largest curve share whose pool opens at the curve
   const curve = Math.round(available / (1 + ratio));
   const blank = blankLaunchDraft(CREATE_SUI_QUOTE_TYPE);
   assert.deepEqual([blank.curve_bps, blank.pool_bps], [curve, available - curve]);
-  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs like pump's curve");
+  assert.equal(Math.round(((v + t) / v) ** 2 * 10) / 10, 14.7, "the price climbs 14.7 times on the curve, about $1K to $15K of market cap");
 });
 
-test("each raise coin defaults to $3,000 at its price, never past four places", () => {
+test("each raise coin opens near $1,020 of market cap at its live price and graduates at $15K, never past four places", () => {
   const rules: LaunchRules = {
     ...RULES,
     quotes: [CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE, listedType("vaultBTC")],
     cetus_tiers: { [CREATE_SUI_QUOTE_TYPE]: [[200, 10_000]], [CREATE_QUOTE_TYPE]: [[200, 10_000]], [listedType("vaultBTC")]: [[200, 10_000]] },
   };
   const cases = [
-    [CREATE_SUI_QUOTE_TYPE, 0.63, { virtual_quote: 1_694, graduation_target: 4_800 }],
-    [CREATE_QUOTE_TYPE, 0.9998, { virtual_quote: 1_059, graduation_target: 3_000 }],
-    [listedType("vaultBTC"), 56_600, { virtual_quote: 0.0187, graduation_target: 0.053 }],
-    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 458.8, graduation_target: 1_300 }],
+    [CREATE_SUI_QUOTE_TYPE, 0.566, { virtual_quote: 1_881, graduation_target: 5_330 }],
+    [CREATE_QUOTE_TYPE, 1, { virtual_quote: 1_066, graduation_target: 3_020 }],
+    [listedType("vaultBTC"), 56_600, { virtual_quote: 0.0188, graduation_target: 0.0533 }],
+    [CREATE_SUI_QUOTE_TYPE, 2.4, { virtual_quote: 444.7, graduation_target: 1_260 }],
   ] as const;
   for (const [quote, usd, expected] of cases) {
     const amounts = launchDefaultAmounts(quote, usd);
@@ -103,7 +103,9 @@ test("each raise coin defaults to $3,000 at its price, never past four places", 
     const { curve, dex } = valuations(draft, rules);
     assert.ok(Math.abs(dex - curve) / curve < 0.001, `${quote}: pool opens ${(((dex - curve) / curve) * 100).toFixed(3)}% from the curve`);
     const figures = launchFigures(draft, rules)!;
-    assert.ok(figures.terminal / figures.opening > 14 && figures.terminal / figures.opening < 15.5, `${quote}: climbs ${figures.terminal / figures.opening}x`);
+    for (const [cap, want] of [[figures.opening, 1_022], [figures.terminal, 15_020], [figures.pool, 15_020]] as const) {
+      assert.ok(Math.abs(cap * usd / want - 1) < 0.01, `${quote}: $${cap * usd}, not about $${want}`);
+    }
   }
   assert.equal(launchDefaultAmounts(CREATE_SUI_QUOTE_TYPE, 0), null, "no price, no amounts");
 });
@@ -175,6 +177,25 @@ test("legacy stored drafts preserve their old pool allocation while incoming dra
   assert.throws(() => parseStoredLaunchDraft({ ...legacy, extra: true }, RULES), LaunchDraftShapeError);
 });
 
+test("a market cap leaves out the coins the curve can never sell from the first trade on, burned or locked", () => {
+  // Half the coins are on the curve and half of those never leave it: three quarters of the FDV, at every step.
+  const draft = finished({ curve_bps: 5_000, pool_bps: 2_000, virtual_quote: 1_000, graduation_target: 1_000 });
+  for (const burnable of [true, false]) {
+    const { opening, terminal, pool } = launchFigures({ ...draft, burnable }, RULES)!;
+    assert.deepEqual([opening, terminal, pool], [1_500, 6_000, 3_693.75]);
+  }
+});
+
+test("the pool's market cap is what two real graduations opened at", () => {
+  // Read on chain from each `Migrated`: the pool's own price times the supply left after it.
+  const dhd = finished({ virtual_quote: 500, graduation_target: 500, curve_bps: 8_194, pool_bps: 1_556 });
+  assert.equal(Math.round(launchFigures(dhd, RULES)!.pool), 1_868);
+  // HOHODL opened at 14,086: its sells had also burned 0.25% of the supply, which no form can know.
+  const share = (label: string, digit: string, bps: number) => ({ label, address: `0x${digit.repeat(64)}`, bps });
+  const hohodl = finished({ virtual_quote: 360, graduation_target: 1_824, curve_bps: 8_194, pool_bps: 1_100, recipients: [share("Team", "7", 200), share("More", "8", 256)] });
+  assert.equal(Math.round(launchFigures(hohodl, RULES)!.pool), 14_127);
+});
+
 test("0xdead uses the existing allocation plan for both fixed and burn-only supply", () => {
   const draft = finished({ curve_bps: 5_000, pool_bps: 2_000 });
   for (const burnable of [false, true]) {
@@ -195,7 +216,7 @@ test("the automatic allocation reserves one slot while fully allocated legacy pl
   assert.equal(launchRecipientLimit(draft, RULES), 15);
   assert.deepEqual(launchIssues(draft, { rules: RULES, logoUrl: LOGO }), []);
   assert.equal(launchArguments(draft, RULES).allocationPlan.recipients.length, 16);
-  assert.match(launchIssues({ ...draft, recipients }, { rules: RULES, logoUrl: LOGO }).find(i => i.path === "recipients")!.message, /At most 15/);
+  assert.match(launchIssues({ ...draft, recipients }, { rules: RULES, logoUrl: LOGO }).find(i => i.path === "recipients")!.message, /at most 15 wallets/);
   const full = { ...draft, recipients: recipients.map((row, index) => ({ ...row, bps: index === 15 ? 1_250 : 100 })) };
   assert.equal(launchRecipientLimit(full, RULES), 16);
   assert.deepEqual(launchIssues(full, { rules: RULES, logoUrl: LOGO }), []);
@@ -211,12 +232,24 @@ test("recipients are paid in tokens only, and 0x0 is refused as the contract doe
   assert.equal(args.allocationPlan.lpQuoteBps, 9_850n);
 });
 
+test("a payout address that cannot be paid says what is wrong with it", () => {
+  const wallet = `0x${"ab".repeat(32)}`;
+  const said = (address: string) => launchIssues(finished({ curve_bps: 7_000, recipients: [{ label: "Team", address, bps: 1_000 }], creator_fee_recipient: address }), { rules: RULES, logoUrl: LOGO })
+    .filter((issue) => /address|creator_fee_recipient/.test(issue.path)).map((issue) => issue.message);
+  assert.deepEqual(said(wallet), []);
+  assert.deepEqual(said("0x2"), ["63 characters missing", "63 characters missing"]);
+  assert.deepEqual(said(`0x${"0".repeat(64)}`), ["Not a wallet", "Not a wallet"]);
+  assert.deepEqual(said(wallet.slice(0, -2)), ["2 characters missing", "2 characters missing"]);
+  assert.deepEqual(said(wallet.slice(2)), ["Add 0x in front", "Add 0x in front"]);
+  assert.deepEqual(said("nope"), ["Not a Sui address", "Enter a full Sui address or an @handle"]);
+});
+
 test("venues follow the quote coin", () => {
   const usdc = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
   const rules = { ...RULES, quotes: [...RULES.quotes, usdc] };
   const issues = launchIssues(finished({ quote_type: usdc, venue: "cetus" }), { rules, logoUrl: LOGO });
   assert.deepEqual(issues.map((issue) => issue.path), ["venue"]);
-  assert.match(issues[0]!.message, /Cetus does not support USDC/);
+  assert.match(issues[0]!.message, /Cetus doesn't take USDC/);
   assert.deepEqual(launchIssues(finished({ quote_type: usdc, venue: "bluefin" }), { rules, logoUrl: LOGO }), []);
 });
 
@@ -232,7 +265,9 @@ test("pool fee shares must add up to 100%, with distinct fee recipients", () => 
 test("a draft needs its logo, name, ticker and amounts", () => {
   const issues = launchIssues(blankLaunchDraft(CREATE_SUI_QUOTE_TYPE), { rules: RULES, logoUrl: null });
   assert.deepEqual(issues.map((issue) => issue.path), ["logo", "name", "symbol", "virtual_quote", "graduation_target"]);
-  assert.deepEqual(launchIssues(finished({ symbol: "1PIP" }), { rules: RULES, logoUrl: LOGO }).map((issue) => issue.path), ["symbol"]);
+  for (const symbol of ["1PIP", "NEW", "TX_CONTEXT"]) {
+    assert.deepEqual(launchIssues(finished({ symbol }), { rules: RULES, logoUrl: LOGO }).map((issue) => issue.path), ["symbol"], symbol);
+  }
 });
 
 test("parsing is strict: exact keys, bounded values", () => {
@@ -282,7 +317,7 @@ test("the largest amount comes from the coin's decimals, not from a flat number"
   const cent = createQuotes().find((quote) => quote.symbol === "CENT")!;
   assert.equal(launchMaxAmount(cent.quote_type), 10_000_000_000_000);
 
-  // The $3,000 default at CENT's price fits, which is the bug this fixes.
+  // The default at CENT's price fits, which is the bug this fixes.
   const amounts = launchDefaultAmounts(cent.quote_type, 0.00000000265);
   assert.ok(amounts, "no default amounts for a coin worth a billionth of a cent");
   assert.ok(amounts.graduation_target <= launchMaxAmount(cent.quote_type));

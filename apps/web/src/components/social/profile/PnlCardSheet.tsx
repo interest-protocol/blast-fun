@@ -1,68 +1,114 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { SelectField } from "#web/components/blast-ui/TextField.tsx";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { PendingStatus, SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
-import Image from "next/image";
-import { useEffect, useId, useRef, useState } from "react";
+import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { referralPath } from "@blast/core/modules/social/referrals/contracts.ts";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { useSocialViewer } from "../SignInGate";
 import { sharePnlCardOnX } from "./pnl-card-sharing";
-import { PNL_CARD_MEMES, defaultPnlCardTemplate, pnlCardDescription, pnlCardPng, pnlCardTemplates, type PnlCard, type PnlCardMeme, type PnlCardTemplate } from "./pnl-card";
-import styles from "./Profile.module.css";
+import { usePnlReplay } from "./use-pnl-replay.ts";
+import { usePnlCardImage, type CardImage } from "#web/components/blast-ui/blocks/profile/use-pnl-card-image.tsx";
+import { pnlCardDescription, type PnlCard } from "#web/components/blast-ui/blocks/profile/pnl-card.ts";
+import { SHARE_H, SHARE_W } from "#web/components/blast-ui/blocks/profile/replay-export.ts";
+import { PnlReplayCard, PnlReplayFrame } from "#web/components/blast-ui/blocks/profile/PnlReplayCard.tsx";
+import type { PnlReplay } from "#web/components/blast-ui/blocks/profile/pnl-replay.ts";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 
-type RenderedCard = { url: string; file: File; card: PnlCard; attempt: number; meme: PnlCardMeme; template: PnlCardTemplate };
+const FAILED = "Card could not render. Try again.";
 
-function matchesCardImage(rendered: RenderedCard | null, current: Omit<RenderedCard, "url" | "file">) {
-  return rendered?.card === current.card && rendered?.attempt === current.attempt && rendered?.meme === current.meme && rendered?.template === current.template;
+const CREATING = "Creating PnL card…";
+
+const MAKING = "Making your video";
+
+function PendingVideo() {
+  return <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Video</LoadingIndicator></KitButton>;
 }
 
-function availableCaptions(templates: ReturnType<typeof pnlCardTemplates>) {
-  return PNL_CARD_MEMES.filter((option) => {
-    if (option.value === "printer") return templates.some((design) => design.value === "money-printer");
-    if (option.value === "fine" || option.value === "last") return templates.some((design) => design.value === "death");
-    return true;
-  });
+function MakingVideo() {
+  return <>
+    <PendingVideo />
+    <KitButton variant="line" disabled><LoadingIndicator label={MAKING}>Share</LoadingIndicator></KitButton>
+  </>;
 }
 
-function CardActions({ image, filename, sharing, status, share, shareOnX, retry }: Readonly<{
-  image: { url: string; file: File } | null; filename: string; sharing: boolean; status: string;
+/** Download and Share hand on the replay video once it is recorded; the PNG when there is no video. */
+function SaveActions({ file, recording, sharing, share }: Readonly<{ file: CardImage; recording: boolean; sharing: boolean; share: () => void }>) {
+  if (recording) return <MakingVideo />;
+  const canShare = typeof navigator !== "undefined" && navigator.canShare?.({ files: [file.file] });
+  return <>
+    <KitButtonLink variant="line" prefetch={false} download={file.file.name} href={file.url}>{file.file.type === "video/mp4" ? "Video" : "PNG"}</KitButtonLink>
+    {canShare ? <KitButton variant="line" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share</LoadingIndicator> : "Share"}</KitButton> : null}
+  </>;
+}
+
+function RetryCard({ retry }: Readonly<{ retry: () => void }>) {
+  return <SheetCta className={styles.pnlCardActions}><KitButton variant="line" onClick={retry}>Retry card</KitButton></SheetCta>;
+}
+
+/** The row's buttons are in their places from the start, so they never push the sheet up when the card is ready. */
+function CardActions({ plays, image, video, recording, sharing, failed, share, shareOnX, retry }: Readonly<{
+  plays: boolean; image: CardImage | null; video: CardImage | null; recording: boolean; sharing: boolean; failed: boolean;
   share: () => void; shareOnX: () => void; retry: () => void;
 }>) {
+  if (failed && !image) return <RetryCard retry={retry} />;
+  if (!image) return <SheetCta className={styles.pnlCardActions}>
+    <KitButton variant="primary" disabled>Share on X</KitButton>
+    <KitButton variant="line" disabled>PNG</KitButton>
+    {plays ? <MakingVideo /> : null}
+  </SheetCta>;
   return <SheetCta className={styles.pnlCardActions}>
-    {image ? <>
-      <ButtonBase look="ink" disabled={sharing} onClick={shareOnX}>{sharing ? <LoadingIndicator label="Preparing your card link">Share on X</LoadingIndicator> : "Share on X"}</ButtonBase>
-      <a className="btn btn-line" download={filename} href={image.url}>Download PNG</a>
-      {typeof navigator !== "undefined" && navigator.canShare?.({ files: [image.file] }) ? <ButtonBase look="outline" disabled={sharing} onClick={share}>{sharing ? <LoadingIndicator label="Sharing card">Share card</LoadingIndicator> : "Share card"}</ButtonBase> : null}
-    </> : status === "Card could not render. Try again." ? <ButtonBase look="outline" onClick={retry}>Retry card</ButtonBase> : null}
+    <KitButton variant="primary" loading={sharing} loadingLabel="Preparing your card link" onClick={shareOnX}>Share on X</KitButton>
+    {video || recording ? <KitButtonLink variant="line" prefetch={false} download={image.file.name} href={image.url}>PNG</KitButtonLink> : null}
+    <SaveActions file={video ?? image} recording={recording} sharing={sharing} share={share} />
   </SheetCta>;
 }
 
-function CardPreview({ card, failed, image }: Readonly<{ card: PnlCard; failed: boolean; image: RenderedCard | null }>) {
-  return <div aria-busy={!image && !failed} className={styles.pnlCardCanvas}>
-    {image ? <Image alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={675} src={image.url} unoptimized width={1200} /> : failed ? null : <><SkeletonBox className={styles.pnlCardSkeleton} /><PendingStatus label="Creating PnL card" /></>}
-  </div>;
+/** Somebody else's card: a picture and a video to keep, in their places from the start. */
+function VisitorActions({ plays, image, video, recording, failed, retry }: Readonly<{
+  plays: boolean; image: CardImage | null; video: CardImage | null; recording: boolean; failed: boolean; retry: () => void;
+}>) {
+  if (failed && !image) return <RetryCard retry={retry} />;
+  return <SheetCta className={styles.pnlCardActions}>
+    {image ? <KitButtonLink variant="primary" prefetch={false} download={image.file.name} href={image.url}>Download PNG</KitButtonLink>
+      : <KitButton variant="primary" disabled>Download PNG</KitButton>}
+    {video ? <KitButtonLink variant="line" prefetch={false} download={video.file.name} href={video.url}>Video</KitButtonLink> : null}
+    {!video && (recording || (plays && !image)) ? <PendingVideo /> : null}
+  </SheetCta>;
 }
 
-export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard; onClose: () => void }>) {
+/** The trades did not load, so the still card stands there. Said where the playing card has its controls. */
+function Unread({ retry }: Readonly<{ retry: () => unknown }>) {
+  return <><p className={styles.pnlUnread} role="alert">The trades could not load.</p><RetryButton line retry={retry} /></>;
+}
+
+function CardPreview({ card, failed, image, notice, replay }: Readonly<{
+  card: PnlCard; failed: boolean; image: CardImage | null; notice: ReactNode; replay: PnlReplay | null | undefined;
+}>) {
+  // The replay plays at once; the PNG it shares renders behind it from the last frame.
+  if (replay) return <PnlReplayCard replay={replay} />;
+  if (replay === undefined) return <PnlReplayFrame loading="Loading the trades" />;
+  return <PnlReplayFrame loading={image || failed ? undefined : "Creating PnL card"} notice={notice}>
+    {/* A browser-only object URL. It never goes to the image optimizer. */}
+    {/* eslint-disable-next-line @next/next/no-img-element */}
+    {image && <img alt={pnlCardDescription(card)} className={styles.pnlCardPreview} height={SHARE_H} src={image.url} width={SHARE_W} />}
+  </PnlReplayFrame>;
+}
+
+type CardProps = Readonly<{ card: PnlCard; onClose: () => void }>;
+
+/** One PnL card, playing. Yours can be shared; anyone else's can be saved. */
+export default function PnlCardSheet({ card: snapshot, avatar, publicOnly = false, onClose }: CardProps & { avatar?: string | null; publicOnly?: boolean }) {
+  const card = useMemo(() => avatar ? { ...snapshot, avatar } : snapshot, [avatar, snapshot]);
   const viewer = useSocialViewer();
   const heading = useId();
   const shareRequest = useRef<AbortController | null>(null);
-  const [chosenMeme, setMeme] = useState<PnlCardMeme>("auto");
-  const [chosenTemplate, setTemplate] = useState<PnlCardTemplate>(() => defaultPnlCardTemplate(card));
-  const templates = pnlCardTemplates(card);
-  const template = templates.find((option) => option.value === chosenTemplate)?.value ?? defaultPnlCardTemplate(card);
-  const captions = availableCaptions(templates);
-  const meme = captions.find((option) => option.value === chosenMeme)?.value ?? "auto";
   const [open, setOpen] = useState(true);
   const [attempt, setAttempt] = useState(0);
-  const [rendered, setRendered] = useState<RenderedCard | null>(null);
-  const image = matchesCardImage(rendered, { card, attempt, meme, template }) ? rendered : null;
-  const [status, setStatus] = useState("Creating PnL card…");
+  const [note, setStatus] = useState("");
   const [sharing, setSharing] = useState(false);
-  const filename = `blast-pnl-${card.callsign}-${card.asset?.symbol ?? "since-launch"}`.replace(/[^a-z0-9_-]/gi, "_").slice(0, 160) + ".png";
+  const filename = `blast-pnl-${card.callsign}-${card.asset?.symbol ?? (card.days ? card.days + "d" : "since-launch")}`.replace(/[^a-z0-9_-]/gi, "_").slice(0, 160) + ".png";
 
   useEffect(() => () => { shareRequest.current?.abort(); }, []);
 
@@ -71,33 +117,34 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
     setOpen(false);
   }
 
+  const { replay, failed: unread, retry: readAgain } = usePnlReplay(card, publicOnly);
+  // The still card's picture is not the playing card's, so each has its own key.
+  const { image, failed, stage, video, recording } = usePnlCardImage(card, replay, [filename, attempt, unread].join("#"), filename);
+  const status = failed ? FAILED : image ? note : CREATING;
+  const preview = useRef<HTMLDivElement>(null);
+  const wasUnread = useRef(false);
+
+  // The button that asked again goes when the card plays: the focus stays in the sheet.
   useEffect(() => {
-    let cancelled = false;
-    let url: string | undefined;
-    const render = async () => pnlCardPng(card, { meme, template });
-    render().then((blob) => {
-      if (cancelled) return;
-      url = URL.createObjectURL(blob);
-      setRendered({ url, file: new File([blob], filename, { type: "image/png" }), card, attempt, meme, template });
-      setStatus("");
-    }).catch(() => {
-      if (!cancelled) setStatus("Card could not render. Try again.");
-    });
-    return () => {
-      cancelled = true;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [card, filename, attempt, meme, template]);
+    if (wasUnread.current && !unread && document.activeElement === document.body) preview.current?.closest<HTMLElement>('[role="dialog"]')?.focus({ preventScroll: true });
+    wasUnread.current = unread;
+  }, [unread]);
+
+  function retry() {
+    setStatus("");
+    setAttempt(attempt + 1);
+  }
 
   async function share() {
-    if (!image || sharing) return;
+    const file = video ?? image;
+    if (!file || sharing) return;
     setSharing(true);
     setStatus("");
     try {
-      await navigator.share({ files: [image.file], title: "My Blast PnL", url: new URL(referralPath(card.callsign), window.location.origin).href });
+      await navigator.share({ files: [file.file], title: "My Blast PnL", url: new URL(referralPath(card.callsign), window.location.origin).href });
       setStatus("Card shared.");
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) setStatus("Sharing unavailable. Download the PNG instead.");
+      if (!(error instanceof DOMException && error.name === "AbortError")) setStatus("Sharing unavailable. Download the card instead.");
     }
     setSharing(false);
   }
@@ -108,7 +155,7 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
     shareRequest.current = controller;
     setSharing(true);
     setStatus("Preparing your card link…");
-    const message = await sharePnlCardOnX(image.file, { getAccessToken: viewer.getAccessToken ?? (async () => null) }, controller);
+    const message = await sharePnlCardOnX(image, { getAccessToken: viewer.getAccessToken ?? (async () => null) }, controller);
     if (!controller.signal.aborted) setStatus(message);
     setSharing(false);
     shareRequest.current = null;
@@ -116,28 +163,18 @@ export default function PnlCardSheet({ card, onClose }: Readonly<{ card: PnlCard
 
   return <Sheet hasCta labelledBy={heading} onClosed={onClose} onRequestClose={close} open={open}>
     <SheetClose onClick={close} />
-    <SheetHeading id={heading} title="Your PnL card" lead={<span className={styles.pnlCardLabel}>{card.asset ? `$${card.asset.symbol} · Since launch` : "Account · Since launch"}</span>} />
-    <CardPreview card={card} failed={status === "Card could not render. Try again."} image={image} />
-    <fieldset className={styles.pnlCardTemplates} disabled={sharing}>
-      <legend>Card style</legend>
-      <div className={styles.pnlCardTemplateGrid}>
-        {templates.map((option) => <label className={styles.pnlCardTemplate} key={option.value}>
-          <input checked={template === option.value} name={`${heading}-style`} onChange={() => { setTemplate(option.value); setMeme("auto"); setStatus("Creating PnL card…"); }} type="radio" value={option.value} />
-          <span className={styles.pnlCardTemplateArt}><Image alt="" height={675} src={option.artwork} unoptimized width={1200} /></span>
-          <span>{option.label}</span>
-        </label>)}
-      </div>
-    </fieldset>
-    <div className={styles.pnlCardEditor}>
-      <div className={styles.field}>
-        <label htmlFor={`${heading}-meme`}>Meme caption</label>
-        <SelectField disabled={sharing} id={`${heading}-meme`} onChange={(event) => { const selected = captions.find((option) => option.value === event.target.value); if (selected) { setMeme(selected.value); if (selected.value === "last") setTemplate("death"); setStatus("Creating PnL card…"); } }} value={meme}>
-          {captions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </SelectField>
-      </div>
+    <SheetHeading id={heading} title={publicOnly ? "@" + card.callsign + " · PnL card" : "Your PnL card"} />
+    <div className={styles.pnlReplayFit} ref={preview}>
+      <CardPreview card={card} failed={failed} image={image} notice={unread && <Unread retry={readAgain} />} replay={replay} />
     </div>
-    <p className={styles.pnlNote}>Sharing on X creates a public card link.</p>
-    <p aria-live="polite" className={styles.pnlNote} role="status">{status === "Creating PnL card…" || sharing ? <span className="sr">{status}</span> : status}</p>
-    <CardActions filename={filename} image={image} retry={() => { setStatus("Creating PnL card…"); setAttempt(attempt + 1); }} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} status={status} />
+    {stage}
+    {/* Below the card, so the whole replay and its controls fit one short phone screen. */}
+    <p className={styles.pnlNote}>
+      {card.returnText ? card.days ? "Return on opening value plus purchases. " : "Return on total purchases. " : null}
+      {publicOnly ? null : "Share on X creates a public card link."}
+    </p>
+    <p aria-live="polite" className={styles.pnlNote} role="status">{status === CREATING || sharing ? <span className="sr">{status}</span> : status}</p>
+    {publicOnly ? <VisitorActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed} />
+      : <CardActions plays={replay !== null} image={image} video={video} recording={recording} retry={retry} failed={failed} share={() => void share()} shareOnX={() => void shareOnX()} sharing={sharing} />}
   </Sheet>;
 }

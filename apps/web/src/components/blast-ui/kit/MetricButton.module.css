@@ -1,0 +1,58 @@
+.metric {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  /* The Buy and Sell buttons' corner (`.k-btn`). */
+  border-radius: var(--rd-m);
+  cursor: pointer;
+  min-inline-size: 0;
+  min-block-size: max(48px, 3.25rem);
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(.75rem, 3.6cqi, .875rem);
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: .125rem;
+  line-height: 1rem;
+}
+/* A metric with no figure (a window without a reading) keeps the figure's line, so its label lines up with its neighbours'. */
+.metric:not(:has(> :nth-child(2)))::after { content: ""; block-size: 1rem; }
+/* Selected is Home's matte current-place tint (the desktop rail's `--ink-tint-10`): a flat fill, no edge or lift,
+   that reads in both themes. Only colours change, so no cell or figure moves when the selection does. */
+.metric[aria-pressed="true"] { background: var(--ink-tint-10); }
+@media (hover: hover) and (pointer: fine) {
+  .metric:not([aria-pressed="true"]):hover { background: var(--row-hover); }
+}
+.metric { transition: background-color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
+.label { transition: color var(--t2) var(--ease-std); }
+.metric:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  .metric { transition: background-color var(--t2) var(--ease-std); }
+  .metric:active { transform: none; opacity: .7; }
+}
+/* More contrast: the selected cell also takes the hairline, which that mode firms up. */
+@media (prefers-contrast: more) {
+  .metric[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--hair-2); }
+}
+/* Forced colours drop fills and shadows; the kit marks a pressed button with a Highlight ring (kit.css). */
+@media (forced-colors: active) {
+  .metric[aria-pressed="true"] { outline: .125rem solid Highlight; outline-offset: -.125rem; }
+}
+.label { color: var(--ink-2); font-size: .75rem; font-weight: 500; }
+.metric[aria-pressed="true"] .label { color: var(--ink); }
+.metric:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
+
+/* The slim row under a chart: two tight lines while narrow, one line once each figure has room; touch keeps 44px. */
+.metric[data-size="compact"] { position: relative; min-block-size: 2rem; gap: 0; }
+@media (pointer: coarse) {
+  .metric[data-size="compact"]::before { content: ""; position: absolute; inset: -.375rem 0; }
+}
+/* Six of the widest, "Launch +12.3K%", fit side by side from here. */
+@container (min-width: 43rem) {
+  .metric[data-size="compact"] { flex-direction: row; gap: .25rem; min-block-size: 1.75rem; }
+  .metric[data-size="compact"]::after { display: none; }
+  .metric[data-size="compact"]::before { inset-block: -.5rem; }
+}

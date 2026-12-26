@@ -4,7 +4,7 @@ import test, { type TestContext } from "node:test";
 import type { TradeRoute } from "@blast/core/modules/social/trades/cetus-route.ts";
 import { SOCIAL_PRICES_PATH } from "@blast/core/modules/social/contracts/prices.ts";
 
-import { installTestDom, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, setInputValue, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { DEFAULT_SWAP_MODE, FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import type { TradeRouteFinder } from "../trade/trade-estimate.ts";
@@ -127,7 +127,7 @@ for (const coin of [SUI, PIP]) {
     assert.match(pay!, /Balance 50 USDC/);
     assert.match(receive!, new RegExp(`Balance 7 ${coin.symbol}`));
     assert.match(receive!, /≈ \$8\.00/);
-    assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
+    assert.match(screen.container.textContent!, /Low payout≈ 20% less than paid/);
     assert.deepEqual([...api.balanceReads].sort(), [USDC.coinType, coin.coinType].sort());
     assert.deepEqual(api.priceReads, [coin.coinType], "one price read, for the coin without a price only");
 
@@ -136,7 +136,7 @@ for (const coin of [SUI, PIP]) {
     assert.match(pay!, new RegExp(`Balance 7 ${coin.symbol}`));
     assert.match(pay!, /≈ \$8\.00/);
     assert.match(receive!, /Balance 50 USDC/);
-    assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
+    assert.match(screen.container.textContent!, /Low payout≈ 20% less than paid/);
   });
 }
 
@@ -169,7 +169,7 @@ test("a price the coin list brings after the estimate values it, with no new rou
   const answer = routes(() => 4_000_000_000n);
   const screen = await openSwap(t, [USDC, SUI], (request) => { asked += 1; return answer(request); });
   await screen.type("10");
-  assert.match(screen.panels()[1]!, /SUI—$/);
+  assert.match(screen.panels()[1]!, /SUI $/, "an unpriced dollar line is blank, never a dash");
   const before = asked;
 
   await screen.list([USDC, { ...SUI, price: 2 }]);
@@ -194,19 +194,19 @@ test("after a trade both balances are read again; the last numbers stay up while
   const screen = await openSwap(t, [USDC, SUI], routes(() => 4_900_000_000n));
   await screen.type("10");
   assert.equal(screen.max().disabled, false);
-  assert.equal(screen.swap().disabled, false);
+  assert.equal(isOff(screen.swap()), false);
 
   api.state.held = [];
   api.state.balances = { [USDC.coinType]: "40000000", [SUI.coinType]: "12000000000" };
   await act(async () => { void invalidateAfter(screen.client, { kind: "trade" }); });
-  await waitFor(() => api.state.held!.length === 2 && (screen.max().disabled || screen.swap().disabled), "the form to notice both balances are being read again");
+  await waitFor(() => api.state.held!.length === 2 && (screen.max().disabled || isOff(screen.swap())), "the form to notice both balances are being read again");
   let [pay, receive] = screen.panels();
   assert.match(pay!, /Balance 50 USDC/);
   assert.match(receive!, /Balance 7 SUI/);
   assert.equal(screen.max().disabled, true);
-  assert.equal(screen.swap().disabled, true);
-  const described = screen.swap().getAttribute("aria-describedby")!.split(" ").map((id) => screen.container.querySelector(`[id="${id}"]`)?.textContent ?? "").join(" ");
-  assert.match(described, /Checking your balance…/, "the line beside the waiting button says what it waits for");
+  assert.deepEqual([isOff(screen.swap()), screen.swap().textContent], [true, "Swap"], "a balance on its way is not a failed one");
+  const said = [...screen.container.querySelectorAll("[role=status]")].map((status) => status.textContent).join(" ");
+  assert.match(said, /Checking your balance/, "a screen reader hears what the button waits for");
 
   await act(async () => { api.state.held!.splice(0).forEach((release) => release()); });
   api.state.held = null;
@@ -215,33 +215,34 @@ test("after a trade both balances are read again; the last numbers stay up while
   assert.match(pay!, /Balance 40 USDC/);
   assert.match(receive!, /Balance 12 SUI/);
   assert.equal(screen.max().disabled, false);
-  assert.equal(screen.swap().disabled, false);
+  assert.equal(isOff(screen.swap()), false);
   assert.equal(api.balanceReads.length, 4, "two reads on opening, two after the trade");
 });
 
-test("a balance read that fails after a good one shows a dash, never the old number", async (t) => {
+test("a balance read that fails after a good one shows nothing, never the old number", async (t) => {
   const api = server(t, { balances: { [USDC.coinType]: "50000000", [SUI.coinType]: "7000000000" }, prices: { [SUI.coinType]: "2" } });
   const screen = await openSwap(t, [USDC, SUI], routes(() => 4_900_000_000n));
   await screen.type("10");
 
   api.state.failing.add(USDC.coinType).add(SUI.coinType);
   await act(async () => { void invalidateAfter(screen.client, { kind: "trade" }); });
-  await waitFor(() => screen.panels().every((panel) => panel.includes("Balance —")), "both failed reads to show as a dash");
+  await waitFor(() => screen.panels().every((panel) => !panel.includes("Balance")), "both failed reads to leave the balance line empty");
+  assert.doesNotMatch(screen.panels().join(" "), /Balance|50 USDC|7 SUI/);
 
   assert.equal(screen.max().disabled, true);
 });
 
-test("a failed balance read of the coin you receive and an old price both show a dash and leave Swap usable", async (t) => {
+test("a failed balance read of the coin you receive shows no balance, an old price no dollar figure, and Swap stays usable", async (t) => {
   const api = server(t, { balances: { [USDC.coinType]: "50000000" }, prices: { [SUI.coinType]: "2" }, priceAgeMs: 10 * 60_000 });
   api.state.failing.add(SUI.coinType);
   const screen = await openSwap(t, [USDC, SUI], routes(() => 4_000_000_000n));
   await screen.type("10");
 
   const [, receive] = screen.panels();
-  assert.match(receive!, /Balance —/);
-  assert.match(receive!, /SUI—$/, "the dollar value is a dash");
+  assert.doesNotMatch(receive!, /Balance/);
+  assert.match(receive!, /SUI $/, "the unknown dollar value is blank, never a dash");
   assert.doesNotMatch(screen.container.textContent!, /\$8\.00|Low payout|could not load/);
-  assert.equal(screen.swap().disabled, false);
+  assert.equal(isOff(screen.swap()), false);
 });
 
 /** A sealed quote for 10 USDC to 4 SUI, with no dollar value for what you receive. */
@@ -274,9 +275,9 @@ test("once a sealed quote asks for a payout review, a price that later goes miss
   await reprice("2", () => screen.container.textContent!.includes("Low payout"));
   await act(async () => answer());
   await screen.settle();
-  assert.match(screen.container.textContent!, /Review the payout before confirming\./);
+  assert.equal(screen.swap().textContent, "Low payout. Confirm swap");
 
-  await reprice(null, () => screen.panels()[1]!.endsWith("SUI—"));
+  await reprice(null, () => screen.panels()[1]!.endsWith("SUI "));
   // The balances are read again while the question is on screen.
   api.state.held = [];
   await act(async () => { void invalidateAfter(screen.client, { kind: "trade" }); });
@@ -286,8 +287,8 @@ test("once a sealed quote asks for a payout review, a price that later goes miss
   await screen.settle();
 
   assert.equal(sent, 0);
-  assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
-  assert.match(screen.container.textContent!, /Review the payout before confirming\./);
+  assert.match(screen.container.textContent!, /Low payout≈ 20% less than paid/);
+  assert.equal(screen.swap().textContent, "Low payout. Confirm swap");
   await act(async () => screen.swap().click());
   await screen.settle();
   assert.equal(sent, 1);
@@ -301,10 +302,23 @@ test("a low payout already on screen at the press needs no second press when the
     trade: async () => { sent += 1; return { status: "traded" }; },
   });
   await screen.type("10");
-  assert.match(screen.container.textContent!, /Low payout\. About 20% below/);
+  assert.match(screen.container.textContent!, /Low payout≈ 20% less than paid/);
 
   await act(async () => screen.swap().click());
   await screen.settle();
 
   assert.equal(sent, 1);
+});
+
+test("a flip keeps the receive box's lines: a dollar coin's blank dollar line holds its place", async (t) => {
+  server(t, { balances: {}, prices: {} });
+  const screen = await openSwap(t, [USDC, { ...SUI, price: 2 }], routes((from) => (from === USDC.coinType ? 4_000_000_000n : 6_400_000n)));
+  await screen.type("10");
+  const lines = () => screen.container.querySelectorAll("[data-panel]")[1]!.children.length;
+  const before = lines();
+
+  await screen.flip();
+
+  assert.match(screen.panels()[1]!, /USDC/, "the receive box now holds the dollar coin");
+  assert.equal(lines(), before, "its dollar line stays, blank, so nothing under it moves");
 });

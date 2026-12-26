@@ -1,3 +1,5 @@
+import { z } from "@blast/core/lib/zod.ts";
+
 export const publishStorageKey = (draftId: string, creator: string) =>
   `blast:create:publish:v1:${creator}:${draftId}`;
 
@@ -11,5 +13,17 @@ export function isEmptyPublishCheckpoint(raw: string): boolean {
   } catch {
     // Keep malformed checkpoints for the publish flow's recovery message.
     return false;
+  }
+}
+
+export const savedPresaleFeeSchema = z.string().regex(/^[1-9][0-9]{0,18}$/);
+
+/** The fee a started publish agreed to; null for one that saved none. */
+export function savedPresaleFee(raw: string): bigint | null {
+  try {
+    const saved = z.object({ presale_fee: savedPresaleFeeSchema }).safeParse(JSON.parse(raw));
+    return saved.success ? BigInt(saved.data.presale_fee) : null;
+  } catch {
+    return null;
   }
 }

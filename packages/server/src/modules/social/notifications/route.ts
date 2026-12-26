@@ -10,11 +10,11 @@ import {
   SOCIAL_NOTIFICATIONS_UNREAD_ROUTE,
   type SocialNotificationUnread,
 } from "@blast/core/modules/social/contracts/notifications.ts";
-import { NOTIFICATION_SIGNALS_PARAMETER, SOCIAL_SIGNALS_ROUTE } from "@blast/core/modules/social/contracts/signals.ts";
+import { NOTIFICATION_SIGNALS_PARAMETER, SIGNAL_LIST_PARAMETER, SIGNAL_LISTS, SOCIAL_SIGNALS_ROUTE } from "@blast/core/modules/social/contracts/signals.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { z } from "zod";
 import { readSocialBody, type SocialRouteKit, type SocialRequestContext } from "../route-kit/route.ts";
-import { socialInput } from "../route-kit/validation.ts";
+import { socialInput, socialParameter } from "../route-kit/validation.ts";
 import { readSignals, readUnreadSignals } from "./signals.ts";
 import {
   decodeNotificationCursor,
@@ -47,6 +47,7 @@ const showsCoins = (context: SocialRequestContext) => !context.hiddenKinds.inclu
 const includeCurves = (context: SocialRequestContext) =>
   showsCoins(context) && (asks(context, "curves") || asks(context, NOTIFICATION_SIGNALS_PARAMETER));
 
+const signalListSchema = z.enum(SIGNAL_LISTS).nullable();
 const readAllBody = z.strictObject({ through: notificationIdSchema });
 
 /**
@@ -137,11 +138,13 @@ export function createSocialNotificationRoutes(dependencies: SocialNotificationR
       GET: kit.route(
         { name: SOCIAL_SIGNALS_ROUTE, auth: "account", account: "required", bucket: "social_notification", cache: "private" },
         async (context) => {
-          const cursor = new URL(context.request.url).searchParams.get("cursor");
+          const { searchParams } = new URL(context.request.url);
+          const cursor = searchParams.get("cursor");
           const before = cursor === null ? null : decodeNotificationCursor(cursor);
+          const list = socialParameter(signalListSchema, searchParams.get(SIGNAL_LIST_PARAMETER), SIGNAL_LIST_PARAMETER);
           const body = await timed(
             "social.notifications",
-            () => readGrouped(context, "social.signals", (db) => readSignals(db, context.account!.account_id, before, now(), showsCoins(context))),
+            () => readGrouped(context, "social.signals", (db) => readSignals(db, context.account!.account_id, before, now(), showsCoins(context), list)),
             { operation: "signals" },
             { sampleRate: 0.1 },
           );

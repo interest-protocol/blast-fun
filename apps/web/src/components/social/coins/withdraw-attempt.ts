@@ -2,7 +2,9 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { isValidTransactionDigest } from "@mysten/sui/utils";
 
-type Receipt = Readonly<{ requestId: string; digest: string }>;
+/** The gas reserved for one send. Blast's server starts that send before `sendByMs` (its own time), or never. */
+export type SendReservation = Readonly<{ id: string; sendByMs: number }>;
+type Receipt = Readonly<{ requestId: string; digest: string; reservation?: SendReservation }>;
 const prefix = "blast:pending-withdrawal:";
 const receipts = new Map<string, Receipt>();
 const unsaved = new Set<string>();
@@ -17,14 +19,15 @@ export function reloadAfterWithdrawal(reload: () => void): void {
 
 function flushPendingReload(): void {
   if (!pendingReload || broadcasts) return;
-  if (unsaved.size && !persistReceiptsForReload()) return;
+  if (unsaved.size && !persistReceipts()) return;
+  unsaved.clear();
   const reload = pendingReload;
   pendingReload = null;
   reload();
 }
 
-// A forced session change can arrive while sessionStorage is disabled. A host-only
-// session cookie keeps the receipt reachable across navigation back to the original wallet.
+// The page can reload while sessionStorage is disabled or full. A host-only
+// session cookie keeps the receipt reachable, also after going back to the original wallet.
 const recoveryPrefix = "__Host-blast_withdraw_";
 function recoveryName(key: string): string {
   return recoveryPrefix + bytesToHex(sha256(utf8ToBytes(key)));
@@ -36,15 +39,17 @@ function recoveryValue(key: string): string | undefined {
   return document.cookie.split("; ").find((cookie) => cookie.startsWith(name))?.slice(name.length);
 }
 
-function persistReceiptsForReload(): boolean {
+function receiptText({ requestId, digest, reservation }: Receipt): string {
+  return [requestId, digest, ...(reservation ? [reservation.sendByMs, reservation.id] : [])].join(":");
+}
+
+function persistReceipts(): boolean {
   try {
     for (const key of unsaved) {
-      const receipt = receipts.get(key)!;
-      const value = `${receipt.requestId}:${receipt.digest}`;
+      const value = receiptText(receipts.get(key)!);
       document.cookie = `${recoveryName(key)}=${value}; Path=/; Secure; SameSite=Strict`;
       if (recoveryValue(key) !== value) return false;
     }
-    unsaved.clear();
     return true;
   } catch {
     return false;
@@ -73,10 +78,12 @@ export function withdrawalSwitchBlock(): WithdrawalSwitchBlock | null {
 export function saveWithdrawReceipt(key: string, receipt: Receipt): void {
   receipts.set(key, receipt);
   try {
-    window.sessionStorage.setItem(prefix + key, `${receipt.requestId}:${receipt.digest}`);
+    window.sessionStorage.setItem(prefix + key, receiptText(receipt));
     unsaved.delete(key);
   } catch {
     unsaved.add(key);
+    // A refresh of the page must not lose it either.
+    persistReceipts();
   }
   flushPendingReload();
 }
@@ -95,9 +102,51 @@ export function readWithdrawReceipt(key: string): Receipt | null {
   } catch {
     // The usual session-storage path still works when cookies cannot be read.
   }
-  const [requestId, digest] = saved?.split(":") ?? [];
-  if (requestId && digest && isValidTransactionDigest(digest)) return { requestId, digest };
-  return null;
+  const [requestId, digest, sendBy, id] = saved?.split(":") ?? [];
+  if (!requestId || !digest || !isValidTransactionDigest(digest)) return null;
+  const sendByMs = Number(sendBy);
+  return id && sendByMs > 0 ? { requestId, digest, reservation: { id, sendByMs } } : { requestId, digest };
+}
+
+export type WithdrawAttempt = { key: string; requestId: string; digest: string | null; reservation?: SendReservation };
+
+/**
+ * The attempt this press continues. Until it has a digest, the saved receipt is read again:
+ * an earlier send of the same withdrawal may have got its digest since, and must not be sent twice.
+ */
+export function withdrawAttempt(key: string, last: WithdrawAttempt | null): WithdrawAttempt {
+  const current = last?.key === key ? last : null;
+  if (current?.digest) return current;
+  const receipt = readWithdrawReceipt(key);
+  if (receipt) return { key, ...receipt };
+  return current ?? { key, requestId: crypto.randomUUID(), digest: null };
+}
+
+export const STILL_SENDING = "Your earlier withdrawal is still being sent, so nothing new was sent. If this stays, reload the page.";
+/** The withdrawals on their way from this tab without a digest yet, whichever window sent them. */
+const sending = new Set<string>();
+
+/**
+ * Runs `send`, or answers null without running it while the same withdrawal is still on its way: a closed window forgets
+ * that one, and it would go out twice. An attempt with a digest sends nothing new, so it always runs.
+ */
+export async function sendOnce<Result>({ key, digest }: WithdrawAttempt, send: () => Promise<Result>): Promise<Result | null> {
+  if (digest !== null) return send();
+  if (sending.has(key)) return null;
+  sending.add(key);
+  try {
+    return await send();
+  } finally {
+    sending.delete(key);
+  }
+}
+
+/** Keeps the digest this attempt is sending, or with `null` forgets it: nothing was sent. */
+export function rememberWithdrawDigest(attempt: WithdrawAttempt, digest: string | null, reservation = attempt.reservation): void {
+  attempt.digest = digest;
+  attempt.reservation = reservation;
+  if (digest === null) clearWithdrawReceipt(attempt.key);
+  else saveWithdrawReceipt(attempt.key, { requestId: attempt.requestId, digest, reservation });
 }
 
 export function clearWithdrawReceipt(key: string): void {

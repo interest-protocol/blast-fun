@@ -1,0 +1,3 @@
+.late { display: inline-grid; }
+.late > * { grid-area: 1 / 1; }
+.size { visibility: hidden; }

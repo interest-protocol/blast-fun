@@ -9,20 +9,21 @@ function deployment(baseUrl: string, environment: "production" | "non-production
   return { environment, explorer: { baseUrl } } as const;
 }
 
-test("a completed digest links under the configured explorer base", () => {
+test("production links open on the viewer's explorer; non-production keeps the configured base", () => {
+  assert.equal(explorerTransactionUrl(deployment("https://suiscan.xyz/mainnet"), DIGEST, "suivision"), `https://suivision.xyz/txblock/${DIGEST}`);
   assert.equal(
-    explorerTransactionUrl(deployment("https://suiscan.xyz/mainnet"), DIGEST),
-    `https://suiscan.xyz/mainnet/tx/${DIGEST}`,
+    explorerTransactionUrl(deployment("https://explorer.example/testnet", "non-production"), DIGEST, "suivision"),
+    `https://explorer.example/testnet/tx/${DIGEST}`,
   );
 });
 
 test("a local non-production explorer may use http on a loopback host", () => {
   assert.equal(
-    explorerTransactionUrl(deployment("http://127.0.0.1:9001", "non-production"), DIGEST),
+    explorerTransactionUrl(deployment("http://127.0.0.1:9001", "non-production"), DIGEST, "suiscan"),
     `http://127.0.0.1:9001/tx/${DIGEST}`,
   );
-  assert.equal(explorerTransactionUrl(deployment("http://127.0.0.1:9001"), DIGEST), null, "never in production");
-  assert.equal(explorerTransactionUrl(deployment("http://explorer.example", "non-production"), DIGEST), null);
+  assert.equal(explorerTransactionUrl(deployment("http://127.0.0.1:9001"), DIGEST, "suiscan"), null, "never in production");
+  assert.equal(explorerTransactionUrl(deployment("http://explorer.example", "non-production"), DIGEST, "suiscan"), null);
 });
 
 test("no link is produced from an invalid base or digest", () => {
@@ -33,9 +34,9 @@ test("no link is produced from an invalid base or digest", () => {
     "https://suiscan.xyz/mainnet#tx",
     "not a url",
   ]) {
-    assert.equal(explorerTransactionUrl(deployment(base), DIGEST), null, base);
+    assert.equal(explorerTransactionUrl(deployment(base), DIGEST, "suiscan"), null, base);
   }
   for (const digest of ["", "0xabc", "../../evil", `${DIGEST}/../x`]) {
-    assert.equal(explorerTransactionUrl(deployment("https://suiscan.xyz/mainnet"), digest), null, digest);
+    assert.equal(explorerTransactionUrl(deployment("https://suiscan.xyz/mainnet"), digest, "suiscan"), null, digest);
   }
 });

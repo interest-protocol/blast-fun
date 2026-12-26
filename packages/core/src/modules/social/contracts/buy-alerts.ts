@@ -53,6 +53,11 @@ export const socialFollowingWalletsSchema = z
       .max(SOCIAL_FOLLOW_LIMIT)
       .refine((wallets) => new Set(wallets).size === wallets.length)
       .meta({ uniqueItems: true }),
+    people: z
+      .array(z.strictObject({ wallet: z.string().regex(SUI_OBJECT_ID_PATTERN), actor: feedItemDefinitions.accountActor }))
+      .max(SOCIAL_FOLLOW_LIMIT)
+      .optional()
+      .meta({ description: "The person behind each wallet in `wallets`, by the same naming rule. Absent from servers that send the wallets alone." }),
   })
   .meta({
     title: "Following wallets",

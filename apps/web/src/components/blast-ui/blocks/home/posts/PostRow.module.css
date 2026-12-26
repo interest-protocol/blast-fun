@@ -1,0 +1,55 @@
+/*
+ * Home's coin well parts (the ticker and name, the curve bar). The thesis row itself is
+ * `ThesisPost`.
+ */
+
+/* The well's coin: the ticker first, the name under it. */
+.ticker { overflow-wrap: anywhere; }
+/* A name on its own has the ticker's line too. */
+.fullName {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1rem;
+  white-space: normal;
+}
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The curve under the figures while it fills. */
+.curve {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+.bar {
+  flex: 1 1 0;
+  height: 0.25rem;
+  overflow: hidden;
+  border-radius: var(--rd-f);
+  background: var(--hair-2);
+}
+
+.fill {
+  display: block;
+  width: var(--w, 0%);
+  height: 100%;
+  border-radius: var(--rd-f);
+  background: var(--c, var(--bonding-gold));
+}
+
+.percent {
+  min-width: 2rem;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+}

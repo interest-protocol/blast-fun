@@ -24,10 +24,12 @@ const validator = createPresaleValidator();
 const ROOT_WITH_QUERY = "/?ref=abc&utm_source=x";
 // UI-02/03: `/p/<post id>` is a post permalink, let through like `/crew/*`.
 const SOCIAL_PAGES = ["/crew/kai", "/feed", "/p/a-1200-0-0-0"];
-const SOCIAL_APIS = ["/api/social/me", "/api/social"];
+const SOCIAL_APIS = ["/api/social/me", "/api/social/me/wallet?identity=1", "/api/social"];
 /** OA-4: profiles live at `/@<callsign>`; `|marked` sends the rewrite's own marker header. */
 const PROFILE_PATHS = ["/@kai", "/@kai?tab=calls", "/crew/kai?tab=calls", "/crew/kai|marked"];
-const PATHS = ["/", ROOT_WITH_QUERY, ...SOCIAL_PAGES, ...SOCIAL_APIS, ...PROFILE_PATHS, "/presale", "/sign-in", "/privacy"];
+const WALLET = "/wallet/0x" + "ab".repeat(32);
+const OTHER_WALLET_REQUESTS = [WALLET + "?nojs=1", WALLET + "?ref=kai", WALLET + "|rsc", WALLET + "|fetch", WALLET.slice(0, -1), WALLET.replace("ab", "AB")];
+const PATHS = [WALLET, ...OTHER_WALLET_REQUESTS, "/", ROOT_WITH_QUERY, ...SOCIAL_PAGES, ...SOCIAL_APIS, ...PROFILE_PATHS, "/telegram", "/api/social/telegram", "/presale", "/sign-in", "/privacy"];
 
 type Answer = Readonly<{
   status: number;
@@ -38,6 +40,8 @@ type Answer = Readonly<{
   next: boolean;
   rewrite: string | null;
   location: string | null;
+  homeDocument: string | null;
+  walletDocument: string | null;
   forwardedProfileRewrite: string | null;
   forwardedNonce: string | null;
   forwardedCsp: string | null;
@@ -61,6 +65,10 @@ const answers = {};
 for (const path of ${JSON.stringify(PATHS)}) {
   const [target, mark] = path.split("|");
   const headers = mark === "marked" ? { "x-blast-profile-rewrite": "1" } : {};
+  if (mark === "rsc") headers["rsc"] = "1";
+  if (mark === "fetch") headers["sec-fetch-dest"] = "empty";
+  headers["x-blast-wallet-document"] = "0x" + "cd".repeat(32);
+  headers["x-blast-home-document"] = "1";
   const response = await proxy(new NextRequest(${JSON.stringify(ORIGIN)} + target, { headers: gate(target, headers) }));
   answers[path] = {
     status: response.status,
@@ -71,6 +79,8 @@ for (const path of ${JSON.stringify(PATHS)}) {
     next: response.headers.get("x-middleware-next") === "1",
     rewrite: response.headers.get("x-middleware-rewrite"),
     location: response.headers.get("location"),
+    walletDocument: response.headers.get("x-middleware-request-x-blast-wallet-document"),
+    homeDocument: response.headers.get("x-middleware-request-x-blast-home-document"),
     forwardedProfileRewrite: response.headers.get("x-middleware-request-x-blast-profile-rewrite"),
     forwardedNonce: response.headers.get("x-middleware-request-x-nonce"),
     forwardedCsp: response.headers.get("x-middleware-request-content-security-policy"),
@@ -79,7 +89,7 @@ for (const path of ${JSON.stringify(PATHS)}) {
 process.stdout.write(JSON.stringify(answers));
 `;
 
-type Flags = Readonly<{ social?: string; experience?: string }>;
+type Flags = Readonly<{ social?: string; experience?: string; telegram?: string }>;
 
 async function throughProxy(flags: Flags): Promise<Record<string, Answer>> {
   const environment: NodeJS.ProcessEnv = {
@@ -90,6 +100,7 @@ async function throughProxy(flags: Flags): Promise<Record<string, Answer>> {
     BLAST_INFRA_ORIGIN: INFRA_ORIGIN,
     NEXT_PUBLIC_BLAST_INFRA_ORIGIN: INFRA_ORIGIN,
   };
+  if (flags.telegram !== undefined) environment.BLAST_TELEGRAM_ENABLED = flags.telegram;
   if (flags.social !== undefined) environment.BLAST_SOCIAL_ENABLED = flags.social;
   if (flags.experience !== undefined) environment.BLAST_EXPERIENCE_ENABLED = flags.experience;
   const { stdout } = await promisify(execFile)(
@@ -155,6 +166,9 @@ test("T-006-AC-1: with the social feed and the presale on, / is rewritten to the
     const root = answers["/"]!;
     assert.equal(root.status, 200, message);
     // An internal rewrite: the browser keeps `/` in its address bar.
+    assert.equal(root.homeDocument, "1");
+    assert.equal(answers[ROOT_WITH_QUERY]!.homeDocument, null);
+    assert.equal(answers["/feed"]!.homeDocument, null);
     assert.equal(root.rewrite, `${ORIGIN}/feed`, message);
     assert.equal(root.next, false, message);
     const nonce = nonceOf(root.csp);
@@ -173,6 +187,17 @@ test("T-006-AC-1: with the social feed and the presale on, / is rewritten to the
     // The presale's own pages are untouched.
     assert.equal(answers["/presale"]!.next, true, message);
     assert.equal(answers["/sign-in"]!.next, true, message);
+  }
+});
+
+test("only plain canonical wallet documents can defer the header read", () => {
+  for (const experience of EXPERIENCE) {
+    const answers = outcome({ social: "true", experience });
+    assert.equal(answers[WALLET]!.walletDocument, "1");
+    assert.equal(answers[WALLET]!.homeDocument, null);
+    for (const path of [...OTHER_WALLET_REQUESTS, "/", "/feed", "/@kai", "/privacy"]) {
+      assert.equal(answers[path]!.walletDocument, null, path);
+    }
   }
 });
 
@@ -228,4 +253,16 @@ test("T-006-AC-2: with the social feed off, /api/social/* answers the published 
     }
   }
 
+});
+
+test("Telegram page and relay are opt-in and use the standard browser policy", async () => {
+  const off = outcome({ social: "true" });
+  assert.equal(off["/telegram"]!.status, 404);
+  assertJsonNotFound(off["/api/social/telegram"]!, "disabled relay");
+  const on = await throughProxy({ social: "true", telegram: "true" });
+  const pairing = on["/telegram"]!;
+  assert.ok(pairing.next);
+  assert.ok(on["/api/social/telegram"]!.next);
+  assert.equal(pairing.csp, pairing.forwardedCsp);
+  assert.deepEqual(connectSources(pairing.csp), connectSources(on["/sign-in"]!.csp));
 });

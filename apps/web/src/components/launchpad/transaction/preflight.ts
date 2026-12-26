@@ -1,5 +1,6 @@
 import { shortAddress } from "@blast/core/lib/format.ts";
 import { safeErrorCode, diagnosticMessage } from "#web/lib/errors.ts";
+import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 import {
   defineBlastDeployment,
   evaluateProtocolAccess,
@@ -86,6 +87,10 @@ export type CompletionExpectation =
  */
 export type LaunchpadActionAdapter<Input, Fresh> = Readonly<{
   action: string;
+  /** Optional: the coins the action takes from the wallet, for its place in line (`inTurn`); null or absent when it cannot say yet. */
+  spends?(input: Input, signer: LaunchpadSigner): readonly string[] | null;
+  /** Optional: the input held to the price of this moment, for an action that has to wait in line. It throws when it cannot say (`NotSent` with words for the trader). */
+  hold?(context: Omit<ActionContext<Input>, "access">): Promise<Input>;
   /** Reads the required objects, balances, and route from the node. */
   readFresh(context: ActionContext<Input>): Promise<FreshRead<Fresh>>;
   eligibility(fresh: Fresh, context: ActionContext<Input>): Eligibility;
@@ -186,13 +191,6 @@ function checkObjects(deployment: BlastDeployment, objects: readonly RequiredObj
   }
 }
 
-function isGasBalanceError(error: unknown): boolean {
-  return error instanceof Error && (
-    error.message.startsWith("Unable to perform gas selection due to insufficient SUI balance") ||
-    error.message === "No valid gas coins found for the transaction."
-  );
-}
-
 async function buildForSimulation(
   client: ClientWithCoreApi,
   transaction: Transaction,
@@ -285,7 +283,7 @@ export async function runFreshPreflight<Input, Fresh>({
     const fresh = await guarded(
       "objects",
       "fresh-read-unavailable",
-      "Blast could not read the current on-chain state for this action. Nothing was signed. Try again shortly.",
+      "Blast couldn’t read the latest on-chain state. Nothing was signed. Try again shortly.",
       () => adapter.readFresh(context),
     );
     checkObjects(deployment, fresh.objects);

@@ -18,7 +18,9 @@ import type { WatchlistCalls } from "./watchlist-store";
 export function cachedWatchlistCalls(client: QueryClient): WatchlistCalls {
   const ok = <Body,>(body: Body) => ({ status: "ok", body, httpStatus: 200 }) as const;
   return {
-    keys: (options) => client.fetchQuery(watchlistKeysQuery(options.getAccessToken)).then(ok, apiResultOfError),
+    keys: (options, fresh) => client.fetchQuery({
+      ...watchlistKeysQuery(options.getAccessToken), ...(fresh && { staleTime: 0 }),
+    }).then(ok, apiResultOfError),
     page: (options, limit) => client.fetchQuery({ ...watchlistCardQuery(options.getAccessToken, limit), staleTime: 0 }).then(ok, (error) =>
       isCancelledError(error) ? { status: "error", code: "request_cancelled" } : apiResultOfError(error)),
     set: async (options, presaleId, on, sameViewer = () => true) => {

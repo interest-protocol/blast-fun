@@ -1,0 +1,1 @@
+.chip { composes: filter from "../../kit/Toolbar.module.css"; }

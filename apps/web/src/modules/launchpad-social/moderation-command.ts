@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 import type { AuthorizedOperator } from "@blast/server/modules/mission-control/operator/auth.ts";
 import { OperatorError } from "@blast/server/modules/mission-control/operator/errors.ts";
 import { parseRecordId } from "@blast/server/modules/launchpad-social/contracts.ts";

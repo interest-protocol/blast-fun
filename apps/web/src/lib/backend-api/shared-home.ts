@@ -1,38 +1,57 @@
 import "server-only";
 
-import { loadHome } from "#web/components/social/coin-home/home-load.ts";
-import { HOME_ROWS_DEFAULT } from "#web/components/social/coin-home/home-rows.ts";
-import { HOME_SECTIONS_DEFAULT } from "#web/components/social/coin-home/home-sections.ts";
-import { viewStateOf } from "#web/components/social/coin-home/home-state.ts";
+import { unstable_cache } from "next/cache";
 
-import { readFeedPageFromBackend, readHomeFromBackend, readHomeTradersFromBackend, SHARED_PAGE_READ } from "./social-reads.ts";
+import { appHomeSchema, type AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
+import { LAUNCHES_WINDOW } from "#web/components/social/app-home/app-home-model.ts";
+
+import { readAppHomeFromBackend } from "./launches-read.ts";
+import { sharedPageRead } from "./private-page-read.ts";
+
+/** Ours: no visitor waits for this read, so it may take longer than the strict page's one second. */
+const SHARED_READ_BUDGET_MS = 5_000;
+const KEPT_BOARD_SECONDS = 30;
+
+type SharedBoard = Readonly<{ home: AppHome | null; readAtMs: number }>;
+let lastRead: SharedBoard | null = null;
+/** This instance's last good board: the region's copy takes a new one only every 30 seconds. */
+let newest: SharedBoard | null = null;
+
+/** The region's last good board. A call without a new one leaves it as it is. */
+const keptBoard = unstable_cache(async () => {
+  if (!lastRead) throw new Error("This instance has read no Home board.");
+  return lastRead;
+}, ["shared-home-board"], { revalidate: KEPT_BOARD_SECONDS });
 
 /**
- * Home for the shared copy of `/` and `/feed` (see the header of
- * apps/web/src/lib/web-security/page-cache.ts):
- * the default view, sections and rows a visitor with no Home cookie gets, read
- * with no visitor. Every read finishes before the copy is stored, and
- * `failed` names any read that failed, so the twin can keep its last good copy.
+ * The board a shared copy of Home shows, and when it was read. A failed read answers with the newest good board, this
+ * instance's or the region's. With none (the first visit after a deploy during an outage) the board is empty and the
+ * visitor's browser reads it, as on the strict page: never an error page.
  */
-export async function readSharedHome() {
-  const nowMs = Date.now();
-  // The view of an address with no query, exactly as the strict page reads it.
-  const state = viewStateOf(new URLSearchParams());
-  const failed: string[] = [];
-  const home = await loadHome({
-    coins: (query) => readHomeFromBackend(query, SHARED_PAGE_READ),
-    traders: (window) => readHomeTradersFromBackend(window, SHARED_PAGE_READ),
-    posts: () => readFeedPageFromBackend(SHARED_PAGE_READ),
-  }, state, HOME_SECTIONS_DEFAULT, HOME_ROWS_DEFAULT, (read) => failed.push(read));
-  const [coins, traders, posts] = await Promise.all([home.coins, home.traders, home.posts]);
-  // A missing answer (404) stores no seed, so every visitor of the copy would read it again: refuse it too.
-  for (const [read, value] of [["discover", coins], ["traders", traders], ["posts", posts]] as const) {
-    if (value === null && !failed.includes(read)) failed.push(read);
+export async function readSharedHomeBoard(nowMs: number): Promise<SharedBoard> {
+  const home = await readSharedAppHome();
+  // Another layout's read may change `lastRead` while this one waits below.
+  const read = { home, readAtMs: nowMs };
+  lastRead = home && read;
+  if (home) {
+    if (nowMs >= (newest?.readAtMs ?? 0)) newest = read;
+    // The region takes this board when its own is old enough.
+    await keptBoard().catch(() => null);
+    return read;
   }
-  return {
-    ...home, coins, traders, posts,
-    state, sections: HOME_SECTIONS_DEFAULT, rows: HOME_ROWS_DEFAULT,
-    nowMs,
-    failed,
-  };
+  const kept = await keptBoard().catch(() => null);
+  // An older build may have kept it.
+  const checked = appHomeSchema.safeParse(kept?.home);
+  const region = kept && checked.success ? { home: checked.data, readAtMs: kept.readAtMs } : null;
+  if (!newest || (region && region.readAtMs > newest.readAtMs)) return region ?? read;
+  return newest;
+}
+
+/**
+ * Launches for the shared copy of `/` and `/feed` (docs/security/page-cache.md):
+ * the list a visitor with no Home cookie opens on, read with no visitor. Null
+ * when the read failed, was late or answered nothing.
+ */
+export async function readSharedAppHome(): Promise<AppHome | null> {
+  return readAppHomeFromBackend(LAUNCHES_WINDOW, AbortSignal.timeout(SHARED_READ_BUDGET_MS), sharedPageRead).catch(() => null);
 }

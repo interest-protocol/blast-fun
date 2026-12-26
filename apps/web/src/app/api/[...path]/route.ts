@@ -7,13 +7,14 @@ export const maxDuration = 40;
 
 const handle = createPrivateApiCatchAll([
   ["/api/social/me/home/theses/eligibility", ["GET", "HEAD"]],
+  ["/api/social/me/home/theses/:thesis_id", ["DELETE"]],
   ["/api/social/me/wallets/session", ["POST"]],
   ["/api/social/me/wallets/challenge", ["POST"]],
   ["/api/social/me/referrals/invitees", ["GET", "HEAD"]],
   ["/api/social/me/portfolio/history", ["GET", "HEAD"]],
   ["/api/social/me/portfolio/position", ["GET", "HEAD"]],
   ["/api/social/me/portfolio/coins", ["GET", "HEAD"]],
-  ["/api/social/me/home/theses", ["POST"]],
+  ["/api/social/me/home/theses", ["GET", "HEAD", "POST"]],
   ["/api/social/me/home/trades", ["GET", "HEAD"]],
   ["/api/social/me/home/following", ["POST"]],
   ["/api/social/me/presales/created", ["GET", "HEAD"]],
@@ -25,6 +26,7 @@ const handle = createPrivateApiCatchAll([
   ["/api/social/me/following/wallets", ["GET", "HEAD"]],
   ["/api/social/me/vesting/history", ["GET", "HEAD"]],
   ["/api/social/me/competitions/rank", ["GET", "HEAD"]],
+  ["/api/social/home/theses/:thesis_id/reports", ["POST"]],
   ["/api/social/home/trade/:activity_id/trader", ["GET", "HEAD"]],
   ["/api/presale/rewards/rounds/:round_id/manifest", ["GET", "HEAD"]],
   ["/api/social/me/notifications/:id/read", ["POST"]],

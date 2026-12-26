@@ -1,7 +1,8 @@
 .root {
   display: contents;
 }
-/* Accordions must move neighbouring content. Keep this layout exception local and short. */
+/* Accordions must move neighbouring content. Keep this layout exception local and short. A key opens one the same way:
+   what stands beside it slides then too (`SmoothHeight`). */
 .collapsePanel {
   height: var(--collapsible-panel-height);
   overflow: clip;
@@ -26,7 +27,4 @@
   .collapsePanel[data-ending-style] {
     transition: opacity var(--t1) var(--ease-std);
   }
-}
-:global(html[data-blast-input="keyboard"]) .collapsePanel {
-  transition: none;
 }

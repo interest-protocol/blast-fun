@@ -1,0 +1,39 @@
+[data-blast-ui] .bar:global(.mn-row) { gap: 0; }
+[data-blast-ui] .bar.bar > :is(:global(.k-ib.sm), :global(.mn-sp)) { flex: 0 0 44px; width: 44px; height: 44px; }
+@media (max-width: 22rem) {
+  [data-blast-ui] .bar:global(.mn-row) { margin-inline: -.5rem; }
+}
+
+[data-phone-home] .tabs:global(.mn-st)[data-stuck] {
+  top:var(--shell-header-height); background:var(--bg); box-shadow:none; padding:.25rem var(--phone-gutter) .75rem;
+  margin-inline:calc(-1 * var(--phone-gutter)); height:auto;
+}
+[data-phone-home] .tabs[data-stuck="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: .625rem;
+  background: var(--home-phone-tabs-fade);
+  pointer-events: none;
+}
+[data-phone-home] .bar:global(.mn-row) { height:44px; min-height:44px; margin:0; }
+[data-phone-home] .bar [role="tab"] { font-size:.875rem; }
+.secondary { display:flex; align-items:center; gap:.5rem; margin-top:.5rem; justify-content:flex-end; }
+.secondary > button { height:44px; }
+[data-phone-home] .bar .view { flex:0 0 5.5rem; }
+[data-phone-home] .bar [role=tab] > span { width:100%; justify-content:center; }
+@media (width < 360px) {
+  [data-phone-home] .bar [role=tab] { font-size:.8125rem; }
+}
+
+/* Reserve the same space as the Launches view switch so changing tabs never moves a tap target. */
+[data-phone-home] .tabs[data-has-view="false"] {
+  display:flex;
+  align-items:center;
+}
+[data-phone-home] .tabs[data-has-view="false"] > .bar { flex:1; min-width:0; }
+[data-phone-home] .tabs[data-has-view="false"] > .bar + .secondary { flex:0 0 5.5rem; margin-top:0; }
+
+[data-phone-home] .bar .view [role=radio] { padding:0; border-radius:var(--rd-s); }
+[data-phone-home] .bar .view [role=radio] svg { width:1rem; height:1rem; }
+[data-phone-home] .tabs[data-has-view="false"] > .bar + .secondary:empty { visibility:hidden; }

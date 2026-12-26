@@ -42,6 +42,10 @@ import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   the draft's tagline, links and cover into the sale's details (R3-24).
  *   Once only: a repeat with the same sale answers the details as they are;
  *   another sale is `409 draft_published`.
+ * - `PUT /api/social/me/coin-logo`: a picture for a coin that is already
+ *   live, under the draft logo's limits (at most 2 MiB; `invalid_logo`,
+ *   `logo_upload_unavailable`), stored as a 512 px WebP. Answers its URL and
+ *   changes no coin: only the coin's creator can put that URL on chain.
  * - `POST /api/social/me/drafts/{id}/publish`: the publish plan, or
  *   `409 publish_unavailable` with the reasons publishing is off.
  *   `publish_coin` and `create_presale` for a draft whose presale was created
@@ -68,6 +72,9 @@ export const SOCIAL_CREATE_DRAFT_READ_ROUTE = "GET /api/social/me/drafts/{id}";
 export const SOCIAL_CREATE_DRAFT_SAVE_ROUTE = "PUT /api/social/me/drafts/{id}";
 export const SOCIAL_CREATE_DRAFT_DELETE_ROUTE = "DELETE /api/social/me/drafts/{id}";
 export const SOCIAL_CREATE_DRAFT_LOGO_ROUTE = "PUT /api/social/me/drafts/{id}/logo";
+/** A new logo for a coin that is already live: stored only; its creator then writes the URL on chain. */
+export const SOCIAL_COIN_LOGO_ROUTE = "PUT /api/social/me/coin-logo";
+export const SOCIAL_COIN_LOGO_PATH = "/api/social/me/coin-logo";
 export const SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE = "POST /api/social/me/drafts/{id}/publish";
 export const SOCIAL_CREATE_DRAFT_COVER_ROUTE = "POST /api/social/me/drafts/{id}/cover";
 export const SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE = "DELETE /api/social/me/drafts/{id}/cover";
@@ -180,6 +187,11 @@ export function createQuoteOf(quoteType: string): CreateQuote | null {
 export function quotePriceType(quoteType: string): string {
   const type = createQuoteOf(quoteType)?.quote_type ?? quoteType;
   return type === CREATE_TEST_SUI_QUOTE_TYPE ? CREATE_SUI_QUOTE_TYPE : type;
+}
+
+/** Whether one whole coin of this quote is shown as one dollar: every stable a coin can trade in, not only USDC. */
+export function isParQuote(quoteType: string | null | undefined): boolean {
+  return !!quoteType && parQuoteTypes().includes(quotePriceType(quoteType));
 }
 
 /** R3-42: the SUI row of `chain_read_v1.prices` the picker converts at (USD a whole SUI, and when it was taken). */
@@ -457,6 +469,10 @@ export const createDraftRequestSchema = z.strictObject({
   version: z.number().min(0).max(2147483647).refine(Number.isInteger).meta({"type": "integer"}),
   draft: createDraftSchema,
 }).meta({"title": "Save a presale draft", "description": "PUT /api/social/me/drafts/{id}: version 0 creates, the stored version replaces."});
+
+export const coinLogoResponseSchema = z.strictObject({
+  logo_url: z.string().regex(new RegExp("^https://\\S{1,2040}$", "u")),
+}).meta({"title": "A stored coin logo", "description": "PUT /api/social/me/coin-logo 200 (private, no-store): the re-encoded logo's public address."});
 
 export const createDraftResponseSchema = z.strictObject({
   draft_id: z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "u")),

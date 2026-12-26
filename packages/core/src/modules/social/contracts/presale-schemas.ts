@@ -13,6 +13,9 @@ import {
 } from "./presales.ts";
 import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 
+/** Each panel validates the fields it reads from the shared detail response. */
+export const presaleDetailBodySchema = z.record(z.string(), z.unknown());
+
 export type PresaleReadonly<Value> = Value extends object
   ? { readonly [Key in keyof Value]: PresaleReadonly<Value[Key]> }
   : Value;

@@ -1,9 +1,7 @@
 import type { SocialTransferFee } from "../../../../../../packages/core/src/modules/social/contracts/coins.ts";
 import type { SocialTradeQuote, SocialTradeQuoteRequest } from "@blast/core/modules/social/contracts/trades.ts";
 
-import type { ApiResult } from "#web/components/social/social-api.ts";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
-import type { CoinSheetTrading, TradeOutcome } from "#web/components/social/coins/SwapForm.tsx";
 
 /**
  * Development fixture for the swap (`/dev/social/coins`, the sale page's
@@ -111,52 +109,5 @@ export function fixtureQuote(body: SocialTradeQuoteRequest, coins: readonly Wall
     dry_run: offered ? "passed" : "not_run",
     offer_refused: !mode.signedIn ? "sign_in" : offered ? null : "insufficient_balance",
     unavailable_reason: null,
-  };
-}
-
-/**
- * The fixture's trading capabilities: answers after a moment like the route,
- * never touches the network. `onTraded` shows the host’s toast; the form
- * settles on the button before resetting the amounts.
- */
-export function fixtureTrading(input: Readonly<{
-  coins: readonly WalletCoinView[];
-  more: readonly WalletCoinView[];
-  mode: SwapFixtureMode;
-  onSignIn: () => void;
-  onTraded: (outcome: TradeOutcome, quote: SocialTradeQuote) => void;
-}>): CoinSheetTrading {
-  const { coins, mode } = input;
-  const wait = (ms: number, signal?: AbortSignal) =>
-    new Promise<void>((resolve, reject) => {
-      const timer = setTimeout(resolve, ms);
-      signal?.addEventListener("abort", () => {
-        clearTimeout(timer);
-        reject(new DOMException("aborted", "AbortError"));
-      });
-    });
-  return {
-    signedIn: mode.signedIn,
-    onSignIn: input.onSignIn,
-    async requestQuote(body, signal): Promise<ApiResult<SocialTradeQuote>> {
-      if (mode.quote === "none") return new Promise(() => undefined);
-      await wait(180, signal);
-      if (mode.quote === "error") return { status: "refused", code: "service_unavailable", retryAfterSeconds: null };
-      return { status: "ok", body: fixtureQuote(body, [...coins, ...input.more], mode, Date.now()), httpStatus: 200 };
-    },
-    async listCoins(query, signal) {
-      await wait(60, signal);
-      const q = (query ?? "").toLowerCase();
-      return input.more.filter((coin) => !q || coin.symbol.toLowerCase().includes(q) || coin.name.toLowerCase().includes(q));
-    },
-    async trade(ask) {
-      await wait(1_200);
-      if (mode.trade === "fail") return { status: "failed", message: "That didn’t go through", code: "execution_failed" };
-      if (mode.trade === "short") return { status: "failed", message: `Not enough ${ask.inCoin.symbol}`, code: "insufficient_balance" };
-      if (mode.trade === "fee" && !ask.acceptFee) return { status: "fee_required", feeMist: "2565136" };
-      const outcome: TradeOutcome = { status: "traded" };
-      input.onTraded(outcome, ask.quote);
-      return outcome;
-    },
   };
 }

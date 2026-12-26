@@ -1,8 +1,12 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import { blastUiRoot } from "#web/components/ui-libraries/browser-prefs.ts";
 
 import { useHydrated } from "./use-hydrated";
+
+/** A native modal owns its nested menus in the browser top layer. */
+export const PortalHost = createContext<HTMLElement | null>(null);
 
 /**
  * Where base-ui's `*.Portal` should mount (OA-28): the Blast UI root, which
@@ -14,5 +18,6 @@ import { useHydrated } from "./use-hydrated";
  *     <Dialog.Portal container={usePortalContainer()}>
  */
 export function usePortalContainer(): HTMLElement | null {
-  return useHydrated() ? blastUiRoot() : null;
+  const host = useContext(PortalHost);
+  return useHydrated() ? host ?? blastUiRoot() : null;
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toast as sonner } from "sonner";
 import { renderToStaticMarkup } from "react-dom/server";
-import { installTestDom, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import { happeningRead, happeningPresale, TIDE, MRDN } from "../../../../test/fixtures/social/happening/happening-fixtures.ts";
 
 const dom = installTestDom();
@@ -54,7 +54,7 @@ test("live migrations never lock the page, steal focus, or reopen after dismissa
     assert.equal(refreshed, 2);
     assert.equal(dom.document.activeElement, pageAction);
     assert.equal(dom.document.querySelector('dialog, [aria-modal="true"], canvas, [data-burst-layer]'), null);
-    assert.equal(dom.document.body.style.overflow, "");
+    assert.ok(!pageHeld());
     assert.equal(pageAction.closest('[inert], [aria-hidden="true"]'), null);
     await act(async () => pageAction.dispatchEvent(testEvent("click")));
     assert.equal(clicks, 1);

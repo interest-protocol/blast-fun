@@ -30,6 +30,15 @@ backpressure limit and cancellation ownership.
 Keep the five-second minimum between freshness reads and the thirty-second
 visible polling fallback. Public discovery permits ten seconds of edge freshness
 and twenty seconds of stale revalidation; private answers retain no-store.
+Home's board read polls at that thirty seconds whenever its tab is visible, not
+only when its lane stream is down: the row's server-decided fields do not
+stream, so `hot` would otherwise freeze at the moment the tab opened. The
+cadence is the one this page already allows, so the limits are unchanged; what
+changed is that for Home it is the normal case rather than a fallback. From
+10,000 visible tabs that is about 333 browser requests/s to
+`/api/app/home`, served by the edge at ten seconds of freshness, so origin
+builds stay at roughly one per window per ten seconds per edge region
+(unmeasured).
 The service health answer is shared for at most five seconds since it was
 checked: by the process, then by the edge for what is left less one second for
 the trip (no stale revalidation, nothing kept in the browser). Its

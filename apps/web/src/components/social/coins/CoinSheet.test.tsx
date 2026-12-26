@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { CoinSheet, type CoinSheetTrading, type CoinSheetWallet } from "./CoinSheet";
-import type { CoinScreen } from "./coin-model";
+import { sheetWalletFee } from "./swap-model";
+import type { CoinScreen, WalletCoinView } from "./coin-model";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { FIXTURE_WALLET_ADDRESS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { FIXTURE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 
@@ -52,7 +55,7 @@ test("withdraw picker lists holdings with their balances", () => {
     wallet: { ...READY, coins: FIXTURE_COINS.map((coin) => (coin.key === "lumn" ? { ...coin, atoms: 0n, amount: 0 } : coin)) } as CoinSheetWallet,
   });
   assert.match(text(withdraw), /Withdraw/);
-  assert.deepEqual(buttons(withdraw).slice(1).map((label) => label.split(" ")[0]), ["SUI", "Kestrel", "USDC", "USDsui"]);
+  assert.deepEqual(buttons(withdraw).slice(1).map((label) => label.split(" ")[0]), ["SUI", "Kestrel", "USDC", "Buck"]);
 });
 
 test("R3-10: the All-coins screen is one of the sheet's screens, with its own head and a way back", () => {
@@ -62,7 +65,7 @@ test("R3-10: the All-coins screen is one of the sheet's screens, with its own he
   assert.match(text(html), /^Your coins 5 coins · \$3,660 All coins/);
   assert.doesNotMatch(html, /aria-label="Back"/, "the first screen has no back button");
   // Every coin is listed with its star, and the stars are buttons, not decoration.
-  assert.equal(html.match(/aria-label="Pin [^"]+ to favourites" aria-pressed="false"/g)?.length, 5);
+  assert.equal(html.match(/aria-label="Pin [^"]+ to the top" aria-pressed="false"/g)?.length, 5);
   assert.doesNotMatch(html, /disabled/, "nothing is starred yet, so no star is at the limit");
 });
 
@@ -95,10 +98,19 @@ test("Deposit shows the full Sui address and the desktop QR code", () => {
   const deposit = render([{ kind: "dep" }]);
   assert.ok(text(deposit).includes(FIXTURE_WALLET_ADDRESS));
   assert.match(text(deposit), /Sui network/);
-  assert.match(deposit, /aria-label="Deposit address QR code"/);
-  assert.match(deposit, /viewBox="-4 -4 45 45"/);
-  assert.match(deposit, /<button [^>]*aria-label="Copy address"[^>]*data-ui-icon=""/);
+  assert.match(deposit, /viewBox="0 0 37 37"/);
+  assert.match(deposit, /<button(?=[^>]*aria-label="Copy address")[^>]*class="k-ib/);
   assert.doesNotMatch(deposit, /aria-label="Search your coins"/);
+});
+
+test("your coins and the withdraw list draw the check of our coin list or of the wallet read, and a copy draws none", () => {
+  const [usdc, , kestrel, lumen] = FIXTURE_COINS as readonly [WalletCoinView, WalletCoinView, WalletCoinView, WalletCoinView];
+  const coins = [usdc, { ...kestrel, verifiedTeam: true as const }, { ...lumen, coinType: listedType("BELL") }];
+  for (const screen of [{ kind: "all" }, { kind: "pick", mode: "withdraw" }] as const) {
+    const page = JSDOM.fragment(render([screen], { wallet: { ...READY, coins } as CoinSheetWallet }));
+    const checks = [...page.querySelectorAll(".k-vb")].map((mark) => [mark.parentElement!.textContent!.trim(), mark.getAttribute("aria-label")]);
+    assert.deepEqual(checks.toSorted(), [["Kestrel", "Verified"], ["Lumen", "Verified community"]], screen.kind);
+  }
 });
 
 test("withdraw: the amount box, the To field and its hint, the terms, the button's states; a wallet the server answers wallet-pays pays its own fee", () => {
@@ -111,6 +123,12 @@ test("withdraw: the amount box, the To field and its hint, the terms, the button
   assert.match(text(render([{ kind: "wd", key: "sui" }], { wallet: { ...READY, fee: "wallet" } as CoinSheetWallet })), /Network fee Paid from your SUI/);
 });
 
+// Fable, 2026-12-24: in a sheet lower than its form the button was the last line, so a message pushed it out of sight.
+test("Swap and Withdraw dock their button and its message to the sheet's bottom edge", () => {
+  assert.match(render([{ kind: "trade", key: "sui" }]), /<div class="dock"[^>]*><div class="end">(?:(?!<\/section>).)*<button[^>]*data-trade=""/);
+  assert.match(render([{ kind: "wd", key: "usdc" }]), /<div class="dock"[^>]*><div class="withdrawEnd"><button(?:(?!<\/button>).)*Enter an amount/);
+});
+
 test("R3-33 (Swap board): the trade screen is the universal swap — You sell, its presets, the flip, You get, the detail, the button", () => {
   const html = render([{ kind: "coin", key: "sui" }, { kind: "trade", key: "sui" }]);
   // The board's boxes: the label and balance over the amount and its coin, the dollar value under it.
@@ -118,15 +136,14 @@ test("R3-33 (Swap board): the trade screen is the universal swap — You sell, i
   // The ecosystem market link follows the detail (#765).
   assert.match(
     text(html),
-    /^Swap Pay Balance 412\.38 SUI SUI — 25% 50% 75% Max Receive Balance 860 USDC — USDC Enter an amount\. Swap$/,
+    /^Swap You pay Balance 412\.38 SUI SUI 25% 50% 75% Max Edit You get Balance 860 USDC — USDC You get at least — Blast fee — Network fee Paid by Blast Details .*Enter an amount Enter an amount$/,
   );
   // The Buy/Sell segmented control and the old labels are gone.
-  assert.doesNotMatch(html, /role="tablist"|You pay|Buy or sell|Trading opens soon/);
+  assert.doesNotMatch(html, /role="tablist"|Buy or sell|Trading opens soon/);
   assert.match(html, /aria-label="Change sell token \(SUI\)"/);
   assert.match(html, /aria-label="Change receive token \(USDC\)"/);
   assert.match(html, /aria-label="Flip: sell USDC for SUI instead" class="swapFlip" data-flip="" title="Flip"/);
-  assert.doesNotMatch(html, /class="[^"]*txSum[^"]*"/, "no quote details before an amount is entered");
-  assert.match(html, /<p[^>]* id="([^"]+-cost)">Enter an amount\.<\/p>.*?<button(?=[^>]* aria-describedby="\1")(?=[^>]* data-trade="")(?=[^>]* disabled="")[^>]*>Swap<\/button>/, "the off button keeps its verb and names its reason line");
+  assert.match(html, /<button(?=[^>]* data-trade="")[^>]*><span[^>]*>Enter an amount<\/span><\/button>/, "the off button says why itself");
   // USDC is selectable on the sell side too (R3-33-AC-10).
   assert.match(render([{ kind: "coin", key: "usdc" }, { kind: "trade", key: "usdc" }]), /aria-label="Change sell token \(USDC\)"/);
 });
@@ -139,7 +156,8 @@ test("Swap refinements stay on the dialog and its coin picker", () => {
   }
   const inline = render([{ kind: "trade", key: "usdc" }], { inline: true });
   assert.match(inline, /swapDialog/, "inline swaps use the same spacing and typography as the Blast swap sheet");
-  assert.doesNotMatch(text(inline), /Price impact|Max slippage|Network fee Paid by Blast/);
+  assert.match(text(inline), /You get at least — Blast fee — Network fee Paid by Blast Details/, "what the swap costs shows without opening anything");
+  assert.match(inline, /<button[^>]*aria-expanded="false"[^>]*>(?:(?!<\/button>).)*Details/, "the rest waits under Details");
   const walletPaid = render([{ kind: "trade", key: "usdc" }], { wallet: { ...READY, fee: "wallet" } });
   assert.doesNotMatch(walletPaid, /Network fee covered/);
   assert.match(text(walletPaid), /Paid from your SUI/);
@@ -150,12 +168,22 @@ test("wallet loading, setup, errors and visitors keep the forms visible with una
     const guest = render([{ kind: "wd", key: "usdc" }], { wallet: { status }, trading: { ...TRADING, signedIn: false } });
     assert.match(guest, /inputMode="decimal"/);
   assert.match(guest, /placeholder="0x… or name\.sui"/);
-    assert.match(text(guest), /Available —/);
+    // A value or nothing: no dash, and no skeleton while there is no read to wait for.
+    assert.doesNotMatch(text(guest), /Available|—|Checking balance/);
     assert.match(text(guest), /Sign in to withdraw/);
     assert.doesNotMatch(guest, /860|412\.38/);
   }
   const error = render([{ kind: "pick", mode: "withdraw" }], { wallet: { status: "error" } });
-  assert.match(text(error), /Your wallet could not load\. Code: service_unavailable\. Try again/);
+  assert.match(text(error), /Your wallet could not load\. Try again/);
+  // The code stays off the trader's screen, on the element for a support report (TRUE-6).
+  assert.doesNotMatch(text(error), /Code:/);
+  assert.match(error, /data-diagnostic="Code: service_unavailable\."/);
+  assert.doesNotMatch(text(error), /Balance|—/, "a failed read leaves the picker rows without a balance line");
+  // Signed in: a wallet still loading draws its balance as pending; a failed one is never drawn as loading.
+  const loading = render([{ kind: "wd", key: "usdc" }], { wallet: { status: "loading" } });
+  assert.match(loading, /aria-label="Checking balance"/);
+  const failed = render([{ kind: "wd", key: "usdc" }], { wallet: { status: "error" } });
+  assert.doesNotMatch(text(failed), /Available|Checking balance|—/);
 });
 
 test("an unavailable coin falls back to the appropriate coin list", () => {
@@ -191,4 +219,28 @@ test("empty wallets show preferred coins at zero and cannot withdraw them", () =
   const wallet: CoinSheetWallet = { status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "sponsored", coins: [] };
   const withdraw = render([{ kind: "pick", mode: "withdraw" }], { wallet });
   assert.equal(withdraw.match(/disabled=""/g)?.length, 3);
+});
+
+test("until the wallet read lands the swap says nothing about the fee, so it never claims a cost and then drops the line", () => {
+  const swap = (wallet: CoinSheetWallet) => text(render([{ kind: "trade", key: "usdc" }], { wallet }));
+  for (const status of ["loading", "creating", "visitor"] as const) {
+    assert.doesNotMatch(swap({ status }), /Paid from your SUI/, status);
+  }
+  assert.match(swap({ ...READY, fee: "wallet" }), /Network fee Paid from your SUI/, "a wallet that pays its own fee still says so once its read lands");
+  assert.doesNotMatch(swap(READY), /Paid from your SUI/);
+  // The swap's fee payer comes from the wallet read: a placeholder while it is out, nothing without a wallet.
+  assert.equal(sheetWalletFee({ status: "loading" }), "reading");
+  assert.equal(sheetWalletFee({ status: "creating" }), "reading");
+  assert.equal(sheetWalletFee({ status: "visitor" }), null);
+  assert.equal(sheetWalletFee({ status: "error", message: "x" } as CoinSheetWallet), null);
+  assert.equal(sheetWalletFee(READY), READY.fee);
+  assert.equal(sheetWalletFee({ ...READY, fee: "wallet" }), "wallet");
+  // Withdraw promises no payer before the read: a placeholder while it loads, no fee line without a wallet to read.
+  const fee = (wallet: CoinSheetWallet) => render([{ kind: "wd", key: "sui" }], { wallet }).match(/<dt>Network fee<\/dt><dd>(.*?)<\/dd>/)?.[1] ?? "";
+  assert.match(fee({ status: "loading" }), /^<span aria-hidden="true"/, "loading shows a placeholder");
+  for (const wallet of [{ status: "visitor" }, { status: "error", message: "Your wallet could not load." }] as const) {
+    assert.doesNotMatch(render([{ kind: "wd", key: "sui" }], { wallet }), /Network fee/, `${wallet.status}: no empty fee line`);
+  }
+  assert.equal(fee(READY), "Paid by Blast");
+  assert.equal(fee({ ...READY, fee: "wallet" }), "Paid from your SUI");
 });

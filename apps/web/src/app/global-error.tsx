@@ -1,9 +1,17 @@
 "use client";
 
-import "./globals.css";
-import "#web/components/blast-ui/blast-ui.css";
-import { ErrorFallback } from "#web/components/ErrorFallback.tsx";
+import "./shared-sheets.ts";
 
-export default function GlobalError(props: Readonly<{ error: Error & { digest?: string }; retry: () => void }>) {
-  return <html lang="en"><body><ErrorFallback {...props} /></body></html>;
+import { defaultTheme } from "#web/components/blast-ui/default-theme.ts";
+import { ErrorFallback, type ErrorFallbackProps } from "#web/components/ErrorFallback.tsx";
+
+/** The root layout itself failed: the default theme and nothing that could fail again. */
+export default function GlobalError(props: ErrorFallbackProps) {
+  return (
+    <html lang="en">
+      <body>
+        <main data-blast-ui="" {...defaultTheme}><ErrorFallback {...props} /></main>
+      </body>
+    </html>
+  );
 }

@@ -50,5 +50,5 @@ export function useCallsignInput(initial: string, getAccessToken: AccessTokenSou
     if (next.status === "checking") timer.current = setTimeout(() => void runCheck(callsign), CALLSIGN_CHECK_DELAY_MS);
   }, [initial, runCheck]);
 
-  return { value, check, onChange, setCheck, ready: check.status === "available" && check.callsign === value };
+  return { value, check, changed: value !== initial, onChange, setCheck, ready: check.status === "available" && check.callsign === value };
 }

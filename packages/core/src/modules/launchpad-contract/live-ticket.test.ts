@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { LIVE_TICKET_TTL_MS, mintLiveTicket, verifyLiveTicket } from "./live-ticket.ts";
+import { LIVE_TICKET_TTL_MS, liveBrowserBucket, mintLiveTicket, verifyLiveTicket } from "./live-ticket.ts";
 
 const SECRET = "s".repeat(48);
 const ORIGIN = "https://blast.fun";
@@ -20,4 +20,26 @@ test("a live ticket verifies once for its origin and only until it expires", () 
   tampered.writeUInt8(tampered.readUInt8(0) ^ 1, 0);
   assert.equal(verifyLiveTicket(SECRET, `${payload}.${tampered.toString("base64url")}`, ORIGIN, now), null, "MAC tampered");
   for (const junk of ["", ".", "a.b", `${payload}`, `${"x".repeat(300)}.${mac}`]) assert.equal(verifyLiveTicket(SECRET, junk, ORIGIN, now), null);
+});
+
+test("live tickets bind a site-specific browser bucket independently of the single-use nonce", () => {
+  assert.equal(liveBrowserBucket(SECRET, ORIGIN, "v1.1.id.AA"), liveBrowserBucket(SECRET, ORIGIN, "v1.1.id.AB"));
+  assert.notEqual(liveBrowserBucket(SECRET, ORIGIN, "v1.1.id.AA"), liveBrowserBucket(SECRET, ORIGIN, "v1.1.other.AA"));
+  const bucket = liveBrowserBucket(SECRET, ORIGIN, "first");
+  const mint = (id: string) => mintLiveTicket(SECRET, ORIGIN, Date.now(), id);
+  const a = mint(bucket);
+  const b = mint(bucket);
+  assert.notEqual(a.nonce, b.nonce);
+  for (const grant of [a, b]) assert.equal(verifyLiveTicket(SECRET, grant.ticket, ORIGIN)?.browser, bucket);
+  assert.notEqual(bucket, liveBrowserBucket(SECRET, ORIGIN, "second"));
+  assert.notEqual(bucket, liveBrowserBucket(SECRET, "https://dev.blast.fun", "first"));
+  assert.equal(verifyLiveTicket(SECRET, mint("bad").ticket, ORIGIN), null);
+});
+
+test("a long site that fits only the original ticket keeps its address budget", () => {
+  const origin = `https://${"a".repeat(50)}.${"b".repeat(45)}.test`;
+  const bucket = liveBrowserBucket(SECRET, origin, "gate");
+  const { ticket, nonce, expiresAtMs } = mintLiveTicket(SECRET, origin, Date.now(), bucket);
+  assert.deepEqual(verifyLiveTicket(SECRET, ticket, origin), { nonce, expiresAtMs, origin });
+  assert.throws(() => mintLiveTicket(SECRET, origin + "." + "c".repeat(60), Date.now(), bucket), RangeError);
 });

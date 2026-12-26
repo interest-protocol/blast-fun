@@ -1,0 +1,243 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+
+import { FIXTURE_ALPHA_THESES, FIXTURE_LAUNCH_ALPHA } from "../../../../../../packages/server/test/fixtures/modules/launchpad-social/fixtures.ts";
+import { HOLDERS, LISTED_COIN, PRIVATE_STAMP, THESES, thesisCard, thesisEligibility, thesisFeed } from "../../../../test/fixtures/social/bonding/coin-theses-fixtures.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+
+installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { makeQueryClient } = await import("#web/lib/query/client.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
+const { withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { usePoolActivity } = await import("#web/components/social/bonding/PoolActivity.tsx");
+const { LaunchTheses } = await import("#web/components/launchpad/theses/LaunchTheses.tsx");
+const { ThesisPages } = await import("./ThesisPages.tsx");
+
+type Reply = Readonly<{ status?: number; body: unknown }>;
+/** Read on every request, so a test can change an answer. */
+type Routes = { theses?: Reply; eligibility?: Reply; turn?: Reply; holders?: Reply; launch?: Reply; post?: Reply };
+
+const HOUR = 3_600_000;
+const refused = (code: string, status = 409): Reply => ({ status, body: { error: { code, message: "no" } } });
+const trades = { rankable: [], recent: {}, unavailable: false, pending: true, retry() {} } as never;
+const Theses = () => usePoolActivity(LISTED_COIN, "MANIFEST", { trades, units: {} as never }).posts;
+
+function routeOf({ pathname, searchParams }: URL): keyof Routes | undefined {
+  switch (pathname) {
+    case "/api/social/home/theses": return "theses";
+    case "/api/social/home/holders": return "holders";
+    case "/api/launchpad/theses": return "launch";
+    case "/api/social/me/home/theses": return "post";
+    case "/api/social/me/home/theses/eligibility": return searchParams.has("coin") ? "eligibility" : "turn";
+    default: return undefined;
+  }
+}
+
+/** The Theses tab over the app's own query client and these answers; a holder who may post unless a test says otherwise. */
+async function tab(t: TestContext, given: Routes = {}, { signedIn = false, launch = false } = {}) {
+  const routes: Routes = { theses: { body: thesisFeed() }, holders: { body: { ...HOLDERS, holders: [] } }, eligibility: { body: thesisEligibility("holds") }, turn: { body: { next_at_ms: null } }, ...given };
+  const requests: string[] = [];
+  const bodies: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost");
+    const route = routeOf(url);
+    requests.push(route ?? url.pathname);
+    if (route === "post") bodies.push(JSON.parse(String(init?.body)));
+    const reply = (route && routes[route]) ?? refused("not_found", 404);
+    return Response.json(reply.body, { status: reply.status ?? 200 });
+  });
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  // The app's retry policy, without its backoff.
+  const client = makeQueryClient({ defaultOptions: { queries: { retryDelay: 1 } } });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  const render = (signingOut = false) => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn={signedIn} sessionIdentity="did:test" callsign={signedIn ? "jose" : null} signingOut={signingOut} getAccessToken={async () => "token"}>
+      {launch ? <LaunchTheses launchId={FIXTURE_LAUNCH_ALPHA} coinType={LISTED_COIN} symbol="MANIFEST" dev={null} /> : <Theses />}
+    </SocialViewerProvider>)));
+  await render();
+  return { container, client, routes, bodies, signOut: () => render(true), count: (route: string) => requests.filter((entry) => entry === route).length };
+}
+
+const text = (element: Element | null | undefined) => (element?.textContent ?? "").replace(/\s+/g, " ").trim();
+const button = (container: HTMLElement, name: string) => [...container.querySelectorAll("button")].find((entry) => text(entry) === name);
+const rowsOf = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('[aria-label="Theses"] > li')];
+const box = (container: HTMLElement) => waitFor(() => container.querySelector("textarea"), "the box");
+/** What the field is described by: what people will see, then what stopped the words or the post. */
+const said = (container: HTMLElement) => container.querySelector("textarea")!.getAttribute("aria-describedby")!.split(" ").map((id) => text(document.getElementById(id)));
+
+async function type(container: HTMLElement, words: string) {
+  const field = await box(container);
+  await act(async () => { setInputValue(field, words); field.dispatchEvent(testEvent("input")); });
+  return field;
+}
+
+async function write(container: HTMLElement, words: string) {
+  await type(container, words);
+  await act(async () => button(container, "Post")!.click());
+}
+
+test("a visitor reads every thesis with its result and what became of the position, and is asked to sign in to post", async (t) => {
+  const { container, count } = await tab(t);
+  await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
+  const [win, long, loss, reserved] = rowsOf(container).map(text);
+  assert.match(win!, /Mika.*still holds.*3\.4×.*\$84K.*\$286K.*Fees keep climbing/);
+  assert.match(long!, /added 38%/);
+  assert.match(loss!, /sold at \+20\.0%, 2h later.*−49\.8%/);
+  assert.doesNotMatch(reserved!, /hold|sold|added|moved/, "a private position says nothing");
+  assert.ok([...container.querySelectorAll("a")].some((link) => text(link) === "Sign in to post"));
+  assert.equal(count("eligibility") + count("turn"), 0);
+});
+
+test("a holder posts, the thesis takes the top row, and the box closes until the next turn", async (t) => {
+  const thesis = thesisCard(99, "jose", { hoursAgo: 0, text: "Adding here." });
+  const { container, bodies, count } = await tab(t, { post: { status: 201, body: { thesis, next_at_ms: Date.now() + 6 * HOUR } } }, { signedIn: true });
+  await box(container);
+  assert.equal(said(container)[0], "Shows if you add or sell");
+  assert.equal(button(container, "Post")!.disabled, true);
+  const field = await type(container, "Adding here.");
+  await act(async () => { field.dispatchEvent(testEvent("keydown", { key: "Enter", repeat: true })); });
+  assert.equal(bodies.length, 0, "a held Enter is no press");
+  await act(async () => { field.dispatchEvent(testEvent("keydown", { key: "Enter" })); });
+  await waitFor(() => /Adding here/.test(text(rowsOf(container)[0])), "the new row");
+  assert.deepEqual(bodies, [{ coin_type: LISTED_COIN, text: "Adding here.", card: true }]);
+  assert.equal(rowsOf(container).length, THESES.length + 1);
+  assert.equal(container.querySelector("textarea"), null);
+  assert.match(text(container.querySelector("p[role=status]")), /^Your next thesis opens at \d/);
+  assert.equal(count("turn"), 1);
+});
+
+for (const [code, copy] of [["thesis_limit", "One thesis every 6 hours."], ["coin_busy", "Busy now. Try again soon."]] as const) {
+  test(`a post refused for ${code} keeps the draft and says why`, async (t) => {
+    const { container } = await tab(t, { post: refused(code, 429) }, { signedIn: true });
+    await write(container, "Adding here.");
+    await waitFor(() => text(container.querySelector("form")).includes(copy), "the reason");
+    assert.equal(container.querySelector("textarea")!.value, "Adding here.");
+  });
+}
+
+test("a refusal newer than the box swaps it for what stops them, and the draft comes back with it", async (t) => {
+  const { container, client, routes } = await tab(t, { post: refused("position_syncing") }, { signedIn: true });
+  await box(container);
+  routes.eligibility = { body: thesisEligibility("syncing") };
+  await write(container, "Adding here.");
+  await waitFor(() => /still syncing/.test(text(container.querySelector("p[role=status]"))), "what stops them");
+  routes.eligibility = { body: thesisEligibility("holds") };
+  await act(async () => client.refetchQueries({ queryKey: queryKeys.me.thesisEligibility("did:test", LISTED_COIN) }));
+  assert.equal((await box(container)).value, "Adding here.");
+});
+
+test("words that can't be posted say why on Post, and are never sent", async (t) => {
+  const { container, count } = await tab(t, {}, { signedIn: true });
+  for (const [words, stopped] of [["Read https://example.com", "No links"], ["Volume comes back on every dip. ".repeat(9), "Too long"], ["One line.\nAnd another.", "One line"]] as const) {
+    const field = await type(container, words);
+    assert.equal(button(container, stopped)!.disabled, true);
+    await act(async () => { field.dispatchEvent(testEvent("keydown", { key: "Enter" })); });
+  }
+  assert.equal(count("post"), 0);
+});
+
+test("a private position's box promises no more than its thesis shows", async (t) => {
+  const { container } = await tab(t, { eligibility: { body: thesisEligibility("holds", PRIVATE_STAMP) } }, { signedIn: true });
+  await box(container);
+  assert.equal(said(container)[0], "Shows you hold or traded");
+});
+
+for (const [name, reply, copy, tag] of [
+  ["an account still being set up", refused("account_required"), "Pick a callsign to post", "A"],
+  ["no linked wallet", { body: thesisEligibility("no_wallet") }, "Link a wallet to post", "A"],
+  ["no known trade", { body: thesisEligibility("not_found_trade") }, "We couldn’t find a trade of $MANIFEST from your wallets", "P"],
+] as const) {
+  test(`${name} gets what stops them in place of the box`, async (t) => {
+    const { container } = await tab(t, { eligibility: reply }, { signedIn: true });
+    const shown = await waitFor(() => [...container.querySelectorAll("a, p[role=status]")].find((entry) => text(entry) === copy), "the refusal");
+    assert.equal(shown.tagName, tag);
+    assert.equal(container.querySelector("textarea"), null);
+  });
+}
+
+test("an outage and a sign-out keep the box's place, so the theses under it stay put", async (t) => {
+  const { container, client, routes, signOut } = await tab(t, { eligibility: { status: 503, body: null } }, { signedIn: true });
+  const queryKey = queryKeys.me.thesisEligibility("did:test", LISTED_COIN);
+  await waitFor(() => client.getQueryState(queryKey)?.status === "error", "the failed read");
+  const emptyBox = () => container.firstElementChild?.className === "box" && container.firstElementChild.childElementCount === 0;
+  await waitFor(emptyBox, "the empty box");
+  routes.eligibility = { body: thesisEligibility("holds") };
+  await act(async () => client.refetchQueries({ queryKey }));
+  await box(container);
+  await signOut();
+  assert.ok(emptyBox());
+});
+
+test("no theses at all is one sentence under the box", async (t) => {
+  const { container } = await tab(t, { theses: { body: thesisFeed([]) } });
+  await waitFor(() => /No theses yet/.test(text(container)), "the empty list");
+  assert.equal(text(container), "Why $MANIFEST?Sign in to postNo theses yet");
+});
+
+/** Theses written on a launch before its coin had the box. */
+const LAUNCH: Reply = { body: { launchId: FIXTURE_LAUNCH_ALPHA, theses: {
+  state: "available", data: { items: FIXTURE_ALPHA_THESES.theses, nextCursor: null },
+  provenance: { source: "replica", network: "mainnet", deployment: "5".repeat(64), checkpoint: 9, timestampMs: 1, observedAt: 2, lagMs: 1 },
+} } };
+const earlier = (container: HTMLElement) => waitFor(() => container.querySelector('[aria-label="Earlier theses"]'), "the older theses");
+
+test("a launch's coin has the same box and list over its older theses, which stand alone when the list fails", async (t) => {
+  const { container } = await tab(t, { launch: LAUNCH }, { launch: true, signedIn: true });
+  await box(container);
+  assert.equal((await earlier(container)).children.length, FIXTURE_ALPHA_THESES.theses.length);
+  assert.equal(rowsOf(container).length, THESES.length);
+  assert.equal(container.querySelectorAll("form").length, 1, "one way to post");
+  const down = await tab(t, { launch: LAUNCH, theses: { status: 503, body: null } }, { launch: true, signedIn: true });
+  await earlier(down.container);
+  assert.equal(down.container.querySelector("textarea"), null);
+});
+
+test("a list that fails with nothing older says so beside Retry, which keeps its focus", async (t) => {
+  const { container, routes, count } = await tab(t, { theses: { status: 503, body: null } });
+  assert.match(text(await waitFor(() => container.querySelector("[role=alert]"), "the failure")), /Theses did not load/);
+  const retry = button(container, "Retry")!;
+  retry.focus();
+  const asked = count("theses");
+  await act(async () => retry.click());
+  await waitFor(() => count("theses") > asked && !retry.hasAttribute("aria-disabled"), "the second failure");
+  assert.ok(document.activeElement === retry && retry.isConnected);
+  routes.theses = { body: thesisFeed() };
+  await act(async () => retry.click());
+  await waitFor(() => rowsOf(container).length === THESES.length, "the theses");
+});
+
+for (const [page, next, focused] of [["the next page", thesisFeed(THESES.slice(3)), 3], ["an empty last page", thesisFeed([]), 2]] as const) {
+  test(`${page} takes the focus of the button that asked for it`, async (t) => {
+    const { container, routes, count } = await tab(t, { theses: { body: thesisFeed(THESES.slice(0, 3), "next") } });
+    const more = await waitFor(() => button(container, "Show more"), "the button");
+    more.focus();
+    routes.theses = { body: next };
+    await act(async () => more.click());
+    await waitFor(() => count("theses") === 2 && document.activeElement === rowsOf(container)[focused]?.querySelector("article"), "the focus on the page");
+  });
+}
+
+test("a live price that redraws the list before its next page is read leaves the focus for that page", async (t) => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const draw = (hasNextPage: boolean) => act(async () => root.render(
+    <ThesisPages read={{ hasNextPage, isFetchingNextPage: false, isFetchNextPageError: false, fetchNextPage: () => undefined }}><article /></ThesisPages>));
+  await draw(true);
+  const more = button(container, "Show more")!;
+  more.focus();
+  await act(async () => more.click());
+  await draw(true);
+  assert.ok(document.activeElement === more);
+  await draw(false);
+  assert.ok(document.activeElement === container.querySelector("article"));
+});

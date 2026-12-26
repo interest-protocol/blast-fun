@@ -8,7 +8,7 @@ import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/pro
 import type { PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 
 import type { MarketStreamListener, MarketStreamRequest, MarketTrade } from "../market-stream-hub";
-import { LIVE_ROWS_MAX, createActivityFeed, shownActivity, type ActivityFeedReads } from "./activity-feed";
+import { LIVE_ROWS_MAX, chartActivityRows, createActivityFeed, shownActivity, type ActivityFeedReads } from "./activity-feed";
 import { FRAME_READ_FLOOR_MS, FRAME_READ_MAX_MS, followLiveTrades, provisionalActivityRow, type LiveActivityFeed } from "./activity-live";
 import type { PageOutcome } from "./activity-model";
 import { createTradeTape } from "./trade-tape";
@@ -43,6 +43,9 @@ function frame(poolKey: string, checkpoint: number, trade: Partial<PoolTrade> = 
 
 test("a trade frame becomes the row blast-infra classifies from the same trade, or nothing when it cannot say all of it", () => {
   const row = (poolKey: string, trade: Partial<PoolTrade>) => provisionalActivityRow(LAUNCH, frame(poolKey, 326_274_100, trade));
+  const fees = { quote: 31_000_000n, meme: 0n };
+  assert.deepEqual(row(CURVE_POOL_KEY, { fees })?.fees, fees);
+  assert.deepEqual(row(VENUE_POOL_KEY, { kind: "swap", fees })?.fees, fees);
   assert.deepEqual(row(CURVE_POOL_KEY, {}), {
     position: "326274100:2:0:0",
     checkpoint: 326_274_100,
@@ -139,7 +142,8 @@ test("trade frames show once, newest first, and the next read's rows take their 
   const before = shown();
   listener().fence!(VENUE_POOL_KEY, READ_THROUGH, { lastEvent: READ_THROUGH });
   const first = frame(VENUE_POOL_KEY, READ_THROUGH + 1, { kind: "swap" });
-  const second = frame(VENUE_POOL_KEY, READ_THROUGH + 2, { kind: "swap", side: "sell", volumeUsd: "0.999" });
+  const fees = { quote: 0n, meme: 31_000_000n };
+  const second = frame(VENUE_POOL_KEY, READ_THROUGH + 2, { kind: "swap", side: "sell", volumeUsd: "0.999", fees });
   listener().trade!(first);
   listener().trade!(second);
   listener().trade!(first);
@@ -151,7 +155,7 @@ test("trade frames show once, newest first, and the next read's rows take their 
   // The next poll answers with both trades as classified rows: every state the list passes through shows each once.
   assert.equal(shownActivity(feed.state()).view!.rows[0]?.volumeUsd, "0.999");
   const rest = [second, first].map((item) => provisionalActivityRow(LAUNCH, {
-    ...item, trade: { ...item.trade, volumeUsd: null },
+    ...item, trade: { ...item.trade, volumeUsd: null, fees: undefined },
   })!);
   newest = page([...rest, ...fixture.activity], READ_THROUGH + 2, fixture.nextCursor);
   const seen: string[][] = [];
@@ -162,6 +166,7 @@ test("trade frames show once, newest first, and the next read's rows take their 
   for (const rows of seen) assert.deepEqual(rows, [`${READ_THROUGH + 2}:2:0:0`, `${READ_THROUGH + 1}:2:0:0`, ...before]);
   assert.equal(feed.state().live.length, 0, "the read answered for every provisional row");
   assert.equal(shownActivity(feed.state()).view!.rows[0]?.volumeUsd, "0.999", "the trade retains its recorded USD after confirmation");
+  assert.deepEqual(shownActivity(feed.state()).view!.rows[0]?.fees, fees, "an older HTTP reader cannot erase recorded fees");
   await feed.refresh(false);
   assert.equal(shownActivity(feed.state()).view!.rows[0]?.volumeUsd, "0.999", "subsequent reads retain the recorded USD");
   assert.equal(shownActivity(feed.state()).view!.rows[0], feed.state().activity.view!.rows[0], "the row shown is the read's");
@@ -508,9 +513,34 @@ test("provisional rows stay bounded: one page at most, none on a link's list, an
   feed.addLive(row(READ_THROUGH + 20));
   assert.equal(feed.state().live.length, 10, "a row the offered page covers is not added");
   assert.equal(shownActivity(feed.state()), feed.state().activity, "the list waits for Show newer, rows and all");
+  const chart = chartActivityRows(feed.state());
+  assert.equal(chart[0]?.checkpoint, READ_THROUGH + 40);
+  assert.equal(chart[10]?.checkpoint, READ_THROUGH + 30);
+  assert.equal(new Set(chart.map(item => item.position)).size, chart.length);
   feed.showNewer();
   assert.deepEqual(
     shownActivity(feed.state()).view!.rows.map((shown) => shown.checkpoint),
     [...Array.from({ length: 10 }, (_, index) => READ_THROUGH + 40 - index), READ_THROUGH + 30],
   );
+});
+
+test("the first minute of curve buys shares one classification read for Sniper badges", async () => {
+  const { hub, listener } = fakeHub();
+  const clock = fakeClock();
+  const reads: number[] = [];
+  let checkpoint = READ_THROUGH;
+  const feed: LiveActivityFeed = {
+    addLive: () => false, readThrough: () => checkpoint,
+    refresh: async (_manual, at) => { reads.push(checkpoint = at!); return true; },
+  };
+  const stop = followLiveTrades({ hub, launchId: LAUNCH, pools: [CURVE_POOL_KEY], expected: null,
+    feed, publicStartMs: NOW, recentOnly: true, onState: () => {}, schedule: clock.schedule, now: clock.now, random: () => 0 });
+  for (let i = 1; i <= 3; i++) listener().trade!(frame(CURVE_POOL_KEY, READ_THROUGH + i));
+  assert.equal(clock.timers.length, 1);
+  clock.fire();
+  await settle();
+  assert.deepEqual(reads, [READ_THROUGH + 3]);
+  listener().trade!(frame(CURVE_POOL_KEY, READ_THROUGH + 4, { timestampMs: NOW + 60_000 }));
+  assert.equal(clock.timers.length, 0);
+  stop();
 });

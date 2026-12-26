@@ -1,12 +1,12 @@
+import { documentVersion, SESSION_HEADER, usesBrowserSession } from "./browser-session.ts";
 import { GATE_REFRESH_PATH, isGateRefusal } from "@blast/core/lib/web-security/api-gate-protocol.ts";
 
 /**
- * The browser side of the API gate (why: the header of
- * apps/web/src/lib/web-security/api-gate.ts). The
+ * The browser side of the API gate (docs/security/bot-protection.md). The
  * gate cookie is HttpOnly and arrives with every page, so a same-origin
  * `/api/*` fetch normally just carries it. This wrapper covers the rest:
  *
- * - a same-origin `/api/*` call made with `credentials: "omit"` is sent with
+ * - a same-origin `/api/*` call made with `credentials: "same-origin"` is sent with
  *   `same-origin` instead (without cookies it could never pass the gate);
  * - a `gate_required` 401 (a tab open past the cookie's two hours) calls
  *   `GET /api/gate` once, shared by every call that hit it at the same time,
@@ -19,6 +19,8 @@ import { GATE_REFRESH_PATH, isGateRefusal } from "@blast/core/lib/web-security/a
 const WRAPPED = Symbol.for("blast.apiGate.fetch");
 
 type Fetch = typeof globalThis.fetch;
+/** `retrySignal`: once it aborts, a refused call is not sent again. One already on its way still gets its answer. */
+export type GatedInit = RequestInit & Readonly<{ retrySignal?: AbortSignal }>;
 type GateAwareFetch = Fetch & { [WRAPPED]?: true };
 
 /** The page's origin, when there is one (the browser); relative URLs are same-origin regardless. */
@@ -62,8 +64,15 @@ export function createGateAwareFetch(base: Fetch): Fetch {
         refreshing = null;
       }));
 
-  const wrapped: GateAwareFetch = async (input, init) => {
-    if (!gated(sameOriginPath(input))) return base(input, init);
+  const wrapped: GateAwareFetch = async (input, init?: GatedInit) => {
+    const path = sameOriginPath(input);
+    if (!gated(path)) return base(input, init);
+    const version = usesBrowserSession(path) ? documentVersion() : undefined;
+    if (version !== undefined) {
+      const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+      headers.set(SESSION_HEADER, version);
+      init = { ...init, headers };
+    }
     const omitted = init?.credentials === "omit" || (init?.credentials === undefined && input instanceof Request && input.credentials === "omit");
     const sendInit: RequestInit | undefined = omitted ? { ...init, credentials: "same-origin" } : init;
     const canRetry = replayable(input, init);
@@ -71,7 +80,7 @@ export function createGateAwareFetch(base: Fetch): Fetch {
     const retryInput = canRetry && input instanceof Request && input.body !== null ? input.clone() : input;
     const response = await base(input, sendInit);
     if (!isGateRefusal(response) || !canRetry || init?.signal?.aborted) return response;
-    if (!(await refresh())) return response;
+    if (!(await refresh()) || init?.retrySignal?.aborted) return response;
     return base(retryInput, sendInit);
   };
   wrapped[WRAPPED] = true;
@@ -100,5 +109,6 @@ const wrappers = new WeakMap<Fetch, Fetch>();
 export function installGateAwareFetch(target: { fetch: Fetch } = globalThis): void {
   if (typeof window === "undefined" && target === globalThis) return;
   if ((target.fetch as GateAwareFetch)[WRAPPED]) return;
+  documentVersion();
   target.fetch = createGateAwareFetch(target.fetch.bind(target));
 }

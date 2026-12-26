@@ -49,7 +49,7 @@ export function withProfileLinks(path: string): string {
 }
 
 export function withProfileDetails(path: string): string {
-  return withProfileBio(path) + "&include_cover=1";
+  return withProfileLinks(path) + `&include_cover=1&${PROFILE_HIDE_X_QUERY}=1`;
 }
 
 export function profileCoverRequested(request: Request): boolean {

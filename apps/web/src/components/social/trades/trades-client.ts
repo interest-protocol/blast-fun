@@ -45,7 +45,7 @@ export function requestTradeQuote(options: SocialApiOptions, body: SocialTradeQu
 
 /** `POST /api/social/trades`'s answer: the trade, or the fee prompt (`sponsorship_unavailable` with the fee), or a refusal. */
 export type CreatedTrade =
-  | Readonly<{ status: "ok"; trade: SocialTrade }>
+  | Readonly<{ status: "ok"; fresh: boolean; trade: SocialTrade }>
   | TradeFeeRequired
   | Readonly<{ status: "refused"; code: string; retryAfterSeconds: number | null; httpStatus?: number; requestId?: string }>
   | Readonly<{ status: "error"; code?: string; httpStatus?: number; requestId?: string }>;
@@ -81,7 +81,7 @@ export async function createTrade(options: SocialApiOptions, body: SocialTradeRe
   const answer: unknown = await response.json().catch(() => null);
   if (response.ok) {
     const parsed = socialTradeResponseSchema.safeParse(answer);
-    return parsed.success ? { status: "ok", trade: parsed.data } : { status: "error", code: "invalid_response", ...diagnostic };
+    return parsed.success ? { status: "ok", fresh: response.status === 201, trade: parsed.data } : { status: "error", code: "invalid_response", ...diagnostic };
   }
   const error = isRecord(answer) && isRecord(answer.error) ? answer.error : null;
   if (!error || typeof error.code !== "string") return { status: "error", code: "invalid_response", ...diagnostic };

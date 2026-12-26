@@ -264,10 +264,9 @@ test("no social or Theses source holds a raw bidirectional control character (Tr
   assert.deepEqual(offenders, [], "write such characters as \\u escapes");
 });
 
-test("the write, the browser parser and the composer refuse the same controls and overrides", async () => {
+test("the write and the browser parser refuse the same controls and overrides", async () => {
   const { parseInertText } = await import("@blast/core/modules/launchpad-social/post-contract.ts");
   const { parseThesisListResponse } = await import("@blast/core/modules/launchpad-social/list-contract.ts");
-  const { draftInput, EMPTY_DRAFT } = await import("#web/components/launchpad/theses/theses-model.ts");
   const [post] = FIXTURE_ALPHA_THESES.theses;
   for (const character of ["\u0000", "\u0007", "\u000B", "\u007F", "\u0085", "\u202A", "\u202E", "\u2066", "\u2069"]) {
     const text = `safe ${character} text`;
@@ -280,7 +279,6 @@ test("the write, the browser parser and the composer refuse the same controls an
       } },
     }, post.launchId);
     assert.equal(served.theses.state, "unavailable", label);
-    assert.ok(draftInput({ ...EMPTY_DRAFT, stance: "bullish", body: text }, post.launchId, null).problems, label);
   }
   for (const allowed of ["line one\nline two", "tab\there"]) assert.equal(parseInertText(allowed, 1_000), allowed);
 });

@@ -62,8 +62,8 @@ uses the parser that also accepts `1s`.
 
 ## Bounds and operation
 
-The market relay holds at most 64 distinct pool topics per process and two
-pools per browser stream. It has a 128 Ki-character upstream frame bound,
+The market relay holds at most 192 distinct pool topics per process and 24
+pools per browser stream (a coin page uses two; the app Home its shown rows). It has a 128 Ki-character upstream frame bound,
 16 KiB emitted market-frame bound and 64 KiB downstream queue per client.
 Hints retain their existing 1 KiB emitted bound. The browser's recovery tail
 is limited to 128 frames and 64 Ki characters. Saturation returns a retryable

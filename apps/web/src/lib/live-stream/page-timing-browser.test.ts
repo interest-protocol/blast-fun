@@ -73,7 +73,7 @@ test("tracks first-viewport readiness and reports one sample per committed visib
   window.dispatchEvent(new window.Event("pagehide"));
   assert.deepEqual(reports, [{ page: "home", ready_ms: null, worst_age_ms: 700, interaction_ms: 80 }]);
 
-  startPageTransition("/bonding", 20);
+  startPageTransition("/feed", 20);
   // A cancelled intent followed by another route must never emit a visit for the cancelled page.
   startPageTransition("/coin/asset", 25);
   const root = window.document.querySelector("main")!;
@@ -87,8 +87,8 @@ test("tracks first-viewport readiness and reports one sample per committed visib
   assert.deepEqual(reports[1], { page: "coin", ready_ms: 98, worst_age_ms: null, interaction_ms: null });
   assert.equal(reports.length, 2);
 
-  startPageTransition("/bonding", 88);
-  commitPageView("/bonding", () => 0.1);
+  startPageTransition("/coin/sampled-out", 88);
+  commitPageView("/coin/sampled-out", () => 0.1);
   window.dispatchEvent(new window.Event("pagehide"));
   assert.equal(reports.length, 2);
 

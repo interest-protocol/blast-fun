@@ -11,7 +11,7 @@ import {
   elapsedTimeScale,
 } from "#web/components/charts/tradingview-model.ts";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { InspectValue } from "#web/components/blast-ui/InspectValue.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { Avatar } from "#web/components/social/post/PostMedia.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -50,7 +50,7 @@ export default function RaiseChartPlot({
   label: string;
   targetLabel: string;
 }>) {
-  const hidden = useShellPrefs().amountsHidden;
+  const { amountsHidden } = useShellPrefs();
   const [view, setView] = useState<{
     marks: readonly Positioned[];
     target: number;
@@ -111,7 +111,7 @@ export default function RaiseChartPlot({
         series={series}
         timeline={time.timeline}
         compact
-        label={hidden ? "Total raised over time" : label}
+        label={label}
         onProject={project}
         projectionKey={projectionKey}
         onReady={({ series, host }) => {
@@ -129,7 +129,7 @@ export default function RaiseChartPlot({
       {view ? (
         <>
           <span className={styles.target} {...dyn({ top: `${view.target}px` })}>
-            {hidden ? "Target" : targetLabel}
+            {targetLabel}
           </span>
           {view.marks.map(({ mark, x, y }) => (
             <span
@@ -137,7 +137,7 @@ export default function RaiseChartPlot({
               key={`${mark.kind}:${mark.t}:${mark.who}`}
               {...dyn({ left: `${x}px`, top: `${y}px` })}
             >
-              <FundingMarker mark={mark} hidden={hidden} showThesis={overlays.thesis} />
+              <FundingMarker mark={mark} hidden={amountsHidden && mark.rank === 0} showThesis={overlays.thesis} />
             </span>
           ))}
           {view.now ? (
@@ -157,28 +157,24 @@ export default function RaiseChartPlot({
   );
 }
 
+/** `hidden`: the viewer's own commitment while they hide their balances. */
 export function FundingMarker({ mark, hidden, showThesis }: Readonly<{
   mark: ChartMark;
   hidden: boolean;
   showThesis: boolean;
 }>) {
+  // The marker's face is the trigger, not the glass note, so it keeps its own fill.
+  const face = mark.person
+    ? <Avatar callsign={mark.person.callsign ?? mark.who} src={mark.person.avatar_url} size={26} />
+    : <span className={styles.wallet} />;
+  const thesis = mark.why && showThesis ? <span className={styles.thesis} aria-hidden="true" /> : null;
   return (
-    <InspectValue
-      label="funding commitment"
-      value={markText(mark, hidden)}
-    >
-      {mark.person ? (
-        <Avatar
-          callsign={mark.person.callsign ?? mark.who}
-          src={mark.person.avatar_url}
-          size={26}
-        />
-      ) : (
-        <span className={styles.wallet} />
-      )}
-      {mark.why && showThesis ? (
-        <span className={styles.thesis} aria-hidden="true" />
-      ) : null}
-    </InspectValue>
+    <KitPopover>
+      <KitPopoverTrigger className={styles.markTrigger} openOnHover aria-label={`Funding commitment: ${markText(mark, hidden)}`}>
+        {face}
+        {thesis}
+      </KitPopoverTrigger>
+      <KitPopoverNote side="top" align="start">{markText(mark, hidden)}</KitPopoverNote>
+    </KitPopover>
   );
 }

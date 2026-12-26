@@ -26,6 +26,8 @@ export type MarketDataDependencies = Readonly<{
   fetch: typeof fetch;
   now: () => number;
   timeoutMs: number;
+  /** The limit of the small `/v1/status` read, where `timeoutMs` may be raised for a slow one. Without it, `timeoutMs`. */
+  statusTimeoutMs?: number;
   /** How long one `/v1/status` answer serves an origin's refusals; 0 reads it every time. */
   statusCacheMs: number;
   /** The deployment this app serves; an answer about another is unavailable. Null checks nothing. */
@@ -78,7 +80,8 @@ const statusCache = processSingleton(
  * reads, for the provenance of a refusal (a 4xx body has none). A failure is
  * not kept.
  */
-function readStatus(dependencies: MarketDataDependencies): Promise<Fetched> {
+function readStatus(read: MarketDataDependencies): Promise<Fetched> {
+  const dependencies = { ...read, timeoutMs: read.statusTimeoutMs ?? read.timeoutMs };
   const url = new URL("/v1/status", dependencies.origin);
   if (dependencies.statusCacheMs <= 0) return get(dependencies, url);
   const now = dependencies.now();

@@ -228,11 +228,16 @@ export function commitTerms(sale: CommitSale, quote: number): CommitTerms {
  * button is pressed (`closed` and `cap`) and one it has no copy for at all
  * (`allowlist`). See `COMMIT_REFUSALS` for each one's words.
  */
-export type CommitRefusal = "blocked" | "closed" | "allowlist" | "allocation_used" | "empty" | "min" | "cap" | "insufficient" | "why" | null;
+export type CommitRefusal = "blocked" | "closed" | "full" | "allowlist" | "allocation_used" | "empty" | "min" | "cap" | "insufficient" | "why" | null;
 
 /** The sale is taking commitments right now. */
 export function saleIsOpen(sale: CommitSale, nowMs: number): boolean {
   return sale.lifecycle === "open" && nowMs < sale.endMs;
+}
+
+/** A hard-capped raise that has all it can take. Any other raise takes more than its target and refunds the rest. */
+export function raiseIsFull(sale: CommitSale): boolean {
+  return sale.hardCapped === true && sale.remainingAtoms !== undefined && BigInt(sale.remainingAtoms) <= 0n;
 }
 
 /** The smallest commitment, in the pay coin, as the button prints it. */
@@ -298,6 +303,7 @@ export function commitRefusal(input: CommitInput): CommitRefusal {
   const { sale, viewer } = input;
   if (input.blockers.length > 0) return "blocked";
   if (!saleIsOpen(sale, input.nowMs)) return "closed";
+  if (raiseIsFull(sale)) return "full";
   if (sale.allowlisted && viewer.allowlist !== null && !viewer.allowlist.on) return "allowlist";
   const room = walletRoom(sale, viewer, input.nowMs);
   if (room === 0 && viewer.committed > 0) return "allocation_used";
@@ -326,6 +332,8 @@ export function commitPrimary(input: CommitInput): CommitPrimary {
   switch (refusal) {
     case "closed":
       return { label: `${input.sale.name} isn’t taking commitments`, disabled: true, action: "none" };
+    case "full":
+      return { label: "Raise is full", disabled: true, action: "none" };
     case "allowlist":
       return { label: "You’re not on the allowlist", disabled: true, action: "none" };
     case "allocation_used":

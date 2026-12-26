@@ -1,5 +1,5 @@
 /**
- * `blast_member` (see the header of apps/web/src/lib/web-security/page-cache.ts).
+ * `blast_member` (docs/security/page-cache.md).
  * A browser that has signed in carries it, so every later page load and
  * navigation gets the strict page (per-visit nonce) instead of a shared copy,
  * even when its session lives only in local storage and sends no cookie of
@@ -8,7 +8,7 @@
  * Sign-in sets it in place, with no reload (Jose, 1 Dec 2026); sign-out
  * clears it.
  */
-export const MEMBER_COOKIE = "blast_member";
+const MEMBER_COOKIE = "blast_member";
 
 const ONE_YEAR_SECONDS = 365 * 24 * 60 * 60;
 
@@ -16,15 +16,6 @@ type CookieTarget = Pick<Document, "cookie">;
 
 function secure(protocol: string): string {
   return protocol === "https:" ? "; Secure" : "";
-}
-
-/** True when the document already carries the cookie. */
-export function hasMemberCookie(doc: CookieTarget = document): boolean {
-  try {
-    return doc.cookie.split(";").some((part) => part.trim().startsWith(`${MEMBER_COOKIE}=`));
-  } catch {
-    return false;
-  }
 }
 
 /** A blocked cookie jar (sandboxed frame, privacy mode) leaves the browser on shared copies; nothing to recover. */

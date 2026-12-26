@@ -1,0 +1,51 @@
+/*
+ * The legend over the plot's lower left (the chart places it: on the price pane's floor, short of the price axis):
+ * the dev's vesting and transfers, and which trades the marks leave out. One row that takes no height;
+ * the row lets the chart's gestures through and only its chips take a touch. Under Latest when both are shown.
+ */
+.legend {
+  position: absolute;
+  /* The chart sets both once mounted: the measured foot of the pane it stands on, and the price axis it stops short of. */
+  inset-block-start: var(--legend-foot, 100%);
+  inset-inline-start: .25rem;
+  max-inline-size: calc(100% - var(--legend-axis, 4.5rem));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  /* Clipped at the side only, so the chips' touch targets reach past the row's top and foot. */
+  overflow-x: clip;
+  pointer-events: none;
+}
+.legend { translate: 0 -100%; }
+.legend > * { flex: none; pointer-events: auto; }
+/* A see-through scrim, so the chip reads over the faint volume bars and they still show through. */
+.note {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  min-block-size: 1.75rem;
+  margin: 0;
+  padding-inline: .5rem .125rem;
+  border-radius: var(--rd-l);
+  background: var(--glass-card);
+  color: var(--ink-2);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.note:not(:has(> button)) { padding-inline-end: .5rem; }
+.note > button { position: relative; }
+@media (pointer: coarse) {
+  .note > button::after { content: ""; position: absolute; inset: -.5rem -.25rem; }
+}
+.narrow { display: none; }
+/* A narrow chart has room for the chip, a date and one button: the button names the hidden size. */
+@container (width < 30rem) {
+  .note:not(:has(> .narrow)) { padding-inline: .125rem; }
+  .wide { display: none; }
+  .narrow { display: inline; }
+}
+
+/* The catalog's stand-in plot (ChartLegend.example.tsx). */
+.examplePlot { position: relative; container-type: inline-size; block-size: 10rem; border-radius: var(--rd-m); background: var(--card); }

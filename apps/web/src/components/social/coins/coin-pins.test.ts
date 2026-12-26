@@ -65,9 +65,9 @@ test("R3-10: pins lead the list, in pin order; a pin for a coin the wallet no lo
 });
 
 test("R3-10: the star says what it does, and why it cannot", () => {
-  assert.equal(pinLabel("USDC", false, false), "Pin USDC to favourites");
+  assert.equal(pinLabel("USDC", false, false), "Pin USDC to the top");
   assert.equal(pinLabel("USDC", true, false), "Unpin USDC");
   assert.equal(pinLabel("USDC", true, true), "Unpin USDC");
   // Five already starred: the sixth star is disabled and says the limit instead of staying silent.
-  assert.equal(pinLabel("USDC", false, true), "Up to 5 favourites");
+  assert.equal(pinLabel("USDC", false, true), "Up to 5 pinned coins");
 });

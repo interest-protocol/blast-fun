@@ -1,26 +1,35 @@
 "use client";
 
-import clsx from "clsx";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
-import { Button, ButtonLink } from "#web/components/blast-ui/Button.tsx";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
+import type { DiscoveryRow } from "@blast/core/modules/launchpad-discovery/rows.ts";
+import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
+import { DataList, type DataListProps } from "#web/components/blast-ui/DataList.tsx";
+import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import theme from "../primitives/LaunchpadTheme.module.css";
 import type { SectionState } from "../primitives/data-state";
-import { DiscoveryList } from "./DiscoveryList";
-import { afterFirstPage, afterNextPage, type ViewList } from "./discovery-model";
+import { afterFirstPage, afterNextPage, LIFECYCLE_LABELS, type ViewList } from "./discovery-model";
 import { readWalletLaunchesPage } from "./wallet-launches-client";
 import styles from "./WalletLaunches.module.css";
 
 type Read = typeof readWalletLaunchesPage;
 
 const LOADING: SectionState<ViewList> = { status: "loading" };
-const noView = () => {};
 
-/** One wallet's launches: the first page on mount, then more on request. */
-function WalletList({ address, heading, read }: Readonly<{ address: string; heading: boolean; read: Read }>) {
-  const [state, setState] = useState(LOADING);
+type Update = (address: string, next: (previous: SectionState<ViewList>) => SectionState<ViewList>) => void;
+
+/** Nothing to show for a wallet: its read answered with no launches. */
+function listEmpty(state: SectionState<ViewList> | undefined): boolean {
+  return state?.status === "empty" || ((state?.status === "ready" || state?.status === "stale") && state.value.rows.length === 0);
+}
+
+/** One wallet's launches: the first page on mount, then more on request. Its state lives in the section, which says empty once for every wallet. */
+function WalletList({ address, heading, read, state = LOADING, update }: Readonly<{ address: string; heading: boolean; read: Read; state: SectionState<ViewList> | undefined; update: Update }>) {
+  const setState = useCallback((next: (previous: SectionState<ViewList>) => SectionState<ViewList>) => update(address, next), [address, update]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -39,7 +48,7 @@ function WalletList({ address, heading, read }: Readonly<{ address: string; head
         setLoadingMore(false);
       }
     });
-  }, [address, read]);
+  }, [address, read, setState]);
 
   useEffect(() => {
     const mine = ++ticket.current;
@@ -52,7 +61,7 @@ function WalletList({ address, heading, read }: Readonly<{ address: string; head
       }
     });
     return () => { ticket.current += 1; };
-  }, [address, read]);
+  }, [address, read, setState]);
 
   const refresh = () => load(null, "refresh");
   const more = () => {
@@ -60,63 +69,68 @@ function WalletList({ address, heading, read }: Readonly<{ address: string; head
     if (cursor) return load(cursor, "more");
   };
 
+  const refreshButton = <KitButton disabled={loadingMore} loading={refreshing} loadingLabel="Refreshing launches" onClick={() => void refresh()} size="xs" variant="text">Refresh</KitButton>;
+  if (state.status === "empty" || listEmpty(state)) return null;
+  if (state.status === "loading") return <LaunchRows pending />;
+  if (state.status === "unavailable") {
+    return <p className={styles.note} role="alert">
+      Couldn’t load your launches{heading ? <> for {shortId(address)}</> : null}: {state.reason}.
+      {refreshButton}
+    </p>;
+  }
+  const list = state.value;
   return (
-    <section className={styles.wallet} aria-label={heading ? `Launches created with wallet ${address}` : "Launches you created"}>
-      {heading ? (
-        <h3 className={styles.heading}>
-          Created with{" "}
-          <span aria-hidden="true">
-            {shortId(address)}
-          </span>
-          <span className="sr-only">wallet {address}</span>
-        </h3>
-      ) : null}
-      {state.status === "unavailable" || state.status === "stale" ? (
-        <Button
-          className={styles.refresh}
-          disabled={loadingMore}
-          loading={refreshing}
-          loadingLabel="Refreshing launches"
-          onClick={() => void refresh()}
-          size="sm"
-          variant="ghost"
-        >
-          Refresh
-        </Button>
-      ) : null}
-      {state.status === "empty" ? <EmptyState
-        action={heading ? undefined : <ButtonLink href="/launch" size="sm">Launch a coin</ButtonLink>}
-        title={heading ? "No launches for this wallet yet" : "No launches yet"}
-      /> : <DiscoveryList
-        view="new"
-        state={state}
-        selectedLaunchId={null}
-        loadingMore={loadingMore}
-        onLoadMore={() => void more()}
-        onShowView={noView}
-      />}
-    </section>
+    <>
+      {state.status === "stale" ? <p className={styles.note} role="status">
+        Showing the last known launches. {refreshButton}
+      </p> : null}
+      <LaunchRows items={list.rows} label={heading ? `Launches created with wallet ${address}` : undefined} wallet={heading ? address : null}
+        end={list.nextCursor ? <KitButton loading={loadingMore} loadingLabel="Loading more launches" onClick={() => void more()} size="sm" variant="line">Show more</KitButton> : undefined} />
+    </>
   );
 }
 
+/** One launch: its coin, where it stands, and how far it is or when it was created. The row opens the coin. */
+function LaunchRow({ row, wallet }: Readonly<{ row: DiscoveryRow; wallet: string | null }>) {
+  const progress = row.lifecycle === "live" && row.progressBps !== null ? `${Math.floor(row.progressBps / 100)}% to graduate` : null;
+  return <CoinRow
+    coin={{ type: row.coinType, symbol: row.symbol ?? "No ticker", icon: row.iconUrl, name: row.name, verified: Boolean(row.verifiedTeam), key: row.launchId }}
+    href={coinPagePath(row.coinType)}
+    note={progress ?? <DateStamp at={row.createdAtMs} plain />}
+    sub={<><span className={wallet ? styles.named : undefined}>{row.name ?? "Unnamed coin"}{wallet ? " · " : null}</span>{wallet ? <><span className="sr-only">wallet </span>{shortId(wallet)}</> : null}</>}
+    value={LIFECYCLE_LABELS[row.lifecycle]}
+  />;
+}
+
+function LaunchRows({ wallet = null, items = [], label = "Your launches", ...list }: Partial<DataListProps<DiscoveryRow>> & Readonly<{ wallet?: string | null }>) {
+  return <DataList {...list} columns={["Coin", "Status · Created"]} inset items={items} itemKey={row => row.launchId} label={label}
+    row={row => <LaunchRow row={row} wallet={wallet} />} />;
+}
+
 /**
- * The launches a reader created, with each of their linked wallets: the discovery views' own
- * rows, newest first, each linking to its coin. A wallet is a list of its own, under its address
- * when the reader links more than one. Read in the browser, the reader's own: never in the
- * server's HTML.
+ * The launches a reader created with each of their linked wallets, newest first, each row opening
+ * its coin. With several wallets the rows say which wallet, and the reader sees one empty state,
+ * never one per wallet. Read in the browser, the reader's own: never in the server's HTML.
  */
-export function WalletLaunches({ addresses, read = readWalletLaunchesPage }: Readonly<{ addresses: readonly string[]; read?: Read }>) {
+export function WalletLaunches({ addresses, read = readWalletLaunchesPage }: Readonly<{ /** null while the reader's wallets are still being read. */ addresses: readonly string[] | null; read?: Read }>) {
+  const [states, setStates] = useState<Readonly<Record<string, SectionState<ViewList>>>>({});
+  const update = useCallback<Update>((address, next) => {
+    setStates((current) => ({ ...current, [address]: next(current[address] ?? LOADING) }));
+  }, []);
+  // One empty state for the reader, once every wallet's read answered with no launches.
+  if (addresses === null) return <div className={styles.launches}><LaunchRows pending /></div>;
+  const empty = addresses.every((address) => listEmpty(states[address]));
   return (
-    <div data-launchpad-theme="" className={clsx(theme.theme, styles.launches)}>
-      {addresses.length !== 1 ? <EmptyState
-        action={<ButtonLink href="/launch" size="sm">Launch a coin</ButtonLink>}
-        compact
-        row
-        title={addresses.length === 0 ? "No launches yet" : "Your linked wallets"}
-      /> : null}
+    <div className={styles.launches}>
       {addresses.map((address) => (
-        <WalletList key={address} address={address} heading={addresses.length > 1} read={read} />
+        <WalletList key={address} address={address} heading={addresses.length > 1} read={read} state={states[address]} update={update} />
       ))}
+      {empty ? <EmptyState
+        action={<KitButtonLink href="/launch" size="xs">Launch a coin</KitButtonLink>}
+        compact
+        icon={<HelmetMark />}
+        title="No launches yet"
+      /> : null}
     </div>
   );
 }

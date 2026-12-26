@@ -9,6 +9,9 @@ export function contextImproves(nextTimes: readonly number[], next: ChartControl
   const grid = candleIntervalMs(next.interval) > candleIntervalMs(previous.interval) ? next.interval : previous.interval;
   const kept = new Set(after.map(at => candleBucketStart(grid, at)));
   const shown = new Set(before.map(at => candleBucketStart(grid, at)));
+  if (previous.range === "all") {
+    return after.length > shown.size && [...shown].every(at => kept.has(at));
+  }
   return kept.size > shown.size && after.some(at => at < candleBucketStart(grid, from))
     && [...shown].every(at => kept.has(at));
 }

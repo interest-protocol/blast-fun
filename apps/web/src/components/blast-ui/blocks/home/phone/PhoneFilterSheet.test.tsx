@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { JSDOM } from "jsdom";
+
+// The sheet portals into the Blast UI root (`usePortalContainer`), as in the app.
+const dom = new JSDOM("<!doctype html><html><body><div data-blast-ui></div></body></html>", { url: "https://blast.test", pretendToBeVisual: true });
+const { window } = dom;
+Object.assign(globalThis, {
+  window, document: window.document, HTMLElement: window.HTMLElement, Element: window.Element,
+  Node: window.Node, getComputedStyle: window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: window.requestAnimationFrame.bind(window), cancelAnimationFrame: window.cancelAnimationFrame.bind(window),
+});
+window.matchMedia = (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+
+const { act, useState } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { PhoneFilterSheet } = await import("./PhoneFilterSheet.tsx");
+const { LANE_FILTERS } = await import("./home-filters.ts");
+
+const hold = LANE_FILTERS.new.groups.find((group) => group.key === "hold")!;
+
+/** The sheet over the New lane's Holders row, its value held as the screen holds it. */
+function Sheet({ start }: Readonly<{ start: string }>) {
+  const [value, setValue] = useState(start);
+  return <PhoneFilterSheet onOpenChange={() => undefined} onRow={(_key, next) => setValue(next)} open rows={[{ ...hold, value }]} tabs={[]} />;
+}
+
+function chips(): { label: string; checked: boolean }[] {
+  return [...window.document.querySelectorAll('[role="radio"]')].map((radio) => ({
+    label: radio.textContent ?? "",
+    checked: radio.getAttribute("aria-checked") === "true",
+  }));
+}
+
+test("a holders value set on the desktop is the checked chip, and stays while another is picked", async () => {
+  const mount = window.document.querySelector("[data-blast-ui]")!.appendChild(window.document.createElement("div"));
+  const root = createRoot(mount);
+  await act(async () => root.render(<Sheet start="25" />));
+  assert.deepEqual(chips().map((chip) => chip.label), ["Any", "10+", "25+", "50+", "100+"]);
+  assert.deepEqual(chips().filter((chip) => chip.checked).map((chip) => chip.label), ["25+"]);
+  // Picking 50+ keeps 25+ in its place, so nothing slides under the finger.
+  const fifty = [...window.document.querySelectorAll('[role="radio"]')].find((radio) => radio.textContent === "50+")!;
+  await act(async () => fifty.dispatchEvent(new window.MouseEvent("click", { bubbles: true })));
+  assert.deepEqual(chips().map((chip) => chip.label), ["Any", "10+", "25+", "50+", "100+"]);
+  assert.deepEqual(chips().filter((chip) => chip.checked).map((chip) => chip.label), ["50+"]);
+  await act(async () => root.unmount());
+});

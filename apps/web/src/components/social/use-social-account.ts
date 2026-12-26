@@ -8,7 +8,7 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   fetchSocialAccount,
@@ -24,10 +24,18 @@ import { useSocialAccountSession, type SocialAccountSessionStatus } from "./use-
 export type PrivyAccountSeed = PrivyAccountReadProof & Readonly<{ account: SocialMeAccount }>;
 
 export type UseSocialAccount = SocialAccountState & Readonly<{
+  /** Only a second credential verified for this account can fund or switch. */
+  linkedSession?: boolean;
+  /** A second login is being checked. It cannot grant access while pending. */
+  linkedSessionPending?: boolean;
   /** Session provenance; absent in older injected contexts, which cannot confirm a workspace guest. */
   sessionStatus?: SocialAccountSessionStatus;
   /** Auth principal is available before me resolves; wallet hint changes keep this identity. */
   sessionIdentity?: string;
+  /** Prefetch only. Never an identity, account membership or trading authorization. */
+  pendingPortfolioWallet?: string;
+  /** How many wallets the page expects, for the room a list holds while it loads. Never an identity or a list. */
+  walletCount?: number;
   /** Reads the account again, e.g. after editing the profile or retrying a failed creation. */
   refresh: () => void;
 }>;
@@ -106,6 +114,8 @@ export function useSocialAccountRead(enabled = true, accountSeed?: PrivyAccountS
       // One answer per ask: a failed read clears through the client's outage recheck (`recheckFailed`), not a retry ladder.
       retry: false,
       enabled: enabledRead,
+      // A context consumer already receives updates from SocialSession.
+      subscribed: enabled,
       // The account changes only by this viewer's own actions, which call `refresh`.
       staleTime: Number.POSITIVE_INFINITY,
     },
@@ -128,7 +138,17 @@ export function useSocialAccountRead(enabled = true, accountSeed?: PrivyAccountS
 
   // A refresh keeps the same user's last answer until the new one arrives, so
   // the shell and the page do not fall back to loading in between.
-  return { status: state.status, account: state.account, sessionStatus, sessionIdentity: identity, ...(state.status === "error" ? { message: fetched?.message ?? publicErrorMessage(query.error, "Your account could not load. Try again.") } : {}), refresh };
+  const message = state.status === "error"
+    ? fetched?.message ?? publicErrorMessage(query.error, "Your account could not load. Try again.")
+    : undefined;
+  return useMemo(() => ({
+    status: state.status,
+    account: state.account,
+    sessionStatus,
+    sessionIdentity: identity,
+    ...(message === undefined ? {} : { message }),
+    refresh,
+  }), [state, sessionStatus, identity, message, refresh]);
 }
 
 /**

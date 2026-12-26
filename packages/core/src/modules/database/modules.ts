@@ -221,6 +221,7 @@ export const TABLE_OWNERSHIP = {
     "social_trader_pnl",
     // 0217: theses on listed coins, each with the position it was written from.
     "social_coin_theses",
+    "social_coin_thesis_reports",
     "social_wallet_balance_requests",
     // 0058 (UI-08 sign-in): wallet sign-in sessions.
     "social_wallet_sessions",

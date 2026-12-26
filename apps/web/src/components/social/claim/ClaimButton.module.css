@@ -5,3 +5,12 @@
   color: var(--down);
   text-align: center;
 }
+
+/* A cancel in the wallet: nothing was claimed and nothing failed, so it reads calm. */
+:global([data-blast-ui]) .cancelled {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: center;
+}

@@ -5,7 +5,7 @@ import { createPool, createRuntimePool } from "@blast/core/modules/database/pool
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import type { SocialNotificationUnreadNewest } from "@blast/core/modules/social/contracts/notifications.ts";
-import type { SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
+import { SIGNAL_LISTS, type SignalList, type SocialSignals } from "@blast/core/modules/social/contracts/signals.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
@@ -13,8 +13,10 @@ import { CHAIN_READ_ROWS, FIXTURE_PRESALE_ID, FIXTURE_SALE_COIN_TYPE, seedChainR
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { hex, uuid } from "../../../../../core/test/kit.ts";
+import { planNodes, type PlanNode } from "../../../../test/fixtures/modules/social/top-coins.ts";
 import { createSocialRouteKit } from "../route-kit/route.ts";
 import { createSocialNotificationRoutes } from "./route.ts";
+import { readSignals } from "./signals.ts";
 import { decodeNotificationCursor, encodeNotificationCursor } from "./store.ts";
 
 const skip = process.env.MISSION_CONTROL_TEST_DATABASE_URL ? false : "MISSION_CONTROL_TEST_DATABASE_URL is not set";
@@ -43,7 +45,7 @@ type Fixture = Readonly<{
   trade: (trade: Trade) => Promise<string>;
   /** Any other notification to Kai. */
   notify: (row: Readonly<{ kind: string; key: string; launch?: string; presale?: string; actor?: typeof MIRA; ago: number; data?: object }>) => Promise<string>;
-  read: (options?: Readonly<{ cursor?: string | null; coins?: boolean; account?: string }>) => Promise<SocialSignals>;
+  read: (options?: Readonly<{ cursor?: string | null; coins?: boolean; account?: string; list?: SignalList }>) => Promise<SocialSignals>;
   bell: (options?: Readonly<{ coins?: boolean }>) => Promise<SocialNotificationUnreadNewest>;
   /** Marks everything the page showed read; answers the count left. */
   readAll: (through: string) => Promise<number>;
@@ -118,10 +120,10 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       },
       notify: ({ kind, key, launch = null, presale = null, actor, ago, data = {} }) =>
         insert([kind, key, launch, presale, actor?.id ?? null, null, NOW - ago, { ...data, ...(actor && { wallet: actor.wallet }) }]),
-      read: async ({ cursor = null, coins = true, account = KAI } = {}) => {
+      read: async ({ cursor = null, coins = true, account = KAI, list } = {}) => {
         [signedIn, coinsShown] = [account, coins];
-        const query = cursor === null ? "" : `?cursor=${cursor}`;
-        const page = await answer<SocialSignals>(await routes.signals.GET(new Request(`${ORIGIN}/api/social/me/signals${query}`, { headers }), testClient()));
+        const query = new URLSearchParams({ ...(cursor !== null && { cursor }), ...(list && { list }) });
+        const page = await answer<SocialSignals>(await routes.signals.GET(new Request(`${ORIGIN}/api/social/me/signals?${query}`, { headers }), testClient()));
         assert.deepEqual(validator.validate("signals-response", page).errors, []);
         return page;
       },
@@ -291,6 +293,23 @@ test("a row growing too old for the week takes nothing with it: the bell rings f
     assert.deepEqual(await bell(), { unread_count: 3, newest_unread_id: caught });
   }));
 
+test("a page looks once for what is older, not again for each of its rows", { skip }, () =>
+  withFixture(async ({ sql }) => {
+    await sql(`INSERT INTO social_notifications (account_id, kind, source_key, occurred_at_ms)
+      SELECT $1, 'referral_paid', 'referral_paid:' || i, $2 FROM generate_series(1, 20) i`, [KAI, NOW - DAY]);
+    const statements: { text: string; values: readonly unknown[] }[] = [];
+    const answer = await readSignals({ read: (text, values = []) => {
+      statements.push({ text, values });
+      return sql(text, values) as Promise<never>;
+    } }, KAI, null, NOW, true, "payout");
+    assert.equal(answer.payouts.length, 20);
+    const [page] = statements;
+    const { rows } = await sql(`EXPLAIN (ANALYZE, FORMAT JSON) ${page!.text}`, page!.values) as { rows: { "QUERY PLAN": [{ Plan: PlanNode }] }[] };
+    const looks = planNodes(rows[0]!["QUERY PLAN"][0].Plan).filter((node) => node["Relation Name"] === "social_notifications").map((node) => node["Actual Loops"]);
+    assert.ok(looks.length >= 3, "the page's start, its rows and what is older each read the notifications");
+    assert.equal(Math.max(...looks), 1);
+  }));
+
 test("an older page starts at the next event, however long ago, the last one says so, and none is left out", { skip }, () =>
   withFixture(async ({ trade, read, bell, sql }) => {
     assert.deepEqual(await read(), { from_ms: null, next_cursor: null, read_through: null, trades: [], bonding: [], presales: [], payouts: [], moves: [] });
@@ -312,6 +331,43 @@ test("an older page starts at the next event, however long ago, the last one say
     assert.deepEqual([older.trades.map((row) => row.usd), older.from_ms], [["7"], NOW - 40 * DAY]);
     const last = await read({ cursor: older.next_cursor });
     assert.deepEqual([last.payouts.length, last.next_cursor], [60, null]);
+  }));
+
+test("read on for one list, a page starts at its next row, and says whether another one is left", { skip }, () =>
+  withFixture(async ({ trade, notify, read }) => {
+    await trade({ who: MIRA, usd: "9", ago: HOUR });
+    await notify({ kind: "fill", key: "near:x", launch: COIN.launch, ago: 2 * HOUR, data: { progress: 90 } });
+    await trade({ who: MIRA, side: "sell", usd: "5", ago: 10 * DAY });
+    // The first page has this coin's bonding already.
+    await notify({ kind: "follow", key: "launch:x", launch: COIN.launch, actor: MIRA, ago: 12 * DAY, data: { action: "launch" } });
+    // Under a dollar: no row, so nothing to read on for.
+    await trade({ who: MIRA, side: "sell", usd: "0.40", ago: 20 * DAY });
+    await notify({ kind: "referral_paid", key: "referral_paid:2026-10", ago: 30 * DAY, data: { month: "2026-10" } });
+    await notify({ kind: "fill", key: "near:y", launch: OTHER.launch, ago: 35 * DAY, data: { progress: 80 } });
+    await trade({ who: MIRA, side: "sell", usd: null, ago: 45 * DAY });
+    await trade({ who: MIRA, usd: "3", ago: 55 * DAY });
+    await notify({ kind: "fill", key: "fill:x", presale: FIXTURE_PRESALE_ID, ago: 65 * DAY, data: { m: "filled", v: 50 } });
+    await notify({ kind: "follow", key: "vest:x", launch: COIN.launch, actor: MIRA, ago: 75 * DAY, data: { action: "vest" } });
+    const { next_cursor: cursor } = await read();
+    const sold = await read({ cursor, list: "sell" });
+    assert.deepEqual([sold.trades.map((row) => [row.side, row.usd]), sold.next_cursor === null], [[["sell", "5"]], false]);
+    const first = await read({ cursor: sold.next_cursor, list: "sell" });
+    assert.deepEqual([first.trades.map((row) => [row.side, row.usd]), first.next_cursor], [[["sell", null]], null]);
+    const bonding = await read({ cursor, list: "bonding" });
+    assert.deepEqual([bonding.bonding.map(({ note }) => note.coin?.symbol), bonding.next_cursor], [["SABL"], null]);
+    const paid = await read({ cursor, list: "payout" });
+    assert.deepEqual([paid.payouts.length, paid.next_cursor], [1, null]);
+    const bought = await read({ cursor, list: "buy" });
+    assert.deepEqual([bought.trades.map((row) => [row.side, row.usd]), bought.next_cursor], [[["buy", "3"]], null]);
+    const sale = await read({ cursor, list: "presale" });
+    assert.deepEqual([sale.presales.map((row) => row.note.kind), sale.next_cursor], [["fill"], null]);
+    const moved = await read({ cursor, list: "move" });
+    assert.deepEqual([moved.moves.map((note) => note.title), moved.next_cursor], [["mirachen locked MRDN in vesting"], null]);
+    for (const list of SIGNAL_LISTS) {
+      const none = await read({ cursor: encodeNotificationCursor({ occurredAtMs: NOW - 76 * DAY, id: "1" }), list });
+      assert.deepEqual([none.from_ms, none.next_cursor, none.trades], [null, null, []], `no older ${list}`);
+    }
+    await assert.rejects(read({ cursor, list: "sold" as SignalList }), /invalid_parameter/, "a list the page does not have");
   }));
 
 test("bonding and presales show their state now, and everything else stands alone", { skip }, () =>

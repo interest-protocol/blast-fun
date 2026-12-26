@@ -33,6 +33,7 @@ import { diagnosticMessage } from "#web/lib/errors.ts";
  */
 
 import { SOCIAL_TRADE_ONLY_FAILURES, SOCIAL_TRANSACTION_FAILURES } from "@blast/core/web/contracts/transactions.ts";
+import { isLaunchClaimKind, type LaunchClaimKind } from "@blast/core/web/contracts/launch-claims.ts";
 
 /** A launch's creator rights (LP-17): its `CurveFeeCap` and `BlastMetadataCap`, claimed together. */
 export const CREATOR_CAPS_KIND = "claim_creator_caps";
@@ -46,6 +47,7 @@ export type ClaimKind =
 type ClaimTargetBase = Readonly<{
   /** One per claimable thing: `refund:<sale>`, `tokens:<sale>`, `vesting:<schedule>`, `launch-fees:<launch>`. */
   key: string;
+  expectedWallet?: string;
   /** Indexed cumulative fee receipt, so a confirmed collection can be repeated after refresh. */
   collection?: Readonly<{ received: string }>;
   /** The private schedule snapshot at the press; whole-token decimals, never floats. */
@@ -88,7 +90,7 @@ export type ClaimTarget = PresaleClaimTarget | LaunchClaimTarget | CreatorCapsCl
 
 /** Whether `target` is a launch creator's fee claim. */
 export function isLaunchClaimTarget(target: ClaimTarget): target is LaunchClaimTarget {
-  return target.kind === "claim_launch_fees" || target.kind === "claim_launch_lp_fees";
+  return isLaunchClaimKind(target.kind);
 }
 
 /** Whether `target` is a launch's creator-rights claim. */
@@ -97,27 +99,34 @@ export function isCreatorCapsClaimTarget(target: ClaimTarget): target is Creator
 }
 
 /** A launch's creator rights, with the same key wherever it is pressed. */
-export function creatorCapsClaimTarget(launch: Readonly<{ launchId: string; name: string }>): CreatorCapsClaimTarget {
+export function creatorCapsClaimTarget(launch: Readonly<{ launchId: string; name: string }>, expectedWallet?: string): CreatorCapsClaimTarget {
   return {
     key: `creator-caps:${launch.launchId}`,
     kind: CREATOR_CAPS_KIND,
     launchId: launch.launchId,
-    done: { title: "Creator rights claimed", sub: `${launch.name} · its fees are now yours to claim` },
+    ...(expectedWallet && { expectedWallet }),
+    done: { title: "Creator caps claimed", sub: `${launch.name} · Manage fees and coin details` },
   };
 }
 
+const LAUNCH_CLAIM_KEYS: Readonly<Record<LaunchClaimKind, string>> = {
+  claim_launch_fees: "launch-fees",
+  claim_launch_lp_fees: "launch-lp-fees",
+  claim_launch_all_fees: "launch-all-fees",
+};
+
 /**
- * A launch's creator fees in one ledger, with the same key wherever it is pressed. `claimed` is
- * the ledger's cumulative claimed `meme:quote`, so once a confirmed claim is indexed (it grew)
- * fees that accrue later can be claimed again.
+ * A launch's creator fees — the curve's, the vault's, or both in one transaction — with the same
+ * key wherever it is pressed. `claimed` is the cumulative claimed `meme:quote` of what it takes,
+ * so once a confirmed claim is indexed (it grew) fees that accrue later can be claimed again.
  */
 export function launchClaimTarget(
   launch: Readonly<{ launchId: string; name: string }>,
-  ledger: Readonly<{ vault: boolean; claimed: string }>,
+  ledger: Readonly<{ kind: LaunchClaimKind; claimed: string }>,
 ): LaunchClaimTarget {
   return {
-    key: `${ledger.vault ? "launch-lp-fees" : "launch-fees"}:${launch.launchId}`,
-    kind: ledger.vault ? "claim_launch_lp_fees" : "claim_launch_fees",
+    key: `${LAUNCH_CLAIM_KEYS[ledger.kind]}:${launch.launchId}`,
+    kind: ledger.kind,
     launchId: launch.launchId,
     collection: { received: ledger.claimed },
     done: { title: "Creator fees claimed", sub: `${launch.name} · now in your wallet` },
@@ -154,7 +163,7 @@ export type ClaimOutcome =
  * kinds it can claim, and a button of any other kind is not drawn either.
  */
 export type ClaimPath = ((target: ClaimTarget, signal: AbortSignal) => Promise<ClaimOutcome>) &
-  Readonly<{ kinds?: readonly ClaimKind[] }>;
+  Readonly<{ kinds?: readonly ClaimKind[]; requiresWallet?: boolean }>;
 
 /** Whether `path` can claim `kind` (a path that names no kinds claims every one). */
 export function claimPathSupports(path: ClaimPath | undefined, kind: ClaimKind): boolean {
@@ -222,7 +231,7 @@ export function claimRefusalDescription(code: string): string {
     case "not_creator_recipient":
       return "This launch names another wallet or account as its creator. Nothing was claimed.";
     case "creator_caps_claimed":
-      return "These creator rights were already claimed. Nothing was claimed here.";
+      return "These creator caps were already claimed or reassigned.";
     case "attestation_expired":
       return "Blast's approval for this claim ran out before it was sent. Nothing was claimed. Claim again for a new one.";
     case "claim_conflict":
@@ -304,7 +313,7 @@ export function claimCanRetry(view: ClaimView): boolean {
 
 /** The button's words: its own label while idle or after a refusal, `Claiming` while it runs. */
 export function claimButtonText(view: ClaimView, label: string, kind?: ClaimKind): string {
-  if (label === "Start your vesting") return { idle: label, failed: label, done: "Vesting started", claiming: "Starting vesting" }[view.state];
+  if (label === "Start vesting") return { idle: label, failed: label, done: "Vesting started", claiming: "Starting vesting" }[view.state];
   return standardClaimButtonText(view, label, kind);
 }
 
@@ -312,7 +321,6 @@ function standardClaimButtonText(view: ClaimView, label: string, kind?: ClaimKin
   if (label.startsWith("Claim ") && (kind === "claim_tokens" || kind === "claim_vesting") && (view.state === "claiming" || view.state === "done")) {
     return label.replace(/^Claim /, view.state === "done" ? "Claimed " : "Claiming ");
   }
-  if (kind === "collect_fees") return view.state === "done" ? "Collected" : view.state === "claiming" ? "Collecting fees" : label;
   return view.state === "done" ? "Claimed" : view.state === "claiming" ? CLAIMING : label;
 }
 

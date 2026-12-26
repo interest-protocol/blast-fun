@@ -43,6 +43,12 @@ export function provisionalActivityRow(launchId: string, frame: MarketTrade): Ac
 
 export type VenuePoolKey = `${MigratorVenue}:0x${string}`;
 
+/** An indexed trade's identity and orientation must agree before facts can move between views. */
+export function sameTrade(left: ActivityRow, right: ActivityRow): boolean {
+  return left.position === right.position && left.digest === right.digest && left.source === right.source &&
+    left.kind === right.kind && left.actor === right.actor && left.timestampMs === right.timestampMs;
+}
+
 export function venueTradeRow(trade: PoolTrade, pool: VenuePoolKey): ActivityRow {
   return tradeActivityRow(trade, trade.side === "buy" ? "venue_buy" : "venue_sell", pool);
 }
@@ -57,6 +63,7 @@ function tradeActivityRow(trade: PoolTrade, kind: ActivityKind, source: Activity
     source,
     actor: trade.trader,
     ...(trade.whale ? { labels: ["whale"] as const } : {}),
+    ...(trade.fees ? { fees: trade.fees } : {}),
     ...(trade.volumeUsd === null ? {} : { volumeUsd: trade.volumeUsd }),
     lifecycle: null,
     amounts: { quote: trade.quoteAmount, meme: trade.memeAmount },
@@ -81,6 +88,7 @@ export type LiveTradesOptions = Readonly<{
   /** The compact live tape can evict old rows until the reader opens its detailed history. */
   recentOnly?: boolean;
   historyOpen?: boolean;
+  publicStartMs?: number;
   /** A row the shown list leaves out (dust under its filter): it takes no row and asks no read until `showHidden`. */
   hides?: (row: ActivityRow) => boolean;
   onState: (state: MarketStreamState) => void;
@@ -166,9 +174,15 @@ export function followLiveTrades(options: LiveTradesOptions): (() => void) & Rea
         }
         if (!row) {
           want(frame.checkpoint);
-        } else if (feed.addLive(row, frame.historical)) {
-          if (keepHistory) want(frame.checkpoint);
-          else truncated = Math.max(truncated ?? frame.checkpoint, frame.checkpoint);
+        } else {
+          const overflow = feed.addLive(row, frame.historical);
+          // A frame has no Sniper classification. Coalesce reads for eligible buys only. The minute is a fetch
+          // heuristic (blast-infra's sniper window today), never shown: the tag and its window come from the read.
+          const start = options.publicStartMs;
+          const early = row.kind === "curve_buy" && start != null &&
+            row.timestampMs >= start && row.timestampMs - start < 60_000;
+          if (early || (overflow && keepHistory)) want(frame.checkpoint);
+          else if (overflow) truncated = Math.max(truncated ?? frame.checkpoint, frame.checkpoint);
         }
       },
     },

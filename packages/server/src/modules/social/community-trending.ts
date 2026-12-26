@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coreCoin, listedMeme } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { socialParameter, socialSingle } from "./route-kit/validation.ts";
 
 /** Opt in per request so older clients and other discovery surfaces keep their full catalog. */
@@ -10,7 +10,5 @@ export function communityOnly(params: URLSearchParams): boolean {
 
 /** Keep launches, legacy markets and community coins. Ticker collisions do not establish identity. */
 export function isCommunityMarket(coinType: string): boolean {
-  const coin = coreCoin(coinType);
-  return !coin || coin.category === "Community" || coin.category === "Legacy"
-    || ("verifiedCommunity" in coin && coin.verifiedCommunity === true);
+  return !coreCoin(coinType) || listedMeme(coinType) !== undefined;
 }

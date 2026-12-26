@@ -113,7 +113,7 @@ test("WP2: no client module names blast-infra's server-only origin or key, reach
   const graph = clientGraph();
   const files = [...graph.keys()].map(sourcePath);
   // The coin page's market reads are in the graph, through the same-origin client.
-  for (const expected of ["components/launchpad/blast-infra-browser.ts", "components/launchpad/holders/CoinHolders.tsx", "modules/read-routing/market-data.ts"]) {
+  for (const expected of ["components/launchpad/blast-infra-browser.ts", "modules/read-routing/market-data.ts"]) {
     assert.ok(files.includes(expected), `${expected} is client code`);
   }
   for (const serverOnly of SERVER_ONLY) assert.ok(!files.includes(serverOnly), `a client module reaches ${serverOnly}`);

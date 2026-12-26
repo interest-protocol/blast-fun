@@ -20,6 +20,7 @@ import { partnerKeyReader } from "@blast/server/modules/partner-api-keys/reposit
 import { readDashboardAnalytics } from "@blast/server/modules/partner-api/v1/dashboard-analytics.ts";
 import { createPartnerV1Handlers } from "@blast/server/modules/partner-api/v1/handlers.ts";
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
+import { settleUnansweredBuys } from "@blast/server/modules/social/commit/settle-unanswered-buys.ts";
 import { settleUnansweredPayments } from "@blast/server/modules/social/promotions/settle-unanswered.ts";
 import { startApiListedCoins } from "@blast/server/modules/social/coins/runtime.ts";
 import { walletRefreshPass } from "@blast/server/modules/social/telegram/runtime.ts";
@@ -168,6 +169,21 @@ export function startBackend() {
             settleUnansweredPayments().catch(() =>
               observeMetric("social.sale_payment", {
                 operation: "unanswered_sweep",
+                outcome: "failed",
+              }),
+            ),
+          ),
+        ),
+        Effect.forever,
+        Effect.forkScoped,
+      );
+      // Presale buys whose answer got lost: they count for their account, or stop holding back the next buy.
+      yield* Effect.sleep("1 minute").pipe(
+        Effect.andThen(
+          Effect.promise(() =>
+            settleUnansweredBuys().catch(() =>
+              observeMetric("social.commit", {
+                step: "unanswered_sweep",
                 outcome: "failed",
               }),
             ),

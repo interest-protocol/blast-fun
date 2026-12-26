@@ -1,5 +1,6 @@
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
 import { VENUES } from "@blast/core/modules/launchpad-contract/venues.ts";
+import { TRADE_MIN_USD } from "@blast/core/modules/launchpad-contract/trade-sizes.ts";
 import { CANDLE_INTERVALS } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import * as Schema from "effect/Schema";
 
@@ -67,6 +68,8 @@ export const TradesQuery = Schema.Struct({
   ...checkpoint,
   before: Schema.optionalKey(Schema.String),
   limit: Schema.optionalKey(Limit),
+  // The chart menu's sizes, each in its one spelling: one CDN key per size.
+  min_usd: Schema.optionalKey(Schema.Literals(TRADE_MIN_USD.map((usd) => `${usd}` as const))),
 });
 
 export const CreatorClaimsQuery = Schema.Struct({

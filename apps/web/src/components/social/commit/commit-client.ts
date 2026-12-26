@@ -22,6 +22,7 @@ import {
 } from "@blast/core/web/contracts/presales.ts";
 
 import { callSocialApi, exactSocialResponse, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
+import { retryDelay } from "#web/lib/query/client.ts";
 import type { CommitSaleRead } from "./commit-view";
 
 /**
@@ -137,9 +138,17 @@ export function isCommitSaleRead(value: unknown): value is CommitSaleRead {
   return socialCommitSaleReadSchema.safeParse(value).success;
 }
 
-/** One sale, as the dialogs read it. Public, so a visitor's sale dialog works too. */
-export function fetchCommitSale(options: SocialApiOptions, presaleId: string): Promise<ApiResult<CommitSaleRead>> {
-  return callSocialApi(options, `${SOCIAL_PRESALES_PATH}/${encodeURIComponent(presaleId)}`, { method: "GET", headers: { [PRESALE_COMMIT_FIELDS_HEADER]: "1" } }, socialCommitSaleReadSchema);
+/**
+ * One sale, as the dialogs read it. Public, so a visitor's sale dialog works too. When the server is overloaded it is
+ * asked once more after the app's `retryDelay` (under a second), before the trader sees an error: here, not on the
+ * whole quote, so no wallet read is repeated and the quote's time limit covers both asks.
+ */
+export async function fetchCommitSale(options: SocialApiOptions, presaleId: string): Promise<ApiResult<CommitSaleRead>> {
+  const ask = () => callSocialApi(options, `${SOCIAL_PRESALES_PATH}/${encodeURIComponent(presaleId)}`, { method: "GET", headers: { [PRESALE_COMMIT_FIELDS_HEADER]: "1" } }, socialCommitSaleReadSchema);
+  const first = await ask();
+  if (first.httpStatus === undefined || first.httpStatus < 500) return first;
+  await new Promise((resolve) => setTimeout(resolve, retryDelay(0)));
+  return options.signal?.aborted ? first : ask();
 }
 
 /**

@@ -19,6 +19,8 @@ import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { createWalletTradesRoute } from "./wallet-trades.ts";
 import { walletTradesSchema, WALLET_TRADE_LIMIT } from "@blast/core/modules/social/contracts/wallet-trades.ts";
+import { pnlReplaySchema } from "@blast/core/modules/social/contracts/pnl.ts";
+import { publicReplayReader } from "./public-replay.ts";
 import { createSocialWalletPageRoute } from "./wallet-page-route.ts";
 import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
 import { readRecentHoldings } from "./wallet-holdings.ts";
@@ -119,7 +121,7 @@ async function withRoute(run: (read: (address: string) => Promise<Response>, adm
     });
     const webDb = autocommitReader(web, "social", { prepare: true });
     const replicaDb = autocommitReader(replica, "social", { prepare: true });
-    const route = createSocialWalletPageRoute({ kit, identity: () => webDb, chain: () => replicaDb, fullnode: () => FULLNODE });
+    const route = createSocialWalletPageRoute({ kit, identity: () => webDb, chain: () => replicaDb, fullnode: () => FULLNODE, replay: publicReplayReader("wallet", () => replicaDb) });
     const trades = createWalletTradesRoute(kit, () => replicaDb);
     await run((address) => route.GET(new Request(`${ORIGIN}/api/social/wallets/${address}`, { headers: { "x-forwarded-for": "203.0.113.9" } }), testClient("203.0.113.9")), admin,
       (address, search = "") => trades(new Request(`${ORIGIN}/api/social/wallets/${address}/trades${search}`), testClient("203.0.113.9")));
@@ -142,6 +144,11 @@ test("a wallet no account holds reads its PnL at the receipts' checkpoint, even 
     assert.ok(figures);
     assert.deepEqual(figures.totals, { total_usd: "200.00", unrealized_usd: "200.00", realized_usd: "0.00" });
     assert.deepEqual(figures.assets.map((asset) => asset.coin_type), [AGED_COIN]);
+    // Its card plays for anyone, up to the same figure. A coin it never held has nothing to play.
+    const card = await read(STRANGER + "?replay=coin&trade=open&coin=" + encodeURIComponent(AGED_COIN));
+    assert.match(card.headers.get("cache-control") ?? "", /^public, s-maxage=10$/);
+    assert.equal(pnlReplaySchema.parse(await card.json()).points.at(-1)!.pnl_usd, 200);
+    assert.equal((await read(STRANGER + "?replay=coin&trade=open&coin=" + encodeURIComponent(hex("9") + "::none::NONE"))).status, 404);
 
     // The market moves on and the receipts trail it: the wallet did not change, so the figures hold.
     await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive = $1 WHERE pipeline = 'market'", [RECEIPTS + 50]);
@@ -152,6 +159,9 @@ test("a wallet no account holds reads its PnL at the receipts' checkpoint, even 
     const syncing = (await page(await read(STRANGER))).pnl;
     assert.notEqual(syncing?.wallet_sync.status, "ready");
     assert.equal(syncing?.totals.total_usd, null);
+    for (const replay of ["1m", "coin&trade=all&coin=" + encodeURIComponent(AGED_COIN)]) {
+      assert.equal((await read(STRANGER + "?replay=" + replay)).status, 503, "no line that says it made nothing");
+    }
 
     // A balance row gone after the cut (sold to zero, then deleted) leaves the receipts' holding unmatched: no figure.
     await admin.query("UPDATE blast_infra_fixture.coin_balances SET updated_checkpoint = 80001 WHERE owner = $1", [STRANGER]);

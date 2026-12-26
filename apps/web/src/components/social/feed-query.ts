@@ -1,14 +1,13 @@
 "use client";
 
-import { infiniteQueryOptions, type InfiniteData } from "@tanstack/react-query";
+import { infiniteQueryOptions, type InfiniteData, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { GC_MS, PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { seedStaleTime } from "#web/components/shared-copy/shared-copy.ts";
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import type { AsOf, FeedItem } from "@blast/core/web/contracts/items.ts";
 
-import { fetchFeedPage, HOME_FEED_ENDPOINT } from "./feed-client";
+import { feedFirstPage, fetchFeedPage, HOME_FEED_ENDPOINT } from "./feed-client";
 
 /**
  * A keyset feed as one TanStack infinite query (OA-38): Home's For You and a
@@ -37,20 +36,15 @@ export type FeedPages = InfiniteData<FeedRead, string | null>;
 let answers = 0;
 const answered = () => ++answers;
 
-/**
- * The query for `endpoint`'s pages; `initial` (the server's first page) is its data on the server, at hydration and on mount.
- * `seedAt` is when the server read it: an old stored copy's seed is re-read once on mount (shared-copy.ts).
- */
-export function feedQuery(endpoint: string, initial: SocialFeedPage | null, seedAt?: number) {
-  const seeded = initial === null ? undefined : seedAt;
+/** The query for `endpoint`'s pages; `initial` (the server's first page) is its data on the server, at hydration and on mount. */
+export function feedQuery(endpoint: string, initial: SocialFeedPage | null) {
   return infiniteQueryOptions({
     queryKey: queryKeys.feed.list(endpoint),
     queryFn: async ({ pageParam, signal }): Promise<FeedRead> => ({ page: await fetchFeedPage(endpoint, pageParam, fetch, signal), answered: answered() }),
     initialPageParam: null as string | null,
     getNextPageParam: (last: FeedRead) => last.page.next_cursor,
-    initialData: initial === null ? undefined : { pages: [{ page: initial, answered: 0 }], pageParams: [null] },
-    initialDataUpdatedAt: seeded,
-    staleTime: seedStaleTime(seeded, endpoint === HOME_FEED_ENDPOINT ? "static" : PUBLIC_STALE_MS),
+    initialData: initial === null ? undefined : feedFirstPage(initial),
+    staleTime: endpoint === HOME_FEED_ENDPOINT ? "static" : PUBLIC_STALE_MS,
     gcTime: GC_MS,
     retry: false,
     // Pages are kept as answered: sharing structure with the previous data would deep-compare every page.
@@ -58,8 +52,14 @@ export function feedQuery(endpoint: string, initial: SocialFeedPage | null, seed
   });
 }
 
+/** Restart at newest, replacing an older cursor request the reader may still have in flight. */
+export function restartFeed<T>(client: QueryClient, key: QueryKey, refetch: (options: { cancelRefetch: true }) => Promise<T>): Promise<T> {
+  client.setQueryData<FeedPages>(key, (data) => data && { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) });
+  return refetch({ cancelRefetch: true });
+}
+
 /** The rows a feed shows, in order: its pages' items, an entry already shown not shown twice (a rank can move between reads). */
-export function feedItems(data: FeedPages | undefined): readonly FeedItem[] {
+export function feedItems(data: Pick<FeedPages, "pages"> | undefined): readonly FeedItem[] {
   if (data === undefined) return [];
   const seen = new Set<string>();
   const items: FeedItem[] = [];

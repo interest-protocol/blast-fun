@@ -6,6 +6,8 @@ export const SOCIAL_PROFILE_PORTFOLIO_HISTORY_PATH = "/api/social/profiles/:call
 export const SOCIAL_PROFILE_PNL_PATH = "/api/social/profiles/:callsign/pnl" satisfies RoutePath;
 export const SOCIAL_WALLET_PAGE_PATH = "/api/social/wallets/:address" satisfies RoutePath;
 
+export const SOCIAL_THESIS_PATH = "/api/social/me/home/theses/:thesis_id" satisfies RoutePath;
+export const SOCIAL_THESIS_REPORTS_PATH = "/api/social/home/theses/:thesis_id/reports" satisfies RoutePath;
 export const SOCIAL_GROUP_ACTIVITY_PATH = "/api/social/coins/:coin/group-activity" satisfies RoutePath;
 export const SOCIAL_GROUP_ACTIVITY_BODY_BYTES = 16_384;
 export const SOCIAL_WALLET_MAP_PATH = "/api/social/wallets/:address/map" satisfies RoutePath;
@@ -32,6 +34,9 @@ const METHODS: readonly PrivateRouteContract[] = [
   { id: "social.home.theses", method: "GET", path: "/api/social/home/theses", maxBodyBytes: 0 },
   { id: "social.home.theses.eligibility", method: "GET", path: "/api/social/me/home/theses/eligibility", maxBodyBytes: 0 },
   { id: "social.home.theses.create", method: "POST", path: "/api/social/me/home/theses", maxBodyBytes: 4096 },
+  { id: "social.home.theses.following", method: "GET", path: "/api/social/me/home/theses", maxBodyBytes: 0 },
+  { id: "social.home.theses.delete", method: "DELETE", path: SOCIAL_THESIS_PATH, maxBodyBytes: 0 },
+  { id: "social.home.theses.report", method: "POST", path: SOCIAL_THESIS_REPORTS_PATH, maxBodyBytes: 4096 },
   // The page reads its signed-in reader's own summary while it renders, so the header's balance is there before the sign-in service answers.
   { id: "social.portfolio", method: "GET", path: "/api/social/me/portfolio", maxBodyBytes: 0, ssrRead: true },
   { id: "social.portfolio.coins", method: "GET", path: "/api/social/me/portfolio/coins", maxBodyBytes: 0 },

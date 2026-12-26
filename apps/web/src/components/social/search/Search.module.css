@@ -1,17 +1,26 @@
 /* Search (FEATURE-MAP §12; the live design's `.search-sheet`, `.search-box`, `.search-res`, `.sr-h`, `.mitem`, `.sr-ico`). */
 
 /* Doubled to win over the generic sheet's box (Sheet.module.css), at every width. */
-.sheet.sheet { width: min(35rem, 100%); padding: 0; gap: 0; align-self: start; margin-top: 12vh; border-radius: var(--r-md); }
+.sheet.sheet { width: min(35rem, 100%); padding: 0; gap: 0; }
+.head { padding: 1.5rem var(--sheet-px) 0; }
 
 /* The field is the shared `FieldGroup`: its inset edge and focus ring are drawn inside it; this only places it and keeps the sheet's 16px type. */
-.box { cursor: var(--blast-cursor-text, text); margin: 0.75rem 0.75rem 0.375rem; }
+.box { cursor: var(--blast-cursor-text, text); margin: 0.75rem var(--sheet-px) 0.375rem; }
 .icon { display: grid; place-items: center; flex: none; color: var(--muted); }
 .icon svg { width: 1rem; height: 1rem; display: block; }
 .box .field { font-size: 1rem; }
 .box .field::-webkit-search-cancel-button { display: none; }
+.clear[disabled] { visibility: hidden; }
 
-.res { min-height: min(13.75rem, 40dvh); max-height: 60vh; overflow: auto; padding: 0 0.5rem 0.625rem; }
-.res:empty { display: none; }
+/* One height whatever it finds. A row's words stand on the field's edges; its highlight runs 10px past them. */
+.res { block-size: min(25rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); overflow: auto; padding: 0 calc(var(--sheet-px) - 0.625rem) 0.625rem; scrollbar-gutter: stable both-edges; }
+.people { block-size: min(16rem, calc(var(--sheet-viewport-height, 100dvh) - 9rem)); }
+/*
+ * Chrome makes a scroll container keyboard-focusable so it can be scrolled by key, and paints its
+ * own ring on it: tabbing through search showed the browser's thin blue outline where every other
+ * stop shows ours (2026-12-11). The region still takes focus; it just says so in our own voice.
+ */
+.res:focus-visible { outline: 0.125rem solid var(--focus-color, #F5F5F7); outline-offset: -0.125rem; }
 /* The one line that says a typed term found no coin, above the presales or people it did find. */
 .noCoins { margin: 0; padding: 0.625rem 0.625rem 0.25rem; font-size: 0.875rem; color: var(--muted); }
 .h { padding: 0.625rem 0.625rem 0.3125rem; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
@@ -46,8 +55,10 @@
 /* The gate's touch rule: the keyboard highlight is a pointer-and-keyboard affordance, so on touch screens nothing looks pre-selected (a press still shows). */
 @media (hover: none) { .item.kb:not(:focus-visible):not(:active) { background: none; } }
 
-/* OA-41 (R3-82): a coin row's 24-hour move at the row's end (the gate's `.sr-chg`; `up`/`down` colour it). */
-.chg { margin-left: auto; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Market cap above the move, aligned independently of the unit price beside the ticker. */
+.figures { display: grid; flex: none; justify-items: end; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; }
+.figures:empty { display: none; }
+.chg { font-size: 0.8125rem; }
 
 .ico { flex: none; width: 2.125rem; height: 2.125rem; border-radius: 62.4375rem; background: var(--chip); color: var(--muted); display: grid; place-items: center; }
 .ico svg { width: 1rem; height: 1rem; }
@@ -57,9 +68,8 @@
 [data-blast-ui] .official svg { width: 62%; height: auto; }
 
 @media (max-width: 760px) {
-  .sheet.sheet { margin-top: 0; align-self: end; border-radius: var(--r-md) var(--r-md) 0 0; }
-  .box { margin-top: 1.25rem; }
-  .res { height: min(22.5rem, 50dvh); padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
+  .head { padding-top: var(--sheet-top); }
+  .res { padding-bottom: 1rem; }
 }
 
 .results { transition: opacity var(--t1) ease; }

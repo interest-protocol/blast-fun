@@ -26,7 +26,7 @@ export async function publicJson<Body>(
   return data;
 }
 
-export async function publicJsonResponse<Body>(
+async function publicJsonResponse<Body>(
   path: string,
   what: string,
   contract: SocialResponseBody<Body>,
@@ -50,7 +50,7 @@ export async function publicJsonResponse<Body>(
   const parsed = parseSocialResponse(contract, body);
   if (parsed) return { data: parsed.data, headers: response.headers };
   throw options.invalidResponse?.() ?? new QueryTransientError(
-    `${what} returned an unreadable response. Try again.`,
+    "Something went wrong on our side.",
     response.status,
     responseDiagnostic(response).requestId,
     "invalid_response",

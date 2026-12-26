@@ -1,14 +1,19 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { createClient, ErrorReply } from "@redis/client";
+import { createClient, DisconnectsClientError, ErrorReply } from "@redis/client";
 import { waitUntil } from "@vercel/functions";
 
 import { isLoopbackHostname } from "./loopback.ts";
 import { recordMetric, timed } from "./metrics.ts";
 import { processSingleton } from "./process-singleton.ts";
 
+type SendOptions = Readonly<{
+  /** Running it twice is no looser than once, so the quota connection sends it once more when it was lost. */
+  repeatable?: boolean;
+}>;
+
 export interface RedisCommands {
-  execute(arguments_: string[]): Promise<unknown>;
+  execute(arguments_: string[], options?: SendOptions): Promise<unknown>;
   /** Changes before opening a replacement connection; consumers must reconcile state. */
   connectionEpoch?(): number;
   /** Refuses before sending if this connection is no longer the reconciled epoch. */
@@ -70,8 +75,12 @@ export function createRedisConnection(
   let connecting: Promise<ReturnType<typeof createClient>> | undefined;
   let warming: Promise<void> | undefined;
   let retryAt = 0;
+  /** The next pause-free replacement of a lost connection: one a second, so a store that keeps resetting still waits. */
+  let freeReplaceAt = 0;
   let pending = 0;
   let connectionEpoch = 0;
+  /** Clients that answered a caller's command, not only the checks on opening. */
+  const answered = new WeakSet<object>();
 
   async function connected(expectedEpoch?: number) {
     if (
@@ -176,11 +185,42 @@ export function createRedisConnection(
       if (failure.outcome === "script_missing") throw new RedisScriptMissing();
       throw new Error("Redis command refused.");
     }
-    if (discard(ready)) retryAt = Date.now() + 1_000;
+    // Render resets long-lived connections when it changes its network, so losing one that worked says
+    // nothing about the next. One that never answered, or answers too slowly, waits before the next try.
+    const lost =
+      ready !== undefined &&
+      answered.has(ready) &&
+      !(error instanceof ErrorReply) &&
+      !(error instanceof RedisDeadlineExceeded) &&
+      // We closed it ourselves.
+      !(error instanceof DisconnectsClientError);
+    if (discard(ready)) {
+      const now = Date.now();
+      if (lost && now >= freeReplaceAt) freeReplaceAt = now + 1_000;
+      else retryAt = now + 1_000;
+    }
+    if (lost) throw new RedisConnectionLost("Redis operation unavailable.");
     throw new Error("Redis operation unavailable.");
   }
 
   async function execute(
+    arguments_: string[],
+    options?: SendOptions,
+  ): Promise<unknown> {
+    try {
+      return await send(arguments_);
+    } catch (error) {
+      // The lost command may have run. A private replay proof stays spent and refused.
+      const again =
+        purpose === "quota" &&
+        options?.repeatable &&
+        error instanceof RedisConnectionLost;
+      if (!again) throw error;
+      return send(arguments_);
+    }
+  }
+
+  async function send(
     arguments_: string[],
     expectedEpoch?: number,
   ): Promise<unknown> {
@@ -214,11 +254,13 @@ export function createRedisConnection(
             throw new RedisEpochChanged();
           // A timed-out quota command might already have executed. Never retry it.
           const active = ready;
-          return boundedRedisOperation(
+          const reply = await boundedRedisOperation(
             active,
             () => active.sendCommand(arguments_),
             500,
           );
+          answered.add(active);
+          return reply;
         },
         { purpose },
         { sampleRate: 0.02 },
@@ -236,7 +278,7 @@ export function createRedisConnection(
     connectionEpoch: () => connectionEpoch,
     execute,
     executeAtEpoch: (arguments_: string[], epoch: number) =>
-      execute(arguments_, epoch),
+      send(arguments_, epoch),
     close() {
       client?.destroy();
     },
@@ -300,6 +342,10 @@ export class RedisEpochChanged extends Error {
 export class RedisNotReady extends Error {
   override name = "RedisNotReady";
 }
+/** A working connection went away under a command, which may or may not have run. */
+class RedisConnectionLost extends Error {
+  override name = "RedisConnectionLost";
+}
 class RedisBackoff extends Error {
   override name = "RedisBackoff";
 }
@@ -336,24 +382,18 @@ function redisCommandFailure(error: unknown): {
 /** Retry only NOSCRIPT: Redis guarantees the absent script did not execute. */
 export function redisScript(source: string) {
   const sha = createHash("sha1").update(source).digest("hex");
-  return async (redis: RedisCommands, keys: string[], arguments_: string[]) => {
+  return async (
+    redis: RedisCommands,
+    keys: string[],
+    arguments_: string[],
+    options?: SendOptions,
+  ) => {
+    const rest = [String(keys.length), ...keys, ...arguments_];
     try {
-      return await redis.execute([
-        "EVALSHA",
-        sha,
-        String(keys.length),
-        ...keys,
-        ...arguments_,
-      ]);
+      return await redis.execute(["EVALSHA", sha, ...rest], options);
     } catch (error) {
       if (!(error instanceof RedisScriptMissing)) throw error;
-      return redis.execute([
-        "EVAL",
-        source,
-        String(keys.length),
-        ...keys,
-        ...arguments_,
-      ]);
+      return redis.execute(["EVAL", source, ...rest], options);
     }
   };
 }

@@ -1,13 +1,13 @@
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
-import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
-import { PRIVY_PRIMARY_PIN as pin } from "#web/lib/site.ts";
+import { isAiWalletId } from "@blast/core/lib/privy-adapter/wallet-role.ts";
+import type { SuiRecoveryTarget } from "#web/components/auth/privy-session.ts";
 
 /** Only public account metadata. Reading a wallet never loads signing code. */
 type LinkedAccountLike = Readonly<{
   address?: string;
   chainType?: string;
   connectorType?: string;
+  delegated?: boolean;
   externalId?: string | null;
   id?: string | null;
   imported?: boolean;
@@ -23,14 +23,6 @@ type UserWithLinkedAccounts = Readonly<{
   linkedAccounts?: readonly LinkedAccountLike[];
 }>;
 
-// Only this pilot account needs the extra check. The public fingerprints select
-// the rollout and the expected key. Blast independently verifies ownership.
-const fingerprint = (...values: string[]) => bytesToHex(sha256(utf8ToBytes(JSON.stringify(values))));
-
-export function hasPinnedPrimary(user: UserWithLinkedAccounts | null) {
-  return !!user?.id && !!pin && fingerprint("owner", user.id) === pin[0];
-}
-
 export type EmbeddedSuiWallet = Readonly<{
   address: string;
   publicKey: string | null;
@@ -44,15 +36,19 @@ function embeddedSuiAccounts(user: UserWithLinkedAccounts | null) {
   ) ?? [];
 }
 
+/** An ambiguous or still-loading wallet is never a reason to provision a new one. */
+export function hasEmbeddedSuiWallet(user: UserWithLinkedAccounts | null) {
+  return embeddedSuiAccounts(user).length > 0;
+}
+
 function verifiedAccount(
   user: UserWithLinkedAccounts | null,
   verifiedAddress: string,
 ) {
-  if (!user?.id || pin?.length !== 2 || !isValidSuiAddress(verifiedAddress)) return null;
-  const address = normalizeSuiAddress(verifiedAddress);
+  if (!verifiedAddress || !isValidSuiAddress(verifiedAddress)) return null;
   const candidates = embeddedSuiAccounts(user);
   const matches = candidates.filter(
-    (account) => account.address && normalizeSuiAddress(account.address) === address,
+    (account) => account.address && normalizeSuiAddress(account.address) === normalizeSuiAddress(verifiedAddress),
   );
   const [wallet] = matches;
   if (matches.length !== 1 || !wallet?.address || !wallet.id || wallet.recoveryMethod !== "privy-v2") {
@@ -60,40 +56,63 @@ function verifiedAccount(
   }
 
   if (candidates.some((other) => other !== wallet && other.id === wallet.id)) return null;
+  const address = normalizeSuiAddress(wallet.address);
   if (/^0x0{64}$/.test(address)) {
     return null;
   }
 
-  if (wallet.externalId?.startsWith("blast_ai_") || wallet.userCanSign === false ||
-      fingerprint("primary", user.id, wallet.id, address) !== pin[1]) {
+  return { wallet, address };
+}
+
+/** Normal account flows require the primary address verified by Blast, even for one wallet. */
+export function findEmbeddedSuiWallet(
+  user: UserWithLinkedAccounts | null,
+  verifiedAddress: string,
+): EmbeddedSuiWallet | null {
+  const account = verifiedAccount(user, verifiedAddress);
+  if (!account || isAiWalletId(account.wallet.externalId) || account.wallet.userCanSign === false) return null;
+  return { address: account.address, publicKey: account.wallet.publicKey ?? null };
+}
+
+/** Check the current SDK session again at the point where Privy would open its own UI. */
+function verifiedRecoveryAddress(
+  user: (UserWithLinkedAccounts & { id: string }) | null,
+  target: SuiRecoveryTarget,
+): string | null {
+  if (!user || user.id !== target.userId || !isValidSuiAddress(target.mainAddress) ||
+      target.address === normalizeSuiAddress(target.mainAddress)) {
+    return null;
+  }
+  // Only an explicit recovery request supplies the AI wallet ID checked by the server.
+  const wallet = verifiedAccount(user, target.address)?.wallet;
+  if (!wallet || wallet.id !== target.walletId || wallet.address !== target.address ||
+      wallet.userCanSign !== true || wallet.delegated !== false ||
+      (wallet.externalId != null && !isAiWalletId(wallet.externalId))) {
     return null;
   }
 
-  return { address, publicKey: wallet.publicKey ?? null };
+  return wallet.address;
 }
 
-export function findEmbeddedSuiWallet(
-  user: UserWithLinkedAccounts | null,
-  verifiedAddress?: string | null,
-): EmbeddedSuiWallet | null {
-  if (hasPinnedPrimary(user)) {
-    return verifiedAddress ? verifiedAccount(user, verifiedAddress) : null;
+type RecoverySdk = Readonly<{
+  activeUserId(): string | undefined;
+  refreshUser(): Promise<UserWithLinkedAccounts & { id: string }>;
+  exportWallet(options: { address: string; uiOptions: { hideWalletAddress: false } }): Promise<void>;
+}>;
+
+/** REST wallet creation can leave the SDK snapshot one wallet behind until this refresh. */
+export async function openVerifiedSuiRecovery(target: SuiRecoveryTarget, signal: AbortSignal, sdk: RecoverySdk) {
+  signal.throwIfAborted();
+  if (sdk.activeUserId() !== target.userId) {
+    throw new Error("Session changed");
   }
 
-  const wallet = user?.linkedAccounts?.find(
-    (account) =>
-      account.type === "wallet" &&
-      account.chainType === "sui" &&
-      account.connectorType === "embedded" &&
-      account.walletClientType === "privy" &&
-      account.imported === false &&
-      typeof account.id === "string" &&
-      account.recoveryMethod === "privy-v2",
-  );
-  if (!wallet?.address) return null;
+  const user = await sdk.refreshUser();
+  signal.throwIfAborted();
+  const address = verifiedRecoveryAddress(user, target);
+  if (!address || sdk.activeUserId() !== target.userId) {
+    throw new Error("Wallet unavailable");
+  }
 
-  return {
-    address: normalizeSuiAddress(wallet.address),
-    publicKey: wallet.publicKey ?? null,
-  };
+  await sdk.exportWallet({ address, uiOptions: { hideWalletAddress: false } });
 }

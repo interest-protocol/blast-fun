@@ -4,8 +4,8 @@
 
 import { SLUSH_WALLET_NAME } from "@mysten/slush-wallet";
 
+import { hasEmbeddedSuiWallet } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { findEmbeddedSuiWallet, type SignRawHash } from "#web/components/mission-control/privy-sui-wallet.ts";
-import { hasPinnedPrimary } from "#web/components/mission-control/privy-embedded-wallet.ts";
 import { privySigner, walletSigner, type LaunchpadSigner, type SignedTransaction } from "./signer.ts";
 
 type WalletAccount = Readonly<{ address: string; chains: readonly string[] }>;
@@ -68,7 +68,8 @@ export type PrivyState = Readonly<{
   login(): Promise<NonNullable<PrivyUser>>;
   createWallet(): Promise<Readonly<{ user: PrivyUser }>>;
   signRawHash: SignRawHash;
-  verifyPrimary?(userId: string): Promise<string | null>;
+  /** A null address means the authenticated account has no primary yet. Verification failures throw. */
+  verifyPrimary(userId: string): Promise<string | null>;
   /** The session's current access token, for same-origin outcome links (`LaunchpadSigner.accessToken`). */
   accessToken?: () => Promise<string | null>;
 }>;
@@ -77,25 +78,37 @@ export type PrivyState = Readonly<{
 export function currentPrivySigner(
   state: Pick<PrivyState, "network" | "signRawHash" | "accessToken">,
   user: PrivyUser,
-  verifiedAddress?: string | null,
+  verifiedAddress: string | null,
 ): LaunchpadSigner | null {
+  if (!verifiedAddress) {
+    return null;
+  }
   const wallet = findEmbeddedSuiWallet(user, verifiedAddress);
   return wallet && privySigner({ wallet, signRawHash: state.signRawHash, network: state.network, accessToken: state.accessToken });
 }
 
-/** Signs in if needed and creates the embedded Sui wallet only when the user has none. */
+/** Both wallet inventories must be empty before a first connection can provision a wallet. */
 export async function connectPrivySigner(state: PrivyState): Promise<LaunchpadSigner> {
   const session = await state.ready();
   const user = session.authenticated && session.user ? session.user : await state.login();
-  if (hasPinnedPrimary(user)) {
-    const primary = user.id && await state.verifyPrimary?.(user.id);
-    const signer = currentPrivySigner(state, user, primary);
-    if (!signer) throw new Error("Your main Sui wallet could not be verified. Try again.");
-    return signer;
+  if (!user.id) {
+    throw new Error("The active account changed.");
   }
-  const existing = currentPrivySigner(state, user);
-  if (existing) return existing;
-  const created = currentPrivySigner(state, (await state.createWallet()).user);
-  if (!created) throw new Error("Privy did not return a Sui wallet.");
-  return created;
+
+  let verified = await state.verifyPrimary(user.id);
+  let inventory = user;
+  if (verified === null && !hasEmbeddedSuiWallet(user)) {
+    const created = await state.createWallet();
+    if (created.user?.id !== user.id) {
+      throw new Error("The active account changed.");
+    }
+    inventory = created.user;
+    verified = await state.verifyPrimary(user.id);
+  }
+
+  const signer = currentPrivySigner(state, inventory, verified);
+  if (!signer) {
+    throw new Error("Couldn’t verify your main Sui wallet. Check your account and retry.");
+  }
+  return signer;
 }

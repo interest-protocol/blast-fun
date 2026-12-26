@@ -7,6 +7,11 @@ The [private Telegram pilot](agents/telegram/README.md) covers pairing, paper tr
 [signed market events](agents/telegram/FEED.md) and [Aftermath route coverage](agents/telegram/AFTERMATH.md).
 The pilot is disabled by default.
 
+To list a coin, add one entry to `deploy/coins.mainnet.toml` in blast-infra. No coin is written in this repository:
+every server and page reads that list ([coin-catalog.ts](packages/core/src/modules/social/coins/coin-catalog.ts)).
+Import its trades from before the listing first, or its chart starts empty. Nothing does that today: the scripts that
+did were removed after commit `8e13c805b`, and the indexer must take it over before the next listing.
+
 ## Start locally
 
 Use Node 24.18 or newer within Node 24 and npm 12.0.2 or newer within npm 12.
@@ -25,6 +30,22 @@ the [web](apps/web/.env.example), [API](apps/backend-api/.env.example) and
 or your own environment. Every `NEXT_PUBLIC_*` value is public configuration.
 
 ## Check a change
+
+After installing locked dependencies, fetch the target branch and run
+`npm run check:contributor` to reproduce the dev PR checks locally, in sequence.
+CI runs the same checks in parallel lanes on the GitHub merge commit: quality,
+the web build, catalog shards, web test shards, the script and backend tests, and
+the other packages' tests. Locally
+use a clean checkout and update your branch first for equivalent results.
+Use `npm run check:contributor -- main` for the shorter main PR suite.
+Set `CONTRIBUTOR_BASE` to override the default origin/dev or origin/main ref.
+
+Run `npm run hooks:install` once per clone to check pushes of the checked-out
+commit. This installs a shared Git hook for worktrees with the script and
+leaves existing hooks alone. It requires a clean tracked tree. For main-bound
+branches set `CONTRIBUTOR_BASE=origin/main` on push. The hook runs
+`npm run check:contributor -- quick` (changed-file lint, backend code style, and
+UI kit, design and React checks for web changes). CI still verifies the full merge result.
 
 ```sh
 npm run lint
@@ -53,21 +74,67 @@ CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mj
   --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
 ```
 
-### PR and merge queue checks
+### Branches and checks
 
-PRs targeting `main` run lint, workspace types, changed-line React diagnostics,
-backend formatting, dependency regressions and fast transport contracts. The
-required merge queue then runs the full unit, synthetic partner and database
-integration suites, production builds and import checks on the combined revision
-before it can merge. Expensive suites run once in the queue, not again on every
-PR update. A passing PR gate means the change is ready for full queue validation;
-it does not mean every integration test has already passed.
+Feature PRs target `dev`, which deploys to dev.blast.fun. `dev` reaches `main`
+through one long-lived release PR; `main` requires the merge queue.
 
-Keep running affected tests locally before requesting review. A full-suite
-failure removes the PR from the queue for correction. Manual backend runs remain
-complete, and PRs targeting other branches retain full checks because those
-branches may not require this merge queue. Both required job names and queue
-triggers must remain intact; this split depends on `main` requiring the queue.
+**Deploy dev only from a normal clone checked out on `dev`.** Never deploy from
+a git worktree or a detached HEAD. From those,
+`vercel deploy --target=dev` records no GitHub branch, so the deployment's
+`VERCEL_GIT_COMMIT_REF` is missing or `HEAD`. The relay's quota namespace is
+derived from that branch, so the backend refuses every private read with 403:
+coin pages show "Coin couldn't load" and the header shows "Account
+unavailable". This happened on 2026-12-18. To deploy dev:
+
+```bash
+git clone --depth 1 -b dev https://github.com/interest-protocol/blast-fun.git /tmp/blast-dev-deploy
+```
+
+```bash
+cd /tmp/blast-dev-deploy && vercel link --yes --project blast-v2 --scope interest-protocol && rm -f .env.local && vercel deploy --yes --target=dev --scope interest-protocol
+```
+
+Confirm the deployment's meta shows `githubCommitRef: dev`, then open a coin page
+on dev.blast.fun before you leave it.
+
+| Where | What CI runs |
+| --- | --- |
+| Push to `dev` ("Dev contributor baseline") | lint, unit and synthetic partner tests, production build and boundaries, workspace types |
+| PR to `dev` ("Dev Contributor gate", "Backend architecture gate") | the baseline plus changed-line React diagnostics and the React complexity ledger; backend dependency regressions, formatting, Bun and transport contracts, the `@blast/server` and `@blast/backend-api` integration suites, the database-role and four signing-worker integration suites, the production image and its native imports |
+| PR to `main` ("Contributor gate", "Backend architecture gate") | lint, workspace types, changed-line React diagnostics and the React complexity ledger, backend formatting, dependency regressions and fast transport contracts |
+| `main` merge queue | lint, workspace types, unit and synthetic partner tests, backend formatting, dependency regressions, Bun and transport contracts, the backend integration suites listed for a PR to `dev`, production builds and import checks, on the combined revision |
+
+No CI job runs the rest of the database integration suites (most of
+`apps/web`, `packages/core` and `apps/workers`): only `npm run gate` and
+`npm run test:integration` do, locally. Run the affected workspace's
+`npm run test:integration` before requesting review when a change touches them.
+Three suites sit outside those commands too:
+
+- the real Rust reader suite has its own gate, see
+  [backend real-reader verification](apps/backend-api/real-reader-verification.md);
+- the populated-reader suite (`apps/backend-api/test/populated-reader.integration.test.ts`)
+  runs through `bun --no-env-file scripts/verify-backend-populated-reader.mjs` with the
+  pinned Bun 1.4.2, and needs a published populated reader fixture: its ready file in
+  `BLAST_POPULATED_FIXTURE_READY` and the `BLAST_POPULATED_FIXTURE_*` bindings that
+  `apps/backend-api/test/populated-reader-fixture.ts` reads, plus a synthetic
+  `BLAST_BACKEND_READER_TEST_API_KEY` (32 to 512 printable non-space ASCII characters),
+  `MISSION_CONTROL_TEST_DATABASE_URL`, `BLAST_POPULATED_FIXTURE_DATABASE_URL` and
+  `BLAST_TEST_REDIS_URL`, all disposable `127.0.0.1` services. The two PostgreSQL URLs
+  must name separate servers on different ports (the suite asserts it, and
+  `populatedDependency` does not), with the fixture URL on the published fixture's
+  server. `populatedDependency` in
+  that script defines the exact URL rules; check the URLs against it first, because a
+  failed run can mark the fixture used;
+- the analytics dashboard is a standalone package, so its warehouse suite runs inside
+  `apps/web/analytics` after `npm ci --workspaces=false`, with `npm run test:integration`
+  against a disposable loopback PostgreSQL named by `MISSION_CONTROL_TEST_DATABASE_URL`
+  (see [private dashboard](docs/analytics/private-dashboard.md)).
+
+A failure in the queue removes the release PR for correction. Both
+required job names and queue triggers must remain intact; the PR-to-`main` split
+depends on `main` requiring the queue. A manual run of the backend workflow
+(`workflow_dispatch`) also runs the backend types and unit tests.
 
 ## Production web releases
 

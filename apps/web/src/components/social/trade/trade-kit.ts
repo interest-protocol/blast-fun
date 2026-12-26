@@ -2,6 +2,7 @@ import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { SocialTradeQuote, SocialTradeQuoteRequest, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
 import type { TradePhase } from "../trades/trade-flow";
+import type { BatchDependencies } from "./batch-send";
 import type { TradeRouteFinder } from "./trade-estimate";
 import type { TradeQuoteAnswer } from "./trade-quotes";
 
@@ -37,13 +38,21 @@ export type TradeSendInput = Readonly<{
   /** The surface's own key for this trade (the coins sheet keeps one per quote, so a second press is the same trade); a fresh one by default. */
   idempotencyKey?: string;
   onPhase?: (phase: TradePhase) => void;
+  /** Whether the account that requested the trade still authorizes submission. */
+  canSubmit?: () => boolean;
+  /** Keep a status read available to the caller if the submitted transaction is still pending. */
+  trackPending?: boolean;
 }>;
+
+export type TradeSettlement = "confirmed" | "failed" | "pending";
+/** `gone`: its time is over and Sui does not know it, so nobody can say more. */
+export type TradeLook = TradeSettlement | "gone";
 
 export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */
-  | Readonly<{ status: "traded"; title: string }>
+  | Readonly<{ status: "traded"; title: string; digest: string | null; /** What came in, in atoms, once the chain said so. */ filled?: string | null }>
   /** Sent, and the chain does not show it yet: the transaction log settles it. */
-  | Readonly<{ status: "pending"; title: string }>
+  | Readonly<{ status: "pending"; title: string; digest: string | null; recheck?: () => Promise<TradeSettlement> }>
   /** Blast will not pay this fee today: show it, and send again with `acceptFee`. Nothing was recorded. */
   | TradeFeeRequired
   /** Nothing filled. `code` is the published one (`insufficient_balance`, `price_moved`, …) or null. */
@@ -61,4 +70,6 @@ export type TradeKit = Readonly<{
   wallet: () => Promise<SocialWallet | null>;
   /** One trade, through the one trade path. */
   send: (input: TradeSendInput) => Promise<TradeSendResult>;
+  /** What sends many trades as one transaction (`batch-send.ts`), for the account signed in now, or why it may not. */
+  batch: () => Promise<BatchDependencies | Readonly<{ refused: string }>>;
 }>;

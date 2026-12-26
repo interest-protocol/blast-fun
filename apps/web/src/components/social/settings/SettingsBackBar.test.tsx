@@ -9,13 +9,13 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SettingsBackBarView } = await import("./SettingsBackBar");
-const { backLabelOf } = await import("./settings-model");
+const { previousPage } = await import("../../blast-ui/previous-page");
 
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 /**
  * R3-76-AC-2 (oa41 `viewFor`'s Settings branch and `backbar`): Settings carries
- * a back bar above its title naming the page you came from — Portfolio when you
+ * a back bar above its title naming the page you came from — Claims when you
  * came from it — and "‹ Profile" on a direct load.
  */
 
@@ -38,7 +38,7 @@ async function mount(t: TestContext): Promise<TestElement> {
   await act(async () =>
     root.render(
       <AppRouterContext value={router}>
-        <SettingsBackBarView ownCallsign="kaimoreno" profileHref="/@kaimoreno" />
+        <SettingsBackBarView profileHref="/@kaimoreno" />
       </AppRouterContext>,
     ),
   );
@@ -54,21 +54,21 @@ const link = (container: TestElement) => container.querySelector("a") as TestEle
 test("R3-76-AC-2: a direct load (and the server's HTML) reads ‹ Profile, to one's own profile; the bar is not the page head", async (t) => {
   const html = renderToStaticMarkup(
     <AppRouterContext value={router}>
-      <SettingsBackBarView ownCallsign="kaimoreno" profileHref="/@kaimoreno" />
+      <SettingsBackBarView profileHref="/@kaimoreno" />
     </AppRouterContext>,
   );
-  assert.match(html, /^<div class="backbar" data-back-bar=""><a class="back" href="\/@kaimoreno"><svg[^>]*>.*?<\/svg>Profile<\/a><\/div>$/);
+  assert.match(html, /aria-label="Back to Profile"/);
   history(["/settings"]);
   const container = await mount(t);
   assert.equal(link(container).textContent, "Profile");
   assert.equal(link(container).getAttribute("href"), "/@kaimoreno");
 });
 
-test("R3-76-AC-2: from Portfolio the bar reads ‹ Portfolio and steps back to it; Settings' own entries are skipped", async (t) => {
-  history(["/", "/portfolio", "/settings", "/settings?sheet=link"]);
+test("R3-76-AC-2: from Claims the bar reads ‹ Claims and steps back to it; Settings' own entries are skipped", async (t) => {
+  history(["/", "/claims", "/settings", "/settings?sheet=link"]);
   const container = await mount(t);
-  assert.equal(link(container).textContent, "Portfolio");
-  assert.equal(link(container).getAttribute("href"), "/portfolio");
+  assert.equal(link(container).textContent, "Claims");
+  assert.equal(link(container).getAttribute("href"), "/claims");
   steps.length = 0;
   await act(async () => link(container).click());
   assert.deepEqual(steps, [-2]);
@@ -77,26 +77,36 @@ test("R3-76-AC-2: from Portfolio the bar reads ‹ Portfolio and steps back to i
 test("R3-76-AC-2: the page before is named as the gate's routeTitle does; one it cannot name, or another site, leaves ‹ Profile", async (t) => {
   history(["/@kaimoreno", "/settings"]);
   assert.equal(link(await mount(t)).textContent, "Profile");
-  history(["/presale/0xabc", "/settings"]);
+  history(["/unknown", "/settings"]);
   assert.equal(link(await mount(t)).getAttribute("href"), "/@kaimoreno");
   history(["https://example.com/", "/settings"]);
   assert.equal(link(await mount(t)).getAttribute("href"), "/@kaimoreno");
-  assert.deepEqual(
-    ["/", "/feed", "/presale", "/notifications", "/portfolio", "/@kaimoreno", "/crew/kaimoreno", "/@luca", "/presale/0x1", "/create"].map((path) => backLabelOf(path, "kaimoreno")),
-    ["Home", "Home", "Presales", "Notifications", "Portfolio", "Profile", "Profile", null, null, null],
-  );
-  assert.equal(backLabelOf("/@kaimoreno", null), null);
 });
 
-test("every page path names the same back label, browser path or rewrite target", () => {
-  const rows: readonly (readonly [string, string | null])[] = [
-    ["/", "Home"], ["/feed", "Home"], ["/feed/", null],
-    ["/presale", "Presales"], ["/presale/", null],
-    ["/notifications", "Notifications"], ["/notifications/x", null],
-    ["/portfolio", "Portfolio"], ["/portfolio/vestings", null],
-    ["/settings/x", null], ["/invites", null],
-    ["/@kai", "Profile"], ["/@kai/", "Profile"], ["/crew/kai", "Profile"], ["/crew/kai/", "Profile"],
-    ["/crew/kai/followers", null], ["/@nova", null], ["/coin/x", null], ["/x", null],
-  ];
-  for (const [path, label] of rows) assert.equal(backLabelOf(path, "kai"), label, path);
+test("Back preserves the source query and hash, skipping only in-page history", () => {
+  history(["/leaderboard?sort=new#rows", "/coin/x", "/coin/x?interval=6h", "/coin/x?interval=1d"]);
+  assert.deepEqual(previousPage(null), { label: "Leaderboard", href: "/leaderboard?sort=new#rows", steps: 3 });
+  for (const [path, label] of [
+    ["/", "Home"], ["/feed", "Home"], ["/presale/0xabc", "Presale"], ["/notifications", "Signals"],
+    ["/invites", "Invites"], ["/@kai", "@kai"], ["/@kai/followers", "Followers"], ["/coin/y", "Coin"],
+    ["/competitions", "Competitions"], ["/p/abc", "Thesis"], ["/launch", "Launch"],
+  ] as const) {
+    history([path, "/coin/x"]);
+    assert.equal(previousPage(null)?.label, label, path);
+  }
+  for (const path of ["/@broken%", "/unknown", "https://example.com/", "//evil.com"]) {
+    history(["/", path, "/coin/x"]);
+    assert.equal(previousPage(null), null);
+  }
+});
+
+test("a copied origin in a later Create step uses the explicit link without Navigation API", () => {
+  Reflect.deleteProperty(window, "navigation");
+  const source = ORIGIN + "/leaderboard?sort=new#rows";
+  window.history.replaceState({}, "", source);
+  const state = { blastOrigin: source, blastOriginLength: window.history.length };
+  window.history.pushState(state, "", "/create");
+  assert.equal(previousPage(source)?.steps, 1);
+  window.history.pushState(state, "", "/create#raise");
+  assert.deepEqual(previousPage(source), { label: "Leaderboard", href: "/leaderboard?sort=new#rows", steps: 0 });
 });

@@ -1,0 +1,4 @@
+/* Swap's picker in a dialog (a sheet on phones), its list scrolling under a fixed search. */
+.picker { display: flex; flex-direction: column; height: min(40rem, 85dvh); }
+.body { display: flex; flex-direction: column; gap: 1rem; flex: 1; min-height: 0; }
+.error { color: var(--down); font-size: 0.75rem; line-height: 1.25rem; overflow-wrap: anywhere; }

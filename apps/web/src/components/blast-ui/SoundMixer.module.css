@@ -1,0 +1,106 @@
+/* Only the body scrolls. The kit places the handle and the title. */
+.panel[role="dialog"]:global(.k-dialog), .panel[role="dialog"]:global(.k-sheet) {
+  --blast-gutter: 1.5rem;
+  padding: 1rem 0 0;
+  gap: 0;
+  overflow: hidden;
+}
+.panel[role="dialog"]:global(.k-dialog) { max-height: calc(100dvh - 2rem); }
+.panel[role="dialog"]:global(.k-sheet) { --blast-gutter: 1rem; }
+.panel[role="dialog"] > :global(.k-head) {
+  flex: none;
+  align-items: center;
+  margin: 0 var(--blast-gutter) .75rem;
+}
+.body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding: .5rem;
+  padding: 0 var(--blast-gutter) 1rem;
+  scrollbar-width: thin;
+  container-type: inline-size;
+}
+.track {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-height: max(44px, 2.75rem);
+  background: var(--chip);
+  border-radius: var(--rd-l);
+  padding: .75rem;
+}
+.song, .track .song .recover {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: .125rem;
+  min-width: 0;
+  font-size: .9375rem;
+  line-height: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.song { flex: 1; }
+.song strong { font-weight: 600; }
+.song span { color: var(--ink-2); font: 500 .8125rem/1rem var(--font); }
+.track .song .recover {
+  height: auto;
+  min-height: 44px;
+  padding: 0;
+  color: var(--ink);
+  text-align: start;
+  white-space: normal;
+}
+.recover u { color: var(--pink-text); text-underline-offset: .15em; }
+.effects { display: flex; flex-direction: column; margin-top: .5rem; }
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: max(44px, 3.25rem);
+  padding-inline: .75rem;
+  font-size: .9375rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+}
+.row > span { flex: none; }
+.row > span:has(small) { flex: 1; }
+.row small { display: block; color: var(--down); font: 500 .8125rem/1rem var(--font); }
+.volume { flex: 1; min-width: 0; max-width: 14rem; }
+/* The browser holds sound back until the first click: a dot says it is on and waiting. */
+.glyph { position: relative; display: inline-flex; }
+.glyph[data-waiting]::after {
+  content: "";
+  position: absolute;
+  inset: -.125rem -.1875rem auto auto;
+  width: .5rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--pink-accent);
+}
+.record {
+  flex: none;
+  height: 2.75rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--bg) 5%, var(--pink-accent) 6% 31%, transparent 32%),
+    conic-gradient(from 25deg, transparent, var(--muted) 13%, transparent 22% 50%, var(--muted) 63%, transparent 72%),
+    repeating-radial-gradient(circle, var(--ink) 0 .125rem, var(--ink-2) .125rem .1875rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .record { animation: spin 4s linear infinite paused; }
+  .record[data-playing="true"] { animation-play-state: running; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@container (width < 20rem) {
+  .track { padding-inline: .5rem; gap: .5rem; }
+  .record { height: 2.25rem; }
+  .song, .track .song .recover { font-size: .875rem; }
+}
+@container (width < 15rem) {
+  .track { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .record { grid-row: 1; }
+  .song { grid-column: 1 / -1; grid-row: 2; }
+}

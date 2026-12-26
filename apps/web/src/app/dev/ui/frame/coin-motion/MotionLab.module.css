@@ -1,0 +1,12 @@
+.lab { min-height: 100svh; background: var(--bg); padding: 1rem; color: var(--ink); }
+.tools { display: flex; gap: .5rem; flex-wrap: wrap; max-width: 46rem; margin: auto; }
+.tools button { background: var(--card); color: inherit; border: 1px solid var(--hair); padding: .5rem; border-radius: var(--rd-m); }
+.stage { max-width: 26rem; margin: 1rem auto; }
+.stage[data-grid] { max-width: 52rem; }
+.stage h2 { font-size: 1.15rem; padding: 1rem .5rem; }
+.rows { display: grid; gap: .5rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(46%, 15rem),1fr)); gap: .5rem; }
+@media (max-width: 760px) { .lab { padding: .5rem; } }
+.tools output { align-self: center; width: 8rem; }
+.tools button { cursor: pointer; }
+.stage :global(.gc) { list-style: none; }

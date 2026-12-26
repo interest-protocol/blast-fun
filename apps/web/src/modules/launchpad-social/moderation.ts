@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 import { randomUUID } from "node:crypto";
 
 import type { Pool } from "pg";

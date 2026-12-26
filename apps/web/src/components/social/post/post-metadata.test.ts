@@ -13,16 +13,16 @@ const read = (text: string | null) => ({
   },
 });
 
-test("a visible post with its own words is indexed under its own address; links are followed on every post that renders", () => {
+test("a visible thesis with its own words is indexed under its own address; links are followed on every post that renders", () => {
   assert.deepEqual(postMetadata(POST_ID, read("Bought the dip")), {
-    title: "Post",
+    title: "Thesis",
     robots: { index: true, follow: true },
     alternates: { canonical: `/p/${POST_ID}` },
   });
   for (const [metadata, title] of [
-    [postMetadata(POST_ID, read(null)), "Post"],
-    [postMetadata(POST_ID, read("   ")), "Post"],
-    [postMetadata(POST_ID, { status: "error" }), "Post"],
+    [postMetadata(POST_ID, read(null)), "Thesis"],
+    [postMetadata(POST_ID, read("   ")), "Thesis"],
+    [postMetadata(POST_ID, { status: "error" }), "Thesis"],
   ] as const) {
     assert.deepEqual(metadata, { title, robots: { index: false, follow: true } });
   }

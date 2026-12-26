@@ -1,0 +1,9 @@
+/* A tag you can press: the board's pill, with a help cursor and a phone-sized tap area. */
+[data-blast-ui] .button { position: relative; border: 0; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: help; }
+[data-blast-ui] .button:focus-visible { outline: 0; box-shadow: var(--focus); }
+[data-blast-ui] .caution { color: var(--warn); background: var(--warn-soft); box-shadow: none; }
+/* On the dark artwork cards the amber stays the dark theme's in both themes. */
+[data-blast-ui] :global(.k-on-art) .caution { color: var(--on-art-warn); background: var(--on-art-warn-tint-14); }
+@media (pointer: coarse) {
+  [data-blast-ui] .button::after { content: ""; position: absolute; inset: -0.6875rem -0.25rem; }
+}

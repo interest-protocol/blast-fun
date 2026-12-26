@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 
-import { FEEL_CHARGING_CLASS, flashBar, flyBall, shakeBall } from "./feel-ball.ts";
+import styles from "./feel.module.css";
 import { useFeel } from "./FeelProvider.tsx";
-import { barLandingPoint, FEEL_HOLD_AMOUNTS_USD, holdAmountUsd } from "./feel-hold.ts";
+import { FEEL_HOLD_AMOUNTS_USD, holdAmountUsd } from "./feel-hold.ts";
 import { FeelHoldGesture, holdScopeOnTasks, type HoldRelease, type HoldScope, type HoldTimers } from "./feel-hold-gesture.ts";
 import { runHeldRelease } from "./feel-hold-release.ts";
 import { FeelScope } from "./feel-scope.ts";
-import { motionAllowed } from "./feel-sound-pref.ts";
 
 /**
  * Hold to blast, for one Blast button (R3-13; FEEL-LAYER.md §2).
@@ -17,23 +16,16 @@ import { motionAllowed } from "./feel-sound-pref.ts";
  * 650 ms ladder bounded by what the viewer can spend, every cancel path and
  * the one swallowed click — and this hook gives it a button and a release:
  *
- * 1. **the quote** (`quote`), at the release, before anything flies: a refusal
- *    plays `error`, shakes the ball where it stands for 220 ms, removes it and
- *    hands its own words to `onRefused` (the surface toasts them). Nothing is
- *    sent;
- * 2. **the flight**: `fire`, then the ball arcs into the sale's bar
- *    (`bar`, at the raise's own fill) and the bar flashes. Under reduced
- *    motion there is no ball at all and the commit goes at once;
- * 3. **the commit** (`onBlast`). The ball is not the success signal: the
- *    commit's own result is — the host plays `land` or `error` and toasts, and
- *    the bar's new figures come from the route's answer. A rejection here is
- *    a failure the host did not report, so it plays `error` and says so.
+ * 1. **the quote** (`quote`), at the release: a refusal plays `error` and hands
+ *    its own words to `onRefused` (the surface toasts them). Nothing is sent;
+ * 2. **the commit** (`onBlast`). Its own result is the success signal: the host
+ *    plays `land` or `error` and toasts, and the sale's new figures come from
+ *    the route's answer. A rejection here is a failure the host did not
+ *    report, so it plays `error` and says so.
  *
  * Every timer and listener belongs to the Feel layer's scope — or, inside
  * Blast mode, to the mode's own task registry (`tasks`, R3-60), so they stop
- * with the mode — and every ball to the layer's scope, so a surface that
- * unmounts mid-hold takes its press and its balls with it, and the provider
- * removes any ball still flying when the route changes.
+ * with the mode.
  */
 
 export type FeelHoldOptions = Readonly<{
@@ -43,10 +35,6 @@ export type FeelHoldOptions = Readonly<{
   availableUsd: number | null | (() => number | null);
   /** The sale's name, for the charging button's accessible name (`holdAriaLabel`). */
   saleName: string;
-  /** How full the sale is (0..1), for where along its bar the ball lands. */
-  fill?: number | null;
-  /** The sale's bar for the pressed button (`feelBarFor`). Without one there is no flight, only the commit. */
-  bar?: (button: HTMLElement) => Element | null;
   /** The press began: warm whatever the release will need (the commit quote's reads). */
   onPress?: () => void;
   /** The quote at the release: the refusal's own words, or null to go. */
@@ -99,10 +87,6 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
   const [shown, setShown] = useState<Shown>(NOTHING);
   const ownScopeRef = useRef<FeelScope | null>(null);
   const gestureRef = useRef<{ gesture: FeelHoldGesture; owner: FeelScope | HoldTimers } | null>(null);
-  /** The balls this surface put on the page: they go when it unmounts, whoever owns the timers. */
-  const balls = useRef(new Set<{ remove(): void }>());
-  /** The button the current press is on. */
-  const pressed = useRef<HTMLElement | null>(null);
   /** A released hold is still being quoted or sent: no second hold until it has answered. */
   const sending = useRef(false);
   const amountsUsd = options.amountsUsd ?? FEEL_HOLD_AMOUNTS_USD;
@@ -125,63 +109,26 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
     };
   }, [provided]);
 
-  // A surface that unmounts mid-press takes its press, and any ball it threw, with it.
-  useEffect(() => {
-    const thrown = balls.current;
-    return () => {
-      gestureRef.current?.gesture.dispose();
-      gestureRef.current = null;
-      for (const ball of thrown) ball.remove();
-      thrown.clear();
-    };
+  // A surface that unmounts mid-press takes its press with it.
+  useEffect(() => () => {
+    gestureRef.current?.gesture.dispose();
+    gestureRef.current = null;
   }, []);
 
-  const released = useCallback(
-    async (release: HoldRelease, button: HTMLElement, scope: FeelScope, timers: HoldScope) => {
-      const rect = button.getBoundingClientRect();
-      const thrown = balls.current;
-      const ballScope = {
-        after: (handler: () => void, ms: number) => timers.after(handler, ms),
-        own: (node: { remove(): void }) => {
-          const release = scope.own(node);
-          thrown.add(node);
-          return () => {
-            thrown.delete(node);
-            release();
-          };
-        },
-      };
-      const host = { document: button.ownerDocument, scope: ballScope, parent: button.closest("[data-blast-ui]") };
-      const now = latest.current;
-      // The bar is found once, at the release: where the ball lands and what flashes.
-      let bar: Element | null = null;
-      sending.current = true;
-      setShown({ charging: null, sendingUsd: release.amountUsd });
-      return await (async () => {
-        await runHeldRelease({
-          amountUsd: release.amountUsd,
-          play,
-          motion: motionAllowed(),
-          quote: (amountUsd) => latest.current.quote?.(amountUsd) ?? null,
-          landing: () => {
-            bar = now.bar?.(button) ?? null;
-            return bar ? barLandingPoint(bar.getBoundingClientRect(), now.fill ?? 0, 1) : null;
-          },
-          shake: () => shakeBall(host, rect, release.level),
-          fly: (landing) => flyBall(host, rect, landing, release.level),
-          flash: () => {
-            if (bar) flashBar(bar);
-          },
-          commit: (amountUsd) => latest.current.onBlast(amountUsd),
-          refused: (message) => latest.current.onRefused?.(message),
-        });
-      })().finally(() => {
-        sending.current = false;
-        setShown(NOTHING);
-      });
-    },
-    [play],
-  );
+  const released = useCallback(async ({ amountUsd }: HoldRelease) => {
+    sending.current = true;
+    setShown({ charging: null, sendingUsd: amountUsd });
+    await runHeldRelease({
+      amountUsd,
+      play,
+      quote: (amount) => latest.current.quote?.(amount) ?? null,
+      commit: (amount) => latest.current.onBlast(amount),
+      refused: (message) => latest.current.onRefused?.(message),
+    }).finally(() => {
+      sending.current = false;
+      setShown(NOTHING);
+    });
+  }, [play]);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -200,22 +147,17 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
           scope: timers,
           events: button.ownerDocument.defaultView ?? button.ownerDocument,
           clicks: button.ownerDocument,
-          play,
           availableUsd: () => {
             const available = latest.current.availableUsd;
             return typeof available === "function" ? available() : available;
           },
           amounts: latest.current.amountsUsd ?? FEEL_HOLD_AMOUNTS_USD,
           onCharge: (level) => setShown((was) => (level === null ? { ...was, charging: null } : { charging: level, sendingUsd: null })),
-          onRelease: (release) => {
-            const target = pressed.current;
-            if (target) void released(release, target, scope, timers);
-          },
+          onRelease: (release) => void released(release),
         });
         held = { gesture, owner };
         gestureRef.current = held;
       }
-      pressed.current = button;
       current.onPress?.();
       held.gesture.press({
         pointerId: event.pointerId,
@@ -224,7 +166,7 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
         contains: (node) => node instanceof Node && button.contains(node),
       });
     },
-    [play, provided, released, scopeRef],
+    [provided, released, scopeRef],
   );
   const onContextMenu = useCallback((event: ReactMouseEvent<HTMLElement>) => {
     if ((gestureRef.current?.gesture.phase ?? "idle") !== "idle") event.preventDefault();
@@ -240,7 +182,7 @@ export function useFeelHold(options: FeelHoldOptions): FeelHold {
     level,
     amountUsd: holdAmountUsd(level, amountsUsd),
     sendingUsd: shown.sendingUsd,
-    chargeClassName: charging ? FEEL_CHARGING_CLASS : "",
+    chargeClassName: charging ? styles.charging ?? "" : "",
     chargeStyle: charging ? ({ "--feel-level": level } as CSSProperties) : undefined,
     blasting: shown.sendingUsd !== null,
   };

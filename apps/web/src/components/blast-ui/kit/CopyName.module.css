@@ -1,0 +1,20 @@
+.name {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: var(--rd-s);
+}
+.name > span[aria-hidden] { width: .875rem; height: .875rem; color: var(--muted); }
+.name[data-copied] > span[aria-hidden] { color: var(--up); }
+.name:active { opacity: .6; }
+.name:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
+@media (pointer: coarse), (max-width: 760px) {
+  .name::after { content: ""; position: absolute; inset: -.75rem -.25rem; }
+}

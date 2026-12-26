@@ -196,7 +196,7 @@ export function searchSummary(view: SearchView): string {
     case "idle":
       return "";
     case "searching":
-      return "Searching…";
+      return "Searching";
     case "invalid":
       return view.message ?? "Search for a word, ticker, coin type, launch ID, pool ID or wallet address.";
     case "failed":

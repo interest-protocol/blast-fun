@@ -3,9 +3,29 @@ import { matchQuery, partialMatchKey, type QueryClient, type QueryFilters, type 
 import { queryKeys } from "./keys";
 
 const balanceRevisions = new WeakMap<QueryClient, number>();
+const balanceListeners = new WeakMap<QueryClient, Set<() => void>>();
 
 export function walletBalanceRevision(client: QueryClient): number {
   return balanceRevisions.get(client) ?? 0;
+}
+
+/** Calls `listener` after the trader's own changes to their balances. Returns the unsubscribe. */
+export function onWalletBalanceRevision(client: QueryClient, listener: () => void): () => void {
+  const listeners = balanceListeners.get(client) ?? new Set();
+  balanceListeners.set(client, listeners.add(listener));
+  return () => void listeners.delete(listener);
+}
+
+/**
+ * One answer from `read` that no change of the trader's own overtook: an overtaken one may predate the change, so it is
+ * read again. `revision` marks the changes the answer knew of: once it is not the current one, the answer is outdated.
+ */
+export async function readPastOwnChange<T extends object>(client: QueryClient, read: () => Promise<T>): Promise<T & Readonly<{ revision: number }>> {
+  while (true) {
+    const revision = walletBalanceRevision(client);
+    const answer = await read();
+    if (revision === walletBalanceRevision(client)) return { ...answer, revision };
+  }
 }
 
 export type ServerChange =
@@ -77,7 +97,7 @@ export function keysChangedBy(change: ServerChange): readonly QueryKey[] {
       // A follow changes Home's Following source and every followed preview and thread.
       return change.target === "presale"
         ? [queryKeys.me.watchlist.all, queryKeys.me.presaleViewerAll]
-        : [queryKeys.me.mutuals(change.id), queryKeys.me.connections.all, queryKeys.me.home.all, queryKeys.me.followingWallets()];
+        : [queryKeys.me.mutuals(change.id), queryKeys.me.connections.all, queryKeys.me.home.all, queryKeys.me.thesesFollowing.all, queryKeys.me.followingWallets()];
     case "watchlist":
       return [queryKeys.me.watchlist.all];
     case "settings":
@@ -110,7 +130,10 @@ export async function invalidateAfter(client: QueryClient, change: ServerChange)
   const keys = keysChangedBy(change);
   if (keys.some((key) => partialMatchKey(key, queryKeys.me.wallet()))) {
     balanceRevisions.set(client, walletBalanceRevision(client) + 1);
+    balanceListeners.get(client)?.forEach((listener) => listener());
   }
+  // A coin list whose page was left can still be on its way (`recentCoinsQuery`): its answer must not count as new.
+  if (change.kind === "home-live") void client.cancelQueries({ queryKey: queryKeys.home.coinLists, type: "inactive", fetchStatus: "fetching" });
   await Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey }, { cancelRefetch: false })));
 }
 

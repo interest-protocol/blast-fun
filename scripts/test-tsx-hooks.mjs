@@ -70,6 +70,8 @@ registerHooks({
         source: "export default new Proxy({}, { get: (_, name) => String(name) });",
       };
     }
+    // A page root's global sheet: nothing to import, the bundler only needs to see it.
+    if (url.endsWith(".css")) return { format: "module", shortCircuit: true, source: "export {};" };
     if (url.endsWith(".tsx")) {
       typescript ??= require("typescript");
       const { outputText } = typescript.transpileModule(readFileSync(new URL(url), "utf8"), {

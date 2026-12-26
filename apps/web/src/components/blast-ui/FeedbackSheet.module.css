@@ -1,25 +1,35 @@
 .form,
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.form { gap: 1.25rem; }
+.form { gap: var(--blast-space-4); }
 
-.field { gap: 0.375rem; }
+.field { gap: var(--blast-space-2); }
 
-.field label {
+.caption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--blast-space-2);
   color: var(--ink-2);
   font-size: 0.875rem;
   font-weight: 600;
 }
 
-.field textarea {
-  width: 100%;
-  font-size: 1rem;
+.count {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
+
+.field textarea { font-size: 1rem; }
 
 .error {
   margin: 0;
   color: var(--down);
   font-size: 0.875rem;
+  overflow-wrap: anywhere;
 }

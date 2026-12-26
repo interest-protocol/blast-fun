@@ -4,14 +4,14 @@ import { installTestDom } from "../../../test/fixtures/social/test-dom.ts";
 import { createTestQueryClient, settleQueries, withQueryClient } from "#web/lib/query/test-client.ts";
 import { ServiceStatus } from "./ServiceStatus";
 import { serviceHealthSchema } from "@blast/core/modules/service-health/contracts.ts";
-import { connectionLabels, impactLine, type HealthRead } from "./service-status.ts";
+import { connectionLabels, impactLine, type PriceStatus, type HealthRead } from "./service-status.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 
 // Use the same query in both responsive instances, as the real shell does.
-test("More entries share a probe with warnings that appear only for a confirmed disruption", async (t) => {
+test("Persistent status dots share a probe and recover independently of layout", async (t) => {
   const client = createTestQueryClient();
   let mode = "healthy";
   let calls = 0;
@@ -37,18 +37,45 @@ test("More entries share a probe with warnings that appear only for a confirmed 
   await act(async () => root.render(withQueryClient(client, <><ServiceStatus /><ServiceStatus mobile /><ServiceStatus navigation /><ServiceStatus navigation /></>)));
   await act(async () => settleQueries(client));
   assert.equal(calls, 1);
-  assert.equal(container.querySelectorAll('[data-tone="healthy"]').length, 2);
-  assert.equal(container.querySelectorAll('[title="Service status"]').length, 0);
+  assert.equal(container.querySelectorAll('[data-tone="healthy"]').length, 4);
+  assert.equal(container.querySelectorAll('[title="Service status"]').length, 4);
   assert.equal(container.querySelectorAll('[title="Services online"]').length, 0);
 
   for (mode of ["stalled", "error", "malformed", "healthy"]) {
     await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
     const healthy = mode === "healthy";
-    assert.equal(container.querySelectorAll('[data-tone="healthy"]').length, healthy ? 2 : 0);
+    assert.equal(container.querySelectorAll('[data-tone="healthy"]').length, healthy ? 4 : 0);
     const expected = healthy ? "Services online" : mode === "stalled" ? "Service disruption" : "Status unavailable";
-    assert.equal(container.querySelectorAll(`[aria-label="Service status: ${expected}"]`).length, mode === "stalled" ? 4 : 2);
-    assert.equal(container.querySelectorAll('[title="Service disruption"]').length, mode === "stalled" ? 2 : 0);
+    assert.equal(container.querySelectorAll(`[aria-label="Service status: ${expected}"]`).length, 4);
+    assert.equal(container.querySelectorAll('[title="Service disruption"]').length, 0);
   }
+});
+
+test("the rail keeps the same target when the service check fails", async (t) => {
+  const client = createTestQueryClient();
+  let ok = true;
+  t.mock.method(globalThis, "fetch", async () => ok
+    ? Response.json({ checkedAt: Date.now(), backend: "healthy", sui: { status: "healthy", checkpoint: "1", timestampMs: Date.now() } })
+    : new Response("unavailable", { status: 503 }));
+  const container = document.createElement("div");
+  container.setAttribute("data-blast-ui", "");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  await act(async () => root.render(withQueryClient(client, <ServiceStatus />)));
+  await act(async () => settleQueries(client));
+  const trigger = () => container.querySelector("button");
+  const original = trigger();
+  assert.equal(original?.getAttribute("aria-label"), "Service status: Services online");
+  ok = false;
+  await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
+  assert.equal(trigger()?.getAttribute("aria-label"), "Service status: Status unavailable");
+  assert.equal(trigger(), original);
+  assert.equal(trigger()?.textContent, "?");
 });
 
 test("a disruption says what the user will notice, not a raw state", () => {
@@ -61,7 +88,7 @@ test("a disruption says what the user will notice, not a raw state", () => {
 test("a healthy connection reads as the trip it measured, a hurt one as the fault", () => {
   const sui = { status: "healthy" as const, checkpoint: "9007199254740993", timestampMs: 1 };
   const health = { checkedAt: 1, backend: "healthy" as const, sui, latencyMs: { backend: 24, sui: 41 }, readMs: 180 };
-  assert.deepEqual(connectionLabels(null), { you: "Checking\u2026", backend: "Checking\u2026", sui: "Checking\u2026" });
+  assert.deepEqual(connectionLabels(null), { you: null, backend: null, sui: null });
   assert.deepEqual(connectionLabels(health), { you: "180 ms", backend: "24 ms", sui: "41 ms" });
 
   // Past a second the digits turn into seconds, on every row.
@@ -76,7 +103,7 @@ test("a healthy connection reads as the trip it measured, a hurt one as the faul
   // One spoiled trip costs only its own row, never its sibling's measurement.
   assert.deepEqual(serviceHealthSchema.parse({ ...olderAnswer, latencyMs: { backend: 24, sui: "soon" } }).latencyMs,
     { backend: 24, sui: null });
-  assert.deepEqual(connectionLabels({ ...parsed, readMs: 180 }), { you: "180 ms", backend: "Operational", sui: "Operational" });
+  assert.deepEqual(connectionLabels({ ...parsed, readMs: 180 }), { you: "180 ms", backend: "Online", sui: "Online" });
 
   assert.deepEqual(connectionLabels({
     ...health, backend: "degraded", sui: { status: "stale", checkpoint: null, timestampMs: null },
@@ -113,5 +140,40 @@ test("a poll's answer becomes the three values a row shows", async (t) => {
   const rows = connectionLabels(answer ?? null);
   assert.equal(rows.backend, "24 ms");
   assert.equal(rows.sui, "41 ms");
-  assert.match(rows.you, /^\d+ ms$/, "the reader's own trip is measured here, not sent by the server");
+  assert.match(rows.you ?? "", /^\d+ ms$/, "the reader's own trip is measured here, not sent by the server");
+});
+
+test("the status dot alone reflects delayed prices independently of the services check", async (t) => {
+  const client = createTestQueryClient();
+  let ok = true;
+  t.mock.method(globalThis, "fetch", async () => ok
+    ? Response.json({ checkedAt: Date.now(), backend: "healthy", sui: { status: "healthy", checkpoint: "1", timestampMs: Date.now() } })
+    : new Response(null, { status: 401 }));
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  });
+  async function show(prices: PriceStatus) {
+    await act(async () => root.render(withQueryClient(client, <ServiceStatus prices={prices} />)));
+    await act(async () => settleQueries(client));
+    return container.querySelector("button")!;
+  }
+  const original = await show("Live");
+  for (const prices of ["Reconnecting", "Syncing", "Partial", "Last available"] as const) {
+    const trigger = await show(prices);
+    assert.equal(trigger, original);
+    assert.ok(trigger.querySelector('[data-tone="degraded"]'), prices);
+    assert.match(trigger.getAttribute("aria-label")!, /prices may be delayed|last available launches/i);
+    assert.equal(container.textContent, "!");
+  }
+  assert.ok((await show("Recovered")).querySelector('[data-tone="healthy"]'));
+  assert.equal(await show("Live"), original);
+  ok = false;
+  await act(async () => { await client.refetchQueries({ queryKey: ["service-health"] }); await settleQueries(client); });
+  assert.ok((await show("Reconnecting")).querySelector('[data-tone="degraded"]'));
+  assert.ok((await show("Live")).querySelector('[data-tone="unknown"]'), "price recovery cannot clear a failed service check");
 });

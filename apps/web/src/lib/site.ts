@@ -1,4 +1,3 @@
-import { COIN_TYPE } from "@blast/core/lib/sui/ids.ts";
 import { normalizeSiteOrigin } from "@blast/core/lib/site-origin.ts";
 
 import { LANDING_THEME_COLOR } from "./site-theme-colors.generated.ts";
@@ -6,18 +5,21 @@ import { LANDING_THEME_COLOR } from "./site-theme-colors.generated.ts";
 // A literal `process.env.NEXT_PUBLIC_*` read: Next inlines it into client and server bundles alike.
 export const SITE_ORIGIN = normalizeSiteOrigin(process.env.NEXT_PUBLIC_SITE_URL);
 
-/** Public selection fingerprints only. No raw Privy account, address or key. */
-export const PRIVY_PRIMARY_PIN = process.env.NEXT_PUBLIC_PRIVY_PRIMARY_PIN?.split(".");
-
-/** Public build-time opt-in for live Home rankings (the last 24 hours). */
+/** Public build-time opt-in for Home rankings. */
 export function isHomeRankStreamEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";
 }
 
-/** Ignore an invalid third Home slot so the other cards still load. */
-export function homeFeaturedCoin(): string | undefined {
-  const coin = process.env.NEXT_PUBLIC_BLAST_HOME_FEATURED_COIN?.trim();
-  return coin && COIN_TYPE.test(coin) ? coin : undefined;
+/** Limit active, distinct wallet lookups per tab while a map is open. */
+export function walletReadConcurrency(): number {
+  const value = Number(process.env.NEXT_PUBLIC_WALLET_READ_CONCURRENCY);
+  return Number.isInteger(value) && value > 0 ? Math.min(4, value) : 3;
+}
+
+/** Sale prices a tab asks for at once: at 0.7 seconds each, twelve at a time price 200 coins in twelve seconds. */
+export function saleQuoteConcurrency(): number {
+  const value = Number(process.env.NEXT_PUBLIC_SALE_QUOTE_CONCURRENCY);
+  return Number.isInteger(value) && value > 0 ? Math.min(12, value) : 12;
 }
 
 export const SITE_NAME = "BLAST.FUN";

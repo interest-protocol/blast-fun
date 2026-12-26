@@ -5,7 +5,7 @@ import { SimulationError, TransactionError, type ClientWithCoreApi } from "@myst
 import { coinWithBalance, Transaction } from "@mysten/sui/transactions";
 
 import { errorLabel } from "@blast/core/lib/metrics.ts";
-import { nameSuiError, shortOfOwnCoin } from "@blast/core/lib/sui/errors.ts";
+import { nameSuiError, nodeLacksObject, shortOfOwnCoin } from "@blast/core/lib/sui/errors.ts";
 
 const DIGEST = "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi";
 const SUI = "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI";
@@ -43,6 +43,24 @@ test("every Sui SDK failure that can reach a log is named, so none of them logs 
     "SuiSimulationError",
   ]);
   for (const label of labels) assert.doesNotMatch(label, /^Error$/);
+});
+
+test("a node that lacks an object a transaction takes is told apart from every other refusal", () => {
+  // As mainnet answered on 2026-12-25: a build passes the words on in a SimulationError, a dry run of finished bytes rejects with the RpcError itself.
+  const lacking = [
+    "Object 0x07c not found",
+    "provided version doesn't match for object 0x07c, provided: 1132306241 actual: 0x43315401",
+    "Error checking transaction input objects: Could not find the referenced object 0x07c at version Some(SequenceNumber(1164720726))",
+    "Error checking transaction input objects: Transaction needs to be rebuilt because object 0x07c version 0x451fef15 (4vJ9) is unavailable for consumption, current version: 0x451fef16",
+  ];
+  for (const words of lacking) {
+    const answer = Object.assign(new Error(words), { name: "RpcError", code: "NOT_FOUND" });
+    const build = new SimulationError(words, { cause: answer });
+    assert.deepEqual([nodeLacksObject(answer), nodeLacksObject(build), errorLabel(nameSuiError(build))], [true, true, "SuiInputObjectUnavailable"], words);
+  }
+  for (const other of [shortfall(), new SimulationError("fetch failed"), new TransactionError("notFound", DIGEST), "Object 0x07c not found"]) {
+    assert.equal(nodeLacksObject(other), false);
+  }
 });
 
 test("naming reaches a wrapped cause, keeps a name or code the error already has, and never replaces the failure", () => {

@@ -44,6 +44,7 @@ export type SponsorExecutionEffects = Readonly<{
 /**
  * The sponsor service's answer to one execute:
  * - `executed`: the pool answered with effects;
+ * - `unsent`: no connection was ever made, so the pool never got the transaction;
  * - `unknown`: anything else. The pool may have submitted the transaction
  *   before the failure (a timeout, a cut-off answer, a gateway page, an error
  *   raised after the fullnode call), so the caller looks the digest up on the
@@ -55,7 +56,8 @@ export type GasPoolExecution =
       status: "unknown";
       reason: "transport" | "pool_error" | "malformed";
       httpStatus: number | null;
-    }>;
+    }>
+  | Readonly<{ status: "unsent" }>;
 
 /**
  * The sponsor service's execute call (the `gas-pool` service). It signs as sponsor and submits; the web
@@ -107,11 +109,31 @@ export function parsePoolEffects(value: unknown): SponsorExecutionEffects | null
   };
 }
 
+/** The steps before any byte leaves, as Node names them; Bun names only the lookup. A cut line or a timeout later is neither. */
+const BEFORE_CONNECTED: readonly unknown[] = ["connect", "getaddrinfo"];
+
+/** The same moment by its code: Node's connect timeout, then the two Bun has, which the API runs on. */
+const NOT_CONNECTED: readonly unknown[] = ["UND_ERR_CONNECT_TIMEOUT", "ConnectionRefused", "FailedToOpenSocket"];
+
+/**
+ * Whether `fetch` failed before it had a connection: the name was not found, or every address refused or timed out.
+ * Node wraps that failure as the error's cause; Bun throws it as it is. Neither sends a POST a second time by itself.
+ */
+function neverConnected(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const failure = error.cause ?? error;
+  const tries: readonly unknown[] = failure instanceof AggregateError ? failure.errors : [failure];
+  return tries.length > 0 && tries.every((attempt) => {
+    const { syscall, code } = attempt as { syscall?: unknown; code?: unknown };
+    return BEFORE_CONNECTED.includes(syscall) || NOT_CONNECTED.includes(code);
+  });
+}
+
 /**
  * The sponsor service's execute client (blast-gas-pool's `server.ts`):
  * `POST <url>/v1/execute` with `{ tx_bytes, user_sig }` and `Authorization: Bearer <token>`,
  * waiting at most `timeoutMs` (20 s) for the whole answer. Only a 2xx carrying
- * effects and no `error` is `executed`; every other outcome is `unknown`.
+ * effects and no `error` is `executed`; a pool that was never reached is `unsent`; every other outcome is `unknown`.
  * The caller's request signal is not passed on: a client that goes away must
  * not cut off an execution that may already be on chain.
  */
@@ -146,7 +168,8 @@ export function createSuiGasPoolExecutor(
           cache: "no-store",
         });
         text = await boundedText(response, EXECUTE_ANSWER_LIMIT_BYTES);
-      } catch {
+      } catch (error) {
+        if (!response && neverConnected(error)) return { status: "unsent" } as const;
         return {
           status: "unknown",
           reason: "transport",

@@ -1,0 +1,2 @@
+.page { color: var(--ink); }
+.liked { display: inline-flex; align-items: center; gap: .375rem; vertical-align: bottom; }

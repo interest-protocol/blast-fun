@@ -1,5 +1,6 @@
 "use client";
 
+import type { QueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import {
@@ -10,7 +11,10 @@ import {
   type WalletSignInResult,
 } from "#web/components/sign-in/wallet-sign-in-client.ts";
 
-import { reloadForAccountChange, rememberAccountSession, type AccountSession } from "./account-selection";
+import { rememberAccountSession, type AccountSession } from "./account-selection";
+
+/** Reads staged in isolation for one verified switch, never in the current viewer's cache. */
+export type SwitchCandidate = Readonly<{ sessionIdentity: string; address: string; client?: QueryClient }>;
 
 /**
  * The page's Sui wallet session (Sui wallet sign-in, OA-16). Privy is not
@@ -26,6 +30,7 @@ export type WalletSession = Readonly<{
   /** This browser holds the wallet session hint. */
   active: boolean;
   selection: AccountSession | null;
+  activateVerified?: (session: AccountSession, candidate?: SwitchCandidate) => void;
   keepAccount(session: AccountSession | null): boolean;
   /** Connects the wallet, signs the challenge and starts the session. */
   signIn(signer: WalletSigner, signal?: AbortSignal): Promise<WalletSignInResult>;
@@ -34,8 +39,6 @@ export type WalletSession = Readonly<{
   /** Re-reads the hint, after a response that may have cleared it. */
   refresh(): void;
 }>;
-
-const WALLET_REPLACED = "blast:direct-wallet-replaced";
 
 const NONE: WalletSession = {
   available: false,
@@ -68,9 +71,11 @@ const noHint = () => false;
 const loadWalletSigner = () => import("#web/components/sign-in/sui-wallet-signer.ts");
 
 /** Provides the wallet session to the viewer, the `me` read, the sign-in sheet and sign-out. */
-export function WalletSessionProvider({ children, initialSelection = null }: Readonly<{ children: ReactNode; initialSelection?: AccountSession | null }>) {
+export function WalletSessionProvider({
+  children, initialSelection = null, activateVerified,
+}: Readonly<{ children: ReactNode; initialSelection?: AccountSession | null; activateVerified?: WalletSession["activateVerified"] }>) {
   const active = useSyncExternalStore(subscribe, hintSnapshot, noHint);
-  // Keep this tab scoped to its loaded account until an explicit switch reloads the page.
+  // Keep this tab scoped to its loaded account until an explicit switch.
   const [selection, setSelection] = useState(initialSelection);
   const keepAccount = useCallback((session: AccountSession | null) => {
     if (!rememberAccountSession(session)) {
@@ -83,39 +88,18 @@ export function WalletSessionProvider({ children, initialSelection = null }: Rea
   useEffect(() => {
     if (active) void loadWalletSigner().catch(() => undefined);
   }, [active]);
-  // The direct-wallet cookie is shared across tabs. Drop data scoped to the old address.
-  useEffect(() => {
-    if (!active || selection === "privy") return;
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === WALLET_REPLACED) reloadForAccountChange();
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [active, selection]);
   const signIn = useCallback(async (signer: WalletSigner, signal?: AbortSignal) => {
     const result = await signInWithWallet(signer, undefined, signal, active);
-    if (result === "signed-in") {
-      try {
-        window.localStorage.setItem(WALLET_REPLACED, crypto.randomUUID());
-      } catch {
-        // Storage may be disabled. Local session activation still works.
-      }
-      if (active) {
-        // The cookie has already changed, even if the sheet closed during the session request.
-        rememberAccountSession("wallet");
-        reloadForAccountChange();
-      }
-    }
     changed();
     return result;
   }, [active]);
   const end = useCallback(async () => {
     if (!hasWalletSessionHint(document.cookie)) return;
-    await endWalletSession();
+    if (!await endWalletSession()) throw new Error("The wallet session did not end.");
     // Sign-in keeps the wallet connected for trades; sign-out drops it. Loaded on demand: dApp Kit stays out of this bundle.
     await loadWalletSigner().then(({ forgetWalletConnection }) => forgetWalletConnection()).catch(() => undefined);
     changed();
   }, []);
-  const value = useMemo<WalletSession>(() => ({ available: true, active, selection, keepAccount, signIn, end, refresh: changed }), [active, selection, keepAccount, signIn, end]);
+  const value = useMemo<WalletSession>(() => ({ available: true, active, selection, activateVerified, keepAccount, signIn, end, refresh: changed }), [active, selection, activateVerified, keepAccount, signIn, end]);
   return <WalletSessionContext value={value}>{children}</WalletSessionContext>;
 }

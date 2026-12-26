@@ -1,9 +1,8 @@
-import { trustedUrl } from "@blast/core/lib/config/trusted-origin.ts";
 import { signGatewayRequest } from "./gateway.ts";
 import { HOP_BY_HOP_HEADERS } from "./hop-by-hop.ts";
 import { signPrivateRequest, type PrivateSigningContext } from "./private-gateway.ts";
 
-type Environment = Readonly<Record<string, string | undefined>>;
+export { backendOrigin } from "@blast/core/lib/config/trusted-origin.ts";
 
 /** How a relay proves itself to the backend: the gateway scheme, the private scheme, or not at all (cron). */
 export type BackendSigning =
@@ -27,18 +26,6 @@ type BackendCall = Readonly<{
   cache?: "no-store";
   fetch?: BackendFetch;
 }>;
-
-/**
- * A backend origin from `environment[name]`: a bare HTTPS origin, or HTTP on loopback. Unset is
- * null unless `required`; a set value that does not parse throws.
- */
-export function backendOrigin(environment: Environment, name: string, required: boolean): string | null {
-  const raw = environment[name];
-  if (!raw && !required) {
-    return null;
-  }
-  return trustedUrl(name, raw, { shape: "origin", http: "loopback" }).origin;
-}
 
 /** Signs and sends one relay call, and returns the backend's answer without wire metadata. */
 export async function callBackend(call: BackendCall): Promise<Response> {

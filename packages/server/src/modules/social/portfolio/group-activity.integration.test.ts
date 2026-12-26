@@ -33,8 +33,6 @@ async function withRoute(check: (fixture: Fixture) => Promise<void>) {
   const replica = createRuntimePool(urlAs(database.url, "blast_replica"), poolConfig, "group-activity");
   try {
     await admin.query(`
-      CREATE TABLE chain_read_v1.utility_vesting_events (checkpoint bigint,tx_slot bigint,digest text);
-      GRANT SELECT ON chain_read_v1.utility_vesting_events TO blast_replica;
       INSERT INTO public.pools (pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms)
         VALUES ('blast_curve:group','blast_curve','${coin}','${quote}','graduated',80,8000),
           ('blast_curve:excluded','blast_curve','${coin}2','${CREATE_TEST_SUI_QUOTE_TYPE}','graduated',90,9000);
@@ -58,7 +56,7 @@ async function withRoute(check: (fixture: Fixture) => Promise<void>) {
         ('${a}','${coin}',106,1,10600,'ambiguous',NULL,90,0,true),
         ('${a}','${coin}',107,1,10700,'vesting','${outsider}',0,100,false),
         ('${b}','${coin}',102,1,10200,'sell','${outsider}',0,290,false);
-      INSERT INTO chain_read_v1.utility_vesting_events VALUES (107,1,'vesting');
+      INSERT INTO blast_infra_fixture.utility_vesting_events VALUES (107,1,1,'0xf1','claimed',10700,'vesting','{}');
       INSERT INTO blast_infra_fixture.activity
         (checkpoint,tx_slot,event_slot,part,timestamp_ms,digest,kind,product,actor,tx_sender,coin_type,quote_type,quote_amount,coin_amount,venue)
         SELECT 109,1,2,n,10900,'multi','trade_buy','market','${a}','${a}','${coin}','${quote}',2,3,'cetus'

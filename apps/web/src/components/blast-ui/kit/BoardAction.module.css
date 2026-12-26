@@ -1,0 +1,70 @@
+[data-blast-ui] .card {
+  display: grid;
+  gap: .5rem;
+  flex: 0 0 auto;
+  inline-size: 10.5rem;
+  padding: .75rem;
+  border: 1px solid var(--board-tint-8);
+  border-radius: var(--rd-m);
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  scroll-snap-align: start;
+  transition: background-color 0.16s cubic-bezier(0.23, 1, 0.32, 1), transform 0.16s cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* Hover only where there is a pointer, so the background does not stick after a tap. */
+@media (hover: hover) {
+  [data-blast-ui] .card:hover {
+    background: var(--board-tint-6);
+  }
+}
+
+[data-blast-ui] .card:focus-visible {
+  background: var(--board-tint-6);
+}
+
+[data-blast-ui] .card:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .card {
+    transition: none;
+  }
+
+  [data-blast-ui] .card:active {
+    transform: none;
+    opacity: .7;
+  }
+}
+
+[data-blast-ui] .firstBuyButton {
+  /* A global 44 px floor for coarse-pointer buttons would make the line taller: the hit area is the ::after below. */
+  min-block-size: 0;
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+/* A 44 px tall hit area around the one-line cue, wider than the words too. */
+[data-blast-ui] .firstBuyButton::after { content: ""; position: absolute; inset: calc((1rem - 2.75rem) / 2) -.5rem; }
+[data-blast-ui] .firstBuyButton:focus-visible { outline: 0.125rem solid var(--focus-color); outline-offset: 0.125rem; border-radius: var(--rd-xs); }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .firstBuyButton:hover { text-decoration: underline; text-underline-offset: 0.125rem; }
+}
+
+/* A profile position row's opener: no face of its own, the row's text inside it. */
+[data-blast-ui] .positionRow { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+
+/* A bare button: no fill, edge or padding. No specificity, so the block's own class always wins. */
+:where(.plain) {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}

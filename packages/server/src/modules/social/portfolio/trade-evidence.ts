@@ -158,6 +158,10 @@ const VAULT_RECEIPT = `(
   LIMIT 1
 ) IS TRUE`;
 
+/** A sale with vesting locks a wallet's whole claim in one schedule. The indexer writes the two together. */
+export const VESTED_CLAIM = `(a.kind = 'presale_claim' AND EXISTS (SELECT FROM chain_read_v1.vesting_schedules v
+  WHERE (v.beneficiary, v.presale_id, v.share, v.total) = (a.actor, a.presale_id, 'participant', a.coin_amount)))`;
+
 // Check cheap selectors and indexed movement keys before reading any event
 // payload. Missing coverage or contradictory wallet evidence keeps the row.
 export const WALLET_ACTIVITY = `${EXCLUDE_BUY_FEE} AND CASE

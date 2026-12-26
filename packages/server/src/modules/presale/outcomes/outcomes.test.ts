@@ -765,7 +765,9 @@ test("AC-4: the recorder links a sponsored commit's Privy account to its outcome
   );
 });
 
-test("the sponsored recorder waits out a pending transaction within its retries, and never throws", async () => {
+test("the sponsored recorder waits out a pending transaction within its retries, never throws, and counts a buy it could not record", async (t) => {
+  const metrics: string[] = [];
+  t.mock.method(console, "info", (line: string) => { metrics.push(line); });
   const store = new MemoryStore();
   const node = createPresaleOutcomeFixtureNode();
   const pending = node.transactions.get(digests.pending)!;
@@ -835,6 +837,8 @@ test("the sponsored recorder waits out a pending transaction within its retries,
     }),
     { status: "unavailable", reason: "storage-unavailable" },
   );
+  const lost = metrics.filter((line) => line.includes('"result":"lost"'));
+  assert.deepEqual(lost.map((line) => JSON.parse(line).reason), ["unknown-transaction", "other-presale", "storage-unavailable"]);
 });
 
 // The node URL's https rule is a boot rule now (runtime-config.test.ts).

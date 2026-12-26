@@ -1,4 +1,5 @@
 import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
+import { MINUS } from "@blast/core/web/format.ts";
 import { numberDecimal, subscriptZeros } from "#web/lib/market-format.ts";
 
 /** The longest label an axis, crosshair or readout draws. */
@@ -41,5 +42,5 @@ export function chartPrice(value: string | null | undefined, precision = 6, pref
 export function chartNumber(value: number, precision = 6): string {
   if (!Number.isFinite(value)) return "";
   const label = chartPrice(numberDecimal(Math.abs(value)), precision);
-  return value < 0 && label !== "0" ? `-${label}` : label;
+  return value < 0 && label !== "0" ? `${MINUS}${label}` : label;
 }

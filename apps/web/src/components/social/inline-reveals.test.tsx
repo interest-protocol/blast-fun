@@ -12,7 +12,7 @@ const { CreateForm } = await import("./create/CreateForm");
 const { WhyComposer } = await import("./post/WhyComposer");
 const noop = () => undefined;
 
-test("Add why reveals only on pointer opening and preserves editor and return focus", async () => {
+test("Add thesis reveals only on pointer opening and preserves editor and return focus", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -23,6 +23,8 @@ test("Add why reveals only on pointer opening and preserves editor and return fo
       const box = host.querySelector("[data-why-box]")!;
       assert.equal(box.hasAttribute("data-pointer-reveal"), detail > 0);
       assert.equal(document.activeElement, host.querySelector("textarea"));
+      await act(() => host.querySelector("textarea")!.dispatchEvent(testEvent("keydown", { key: "Escape", isComposing: true })));
+      assert.ok(host.querySelector("textarea"), "Escape that cancels a character keeps the box");
       await act(() => host.querySelector("textarea")!.dispatchEvent(testEvent("keydown", { key: "Escape" })));
       assert.equal(host.querySelector("textarea"), null);
       assert.equal(document.activeElement, host.querySelector("button"));

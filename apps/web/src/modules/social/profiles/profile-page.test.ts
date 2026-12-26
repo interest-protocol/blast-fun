@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { isProfileCalls } from "#web/components/social/profile/profile-client.ts";
-import { callRow } from "#web/components/social/profile/profile-model.ts";
+import { callFigures } from "#web/components/social/profile/profile-model.ts";
 import { fillPercent } from "@blast/core/lib/format.ts";
 import type { ProfileCall, SocialMePresales } from "@blast/core/modules/social/contracts/profile-page.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
@@ -126,6 +126,6 @@ test("unpriced public Backed commitments retain quote atoms through API validati
   const body = { calls: [call], track_record: { presales_backed: 1, launched: 0, pnl_usd: null }, as_of: { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 } };
   assert.deepEqual(createSocialValidator().validate("profile-calls-response", body).errors, []);
   assert.equal(isProfileCalls(body), true);
-  assert.equal(callRow(call).sub, "50,090.000000001 TSUI committed");
+  assert.equal(callFigures(call).paid, "50,090.000000001 TSUI");
   assert.equal(callOf({ presale_id: "x", quote_atoms: "1", usd: "1", unpriced: "1", last_ms: String(NOW) }, sale, NOW).committed_usd, null, "a partial priced sum cannot become a complete commitment");
 });

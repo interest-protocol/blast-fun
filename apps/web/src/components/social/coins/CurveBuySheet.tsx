@@ -4,14 +4,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { StandaloneCurveTrade } from "#web/components/launchpad/trade/CoinTrade.tsx";
-import { CurveTradeUnavailable } from "#web/components/launchpad/trade/CurveTradeRail.tsx";
+import { TradeUnavailableNotice } from "#web/components/blast-ui/blocks/coin/TradeUnavailableNotice.tsx";
 import type { CurveTradeSetup } from "#web/components/launchpad/trade/server-availability.ts";
 import { TradeSheet } from "#web/components/launchpad/trade/TradeSheet.tsx";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
-/** One Home Buy on a coin still on its curve: the launch, and the row's coin. */
-export type CurveBuy = Readonly<{ launchId: string; coin: SocialTradeCoin }>;
+/** One Home Buy on a coin still on its curve: the launch, the row's coin, and the wallet coin it pays with when only that one covers. */
+export type CurveBuy = Readonly<{ launchId: string; coin: SocialTradeCoin; amount?: string; slippageBps?: number; payKey?: string }>;
 /** Each press is a new request, so a second press on the same coin reopens its sheet. */
 export type CurveBuyRequest = Readonly<{ buy: CurveBuy; seq: number }>;
 
@@ -36,9 +36,13 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
   const [open, setOpen] = useState(false);
   const [held, setHeld] = useState<ReadonlySet<string>>(() => new Set());
   const [placement, setPlacement] = useState<HTMLDivElement | null>(null);
+  const [prefill, setPrefill] = useState<Readonly<{ launchId: string; amount?: string; slippageBps?: number; payKey?: string; seq: number }> | null>(null);
   if (request.seq !== seen) {
-    const { launchId, coin } = request.buy;
+    const { launchId, coin, amount, slippageBps, payKey } = request.buy;
     setSeen(request.seq);
+    // Every press starts Buy afresh: an amount (in the quote coin), ⚡'s review of a buy only another
+    // coin can pay (`payKey`, no amount), or neither, which drops an earlier pick and amount.
+    setPrefill({ launchId, amount, slippageBps, payKey, seq: request.seq });
     setCoins(current => ({ ...current, [launchId]: coin }));
     setShown(launchId);
     setOpen(true);
@@ -79,7 +83,7 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
   const title = shown && coins[shown] ? `Trade $${coins[shown].symbol}` : "Trade";
   return <>
     <TradeSheet open={open} title={title} onClose={() => setOpen(false)} onClosed={closed}>
-      {availability.status === "available" ? <div ref={setPlacement} /> : <CurveTradeUnavailable reason={availability.reason} />}
+      {availability.status === "available" ? <div ref={setPlacement} /> : <TradeUnavailableNotice reason={availability.reason} />}
     </TradeSheet>
     {available ? mounted.map(([launchId, coin]) => (
       <CurveRail key={launchId} placement={launchId === shown ? placement : null}>
@@ -89,10 +93,11 @@ export function CurveBuySheet({ request, setup, onGraduated }: Readonly<{
           launchId={launchId}
           coin={{ coinType: coin.coin_type, symbol: coin.symbol, iconUrl: coin.icon_url }}
           live
+          prefill={prefill?.launchId === launchId ? prefill : undefined}
           onInvalidate={keepHomeLive}
           onMigrated={() => graduated(launchId)}
           onHeldChange={value => heldChange(launchId, value)}
-          fallback={<CurveTradeUnavailable reason={MISMATCHED} />}
+          fallback={<TradeUnavailableNotice reason={MISMATCHED} />}
         />
       </CurveRail>
     )) : null}

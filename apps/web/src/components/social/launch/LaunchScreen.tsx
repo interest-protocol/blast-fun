@@ -1,17 +1,14 @@
 "use client";
 
 import clsx from "clsx";
-import { CETUS_MOVED_NOTE, cetusPaused, CETUS_PAUSED_PUBLISHING } from "#web/lib/cetus-paused.ts";
-import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { Suspense, use, useCallback, useEffect, useMemo, useRef, useLayoutEffect, useState, type ReactNode } from "react";
 
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { diagnosticMessage, PublicError, publicErrorMessage } from "#web/lib/errors.ts";
-import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
+import { coinName, coinTickers, publishingNote } from "./launch-review-model";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
-import { SegmentedLinks } from "#web/components/blast-ui/Segmented.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchAmountDecimals } from "@blast/core/modules/social/launch/model.ts";
@@ -19,24 +16,23 @@ import { quotePriceType } from "@blast/core/web/contracts/create.ts";
 import type { LaunchPageContext } from "@blast/core/web/contracts/launch.ts";
 
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../coins/signers.tsx";
-import { DoneIcon } from "../create/create-icons";
-import { PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { TickerText } from "#web/components/blast-ui/Ticker.tsx";
 import { PublishingWalletStatus } from "../PublishingWalletStatus";
 import { useActiveWallet } from "../use-active-wallet";
-import { stepDone } from "../create/create-steps";
-import { cx, createSlots } from "../create/cx";
-import { AllocationStep } from "../create/fields";
+import { cx } from "../create/cx";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { useQuoteUsd, useQuoteUsdState } from "../prices/use-quote-usd";
+import { useLaunchQuote, useQuoteUsd } from "../prices/use-quote-usd";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { useSocialAccount } from "../use-social-account";
-import { CoinStep, CurveStep, DetailsStep } from "./LaunchForm";
-import { LaunchLoadingFields } from "./LaunchLoading";
-import { LaunchAside, LaunchSheet, ReviewStep } from "./LaunchReview";
-import { LAUNCH_STEP_LABEL, LAUNCH_STEPS, amountsPending, canRequestLaunchEdit, canResetToFreshLaunchDraft, canRestartLaunchDraft, fillLaunchAmounts, goToLaunchStep, initialLaunchState, issuesOf, launchDraftStarted, launchFieldsLocked, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, stepOfIssue, useLaunchState, useLaunchStepLocation, type LaunchState, type LaunchStep } from "./launch-store";
+import { LaunchCard, type LaunchImageActions } from "./LaunchCard";
+import { LaunchLoading, LaunchLoadingFields } from "./LaunchLoading";
+import { LaunchSheet } from "./LaunchReview";
+import { useLaunchPayment, type LaunchPayment } from "./launch-payment";
+import { amountsOpen, canRequestLaunchEdit, canRestartLaunchDraft, canStartAnotherLaunchDraft, fillLaunchAmounts, initialLaunchState, issuesOf, launchCannotProceed, launchDraftStarted, launchPublishAction, launchStore, minimumQuoteTarget, restoreLaunchDraft, startLaunchAgain, useLaunchState, useLaunchStepLocation, type LaunchState } from "./launch-store";
 import { lcx, launchSlots } from "./lcx";
-import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchSave, type SaveLaunch } from "./use-launch-draft";
+import { NOT_LOADED, pendingLaunchWrites, resetToFreshLaunchDraft, saveWithReloadWarning, showCompletedLaunch, useFreshLaunchReset, useLaunchApi, useLaunchDraftEdit, useLaunchImages, useLaunchLoad, useLaunchPublish, useLaunchReceipt, useLaunchSave, useRecoveredLaunchOpen, type SaveLaunch } from "./use-launch-draft";
+import { LaunchRecoveryNotices, LaunchRefundNotice } from "./LaunchRecoveryNotice";
 
 const OFF_LINES: Readonly<Record<string, string>> = {
   launchpad_not_deployed: "Launching isn’t available on this deployment yet.",
@@ -44,92 +40,43 @@ const OFF_LINES: Readonly<Record<string, string>> = {
   quote_not_admitted: "No coin is open for launches right now.",
 };
 
-function StepBar({ state }: Readonly<{ state: LaunchState }>) {
-  const issues = useMemo(() => issuesOf(state), [state]);
-  const open = (step: LaunchStep) => issues.some((issue) => stepOfIssue(issue) === step);
-  return (
-    <div className={cx("cr-steps-bar")} data-create-steps="">
-      <SegmentedLinks
-        className={cx(createSlots.steps)}
-        items={LAUNCH_STEPS.map((step) => ({ href: `#${step}`, label: stepDone(LAUNCH_STEPS, step, state.step, open) ? <><DoneIcon />{LAUNCH_STEP_LABEL[step]}<span className="sr-only">, done</span></> : LAUNCH_STEP_LABEL[step], current: step === state.step }))}
-        label="Steps"
-        onNavigate={(index) => goToLaunchStep(LAUNCH_STEPS[index]!)}
-      />
-    </div>
-  );
-}
-
-/** The open step, or the state card that stands in for it. */
-export function StepBody({ state, onLogo, onCover, onCoverRemove }: Readonly<{ state: LaunchState; onLogo: (file: File) => void; onCover: (file: File) => void; onCoverRemove: () => void }>) {
+/** The page's body: one card, or the state card that stands in for it. */
+export function StepBody({ state, payment, ...images }: LaunchImageActions & Readonly<{ state: LaunchState; payment: LaunchPayment }>) {
   const issues = useMemo(() => issuesOf(state), [state]);
   if (state.phase === "visitor") return <EmptyState action={<SignInLink />} framed title="Sign in to launch a coin" />;
   if (state.phase === "error") {
     return (
-      <EmptyState action={<Button onClick={() => location.reload()} size="sm">Try again</Button>} framed role="alert" title="Your draft couldn’t load">
+      <EmptyState action={<KitButton onClick={() => location.reload()} size="sm">Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(NOT_LOADED)} />
       </EmptyState>
     );
   }
-  if (state.phase === "loading") return <LaunchLoadingFields />;
-  if (!state.rules) return null;
-  const form = { state, issues, rules: state.rules };
-  return <>
-    {state.step === "coin" ? <CoinStep form={form} onLogo={onLogo} /> : null}
-    <AllocationStep active={state.step === "curve"} key={`${state.accountId}:${state.draftId}`}>
-      <CurveStep form={form} />
-    </AllocationStep>
-    {state.step === "details" ? <DetailsStep form={form} onCover={onCover} onCoverRemove={onCoverRemove} /> : null}
-    {state.step === "review" ? <ReviewStep state={state} /> : null}
-  </>;
+  if (state.phase === "loading" || !state.rules) return <LoadingFields />;
+  return <LaunchCard form={{ state, issues, rules: state.rules }} payment={payment} {...images} />;
 }
 
-/** The Curve step and the separate Review rail share the same minimum. */
-function useRaiseMinimum({ draft, phase, publishing, rules }: Pick<LaunchState, "draft" | "phase" | "publishing" | "rules">): void {
-  const quoteType = draft.quote_type;
-  const needsPrices = phase === "ready" && !publishing && rules?.quotes.includes(quoteType) && quotePriceType(quoteType) !== SUI_COIN_TYPE;
-  const minimumQuoteType = needsPrices ? quoteType : null;
-  const suiUsd = useQuoteUsd(needsPrices ? SUI_COIN_TYPE : null);
-  const quoteUsd = useQuoteUsd(minimumQuoteType, { marketRate: true });
+/** Install the minimum before filling the pair, even when SUI and the pool answer separately. */
+function LaunchAmounts({ state }: Readonly<{ state: LaunchState }>) {
+  const { draft, phase, publishing, rules, saveConflict } = state;
+  const type = draft.quote_type;
+  const active = phase === "ready" && !publishing && rules?.quotes.includes(type);
+  const waiting = active && !saveConflict && amountsOpen(state);
+  const convert = active && quotePriceType(type) !== SUI_COIN_TYPE;
+  const sui = useLaunchQuote(convert ? SUI_COIN_TYPE : null);
+  const quote = useLaunchQuote(convert || waiting ? type : null);
+  const minimum = convert ? minimumQuoteTarget(sui.floorRate, quote.floorRate, launchAmountDecimals(type)) : null;
   useLayoutEffect(() => {
-    const amount = minimumQuoteType ? minimumQuoteTarget(suiUsd, quoteUsd, launchAmountDecimals(minimumQuoteType)) : null;
-    launchStore.set({ raiseMinimum: minimumQuoteType && amount !== null ? { quoteType: minimumQuoteType, amount } : null });
-  }, [minimumQuoteType, suiUsd, quoteUsd]);
-}
+    // Keep an installed minimum when this snapshot ages out. Switching pairs clears it.
+    if (minimum !== null) launchStore.set({ raiseMinimum: { quoteType: type, amount: minimum } });
+  }, [type, minimum]);
 
-/** The raise coin whose default amounts this page waits for, while the form can take them. */
-function defaultsWait({ amountsFor, phase, publishing, rules }: Pick<LaunchState, "amountsFor" | "phase" | "publishing" | "rules">): string | null {
-  return phase === "ready" && !publishing && amountsFor && rules?.quotes.includes(amountsFor) ? amountsFor : null;
-}
-
-/**
- * A new draft's or a switched coin's starting liquidity and raise target, from
- * one price snapshot. The wait ends, and the read stops, once they fill, once
- * the creator types an amount, or when the read settles with no price. The
- * page mounts this once per wait, so each wait's read starts pending, even for
- * a price this page had before.
- */
-function DefaultAmounts({ state, quoteType }: Readonly<{ state: Pick<LaunchState, "amountsFor" | "draft" | "rules">; quoteType: string }>) {
-  const empty = amountsPending(state);
-  const quote = useQuoteUsdState(empty ? quoteType : null, { marketRate: true });
+  const pending = sui.pending || quote.pending;
   useEffect(() => {
-    if (empty && quote.rate === null && !quote.pending) launchStore.set({ amountsFor: null });
-    else fillLaunchAmounts(quoteType, quote.rate);
-  }, [quoteType, empty, quote.rate, quote.pending]);
+    if (!waiting || pending) return;
+    if (quote.rate !== null) fillLaunchAmounts(type, quote.rate);
+    else if (launchStore.get().amountsFor === type) launchStore.set({ amountsFor: null, unpricedQuote: type });
+  }, [type, waiting, pending, quote.rate]);
   return null;
-}
-
-/**
- * The notice above a publishing draft's fields: what is fixed, and what the
- * creator can still do about it. A launch that finished is the last word:
- * nothing here can be launched again, so it never invites another try.
- */
-function publishingNote(state: Pick<LaunchState, "publishing" | "publishedLaunchId" | "step" | "draft" | "venueMoved">): string | null {
-  if (!state.publishing) return state.venueMoved ? CETUS_MOVED_NOTE : null;
-  if (state.publishedLaunchId !== null) return "This coin is live. Its launch settings are fixed.";
-  if (cetusPaused() && state.draft.venue === "cetus") return CETUS_PAUSED_PUBLISHING;
-  return state.step === "review"
-    ? "Launching has started. You can lower your first buy and resume."
-    : "These settings are saved. Resume from Review.";
 }
 
 /** The undo belongs to the page that made it, so it is replaced, not stacked. */
@@ -147,7 +94,7 @@ let latestUndoSave: symbol | null = null;
  */
 function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveLaunch }>) {
   const toast = useToast();
-  const start = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+  const start = useCallback(() => {
     const before = startLaunchAgain();
     if (!before) return;
     if (latestUndoSave) {
@@ -197,7 +144,7 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
     toast("Draft reset", {
       id: START_AGAIN_TOAST,
       life: START_AGAIN_UNDO_MS,
-      action: { label: "Undo", onClick: undo, focus: event.detail === 0 },
+      action: { label: "Undo", onClick: undo },
     });
   }, [save, toast]);
   const started = launchDraftStarted(state);
@@ -207,32 +154,70 @@ function ResetDraft({ state, save }: Readonly<{ state: LaunchState; save?: SaveL
   useEffect(() => { if (started) dismissToast(START_AGAIN_TOAST); }, [started]);
   useEffect(() => () => dismissToast(START_AGAIN_TOAST), [state.accountId, state.draftId, state.draftEpoch]);
   if (!canRestartLaunchDraft(state) || !started) return null;
-  return <Button className={lcx(launchSlots.reset)} onClick={start} size="xs" variant="danger">Reset draft</Button>;
+  return <KitButton variant="text" className={lcx(launchSlots.reset)} onClick={start} size="xs" danger>Reset draft</KitButton>;
 }
 
-/** The shared page header and body for all four draft steps. */
-export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLaunchDraft, off, children, before, after }: Readonly<{
-  state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; off?: boolean; children: ReactNode; before?: ReactNode; after?: ReactNode;
+/**
+ * The way out of a launch that cannot finish: start another coin, while the
+ * one that started stays exactly where it is.
+ *
+ * It sits with the note that says what is stuck, because that is where a
+ * blocked creator is reading. The page header carries the same way out, but a
+ * chip beside the title is a screen away from the sentence explaining why it
+ * is needed, and on a phone the two never share a scroll.
+ *
+ * The words never offer to discard or delete anything: the coin that started
+ * keeps its draft, which is the only page that can finish its launch. "Stays
+ * here" is the whole promise, and the page keeps it — this starts a second
+ * draft and writes nothing to the first.
+ */
+export function LaunchWayOut({ onStartAnother, state }: Readonly<{ onStartAnother: () => void; state: LaunchState }>) {
+  return <div className={lcx("lc-way-out")}>
+    <p className={cx("snote")} id="lc-way-out-note">
+      <TickerText symbols={coinTickers(state)} text={`${coinName(state)} stays here while you start another.`} />
+    </p>
+    <KitButton aria-describedby="lc-way-out-note" onClick={onStartAnother} size="md" variant="default">Start another coin</KitButton>
+  </div>;
+}
+
+/**
+ * What a launch in flight tells its creator: what it waits on, and the way out
+ * when it cannot finish. Both read only the draft's state, so they are one
+ * decision about what to offer rather than two conditions in the page body.
+ */
+export function LaunchProgressNotice({ onStartAnother, state }: Readonly<{ onStartAnother: () => void; state: LaunchState }>) {
+  const note = publishingNote(state);
+  const wayOut = launchCannotProceed(state) && canStartAnotherLaunchDraft(state);
+  return <>
+    {note ? <p role="status"><TickerText symbols={coinTickers(state)} text={note} /></p> : null}
+    {wayOut ? <LaunchWayOut onStartAnother={onStartAnother} state={state} /> : null}
+  </>;
+}
+
+/** Keep the reset and its Undo mounted when Advanced closes. */
+export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLaunchDraft, children, before, after }: Readonly<{
+  state: LaunchState; save?: SaveLaunch; edit?: () => void; resetFresh?: () => void; children: ReactNode; before?: ReactNode; after?: ReactNode;
 }>) {
-  const reset = !state.sheetOpen && canResetToFreshLaunchDraft(state)
-    ? <Button className={lcx(launchSlots.reset)} onClick={resetFresh} size="xs" variant="danger">Reset draft</Button>
+  // A launch that has started is not reset by this: its draft stays, because
+  // it is the only page that can finish it. So the action says what the press
+  // really does, in the same words as the way out beside the note, and drops
+  // the danger tone — nothing of the creator's is destroyed.
+  const started = state.publishing || state.publishedLaunchId !== null;
+  const reset = !state.sheetOpen && canStartAnotherLaunchDraft(state)
+    ? <KitButton variant="text" className={lcx(launchSlots.reset)} onClick={resetFresh} size="xs" danger={!started}>{started ? "Start another coin" : "Reset draft"}</KitButton>
     : <ResetDraft save={save} state={state} />;
   return (
-    <div className={clsx(cx("createPage"), lcx("lc-page"))} data-create-page="" data-launch-page="" data-shell-aside="medium" data-step={state.step}>
+    <div className={clsx(cx("createPage"), lcx("lc-page"))} data-create-page="" data-launch-page="" data-step={state.step}>
       {before}
-      <div className={cx("backbar")} data-back-bar="">
-        <Link href={HOME_PATH}><PreviousIcon strokeWidth="2" />Home</Link>
-      </div>
-      {off ? null : <StepBar state={state} />}
       <PageHeader actions={<>
         {edit && !state.sheetOpen && canRequestLaunchEdit(state) ? (
-          <Button disabled={state.checkingDraftEdit} onClick={edit} size="chip" variant="secondary">{state.checkingDraftEdit ? "Checking draft…" : "Edit draft"}</Button>
+          <KitButton loading={state.checkingDraftEdit} loadingLabel="Checking draft" onClick={edit} size="sm">Edit draft</KitButton>
         ) : null}
         {reset}
-      </>} title={state.step === "review" ? "Review and launch" : "Launch a coin"} />
-      <div aria-label={LAUNCH_STEP_LABEL[state.step]} className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
+      </>} title="Launch a coin" />
+      <div aria-label="Launch a coin" className={cx("cr-body")} data-launch-step="" role="group" tabIndex={-1}>
         {state.saveConflict ? (
-          <EmptyState action={<Button onClick={() => location.reload()} size="sm">Reload saved draft</Button>} framed role="alert" title="Draft saving is paused">
+          <EmptyState action={<KitButton onClick={() => location.reload()} size="sm">Reload saved draft</KitButton>} framed role="alert" title="Draft saving is paused">
             Your edits are still on this page. Copy anything you want to keep before reloading or resetting. Images can’t change until you reload.
           </EmptyState>
         ) : null}
@@ -243,11 +228,28 @@ export function LaunchPageFrame({ state, save, edit, resetFresh = resetToFreshLa
   );
 }
 
+/** `/launch` with its rules still on their way: the frame streams first and the form follows. */
+export function LaunchRoute({ context }: Readonly<{ context: Promise<LaunchPageContext> }>) {
+  return <Suspense fallback={<><LaunchRate /><LaunchLoading /></>}><LaunchContext context={context} /></Suspense>;
+}
+
+function LoadingFields() {
+  return <><LaunchRate /><LaunchLoadingFields /></>;
+}
+
+/** The market caps' dollar rate, asked for while the form loads: its first figures are in dollars. */
+function LaunchRate() {
+  useQuoteUsd(useLaunchState().draft.quote_type);
+  return null;
+}
+
+function LaunchContext({ context }: Readonly<{ context: Promise<LaunchPageContext> }>) {
+  return <LaunchScreen context={use(context)} />;
+}
+
 /**
  * `/launch` (a bonding-curve coin): the account's newest unpublished launch
- * draft, or a fresh one, saved after each pause in typing; four steps like
- * Create's, the right column in the shell's medium aside (folded under the
- * step on narrow screens), and launching in a sheet.
+ * draft, or a fresh one, saved after each pause in typing.
  */
 export function LaunchScreen({ context }: Readonly<{ context: LaunchPageContext }>) {
   const viewer = useSocialViewer();
@@ -268,10 +270,10 @@ export function LaunchAccountFallback({ accountState, context }: Readonly<{
   const unavailable = accountState.status === "error" || accountState.status === "signed_out";
   return <LaunchPageFrame state={initialLaunchState(context)}>
     {unavailable ? (
-      <EmptyState action={<Button onClick={accountState.refresh} size="sm">Try again</Button>} framed role="alert" title="Your account couldn’t load">
+      <EmptyState action={<KitButton onClick={accountState.refresh} size="sm">Try again</KitButton>} framed role="alert" title="Your account couldn’t load">
         <DiagnosticCode generic={NOT_LOADED} message={accountState.message ?? NOT_LOADED} />
       </EmptyState>
-    ) : <LaunchLoadingFields />}
+    ) : <LoadingFields />}
   </LaunchPageFrame>;
 }
 
@@ -294,15 +296,26 @@ export function LaunchSaveReopen({ children, fallback, owner }: Readonly<{ child
   return <>{waiting ? fallback : children}</>;
 }
 
-function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
+type LaunchEditorProps = Readonly<{
   accountState: ReturnType<typeof useSocialAccount>;
   context: LaunchPageContext;
   viewer: ReturnType<typeof useSocialViewer>;
-}>) {
+}>;
+
+function usePublishingWallet({ status, account }: LaunchEditorProps["accountState"], context: LaunchPageContext, viewer: LaunchEditorProps["viewer"]) {
+  const identity = useActiveWallet(status === "ready" && context.publish.available);
+  const selfAddress = identity.wallet?.address ?? null;
+  const verified = !!selfAddress && !identity.isPending && !identity.isError && !!viewer.getAccessToken;
+  const signer = verified ? identity.wallet?.signer ?? null : null;
+  useLayoutEffect(() => {
+    launchStore.set({ selfAddress, networkFees: verified ? "wallet" : null, walletSigner: signer, checkingWallet: identity.isPending });
+  }, [verified, selfAddress, signer, identity.isPending, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
+  return identity;
+}
+
+function LaunchDraftScreen({ accountState, context, viewer }: LaunchEditorProps) {
   const { status, account } = accountState;
   const state = useLaunchState();
-  useRaiseMinimum(state);
-  const waiting = state.saveConflict ? null : defaultsWait(state);
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onSigner = useCallback((signer: PrivyCoinSigner | null) => {
@@ -313,9 +326,18 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
   useLaunchLoad({ context, signedIn: viewer.signedIn, sessionPending: viewer.sessionPending === true, ready: status === "ready", accountId: viewer.signedIn ? account?.account_id ?? null : null, api });
   const save = useLaunchSave(api, state);
   const images = useLaunchImages(api, save);
+  useLaunchReceipt(state);
   const launch = useLaunchPublish(api, save, privy);
+  useLayoutEffect(() => {
+    if (state.publishedLaunchId) showCompletedLaunch(state);
+  }, [state]);
+  // One reading of the wallet and its swaps, for the form and for its review.
+  const payment = useLaunchPayment(state, useMemo(() => issuesOf(state), [state]));
+  // A review belongs to this visit of the page.
+  useEffect(() => () => launchStore.set({ reviewing: false }), []);
   const edit = useLaunchDraftEdit(api);
   const resetFresh = useFreshLaunchReset(api);
+  const openRecovered = useRecoveredLaunchOpen(api, save);
   useEffect(() => {
     launchPublishAction.set(launch);
     return () => {
@@ -323,26 +345,25 @@ function LaunchDraftScreen({ accountState, context, viewer }: Readonly<{
     };
   }, [launch]);
 
-  const identity = useActiveWallet(status === "ready" && context.publish.available);
-  const selfAddress = identity.wallet?.address ?? null;
-  useLayoutEffect(() => {
-    launchStore.set({ selfAddress, networkFees: selfAddress === null ? null : "wallet" });
-  }, [selfAddress, account?.account_id, context, viewer.signedIn, viewer.sessionPending]);
+  const identity = usePublishingWallet(accountState, context, viewer);
 
-  const note = publishingNote(state);
-  // Neither draws anything: one reads the wallet, the other the price the page waits for.
-  const bridges = <>{privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}{waiting ? <DefaultAmounts key={waiting} quoteType={waiting} state={state} /> : null}</>;
+  // Remount both price observers on a pair switch so an expired SUI conversion gets a fresh read too.
+  const bridges = <>
+    {privyMounted ? <PrivyCoinSignerBridge onChange={onSigner} /> : null}
+    <LaunchAmounts key={state.draft.quote_type} state={state} />
+  </>;
   const off = state.phase === "off" ? OFF_LINES[context.publish.reasons[0] ?? "launch_config"] ?? OFF_LINES.launch_config! : null;
   return (
-    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} off={off !== null} save={save} state={state}>
+    <LaunchPageFrame after={<LaunchSheet onLaunch={launch} onReset={resetFresh} payment={payment} state={state} />} before={bridges} edit={edit} resetFresh={resetFresh} save={save} state={state}>
       {off ? <EmptyState framed title="Launching is off">{off}</EmptyState> : (
         <>
-          {state.phase === "ready" && state.step === "review" && <PublishingWalletStatus identity={identity} />}
-          <fieldset disabled={launchFieldsLocked(state)} className={lcx("lc-fields")}>
-          {note ? <p role="status">{note}</p> : null}
-          <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} state={state} />
-          </fieldset>
-          <LaunchAside placement="page" state={state} />
+          {state.phase === "ready" && <PublishingWalletStatus identity={identity} />}
+          <div className={lcx("lc-fields")}>
+            {state.phase === "ready" && <LaunchRecoveryNotices onFinish={openRecovered} state={state} />}
+            {state.phase === "ready" && <LaunchRefundNotice state={state} />}
+            <LaunchProgressNotice onStartAnother={resetFresh} state={state} />
+            <StepBody onCover={(file) => void images.upload("cover", file)} onCoverRemove={() => void images.removeCover()} onLogo={(file) => void images.upload("logo", file)} payment={payment} state={state} />
+          </div>
         </>
       )}
     </LaunchPageFrame>

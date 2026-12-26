@@ -1,0 +1,39 @@
+[data-blast-ui] .explain {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-blast-ui] .explain::after {
+  content: "";
+  position: absolute;
+  inset: -0.25rem 0;
+}
+
+[data-blast-ui] .explain:focus-visible {
+  outline: 0.125rem solid var(--focus-color, var(--ink));
+  border-radius: var(--rd-xs, 0.25rem);
+}
+
+[data-blast-ui] .reason {
+  width: max-content;
+  max-width: min(16rem, calc(100vw - 1.5rem));
+  padding: 0.5rem 0.75rem;
+  white-space: normal;
+}
+
+/* As wide as a short figure ("$9.4K") and one x-height tall, on the text's middle line. */
+[data-blast-ui] .placeholder {
+  display: inline-block;
+  inline-size: 2.75em;
+  block-size: .5em;
+  border-radius: 62.4375rem;
+  background: var(--board-tint-10);
+  vertical-align: middle;
+}

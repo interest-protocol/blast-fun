@@ -6,6 +6,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchPostQuantumDeliverySchema, type LaunchPostQuantumTerms } from "@blast/core/modules/social/contracts/launch.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import type { LaunchVenue } from "@blast/core/modules/social/launch/model.ts";
+import { buildAfterStep } from "../route-kit/after-step.ts";
 import type { SocialRequestContext } from "../route-kit/route.ts";
 import { afterFailedHandoff, HANDOFF_GAS_BUDGET, readWorkerHandoff, readPinnedPublication, treasuryShare, workerHandoffTransaction, type EffectsTransaction, type PostQuantumPublisher, type PublisherTransaction } from "./post-quantum.ts";
 import {
@@ -191,7 +192,9 @@ export async function deliverPostQuantum(context: Write, signal: AbortSignal, dr
       // Once a handoff has failed the next one only delivers and the worker keeps the fee: a payment must never keep a paid coin from its creator.
       const share = terms && !moved ? treasuryShare(terms.fee_mist, published) : 0n;
       const payment = publisher.treasury && terms?.prepayment ? { treasury: publisher.treasury, amountMist: share } : null;
-      const built = await publisher.prepare(workerHandoffTransaction(moved ?? publication.coin, creator, payment), signal, HANDOFF_GAS_BUDGET);
+      await publisher.shown(digest, signal);
+      const built = await buildAfterStep({ flow: "launch", step: "handoff", signal }, () =>
+        publisher.prepare(workerHandoffTransaction(moved ?? publication.coin, creator, payment), signal, HANDOFF_GAS_BUDGET));
       const proposed = { ...built, ...(moved ? { moved } : {}), ...(terms?.prepayment ? {} : { treasuryMist: share.toString() }) };
       return context.transaction((social) => saveWorkerHandoff(social, {
         accountId: draft.accountId, draftId: draft.draftId, publicationDigest: digest, proposed, replaces: prior?.digest ?? null,

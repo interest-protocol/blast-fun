@@ -36,6 +36,26 @@
   min-width: 0;
 }
 
+.dataState[data-state="empty"] {
+  justify-items: center;
+  text-align: center;
+  padding: 1.5rem 1rem;
+}
+
+.dataState[data-state="empty"] .stateLine {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  color: var(--lp-ink);
+  font-weight: 600;
+}
+
+.dataState[data-state="empty"] .stateLabel {
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 1rem;
+}
+
 .stateLine {
   margin: 0;
   color: var(--lp-muted);

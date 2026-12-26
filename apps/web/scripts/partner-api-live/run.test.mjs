@@ -12,6 +12,7 @@ const TOKEN = 't'.repeat(40);
 test('every generic feature preview is UI-only; develop and production are not', () => {
   assert.equal(uiOnlyFeaturePreview(FEATURE), true);
   assert.equal(uiOnlyFeaturePreview({ ...FEATURE, PRESALE_ADMIN_TOKEN: TOKEN }), true, 'a token never turns a branch build into the live check');
+  assert.equal(uiOnlyFeaturePreview({ ...FEATURE, VERCEL_TARGET_ENV: 'dev', VERCEL_GIT_COMMIT_REF: 'dev' }), true, 'dev.blast.fun never holds an operator credential');
   assert.equal(uiOnlyFeaturePreview(DEVELOP), false, 'the custom develop environment always runs the live check');
   assert.equal(uiOnlyFeaturePreview({ VERCEL: '1', VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'x' }), true, 'with no stated target, VERCEL_ENV is the target');
   assert.equal(uiOnlyFeaturePreview(PRODUCTION), false);

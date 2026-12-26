@@ -33,6 +33,27 @@ const LEDGERS = [
     fix: 'use the shared pattern from blast-ui; do not ledger a new hand-rolled one' },
 ];
 
+// What the V2 release brings from `dev`, name by name (Jose, 2026-12-24): three contracts, no coin, and the drawings that
+// `dev`'s icon rule lists because they are not icons. Once `main` holds them they are no growth: remove this with the first
+// change after `dev` restarts from `main`, and never add to it.
+const V2_RELEASE = new Set([
+  'identityDeclarations: apps/web/src/components/agent/owner-action.ts RETARDIO_VAULT_PACKAGE',
+  'identityDeclarations: apps/web/src/components/launchpad/trade/orders/aftermath-orders.ts DCA_ORDER_PACKAGE',
+  'identityDeclarations: apps/web/src/components/launchpad/trade/orders/aftermath-orders.ts LIMIT_ORDER_PACKAGE',
+  'apps/web/src/app/(app)/(social)/crew/_profile/ProfileScreen.tsx: icon -> 1',
+  'apps/web/src/components/blast-ui/CoinPostQuantumMark.tsx: icon -> 1',
+  'apps/web/src/components/blast-ui/blocks/coin/wallet-concepts.tsx: icon -> 1',
+  'apps/web/src/components/blast-ui/blocks/home/StageIcon.tsx: icon -> 1',
+  'apps/web/src/components/blast-ui/blocks/home/TickerHintLine.tsx: icon -> 1',
+  'apps/web/src/components/blast-ui/blocks/home/TickerHintLine.tsx: icon -> 2',
+  'apps/web/src/components/blast-ui/kit/IconButton.example.tsx: icon -> 1',
+  'apps/web/src/components/blast-ui/kit/Spinner.tsx: icon -> 1',
+  'apps/web/src/components/blast-ui/kit/Tag.tsx: icon -> 1',
+  'apps/web/src/components/blast-ui/kit/Tag.tsx: icon -> 2',
+  'apps/web/src/components/blast-ui/kit/Tag.tsx: icon -> 3',
+  'apps/web/src/components/blast-ui/kit/icons-coin.tsx: icon -> 1',
+]);
+
 test('ledgerGrowth names every new allowance and ignores every removal', () => {
   assert.deepEqual(ledgerGrowth(['a', 'b'], ['a', 'b']), []);
   assert.deepEqual(ledgerGrowth(['a', 'b'], ['a']), [], 'a removal is not growth');
@@ -236,7 +257,7 @@ for (const { path, fix, reword = false } of LEDGERS) {
     assert.ok(now, `${base} has ${path} and this tree does not. A ledger cannot be renamed,
 `
       + 'deleted or left unparseable to escape this check: delete its entries instead.');
-    const grew = ledgerGrowth(before, now, renames(ROOT, base), { reword });
+    const grew = ledgerGrowth(before, now, renames(ROOT, base), { reword }).filter((entry) => !V2_RELEASE.has(entry));
     assert.deepEqual(grew, [],
       `this branch adds an allowance to ${path}. An entry may record an old violation; it\n`
       + `may not silence a new one — ${fix}:\n  ${grew.join('\n  ')}`);

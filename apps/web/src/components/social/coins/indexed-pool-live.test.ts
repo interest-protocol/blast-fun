@@ -5,7 +5,7 @@ import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activit
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { MarketStreamHub, type MarketEventSource, type MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
-import { followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, type PoolTradesRead } from "./indexed-pool-live.ts";
+import { commonPoolCursor, throughPoolCursor, followPoolTrades, newestRead, poolRefetchInterval, poolTradesKey, poolWindowChange, withConfirmedPoolFees, type PoolTradesRead } from "./indexed-pool-live.ts";
 
 const FIRST = `cetus:0x${"22".repeat(32)}` as VenuePoolKey;
 const SECOND = `cetus:0x${"33".repeat(32)}` as VenuePoolKey;
@@ -15,6 +15,24 @@ const provenance = (checkpoint: number) => ({ network: "mainnet", deployment_fin
 const swap = (pool: string, checkpoint: number) => ({
   type: "trade", cursor: `${checkpoint}:1:0:2`, checkpoint, timestamp_ms: NOW + checkpoint, provenance: provenance(checkpoint), summary: null,
   trade: { cursor: `${checkpoint}:1:0:2`, timestamp_ms: NOW + checkpoint, digest: "FvFRVLsgYqA3DyDLNaiqFP77Z5UuVrFfYyRzpLEHEwZh", pool_key: pool, venue: "cetus", trader: `0x${"9".repeat(64)}`, side: "buy", kind: "swap", quote_amount: "5", meme_amount: "3", price: "2", volume_usd: null, venue_swap: { amount_in: "5", amount_out: "3", ref_amount: "0", before_sqrt_price: "1", after_sqrt_price: "2", a_to_b: true } },
+});
+
+test("the coin tape keeps known fees only for the same pool, direction and physical trade", () => {
+  const { trade } = swap(FIRST, 12);
+  const shared: ActivityRow = {
+    position: trade.cursor, checkpoint: 12, timestampMs: trade.timestamp_ms, digest: trade.digest,
+    actor: trade.trader, kind: "venue_buy", source: FIRST, lifecycle: null, amounts: { quote: 5n, meme: 3n },
+  };
+  const fees = { quote: 1n, meme: 0n };
+  const pool = { ...shared, fees };
+  assert.deepEqual(withConfirmedPoolFees([shared], [pool]), [pool]);
+  const classified = { ...shared, labels: ["whale"] as const };
+  assert.deepEqual(withConfirmedPoolFees([shared], [classified]), [classified]);
+  assert.deepEqual(withConfirmedPoolFees([pool], [classified]), [{ ...pool, labels: ["whale"] }]);
+  assert.deepEqual(withConfirmedPoolFees([shared], [{ ...classified, actor: null }]), [shared]);
+  assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, source: SECOND }]), [shared]);
+  assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, kind: "venue_sell" }]), [shared]);
+  assert.deepEqual(withConfirmedPoolFees([shared], [{ ...pool, digest: "different" }]), [shared]);
 });
 
 class Source implements MarketEventSource {
@@ -118,4 +136,23 @@ test("a live pool has no poll while the other, not live, keeps its own; trades f
   s.source().emit("market", swap(SECOND, 14));
   assert.deepEqual(s.rows.map((row) => row.position), ["13:1:0:2", "14:1:0:2"]);
   s.stop();
+});
+
+test("a recovery read can fill a hole behind an unchanged or advancing live edge", () => {
+  const cursor = (n: number) => "28:" + n + ":0:0";
+  const page = (n: number) => Array.from({ length: 20 }, (_, i) => cursor(n - i));
+  const interrupted = [cursor(166), ...page(136)];
+  assert.equal(poolWindowChange(interrupted, interrupted.slice(0, 20)), "keep");
+  assert.equal(poolWindowChange(interrupted, [cursor(167), ...interrupted.slice(0, 19)]), "advance");
+  assert.equal(poolWindowChange(interrupted, page(166)), "restart");
+  assert.equal(poolWindowChange(interrupted, page(167)), "restart");
+  assert.equal(poolWindowChange(interrupted, page(190)), "restart");
+});
+
+test("an alternate at a busy venue's page boundary still limits the recent ranking", () => {
+  const cut = commonPoolCursor([{ next: "98:2:0:0" }, { next: "102:1:0:0" }, { next: null }]);
+  assert.equal(cut, "102:1:0:0");
+  const rows = ["104:0:0:0", "102:2:0:0", "102:0:0:0", "99:0:0:0"].map(position => ({ position }));
+  assert.deepEqual(throughPoolCursor(rows, cut), rows.slice(0, 2));
+  assert.deepEqual(throughPoolCursor(rows, commonPoolCursor([{ next: null }])), rows);
 });

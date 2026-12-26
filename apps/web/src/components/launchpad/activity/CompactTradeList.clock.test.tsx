@@ -18,7 +18,7 @@ test("each second redraws only the trade ages, never the rows", async (t) => {
     rowRenders += 1;
     return <CompactTradeRow side="buy" trader="trader" profile={null} timestampMs={at} tokens="10" quote={null} digest={null} explorer={null} entering={entering} leaving={leaving} />;
   });
-  const visibility = { rows, held: false, holdRows() {}, hideSmallTrades: false, changeFilter() {}, allows: () => true };
+  const visibility = { rows, onlySmall: false, held: false, holdRows() {}, hideSmallTrades: false, changeFilter() {}, allows: () => true };
   const container = dom.document.createElement("div");
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); });

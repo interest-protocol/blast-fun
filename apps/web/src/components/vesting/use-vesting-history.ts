@@ -1,0 +1,30 @@
+"use client";
+
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { walletVestingHistorySchema } from "@blast/core/modules/vesting/responses.ts";
+import { callSocialApi } from "#web/components/social/social-api.ts";
+import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
+import { unwrapApiResult } from "#web/lib/query/client.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
+/** The signer's vesting events, newest first, a page at a time. */
+export function useVestingHistory(wallet: string) {
+  const viewer = useSocialViewer();
+  return useInfiniteQuery({
+    queryKey: ["blast", "me", "vesting", "history", wallet],
+    enabled: viewer.signedIn && !viewer.sessionPending,
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam, signal }) => {
+      const body = unwrapApiResult(await callSocialApi(
+        { getAccessToken: viewer.getAccessToken ?? (async () => null), signal },
+        "/api/social/me/vesting/history" + (pageParam ? "?cursor=" + encodeURIComponent(pageParam) : ""),
+        { method: "GET" },
+        walletVestingHistorySchema,
+      ));
+      if (body.wallet !== wallet) throw new Error("Schedule wallet changed");
+      return body;
+    },
+    getNextPageParam: (last) => last.next,
+    staleTime: 30_000,
+  }, useAppQueryClient());
+}

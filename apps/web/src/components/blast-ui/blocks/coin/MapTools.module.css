@@ -1,0 +1,57 @@
+/* One row: the search takes the room, Filters and Share keep their place. */
+.tools { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; }
+.search { position: relative; flex: 1; min-inline-size: 0; min-block-size: 2.5rem; }
+
+/* The matches lie over the map, so opening them moves nothing. */
+.results {
+  position: absolute;
+  inset-block-start: calc(100% + .25rem);
+  inset-inline: 0;
+  z-index: 3;
+  max-block-size: min(20rem, 50dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: .25rem;
+  border-radius: var(--rd-l);
+  background: var(--raised);
+  box-shadow: var(--sh-1);
+}
+
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  min-block-size: 2.75rem;
+  padding-inline: .5rem;
+  border-radius: var(--rd-m);
+  cursor: pointer;
+  outline: 0;
+}
+.result[data-highlighted] { background: var(--toolbar-hover); }
+
+.who { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: .875rem; }
+.name[data-name] { font-family: inherit; font-weight: 550; }
+.rank { flex: none; min-inline-size: 2.25rem; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.tag { flex: none; padding-inline: .5rem; border-radius: var(--rd-xs); background: var(--chip); color: var(--muted); font-size: .75rem; }
+.tag[data-dev] { background: var(--warn-soft); color: var(--wallet-dev); font-weight: 650; }
+.figure { color: var(--ink-2); font-size: .8125rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.empty { padding: .75rem .5rem; color: var(--muted); font-size: .875rem; }
+.empty:empty { padding: 0; }
+
+.fields { display: grid; gap: 1rem; min-inline-size: 0; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.75rem; font-size: .875rem; color: var(--ink); cursor: pointer; }
+.switch + .switch { margin-block-start: -1rem; }
+
+.note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+}

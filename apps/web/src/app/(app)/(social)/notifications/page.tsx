@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
 
-import { NotificationsScreen } from "#web/components/social/notifications/NotificationsScreen.tsx";
+import { SignalsScreen } from "#web/components/social/signals/SignalsScreen.tsx";
 
-export const metadata: Metadata = { title: "Notifications", robots: { index: false, follow: false } };
+// The browser reads this page's data itself, so a return within 5 minutes needs nothing from the server.
+export const unstable_dynamicStaleTime = 300;
+
+export const metadata: Metadata = { title: "Signals", robots: { index: false, follow: false } };
 
 /**
- * `/notifications` (canonical UI §13): the signed-in account's own
- * notifications, read in the browser with the viewer's credentials (personal
- * data, never server-rendered or cached). The social layout already answers
- * not-found while the social feed is off. The right column is the
- * Watchlist (`@rail/notifications`, UI-12).
+ * `/notifications`, which the bell opens: the signed-in account's own signals, read in the browser with the viewer's
+ * credentials (personal data, never server-rendered or cached). The social layout already answers not-found while the
+ * social feed is off.
  */
-export default function NotificationsPage() {
-  return <NotificationsScreen />;
+export default function SignalsPage() {
+  return <SignalsScreen />;
 }

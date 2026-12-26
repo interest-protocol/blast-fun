@@ -3,11 +3,9 @@ import { readFileSync } from "#web/test/css-design-px.ts";
 import test from "node:test";
 
 /**
- * OA-44 (2026-10-07): the oa43 gate (`design/blast-trading-home-oa43.html`, sha256 aa760f6f…) carries three generic
- * rules in its Chats block, adopted on the launch surfaces as the gate draws them:
- *
- * - `.msg { …; margin-top: 3px; }`: a field's hint (withdraw, onboarding, a sale's Edit details) sits 3 px lower;
- * - `.empty .btn { margin-top: 8px; }`: already drawn by both launch empty states that hold a button.
+ * OA-44 (2026-10-07): the oa43 gate (`design/blast-trading-home-oa43.html`, sha256 aa760f6f…) carries a generic
+ * rule in its Chats block, adopted on the launch surfaces as the gate draws it:
+ * `.msg { …; margin-top: 3px; }`: a field's hint (withdraw, onboarding, a sale's Edit details) sits 3 px lower.
  *
  * The geometry needs a browser; this pins the source.
  */

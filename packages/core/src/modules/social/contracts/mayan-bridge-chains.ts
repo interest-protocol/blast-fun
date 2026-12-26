@@ -1,3 +1,4 @@
+export const MAYAN_BRIDGE_OUT_DEV_ORIGIN = "https://dev.blast.fun";
 const NATIVE_CONTRACT = "0x0000000000000000000000000000000000000000";
 
 type Network = Readonly<{

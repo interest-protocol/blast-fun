@@ -1,16 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { COIN_SWAP_TAPE_LIMIT, type MarketCoinSwap } from "@blast/core/modules/launchpad-contract/market-stream.ts";
-import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
-import { touchAudioDevice } from "#web/components/blast-feel/feel-sound-pref.ts";
-import { blastUiRoot } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
-import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
-import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
+import { solidFresh } from "#web/components/launchpad/activity/solid-event.ts";
+import type { CoinTradeCue } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { cursorCheckpoint, tabMarketStream, type CoinTapeCoverage } from "#web/components/launchpad/market-stream-hub.ts";
 import { withLiveRows } from "./indexed-pool-live.ts";
 
@@ -34,15 +31,17 @@ export function coinSwapRow(swap: MarketCoinSwap): ActivityRow {
   };
 }
 
-function solidCue(swap: MarketCoinSwap, fresh: boolean): SolidCue {
-  const quote = coinSwapUnits(swap);
+function tradeCue(swap: MarketCoinSwap, fresh: boolean): CoinTradeCue {
+  const { quoteType, quoteSymbol, quoteDecimals } = coinSwapUnits(swap);
   return {
-    cursor: swap.cursor,
-    kind: swap.side,
-    amount: solidNativeAmount(swap.quote_amount, quote.quoteDecimals, quote.quoteSymbol),
+    trade: { cursor: swap.cursor, timestampMs: swap.timestamp_ms, side: swap.side, quoteAmount: BigInt(swap.quote_amount), trader: swap.sender },
+    receivedAt: fresh ? performance.now() : null,
+    decimals: quoteDecimals,
+    symbol: quoteSymbol,
+    quoteType,
+    tradeUsd: swap.usd_value,
     venue: swap.venue,
-    large: solidLarge(swap.usd_value),
-    fresh,
+    pool: `${swap.venue}:${swap.pool_id}`,
   };
 }
 
@@ -52,7 +51,7 @@ type Tape = Readonly<{
   chartPool: VenuePoolKey;
   chartRows: readonly ActivityRow[];
   coverage: readonly [CoinTapeCoverage, ...CoinTapeCoverage[]];
-  cue: SolidCue | null;
+  cue: CoinTradeCue | null;
 }>;
 export type SharedCoinTape =
   | Readonly<{ data: Tape; live: boolean }>
@@ -63,15 +62,15 @@ export function coveredCheckpoint(span: CoinTapeCoverage, checkpoint: number): b
 }
 
 /** A retained shared cue and pinned history stay quiet during a source change. */
-export function latestCoinTapeCue(tape: SharedCoinTape, history: SolidCue | null, pinned: SolidCue | null): SolidCue | null {
+export function latestCoinTapeCue(tape: SharedCoinTape, history: CoinTradeCue | null, pinned: CoinTradeCue | null): CoinTradeCue | null {
   const retained = tape.data?.cue;
-  let latest = retained && (tape.live ? retained : { ...retained, fresh: false });
+  let latest = retained && (tape.live ? retained : { ...retained, receivedAt: null });
   for (const candidate of [tape.live ? null : pinned, history]) {
     if (!candidate) continue;
-    const checkpoint = cursorCheckpoint(candidate.cursor);
+    const checkpoint = cursorCheckpoint(candidate.trade.cursor);
     if (checkpoint === null || (tape.live && checkpoint >= tape.data.coverage[0].fromCheckpoint)) continue;
     if (tape.data?.coverage.some((span) => coveredCheckpoint(span, checkpoint))) continue;
-    if (!latest || compareEventCursors(latest.cursor, candidate.cursor) < 0) latest = candidate;
+    if (!latest || compareEventCursors(latest.trade.cursor, candidate.trade.cursor) < 0) latest = candidate;
   }
   return latest ?? null;
 }
@@ -80,8 +79,6 @@ export function latestCoinTapeCue(tape: SharedCoinTape, history: SolidCue | null
 export function useSharedCoinTape(coin: string, chartPool: VenuePoolKey, enabled: boolean): SharedCoinTape {
   const [tape, setTape] = useState<Tape | null>(null);
   const [readyCoin, setReadyCoin] = useState<string | null>(null);
-  const sounded = useRef<{ coin: string; cursor: string } | null>(null);
-  const { play } = useFeelSound();
   useEffect(() => {
     const hub = enabled && indexedPoolCoin(coin) ? tabMarketStream() : null;
     if (!hub) return;
@@ -112,7 +109,7 @@ export function useSharedCoinTape(coin: string, chartPool: VenuePoolKey, enabled
             return {
               coin, coverage: [{ fromCheckpoint, throughCheckpoint }, ...priorCoverage], swaps: recent,
               chartPool, chartRows: newChartRows.length ? withLiveRows(retainedChartRows, newChartRows) : retainedChartRows,
-              cue: recent[0] ? solidCue(recent[0], fresh) : null,
+              cue: recent[0] ? tradeCue(recent[0], fresh) : null,
             };
           });
         },
@@ -126,23 +123,5 @@ export function useSharedCoinTape(coin: string, chartPool: VenuePoolKey, enabled
 
   const live = enabled && readyCoin === coin;
   const current = tape?.coin === coin && tape.chartPool === chartPool ? tape : null;
-  const cue = current?.cue ?? null;
-  useEffect(() => {
-    if (!live || !cue?.fresh || document.hidden) return;
-    if (sounded.current?.coin === coin && compareEventCursors(sounded.current.cursor, cue.cursor) >= 0) return;
-    // A render can coalesce a burst into one pill update. Play only the presented cue.
-    sounded.current = { coin, cursor: cue.cursor };
-    const frame = requestAnimationFrame(() => {
-      const large = cue.large && touchAudioDevice() && blastUiRoot()?.dataset.amounts !== "hidden";
-      const kind = cue.kind === "sell" ? "curve-sell" : large ? "curve-big-buy" : "curve-buy";
-      play({ kind });
-    });
-    const cancel = () => cancelAnimationFrame(frame);
-    document.addEventListener("visibilitychange", cancel, { once: true });
-    return () => {
-      cancel();
-      document.removeEventListener("visibilitychange", cancel);
-    };
-  }, [coin, cue, live, play]);
   return current ? { data: current, live } : { data: null, live: false };
 }

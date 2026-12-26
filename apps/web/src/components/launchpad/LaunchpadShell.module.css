@@ -92,34 +92,3 @@
   padding-block: 24px 48px;
 }
 
-.placeholder {
-  max-width: 40rem;
-  padding-block: 24px;
-}
-
-.placeholder h1 {
-  margin: 0 0 16px;
-  font-family: var(--font-display), ui-monospace, monospace;
-  font-size: var(--display-fluid-xl);
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: var(--display-tracking-xl);
-}
-
-.placeholder p {
-  margin: 0 0 12px;
-  color: var(--lp-muted);
-}
-
-.placeholder code {
-  display: block;
-  overflow-wrap: anywhere;
-  font-family: var(--lp-font-mono);
-  font-size: 13px;
-  color: var(--lp-ink);
-}
-
-.placeholder a {
-  color: var(--lp-accent-text);
-  font-weight: 600;
-}

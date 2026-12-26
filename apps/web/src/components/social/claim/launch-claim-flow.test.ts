@@ -31,8 +31,8 @@ const SPONSORED = transactionBytesFor(KIND, KAI, FAKE_SPONSOR);
 const SPONSORED_DIGEST = TransactionDataBuilder.getDigestFromBytes(SPONSORED);
 const SPONSORSHIP = { reservation_id: "res-1", transaction_bytes: toBase64(SPONSORED), sponsor_signature: "", expires_at_ms: 9, gas_budget: "5000000" } as const;
 
-const CURVE = launchClaimTarget({ launchId: LAUNCH, name: "Froggy" }, { vault: false, claimed: "0:0" });
-const VAULT = launchClaimTarget({ launchId: LAUNCH, name: "Froggy" }, { vault: true, claimed: "5:7" });
+const CURVE = launchClaimTarget({ launchId: LAUNCH, name: "Froggy" }, { kind: "claim_launch_fees", claimed: "0:0" });
+const VAULT = launchClaimTarget({ launchId: LAUNCH, name: "Froggy" }, { kind: "claim_launch_lp_fees", claimed: "5:7" });
 
 type Call = Readonly<{ method: string; path: string; body: Record<string, unknown> | null }>;
 type Answer = Readonly<{ status: number; body: unknown }>;
@@ -124,6 +124,16 @@ test("LP-12: a vault claim is its own kind and key", async () => {
   assert.deepEqual(VAULT.collection, { received: "5:7" });
   const result = await run(sponsoredSigner(KAI), { record: { status: 201, body: claim({ kind: "claim_launch_lp_fees" }) } }, { target: VAULT });
   assert.deepEqual(result.calls[0]!.body, { launch_id: LAUNCH, kind: "claim_launch_lp_fees" });
+  assert.equal(result.outcome.status, "confirmed");
+});
+
+test("one-tap: both ledgers are one claim of their own kind and key; the client names only the launch and the kind", async () => {
+  const both = launchClaimTarget({ launchId: LAUNCH, name: "Froggy" }, { kind: "claim_launch_all_fees", claimed: "5:7" });
+  assert.equal(both.kind, "claim_launch_all_fees");
+  assert.notEqual(both.key, CURVE.key);
+  assert.notEqual(both.key, VAULT.key);
+  const result = await run(sponsoredSigner(KAI), { record: { status: 201, body: claim({ kind: "claim_launch_all_fees" }) } }, { target: both });
+  assert.deepEqual(result.calls[0]!.body, { launch_id: LAUNCH, kind: "claim_launch_all_fees" });
   assert.equal(result.outcome.status, "confirmed");
 });
 

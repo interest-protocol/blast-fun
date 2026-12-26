@@ -1,7 +1,7 @@
 "use client";
 
 import { shortUtcDate } from "#web/components/blast-ui/date-label.ts";
-import { Button } from "#web/components/blast-ui/Button.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 
 import { useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import clsx from "clsx";
@@ -18,10 +18,8 @@ import type {
   TickMarkType,
   Time,
 } from "lightweight-charts";
-import {
-  useIsDark,
-  useShellPrefs,
-} from "#web/components/blast-ui/use-shell-prefs.ts";
+import { readChartColor } from "./chart-colors.ts";
+import { usePageTheme } from "./use-page-theme.ts";
 import { chartNumber } from "./chart-price";
 import {
   atLiveEdge,
@@ -107,7 +105,6 @@ type Props = Readonly<{
   scaleMargins?: Readonly<{ top: number; bottom: number }>;
   /** A price label; `significant` asks for more digits when zoomed-in ticks would otherwise read the same. */
   priceFormatter?: (value: number, significant?: number) => string;
-  hidden?: boolean;
   className?: string;
   label?: string;
   preview?: ReactNode;
@@ -171,7 +168,6 @@ function useTradingViewPlot({
   intervalMs = 60_000,
   scaleMargins = DEFAULT_MARGINS,
   priceFormatter,
-  hidden: hidePrices,
   preview,
   onReady,
   onProject,
@@ -182,14 +178,13 @@ function useTradingViewPlot({
   const active = useRef<ChartHandle | null>(null);
   const returnLive = useRef<(() => void) | null>(null);
   const savedView = useRef<Readonly<{ rollingWindow: boolean; view: SavedChartView | CoinChartView }> | null>(null);
+  /** The price range a reader set by hand. New colours draw the chart again, and must not put it back. */
+  const savedPrices = useRef<PricesByHand | null>(null);
   const [failed, setFailed] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [firstFramePainted, setFirstFramePainted] = useState(false);
   const zoomHint = useZoomHint();
-  const preferences = useShellPrefs();
-  const dark = useIsDark();
-  const hidden = hidePrices ?? preferences.amountsHidden;
-  const showCoinTag = coinAxes && !hidden;
+  const theme = usePageTheme();
   const coinViewport = liveViewport && interactive;
   const ready = useEffectEvent((handle: ChartHandle) => onReady?.(handle));
   const handoffPreview = useEffectEvent(() => preview && !firstFramePainted
@@ -270,9 +265,9 @@ function useTradingViewPlot({
         down: readChartColor(css, "--down"),
       };
       const format = (value: number, significant?: number) =>
-        hidden ? "••••" : (current.priceFormatter?.(value, significant) ?? chartNumber(value, significant));
+        current.priceFormatter?.(value, significant) ?? chartNumber(value, significant);
       const labelFormat = (value: number) =>
-        showCoinTag && current.latestPrice?.price === value ? current.latestPrice.label : format(value);
+        coinAxes && current.latestPrice?.price === value ? current.latestPrice.label : format(value);
       const crosshairLine = {
         visible: interactive,
         color: neutral,
@@ -361,12 +356,12 @@ function useTradingViewPlot({
       // A scale takes its tick labels from its first series, while the last-price tag may belong to a later one (the
       // board draws one series per price source), so each series checks every tag in its pane.
       const drawn: ISeriesApi<Kind>[] = [];
-      const syncLatestPrice = coinPriceMarker(css, library.LineStyle.Dashed, showCoinTag, !rollingWindow);
+      const syncLatestPrice = coinPriceMarker(css, library.LineStyle.Dashed, coinAxes, !rollingWindow);
       const clearOfTags = (pane: number | undefined) => (price: number) =>
         drawn.every((other, index) => (series[index]!.pane ?? 0) !== (pane ?? 0) || clearOfTag(other, price,
-          showCoinTag && index === current.latestPrice?.seriesIndex ? current.latestPrice.price : undefined));
+          coinAxes && index === current.latestPrice?.seriesIndex ? current.latestPrice.price : undefined));
       for (const [index, spec] of series.entries())
-        drawn.push(configureSeries(chart!, spec, library, css, format, compact, hidden, tonedIndices.has(index) ? tones[tone] : null, clearOfTags(spec.pane), labelFormat));
+        drawn.push(configureSeries(chart!, spec, library, css, format, compact, tonedIndices.has(index) ? tones[tone] : null, clearOfTags(spec.pane), labelFormat));
       syncLatestPrice?.(drawn, current.latestPrice);
       const retone = (range: { from: Time; to: Time } | null) => {
         if (!range || !toned.length) return;
@@ -395,7 +390,7 @@ function useTradingViewPlot({
         }
         tonedData = toned.map((index) => series[index]!.data);
         for (const [index, spec] of series.entries()) {
-          configureSeries(chart!, spec, library, css, format, compact, hidden, tonedIndices.has(index) ? tones[tone] : null,
+          configureSeries(chart!, spec, library, css, format, compact, tonedIndices.has(index) ? tones[tone] : null,
             clearOfTags(spec.pane), labelFormat, drawn[index], previousSeries[index]);
         }
         syncLatestPrice?.(drawn, current.latestPrice);
@@ -434,6 +429,8 @@ function useTradingViewPlot({
         if (event.time !== undefined) select(Number(event.time) * 1000);
       });
       restoreView(chart, previousView, times);
+      restorePrices(chart, savedPrices.current, theme);
+      savedPrices.current = null;
       retone(chart.timeScale().getVisibleRange());
       node!.dataset.ready = "true";
       setFailed(false);
@@ -538,6 +535,7 @@ function useTradingViewPlot({
       const scale = viewReady ? chart?.timeScale() : undefined;
       const logical = coinViewport && scale ? viewport.read() : null;
       const range = scale?.getVisibleRange();
+      savedPrices.current = viewReady && chart ? pricesByHand(chart, theme) : null;
       if (scale && logical && times.length) {
         savedView.current = { rollingWindow, view: { logical, times, width: scale.width() } };
       } else if (range && times.length) {
@@ -557,11 +555,9 @@ function useTradingViewPlot({
     interactive,
     coinAxes,
     coinViewport,
-    showCoinTag,
     intervalMs,
     scaleMargins,
-    hidden,
-    dark,
+    theme,
   ]);
 
   useLayoutEffect(() => {
@@ -614,7 +610,7 @@ function ChartSurface({ host, className, compact, label, preview, coinViewport, 
       />
       {preview && <div className={styles.preview} aria-hidden="true">{preview}</div>}
       {showFooter ? <div className={styles.footer}>
-        {showLiveButton && <Button variant="secondary" size="sm" className={styles.backToLive} onClick={onReturnLive}>Back to live</Button>}
+        {showLiveButton && <KitButton size="xs" onClick={onReturnLive}>Back to live</KitButton>}
         {credit}
       </div> : credit}
       {interactive ? (
@@ -686,6 +682,18 @@ function restoreView(chart: IChartApi, previous: SavedChartView | CoinChartView 
   else scale.fitContent();
 }
 
+type PricesByHand = Readonly<{ theme: string; range: IRange<number> }>;
+
+function pricesByHand(chart: IChartApi, theme: string): PricesByHand | null {
+  const scale = chart.priceScale("right");
+  const range = scale.options().autoScale ? null : scale.getVisibleRange();
+  return range && { theme, range };
+}
+
+function restorePrices(chart: IChartApi, saved: PricesByHand | null, theme: string) {
+  if (saved && saved.theme !== theme) chart.priceScale("right").setVisibleRange(saved.range);
+}
+
 /** Keep fractional bar positions so an incoming bucket cannot round away the reader's zoom. */
 function preserveLiveView(chart: IChartApi, range: { from: Time; to: Time }, logical: IRange<number> | null, before: number[], after: number[]) {
   const view = { range: { from: Number(range.from), to: Number(range.to) }, first: before[0]! / 1000, last: before.at(-1)! / 1000 };
@@ -722,13 +730,6 @@ function moveColors(spec: ChartSeries, color: string) {
     : { color };
 }
 
-const chartColorTokens = new Set(["--up", "--down", "--pink", "--pink-ink", "--muted", "--faint", "--hair"]);
-
-function readChartColor(css: CSSStyleDeclaration, token: string): string {
-  const property = chartColorTokens.has(token) ? token.replace("--", "--chart-") : token;
-  return css.getPropertyValue(property).trim() || css.color;
-}
-
 function configureSeries(
   chart: IChartApi,
   spec: ChartSeries,
@@ -736,7 +737,6 @@ function configureSeries(
   css: CSSStyleDeclaration,
   format: (value: number, significant?: number) => string,
   compact: boolean,
-  hidden: boolean,
   tone: string | null,
   clear: (price: number) => boolean,
   labelFormat: (price: number) => string,
@@ -763,12 +763,10 @@ function configureSeries(
     tickmarksFormatter: (prices: number[]) => distinctTicks(prices, format).map((label, index) => (clear(prices[index]) ? label : "")),
   };
   const common = {
-    lastValueVisible: !compact && !hidden,
+    lastValueVisible: !compact,
     priceLineVisible: !compact,
     priceFormat,
   };
-  // Hidden amounts replace any series' own label formatter.
-  const masked = hidden ? { priceFormat } : {};
   function configure<K extends Kind>(definition: SeriesDefinition<K>, options: SeriesPartialOptionsMap[K]) {
     if (existing) existing.applyOptions(options);
     return existing ?? chart.addSeries(definition, options, spec.pane);
@@ -785,7 +783,6 @@ function configureSeries(
           pointMarkersVisible: spec.data.length === 1,
           lineVisible: spec.data.length > 1,
           ...resolve(spec.options ?? {}),
-          ...masked,
         },
       );
       break;
@@ -805,7 +802,6 @@ function configureSeries(
           pointMarkersVisible: spec.data.length === 1,
           lineVisible: spec.data.length > 1,
           ...options,
-          ...masked,
         },
       );
       break;
@@ -822,7 +818,6 @@ function configureSeries(
           wickUpColor: up,
           wickDownColor: down,
           ...resolve(spec.options ?? {}),
-          ...masked,
         },
       );
       break;
@@ -834,7 +829,6 @@ function configureSeries(
           ...common,
           color,
           ...resolve(spec.options ?? {}),
-          ...masked,
         },
       );
       break;

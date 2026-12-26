@@ -10,6 +10,7 @@ export function PrivyAuthProvider({
   appId,
   nonce,
   externalWallets,
+  supportedChains,
   deferWalletPicker = false,
   theme,
   children,
@@ -17,6 +18,7 @@ export function PrivyAuthProvider({
   appId: string;
   nonce: string | null;
   externalWallets?: PrivyClientConfig["externalWallets"];
+  supportedChains?: PrivyClientConfig["supportedChains"];
   deferWalletPicker?: boolean;
   theme?: "light" | "dark";
   children: ReactNode;
@@ -29,6 +31,7 @@ export function PrivyAuthProvider({
     () => ({
       loginMethods: ["twitter", "google"],
       externalWallets,
+      supportedChains,
       appearance: {
         theme,
         // Privy initializes a WalletConnect Core for each enabled QR chain as soon as
@@ -39,7 +42,7 @@ export function PrivyAuthProvider({
         ] : undefined,
       },
     }),
-    [deferWalletPicker, externalWallets, mode, theme],
+    [deferWalletPicker, externalWallets, mode, supportedChains, theme],
   );
   // Client navigation carries a new request nonce; the document's CSP still uses its original.
   const [styleNonce] = useState(() => documentNonce(nonce));

@@ -1,6 +1,6 @@
 import type { HomeCoin, HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 
-/** Coins-table rows for `/home-tabs-proof`: every Status form, unknown figures, and worst-case names and numbers. */
+/** Coins-table rows for the workspace fixtures: every Status form, unknown figures, and worst-case names and numbers. */
 export const NOW = Date.UTC(2026, 10, 25, 12);
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

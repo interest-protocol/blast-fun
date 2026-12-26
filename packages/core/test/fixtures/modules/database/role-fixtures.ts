@@ -69,6 +69,7 @@ export const CHAIN_FIXTURE_VIEWS = [
   "chain_read_v1.prices",
   "chain_read_v1.projection_coverage",
   "chain_read_v1.transaction_evidence",
+  "chain_read_v1.utility_vesting_events",
   "chain_read_v1.vesting_schedules",
   "chain_read_v1.vault_rounds",
   "chain_read_v1.vault_reward_payouts",
@@ -557,6 +558,18 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
     periods NUMERIC,
     CHECK (start_ms + cliff_ms <= end_ms)
   );
+  CREATE TABLE blast_infra_fixture.utility_vesting_events (
+    checkpoint BIGINT NOT NULL,
+    tx_slot BIGINT NOT NULL,
+    event_slot BIGINT NOT NULL,
+    schedule_id TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    timestamp_ms BIGINT NOT NULL,
+    digest TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    PRIMARY KEY (checkpoint, tx_slot, event_slot)
+  );
+  ALTER TABLE blast_infra_fixture.utility_vesting_events OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.activity OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.presale_lifecycle OWNER TO blast_indexer;
   ALTER TABLE blast_infra_fixture.presales OWNER TO blast_indexer;
@@ -773,6 +786,10 @@ TO blast_web, blast_watcher, blast_social, blast_replica;
   FROM blast_infra_fixture.listed_coins;
   CREATE VIEW chain_read_v1.vesting_schedules AS
   SELECT schedule_id, presale_id, beneficiary, total, claimed, start_ms, cliff_ms, end_ms, share, asset, period_ms, periods FROM blast_infra_fixture.vesting_schedules;
+  CREATE VIEW chain_read_v1.utility_vesting_events AS SELECT * FROM blast_infra_fixture.utility_vesting_events;
+  ALTER VIEW chain_read_v1.utility_vesting_events OWNER TO blast_indexer;
+  REVOKE ALL ON chain_read_v1.utility_vesting_events FROM PUBLIC;
+  GRANT SELECT ON chain_read_v1.utility_vesting_events TO blast_web, blast_watcher, blast_social, blast_replica;
   CREATE VIEW chain_read_v1.price_history AS
   SELECT coin_type, resolution, bucket_ms, trim_scale(usd_price) AS usd_price, as_of_ms, source FROM blast_infra_fixture.price_history;
   CREATE TABLE blast_infra_fixture.native_coin_prices (

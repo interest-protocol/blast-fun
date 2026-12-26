@@ -64,6 +64,12 @@ Each transaction runs with `SET LOCAL` budgets (`PRESALE_OUTCOME_STORAGE_TIMEOUT
 - `outcome_report` `rejected` or `dropped` with the verifier's reason;
 - `outcome_privy` `rejected` (`other-wallet`, `no-wallet`) or `dropped` (an error label or `timeout`);
 - `outcome_commitment` `late` with a count;
-- `sponsored_commit` `dropped`.
+- `sponsored_commit` `dropped` for one failed try, and `lost` with a reason when no try is left. A lost buy counts for nobody until it is recorded again. This finds them:
+
+  ```sql
+  SELECT r.presale_id, r.digest, r.privy_did FROM presale_sponsor_reservations r
+  WHERE r.intent = 'commit' AND r.state = 'executed'
+    AND NOT EXISTS (SELECT 1 FROM presale_outcomes o WHERE o.tx_digest = r.digest);
+  ```
 
 Outcomes are a lower bound, as on the launchpad. A report sent before the server's node has the transaction is `not_found` and records nothing; the page should report once its own node shows the commit.

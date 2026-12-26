@@ -25,7 +25,7 @@ import { autocommitReader, withTransaction, type ReadableDatabase } from "@blast
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { createQuotes, CREATE_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { CREATOR_CAPS_PATH, CREATOR_COMMITMENT_PATH, type CreatorCapsClaim, type CreatorCapsEligibility } from "@blast/core/modules/social/contracts/creator-claims.ts";
-import { LAUNCH_CATALOG_QUOTES_CAPABILITY, launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_FEE_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, LAUNCH_RECOVERY_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
+import { LAUNCH_CATALOG_QUOTES_CAPABILITY, launchDraftResponseSchema, LAUNCH_COIN_PUBLISHED_CAPABILITY, LAUNCH_DRAFT_GENERATION_CAPABILITY, LAUNCH_DRAFT_RECOVERY_CAPABILITY, LAUNCH_FEE_CAPABILITY, LAUNCH_PROGRESS_CAPABILITY, LAUNCH_RECIPIENT_CAPABILITY, LAUNCH_RECOVERY_CAPABILITY, type LaunchDraftList, type LaunchDraftResponse, type LaunchPublishPlan } from "@blast/core/modules/social/contracts/launch.ts";
 import { blankLaunchDraft, LAUNCH_DEAD_ADDRESS, type LaunchDraft, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createCreatorClaimRoutes } from "@blast/server/modules/social/creator-claims/route.ts";
@@ -38,6 +38,7 @@ import { launchMemeTemplate, type MemeTemplate } from "@blast/server/modules/soc
 import { drainRetiredLaunchMedia } from "@blast/server/modules/social/launch/media.ts";
 import { createSocialLaunchRoutes, type SocialLaunchRoutesDependencies } from "@blast/server/modules/social/launch/route.ts";
 import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
+import { publicationDraftId, readCreatorLinks, writeCreatorBanner } from "@blast/server/modules/social/creator-claims/links.ts";
 import { abandonLaunchDraft, claimSupersededPlans, pruneSupersededPlans, recordLaunchPublished, recordSupersededPlan, saveLaunchPublication, saveWorkerHandoff, SUPERSEDED_DUE_SQL, type SupersededPlanRow } from "@blast/server/modules/social/launch/store.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
 import { expireUnsubmittedCreation, PostgresSponsorReservations, sponsorClaimWindow } from "@blast/server/modules/sponsor/reservations.ts";
@@ -189,6 +190,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       resolveCreatorX: async () => null,
       canAssignCreatorX: async () => false,
       launchMemeType: async (launchId) => (launchId === OBJECT("1a") ? COIN : null),
+      stepShown: async () => {},
       // The chain builder is real; this fixture retains balance intents without making RPC calls.
       preparePublication: async (transaction) => ({ transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: DIGEST }),
       publicationStatus: async () => "pending",
@@ -1008,6 +1010,25 @@ test("wallet fee recipients are pinned in the coin package without changing the 
     }
   }));
 
+test("another device can find what a draft already signed, only when it asks and until the launch is recorded", { skip }, () =>
+  withDatabase(async ({ admin, routes: make, png }) => {
+    const routes = make({});
+    const id = uuid(0x146);
+    const draft = await finishedDraft(routes, png, id);
+    const progress = async (asks = true) => (await ok<LaunchDraftResponse>(await routes.draft.GET(request(KAI.did, `${path(id)}${asks ? `&${LAUNCH_PROGRESS_CAPABILITY}=1` : ""}`), testClient()))).launch_progress;
+    assert.equal(await progress(), undefined, "nothing prepared yet");
+    const plan = await ok<LaunchPublishPlan>(await routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: {
+      version: draft.version, step: "publish_coin", creator: KAI.wallet,
+    } }), testClient()));
+    assert.equal(await progress(false), undefined);
+    assert.deepEqual(await progress(), {
+      creator: KAI.wallet,
+      publish_coin: { digest: DIGEST, package: plan.launchpad_original_package_id, corePackage: plan.core_original_package_id },
+    });
+    await admin.query("UPDATE social_launch_drafts SET coin_type = $2, published_launch_id = $3, published_at = now() WHERE draft_id = $1", [id, COIN, OBJECT("9a")]);
+    assert.equal(await progress(), undefined);
+  }));
+
 test("reset cannot abandon a draft whose coin is already on chain", { skip }, () =>
   withDatabase(async ({ admin, routes: make, png }) => {
     let status: "pending" | "failed" | "confirmed" = "confirmed";
@@ -1542,6 +1563,26 @@ test("the existing deployment builds the coin, registration and launch with a 0x
     assert.ok(details);
     assert.deepEqual(Object.keys(details).sort(),["cover","iconUrl","links","tagline"]);
     assert.equal(details.iconUrl, published.logo_url);
+    // Its creator changes the live coin's banner: the page shows it, the replaced file waits an hour, the draft stays as it was.
+    const row = async () => (await admin.query("SELECT version, updated_at, body, logo_url FROM social_launch_drafts WHERE draft_id = $1", [id])).rows[0];
+    const untouched = await row();
+    const banner = (digit: string) => {
+      const key = `launch-draft-covers/${id}/${digit.repeat(64)}.webp`;
+      return { key, url: `https://blob.example/${key}`, width: 1536, height: 512, source: { width: 900, height: 600 } };
+    };
+    const setBanner = (cover: ReturnType<typeof banner> | null, launchId = OBJECT("1a")) =>
+      withTransaction(admin, (tx) => writeCreatorBanner(tx.forModule("social"), launchId, cover));
+    assert.equal(await publicationDraftId(detailsDb, OBJECT("1a")), id);
+    assert.equal(await setBanner(banner("a")), true);
+    assert.equal(await setBanner(banner("b")), true);
+    assert.deepEqual((await readLaunchDetails(OBJECT("1a"), detailsDb))?.cover, { url: banner("b").url, width: 1536, height: 512 });
+    assert.deepEqual((await readCreatorLinks(detailsDb, OBJECT("1a")))?.cover?.source, { width: 900, height: 600 });
+    const waiting = await admin.query("SELECT url, retry_after > clock_timestamp() + INTERVAL '59 minutes' AS kept FROM social_launch_retired_media WHERE draft_id = $1 AND url LIKE '%aaaa.webp'", [id]);
+    assert.deepEqual(waiting.rows, [{ url: banner("a").url, kept: true }]);
+    assert.equal(await setBanner(null), true);
+    assert.equal((await readLaunchDetails(OBJECT("1a"), detailsDb))?.cover, null);
+    assert.equal(await setBanner(banner("c"), OBJECT("1b")), false);
+    assert.deepEqual(await row(), untouched);
     const beforeLegacy = await readLaunchDetails(OBJECT("1a"), detailsDb);
     await admin.query("UPDATE social_launch_drafts SET body=body - 'pool_bps' WHERE draft_id=$1", [id]);
     assert.deepEqual(await readLaunchDetails(OBJECT("1a"), detailsDb), beforeLegacy);
@@ -2122,6 +2163,39 @@ test("a launch whose first buy is not SUI is checked in both coins, each with it
     await ok<LaunchPublishPlan>(await funded.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version: saved.version, step: "publish_coin", creator: KAI.wallet } }), testClient()));
   }));
 
+test("a later step waits for the one before it, and is built anew while the building node is behind", { skip }, () =>
+  withDatabase(async ({ routes: make, png }) => {
+    const id = uuid(0x134);
+    const { version } = await finishedDraft(make(), png, id, named({ first_buy: 0 }));
+    const digests = { publish_coin: freshDigest(), register_currency: freshDigest(), create_launch: freshDigest() };
+    const shown: string[] = [];
+    const built: Transaction[] = [];
+    /** `behind` builds are refused in the node's words for what the step before this one has just made. */
+    const publish = (step: keyof typeof digests, behind: number, coin?: object) => {
+      built.length = 0;
+      const routes = make({
+        stepShown: async (digest) => { shown.push(digest); },
+        preparePublication: async (transaction) => {
+          built.push(transaction);
+          if (built.length <= behind) throw new SimulationError(`Object ${OBJECT("cc")} not found`, { cause: rpcError("NOT_FOUND", `Object ${OBJECT("cc")} not found`) });
+          return { transaction: await transaction.toJSON({ supportedIntents: ["CoinWithBalance"] }), digest: digests[step] };
+        },
+      });
+      return routes.publish.POST(request(KAI.did, path(id, "/publish"), { method: "POST", json: { version, step, creator: KAI.wallet, ...(coin ? { coin } : {}) } }), testClient());
+    };
+    await ok<LaunchPublishPlan>(await publish("publish_coin", 0));
+    assert.deepEqual(shown, [], "the first step follows nothing");
+
+    const registration = { coin_type: COIN, currency: { object_id: OBJECT("cc"), version: "12", digest: DIGEST } };
+    assert.equal((await refusal(await publish("register_currency", 99, registration), 503, "service_unavailable")).reason, "step_saved");
+    const { steps } = await ok<LaunchPublishPlan>(await publish("register_currency", 1, registration));
+    assert.equal(steps[0].kind, "register_currency");
+    assert.deepEqual([built.length, new Set(built).size], [2, 2]);
+
+    await ok<LaunchPublishPlan>(await publish("create_launch", 0, CREATION_COIN));
+    assert.deepEqual(shown, [digests.publish_coin, digests.publish_coin, digests.register_currency]);
+  }));
+
 test("a wallet that empties mid-launch is told so, and an outage still reads as one", { skip }, () =>
   withDatabase(async ({ routes: make, png }) => {
     /** Bytes a sponsor could have answered: the route only parses and pins them. */
@@ -2558,6 +2632,7 @@ for (const full of [false, true]) test(`prepayment is pinned, resumed and refund
         if (digest === PUBLICATION && failed) return { $kind: "FailedTransaction", FailedTransaction: { digest } } as never;
         return null;
       },
+      async shown() {},
       async expiredWithoutExecution({ digest }) { return digest === ORIGINAL && expired; },
       async execute({ digest }) {
         executions.push(digest);
@@ -2702,7 +2777,11 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     // A fresh chain per read, so each one sees the balances as the test has set them.
     let chain = launchTradeChain();
     const currentChain = () => (chain = launchTradeChain({ balances: { ...balances } }));
-    const quoteId = async (inCoin = wal) => sealTradeQuote(key, await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now }));
+    const quoteId = async (inCoin = wal, cheaperBps = 0n) => {
+      const quote = await routedQuote({ accountId: KAI.id, sender: KAI.wallet, inCoin, outCoin: usdc, minOut: 100_000_000n, issuedAtMs: now });
+      const amountIn = quote.amountIn * (10_000n - cheaperBps) / 10_000n;
+      return sealTradeQuote(key, { ...quote, amountIn, route: { ...quote.route, amountIn } });
+    };
     const sponsoredKinds: Transaction[] = [];
     let otherTab: (() => Promise<void>) | null = null;
     const validBefore: (number | undefined)[] = [];
@@ -2801,15 +2880,31 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     assert.ok(sponsored.commands.some((command) => command.MoveCall?.module === "launch" && command.MoveCall.function === "buy"));
     assert.ok(!JSON.stringify(sponsored.commands, (_, value: unknown) => typeof value === "bigint" ? String(value) : value).includes("GasCoin"));
     assert.ok(chain.log.some((entry) => entry.kind === "simulate"), "the whole step was dry-run before it was sponsored");
-    const storedStep = async () => (await admin.query<{ step: { digest: string; routeExpiresAtMs?: number; plan: LaunchPublishPlan } }>(
+    const storedStep = async () => (await admin.query<{ step: { digest: string; routeExpiresAtMs?: number; payments?: unknown; plan: LaunchPublishPlan } }>(
       "SELECT publication->'steps'->'create_launch' AS step FROM social_launch_drafts WHERE draft_id=$1", [id])).rows[0]!.step;
     assert.equal((await storedStep()).routeExpiresAtMs, now + 20_000);
 
-    // Before its quote expires the plan is the answer, with or without a quote, and nothing is revoked.
+    // Before its quote expires the plan is the answer to another quote from the same coin, and nothing is revoked.
     statusAsks.length = 0;
-    assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin })), first);
     assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId() })), first);
-    assert.deepEqual(statusAsks, [false, false]);
+    assert.deepEqual(statusAsks, [false]);
+
+    // Nor for a price that moved a little.
+    assert.deepEqual(await ok<LaunchPublishPlan>(await publish({ step: "create_launch", coin, first_buy_quote_id: await quoteId(wal, 200n) })), first);
+
+    // A request that pays another way, or clearly less, is never handed it: refused while it may still be sent, in either direction.
+    revocable = false;
+    for (const other of [{}, { first_buy_quote_id: await quoteId(sui) }, { first_buy_quote_id: await quoteId(wal, 400n) }]) {
+      const swapped = await refusal(await publish({ step: "create_launch", coin, ...other }), 400, "invalid_request");
+      assert.deepEqual([swapped.field, swapped.reason], ["first_buy_quote_id", "plan_already_built"]);
+    }
+    assert.deepEqual((await storedStep()).payments, [null, { coin: wal, atoms: String(quoted.amountIn) }]);
+    // A swap an older server stored does not say what it pays with.
+    await admin.query("UPDATE social_launch_drafts SET publication = publication #- '{steps,create_launch,payments}' WHERE draft_id=$1", [id]);
+    for (const other of [{}, { first_buy_quote_id: await quoteId() }]) {
+      assert.equal((await refusal(await publish({ step: "create_launch", coin, ...other }), 400, "invalid_request")).reason, "plan_already_built");
+    }
+    revocable = true;
 
     // After it, the unsubmitted plan is revoked and a fresh quote builds the next one.
     now += 21_000;
@@ -2865,6 +2960,10 @@ test("a Blast wallet pays its first buy from another coin; other steps and walle
     balances[balanceKey(KAI.wallet, sui)] = fromSui.amountIn + budget;
     const paid = await ok<LaunchPublishPlan>(await walletPublish({ step: "create_launch", coin, first_buy_quote_id: await quoteId(sui) }));
     assert.equal(paid.steps[0].sponsorship, undefined);
+    // Paid directly instead, the unsubmitted swap is replaced: the creator signs what they reviewed.
+    const direct = await ok<LaunchPublishPlan>(await walletPublish({ step: "create_launch", coin }));
+    assert.notDeepEqual(direct, paid);
+    assert.deepEqual(await ok<LaunchPublishPlan>(await walletPublish({ step: "create_launch", coin })), direct);
 
     // A wallet-paid launch whose fees go to an X account keeps its creation digest, so it cannot route.
     const xId = uuid(0x143);
@@ -3670,11 +3769,12 @@ test("a launch that needs its creation digest never leaves an open creation behi
       }
       const plan = await ok<LaunchPublishPlan>(await publish("create_launch"));
       const digest = await storedDigest(admin, id, "create_launch");
+      assert.deepEqual(await ok<LaunchPublishPlan>(await publish("create_launch")), plan, name);
 
       // Still pending, neither a lower first buy nor quotes past their expiry let the creation go.
       await refusal(await lower(), 409, "draft_published");
       await admin.query("UPDATE social_launch_drafts SET publication = jsonb_set(publication, '{steps,create_launch,routeExpiresAtMs}', '1') WHERE draft_id = $1", [id]);
-      assert.deepEqual(await ok<LaunchPublishPlan>(await publish("create_launch")), plan, name);
+      assert.equal((await refusal(await publish("create_launch"), 400, "invalid_request")).reason, "plan_already_built", name);
       assert.equal(await storedDigest(admin, id, "create_launch"), digest);
       assert.deepEqual(await history(admin, id), [], name);
 

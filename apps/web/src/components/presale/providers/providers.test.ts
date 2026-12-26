@@ -73,6 +73,7 @@ async function render(tree: string, child: React.ReactNode, config = BROKEN): Pr
   return ReactDOMServer.renderToStaticMarkup(React.createElement(PresaleShell, { config, nonce: "n".repeat(32) }, child));
 }
 
+// The app layout owns the page's <main>, so none of these brings one.
 test("presale pages still render through the stub slots when every feature is unavailable", async () => {
   // The sign-in page is an async server component (it reads `next`), so it is
   // resolved before rendering.
@@ -81,15 +82,13 @@ test("presale pages still render through the stub slots when every feature is un
   const signInCard = ReactDOMServer.renderToStaticMarkup(React.createElement(SignInCard, { returnTo: "/crew/kai" }));
   assert.match(signInCard, /Sign-in is not available right now\./);
   const pages = [
-    // Social UI-09: an async server component (it reads `searchParams` while the feed is on).
-    ["../../../app/(app)/presale/(sales)/page.tsx", '<main><header class="phead" data-page-head=""><div><h1>Presales</h1></div></header></main>', { searchParams: Promise.resolve({}) }],
     [
       "../../../app/(app)/sign-in/page.tsx",
       // Social UI-08: the sign-in sheet's card, as `SignInCard` renders it without a Privy session.
-      `<main><h1 class="sr">Sign in</h1>${signInCard}</main>`,
+      `<div><h1 class="sr">Sign in</h1>${signInCard}</div>`,
       signIn,
     ],
-    ["../../../app/(app)/settings/page.tsx", '<main><header class="phead" data-page-head=""><div><h1>Settings</h1></div></header></main>'],
+    ["../../../app/(app)/settings/page.tsx", '<header class="phead" data-page-head=""><div><h1>Settings</h1></div></header>'],
   ] as const;
   for (const [path, markup, props] of pages) {
     const { default: Page } = await import(new URL(path, import.meta.url).href);

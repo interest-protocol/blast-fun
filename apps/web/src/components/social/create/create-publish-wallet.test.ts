@@ -21,16 +21,15 @@ const api = {
 test("the embedded publishing signer signs the exact bytes with the canonical wallet", async () => {
   const transaction = new Uint8Array([1, 2, 3]);
   const privy: PrivyCoinSigner = {
-    address: () => ADDRESS,
     createWallet: async () => {},
-    signer: () => ({
+    signer: (address) => address === ADDRESS ? {
       fee: "sponsored",
-      address: ADDRESS,
+      address,
       async signTransaction(bytes) {
         assert.deepEqual(bytes, transaction);
         return "signature";
       },
-    }),
+    } : null,
   };
   const signer = await loadPublishSigner(api, ADDRESS, privy);
   assert.equal(signer.address, ADDRESS);
@@ -56,9 +55,8 @@ test("the embedded publishing signer signs the exact bytes with the canonical wa
 
 test("the asked-for fee reaches the signer, so launching pays its own gas", async () => {
   const privy: PrivyCoinSigner = {
-    address: () => ADDRESS,
     createWallet: async () => {},
-    signer: () => ({ fee: "sponsored", address: ADDRESS, signTransaction: async () => "signature" }),
+    signer: (address) => address === ADDRESS ? { fee: "sponsored", address, signTransaction: async () => "signature" } : null,
   };
 
   assert.equal((await loadPublishSigner(api, ADDRESS, privy, "wallet")).fee, "wallet");
