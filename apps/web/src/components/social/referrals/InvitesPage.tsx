@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { referralLinkSchema, referralPath, REFERRAL_LINK_PATH } from "@blast/core/modules/social/referrals/contracts.ts";
 import { callSocialApi } from "#web/components/social/social-api.ts";
 import { unwrapApiResult, VIEWER_STALE_MS } from "#web/lib/query/client.ts";
@@ -13,7 +13,6 @@ import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/Diagnos
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { useListContent } from "#web/components/blast-ui/list-restoration.ts";
-import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PageTabs } from "#web/components/blast-ui/PageTabs.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { profilePath } from "#web/components/blast-ui/nav.ts";
@@ -21,9 +20,8 @@ import { SITE_ORIGIN } from "#web/lib/site.ts";
 import { BackBar } from "#web/components/blast-ui/PageBack.tsx";
 import { SignInLink, useSocialViewer } from "../SignInGate";
 import { InvitedPeople } from "./InvitedPeople.tsx";
-import { InvitesFrame, LinkControls } from "./InvitesFrame.tsx";
+import { InvitesFrame, InvitesTop, LinkControls } from "./InvitesFrame.tsx";
 import { ReferralPayments } from "./ReferralPayments.tsx";
-import styles from "./InvitesPage.module.css";
 
 const LINK_UNAVAILABLE = "Your invite link couldn’t load";
 const noToken = async () => null;
@@ -33,21 +31,25 @@ const siteOrigin = () => SITE_ORIGIN;
 
 export function InvitesPage({ embedded = false, pending = false }: Readonly<{ embedded?: boolean; pending?: boolean }> = {}) {
   const { callsign, sessionPending, signedIn, getAccessToken } = useSocialViewer();
-  let content;
+  // Nobody to share a link for: no link under the title.
+  let link: ReactNode = null, content;
   if (pending || sessionPending) {
+    link = undefined;
     content = <InvitesFrame />;
   } else if (!signedIn) {
     content = <EmptyState action={<SignInLink />} framed title="Sign in to see your invites" />;
   } else if (callsign === null) {
     content = <EmptyState action={<KitButtonLink href="/sign-in?next=%2Finvites" variant="primary">Finish setup</KitButtonLink>} framed title="Finish setting up your account" />;
   } else {
-    content = <Invites callsign={callsign} getAccessToken={getAccessToken ?? noToken} key={callsign} />;
+    const viewer = { callsign, getAccessToken: getAccessToken ?? noToken };
+    link = <InviteLink {...viewer} key={callsign} />;
+    content = <Invites {...viewer} key={callsign} />;
   }
 
   return (
     <article aria-labelledby="invites-title">
       {embedded ? null : <BackBar href={callsign ? profilePath(callsign) : "/"} label={callsign ? "Profile" : "Home"} />}
-      <PageHeader title="Invites" titleId="invites-title" />
+      <InvitesTop>{link}</InvitesTop>
       {content}
     </article>
   );
@@ -55,16 +57,13 @@ export function InvitesPage({ embedded = false, pending = false }: Readonly<{ em
 
 type Viewer = Readonly<{ callsign: string; getAccessToken: () => Promise<string | null> }>;
 
-/** The link to share, then who came through it and what that paid. */
+/** Who came through the link and what that paid. */
 function Invites(viewer: Viewer) {
   const [tab, setTab] = useState<InviteTab>("people");
   useListContent("profile:invites", tab, setTab, { restoreOnMount: true });
-  return <div className={styles.page}>
-    <InviteLink {...viewer} />
-    <PageTabs group="invites" label="Your invites" names={INVITE_NAMES} onTab={setTab} tab={tab} tabs={INVITE_TABS}>
-      {tab === "people" ? <InvitedPeople {...viewer} /> : <ReferralPayments {...viewer} />}
-    </PageTabs>
-  </div>;
+  return <PageTabs group="invites" label="Your invites" names={INVITE_NAMES} onTab={setTab} tab={tab} tabs={INVITE_TABS}>
+    {tab === "people" ? <InvitedPeople {...viewer} /> : <ReferralPayments {...viewer} />}
+  </PageTabs>;
 }
 
 function InviteLink({ callsign, getAccessToken }: Viewer) {

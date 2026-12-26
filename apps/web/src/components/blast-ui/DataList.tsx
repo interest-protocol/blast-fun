@@ -28,6 +28,9 @@ type Tone = "up" | "down" | "claim" | null;
 /** Rows in the server's HTML and in the frame before the browser measures its window. */
 const FIRST_ROWS = 12;
 
+/** This many rows or fewer never make a third column: three short columns leave the screen under them empty. */
+const MANY_ROWS = 18;
+
 const rows: Components<unknown, number, HTMLUListElement> = {
   List: function List({ children, style, ref }) {
     const hydrated = useHydrated();
@@ -53,7 +56,7 @@ const lines: Components<unknown, number, HTMLUListElement> = {
 };
 
 /** How many rows stand side by side, as the stylesheet decides it (`--list-columns`). */
-function useColumns(list: RefObject<HTMLElement | null>, measure: boolean): number {
+function useColumns(list: RefObject<HTMLElement | null>, measure: boolean, length: "one" | "some" | "many"): number {
   const [columns, setColumns] = useState(1);
   useLayoutEffect(() => {
     const element = list.current;
@@ -66,7 +69,7 @@ function useColumns(list: RefObject<HTMLElement | null>, measure: boolean): numb
     const observer = new ResizeObserver(read);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [list, measure]);
+  }, [list, measure, length]);
   return columns;
 }
 
@@ -211,10 +214,13 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
   const list = useRef<HTMLElement>(null);
-  const across = useColumns(list, Boolean(virtual) && !inset);
-  return <section aria-label={label} className={styles.list} data-one-column={inset || undefined} ref={list}>
+  const many = items.length > MANY_ROWS;
+  // One record alone takes the whole line: half a card with nothing in it reads as a hole.
+  const one = items.length === 1;
+  const across = useColumns(list, Boolean(virtual) && !inset, many ? "many" : one ? "one" : "some");
+  return <section aria-label={label} className={styles.list} data-one-column={inset || one || undefined} ref={list}>
     <Bar filter={filter} search={search} />
-    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-many={many || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
       {inset || !columns ? null : <Head columns={columns} />}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} columns={across} />

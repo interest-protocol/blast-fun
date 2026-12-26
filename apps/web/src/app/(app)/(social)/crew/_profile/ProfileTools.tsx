@@ -8,7 +8,7 @@ import { unstable_rethrow } from "next/navigation";
 import { Component, lazy, Suspense, useLayoutEffect, useRef, type ComponentType, type ReactNode } from "react";
 import type { useProfileTool } from "#web/components/social/profile/profile-tool.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { InvitesFrame } from "#web/components/social/referrals/InvitesFrame.tsx";
+import { InvitesFrame, InvitesTop } from "#web/components/social/referrals/InvitesFrame.tsx";
 import { VestingHeader } from "#web/components/vesting/VestingHeader.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { showProfileStart } from "#web/components/blast-ui/nav.ts";
@@ -43,11 +43,14 @@ const TITLES: Record<NonNullable<ReturnType<typeof useProfileTool>>, string> = {
 
 const FRAMES: Partial<Record<keyof typeof TITLES, ComponentType>> = { "#history": HistoryFrame, "#presales": PresalesFrame, "#vesting": VestingFrame, "#invites": InvitesFrame };
 
+/** The titles with something beside them. */
+const HEADS: Partial<Record<keyof typeof TITLES, ComponentType>> = { "#vesting": VestingHeader, "#invites": InvitesTop };
+
 /** While a menu page's code arrives: its title and its own tabs and list, so it lands without a jump. */
 function ToolSkeleton({ tool }: Readonly<{ tool: keyof typeof TITLES }>) {
-  const Frame = FRAMES[tool];
+  const Frame = FRAMES[tool], Head = HEADS[tool];
   return <>
-    {tool === "#vesting" ? <VestingHeader /> : <PageHeader title={TITLES[tool]} />}
+    {Head ? <Head /> : <PageHeader title={TITLES[tool]} />}
     {Frame ? <Frame /> : <SkeletonRows label={"Loading " + TITLES[tool].toLowerCase()} />}
   </>;
 }

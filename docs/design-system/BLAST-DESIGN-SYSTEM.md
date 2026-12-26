@@ -268,13 +268,14 @@ where it stands now.
   whitespace before extra borders or shadows. Dense terminal regions can stay
   unboxed. Reserve translucency for useful layering, avoid stacked weak glass,
   and provide solid/high-contrast alternatives.
-- A page is one of three widths, and the shell sets them (`--page-max` in `blast-ui.css`).
+- A page is one of two widths, and the shell sets them (`--page-max` in `blast-ui.css`).
   - Home, a coin's terminal and a presale use the whole workspace, up to 160rem. A presale's picture and name
     stand exactly where a coin's do, so going from one to the other moves nothing.
   - A page that is a list of records (`isListPage` in `nav.ts`: profiles, wallets, Signals, Claims, History, Invites,
-    Vestings) grows to 120rem. The room goes to more records, never to longer rows: `DataList` puts them in two columns
-    from 72rem and three from 108rem, read left to right, and a new day starts a new line. Text and forms on such a page
-    keep the width of a form. A ranking stays one column, so the leaderboard is a reading page.
+    Vestings) uses the whole workspace too, so its edges are the header's and the dock's. The room goes to more records:
+    `DataList` puts them in two columns from 72rem, and in three from 108rem when there are more than 18, read left to right; one record alone takes the whole line.
+    A new day starts a new line. No part of a page leaves an empty column beside a list: a link or a short form stands on the
+    title's line. A ranking stays one column, so the leaderboard is a reading page.
   - Every other page is a reading page: one column of at most 67.5rem, centred beside the rail. A form
     with a single column can be narrower. `lint:ui` refuses a page that sets its own cap.
   - The header and the dock keep the workspace's edges on every page.

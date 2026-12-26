@@ -1,7 +1,8 @@
-.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
-/* The link keeps the width of a form; the people take the room beside it. */
-@media (min-width: 1440px) {
-  .page { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); gap: 2rem; align-items: start; }
+.top { margin-block-end: 1rem; }
+/* With the room for it, the link stands on the title's line, and the list under both takes the whole width. */
+@media (min-width: 1080px) {
+  .top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; column-gap: 2rem; }
+  .top > .linkControls { flex: 1 1 24rem; max-inline-size: 38rem; margin-block-end: 1rem; }
 }
 
 .linkControls, .linkActions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }

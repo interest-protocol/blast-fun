@@ -14,7 +14,8 @@
 /*
  * Room for more records, never for longer rows: a name and its figure stay close enough to read as one line. The next
  * record stands beside the last, then under it. A day starts a new line. The names stand over a column only when it has a
- * row, and over the whole frame when there is none. A virtual list draws the same lines itself (`.line`).
+ * row, and over the whole frame when there is none. The third
+ * column waits for a list long enough to fill it (`data-many`). A virtual list draws the same lines itself (`.line`).
  */
 @container data-list (width >= 72rem) {
   .list:not([data-one-column]) > .frame { --list-columns: 2; }
@@ -23,8 +24,8 @@
   .rows > li:has(> .day) { grid-column-start: 1; }
 }
 @container data-list (width >= 108rem) {
-  .list:not([data-one-column]) > .frame { --list-columns: 3; }
-  .frame:has(.rows > :nth-child(3), .line > :nth-child(3)) > .heads > .head:nth-child(3) { display: flex; }
+  .list:not([data-one-column]) > .frame[data-many] { --list-columns: 3; }
+  .frame[data-many]:has(.rows > :nth-child(3), .line > :nth-child(3)) > .heads > .head:nth-child(3) { display: flex; }
 }
 .row { --list-mark: 2.5rem; position: relative; display: flex; align-items: center; gap: .75rem; block-size: var(--list-row); padding-inline: var(--list-edge); border-radius: var(--rd-m); }
 /* A coin, a face or a pending mark: one square on every row. */
