@@ -22,18 +22,20 @@ import { pollInterval } from "#web/lib/query/polling.ts";
 import { editProblem, readCoinFields, readEditAuthority, sameFields, type CoinFields, type EditTarget } from "./coin-edit.ts";
 import { confirmCoinEdit, pendingEdit, recordEdit, submitCoinEdit, type EditReceipt } from "./edit-submit.ts";
 import type { PoolFeeSetup } from "./CoinPoolFeeSplit.tsx";
+import { CoinBanner } from "./CoinBanner.tsx";
+import type { CreatorLinksGate } from "./creator-links.ts";
 import { useLogoPick } from "./use-logo-pick.ts";
 import { CoinEditForm } from "#web/components/blast-ui/blocks/coin/CoinEditForm.tsx";
 
-type Props = Readonly<{ setup: PoolFeeSetup; visible: boolean; target: EditTarget; symbol: string }>;
+type Props = Readonly<{ setup: PoolFeeSetup; visible: boolean; target: EditTarget; symbol: string; bannerGate: CreatorLinksGate }>;
 type Chain = PoolFeeSetup["config"] & Readonly<{ client: SuiGrpcClient; deployment: BlastDeployment }>;
-type EditorProps = Pick<Props, "target" | "symbol"> & Readonly<{ chain: Chain; address: string }>;
+type EditorProps = Pick<Props, "target" | "symbol" | "bannerGate"> & Readonly<{ chain: Chain; address: string }>;
 
 export const EditCoin = withCoinSigner(EditAccess, ({ setup }) => ({
   privyAppId: setup.privyAppId, nonce: setup.nonce, network: setup.config.network,
 }));
 
-function EditAccess({ setup: { config }, target, visible, symbol }: Props) {
+function EditAccess({ setup: { config }, target, visible, symbol, bannerGate }: Props) {
   const wallet = useCoinTradeWallet();
   const chain = useMemo(() => ({
     ...config, deployment: defineBlastDeployment(config.manifest),
@@ -48,7 +50,7 @@ function EditAccess({ setup: { config }, target, visible, symbol }: Props) {
     refetchInterval: query => visible && address ? pollInterval(30_000, query) : false,
   }, useAppQueryClient());
   if (!address || !access.isSuccess || access.data !== address) return null;
-  return <Editor key={address} target={target} chain={chain} address={address} symbol={symbol} />;
+  return <Editor key={address} target={target} chain={chain} address={address} symbol={symbol} bannerGate={bannerGate} />;
 }
 
 function Editor(props: EditorProps) {
@@ -157,7 +159,7 @@ function useSaveCoin({ chain, target, before, address, close }: FormProps) {
 }
 
 function EditForm(props: FormProps) {
-  const { before, symbol } = props;
+  const { before, symbol, bannerGate } = props;
   const { save, error, status, receipt } = useSaveCoin(props);
   const [draft, setDraft] = useState(receipt?.after ?? before);
   const { getAccessToken } = useSocialViewer();
@@ -172,6 +174,6 @@ function EditForm(props: FormProps) {
   const changed = !sameFields(before, after);
   const note = error || (pending ? "Check the previous transaction before editing again." :
     problem?.detail || "Your wallet will ask you to approve the changes on Sui.");
-  return <CoinEditForm draft={draft} setDraft={setDraft} symbol={symbol} logo={logo}
+  return <CoinEditForm draft={draft} setDraft={setDraft} symbol={symbol} logo={logo} banner={<CoinBanner gate={bannerGate} />}
     problem={problem} changed={changed} status={status} pending={pending} note={note} onSave={() => void save(after)} />;
 }

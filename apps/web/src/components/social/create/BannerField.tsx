@@ -38,7 +38,7 @@ function inspectBanner(file: File, onHint: (hint: string | null) => void): () =>
 }
 
 /** A small or badly shaped image is named, never refused. After a reload the size comes from the stored upload, where it was recorded. */
-function useBannerHint(source: Readonly<{ width: number; height: number }> | null) {
+function useBannerHint(source: Readonly<{ width: number; height: number }> | null, maxBytes: number) {
   const [hint, setHint] = useState<string | null>(null);
   // Until a banner is picked or removed here, the note is the stored one's.
   const [picked, setPicked] = useState(false);
@@ -52,10 +52,27 @@ function useBannerHint(source: Readonly<{ width: number; height: number }> | nul
   }
   function inspect(file: File): void {
     reset();
-    if (file.size <= SALE_COVER_MAX_BYTES) inspection.current = inspectBanner(file, setHint);
+    if (file.size <= maxBytes) inspection.current = inspectBanner(file, setHint);
   }
   const stored = source ? coverHint(source.width, source.height) : null;
   return { hint: picked ? hint : stored, inspect, reset };
+}
+
+const COVER_MAX_MB = SALE_COVER_MAX_BYTES / 1_000_000;
+
+/** What fits the frame, or what is wrong with the picture in it. Keeps its height in every state. */
+function BannerNote({ compact, maxMb, shown, hint, error }: Readonly<{ compact: boolean; maxMb: number; shown: boolean; hint: string | null; error: string }>) {
+  const size = `${COVER_GUIDE.width} × ${COVER_GUIDE.height} px`;
+  const problem = shown ? hint : null;
+  if (compact) return <p className={cx("cr-cover-note")} data-tone={error ? "bad" : undefined} role="status">
+    {error || problem || `${size} fits best. PNG, JPG or WebP up to ${maxMb} MB`}
+  </p>;
+  return <FactRows aria-label="Banner size" rows={[
+    { label: "Best size", value: size },
+    { label: "File", value: `JPG, PNG or WebP, ${maxMb} MB` },
+    // Always a row, so a picture that lands or leaves moves nothing under it.
+    problem ? { label: "Yours", value: problem, tone: "warn" as const } : { label: "Yours", value: shown ? "Added" : "None yet" },
+  ]} />;
 }
 
 /**
@@ -63,16 +80,22 @@ function useBannerHint(source: Readonly<{ width: number; height: number }> | nul
  * phone keeps outlined. The empty frame is the upload button and holds the picture's place, so nothing moves when it lands.
  * A form that needs a signed-in creator stops a press on `data-cr-upload` and opens sign-in instead.
  */
-export function BannerField({ state: { cover, coverPreview }, busy = false, disabled = false, onPick, onRemove }: Readonly<{
+export function BannerField({ state: { cover, coverPreview }, busy = false, disabled = false, compact = false, maxMb = COVER_MAX_MB, error = "", onPick, onRemove }: Readonly<{
   state: Banner;
   /** The banner is being removed. */
   busy?: boolean;
   disabled?: boolean;
+  /** Among other fields: one note under the picture instead of the facts. */
+  compact?: boolean;
+  /** The largest file the form takes. */
+  maxMb?: number;
+  /** Why the last change was refused; `compact` shows it in the note's place. */
+  error?: string;
   onPick?: (file: File) => void;
   onRemove?: () => void;
 }>) {
   const input = useRef<HTMLInputElement>(null);
-  const { hint, inspect, reset } = useBannerHint(cover?.source ?? null);
+  const { hint, inspect, reset } = useBannerHint(cover?.source ?? null, maxMb * 1_000_000);
   const shown = coverPreview ?? cover?.url ?? null;
   const uploading = coverPreview !== null;
   const off = disabled || busy || uploading;
@@ -113,12 +136,7 @@ export function BannerField({ state: { cover, coverPreview }, busy = false, disa
         <SafeArea />
         <span className={cx("cr-cover-empty")}><UploadIcon strokeWidth={2} />Upload banner</span>
       </BoardAction>}
-      <FactRows aria-label="Banner size" rows={[
-        { label: "Best size", value: `${COVER_GUIDE.width} × ${COVER_GUIDE.height} px` },
-        { label: "File", value: `JPG, PNG or WebP, ${SALE_COVER_MAX_BYTES / 1_000_000} MB` },
-        // Always a row, so a picture that lands or leaves moves nothing under it.
-        shown && hint ? { label: "Yours", value: hint, tone: "warn" as const } : { label: "Yours", value: shown ? "Added" : "None yet" },
-      ]} />
+      <BannerNote compact={compact} maxMb={maxMb} shown={shown !== null} hint={hint} error={error} />
     </div>
   );
 }

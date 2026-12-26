@@ -11,7 +11,7 @@ import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amou
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { FeeDestinations } from "#web/components/blast-ui/blocks/coin/FeeDestinations.tsx";
 import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
-import { CollectIcon, GlobeIcon } from "#web/components/blast-ui/Icons.tsx";
+import { CollectIcon, GlobeIcon, PencilIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinLinksForm } from "#web/components/blast-ui/blocks/coin/CoinLinksForm.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/blast-ui/kit/KitWindow.tsx";
@@ -39,6 +39,7 @@ import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css
 import { LINK_FIELDS, LINK_REFUSALS, creatorCapsEligibilityQuery, curveFeeCapOwnerQuery, linkErrors, linkInputValue, linkValuesOf, saveCreatorLinks, useCreatorLinks, useOwnFeesHidden, type CreatorLinksGate, type LinkKey } from "./creator-links.ts";
 
 const EditCoin = lazy(() => import("./EditCoin.tsx").then(({ EditCoin }) => ({ default: EditCoin })));
+const CoinBanner = lazy(() => import("./CoinBanner.tsx").then(({ CoinBanner }) => ({ default: CoinBanner })));
 
 type Launch = Readonly<{ launchId: string; name: string }>;
 type Fees = Readonly<{ launch: Launch; expected: ExpectedDeployment | null; units: FeeUnits }>;
@@ -125,17 +126,24 @@ function WithdrawFees({ launch, units, curve, pool, refresh }: Withdrawal) {
   </div>;
 }
 
-/** "Links" on the Creator card: shown only to whoever may edit the coin's off-chain links. */
+/**
+ * What a creator edits without a wallet, shown only to whoever may. Once the caps are claimed the banner
+ * stands in Edit, with the logo; before that there is no Edit, so it stands here with the links.
+ */
 function LinksEditor(gate: CreatorLinksGate) {
   const links = useCreatorLinks(gate);
   const [open, setOpen] = useState(false);
   if (!links) return null;
+  const banner = gate.recipientPending && links.cover !== undefined;
   return <KitWindow open={open} onOpenChange={setOpen}>
-    <KitWindowTrigger aria-label="Edit coin links" render={<KitButton variant="text" size="lg" />}>
-      <GlobeIcon />Links
+    <KitWindowTrigger aria-label={banner ? "Edit banner and links" : "Edit coin links"} render={<KitButton variant="text" size="lg" />}>
+      {banner ? <><PencilIcon />Edit</> : <><GlobeIcon />Links</>}
     </KitWindowTrigger>
-    <KitWindowPopup title="Edit links">
-      {open ? <LinksForm key={JSON.stringify(links)} launchId={gate.launchId} links={links} close={() => setOpen(false)} /> : null}
+    <KitWindowPopup title={banner ? "Edit banner and links" : "Edit links"}>
+      {open ? <Suspense fallback={<SkeletonLine label="Loading the banner" />}>
+        {banner ? <CoinBanner gate={gate} /> : null}
+        <LinksForm key={JSON.stringify(linkValuesOf(links))} launchId={gate.launchId} links={links} close={() => setOpen(false)} />
+      </Suspense> : null}
     </KitWindowPopup>
   </KitWindow>;
 }
@@ -178,14 +186,15 @@ function LinksForm({ launchId, links, close }: Readonly<{ launchId: string; link
 function CreatorHeading({ launch, units, metadataCapId, visible, setup, recipientPending, capId }: FeePanel & { visible: boolean }) {
   const viewer = useSocialViewer();
   const active = viewer.signedIn && !viewer.sessionPending;
+  const gate = { launchId: launch.launchId, visible, recipientPending, capId };
   return <div className={styles.creatorTitle}>
     <h2><span><CollectIcon /></span>Creator fees</h2>
     {active && <span className={styles.creatorActions}>
       {setup && metadataCapId && units.coinType && <Suspense fallback={null}>
-        <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol}
+        <EditCoin key={walletIdentityScope(viewer) + metadataCapId} setup={setup} visible={visible} symbol={units.symbol} bannerGate={gate}
           target={{ launchId: launch.launchId, capId: metadataCapId, coinType: units.coinType }} />
       </Suspense>}
-      <LinksEditor key={walletIdentityScope(viewer)} launchId={launch.launchId} visible={visible} recipientPending={recipientPending} capId={capId} />
+      <LinksEditor key={walletIdentityScope(viewer)} {...gate} />
     </span>}
   </div>;
 }
