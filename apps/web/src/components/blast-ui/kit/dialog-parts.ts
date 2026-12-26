@@ -13,12 +13,12 @@ export function dialogClasses({ solid, wide, className }: Readonly<{ solid?: boo
 export const noReturn = () => false;
 
 /**
- * What a press that changes a window's step does: the change, then the focus into the new step, at once.
+ * What a press that changes a window's step does: the change, then the focus into `field` of the new step, at once.
  * The control just pressed leaves with its step, and a frame later the window itself takes a focus that is nowhere.
  */
-export function changeStep(change: () => void, focus: () => void) {
+export function changeStep(change: () => void, field: () => HTMLElement | null | undefined) {
   flushSync(change);
-  focus();
+  field()?.focus();
 }
 
 /** The kit animates the popup and scrim while Base UI keeps them mounted for entry and exit. */
