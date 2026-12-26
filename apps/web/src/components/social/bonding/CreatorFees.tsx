@@ -243,7 +243,7 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
     </div>
     {rights}
   </>;
-  if (!data) return <><FeeSummaryPending symbol={units.quoteSymbol} />{rights}</>;
+  if (!data) return <><FeeSummaryPending />{rights}</>;
   return <>
     <FeeSummary units={units} creator={data.creator} pool={data.pool} hidden={hidden} />
     {rights}

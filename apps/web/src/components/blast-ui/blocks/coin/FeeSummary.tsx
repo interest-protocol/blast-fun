@@ -34,12 +34,12 @@ export function FeeAmounts({ units, meme, quote, hidden }: Readonly<{ hidden?: b
 const LABELS = { outstanding: "Available", claimed: "Total claimed" } as const;
 
 /** The summary's two rows while its first read runs, so the cards under it stay where they are. */
-export function FeeSummaryPending({ symbol }: Readonly<{ symbol: string }>) {
+export function FeeSummaryPending() {
   return <SkeletonRegion label="Checking fees">
     <dl className={styles.feeSummary} aria-hidden="true">
       {Object.values(LABELS).map(label => <div key={label}>
         <dt>{label}</dt>
-        <dd><span className={styles.feeToken}><strong><SkeletonText>0.00 {symbol}</SkeletonText></strong></span></dd>
+        <dd><span className={styles.feeToken}><strong><SkeletonText>0.00 COIN</SkeletonText></strong></span></dd>
       </div>)}
     </dl>
   </SkeletonRegion>;
