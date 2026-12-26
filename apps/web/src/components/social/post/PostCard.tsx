@@ -180,7 +180,7 @@ function thesisIdentity(post: PostView, item: FeedItem, alone: boolean, callsign
 function profileStats(post: PostView): ReactNode {
   const stats = wellStats(post);
   if (!stats.length) return null;
-  return <div className={styles.profileStats}>
+  return <div className={styles.profileStats} data-figure-line="">
     {stats.map(({ label, value, tone }) => <span key={label}>{value != null && <>{label} <b data-tone={tone}>{value}</b></>}</span>)}
   </div>;
 }
