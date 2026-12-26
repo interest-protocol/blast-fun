@@ -1586,6 +1586,39 @@ test("a change of candle size with nothing cached shows the last price, marked, 
   assert.equal(shown(), null, "nor does it outlive its own limit");
 });
 
+// This fails if older history, landing after a single change, passes the last price for a confirmed one.
+test("the last price stays marked when a new candle size's history is from before it", async (t) => {
+  const { next: ended, lastPrices } = await afterTrade(t, answer(10));
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+  ended.client.stop();
+  const s = setup([CURVE], undefined, null, undefined, lastPrices);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.loads.shift()!.resolve(answer(11));
+  await settle();
+  const read = chartPriceRead(CURVE);
+  assert.deepEqual([read?.price, read?.provenance.checkpoint, read?.behindFence], ["2", 12, true]);
+});
+
+// This fails if a price from before a trade without one comes back once a priced trade, still waiting for history, has followed.
+test("a price that a trade without one ended does not return with the next candle size", async (t) => {
+  for (const heard of ["trade", "fence"]) {
+    const { next: ended, lastPrices } = await afterTrade(t, answer(10));
+    ended.client.stop();
+    const open = () => { const s = setup([CURVE], undefined, null, undefined, lastPrices); t.after(() => s.client.stop()); s.client.start(); return s; };
+    const loading = open();
+    if (heard === "trade") {
+      loading.source().ready(13);
+      loading.source().emit("market", { ...trade(14), trade: { ...trade(14).trade, price: null } });
+    } else loading.source().emit("status", { state: "live", pool_key: CURVE, checkpoint: 14, cursor: "14:0:0:0", price_missing: true, provenance: wireProvenance(14) });
+    loading.source().emit("market", trade(15));
+    loading.client.stop();
+    const next = open();
+    assert.equal(chartPriceRead(CURVE), null, heard);
+    next.client.stop();
+  }
+});
+
 // This fails if the candles of a new size, which cannot show a trade without a price, bring back the price from before it.
 test("a trade without a price keeps the next candle size blank until the stream has a price", async (t) => {
   const { next, lastPrices } = await afterTrade(t, answer(12));

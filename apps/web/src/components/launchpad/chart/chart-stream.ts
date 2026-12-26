@@ -616,7 +616,9 @@ export class ChartStream {
     for (const [key, pool] of this.pools) {
       if (pool.page || pool.priceMissing || !pool.newer || key === curve) continue;
       const { poolKey, price, cursor, provenance, retained } = pool.newer;
-      this.pendingPrices.set(key, { poolKey, price, cursor, provenance, quiet: true, behindFence: true, ...(retained && { retained }) });
+      // The mark stays with the price: history from before it confirms nothing.
+      pool.newer = { poolKey, price, cursor, provenance, quiet: true, behindFence: true, ...(retained && { retained }) };
+      this.pendingPrices.set(key, pool.newer);
       this.pending.add(key);
       this.publishPool(key);
     }
@@ -682,6 +684,8 @@ export class ChartStream {
     pool.priceHeld = false;
     pool.priced = false;
     pool.priceKept = false;
+    // At once: a priced trade can follow, and the last stream's older price must not come back then either.
+    if (pool.priceMissing) this.keepLastPrice(key, pool);
     publishChartPrice(key, null);
   }
 
