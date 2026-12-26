@@ -168,7 +168,7 @@ for (const scenario of ["no_pool", "quote request failure", "no_pool with a cach
     assert.ok(resolved > 0, "the picker used the dedicated route read before quoting");
     assert.ok(failedQuotes > 0, "Retry appeared after the aggregator reported no usable quote");
     if (scenario !== "quote request failure") {
-      await dialog.getByText("Code: no_pool.", { exact: true }).waitFor();
+      await dialog.getByText("Code: no_pool.", { exact: true }).waitFor({ state: "attached" });
     }
     const readsBeforeRetry = resolved;
     showCurve = true;
@@ -210,7 +210,7 @@ for (const initial of ["an unreadable launch", "another coin's migrated launch"]
 
     const dialog = swapDialog(await swapFor(home, CURVE_COIN));
     const code = initial === "an unreadable launch" ? "service_unavailable" : "trade_coin_mismatch";
-    await dialog.getByText(`Code: ${code}.`, { exact: true }).waitFor({ timeout: 15_000 });
+    await dialog.getByText(`Code: ${code}.`, { exact: true }).waitFor({ state: "attached", timeout: 15_000 });
     await dialog.getByRole("button", { name: /^Receive MOON\. Change coin/ }).waitFor();
     await dialog.getByRole("button", { name: "Retry", exact: true }).click();
     await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });

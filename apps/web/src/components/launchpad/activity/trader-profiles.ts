@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
+import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
 import { useQuery } from "@tanstack/react-query";
-import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
-  ACTIVITY_ID_PATTERN, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
-  type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
+  ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
+  type TraderProfile, type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
 } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
+import { batched } from "#web/lib/batched.ts";
+import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useLiveListening } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { recentTrades } from "./recent-trades";
@@ -21,6 +24,93 @@ export const TRADER_PROFILES_QUERY = "trader-profiles";
 
 export async function loadTraderProfiles(traders: readonly TraderProfileRequest[], signal: AbortSignal, request: typeof fetch = gatedFetch): Promise<TraderProfiles> {
   return (await loadTradeDetails(traders, signal, request)).profiles;
+}
+
+function traderQueryKey(trader: TraderProfileRequest) {
+  return [TRADER_PROFILES_QUERY, "trade", traderProfileKey(trader)];
+}
+
+function oneAnswer(trader: TraderProfileRequest, answers: TraderProfiles): TraderProfiles {
+  const key = traderProfileKey(trader);
+  return { [key]: answers[key] ?? null };
+}
+
+const FRESH_TRADE_MS = 60_000;
+/** On a busy coin the next trades come within this time, and go in the same read. */
+const SHARE_READ_MS = 4_000;
+const ASK_AGAIN_MS = 4_000;
+
+/**
+ * Rows that come into view together share reads. One read takes `RECENT_TRADES_LIMIT` traders at most. It names the
+ * wallets, so no two tabs share its answer: a fresh trade, or a swap that may be asked for only now (`useMayAsk`), waits
+ * a little for the next ones.
+ */
+const loadTrader = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+  const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+  return (trader) => oneAnswer(trader, answers);
+}, ({ timestampMs }) => Date.now() - timestampMs < FRESH_TRADE_MS + SHARE_READ_MS ? SHARE_READ_MS : 0);
+
+type TradeOfTrader = Pick<ActivityRow, "actor" | "timestampMs" | "kind" | "position">;
+
+function traderOf({ actor, timestampMs }: TradeOfTrader): TraderProfileRequest {
+  return { address: actor ?? "", timestampMs };
+}
+
+/** A server a few seconds behind has no row for a new trade yet. That says "not yet", so it is asked once more. */
+async function nameOfTrade(position: string) {
+  const ask = () => loadTraderName(position, AbortSignal.timeout(15_000));
+  try {
+    return await ask();
+  } catch (error) {
+    if (!(error instanceof TraderNameMissing)) throw error;
+  }
+  await new Promise<void>((resolve) => scheduleDelay(resolve, ASK_AGAIN_MS));
+  return ask();
+}
+
+/**
+ * Who made one trade. A curve trade is asked for by its position: one address in every tab, which the edge answers, so
+ * the server reads each trade once however many tabs show it. The server has no such row for a pool's swap, and may
+ * have none for a curve trade: those are asked for by wallet, which no two tabs share.
+ */
+export async function loadTraderOfTrade(trade: TradeOfTrader): Promise<TraderProfiles> {
+  const trader = traderOf(trade);
+  if (isVenueSwap(trade) || !ACTIVITY_ID_PATTERN.test(trade.position)) return loadTrader(trader);
+  try {
+    const answer = await nameOfTrade(trade.position);
+    return { [traderProfileKey(trader)]: answer && "profile" in answer ? answer.profile : answer };
+  } catch (error) {
+    if (error instanceof TraderNameMissing) return loadTrader(trader);
+    throw error;
+  }
+}
+
+/**
+ * Whether a row in view may ask who made its trade. A pool's swap is asked for by wallet, so every tab sends its own
+ * read: it waits until the swap is a minute old. On a busy coin it has left the screen by then.
+ */
+function useMayAsk(trade: TradeOfTrader, seen: boolean): boolean {
+  const { timestampMs } = trade;
+  const [due, setDue] = useState(() => !isVenueSwap(trade) || Date.now() - timestampMs >= FRESH_TRADE_MS);
+  useEffect(() => {
+    if (seen && !due) return scheduleDelay(() => setDue(true), timestampMs + FRESH_TRADE_MS - Date.now());
+  }, [seen, due, timestampMs]);
+  return seen && due;
+}
+
+/**
+ * Who made one trade older than the newest few, asked for once, when its row is seen (`useMayAsk`). The answer is about
+ * the trade's own time, so it stands for the visit. The chart reads it too (`TRADER_PROFILES_QUERY`), so a wallet has
+ * one name in both places.
+ */
+export function useTraderProfile(row: TradeOfTrader, seen: boolean): TraderProfile | null {
+  const trader = traderOf(row);
+  const mayAsk = useMayAsk(row, seen);
+  const { data } = useQuery({
+    queryKey: traderQueryKey(trader), queryFn: () => loadTraderOfTrade(row),
+    enabled: mayAsk && row.actor !== null, staleTime: Infinity, retry: false,
+  }, useAppQueryClient());
+  return data?.[traderProfileKey(trader)] ?? null;
 }
 
 /** One bounded read for names and sell results. An older API rejects the optional cursor. */
@@ -89,10 +179,12 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
   const listening = useLiveListening();
   const query = useQuery({
     queryKey: [TRADER_PROFILES_QUERY, launchId, active],
-    queryFn: async ({ signal }) => ({
-      ...await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)])),
-      positions: traders.flatMap(({ position }) => position ?? []),
-    }),
+    queryFn: async ({ signal }) => {
+      const details = await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
+      // A new trade pushes the last of these down the list: it keeps its answer there, and is not asked for again.
+      for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
+      return { ...details, positions: traders.flatMap(({ position }) => position ?? []) };
+    },
     enabled: active && traders.length > 0,
     retry: false,
     gcTime: 0,

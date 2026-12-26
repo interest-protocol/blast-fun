@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { ProfileActivity } from "./post/own-profile-activity.ts";
@@ -286,7 +287,7 @@ function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
   }
   return <>
     <p role="alert">
-      {diagnosticMessage(hasRows ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", details)}
+      <DiagnosticText message={diagnosticMessage(hasRows ? "Couldn’t load more theses. What’s shown above is unchanged." : "Couldn’t load theses. Check your connection and try again.", details)} />
     </p>
     <KitButton onClick={retry}>Try again</KitButton>
   </>;

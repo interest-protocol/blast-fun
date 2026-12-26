@@ -1,6 +1,7 @@
 import { createElement, type ComponentProps, type ReactNode } from "react";
 
 import { warmCoinChart } from "#web/components/charts/kline/coin-renderer.ts";
+import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 
 import type { CoinPicture } from "./CoinOpening.tsx";
 
@@ -16,12 +17,17 @@ export function onCoinFrame(onLoad: () => void) {
   return () => { show = undefined; };
 }
 
-/** The code a coin page needs whichever coin it is: the frame of a pressed row and the chart's renderer. */
+/** The page's own code, which its first press otherwise waits for after the server has answered. Code only, no coin is read. */
+function warmCoinScreen() {
+  void import("./coin-page-code.ts").catch(noFrame);
+}
+
+/** The code a coin page needs whichever coin it is: the frame of a pressed row, the chart's renderer and the page itself. */
 export function warmCoinPage() {
   warmCoinChart();
   if (loaded) return;
   void import("./CoinOpening.tsx").then(({ CoinOpening, CoinPicture }) => {
     loaded = ({ cover, ...props }) => cover ? createElement(CoinOpening, props) : createElement(CoinPicture, props);
     show?.();
-  }, noFrame);
+  }, noFrame).then(() => idleCode(warmCoinScreen));
 }

@@ -7,6 +7,7 @@ import { headerDollars } from "#web/components/blast-ui/header-figures.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
 import type { QuickPay } from "../app-home-model";
+import { balanceDollars } from "../desktop/desktop-home-model";
 import { heldUsd, type SellPlan } from "./portfolio-model.ts";
 
 /** One coin the trader could sell, with what is left of it. */
@@ -179,6 +180,24 @@ export function payoutDollars(atoms: bigint, payout: QuickPay, rate: number | nu
   return rate === null ? null : Number(atoms) / 10 ** quickPayCoin(payout).decimals * rate;
 }
 
+/** What a sale pays, as the button and the list both say it, rounded down: "~$1,020", its cents under a dollar, and nothing without a figure. */
+export function saleDollars(usd: number | null): string | null {
+  if (usd === null || usd <= 0) return null;
+  if (usd < 0.01) return "<$0.01";
+  // The small part keeps a whole cent whole: 0.29 * 100 is 28.999999999999996.
+  const text = usd < 1 ? balanceDollars(Math.floor(usd * 100 + 1e-6) / 100) : headerDollars(usd);
+  return text === null ? null : `~${text}`;
+}
+
+/**
+ * Whether a coin the list may sell has no price here. The list asks our server too for one the browser cannot price.
+ * A coin nobody prices does not count: one worthless coin sent to a wallet would take the button's figure away.
+ */
+function lacksPrice({ coin, estimate }: SellAllRow): boolean {
+  if (!tickedFirst(coin)) return false;
+  return !estimate || (estimate.status === "unread" && coin.usd !== null);
+}
+
 /**
  * The button's figure: what the list behind it says you get before a tick is changed. Null until every coin it ticks
  * has its price. What the coins are worth is no stand-in: a coin nobody buys still has a price. Between two asks a
@@ -186,12 +205,12 @@ export function payoutDollars(atoms: bigint, payout: QuickPay, rate: number | nu
  */
 export function sellAllFigure({ coins, estimates, payout, payoutUsd }: Readonly<{ coins: readonly SellAllCoin[]; estimates: ReadonlyMap<string, SellAllEstimate>; payout: QuickPay; payoutUsd: number | null }>): string | null {
   const rows = coins.map((coin) => sellAllRow(coin, { estimate: estimates.get(coin.coinType) }));
-  if (rows.some(({ picked, estimate }) => picked && !estimate)) return null;
+  if (rows.some(lacksPrice)) return null;
   let usd = 0;
   for (const { coin, estimate } of sellAllPicks(rows)) {
     const paid = coin.usd !== null && estimate.share !== null ? coin.usd * estimate.share : payoutDollars(estimate.out, payout, payoutUsd);
     if (paid === null) return null;
     usd += paid;
   }
-  return usd < 1 ? null : headerDollars(usd);
+  return saleDollars(usd);
 }

@@ -20,12 +20,13 @@ import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/Coin
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
-import { sameCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
+import { sameCoin, writtenCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 
 import { homeCoinHref, homeCoinKey, raiseFigures, rankVolume, SPOKEN_WINDOW, usdText, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
 import { recentVolumeOf, type TapeTrades, type Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
+import type { RowBuy } from "./phone-home-model.ts";
 import type { RankedTrendingCoin } from "./use-trending-page.ts";
 import { coinStatsOf, creatorView, type WindowTrades } from "./trader-stats.ts";
 
@@ -596,6 +597,23 @@ type LiveRow = Readonly<{ row: AppHomeCoin; figures: LiveFigures; quickSell?: Qu
 /** Whether a live update leaves a row as it is drawn now, with the same press. */
 export function sameRow<Props extends LiveRow>(before: Props, after: Props): boolean {
   return sameCoin({ ...before, figures: writtenFigures(before.row, before.figures) }, { ...after, figures: writtenFigures(after.row, after.figures) });
+}
+
+type WrittenRow = LiveRow & HomeCoinViewContext & Readonly<{ buy: RowBuy | null }>;
+
+/** What a row draws and does, without the data behind it: Home's clock and each new read carry newer times that no row writes. */
+function written<Props extends WrittenRow>({ row, figures, nowMs, trail, buy, ...props }: Props) {
+  const coin = homeCoinView(row, figures, { column: props.column, hot: props.hot, standout: props.standout, nowMs, trail });
+  const priced = buy?.action.coin;
+  return {
+    ...props, coin: writtenCoin(coin),
+    buy: buy && priced && { ...buy, action: { ...buy.action, coin: { ...priced, usd_price: priced.usd_price && readableUsdPrice(priced.usd_price) } } },
+  };
+}
+
+/** `sameRow` for a row that draws only its `homeCoinView` and its buy, and hands its data to nothing else. */
+export function sameWrittenRow<Props extends WrittenRow>(before: Props, after: Props): boolean {
+  return sameRow(before, after) || sameCoin(written(before), written(after));
 }
 
 /** A saved coin with a kept price and no market here (SUI): the read names no venue, so it has no cap, volume or trades. */

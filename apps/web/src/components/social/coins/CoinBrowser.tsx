@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SearchIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { CoinRowsLoading } from "./CoinRowsLoading";
@@ -57,7 +58,7 @@ export function CoinBrowser({ coins, mode, load, state, onState, children, owned
 }
 
 function CoinBrowserRows({ result, search, hideSmall, retry, children, clear }: Readonly<{ clear: () => void; result?: { error?: string; result?: HoldingsPage }; search: string; hideSmall: boolean; retry: () => void; children: (coins: readonly WalletCoinView[]) => ReactNode }>) {
-  if (result?.error) return <EmptyState action={<KitButton onClick={retry} size="xs">Try again</KitButton>} role="alert" title={result.error} />;
+  if (result?.error) return <EmptyState action={<KitButton onClick={retry} size="xs">Try again</KitButton>} role="alert" title={<DiagnosticText message={result.error} />} />;
   if (!result?.result) return <CoinRowsLoading label="Loading your coins" />;
   if (result.result.coins.length) return children(result.result.coins);
   if (search) return <EmptyState icon={<SearchIcon />} action={<KitButton onClick={clear}>Clear search</KitButton>} role="status" title="No matching coins">{hideSmall ? "Try another search or show small balances in Portfolio." : "Try another search."}</EmptyState>;

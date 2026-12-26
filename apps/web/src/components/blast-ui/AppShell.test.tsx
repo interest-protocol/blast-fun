@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import type { ReactNode } from "react";
@@ -9,6 +10,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 
 import { FeelProvider } from "#web/components/blast-feel/FeelProvider.tsx";
 import { HomeDock } from "#web/components/social/HomeDock.tsx";
+import { SocialNotFound } from "#web/components/social/SocialPlaceholders.tsx";
 import { AppShell } from "./AppShell";
 import { DesktopHeader } from "./blocks/home/desktop/DesktopHeader";
 import { PhoneHeader } from "./blocks/home/phone/PhoneHeader";
@@ -33,7 +35,7 @@ function shell(props: Partial<Parameters<typeof AppShell>[0]> = {}, pathname = "
     pathname,
     <FeelProvider>
       <AppShell notificationsHref="/notifications" phoneChrome={null} signedIn viewer={KAI} {...props}>
-        <p>page</p>
+        {props.children ?? <p>page</p>}
       </AppShell>
     </FeelProvider>,
   );
@@ -155,6 +157,22 @@ test("only pages with a populated right rail reserve a desktop column", () => {
   for (const path of ["/presale/project", "/invites"]) {
     assert.match(shell({ aside: <p>Page rail</p> }, path), /Page rail/);
   }
+});
+
+test("a right column with nothing in it is not kept, except beside a presale whose side box is on its way", () => {
+  const css = readFileSync(new URL("./AppShell.module.css", import.meta.url), "utf8");
+  const selectors = [...css.matchAll(/^ {2}(\.(?:shell|main):has\([^{]*\.asideCards:empty[^{]*) \{/gm)].map(([, selector]) => selector!.replace(/:global\((\[[^\]]*\])\)/g, "$1"));
+  assert.equal(selectors.length, 2, "the shell gives the column up, and the page the gap beside it");
+  const full = (props: Parameters<typeof shell>[0], path: string) => {
+    const page = new JSDOM(shell(props, path)).window.document;
+    return selectors.map((selector) => page.querySelector(selector) !== null);
+  };
+  // A parallel slot is an element even when it draws nothing, so only the page itself can tell.
+  const Nothing = () => null;
+  assert.deepEqual(full({ aside: <Nothing />, children: <SocialNotFound /> }, "/presale/new"), [true, true], "a missing presale");
+  assert.deepEqual(full({ aside: null }, "/presale/0x1/receipt/0x2"), [true, true], "a receipt");
+  assert.deepEqual(full({ aside: <p>Side box</p> }, "/presale/0x1"), [false, false], "a presale");
+  assert.deepEqual(full({ aside: <Nothing />, children: <div data-sale-page="" /> }, "/presale/0x1"), [false, false], "a presale still opening");
 });
 
 test("the public leaderboard has its own rail selection and the full page column", () => {

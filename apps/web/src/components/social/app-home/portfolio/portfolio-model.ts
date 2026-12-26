@@ -94,6 +94,31 @@ export function liveCoin(coin: PortfolioCoin, price: number | null | undefined):
   };
 }
 
+/**
+ * The balances are read but not their prices: the wallet's SUI has none, or nothing it holds does. What is left to
+ * count (presale money, some USDC) would pass for the whole wallet, so its total waits for the full read.
+ */
+export function walletUnpriced(portfolio: SocialPortfolio | null): boolean {
+  if (!valuationHoldingsReady(portfolio)) return false;
+  const { balances, coins, coin_summary: compact } = portfolio;
+  if (balances.sui.atoms !== "0") return balances.sui.usd === null;
+  if (balances.usdc.atoms !== "0") return false;
+  if (compact) return compact.value_usd === null && !compact.has_priced_holdings;
+  const held = coins.filter(needsQuote);
+  return held.length > 0 && held.every((coin) => coin.value_usd === null);
+}
+
+/** The full read failed and the prices never came: no total, rather than one that leaves the wallet out. */
+export function withoutSubtotal(state: PortfolioSummaryState): PortfolioSummaryState {
+  if (state.status !== "ready") return state;
+  return { status: "ready", summary: { ...state.summary, total_usd: null, known_value_usd: undefined, known_breakdown: undefined, today: null } };
+}
+
+/** The figures of a read that could not be repeated: they stay, and say that they are old. */
+export function outdatedFigures(state: PortfolioSummaryState): PortfolioSummaryState {
+  return state.status === "ready" && portfolioValue(state.summary) !== null ? { status: "ready", summary: { ...state.summary, outdated: true } } : state;
+}
+
 type HoldingsRead = Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number | undefined }>;
 
 /** A full wallet read can price its own rows when it is as new as the short read, or newer. */
@@ -369,8 +394,8 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   return [...cash, ...(coins ?? []).map((coin) => walletHolding(coin, hidden))];
 }
 
-/** Positions can request membership. Only a visible wallet or trading rows need its live prices. */
-export function holdingsDemand(open: boolean, walletOpen: boolean, rowTrades: boolean, filterPositions: boolean) {
+/** Positions can request membership, and a wallet read without its prices asks for them. Only a visible wallet or trading rows need its live prices. */
+export function holdingsDemand(open: boolean, walletOpen: boolean, rowTrades: boolean, filterPositions: boolean, unpriced = false) {
   const prices = open || walletOpen || rowTrades;
-  return { prices, read: prices || filterPositions, refresh: rowTrades || filterPositions };
+  return { prices, read: prices || filterPositions || unpriced, refresh: rowTrades || filterPositions };
 }

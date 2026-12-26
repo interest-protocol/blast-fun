@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type Rea
 
 import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
+import { SEARCH_KEYBOARD } from "./search-keyboard.ts";
 import { useStateReveal } from "./form-motion.tsx";
 
 type FieldLook = {
@@ -116,7 +117,7 @@ export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "
 
 /** The input inside a `FieldBox`; the box gives it its look. Name it with `aria-label` or a `FieldGroup` label. */
 export function FieldBoxInput({ line = false, className, ...props }: FieldBoxInputProps) {
-  return <input {...props} className={clsx(line && styles.line, className) || undefined} type={props.type ?? "text"} />;
+  return <input {...(props.type === "search" && SEARCH_KEYBOARD)} {...props} className={clsx(line && styles.line, className) || undefined} type={props.type ?? "text"} />;
 }
 
 export type FieldGroupProps = {

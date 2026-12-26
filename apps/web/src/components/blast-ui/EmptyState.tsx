@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+import { DiagnosticText } from "./DiagnosticText.tsx";
 import { ListIcon } from "./Icons.tsx";
 import styles from "./EmptyState.module.css";
 
@@ -64,7 +65,7 @@ export function EmptyState({
     <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
       {illustration ?? (cue ? <span aria-hidden="true" className={styles.icon}>{cue}</span> : null)}
       <Title className={styles.title}>{title}</Title>
-      {children ? <p className={styles.body}>{children}</p> : null}
+      {children ? <p className={styles.body}>{typeof children === "string" ? <DiagnosticText message={children} /> : children}</p> : null}
       {action ? <div className={styles.action}>{action}</div> : null}
     </div>
   );

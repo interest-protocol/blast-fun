@@ -214,6 +214,8 @@ export function useHomeWalletPortfolio(enabled = true, demandHoldings = false) {
     walletCount,
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
+    /** The wallet was read before, and the last try to read it again failed. */
+    outdated: Boolean(address) && scoped.isError && Boolean(scoped.data),
     summaryUpdatedAt: address ? scoped.dataUpdatedAt : 0,
     holdingsMessage: address && scoped.isError ? publicErrorMessage(scoped.error, "Portfolio unavailable.") : undefined,
     retryHoldings: () => {

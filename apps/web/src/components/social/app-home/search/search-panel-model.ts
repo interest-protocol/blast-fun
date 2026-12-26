@@ -74,7 +74,57 @@ export function coinMatches(coins: readonly HomeCoinView[], found: readonly Sear
   for (const coin of homeMatches) {
     if (!matches.has(coin.address)) matches.set(coin.address, { home: withMarks(coin) });
   }
-  return realCoinsFirst([...matches.values()], term, (match) => rankedListing("found" in match ? match.found : homeListing(match.home)));
+  return realCoinsFirst([...matches.values()], term, rankedOf);
+}
+
+const rankedOf = (match: CoinMatch) => rankedListing("found" in match ? match.found : homeListing(match.home));
+const coinOf = (match: CoinMatch) => ("home" in match ? match.home.address : match.found.coinType);
+
+/**
+ * The coins on screen for one term: each stays where it first stood, and what the answer or a live change of Home
+ * brings comes below, so a tap never lands on a row that has just moved in. The best `limit` always show; past twice
+ * that, the last of the others leave, and what comes for them takes their places.
+ */
+export function standingCoins(standing: readonly CoinMatch[], ranked: readonly CoinMatch[], limit: number, term: string): CoinMatch[] {
+  const now = new Map(ranked.map((match) => [coinOf(match), match]));
+  const best = new Set(ranked.slice(0, limit).map(coinOf));
+  const placed = new Set(standing.map(coinOf));
+  const others = [...placed].filter((coin) => !best.has(coin)).slice(0, 2 * limit - best.size);
+  const kept = new Set([...best, ...others]);
+  const coming = ranked.slice(0, limit).filter((match) => !placed.has(coinOf(match))).values();
+  const inPlace = standing.flatMap((match) => kept.has(coinOf(match)) ? now.get(coinOf(match)) ?? offHome(match) : coming.next().value ?? []);
+  return realTickerFirst([...inPlace, ...coming], term);
+}
+
+/** Whether two lists hold the same coins in the same places. */
+export function sameCoins(a: readonly CoinMatch[], b: readonly CoinMatch[]): boolean {
+  return a.length === b.length && a.every((match, at) => coinOf(match) === coinOf(b[at]!));
+}
+
+/**
+ * The one move among rows on screen: the coins whose ticker is the typed word share their places anew, real ones first.
+ * A tap meant for a copy then opens the coin it copies.
+ */
+function realTickerFirst(matches: readonly CoinMatch[], term: string): CoinMatch[] {
+  const named = (match: CoinMatch) => ("home" in match ? match.home : match.found).symbol.toLowerCase() === term;
+  const inOrder = realCoinsFirst(matches.filter(named), term, rankedOf).values();
+  return matches.map((match) => named(match) ? inOrder.next().value! : match);
+}
+
+/** A coin that Home stopped listing: its figures are then read as a found coin's are. */
+function offHome(match: CoinMatch): CoinMatch {
+  if (!("home" in match)) return match;
+  const { verified, postQuantum, href } = match.home;
+  return { found: { ...pickedListing(homeCoinRow(match.home))!, verifiedTeam: verified, ...(postQuantum && { postQuantum }) }, href };
+}
+
+/**
+ * Enter was pressed on the first coin before the answer, and the answer names the typed ticker better: the coin itself
+ * instead of one that only holds the letters, or a checked one instead of a copy. The trader then picks between them.
+ */
+export function namesTickerBetter(coins: readonly SearchPanelRow[], pressed: SearchPanelRow, term: string): boolean {
+  const fit = (row: SearchPanelRow) => (row.sub.toLowerCase() === term ? 2 : 0) + (row.verified || row.verifiedCommunity ? 1 : 0);
+  return coins.some((row) => fit(row) >= 2 && fit(row) > fit(pressed));
 }
 
 /** Some Home rows do not know the coin's marks: the search service does. */
@@ -236,6 +286,8 @@ export type PanelInput = Readonly<{
   coins: readonly SearchPanelRow[];
   people: readonly SearchPanelRow[];
   posts: readonly SearchPanelRow[];
+  /** The coins and people the term asks for are read, or could not be. */
+  answered: boolean;
 }>;
 
 /** Match the original input before searchTerm strips a leading @ or $. Wallets stay out of saved picks. */
@@ -266,16 +318,22 @@ export function recentRows(picks: readonly SearchPanelRow[], topic: SearchTopic)
     .slice(0, 3);
 }
 
-/** The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. */
-export function panelGroups({ raw, topic, recents, coins, people, posts }: PanelInput): SearchPanelGroup[] {
+/**
+ * The groups in the board's order and sizes. Coins answer a term; with none typed the Hot strip shows them. In All,
+ * people and theses wait for the answer: whatever stood there before it would be pushed away from under a finger. A
+ * pasted address is known at once, so its wallet stands first and the coins that come in later go below it.
+ */
+export function panelGroups({ raw, topic, recents, coins, people, posts, answered }: PanelInput): SearchPanelGroup[] {
   const term = searchTerm(raw);
   const all = topic === "all";
   const limit = coinRowLimit(topic);
   const groups: SearchPanelGroup[] = [];
   if (!term) groups.push({ id: "recent", title: "Recent", rows: recentRows(recents, topic) });
-  if (term && (all || topic === "coins")) groups.push({ id: "coins", title: "Coins", rows: coins.slice(0, limit) });
-  if (all || topic === "people") groups.push({ id: "people", title: "People", rows: withWallet(raw, people).slice(0, all ? 3 : limit) });
-  if (all || topic === "posts") groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
+  const below = answered || !all;
+  const coinGroup = { id: "coins", title: "Coins", rows: term && (all || topic === "coins") ? coins : [] };
+  const peopleGroup = { id: "people", title: "People", rows: all || topic === "people" ? withWallet(raw, below ? people : []).slice(0, all ? 3 : limit) : [] };
+  groups.push(...(searchedAddress(raw) ? [peopleGroup, coinGroup] : [coinGroup, peopleGroup]));
+  if (below && (all || topic === "posts")) groups.push({ id: "posts", title: "Theses", rows: posts.slice(0, all ? 3 : limit) });
   return groups.filter((group) => group.rows.length);
 }
 

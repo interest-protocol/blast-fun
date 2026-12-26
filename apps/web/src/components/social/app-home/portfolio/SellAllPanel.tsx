@@ -8,7 +8,7 @@ import type { TradeBatchReason } from "@blast/core/modules/social/contracts/trad
 import { SellAllFor } from "#web/components/blast-ui/blocks/home/portfolio/SellAll.tsx";
 import { SellAllForm, type SellAllLine } from "#web/components/blast-ui/blocks/home/portfolio/SellAllForm.tsx";
 import { quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
-import { headerAmount, headerDollars } from "#web/components/blast-ui/header-figures.ts";
+import { headerAmount } from "#web/components/blast-ui/header-figures.ts";
 import type { ActionBlock } from "#web/components/blast-ui/kit/MainAction.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-trade-context.ts";
@@ -21,7 +21,7 @@ import { impactText, impactTone } from "../../trades/trade-quote-view.ts";
 import type { QuickPay } from "../app-home-model";
 import { sheetDollars } from "../desktop/desktop-home-model";
 import type { CurveChain } from "./sell-all-estimate.ts";
-import { lossBps, payoutDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
+import { lossBps, payoutDollars, saleDollars, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllGroups, type SellAllRow, type SellAllSource } from "./sell-all-model.ts";
 import { runSellAll } from "./sell-all-run.ts";
 import { usePortfolioSales, type ManySale } from "./use-portfolio-sales.tsx";
 import { useSellAllPrices } from "./use-sell-all-prices.ts";
@@ -211,9 +211,9 @@ function lineOf({ coin, picked, estimate, note }: SellAllRow, { coins, usd }: Fi
 function factsOf(picks: Parameters<typeof sellAllTotals>[0], waiting: boolean, { coins, usd, payout }: Figures): readonly FormFact[] {
   const { out, minOut } = sellAllTotals(picks);
   // USDC says its dollars itself.
-  const dollars = payout === "sui" && out > 0n ? headerDollars(usd(out)) : null;
+  const dollars = payout === "sui" ? saleDollars(usd(out)) : null;
   return [
-    { label: "You get", value: waiting ? null : `${dollars ? `~${dollars} · ` : ""}${coins(out)}`, total: true },
+    { label: "You get", value: waiting ? null : `${dollars ? `${dollars} · ` : ""}${coins(out)}`, total: true },
     { label: "At least", value: waiting ? null : coins(minOut) },
   ];
 }

@@ -7,6 +7,7 @@ import type { HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
 import type { DesktopListContext } from "./desktop/DesktopHomeLists.tsx";
+import type { BuyModeFaceHandle } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import type { QuickBuyTap } from "./use-quick-buy.ts";
 import type { ComponentProps, ReactNode } from "react";
 
@@ -32,6 +33,7 @@ const { HOME_PAGE_DEFAULT } = await import("@blast/core/modules/social/contracts
 const { shownRows } = await import("./desktop/desktop-home-model.ts");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
 const { PhoneHome } = await import("./PhoneHome");
+const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
 
 // TanStack tells a list about its answer on a later task; here `act` sees it.
 notifyManager.setScheduler(queueMicrotask);
@@ -57,17 +59,17 @@ const PERSONAL = {
 } as unknown as ComponentProps<typeof LaunchesPanel>["personal"];
 
 type Tab = "launches" | "trending";
-type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid"; following?: boolean }>;
+type Shown = Readonly<{ coins: readonly AppHomeCoin[]; tab: Tab; tap?: QuickBuyTap; view: "list" | "grid"; following?: boolean; nowMs?: number; buyMode?: string | null }>;
 
 /** The desktop lists under a page that makes every figure, Sell and coin again on each update, as Home does. */
-function Desktop({ coins, tab, tap = noop, view, following = false }: Shown) {
+function Desktop({ coins, tab, tap = noop, view, following = false, nowMs = NOW, buyMode = null }: Shown) {
   const ctx: DesktopListContext = {
-    home: useHomeController({ ...APP_HOME_DEFAULT_PREFS, view }, noop), balances: { sui: "9000000000", usdc: "0" }, buyMode: null, nowMs: NOW, tap, trading: true,
+    home: useHomeController({ ...APP_HOME_DEFAULT_PREFS, view }, noop), balances: { sui: "9000000000", usdc: "0" }, buyMode, nowMs, tap, trading: true,
     quickSell: () => ({ held: true, onSell: () => {} }),
   };
   const shared = { ...ctx, onMore: noop, presses: 0, tradeHistory: HISTORY, view };
   if (tab === "trending") return <TrendingPanel {...shared} board={null} filter={{ ranges: {} }} following={following} live={false} myCoins={false} onAll={noop} onFollowing={noop} onMyCoins={noop} onWindow={noop} signedOut window="24h" />;
-  return <LaunchesPanel {...shared} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs: NOW })}
+  return <LaunchesPanel {...shared} board={{ new: coins.map((row) => ({ ...row })), graduating: [], graduated: [] }} figuresOf={(row) => liveFigures(row, { nowMs })}
     live={{ arrivals: { seq: 0, items: [] }, trails: new Map(), health: "live" } as unknown as ComponentProps<typeof LaunchesPanel>["live"]}
     paid={{ coins: [], until: new Map(), clockMs: NOW }} personal={PERSONAL} pops={new Map()}
     read={{ data: {}, isError: false, isPending: false } as unknown as ComponentProps<typeof LaunchesPanel>["read"]} staleLaneBoard={false} stats={new Map()} />;
@@ -106,6 +108,7 @@ function page(t: TestContext) {
     </AppRouterContext>))),
     order: () => rows().map(([symbol]) => symbol),
     text: (symbol: string) => row(symbol).textContent ?? "",
+    boosted: (symbol: string) => row(symbol).querySelector('button[aria-label^="Boosted"]') !== null,
     /** The class that rolls a changed digit in. */
     digits: (symbol: string) => row(symbol).querySelector(".rl")?.className,
     buy: (symbol: string) => act(async () => { row(symbol).querySelector<HTMLElement>('button[aria-label^="Quick buy"]')!.click(); }),
@@ -136,6 +139,34 @@ for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone"
     assert.deepEqual(drawn(), ["DOG"]);
     await update([{ ...up, progress_bps: 1_500 }, cat, owl]);
     assert.deepEqual(order(), ["DOG", "CAT", "OWL"]);
+  });
+}
+
+for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone", "list"], ["phone", "grid"]] as const) {
+  test(`${screen} Launches ${view}: the board's next read, with the same numbers and only newer times, draws nothing`, async (t) => {
+    const { client, drawn, show, text } = page(t);
+    const read = (coins: readonly AppHomeCoin[], at: number) => {
+      client.setQueryData(queryKeys.appHome(LAUNCHES_WINDOW), { window: LAUNCHES_WINDOW, clock_ms: at, columns: { new: coins, graduating: [], graduated: [] }, as_of: { ...asOf, timestamp_ms: at } } as unknown as AppHome);
+      return show(screen === "desktop" ? <Desktop coins={coins} nowMs={at} tab="launches" view={view} /> : <Phone tab="launches" view={view} />);
+    };
+    const later = (row: AppHomeCoin, at: number) => ({
+      ...row, price_as_of_ms: at, holders_as_of_ms: at, activity: { ...row.activity, from_ms: at - 86_400_000, to_ms: at },
+      live_inputs: { ...row.live_inputs, price_checkpoint: at, baselines_until_ms: at + 600_000 },
+    }) as AppHomeCoin;
+    const old = (symbol: string, price: number) => ({ ...coin(symbol, price), launched_ms: NOW - 3 * 3_600_000 });
+    const [cat, dog, owl] = [old("CAT", 0.000025), old("DOG", 0.00002), old("OWL", 0.000015)];
+    await read([cat, dog, owl], NOW);
+    assert.deepEqual(drawn(), ["CAT", "DOG", "OWL"]);
+    const next = NOW + 30_000;
+    await read([later(cat, next), later(dog, next), later(owl, next)], next);
+    assert.deepEqual(drawn(), []);
+    await read([later(cat, next), { ...later(dog, next), holders: 11 }, later(owl, next)], next);
+    assert.match(text("DOG"), /11/);
+    assert.deepEqual(drawn(), ["DOG"]);
+    if (screen === "desktop") {
+      await read([cat, { ...dog, holders: 11 } as AppHomeCoin, owl], NOW + 3_600_000);
+      assert.deepEqual(drawn(), ["CAT", "DOG", "OWL"], "an hour later every age reads 4h");
+    }
   });
 }
 
@@ -216,6 +247,92 @@ for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone"
     assert.deepEqual(buys[2], buys[0], "from a row drawn again");
   });
 }
+
+test("desktop Trending list in Blast mode: an update draws only the coin whose numbers changed, and a press trades each coin as it is now", async (t) => {
+  t.mock.method(MarketStreamHub.prototype, "subscribe", () => ({ state: () => "live", ready: () => true, stop: noop }));
+  const { client, drawn, show, text } = page(t);
+  const faces = new Map<string, BuyModeFaceHandle>();
+  const register = (_: Element, face: BuyModeFaceHandle) => {
+    const { symbol } = face.coin();
+    faces.set(symbol, face);
+    return () => { faces.delete(symbol); };
+  };
+  // Home keeps one `tap`; what it is handed is the coin as the last update left it.
+  const bought: [string, unknown][] = [];
+  const tap: QuickBuyTap = (buy, picked) => { bought.push([picked.symbol, buy.action.coin.decimals]); };
+  const update = (coins: readonly AppHomeCoin[]) => {
+    client.setQueryData(trendingPageOptions("24h", "trending", shownRows("trending", 0)).queryKey, {
+      coins, total: coins.length, page: 1, pages: 1, next_cursor: null, clock_ms: NOW, window: "24h", as_of: asOf,
+    } as unknown as HomeCoinsPage);
+    return show(<BuyModeFaces value={register}><Desktop buyMode="0xme" coins={coins} tab="trending" tap={tap} view="list" /></BuyModeFaces>);
+  };
+  const [cat, dog] = [coin("CAT", 0.000025, NOW, "migrated"), coin("DOG", 0.00002, NOW, "migrated")];
+  await update([cat, dog]);
+  assert.deepEqual(drawn(), ["CAT", "DOG"]);
+  assert.deepEqual([...faces.keys()].sort(), ["CAT", "DOG"]);
+  await update([{ ...cat }, { ...dog }]);
+  assert.deepEqual(drawn(), [], "the same numbers again");
+  await act(async () => faces.get("CAT")!.coin().buy.send(0));
+  await update([{ ...cat, decimals: 6 }, { ...dog }]);
+  await act(async () => faces.get("CAT")!.coin().buy.send(0));
+  assert.deepEqual(bought.map(([symbol]) => symbol), ["CAT", "CAT"]);
+  assert.deepEqual(bought.map(([, decimals]) => decimals), [9, 6], "a press hands over the coin of the last update");
+  drawn();
+  await update([{ ...cat }, coin("DOG", 0.000045, NOW, "migrated")]);
+  assert.match(text("DOG"), /\$9K/);
+  assert.deepEqual(drawn(), ["DOG"]);
+  assert.equal(faces.get("CAT")!.coin().buy.blocked, undefined);
+  await update([{ ...cat, tradable: false } as AppHomeCoin, dog]);
+  assert.equal(faces.get("CAT")!.coin().buy.blocked, "Can’t trade this coin here");
+});
+
+for (const [screen, view] of [["desktop", "list"], ["desktop", "grid"], ["phone", "list"], ["phone", "grid"]] as const) {
+  test(`${screen} Trending ${view}: the next read of the list, with the same coins in the same places, draws nothing`, async (t) => {
+    t.mock.method(MarketStreamHub.prototype, "subscribe", () => ({ state: () => "live", ready: () => true, stop: noop }));
+    const { boosted, client, drawn, show, text } = page(t);
+    const read = (coins: readonly AppHomeCoin[], at: number) => {
+      client.setQueryData(trendingPageOptions("24h", "trending", screen === "desktop" ? shownRows("trending", 0) : HOME_PAGE_DEFAULT).queryKey, {
+        coins, total: coins.length, page: 1, pages: 1, next_cursor: null, clock_ms: at, window: "24h", as_of: { ...asOf, timestamp_ms: at },
+      } as unknown as HomeCoinsPage);
+      return show(screen === "desktop" ? <Desktop coins={coins} tab="trending" view={view} /> : <Phone tab="trending" view={view} />);
+    };
+    const [cat, dog] = [coin("CAT", 0.000025, NOW, "migrated"), coin("DOG", 0.00002, NOW, "migrated")];
+    await read([cat, dog], NOW);
+    assert.deepEqual(drawn(), ["CAT", "DOG"]);
+    await read([{ ...cat }, { ...dog }], NOW + 1_000);
+    assert.deepEqual(drawn(), []);
+    await read([{ ...cat }, { ...dog, holders: 11 }], NOW + 2_000);
+    assert.match(text("DOG"), /11/);
+    assert.deepEqual(drawn(), ["DOG"]);
+    // First place is always earned, so the mark goes to the second.
+    await read([{ ...cat }, { ...dog, holders: 11, promoted_until_ms: NOW + 3_600_000 } as AppHomeCoin], NOW + 3_000);
+    assert.ok(boosted("DOG"), "a place somebody just paid for");
+    await read([{ ...cat }, { ...dog, holders: 11 }], NOW + 4_000);
+    assert.ok(!boosted("DOG"));
+  });
+}
+
+test("desktop Launches list in Blast mode: a press on a row kept as it was trades its coin as it is now", async (t) => {
+  const { drawn, show } = page(t);
+  const faces = new Map<string, BuyModeFaceHandle>();
+  const register = (_: Element, face: BuyModeFaceHandle) => {
+    faces.set(face.coin().symbol, face);
+    return () => {};
+  };
+  const bought: unknown[] = [];
+  const tap: QuickBuyTap = (buy) => { bought.push(buy.action.coin.decimals); };
+  const update = (row: AppHomeCoin, nowMs: number) => show(<BuyModeFaces value={register}><Desktop buyMode="0xme" coins={[row]} nowMs={nowMs} tab="launches" tap={tap} view="list" /></BuyModeFaces>);
+  const press = () => act(async () => faces.get("CAT")!.coin().buy.send(0));
+  const cat = { ...coin("CAT", 0.000025), launched_ms: NOW - 3 * 3_600_000 } as AppHomeCoin;
+  await update(cat, NOW);
+  drawn();
+  await update({ ...cat, price_as_of_ms: NOW + 1_000 }, NOW + 1_000);
+  assert.deepEqual(drawn(), []);
+  await press();
+  await update({ ...cat, decimals: 6 }, NOW + 2_000);
+  await press();
+  assert.deepEqual(bought, [9, 6]);
+});
 
 for (const screen of ["desktop", "phone"] as const) {
   test(`${screen} Following: its notice and its Retry are two different things to React`, async (t) => {

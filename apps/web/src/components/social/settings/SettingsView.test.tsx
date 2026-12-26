@@ -137,7 +137,7 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   const visitor = rows(view({ mode: "visitor" }));
   assert.deepEqual([waiting(0), waiting(), waiting(3)], [visitor, visitor + 1, rows(view())]);
   const error = view({ mode: "error", settings: null });
-  assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\. Code: request_failed\.<\/p><div class="action"><button[^>]*>Try again<\/button>/);
+  assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\.<span class="err-code"> Code: request_failed\.<\/span><\/p><div class="action"><button[^>]*>Try again<\/button>/);
   assert.deepEqual(headings(error), ORDER);
   assert.match(error, /Log out @kaimoreno/);
 });

@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { parsePoolCandlePage, type Candle, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, liveTrace, parseChartFrame } from "./chart-live-model.ts";
-import { chartRequest, parseChartControls, parseLiveChartControls } from "./chart-model.ts";
+import { chartRequest, parseChartControls, parseLiveChartControls, type ChartCandle } from "./chart-model.ts";
 
 const POOL = `blast_curve:0x${"11".repeat(32)}`;
 const DEPLOYMENT = "ab".repeat(32);
@@ -42,7 +42,8 @@ test("1s updates keep exact prices, u64 volumes, nullable USD sums and separate 
   assert.equal(frame.type === "trade" && frame.trade.cursor, "11:1:0:0");
   const priced = { ...page(), candles: page().candles.map((held) => ({ ...held, volumeUsd: "1.5" })) };
   const first = applyChartFrame(priced, frame, request);
-  assert.deepEqual(first.candles[0], { bucketStart: NOW, open: "1", high: "2", low: "1", close: "2", volumeQuote: 18446744073709551622n, volumeMeme: 12n, volumeUsd: "1.500000000000000001", buys: 2, sells: 0, trades: 2 });
+  assert.deepEqual(first.candles[0], { bucketStart: NOW, open: "1", high: "2", low: "1", close: "2", volumeQuote: 18446744073709551622n, volumeMeme: 12n, volumeUsd: "1.500000000000000001", buys: 2, sells: 0, trades: 2,
+    lastTrade: { volumeUsd: "0.000000000000000001", quoteAmount: 18446744073709551615n } });
   const raw = wire(12, NOW + 200, "0.000000000000000000000000000000000001");
   raw.trade.side = "sell";
   const next = applyChartFrame(first, parseChartFrame(raw, POOL, expected, null), request);
@@ -65,6 +66,7 @@ test("the open candle has dollars only while every one of its trades has them", 
   assert.equal(dollars("4", null, "1.5"), null, "one trade without a price");
   const second = applyChartFrame(page(), trade(11, NOW + 1_000, "2"), request);
   assert.equal(second.candles[1].volumeUsd, "2", "a new candle starts with its first trade's");
+  assert.deepEqual((second.candles[1] as ChartCandle).lastTrade, { volumeUsd: "2", quoteAmount: 18446744073709551615n }, "what its close was worth when it traded");
 });
 
 test("a new second opens at the previous close across gaps and never fills empty seconds", () => {

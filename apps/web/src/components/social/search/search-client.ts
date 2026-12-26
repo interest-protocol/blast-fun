@@ -1,6 +1,7 @@
 import { responseError, PublicError, responseDiagnostic } from "#web/lib/errors.ts";
 import { QueryObserver, queryOptions, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
+import { answerInTime } from "#web/lib/answer-in-time.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { normalizeSearchQuery, socialSearchPath, socialSearchResponseSchema, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import { normalizeTradeCoinQuery, SOCIAL_TRADE_COINS_MAX_QUERY, socialTradeCoinsPath, type SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
@@ -31,6 +32,9 @@ import { withoutTestSearchPresales, withoutTestTradeCoins, type ReadSaleCoins } 
  */
 const MEMORY_MS = 10_000;
 const MEMORY_MAX = 50;
+/** Ours: a read that stalls this long ends as a failed one, so the list offers Try again. */
+const ANSWER_LIMIT_MS = 10_000;
+const inTime = <Answer>(read: () => Promise<Answer>) => answerInTime(read, ANSWER_LIMIT_MS, "Search took too long to answer.");
 
 export type SearchFetch = typeof globalThis.fetch;
 
@@ -107,7 +111,7 @@ export function createSearchClient(
       const term = coinTerm(raw);
       return queryOptions({
         queryKey: coinsKey(term ?? raw),
-        queryFn: ({ signal }): Promise<readonly SocialTradeCoin[]> => term === null ? Promise.resolve([]) : readCoins(term, signal),
+        queryFn: ({ signal }): Promise<readonly SocialTradeCoin[]> => term === null ? Promise.resolve([]) : inTime(() => readCoins(term, signal)),
         staleTime: MEMORY_MS,
         retry: false,
       });
@@ -166,7 +170,7 @@ async function readShared<Answer>(cache: QueryClient, queryKey: QueryKey, read: 
   signal?.throwIfAborted();
   const observer = new QueryObserver(cache, {
     queryKey,
-    queryFn: ({ signal }) => read(signal),
+    queryFn: ({ signal }) => inTime(() => read(signal)),
     staleTime: MEMORY_MS,
     retry: false,
   });

@@ -5,6 +5,8 @@ import { drawnTag, PRICE_TAG_PX } from "./kline-model.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
 export const BLAST_LEVELS = "blastLargeTrades";
+/** The current price's line and tag. Its point holds the price now, which an old candle does not close at. */
+export const BLAST_PRICE_NOW = "blastPriceNow";
 export type LevelStudy = Readonly<{
   levels: readonly TradeLevel[];
   interval: CandleInterval;
@@ -49,9 +51,9 @@ function stackChips(ordered: readonly Chip[], from: number, to: number, rows: nu
 const chipRoom = (space: number) => Math.max(0, Math.floor(space / KEY_NAME_ROW) + 1);
 
 /** Where the current price's tag stands on the axis, or null when the chart shows none. */
-export function priceTagRow(chart: Pick<Chart, "getDataList" | "getStyles">, pixel: (value: number) => number, height: number): number | null {
-  const close = chart.getDataList().at(-1)?.close;
-  return close === undefined || !chart.getStyles().candle.priceMark.last.show ? null : drawnTag(pixel(close), height);
+export function priceTagRow(chart: Pick<Chart, "getOverlays">, pixel: (value: number) => number, height: number): number | null {
+  const now = chart.getOverlays({ name: BLAST_PRICE_NOW })[0]?.points[0]?.value;
+  return now === undefined ? null : drawnTag(pixel(now), height);
 }
 
 /**

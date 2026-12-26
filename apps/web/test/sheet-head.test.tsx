@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
+import { readFileSync } from "node:fs";
+import { registerHooks, stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 
 import type { Page } from "playwright-core";
@@ -143,9 +144,11 @@ test("every phone sheet has its handle, title and buttons in one place, and With
       }
       const ready = sends.get("Withdraw")!;
       assert.deepEqual([ready.address, ready.lines, ready.cut], [66, 2, false], `the whole address stands above Withdraw at ${width} px`);
-      for (const [name, { sheet, button }] of sends) {
-        assert.deepEqual({ sheet, button }, { sheet: ready.sheet, button: ready.button }, `${name}: nothing moves on the way to a ready Withdraw at ${width} px`);
+      for (const [name, { button }] of sends) {
+        assert.equal(button, ready.button, `${name}: the button stands still on the way to a ready Withdraw at ${width} px`);
       }
+      const empty = sends.get("Withdraw empty")!;
+      assert.ok(empty.button - empty.dock <= 8, `no empty band over the button at ${width} px: ${empty.button - empty.dock} px`);
       await showMarkup(page, typing, css);
       const { field, dock, button } = await readWithdraw(page);
       assert.ok(field <= dock, `the address stays above Withdraw at ${width} px: ${field} over ${dock}`);
@@ -153,6 +156,48 @@ test("every phone sheet has its handle, title and buttons in one place, and With
     }
   }
 });
+
+/** The sheet's own keyboard code, for a page that has only its markup. */
+const keyboardCode = ["sheet-field.ts", "sheet-viewport.ts"].map((file) => stripTypeScriptTypes(
+  readFileSync(new URL(`../src/components/blast-ui/${file}`, import.meta.url), "utf8"),
+).replaceAll(/^import .*$/gm, "").replaceAll(/^export /gm, "")).join("\n");
+
+/**
+ * On 2026-12-25 an iPhone's keyboard hid the address field behind the button, and the found address hid it again. No
+ * Chrome opens a phone's keyboard, so the visual viewport is made as small as one leaves it.
+ */
+test("a field in use stays in view when the keyboard opens and when the part under it grows", async (t) => {
+  const browser = await openChrome(t);
+  if (!browser) return;
+  const { parts: { phones, bridging }, styles } = await styledSheets();
+  const page = await browser.newPage({ hasTouch: true, isMobile: true });
+  const [empty, ready, bridge] = [await draw(phones["Withdraw empty"]), await draw(phones.Withdraw), await draw(bridging("phone", "100"))];
+  for (const [width, height, keyboard] of [[390, 844, 430], [390, 844, 400], [320, 568, 270], [320, 568, 256], [320, 568, 230], [667, 375, 170]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const css of cssOrders(styles)) {
+      for (const [name, html, field, found] of [["amount", empty, 0, ready], ["address", empty, -1, ready], ["Bridge's amount", bridge, 0, null]] as const) {
+        await showMarkup(page, html, css);
+        await typeOverKeyboard(page, { name: `${name} at ${width} px over ${keyboard} px`, field, height, keyboard, found });
+      }
+    }
+  }
+});
+
+type Typing = Readonly<{ name: string; field: number; height: number; keyboard: number; /** The form once its address is found. */ found: string | null }>;
+
+async function typeOverKeyboard(page: Page, { name, field, height, keyboard, found }: Typing) {
+  // Safari before 17.4 has no `checkVisibility`, and the field must stay in view there too.
+  await page.addScriptTag({ content: `delete Element.prototype.checkVisibility;\n${keyboardCode}\n${inUse.toString()}` });
+  const open = await page.evaluate(openKeyboard, { field, height, keyboard });
+  assert.ok(open.top >= 0 && open.bottom >= 0, `the ${name} is in view: ${JSON.stringify(open)}`);
+  if (found === null) return;
+  const grown = await page.evaluate(growFoot, found);
+  assert.ok(grown.top >= 0 && grown.bottom >= 0, `the ${name} stays in view once the address is found: ${JSON.stringify(grown)}`);
+  // Lower than this the button scrolls with the form.
+  if (keyboard >= 256) assert.equal(grown.button, open.button, `the button stays under the thumb with the ${name}`);
+  const kept = await page.evaluate(scrollByHand);
+  assert.equal(kept.after, kept.before, `a scroll by hand is left alone with the ${name}`);
+}
 
 /** On 2026-12-24 a 550 px high window left the drawer's Withdraw 30 px under its edge, with nothing to say so. */
 test("a short desktop window keeps Withdraw, its reason and the whole address in view", async (t) => {
@@ -223,6 +268,14 @@ test("the ground under a sheet's button stops at the line round the sheet, on a 
   }
 });
 
+test("Trade's and a presale window's button count as the foot a field must stay above", async () => {
+  const { TradeDock } = await import("../src/components/blast-ui/blocks/coin/CoinTradeCard.tsx");
+  const { commitDock } = await import("../src/components/social/commit/commit-place.tsx");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  assert.match(renderToStaticMarkup(<TradeDock docked>Buy</TradeDock>), /data-sheet-dock/);
+  assert.match(renderToStaticMarkup(<>{commitDock("window")!("Buy")}</>), /data-sheet-dock/);
+});
+
 test("Deposit opens at its title while the address is still being read", async () => {
   const { PhoneWalletFlowSheet } = await import("../src/components/blast-ui/blocks/home/wallet/PhoneWalletFlowSheet.tsx");
   const { WalletDeposit } = await import("../src/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx");
@@ -273,6 +326,45 @@ function readWithdraw(page: Page) {
       button: document.querySelector("[data-ws-dock] button")!.getBoundingClientRect().bottom,
     };
   });
+}
+
+/** Room over and under the field in use, inside the sheet and above its foot, and where the button stands. Run in the page. */
+function inUse() {
+  const sheet = document.querySelector('[role="dialog"]')!.getBoundingClientRect();
+  const field = document.activeElement!.getBoundingClientRect();
+  const foot = document.querySelector("[data-ws-dock]")!.getBoundingClientRect();
+  return { top: Math.round(field.top - sheet.top), bottom: Math.round(Math.min(sheet.bottom, foot.top > field.top ? foot.top : sheet.bottom) - field.bottom), button: Math.round(document.querySelector("[data-ws-dock] button")!.getBoundingClientRect().top) };
+}
+
+/** Focuses a field, then lets the keyboard take its part of the screen, as a phone does. Run in the page. */
+function openKeyboard({ field, height, keyboard }: Readonly<{ field: number; height: number; keyboard: number }>) {
+  const viewport = Object.assign(new EventTarget(), { offsetTop: 0, height });
+  Object.assign(window, { viewport });
+  const page = window as unknown as { bindSheetViewport: (layer: Element, viewport: unknown) => void; inUse: typeof inUse };
+  page.bindSheetViewport(document.querySelector('[role="dialog"]')!.parentElement!, viewport);
+  [...document.querySelectorAll<HTMLElement>('[role="dialog"] input')].at(field)!.focus({ preventScroll: true });
+  viewport.height = keyboard;
+  viewport.dispatchEvent(new Event("resize"));
+  return page.inUse();
+}
+
+/** What is sent, the whole address and the warning arrive over the button while the field is in use. Run in the page. */
+async function growFoot(ready: string) {
+  const page = window as unknown as { inUse: typeof inUse };
+  const found = new DOMParser().parseFromString(ready, "text/html").querySelector("[data-ws-dock] > p")!;
+  document.querySelector("[data-ws-dock] > p")!.replaceWith(found);
+  // The browser tells of a new size after a frame is laid out.
+  for (let frame = 0; frame < 3; frame += 1) await new Promise(requestAnimationFrame);
+  return page.inUse();
+}
+
+/** The reader scrolls the sheet back up, and the phone pans under them. Run in the page. */
+function scrollByHand() {
+  const sheet = document.querySelector('[role="dialog"]')!;
+  sheet.scrollTop = 0;
+  const before = sheet.scrollTop;
+  (window as unknown as { viewport: EventTarget }).viewport.dispatchEvent(new Event("scroll"));
+  return { before, after: sheet.scrollTop };
 }
 
 /** Bridge as it opens: its button and amount. Then the coin that arrives scrolled into view, and at the end what follows the button. Run in the page. */

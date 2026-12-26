@@ -13,6 +13,15 @@
 .amount input { height: 3rem; font: 550 1.125rem var(--display); }
 .amount > span { flex-shrink: 0; max-width: 6rem; overflow: hidden; color: var(--muted); font-size: 0.8125rem; text-overflow: ellipsis; }
 
+/* A coin's holders: the coin, how many of them, and one line kept in every state so the list never moves. */
+.holders { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; min-width: 0; }
+.holdersCoin { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.holdersCoin > :last-child { color: var(--muted); }
+.holdersNote { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.25rem; min-height: 1.5rem; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
+.holdersNote svg { flex: none; width: 0.875rem; height: 0.875rem; }
+.holdersNote[data-tone="warn"] { color: var(--warn); }
+@media (max-width: 560px) { .holders { grid-template-columns: minmax(0, 1fr); } .holderCount { width: 100%; } }
+
 .listFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
 .listFoot b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 .listCount { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; }

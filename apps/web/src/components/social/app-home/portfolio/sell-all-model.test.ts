@@ -4,7 +4,7 @@ import test from "node:test";
 import type { PortfolioCoin } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
-import { sellAllCoins, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
+import { saleDollars, sellAllCoins, sellAllFigure, sellAllGroups, sellAllPicks, sellAllPlaces, sellAllRow, sellAllTotals, tickedFirst, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
 
 const MEME = `0x${"5".repeat(64)}::meme::MEME`;
 const RUG = `0x${"6".repeat(64)}::rug::RUG`;
@@ -38,15 +38,30 @@ test("the button says what the sale pays, not what the coins are worth, and noth
   const meme = [MEME, priced(38_900_000n)] as const;
   const figure = (estimates: ReadonlyMap<string, SellAllEstimate>, payoutUsd: number | null = 1) => sellAllFigure({ coins, estimates, payout: "usdc", payoutUsd });
   assert.equal(figure(new Map([meme])), null, "RUG is still being read");
-  assert.equal(figure(new Map([meme, [RUG, { status: "none" }]])), "$38");
-  assert.equal(figure(new Map([meme, [RUG, priced(900_000_000n, 8_200)]])), "$38", "a coin that loses 82% is not ticked, so it is not promised");
+  assert.equal(figure(new Map([meme, [RUG, { status: "none" }]])), "~$38");
+  assert.equal(figure(new Map([meme, [RUG, priced(900_000_000n, 8_200)]])), "~$38", "a coin that loses 82% is not ticked, so it is not promised");
   assert.equal(figure(new Map([meme, [RUG, { status: "none" }]]), null), null, "no rate, no dollars");
 });
 
 test("between two asks the button's figure follows the coin's live price", () => {
   // Asked at $40, the sale paid 95% of it: 38 USDC. The coin has since fallen to $20.
   const estimates = new Map([[MEME, priced(38_000_000n, 0, 0.95)]]);
-  assert.equal(sellAllFigure({ coins: coinsOf(held(MEME, "20")), estimates, payout: "usdc", payoutUsd: 1 }), "$19");
+  assert.equal(sellAllFigure({ coins: coinsOf(held(MEME, "20")), estimates, payout: "usdc", payoutUsd: 1 }), "~$19");
+});
+
+test("under a dollar the sale says its cents, rounded down as every figure of it", () => {
+  assert.deepEqual([null, 0, 0.004, 0.009, 0.01, 0.29, 0.918, 0.996, 1, 38.9, 1_020.5].map(saleDollars), [null, null, "<$0.01", "<$0.01", "~$0.01", "~$0.29", "~$0.91", "~$0.99", "~$1", "~$38", "~$1,020"]);
+  const estimates = new Map([[MEME, priced(140_000n)]]);
+  assert.equal(sellAllFigure({ coins: coinsOf(held(MEME, "0.15")), estimates, payout: "usdc", payoutUsd: 1 }), "~$0.14");
+});
+
+test("the button never says less than its list: with no price for a coin that has a worth, it says nothing", () => {
+  // The browser found no route. The list asks our server, which may sell RUG for $45.
+  const estimates = new Map<string, SellAllEstimate>([[MEME, priced(38_900_000n)], [RUG, { status: "unread", serverMay: true }]]);
+  const figure = (rug: string | null) => sellAllFigure({ coins: coinsOf(held(MEME, "40"), held(RUG, rug)), estimates, payout: "usdc", payoutUsd: 1 });
+  assert.equal(figure("45"), null);
+  assert.equal(figure(null), "~$38", "a coin nobody prices, as most coins sent to a wallet unasked, does not take the figure away");
+  assert.equal(figure("0.05"), "~$38", "nor does one too small to sell");
 });
 
 test("a coin that cannot be sold has no tick and says why; one that loses over 10%, or an unknown part, waits for the trader", () => {

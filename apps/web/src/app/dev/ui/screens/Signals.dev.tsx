@@ -89,7 +89,7 @@ export function SignalsDemo({ state }: Readonly<{ state: keyof typeof STATES }>)
   const groups = signalGroups(itemsOf(items, chosen).filter(item => matches(...signalWords(item))), { kind, limit, you: person || term ? null : you });
   const todo = toDoOf(items, claims, trades);
   return <><KitDefs /><SignalsView
-    act={({ act, name, mark }) => act.kind === "buy" ? <DoButton buy label="Buy" name={`Buy ${mark.symbol}`} /> : <DoButton busy={busy} label={act.kind === "sell" ? "Sell" : "Claim"} name={`${name}, ${mark.symbol}`} />}
+    act={({ act, name, mark }) => act.kind === "buy" ? <DoButton buy label="Buy" name={`Buy ${mark.symbol}`} /> : <DoButton claim={act.kind !== "sell"} busy={busy} label={act.kind === "sell" ? "Sell" : "Claim"} name={`${name}, ${mark.symbol}`} />}
     allClaims={claims.length > 3 ? "/claims" : null}
     buy={row => row.buy && row.buy !== hex(0) ? <BuyBolt label={`Quick buy 5 SUI of ${row.name}`} tip={{ say: "Buy 5 SUI in one tap" }} /> : null}
     hasOlder={false}

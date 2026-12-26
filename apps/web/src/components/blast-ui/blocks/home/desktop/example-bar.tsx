@@ -243,7 +243,7 @@ function examplePortfolio(empty: boolean, view: Readonly<{
     todayUsd: !empty && view.today && view.total === BOARD_TOTAL ? "$96.40" : null,
     empty,
     coins: empty ? [] : view.coins,
-    sellAll: empty ? undefined : { value: <SellAllFor value="$10,998" /> },
+    sellAll: empty ? undefined : { value: <SellAllFor value="~$10,998" /> },
     pageBody: (_live, back) => {
       if (view.page === "sell-all") return <SellAllExample onBack={back} />;
       return view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null;

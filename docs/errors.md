@@ -63,11 +63,11 @@ Do not accept a caller's reference as authoritative; generate it server-side.
 
 Keep HTTP status, public code, retry delay, and request ID through client and
 query transformations. Render an allowlisted, actionable message with the
-code and reference. Ignore arbitrary server or wallet exception text. A
-temporary outage can say:
+code and reference in the page but off screen (`DiagnosticText`), so the
+sentence has to stand on its own. Ignore arbitrary server or wallet exception
+text. A temporary outage says:
 
-> Blast is temporarily unavailable. Try again soon. Code: service_unavailable.
-> Reference: 94ecbfea-df02-4b14-ae2f-7775b3914dc3.
+> Blast is temporarily unavailable. Try again soon.
 
 In toasts, show only the actionable message and any recovery action. Keep
 diagnostic codes and references out of both the visible and spoken text.
@@ -78,8 +78,8 @@ sentence and its retry (trader-arcade TRUE-6: what happened and what to do, in
 at most two sentences). The code and reference stay on the alert element as
 `data-diagnostic`, where a support check or browser capture reads them.
 
-Everywhere, a code that only repeats its sentence is not shown (`splitDiagnostic`): a
-cancel, or a send that is not confirmed yet. With a server's reference the line stays.
+A code that only repeats its sentence is left out altogether (`splitDiagnostic`): a
+cancel, or a send that is not confirmed yet. With a server's reference it stays in the page.
 
 Messages for writes must describe the real outcome: whether a draft is saved,
 nothing was submitted, network fees were spent, or execution remains
@@ -185,4 +185,4 @@ showing what it already has, and the code identifies which capability failed.
 
 Both are raised as `VestingCapabilityUnavailable`, which builds its message
 with `diagnosticMessage`, and are rendered with `DiagnosticText` so the code
-appears on its own muted line.
+stays off screen.

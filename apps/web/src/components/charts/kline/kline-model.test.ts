@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -176,6 +176,15 @@ test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on
   assert.equal(steady.displayRange, steady.range);
   const wide = { ...tight, from: 9_000, realFrom: 9_000, displayFrom: 9_000, range: 1_979, realRange: 1_979, displayRange: 1_979 };
   assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
+});
+
+test("the price axis reaches the price now when the candles in view closed elsewhere", () => {
+  const candles = { from: 100, to: 120, range: 20, realFrom: 100, realTo: 120, realRange: 20, displayFrom: 100, displayTo: 120, displayRange: 20 };
+  const fallen = { from: 70, to: 120, range: 50, realFrom: 70, realTo: 120, realRange: 50, displayFrom: 70, displayTo: 120, displayRange: 50 };
+  assert.deepEqual(axisWith(candles, 70), fallen);
+  assert.equal(axisWith(candles, 150).to, 150);
+  assert.equal(axisWith(candles, 110), candles, "a price already on it moves nothing");
+  assert.equal(axisWith(candles, null), candles, "nor does an unknown one");
 });
 
 test("price padding keeps its grid without negative market caps", () => {

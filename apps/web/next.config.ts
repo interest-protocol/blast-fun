@@ -22,9 +22,14 @@ const nextConfig = (phase: string): NextConfig => ({
   pageExtensions: [...withDevPages(phase)],
   ...(CATALOG_BUILD ? { distDir: ".next-catalog" } : {}),
   reactCompiler: true,
-  ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
-    turbopack: { resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" } },
-  } : {}),
+  turbopack: {
+    rules: {
+      "**/zod/v4/locales/index.js": { condition: "browser", loaders: [fileURLToPath(new URL("./scripts/english-only-zod.cjs", import.meta.url))] },
+    },
+    ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
+      resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" },
+    } : {}),
+  },
   async redirects() {
     return [
       { source: "/mission", destination: "/", permanent: true },
@@ -63,6 +68,9 @@ const nextConfig = (phase: string): NextConfig => ({
     // the first request. Minimal-mode servers already skip that eager pass.
     // Drop this override when an isolated Home visit no longer loads unrelated routes.
     preloadEntriesOnStart: false,
+    // The default merges the styles of other screens into the ones every page waits for: Home loaded the vesting,
+    // airdrop and profile styles before its first picture. This splits them by the pages that import them.
+    cssChunking: "graph",
     // A page visited in the last 30 s opens from the router's cache instead of
     // waiting on the server again. Live reads on the pages keep their figures
     // current. A page that reads all its data in the browser says 5 minutes

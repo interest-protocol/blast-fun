@@ -321,7 +321,7 @@ test("R3-63: with the shell's claim path the side box claims: the refund and a l
   views[`refund:${hlcn}`] = claimSettled({ status: "failed", code: "already_claimed" });
   assert.match(
     box("hlcn"),
-    /data-claim-refusal="already_claimed" role="alert">There(&#x27;|’|')s nothing left to claim here\. It may already be in your wallet\. Code: already_claimed\.<\/p>/,
+    /data-claim-refusal="already_claimed" role="alert">There(&#x27;|’|')s nothing left to claim here\. It may already be in your wallet\.<span class="err-code"> Code: already_claimed\.<\/span><\/p>/,
   );
   views[`refund:${hlcn}`] = claimSettled({ status: "confirmed", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" });
   assert.match(text(box("hlcn")), /Refunded/);

@@ -6,7 +6,7 @@ import { HeaderExtrasProvider, usePublishHeaderExtras } from "#web/components/bl
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
-import { warmCoinPage } from "./coin-frame-code.ts";
+import { coinFrame, warmCoinPage } from "./coin-frame-code.ts";
 import { OpenedCoinLoading, PressedCoin } from "./coin-opening.tsx";
 
 const MOON: OpeningCoin = {
@@ -81,6 +81,28 @@ test("figures that were late at the press stay marked, though their list recover
   assert.ok(host.querySelector("[data-delayed]"));
   await act(async () => root.render(<OpenedCoinLoading coin={MOON} />));
   assert.ok(host.querySelector('[data-coin-page=""] [data-delayed]'), "and on the page's own loading screen");
+});
+
+test("the frame waits for the next paint, and a coin given up by then draws none", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => warmCoinPage());
+  await waitFor(() => coinFrame(), "the frame's code");
+  const paints = new Map<number, FrameRequestCallback>();
+  t.mock.method(globalThis, "requestAnimationFrame", (paint: FrameRequestCallback) => { paints.set(paints.size + 1, paint); return paints.size; });
+  t.mock.method(globalThis, "cancelAnimationFrame", (id: number) => { paints.delete(id); });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  const press = (coin: OpeningCoin | null) => act(async () => root.render(<HeaderExtrasProvider>{coin && <PressedCoin coin={coin} />}</HeaderExtrasProvider>));
+  await press(MOON);
+  assert.equal(host.childElementCount, 0);
+  await press(null);
+  assert.equal(paints.size, 0);
+  await press(MOON);
+  await act(async () => { for (const paint of paints.values()) paint(0); });
+  assert.ok(host.querySelector("[data-opening-coin]"));
 });
 
 test("a row that calls its figures old opens a frame that does too", () => {

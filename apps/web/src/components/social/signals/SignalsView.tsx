@@ -68,13 +68,13 @@ export type SignalsViewProps = Readonly<{
   signIn?: ReactNode;
 }>;
 
-/** The one word that does it. White for money that is already the reader's, pink for the page's one buy. */
-export function DoButton({ label, name, buy = false, busy = false, done = false, onPress, onIntent, href }: Readonly<{
-  label: string; /** The whole action, for assistive tech. */ name: string; buy?: boolean; busy?: boolean; done?: boolean; onPress?: () => void; onIntent?: () => void; href?: string;
+/** The one word that does it. A row's own size (36px, as Sell on a position); pink when it brings money in or buys. */
+export function DoButton({ label, name, buy = false, claim = false, busy = false, done = false, onPress, onIntent, href }: Readonly<{
+  label: string; /** The whole action, for assistive tech. */ name: string; buy?: boolean; /** Money to collect. */ claim?: boolean; busy?: boolean; done?: boolean; onPress?: () => void; onIntent?: () => void; href?: string;
 }>) {
-  if (href) return <KitButtonLink aria-label={name} className={styles.do} href={href} size="lg" variant="ink">{label}</KitButtonLink>;
+  if (href) return <KitButtonLink aria-label={name} className={styles.do} href={href} size="sm">{label}</KitButtonLink>;
   return <KitButton aria-disabled={busy || done || undefined} aria-label={name} className={styles.do} icon={buy ? <BoltIcon /> : undefined} loading={busy} loadingLabel={name}
-    onClick={busy || done ? undefined : onPress} onPointerEnter={onIntent} size="lg" variant={done ? "default" : buy ? "primary" : "ink"}>{label}</KitButton>;
+    onClick={busy || done ? undefined : onPress} onPointerEnter={onIntent} size="sm" variant={!done && (buy || claim) ? "primary" : "default"}>{label}</KitButton>;
 }
 
 /** One press buys the reader's preset amount. */

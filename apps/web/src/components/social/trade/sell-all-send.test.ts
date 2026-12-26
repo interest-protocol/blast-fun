@@ -79,13 +79,14 @@ test("a sale that failed on Sui sold nothing, and names the coin it failed on", 
 
 test("a sale Sui does not show yet blocks the next one for three minutes, and only one of the two can land", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: Date.now() });
-  const { world, sell } = seller("0xd6");
+  const { address, world, sell } = seller("0xd6");
   world.outcome = () => null;
   const selling = sell();
   await pass(t.mock.timers, 50_000);
   const { stopped, sold } = await selling;
   assert.ok(stopped?.kind === "unsettled");
   assert.deepEqual([stopped.coins, sold], [[MOON, NOVA, KITE], []], "nobody says it sold");
+  assert.deepEqual(sentTrades(address).map(({ sellAll }) => sellAll), [true], "a reload knows it was a Sell all");
 
   assert.match(((await sell()).stopped as { message: string }).message, /last sale is still going through/);
   assert.equal(world.requests.length, 1, "a second press asks for nothing while the first may land");

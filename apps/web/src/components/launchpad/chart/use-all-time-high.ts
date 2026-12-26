@@ -1,12 +1,14 @@
 import { createContext, useEffect, useEffectEvent, useRef, useState } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
-import { readPoolCandles, type CandleRequest, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { replaceEqualDeep, useQuery } from "@tanstack/react-query";
+import { candleBucketStart, readPoolCandles, type CandleRequest, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { barReader, dollarHigh, dollarHighs, dollarOpen, firstRate, opensAtTrade, preciseDollars, type Bar } from "#web/components/charts/kline/candle-bars.ts";
+import { barReader, dollarHighs, dollarOpen, dollarPeak, firstRate, opensAtTrade, preciseDollars, type Bar, type DollarPeak } from "#web/components/charts/kline/candle-bars.ts";
 import { highestPrice, type KeyLevel } from "#web/components/charts/kline/key-levels.ts";
 import type { CandleTrade } from "#web/components/charts/candle-trade.ts";
+import { QueryRefusal, QueryTransientError } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { readChartSnapshot, type ChartPoolRead, type ChartSnapshot, type ChartSource } from "./chart-client";
 import type { DrawnSeries } from "./chart-geometry.ts";
 import { chartRequest, pageTruncated, type ChartControls } from "./chart-model";
@@ -45,12 +47,21 @@ function dollarCoinPar(quoteType: string | null | undefined): number | undefined
  * quote rate. The two can fall on different days, as the quote coin moves too. No dollar price in any day is a null.
  */
 export type LifetimeHigh = Required<Pick<KeyLevel, "price" | "usd">> & Readonly<{
+  /** The hour the dollar high was reached, or the trade's own time. Missing when only its day is known. */
+  usdAt?: number;
   /** The dollars per quote atom the whole history counts at, when no trade in it recorded its dollars. */
   par?: number;
+  /** The dollar highs the visit saw before this one, oldest first: the first read's, then the last of each hour. */
+  before?: readonly DollarPeak[];
 }>;
 
-/** What the lifetime read answers: the high, and the dollars per coin atom the chart's first bar opened at. */
-export type Lifetime = LifetimeHigh & Readonly<{ firstUsd: number | null }>;
+/** What the lifetime read answers: the high, and the dollars per coin atom the chart's first bar opened at, with its time when a read said it nearer than a day. */
+export type Lifetime = LifetimeHigh & Readonly<{ firstUsd: number | null; firstAt?: number }>;
+
+/** The high once `peak` was reached. The same object when it was already as high. */
+function reaching<High extends LifetimeHigh>(known: High, { usd, at }: DollarPeak): High {
+  return known.usd !== null && known.usd >= usd ? known : { ...known, usd, usdAt: at };
+}
 
 type ReadCandles = (poolKey: string, request: CandleRequest) => Promise<PoolCandlePage | null>;
 
@@ -60,17 +71,25 @@ export async function readCandlePage(poolKey: string, request: CandleRequest, de
   return read.status === "unavailable" || read.data.kind === "refused" ? null : read.data.value;
 }
 
+/** Throws where a pool's missing history is worth asking for again: an outage, or a pool the market read does not know yet. */
+function throwIfAskedAgain(reason: string): void {
+  if (reason === "refused:not_found") throw new QueryRefusal("not_found", { httpStatus: 404 });
+  if (!reason.startsWith("refused:") && reason !== "migration-history-mismatch") throw new QueryTransientError();
+}
+
 /**
- * The highest and the first price in a lifetime read. A pool that failed, or a page cut short by its limit, cannot
- * prove a lifetime high, so the answer is null rather than the high of what arrived. A curve opens at its launch price
- * (`opening`), before its first trade, as its chart does.
+ * The highest and the first price in a lifetime read. A page cut short by its limit cannot prove a lifetime high, so the
+ * answer is null rather than the high of what arrived. So is a pool that is refused or whose history names another
+ * migration. One that did not answer proves nothing: that is an error, never a saved "no high". A curve opens at its
+ * launch price (`opening`), before its first trade, as its chart does.
  */
 export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number, { opening, quoteType }: Pick<ChartSource, "opening" | "quoteType"> = {}): Lifetime | null {
   const request = chartRequest(LIFETIME, now);
   const history: DrawnSeries[] = [];
   for (const [, { section, page }] of snapshot.pools) {
+    if (section.state === "unavailable") throwIfAskedAgain(section.reason);
     if (section.state === "empty") continue;
-    if ((section.state !== "available" && section.state !== "stale") || !page || pageTruncated(page, request)) return null;
+    if (!page || pageTruncated(page, request)) return null;
     history.push({ source: page.source, page });
   }
   const price = highestPrice(history.flatMap(({ page }) => page.candles.map((candle) => candle.high)));
@@ -79,7 +98,7 @@ export function lifetimeHigh(snapshot: Pick<ChartSnapshot, "pools">, now: number
   const par = traded.some((bar) => bar.rate) ? undefined : dollarCoinPar(quoteType);
   const bars = barsAtPar(traded, par);
   const launched = opening && history[0]?.source === "curve" ? [{ ...bars[0]!, open: Number(opening.price) }, ...bars.slice(1)] : bars;
-  return { price, usd: dollarHigh(bars, true), firstUsd: dollarOpen(launched), ...(par && { par }) };
+  return { price, usd: dollarPeak(bars, true)?.usd ?? null, firstUsd: dollarOpen(launched), ...(par && { par }) };
 }
 
 /**
@@ -96,16 +115,17 @@ export async function atFirstTrade(lifetime: Lifetime | null, pools: ChartSnapsh
   if (!page?.candles.length) return lifetime;
   const average = dollarOpen(days)! / day.open;
   const firstUsd = lifetime.firstUsd / average * firstRate(readAtoms([{ source: page.source, page }]), average);
-  return { ...lifetime, firstUsd, usd: Math.max(lifetime.usd ?? 0, firstUsd) };
+  const firstAt = page.candles[0]!.bucketStart;
+  return reaching({ ...lifetime, firstUsd, firstAt }, { usd: firstUsd, at: firstAt });
 }
 
-/** One day's dollar high from its hours, or null when a pool that traded that day did not answer, or had no dollars. */
-async function dayHigh(day: number, pools: ChartSnapshot["pools"], opened: boolean, read: ReadCandles): Promise<number | null> {
+/** One day's dollar high and its hour, or null when a pool that traded that day did not answer, or had no dollars. */
+async function dayHigh(day: number, pools: ChartSnapshot["pools"], opened: boolean, read: ReadCandles): Promise<DollarPeak | null> {
   const traded = pools.filter(([, { page }]) => page?.candles.some((candle) => candle.bucketStart === day));
   const pages = await Promise.all(traded.map(([pool]) =>
     read(pool, { interval: "1h", from: day, to: day + DAY_MS, limit: HOURS_PER_DAY }).catch(() => null)));
   const history = pages.flatMap((page) => page ? [{ source: page.source, page }] : []);
-  return history.length === pages.length ? dollarHigh(readAtoms(history), opened) : null;
+  return history.length === pages.length ? dollarPeak(readAtoms(history), opened) : null;
 }
 
 /**
@@ -114,30 +134,51 @@ async function dayHigh(day: number, pools: ChartSnapshot["pools"], opened: boole
  * those are read too. A day that does not answer keeps its average. Null where the days already say it: no dollars, or a
  * quote that is itself a dollar.
  */
-export async function peakUsd(lifetime: Lifetime | null, pools: ChartSnapshot["pools"], read: ReadCandles, quoteType?: string | null): Promise<number | null> {
+export async function peakUsd(lifetime: Lifetime | null, pools: ChartSnapshot["pools"], read: ReadCandles, quoteType?: string | null): Promise<DollarPeak | null> {
   if (!lifetime?.usd || dollarCoinPar(quoteType)) return null;
   const least = lifetime.usd * PEAK_SHARE;
   const days = poolBars(pools);
   const highs = dollarHighs(days, true);
   const ranked = days.map(({ timestamp }, index) => ({ timestamp, high: highs[index]!, opened: index === 0 })).sort((a, b) => b.high - a.high);
   const byTheHour = (some: typeof ranked) =>
-    Promise.all(some.map(async ({ timestamp, high, opened }) => await dayHigh(timestamp, pools, opened, read) ?? high));
+    Promise.all(some.map(async ({ timestamp, high, opened }): Promise<DollarPeak> => await dayHigh(timestamp, pools, opened, read) ?? { usd: high }));
+  const top = (peaks: readonly DollarPeak[]) => peaks.reduce((highest, peak) => peak.usd > highest.usd ? peak : highest);
   const best = ranked.slice(0, PEAK_DAYS).filter(({ high }) => high >= least);
-  const highest = Math.max(...await byTheHour(best));
-  const above = ranked.slice(best.length, PEAK_READS).filter(({ high }) => high > highest);
-  return Math.max(highest, ...await byTheHour(above));
+  const highest = top(await byTheHour(best));
+  const above = ranked.slice(best.length, PEAK_READS).filter(({ high }) => high > highest.usd);
+  return top([highest, ...await byTheHour(above)]);
 }
 
 /** The lifetime from its days, with its two dollar figures read nearer: both reads go out at once. */
 async function nearerLifetime(snapshot: Pick<ChartSnapshot, "pools">, now: number, source: Pick<ChartSource, "opening" | "quoteType">, read: ReadCandles): Promise<Lifetime | null> {
   const days = lifetimeHigh(snapshot, now, source);
-  const [lifetime, usd] = await Promise.all([atFirstTrade(days, snapshot.pools, read), peakUsd(days, snapshot.pools, read, source.quoteType)]);
-  return lifetime && usd !== null ? { ...lifetime, usd: Math.max(usd, lifetime.firstUsd ?? 0) } : lifetime;
+  const [lifetime, peak] = await Promise.all([atFirstTrade(days, snapshot.pools, read), peakUsd(days, snapshot.pools, read, source.quoteType)]);
+  return lifetime && peak ? reaching({ ...lifetime, usd: peak.usd, usdAt: peak.at }, { usd: lifetime.firstUsd ?? 0, at: lifetime.firstAt }) : lifetime;
 }
 
+const hourOf = (at: number | undefined) => at === undefined ? null : candleBucketStart("1h", at);
+
+/** The lifetime now, with the highs it has passed since the visit's first read: a finished candle stays drawn to those. */
+function withHighsBefore(known: Lifetime | null | undefined, now: Lifetime | null): Lifetime | null {
+  if (!known?.usd || !now?.usd) return now;
+  let { before } = known;
+  const replaced = before !== undefined && hourOf(known.usdAt) === hourOf(now.usdAt);
+  if (now.usd > known.usd && !replaced) before = [...before ?? [], { usd: known.usd, at: known.usdAt }];
+  return replaceEqualDeep(known, before ? { ...now, before } : now);
+}
+
+/** A new coin's pool is known within seconds. One that stays unknown is not asked for again. */
+const UNKNOWN_POOL_RETRIES = 3;
 const allTimeHighKey = (coinType: string | null) => ["coin-all-time-high", coinType] as const;
-/** The chart folds newer highs in from its own candles, so the daily read can be minutes old. */
-const LIFETIME_CACHE = { staleTime: 5 * 60_000, gcTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false } as const;
+/**
+ * The chart folds newer highs in from its own candles, so the daily read can be minutes old. Each write to the cache,
+ * a read's or a raise, goes through `withHighsBefore`.
+ */
+const LIFETIME_CACHE = {
+  staleTime: 5 * 60_000, gcTime: 10 * 60_000, refetchOnWindowFocus: false,
+  retry: (failures: number, error: Error) => failures < (error instanceof QueryRefusal ? UNKNOWN_POOL_RETRIES : 1),
+  structuralSharing: (known: unknown, now: unknown) => withHighsBefore(known as Lifetime | null | undefined, now as Lifetime | null),
+} as const;
 
 /** The coin's all-time high and first price from its daily history: one cached read per pool per coin, shared by every caller. */
 export function useAllTimeHigh(coinType: string, source: ChartSource, dependencies: MarketDataDependencies, enabled = false) {
@@ -183,32 +224,23 @@ export function usePoolAllTimeHigh(coinType: string | null, poolKey: string, quo
 }
 
 /**
- * The same read for the page header, which never starts it: undefined until the chart's read answers, null when the
- * history cannot prove a lifetime high or the read failed.
- */
-export function useSharedAllTimeHigh(coinType: string | null): string | null | undefined {
-  const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
-  const known = data as LifetimeHigh | null | undefined;
-  if (known) return known.price;
-  return isError ? null : known;
-}
-
-/**
  * The dollars per coin atom the chart opens at (`firstUsd`) or was highest at (`usd`), from the same shared read, which
- * this never starts. Undefined until that read answers, null when it failed or no bar has a dollar price.
+ * this never starts. Undefined until that read answers, null when no bar has a dollar price or the history cannot prove
+ * a lifetime high. Null after a failure too, also while the chart asks again, so the header does not flicker.
  */
 export function useSharedLifetimeUsd(coinType: string | null, figure: "usd" | "firstUsd"): number | null | undefined {
-  const { data, isError } = useQuery({ queryKey: allTimeHighKey(coinType), queryFn: skipToken }, useAppQueryClient());
-  const known = data as Lifetime | null | undefined;
-  if (known) return known[figure] ?? null;
-  return isError ? null : known;
+  return useSharedRead<Lifetime | null, number | null | undefined>(allTimeHighKey(coinType), (state) => {
+    const known = state?.data;
+    if (known) return known[figure] ?? null;
+    return state?.errorUpdateCount ? null : known;
+  });
 }
 
-/** The high after a trade at `price`, with the quote atom worth `rate` dollars then. Undefined, which saves nothing, where the trade is no higher. */
-function raisedBy(known: LifetimeHigh, price: string, rate: number | null): LifetimeHigh | undefined {
+/** The high after a trade at `price` and time `at`, with the quote atom worth `rate` dollars then. Undefined, which saves nothing, where the trade is no higher. */
+function raisedBy(known: LifetimeHigh, price: string, rate: number | null, at: number): LifetimeHigh | undefined {
   const highest = highestPrice([known.price, price]) ?? known.price;
-  const usd = known.usd && rate ? Math.max(known.usd, Number(price) * rate) : known.usd;
-  return highest === known.price && usd === known.usd ? undefined : { ...known, price: highest, usd };
+  const raised = known.usd && rate ? reaching(known, { usd: Number(price) * rate, at }) : known;
+  return highest === known.price && raised === known ? undefined : { ...raised, price: highest };
 }
 
 /**
@@ -224,7 +256,7 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
   const raise = useEffectEvent((traded: string, moved: boolean) => {
     // Only a proven lifetime high is raised: a missing or unprovable one stays unknown.
     client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (known) =>
-      known ? raisedBy(known, traded, moved ? known.par ?? quoteUsd : null) : undefined);
+      known ? raisedBy(known, traded, moved ? known.par ?? quoteUsd : null, Date.now()) : undefined);
   });
   useEffect(() => {
     const before = last.current;
@@ -241,10 +273,10 @@ export function useRaiseAllTimeHigh(coinType: string | null, price: string | nul
 export function useRaiseHighByTrade(coinType: string | null, trade: CandleTrade | null, quoteUsd: string | null | undefined, quoteDecimals: number | null, known: boolean) {
   const client = useAppQueryClient();
   const raise = useEffectEvent(() => {
-    const price = trade?.trade.price;
-    if (!price) return;
+    if (!trade?.trade.price) return;
+    const { price, timestampMs } = trade.trade;
     const rate = quoteUsd && quoteDecimals !== null ? Number(quoteUsd) / 10 ** quoteDecimals : null;
-    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high ? raisedBy(high, price, high.par ?? rate) : undefined);
+    client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => high ? raisedBy(high, price, high.par ?? rate, timestampMs) : undefined);
   });
   const cursor = trade?.trade.cursor;
   useEffect(() => {
@@ -268,14 +300,14 @@ export function useRaiseDollarHigh(coinType: string | null, drawn: readonly Draw
     client.setQueryData<LifetimeHigh | null>(allTimeHighKey(coinType), (high) => {
       if (!high?.usd) return undefined;
       const bars = drawn.every(({ page }) => preciseDollars(page.interval)) ? readAtoms(drawn) : [];
-      const usd = Math.max(high.usd, dollarHigh(barsAtPar(bars, high.par), opensAtTrade(drawn)) ?? 0);
-      const { par, ...atRates } = high;
+      const raised = reaching(high, dollarPeak(barsAtPar(bars, high.par), opensAtTrade(drawn)) ?? { usd: 0 });
+      const { par, ...atRates } = raised;
       // A recorded price ends the count at par, so a later range without dollars cannot pass it.
-      if (par && bars.some((bar) => bar.rate)) return { ...atRates, usd };
-      return usd > high.usd ? { ...high, usd } : undefined;
+      if (par && bars.some((bar) => bar.rate)) return atRates;
+      return raised === high ? undefined : raised;
     });
   }, [client, coinType, drawn, known]);
 }
 
-/** The lifetime high CoinChart read, for the chart's ATH line. */
+/** The lifetime high CoinChart read, for the chart's ATH line and the candle it was reached in. */
 export const AllTimeHigh = createContext<LifetimeHigh | null>(null);

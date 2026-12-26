@@ -1646,7 +1646,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1000000000");
   await pop.getByRole("button", { name: "Done", exact: true }).click();
   const error = pop.getByRole("alert");
-  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
+  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor({ state: "attached" });
   assert.equal(await custom.getAttribute("aria-invalid"), "true");
   assert.equal(await custom.getAttribute("aria-describedby"), await error.getAttribute("id"));
   assert.equal(await custom.inputValue(), "1000000000");
@@ -1655,7 +1655,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1.2.3");
   await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
-  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor();
+  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor({ state: "attached" });
   assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5");
 
   await custom.fill("1,234.50");
