@@ -304,6 +304,7 @@ test("desktop: the signing request carries the right coins and amount; success a
   await home.wallet.reject();
   await buy.waitFor({ timeout: 15_000 });
   assert.equal(await dialog.getByRole("button", { name: /Bought/ }).count(), 0);
+  await passDoubleTap(page);
 
   // Approve: one more signing request, for 10 SUI of AUG, and the dialog says Bought. The refusal line stands
   // where the money line was until the next press.
@@ -430,7 +431,7 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
   await dialog.getByRole("button", { name: `Buy ${CURVE_COIN}`, exact: true }).click();
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
-  await expectTradeReceipt(page, /Buying\s+MOON/, request);
+  await expectTradeReceipt(page, /Buying .*MOON/, request);
   await dialog.getByRole("button", { name: /^(Status unknown|Checking your last buy)$/ }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Bought", exact: true }).count(), 0);
 });

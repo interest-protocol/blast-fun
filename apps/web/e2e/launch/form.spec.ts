@@ -347,6 +347,7 @@ for (const changed of [false, true]) {
     assert.equal(attempts, 1);
     if (!changed) {
       await button(page, /^Retry launch$/).waitFor();
+      await passDoubleTap(page);
       await launchAndConfirm(page);
       await page.locator('[data-f="creator_fee_recipient"]:focus').waitFor({ timeout: 10000 });
       assert.equal(attempts, 2, "retry rechecks the same handle with the server");
