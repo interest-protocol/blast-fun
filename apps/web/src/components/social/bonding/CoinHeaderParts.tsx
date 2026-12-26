@@ -154,7 +154,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   const hasPrice = price !== null;
   if (!hasPrice && quoteSymbol == null && !activity) return null;
   return <div className={styles.marketPriceRow} data-unit-shown={showsUnit(currency != null, priceNamesUnit || cap != null)}>
-    {hasPrice || activity ? <div className={styles.marketPrice} data-delayed={delayed || undefined} {...numberTiming(timing)}>
+    {hasPrice || activity ? <div className={styles.marketPrice} {...numberTiming(timing)}>
       {hasPrice && <MarketFigures coinHeader={coinHeader} price={price} reserve={reserve} priceLabel={priceLabel} change={change} cap={cap} holder={holder} facts={facts} />}
       {activity}
       {coinHeader && <span className="sr-only" role="status">{delayed ? "Prices delayed" : ""}</span>}

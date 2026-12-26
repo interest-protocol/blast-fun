@@ -78,9 +78,9 @@ test("figures that were late at the press stay marked, though their list recover
   assert.equal(host.childElementCount, 0, "no frame before its code");
   await act(async () => warmCoinPage());
   await waitFor(() => host.querySelector("[data-opening-coin]"), "the frame");
-  assert.ok(host.querySelector("[data-delayed]"));
+  assert.match(host.textContent, /Prices delayed/);
   await act(async () => root.render(<OpenedCoinLoading coin={MOON} />));
-  assert.ok(host.querySelector('[data-coin-page=""] [data-delayed]'), "and on the page's own loading screen");
+  assert.match(host.querySelector('[data-coin-page=""]')!.textContent, /Prices delayed/, "and on the page's own loading screen");
 });
 
 test("the frame waits for the next paint, and a coin given up by then draws none", async (t) => {
@@ -106,8 +106,8 @@ test("the frame waits for the next paint, and a coin given up by then draws none
 });
 
 test("a row that calls its figures old opens a frame that does too", () => {
-  assert.match(renderToStaticMarkup(<CoinOpening coin={{ ...MOON, stats: { top10: { text: "12%", old: true } } as OpeningCoin["stats"] }} />), /data-delayed/);
-  assert.doesNotMatch(renderToStaticMarkup(<CoinOpening coin={MOON} />), /data-delayed/);
+  assert.match(renderToStaticMarkup(<CoinOpening coin={{ ...MOON, stats: { top10: { text: "12%", old: true } } as OpeningCoin["stats"] }} />), /Prices delayed/);
+  assert.doesNotMatch(renderToStaticMarkup(<CoinOpening coin={MOON} />), /Prices delayed/);
 });
 
 test("only the picture is inert: the cover itself takes a second tap, so the row under it cannot", () => {
