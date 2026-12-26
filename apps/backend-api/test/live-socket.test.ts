@@ -2153,7 +2153,11 @@ test("a coin that gets another pool pays for that pool alone", async () => {
     await admitted(tab);
     assert.equal((await watchLeaf(tab, 1)).ok, true);
     await spendAllBut({ live, open }, leafTopics().length + 1);
-    const second = { ...LEAF.pools[0]!, key: pool(700), role: "tape" as const };
+    const second = {
+      ...LEAF.pools[0]!,
+      key: LEAF.pools[0]!.key.replace(/0x.*/, `0x${"7".repeat(64)}`),
+      role: "tape" as const,
+    };
     installCoinCatalog(
       LISTED_COIN_ROWS.map((row) =>
         row === LEAF ? { ...row, pools: [...row.pools, second] } : row,
