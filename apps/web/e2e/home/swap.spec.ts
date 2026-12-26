@@ -350,7 +350,9 @@ test("phone: dragging the swap sheet by its Buy button never buys, and a tap aft
     assert.ok(await dialog.isVisible(), "the sheet springs back");
   }
   await swipe(page, x, y, 0, 60);
-  await page.touchscreen.tap(x, y);
+  // The sheet is still on its way back: a thumb taps Buy where it is drawn.
+  const moving = (await action.boundingBox())!;
+  await page.touchscreen.tap(x, moving.y + moving.height / 2);
   await home.wallet.next(15_000);
   assert.equal(home.wallet.requests().length, 1);
   await home.wallet.reject();
