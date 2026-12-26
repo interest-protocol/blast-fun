@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { use } from "react";
 import { notFound, redirect } from "next/navigation";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -103,4 +104,30 @@ test("a failing section that owns the page heading keeps the heading", () => {
   assert.match(server, /<h1>Trading terminal<\/h1>.*data-state="loading"/);
   const browser = renderToStaticMarkup(<SectionFailed subject="the selected coin" heading={heading} />);
   assert.match(browser, /<h1>Trading terminal<\/h1>.*data-state="unavailable"/);
+});
+
+test("a section's own loading state goes when the section arrives, and when it fails", async (t) => {
+  const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
+  const dom = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  t.mock.method(console, "error", () => {});
+  let settle!: { resolve: (text: string) => void; reject: (error: Error) => void };
+  function Late({ text }: Readonly<{ text: Promise<string> }>) { return <p>{use(text)}</p>; }
+  const outcomes = [
+    ["the candles", () => settle.resolve("the candles")],
+    ["Chart could not be shown", () => settle.reject(new Error("no chart"))],
+  ] as const;
+  for (const [shown, finish] of outcomes) {
+    const text = new Promise<string>((resolve, reject) => { settle = { resolve, reject }; });
+    const container = dom.document.body.appendChild(dom.document.createElement("div"));
+    const root = createRoot(container);
+    await act(async () => root.render(<SectionBoundary subject="chart" loading={<div data-room="" />}><Late text={text} /></SectionBoundary>));
+    assert.ok(container.querySelector("[data-room]"), "the room is held while the section is on its way");
+    await act(async () => finish());
+    assert.ok(container.textContent?.includes(shown), shown);
+    assert.equal(container.querySelector("[data-room]"), null, "and let go after");
+    await act(async () => root.unmount());
+    container.remove();
+  }
 });

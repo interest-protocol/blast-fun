@@ -211,6 +211,9 @@ test("the chart reads the curve and the recorded venue pool from blast-infra in 
   assert.match(migrated, /Loading bonding curve candles/);
   assert.match(migrated, /Loading bluefin pool candles/);
   assert.match(chartMarkup(page), /data-marker="legend"/);
+  // The page holds the chart's room before the slot itself arrives, and none for a chart that cannot come.
+  assert.match(renderToStaticMarkup(<>{coinSlots(page, undefined, market).chartLoading}</>), /Loading price history/);
+  assert.equal(coinSlots(page).chartLoading, undefined);
   const liveControls = { interval: "1s", range: "live" } as const;
   assert.match(chartMarkup(page, liveControls), /<option value="live" selected=""/);
   assert.doesNotMatch(migrated, /not connected yet/);
