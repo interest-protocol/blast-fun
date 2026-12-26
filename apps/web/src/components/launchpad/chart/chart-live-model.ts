@@ -74,9 +74,7 @@ export function sameChartMigration(left: MigrationMarker, right: MigrationMarker
   return right !== null && left.cursor === right.cursor && left.timestampMs === right.timestampMs && left.curvePoolKey === right.curvePoolKey && left.venuePoolKey === right.venuePoolKey;
 }
 
-/** A candle has dollars only when all its trades have them: a part of the sum would draw its price too low. */
-function sumUsd(left: string | null, right: string | null): string | null {
-  if (left === null || right === null) return null;
+function sumDollars(left: string, right: string): string {
   const atoms = (value: string) => {
     const [whole, fraction = ""] = value.split(".");
     return BigInt(whole + fraction.padEnd(18, "0"));
@@ -84,6 +82,16 @@ function sumUsd(left: string | null, right: string | null): string | null {
   const sum = (atoms(left) + atoms(right)).toString().padStart(19, "0");
   const fraction = sum.slice(-18).replace(/0+$/, "");
   return sum.slice(0, -18) + (fraction ? `.${fraction}` : "");
+}
+
+/** A candle has dollars only when all its trades have them: a part of the sum would draw its price too low. */
+function sumUsd(left: string | null, right: string | null): string | null {
+  return left === null || right === null ? null : sumDollars(left, right);
+}
+
+/** Two candles' dollars as blast-infra joins them: what is missing adds nothing, null only when both are. */
+export function addUsd(left: string | null, right: string | null): string | null {
+  return left === null || right === null ? left ?? right : sumDollars(left, right);
 }
 
 function closeCandle(candles: Candle[], candle: Candle, request: ChartRequest): void {

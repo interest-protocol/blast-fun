@@ -50,6 +50,11 @@ const loadTrader = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderP
   return (trader) => oneAnswer(trader, answers);
 }, ({ timestampMs }) => Date.now() - timestampMs < FRESH_TRADE_MS + SHARE_READ_MS ? SHARE_READ_MS : 0);
 
+/** One wallet's name at one trade's time, in the shared reads. Its answer stands for the visit. */
+export function traderProfileQuery(trader: TraderProfileRequest) {
+  return { queryKey: traderQueryKey(trader), queryFn: () => loadTrader(trader), staleTime: Infinity, retry: false } as const;
+}
+
 type TradeOfTrader = Pick<ActivityRow, "actor" | "timestampMs" | "kind" | "position">;
 
 function traderOf({ actor, timestampMs }: TradeOfTrader): TraderProfileRequest {

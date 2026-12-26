@@ -35,6 +35,8 @@ export type Person = TraderIdentity & Readonly<{
   sells: number;
   labels: readonly WalletLabel[];
   own: boolean;
+  /** The person the viewer follows, when that is who traded. */
+  followed: TraderProfile | null;
   firstMs: number;
   lastMs: number;
   /** Every trade merged into this marker, newest first. */
@@ -139,7 +141,7 @@ export const MERGE_BARS = 3;
  * run started on join that marker, with a count and a total; its sells form their own. Coin-wide trades land only on
  * the bar for their own time bucket.
  */
-export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval): Person[] {
+export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval, followed: (trade: PersonTrade) => TraderProfile | null = () => null): Person[] {
   type Held = { identity: TraderIdentity; index: number; side: Person["side"]; total: number | null; count: number; labels: Set<WalletLabel>; firstMs: number; lastMs: number; trades: PersonTrade[] };
   const held: Held[] = [];
   const open = new Map<string, Held>();
@@ -173,6 +175,7 @@ export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], 
       bought: buy ? person.total : null, sold: buy ? null : person.total, buys: buy ? person.count : 0, sells: buy ? 0 : person.count,
       labels: LABEL_ORDER.filter((label) => person.labels.has(label)),
       own: isOwnTrade(person.identity, own, callsign),
+      followed: followed(person.trades[0]!),
       firstMs: person.firstMs,
       lastMs: person.lastMs,
       trades: [...person.trades].sort((a, b) => b.timestampMs - a.timestampMs),
@@ -187,7 +190,9 @@ export function personKey(person: Pick<Person, "bar" | "side"> & TraderIdentity)
 }
 
 function priority(person: Person): number {
-  return person.own ? 2 : Number(person.labels.includes("deployer"));
+  if (person.own) return 3;
+  if (person.labels.includes("deployer")) return 2;
+  return Number(person.followed !== null);
 }
 
 /** A bar on screen: its x, and the y of its high (`top`) and low (`bottom`), in px. */
@@ -233,7 +238,7 @@ export const RING = 2;
 const SPACING = 2;
 /** Px from one bubble's centre to the next one's: the bubble, both rings and the space between them, so no two ever touch. */
 export const bubblePitch = (size: number) => size + 2 * RING + SPACING;
-/** Px wide a "+N" bubble is (no ring): `size` for "+9", wider for "+99", so the layout knows where the next column may start. */
+/** Px wide a "+N" bubble and its count are (no ring): `size` for "+9", wider for "+99", so the layout knows where the next column may start. */
 export const moreWidth = (count: number, size: number) => Math.max(size, Math.ceil(8 + 7.5 * `+${Math.min(count, 99)}`.length));
 /** Px from a bubble's centre to the price it floats over: the gap, the ring and half the bubble. */
 const clearance = (size: number) => size * GAP + RING + size / 2;
@@ -272,7 +277,7 @@ export type DrawnPrice = Readonly<{
  * overlap: columns keep a pitch apart, a column moves just clear of a wide "+N" before it
  * while it stays over its own traders and otherwise joins that column, and a column
  * stacks one pitch per bubble (overflow folds into one group on a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
- * viewer’s own first, then tagged wallets, then the newest, and folds the
+ * viewer’s own first, then the dev, then people they follow, then the newest, and folds the
  * rest into one "+N". Buys and sells take separate columns: a sell column floats `GAP`
  * bubbles over the highest price drawn under it, its own bars' and any of `drawn.spans`
  * within reach, and stacks up; a buy column sits the same gap under the lowest price and
@@ -581,7 +586,8 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
   if (person.address === null) return person.profile;
   const first = person.trades.at(-1);
   if (!first || person.trades.some(trade => trade.anonymous)) return null;
-  return person.own ? own : profileAt(seen, person.address, first.timestampMs);
+  if (person.own) return own;
+  return profileAt(seen, person.address, first.timestampMs);
 }
 
 /** The profile to show for a wallet's trade at `timestampMs`, if one is known for that time. */

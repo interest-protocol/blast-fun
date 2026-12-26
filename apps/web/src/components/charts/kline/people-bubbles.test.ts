@@ -61,7 +61,7 @@ test("the viewer's own wallets are marked whatever the address case", () => {
 const px = (price: number) => (40 - price) * 10;
 const place = (person: Person) => ({ x: (person.bar - T0) / MINUTE * 10, top: px(person.high), bottom: px(person.low) });
 const person = (address: string, minute: number, extra: Partial<Extract<Person, { address: string }>> = {}): Person =>
-  ({ address, bar: T0 + minute * MINUTE, side: "buy", high: 20, low: 10, bought: 1, sold: null, buys: 1, sells: 0, labels: [], own: false, firstMs: T0 + minute * MINUTE, lastMs: T0 + minute * MINUTE, trades: [], ...extra });
+  ({ address, bar: T0 + minute * MINUTE, side: "buy", high: 20, low: 10, bought: 1, sold: null, buys: 1, sells: 0, labels: [], own: false, followed: null, firstMs: T0 + minute * MINUTE, lastMs: T0 + minute * MINUTE, trades: [], ...extra });
 const SIZE = 24;
 /** Empty px between a bubble (ring included) and the price at y `price` under it, or over it for `under`. */
 const gapOver = (y: number, price: number) => price - (y + SIZE / 2 + RING);

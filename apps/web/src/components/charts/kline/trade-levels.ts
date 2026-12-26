@@ -19,7 +19,6 @@ function inGroup(group: Group, { whale, trader }: Trade, smart: ReadonlySet<stri
 export type TradeLevel = Readonly<{
   side: Side; count: number; value: number; label: string;
   group?: Group;
-  hideLine?: boolean;
   dim?: boolean;
   marks?: readonly {
     timestampMs: number; value: number; trader?: string | null;
@@ -38,19 +37,16 @@ export type LevelMarket = Readonly<{
   /** The coins a level counts, as `dollarBars`: 1 for a price, those in circulation for a market cap. */
   coins?: number | null;
   marketCap: boolean;
-  showMarks?: boolean;
 }>;
 
-/** One group's volume-weighted average on one side; a lone fill still gets its level. */
+/** One group's trades on one side: their volume-weighted average, which the Overlays menu says, and a mark for each. */
 function average(side: Side, group: Group, trades: readonly Trade[], market: LevelMarket): TradeLevel[] {
-  const average = scaledLevel(side, trades, market).map(level => ({ ...level, group }));
-  if (!market.showMarks) return average;
   const marks = trades.flatMap((row) => {
     const { timestampMs, trader, quoteAmount, memeAmount, volumeUsd, otherPool } = row;
     return timestampMs === undefined ? [] : scaledLevel(side, [row], market)
       .map(({ value }) => ({ timestampMs, value, meme: memeAmount, ...(!otherPool && { quote: quoteAmount }), ...(volumeUsd && { usd: Number(volumeUsd) }), ...(trader && { trader }) }));
   });
-  return average.map(level => ({ ...level, marks }));
+  return scaledLevel(side, trades, market).map(level => ({ ...level, group, marks }));
 }
 
 export function canPriceLevels(market: LevelMarket): market is LevelMarket & { memeDecimals: number; quoteDecimals: number } {

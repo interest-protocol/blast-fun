@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { candleBucketStart, type Candle } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
+import type { StreamChartPage } from "./chart-client.ts";
+import { ChartHistory, joinInterval } from "./chart-history.ts";
+import { CHART_INTERVALS, type ChartInterval } from "./chart-model.ts";
+
+const MINUTE = 60_000;
+// A Friday, so a week's candle starts four days before it.
+const start = Date.UTC(2026, 11, 18, 21, 58);
+const now = start + 9 * 24 * 60 * MINUTE;
+
+type Trade = Readonly<{ at: number; price: number; usd: string | null; side: "buy" | "sell" }>;
+const trades: Trade[] = Array.from({ length: 400 }, (_, index) => ({
+  at: start + index * 31 * MINUTE + (index % 7) * 11_000,
+  price: 100 + ((index * 37) % 61) - 30,
+  usd: index % 5 ? `${index % 9}.25` : null,
+  side: index % 3 ? "buy" : "sell",
+}));
+
+/** Candles straight from the trades, as blast-infra builds them: each opens at the close before it. */
+function built(interval: ChartInterval): Candle[] {
+  const candles: Candle[] = [];
+  for (const { at, price, usd, side } of trades) {
+    const bucketStart = candleBucketStart(interval, at);
+    const last = candles.at(-1);
+    const open = last?.bucketStart === bucketStart ? last.open : last?.close ?? String(price);
+    const base = last?.bucketStart === bucketStart ? last : { high: open, low: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
+    const candle: Candle = {
+      bucketStart, open, close: String(price),
+      high: String(Math.max(Number(base.high), price)), low: String(Math.min(Number(base.low), price)),
+      volumeQuote: base.volumeQuote + 7n, volumeMeme: base.volumeMeme + 3n,
+      volumeUsd: usd === null ? base.volumeUsd : String(Number(base.volumeUsd ?? 0) + Number(usd)),
+      buys: base.buys + Number(side === "buy"), sells: base.sells + Number(side === "sell"), trades: base.trades + 1,
+    };
+    if (last?.bucketStart === bucketStart) candles[candles.length - 1] = candle;
+    else candles.push(candle);
+  }
+  return candles;
+}
+
+function section(interval: ChartInterval, checkpoint: number, candles = built(interval)): Section<StreamChartPage> {
+  return {
+    state: "available",
+    data: { poolKey: "curve", venue: "blast_curve", source: "curve", interval, candles, migration: null },
+    provenance: { source: "blast-infra", network: null, deployment: null, checkpoint, timestampMs: now, observedAt: now, lagMs: 0, reason: null } as never,
+  };
+}
+const all = (interval: ChartInterval) => ({ range: "all", interval }) as const;
+const drawn = (history: ChartHistory, interval: ChartInterval) => history.snapshot(all(interval), ["curve"], now)?.pools[0]![1].page;
+
+test("every longer candle joined from shorter ones is the one the trades make", () => {
+  for (const [index, finer] of CHART_INTERVALS.entries()) for (const interval of CHART_INTERVALS.slice(index)) {
+    assert.deepEqual(joinInterval(built(finer), interval), built(interval), `${finer} to ${interval}`);
+  }
+});
+
+test("a whole page answers every longer candle, and none shorter", () => {
+  const history = new ChartHistory();
+  history.keep("curve", all("15m"), section("15m", 5), now);
+  assert.deepEqual(drawn(history, "4h")?.candles, built("4h"));
+  assert.equal(drawn(history, "4h")?.interval, "4h");
+  assert.equal(drawn(history, "5m"), undefined);
+  assert.equal(history.snapshot(all("4h"), ["curve", "venue"], now), null, "both pools or none");
+});
+
+test("a page that may miss older candles answers only the choice it was read for", () => {
+  const history = new ChartHistory();
+  const full = Array.from({ length: 2_000 }, (_, index) => ({ ...built("1m")[0]!, bucketStart: start + index * MINUTE }));
+  history.keep("curve", all("1m"), section("1m", 5, full), now);
+  assert.equal(drawn(history, "1m")?.candles.length, 2_000);
+  assert.equal(drawn(history, "1h"), undefined);
+  // The range's page size moves by one with the clock, so a day of 5m candles at its limit is no whole history.
+  const day = { range: "24h", interval: "5m" } as const;
+  const bounded = new ChartHistory();
+  bounded.keep("curve", day, section("5m", 5, full.slice(0, 288).map((candle, index) => ({ ...candle, bucketStart: start + index * 5 * MINUTE }))), now);
+  assert.equal(drawn(bounded, "1h"), undefined);
+});
+
+test("the newest page wins, and an older or delayed answer never replaces it", () => {
+  const history = new ChartHistory();
+  const traded = built("1h").with(-1, { ...built("1h").at(-1)!, close: "999", high: "999" });
+  history.keep("curve", all("1m"), section("1m", 5), now);
+  history.keep("curve", all("1h"), section("1h", 9, traded), now);
+  assert.equal(drawn(history, "1d")?.candles.at(-1)?.close, "999", "the live page, not the older shorter one");
+  history.keep("curve", all("1h"), section("1h", 7), now);
+  const late = section("1h", 12);
+  if (late.state === "available") history.keep("curve", all("1h"), { ...late, state: "stale", reason: "delayed" }, now);
+  assert.equal(drawn(history, "1h")?.candles.at(-1)?.close, "999");
+});
+
+test("one read of the shortest candles that surely fit a page is worth making, once", () => {
+  const history = new ChartHistory();
+  assert.equal(history.finest(["curve"], now), null, "nothing is known of the coin yet");
+  history.keep("curve", all("4h"), section("4h", 5), now);
+  assert.deepEqual(history.finest(["curve"], now), all("1m"));
+  history.keep("curve", all("1m"), section("1m", 5), now);
+  assert.equal(history.finest(["curve"], now), null);
+
+  // 90,000 trades over nine days: a page holds them all as 15-minute candles, not as shorter ones.
+  const busy = new ChartHistory();
+  busy.keep("curve", all("4h"), section("4h", 5, built("4h").map((candle) => ({ ...candle, trades: candle.trades * 225 }))), now);
+  assert.deepEqual(busy.finest(["curve"], now), all("15m"));
+});

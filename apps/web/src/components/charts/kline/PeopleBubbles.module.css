@@ -34,46 +34,36 @@
   .bubble[data-page]:hover, .bubble[data-page]:active { transform: none; }
   .bubble[data-page]:active { opacity: .7; }
 }
-.bubble[data-side="buy"] { outline: .125rem solid var(--coin-chart-up); }
-.bubble[data-side="sell"] { outline: .125rem solid var(--coin-chart-down); }
+:is(.bubble, .more)[data-side="buy"] { outline: .125rem solid var(--coin-chart-up); }
+:is(.bubble, .more)[data-side="sell"] { outline: .125rem solid var(--coin-chart-down); }
 /* The viewer's own trades: an ink ring outside the side's ring, so the bubble keeps its buy or sell; above the rest. */
-.bubble[data-own] { z-index: 1; box-shadow: 0 0 0 .25rem var(--ink); }
-.bubble :global(img), .bubble :global(svg[data-avatar]) { inline-size: 100%; block-size: 100%; border-radius: 50%; }
+:is(.bubble, .more)[data-own] { z-index: 1; box-shadow: 0 0 0 .25rem var(--ink); }
+:is(.bubble, .more) :global(:is(img, svg[data-avatar])) { inline-size: 100%; block-size: 100%; border-radius: 50%; }
 
 .anonymous { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border-radius: 50%; background: var(--raised); color: var(--muted); }
 .anonymous svg { inline-size: 62%; block-size: 62%; }
 
-/* A wallet that traded more than once on the bar: the count over a veiled face, as one mark. */
+/* A wallet that traded more than once on the bar: the count at the face's lower corner, so the face stays whole. */
 .count {
   position: absolute;
-  inset: 0;
+  inset-block-end: -.4375rem;
+  inset-inline-end: -.4375rem;
   display: grid;
   place-items: center;
-  border-radius: 50%;
-  background: var(--card);
-  background: color-mix(in oklab, var(--card) 58%, transparent);
-  color: var(--ink);
-  font-size: .75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  letter-spacing: -.02em;
-}
-
-
-.more {
-  padding-inline: 0;
+  box-sizing: border-box;
+  min-inline-size: .9375rem;
+  block-size: .9375rem;
+  padding-inline: .125rem;
   border-radius: 62.4375rem;
   background: var(--ink);
   color: var(--card);
-  border: 0;
-  font: inherit;
-  font-size: .75rem;
+  font-size: .6875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  cursor: pointer;
 }
+
+.more { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 /* Match the space reserved by useBubbleLayout without enlarging the face. */
 @media (max-width: 760px), (pointer: coarse) {
   .bubble::before, .more::before {

@@ -3,7 +3,7 @@
 import { useQuery, type Query } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
-import { ChartCoin, CreatorMarks, ShowDevTrades, ShowOwnTrades } from "./chart-coin.ts";
+import { ChartCoin, CreatorMarks, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades } from "./chart-coin.ts";
 import { MinTrade, filterPersonTrades } from "./marker-filter.ts";
 import Link from "next/link";
 import type { Chart } from "klinecharts";
@@ -29,8 +29,9 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, moreWidth, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
+import { followedAsks, followedTrader, useAskFollowed, useFollowedTraders } from "./followed-traders.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
 import { drawnNameBoxes, type KeyName } from "./level-study.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
@@ -92,8 +93,16 @@ function useCreatorHistory(coin: string | null) {
   return data;
 }
 
+/** Tells whether someone the viewer follows made a trade, by the names answered so far, and asks for the ones still missing. */
+function useFollowedTrades(following: boolean, followed: ReturnType<typeof useFollowedTraders>, recent: readonly PersonTrade[]) {
+  const seen = useSeenTraderProfiles(following);
+  const asks = useMemo(() => following ? followedAsks(recent, followed, seen) : [], [following, recent, followed, seen]);
+  useAskFollowed(asks);
+  return useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, seen), [following, followed, seen]);
+}
+
 /**
- * The eligible trades: each layer the viewer switched on (wallet bubbles, dev trades, their own trades), cut to the
+ * The eligible trades: each layer the viewer switched on (every trader, the dev, people they follow, their own trades), cut to the
  * size filter. `hidden`: the filter left some off. `unsized`: it kept some whose size nobody knows. `sinceMs`: where
  * the wallet bubbles begin (`useWiderTrades`).
  */
@@ -109,23 +118,27 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const { wallets: own, profile } = useOwnTrader();
   const callsign = profile?.callsign;
   const mine = showOwn && own.size > 0;
-  const any = enabled || mine || (showDev && !!launch);
+  const followed = useFollowedTraders();
+  const following = useContext(ShowFollowedTrades) && followed.size > 0;
+  const any = enabled || mine || following || (showDev && !!launch);
   const tape = useMemo(() => any && coinTrades === null
     ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
-  const { trades: wide, sinceMs } = useWiderTrades(coinTrades ?? tape, min, enabled, { decimals: quoteDecimals, usd: quoteUsd });
+  const { trades: wide, sinceMs } = useWiderTrades(coinTrades ?? tape, min, enabled || following, { decimals: quoteDecimals, usd: quoteUsd });
   const recent = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
+  const isFollowed = useFollowedTrades(following, followed, recent);
   const sized = useMemo(() => {
     if (!any) return null;
     const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept);
     const layers = merged.filter(trade => {
       if (isOwnTrade(trade, own, callsign)) return showOwn;
+      if (isFollowed(trade)) return true;
       return trade.labels.includes("deployer") ? showDev : enabled;
     });
     return filterPersonTrades(layers, min, own, callsign);
-  }, [any, enabled, showDev, showOwn, coinTrades, recent, deployer, history, kept, min, own, callsign]);
+  }, [any, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, kept, min, own, callsign]);
   const signals = showDev && launch ? history?.signals ?? NO_EVENTS : NO_EVENTS;
-  const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval) : NO_PEOPLE, [sized, bars, own, callsign, interval]);
+  const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
   return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, hasMarkers: people.length > 0 || signals.length > 0 };
 }
 
@@ -320,14 +333,18 @@ function visibleSpans(chart: Chart): BarSpan[] {
   return barSpans(chart, chart.getDataList().slice(Math.max(0, realFrom - 1), Math.max(0, realTo + 1))).filter((span) => span !== null);
 }
 
+function PersonFace({ who, size }: Readonly<{ who: ReturnType<typeof personIdentity>; size: number }>) {
+  return who.anonymous ? <span className={styles.anonymous}><UserIcon /></span>
+    : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />;
+}
+
 /** The same tag as every trader marker (TraderTag): face, side ring, and the concept's tag in the top right corner. */
 function PersonMark({ person, who, size }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number }>) {
   const count = person.buys + person.sells;
   // The dev's tag wins the corner: it is the one a trader asks about first.
   const badge = person.labels.includes("deployer") ? "deployer" : person.labels[0];
   return <>
-    {who.anonymous ? <span className={styles.anonymous}><UserIcon /></span>
-      : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
+    <PersonFace who={who} size={size} />
     {count > 1 && <span className={styles.count} aria-hidden="true">{count > 9 ? "9+" : count}</span>}
     {badge && <ConceptCorner concepts={[badge]} />}
   </>;
@@ -411,6 +428,7 @@ function sizeLabel(count: number, buy: boolean) {
 function personKind(person: Person) {
   if (person.labels.includes("deployer")) return "Dev";
   if (person.own) return "Your trade";
+  if (person.followed) return "Following";
   return person.labels[0] ? WALLET_LABELS[person.labels[0]] : "Trader";
 }
 
@@ -464,21 +482,21 @@ function TradeList({ trades }: Readonly<{ trades: readonly PersonTrade[] }>) {
 
 function overflowLabel(people: readonly Person[]) {
   const total = people.length;
-  if (new Set(people.map(person => traderKey(person))).size < total) return total + " more entries";
-  return total + (total === 1 ? " more trader" : " more traders");
+  const word = new Set(people.map(person => traderKey(person))).size < total ? "entries" : "traders";
+  return total === 1 ? "1 trader" : `${total} ${word}`;
 }
 
-/** The people one column has no room for, as a "+N" that lists them on hover or tap. */
+/** The people one column has no room for: the first one's face, with how many more stand behind it. Lists them all on hover or tap. */
 function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null }>) {
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly { person: Person; who: ReturnType<typeof personIdentity> }[] | null>(null);
   const total = people.length;
-  const width = moreWidth(total, size);
-  const touch = useMobileChartLayout();
+  const lead = people[0]!;
+  const who = personIdentity(lead.address, profile(lead));
   const dev = people.some(person => person.labels.includes("deployer"));
   const text = overflowLabel(people);
-  const shown = total > 99 ? "99" : String(total);
+  const others = Math.min(total - 1, 99);
   return <Popover.Root onOpenChange={(open) => {
     onOpenChange(open);
     setRows(open ? people.map((person) => ({ person, who: personIdentity(person.address, profile(person)) })) : null);
@@ -487,9 +505,15 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       openOnHover
       delay={80}
       className={styles.more}
-      aria-label={`+${shown}, ${text}${dev ? ", includes Dev" : ""}`}
-      {...dyn({ left: x - (touch ? width : size) / 2, top: y - size / 2, height: size, width })}
-    >+{shown}{dev && <ConceptCorner concepts={["deployer"]} />}</Popover.Trigger>
+      data-side={lead.side}
+      data-own={lead.own || undefined}
+      aria-label={`${who.name}, ${text}${dev ? ", includes Dev" : ""}`}
+      {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: size })}
+    >
+      <PersonFace who={who} size={size} />
+      {others > 0 && <span className={styles.count} aria-hidden="true">+{others}</span>}
+      {dev && <ConceptCorner concepts={["deployer"]} />}
+    </Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
       <Popover.Title className={styles.cardName}>{rows ? overflowLabel(rows.map(row => row.person)) : text}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">

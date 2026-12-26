@@ -17,8 +17,6 @@ export type LevelStudy = Readonly<{
   colors: Readonly<{ up: string; down: string; card: string; ink: string; family: string }>;
   /** The key levels (ATH, graduation, your entry) whose names sit at the plot's right edge, read at each draw. */
   keyNames?: () => readonly KeyName[];
-  /** The value of the level under the pointer: only its name is drawn. Lines always are. */
-  hovered?: () => number | null;
 }>;
 
 /** A key level's line value on the price axis, its name and its formatted value. */
@@ -99,100 +97,59 @@ export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) =
   });
 }
 
+/** On a plot this narrow the newest candles stand under the names at its right edge; a wider one has room for both. */
+const NARROW_PLOT = 460;
+
+/** What the chart draws for one bar, in px: its left and right edge, and its high and low. */
+type DrawnBar = Readonly<{ left: number; right: number; high: number; low: number }>;
+
+/** `box`, or the same row at the plot's left edge when it would cover candles that the left edge would not. */
+export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[], width: number): NameBox {
+  if (width >= NARROW_PLOT) return box;
+  const covers = ({ left, right, top, bottom }: NameBox) =>
+    bars.some(bar => bar.right > left && bar.left < right && bar.low > top && bar.high < bottom);
+  const moved = { ...box, left: KEY_NAME_INSET, right: KEY_NAME_INSET + box.right - box.left };
+  return covers(box) && !covers(moved) ? moved : box;
+}
+
+function drawnBars(chart: Chart, pixel: (value: number) => number): DrawnBar[] {
+  const bars = chart.getDataList();
+  const { realFrom, realTo } = chart.getVisibleRange();
+  const half = chart.getBarSpace().halfGapBar;
+  const shown = bars.slice(Math.max(0, realFrom), Math.min(realTo, bars.length));
+  const points = [chart.convertToPixel(shown.map(({ timestamp }) => ({ timestamp })), { paneId: "candle_pane" })].flat();
+  return shown.map(({ high, low }, index) => {
+    const x = points[index]?.x ?? 0;
+    return { left: x - half, right: x + half, high: pixel(high), low: pixel(low) };
+  });
+}
+
+/** Where one name's chip stands, its row and width known. */
+export function drawnNameBox(chart: Chart, name: Readonly<{ y: number; text: string }>, pixel: (value: number) => number, width: number): NameBox {
+  const right = width - KEY_NAME_INSET;
+  const top = name.y - KEY_CHIP_HEIGHT / 2;
+  const box = { top, bottom: top + KEY_CHIP_HEIGHT, left: right - nameWidth(chart, name.text), right };
+  return width < NARROW_PLOT ? clearOfCandles(box, drawnBars(chart, pixel), width) : box;
+}
+
+function nameWidth(chart: Chart, text: string) {
+  const { family } = chart.getStyles().yAxis.tickText;
+  return Math.ceil(utils.calcTextWidth(text, KEY_CHIP_TEXT.size, KEY_CHIP_TEXT.weight, family)) + 2 * KEY_CHIP_PAD;
+}
+
 /** The key levels' name chips as the chart draws them now: every mark on the plot keeps clear of these. */
 export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (value: number) => number, { width, height }: Readonly<{ width: number; height: number }>): NameBox[] {
   if (!names.length) return [];
-  const { family } = chart.getStyles().yAxis.tickText;
-  return keyNameBoxes(names, pixel, height, width, text => utils.calcTextWidth(text, KEY_CHIP_TEXT.size, KEY_CHIP_TEXT.weight, family), priceTagRow(chart, pixel, height));
+  const boxes = keyNameBoxes(names, pixel, height, width, text => nameWidth(chart, text) - 2 * KEY_CHIP_PAD, priceTagRow(chart, pixel, height));
+  if (width >= NARROW_PLOT) return boxes;
+  const bars = drawnBars(chart, pixel);
+  return boxes.map(box => clearOfCandles(box, bars, width));
 }
 
 /** The left end of the names in the rows from `top` to `bottom`, or null when there are none: what stands there ends before it. */
 export function namesFrom(boxes: readonly NameBox[], top: number, bottom: number): number | null {
   const met = boxes.filter(box => box.bottom > top && box.top < bottom);
   return met.length ? Math.min(...met.map(box => box.left)) : null;
-}
-
-/** Points along every name a 20px label centred at `center` would cover, so the label keeps clear of it. */
-export function nameBlocks(boxes: readonly NameBox[], center: number): number[] {
-  return boxes.filter(box => box.bottom > center - 12 && box.top < center + 12)
-    .flatMap(box => Array.from({ length: Math.ceil((box.right - box.left) / 4) + 1 }, (_, i) => Math.min(box.left + i * 4, box.right)));
-}
-
-/** Separate the labels without moving the actual prices. Merge only identical cohort levels. */
-export function levelLabels(levels: readonly TradeLevel[], pixel: (price: number) => number, bottom: number) {
-  const visible = levels.filter(level => !level.hideLine).map(level => ({ ...level, y: pixel(level.value), both: false, center: 0 }))
-    .filter(({ y }) => y >= 0 && y <= bottom).sort((a, b) => a.y - b.y);
-  const placed: typeof visible = [];
-  for (const level of visible) {
-    const shared = level.group && placed.find(other => other.group && other.value === level.value && other.side === level.side);
-    if (shared) {
-      shared.both = true;
-      if (!level.dim) shared.dim = false;
-    }
-    else placed.push(level);
-  }
-  // Work up from the bottom after the forward pass, so a cluster at either edge fits.
-  const capacity = Math.max(0, Math.floor((bottom - 31) / 23));
-  const labeled = placed.slice(0, capacity);
-  let next = 43;
-  for (const level of labeled) {
-    level.center = Math.max(next, level.y);
-    next = level.center + 23;
-  }
-  next = bottom - 11;
-  for (let i = labeled.length - 1; i >= 0; i--) {
-    placed[i].center = Math.min(next, placed[i].center);
-    next = placed[i].center - 23;
-  }
-  return placed;
-}
-
-/** First free stretch, keeping the right edge clear for the open candle. */
-export function labelStart(width: number, labelWidth: number, bars: readonly number[], padding: number) {
-  const last = width - 32 - labelWidth;
-  let best = 4;
-  let fewest = Infinity;
-  let end = 0;
-  for (let i = 0; i <= bars.length; i++) {
-    const left = i === 0 ? 4 : Math.max(4, bars[i - 1] + padding);
-    if (left > last) break;
-    while (end < bars.length && bars[end] < left + labelWidth + padding) end++;
-    if (end === i) return left;
-    if (end - i < fewest) {
-      best = left;
-      fewest = end - i;
-    }
-  }
-  return best;
-}
-
-function paintLines(ctx: CanvasRenderingContext2D, labels: ReturnType<typeof levelLabels>, width: number, colors: LevelStudy["colors"]) {
-  ctx.setLineDash([4, 4]);
-  ctx.globalAlpha = .35;
-  ctx.lineWidth = 1;
-  for (const { side, y, dim } of labels) {
-    ctx.globalAlpha = dim ? .1 : .35;
-    ctx.strokeStyle = side === "buy" ? colors.up : colors.down;
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(width, y);
-    ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  ctx.globalAlpha = 1;
-}
-
-/** No price figures: the study can never squeeze the candles or expand a manual zoom. */
-function prefixFor(both: boolean | undefined, group: string | undefined) {
-  if (both) return "Both";
-  return group ?? "Avg";
-}
-
-/** Only the pointed-at level's name is drawn (dimmed levels never are): the lines alone stay on the plot at rest. */
-export function pointedLabels<T extends Readonly<{ y: number; dim?: boolean }>>(labels: readonly T[], pointed: number | null, pixel: (value: number) => number) {
-  if (pointed === null) return [];
-  const at = pixel(pointed);
-  return labels.filter(label => !label.dim && Math.abs(label.y - at) <= 1);
 }
 
 export function registerLevelStudy() {
@@ -206,10 +163,8 @@ export function registerLevelStudy() {
       const { levels, interval, floor, top, publish, colors } = indicator.extendData;
       const bottom = bounding.height - floor;
       if (bottom <= 0) { publish([]); return true; }
-      const labels = levelLabels(levels, value => yAxis.convertToPixel(value), bottom);
       const bars = chart.getDataList();
       const { realFrom, realTo } = chart.getVisibleRange();
-      const padding = chart.getBarSpace().halfGapBar + 4;
       const positions = new Map<number, number>();
       const visible = [];
       for (let i = Math.max(0, realFrom); i < Math.min(realTo, bars.length); i++) {
@@ -220,10 +175,7 @@ export function registerLevelStudy() {
       }
       const fills = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
       ctx.save();
-      ctx.font = "600 11px " + colors.family;
       const names = drawnNameBoxes(chart, indicator.extendData.keyNames?.() ?? [], value => yAxis.convertToPixel(value), bounding);
-      paintLines(ctx, labels, bounding.width, colors);
-      const compact = bounding.width < 460;
       const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch, names);
       publish(marks);
       for (const { x, y, stem, anchorX } of marks) {
@@ -235,36 +187,6 @@ export function registerLevelStudy() {
         ctx.lineTo(x, y);
         ctx.stroke();
         ctx.globalAlpha = 1;
-      }
-      ctx.font = "600 12px " + colors.family;
-      ctx.textBaseline = "middle";
-      let budget = compact ? 2 : 6;
-      for (const { side, center, label, group, both, y } of pointedLabels(labels, indicator.extendData.hovered?.() ?? null, value => yAxis.convertToPixel(value))) {
-        if (!center || !budget) continue;
-        const color = side === "buy" ? colors.up : colors.down;
-        const prefix = prefixFor(both, group);
-        const text = prefix + " " + side + "  " + label;
-        const width = Math.ceil(ctx.measureText(text).width) + 14;
-        const blocked = visible.filter(bar => bar.high <= center + 12 && bar.low >= center - 12)
-          .map(bar => bar.x).concat(marks.filter(mark => Math.abs(mark.y - center) < 24).flatMap(mark => [mark.x - 10, mark.x, mark.x + 10]), nameBlocks(names, center))
-          .sort((a, b) => a - b);
-        const left = labelStart(bounding.width, width, blocked, padding);
-        const end = left + width;
-        if (end > bounding.width - 32 || blocked.some(x => x > left - padding && x < end + padding)) continue;
-        budget--;
-        ctx.globalAlpha = .45;
-        ctx.strokeStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(end + 10, y);
-        ctx.lineTo(end, center);
-        ctx.stroke();
-        ctx.globalAlpha = .88;
-        ctx.fillStyle = colors.card;
-        ctx.fillRect(left, center - 10, width, 20);
-        ctx.fillStyle = color;
-        ctx.fillRect(left, center - 7, 2, 14);
-        ctx.fillStyle = colors.ink;
-        ctx.fillText(text, left + 7, center);
       }
       ctx.restore();
       return true;

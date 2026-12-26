@@ -6,6 +6,7 @@ import { useQuoteUsdState } from "#web/components/social/prices/use-quote-usd.ts
 
 import { atCheckpoint, browserMarketDependencies } from "../blast-infra-browser";
 import { useIntervalPrefetch } from "./interval-prefetch";
+import { ChartHistory } from "./chart-history.ts";
 import { canWidenPool, chartFromSnapshot, chartPoolKeys, chartReadAtLeast, chartTailRequest, readChartPool, readChartSnapshot, type ChartSnapshot, type ChartSource } from "./chart-client";
 import { afterChartSourceRead, allChartInterval, chartKey, chartRequest, initialChart, retainChartHistory, sparseVenue, type ChartCandlePage, type ChartControls } from "./chart-model";
 import { useChartOverview } from "./use-chart-overview.ts";
@@ -87,9 +88,12 @@ export function CoinChart({
 
   const displayed = overview ?? controls;
   // An interval's candles start loading when the trader reaches for it; its stream below takes that read.
+  const [history] = useState(() => new ChartHistory());
+  const poolsFor = (next: ChartControls, now: number) => chartPoolKeys({ curvePoolKey, venuePoolKey, migration: committed ?? known.current }, next, now);
   const { prefetch, reach } = useIntervalPrefetch({
     controls: displayed,
-    pools: (next, now) => chartPoolKeys({ curvePoolKey, venuePoolKey, migration: committed ?? known.current }, next, now),
+    pools: poolsFor,
+    history,
     read: (pool, next) => readChartPool(pool, next, dependencies, Date.now(), committed ?? known.current),
   });
 
@@ -101,9 +105,15 @@ export function CoinChart({
     densityChecked.current = true;
     stream.current?.stop();
     stream.current = null;
-    handoff.current = undefined;
     const next = commit(choice, true, displayed, exact);
-    setState((shown) => initialChart(chartKey(next), shown.venue !== null, shown.migration));
+    const now = Date.now();
+    // Candles already read answer at once; the stream's fence then says whether trades landed since.
+    const held = history.snapshot(next, poolsFor(next, now), now) ?? undefined;
+    handoff.current = held;
+    if (held) setRequestAt(now);
+    setState((shown) => held
+      ? chartFromSnapshot({ ...source, venuePoolKey, migration: committed ?? shown.migration }, next, held)
+      : initialChart(chartKey(next), shown.venue !== null, shown.migration));
   };
 
   // It decides once every pool the chart reads has answered, on their traded buckets together.
@@ -198,7 +208,7 @@ export function CoinChart({
       request: () => chartTailRequest(controls, Date.now()),
       // Live builds its page from the trade tape, which names no migration: hand it the known one.
       load: async (pool, checkpoint) => chartReadAtLeast(
-        await prefetch.first(controls, pool, checkpoint, () => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current)),
+        await prefetch.first(controls, pool, checkpoint, () => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current), history),
         plotted.get(pool),
       ),
       onSection: (pool, section, migration) => {
@@ -209,6 +219,7 @@ export function CoinChart({
         if (compact && !requestedCurve && marker && pool === venuePoolKey && !pools.includes(curvePoolKey) && sparseVenue(section)) {
           void showCurveHistory(marker, section);
         }
+        history.keep(pool, controls, section, Date.now());
         densityReads.set(pool, retainChartHistory(densityReads.get(pool), section));
         inspectDensity();
         if (seed?.pools.some(([key, read]) => key === pool && read.section === section)) return;
@@ -229,7 +240,7 @@ export function CoinChart({
       client.stop();
       if (stream.current === client) stream.current = null;
     };
-  }, [coinType, compact, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry, prefetch]);
+  }, [coinType, compact, controls, curvePoolKey, venuePoolKey, committed, dependencies, expected, ready, liveScreen, inspectedRef, contextRetry, prefetch, history]);
 
   const refresh = () => {
     setPending(true);

@@ -25,10 +25,6 @@
 .sign[data-side="sell"] { color: var(--coin-chart-down); }
 /* Takes the two marks' place, so the row keeps its height. */
 .none { flex: none; color: var(--muted); font-size: .75rem; font-weight: 500; }
-.arrow {
-  inline-size: 1rem; block-size: 1rem; stroke: currentColor;
-  fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round;
-}
 .line { inline-size: 1.25rem; border-block-start: .125rem dashed currentColor; }
 .wallet {
   inline-size: 1rem; block-size: 1rem; border: .125rem solid currentColor;
@@ -89,7 +85,7 @@
 .footer { display: flex; justify-content: space-between; gap: .5rem; margin-inline: -.75rem; padding-block-start: .5rem; }
 
 @media (hover: hover) and (pointer: fine) {
-  /* Wide enough for "Average entry & exit" on one line beside a scrollbar that takes its own room. */
+  /* Wide enough for "Smart Money" and its status on one line beside a scrollbar that takes its own room. */
   .panel.panel { inline-size: min(18.5rem, calc(100vw - 1.5rem)); }
   .panel.panel :global(.k-pop-title) { font-size: .9375rem; line-height: 1.25rem; }
   .controls h3 { font-size: .75rem; line-height: 1rem; }

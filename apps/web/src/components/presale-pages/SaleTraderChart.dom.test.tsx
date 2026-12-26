@@ -146,14 +146,16 @@ test("a buy on the newest candle leaves the name of the entry level readable", a
   for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) {
     t.mock.getter(window.HTMLElement.prototype, side, () => size);
   }
-  const start = FIXTURE_NOW - 3_600_000;
+  // Enough candles to fill the plot, so the newest one stands under the names at its right edge.
+  const count = 24;
+  const start = FIXTURE_NOW - count * 300_000;
   const sources: DrawnSeries[] = [{ source: "venue", page: {
     poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
-    candles: Array.from({ length: 12 }, (_, bar) => ({
+    candles: Array.from({ length: count }, (_, bar) => ({
       bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
     })),
   } }];
-  const trades: readonly PersonTrade[] = [{ id: "newest", timestampMs: start + 11 * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 25, labels: [] }];
+  const trades: readonly PersonTrade[] = [{ id: "newest", timestampMs: start + (count - 1) * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 25, labels: [] }];
   const client = createTestQueryClient();
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -258,7 +260,7 @@ test("the grouped trader marker opens wallet actions and public profiles", async
     </ChartPeopleTrades>
   ))));
   await show(trades);
-  const group = await waitFor(() => container.querySelector<HTMLButtonElement>('button[aria-label^="+"]'), "the grouped trader marker", 2_000);
+  const group = await waitFor(() => container.querySelector<HTMLButtonElement>('button[aria-label*="10 traders"]'), "the grouped trader marker", 2_000);
   assert.ok(group);
   await act(async () => group.click());
   const list = await waitFor(() => document.querySelector('ul[aria-label="Traders"]'), "the trader list", 2_000);
@@ -275,14 +277,14 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   const wallets = () => [...list.querySelectorAll("a[target=_blank]")].map((link) => link.getAttribute("href"));
   const initialWallets = wallets();
   const initialLabel = group.getAttribute("aria-label");
-  assert.match(initialLabel ?? "", /^\+10,/);
+  assert.match(initialLabel ?? "", /, 10 traders$/);
   assert.equal(list.querySelectorAll("time[datetime]").length, 10);
   copy.focus();
   await show(trades.slice(0, -1));
-  await waitFor(() => group.getAttribute("aria-label")?.startsWith("+9,"), "the live group count", 2_000);
+  await waitFor(() => group.getAttribute("aria-label")?.endsWith("9 traders"), "the live group count", 2_000);
   assert.deepEqual(wallets(), initialWallets, "the open wallet list stays stable when the marker shrinks");
   assert.equal(document.activeElement, copy);
-  assert.match(list.closest('[role="dialog"]')?.textContent ?? "", /10 more traders/);
+  assert.match(list.closest('[role="dialog"]')?.textContent ?? "", /10 traders/);
 
   await show(refreshedTrades);
   assert.deepEqual(wallets(), initialWallets);
