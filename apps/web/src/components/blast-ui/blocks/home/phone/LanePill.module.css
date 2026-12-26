@@ -31,7 +31,7 @@
 
 /* The floating pill wears the same fill as the filters and the List and Grid switch. */
 [data-blast-ui] .pill.pill {
-  inset-inline: 0.75rem;
+  inset-inline: var(--page-gutter);
   /* One gap above the tab bar, which stands inside the same safe area. */
   bottom: 5rem;
   border-radius: var(--rd-toolbar);
