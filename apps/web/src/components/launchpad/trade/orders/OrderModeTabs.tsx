@@ -53,7 +53,7 @@ export function useHeldOrder(asset: TradedAsset | null, coinType: string | null,
   const signers = usePublishedSigner(asset !== null);
   // The page's cap is read in its own quote, so the ticket must pay in that same coin; with no wallet session above, nothing could sign.
   const live: OrderMarket | null = signers && asset && coinType && figures && sameCoin(figures.quote.coinType, asset.quote.coinType)
-    ? { coinType, symbol: asset.symbol, decimals: asset.decimals, quoteType: figures.quote.coinType, quoteSymbol: figures.quote.symbol, quoteDecimals: figures.quote.decimals, cap: figures.cap, quotePerToken: figures.quotePerToken, quoteUsd: figures.quoteUsd, late: figures.late }
+    ? { coinType, symbol: asset.symbol, decimals: asset.decimals, quoteType: figures.quote.coinType, quoteSymbol: figures.quote.symbol, quoteDecimals: figures.quote.decimals, poolKey: figures.poolKey, cap: figures.cap, quotePerToken: figures.quotePerToken, quoteUsd: figures.quoteUsd, late: figures.late }
     : null;
   const side = held?.side ?? direction;
   // A coin whose live price is gone takes the ticket away once the wallet has answered.
