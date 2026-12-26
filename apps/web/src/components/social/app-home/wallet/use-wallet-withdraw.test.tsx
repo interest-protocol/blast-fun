@@ -331,5 +331,5 @@ test("Withdraw says no balance while balances are hidden", async (t) => {
   const { host, form } = await ready(t);
   assert.match(host.textContent!, /Available ••••/);
   await act(async () => form().onChange());
-  assert.match(host.querySelector("li")!.textContent!, /^SUISui••••$/);
+  assert.match(host.querySelector("li")!.textContent!, /^SUI••••$/);
 });

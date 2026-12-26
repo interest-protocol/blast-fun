@@ -14,9 +14,9 @@ const trade = {
 
 test("a transaction leads with dollars, then its coins; what was paid stands in when there are none", () => {
   assert.deepEqual(historyFigures(trade), { value: "$9.50", under: "20" });
-  assert.deepEqual(historyFigures({ ...trade, usd_value: null }), { value: "20", under: null });
-  assert.deepEqual(historyFigures({ ...trade, kind: "transfer_in" }), { value: "20", under: null }, "a transfer is not a trade: no dollars");
-  assert.deepEqual(historyFigures({ ...trade, kind: "presale_claim", refund_atoms: "4000000" }), { value: "20", under: "Refund 4 USDC" });
+  assert.deepEqual(historyFigures({ ...trade, usd_value: null }), { value: "—", under: "20" });
+  assert.deepEqual(historyFigures({ ...trade, kind: "transfer_in" }), { value: "—", under: "20" }, "a transfer is not a trade: no dollars");
+  assert.deepEqual(historyFigures({ ...trade, kind: "presale_claim", refund_atoms: "4000000" }), { value: "Refund 4 USDC", under: "20" });
   const commit = { ...trade, kind: "presale_commit", coin_atoms: "0", usd_value: null } as const;
   assert.deepEqual(historyFigures(commit), { value: "9.5 USDC", under: null });
   assert.deepEqual(historyFigures({ ...commit, quote_type: null, quote_symbol: null }), { value: "9.5 quote", under: null });

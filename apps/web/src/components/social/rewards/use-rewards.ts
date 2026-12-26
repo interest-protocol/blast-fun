@@ -51,7 +51,7 @@ export function useRewards(): RewardsRead {
   const latest = useMemo(() => (page ? rewardPayouts(page.payouts, meta) : null), [page, meta]);
   const view = page && latest ? { coins: rewardCoins(page.coins, new Map()), latest, waitingComplete: page.waiting_complete } : null;
   const status = !enabled ? "off" : read.isError && !page ? "error" : page ? "ready" : "loading";
-  return { viewer: who, status, view, meta, errorMessage: publicErrorMessage(read.error, "Your rewards could not load. Try again."), retry: () => void read.refetch() };
+  return { viewer: who, status, view, meta, errorMessage: publicErrorMessage(read.error, "Your rewards couldn’t load. Try again."), retry: () => void read.refetch() };
 }
 
 /** One coin's rounds on the Rewards page: five, then ten more per "Show more"; read only while it is open. */
@@ -65,7 +65,7 @@ export function useRewardCoinPayouts(sourceId: string, meta: RewardCoinMeta, ope
   const rows = useMemo(() => rewardPayouts((read.data?.pages ?? []).flatMap((page) => page.payouts), meta), [read.data, meta]);
   return {
     rows,
-    errorMessage: publicErrorMessage(read.error, "Its rounds could not load. Try again."),
+    errorMessage: publicErrorMessage(read.error, "Its rounds couldn’t load. Try again."),
     status: read.isError && !read.data ? ("error" as const) : read.data ? ("ready" as const) : ("loading" as const),
     pageError: read.isFetchNextPageError,
     more: read.hasNextPage,

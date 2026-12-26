@@ -88,6 +88,12 @@
   .next > span:last-child { margin-inline-start: auto; font-size: 1.25rem; }
   .time { gap: .5rem; }
 }
+/* The same on a narrow list. */
+@container (max-width: 34.99rem) {
+  .list[data-explore] .values[data-atoms] { grid-template-columns: minmax(0, 1fr); gap: .25rem; }
+  .list[data-explore] .values[data-atoms] > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem; }
+  .list[data-explore] .values[data-atoms] dd { margin: 0; overflow-wrap: normal; }
+}
 @container (max-width: 19rem) {
   .values dt svg { display: none; }
   .route { gap: .25rem; }
@@ -119,6 +125,9 @@
 .list[data-explore] .symbol:focus-visible::after { box-shadow: inset 0 0 0 .125rem var(--focus-color); border-radius: var(--rd-l); }
 .list[data-explore] :is(.asset button, .wallet, .action a) { position: relative; z-index: 1; }
 .list[data-explore] .symbol { font-size: 1rem; gap: .5rem; }
+/* The coin keeps one line: its copy stays beside it, and its state takes the next line when it must. */
+.list[data-explore] .symbol { max-width: calc(100% - 3.25rem); }
+.symbolName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list[data-explore] .values dt { justify-content: flex-end; }
 .list[data-explore] .values dd { text-align: end; line-height: 1.25rem; }
 .list[data-explore] .values dt svg { display: none; }

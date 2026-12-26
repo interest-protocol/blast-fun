@@ -36,7 +36,7 @@ function UnavailableCoin({ id }: Readonly<{ id: string }>) {
   return <li className={styles.unavailable}>
     <span title={id}>{id.slice(0, 7)}…{id.slice(-6)}</span>
     <KitButton size="lg" onClick={follow.toggle} disabled={follow.waiting || !follow.on} status={follow.pending ? "busy" : "idle"}>
-      {follow.retry ? "Retry My coins" : "Unfollow coin"}
+      {follow.retry ? "Try again" : "Unfollow coin"}
     </KitButton>
   </li>;
 }

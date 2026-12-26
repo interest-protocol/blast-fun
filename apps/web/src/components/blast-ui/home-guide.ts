@@ -21,7 +21,7 @@ export const steps = [
   },
   {
     title: "Before you buy",
-    text: "Buy can request a signature immediately. Check the amount, currency and slippage in Quick Buy Settings first.",
+    text: "One press on Buy can buy at once. Check the amount, currency and slippage in Buy preset first.",
     targets: ["[data-guide-preset]", signIn, buy, profile],
   },
   {

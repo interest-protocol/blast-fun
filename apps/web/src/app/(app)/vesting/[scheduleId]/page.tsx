@@ -1,4 +1,4 @@
-import { KitReloadLink } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { KitButtonLink, KitReloadLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { VestingReadError } from "@blast/core/modules/vesting/errors.ts";
 import type { Metadata } from "next";
@@ -41,17 +41,9 @@ export default async function VestingPage({ params }: Props) {
   const { error } = result;
   if (error instanceof VestingReadError && error.reason === "not_found")
     notFound();
-  return (
-    <EmptyState
-      action={<KitReloadLink href={`/vesting/${scheduleId}`}>Try again</KitReloadLink>}
-      framed
-      role="alert"
-      heading={1}
-      title="Vesting unavailable"
-    >
-      {error instanceof VestingReadError && error.reason === "unsupported"
-        ? "This object is not a supported Blast vesting schedule."
-        : "Schedule history unavailable. Try again shortly."}
-    </EmptyState>
-  );
+  // Another read of the same address answers the same, so this one offers a way on instead.
+  if (error instanceof VestingReadError && error.reason === "unsupported") {
+    return <EmptyState action={<KitButtonLink href="/vesting" size="sm">All vestings</KitButtonLink>} framed heading={1} title="This isn’t a Blast vesting" />;
+  }
+  return <EmptyState action={<KitReloadLink href={`/vesting/${scheduleId}`}>Try again</KitReloadLink>} framed role="alert" heading={1} title="This vesting couldn’t load" />;
 }

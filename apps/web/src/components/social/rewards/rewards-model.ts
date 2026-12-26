@@ -1,4 +1,3 @@
-import { addExact, exactDecimal, fixedExact, groupDigits } from "@blast/core/web/exact-amount.ts";
 import { agoText, atomsGrouped, atomsValue, HIDDEN_AMOUNT, qty, usd } from "@blast/core/web/format.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import type {
@@ -242,6 +241,8 @@ function fmt2(value: number): string {
 /** A quote amount (the gate's `rwQuote`): `$2.10 USDC`, `0.42 SUI`. */
 export function quoteText(value: number, symbol: string): string {
   if (value > 0 && value < 0.01) return `${symbol === "USDC" ? "<$0.01" : "<0.01"} ${symbol}`;
+  // From a million up a figure is short, like the coin's own; the exact one stays in the label.
+  if (value >= 1e6) return `${symbol === "USDC" ? "$" : ""}${qty(value)} ${symbol}`;
   return symbol === "USDC"
     ? `${usd(value, 2)} USDC`
     : `${fmt2(value)} ${symbol}`;
@@ -270,20 +271,6 @@ export function exactAmountsText(amounts: RewardAmountsView, symbol: string, quo
 }
 
 /** What came in, across coins (the gate's `rwGrandTxt`): `≈ $76.73`, `≈ $72.46 + LUMN`, or every coin's amounts when no dollar figure is known. */
-/** Keep relay delivery and wallet action separate. Never total a partially priced group. */
-export function waitingTotal(coins: readonly RewardCoinView[], kind: WaitKind) {
-  const waiting = coins.filter(coin => coin.waiting[kind]);
-  if (!waiting.length) return null;
-  let sum = { n: 0n, scale: 0 };
-  for (const coin of waiting) {
-    const value = exactDecimal(coin.currentUsd?.[kind]);
-    if (value === null) return null;
-    sum = addExact(sum, value);
-  }
-  const text = fixedExact(sum, 2);
-  return sum.n > 0n && text === "0.00" ? "<$0.01" : "$" + groupDigits(text);
-}
-
 export function grandText(coins: readonly RewardCoinView[]): string {
   const known = coins.filter((coin) => coin.usd !== null);
   const unknown = coins.filter((coin) => coin.usd === null);

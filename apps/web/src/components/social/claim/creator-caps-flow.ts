@@ -75,10 +75,17 @@ export async function runCreatorCapsClaim(deps: CreatorCapsFlowDependencies, tar
     }
 
     const sent = await signed.send();
-    return sent.status === "refused" ? failed(refusalCode(sent.refusal), sent.refusal) : executedOutcome(signed.digest, sent);
+    return sentOutcome(signed.digest, sent, claim.fees_claimed === true);
   }
 
   return failed(ATTESTATION_EXPIRED);
+}
+
+/** The claim's answer, saying whether the coin's fees came with its rights. */
+function sentOutcome(digest: string, sent: Parameters<typeof executedOutcome>[1] | Readonly<{ status: "refused"; refusal: Parameters<typeof refusalCode>[0] }>, fees: boolean): ClaimOutcome {
+  if (sent.status === "refused") return failed(refusalCode(sent.refusal), sent.refusal);
+  const outcome = executedOutcome(digest, sent);
+  return outcome.status === "confirmed" && fees ? { ...outcome, fees } : outcome;
 }
 
 /** When the claim stops being sendable: the attestation's expiry, or the sponsorship's, whichever is first; null when neither expires. */

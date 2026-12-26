@@ -53,13 +53,13 @@ test("desktop: Home controls keep their shortcuts in the Hotkeys dialog", async 
   await guide.getByRole("button", { name: "Launches hotkey, Q. Change" }).waitFor();
 });
 
-test("desktop: Buy preset toggles Quick Buy Settings without moving or applying an edit", async (t) => {
+test("desktop: the Buy preset button toggles its window without moving or applying an edit", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", signedIn: true });
   await row("MOON").waitFor();
   await page.locator('[data-header-balance="ready"]').waitFor();
   const dock = page.locator("[data-shell-dock]");
   const preset = dock.getByRole("button", { name: /Buy preset/ });
-  const settings = page.getByRole("heading", { name: "Quick Buy Settings" });
+  const settings = page.getByRole("heading", { name: "Buy preset" });
   const amount = page.getByRole("textbox", { name: /Custom buy amount/ });
   const original = await preset.innerText();
   // Measure layout independently of the shared button's press animation.
@@ -121,7 +121,7 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   await press("Escape");
   await page.locator("#pf-sheet").waitFor({ state: "hidden" });
   await press("t");
-  const settings = page.getByRole("heading", { name: "Quick Buy Settings" });
+  const settings = page.getByRole("heading", { name: "Buy preset" });
   await settings.waitFor();
   await press("Escape");
   await settings.waitFor({ state: "hidden" });
@@ -157,10 +157,12 @@ test("desktop: trading dock shortcuts and More keep focus inside the active cont
   const status = page.getByRole("button", { name: /^Service status:/ });
   const box = await status.boundingBox();
   assert.ok(box && box.y > 690 && box.y + box.height <= 768);
+  const soundPanel = page.getByRole("dialog", { name: "Sound", exact: true });
   await press("m");
-  await sound.and(page.locator('[aria-pressed="true"]')).waitFor();
-  await press("m");
-  await sound.and(page.locator('[aria-pressed="false"]')).waitFor();
+  await soundPanel.waitFor();
+  await press("Escape");
+  await soundPanel.waitFor({ state: "hidden" });
+  await sound.and(page.locator(":focus")).waitFor();
   assert.deepEqual(await status.boundingBox(), box);
   await press("h");
   const panel = page.getByRole("dialog", { name: "Service status" });
@@ -190,37 +192,41 @@ for (const [key, path] of [["N", "/notifications"], ["R", "/leaderboard"]] as co
   });
 }
 
-test("desktop: repeat clicks close menus, filters and service status and toggle Sound", async (t) => {
+test("desktop: repeat clicks close menus, filters, Sound and service status", async (t) => {
   const { page } = await openHome(t, { frame: "desktop", signedIn: true });
   await page.locator('[data-header-balance="ready"]').waitFor();
-  const sound = page.getByRole("button", { name: "Sound", exact: true });
-  for (const pressed of ["true", "false"]) {
-    await sound.click();
-    await sound.and(page.locator(`[aria-pressed="${pressed}"]`)).waitFor();
-  }
   for (const [trigger, panel] of [
+    [page.getByRole("button", { name: "Sound", exact: true }), page.getByRole("dialog", { name: "Sound", exact: true })],
     [page.getByRole("button", { name: /^Service status:/ }), page.getByRole("dialog", { name: "Service status" })],
     [page.getByRole("button", { name: "More", exact: true }), page.getByRole("menu", { name: "More" })],
     [page.locator("button[data-header-profile]:visible"), page.getByRole("menu", { name: "Account" })],
     [page.getByRole("button", { name: "Filters for Bonding" }), page.getByRole("heading", { name: "Filters", exact: true })],
   ] as const) {
+    // An open panel can hide the page behind it from roles, so the second click goes by place.
+    const box = await trigger.boundingBox();
     await trigger.click();
     await panel.waitFor();
-    await trigger.click();
+    assert.ok(box);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await panel.waitFor({ state: "hidden" });
     assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   }
 });
 
-test("phone: tapping the service dot and profile trigger again closes their panels", async (t) => {
-  const { page } = await openHome(t, { frame: "phone", signedIn: true });
-  for (const [trigger, panel] of [
-    [page.getByRole("button", { name: /^Service status:/ }), page.getByRole("dialog", { name: "Service status" })],
-    [page.getByRole("button", { name: /^Your profile/ }), page.getByRole("menuitem", { name: "Home guide" })],
+test("phone: tapping the service dot again, or above the profile menu, closes their panels", async (t) => {
+  // The dot shows on a phone only while something is wrong.
+  const { page } = await openHome(t, { frame: "phone", signedIn: true, laneMode: "stale" });
+  for (const [trigger, panel, covered] of [
+    [page.getByRole("button", { name: /^Service status:/ }), page.getByRole("dialog", { name: "Service status" }), false],
+    [page.getByRole("button", { name: /^Your profile/ }), page.getByRole("menuitem", { name: "Home guide" }), true],
   ] as const) {
+    await trigger.waitFor();
+    const box = await trigger.boundingBox();
+    assert.ok(box);
     await trigger.tap();
     await panel.waitFor();
-    await trigger.tap();
+    // The profile sheet covers the tab bar, a row of its own over the button: the free page is above it.
+    await page.touchscreen.tap(box.x + box.width / 2, covered ? 60 : box.y + box.height / 2);
     await panel.waitFor({ state: "hidden" });
   }
 });

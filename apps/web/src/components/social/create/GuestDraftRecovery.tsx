@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { useId, useRef, type ChangeEvent, type RefObject } from "react";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FileField } from "#web/components/blast-ui/TextField.tsx";
@@ -58,7 +59,7 @@ export function GuestDraftRecovery({
       <p role={recovered ? "status" : undefined}>{copy.description}</p>
       {onContinueSeparate ? <p>All browser copies are kept. {signedIn ? "A new draft saves to your account, not in this browser." : "A new draft isn’t saved until you sign in."}</p> : null}
       {busy ? <LoadingIndicator label="Checking recovered draft" /> : null}
-      {error ? <p className={styles.error} role="alert"><AlertCircleIcon /><span>{error}</span></p> : null}
+      {error ? <p className={styles.error} role="alert"><AlertCircleIcon /><span><DiagnosticText message={error} /></span></p> : null}
       <div className={styles.main}>
         {recovered ? <RecoveredDraftAction
           activeOperation={activeOperation} busy={busy} descriptionId={`${inputId}-adoption`} onUse={onUse}

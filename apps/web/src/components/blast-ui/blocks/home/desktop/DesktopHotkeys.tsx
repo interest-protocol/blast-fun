@@ -88,7 +88,7 @@ export function DesktopHotkeys({ hotkeys }: Readonly<{ hotkeys: DesktopHotkeysPr
 
   return (
     <KitDialog onOpenChange={setOpen} open={hotkeys.open}>
-      <KitDialogPopup className={styles.hotkeys} id={dialogId} strongBackdrop wide>
+      <KitDialogPopup className={styles.hotkeys} id={dialogId} initialFocus={() => document.getElementById(dialogId)} strongBackdrop wide>
         <KitDialogHeader>
           <div className={styles.hotkeysHeader}>
             <KitDialogTitle>Hotkeys</KitDialogTitle>

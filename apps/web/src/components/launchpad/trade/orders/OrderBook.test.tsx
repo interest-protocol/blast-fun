@@ -180,7 +180,7 @@ test("the portfolio's orders are one line from the first frame on, so the coins 
   await act(async () => root.render(<QueryProvider client={client}><OrderBook address="0xa" drawer /></QueryProvider>));
   assert.equal(said(), "Orders", "while they are read");
   await act(async () => { answer.reject(new Error("offline")); });
-  await says("OrdersCould not load");
+  await says("OrdersCouldn’t load");
   const answered = (limit: [] | null, running: number) => act(async () =>
     client.setQueryData(ordersKey("0xa"), { limit, dca: Array.from({ length: running }, (_, index) => dca(index)) }));
   await answered([], 0);

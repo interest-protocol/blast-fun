@@ -1,3 +1,5 @@
+"use client";
+
 import type { ReactNode } from "react";
 import { DataList } from "../../DataList.tsx";
 import { PageTabs } from "../../PageTabs.tsx";

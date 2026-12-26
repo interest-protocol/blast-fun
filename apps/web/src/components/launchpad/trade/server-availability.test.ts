@@ -34,7 +34,7 @@ test("without a released, connected deployment the public coin page offers no tr
   ]) {
     const availability = serverTradeAvailability(config);
     assert.equal(availability.status, "unavailable");
-    assert.match(availability.status === "unavailable" ? availability.reason : "", /released Blast deployment/);
+    assert.match(availability.status === "unavailable" ? availability.reason : "", /isn’t open yet/);
   }
 });
 

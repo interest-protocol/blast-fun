@@ -108,11 +108,21 @@ export function readableUsdPrice(raw: string): string {
   return price === "—" ? price : `$${price}`;
 }
 
+/** From 10,000% a gain is cut to its size, as Home cuts a move: `12K`, `1.2M`, `81M`, `3.4B`. */
+function longPercent(percent: Exact): string | null {
+  for (const [power, unit] of [[9, "B"], [6, "M"], [3, "K"]] as const) {
+    if (!atLeastPow10(percent, Math.max(power, 4))) continue;
+    const short = shiftExact(percent, power);
+    return fixedExact(short, unit === "K" || atLeastPow10(short, 1) ? 0 : 1, "floor").replace(/\.0$/, "") + unit;
+  }
+  return null;
+}
+
 /**
  * A gain's direction and percent over what was paid: the one rule for the coin page and the profile. Pass the cost
  * before its rounding to cents, or a small position reads several points off. Digits are cut, so a gain never rounds
- * up to a milestone: tenths under 100%, whole percents from there, and `<0.1%` for a real move below a tenth. `"whole"`
- * cuts the tenths too, down to `<1%`. Null when nothing was paid.
+ * up to a milestone: tenths under 100%, whole percents from there, thousands and more from 10,000%, and `<0.1%` for a
+ * real move below a tenth. `"whole"` cuts the tenths too, down to `<1%`. Null when nothing was paid.
  */
 export function gainOver(value: Exact, cost: Exact, digits: "tenths" | "whole" = "tenths"): Readonly<{ dir: "up" | "down" | "flat"; pct: string; move: Exact }> | null {
   const gain = subtractExact(value, cost);
@@ -123,6 +133,6 @@ export function gainOver(value: Exact, cost: Exact, digits: "tenths" | "whole" =
   if (move.n === 0n) return { move, dir: "flat", pct: "0.0%" };
   const places = tenths && !atLeastPow10(ratio, 0) ? 1 : 0;
   const least = tenths ? "<0.1" : "<1";
-  const percent = ratio.n === 0n ? least : groupDigits(fixedExact(shiftExact(ratio, -2), places, "floor"));
+  const percent = ratio.n === 0n ? least : longPercent(shiftExact(ratio, -2)) ?? groupDigits(fixedExact(shiftExact(ratio, -2), places, "floor"));
   return gain ? { move, dir: "up", pct: `+${percent}%` } : { move, dir: "down", pct: `−${percent}%` };
 }

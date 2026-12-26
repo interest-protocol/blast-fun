@@ -138,8 +138,8 @@ test("a partial venue set is an invalid deployment: no action can be signed", as
   );
   const partial = { ...manifest, sharedObjects: { ...manifest.sharedObjects, cetus } };
   const block = await blockedWith(createMigrationFixtureChain({ witness: "cetus" }, partial), "deployment-rejected");
-  assert.match(block.message, /deployment is invalid/);
-  assert.deepEqual(block.details, ["The external service could not complete this request. Retry shortly. Code: service_unavailable."]);
+  assert.match(block.message, /isn’t open on Blast yet/);
+  assert.deepEqual(block.details, ["Something went wrong on our side. Try again. Code: service_unavailable."]);
   assert.doesNotMatch(JSON.stringify(block), /cetus venue set is partial/);
 });
 

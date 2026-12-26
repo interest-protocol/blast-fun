@@ -151,7 +151,7 @@ export function createSearchClient(
     const response = await fetcher(path, { credentials: "same-origin", signal, headers: { accept: "application/json" } });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) throw responseError(body, response);
-    if (!isTradeCoinPage(body)) throw new PublicError("Search returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+    if (!isTradeCoinPage(body)) throw new PublicError("Something went wrong on our side.", { ...responseDiagnostic(response), code: "invalid_response" });
     return body;
   }
 
@@ -160,7 +160,7 @@ export function createSearchClient(
     const response = await fetcher(socialSearchPath(term), { credentials: "same-origin", signal, headers: { accept: "application/json" } });
     const body: unknown = await response.json().catch(() => null);
     if (!response.ok) throw responseError(body, response);
-    if (!isSearchResponse(body)) throw new PublicError("Search returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+    if (!isSearchResponse(body)) throw new PublicError("Something went wrong on our side.", { ...responseDiagnostic(response), code: "invalid_response" });
     return withoutTestSearchPresales(body, saleCoins);
   }
 }

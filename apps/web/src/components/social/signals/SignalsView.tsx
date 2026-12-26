@@ -151,12 +151,12 @@ function DoNow({ todo, toClaim, allClaims, act, pending = false }: Pick<SignalsV
 
 /** A group without rows says so, and You says when its payouts and orders did not answer. */
 function None({ group, you, onRetryYou }: Pick<SignalsViewProps, "you" | "onRetryYou"> & Readonly<{ group: SignalGroup }>) {
-  if (group === "you" && you === "failed") return <EmptyState action={<RetryButton retry={onRetryYou} />} compact role="alert" title="Your payouts and orders could not load" />;
+  if (group === "you" && you === "failed") return <EmptyState action={<RetryButton retry={onRetryYou} />} compact role="alert" title="Your payouts and orders couldn’t load" />;
   return <EmptyState compact title={NONE[group]} />;
 }
 
 /** Under the rows of You that are there, when the rest did not answer. */
-const missingOf = (you: YouPlace, retry: () => unknown) => you === "failed" ? <MissingRows retry={retry} text="Some payouts and orders could not load." /> : null;
+const missingOf = (you: YouPlace, retry: () => unknown) => you === "failed" ? <MissingRows retry={retry} text="Some payouts and orders couldn’t load." /> : null;
 
 function Group({ section, buy, onOpen, older = false, pending = false, kept, missing }: Readonly<{
   section: SignalsSection; buy: SignalsViewProps["buy"]; onOpen: (group: SignalGroup) => void; /** Older weeks can be read. */ older?: boolean; pending?: boolean;
@@ -287,16 +287,16 @@ function Board(props: BoardProps) {
   if (searching) return board ?? <div className="k-card"><NoMatches onClear={search.clear} what="signals" /></div>;
   return <>
     {board}
-    {empty ? <EmptyState action={<FindTraders />} framed icon={<BellIcon />} title="No signals yet">Follow traders to see what they buy and sell, and what is about to bond.</EmptyState> : null}
+    {empty ? <EmptyState action={<FindTraders />} framed icon={<BellIcon />} title="No signals yet" /> : null}
   </>;
 }
 
 function Body(props: BoardProps) {
   switch (props.mode) {
     case "loading": return <Loading {...props} />;
-    case "visitor": return <EmptyState action={props.signIn} framed icon={<BellIcon />} title="Sign in to see your signals">See what the traders you follow buy and sell, what is about to bond and what you can claim.</EmptyState>;
+    case "visitor": return <EmptyState action={props.signIn} framed icon={<BellIcon />} title="Sign in to see your signals" />;
     case "no-account": return <EmptyState framed icon={<BellIcon />} title="Finish setting up your account to see your signals" />;
-    case "error": return <EmptyState action={<RetryButton retry={props.onRetry} />} framed role="alert" title="Your signals could not load">{props.message}</EmptyState>;
+    case "error": return <EmptyState action={<RetryButton retry={props.onRetry} />} framed role="alert" title="Your signals couldn’t load">{props.message}</EmptyState>;
     case "ready": return <Board {...props} />;
   }
 }

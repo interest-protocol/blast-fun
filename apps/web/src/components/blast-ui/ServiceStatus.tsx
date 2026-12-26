@@ -26,7 +26,7 @@ export function ListsLate({ className }: Readonly<{ className?: string }>) {
   };
   return <div className={clsx(styles.late, className)} data-list-empty="">
     <p className={styles.lateText} role="status">Lists are late. Your balances are safe.</p>
-    <KitButton loading={trying} loadingLabel="Trying lists again" onClick={retry} size="xs" variant="text">Try again</KitButton>
+    <KitButton size="sm" loading={trying} loadingLabel="Trying lists again" onClick={retry}>Try again</KitButton>
   </div>;
 }
 

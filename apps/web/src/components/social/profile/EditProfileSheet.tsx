@@ -588,7 +588,7 @@ export function EditProfileSheet({
         setEdit(body);
       },
       (error: unknown) => {
-        if (read === reading.current) setLoadError({ message: publicErrorMessage(error, "Your profile could not load."), retry: true });
+        if (read === reading.current) setLoadError({ message: publicErrorMessage(error, "Your profile couldn’t load."), retry: true });
       },
     );
   }
@@ -715,7 +715,7 @@ function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, pickin
         )}
         <div className={styles.epT}>
           <b>Profile picture</b>
-          <span>{canUpload || !ready ? "PNG, JPG or WebP, up to 2 MB." : "Photo uploads are not available right now."}</span>
+          {canUpload || !ready ? null : <span>Photo uploads are not available right now.</span>}
           {canUseSource || canRemove ? (
             <div className={styles.epActs}>
               {canUseSource ? (

@@ -64,7 +64,7 @@ export function EmptyState({
   return (
     <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
       {illustration ?? (cue ? <span aria-hidden="true" className={styles.icon}>{cue}</span> : null)}
-      <Title className={styles.title}>{title}</Title>
+      <Title className={styles.title}>{typeof title === "string" ? <DiagnosticText message={title} /> : title}</Title>
       {children ? <p className={styles.body}>{typeof children === "string" ? <DiagnosticText message={children} /> : children}</p> : null}
       {action ? <div className={styles.action}>{action}</div> : null}
     </div>

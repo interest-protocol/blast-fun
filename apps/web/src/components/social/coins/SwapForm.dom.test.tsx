@@ -648,7 +648,7 @@ test("an amount over the balance is said once, on the button: the price server's
   assert.equal(container.querySelector("[data-trade]")!.textContent, `Not enough ${inCoin.symbol}`);
   assert.equal(container.querySelector('[role="alert"]')?.textContent ?? "", "");
   await show("1");
-  await waitFor(() => /invalid_request/.test(container.querySelector('[role="alert"]')?.textContent ?? ""), "the same refusal of an amount the wallet has");
+  await waitFor(() => container.querySelector('[role="alert"] [data-diagnostic*="invalid_request"]') !== null, "the same refusal of an amount the wallet has");
 });
 
 test("when another of the trader's wallets covers the amount, the button says so and opens the switch", async t => {

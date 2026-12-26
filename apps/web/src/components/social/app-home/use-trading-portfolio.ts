@@ -217,7 +217,7 @@ export function useHomeWalletPortfolio(enabled = true, demandHoldings = false) {
     /** The wallet was read before, and the last try to read it again failed. */
     outdated: Boolean(address) && scoped.isError && Boolean(scoped.data),
     summaryUpdatedAt: address ? scoped.dataUpdatedAt : 0,
-    holdingsMessage: address && scoped.isError ? publicErrorMessage(scoped.error, "Portfolio unavailable.") : undefined,
+    holdingsMessage: address && scoped.isError ? publicErrorMessage(scoped.error, "Your portfolio couldn’t load.") : undefined,
     retryHoldings: () => {
       if (!address) return reconnect();
       void client.invalidateQueries({ queryKey: queryKeys.me.portfolio() });

@@ -207,7 +207,7 @@ function HoldersNote({ broken, listed, off, onAgain, reading, text }: Readonly<{
   return (
     <p className={styles.holdersNote} role="status">
       <AlertCircleIcon aria-hidden="true" />
-      {broken ? <>Holders could not load.{listed ? " Your list has not changed." : null}<KitButton disabled={off} onClick={onAgain} size="xs" type="button" variant="text">Retry</KitButton></> : text}
+      {broken ? <>Holders couldn’t load.{listed ? " Your list has not changed." : null}<KitButton disabled={off} onClick={onAgain} size="xs" type="button" variant="text">Retry</KitButton></> : text}
     </p>
   );
 }

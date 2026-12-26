@@ -114,7 +114,7 @@ test("closed, missing, unpriced terms and failed reads resolve to explicit recov
     { read: async () => factsOf({ ...ALON_READ, terms: { ...ALON_READ.terms!, presale_price_quote: null } }), state: "unavailable", text: /pricing terms are unavailable/ },
     { read: async (): Promise<CommitFacts> => { throw new QueryRefusal("not_found"); }, state: "unavailable", text: /no longer available/ },
     { read: (): Promise<CommitFacts> => new Promise(() => {}), state: "error", text: /too long/ },
-    { read: async (): Promise<CommitFacts> => { throw new Error("offline"); }, state: "error", text: /could not load/ },
+    { read: async (): Promise<CommitFacts> => { throw new Error("offline"); }, state: "error", text: /couldn’t load/ },
   ];
   for (const scenario of cases) await t.test(scenario.state + String(scenario.text), async (sub) => {
     sub.mock.timers.enable({ apis: ["setTimeout"] });

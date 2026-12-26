@@ -24,11 +24,11 @@ export function serverTradeAvailability(
   tradingAllowed = false,
 ): TradeAvailability {
   if (!hasReleasedSigningDeployment(config.expectedDeployment)) {
-    return { status: "unavailable", reason: "Trading opens once this app serves a released Blast deployment. Nothing can be signed here yet." };
+    return { status: "unavailable", reason: "Trading isn’t open yet." };
   }
-  if (!tradingAllowed) return { status: "unavailable", reason: "Trading is not enabled for this session." };
+  if (!tradingAllowed) return { status: "unavailable", reason: "Trading isn’t open for this account yet." };
   const chain = config.signingChain;
-  return chain ? { status: "available", config: chain } : { status: "unavailable", reason: "Trading is unavailable on this network." };
+  return chain ? { status: "available", config: chain } : { status: "unavailable", reason: "Trading isn’t open on this network." };
 }
 
 /** Opening-round execution remains deferred independently of spot trading. */

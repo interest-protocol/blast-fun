@@ -74,7 +74,7 @@ test("the server HTML is the public profile on the board's card: identity, check
   assert.match(html, /href="https:\/\/x\.com\/kai_x"[^>]*rel="noopener noreferrer"[^>]*target="_blank"[^>]*>.*?@kai_x/);
   // A visitor's Follow is the kit's pink pill, the sign-in link back to /@kai.
   const follow = html.match(/<a\b[^>]*data-gated="sign-in"[^>]*>Follow\b/)?.[0] ?? "";
-  assert.match(follow, /class="k-btn pri lg(?: [^"]+)?"/);
+  assert.match(follow, /class="k-btn pri sm(?: [^"]+)?"/);
   assert.match(follow, /href="\/sign-in\?next=%2F%40kai"/);
   // The board's three cards and nothing of the old page: no presale tiles, no gold card, no right column.
   assert.match(html, /aria-label="Kai &lt;b&gt;Moreno&lt;\/b&gt;&#x27;s profile"/);
@@ -157,7 +157,7 @@ test("without a record the card says so and never reads $0.00; what is owed stil
   assert.doesNotMatch(claims, /PnL card/);
   const failed = text(screen({ read: { ...NONE, pnl: { status: "error" } } }));
   assert.doesNotMatch(failed, /No trading record yet|\$0\.00/);
-  assert.match(failed, /Trading record unavailable\./);
+  assert.match(failed, /Trading record couldn’t load\./);
   const quiet = { ...PROFILE_PNL, assets: [], totals: { total_usd: "0.00", realized_usd: "0.00", unrealized_usd: "0.00" } };
   assert.match(text(screen({ read: { ...NONE, pnl: { status: "ready", value: quiet } } })), /\$0\.00.*No trades yet/, "a wallet that never traded made nothing, which is a result");
 });

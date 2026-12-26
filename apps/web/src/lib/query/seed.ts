@@ -37,6 +37,6 @@ export type Loadable<T> = Readonly<{ status: "loading" }> | Readonly<{ status: "
 export function loadableOf<T>(query: Pick<UseQueryResult<T, Error>, "data" | "isError" | "isFetching"> & Partial<Pick<UseQueryResult<T, Error>, "error">>, enabled: boolean): Loadable<T> {
   if (!enabled) return { status: "none" };
   if (query.data !== undefined && !query.isError) return { status: "ready", value: query.data };
-  if (query.isError && !query.isFetching) return { status: "error", message: publicErrorMessage(query.error, "This read could not load. Try again.") };
+  if (query.isError && !query.isFetching) return { status: "error", message: publicErrorMessage(query.error, "This read couldn’t load. Try again.") };
   return { status: "loading" };
 }

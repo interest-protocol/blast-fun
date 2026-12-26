@@ -124,14 +124,15 @@ export type KitButtonLinkProps = Omit<
   "style" | "children"
 > &
   KitButtonLook & {
-    compactOnPhone?: boolean;
+    /** A phone shows the icon alone, so the title beside it keeps its room. Give the link an `aria-label`. */
+    iconOnPhone?: boolean;
     /** Load the page ahead only once the trader points at the link or focuses it, for a link in a long list. */
     intent?: boolean;
   };
 
 /** A place that looks like an action (Launch, Portfolio): the same look, link semantics. */
 export function KitButtonLink({
-  compactOnPhone,
+  iconOnPhone,
   intent = false,
   variant,
   danger,
@@ -152,11 +153,11 @@ export function KitButtonLink({
       className={classes(
         { variant, danger, size, block, wrap, start },
         false,
-        clsx(className, compactOnPhone && styles.compactOnPhone),
+        clsx(className, iconOnPhone && styles.iconOnPhone),
       )}
     >
       {icon}
-      {children}
+      {iconOnPhone ? <span className={styles.words}>{children}</span> : children}
       {hotkey ? <KeyChip>{hotkey}</KeyChip> : null}
     </Link>
   );

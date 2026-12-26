@@ -762,8 +762,8 @@ test("Try again reloads the same saved draft after a refused read, without autos
       </AppRouterContext>,
     ));
     assert.equal(createStore.get().phase, "error");
-    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Code: invalid_request/);
-    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Reference: draft-read-213/);
+    assert.match(container.querySelector('[role="alert"]')!.innerHTML, /Code: invalid_request/);
+    assert.match(container.querySelector('[role="alert"]')!.innerHTML, /Reference: draft-read-213/);
     assert.doesNotMatch(container.textContent!, /secret backend payload/);
     // The error card replaces the step: there is no blank form to fill in or continue from.
     assert.equal(container.querySelector('[aria-label="Name"]'), null);
@@ -1945,7 +1945,7 @@ for (const unavailable of ["loading", "error", "pending"] as const) for (const d
       await pauseForDraftSave();
       assert.equal(requestsWhileUnknown, 0);
       assert.deepEqual(createStore.guestRecovery().choice, { ownerId: account.account_id, disposition }, "unknown account identity must not clear the last authoritative choice");
-      if (unavailable === "error") assert.match(screen.container.querySelector('[role="alert"]')?.textContent ?? "", /Your account could not load/);
+      if (unavailable === "error") assert.match(screen.container.querySelector('[role="alert"]')?.textContent ?? "", /Your account couldn’t load/);
       identityAvailable = true;
       await screen.render(true);
       assert.equal(screen.container.querySelector("[data-guest-recovery]") === null, true);

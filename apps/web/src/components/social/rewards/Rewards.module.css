@@ -237,3 +237,7 @@
 .parts { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.25rem 0.375rem; }
 .part { display: inline-flex; align-items: center; gap: 0.25rem; white-space: nowrap; }
 .dot { color: var(--muted); font-weight: 500; }
+/* Under the dollars, what a coin paid keeps to one line; its rounds have the rest. Without dollars it is the figure and stays whole. */
+.section .head .got.muted { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.head .got.muted :is(.parts, .part) { display: inline; }
+.head .got.muted .part > :last-child { vertical-align: -.125em; }

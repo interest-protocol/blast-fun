@@ -21,7 +21,7 @@ import { estimatesBridgeOutReceipt } from "@blast/core/modules/social/contracts/
 import { bridgeOutBalanceNote, shortNote } from "../../bridge/bridge-button.ts";
 import { useBridgeCard, useBridgeStartup, type BridgeCardView } from "../../bridge/BridgeCard.tsx";
 import { useBridgeHistory, useBridgeForm, type BridgeFormView } from "../../bridge/BridgeForm.tsx";
-import { PendingBridgeOut, useBridgeOut, useBridgeOutHistory, type BridgeOutView } from "../../bridge/BridgeOutForm.tsx";
+import { PendingBridgeOut, useBridgeOut, useBridgeOutHistory, type BridgeOutView, type BridgePair } from "../../bridge/BridgeOutForm.tsx";
 import type { BridgeTransfer, BridgeTransferTerms } from "../../bridge/BridgeTransferProgress.tsx";
 import { BridgeFeeSheet } from "../../bridge/BridgeFeeSheet.tsx";
 import { estimatesBridgeInReceipt, quoteFacts } from "../../bridge/bridge-guard.ts";
@@ -66,7 +66,7 @@ export type BridgeLiveProps = Readonly<{
   addressProblem?: AddressProblem | null;
 }>;
 
-type DirectionProps = Readonly<{ panel: Panel; card: BridgeCardView; flippedRef: RefObject<boolean>; blast: string | null; onDone?: () => void }> & Pick<BridgeLiveProps, "addressProblem">;
+type DirectionProps = Readonly<{ panel: Panel; card: BridgeCardView; pair: BridgePair; setPair: (pair: BridgePair) => void; flippedRef: RefObject<boolean>; blast: string | null; onDone?: () => void }> & Pick<BridgeLiveProps, "addressProblem">;
 
 /** Which screen of the panel shows: the form, a picker or one bridge's status. */
 type Screen =
@@ -117,8 +117,10 @@ function BridgeReady(props: BridgeLiveProps & Readonly<{ source: PrivySourceWall
   const outgoing = card.outgoing && card.reverse;
   // Each direction is its own view, so what says "just flipped" lives above both.
   const flippedRef = useRef(false);
+  // Turning the bridge round keeps both coins. It opens on USDC for SUI.
+  const [pair, setPair] = useState<BridgePair>({ sui: "SUI", chain: "USDC" });
   const panel = usePanel(card.form.sdk, card.form.onArrived);
-  const shared = { panel, card, flippedRef, blast: props.blastAddress, onDone: props.onDone, addressProblem: props.addressProblem };
+  const shared = { panel, card, pair, setPair, flippedRef, blast: props.blastAddress, onDone: props.onDone, addressProblem: props.addressProblem };
   return <BridgeSubmissions>{outgoing ? <Outbound {...shared} coins={props.coins} /> : <Inbound {...shared} />}</BridgeSubmissions>;
 }
 
@@ -308,7 +310,8 @@ function useShowSent(transfer: BridgeTransfer | null, panel: Panel) {
   }, [go, sentQuotes, transfer]);
 }
 
-function flip(card: BridgeCardView, panel: Panel) {
+function flip({ card, panel, setPair }: Pick<DirectionProps, "card" | "panel" | "setPair">, pair: BridgePair) {
+  setPair(pair);
   panel.setDetails(false);
   // The V1 flip restores focus only when its own button had it; this panel's flip keeps its own focus.
   card.onFlip({
@@ -316,21 +319,22 @@ function flip(card: BridgeCardView, panel: Panel) {
   } as unknown as MouseEvent<HTMLButtonElement>);
 }
 
-function Inbound({ panel, card, flippedRef, blast, onDone, addressProblem }: DirectionProps) {
+function Inbound({ panel, card, pair, setPair, flippedRef, blast, onDone, addressProblem }: DirectionProps) {
   const current = useBridgeForm(card.form);
   const other = useBridgeOutHistory(blast, card.reverse && card.form.signedIn);
   const { history } = current.reads;
   const form = { ...current, ...panel.timeline({ rows: history.data ?? [], read: history }, { rows: other.rows, read: other.history }, current.send.sent) };
   const { selection, send } = form;
-  // The board opens on paying USDC for SUI (the V1 card starts on the chain's native coin).
+  // The V1 card starts on the chain's native coin.
   const opened = useRef(false);
   const { chooseToken, setToIndex } = form;
   useLayoutEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    chooseToken(openingToken(selection.info.tokens));
-    setToIndex(0);
-  }, [chooseToken, setToIndex, selection.info]);
+    const { tokens: choices } = selection.info;
+    chooseToken(pair.chain === "USDC" ? openingToken(choices) : choices[0]);
+    setToIndex(pair.sui === "USDC" ? 1 : 0);
+  }, [chooseToken, setToIndex, selection.info, pair]);
   const { chain, info, token } = selection;
   useShowSent(send.transfer, panel);
   const tokens = useQuery({
@@ -374,7 +378,8 @@ function Inbound({ panel, card, flippedRef, blast, onDone, addressProblem }: Dir
     onPickPay: () => panel.go({ kind: "pick", side: "pay" }),
     onPickGet: () => panel.go({ kind: "pick", side: "get" }),
     onFlip: () => {
-      if (card.reverse) flip(card, panel);
+      // Only the network's own coin and USDC can come out of Sui.
+      if (card.reverse) flip({ card, panel, setPair }, { sui: selection.to.symbol, chain: token.symbol === "USDC" ? "USDC" : "native" });
     },
     onDetails: () => panel.setDetails((open) => !open),
     onRecent: (hash) => panel.go({ kind: "status", hash }),
@@ -584,11 +589,12 @@ function inboundForm(form: BridgeFormView, panel: Panel, extras: InboundExtras):
   };
 }
 
-function Outbound({ panel, card, flippedRef, blast, coins, onDone, addressProblem }: DirectionProps & Pick<BridgeLiveProps, "coins">) {
+function Outbound({ panel, card, pair, setPair, flippedRef, blast, coins, onDone, addressProblem }: DirectionProps & Pick<BridgeLiveProps, "coins">) {
   const current = useBridgeOut({
     ...card.form,
     chainChoice: card.form.chainChoice,
     onFlip: card.onFlip,
+    opening: pair,
   });
   const other = useBridgeHistory(card.form.sdk, card.form.signedIn && current.sheetOpen ? blast : null, null);
   const form = { ...current, ...panel.timeline({ rows: current.listed, read: current.history }, { rows: other.data ?? [], read: other }, current.sent) };
@@ -625,7 +631,7 @@ function Outbound({ panel, card, flippedRef, blast, coins, onDone, addressProble
     },
     onPickPay: () => panel.go({ kind: "pick", side: "pay" }),
     onPickGet: () => panel.go({ kind: "pick", side: "get" }),
-    onFlip: () => flip(card, panel),
+    onFlip: () => flip({ card, panel, setPair }, { sui: form.from, chain: form.to }),
     onDetails: () => panel.setDetails((open) => !open),
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {

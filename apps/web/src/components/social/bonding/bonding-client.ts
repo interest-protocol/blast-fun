@@ -9,10 +9,10 @@ async function fetchBondingCatalog(path: string, signal?: AbortSignal) {
     cache: "no-store",
     headers: { Accept: "application/json" },
   });
-  if (!response.ok) throw new Error("Bonding curves could not load.");
+  if (!response.ok) throw new Error("Bonding curves couldn’t load.");
   const answer = parseDiscoveryResponse(await response.json());
   if (answer.section.state === "unavailable")
-    throw new Error("Bonding curves could not load.");
+    throw new Error("Bonding curves couldn’t load.");
   return answer;
 }
 

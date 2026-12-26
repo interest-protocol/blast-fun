@@ -166,7 +166,8 @@ for (const frame of ["desktop", "phone"] as const) {
     const home = await openHome(t, { frame, signedIn: true });
     await openWallet(home, frame, "Deposit");
     const root = panel(home.page, frame);
-    await root.locator(".ws-av").waitFor({ timeout: 10_000 });
+    // The address keeps its room, unseen, while the wallet is read.
+    await root.locator(".ws-av").filter({ hasText: VIEWER.address }).waitFor({ timeout: 10_000 });
     assert.equal(await root.locator(".ws-av").textContent(), VIEWER.address);
     assert.equal(await root.getByRole("img", { name: "QR code of your Sui address" }).count(), 1);
     await root.getByRole("button", { name: "Copy your Sui address" }).click();

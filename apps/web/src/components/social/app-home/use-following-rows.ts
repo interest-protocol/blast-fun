@@ -28,7 +28,7 @@ import { savedCoinBatches, savedCoinRows } from "./my-coins";
 /** The Following read's page size. */
 const FOLLOWING_READ_LIMIT = 50;
 /** The failed list's title, which its code line sits under. */
-export const FOLLOWING_FAILED = "Following did not load";
+export const FOLLOWING_FAILED = "Following couldn’t load";
 const NO_ROWS: readonly AppHomeCoin[] = [];
 
 /** Whether the viewer is signed out for good (not while a session restores): the chip then signs in. */

@@ -16,14 +16,13 @@ export function ErrorFallback({ error, retry }: ErrorFallbackProps) {
       page
       heading={1}
       role="alert"
-      title="This page could not load"
+      title="This page couldn’t load"
       action={<>
         <KitButton variant="primary" onClick={again}>Try again</KitButton>
         <KitButtonLink href="/">Back to Home</KitButtonLink>
       </>}
     >
-      Your saved drafts are still available.
-      <span className="err-code">Code: page_unavailable.{reference ? ` Reference: ${reference}.` : ""}</span>
+      <span data-diagnostic={"Code: page_unavailable." + (reference ? ` Reference: ${reference}.` : "")}>Try again in a moment.</span>
     </EmptyState>
   );
 }

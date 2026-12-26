@@ -102,7 +102,7 @@ async function readPrimaryWallet(client: QueryClient, userId: string, activeSess
     queryKey: queryKeys.me.account(userId),
     queryFn: async ({ signal }) => {
       const result = await fetchSocialAccount({ getAccessToken, signal });
-      if (result.status === "error") throw new PublicError("Your account could not load. Try again.", result);
+      if (result.status === "error") throw new PublicError("Your account couldn’t load. Try again.", result);
       return result;
     },
     retry: false,

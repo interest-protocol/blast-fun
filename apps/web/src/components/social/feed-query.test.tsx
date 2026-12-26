@@ -235,7 +235,7 @@ test("a failed page keeps what is shown and says so until the reader tries again
   try {
     await nearEnd(container);
     await answer(/cursor=cursor-1/, json({}, 500));
-    assert.match(container.textContent, /Couldn’t load more theses\. What’s shown above is unchanged\./);
+    assert.match(container.textContent, /Couldn’t load more theses\./);
     assert.deepEqual(shown(), ["a:5000:1:0:0", "a:4999:1:0:0"]);
     await press(container, "Try again");
     assert.deepEqual(requests, [`${ENDPOINT}&cursor=cursor-1`, `${ENDPOINT}&cursor=cursor-1`]);
@@ -305,7 +305,7 @@ test("Calls keeps a failed read distinct from an empty feed, and reads only that
     await press(container, "Calls");
     await answer(/\/items/, json(feedPage({ items: [], next_cursor: null })));
     await answer(/\/calls/, json({}, 500));
-    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Calls could not load.*Try again/);
+    assert.match(container.querySelector('[role="alert"]')!.textContent!, /Calls couldn’t load.*Try again/);
     assert.doesNotMatch(container.textContent!, /No calls yet/);
     requests.length = 0;
     await press(container, "Try again");

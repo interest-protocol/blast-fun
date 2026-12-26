@@ -89,7 +89,7 @@ function useStartClock(state: CreateState) {
 }
 
 /** The draft read's generic failure: the load error's title already says it, so only its code shows. */
-export const DRAFT_NOT_LOADED = "Your draft could not load. Try again.";
+export const DRAFT_NOT_LOADED = "Your draft couldn’t load. Try again.";
 
 /**
  * The Create page: back to Home, the title, the step bar, then the current
@@ -130,9 +130,9 @@ export function CreateView({
       <PageHeader title={state.step === "review" ? "Review" : "Create a presale"} />
       <StepBar step={state.step} issues={issues} />
       <div aria-label={STEP_LABEL[state.step]} className={cx("cr-body")} data-create-step={state.step} role="group" tabIndex={-1}>
-        {/* A draft that could not load replaces the step (as Launch does): no blank form to fill and nothing to continue. */}
+        {/* A draft that couldn’t load replaces the step (as Launch does): no blank form to fill and nothing to continue. */}
         {state.phase === "error" ? (
-          <EmptyState action={<KitButton onClick={onRetry} size="xs">Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
+          <EmptyState action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
             <DiagnosticCode generic={DRAFT_NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(DRAFT_NOT_LOADED)} />
           </EmptyState>
         ) : state.phase === "gone" ? (

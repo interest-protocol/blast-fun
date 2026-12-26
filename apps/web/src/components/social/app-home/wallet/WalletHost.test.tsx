@@ -62,6 +62,7 @@ test("a download that hangs closes the wallet, and the next opening keeps the ke
   formsCode.arrives = new Promise(() => {});
   await act(async () => openWallet("withdraw"));
   assert.match(openWindows()[0]!.textContent!, /Loading your wallet/);
+  await waitFor(() => openWindows()[0]!.contains(document.activeElement), "the keyboard in the window");
   await act(async () => timeUp!());
   await waitFor(() => openWindows().length === 0 && document.activeElement === opener, "the wallet to close and the keyboard to go back");
   assert.equal(returned, 1);

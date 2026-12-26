@@ -151,7 +151,7 @@ The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as muc
 | --- | --- | --- |
 | `data-list-rows` | Search, a switch and rows, long and short | both |
 | `data-list-few` | Two rows keep the frame of five | both |
-| `data-list-missing` | Some rows could not load | both |
+| `data-list-missing` | Some rows couldn’t load | both |
 | `data-list-pending` | Loading, in the final shape | both |
 | `data-list-days` | Rows under their day | both |
 | `data-list-empty` | Nothing yet, in the same frame | both |
@@ -258,7 +258,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `list-icons` | Lists and filters | both |
 | `post-icons` | A post, a trade and a file | both |
 | `chart-window-icons` | The chart's size, and reading again | both |
-| `follow-icons` | Follow, and following | both |
+| `following-icon` | Following | both |
 | `money-icons` | Money | both |
 | `profile-site-icons` | Profile links | both |
 
@@ -1688,7 +1688,7 @@ The whole view: headline, map and groups.
 | `holders-map-switch` | Holders tab on Map | both |
 | `holders-map-days` | Holders tab on Map for a coin with past days | both |
 | `holders-map-past` | Holders tab on Map on a past day | both |
-| `holders-map-past-failed` | Holders tab on Map, a past day that couldn't load | both |
+| `holders-map-past-failed` | Holders tab on Map, a past day that couldn’t load | both |
 | `holders-map-loading` | Holders tab on Map while reading | both |
 | `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
 
@@ -1760,7 +1760,7 @@ The coin's open limit and DCA orders, under the position.
 | `orders-open` | Three open orders | both |
 | `orders-detail` | One order open | both |
 | `orders-cancel` | Confirming a cancel | both |
-| `orders-error` | Orders could not load | both |
+| `orders-error` | Orders couldn’t load | both |
 
 ### PlotSkeleton
 
@@ -2300,7 +2300,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (port
 | `desktop-header-unavailable` | Header with no portfolio valuation | desktop |
 | `desktop-header-empty` | Header, zero portfolio and zero balances | desktop |
 | `desktop-header-loading` | Header with balance and account controls waiting for the active wallet | desktop |
-| `desktop-header-preset` | Header, Quick Buy Settings open | desktop |
+| `desktop-header-preset` | Header, Buy preset open | desktop |
 | `desktop-header-shortcuts` | Hotkeys (from the rail, Search or ?): press a key chip, then a key; Escape cancels | desktop |
 | `desktop-home-frame` | Home frame: rail, header and Trending at the frame's width | desktop |
 | `desktop-home-frame-empty` | Home frame, a trader at $0 | desktop |
@@ -2309,7 +2309,7 @@ The desktop Home bar: the live buy pill centred on it; on the right, money (port
 | `desktop-home-frame-portfolio-deposit` | Home frame, portfolio drawer on its Deposit page | desktop |
 | `desktop-home-frame-portfolio-withdraw` | Home frame, portfolio drawer on its Withdraw page | desktop |
 | `desktop-home-frame-portfolio-bridge` | Home frame, portfolio drawer on its Bridge page | desktop |
-| `desktop-home-frame-preset` | Home frame, Quick Buy Settings open | desktop |
+| `desktop-home-frame-preset` | Home frame, Buy preset open | desktop |
 | `desktop-header-live` | Header, live buys (a new one every 3 s; over 100 SUI flashes gold) | desktop |
 | `desktop-header-hints` | Header, market events in the pill: bonded, big launch, 90% and 50% bonded, market cap, buy rush, volume | desktop |
 | `desktop-header-hint-worst` | Worst case: a market event on the longest ticker | desktop |
@@ -2369,11 +2369,11 @@ One desktop Home lane: the stage heading with its Filters button, then the rows.
 
 [blocks/home/desktop/DesktopPreset.tsx](blocks/home/desktop/DesktopPreset.tsx) · examples [blocks/home/desktop/DesktopPreset.example.tsx](blocks/home/desktop/DesktopPreset.example.tsx) · `/dev/ui#blocks/home/desktop/DesktopPreset`
 
-Quick Buy Settings: what one ⚡ press spends and in which coin, set once and forgotten.
+Buy preset: what one ⚡ press spends and in which coin, set once and forgotten.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `desktop-preset-empty` | Quick Buy Settings with an empty wallet | desktop |
+| `desktop-preset-empty` | Buy preset with an empty wallet | desktop |
 
 ### DesktopSearch
 
@@ -2769,7 +2769,7 @@ The Theses tab's panel: people's theses, then the trades newest first, their new
 | `posts-panel-phone-new` | Three new trades waiting | phone |
 | `posts-panel-phone-open` | A thesis open with its replies | phone |
 | `posts-panel-phone-loading` | First page loading | phone |
-| `posts-panel-phone-empty` | Trades did not load | phone |
+| `posts-panel-phone-empty` | Trades couldn’t load | phone |
 | `posts-panel-phone-live` | Live: the first coin trades every two seconds | phone |
 
 ### PostsRail
@@ -3046,22 +3046,6 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | `claims-read-error` | Claims not available | both |
 | `claims-read-compact` | Inline reward error | both |
 
-### ClaimsSection
-
-[blocks/profile/ClaimsSection.tsx](blocks/profile/ClaimsSection.tsx) · examples [blocks/profile/ClaimsSection.example.tsx](blocks/profile/ClaimsSection.example.tsx) · `/dev/ui#blocks/profile/ClaimsSection`
-
-One Claims section: a collapsed row that says what is inside before it opens.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `claims-summary-ready` | Ready to claim, then collapsed sections | both |
-| `claims-summary-pending` | Checking, before the reads answer | both |
-| `claims-summary-none` | Nothing to claim | both |
-| `claims-summary-unknown` | Nothing found, but a read failed | both |
-| `claims-queued` | Waiting for delivery | both |
-| `claims-delivery` | Automatic and failed deliveries | both |
-| `claims-folded` | Collapsed section with nothing to claim | both |
-
 ### CoinResultSheet
 
 [blocks/profile/CoinResultSheet.tsx](blocks/profile/CoinResultSheet.tsx) · examples [blocks/profile/CoinResultSheet.example.tsx](blocks/profile/CoinResultSheet.example.tsx) · `/dev/ui#blocks/profile/CoinResultSheet`
@@ -3072,16 +3056,6 @@ What a row of coins opens (a position, a trade): one figure first, how it went u
 | --- | --- | --- |
 | `coin-sheet-result` | A sale, its result and its record | both |
 | `coin-sheet-note` | No result, and why | both |
-
-### CreatorCaps
-
-[blocks/profile/CreatorCaps.tsx](blocks/profile/CreatorCaps.tsx) · examples [blocks/profile/CreatorCaps.example.tsx](blocks/profile/CreatorCaps.example.tsx) · `/dev/ui#blocks/profile/CreatorCaps`
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `creator-caps-ready` | Creator caps | both |
-| `creator-caps-setup` | Set up a wallet | both |
-| `creator-caps-alert` | Being claimed | both |
 
 ### HistoryRow
 
@@ -3202,7 +3176,7 @@ A public, optional image.
 
 [blocks/profile/ProfileFollowView.tsx](blocks/profile/ProfileFollowView.tsx) · examples [blocks/profile/ProfileFollowView.example.tsx](blocks/profile/ProfileFollowView.example.tsx) · `/dev/ui#blocks/profile/ProfileFollowView`
 
-Follow's markup for a state (§3.3, 40 high), without the viewer wiring.
+Follow's markup for a state (§3.3), without the viewer wiring.
 
 | Example | Title | Frame |
 | --- | --- | --- |

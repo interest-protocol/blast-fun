@@ -15,7 +15,7 @@
 .line > input { flex: 1 1 auto; min-width: 0; }
 .value { min-width: 0; font: 650 1.5rem/2rem var(--display); letter-spacing: -0.02em; color: var(--ink); }
 
-/* Two lines: a sentence and, for a failure, its code line (1.25rem, then .err-code's 0.125rem gap and 1.25rem: 42px, held at 44). */
+/* Room for a sentence of two lines, so one that wraps moves nothing. */
 .status {
   display: flex; align-items: flex-start; gap: 0.5rem;
   min-block-size: 2.75rem; margin: -0.5rem 0 0;

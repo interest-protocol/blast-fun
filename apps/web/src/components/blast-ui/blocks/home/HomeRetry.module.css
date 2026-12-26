@@ -8,11 +8,15 @@
   inset-inline-start: 0.5rem;
 }
 
+/* Above the coin cards: the one under the pointer keeps its place when this appears. */
 .filterNotice {
+  position: relative; z-index: 2; pointer-events: none;
   display: flex;
   align-items: center;
   padding: 0.25rem 0.75rem;
 }
+
+.filterNotice button { pointer-events: auto; }
 
 @media (pointer: coarse) {
   .filterNotice button { min-height: 44px; }

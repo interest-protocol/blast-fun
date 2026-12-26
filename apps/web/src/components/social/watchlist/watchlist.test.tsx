@@ -8,10 +8,9 @@ import type { ApiResult } from "#web/components/social/social-api.ts";
 import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
 import { createTestQueryClient, settleQueries } from "#web/lib/query/test-client.ts";
 import { FollowingList } from "./FollowingPresales";
-import { WatchlistCardView } from "./WatchlistCard";
 import { cachedWatchlistCalls } from "./watchlist-cache.ts";
 import { fetchWatchlistKeys } from "./watchlist-client.ts";
-import { rowOfProfilePresale, rowOfSummary, watchedCoin, watchedCoinIds, watchlistLine, type WatchlistRow } from "./watchlist-model";
+import { rowOfProfilePresale, rowOfSummary, watchedCoin, watchedCoinIds, watchlistLine } from "./watchlist-model";
 import { WatchlistStore, type WatchlistCalls } from "./watchlist-store";
 
 const NOW = Date.UTC(2026, 9, 3, 18);
@@ -259,8 +258,7 @@ test("a saved curve coin joins the ids at once but never the card's sale rows", 
   assert.equal(await pending, "on");
 });
 
-// A presale's name is followed by its tag, which is only seen, and by the same word for a screen reader.
-test("UI-12 (§5.5): the watchlist lines and the card", () => {
+test("UI-12 (§5.5): the watchlist lines", () => {
   const open = rowOfSummary(summary(1, { name: "Meridian" }));
   assert.equal(watchlistLine(open, NOW), "73% filled · 6h 12m left");
   const pending = rowOfSummary(summary(2, { name: "Sable", phase: "pending", start_ms: Date.UTC(2026, 9, 14, 18) }));
@@ -269,39 +267,16 @@ test("UI-12 (§5.5): the watchlist lines and the card", () => {
   assert.equal(watchlistLine(rowOfSummary(summary(3, { phase: "trading", multiple: null })), NOW), "Trading");
   assert.equal(watchlistLine(rowOfSummary(summary(4, { phase: "funded" })), NOW), "Funded");
   assert.equal(watchlistLine(rowOfProfilePresale({ presale_id: id(5), symbol: "C", name: "Cobalt", icon_url: "", status: "cancelled", venue: "cetus", start_ms: 0, end_ms: 0, fill_pct: 20, quote_symbol: "USDC", quote_decimals: 6, launched_ms: null, first_unlock_ms: null }), NOW), "Cancelled");
-
-  const rows: WatchlistRow[] = [open, pending, rowOfSummary(summary(4, { name: "Cobalt", phase: "funded" }))];
-  const html = renderToStaticMarkup(<WatchlistCardView items={rows} nowMs={NOW} status="ready" total={3} />);
-  const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /Following 3 Meridian Presale Presale 73% filled · 6h 12m left Sable Presale Presale Opens 14 Oct ’26 Cobalt Presale Presale Funded/);
-  assert.doesNotMatch(html, /<button|Notify/);
-  assert.equal((html.match(/href="\/presale\//g) ?? []).length, 3);
-  // Empty and visitor states keep the short status, without a count. Errors retain retry.
-  assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="visitor" total={0} />), /<span>Following<\/span><\/h3><div class="[^"]*compactEmpty[^"]*"[^>]*><p[^>]*>No followed presales<\/p>/);
-  assert.doesNotMatch(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="loading" total={0} />), /No followed presales/);
-  // The title says it; no sentence repeating what a watchlist is for (Jose, 2026-12-18).
-  const empty = renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="ready" total={0} />);
-  assert.match(empty, /No followed presales.*Browse launches/);
-  assert.doesNotMatch(empty, /Save a presale/);
-  assert.match(renderToStaticMarkup(<WatchlistCardView items={[]} nowMs={NOW} status="error" total={0} />), /couldn’t load.*Try again/);
 });
 
-test("the boards' watchlist: a presale now trading is a coin row (ticker, price, 24h change), listed first", () => {
-  const coin = rowOfSummary(summary(6, { name: "Hippo", symbol: "HIPPO", phase: "trading", price_usd: "0.00000812", multiple: "4.2" }));
-  const falling = rowOfSummary(summary(7, { name: "Navi", symbol: "NAVX", phase: "trading", price_usd: "0.0412", multiple: "0.8" }));
-  const open = rowOfSummary(summary(1, { name: "Meridian" }));
-  const pending = rowOfSummary(summary(2, { name: "Sable", phase: "pending", start_ms: Date.UTC(2026, 9, 14, 18) }));
-  const unpriced = rowOfSummary(summary(8, { name: "Quiet", phase: "trading", price_usd: null, multiple: null }));
-  const changes = new Map([[id(6), 1820], [id(7), -305]]);
-  const html = renderToStaticMarkup(<WatchlistCardView changes={changes} items={[pending, open, unpriced, coin, falling]} nowMs={NOW} status="ready" total={5} />);
-  const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /Following 5 HIPPO \$0\.0₅812 \+18\.2% NAVX \$0\.0412 −3\.05% Meridian Presale Presale 73% filled · 6h 12m left Sable Presale Presale Opens 14 Oct ’26 Quiet Presale Presale Trading/);
-  assert.match(html, /<span class="up">\+18\.2%<\/span>/);
-  assert.match(html, /<span class="down">−3\.05%<\/span>/);
-  assert.match(html, /aria-label="HIPPO, \$0\.0₅812, \+18\.2% today"/);
-  assert.doesNotMatch(text, /×/, "the multiple since the presale is not drawn under a coin's price");
-  // Only the coin rows' changes are read.
-  assert.deepEqual(watchedCoinIds([pending, open, unpriced, coin, falling]), [id(6), id(7)]);
+test("only the presales that now trade have their 24h change read", () => {
+  const rows = [
+    rowOfSummary(summary(2, { phase: "pending" })), rowOfSummary(summary(1)),
+    rowOfSummary(summary(8, { phase: "trading", price_usd: null, multiple: null })),
+    rowOfSummary(summary(6, { phase: "trading", price_usd: "0.00000812", multiple: "4.2" })),
+    rowOfSummary(summary(7, { phase: "trading", price_usd: "0.0412", multiple: "0.8" })),
+  ];
+  assert.deepEqual(watchedCoinIds(rows), [id(6), id(7)]);
 });
 
 test("a coin row's 24h change: up, down, none (left out, never the multiple or a dash) and still reading", () => {
@@ -312,13 +287,6 @@ test("a coin row's 24h change: up, down, none (left out, never the multiple or a
   assert.equal(watchedCoin(coin, null)?.move, null);
   assert.equal(watchedCoin(coin, null)?.label, "CETUS, $0.0951");
   assert.equal(watchedCoin(coin, undefined)?.move, "loading");
-  const shown = (changes?: ReadonlyMap<string, number | null>) => renderToStaticMarkup(<WatchlistCardView changes={changes} items={[coin]} nowMs={NOW} status="ready" total={1} />);
-  // No change: the price alone.
-  assert.match(shown(new Map([[id(6), null]])), /<span class="v"><b>\$0\.0951<\/b><\/span>/);
-  // Still reading: a skeleton in the change's place, out of the accessible name.
-  const reading = shown(new Map());
-  assert.match(reading, /<span class="v"><b>\$0\.0951<\/b><span aria-hidden="true" class="text">\+0\.00%<\/span><\/span>/);
-  assert.match(reading, /aria-label="CETUS, \$0\.0951"/);
 });
 
 test("another tab requests a fresh read without displacing an optimistic change", async () => {

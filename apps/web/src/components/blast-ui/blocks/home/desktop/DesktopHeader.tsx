@@ -162,7 +162,7 @@ export function DesktopHeader({
                   <span aria-hidden="true" className={portfolioStyles.pillSkeleton} data-header-balance="" />
                   <span className={styles.retry} data-header-wallet="" data-header-profile="">
                     <HeaderWalletFeedback error accountError={accountFailure.message} />
-                    <KitButton aria-label="Retry loading account" onClick={accountFailure.retry} size="sm" variant="text">Retry</KitButton>
+                    <KitButton size="sm" aria-label="Try again: your account" onClick={accountFailure.retry}>Try again</KitButton>
                   </span>
                 </> : accountState === "guest" || accountState === "guest-pending" ? (
                   <>
@@ -303,7 +303,7 @@ export function DesktopAccountMenu({ wallet, children }: Readonly<{
         ))}
         <HomeSettings />
         {account.onQuickBuySettings ? (
-          <KitMenuItem icon={<CoinsIcon />} onClick={account.onQuickBuySettings}>Quick Buy Settings</KitMenuItem>
+          <KitMenuItem icon={<CoinsIcon />} onClick={account.onQuickBuySettings}>Buy preset</KitMenuItem>
         ) : null}
         {account.onLogOut ? <>
           <KitMenuSeparator />
@@ -329,7 +329,7 @@ export function PendingWalletRow() {
   );
 }
 
-/** Keep the wallet tools in the same keyboard menu as Profile and Quick Buy Settings. */
+/** Keep the wallet tools in the same keyboard menu as Profile and Buy preset. */
 export function WalletDisclosure({ count, label, mark, children, collapsed, defaultOpen = false }: Readonly<{
   count: number;
   label: string;

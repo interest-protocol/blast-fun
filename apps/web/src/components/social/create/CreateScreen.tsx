@@ -644,7 +644,7 @@ function hasVerifiedAccount(status: UseSocialAccount["status"], accountId: strin
 }
 
 function accountViewState(current: CreateState, status: UseSocialAccount["status"], unknownAccount: boolean): CreateState {
-  return unknownAccount ? { ...current, phase: status === "loading" ? "loading" : "error", errorMessage: "Your account could not load. Try again." } : current;
+  return unknownAccount ? { ...current, phase: status === "loading" ? "loading" : "error", errorMessage: "Your account couldn’t load. Try again." } : current;
 }
 
 function setUnknownAccountPhase(current: CreateState, phase: "loading" | "error", fees: CreateFeePolicy, publish: CreatePublishAvailability): void {

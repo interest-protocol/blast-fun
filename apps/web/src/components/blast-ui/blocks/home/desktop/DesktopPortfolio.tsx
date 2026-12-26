@@ -437,7 +437,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>
           {offered.map((tab) => (
-            <KitButton data-pf-io={tab} icon={<ActionGlyph tab={tab} />} key={tab} onClick={() => onPage(tab)} size="md" variant="line">{WALLET_TAB_LABEL[tab]}</KitButton>
+            <KitButton data-pf-io={tab} icon={<ActionGlyph tab={tab} />} key={tab} onClick={() => onPage(tab)} size="md" variant={tab === "deposit" && coins?.length === 0 ? "primary" : "line"}>{WALLET_TAB_LABEL[tab]}</KitButton>
           ))}
         </div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}
