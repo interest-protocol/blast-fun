@@ -338,6 +338,9 @@ export function worthDollars(total: number): string {
   return shortValue(total) ?? balanceDollars(total);
 }
 
+/** A row has room for a name and a figure: a holding is short from $1M, "$9.75B". */
+const holdingValue = (usd: number) => (usd >= 1_000_000 ? shortValue(usd) : null) ?? sheetValue(usd);
+
 const gainValue = (usd: number) => shortValue(usd) ?? sheetValue(usd);
 
 /** A holding's dollars as the sheet shows them; under half a cent reads <$0.01, never $0.00. */
@@ -386,7 +389,7 @@ export function portfolioCoinOf(coin: PortfolioCoin, hidden: boolean): DesktopPo
     ...coinMarks(coin.coin_type, coin.verified_team),
     presaleId: coin.presale_id,
     href: coinPagePath(coin.coin_type),
-    value: hidden ? HIDDEN_AMOUNT : value === null ? "" : sheetValue(value),
+    value: hidden ? HIDDEN_AMOUNT : value === null ? "" : holdingValue(value),
     cost: hidden ? null : cost,
     amount: hidden ? null : heldAmount(coin),
     received: hidden || received === null ? null : heldAmount(coin, received.toString()),

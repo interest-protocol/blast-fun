@@ -8,6 +8,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
+import { shortUsd } from "#web/components/social/app-home/wallet/wallet-model.ts";
 import { ContinueSetup, SignInLink } from "#web/components/social/SignInGate.tsx";
 import type { ToDo } from "#web/components/social/signals/signals-model.ts";
 import styles from "./Claims.module.css";
@@ -38,8 +39,8 @@ type ClaimsViewProps = Readonly<{
 }>;
 
 const PENDING_ROWS = 3;
-/** To the cent, as money a reader is owed. "$41.20+" when part of it has no price, nothing when none of it has. */
-const worthOf = (usd: number | null, floor = false) => usd ? `${cents(usd)}${floor ? "+" : ""}` : "";
+/** To the cent, as money a reader is owed, and short from $1M so the row keeps its name. "$41.20+" when part of it has no price, nothing when none of it has. */
+const worthOf = (usd: number | null, floor = false) => usd ? `${usd >= 1_000_000 ? shortUsd(usd) : cents(usd)}${floor ? "+" : ""}` : "";
 const sumOf = (rows: readonly ToDo[]) => worthOf(rows.reduce((sum, { usd }) => sum + (usd ?? 0), 0), rows.some(({ floor }) => floor));
 const keyOf = ({ key }: ToDo) => key;
 
@@ -67,7 +68,7 @@ function More({ page }: Readonly<{ page: ClaimsPage }>) {
 function NoClaims({ page }: Readonly<{ page: ClaimsPage }>) {
   return page.failed
     ? <EmptyState action={<KitButton size="sm" onClick={page.retry}>Try again</KitButton>} framed role="alert" title="Your claims couldn’t load" />
-    : <EmptyState framed icon={<WalletIcon />} title="Nothing to claim right now">Fees, refunds and unlocked coins show up here.</EmptyState>;
+    : <EmptyState framed icon={<WalletIcon />} title="Nothing to claim right now" />;
 }
 
 /**

@@ -151,8 +151,7 @@ function CardNote({ note, setNote }: Readonly<{ note: string; setNote: (note: st
   return <label className={styles.note} htmlFor={noteId}>
     <span className={styles.noteHead}><span>Card text</span><span aria-hidden="true">{note.length}/{CARD_NOTE_LIMIT}</span></span>
     <TextArea id={noteId} rows={2} resize="none" maxLength={CARD_NOTE_LIMIT} value={note} placeholder="Add a line for the card"
-      aria-describedby={noteId + "-hint"} onChange={(event) => setNote(event.target.value.replace(/\s+/g, " ").trimStart())} />
-    <span id={noteId + "-hint"} className={styles.hint}>Changes this image only.</span>
+      onChange={(event) => setNote(event.target.value.replace(/\s+/g, " ").trimStart())} />
   </label>;
 }
 

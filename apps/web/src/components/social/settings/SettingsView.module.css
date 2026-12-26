@@ -41,7 +41,7 @@
 .walletName > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .walletName > span { flex: none; }
 /* The address copies itself: it keeps its own width, so the tooltip sits over it and the row's empty space stays inert. */
-.row.wallet .text > [data-copy-value] { align-self: flex-start; }
+.row.wallet .text > [data-copy-value] { align-self: flex-start; font-size: .875rem; white-space: nowrap; }
 .walletActions { display: flex; align-items: center; gap: 0.25rem; flex: none; }
 .walletActions > button { min-height: 44px; min-width: 44px; }
 .walletIcon { width: 2.5rem; height: 2.5rem; flex: none; border-radius: var(--rd-m); display: grid; place-items: center; background: var(--chip); color: var(--muted); }

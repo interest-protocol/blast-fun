@@ -388,7 +388,7 @@ export function CreateVesting({ initialCoin }: Readonly<{ initialCoin?: string }
             />
           </div>
           <div className={createStyles.reviewAction}>
-            {form.receipt ? <p role="status">Previous creation awaiting confirmation · {form.receipt.digest}</p> : <CreationGas form={form} />}
+            {form.receipt ? <p role="status">Previous creation awaiting confirmation · {form.receipt.digest}</p> : null}
             {form.error && !form.review ? (
               <p className={styles.error} role="alert">
                 {form.error}
@@ -446,11 +446,6 @@ function CreationAction({ form }: Readonly<{ form: CreationForm }>) {
   const checks = checking && !preparing && (viewer.sessionPending || viewer.signedIn);
   const action = creationAction(form, useOpenSignIn());
   return <MainAction {...action} id="vesting-review" type="submit" working={checks ? "Checking transaction status…" : action.working} />;
-}
-
-function CreationGas({ form }: Readonly<{ form: CreationForm }>) {
-  if (form.wallet.walletLoading) return <p><SkeletonLine label="Checking network fee" /></p>;
-  return <p>Network gas is paid by Blast.</p>;
 }
 
 function FieldError({
@@ -592,7 +587,7 @@ function RecipientFields({ form }: Readonly<{ form: CreationForm }>) {
         form={form}
         field="beneficiary"
         label="Recipient wallet"
-        help="Only this wallet can ever claim these coins. Check it before you continue."
+        help="Only this wallet can ever claim these coins."
         permanent="Recipient can’t be changed"
       />
     </section>
@@ -664,9 +659,6 @@ function ScheduleFields({ form }: Readonly<{ form: CreationForm }>) {
               />
               <FieldError form={form} field="cliff" />
             </label>
-            <p>
-              Accrued tokens become claimable at the cliff.
-            </p>
 
       </div>
       ) : (
@@ -736,15 +728,12 @@ function CheckpointGenerator({ form }: Readonly<{ form: CreationForm }>) {
             />
           </label>
         </div>
-        <p>
-          Replaces release dates and splits the amount equally.
-        </p>
         <KitButton
           type="button"
           size="sm"
           onClick={generate}
         >
-          Generate releases
+          Replace releases
         </KitButton>
         {error ? (
           <p className={createStyles.fieldError} role="alert">
@@ -849,7 +838,7 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
           onClick={split}
           type="button"
         >
-          Split equally
+          Make amounts equal
         </KitButton>
       </div>
       <div className={createStyles.allocation}>
@@ -870,9 +859,6 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
           </b>
         </span>
       </div>
-      <p>
-        Split equally replaces amounts and keeps dates.
-      </p>
       {splitError ? (
         <p className={createStyles.fieldError} role="alert">
           {splitError}
@@ -962,13 +948,12 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
       <div>
         <Collapse open={!draft.cancelable} keepMounted={false}>
           <PermanentNotice title="Irrevocable">
-            Nobody can stop this schedule, including you. Every coin goes to the recipient on schedule.
+            Nobody can stop this schedule, including you.
           </PermanentNotice>
         </Collapse>
         <Collapse open={draft.cancelable} className={createStyles.conditional}
           focusOnClose={() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Allow cancellation"]')}>
           <div className={createStyles.conditionalFields}>
-            <p>Accrued funds go to the recipient. Unvested funds return to the refund wallet.</p>
             <KitButton
               className={createStyles.bothWallets} size="sm"
               disabled={!form.wallet.wallet}
@@ -986,18 +971,16 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
               form={form}
               field="refund"
               label="Refund wallet"
-              help="Receives unvested funds if cancelled."
             />
             <WalletAddressField
               form={form}
               field="capRecipient"
               label="Who can cancel"
-              help="Receives the transferable authority to cancel this schedule."
             />
             <details className={createStyles.disclosure}>
-              <DisclosureSummary inline>How cancellation authority works</DisclosureSummary>
+              <DisclosureSummary inline>What happens if you cancel</DisclosureSummary>
               <p>
-                Cancellation authority transfers with the CancelCap. Claimed funds stay with the recipient.
+                Unlocked coins go to the recipient. The rest goes back to the refund wallet. Whoever holds the cancellation key can cancel.
               </p>
             </details>
           </div>

@@ -873,6 +873,11 @@ pink active tab underline, neutral focus and meaningful live feedback.
     "View transaction" for ten seconds; `pending` until Sui shows it. Later
     news of the same transaction reuses its id. Everybody's trades belong to
     the header's live tape, never to a toast.
+    A clear control or title has no line under it (Jose, 2026-12-25): first
+    find a better name. A line stays when someone could lose money, can't undo
+    it, or gets stuck without it; then it is one short sentence beside the
+    thing, shown at that moment. A warning has its icon as well as its colour.
+    Other detail goes behind an info popover or a disclosure.
 20. Reserve the incoming rows, cards or chart from the first frame. Show
     their skeleton after 300 ms (`--t4`). Keep loading messages in the
     accessible status. Leave confirmed rows in place during a refresh.

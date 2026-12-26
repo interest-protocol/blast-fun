@@ -137,7 +137,7 @@ test("UI-08: /sign-in without a Privy session shows the card, says sign-in is un
   const html = render(<SignInCard returnTo="/@kai" />);
   assert.match(html, /<section aria-labelledby="blast-sign-in-page-title" class="card">/);
   assert.match(html, />Join Blast</);
-  assert.match(html, /role="status">Sign-in is not available right now\. You can keep reading as a visitor\.<\/p>/);
+  assert.match(html, /role="status">Sign-in is not available right now\.<\/p>/);
   assert.match(html, /data-page-return="parent"[^>]*href="\/@kai"/);
   assert.deepEqual(buttons(html).map(text), ["Continue with X", "Continue with Google", "Ethereum &amp; Solana wallets"]);
   assert.ok(buttons(html).every((button) => /disabled=""/.test(button)));

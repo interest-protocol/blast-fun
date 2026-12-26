@@ -310,6 +310,7 @@ export function CoinGroup({
   const [hasOpened, setHasOpened] = useState(open);
   if (open && !hasOpened) setHasOpened(true);
   const value = coinValue(coin, ctx.hidden);
+  const received = <AmountParts amounts={coin.received} hidden={ctx.hidden} {...unitsOf(coin)} />;
   const id = `rwp-${coin.sourceId}`;
   const toggle = () => onToggle(!open);
   return (
@@ -330,8 +331,8 @@ export function CoinGroup({
           {showHistorySummary ? <span>{coinSub(coin, ctx.nowMs)}</span> : null}
         </span>
         <span className={styles.v}>
-          <b aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className="num"><AmountParts amounts={coin.received} hidden={ctx.hidden} {...unitsOf(coin)} /></b>
-          {value.bottom ? <span className={clsx("num", styles.muted)}>{value.bottom}</span> : null}
+          {value.bottom ? <b className="num">{value.bottom}</b> : null}
+          <span aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className={clsx("num", styles.got, value.bottom && styles.muted)}>{value.bottom ? received : <b>{received}</b>}</span>
         </span>
       </DisclosureButton>
       <Collapse aria-label={`${coin.name} rewards`} id={id} open={open} role="region">

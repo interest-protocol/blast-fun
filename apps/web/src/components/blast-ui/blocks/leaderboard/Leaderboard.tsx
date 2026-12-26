@@ -1,6 +1,7 @@
 "use client";
 import styles from "./Leaderboard.module.css";
 import clsx from "clsx";
+import { agoText } from "@blast/core/web/format.ts";
 import {
   useCallback,
   useMemo,
@@ -63,16 +64,11 @@ import {
 const surface = "k-card " + fade.surface;
 const SCORE_HELP =
   "Realized + unrealized across linked wallets on Blast coins, in USD";
-/** What the ranking counts. A phone keeps the window on the line and the rest behind a tap. */
-const BASIS = <>
-  <span className={styles.ruleWide}>All time: realized + unrealized across linked wallets</span>
-  <span className={styles.rulePhone}>
-    <KitPopover>
-      <KitPopoverTrigger className={styles.ruleAsk} openOnHover aria-label={`All time. ${SCORE_HELP}`}>All time</KitPopoverTrigger>
-      <KitPopoverNote align="start">{SCORE_HELP}</KitPopoverNote>
-    </KitPopover>
-  </span>
-</>;
+/** What the ranking counts: the window on the line, the rest behind a tap. */
+const BASIS = <KitPopover>
+  <KitPopoverTrigger className={styles.ruleAsk} openOnHover aria-label={`All time. ${SCORE_HELP}`}>All time</KitPopoverTrigger>
+  <KitPopoverNote align="start">{SCORE_HELP}</KitPopoverNote>
+</KitPopover>;
 const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_MAX_LENGTH = 128;
 const PILE = 3;
@@ -107,20 +103,13 @@ function Pnl({ value }: { value: string | null }) {
   );
 }
 
-// Wraps between "as of", the day and the time, never inside them, so the
-// other-day form fits the phone's score column.
+/** How old a figure from an earlier read is, on one line; the whole time shows on hover. */
 function AsOf({ t, clockMs }: { t: HomeTrader; clockMs: number }) {
   const at = pnlAsOf(t.pnl_as_of_ms, clockMs);
   if (!at) return null;
   return (
-    <small className={styles.asOf}>
-      <span className={styles.keep}>as of</span>{" "}
-      {at.day && (
-        <>
-          <span className={styles.keep}>{at.day},</span>{" "}
-        </>
-      )}
-      <span className={styles.keep}>{at.time}</span>
+    <small className={styles.asOf} title={`As of ${at.day ? at.day + ", " : ""}${at.time}`}>
+      {agoText(t.pnl_as_of_ms!, clockMs)}
     </small>
   );
 }

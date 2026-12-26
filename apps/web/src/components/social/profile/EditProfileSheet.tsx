@@ -715,7 +715,7 @@ function ProfilePictureEditor({ canUpload, callsign, preview, openPicker, pickin
         )}
         <div className={styles.epT}>
           <b>Profile picture</b>
-          <span>{canUpload || !ready ? "PNG, JPG or WebP, up to 2 MB." : "Photo uploads are not available right now."}</span>
+          {canUpload || !ready ? null : <span>Photo uploads are not available right now.</span>}
           {canUseSource || canRemove ? (
             <div className={styles.epActs}>
               {canUseSource ? (

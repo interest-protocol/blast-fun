@@ -92,7 +92,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
   observe?: (node: HTMLElement | null) => void | (() => void);
   name?: (row: DirectoryRow, address: string) => string | undefined;
 }>) {
-  if (!rows) return <div className={styles.list} data-explore={explore || undefined}>
+  if (!rows) return <div className={styles.list} data-explore={explore || undefined} data-pending="">
     <SkeletonRows label="Loading vestings" count={3} rowClassName={styles.row}>
       <div className={styles.asset}>
         <SkeletonBox className={styles.pendingCoin} />
@@ -125,13 +125,13 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
     const canceled = row.status === "canceled";
     const href = vestingPath(row.schedule_id);
     const self = explore && row.creator === row.beneficiary;
-    return <article ref={observe} data-stat={observe ? row.schedule_id : undefined} aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={!explore && assets.size > 1} key={row.schedule_id}>
+    const schedule = <article ref={observe} data-stat={observe ? row.schedule_id : undefined} aria-label={`${symbol} · ${state}`} className={styles.row} data-mixed={!explore && assets.size > 1} key={row.schedule_id}>
       <div className={styles.asset}>
         <IntentLink className={styles.symbol}
           aria-label={explore ? `View ${symbol} schedule ${shortAddress(row.schedule_id, 5, 4)}` : undefined}
           href={onCoin || explore ? href : "/vesting?coin=" + encodeURIComponent(row.coin_type)}>
           <CoinMark coin={{ key: row.coin_type, symbol, iconUrl: row.coin_icon_url }} size={32} />
-          {onCoin ? shortAddress(row.schedule_id, 5, 3) : symbol}
+          {onCoin ? shortAddress(row.schedule_id, 5, 3) : <span className={styles.symbolName} title={symbol}>{symbol}</span>}
         </IntentLink>
         {!onCoin && (explore || assets.size === 1) && <CopyControl size="avatar" value={row.coin_type} aria-label={`Copy ${symbol} coin type`} done="Coin type copied" />}
         <RiskBadge row={row} />
@@ -158,5 +158,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
       <div className={styles.action}><ScheduleAction claim={claim} href={href} symbol={symbol} explore={explore} /></div>
       {!explore && assets.size > 1 && <div className={styles.coin}><CopyAddress inline value={row.coin_type} copyLabel="Copy coin type" /></div>}
     </article>;
+    // Each cell answers to its own width, so on a wide screen two schedules stand side by side in the shape of a tablet's.
+    return explore ? <div className={styles.cell} key={row.schedule_id}>{schedule}</div> : schedule;
   })}</div>;
 }

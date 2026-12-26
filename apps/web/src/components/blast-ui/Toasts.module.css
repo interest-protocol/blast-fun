@@ -192,7 +192,19 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
   padding: 0.5rem 0.5rem 0.5rem 0.75rem;
 
   .text { padding-right: 0; }
-  .retry { border: 0; color: var(--toast-link); font-size: inherit; }
+  .retry { padding-inline: .25rem; border: 0; color: var(--toast-link); font-size: inherit; }
+  .close { position: static; flex: none; }
+}
+
+/* A title and one page of ours to open share a line too, and wrap where they don't fit. */
+ol.toasts > li.toast.rich[data-sonner-toast]:has(.text > b:first-child + .link:last-child:not([target])) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+
+  .text { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 0 0.75rem; padding-right: 0; }
+  .link { margin-top: 0; font-size: inherit; }
   .close { position: static; flex: none; }
 }
 
@@ -231,6 +243,9 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
 
   ol.toasts > li.toast.rich[data-sonner-toast] { width: 100%; }
 }
+
+/* The narrowest phones: a title and its one action still share a line. */
+@media (max-width: 374px) { .rich:has(.retry) .text > b:only-child { font-size: .8125rem; } }
 
 /* Keep accessible feedback in place under reduced motion; rapid dismissals retarget smoothly. */
 @media (prefers-reduced-motion: reduce) {

@@ -526,7 +526,7 @@ export function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
           <>
             <SignInContent headingId="blast-sign-in-page-title" state={SIGN_IN_IDLE} unavailable walletAvailable={false} />
             <p className={styles.message} role="status">
-              Sign-in is not available right now. You can keep reading as a visitor.
+              Sign-in is not available right now.
             </p>
           </>
         )}

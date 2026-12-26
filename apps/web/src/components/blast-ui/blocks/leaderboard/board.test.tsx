@@ -117,8 +117,8 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
     .map((n) => n.getAttribute("data-stat"));
   assert.deepEqual(podium, ["c:mira", "c:long_leaderboard_nm", "c:kai"]);
   assert.match(
-    host.querySelector("header")!.textContent!,
-    /All time: realized \+ unrealized across linked wallets/,
+    host.querySelector('header [aria-label^="All time"]')!.getAttribute("aria-label")!,
+    /Realized \+ unrealized across linked wallets/,
   );
   assert.equal(host.querySelector("[data-page-head] [role=status]"), null);
   const labels = host.querySelector('[class*="labels"]')!;
@@ -144,18 +144,11 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
   assert.match(solstice.textContent!, /\$PIP\+3 and 3 more holdings/);
   assert.match(host.querySelector('[data-stat="c:quiet"]')!.textContent!, /No coins/, "an account without coins says so, never an empty place");
   assert.equal(solstice.querySelector("strong")?.getAttribute("title"), "+$123,456.78");
-  assert.doesNotMatch(solstice.textContent!, /as of/);
-  const stale = new Date(board.traders[4]!.pnl_as_of_ms!)
-    .toISOString()
-    .slice(11, 16);
-  assert.match(
-    host.querySelector('[data-stat="c:blezzed"]')!.textContent!,
-    new RegExp("as of " + stale + " UTC"),
-  );
-  assert.match(
-    host.querySelector('[data-stat="c:nightowl"]')!.textContent!,
-    /as of Dec 13, 08:00 UTC/,
-  );
+  assert.equal(solstice.querySelector('small[title^="As of"]'), null);
+  const age = (key: string) => host.querySelector(`[data-stat="c:${key}"] small[title^="As of"]`)!;
+  assert.equal(age("blezzed").textContent, "2h ago");
+  assert.equal(age("nightowl").textContent, "1d ago");
+  assert.equal(age("nightowl").getAttribute("title"), "As of Dec 13, 08:00 UTC");
   const loss = host.querySelector('[data-stat="c:rekt"] strong')!;
   assert.equal(loss.getAttribute("title"), "−$1,230.75");
   assert.match(loss.className, /loss/);
@@ -192,7 +185,7 @@ test("ties share their rank, a null rank or figure reads as a dash, and only gai
   assert.match(unranked.textContent!, /^—/);
   assert.equal(unranked.querySelector("strong")!.textContent, "—");
   assert.match(unranked.querySelector("strong")!.className, /unknown/);
-  assert.doesNotMatch(unranked.textContent!, /as of/);
+  assert.equal(unranked.querySelector('small[title^="As of"]'), null);
 
   // The leader is announced only when one account alone holds rank 1.
   answer = page([account(1, "alpha", "100.00"), account(2, "bravo", "90.00")]);
