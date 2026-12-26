@@ -53,16 +53,18 @@ export function publishMarket(coinType: string, read: MarketFigures | null): voi
 /**
  * Sui's own price for the pool the page charts, after an order found the one it was `read` at to be another. The ticket
  * works from it until the page has a new price, and each press asks Sui again. A page that has lost its price, or has
- * another one by now, keeps what it has.
+ * another one by now, keeps what it has. Returns the market cap the ticket then works from; null when it has none.
  */
-export function correctMarket(read: PressedAt, quotePerToken: number, rate: Readonly<{ usd: number; ageMs: number }> | null): void {
+export function correctMarket(read: PressedAt, quotePerToken: number, rate: Readonly<{ usd: number; ageMs: number }> | null): number | null {
   const current = state.markets.get(read.coinType);
-  if (!current || current.late || current.poolKey !== read.poolKey || current.quotePerToken !== read.quotePerToken) return;
+  if (!current || current.late) return null;
+  if (current.poolKey !== read.poolKey || current.quotePerToken !== read.quotePerToken) return current.cap;
   const cap = current.cap * (quotePerToken / current.quotePerToken) * (rate && current.quoteUsd ? rate.usd / current.quoteUsd : 1);
   set({ ...state, markets: new Map(state.markets).set(read.coinType, {
     ...current, cap, quotePerToken, wrong: current.wrong ?? current.quotePerToken, observed: Date.now(),
     ...(rate && { quoteUsd: rate.usd, rateAt: Date.now() - rate.ageMs }),
   }) });
+  return cap;
 }
 
 /** The figures an order was pressed at. */
@@ -72,6 +74,12 @@ type PressedAt = Readonly<{ coinType: string } & Pick<MarketFigures, "poolKey" |
 export function rateHeldMs({ coinType, quoteUsd }: PressedAt): number {
   const current = state.markets.get(coinType);
   return current && current.quoteUsd === quoteUsd ? Date.now() - current.rateAt : 0;
+}
+
+/** The page's dollar rate now, against the one an order was pressed at. */
+export function rateSince({ coinType, quoteUsd }: PressedAt): number {
+  const usd = state.markets.get(coinType)?.quoteUsd;
+  return usd && quoteUsd ? usd / quoteUsd : 1;
 }
 
 /** The page's price dropped out. The figures leave the page, but a ticket someone is filling in stays up and waits for the next ones. */

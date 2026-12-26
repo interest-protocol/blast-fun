@@ -8,7 +8,7 @@ import { fetchPrices, pricesByKey } from "#web/components/social/prices/price-cl
 
 import { sameCoin } from "./aftermath-orders.ts";
 import { capTexts, type OrderMarket } from "./order-math.ts";
-import { correctMarket, rateHeldMs } from "./order-store.ts";
+import { correctMarket, rateHeldMs, rateSince } from "./order-store.ts";
 import { OrderSignError } from "./use-orders.ts";
 
 /**
@@ -63,12 +63,15 @@ export async function readPoolPrice(client: ClientWithCoreApi, market: Pick<Orde
   return price;
 }
 
-/** Our server's clock, as a device's own may be wrong. */
+/**
+ * Our server's clock, as a device's own may be wrong. It counts from the question, so a slow answer puts it ahead,
+ * never behind: a node or a dollar rate then looks older than it is, not newer.
+ */
 async function serverClock(): Promise<() => number> {
+  const asked = performance.now();
   const response = await fetch("/api/launchpad/market/clock", { cache: "no-store", signal: AbortSignal.timeout(READ_MS) });
   const time = response.ok ? Number(await response.text()) : Number.NaN;
-  const read = performance.now();
-  return () => time + performance.now() - read;
+  return () => time + performance.now() - asked;
 }
 
 /** A whole number in an object's fields. A node may write a balance as its number or as `{ value }`. */
@@ -97,7 +100,7 @@ async function readNow(market: OrderMarket, inDollars: boolean): Promise<PriceNo
   if (!rate) return { quotePerToken, rate };
   const ageMs = now() - rate.at;
   if (!(ageMs <= PORTFOLIO_PRICE_MAX_AGE_MS && ageMs >= -NODE_BEHIND_MS)) throw noRate(market.quoteSymbol);
-  return { quotePerToken, rate: { usd: rate.usd, ageMs } };
+  return { quotePerToken, rate: { usd: rate.usd, ageMs: Math.max(0, ageMs) } };
 }
 
 const apart = (ratio: number) => !(Math.abs(ratio - 1) <= MOST_APART);
@@ -120,14 +123,17 @@ export async function checkOrderPrice(market: OrderMarket, caps: readonly Signed
   // A target the price has reached would fill at once, however small the move.
   const reached = (cap: number, now: number) => (cap < market.cap ? cap / market.cap >= now * (1 - ROUNDING) : cap / market.cap <= now * (1 + ROUNDING));
   const priceLeft = apart(moved) || caps.some(({ cap }) => reached(cap, moved));
-  const rateLeft = apart(rateMoved) || caps.some(({ cap, inDollars }) => inDollars && reached(cap, moved * rateMoved));
-  if (!priceLeft && !rateLeft) return;
+  const leftAt = (dollars: number) => apart(dollars) || caps.some(({ cap, inDollars }) => inDollars && reached(cap, moved * dollars));
+  const rateLeft = leftAt(rateMoved);
+  // The page's own dollar rate may have moved since the press, and its ticket with it.
+  const pageLeft = rate !== null && leftAt(rateSince(market));
+  if (!priceLeft && !rateLeft && !pageLeft) return;
   // The page may have had its dollar rate after this one was made. Then neither is known to be the newer.
   const newer = rate !== null && rate.ageMs < rateHeldMs(market) ? rate : null;
-  if (!priceLeft && !newer) throw noPrice();
-  const now = market.cap * moved * (newer ? rateMoved : 1);
+  if (!priceLeft && !pageLeft && !newer) throw noPrice();
+  // In words, the cap the ticket shows from here on.
+  const now = correctMarket(market, quotePerToken, newer) ?? market.cap * moved * (newer ? rateMoved : 1);
   if (!(now > 0)) throw noPrice();
-  correctMarket(market, quotePerToken, newer);
   const [is, was] = capTexts(now, market.cap);
   throw new OrderSignError(Math.abs(now / market.cap - 1) < SAME_CAP ? "The price just moved. Check the order, then try again." : `Market cap is now ${is}, not ${was}. Check the order, then try again.`);
 }

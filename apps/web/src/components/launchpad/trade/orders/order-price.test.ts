@@ -51,16 +51,18 @@ for (const [what, poolKey, object] of [
   await assert.rejects(readPoolPrice(node(object), { ...market, poolKey }, Date.now));
 });
 
+test.afterEach(() => publishMarket(JOEY, null));
+
 const quote = { coinType: SUI, symbol: "SUI", decimals: 9 };
 const page = (over: Partial<OrderMarket> = {}) => publishMarket(JOEY, { ...market, ...over, observed: 1, quote });
 
-type Chain = Readonly<{ /** The dollar rate our API gives; null for none. */ usd?: string | null; lag?: number; age?: number; sqrt?: bigint; behind?: number; server?: () => number }>;
+type Chain = Readonly<{ /** The dollar rate our API gives; null for none. */ usd?: string | null; lag?: number; age?: number; sqrt?: bigint; behind?: number; server?: () => number; /** What happens on the page while the pool is read. */ meanwhile?: () => void }>;
 
 /** Sui, our API and our server's clock as they answer; returns the order they were asked in. */
-function chain(t: test.TestContext, { usd = "2", lag = 0, age = 0, sqrt = Q64, behind = 0, server = Date.now }: Chain = {}): string[] {
+function chain(t: test.TestContext, { usd = "2", lag = 0, age = 0, sqrt = Q64, behind = 0, server = Date.now, meanwhile }: Chain = {}): string[] {
   const asked: string[] = [];
   const real = Date.now();
-  t.mock.method(GrpcCoreClient.prototype, "getObjects", async () => { asked.push("pool"); return { objects: [pool(JOEY, SUI, sqrt), { type: "0x2::clock::Clock", json: { timestamp_ms: String(real - behind) } }] }; });
+  t.mock.method(GrpcCoreClient.prototype, "getObjects", async () => { asked.push("pool"); meanwhile?.(); return { objects: [pool(JOEY, SUI, sqrt), { type: "0x2::clock::Clock", json: { timestamp_ms: String(real - behind) } }] }; });
   t.mock.method(globalThis, "fetch", async (url: string) => {
     if (url.includes("/market/clock")) { asked.push("time"); return new Response(String(server())); }
     await new Promise((done) => setTimeout(done, 5));
@@ -119,7 +121,7 @@ test("an older dollar rate never replaces the page's newer one", async (t) => {
   page({ quoteUsd: 2.1, cap: 10_500 });
   chain(t, { usd: "1.8", age: 90_000 });
   assert.equal(await said(9_000, true, { ...market, quoteUsd: 2.1, cap: 10_500 }), FAILED, "the page had its rate since");
-  assert.equal(await said(9_000, true), FAILED, "and so it did when the order was pressed at the one before");
+  assert.equal(await said(9_000, true), "Market cap is now $10.5K, not $10K. Check the order, then try again.", "one pressed at the rate before is told the page's");
   assert.deepEqual(shown(), [10_500, 0.001, 2.1]);
 });
 
@@ -186,6 +188,40 @@ test("a try that fails late leaves a newer price on the page as it is", async (t
     page({ cap: 30_000, quotePerToken: 0.003 });
     return read(pool(JOEY, SUI, 2n * Q64));
   });
-  assert.match(await said(9_000, false) ?? "", /Market cap is now/);
+  assert.match(await said(9_000, false) ?? "", /^Market cap is now \$30K, not \$10K/, "and names that one");
   assert.deepEqual(shown(), [30_000, 0.003, 2]);
+});
+
+// Astra, 26 Dec 2026: the check passed at the rate of the press, and the page's own had just carried the cap past the stop.
+test("a dollar target the page's rate passes during the check is not signed", async (t) => {
+  oldPage(t);
+  chain(t, { meanwhile: () => page({ quoteUsd: 1.996, cap: 9_980 }) });
+  assert.match(await said(9_990, true) ?? "", /^Market cap is now \$9.98K, not \$10K/);
+  oldPage(t);
+  assert.equal(await said(9_990, false), null, "a percent holds in the quote coin");
+  oldPage(t);
+  assert.equal(await said(9_900, true), null, "and a tick that passes no target stops nothing");
+});
+
+test("a server's answer that was long on its way hides no late node and makes no dollar rate newer", async (t) => {
+  let elapsed = 0;
+  t.mock.method(performance, "now", () => elapsed);
+  // The server wrote its time at once; the answer took 4.5 seconds to arrive.
+  const sent = Date.now();
+  t.mock.method(Date, "now", () => sent);
+  const server = () => { elapsed += 4_500; return sent; };
+  publishMarket(JOEY, null);
+  page();
+  chain(t, { server, behind: 14_000 });
+  assert.equal(await said(9_000, false), FAILED);
+  chain(t, { usd: "1.8", age: -4_000 });
+  assert.equal(await said(9_000, true), FAILED);
+  assert.deepEqual(shown(), [10_000, 0.001, 2], "a rate from the future counts as made now, not later");
+});
+
+test("the message names the cap the ticket shows, also when the page's dollar rate moved meanwhile", async (t) => {
+  page();
+  chain(t, { sqrt: BigInt(Math.round(Math.sqrt(1.1) * 2 ** 64)), meanwhile: () => page({ quoteUsd: 2.1, cap: 10_500 }) });
+  assert.equal(await said(9_000, false), "Market cap is now $11.6K, not $10K. Check the order, then try again.");
+  assert.equal(Math.round(shown()[0]!), 11_550);
 });
