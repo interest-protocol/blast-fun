@@ -501,6 +501,10 @@ test("pool_price=1 reads the price and the reserves in one statement, of one poo
       const priced = statements.filter((sql) => sql.includes("presale_pool_prices"));
       assert.equal(priced.length, 1);
       assert.deepEqual(statements.filter((sql) => sql.includes("pool_reserves")), priced);
+      // A tab that does not ask costs the database nothing more.
+      statements.length = 0;
+      await readHomeMarket(recording, ORBIT, { nowMs: now, terms, hiddenKinds: [], returns });
+      assert.ok(statements.length > 0 && statements.every((sql) => !sql.includes("presale_pool_prices")));
     }
     // The reserves are another pool's, not the sale's: its price says nothing about them.
     await admin.query("INSERT INTO blast_infra_fixture.presale_pool_prices VALUES ($1, $2, $3, 'USDC', 50, 1)", [ORBIT_ID, ORBIT, QUOTE]);
