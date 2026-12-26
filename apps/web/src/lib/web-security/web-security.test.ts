@@ -329,6 +329,7 @@ test("all named versioned rate policies publish exact defaults and scopes", () =
       launchpad_theses_read: { scope: "ip", version: 1, windows: [{ limit: 240, windowSeconds: 60 }] },
       // Review M3: the public card image (outside /api), per client IP.
       mission_control_card_image: { scope: "ip", version: 1, windows: [{ limit: 300, windowSeconds: 60 }] },
+      lst_receipt_image: { scope: "ip", version: 1, windows: [{ limit: 300, windowSeconds: 60 }] },
       // Review L5: a member's own writes that had no bucket.
       // Presale web routes (T-008): account buckets are keyed by Privy DID.
       presale_sponsor: { scope: "account", version: 1, windows: [{ limit: 30, windowSeconds: 600 }] },

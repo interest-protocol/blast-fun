@@ -12,6 +12,7 @@ import { renderPresaleReceiptPng } from "@blast/server/modules/mission-control/c
 import { createPresaleReceiptRoute } from "@blast/server/modules/presale/receipts/routes.ts";
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
+import { createLstReceiptImageRoute } from "@blast/server/modules/lst-receipts/route.ts";
 import { createBackendServer } from "../src/app/server.ts";
 
 const origin = "https://frontend.test";
@@ -165,6 +166,56 @@ test(
       assert.equal(calls, beforeBody);
       assert.ok(buckets.length >= 6);
       assert.ok(buckets.every((bucket) => bucket === "presale_receipt"));
+    } finally {
+      await runtime.drain();
+    }
+  },
+);
+
+test(
+  "a deposit receipt's live SVG crosses the signed relay unstored",
+  { timeout: 30_000 },
+  async () => {
+    const hour = 3_600_000;
+    const handler = createLstReceiptImageRoute({
+      receipt: async () => ({ principalSui: 100_000_000_000n, activationEpoch: 8n }),
+      epoch: async () => ({ epoch: 7n, startedAtMs: 0, durationMs: 24 * hour, safeMode: false }),
+      limit: async (_client, buckets, answer) => {
+        assert.deepEqual(buckets, ["lst_receipt_image"]);
+        return answer();
+      },
+      now: () => 23 * hour,
+    });
+    const runtime = createBackendServer({
+      namespace: quotaNamespace(environment.BLAST_REDIS_NAMESPACE, deploymentIdentity(environment)),
+      gatewaySecret: environment.BLAST_BACKEND_GATEWAY_SECRET,
+      redis: { execute: async () => "OK" },
+      ready: async () => true,
+      handle: async () => {
+        assert.fail("a private image never uses partner admission");
+      },
+      privateApi: {
+        siteOrigin: origin,
+        handle: (request, { client }) => handler(request, client),
+      },
+    });
+    const relay = privateBackendRelay(
+      parseRelayConfig({
+        ...environment,
+        BLAST_BACKEND_API_ORIGIN: `http://127.0.0.1:${runtime.server.port}`,
+      }),
+      { clientAddress: () => "192.0.2.19" },
+    );
+    const url = `${origin}/api/v1/lst/receipts/${sale}/image`;
+    try {
+      const response = await relay(new Request(url));
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), "image/svg+xml; charset=utf-8");
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.match(await response.text(), /^<svg /);
+      const head = await relay(new Request(url, { method: "HEAD" }));
+      assert.equal(head.status, 200);
+      assert.equal(await head.text(), "");
     } finally {
       await runtime.drain();
     }

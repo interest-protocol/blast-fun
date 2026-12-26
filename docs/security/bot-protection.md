@@ -39,8 +39,8 @@ rate counters are not multiplied across regions. Add each rule with action
    `vercel-cron` AND `authorization` exists. Action `bypass` (the app still
    checks the bearer).
 2. **Managed rulesets:** turn on Bot Protection and AI Bots. Keep
-   `/api/presale/receipts/`, `/card/` and `/api/og` reachable for link
-   previews: if Bot Protection challenges them, add a `bypass` rule for `GET`
+   `/api/presale/receipts/`, `/api/v1/lst/receipts/`, `/card/` and `/api/og`
+   reachable for link previews and wallets: if Bot Protection challenges them, add a `bypass` rule for `GET`
    on those paths above it.
 3. **Block exploit probes:** path in `/wp-admin`, `/wp-login.php`, `/.env`,
    `/.git/config`, `/phpmyadmin`, `/xmlrpc.php`, `/server-status` (or regex
@@ -63,6 +63,7 @@ rate counters are not multiplied across regions. Add each rule with action
    | Presale pages | path starts with `/presale` | 300 / 60 s |
    | All pages | path does not start with `/api/` or `/_next/` | 1,200 / 60 s |
    | Receipt images | path starts with `/api/presale/receipts/` | 120 / 60 s |
+   | Deposit receipts | path starts with `/api/v1/lst/receipts/` | 600 / 60 s, action `rate_limit`, never `challenge` (wallets cannot pass one) |
    | Card images | path starts with `/card/` | 600 / 60 s, action `rate_limit`, never `challenge` (link previews cannot pass one) |
    | Agent API keys | path starts with `/api/presale/allowlists` AND `x-blast-api-key` exists | 300 / 60 s |
 
