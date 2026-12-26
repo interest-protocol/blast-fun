@@ -93,9 +93,10 @@ function assertBox(actual: Box | null, expected: Box | null, description: string
   }
 }
 
-/** A phone's Sign in and Retry are drawn 32px tall in the 44px portfolio's place: same width, same middle. */
+/** A phone's Sign in and Retry are drawn 32px tall in the 44px portfolio's place: same width, same middle, and no third height. */
 function assertSlot(actual: Box | null, expected: Box | null, description: string) {
   assert.ok(actual && expected, `${description}: both boxes must exist`);
+  assert.ok([32, 44].some((height) => Math.abs(actual.height - height) < 1), `${description}: ${actual.height}px tall`);
   assertBox({ ...actual, y: actual.y + actual.height / 2, height: 0 }, { ...expected, y: expected.y + expected.height / 2, height: 0 }, description);
 }
 
