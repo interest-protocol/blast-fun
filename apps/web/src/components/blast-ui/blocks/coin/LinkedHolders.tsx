@@ -871,7 +871,8 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     focusBack, choose, back } = useLinkedSelection(shown, side, mapColumn, initial.target);
   // An age counts from the live read; on a past day a payment has its date.
   const readAt = past ? null : updatedAt;
-  const place = useRef<MapView>(firstPlace(initial, gone));
+  const [startsAt] = useState(() => firstPlace(initial, gone));
+  const place = useRef(startsAt);
   const show = (change: Partial<MapView>) => {
     place.current = { ...place.current, ...change };
     onShown?.(place.current);

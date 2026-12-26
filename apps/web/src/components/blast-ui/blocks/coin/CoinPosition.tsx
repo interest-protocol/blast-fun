@@ -8,6 +8,7 @@ import { SkeletonBox, SkeletonRegion, SkeletonText } from "#web/components/blast
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { NEVER_BOUGHT, type HolderLine } from "./holder-line.ts";
 import styles from "./bonding-coin.module.css";
+import { PositionActions } from "./position-actions.ts";
 
 // Keep the calculation inside the chart's live supply and currency providers. Only
 // its placement changes between the phone market and the desktop execution rail.
@@ -131,9 +132,6 @@ export function CoinPositionPlacement({ none = false, children }: Readonly<{ non
 export function useHasOrdersPlace(): boolean {
   return useContext(OrdersHost) !== undefined;
 }
-
-/** What can be done with the position, at the card's end, on a page that has a form beside it. */
-export const PositionActions = createContext<ReactNode>(null);
 
 /** The card's figures while the cost is read: they keep their place. */
 const READING = {

@@ -397,7 +397,7 @@ function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who:
   return <>
     {who.anonymous ? <UnnamedFace address={person.address} />
       : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
-    {count && <span className={styles.count} aria-hidden="true">{count}</span>}
+    {count ? <span className={styles.count} aria-hidden="true">{count}</span> : null}
     {corner && (count ? <span className={styles.lowCorner}>{corner}</span> : corner)}
   </>;
 }

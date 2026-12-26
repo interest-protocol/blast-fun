@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { isValidStructTag, isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 import { useQuery } from "@tanstack/react-query";
 import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
@@ -18,6 +18,7 @@ import type { SocialPortfolioPosition } from "@blast/core/modules/social/contrac
 import { boughtAtoms, neverBought, notableReceived } from "#web/lib/bought-part.ts";
 import { CoinPosition, CoinPositionPlacement } from "#web/components/blast-ui/blocks/coin/CoinPosition.tsx";
 import { formatHolding, holderLine, NEVER_BOUGHT, NO_FIGURE, type HeldCoin, type HolderLine as PositionLine, type PositionUnits } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
+import { ActiveWalletAlone } from "./active-wallet-alone.ts";
 import styles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 
 const ZERO_ATOMS = 0n;
@@ -27,9 +28,6 @@ const HOLDER_STALE_MS = 30 * 60_000;
 /** A trade panel on screen reads its balance well inside this after the trader's own trade; past it, the card reads for itself. */
 const PANEL_READ_MS = 2_000;
 const NOT_READY_POLL_MS = new Map([["syncing", 15_000], ["stale", 60_000]]);
-
-/** True where the position is the active wallet's alone, beside a form that spends from that wallet only (the Trade page). */
-export const ActiveWalletAlone = createContext(false);
 
 /** The account's open position, as its profile counts it: every linked wallet, the profile's cost basis.
  * The balance and position reads can resolve in either order after a trade. Show the position only once

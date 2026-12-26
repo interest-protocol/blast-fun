@@ -28,9 +28,8 @@ import type { OpenOrders } from "#web/components/launchpad/trade/orders/use-orde
 import { useTradedSince } from "#web/components/launchpad/trade-figures.ts";
 import { CoinOpenedAtProvider } from "#web/components/presale-pages/coin-opened-at.tsx";
 
-import {
-  listedFacts, livePriceCursor, MarketPrice, PoolTerminal, QuoteMark, useHomeCoinMarket, useLegacyMarket,
-} from "../bonding/coin-market.tsx";
+import { MarketPrice, PoolTerminal, QuoteMark, useHomeCoinMarket, useLegacyMarket } from "../bonding/coin-market.tsx";
+import { listedFacts, livePriceCursor } from "../bonding/market-facts.ts";
 import { CoinIdentityHeader } from "../bonding/CoinHeaderParts.tsx";
 import { rowMarks, type WalletCoinView } from "../coins/coin-model.ts";
 import { PoolChart } from "../coins/PoolChartEntry.tsx";
