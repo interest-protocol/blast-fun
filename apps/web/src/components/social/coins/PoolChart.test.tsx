@@ -19,6 +19,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin } = await import("#web/components/charts/kline/chart-coin.ts");
 const { PoolChart } = await import("./PoolChart.tsx");
+const { chartPriceRead } = await import("#web/components/launchpad/chart/chart-live-price.ts");
 const { LiveScreen } = await import("#web/components/launchpad/coin/LiveScreen.tsx");
 
 const { CoinChart } = await import("#web/components/launchpad/chart/CoinChart.tsx");
@@ -407,4 +408,48 @@ for (const landed of [true, false]) test(`a pool's candle size is read when the 
   const quarter = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "15m");
   await act(async () => quarter?.click());
   assert.equal(loading(), false, "a size already seen is back at once");
+});
+
+for (const aged of [false, true]) test(aged ? "a candle size read a while ago is drawn at once and read again without waiting for the poll" : "returning to a candle size never brings back a price from before the newest trade", async t => {
+  const saved = window.location.href;
+  t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
+  const [older, newer] = ["1", "2"];
+  const { checkpoint } = CANDLES.provenance;
+  // What the server knows now, and the quarter hours it was asked for.
+  let latest = { close: older, checkpoint };
+  let quarters = 0;
+  const gate = Promise.withResolvers<void>();
+  const chart = await mount(t, async (path, url) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    const interval = url.searchParams.get("interval") as CandleInterval;
+    if (interval === "15m" && ++quarters === 2) await gate.promise;
+    const end = candleBucketStart(interval, AT);
+    return Response.json({ ...CANDLES, migration: null, interval,
+      provenance: { ...CANDLES.provenance, checkpoint: latest.checkpoint, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
+      candles: [{ ...CANDLES.candles[0], open: older, low: older, high: latest.close, close: latest.close, bucket_start: end, interval }],
+    });
+  }, { initialControls: { range: "all", interval: "15m" }, wait: false, gcTime: 60_000 });
+  const settle = () => act(async () => { await settleQueries(chart.client); });
+  const press = (interval: string) => act(async () => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === interval)!.click());
+  const plotted = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getDataList().at(-1);
+  await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
+  await settle();
+  const before = plotted()!.close;
+  if (!aged) latest = { close: newer, checkpoint: checkpoint + 5 };
+  await press("1h");
+  await settle();
+  if (aged) {
+    latest = { close: newer, checkpoint: checkpoint + 5 };
+    t.mock.method(Date, "now", () => AT + 16_000);
+  }
+  await press("15m");
+  assert.equal(chartPriceRead(POOL_KEY)?.price, aged ? older : newer);
+  assert.equal(plotted()?.timestamp, candleBucketStart("15m", AT), "the saved candles are drawn with the press");
+  // Sooner than the poll, which waits a second at least.
+  await waitFor(() => quarters === 2, "the newer read", 700);
+  await act(async () => gate.resolve());
+  await settle();
+  await waitFor(() => plotted()!.close === before * 2, "the newer candles", 2_000);
+  assert.equal(chartPriceRead(POOL_KEY)?.price, newer);
 });

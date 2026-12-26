@@ -100,6 +100,7 @@ export function useIntervalReach(controls: ChartControls, onReach: (next: readon
       clearTimeout(dwell.current);
       if (pointerType === "mouse") dwell.current = setTimeout(() => reached(target, false), DWELL_MS);
     },
+    onPointerLeave: () => clearTimeout(dwell.current),
     onPointerDown: ({ target }) => reached(target, true),
   };
 }

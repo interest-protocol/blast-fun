@@ -599,6 +599,27 @@ test("a level's name leaves the newest candles for the left edge, when that is f
   assert.equal(clearOfCandles(box, [candle(300, 20, 60)]), box, "no candle in its row");
 });
 
+test("on a wide plot a name covering the newest of a thousand candles moves left, reading only the candles near an edge", async t => {
+  const { utils } = await import("klinecharts");
+  t.mock.method(utils, "calcTextWidth", () => 60);
+  const { drawnNameBoxes } = await import("../../charts/kline/level-study.ts");
+  const width = 1_000, space = 4;
+  const bars = Array.from({ length: 1_000 }, (_, index) => ({ timestamp: index, high: index < 900 ? 20 : 110, low: index < 900 ? 10 : 90 }));
+  let converted = 0;
+  const chart = {
+    getDataList: () => bars,
+    getVisibleRange: () => ({ realFrom: 750, realTo: 1_000 }),
+    getBarSpace: () => ({ bar: space, halfGapBar: space / 2 }),
+    getOverlays: () => [],
+    getStyles: () => ({ yAxis: { tickText: { family: "sans-serif" } } }),
+    convertToPixel: (points: { timestamp: number }[]) => { converted += points.length; return points.map(({ timestamp }) => ({ x: (timestamp - 750) * space })); },
+  } as unknown as Parameters<typeof drawnNameBoxes>[0];
+  const draw = (value: number) => drawnNameBoxes(chart, [{ value, label: "Chart high", text: "$100" }], (price) => 200 - price, { width, height: 200 })[0]!;
+  assert.equal(draw(100).left, 2, "the newest candles stand in its row");
+  assert.ok(draw(150).left > width / 2, "nothing is in its row at the right");
+  assert.ok(converted < bars.length / 5, `${converted} candles converted for two draws`);
+});
+
 test("a row that came back while the menu is open stays when its next read fails", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);

@@ -108,11 +108,14 @@ export function clearOfCandles(box: NameBox, bars: readonly DrawnBar[]): NameBox
   return covers(box) && !covers(moved) ? moved : box;
 }
 
-function drawnBars(chart: Chart, pixel: (value: number) => number): DrawnBar[] {
+/** The visible bars near either edge, as far in as `reach` px: a name there can cover no other. */
+function drawnBars(chart: Chart, pixel: (value: number) => number, reach: number): DrawnBar[] {
   const bars = chart.getDataList();
   const { realFrom, realTo } = chart.getVisibleRange();
-  const half = chart.getBarSpace().halfGapBar;
-  const shown = bars.slice(Math.max(0, realFrom), Math.min(realTo, bars.length));
+  const { bar, halfGapBar: half } = chart.getBarSpace();
+  const from = Math.max(0, realFrom), to = Math.min(realTo, bars.length);
+  const near = Math.ceil(reach / bar) + 1;
+  const shown = to - from > 2 * near ? [...bars.slice(from, from + near), ...bars.slice(to - near, to)] : bars.slice(from, to);
   const points = [chart.convertToPixel(shown.map(({ timestamp }) => ({ timestamp })), { paneId: "candle_pane" })].flat();
   return shown.map(({ high, low }, index) => {
     const x = points[index]?.x ?? 0;
@@ -125,7 +128,7 @@ export function drawnNameBox(chart: Chart, name: Readonly<{ y: number; text: str
   const right = width - KEY_NAME_INSET;
   const top = name.y - KEY_CHIP_HEIGHT / 2;
   const box = { top, bottom: top + KEY_CHIP_HEIGHT, left: right - nameWidth(chart, name.text), right };
-  return clearOfCandles(box, drawnBars(chart, pixel));
+  return clearOfCandles(box, drawnBars(chart, pixel, width - box.left));
 }
 
 function nameWidth(chart: Chart, text: string) {
@@ -137,7 +140,7 @@ function nameWidth(chart: Chart, text: string) {
 export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (value: number) => number, { width, height }: Readonly<{ width: number; height: number }>): NameBox[] {
   if (!names.length) return [];
   const boxes = keyNameBoxes(names, pixel, height, width, text => nameWidth(chart, text) - 2 * KEY_CHIP_PAD, priceTagRow(chart, pixel, height));
-  const bars = drawnBars(chart, pixel);
+  const bars = drawnBars(chart, pixel, width - Math.min(...boxes.map(box => box.left)));
   return boxes.map(box => clearOfCandles(box, bars));
 }
 

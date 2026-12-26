@@ -1,12 +1,12 @@
 "use client";
 
 import { useContext, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
-import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { useChartPrice, type ChartPriceUpdate, type KnownChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartStream } from "#web/components/launchpad/chart/chart-stream.ts";
 import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
@@ -22,6 +22,7 @@ import { useChartUnits } from "#web/components/launchpad/chart/chart-market-cap.
 import { AllTimeHigh, readCandlePage, usePoolAllTimeHigh } from "#web/components/launchpad/chart/use-all-time-high.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
+import { shouldRetry } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
 
@@ -33,6 +34,17 @@ async function readPoolChart(poolKey: string, controls: ChartControls, signal: A
   const read = await readIndexedPool(PRICE_HISTORY_UNAVAILABLE, signal, (market) => readChartPool(poolKey, controls, atCheckpoint(market, checkpoint), readAt));
   if (read.section.state === "unavailable") throw new PublicError(PRICE_HISTORY_UNAVAILABLE, { code: "service_unavailable" });
   return { ...read, readAt };
+}
+
+/** Candles to draw before a stream reads its own. `aged`: past their refresh time, so a newer read starts with them. */
+type Handoff = Readonly<{ key: string; read: ChartPoolRead; aged?: boolean }>;
+
+/** The candles this visit already read for `controls`. None for Live, which has its own tape. */
+function savedCandles(client: QueryClient, poolKey: string, controls: ChartControls): Handoff | undefined {
+  if (controls.range === "live") return undefined;
+  const key = chartKey(controls);
+  const saved = client.getQueryState<ChartPoolRead>(["pool-candles", poolKey, key]);
+  return saved?.data && { key, read: saved.data, aged: Date.now() - saved.dataUpdatedAt >= REFRESH_MS };
 }
 
 const unframed = (chart: ReactNode) => chart;
@@ -75,7 +87,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     ...polling,
     enabled: false,
   }, client);
-  const handoff = useRef<{ key: string; read: ChartPoolRead } | undefined>(undefined);
+  const handoff = useRef<Handoff | undefined>(undefined);
+  const [lastPrices] = useState(() => new Map<string, KnownChartPrice>());
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
   // read only gives the first price, which the move since then compares with.
@@ -85,6 +98,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   });
   const { inspectedRef, gestures, inspectTouch } = useChartInspection();
   const { host, overview, fit, clear } = useChartOverview(inspectedRef);
+  const displayed = overview ?? controls;
   const checked = useRef(false);
   const [contextRetry] = useState(() => new ContextRetry());
   const pendingRange = useRef<ChartControls | null>(null);
@@ -94,8 +108,9 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     staleTime: REFRESH_MS, retry: false,
   });
   // A candle size starts loading when the trader reaches for it; the press below draws that read, or joins it on its way.
-  const reach = useIntervalReach(overview ?? controls, (next) => {
-    for (const choice of next) void client.prefetchQuery(candidateQuery(choice));
+  const reach = useIntervalReach(displayed, (next) => {
+    // The press may join this read, so it retries as the chart's own does.
+    for (const choice of next) void client.prefetchQuery({ ...candidateQuery(choice), retry: shouldRetry, retryDelay: polling.retryDelay });
   });
   const change = (choice: ChartControls) => {
     clear();
@@ -105,12 +120,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     pendingRange.current = null;
     stream.current?.stop();
     stream.current = null;
-    const next = commit(choice, true, overview ?? controls);
+    const next = commit(choice, true, displayed);
     const nextKey = chartKey(next);
-    // Candles already read answer at once; the stream's fence then says whether trades landed since. Live has its own tape.
-    const held = next.range === "live" ? undefined : client.getQueryData<ChartPoolRead>(["pool-candles", poolKey, nextKey]);
-    handoff.current = held && { key: nextKey, read: held };
-    if (held) setState(afterChartSourceRead(initialChart(nextKey, true), nextKey, "venue", held.section, null));
+    const held = savedCandles(client, poolKey, next);
+    handoff.current = held;
+    if (held) setState(afterChartSourceRead(initialChart(nextKey, true), nextKey, "venue", held.read.section, null));
   };
   const readCandidate = (choice: ChartControls): Promise<ChartSnapshot> => {
     return client.fetchQuery(candidateQuery(choice))
@@ -175,7 +189,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   useEffect(() => {
     if (!ready || unknown) return;
     // A chart that streams nothing stays silent.
-    const seed = handoff.current?.key === key ? handoff.current.read : undefined;
+    const { read: seed, aged } = handoff.current?.key === key ? handoff.current : {};
     handoff.current = undefined;
     const previous = checkpoint.current;
     let plotted = previous?.key === key && previous.poolKey === poolKey ? previous.value : undefined;
@@ -185,7 +199,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
       pools: [poolKey], ...(coinType ? { coin: coinType } : {}), expected: null, migration: () => null,
       request: () => chartTailRequest(controls, Date.now()),
       load: async (_, at, supersedes) => chartReadAtLeast(await load(at, supersedes), plotted),
-      pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false,
+      pollMs: () => pollMs(), livePolls: !liveScreen, retryReadErrors: false, lastPrices,
       onSection: (_, section) => {
         if (stream.current !== client) return;
         if (section.state !== "unavailable" && section.provenance.checkpoint !== null) {
@@ -200,11 +214,12 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     stream.current = client;
     if (pendingRange.current) checked.current = false;
     client.start(seed ? [[poolKey, seed]] : undefined);
+    if (aged) void client.refresh();
     return () => {
       if (stream.current === client) stream.current = null;
       client.stop();
     };
-  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry]);
+  }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry, lastPrices]);
 
   if (unknown) return frame(uncovered);
   const view = <div ref={host} className={styles.chartHost} {...gestures} {...reach}><ChartView
@@ -214,7 +229,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     // While the dollar rate is still being read, the chart holds its loading frame rather than plot in the quote coin first.
     state={state.key === key && !holding ? state : initialChart(key, true)}
     currentPrice={latest?.price ?? null}
-    controls={overview ?? controls}
+    controls={displayed}
     request={chartRequest(controls, query.data?.readAt ?? 0)}
     quoteUsd={quoteUsd}
     tradeUsd={tradeUsd}
