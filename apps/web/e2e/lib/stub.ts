@@ -25,6 +25,8 @@ export const stub = {
   autoTicker: (on: boolean) => call<{ mode: StubMode }>("mode", { autoTicker: on }),
   /** Someone's trade: an activity hint (ticker line, the row's pop). Default actor is another trader. */
   emitTrade: (input: Parameters<StubLive["trade"]>[0]) => call<{ activity_id: string }>("trade", input),
+  /** A trade in a graduated coin's pool, as its own page hears it. `emitTrade` reaches Home and the ticker only. */
+  emitPoolTrade: (input: { symbol: string; side: "buy" | "sell"; volume_usd: string; trader: string }) => call<{ ok: true }>("pool-trade", input),
   /** A coin_stats frame: market cap by `capPct` percent (default +1 %) or to `cap`; change, holders, progress, volume. */
   tick: (input: Parameters<StubLive["tick"]>[0]) => call<StubCoinState>("tick", input),
   rank: (symbols: readonly string[], splits?: Readonly<Record<string, { buys: number; sells: number; dexVolumeUsd?: string }>>,

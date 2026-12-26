@@ -76,6 +76,13 @@ function busyCandles(body: Record<string, unknown>, from = 0, to = Infinity) {
   return { ...body, candles: candles.filter((candle) => candle.bucket_start >= from && candle.bucket_start <= to) };
 }
 
+/** The coin's newest pool trade a checkpoint later, for `volume_usd` dollars by `trader`: what the live line sends the coin's own page. */
+export function nextPoolTrade(coin: BoardCoin, now: number, trade: { side: string; trader: string; volume_usd: string }) {
+  const [row] = (forCoin(venueTradesBody({ before: null, limit: 1 }, now), coin) as unknown as { trades: (Record<string, unknown> & { checkpoint: number; pool_key: string })[] }).trades;
+  const checkpoint = row!.checkpoint + 1;
+  return { ...row!, ...trade, checkpoint, cursor: `${checkpoint}:0:0:0`, timestamp_ms: now };
+}
+
 /** Every pool's trades of one coin of at least `min_usd`, newest first: the busy chart's, from $20 to $2,400. */
 function coinTrades(request: RouteRequest): Response {
   const coin = [...request.live.board.coins.values()].find((one) => one.coinType === request.params.coin);

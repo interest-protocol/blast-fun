@@ -158,7 +158,8 @@ for (const frame of ["desktop", "phone"] as const) {
     await change("back to $100", () => size("$100"));
 
     const earlier = await labels();
-    await stub.emitTrade({ symbol: "AUG", side: "buy", sui: .000001, usd: 1_500, actor: wallet(200) });
+    // Larger than any of the busy chart's, so it takes a place however full the chart is.
+    await stub.emitPoolTrade({ symbol: "AUG", side: "buy", volume_usd: "9000", trader: wallet(200) });
     await page.waitForFunction((old) => {
       const now = [...document.querySelectorAll("[data-traders]")].map((mark) => mark.getAttribute("aria-label") ?? "");
       return now.length !== old.length || now.some((label, index) => label !== old[index]);

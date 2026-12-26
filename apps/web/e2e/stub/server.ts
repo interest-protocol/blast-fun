@@ -19,7 +19,7 @@ import { normalizeStructTag } from "@mysten/sui/utils";
 import { LANES, PRESALE, VIEWER, type Lane } from "./board.ts";
 import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
-import { coinMarketRoutes, setBusyChart } from "./coin-market.ts";
+import { coinMarketRoutes, nextPoolTrade, setBusyChart } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
 import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
@@ -315,6 +315,12 @@ async function control(request: Request, path: string): Promise<Response> {
       if (body.laneMode !== undefined) setLaneMode(body.laneMode);
       return json({ mode: board.freeze ? "freeze" : "walk" });
     case "trade": return json({ activity_id: live.trade(body as never) });
+    case "pool-trade": {
+      const { symbol, ...input } = body as { symbol: string; side: string; trader: string; volume_usd: string };
+      const now = Date.now(), trade = nextPoolTrade(board.bySymbol(symbol), now, input), { cursor, checkpoint: at, pool_key } = trade;
+      receive({ type: "trade", cursor, checkpoint: at, timestamp_ms: now, provenance: provenance(at, now), pool_key, trade });
+      return json({ ok: true });
+    }
     case "tick": return json(live.tick(body as never));
     case "rank": return stubRank(body);
     case "coin": { const coin = live.addCoin(body as never); return json({ symbol: coin.symbol, coinType: coin.coinType, lane: coin.lane }); }
