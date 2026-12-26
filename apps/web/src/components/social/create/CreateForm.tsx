@@ -795,7 +795,7 @@ function RaiseSplitCard({ form }: Readonly<{ form: Form }>) {
     <FoldCard about="Anything raised above the target goes back to buyers." fold={fold} id="rsplit" title="Raise split" value={raiseSplitValue(form.state)}>
       <AllocationDonut label="Raise split" note={terms.lpBps === 0 ? <span className={cx("cr-total bad")}><AlertCircleIcon />Pool 0%</span> : <CrTotal bps={10_000 + Math.max(0, -terms.lpBps)} />} portions={raisePortions(form.state)}>
         <div className={cx("cr-tiles")}>
-          <Tile amount={<RaiseAmount amount={terms.poolQuote} draft={draft} />} error={<CrErr message={terms.lpBps > 0 ? "" : "No share left for the pool"} path="rsplit_total" />} label="Liquidity pool" locked note="Locked forever" tone="pool" value={<span className={cx("cr-tile-value")}>{pctText(Math.max(0, terms.lpBps))}</span>} />
+          <Tile amount={<RaiseAmount amount={terms.poolQuote} draft={draft} />} error={<CrErr message={terms.lpBps > 0 ? "" : "No share left"} path="rsplit_total" />} label="Liquidity pool" locked note="Locked forever" tone="pool" value={<span className={cx("cr-tile-value")}>{pctText(Math.max(0, terms.lpBps))}</span>} />
           <Tile amount={<RaiseAmount amount={(draft.target * fees.raise_bps) / 10_000} draft={draft} />} label="Blast" locked note="Only if the sale succeeds" tone="blast" value={<Locked text={pctText(fees.raise_bps)} />} />
         </div>
       </AllocationDonut>

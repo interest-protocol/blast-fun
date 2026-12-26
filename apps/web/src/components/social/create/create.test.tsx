@@ -231,7 +231,7 @@ test("a raise split that leaves the pool nothing says so at once, with no check 
   assert.match(split(9_799), /cr-total ok/);
   assert.doesNotMatch(split(9_799), /No share left/);
   for (const [bps, pill] of [[9_800, "Pool 0%"], [9_900, "101% of 100%"]] as const) {
-    assert.match(split(bps), /No share left for the pool/);
+    assert.match(split(bps), /No share left/);
     assert.match(split(bps), new RegExp(`cr-total bad[^>]*><svg.*?</svg>${pill}<`));
   }
 });
