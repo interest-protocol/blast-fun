@@ -601,7 +601,8 @@ export function heldPerson(held: Person, people: readonly Person[]): Person {
   const found = people.filter(({ trades }) => trades.some(({ id }) => ids.has(id)));
   // A name taken back from one of the trades is taken back from the row.
   const now = found.find(({ address }) => address !== null) ?? found[0];
-  if (!now) return held;
+  // A row that has lost its name does not get it back from the trades that still carry one.
+  if (!now || (now.address === null && held.trades.some(({ anonymous }) => anonymous))) return held;
   const current = new Map(found.flatMap(({ trades }) => trades).map(trade => [trade.id, trade]));
   const trades = held.trades.map(trade => current.get(trade.id) ?? trade);
   const same = now.address === held.address && now.profile?.callsign === held.profile?.callsign && now.profile?.avatarUrl === held.profile?.avatarUrl;

@@ -7,9 +7,9 @@ import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.
 import { tabMarketStream, type MarketStreamHub, type MarketStreamState, type MarketStreamSubscription } from "../market-stream-hub.ts";
 import { SLOW_READ_MS } from "../blast-infra-browser.ts";
 import { RETURN_MS } from "../stream-prices.ts";
-import type { ChartPoolRead, PoolClose } from "./chart-client.ts";
+import type { ChartPoolRead } from "./chart-client.ts";
 import { applyChartFrame, chartPriceRemaining, sameChartMigration, type ChartFrame } from "./chart-live-model.ts";
-import { chartPriceRead, publishChartPrice, type ChartPriceRead } from "./chart-live-price.ts";
+import { chartPriceRead, publishChartPrice, type ChartPriceRead, type KnownChartPrice } from "./chart-live-price.ts";
 import type { ChartRequest } from "./chart-model.ts";
 
 export type ChartStreamStatus = "connecting" | "streaming" | "recovering" | "reconnecting" | "unavailable" | "paused";
@@ -26,8 +26,8 @@ type Pool = {
   priced: boolean;
   /** The published price outlived its socket: it stays until its one deadline, whatever state, failed read or further drop comes first. */
   priceKept: boolean;
-  /** A price known from before this stream, later than the history it started on. */
-  newer: PoolClose | null;
+  /** The price the chart's last stream ended on, until this one's history reaches that trade. */
+  newer: KnownChartPrice | null;
   page: PoolCandlePage | null;
   section: Section<PoolCandlePage> | null;
   loading: boolean;
@@ -69,6 +69,8 @@ type Options = Readonly<{
   /** `settled`: the page is as a read brought it. False once the stream added a trade to it. */
   onSection: (poolKey: string, section: Section<PoolCandlePage>, migration: MigrationMarker | null, settled?: boolean) => void;
   onStatus?: (status: ChartStreamStatus) => void;
+  /** Each pool's price when the chart's last stream stopped: a chart that changes candle size never goes back to an older one. */
+  lastPrices?: Map<string, KnownChartPrice>;
   hub?: MarketStreamHub | null;
   visible?: () => boolean;
   schedule?: (run: () => void, ms: number) => () => void;
@@ -149,7 +151,7 @@ export class ChartStream {
 
   constructor(options: Options) {
     this.options = options;
-    for (const pool of options.pools) this.pools.set(pool, { fence: null, reach: null, cutoff: null, priceMissing: false, cancelPriceExpiry: null, priceHeld: false, priced: false, priceKept: false, newer: null, page: null, section: null, loading: false, readAt: 0, buffered: [], retryAttempts: 0, cancelRetry: null, inflight: null, untouched: null, generation: 0, state: null, parkedAt: null, away: false, voided: false });
+    for (const pool of options.pools) this.pools.set(pool, { fence: null, reach: null, cutoff: null, priceMissing: false, cancelPriceExpiry: null, priceHeld: false, priced: false, priceKept: false, newer: options.lastPrices?.get(pool) ?? null, page: null, section: null, loading: false, readAt: 0, buffered: [], retryAttempts: 0, cancelRetry: null, inflight: null, untouched: null, generation: 0, state: null, parkedAt: null, away: false, voided: false });
   }
 
   start(initial?: readonly (readonly [string, ChartPoolRead])[]): void {
@@ -158,7 +160,6 @@ export class ChartStream {
       const migration = this.options.migration();
       if (!this.pools.has(key) || answer.page?.poolKey !== key || checkpoint === null ||
           (migration && !sameChartMigration(migration, answer.page.migration))) continue;
-      this.pools.get(key)!.newer = answer.newer ?? null;
       this.acceptRead(key, answer.page, answer.section, checkpoint, "opening", answer.unsettled ? null : checkpoint);
     }
     // A cached close stays unpriced. Give only the first refresh a chance to
@@ -188,7 +189,7 @@ export class ChartStream {
     // A cached page can outlive its price proof. Keep its candles visible, but
     // refresh a delayed snapshot now, joining any read already started by a fence.
     const reads = this.visible() ? [...this.pools]
-      .filter(([, pool]) => pool.page === null || pool.section?.state === "stale")
+      .filter(([, pool]) => pool.page === null || pool.section?.state === "stale" || this.missesTrades(pool))
       .map(([key]) => this.load(key)) : [];
     if (!this.options.pollMs || !reads.length) this.poll();
   }
@@ -201,9 +202,9 @@ export class ChartStream {
     this.cancelOpening?.();
     this.cancelPoll?.();
     this.cancelPublish?.();
-    this.pendingPrices.clear();
     for (const [key, pool] of this.pools) {
       pool.cancelRetry?.();
+      this.keepLastPrice(key, pool);
       this.invalidatePrice(key);
     }
     this.options.onStatus?.("paused");
@@ -481,7 +482,7 @@ export class ChartStream {
     const supersedes = pool.voided;
     pool.voided = false;
     try {
-      const answer = await this.options.load(key, pool.cutoff === null ? pool.reach : null, supersedes);
+      const answer = await this.options.load(key, this.readReach(pool), supersedes);
       if (!current()) return;
       this.adoptRead(key, answer, Math.max(required, pool.reach ?? 0));
     } catch {
@@ -573,8 +574,8 @@ export class ChartStream {
     pool.section = this.historySection(section, close, mode === "opening");
     pool.untouched = untouched;
     this.pending.add(key);
-    const known = this.newerPrice(key, pool, checkpoint, untouched !== null);
-    const price = known ?? historyPrice(key, section, close, { checkpoint, follow, whole: untouched !== null }, page.source === "curve" && !!page.migration);
+    const reads = { follow, whole: untouched !== null };
+    const price = this.newerPrice(pool, checkpoint, reads) ?? historyPrice(key, section, close, { checkpoint, ...reads }, page.source === "curve" && !!page.migration);
     if (!this.outlasts(pool, price)) this.pendingPrices.set(key, price);
     if (follow) {
       pool.cutoff = checkpoint;
@@ -587,15 +588,34 @@ export class ChartStream {
     if (follow && this.caughtUp()) this.options.onStatus?.("streaming");
   }
 
-  /** The price the chart knew before its candle size changed, while its history reads up to an earlier trade. */
-  private newerPrice(key: string, pool: Pool, checkpoint: number, whole: boolean): ChartPriceRead | null {
-    const { newer } = pool;
-    if (!newer) return null;
-    if (checkpoint > newer.checkpoint || (checkpoint === newer.checkpoint && whole)) {
-      pool.newer = null;
-      return null;
-    }
-    return { price: newer.price, poolKey: key, cursor: newer.whole ? null : `${newer.checkpoint}:0:0:0`, provenance: newer.provenance, behindFence: true, quiet: true };
+  /** The price the last stream ended on, while this history reads up to an earlier trade. */
+  private newerPrice(pool: Pool, checkpoint: number, { follow, whole }: Readonly<{ follow: boolean; whole: boolean }>): KnownChartPrice | null {
+    if (!pool.newer) return null;
+    const { poolKey, price, cursor, provenance } = pool.newer;
+    const known = provenance.checkpoint ?? -1;
+    if (checkpoint < known || (checkpoint === known && !whole)) return { poolKey, price, cursor, provenance, quiet: true, ...(!follow && { behindFence: true }) };
+    pool.newer = null;
+    return null;
+  }
+
+  /** The history shown ends at another price than the one known since. */
+  private missesTrades(pool: Pool): boolean {
+    return pool.newer !== null && pool.page !== null && latestClose(pool.page) !== pool.newer.price;
+  }
+
+  /** The checkpoint a read must reach: the fence's, or the known price's where the history misses its trade. */
+  private readReach(pool: Pool): number | null {
+    if (pool.cutoff === null) return pool.reach;
+    return this.missesTrades(pool) ? pool.newer!.provenance.checkpoint : null;
+  }
+
+  private keepLastPrice(key: string, pool: Pool): void {
+    const pending = this.pendingPrices.get(key);
+    const shown = pool.priced ? chartPriceRead(key) : null;
+    const price = pending === undefined ? shown : pending;
+    if (price?.price == null) return;
+    const known = this.options.lastPrices?.get(key)?.provenance.checkpoint ?? -1;
+    if ((price.provenance.checkpoint ?? -1) >= known) this.options.lastPrices?.set(key, price);
   }
 
   /** The price on screen stays, to its own limit, over history that does not say what the price is now: its close is too old to show. */

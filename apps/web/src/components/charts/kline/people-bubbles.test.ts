@@ -545,4 +545,9 @@ test("an open list drops a name the history has taken back, and keeps its row", 
   assert.equal(heldPerson(held!, []), held, "a trade the chart no longer holds");
   assert.equal(heldPerson(shown, now), shown, "nothing more to change");
   assert.equal(heldPerson(shown, []), shown, "and the name stays gone");
+  const other = { ...sale, id: "123:4:0:0", address: null, profile: cat } as const;
+  const [both] = barPeople([{ ...sale, address: null, profile: cat }, other], bars, new Set());
+  const lost = heldPerson(both!, [...barPeople([other], bars, new Set()), ...now]);
+  assert.equal(lost.address, A, "one of two trades lost its name");
+  assert.equal(heldPerson(lost, barPeople([other], bars, new Set())).address, A, "also once that trade is gone");
 });
