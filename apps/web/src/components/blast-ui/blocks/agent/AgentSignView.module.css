@@ -1,6 +1,6 @@
 /* One card, as narrow as a sheet: what moves, what it costs, then the press. */
 .page { width: min(100%, 30rem); margin-inline: auto; }
-[data-blast-ui] .card { display: grid; gap: 1.25rem; padding: 1.25rem; border-radius: var(--rd-l); }
+[data-blast-ui] .card { display: grid; gap: 1rem; padding: 1rem; border-radius: var(--rd-l); }
 
 .facts { display: grid; margin: 0; font-size: 0.875rem; line-height: 1.25rem; }
 .facts > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
@@ -11,7 +11,10 @@
 .facts > .hero { display: grid; justify-content: stretch; gap: 0.25rem; padding-block-end: 1rem; }
 .hero dd { font-size: 1.75rem; line-height: 2.25rem; font-weight: 700; text-align: start; }
 
+/* The address is a press with room around it: its text still ends where the figures do. */
+.facts dd > button, .facts dd > span > button { margin-inline-end: -0.75rem; }
+
 .action { display: grid; gap: 0.75rem; }
-.reason, .error { margin: 0; font-size: 0.875rem; line-height: 1.25rem; text-align: center; }
+.reason, .error { margin: 0; text-wrap: balance; font-size: 0.875rem; line-height: 1.25rem; text-align: center; }
 .reason { color: var(--ink-2); }
 .error { color: var(--down); }

@@ -1,5 +1,5 @@
 /* The card fills the screen without a scroll: its button and the page's bar keep their room. */
-.shared { display: grid; justify-items: center; gap: 1.25rem; width: min(100%, 58rem, calc((100svh - 13rem) * 1.4)); }
+.shared { display: grid; justify-items: center; gap: 1rem; width: min(100%, 58rem, calc((100svh - 13rem) * 1.4)); }
 .frame { display: grid; place-items: center; width: 100%; aspect-ratio: 7 / 5; border-radius: var(--rd-l); }
 /* While the server draws it, the card's own shape stands in its place. */
 .frame:not([data-state="ready"]) { background: var(--card); }

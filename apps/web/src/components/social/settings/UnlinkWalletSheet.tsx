@@ -186,7 +186,7 @@ function UnlinkWalletHeading({
 function unlinkCopy(deleteAccount: boolean, app: string | null, name: string, wallet: string, callsign: string, action: string) {
   const title = deleteAccount ? "Unlink your only wallet?" : `Unlink ${app ? walletNoun(name) : "wallet"}?`;
   const lead = deleteAccount
-    ? `Without an X or Google sign-in, @${callsign} closes and its Season Zero card is gone. Your funds stay in ${wallet}.`
+    ? `Without an X or Google sign-in, @${callsign} closes and its Season Zero card is gone. Your funds stay in your wallet.`
     : `Remove ${wallet} from @${callsign}. You can then link it to another Blast account.`;
   return { title, lead: `${lead} ${action}`.trimEnd() };
 }
