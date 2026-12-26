@@ -47,7 +47,7 @@ import { CelebrationHost } from "./celebration/CelebrationHost";
 import { LiveQueries } from "./LiveQueries";
 import { TapeNames } from "./buy-alerts/TapeNames";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
-import { signInHref, viewerStoreKey } from "./sign-in-gate";
+import { viewerStoreKey } from "./sign-in-gate";
 import { LinkWalletSheet } from "./settings/LinkWalletSheet";
 import { useWalletLink } from "./settings/use-wallet-link";
 import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
@@ -245,7 +245,6 @@ function SocialShellContent({
           session={desktopSession}
           accountFailure={accountFailure}
           onAccountMenuOpen={warmSettings}
-          signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}
           trading={trading}
         />

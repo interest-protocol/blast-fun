@@ -34,6 +34,14 @@
 }
 .shell[data-no-aside] .main { padding-right: var(--page-gutter); }
 
+/* A right column with nothing in it is not kept, so a missing presale or a receipt stands in the middle.
+   A presale's own page keeps it: its side box is on its way. */
+@media (min-width: 1220px) {
+  .shell:has(> .aside > .asideCards:empty):not(:has(:global([data-sale-page]))) { --aside: 0px; --aside-display: none; }
+  /* The grid's last column is the gutter on this side. */
+  .main:has(~ .aside > .asideCards:empty):not(:has(:global([data-sale-page]))) { padding-right: 0; }
+}
+
 /* The view fills the page column; the column decides the width. */
 .view { min-width: 0; margin: 0; }
 

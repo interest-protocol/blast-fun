@@ -10,9 +10,10 @@ import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.
 import { liveFigures } from "./app-home-model.ts";
 import { laneStat } from "./app-home-live.ts";
 import { trendingChange, trendingRow, windowMove } from "./desktop/trending-rows.ts";
-import { changeView, hasBondingCurve, homeCoinView, laneStandouts, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, sameRow, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades, windowTrades } from "./home-coin-view.ts";
+import { changeView, hasBondingCurve, homeCoinView, laneStandouts, listStandouts, saleRaise, rankedHomeCoinView, rankedHomeColumn, rowStats, sameRow, sameWrittenRow, SPOKEN_WINDOW, standoutValues, trackedTrades, tradeSidesLabel, windowHasTrades, windowTrades } from "./home-coin-view.ts";
 import { fastHolderGrowth } from "#web/components/blast-ui/blocks/home/holder-count-text.ts";
 import { homeCoinKey } from "#web/components/social/coin-home/home-model.ts";
+import { rowBuy } from "./phone-home-model.ts";
 
 const NOW = 1_800_000_000_000;
 
@@ -889,4 +890,23 @@ test("Home checks a coin our list or the server verified, and not a coin launche
   assert.equal(checked({ coin_type: listedType("LEAF") }), true);
   assert.equal(checked({ coin_type: `0x${"5a".repeat(32)}::leaf::LEAF`, symbol: "LEAF" }), false);
   assert.equal(checked({ verified_team: true }), true);
+});
+
+test("a row whose data only got newer is not drawn; its age, price, sale clock and buy still are", () => {
+  const quick = { amount: "1", pay: "sui", slippageBps: 100 } as Parameters<typeof rowBuy>[1];
+  const drawnAt = (row: AppHomeCoin, nowMs: number, held = "9000000000") => ({
+    row, nowMs, column: "new" as const, hot: false, figures: liveFigures(row, { nowMs }), buy: rowBuy(row, quick, nowMs, true, { sui: held, usdc: "0" }),
+  });
+  const old = coin("a", { launched_ms: NOW - 3 * 3_600_000 });
+  const read = { ...old, price_as_of_ms: NOW, holders_as_of_ms: NOW, activity: { ...old.activity, to_ms: NOW + 30_000 } } as AppHomeCoin;
+  assert.ok(sameWrittenRow(drawnAt(old, NOW), drawnAt(read, NOW + 30_000)), "newer times");
+  assert.ok(!sameRow(drawnAt(old, NOW), drawnAt(read, NOW + 30_000)), "the data itself did change");
+  assert.ok(!sameWrittenRow(drawnAt(old, NOW), drawnAt(old, NOW + 3_600_000)), "3h is 4h");
+  assert.ok(!sameWrittenRow(drawnAt(old, NOW), drawnAt({ ...old, price_usd: "0.00003", market_cap_usd: "30000.00" } as AppHomeCoin, NOW)), "a new price");
+  assert.ok(!sameWrittenRow(drawnAt(old, NOW), drawnAt({ ...old, links: { ...old.links, website: "https://a.com" } } as AppHomeCoin, NOW)), "a new link");
+  assert.ok(!sameWrittenRow(drawnAt(old, NOW), drawnAt(old, NOW, "1")), "the wallet can no longer pay");
+  const raising = coin("b", { presale_id: "0xb", curve: null, lifecycle: "open", quote: { type: "0x2::sui::SUI", symbol: "SUI", decimals: 9 },
+    sale: { start_ms: NOW - 60_000, end_ms: NOW + 3 * 3_600_000 + 10_000, raised: "1000000000", raise_target: "9000000000", participants: 2 } });
+  assert.ok(sameWrittenRow(drawnAt(raising, NOW), drawnAt(raising, NOW + 1_000)), "still 3h left");
+  assert.ok(!sameWrittenRow(drawnAt(raising, NOW), drawnAt(raising, NOW + 30_000)), "2h left");
 });

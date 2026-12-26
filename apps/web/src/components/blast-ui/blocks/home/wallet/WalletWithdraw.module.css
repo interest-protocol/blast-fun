@@ -6,6 +6,12 @@
  * Three names, to outrank the kit's own height whichever loads last.
  */
 .line.line.line { min-block-size: 5rem; }
+/*
+ * A phone's sheet stands on the screen's foot with the button last in it, so the sentence grows upward and the button
+ * stays under the thumb: there it takes room only once it has something to say.
+ */
+[data-blast-ui] :global(.k-sheet) .line.line.line { min-block-size: 0; }
+[data-blast-ui] :global(.k-sheet) .line:empty { margin-block-end: -.75rem; }
 .address { display: block; color: var(--ink); font-family: var(--mono); font-weight: 500; overflow-wrap: anywhere; }
 /* What leaves and that it can't be undone, always beside the button that sends it. */
 .send { display: flex; flex-direction: column; gap: .75rem; }
@@ -19,6 +25,11 @@
  */
 @container (height < 22rem) {
   .line.line.line { min-block-size: 0; }
+}
+
+/* A strip too low for the address, its warning, the button and a field at once: they scroll together, still side by side. */
+@container (height < 16rem) {
+  .send.send:has(.address) { position: static; }
 }
 
 /* Sent: Done keeps a full tap target beside View transaction, or takes its own row on a 320px phone. */
