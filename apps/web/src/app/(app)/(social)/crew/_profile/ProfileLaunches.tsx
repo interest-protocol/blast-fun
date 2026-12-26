@@ -16,7 +16,6 @@ import { capOf, useCoinMarkets } from "#web/components/social/coin-home/use-coin
 import { fetchWalletLaunches } from "#web/components/social/profile/wallet-page-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { Withheld } from "./ProfileTrades.tsx";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 type Launch = z.infer<typeof walletLaunchesSchema>["launches"][number];
@@ -49,7 +48,7 @@ function unique(launches: readonly Launch[]) {
 }
 
 /** Every coin the chosen wallets launched, newest first, and what each is worth now. */
-export function ProfileLaunches({ wallets, nowMs, withheld = false }: Readonly<{ wallets: ProfileWallets; nowMs: number; withheld?: boolean }>) {
+export function ProfileLaunches({ wallets, nowMs }: Readonly<{ wallets: ProfileWallets; nowMs: number }>) {
   const { scope } = wallets;
   const reads = useQueries({ queries: scope.map(address => ({
     queryKey: queryKeys.wallets.read(address, "launches"),
@@ -71,8 +70,7 @@ export function ProfileLaunches({ wallets, nowMs, withheld = false }: Readonly<{
     row={launch => <LaunchRow launch={launch} market={market(launch.coin_type)} nowMs={now} />}
     pending={pending}
     search={field(!pending)}
-    empty={withheld ? <Withheld what="Launches" />
-      : wallets.failed || failed ? <ActivityError title="Launches couldn’t load" retry={() => wallets.failed ? wallets.retry() : failed && readAgain(failed)} />
+    empty={wallets.failed || failed ? <ActivityError title="Launches couldn’t load" retry={() => wallets.failed ? wallets.retry() : failed && readAgain(failed)} />
       : launches.length ? <NoMatches what="launches" onClear={clear} />
       : <EmptyActivity title="No launches yet" />}
     end={reads.some(read => read.data?.more) ? <span>Latest 50 per wallet</span> : undefined}

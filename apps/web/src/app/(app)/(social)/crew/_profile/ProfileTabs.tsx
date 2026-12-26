@@ -4,7 +4,7 @@ import { lazy, Suspense, useSyncExternalStore } from "react";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.tsx";
-import { ActivityTabs, type Section } from "./ActivityTabs.tsx";
+import { ActivityTabs, ownerSections, publicSections, type Section } from "./ActivityTabs.tsx";
 import { ProfileCalls } from "./ProfileCalls.tsx";
 import { ProfileLaunches } from "./ProfileLaunches.tsx";
 import { ProfilePositions } from "./ProfilePositions.tsx";
@@ -53,15 +53,16 @@ export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, re
   /** The header wallet's own controls, on your page. */
   portfolio?: OwnPortfolio;
 }>) {
-  const { section, select } = useSection(callsign, own);
+  const { section: left, select } = useSection(callsign, own);
+  const section = read.withheld && !publicSections.includes(left) ? publicSections[0]! : left;
   const pnl = read.pnl.status === "ready" ? read.pnl.value : undefined;
   const { selected, addresses } = wallets;
   const trade = own ? { portfolio, shown: !selected || selected === portfolio?.address, several: !selected && addresses.length > 1 } : undefined;
-  return <ActivityTabs section={section} select={select} orders={own}>
+  return <ActivityTabs section={section} select={select} tabs={own ? ownerSections : read.withheld ? publicSections : undefined}>
     {section === "positions" ? <ProfilePositions callsign={read.unlinked ? undefined : callsign} hidden={hidden} read={read} trade={trade} wallet={selected || undefined} /> : null}
-    {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} withheld={read.withheld} /> : null}
+    {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} /> : null}
     {section === "theses" ? <ProfileTheses callsign={loading ? null : callsign} /> : null}
-    {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={wallets} withheld={read.withheld} /> : null}
+    {section === "launches" ? <ProfileLaunches nowMs={nowMs} wallets={wallets} /> : null}
     {section === "calls" ? <ProfileCalls callsign={callsign} loading={loading} nowMs={nowMs} /> : null}
     {section === "orders" ? <Orders active={portfolio?.address} hidden={hidden} loading={loading} selected={selected} /> : null}
   </ActivityTabs>;

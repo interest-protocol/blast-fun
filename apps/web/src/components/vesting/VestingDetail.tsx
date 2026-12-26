@@ -589,23 +589,26 @@ function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
 function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: DetailView }>) {
   const view = { ...page, amounts: useLiveAmounts(page) };
   const { amounts, read, error, attempt } = view;
+  const signIn = useOpenSignIn();
   const release = nextRelease(view);
+  // A closed or canceled vesting has nothing left to claim: it says what was paid, and offers no button.
+  const over = page.schedule.status !== "active";
   return (
     <div className={detailStyles.claim}>
-      <h3><ScheduleIcon name="ready" />Available to claim</h3>
+      <h3>{over ? "Claimed" : <><ScheduleIcon name="ready" />Available to claim</>}</h3>
       {amounts ? (
-        <div className={detailStyles.claimAmount} data-ready={amounts.releasable > BigInt(0) || undefined}>
+        <div className={detailStyles.claimAmount} data-ready={(!over && amounts.releasable > BigInt(0)) || undefined}>
           <DisplayAmount
             view={view}
-            value={amounts.releasable}
-            label="claimable amount"
+            value={over ? BigInt(page.schedule.released) : amounts.releasable}
+            label={over ? "claimed amount" : "claimable amount"}
             compact
           />
         </div>
       ) : null}
       {phone && view.bounds ? <NextUnlock view={view} /> : null}
       <WalletRoute view={view} />
-      <MainAction {...claimAction(view, useOpenSignIn())} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />
+      {over && !attempt ? null : <MainAction {...claimAction(view, signIn)} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />}
       {release ? <p id="vesting-next-release">{release}</p> : null}
       {read.isError ? <p>Displaying the last confirmed schedule.</p> : null}
       <ClaimGas view={view} />
