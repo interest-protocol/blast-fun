@@ -57,7 +57,7 @@ test("launch search retries a SuiNS lookup and pages through the resolved wallet
     2_000,
   );
   assert.match(container.textContent ?? "", /the SuiNS name couldn’t be looked up/);
-  assert.match(container.querySelector(".err-code")?.textContent ?? "", /Code: service_unavailable/);
+  assert.match(container.querySelector("[data-diagnostic]")?.getAttribute("data-diagnostic") ?? "", /Code: service_unavailable/);
   assert.equal(field.value, name);
   unavailable = false;
   await act(async () => retry.click());

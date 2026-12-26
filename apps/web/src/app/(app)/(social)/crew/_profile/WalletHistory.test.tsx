@@ -24,7 +24,7 @@ test("a refused market takes precedence over an earlier successful wallet respon
   }));
   assert.deepEqual(client.getQueryData(queryKey), cached);
   const page = renderToStaticMarkup(withQueryClient(client, <WalletHistory address={address} nowMs={1} />));
-  assert.match(page, /Trades could not load/);
+  assert.match(page, /Trades couldn’t load/);
   assert.doesNotMatch(page, /No trades yet|Show more|Try again/);
   client.clear();
 });

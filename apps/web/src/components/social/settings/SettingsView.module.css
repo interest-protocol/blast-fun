@@ -41,7 +41,7 @@
 .walletName > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .walletName > span { flex: none; }
 /* The address copies itself: it keeps its own width, so the tooltip sits over it and the row's empty space stays inert. */
-.row.wallet .text > [data-copy-value] { align-self: flex-start; }
+.row.wallet .text > [data-copy-value] { align-self: flex-start; font-size: .875rem; }
 .walletActions { display: flex; align-items: center; gap: 0.25rem; flex: none; }
 .walletActions > button { min-height: 44px; min-width: 44px; }
 .walletIcon { width: 2.5rem; height: 2.5rem; flex: none; border-radius: var(--rd-m); display: grid; place-items: center; background: var(--chip); color: var(--muted); }
@@ -80,7 +80,7 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
 .chev { width: 1.125rem; height: 1.125rem; flex: none; color: var(--faint); }
 
 /* Match the kit switch track and the Explorer picker. */
-.switchSize.switchSize { flex: none; width: 2.75rem; height: 1.75rem; border-radius: var(--rd-f); }
+.switchSize.switchSize { flex: none; width: 3.5rem; height: 2rem; border-radius: var(--rd-f); }
 .fieldSize.fieldSize { flex: none; width: 11.25rem; height: 2.5rem; border-radius: var(--rd-m); }
 /* As tall as the address it becomes, so the name over it stays. */
 .line { width: 8.75rem; height: .75rem; margin-block: .25rem; }

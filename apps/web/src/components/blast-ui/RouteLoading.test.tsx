@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { PathnameContext, PathParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 
 import { SocialViewerProvider } from "../social/SignInGate";
-import { WatchlistCardView } from "../social/watchlist/WatchlistCard";
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { fixtureDetail, fixtureId } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
@@ -92,16 +91,6 @@ test("profile loading preserves the destination's own and other-account headers 
   const theirs = [...labels(other, "button"), ...labels(other, "a")];
   assert.ok(theirs.some((label) => label?.includes("Follow")), theirs.join(", "));
   assert.ok(!theirs.includes("Edit") && !theirs.includes("Settings") && !theirs.includes("Vesting"));
-});
-
-test("the watchlist uses its row skeleton while loading and shows its empty state only after loading", () => {
-  const at = (status: "loading" | "ready") =>
-    renderToStaticMarkup(
-      <WatchlistCardView items={[]} total={0} status={status} nowMs={0} />,
-    );
-  assert.equal([...at("loading").matchAll(/class="lrow"/g)].length, 3);
-  assert.doesNotMatch(at("loading"), /No followed presales/);
-  assert.match(at("ready"), /No followed presales/);
 });
 
 test("thesis loading has the real back header and one thesis, with no fabricated balances", () => {

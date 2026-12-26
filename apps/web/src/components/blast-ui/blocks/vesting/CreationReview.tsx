@@ -1,4 +1,5 @@
 "use client";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 
@@ -74,7 +75,7 @@ export function ReviewContent({ review, wallet, pending, error, cancelled, creat
           </span>
         </div> : null}
         {pending && review ? <p role="status">Submitted. Awaiting confirmation.{txUrl ? <> <a href={txUrl} target="_blank" rel="noreferrer">View original transaction</a></> : null}</p> : null}
-        {error ? <p className={styles.error} key="error" role="alert">{error}</p> : cancelled ? <p className={styles.muted} key="cancelled" role="status">{cancelled}</p> : null}
+        {error ? <p className={styles.error} key="error" role="alert"><DiagnosticText message={error} /></p> : cancelled ? <p className={styles.muted} key="cancelled" role="status">{cancelled}</p> : null}
         {!pending && <LockSummary review={review} />}
         <MainAction verb={pending ? "Check transaction status" : "Create vesting in wallet"} working={wallet.busy ? wallet.phase : null}
           terms={review.attempt.digest} onPress={() => void create()} />
@@ -117,7 +118,6 @@ function ReviewBody({ review }: Readonly<{ review: CreationReviewState }>) {
         <div><strong>{coin.symbol}</strong>{coin.name !== coin.symbol ? <span>{coin.name}</span> : null}</div>
       </div>
       <p className={styles.amount}>{reviewVestingAmount(intent.total, decimals)} <span className={styles.amountSymbol}>{coin.symbol}</span></p>
-      <p className={styles.muted}>Locked in full at creation</p>
     </div>
     <div className={styles.identifiers}>
       <ReviewIdentifier label="Coin type" value={intent.coinType} coinType />
@@ -141,14 +141,13 @@ function ReviewBody({ review }: Readonly<{ review: CreationReviewState }>) {
           <ReviewIdentifier label="Refund wallet" value={intent.refundRecipient} />
           <ReviewIdentifier label="Who can cancel" value={intent.cancelCapRecipient!} />
         </div>
-        <p className={styles.muted}>Unclaimed vested funds go to the recipient; unvested funds return to the refund wallet.</p>
-        <ReviewDisclosure label="How cancellation authority works">
-          <p>Cancellation authority transfers with the CancelCap. The refund wallet stays fixed; claimed funds stay with the recipient.</p>
+        <ReviewDisclosure label="What happens if you cancel">
+          <p>Unlocked coins go to the recipient. The rest goes back to the refund wallet. Whoever holds the cancellation key can cancel.</p>
         </ReviewDisclosure>
-      </> : <p className={styles.muted}>Nobody can cancel this schedule after creation.</p>}
+      </> : null}
     </section>
     </div>
-  </div><span className={styles.scrollHint}>{more ? "Scroll for more details ↓" : "All details shown"}</span></div>;
+  </div><span className={styles.scrollHint} data-more={more || undefined}>Scroll for more ↓</span></div>;
 }
 
 function ScheduleRow({ label, children }: Readonly<{ label: string; children: ReactNode }>) {

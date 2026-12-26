@@ -361,7 +361,7 @@ export function useFreshLaunchReset(api: Api): () => void {
     }
     const retire = () => {
       const reportFailure = (sub: string) => {
-        if (scope()) toast("Reset couldn’t sync", { tone: "error", sub, action: { label: "Retry", onClick: retire } });
+        if (scope()) toast("Reset couldn’t sync", { tone: "error", sub, action: { label: "Try again", onClick: retire } });
       };
       void saveWithReloadWarning(() => queueLaunchWrite(old.accountId, async () => {
         if (!scope()) return;

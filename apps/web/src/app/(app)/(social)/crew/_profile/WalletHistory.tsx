@@ -140,10 +140,10 @@ type Gap = ReturnType<typeof missing>;
 /** Nothing to list: it could not be read, nothing matches the search, or there is nothing yet. */
 function NoTrades({ sources: { direct, directHidden }, searching, more, gap }: Readonly<{ sources: Sources; searching: boolean; more: boolean; gap: Gap }>) {
   if (searching) return <NoMatches what="trades" />;
-  if (directHidden) return <ActivityError title="Trades could not load" />;
-  if (direct.isError && !direct.data) return <ActivityError title="Trades could not load" retry={() => readAgain(direct)} />;
+  if (directHidden) return <ActivityError title="Trades couldn’t load" />;
+  if (direct.isError && !direct.data) return <ActivityError title="Trades couldn’t load" retry={() => readAgain(direct)} />;
   // An older page failed: the end of the list offers it again.
-  if (more && !gap) return <ActivityError title="Trades could not load" />;
+  if (more && !gap) return <ActivityError title="Trades couldn’t load" />;
   return gap ? <ActivityError title={gap.text} retry={gap.retry} /> : <EmptyActivity title="No trades yet" />;
 }
 

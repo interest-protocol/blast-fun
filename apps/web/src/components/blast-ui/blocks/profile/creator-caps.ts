@@ -7,7 +7,7 @@ export function creatorCapsHref(callsign: string) {
 }
 
 export function creatorCapsNotice(coins: readonly CapCoin[], setup = false) {
-  if (setup) return "Set up your wallet for creator caps";
+  if (setup) return "Set up your wallet to claim your creator rights";
   const symbol = coins[0]?.symbol;
-  return coins.length === 1 && symbol ? `${symbol} creator caps ready` : "Creator caps ready";
+  return coins.length === 1 && symbol ? `${symbol} creator rights ready` : "Creator rights ready";
 }

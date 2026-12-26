@@ -283,7 +283,7 @@ test("a refusal stays in an announced error, with a stable action label", async 
   await act(async () => primary(other)!.click());
   await settle();
   assert.equal(primary(other)?.textContent, "Buy allocation · $100");
-  assert.equal(other.querySelector('[role="alert"]')?.textContent, "That didn’t go through. Nothing was sent. Code: request_refused.");
+  assert.equal(other.querySelector('[role="alert"]')?.textContent, "That didn’t go through. Nothing was sent.");
 });
 
 test("an unconfirmed transaction keeps wallet recovery instructions until a retry starts", async (t) => {

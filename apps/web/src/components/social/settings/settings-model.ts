@@ -37,10 +37,10 @@ export const COPY = {
   celebrations: { title: "Celebrations" },
   buyAlerts: { title: "Show trader names" },
   cursorGlow: { title: "Mouse glow" },
-  // The Settings board's lines: sentence fragments, no closing period.
-  explorer: { title: "Explorer", sub: "For transactions and wallets" },
-  transactionDelay: { title: "Transaction delay", sub: "3 seconds to cancel any transaction" },
-  oneBuy: { title: "Prevent double buys", sub: "In Blast mode, one buy of a coin at a time" },
+  // No line under a title: the title says it (Jose, 2026-12-25).
+  explorer: { title: "Explorer" },
+  transactionDelay: { title: "3 seconds to cancel a transaction" },
+  oneBuy: { title: "Prevent double buys in Blast mode" },
   theme: { title: "Theme" },
   link: { title: "Link a Sui wallet" },
   signIn: { title: "Sign in" },

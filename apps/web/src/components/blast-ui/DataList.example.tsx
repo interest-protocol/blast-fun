@@ -13,7 +13,7 @@ const rows: readonly ExampleRow[] = [
 const examples: KitExample[] = [
   { id: "data-list-rows", title: "Search, a switch and rows, long and short", frame: "both", height: 560, render: () => <ExampleList rows={rows} /> },
   { id: "data-list-few", title: "Two rows keep the frame of five", frame: "both", height: 480, render: () => <ExampleList rows={rows.slice(0, 2)} /> },
-  { id: "data-list-missing", title: "Some rows could not load", frame: "both", height: 480, render: () => <ExampleList missing rows={rows.slice(0, 3)} /> },
+  { id: "data-list-missing", title: "Some rows couldn’t load", frame: "both", height: 480, render: () => <ExampleList missing rows={rows.slice(0, 3)} /> },
   { id: "data-list-pending", title: "Loading, in the final shape", frame: "both", height: 480, render: () => <ExampleList pending rows={[]} /> },
   { id: "data-list-days", title: "Rows under their day", frame: "both", height: 560, render: () => <ExampleDays rows={rows} /> },
   { id: "data-list-empty", title: "Nothing yet, in the same frame", frame: "both", height: 480, render: () => <ExampleList rows={[]} /> },

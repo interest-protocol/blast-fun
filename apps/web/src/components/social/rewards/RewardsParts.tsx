@@ -266,7 +266,7 @@ function RoundsList({
       {rounds.pageError ? (
         <div role="alert">
           <p className={styles.panelNote}>More payouts couldn’t load.</p>
-          <KitButton className={styles.more} onClick={loadMore} size="xs">Try again</KitButton>
+          <KitButton size="sm" className={styles.more} onClick={loadMore}>Try again</KitButton>
         </div>
       ) : rounds.status === "ready" && rounds.more ? (
         <KitButton className={styles.more} loading={rounds.loadingMore} loadingLabel="Loading more payouts" onClick={rounds.loadingMore ? undefined : loadMore} size="sm" variant="line">
@@ -310,6 +310,7 @@ export function CoinGroup({
   const [hasOpened, setHasOpened] = useState(open);
   if (open && !hasOpened) setHasOpened(true);
   const value = coinValue(coin, ctx.hidden);
+  const received = <AmountParts amounts={coin.received} hidden={ctx.hidden} {...unitsOf(coin)} />;
   const id = `rwp-${coin.sourceId}`;
   const toggle = () => onToggle(!open);
   return (
@@ -330,8 +331,8 @@ export function CoinGroup({
           {showHistorySummary ? <span>{coinSub(coin, ctx.nowMs)}</span> : null}
         </span>
         <span className={styles.v}>
-          <b aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className="num"><AmountParts amounts={coin.received} hidden={ctx.hidden} {...unitsOf(coin)} /></b>
-          {value.bottom ? <span className={clsx("num", styles.muted)}>{value.bottom}</span> : null}
+          {value.bottom ? <b className="num">{value.bottom}</b> : null}
+          <span aria-label={ctx.hidden ? undefined : exactAmountsText(coin.received, coin.symbol, coin.quoteSymbol)} className={clsx("num", styles.got, value.bottom && styles.muted)}>{value.bottom ? received : <b>{received}</b>}</span>
         </span>
       </DisclosureButton>
       <Collapse aria-label={`${coin.name} rewards`} id={id} open={open} role="region">
@@ -403,7 +404,7 @@ export function RewardsFailed({
   message,
 }: Readonly<{ onRetry: () => void; card?: boolean; message?: string }>) {
   return (
-    <EmptyState action={<KitButton onClick={onRetry}>Try again</KitButton>} framed={card} role="alert" title="Couldn’t load your rewards">
+    <EmptyState action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>} framed={card} role="alert" title="Your rewards couldn’t load">
       {message ?? diagnosticMessage("Your payouts are safe in your wallet. This page could not read them right now. Try again.")}
     </EmptyState>
   );

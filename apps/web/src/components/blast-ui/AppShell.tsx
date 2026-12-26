@@ -109,7 +109,7 @@ export function AppShell({ renderAvatar, ...props }: AppShellProps) {
 function pageHidesAside(pathname: string | null, home: boolean, aside: ReactNode): boolean {
   if (home) return true;
   if (!pathname || pathname.startsWith("/dev/")) return aside == null;
-  return pathname !== "/invites" && !pathname.startsWith("/presale/");
+  return !pathname.startsWith("/presale/");
 }
 
 /** The fallback phone header hands a focused control to the board's matching one. */

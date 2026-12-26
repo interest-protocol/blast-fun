@@ -66,7 +66,7 @@
    chips may wrap to a second line on a narrow card, but "1h" must never be parted from its move. */
 
 /* The checks: a label and a share per row, and one word for the lot. */
-.market .phoneChecksPreview { display: none; }
+.market .phoneChecksPreview, .market .phoneFeesPreview { display: none; }
 .checks { display: grid; gap: .75rem; }
 .checks .riskTitle { margin: 0; font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; }
 .riskTitle[data-state="ok"] { color: var(--up); }
@@ -1822,7 +1822,8 @@
   }
   /* One height from the first frame, before the phone layout, the figures and the late reads: the heading, Top 10 with its
      Top 25, a pair with the dev's sale on a second line, and one more pair. With fewer checks the tiles share the room. */
-  .market .phoneChecksPreview { display: block; }
+  .market .phoneChecksPreview, .market .phoneFeesPreview { display: block; }
+  .market .phoneFeesPreview { block-size: 11.5rem; border-radius: var(--rd-f); } /* The title and two amounts, before the phone layout resolves. */
   .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 19.5rem; }
   /* From here down the dev's sale takes a third line. */
   @media (width < 23rem) {

@@ -149,13 +149,13 @@ async function acceptedDeployment(chain: LaunchpadChain) {
   const deployment = await guarded(
     "deployment",
     "deployment-rejected",
-    "Signing is unavailable because the app's Blast deployment is invalid.",
+    "This isn’t open on Blast yet.",
     () => defineBlastDeployment(chain.manifest),
   );
   const runtime = await guarded(
     "deployment",
     "fresh-read-unavailable",
-    "Blast could not confirm its deployment on Sui right now. Nothing was signed. Try again shortly.",
+    "Couldn’t reach Sui. Nothing was sent. Try again.",
     () => observeDeploymentRuntime(chain.client, deployment),
   );
   const access = evaluateProtocolAccess({ manifest: deployment, mode: chain.mode, runtime });
@@ -163,7 +163,7 @@ async function acceptedDeployment(chain: LaunchpadChain) {
     throw new Blocked(
       "deployment",
       "deployment-rejected",
-      "Signing is unavailable because this app is not connected to a verified Blast deployment.",
+      "This isn’t open on Blast yet.",
       access.reasons.map((reason) => safeErrorCode(reason.code, "deployment-rejected")),
     );
   }
@@ -203,16 +203,16 @@ async function buildForSimulation(
     bytes = await transaction.build({ client });
   } catch (error) {
     if (isGasBalanceError(error)) {
-      throw new Blocked("simulation", "insufficient-balance", "Your wallet needs SUI for the network fee. Add SUI to this wallet, then review again. Nothing was signed.");
+      throw new Blocked("simulation", "insufficient-balance", "Your wallet needs SUI for the network fee. Add SUI to this wallet and try again.");
     }
     // Building without a gas budget simulates the transaction to estimate one:
     // a transaction that fails there is Sui's refusal, not an outage.
     if (error instanceof SimulationError && error.executionError) {
       const rejection = contractRejection(error.executionError.message, deployment);
       const bluefin = abortIn(error.executionError.message, deployment.packages.bluefinSpot)?.code === 1010;
-      throw new Blocked("simulation", "simulation-failed", rejection?.message ?? (bluefin ? "Sui refused this swap in simulation: the Bluefin pool would pay less than the fewest you accept. Nothing was signed." : "Sui rejected this transaction in simulation: the network rejected it. Nothing was signed."), [], rejection?.field);
+      throw new Blocked("simulation", "simulation-failed", rejection?.message ?? (bluefin ? "The price moved. You’d get less than you accept. Nothing was sent." : "This would fail on Sui. Nothing was sent."), [], rejection?.field);
     }
-    throw new Blocked("simulation", "simulation-unavailable", "Blast could not prepare this transaction for simulation. Nothing was signed. Try again shortly.", [
+    throw new Blocked("simulation", "simulation-unavailable", "Couldn’t get this ready. Nothing was sent. Try again.", [
       describeError(error),
     ]);
   }
@@ -229,18 +229,17 @@ async function simulate(
   const result = await guarded(
     "simulation",
     "simulation-unavailable",
-    "Sui could not simulate this transaction right now. Nothing was signed. Try again shortly.",
+    "Couldn’t reach Sui. Nothing was sent. Try again.",
     () => client.core.simulateTransaction({ transaction: bytes, include: { effects: true, events: true } }),
   );
   const executed = result.Transaction ?? result.FailedTransaction;
   if (result.$kind !== "Transaction" || !executed.status.success) {
     const rejection = executed.status.success ? null : contractRejection(executed.status.error.message, deployment);
     const bluefin = !executed.status.success && abortIn(executed.status.error.message, deployment.packages.bluefinSpot)?.code === 1010;
-    const reason = executed.status.success ? "the transaction failed" : "the network rejected it.";
     throw new Blocked(
       "simulation",
       "simulation-failed",
-      rejection?.message ?? (bluefin ? "Sui refused this swap in simulation: the Bluefin pool would pay less than the fewest you accept. Nothing was signed." : `Sui rejected this transaction in simulation: ${reason} Nothing was signed.`),
+      rejection?.message ?? (bluefin ? "The price moved. You’d get less than you accept. Nothing was sent." : "This would fail on Sui. Nothing was sent."),
       [],
       rejection?.field,
     );
@@ -283,34 +282,34 @@ export async function runFreshPreflight<Input, Fresh>({
     const fresh = await guarded(
       "objects",
       "fresh-read-unavailable",
-      "Blast couldn’t read the latest on-chain state. Nothing was signed. Try again shortly.",
+      "Couldn’t check this right now. Nothing was sent. Try again.",
       () => adapter.readFresh(context),
     );
     checkObjects(deployment, fresh.objects);
     const value = fresh.value;
     if (value === null) {
-      throw new Blocked("objects", "object-unavailable", `A required object is missing on Sui ${deployment.network}.`);
+      throw new Blocked("objects", "object-unavailable", "This isn’t on Sui anymore. Refresh the page.");
     }
     const eligibility = await guarded(
       "objects",
       "ineligible",
-      "Blast could not check this action against the current on-chain state. Nothing was signed.",
+      "Couldn’t check this right now. Nothing was sent. Try again.",
       () => adapter.eligibility(value, context),
     );
     if (!eligibility.eligible) throw new Blocked("objects", eligibility.code, eligibility.message, [], eligibility.field);
     const preview = await guarded(
       "preview",
       "preview-unavailable",
-      "Blast could not preview this action from the current on-chain state. Change the amount or try again.",
+      "Couldn’t work out what you’d get. Change the amount or try again.",
       () => adapter.preview(value, context),
     );
     const transaction = await guarded(
       "simulation",
       "simulation-unavailable",
-      "Blast could not build this transaction. Nothing was signed. Try again shortly.",
+      "Couldn’t get this ready. Nothing was sent. Try again.",
       () => adapter.build(value, context),
     );
-    const prepared: { transaction: Transaction; reservationId?: string; expiresAtMs?: number } = await guarded("simulation", "simulation-unavailable", "Blast could not prepare gas sponsorship. Nothing was signed. Try again shortly.",
+    const prepared: { transaction: Transaction; reservationId?: string; expiresAtMs?: number } = await guarded("simulation", "simulation-unavailable", "Couldn’t cover the network fee. Nothing was sent. Try again.",
       () => adapter.prepare?.(transaction, value, context) ?? { transaction });
     const { bytes: transactionBytes, simulated } = await simulate(chain.client, prepared.transaction, signer.address, deployment);
     if (adapter.checkSimulation) {
@@ -318,7 +317,7 @@ export async function runFreshPreflight<Input, Fresh>({
       await guarded(
         "simulation",
         "simulation-failed",
-        "Sui's simulation of this transaction does not match the review. Nothing was signed.",
+        "The result changed since you checked it. Nothing was sent. Try again.",
         () => check(simulated, value, context),
       );
     }
@@ -350,7 +349,7 @@ export async function runFreshPreflight<Input, Fresh>({
     const block =
       error instanceof Blocked
         ? error.block
-        : new Blocked("objects", "ineligible", "Blast could not complete its checks. Nothing was signed.", [
+        : new Blocked("objects", "ineligible", "Couldn’t check this right now. Nothing was sent. Try again.", [
             describeError(error),
           ]).block;
     return { deployment, completion: null, outcome: { status: "blocked", block } };

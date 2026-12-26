@@ -10,6 +10,7 @@
 import { openQuickBuySettings } from "../lib/quick-buy-settings.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
@@ -17,7 +18,7 @@ import { listedType } from "../../../../packages/core/test/fixtures/modules/soci
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { Locator, Page, Request } from "playwright-core";
 
-import { COINS, expectTradeReceipt, openHome, stub, VIEWER, waitForDesktopToolbar, waitForToast } from "../lib/home.ts";
+import { COINS, eventually, expectTradeReceipt, openHome, stub, VIEWER, waitForDesktopToolbar, waitForToast } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const totalButton = (page: Page) => page.locator('[data-header-balance="ready"]');
@@ -343,14 +344,14 @@ test("desktop: signed out, the header has no balance and P opens nothing", async
   assert.equal(await sheet(home.page).count(), 0);
 });
 
-test("desktop: each holding shows its value, what went in and its gain", async (t) => {
+test("desktop: each holding shows its value, its cost and its gain", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   await openSheet(home.page);
   for (const symbol of ["AUG", "SNOW", "MOON"]) {
     const row = holding(home.page, symbol);
     await row.waitFor({ timeout: 10_000 });
     assert.match(await row.locator(".pf-val b").innerText(), MONEY, `${symbol} value`);
-    assert.match(await row.locator(".pf-val span").innerText(), /^In \$[\d,]+(\.\d\d)?$/, `${symbol} cost`);
+    assert.match(await row.locator(".pf-val span").innerText(), /^Cost \$[\d,]+(\.\d\d)?$/, `${symbol} cost`);
     assert.match(await row.locator(".pf-g b").innerText(), /^[+−]\$[\d,]+(\.\d\d)?$/, `${symbol} gain`);
     assert.match(await row.locator(".pf-g span").innerText(), /^[+−][\d.]+%$/, `${symbol} gain %`);
   }
@@ -525,12 +526,22 @@ for (const theme of ["dark", "light"] as const) {
 
     const buy = buyOf(moon);
     const buyIdle = await face(buy);
+    // The fill fades to its next state, so each face is read once it has settled.
+    const settled = async (action: Locator, from: Awaited<ReturnType<typeof face>>) => {
+      let last = from;
+      await eventually(async () => {
+        const now = await face(action);
+        const done = !isDeepStrictEqual(now, from) && isDeepStrictEqual(now, last);
+        last = now;
+        return done;
+      }, "the button's next face");
+      return last;
+    };
     await buy.hover();
-    const buyHover = await face(buy);
-    assert.notDeepEqual(buyHover, buyIdle);
+    const buyHover = await settled(buy, buyIdle);
     const buyBox = await buy.boundingBox();
     await page.mouse.down();
-    assert.notDeepEqual(await face(buy), buyHover);
+    await settled(buy, buyHover);
     assert.deepEqual(await buy.boundingBox(), buyBox);
     await page.mouse.move(0, 0);
     await page.mouse.up();
@@ -538,12 +549,11 @@ for (const theme of ["dark", "light"] as const) {
     await card.hover({ position: { x: 12, y: 12 } });
     const sellIdle = await face(sell);
     await sell.hover();
-    const sellHover = await face(sell);
-    assert.notDeepEqual(sellHover, sellIdle);
+    const sellHover = await settled(sell, sellIdle);
     assert.notDeepEqual(sellHover, buyHover);
     await sell.click();
     await page.getByRole("menu", { name: "Sell Paper Moon" }).waitFor();
-    assert.notDeepEqual(await face(sell), sellHover);
+    await settled(sell, sellHover);
     await aligned(moon, 28);
     await page.keyboard.press("Escape");
 
@@ -556,7 +566,11 @@ for (const theme of ["dark", "light"] as const) {
       has: page.getByRole("button", { name: "Sell August", exact: true }),
     });
     await august.hover();
-    await aligned(august, 26);
+    // Trending puts Buy beside the name and Sell under it, so a long name keeps its room.
+    const over = (await buyOf(august).boundingBox())!;
+    const under = (await sellOf(august).boundingBox())!;
+    assert.deepEqual([over.height, under.height], [24, 24]);
+    assert.ok(under.y >= over.y + over.height && Math.abs(under.x + under.width - over.x - over.width) < 1, "Sell stands under Buy");
 
     await openSheet(page);
     await aligned(holding(page, "AUG"), 36);
@@ -645,7 +659,7 @@ for (const side of ["buy", "sell"] as const) {
       }
       const request = await wallet.next(15_000);
       await wallet.approve();
-      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought\s+AUG/ : /Sold .*AUG/, request);
+      const receipt = await expectTradeReceipt(page, side === "buy" ? /Bought .*AUG/ : /Sold .*AUG/, request);
       assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
       await assertEventually(() => waiting, "the balance is on its way");
       assert.equal(await sell.isEnabled(), true, "Sell stays through the refresh");
@@ -711,7 +725,7 @@ test("desktop: Grid keeps Sell through a refresh and a lagging wallet, and drops
     await sellPreset(page, 25).click();
   };
   await sellQuarter();
-  await page.getByText("Could not read your balance in time. Nothing was sold. Try again.").waitFor();
+  await page.getByText("AUG not sold. Could not read your balance in time. Try again.").waitFor();
   await assertEventually(() => august.isEnabled(), "Sell is free again after the failed read");
   assert.equal(quotes.length, 0, "nothing is quoted without a balance");
 
@@ -810,26 +824,20 @@ test("desktop: USDC stays selected on a SUI curve and a missing route stops both
     cookies: { "blast.appHome.v2": encodeURIComponent(JSON.stringify({ pay: "usdc", amount: "4" })) },
   });
   const quotes = await watch(page, /\/api\/social\/trades\/quote$/);
-  await page.route(/\/api\/social\/trades\/curve-buy$/, route => route.fulfill({
-    status: 503,
-    json: { error: { code: "service_unavailable", message: "Payout is unavailable." } },
-  }));
   await openSheet(page);
   const moon = holding(page, "MOON");
   await moon.getByRole("button", { name: "Quick buy 4 USDC of Paper Moon" }).click();
-  await waitForToast(page, /Couldn.t buy/);
+  await waitForToast(page, /MOON not bought\. No market for this trade yet/);
   assert.equal(quotes[0]?.postDataJSON().in_coin, USDC_COIN_TYPE);
   assert.equal(quotes[0]?.postDataJSON().out_coin, SUI_COIN_TYPE);
   assert.equal(quotes[0]?.postDataJSON().amount_in, "4000000");
 
   await moon.getByRole("button", { name: "Sell Paper Moon" }).click();
-  const sale = page.waitForRequest(/\/api\/social\/trades\/curve-buy$/, { timeout: 15_000 });
   await page.getByRole("menuitem", { name: /Sell 25% of Paper Moon.*To USDC/ }).click();
-  const request = (await sale).postDataJSON();
-  assert.equal(request.direction, "sell");
-  assert.equal(request.payout, "usdc");
-  assert.equal(request.amount, "500000000000000");
-  await waitForToast(page, /could not.*|nothing was signed/i);
+  await assertEventually(() => quotes.length === 2, "what the curve's SUI is worth in USDC");
+  assert.equal(quotes[1]?.postDataJSON().in_coin, SUI_COIN_TYPE);
+  assert.equal(quotes[1]?.postDataJSON().out_coin, USDC_COIN_TYPE);
+  await waitForToast(page, /MOON not sold\./);
   assert.equal(wallet.requests().length, 0);
 
   await page.keyboard.press("Escape");
@@ -876,7 +884,7 @@ test("desktop: Portfolio All uses a listed coin's own artwork and keeps positive
   await mark.waitFor();
   assert.equal(await mark.getAttribute("src"), OLDIE.logoUrl);
   assert.equal(await row.locator(".pf-val b").innerText(), "<$0.01");
-  assert.equal(await row.locator(".pf-val span").innerText(), "<0.01 OLDIE");
+  assert.equal(await row.locator(".pf-val span").innerText(), "<0.00001 OLDIE");
   const buy = row.getByRole("button", { name: `Quick buy 0.01 USDC of ${OLDIE.name}` });
   assert.equal((await buy.innerText()).trim(), "Buy with");
   assert.equal(await buy.locator("img").getAttribute("src"), "/blast-ui/coins/usdc.svg");
@@ -892,7 +900,7 @@ test("phone: a coin's dust and its own artwork fit the wallet at 320px", async (
   const row = page.locator(".wl-bal").filter({ hasText: "OLDIE" });
   await row.locator("img[data-ready][src$='v1-manifest.jpg']").waitFor();
   await row.scrollIntoViewIfNeeded();
-  assert.match(await row.innerText(), /<0.01/);
+  assert.match(await row.innerText(), /<0\.00001\s+<\$0\.01/);
   assert.ok(await row.evaluate(node => node.scrollWidth <= node.clientWidth));
   const bounds = await row.boundingBox();
   assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 320 && bounds.y + bounds.height <= 844);
@@ -979,7 +987,7 @@ test("desktop: a holding's bolt is the one-tap quick buy, with no dialog", async
   const request = await home.wallet.next(15_000);
   assert.equal(home.wallet.requests().filter((r) => r.kind !== "signPersonalMessage").length, 1, "exactly one signing request");
   await home.wallet.approve();
-  const receipt = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
+  const receipt = await expectTradeReceipt(home.page, /Bought .*AUG/, request);
   assert.equal(await receipt.locator("xpath=ancestor::*[@data-sonner-toaster]").getAttribute("data-y-position"), "bottom");
 });
 

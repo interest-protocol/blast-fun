@@ -249,7 +249,7 @@ test("a buyer without enough SUI is told on the button, and pressing it reads th
   await waitFor(() => form()?.textContent!.includes("we’ll refund it") || null, "what became of the last payment");
   await press("Pay 25 SUI");
   await button("Not enough SUI");
-  assert.match(form()!.textContent!, /Add SUI to your Blast wallet\..*promotion_cannot_pay/);
+  assert.match(form()!.textContent!, /Add SUI to your Blast wallet\./);
   const asked = calls.length;
   await press("Not enough SUI");
   await waitFor(() => reads === 1 || null, "the balance");

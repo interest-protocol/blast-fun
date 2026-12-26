@@ -30,6 +30,10 @@ export function LegalPage({
   notice,
   children,
 }: LegalPageProps) {
+  // A computer has room to show the list; a phone folds it away above the text.
+  const contents = <ol>
+    {sections.map(({ id, label }) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}
+  </ol>;
   return (
     <>
       <a className={styles.skipLink} href="#legal-document">Skip to document</a>
@@ -45,11 +49,11 @@ export function LegalPage({
         <p className={styles.lede}>{description}</p>
         <div className={styles.columns}>
           <aside className={styles.toc} aria-label="Document index">
-            <details>
+            <h2 className={styles.tocTitle}>Contents</h2>
+            <div className={styles.tocOpen}>{contents}</div>
+            <details className={styles.tocFold}>
               <DisclosureSummary className={styles.tocToggle}>Contents</DisclosureSummary>
-              <ol>
-                {sections.map(({ id, label }) => <li key={id}><a href={`#${id}`}>{label}</a></li>)}
-              </ol>
+              {contents}
             </details>
           </aside>
           <article className={styles.document} aria-label={title}>

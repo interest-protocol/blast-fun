@@ -88,8 +88,8 @@ test("UI-07 (§7): a signed-in account sees every group, in the Settings board's
     ["Last hour of a presale", "true"],
     ["Token unlocks", "false"],
     ["Celebrations", "true"],
-    ["Transaction delay", "false"],
-    ["Prevent double buys", "false"],
+    ["3 seconds to cancel a transaction", "false"],
+    ["Prevent double buys in Blast mode", "false"],
   ]);
   // Without a shell (the standalone preview), keep the device theme control.
   assert.match(html, /<b>Theme<\/b><\/span><div role="radiogroup" aria-label="Theme"/);
@@ -127,30 +127,30 @@ test("UI-07: loading keeps the groups' shape (aria-busy, placeholders); an error
   assert.doesNotMatch(loading, /^<div aria-busy/);
   assert.match(loading, /<section aria-busy="true" aria-labelledby="settings-transactions"/);
   assert.deepEqual(headings(loading), ORDER);
-  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Mouse glow", "false"], ["Celebrations", "true"], ["Prevent double buys", "false"]]);
+  assert.deepEqual(switches(loading), [["Show trader names", "true"], ["Mouse glow", "false"], ["Celebrations", "true"], ["Prevent double buys in Blast mode", "false"]]);
   assert.equal((loading.match(/class="box switchSize"/g) ?? []).length, 8);
   assert.match(loading, /box fieldSize/);
-  assert.match(loading, /class="k-sw settings"/);
+  assert.match(loading, /class="k-sw"/);
   // The page's own answer says how many wallets are coming, so the groups below keep their place.
   const rows = (html: string) => html.split('class="walletIcon"').length - 1;
   const waiting = (walletCount?: number) => rows(view({ mode: "loading", settings: null, walletCount }));
   const visitor = rows(view({ mode: "visitor" }));
   assert.deepEqual([waiting(0), waiting(), waiting(3)], [visitor, visitor + 1, rows(view())]);
   const error = view({ mode: "error", settings: null });
-  assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body">Nothing was changed\. Check your connection, then try again\.<span class="err-code"> Code: request_failed\.<\/span><\/p><div class="action"><button[^>]*>Try again<\/button>/);
+  assert.match(error, /role="alert"><p class="title">Your settings couldn’t load<\/p><p class="body"><span data-diagnostic="Code: request_failed\.">Nothing was changed\. Check your connection, then try again\.<\/span><\/p><div class="action"><button[^>]*>Try again<\/button>/);
   assert.deepEqual(headings(error), ORDER);
   assert.match(error, /Log out @kaimoreno/);
 });
 
 test("persisted settings appear independently of wallet balances, and known wallets are available during the Settings read", () => {
   const accountKnown = view({ mode: "loading", settings: null, accountReady: true });
-  assert.doesNotMatch(accountKnown, /aria-label="Transaction delay"/);
+  assert.doesNotMatch(accountKnown, /aria-label="3 seconds to cancel a transaction"/);
   assert.match(accountKnown, /aria-label="Copy full Blast wallet address/);
   assert.match(accountKnown, /aria-label="Log out @kaimoreno"[^>]*type="button"/);
   assert.doesNotMatch(accountKnown, /aria-label="Log out @kaimoreno"[^>]*disabled/);
 
   const settingsReady = view({ settings: { ...SETTINGS, withdrawal_undo: true } });
-  assert.match(settingsReady, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="Transaction delay")(?=[^>]*role="switch")/);
+  assert.match(settingsReady, /<button(?=[^>]*aria-checked="true")(?=[^>]*aria-label="3 seconds to cancel a transaction")(?=[^>]*role="switch")/);
 });
 
 test("UI-07: a visitor sees all settings groups while account actions require sign-in", () => {
@@ -180,7 +180,7 @@ test("UI-07 (§14.3): the link sheet is a named modal dialog with every Sui wall
   assert.match(idle, /<dialog aria-labelledby="([^"]+)" aria-modal="true" class="k-glass-thick sheet" open="" tabindex="-1"><button aria-label="Close"[^>]*class="k-ib[^>]*>/);
   const titleId = /aria-labelledby="([^"]+)"/.exec(idle)![1];
   // OA-28 M2: the shared `Sheet`'s heading (`SheetHeading`), as every other sheet's.
-  assert.match(idle, new RegExp(`<h2 class="k-title title" id="${titleId}">Link a Sui wallet</h2><p class="lead">You&#x27;ll sign one message\\. Nothing is sent and it costs no gas\\.</p>`));
+  assert.match(idle, new RegExp(`<h2 class="k-title title" id="${titleId}">Link a Sui wallet</h2><p class="lead">Sign one message\\. No gas\\.</p>`));
   assert.deepEqual([...idle.matchAll(/<button class="k-btn xl block start" type="button">.*?(?:<\/span>|<img[^>]+\/>)([A-Za-z ]+)<\/button>/g)].map((match) => match[1]), ["Slush", "OKX Wallet", "Remote"]);
   // The wallet's own Wallet Standard icon (a data URL); anything else gets a neutral monogram, never a remote image.
   assert.ok(idle.includes(`src="${icon}"`));
@@ -199,10 +199,10 @@ test("OA-24: the link sheet's monogram is the gate's `.wmono`: 24px, radius 7, c
 });
 
 test("the transaction delay is off without an explicit account opt-in, independent of trade confirmation", () => {
-  assert.match(view({ settings: { ...SETTINGS, blast_mode_confirm_actions: true } }), /aria-checked="false" aria-label="Transaction delay"/);
-  assert.match(view({ settings: { ...SETTINGS, withdrawal_undo: true } }), /aria-checked="true" aria-label="Transaction delay"/);
+  assert.match(view({ settings: { ...SETTINGS, blast_mode_confirm_actions: true } }), /aria-checked="false" aria-label="3 seconds to cancel a transaction"/);
+  assert.match(view({ settings: { ...SETTINGS, withdrawal_undo: true } }), /aria-checked="true" aria-label="3 seconds to cancel a transaction"/);
   for (const mode of ["visitor", "loading", "error", "no-account"] as const) {
-    assert.doesNotMatch(view({ mode, settings: null }), /aria-label="Transaction delay"/);
+    assert.doesNotMatch(view({ mode, settings: null }), /aria-label="3 seconds to cancel a transaction"/);
   }
 });
 
@@ -214,7 +214,7 @@ test("a hold picks its coin itself: Settings has no pay-coin choice", () => {
 test("failed account settings never invent notification or privacy switch values", () => {
   const html = view({ mode: "error", settings: null });
   const states = switches(html).map(([name]) => name);
-  assert.deepEqual(states, ["Show trader names", "Mouse glow", "Celebrations", "Prevent double buys"]);
+  assert.deepEqual(states, ["Show trader names", "Mouse glow", "Celebrations", "Prevent double buys in Blast mode"]);
   // Every switch whose stored value failed to load says so rather than
   // showing a default: the seven notification switches and the transaction rows. An exact count, so a switch that starts inventing a value
   // is a failure here instead of passing a floor.

@@ -256,7 +256,7 @@ test("a refused V1 candle read shows its diagnostic and skips retries without Ab
   });
   await act(async () => settleQueries(client));
   const alert = container.querySelector('[role="alert"]');
-  assert.match(alert?.textContent ?? "", /Code: not_found\. Reference: v1-candles-fixture\./);
+  assert.match(alert?.innerHTML ?? "", /Code: not_found\. Reference: v1-candles-fixture\./);
   assert.doesNotMatch(alert?.textContent ?? "", /Untrusted upstream text/);
   const error = client.getQueryCache().find({ queryKey: ["pool-candles"], exact: false })?.state.error;
   assert.ok(error);

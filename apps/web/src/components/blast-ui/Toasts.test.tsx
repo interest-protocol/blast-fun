@@ -274,9 +274,9 @@ test("toasts keep recovery copy without codes or request references", () => {
     assert.match(html, /Reconnect your wallet\./);
     assert.match(html, /Try again\./);
     assert.match(html, /Dismiss/);
-    assert.doesNotMatch(html, /err-code|Code:|Reference:|request_failed|abc-123|http_503/);
+    assert.doesNotMatch(html, /Code:|Reference:|request_failed|abc-123|http_503/);
   }
-  assert.match(renderToString(<DiagnosticText message={message} />), /err-code/);
+  assert.match(renderToString(<DiagnosticText message={message} />), /data-diagnostic="Code: request_failed\. Reference: abc-123\."/);
 });
 
 test("removing diagnostics preserves transaction details after the code", () => {

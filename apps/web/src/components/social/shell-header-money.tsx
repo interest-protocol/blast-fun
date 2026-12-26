@@ -79,7 +79,7 @@ function useServedPill(portfolio: Pick<ReturnType<typeof usePortfolio>, "activeW
 
 /**
  * The header's money: your balance pill, which opens the portfolio drawer (its Deposit, Withdraw and Bridge
- * open as pages inside it, drawn by a wallet host of their own), with Quick Buy Settings anchored to the profile.
+ * open as pages inside it, drawn by a wallet host of their own), with Buy preset anchored to the profile.
  *
  * This is the shell's, not Home's. It reads the preset from shell state, so the figures it shows and the
  * figures ⚡ spends are the same ones on every page, and switching page cannot quietly change them.

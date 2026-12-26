@@ -284,7 +284,7 @@ function OrdersPanel({ address, coinType, trigger }: Scope & Readonly<{ trigger:
 
 /** "2 open", or "2+ open" while the limit orders wait for the wallet's signature to be read. */
 function openNote(data: ReturnType<typeof useOpenOrders>["data"], failed: boolean): string | null {
-  if (failed) return data ? "Could not refresh" : "Could not load";
+  if (failed) return data ? "Couldn’t refresh" : "Couldn’t load";
   if (!data) return null;
   const count = orderList(data.dca, data.limit ?? [], true).length;
   if (data.limit) return count + " open";

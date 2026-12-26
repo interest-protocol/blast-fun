@@ -33,7 +33,7 @@ export function OrdersExample({ state }: Readonly<{ state: "loading" | "empty" |
     limitHidden={state === "empty-hidden"}
     initialOpen={state === "detail" ? "b" : state === "confirm" ? "c" : null}
     initialConfirming={state === "confirm"}
-    error={state === "error" ? "Your orders could not load. They still fill." : null}
+    error={state === "error" ? "Your orders couldn’t load. They still fill." : null}
     onShowLimit={() => undefined}
     onCancel={wait}
     onNew={() => undefined}

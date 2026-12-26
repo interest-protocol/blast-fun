@@ -44,7 +44,7 @@ export async function fetchFeedPage(
   const body: unknown = await response.json().catch(() => null);
   const parsed = socialFeedPageSchema.safeParse(body);
   if (!parsed.success)
-    throw new PublicError("The feed returned an unreadable response. Try again.", {
+    throw new PublicError("Something went wrong on our side.", {
       ...responseDiagnostic(response),
       code: "invalid_response",
     });

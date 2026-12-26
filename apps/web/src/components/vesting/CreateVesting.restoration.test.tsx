@@ -47,13 +47,11 @@ test("restoring a signed-in session never offers sign-in; helpers settle without
   const button = () => container.querySelector("#vesting-review")!;
   assert.equal(button().nextElementSibling?.textContent, "Checking your wallet", "read out, not shown");
   assert.ok(isOff(button()));
-  assert.ok(container.querySelector('[aria-label="Checking network fee"]'));
   globals.creationWallet = { ...globals.creationWallet, wallet: "fixture-wallet", walletLoading: false, fee: "sponsored", viewer: { signedIn: true, sessionPending: false } };
   client.setQueryData(["blast", "me", "vesting-coins", "fixture-wallet"], []);
   await act(render);
   assert.equal(container.querySelector('[aria-label="Coin details"]'), null, "coin facts wait for a selected coin");
   assert.equal(button().textContent, "Select a coin");
-  assert.match(container.textContent!, /Network gas is paid by Blast/);
   assert.doesNotMatch(container.textContent!, /Available 0|Sign in/);
 });
 

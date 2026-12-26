@@ -61,7 +61,7 @@ function adapter(overrides: Partial<{ connect: WalletAdapter["connect"]; sign: (
 test("UI-07 (§14.3): the link sheet's words and a wallet's fallback mark", () => {
   assert.equal(walletMonogram("Phantom"), "P");
   assert.equal(LINK_COPY.title, "Link a Sui wallet");
-  assert.equal(LINK_COPY.lead, "You'll sign one message. Nothing is sent and it costs no gas.");
+  assert.equal(LINK_COPY.lead, "Sign one message. No gas.");
   assert.equal(LINK_COPY.signing("Slush"), "Sign in Slush");
 });
 

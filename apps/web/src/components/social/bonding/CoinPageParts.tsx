@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
@@ -382,6 +382,8 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const { arrival } = location;
   const [arrived, setArrived] = useState(0);
   const mapNamed = Boolean(arrival.view && holderMap);
+  const listed = !coin || visited.has("trades"), served = !coin || defaultTab === "trades";
+  const requested = useMemo(() => ({ now: listed, served }), [listed, served]);
   function activate(key: ActivityTab) {
     if (coin) setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
     setTab(key);
@@ -403,7 +405,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const panels = {
     holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
     posts, top, vestings,
-    trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
+    trades: <TradeListRequested value={requested}>{trades}</TradeListRequested>,
   };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
   // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.

@@ -1,13 +1,13 @@
 "use client";
 
 import { SwapIcon } from "#web/components/blast-ui/Icons.tsx";
-import { useContext, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { useInfiniteQuery, useQueries, type QueryClient } from "@tanstack/react-query";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { readPoolTrades } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
+import { useTradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
@@ -257,7 +257,7 @@ function tradeWindow(recent: TradeView, previous: Window | null, singlePool: boo
 }
 
 function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
-  const requested = useContext(TradeListRequested);
+  const requested = useTradeListRequested();
   const { recent, full, poolKeys } = trades;
   const [window, setWindow] = useState<Window | null>(null);
   const [reading, onReading] = useState(false);
@@ -303,7 +303,7 @@ export function IndexedPoolTrades({ trades, units, cue }: Readonly<{
   const view = held ?? live;
   const { rows, quotes } = view;
   const failure = trades.unavailable && <EmptyState title={rows.length ? "Trade history couldn’t load" : UNAVAILABLE} role="alert"
-    action={<KitButton size="xs" onClick={trades.retry}>Try again</KitButton>}>
+    action={<KitButton size="sm" onClick={trades.retry}>Try again</KitButton>}>
     <DiagnosticCode message={publicErrorMessage(trades.error, UNAVAILABLE)} generic={UNAVAILABLE} />
   </EmptyState>;
   if (!rows.length && !history.hasNextPage && !history.isError) {

@@ -38,7 +38,7 @@ test("phone Home keeps a focused Retry through failure and removes it on success
   try {
     await act(async () => root.render(withQueryClient(client, <Trending />)));
     const retry = await waitFor(btn, "Retry after the initial failure", 1_000);
-    assert.equal(retry.getAttribute("aria-label"), "Retry Trending");
+    assert.equal(retry.getAttribute("aria-label"), "Try again: Trending");
     retry.focus();
     await act(async () => retry.click());
     await waitFor(() => btn()?.getAttribute("aria-busy") === "true", "the second read to become pending", 1_000);
@@ -46,13 +46,13 @@ test("phone Home keeps a focused Retry through failure and removes it on success
     assert.equal(btn(), retry);
     assert.equal(document.activeElement, retry);
     assert.equal(retry.getAttribute("aria-busy"), "true");
-    assert.equal(retry.getAttribute("aria-label"), "Retry Trending (loading)");
+    assert.equal(retry.getAttribute("aria-label"), "Try again: Trending (loading)");
     await act(async () => retry.click());
     assert.equal(attempts, 2, "the busy action does not start another read");
     await act(async () => secondRead.reject(Error("still offline")));
     await waitFor(() => retry.getAttribute("aria-busy") === null, "the failed retry to become actionable", 1_000);
     assert.equal(document.activeElement, retry);
-    assert.equal(retry.getAttribute("aria-label"), "Retry Trending");
+    assert.equal(retry.getAttribute("aria-label"), "Try again: Trending");
     await act(async () => retry.click());
     await waitFor(() => !btn(), "a successful retry to clear the error action", 1_000);
     assert.equal(attempts, 3);
@@ -108,7 +108,7 @@ test("cold Trending waits through Retry-After even after a cancelled read, then 
     assert.equal(container.querySelector("p")?.textContent, "", "the stalled hour never borrows day-window rows");
     const retry = await waitFor(btn, "the cooldown Retry action", 1_000);
     assert.equal(retry.getAttribute("aria-disabled"), "true");
-    assert.equal(retry.getAttribute("aria-label"), "Retry Trending (waiting)");
+    assert.equal(retry.getAttribute("aria-label"), "Try again: Trending (waiting)");
     retry.focus();
     await act(async () => retry.click());
     assert.equal(attempts, 1, "neither remount nor a manual press retries before Retry-After");

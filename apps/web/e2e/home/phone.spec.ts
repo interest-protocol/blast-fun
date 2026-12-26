@@ -14,7 +14,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
-import { eventually, openHome, stub } from "../lib/home.ts";
+import { eventually, openHome, passDoubleTap, stub, swipe } from "../lib/home.ts";
 import { COINS, launchIdOf } from "../stub/board.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -56,22 +56,6 @@ async function answerTrending(page: Page, total = POPULATED.length): Promise<URL
     return route.fulfill({ json: { ...homePage(query.get("community_only") === "1" ? coins.filter(coin => coin.coin_type !== brook.coinType) : coins), window: windowOf(query), total, pages: Math.ceil(total / 10) } });
   });
   return asked;
-}
-
-/**
- * A finger dragging across the screen: raw touch points, so Chrome scrolls whichever way the drag goes
- * (headless Chrome's synthesized scroll gesture does not move the nested horizontal pager).
- */
-async function swipe(page: Page, x: number, y: number, dx: number, dy: number) {
-  const cdp = await page.context().newCDPSession(page);
-  const steps = 12;
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-  for (let i = 1; i <= steps; i++) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + (dx * i) / steps, y: y + (dy * i) / steps }] });
-    await page.waitForTimeout(16);
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await cdp.detach();
 }
 
 test("phone: Home ignores old lane cookies and remembers a newly chosen lane", async (t) => {
@@ -143,6 +127,8 @@ test("phone: the full address target stays clear of First buy, publication and S
   await checkAddressTarget(page, "Ember", "sell");
   await checkAddressTarget(page, "Pending Moon");
   await checkAddressTarget(page, "Held Moon", "sell");
+  // The check above pressed it: "Address copied" stands in for its name for a moment.
+  await page.getByRole("button", { name: "Copy Held Moon address" }).waitFor();
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     const title = (name: string) => page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address` }) })
@@ -237,6 +223,7 @@ test("phone: touch-dragging the market cap handles filters the Launches lane", a
   assert.ok(boxes.every((box) => box.width >= 44 && box.height >= 44));
   await swipe(page, left, y, (right - left) * 0.22, 0);
   await swipe(page, right, y, (right - left) * -0.75, 0);
+  // Straight after the drag, as a quick thumb does.
   await page.getByRole("button", { name: "Apply", exact: true }).tap();
   await cap.waitFor({ state: "hidden" });
   await row("MOON").waitFor({ state: "hidden" });
@@ -594,8 +581,8 @@ test("phone: the Quick Buy sheet applies its currency and amount to curve and gr
   await home.row("MOON").waitFor();
 
   await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: "Quick Buy Settings" }).click();
-  const sheet = home.page.getByRole("dialog", { name: "Quick Buy Settings" });
+  await home.page.getByRole("menuitem", { name: "Buy preset" }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Buy preset" });
   await sheet.waitFor();
   await sheet.getByRole("radio", { name: /^Pay with USDC/ }).tap();
   const field = sheet.getByRole("textbox", { name: "Amount" });
@@ -622,8 +609,8 @@ test("phone: the Quick Buy sheet applies its currency and amount to curve and gr
   assert.equal(await home.page.getByText(/No market|no_pool/).count(), 0);
 });
 
-// A bonding coin's one-tap buy: the curve runner builds the sponsored curve buy (the stub's curve-buy route), waits
-// for the trade wallet, and asks it once. No swap quote is read for a coin on its curve.
+// A bonding coin's one-tap buy: it is priced on its curve and leaves in a batch, for which the wallet is
+// asked once. No swap quote is read for a coin on its curve.
 for (const frame of ["phone", "desktop"] as const) {
   test(`${frame}: a bonding coin's one-tap buy takes its curve, never the swap route`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true });
@@ -641,7 +628,7 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(request.kind, "signTransaction");
     await home.expectNoDialog();
     assert.equal(quotes.length, 0, "no swap quote for a coin on its curve");
-    assert.deepEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["sponsor MOON"], "one curve build for MOON");
+    assert.deepEqual((await stub.trades()).map((each) => `${each.kind} ${each.symbol}`), ["batch MOON"], "one build for MOON");
     assert.equal(home.wallet.requests().length, 1, "one signing request");
     assert.equal(await home.page.getByText(/No market|no_pool|did not connect/).count(), 0);
     await home.wallet.reject();
@@ -658,7 +645,7 @@ for (const frame of ["phone", "desktop"] as const) {
     let reads = 0;
     home.page.on("request", (request) => {
       if (!request.url().endsWith(".LedgerService/BatchGetObjects")) return;
-      if (Buffer.from(request.postData() ?? "", "base64").includes(launchId)) reads += 1;
+      if (request.postDataBuffer()?.includes(launchId)) reads += 1;
     });
     await home.quickBuy("MOON");
     await home.wallet.next(15_000);
@@ -672,7 +659,7 @@ for (const frame of ["phone", "desktop"] as const) {
       if (kinds.includes("execute MOON") && (await pill.getAttribute("aria-busy")) !== "true") break;
       await home.page.waitForTimeout(200);
     }
-    assert.deepEqual(kinds, ["sponsor MOON", "execute MOON"], "the signed curve buy executed on the stub node");
+    assert.deepEqual(kinds, ["batch MOON", "execute MOON"], "the signed curve buy executed on the stub node");
     assert.notEqual(await pill.getAttribute("aria-busy"), "true", "the pill is free again");
     assert.equal(home.wallet.requests().length, 1, "one signing request");
   });
@@ -806,8 +793,12 @@ test("phone: the Top 10 scrolls between the wallet and tabs, then scrolls away",
     assert.ok(await first.locator(".ticker").evaluate(symbol => symbol.scrollWidth <= symbol.clientWidth + 1));
     assert.ok(await topTen.evaluate(strip => strip.scrollWidth > strip.clientWidth));
   }
-  await topTen.evaluate(strip => { strip.scrollLeft = strip.scrollWidth; });
-  assert.ok(await topTen.evaluate(strip => strip.scrollLeft > 0));
+  // The strip goes round by itself, except with reduced motion. A finger still moves it.
+  const leader = topTen.getByRole("link").first();
+  const atRest = (await leader.boundingBox())!;
+  await swipe(page, 300, atRest.y + atRest.height / 2, -160, 0);
+  const swiped = (await leader.boundingBox())!;
+  assert.ok(swiped.x <= atRest.x - 100, `the swipe moved the Top 10 from ${atRest.x} to ${swiped.x}`);
   await page.evaluate(() => window.scrollBy(0, 160));
   await page.waitForFunction(() => window.scrollY > 120);
   const pinned = await tabs.boundingBox();
@@ -825,6 +816,7 @@ test("phone: Profile opens live service details, refreshes and restores focus wi
   await profile.tap();
   const item = page.getByRole("menuitem", { name: /^Service status:/ });
   await item.locator('[data-tone="healthy"]').waitFor();
+  await passDoubleTap(page);
   await item.tap();
   const sheet = page.getByRole("dialog", { name: "Service status" });
   await sheet.getByText("Services online", { exact: true }).waitFor();
@@ -847,7 +839,7 @@ test("phone: Back in every sheet the profile menu opens returns to it, and Close
   const menu = page.getByRole("menu", { name: "Profile menu", exact: true });
   await profile.tap();
   for (const [item, title] of [
-    ["Quick buy settings", "Quick Buy Settings"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
+    ["Buy preset", "Buy preset"], ["Display", "Display"], ["Theme", "Theme"], ["Sound", "Sound"], [/^Service status/, "Service status"],
   ] as const) {
     const sheet = page.getByRole("dialog", { name: title, exact: true });
     await menu.getByRole("menuitem", { name: item, exact: true }).tap();
@@ -870,6 +862,7 @@ test("phone: guests can check a price delay in Profile and see it recover in the
   await profile.click();
   const item = page.getByRole("menuitem", { name: /^Service status:/ });
   await item.locator('[data-tone="degraded"]').waitFor();
+  await passDoubleTap(page);
   await item.click();
   const sheet = page.getByRole("dialog", { name: "Service status" });
   await sheet.getByText(/Prices may be delayed/).waitFor();

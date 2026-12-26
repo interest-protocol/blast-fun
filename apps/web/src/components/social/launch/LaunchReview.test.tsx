@@ -44,7 +44,7 @@ test("the launch sheet shows progress and wallet prompts only: no second Launch 
   const running = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={state} />);
   assert.doesNotMatch(running, />Launch</);
   assert.doesNotMatch(running, /You pay/);
-  assert.match(running, /Follow your wallet’s prompts/);
+  assert.match(running, /Approve each step in your wallet/);
   const failed = renderToStaticMarkup(<LaunchSheet onLaunch={() => undefined} state={{ ...state, publishError: "Rejected in the wallet." }} />);
   assert.match(failed, />Resume launching</);
   assert.match(failed, /class="cr-launch-error[^"]*" role="alert"/);
@@ -80,7 +80,7 @@ test("the gas sheet copies the full launching address and resumes the same draft
   assert.equal(container.querySelector("h2")?.textContent, "Deposit 1.98 SUI");
   assert.match(container.textContent ?? "", /Scan to deposit SUI on the Sui network/);
   // Every error shown keeps its code, on its own quieter line.
-  assert.match(container.querySelector(".err-code")?.textContent ?? "", /insufficient_gas/);
+  assert.match(container.querySelector("[data-diagnostic]")?.getAttribute("data-diagnostic") ?? "", /insufficient_gas/);
   assert.ok(container.querySelector('svg[aria-label="Deposit address QR code"]'));
   const copy = container.querySelector<HTMLButtonElement>('[title="Copy deposit address"]');
   assert.ok(copy);

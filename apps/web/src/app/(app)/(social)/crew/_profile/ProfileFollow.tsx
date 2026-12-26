@@ -21,7 +21,7 @@ export type IdentityProfile = Pick<SocialProfile, "callsign" | "display_name" | 
  * changes at once; a refusal puts it back and a toast says why, so nothing
  * around the button moves.
  */
-export function ProfileFollow({ callsign, undo = false, followingHint, size }: Readonly<{ callsign: string; undo?: boolean; followingHint?: boolean; size?: "sm" | "lg" }>) {
+export function ProfileFollow({ callsign, undo = false, followingHint }: Readonly<{ callsign: string; undo?: boolean; followingHint?: boolean }>) {
   const gate = useSignInGate();
   const store = useViewerStateStore();
   const following = useViewerFollow({ kind: "account", callsign }) ?? followingHint;
@@ -49,7 +49,6 @@ export function ProfileFollow({ callsign, undo = false, followingHint, size }: R
   }
   return (
     <><span role="status" className="sr">{announcement}</span><ProfileFollowView
-      size={size}
       undo={undo}
       callsign={callsign}
       following={gate.sessionPending ? undefined : following}

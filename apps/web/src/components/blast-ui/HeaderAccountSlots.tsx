@@ -33,12 +33,11 @@ export function HeaderPendingProfile() {
 
 export function HeaderWalletFeedback({ error, accountError }: Readonly<{ error: boolean; accountError?: string }>) {
   if (!error) return <span data-header-wallet=""><HeaderWalletSkeleton /></span>;
-  const message = accountError ?? diagnosticMessage("Account unavailable", { code: "account_read_failed" });
+  const message = accountError ?? diagnosticMessage("Your account couldn’t load", { code: "account_read_failed" });
   const { text, detail } = splitDiagnostic(message);
   return (
-    <span className={styles.headerWalletFeedback} data-header-wallet="" role="status" title={text}>
-      Account unavailable
-      {detail && <span className="err-code">{detail}</span>}
+    <span className={styles.headerWalletFeedback} data-diagnostic={detail ?? undefined} data-header-wallet="" role="status" title={text}>
+      Account couldn’t load
     </span>
   );
 }

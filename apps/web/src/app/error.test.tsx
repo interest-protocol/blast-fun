@@ -33,7 +33,7 @@ test("the error page loads its frame when something failed, not with every page"
   t.after(() => act(() => root.unmount()));
   await act(async () => root.render(<RootError error={new Error("broken")} retry={() => {}} />));
   await waitFor(() => container.querySelector('header a[aria-label="Blast home"]'), "the frame");
-  assert.match(container.querySelector("main")?.textContent ?? "", /This page could not load/);
+  assert.match(container.querySelector("main")?.textContent ?? "", /This page couldn’t load/);
   assert.equal(frames, 1);
 });
 
@@ -77,7 +77,7 @@ test("the message and its two ways on stand there while the frame is on its way"
   t.after(() => act(() => root.unmount()));
   await act(async () => root.render(<RootError error={new Error("broken")} retry={() => {}} />));
   const shown = () => [container.querySelector("[data-blast-ui] h1")?.textContent, ...Array.from(container.querySelectorAll("main :is(a, button)"), (control) => control.textContent)];
-  assert.deepEqual(shown(), ["This page could not load", "Try again", "Back to Home"]);
+  assert.deepEqual(shown(), ["This page couldn’t load", "Try again", "Back to Home"]);
   await act(async () => arrive());
   await waitFor(() => container.textContent?.startsWith("the frame"), "the frame");
   assert.equal(container.querySelectorAll("main").length, 1, "the message is there once");

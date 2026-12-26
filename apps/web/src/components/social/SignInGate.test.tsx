@@ -107,8 +107,8 @@ test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the s
   const claims = shellAt("/claims", <SocialShell rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(claims, /data-no-aside="true"/);
   assert.doesNotMatch(claims, /<p>Rail<\/p>/);
-  // Invites still uses its right column for the watchlist.
-  const filled = shellAt("/invites", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
+  // A presale uses its right column.
+  const filled = shellAt("/presale/project", <SocialShell banner={<p>Notice</p>} rail={<p>Rail</p>}>main</SocialShell>);
   assert.match(filled, /<p>Notice<\/p><div[^>]*id="view"/);
   assert.match(filled, /<aside aria-label="What&#x27;s happening".*<p>Rail<\/p>/s);
 });

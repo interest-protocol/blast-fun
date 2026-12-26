@@ -117,7 +117,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   assert.equal(button().textContent, "Add 50 USDC");
   // Nothing was pressed, so the card never says "Nothing was sent"; the sentence says it all, so no code follows.
   assert.match(container.textContent!, /No single coin covers \$50\.00\. Most: \$7\.\d\d in SUI\. Add 50 USDC to continue\./);
-  assert.doesNotMatch(container.textContent!, /Code:/);
+  assert.match(container.innerHTML, /data-diagnostic=\"Code: insufficient_balance\.\"/);
   assert.doesNotMatch(container.textContent!, /Nothing was sent/);
 
   // Hidden balances: neither what the wallet holds nor what it is short of shows.
@@ -126,7 +126,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   t.after(() => { setShellPref("amountsHidden", false); document.body.removeAttribute("data-blast-ui"); });
   await act(async () => setShellPref("amountsHidden", true));
   assert.equal(button().textContent, "Add funds");
-  assert.match(container.textContent!, /No swap covers this launch\.(?! ?Code:)/);
+  assert.match(container.innerHTML, /data-diagnostic="Code: insufficient_balance\."[^>]*>No swap covers this launch\.</);
   assert.doesNotMatch(container.textContent!, /7\.\d\d|Add 50 USDC/);
   // A swap that moves the price too far is a risk, not a balance: its figure stays.
   sui = 30_000_000_000n;
@@ -134,7 +134,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   client.clear();
   await show({ walletSigner: "privy" });
   await planned();
-  assert.match(container.textContent!, /Paying with SUI moves its price 4\.5%, over the 3% limit\.(?! ?Code:)/);
+  assert.match(container.innerHTML, /data-diagnostic="Code: insufficient_balance\."[^>]*>Paying with SUI moves its price 4\.5%, over the 3% limit\.</);
   assert.doesNotMatch(container.textContent!, /Add 50 USDC/);
   await act(async () => setShellPref("amountsHidden", false));
   impactBps = 10;
@@ -145,7 +145,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
     client.clear();
     await show({ walletSigner: "privy" });
     await waitFor(() => button().textContent === "Try the swap quote again", `the wallet read: ${failure}`);
-    assert.match(container.textContent!, /Code: service_unavailable\./);
+    assert.match(container.innerHTML, /data-diagnostic=\"Code: service_unavailable\.\"/);
     wallet = "read";
     await act(async () => button().click());
     await planned();
@@ -157,7 +157,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   client.clear();
   await show({ walletSigner: "privy", rules: { ...rules, creation_fee: "1000000000" }, draft: { ...draft, first_buy: 0 } });
   await planned();
-  assert.match(container.textContent!, /Add 2 SUI to continue\.(?! ?Code:)/);
+  assert.match(container.innerHTML, /data-diagnostic="Code: insufficient_balance\."[^>]*>Add 2 SUI to continue\.</);
   assert.equal(button().textContent, "Add 2 SUI");
 
   // Creator fees to an X account: the server needs that launch's digest and refuses a swap, so the card keeps today's way.
