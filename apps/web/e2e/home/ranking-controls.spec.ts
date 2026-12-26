@@ -267,6 +267,8 @@ for (const frame of ["desktop", "phone"] as const) {
       await home.live({ scope: "home:graduated" });
     }
     await home.live();
+    // A launch from before the page follows its lanes never glows, and the socket can be fresh sooner than that.
+    if (frame === "phone") await page.locator('[data-phone-home][data-feed-live="true"]').waitFor();
     const bursts = page.locator('.blast-energy[data-cue="spawn"]');
     assert.equal(await bursts.count(), 0);
     await page.evaluate(() => {
