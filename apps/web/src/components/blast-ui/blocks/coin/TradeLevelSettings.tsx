@@ -246,8 +246,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   const { reset, visibility } = overlays;
   const [info, setInfo] = useState(false);
   const turn = useRef<HTMLButtonElement>(null);
-  const opener = useRef<HTMLButtonElement>(null);
-  const [anchor] = useState(() => overlaysAnchor(() => opener.current));
+  const [anchor] = useState(overlaysAnchor);
   /** The guide's button and its way back stand in one place, so the keyboard stays on whichever is there. */
   function show(next: boolean) {
     flushSync(() => setInfo(next));
@@ -280,7 +279,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
     </KitSheetPopup>
   </KitSheet>;
   return <KitPopover onOpenChange={onOpenChange}>
-    <KitPopoverTrigger ref={opener} render={trigger} />
+    <KitPopoverTrigger ref={anchor.hangOn} render={trigger} />
     <KitPopoverPanel beside anchor={anchor} sideOffset={PANEL_OFFSET} className={styles.panel} title={title} end={action}>{controls}{footer}</KitPopoverPanel>
   </KitPopover>;
 }
