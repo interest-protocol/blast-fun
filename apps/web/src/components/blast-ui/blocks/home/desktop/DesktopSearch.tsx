@@ -92,7 +92,12 @@ export function DesktopSearch({ opener, query, onQueryChange, open, onOpenChange
       </KitWindowTrigger>}
       <KitWindowPopup
         className={styles.searchDialog}
-        finalFocus={() => from.current?.isConnected ? from.current : trigger.current}
+        finalFocus={() => {
+          // A window opened as this one closes (Swap by its key) keeps the focus it has.
+          const next = document.activeElement?.closest('[role="dialog"]');
+          if (next && !next.contains(input.current)) return false;
+          return from.current?.isConnected ? from.current : trigger.current;
+        }}
         initialFocus={phone ? input : () => focusForTyping(input.current)}
         title="Search"
         wide

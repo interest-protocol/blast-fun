@@ -253,7 +253,7 @@ function RailMore({ current, trigger, onFeedback }: Readonly<{
       trigger={<BlastMenuTrigger render={<BoardAction ref={trigger} surface="navigation" />} data-more-navigation="" aria-keyshortcuts={railKeys && keyShortcuts(railKeys.more)} aria-label="More" title={tipWithKey("More", railKeys?.more)} className={styles.navItem} data-current={isMoreTool(current) || undefined}><DotsIcon /></BlastMenuTrigger>}
     >
       {MORE_TOOLS.map(({ href, Icon, item, label }) => (
-        <BlastMenuLinkItem closeOnClick aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch={false} />}>
+        <BlastMenuLinkItem closeOnClick aria-current={current === item ? "page" : undefined} className={styles.mitem} key={href} render={<Link href={href} prefetch />}>
           <Icon />
           {label}
         </BlastMenuLinkItem>

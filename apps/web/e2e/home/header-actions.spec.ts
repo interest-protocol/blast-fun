@@ -93,6 +93,13 @@ function assertBox(actual: Box | null, expected: Box | null, description: string
   }
 }
 
+/** A phone's Sign in and Retry are drawn 32px tall in the 44px portfolio's place: same width, same middle, and no third height. */
+function assertSlot(actual: Box | null, expected: Box | null, description: string) {
+  assert.ok(actual && expected, `${description}: both boxes must exist`);
+  assert.ok([32, 44].some((height) => Math.abs(actual.height - height) < 1), `${description}: ${actual.height}px tall`);
+  assertBox({ ...actual, y: actual.y + actual.height / 2, height: 0 }, { ...expected, y: expected.y + expected.height / 2, height: 0 }, description);
+}
+
 function assertHomeControls(frames: Frame[], settled: Frame, desktop: boolean) {
   assert.equal(settled.navigation.length, desktop ? 7 : 5);
   assert.ok(frames.some(frame => frame.tabs));
@@ -185,7 +192,7 @@ for (const frame of ["desktop", "phone"] as const) {
       assert.ok(state);
       assert.equal(state.legacyReady, false, "the older-browser handoff keeps the fallback");
       assert.equal(state.accounts.length, 1, "only one account group is visible");
-      if (frame === "phone") assertBox(state.accounts[0], accountBox, "Phone portfolio while Home streams");
+      if (frame === "phone") assertSlot(state.accounts[0], accountBox, "Phone portfolio while Home streams");
       assert.equal(state.boxes.length, 1, "only one Launch is visible");
       assertBox(state.boxes[0], settled, "Launch while Home streams (" + phase + ")");
     }
@@ -440,7 +447,7 @@ test("Signals: Retry and the phone portfolio share one slot", async (t) => {
   await page.reload({ waitUntil: "domcontentloaded" });
   const retry = page.getByRole("button", { name: "Try again: your account" });
   await retry.waitFor();
-  assertBox(await retry.boundingBox(), settled, "Retry account");
+  assertSlot(await retry.boundingBox(), settled, "Retry account");
   await retry.click();
   await portfolio.waitFor();
   assertBox(await portfolio.boundingBox(), settled, "Portfolio after retry");

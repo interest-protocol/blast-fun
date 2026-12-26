@@ -295,12 +295,15 @@ export function readRoutes(): Route[] {
         const startingTotal = before + sui * SUI_USD + usdc;
         const move24h = day && { usd: day.usd, pct: Number((day.usd / startingTotal * 100).toFixed(2)) };
         const summary = r.url.searchParams.get("view") === "summary";
+        // As on the real server: the full read is a few checkpoints newer than the short one, and a read's price time is its oldest price's, which stands and then jumps.
+        const checkpoint = summary ? "100" : "102";
+        const pricesAt = Math.floor((Date.now() - 5_000) / 10_000) * 10_000;
         return json(checked(socialPortfolioSchema, {
           ...(summary ? { coin_summary: { value_usd: usd(value), has_priced_holdings: held.length > 0, known_value_usd: usd(value), today: day, ...(r.url.searchParams.get("move_24h") === "1" ? { move_24h: move24h } : {}) } } : {}),
-          wallet_sync: { status: "ready", checkpoint: "100", as_of_ms: Date.now() - 1_000 },
+          wallet_sync: { status: "ready", checkpoint, as_of_ms: Date.now() - 1_000 },
           balances: { sui: { atoms: String(BigInt(Math.round(sui * 1e9))), usd: usd(sui * SUI_USD) }, usdc: { atoms: String(usdc * 1e6), usd: usd(usdc) } },
           positions: [], commitments: { committed_usd: "0.00", claimable_usd: "0.00" }, coins: summary ? [] : coins, vesting: { has_schedule: false, href: null },
-          totals: { people: 0, volume_usd: "0.00" }, trend: { days: 30, points: [], change_bps: null }, prices_as_of_ms: Date.now() - 5_000, unavailable: [],
+          totals: { people: 0, volume_usd: "0.00" }, trend: { days: 30, points: [], change_bps: null }, prices_as_of_ms: pricesAt, unavailable: [],
         }));
       }),
     },

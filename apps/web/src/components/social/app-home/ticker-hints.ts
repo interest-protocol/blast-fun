@@ -28,8 +28,8 @@ export type TickerHint = Readonly<{
 }>;
 
 /*
- * Marks, scaled to Blast's market in December 2026: a launch opens near $1.2K market cap and a coin
- * half way up its curve is near $17K, so a few hundred dollars in five minutes is already a crowd.
+ * Marks, scaled to Blast's market in December 2026: a default launch opens near $1K market cap, is near $6K half
+ * way up its curve and graduates near $15K, so a few hundred dollars in five minutes is already a crowd.
  */
 /** Bonding marks (bps). 90% and bonding itself flash gold, as the rows' rings do. */
 export const BONDING_MARKS = [5_000, 7_500, 9_000] as const;

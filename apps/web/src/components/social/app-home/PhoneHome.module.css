@@ -8,6 +8,10 @@
 }
 
 /* Launches: the lanes take the height the screen has left, down to the lane pill. */
+.paged {
+  --held-news-foot: 8.625rem;
+}
+
 .paged,
 .paged .section {
   display: flex;

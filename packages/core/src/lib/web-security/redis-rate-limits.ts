@@ -298,7 +298,10 @@ export class RedisRateLimitEnforcer implements RateLimitPort {
         String(buckets.length + 1),
       );
     }
-    const raw = await consumeScript(redis ?? this.#redis, keys, arguments_);
+    const raw = await consumeScript(redis ?? this.#redis, keys, arguments_, {
+      // Counting one request twice is the strict side; a nonce sent twice would refuse its own request as a replay.
+      repeatable: nonce === undefined,
+    });
     if (nonce !== undefined && isReplayReply(raw))
       throw new GatewayReplayError();
     const reply = quotaDecisionReply(

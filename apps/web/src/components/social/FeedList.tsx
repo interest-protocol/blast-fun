@@ -2,11 +2,11 @@
 
 import clsx from "clsx";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { PeopleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { isPinnablePresale } from "@blast/core/web/contracts/presales.ts";
 import { ProfileActivity } from "./post/own-profile-activity.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonRegion } from "#web/components/blast-ui/Skeleton.tsx";
 import { diagnosticMessage, PublicError } from "#web/lib/errors.ts";

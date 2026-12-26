@@ -8,7 +8,7 @@ import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade
 import { BATCH_COIN, batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType, FIXTURE_SUI, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk } from "./batch-send.ts";
-import { adoptSentTrades } from "./sent-trades.ts";
+import { adoptSentTrades, sentTrades } from "./sent-trades.ts";
 
 const WALLET = normalizeSuiAddress("0xe1");
 const OTHER = normalizeSuiAddress("0xe2");
@@ -173,7 +173,15 @@ test("a round that landed comes back as Sui ran it, once, and is forgotten", asy
   const wallet = normalizeSuiAddress("0xe3");
   const world = worldOf("privy", wallet);
   const batch = await signed(world, [MOON, NOVA], wallet);
+  // A page that closes while it is on its way finds it again only when it was written down before.
+  const { execute } = world;
+  let kept: readonly string[] = [];
+  world.execute = (digest) => {
+    kept = sentTrades(wallet).map((sent) => sent.digest);
+    return execute(digest);
+  };
   const end = await sendBatch(world.deps, batch, wallet, COINS);
+  assert.deepEqual(kept, [batch.digest], "kept before it goes out");
   assert.ok(end.status === "landed" && end.transaction.digest === batch.digest);
   assert.deepEqual([world.sent, world.moved], [[batch.digest], 1]);
   assert.deepEqual(adoptSentTrades(wallet), []);
@@ -188,14 +196,18 @@ test("a round Sui refused names the trade it stopped in", async () => {
     const world = worldOf();
     world.outcome = () => ran as ReturnType<World["outcome"]>;
     const batch = await signed(world);
-    assert.deepEqual(await sendBatch(world.deps, batch, WALLET, COINS), { status: "failed", digest: batch.digest, coin, busy });
+    const end = await sendBatch(world.deps, batch, WALLET, COINS);
+    assert.ok(end.status === "failed");
+    assert.deepEqual([end.digest, end.coin, end.busy, end.transaction?.digest], [batch.digest, coin, busy, batch.digest]);
   }
 });
 
-test("a round the sponsor turned away was never sent, so it may be tried again", async () => {
-  const world = worldOf();
+test("a round the sponsor turned away was never sent, so it may be tried again, and nobody looks for it", async () => {
+  const wallet = normalizeSuiAddress("0xe9");
+  const world = worldOf("privy", wallet);
   world.execute = () => Response.json({ error: { code: "reservation_expired", message: "no" } }, { status: 409 });
-  assert.equal(await why(sendBatch(world.deps, await signed(world), WALLET, COINS)), "unused");
+  assert.equal(await why(sendBatch(world.deps, await signed(world, [MOON, NOVA], wallet), wallet, COINS)), "unused");
+  assert.deepEqual(sentTrades(wallet), []);
 });
 
 test("a lost answer is no proof: the round stays open until Sui shows it", async (t) => {
@@ -209,6 +221,7 @@ test("a lost answer is no proof: the round stays open until Sui shows it", async
   await pass(t.mock.timers, 50_000);
   const end = await sending;
   assert.ok(end.status === "sent");
+  assert.equal(sentTrades(WALLET).some(({ sellAll }) => sellAll), false, "one-tap trades are no Sell all");
   assert.equal(await end.check(), "pending");
   world.outcome = () => RAN_WELL;
   assert.deepEqual([await end.check(), await end.check()], ["confirmed", "confirmed"]);
@@ -276,5 +289,5 @@ test("a round whose coin another transaction used up can never run, and says so 
   const batch = await signed(world);
   const sending = sendBatch(world.deps, batch, WALLET, COINS);
   await pass(t.mock.timers, 8_000);
-  assert.deepEqual(await sending, { status: "failed", digest: batch.digest, coin: null, busy: false });
+  assert.deepEqual(await sending, { status: "failed", digest: batch.digest, coin: null, busy: false, transaction: null });
 });

@@ -15,7 +15,7 @@ import { WHY_MAX_CODE_POINTS } from "@blast/core/modules/social/whys/validate.ts
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 
-import { aggregatorDown, eventually, openHome, stub, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
+import { eventually, openHome, stub, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
@@ -98,8 +98,12 @@ for (const frame of FRAMES) {
 
     // The coin moves, so does what the thesis made of it.
     await posts.live();
-    await stub.tick({ symbol: "MOON", capPct: 100 });
-    await eventually(async () => /6\.8×/.test(await best.innerText()), "the live result");
+    // The posts' coins join the live stream after the tab opens, and it keeps nothing for them: said until it is heard.
+    const { cap } = await stub.tick({ symbol: "MOON", capPct: 100 });
+    await eventually(async () => {
+      await stub.tick({ symbol: "MOON", cap });
+      return /6\.8×/.test(await best.innerText());
+    }, "the live result");
 
     const rocket = best.getByRole("button", { name: /^Rocket, / });
     await rocket.click();
@@ -172,8 +176,11 @@ for (const frame of FRAMES) {
     const link = coinLink(posts.post(MOON_POST));
     await eventually(async () => marketCap(await link.getAttribute("aria-label")) !== undefined, "MOON's market cap on its post");
     const before = marketCap(await link.getAttribute("aria-label"));
-    await stub.tick({ symbol: "MOON", capPct: 25, change: 41.5 });
-    await eventually(async () => marketCap(await link.getAttribute("aria-label")) !== before, "MOON's market cap to move");
+    const { cap } = await stub.tick({ symbol: "MOON", capPct: 25, change: 41.5 });
+    await eventually(async () => {
+      await stub.tick({ symbol: "MOON", cap, change: 41.5 });
+      return marketCap(await link.getAttribute("aria-label")) !== before;
+    }, "MOON's market cap to move");
     assert.match((await link.getAttribute("aria-label")) ?? "", /\+41\.5%/);
   });
 
@@ -258,7 +265,6 @@ test("desktop: the rail aligns with the first thesis and lists the most traded c
 test("desktop: Shift-click on a post opens the amount picker without signing", async (t) => {
   const posts = await openPosts(t, "desktop", { signedIn: true, waitForLive: false });
   assert.ok(posts);
-  await aggregatorDown(posts.page);
   const pill = posts.post(AUG_POST).getByRole("button", { name: /^Quick buy/ });
   await pill.hover();
   await posts.page.getByText("Shift-click to set the amount", { exact: true }).filter({ visible: true }).waitFor();

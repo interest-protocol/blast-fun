@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { heard, COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
@@ -297,6 +297,9 @@ test("phone: opening a coin clears the sticky header and Back restores the Home 
     await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), top);
     assert.equal(await page.evaluate(() => window.scrollY), top);
     await link.tap();
+    // The opening skeleton hands over to the page: measure the page.
+    await page.waitForURL((url) => url.pathname.startsWith("/coin/"));
+    await page.locator("[data-coin-page]").waitFor();
     const identity = page.locator("[data-coin-identity]");
     await identity.waitFor();
     const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
@@ -363,10 +366,12 @@ async function checkPhoneChart(row: Locator) {
 /** Home's lanes say fast growth in the holder label; a loss is not said there. The phone also rotates its figures. */
 async function expectHolders(row: Locator, frame: Frame, count: number, change?: number, paused = false) {
   const state = frame === "phone" && paused ? "attached" : "visible";
+  // A phone row turns up to four figures through one slot, 3 s each.
+  const timeout = 15_000;
   const growth = change && change > 0 ? `, ${change} more in the last 5 minutes` : "";
   const label = `${count} holders${growth}`;
-  if (change === undefined) await row.locator(`[title^="${count} holders"]`).waitFor({ state });
-  else await row.getByTitle(label, { exact: true }).waitFor({ state });
+  if (change === undefined) await row.locator(`[title^="${count} holders"]`).waitFor({ state, timeout });
+  else await row.getByTitle(label, { exact: true }).waitFor({ state, timeout });
 }
 
 type SeenPop = Readonly<{ row: string | null; animation: string }>;
@@ -614,14 +619,15 @@ for (const frame of FRAMES) {
     const moon = home.row("MOON");
     await moon.waitFor();
     await stub.tick({ symbol: "MOON", holders: 321, volume: 723 });
-    await expectHolders(moon, frame, 321, 281);
+    // Growth comes with Home's read only: the release of 24 December (#1606) kept the live servers' older lane format.
+    await expectHolders(moon, frame, 321);
     await moon.locator('[title="24h volume: $723"]').waitFor();
     const cap = await stub.tick({ symbol: "MOON", capPct: 20, marketOnly: true });
     await eventually(async () => {
       const shown = marketCap(await rowText(moon));
       return shown !== undefined && Math.abs(shown - cap.cap) / cap.cap < 0.006;
     }, "the price-only update changes market cap");
-    await expectHolders(moon, frame, 321, 281);
+    await expectHolders(moon, frame, 321);
     await moon.locator('[title="24h volume: $723"]').waitFor();
 
     await home.context.setOffline(true);
@@ -834,7 +840,7 @@ for (const frame of FRAMES) {
     const moving = waitForRowSlide(home.page, original);
     await stub.addCoin({ lane: "new", symbol: "COMET", name: "Comet" });
     const comet = home.page.getByRole("link", { name: /Comet/ }).first();
-    await comet.waitFor();
+    await showNewCoin(home.page, comet);
     await moving;
     assert.equal(await moon.evaluate((element, previous) => element === previous, original), true, "moving an existing row keeps its DOM identity");
     await home.page.waitForFunction((node) => node.closest("[data-list-row]")?.getAnimations().length === 0, original);
@@ -1008,7 +1014,8 @@ for (const frame of FRAMES) {
       const server = socket.connectToServer();
       socket.onMessage((raw) => {
         const request = JSON.parse(String(raw));
-        if (request.op === "set" && request.trade_cues && request.price_coins?.includes(coin.coinType)) watching = true;
+        // Home's own lanes ask for August too: only Trending's request, the latest one, can draw its trades.
+        if (request.op === "set") watching = !!request.trade_cues && !!request.home_rank && !!request.price_coins?.includes(coin.coinType);
         server.send(raw);
       });
       server.onMessage((raw) => {
@@ -1083,7 +1090,8 @@ for (const frame of FRAMES) {
     assert.ok(revealWallet);
     revealWallet();
     await home.page.getByRole("link", { name: /^0x77…7771 bought 0\.000000001 SUI of August/ }).waitFor();
-    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.01 AUG$/);
+    // No live server sends a trade's fee yet (release of 24 December, #1606), so the line leaves it out.
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", /^Cetus · .+ UTC$/);
     assert.equal(await line.getAttribute("class"), animation, "enriching the same buy keeps its ticker animation");
     assert.equal(await pop.count(), 0, "the second source did not flash the trade again");
     assert.ok(sendAggregateBuy);
@@ -1174,7 +1182,8 @@ for (const frame of FRAMES) {
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
       animation.effect?.getTiming().duration === 8_000)), "the visible buy has a progress line");
-    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.003 SUI$/);
+    // No live server sends a trade's fee yet (release of 24 December, #1606), so the line leaves it out.
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", /^\w+ \d+, \d\d:\d\d UTC$/);
 
     await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });
     await home.page.getByRole("link", { name: /sold Pico for 7 SUI/ }).waitFor();
@@ -1228,7 +1237,7 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought\s+AUG/ });
+    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought .*AUG/ });
     await Promise.all([
       home.wallet.approve(),
       home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
@@ -1240,7 +1249,7 @@ for (const frame of FRAMES) {
       assert.ok(box);
       await home.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     }
-    const fill = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
+    const fill = await expectTradeReceipt(home.page, /Bought .*AUG/, request);
     assert.equal(await receipt.filter({ visible: true }).count(), 1);
     const receiptBox = await fill.boundingBox();
     const dock = await (frame === "phone" ? lanePill(home.page) : home.page.locator("[data-shell-dock]")).boundingBox();
@@ -1251,8 +1260,8 @@ for (const frame of FRAMES) {
     const ticker = home.page.locator("[data-home-live-trade]").filter({ visible: true });
     await ticker.waitFor();
     assert.equal(await fill.isVisible(), true, "the receipt and public ticker can appear together");
-    assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
-    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
+    assert.ok((await fill.evaluate(heard)).startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "batch", "execute"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
   });
 
@@ -1288,7 +1297,7 @@ for (const frame of FRAMES) {
     await home.quickBuy("MOON");
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();
-    await expectTradeReceipt(home.page, /Bought\s+MOON/, request, "suivision");
+    await expectTradeReceipt(home.page, /Bought .*MOON/, request, "suivision");
   });
 
   test(`${frame}: a signer the account does not list reconnects on the tap, then the next tap buys`, async (t) => {
@@ -1362,7 +1371,7 @@ for (const frame of FRAMES) {
     await home.wallet.next(15_000);
     await home.wallet.reject();
     await waitForToast(home.page, /didn.t confirm it/i, 10_000);
-    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create"]);
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "batch"]);
   });
 }
 
@@ -1409,10 +1418,15 @@ for (const frame of FRAMES) {
   test(`${frame}: New ranks by live progress, then by launch time`, async (t) => {
     const home = await openHome(t, { frame, reducedMotion: true, autoTicker: false });
     await home.live({ scope: "home:new" });
+    // Home's page is kept for 30 seconds, so it can still hold the figures the run before left: start from newer ones.
+    await stub.tick({ symbol: "RAD", capPct: 0, progress: 32 });
+    await stub.tick({ symbol: "MOON", capPct: 0, progress: 24 });
     await eventually(() => above(home, "RAD", "MOON"), "older RAD at 32% leads MOON at 24%");
     await stub.tick({ symbol: "MOON", capPct: 0, progress: 32 });
+    if (frame === "phone") await showNewOrder(home.page);
     await eventually(() => above(home, "MOON", "RAD"), "newer MOON wins a tie");
     await stub.tick({ symbol: "RAD", capPct: 0, progress: 48 });
+    if (frame === "phone") await showNewOrder(home.page);
     await eventually(() => above(home, "RAD", "MOON"), "older RAD at 48% leads again");
   });
 
@@ -1424,8 +1438,10 @@ for (const frame of FRAMES) {
     await home.live({ scope: "home:graduating" });
     assert.ok(await above(home, "SNOW", "STONE"));
     await stub.tick({ symbol: "SNOW", capPct: 0, progress: 90 });
+    if (frame === "phone") await showNewOrder(home.page);
     await eventually(() => above(home, "STONE", "SNOW"), "Snowball falls below Stone Cut after a sell");
     await stub.tick({ symbol: "SNOW", capPct: 0, progress: 99 });
+    if (frame === "phone") await showNewOrder(home.page);
     await eventually(() => above(home, "SNOW", "STONE"), "Snowball moves back above Stone Cut after a buy");
   });
 }
@@ -1601,6 +1617,8 @@ for (const frame of FRAMES) {
 
     rejectFilter = true;
     const rejectedRefresh = page.waitForResponse((response) => response.status() === 400 && isFiltered(new URL(response.url())));
+    // The next refresh is timed from the read above, once React has taken it in.
+    await page.waitForTimeout(500);
     await page.clock.fastForward(30_001);
     await rejectedRefresh;
     const stale = page.locator('button[aria-description*="Showing older filter results"]');
@@ -1701,11 +1719,11 @@ test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   await page.keyboard.press("Escape");
   await keys.waitFor({ state: "hidden" });
 
-  const sound = page.getByRole("button", { name: "Sound", exact: true });
   await press("m");
-  await sound.and(page.locator('[aria-pressed="true"]')).waitFor();
-  await press("m");
-  await sound.and(page.locator('[aria-pressed="false"]')).waitFor();
+  const sound = page.getByRole("dialog", { name: "Sound", exact: true });
+  await sound.waitFor();
+  await page.keyboard.press("Escape");
+  await sound.waitFor({ state: "detached" });
 
   await press("s");
   const swap = page.getByRole("dialog").filter({ hasText: /swap/i }).first();
@@ -1742,7 +1760,7 @@ test("the dev catalog renders leaderboard loaders, trades, owner cards and firew
   const { page } = await openHome(t, { frame: "desktop", path: "about:blank", reducedMotion: true });
   for (const [id, selector] of [
     ["podium", '[data-place="1"]'],
-    ["trades", "text=No wins"],
+    ["trades-holding", "text=Top holdings"],
     ["card-owner", "text=Download"],
     ["celebration", "canvas"],
   ] as const) {

@@ -13,11 +13,11 @@ e2e/
   stub/start.mjs  starts the stub (and optionally next dev) in the background with throwaway secrets
   stub/route.ts   the route table type and checked(): validates a stub answer against the packages/core contract
   stub/board.ts   the seed board: the design board's first frame, one coin of each kind (MOON, SNOW, AUG)
-  stub/chain.ts   the stub chain: Launch objects, simulate and execute (curve buy and sell, gasless transfers)
+  stub/chain.ts   the stub chain: Launch objects, simulate and execute (curve buys and sells, gasless transfers)
   stub/home-read.ts  the board's live state: stats per coin, walking, frames for the socket
   stub/social.ts  session, sign-in, health
   stub/reads.ts   Home reads: home, portfolio, notifications, search, feed, following, prices
-  stub/trades.ts  wallet, quote, trade create, curve-buy, sponsor (withdraw) and execute, settle, transfers
+  stub/trades.ts  wallet, quote, trade create, batch, curve-buy, sponsor (withdraw) and execute, settle, transfers
   stub/fullnode.ts  the Sui node the browser calls (gRPC-web): names, balances, coins, objects, simulate, execute
   home/*.spec.ts  one file per area
 ```
@@ -101,7 +101,7 @@ link covers it, so use `home.quickBuy(symbol)` rather than clicking `buyButton` 
 `net.blocked` lists aborted non-loopback requests (the spec fails on any), `net.inert` the dev-only analytics
 scripts it aborts without failing, and `net.relayed` the relay calls answered by the stub directly.
 
-`stub.trades()` lists the trade routes the app called (`quote`, `create`, `execute`, `settle`, and `transfer` for a withdrawal); `stub.log()` every
+`stub.trades()` lists the trade routes the app called (`quote`, `create`, `batch` for each trade of a built one, `execute`, `settle`, and `transfer` for a withdrawal); `stub.log()` every
 backend call; `stub.portfolioEmpty(true)` empties the viewer's holdings until the next reset.
 
 ## Signed in

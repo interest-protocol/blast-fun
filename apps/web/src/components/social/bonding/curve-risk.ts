@@ -180,24 +180,24 @@ function projectedReserve({ pending, toBurn }: BurnFigures) {
   return pending != null && toBurn !== null && toBurn > pending ? toBurn - pending : null;
 }
 
-/** Pending burns are already out of live supply. Only the remaining reserve leaves at graduation. */
+/**
+ * The market caps at the curve's last trade and as the pool opens. Both count the coins that can be owned: pending
+ * burns and the reserve the curve never sells are out from the first trade on, so the caps move only as the price does.
+ */
 function graduationCaps(input: CurveInput, terms: NonNullable<CurveRead["economics"]>, terminal: bigint, reserve: bigint | null) {
   const { supply, burned, pending } = input.burns;
   const { quoteDecimals } = input;
   const rate = exactDecimal(input.quoteUsd);
   if (!rate?.n || quoteDecimals === null || !supply || burned === null || pending == null || reserve === null) return;
-  const live = supply - burned - pending;
-  if (live <= reserve) return;
+  const live = supply - burned - pending - reserve;
+  if (live <= 0n) return;
   // Token atoms cancel between circulating supply and the pool's token reserve.
-  const cap = (quote: bigint, tokens: bigint, circulating: bigint) => {
-    const usd = multiplyExact(rate, { n: quote * circulating, scale: quoteDecimals });
+  const cap = (quote: bigint, tokens: bigint) => {
+    const usd = multiplyExact(rate, { n: quote * live, scale: quoteDecimals });
     const value = divideExact(usd, { n: tokens, scale: 0 });
     return value ? readableUsd(exactText(value)) : "—";
   };
-  return {
-    end: cap(terminal, reserve, live),
-    open: cap(terms.liquidityQuote, terms.liquidityMeme, live - reserve),
-  };
+  return { end: cap(terminal, reserve), open: cap(terms.liquidityQuote, terms.liquidityMeme) };
 }
 
 /**

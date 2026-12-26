@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState, type ComponentPropsWithRef, type Rea
 
 import { AmountFit } from "../AmountFit.tsx";
 import styles from "./Field.module.css";
+import { SEARCH_KEYBOARD } from "./search-keyboard.ts";
 import { useStateReveal } from "./form-motion.tsx";
 
 type FieldLook = {
@@ -113,9 +114,6 @@ export type FieldBoxInputProps = Omit<ComponentPropsWithRef<"input">, "size" | "
   /** An open amount: no box, one line under the figure while it is typed. */
   line?: boolean;
 };
-
-/** A phone keyboard for finding things: no capital first letter, no corrected ticker, and a Search key. */
-export const SEARCH_KEYBOARD = { autoCapitalize: "none", autoCorrect: "off", enterKeyHint: "search", spellCheck: false } as const;
 
 /** The input inside a `FieldBox`; the box gives it its look. Name it with `aria-label` or a `FieldGroup` label. */
 export function FieldBoxInput({ line = false, className, ...props }: FieldBoxInputProps) {

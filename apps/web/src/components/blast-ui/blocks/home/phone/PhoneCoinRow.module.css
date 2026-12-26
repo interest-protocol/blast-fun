@@ -181,7 +181,7 @@
 
 /* An age without its unit is ambiguous. If space is tight, give the
    shortcut the whole line and keep the age in the coin link's name. */
-@container phone-coin (width < 24rem) {
+@container phone-coin (width < 23.5rem) {
   [data-blast-ui] .row [data-press] [data-part="age"],
   [data-blast-ui] .row [data-press] [data-part="first"]::before { display: none; }
 }
@@ -293,7 +293,7 @@
   /* Sell starts where Copy ends here. One pixel keeps their taps apart and moves no text. */
   [data-phone-home] .row .copy { right:1px; }
 }
-@container phone-coin (width < 24rem) {
+@container phone-coin (width < 23.5rem) {
   /* Keep the symbol and Copy in place before and after wallet verification. */
   [data-phone-home] .wrap:is([data-trending], :not(:has([data-press]))) .row :global(.k-row-main):has(.copy) :is(:global(.coinPostQuantumLink), :global(.lr-hot)) { display:none; }
 }

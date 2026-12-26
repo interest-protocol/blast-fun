@@ -115,7 +115,7 @@ test("a Blast wallet short of its first buy reviews the swap's two amounts; any 
   await show({ walletSigner: "privy" });
   await planned();
   assert.equal(button().textContent, "Add 50 USDC");
-  // Nothing was pressed, so the card never says "Nothing was sent"; its code line names the refusal.
+  // Nothing was pressed, so the card never says "Nothing was sent"; the sentence says it all, so no code follows.
   assert.match(container.textContent!, /No single coin covers \$50\.00\. Most: \$7\.\d\d in SUI\. Add 50 USDC to continue\./);
   assert.match(container.innerHTML, /data-diagnostic=\"Code: insufficient_balance\.\"/);
   assert.doesNotMatch(container.textContent!, /Nothing was sent/);

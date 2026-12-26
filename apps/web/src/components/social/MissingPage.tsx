@@ -1,7 +1,7 @@
 "use client";
 
-import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { NotFoundPanel, type MissingThing } from "#web/components/blast-ui/NotFoundPanel.tsx";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 
 const LAUNCH = { href: "/launch", label: "Launch a coin" } as const;
 

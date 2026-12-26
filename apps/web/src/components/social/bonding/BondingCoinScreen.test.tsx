@@ -451,7 +451,7 @@ test("last-good data during a market outage keeps launch facts and only one dela
   });
   assert.match(doc.querySelector('[aria-label="Market overview"]')!.textContent!, /Holders/);
   assert.equal(doc.body.textContent!.split("Market data is catching up").length - 1, 1);
-  assert.doesNotMatch(doc.body.textContent!, /Market data is delayed|Live data is catching up|Complete migration|Chart fixture|Recent trades fixture/);
+  assert.doesNotMatch(doc.body.textContent!, /Market data is reconnecting|Live data is catching up|Complete migration|Chart fixture|Recent trades fixture/);
 });
 
 test("missing optional price/FDV are omitted", () => {
@@ -477,11 +477,11 @@ test("missing USD conversion omits FDV without relabeling quote amounts as dolla
   assert.doesNotMatch(doc.body.textContent!, /Market cap/);
 });
 
-test("stale venue data is marked delayed without losing the graduated view", () => {
+test("stale venue data says it is reconnecting without losing the graduated view", () => {
   const page = coinScreenFixture();
   assert.ok(page.venue?.state === "available");
   const doc = render({ ...page, venue: { ...page.venue, state: "stale", reason: "lagging" } });
-  assert.match(doc.body.textContent!, /Market data is delayed/);
+  assert.match(doc.body.textContent!, /Market data is reconnecting/);
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
 });
 

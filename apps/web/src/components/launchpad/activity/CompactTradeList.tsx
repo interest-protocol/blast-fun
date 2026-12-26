@@ -328,6 +328,9 @@ function filteredTrades<Row extends { position: string }>(
 }
 
 type RowProps = TradeRowState & Readonly<{
+  /** Tells the list that this row, the trade at `position`, is on screen. */
+  observe?: (row: HTMLElement | null) => (() => void) | undefined;
+  position?: string;
   side: "buy" | "sell";
   /** The trader's wallet tags (Dev first), worn on the avatar's corner. */
   tags?: readonly WalletConcept[];
@@ -357,7 +360,7 @@ export function CompactTradeRow({ figures, ...props }: RowProps & Readonly<{ fig
   return figures ? <MarketTradeRow {...props} figures={figures} /> : <InlineTradeRow {...props} />;
 }
 
-function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
+function MarketTradeRow({ observe, position, side, tags, trader, profile, figures, sellReturn, wallet = null, timestampMs, tokens, quote, digest, explorer, entering, leaving }: RowProps & Readonly<{
   figures: TradeFigures;
 }>) {
   const [open, setOpen] = useState(false);
@@ -368,7 +371,7 @@ function MarketTradeRow({ side, tags, trader, profile, figures, sellReturn, wall
     onInspect(true);
     return () => onInspect(false);
   }, [open, onInspect]);
-  return <li className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
+  return <li ref={observe} data-stat={position} className={styles.tradeRow} data-live-trade={entering ? side : undefined} data-leaving={leaving || undefined} inert={leaving} aria-hidden={leaving || undefined}>
     <KitButton variant="text" className={styles.tradeSummary} aria-controls={id} aria-expanded={open} onClick={() => setOpen(!open)}>
       <b data-side={side}>{side === "sell" ? "Sell" : "Buy"}</b>
       <span className="sr">{profile ? `@${profile.callsign}` : wallet ? `Wallet ending ${wallet.slice(-4)}` : "Unknown"}</span>

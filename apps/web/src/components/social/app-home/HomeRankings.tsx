@@ -2,10 +2,11 @@
 
 import clsx from "clsx";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
-import { Suspense, use, useEffect, type ReactNode } from "react";
+import { memo, Suspense, use, useEffect, type ReactNode } from "react";
 import { BuyModeWords } from "#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx";
 import { buyModeSlots } from "#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts";
 import { PaidMark, PaidTrending, usePaidCoin } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
+import { sameCoin, writtenCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 import { useRankLoop } from "#web/components/blast-ui/blocks/home/use-rank-loop.ts";
 import { ListIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Tile } from "#web/components/blast-ui/kit/Tile.tsx";
@@ -141,25 +142,33 @@ function Leader({ coin, opening, rank, nowMs, metrics, wallet, children }: { coi
   const trades = windowTrades(coin, figures, "24h")?.total;
   const traded = wallet ? { wallet, coinType: coinKey(coin.coin_type) ?? coin.coin_type } : undefined;
   return <span className={styles.rankItem} data-rank={rank}>
-    {/* A drag must not leave the link focused and pause autoplay after the pointer leaves. */}
-    <IntentLink key={homeCoinKey(coin)} onMouseDown={event => event.preventDefault()} destinationCoin={opening} href={opening.href}>
-      <span {...cardTiming} className={styles.rankPlace}>#{rank}</span>
-      <span className={clsx(styles.rankPicture, buyModeSlots.picture)}>
-        <Tile size="sm" symbol={coin.symbol} toneKey={coin.coin_type} src={coin.icon_url} face decorative />
-      </span>
-      <span className={clsx(styles.rankInfo, buyModeSlots.lines)}>
-        <span className={styles.rankName}>
-          <b className={buyModeSlots.name} dir="auto"><Ticker bare symbol={coin.symbol} /></b>
-          {change && <Delta {...change} />}
-        </span>
-        <span className={styles.rankFacts}>
-          {volume.text && <span aria-label={volume.label}>Vol {volume.text}</span>}
-          {trades != null && trades > 0 && <span>{shortQty(trades)} {trades === 1 ? "trade" : "trades"}</span>}
-        </span>
-        <BuyModeWords coin={traded} />
-      </span>
-    </IntentLink>
+    <LeaderCard key={homeCoinKey(coin)} opening={opening} rank={rank} symbol={coin.symbol} coinType={coin.coin_type} logo={coin.icon_url} change={change} volume={volume} trades={trades} traded={traded} />
     {paid && <PaidMark coin={coin.name} className={styles.rankPaid} />}
     {children}
   </span>;
 }
+
+/** What a card says. A live update draws only the cards whose words changed, as the lists do (`sameCoin`). */
+const LeaderCard = memo(function LeaderCard({ opening, rank, symbol, coinType, logo, change, volume, trades, traded }: Readonly<{
+  opening: HomeCoinView; rank: number; symbol: string; coinType: string; logo: string | null; change: ReturnType<typeof topTenMove>;
+  volume: Readonly<{ text: string | null; label?: string }>; trades: number | null | undefined; traded: Readonly<{ wallet: string; coinType: string }> | undefined;
+}>) {
+  // A drag must not leave the link focused and pause autoplay after the pointer leaves.
+  return <IntentLink onMouseDown={event => event.preventDefault()} destinationCoin={opening} href={opening.href}>
+    <span {...cardTiming} className={styles.rankPlace}>#{rank}</span>
+    <span className={clsx(styles.rankPicture, buyModeSlots.picture)}>
+      <Tile size="sm" symbol={symbol} toneKey={coinType} src={logo} face decorative />
+    </span>
+    <span className={clsx(styles.rankInfo, buyModeSlots.lines)}>
+      <span className={styles.rankName}>
+        <b className={buyModeSlots.name} dir="auto"><Ticker bare symbol={symbol} /></b>
+        {change && <Delta {...change} />}
+      </span>
+      <span className={styles.rankFacts}>
+        {volume.text && <span aria-label={volume.label}>Vol {volume.text}</span>}
+        {trades != null && trades > 0 && <span>{shortQty(trades)} {trades === 1 ? "trade" : "trades"}</span>}
+      </span>
+      <BuyModeWords coin={traded} />
+    </span>
+  </IntentLink>;
+}, (before, after) => sameCoin({ ...before, opening: writtenCoin(before.opening) }, { ...after, opening: writtenCoin(after.opening) }));

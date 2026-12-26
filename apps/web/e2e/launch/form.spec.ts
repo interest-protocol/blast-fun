@@ -140,7 +140,7 @@ for (const frame of ["phone", "desktop"] as const) {
     const note = page.getByText("The 500 SUI minimum", { exact: true });
     await page.getByText("The Pyth SUI price", { exact: true }).waitFor();
     await choosePair(page, "LEAF");
-    // Sized from the live price, so each pair opens at $1,300 of market cap.
+    // Sized from the live price, so each pair opens at the same $1,300 of FDV.
     await page.getByText("The live LEAF price", { exact: true }).waitFor();
     assert.equal((await target.inputValue()).replaceAll(",", ""), "6040");
     await choosePair(page, "OLDIE");
@@ -347,6 +347,7 @@ for (const changed of [false, true]) {
     assert.equal(attempts, 1);
     if (!changed) {
       await button(page, /^Try again$/).waitFor();
+      await passDoubleTap(page);
       await launchAndConfirm(page);
       await page.locator('[data-f="creator_fee_recipient"]:focus').waitFor({ timeout: 10000 });
       assert.equal(attempts, 2, "retry rechecks the same handle with the server");

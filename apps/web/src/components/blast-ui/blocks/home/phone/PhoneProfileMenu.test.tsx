@@ -33,9 +33,11 @@ async function open(props: Readonly<{ viewer?: ShellViewer; profileHref?: string
   return { menu, root };
 }
 
-async function press(target: Element | null | undefined): Promise<void> {
-  await act(async () => { target!.dispatchEvent(new window.MouseEvent("click", { bubbles: true, detail: 1 })); });
+/** A tap in a place of its own, unless `at` says where. */
+async function press(target: Element | null | undefined, at = { x: (taps += 100), y: 800 }, detail = 1): Promise<void> {
+  await act(async () => { target!.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, detail, clientX: at.x, clientY: at.y })); });
 }
+let taps = 0;
 
 const menu = () => window.document.querySelector('[role="menu"][aria-label="Profile menu"]:not([inert])');
 const sheet = () => window.document.querySelector('[role="dialog"]:not([aria-hidden="true"])');
@@ -219,5 +221,40 @@ test("the menu is a sheet: a scrim behind it, and a row that unfolds holds the s
   assert.equal(held(), "508px");
   await act(async () => wallets.click());
   assert.equal(held(), "", "folded: a turned phone gets the whole height");
+  await act(async () => root.unmount());
+});
+
+test("the second tap of a double tap on Profile chooses nothing in the sheet that rises under it", async (t) => {
+  const { online } = await import("../../../example-service-health.ts");
+  const { root } = await open({ service: online, open: undefined });
+  const ball = () => window.document.querySelector("[data-header-profile]");
+  const status = () => items(menu()!).find(row => row.getAttribute("aria-label")?.startsWith("Service status"));
+  const spot = { x: 350, y: 800 };
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+
+  await press(ball(), spot);
+  await waitFor(menu, "the menu opens");
+  now += 120;
+  await press(status(), { x: 354, y: 797 });
+  assert.ok(menu(), "the menu stays open");
+  assert.equal(sheet(), null, "and nothing else opens");
+  now += 120;
+  await press(status(), { x: 200, y: 797 });
+  await waitFor(sheet, "a quick tap on another place counts");
+
+  await press(sheet()!.querySelector('[aria-label="Back"]'), spot);
+  await waitFor(() => menu() && !sheet(), "Back returns to the menu");
+  now += 120;
+  await press(status(), spot);
+  assert.equal(sheet(), null, "the same after Back");
+  await press(status(), spot, 0);
+  await waitFor(sheet, "a key or a screen reader counts at once");
+
+  await press(sheet()!.querySelector('[aria-label="Back"]'), spot);
+  await waitFor(() => menu() && !sheet(), "Back again");
+  now += 600;
+  await press(status(), spot);
+  await waitFor(sheet, "a later tap in the same place counts");
   await act(async () => root.unmount());
 });

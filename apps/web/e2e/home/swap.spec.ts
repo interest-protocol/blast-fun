@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
-import { aggregatorDown, CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, passDoubleTap, readLeastOut, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
+import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openHome, passDoubleTap, readLeastOut, swipe, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
 import { STUB_URL, stub } from "../lib/stub.ts";
 import { COINS, launchIdOf, POOL_COIN } from "../stub/board.ts";
 
@@ -54,7 +54,6 @@ const quotedOut = async (home: Home, symbol: string) => Number(await readLeastOu
 test("desktop: Swap opens from the rail, a cash row in the portfolio and key S", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const { page } = home;
-  await aggregatorDown(home.page);
   await home.row("AUG").waitFor();
   await waitForPress(page);
   const heading = () => swapDialog(page).getByRole("heading", { name: "Swap" });
@@ -87,7 +86,6 @@ test("desktop: Swap opens from the rail, a cash row in the portfolio and key S",
 
 test("desktop: each side can browse and search for coins", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await aggregatorDown(home.page);
   const page = await swapFor(home, "AUG");
   const dialog = swapDialog(page);
 
@@ -121,7 +119,6 @@ for (const scenario of ["no_pool", "quote request failure", "no_pool with a cach
   test(`desktop: Retry discovers a picker coin's curve after ${scenario}`, async (t) => {
     const home = await openHome(t, { frame: "desktop", signedIn: true });
     const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
-    await aggregatorDown(home.page);
     const summaryDown = scenario === "no_pool with a cached launch";
     if (summaryDown) {
       const first = swapDialog(await swapFor(home, CURVE_COIN));
@@ -222,7 +219,6 @@ for (const initial of ["an unreadable launch", "another coin's migrated launch"]
 test("desktop: a missing curve summary leaves the chosen sell coin and amount on the aggregator", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const coin = (await stub.state()).coins.find(({ symbol }) => symbol === CURVE_COIN)!;
-  await aggregatorDown(home.page);
   let failedReads = 0;
   await home.page.route((url) => url.pathname.includes("/market/coins/")
     && sameType(decodeURIComponent(url.pathname.split("/").at(-1)!), coin.coinType), (route) => {
@@ -254,7 +250,6 @@ test("desktop: a missing curve summary leaves the chosen sell coin and amount on
 
 test("desktop: flip swaps the coins; the quote follows the amount", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await aggregatorDown(home.page);
   const page = await swapFor(home, "AUG");
   const dialog = swapDialog(page);
   const ten = await quotedOut(home, "AUG");
@@ -273,7 +268,6 @@ test("desktop: flip swaps the coins; the quote follows the amount", async (t) =>
 
 test("desktop: the signing request carries the right coins and amount; success and reject", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
-  await aggregatorDown(home.page);
   const aug = (await stub.state()).coins.find((coin) => coin.symbol === POOL_COIN)!;
   const created: { amount_in: string; quote_id: string }[] = [];
   const quoted = new Map<string, { in_coin: string; out_coin: string; amount_in: string | null }>();
@@ -310,6 +304,7 @@ test("desktop: the signing request carries the right coins and amount; success a
   await home.wallet.reject();
   await buy.waitFor({ timeout: 15_000 });
   assert.equal(await dialog.getByRole("button", { name: /Bought/ }).count(), 0);
+  await passDoubleTap(page);
 
   // Approve: one more signing request, for 10 SUI of AUG, and the dialog says Bought. The refusal line stands
   // where the money line was until the next press.
@@ -334,6 +329,33 @@ test("desktop: the signing request carries the right coins and amount; success a
   assert.ok(created.length >= 1 && created.every((each) => each.amount_in === "10000000000"), "the trade is for 10 SUI");
   const kinds = (await stub.trades()).filter((each) => each.symbol === POOL_COIN).map((each) => each.kind);
   assert.ok(kinds.includes("create"), `the trade was built (${kinds.join(", ")})`);
+});
+
+test("phone: dragging the swap sheet by its Buy button never buys, and a tap after it buys once", async (t) => {
+  const home = await openHome(t, { frame: "phone", signedIn: true });
+  const page = await swapFor(home, CURVE_COIN);
+  const dialog = swapDialog(page);
+  const action = dialog.locator("[data-trade]");
+  await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
+  await dialog.getByRole("textbox", { name: "You pay", exact: true }).fill("10");
+  await leastOut(dialog, CURVE_COIN).waitFor();
+  await passDoubleTap(page);
+  const box = (await action.boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  // Down within the button, down past it, and sideways along it.
+  for (const [dx, dy] of [[0, 18], [0, 60], [40, 0]] as const) {
+    await swipe(page, x, y, dx, dy);
+    await page.waitForTimeout(500);
+    assert.equal(home.wallet.requests().length, 0, `a drag of ${dx}, ${dy} px from Buy asks the wallet for nothing`);
+    assert.ok(await dialog.isVisible(), "the sheet springs back");
+  }
+  await swipe(page, x, y, 0, 60);
+  // The sheet is still on its way back: a thumb taps Buy where it is drawn.
+  const moving = (await action.boundingBox())!;
+  await page.touchscreen.tap(x, moving.y + moving.height / 2);
+  await home.wallet.next(15_000);
+  assert.equal(home.wallet.requests().length, 1);
+  await home.wallet.reject();
 });
 
 test("phone: messages and a confirmed curve swap keep the form in place", async (t) => {
@@ -400,7 +422,6 @@ test("phone: messages and a confirmed curve swap keep the form in place", async 
 
 test("desktop: a curve Swap receipt arrives after closing and reopening the dialog", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
-  await aggregatorDown(home.page);
   const page = await swapFor(home, CURVE_COIN);
   const dialog = swapDialog(page);
   await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
@@ -430,7 +451,6 @@ test("desktop: a curve Swap receipt arrives after closing and reopening the dial
 
 test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true, reducedMotion: true });
-  await aggregatorDown(home.page);
   const page = await swapFor(home, CURVE_COIN);
   const dialog = swapDialog(page);
   await leastOut(dialog, CURVE_COIN).waitFor({ timeout: 15_000 });
@@ -438,7 +458,7 @@ test("desktop: an ambiguous curve Swap shows its pending receipt", async (t) => 
   await dialog.getByRole("button", { name: `Buy ${CURVE_COIN}`, exact: true }).click();
   const request = await home.wallet.next(15_000);
   await home.wallet.approve();
-  await expectTradeReceipt(page, /Buying\s+MOON/, request);
+  await expectTradeReceipt(page, /Buying .*MOON/, request);
   await dialog.getByRole("button", { name: /^(Status unknown|Checking your last buy)$/ }).waitFor();
   assert.equal(await dialog.getByRole("button", { name: "Bought", exact: true }).count(), 0);
 });
@@ -459,7 +479,6 @@ test("desktop: signed out, Swap opens sign-in", async (t) => {
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: transaction delay lets you cancel a swap before the wallet signs`, async (t) => {
     const home = await openHome(t, { frame, signedIn: true, transactionDelay: true });
-    await aggregatorDown(home.page);
     const symbol = frame === "phone" ? CURVE_COIN : "AUG";
     const page = await swapFor(home, symbol);
     const dialog = swapDialog(page);

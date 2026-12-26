@@ -25,7 +25,7 @@ import { boughtUsd, boughtValue, neverBought, notableReceived } from "#web/lib/b
 import { gainOver, readableUsd, tickerAmount } from "#web/lib/market-format.ts";
 import { PAY_COIN_ICON, quickPayCoin } from "#web/components/blast-ui/coin-brand.ts";
 import type { QuickPay } from "#web/components/blast-ui/preset-prefs.ts";
-import { portfolioValue, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
+import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState, type WalletCoin } from "#web/components/blast-ui/portfolio.ts";
 
 import type { Board } from "../app-home-live";
 import type { LaneChoice, LiveFigures, TabFilter } from "../app-home-model";
@@ -227,22 +227,29 @@ export function balanceDollars(total: number): string {
   return total > 0 && total < 0.005 ? "<$0.01" : MONEY.format(total);
 }
 
+/** What the total has to say about itself: a part without a price, or a refresh that failed. */
+function totalMarks({ unpriced_assets: unpriced, outdated }: PortfolioSummary): Readonly<{ hasUnpricedAssets?: true; outdated?: true }> {
+  return { ...(unpriced && { hasUnpricedAssets: true }), ...(outdated && { outdated }) };
+}
+
 /** The header balance's total and 24-hour move from the shell's portfolio read. */
-export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string | null; hasUnpricedAssets?: boolean; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
+export function balanceFigures(state: PortfolioSummaryState, hidden: boolean): Readonly<{ total: string | null; hasUnpricedAssets?: boolean; outdated?: boolean; today: DesktopMove | null; todayUsd: string | null; empty: boolean }> | null {
   if (state.status !== "ready") return null;
   const { summary } = state;
-  const unpriced = summary.unpriced_assets ? { hasUnpricedAssets: true } : {};
-  const move = portfolioMove(summary.today?.pct ?? null);
+  const marks = totalMarks(summary);
+  // An older total has no move of today.
+  const today = summary.outdated ? null : summary.today;
+  const move = portfolioMove(today?.pct ?? null);
   // Every line the figures had keeps its place, so nothing moves under the eye that hides them.
-  if (hidden) return { total: HIDDEN_AMOUNT, ...unpriced, today: move && { amount: HIDDEN_AMOUNT, dir: "flat" }, todayUsd: null, empty: false };
+  if (hidden) return { total: HIDDEN_AMOUNT, ...marks, today: move && { amount: HIDDEN_AMOUNT, dir: "flat" }, todayUsd: null, empty: false };
   const total = portfolioValue(summary);
   if (total === null && !summary.unpriced_assets) return null;
-  const usd = summary.today?.usd ?? null;
+  const usd = today?.usd ?? null;
   // A move too small to show in percent still has a direction when its dollars show a cent or more.
   const shownUsd = usd !== null && Number.isFinite(usd) && Math.abs(usd) >= 0.005 ? usd : null;
   return {
     total: total === null ? null : balanceDollars(total),
-    ...unpriced,
+    ...marks,
     today: move?.dir === "flat" && shownUsd !== null ? { ...move, dir: shownUsd > 0 ? "up" : "down" } : move,
     todayUsd: usd === null || !Number.isFinite(usd) ? null : MONEY.format(Math.abs(usd)),
     // A confirmed empty portfolio still opens the drawer.

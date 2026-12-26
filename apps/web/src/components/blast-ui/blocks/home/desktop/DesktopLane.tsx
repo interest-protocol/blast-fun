@@ -73,7 +73,7 @@ const GROUPS: Record<DesktopLaneKey, readonly FilterGroup[]> = {
 
 const MARKET_CAP_HINT: Record<DesktopLaneKey, readonly [string, string]> = {
   new: ["5K", "50K"],
-  graduating: ["5K", "50K"],
+  graduating: ["5K", "15K"],
   graduated: ["50K", "1M"],
 };
 

@@ -45,7 +45,7 @@ async function press(t: TestContext, end: Partial<SellAllEnd>, given: Readonly<{
   const asked: SellAllInput[] = [];
   const sellAll = async (input: SellAllInput): Promise<SellAllEnd> => {
     asked.push(input);
-    input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false });
+    input.onStep?.({ phase: "selling", more: false, sale: 1, asks: false, sold: 0, walletPays: false });
     given.meanwhile?.(queue);
     return { sold: [], received: 0n, digest: null, kept: new Map(), stopped: null, ...end };
   };
@@ -66,9 +66,23 @@ test("what sold leaves the wallet, what stayed can be sold again and the receipt
   assert.equal(sale.running(), null);
 });
 
+test("a wallet whose own network fees cost more than its dust brought is told so", async (t) => {
+  await press(t, { sold: [own("one"), own("two")], received: -20_000_000n, digest: "m".repeat(44) });
+  await waitFor(() => /Sold 2 coins.*Network fees cost 0\.02 SUI more than it brought/.test(words()), "the receipt");
+  assert.doesNotMatch(words(), /Sold 2 coins for/);
+});
+
 test("the live tape leaves a sold coin to the receipt, and shows other people's sales of a coin that stayed", async (t) => {
   await press(t, { sold: [own("one")], received: 1n, digest: "c".repeat(44), kept: new Map([[own("two"), "price_moved"]]) });
   assert.deepEqual(["one", "two"].map((name) => takeOwnTrade(own(name), "sell", `${name}:1`)), [true, false]);
+});
+
+test("a sale under way leaves its message to the page that shows it", async (t) => {
+  let meanwhile = "unread";
+  const sale = await press(t, { sold: [own("one"), own("two")], received: 1n, digest: "i".repeat(44) }, { meanwhile: () => { meanwhile = String(toast.getToasts().length); } });
+  assert.equal(meanwhile, "0");
+  await waitFor(() => /Sold 2 coins/.test(words()), "the receipt");
+  assert.equal(sale.running(), null);
 });
 
 test("a sale that sent nothing keeps every coin", async (t) => {
@@ -102,6 +116,17 @@ test("a second transaction still on its way names its own coins, apart from the 
   await press(t, { sold: [own("one")], received: 3_000_000_000n, digest: "b".repeat(44), kept: new Map([[own("three"), "price_moved"]]), stopped: { kind: "unsettled", coins: [own("two")], digest: "k".repeat(44), check: () => new Promise(() => undefined) } }, { names: ["one", "two", "three"] });
   await waitFor(() => /Sold 1 coin for 3 SUI/.test(words()), "the receipt");
   assert.match(words(), /1 more on the way, THREE kept: price moved/);
+});
+
+test("a second transaction that lands late joins the receipt of the first", async (t) => {
+  await press(t, { sold: [own("one")], received: 3_000_000_000n, digest: "m".repeat(44), stopped: { kind: "unsettled", coins: [own("two")], digest: "n".repeat(44), check: async () => "confirmed" } });
+  await waitFor(() => /Sold 2 coins/.test(words()), "one receipt for both");
+});
+
+test("a second transaction that fails late has its own message, and what the first sold keeps its receipt", async (t) => {
+  await press(t, { sold: [own("one")], received: 3_000_000_000n, digest: "p".repeat(44), stopped: { kind: "unsettled", coins: [own("two")], digest: "q".repeat(44), check: async () => "failed" } });
+  await waitFor(() => /failed on Sui/.test(words()), "how the second ended");
+  assert.match(words(), /Sold 1 coin for 3 SUI/);
 });
 
 for (const [ended, said] of [["confirmed", /Sold 2 coins/], ["failed", /failed on Sui. You still have your coins/], ["gone", /2 coins: Couldn’t check the trade. See your activity/]] as const) {

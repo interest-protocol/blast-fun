@@ -601,6 +601,9 @@ body[data-sheet-open] { overflow: hidden; }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
   html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 9rem; }
+  /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
+  html:has([data-held-news]) { --toast-foot: 7.5rem; }
+  html:has([data-second-bar]):has([data-held-news]) { --toast-foot: 11.25rem; }
   /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
   html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
   /* Home's guide stands right above the tab bar (home-guide.ts), up to 14rem tall: the toast goes over it, clear of Skip and Next. */

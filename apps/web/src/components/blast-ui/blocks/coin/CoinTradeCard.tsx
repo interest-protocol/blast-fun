@@ -159,7 +159,7 @@ export function TradeCoin({ coin }: Readonly<{ coin: Parameters<typeof CoinMark>
 export function TradeDock({ docked, pinned = true, children }: Readonly<{ docked: boolean; pinned?: boolean; children: ReactNode }>) {
   // One element through every step, so what stands in it changes in place.
   const place = docked ? styles.dock : pinned ? styles.action : undefined;
-  return <div className={place} data-trade-action={!docked && pinned ? "" : undefined}>{children}</div>;
+  return <div className={place} data-sheet-dock={place && ""} data-trade-action={!docked && pinned ? "" : undefined}>{children}</div>;
 }
 
 const SLIPPAGE_STEPS = [50, 100, 200] as const;
