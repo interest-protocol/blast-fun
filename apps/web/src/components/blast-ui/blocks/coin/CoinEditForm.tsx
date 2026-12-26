@@ -36,7 +36,7 @@ function LogoBox({ id, symbol, iconUrl, logo: { preview, uploading, error, onPic
     </span>
     <span className={styles.logoText}>
       <strong>{uploading ? "Uploading logo" : label}</strong>
-      <span id={id + "-hint"} role="status" data-tone={error ? "bad" : undefined}>{error || `PNG, JPG, WebP or GIF, up to ${LOGO_PICK_MAX_MB} MB`}</span>
+      <span id={id + "-hint"} role="status" data-tone={error ? "bad" : undefined}>{error || `PNG or JPG up to ${LOGO_PICK_MAX_MB} MB, GIF or WebP up to 2 MB`}</span>
     </span>
     <UploadIcon strokeWidth={2} />
     <FileField id={id} className={styles.logoFile} accept="image/png,image/jpeg,image/webp,image/gif" aria-label={label} aria-describedby={id + "-hint"} title=""

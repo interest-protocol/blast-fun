@@ -3,21 +3,23 @@ import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/compo
 import { LOGO_PICK_MAX_MB } from "#web/components/blast-ui/blocks/coin/coin-fields.ts";
 import { cropImage } from "#web/lib/crop-image.ts";
 
-const UNREADABLE = "This image couldn’t be read. Try another one.";
-const TOO_SMALL = "Use an image at least 64 pixels wide and tall.";
+const UNREADABLE = "Can’t read this image. Try another one.";
+const TOO_SMALL = "Use an image at least 64 pixels wide.";
+export const UPLOAD_FAILED = "Upload failed. Try again or use a link.";
 const SHAPE = { ratio: 1, width: (side: number) => Math.min(CREATE_LOGO_SIDE, side), fallback: "image/png" } as const;
 
 export type LogoUpload = Readonly<{ url: string }> | Readonly<{ error: string }>;
 
 /**
- * What is sent for a picked file: a square 512 px copy, so a phone photo uploads in a moment. A GIF, or a WebP the
- * server takes as it is, goes unchanged, because a copy drawn in the browser would stop its motion.
+ * What is sent for a picked file: a square 512 px copy, so a phone photo uploads in a moment. A GIF or WebP
+ * goes unchanged, because a copy drawn in the browser would stop its motion.
  */
 async function prepareLogo(file: File): Promise<Readonly<{ blob: Blob }> | Readonly<{ error: string }>> {
   if (!(CREATE_LOGO_TYPES as readonly string[]).includes(file.type)) return { error: "Use a PNG, JPG, WebP or GIF image." };
+  if (file.type === "image/gif" || file.type === "image/webp") {
+    return file.size <= CREATE_LOGO_MAX_BYTES ? { blob: file } : { error: "Use a GIF or WebP under 2 MB." };
+  }
   if (file.size > LOGO_PICK_MAX_MB * 1_000_000) return { error: `Use an image under ${LOGO_PICK_MAX_MB} MB.` };
-  if (file.type === "image/gif" && file.size > CREATE_LOGO_MAX_BYTES) return { error: "Use a GIF under 2 MB." };
-  if (file.type === "image/gif" || (file.type === "image/webp" && file.size <= CREATE_LOGO_MAX_BYTES)) return { blob: file };
   const blob = await cropImage(file, SHAPE);
   if (typeof blob === "string") return { error: blob === "small" ? TOO_SMALL : UNREADABLE };
   return { blob };
@@ -26,16 +28,16 @@ async function prepareLogo(file: File): Promise<Readonly<{ blob: Blob }> | Reado
 function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
   switch (result.code) {
     case "invalid_logo":
-      return "This image can’t be a logo. Try a PNG or JPG.";
+      return "Can’t use this image. Try a PNG or JPG.";
     case "rate_limited":
-      return "Too many uploads. Try again in a few minutes.";
+      return "Too many uploads. Try again later.";
     case "unauthorized":
     case "authentication_unavailable":
       return "Sign in again to upload a logo.";
     case "network_unavailable":
-      return "The logo didn’t upload. Check your connection and try again.";
+      return "Upload failed. Check your connection.";
     default:
-      return "The logo didn’t upload. Try again, or paste a link.";
+      return UPLOAD_FAILED;
   }
 }
 

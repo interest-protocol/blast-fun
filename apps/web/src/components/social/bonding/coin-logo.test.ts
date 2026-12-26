@@ -25,12 +25,12 @@ test("a file that can't be a logo is refused before anything is sent", async () 
   const { sent, options } = server(() => Response.json({ logo_url: stored }));
   assert.deepEqual(await uploadCoinLogo(options, picked("image/svg+xml", 10)), { error: "Use a PNG, JPG, WebP or GIF image." });
   assert.deepEqual(await uploadCoinLogo(options, picked("image/png", 10_000_001)), { error: "Use an image under 10 MB." });
-  assert.deepEqual(await uploadCoinLogo(options, picked("image/gif", 3_000_000)), { error: "Use a GIF under 2 MB." });
+  assert.deepEqual(await uploadCoinLogo(options, picked("image/gif", 3_000_000)), { error: "Use a GIF or WebP under 2 MB." });
   assert.deepEqual(sent, []);
 });
 
 test("a refused or missing upload route says what to do next", async () => {
   const refused = (code: string, status: number) => server(() => Response.json({ error: { code, message: "" } }, { status })).options;
   assert.match(JSON.stringify(await uploadCoinLogo(refused("invalid_logo", 422), picked("image/webp", 10))), /Try a PNG or JPG/);
-  assert.match(JSON.stringify(await uploadCoinLogo(refused("not_found", 404), picked("image/webp", 10))), /paste a link/);
+  assert.match(JSON.stringify(await uploadCoinLogo(refused("not_found", 404), picked("image/webp", 10))), /use a link/);
 });
