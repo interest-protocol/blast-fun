@@ -1,5 +1,4 @@
 import { tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
-import { areCoinNamesEnabled } from "#web/lib/site.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
 
 /**
@@ -24,6 +23,6 @@ export function promotionKeys(coin: PromotedCoin) {
   if (isTestQuoteType(coin.quoteType) || isTestQuoteSymbol(coin.quoteSymbol)) return { boost: null, name: null };
   return {
     boost: coin.key,
-    name: areCoinNamesEnabled() && !coin.listed && tickerStem(coin.symbol) !== "" ? coin.key : null,
+    name: !coin.listed && tickerStem(coin.symbol) !== "" ? coin.key : null,
   };
 }

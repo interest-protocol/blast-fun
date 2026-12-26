@@ -2,9 +2,8 @@ import "server-only";
 
 import { cache } from "react";
 
-import { areCoinNamesEnabled } from "#web/lib/site.ts";
 import { coinNameRead, coinNameSchema } from "@blast/core/modules/social/contracts/coin-names.ts";
-import { boundedPageText, readPrivateBackendPage } from "./private-page-read.ts";
+import { boundedPageText, type BackendPageReadDependencies, readPrivateBackendPage } from "./private-page-read.ts";
 
 /** Only the name: a field a newer backend adds must not make the link a missing page. */
 const linkedCoin = coinNameRead.pick({ name: true }).strip();
@@ -15,9 +14,7 @@ const linkedCoin = coinNameRead.pick({ name: true }).strip();
  * here, so ordinary coin links cost nothing; the backend shares the answer for
  * 30 seconds across every visitor.
  */
-export const coinKeyForName = cache(async (raw: string): Promise<string | null> => {
-  // With names off, a non-key `/coin/...` is simply not found: no backend call.
-  if (!areCoinNamesEnabled()) return null;
+export const coinKeyForName = cache(async (raw: string, dependencies?: BackendPageReadDependencies): Promise<string | null> => {
   let value: string;
   try {
     value = decodeURIComponent(raw).toLowerCase();
@@ -26,7 +23,7 @@ export const coinKeyForName = cache(async (raw: string): Promise<string | null> 
   }
   if (!coinNameSchema.safeParse(value).success || value.startsWith("0x")) return null;
   try {
-    const response = await readPrivateBackendPage(`/api/launchpad/coin-names/${value}`);
+    const response = await readPrivateBackendPage(`/api/launchpad/coin-names/${value}`, dependencies);
     const { name } = linkedCoin.parse(JSON.parse(await boundedPageText(response, 4_096, "Coin name read unavailable")));
     return name?.coin_key ?? null;
   } catch {
