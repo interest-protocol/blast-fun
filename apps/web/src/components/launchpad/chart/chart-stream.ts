@@ -110,6 +110,8 @@ function openingRefresh(section: Pool["section"]): section is Extract<Section<Po
   return section?.state === "stale" && section.reason === "refreshing-snapshot";
 }
 
+const openingMode = ({ superseded }: ChartPoolRead) => superseded ? "superseded" : "opening";
+
 function latestClose(page: PoolCandlePage) {
   if (page.source === "curve" && page.migration) return undefined;
   return page.candles.at(-1)?.close;
@@ -156,7 +158,7 @@ export class ChartStream {
       const migration = this.options.migration();
       if (!this.pools.has(key) || answer.page?.poolKey !== key || checkpoint === null ||
           (migration && !sameChartMigration(migration, answer.page.migration))) continue;
-      this.acceptRead(key, answer.page, answer.section, checkpoint, "opening", answer.unsettled ? null : checkpoint);
+      this.acceptRead(key, answer.page, answer.section, checkpoint, openingMode(answer), answer.unsettled ? null : checkpoint);
     }
     // A cached close stays unpriced. Give only the first refresh a chance to
     // finish before declaring an outage. This never delays the read itself.
@@ -556,7 +558,7 @@ export class ChartStream {
    * and later frames apply on top of it. A page not `untouched` is read again at the next fence:
    * trades of a checkpoint it holds only in part would be taken for ones it has.
    */
-  private acceptRead(key: string, page: PoolCandlePage, section: Section<PoolCandlePage>, checkpoint: number, mode: "opening" | "current" | "behind" = "current", untouched: number | null = checkpoint): void {
+  private acceptRead(key: string, page: PoolCandlePage, section: Section<PoolCandlePage>, checkpoint: number, mode: "opening" | "superseded" | "current" | "behind" = "current", untouched: number | null = checkpoint): void {
     const follow = mode !== "behind";
     const migration = this.options.migration();
     if (migration && !sameChartMigration(migration, page.migration)) throw new Error("History does not name the committed migration");
@@ -567,10 +569,13 @@ export class ChartStream {
     const close = latestClose(page);
     // REST cache age and the upstream lag at the time of the read are independent.
     // Keep an expired close inspectable without presenting it as the live price.
-    pool.section = this.historySection(section, close, mode === "opening");
+    // Candles whose close a later trade replaced are drawn while a read brings the rest, and name no price.
+    pool.section = mode === "superseded" && section.state === "available"
+      ? { ...section, state: "stale", reason: "refreshing-snapshot" }
+      : this.historySection(section, close, mode === "opening");
     pool.untouched = untouched;
     this.pending.add(key);
-    const price = historyPrice(key, section, close, { checkpoint, follow, whole: untouched !== null }, page.source === "curve" && !!page.migration);
+    const price = mode === "superseded" ? null : historyPrice(key, section, close, { checkpoint, follow, whole: untouched !== null }, page.source === "curve" && !!page.migration);
     if (!this.outlasts(pool, price)) this.pendingPrices.set(key, price);
     if (follow) {
       pool.cutoff = checkpoint;

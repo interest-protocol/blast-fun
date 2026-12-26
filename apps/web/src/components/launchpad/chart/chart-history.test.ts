@@ -123,3 +123,20 @@ test("a page the stream added to is drawn as one a read must confirm; a read as 
   history.keep("curve", all("5m"), section("5m", 6), now);
   assert.equal(read(), undefined);
 });
+
+test("candles from before a later trade are drawn without passing their close off as the price", () => {
+  const history = new ChartHistory();
+  const minutes = built("1m");
+  const read = (interval: ChartInterval) => history.snapshot(all(interval), ["curve"], now)?.pools[0]![1];
+  history.keep("curve", all("1m"), section("1m", 5, minutes), now);
+  const fives = built("5m");
+  history.keep("curve", all("5m"), section("5m", 6, fives), now);
+  assert.equal(read("1m")?.superseded, undefined, "a later read at the same price changes nothing");
+  const traded = [...fives.slice(0, -1), { ...fives.at(-1)!, close: "999" }];
+  history.keep("curve", all("5m"), section("5m", 7, traded), now);
+  assert.equal(read("1m")?.superseded, true);
+  assert.equal(read("1m")?.page?.candles.length, minutes.length);
+  assert.equal(read("5m")?.superseded, undefined);
+  history.keep("curve", all("1m"), section("1m", 7, [...minutes.slice(0, -1), { ...minutes.at(-1)!, close: "999" }]), now);
+  assert.equal(read("1m")?.superseded, undefined, "the next read of these candles has it");
+});

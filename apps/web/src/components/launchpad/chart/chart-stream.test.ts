@@ -1384,3 +1384,20 @@ test("a chart drawn from a page the stream added to reads it again, so no trade 
   const shown = s.sections.at(-1)?.section;
   assert.equal(shown?.state === "available" && shown.data.candles[0]!.volumeQuote, 19n);
 });
+
+test("candles whose close a later trade replaced are drawn, but the price waits for their read", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, { ...answer(10), superseded: true }]]);
+  const drawn = s.sections.at(-1)?.section;
+  assert.equal(drawn?.state === "stale" && drawn.reason, "refreshing-snapshot", "drawn at once, and read again");
+  assert.equal(chartPriceRead(CURVE), null, "the old close is never shown as the price");
+  assert.equal(s.loads.length, 1);
+  s.source().ready(12);
+  const next = answer(12);
+  s.loads[0]!.resolve(next);
+  await settle();
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "1");
+  assert.equal(chartPriceRead(CURVE)?.provenance.checkpoint, 12);
+});

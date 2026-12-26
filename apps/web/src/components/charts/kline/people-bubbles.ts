@@ -592,6 +592,21 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
   return profileAt(seen, person.address, first.timestampMs);
 }
 
+/**
+ * A row an open list keeps in place, under the name its trades carry in the chart's `people` now: a refreshed history
+ * can take a name back. A trade the chart no longer holds keeps what it had.
+ */
+export function heldPerson(held: Person, people: readonly Person[]): Person {
+  const ids = new Set(held.trades.map(({ id }) => id));
+  const now = people.find(({ trades }) => trades.some(({ id }) => ids.has(id)));
+  if (!now) return held;
+  const trades = new Map(now.trades.map(trade => [trade.id, trade]));
+  // The row's place, side and figures stay as they were: only who it is comes from now.
+  const { bar, side, high, low, bought, sold, buys, sells, labels, own, followed, firstMs, lastMs } = held;
+  const row = { bar, side, high, low, bought, sold, buys, sells, labels, own, followed, firstMs, lastMs, trades: held.trades.map(trade => trades.get(trade.id) ?? trade) };
+  return now.address === null ? { ...row, address: null, profile: now.profile } : { ...row, address: now.address };
+}
+
 /** The profile to show for a wallet's trade at `timestampMs`, if one is known for that time. */
 export function profileAt(seen: ReadonlyMap<string, SeenProfile>, address: string, timestampMs: number): TraderProfile | null {
   const known = seen.get(address.toLowerCase());

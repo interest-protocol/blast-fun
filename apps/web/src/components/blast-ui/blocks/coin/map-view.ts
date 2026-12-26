@@ -100,14 +100,14 @@ export type ShownLinks = Readonly<{
   unsized: number;
 }>;
 
-/** Groups and ties with at least one payment the filter keeps. */
-export function shownLinks(links: CoinLinks, filter: MapFilter, decimals: number | null): ShownLinks {
+/** Groups and ties with at least one payment the filter keeps. `center`: the open wallet, which in and out are read from. */
+export function shownLinks(links: CoinLinks, filter: MapFilter, decimals: number | null, center?: string): ShownLinks {
   const kept = new Set<string>();
   const legs = new Set<LinkProof>();
   const minimum = filter.coin !== "" && least(filter.min, decimals) !== null;
   let unknown = 0;
   const keep = (flows: readonly Flow[]) => {
-    const rows = keepFlows(flows, filter, decimals);
+    const rows = keepFlows(flows, filter, decimals, center);
     if (minimum && rows.length > 0 && rows.every(unsized)) unknown += 1;
     return rows;
   };

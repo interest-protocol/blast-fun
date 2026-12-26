@@ -25,6 +25,8 @@ const SNAP = 0.08;
 const OFF_FIT = 0.02;
 /** How much a drawing is scaled before it is drawn again. */
 const SOFT = 2;
+/** Rounding, in px, that is no move past the map's edge. */
+const EDGE = 0.01;
 const inPixels = ({ x, y, k }: ZoomTransform, pixels: number) => zoomIdentity.translate(x * pixels, y * pixels).scale(k);
 /** The strong ease-out (`--ease-std`) as a function, for the zoom buttons' transition. */
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
@@ -150,7 +152,8 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
     if (pixels) for (const each of element.querySelectorAll<SVGGElement>("[data-label]")) fitLabel(each, pixels * at.k);
     onView?.(at, pixels);
   });
-  useLayoutEffect(() => draw(), [drawn]);
+  // A new frame changes the pixels in a unit, so the words need sizing again even around the same bubbles.
+  useLayoutEffect(() => draw(), [drawn, width, height]);
 
   /** Follows a gesture with the picture already drawn: the browser moves it without painting two hundred bubbles again. */
   const move = useEffectEvent((next: ZoomTransform) => {
@@ -197,9 +200,16 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
     const fitBox = () => {
       const size: [[number, number], [number, number]] = [[0, 0], [width * pixels(), height * pixels()]];
       behavior.extent(size).translateExtent(size);
+      const at = inPixels(transform.current, pixels());
+      // What was in view in the old box can lie outside this one.
+      const inside = behavior.constrain()(at, size, size);
+      if (Math.abs(inside.x - at.x) > EDGE || Math.abs(inside.y - at.y) > EDGE) {
+        transform.current = zoomIdentity.translate(inside.x / pixels(), inside.y / pixels()).scale(inside.k);
+      }
       selection.property("__zoom", inPixels(transform.current, pixels()));
     };
     fitBox();
+    if (transform.current !== drawnAt.current) draw();
     // A gesture counts from where it began, so a new width waits for its end.
     function resize() {
       if (held || !element || drawnWide.current === element.clientWidth) return;

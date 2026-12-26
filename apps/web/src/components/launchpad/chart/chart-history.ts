@@ -70,12 +70,15 @@ export const splitsInto = (interval: ChartInterval, finer: ChartInterval) => can
  */
 export class ChartHistory {
   private readonly pools = new Map<string, Map<string, Held>>();
+  /** Each pool's newest close, whatever candle size brought it. */
+  private readonly closes = new Map<string, Readonly<{ checkpoint: number; close: string }>>();
 
   /**
    * Keeps a pool's page. `settled`: a read brought it, so it holds all of its checkpoint; one the stream added to may hold
    * only the first of that checkpoint's trades. Delayed and failed reads, and Live's tape, are not history to draw another chart from.
    */
   keep(pool: string, controls: ChartControls, section: ChartSection, now: number, settled = true): void {
+    this.noteClose(pool, section);
     if (controls.range === "live" || (section.state !== "available" && section.state !== "empty")) return;
     const held = this.pools.get(pool) ?? new Map<string, Held>();
     this.pools.set(pool, held);
@@ -85,6 +88,14 @@ export class ChartHistory {
     const { limit = 0 } = chartRequest(controls, now);
     const whole = section.state === "empty" || section.data.candles.length < limit - PAGE_SLACK;
     held.set(key, { interval: controls.interval, section, whole, settled });
+  }
+
+  private noteClose(pool: string, section: ChartSection): void {
+    if (section.state !== "available" && section.state !== "stale") return;
+    const close = section.data.candles.at(-1)?.close;
+    const { checkpoint } = section.provenance;
+    if (close === undefined || checkpoint === null || checkpoint < (this.closes.get(pool)?.checkpoint ?? -1)) return;
+    this.closes.set(pool, { checkpoint, close });
   }
 
   /** What to draw for `controls` now, or null when a pool has no page that answers it. */
@@ -112,7 +123,9 @@ export class ChartHistory {
     const { limit } = chartRequest(controls, now);
     const candles = best.interval === controls.interval ? data.candles : joinInterval(data.candles, controls.interval);
     const page = { ...data, interval: controls.interval, candles: limit === undefined ? candles : candles.slice(-limit) };
-    return { page, section: { state: "available", data: page, provenance }, ...(!best.settled && { unsettled: true }) };
+    const latest = this.closes.get(pool);
+    const superseded = latest !== undefined && latest.checkpoint > (provenance.checkpoint ?? -1) && latest.close !== candles.at(-1)?.close;
+    return { page, section: { state: "available", data: page, provenance }, ...(!best.settled && { unsettled: true }), ...(superseded && { superseded }) };
   }
 
   /**

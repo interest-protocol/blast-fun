@@ -60,7 +60,7 @@ function CardMap({ model }: Readonly<{ model: MapShareModel }>) {
     return { ...placed, series, labels: groupLabels(links, units, placed.nodes, series, dev) };
   }, [links, units, dev, open]);
   // What the page's filters keep, so the picture shows what its link opens.
-  const listed = useMemo(() => shownLinks(links, filter, coinInfo(filter.coin, units, links).decimals), [links, units, filter]);
+  const listed = useMemo(() => shownLinks(links, filter, coinInfo(filter.coin, units, links).decimals, open ?? undefined), [links, units, filter, open]);
   const lit = useMemo(() => litWallets(model) ?? keptWallets(filter, listed), [model, filter, listed]);
   const tieOpen = target.kind === "tie" ? target.key : null;
   // An open tie is drawn alone, as the page opens it.
