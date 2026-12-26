@@ -58,11 +58,11 @@ export async function fetchTradeCoins(
   try {
     response = await request(socialTradeCoinsPath(query), { credentials: "same-origin", signal });
   } catch {
-    throw new PublicError("More coins could not load. Check your connection and try again.", { code: "network_unavailable" });
+    throw new PublicError("More coins couldn’t load. Check your connection and try again.", { code: "network_unavailable" });
   }
   if (!response.ok) throw responseError(await response.json().catch(() => null), response);
   const body: unknown = await response.json().catch(() => null);
-  if (!isTradeCoinPage(body)) throw new PublicError("More coins returned an unreadable response. Try again.", { ...responseDiagnostic(response), code: "invalid_response" });
+  if (!isTradeCoinPage(body)) throw new PublicError("Something went wrong on our side.", { ...responseDiagnostic(response), code: "invalid_response" });
   return body;
 }
 

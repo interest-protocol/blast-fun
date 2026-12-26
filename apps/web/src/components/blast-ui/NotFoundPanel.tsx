@@ -3,6 +3,9 @@ import { EmptyState } from "./EmptyState.tsx";
 import { HelmetMark } from "./Icons.tsx";
 import styles from "./NotFoundPanel.module.css";
 
+/** What an address named that is not there, and the useful way on from it. */
+export type MissingThing = Readonly<{ title: string; hint: string; next: Readonly<{ href: string; label: string }> }>;
+
 /**
  * The one Blast 404, for every route that can miss: the root layout's catch-all, the launchpad, a
  * presale path and a social page (Jose approved it 2026-12-10). It is `EmptyState`, the System
@@ -16,15 +19,18 @@ import styles from "./NotFoundPanel.module.css";
  * `launch` is false where `/launch` does not exist, so the second action never leads to another
  * 404. Only the routes outside the social layout can be in that position, and they read the flag.
  *
+ * `missing` says what the address named, when the route knows: a person, a coin, a post, a vesting.
+ *
  * The glow breathes, and stops under `prefers-reduced-motion: reduce`. It is the page's only
  * motion and it is decoration: nothing on this page is a live figure, so nothing here claims to be.
  */
-export function NotFoundPanel({ launch = true }: Readonly<{ launch?: boolean }> = {}) {
+export function NotFoundPanel({ launch = true, missing }: Readonly<{ launch?: boolean; missing?: MissingThing }> = {}) {
   return (
     <EmptyState
       action={<>
         <KitButtonLink href="/" variant="primary">Back to Home</KitButtonLink>
-        {launch ? <KitButtonLink href="/launch">Launch a coin</KitButtonLink> : null}
+        {missing ? <KitButtonLink href={missing.next.href}>{missing.next.label}</KitButtonLink>
+          : launch ? <KitButtonLink href="/launch">Launch a coin</KitButtonLink> : null}
       </>}
       page
       heading={1}
@@ -32,9 +38,9 @@ export function NotFoundPanel({ launch = true }: Readonly<{ launch?: boolean }> 
         <span aria-hidden="true" className={styles.mark}><HelmetMark className={styles.helmet} /></span>
         <p aria-hidden="true" className={styles.code}>404</p>
       </>}
-      title={<>Off the board<span className="vh"> — page not found</span></>}
+      title={<>{missing?.title ?? "Off the board"}<span className="vh"> — page not found</span></>}
     >
-      This page doesn’t exist. The market is still running.
+      {missing?.hint ?? "This page doesn’t exist. The market is still running."}
     </EmptyState>
   );
 }

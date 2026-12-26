@@ -97,7 +97,7 @@ async function tradeCoinOf(presale: NonNullable<FeedItem["presale"]>) {
  * a visitor gets the sign-in sheet. Without a trade sheet (a page outside the
  * shell) or a listed coin, it opens the coin's sale.
  */
-function BuyCta({ cta }: Readonly<{ cta: Extract<PostCta, { kind: "buy" }> }>) {
+function BuyCta({ cta, lead }: Readonly<{ cta: Extract<PostCta, { kind: "buy" }>; /** The page's one main action. */ lead: boolean }>) {
   const overlays = useFeedOverlays();
   const run = useShellActions();
   const [busy, setBusy] = useState(false);
@@ -112,7 +112,7 @@ function BuyCta({ cta }: Readonly<{ cta: Extract<PostCta, { kind: "buy" }> }>) {
     overlays.openSale(cta.presale.presale_id);
   };
   return (
-    <KitButton aria-busy={busy || undefined} aria-haspopup="dialog" className={styles.cta} onClick={() => void buy()}>
+    <KitButton aria-busy={busy || undefined} aria-haspopup="dialog" className={styles.cta} onClick={() => void buy()} variant={lead ? "primary" : undefined}>
       {cta.label}
     </KitButton>
   );
@@ -130,21 +130,23 @@ function actionOf(body: PostBody): ThesisAction {
 }
 
 /** A call's price now and result, or the trade's price and the move since; none when nothing is known yet. */
-function wellStats(post: PostView): ThesisStat[] {
+function wellStats(post: PostView, alone = false): ThesisStat[] {
   if (post.call) return [{ label: "Now", value: post.call.price }, { label: "Since", value: post.call.result, tone: post.call.up ? "up" : "down" }];
   const body = post.body;
   if (body.kind !== "action") return [];
   const at = body.tail ? body.tail.replace(/^at\s+/, "") : null;
   if (!at && !body.now) return [];
+  // On its own page nothing has to line up with another post, so an unknown figure takes no column.
+  if (alone && !body.now) return [{ label: "At", value: at }];
   return [{ label: "At", value: at }, { label: "Since", value: body.now?.text ?? null, tone: body.now ? (body.now.up ? "up" : "down") : "flat" }];
 }
 
 /** The coin behind the thesis, in the one well: the trade's price and the move since, or a call's price now and result. */
-function wellOf(post: PostView): ReactNode {
+function wellOf(post: PostView, alone: boolean): ReactNode {
   const body = post.body;
   const presale = post.call?.presale ?? (body.kind === "action" ? body.presale : null);
   if (!presale) return null;
-  const stats = wellStats(post);
+  const stats = wellStats(post, alone);
   return (
     <PositionWell compact href={presaleHref(presale.presale_id)} label={[`$${presale.symbol}`, presale.name].join(", ")}
       position={{
@@ -157,14 +159,14 @@ function wellOf(post: PostView): ReactNode {
 }
 
 /** The profile already names its author and holds the account Follow action. */
-function thesisIdentity(post: PostView, item: FeedItem, callsign?: string) {
+function thesisIdentity(post: PostView, item: FeedItem, alone: boolean, callsign?: string) {
   const coin = post.header.kind === "account" && post.header.callsign === callsign ? item.presale : null;
   if (!coin) return {
     avatar: <Lead post={post} />,
     author: <Author post={post} />,
     verified: verifiedOf(post),
     end: post.followCallsign ? <PostFollow callsign={post.followCallsign} /> : undefined,
-    well: wellOf(post),
+    well: wellOf(post, alone),
   };
   const href = presaleHref(coin.presale_id);
   return {
@@ -178,7 +180,7 @@ function thesisIdentity(post: PostView, item: FeedItem, callsign?: string) {
 function profileStats(post: PostView): ReactNode {
   const stats = wellStats(post);
   if (!stats.length) return null;
-  return <div className={styles.profileStats}>
+  return <div className={styles.profileStats} data-figure-line="">
     {stats.map(({ label, value, tone }) => <span key={label}>{value != null && <>{label} <b data-tone={tone}>{value}</b></>}</span>)}
   </div>;
 }
@@ -314,9 +316,17 @@ function verifiedOf(post: PostView) {
   return post.header.kind === "account" ? post.header.verified : post.header.kind === "presale" && post.header.presale.verified_team === true;
 }
 
-function ThesisCta({ item, nowMs, post }: Readonly<{ item: FeedItem; nowMs: number; post: PostView }>) {
-  if (post.cta?.kind === "buy") return <BuyCta cta={post.cta} />;
-  return post.cta ? <Cta cta={post.cta} item={item} nowMs={nowMs} /> : null;
+/** A post with nothing to copy, such as your own, leads to its coin on its page: to the presale while that still runs. */
+function wayOn({ kind, presale }: FeedItem): Exclude<PostCta, { kind: "buy" }> | null {
+  if (!presale) return null;
+  const presaleId = presale.presale_id;
+  return kind.startsWith("trade_") || presale.lifecycle === "migrated" ? { kind: "coin", label: "View coin", presaleId } : { kind: "view", label: "View presale", presaleId };
+}
+
+function ThesisCta({ alone, item, nowMs, post }: Readonly<{ alone: boolean; item: FeedItem; nowMs: number; post: PostView }>) {
+  const cta = post.cta ?? (alone ? wayOn(item) : null);
+  if (cta?.kind === "buy") return <BuyCta cta={cta} lead={alone} />;
+  return cta ? <Cta cta={cta} item={item} nowMs={nowMs} /> : null;
 }
 
 /**
@@ -348,7 +358,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
     document.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(item.entry_id)}"] article`)?.focus({ preventScroll: true });
   });
   if (!post) return null;
-  const identity = thesisIdentity(post, item, profile?.callsign);
+  const identity = thesisIdentity(post, item, variant === "detail", profile?.callsign);
   const action = actionOf(post.body);
   const composer = !post.why && canAddWhy(shown, viewer.callsign, nowMs) ? (
     <WhyComposer entryId={post.entryId} kind={item.kind} onPosted={(created) => {
@@ -379,7 +389,7 @@ export function PostCard({ item, nowMs, variant = "feed" }: Readonly<{ item: Fee
             <RocketButton count={post.rockets} entryId={post.entryId} />
           </>
         )}
-        buy={<ThesisCta item={item} nowMs={nowMs} post={post} />}
+        buy={<ThesisCta alone={variant === "detail"} item={item} nowMs={nowMs} post={post} />}
       />
     </div>
   );

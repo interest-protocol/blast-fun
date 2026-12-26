@@ -1,5 +1,6 @@
 "use client";
 
+import { useContext } from "react";
 import { NOT_OPEN_YET, opensAt, timeLeft } from "@blast/core/web/format.ts";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
@@ -12,7 +13,9 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { useCommitClock } from "../commit/commit-clock.ts";
-import { useWatchedChanges } from "./WatchlistCard.tsx";
+import { useSocialViewer } from "../SignInGate.tsx";
+import { SocialAccountContext } from "../use-social-account.ts";
+import { useWatchedChanges } from "./watched-changes.ts";
 import { useWatchlistRows } from "./Watchlist.tsx";
 import { rowOfSummary, watchedCoin, watchlistLine, watchlistOrder, type WatchlistRow } from "./watchlist-model.ts";
 
@@ -45,7 +48,7 @@ export function FollowingList({ items, status, changes, nowMs, onRetry, errorMes
   const { field, matches, searching, clear } = useListSearch("profile:presales:saved", "Followed presales");
   const pending = status === "loading" && !items.length;
   let empty = <EmptyActivity title="No followed presales yet" />;
-  if (status === "error" && !items.length) empty = <ActivityError title="Followed presales could not load" retry={onRetry}>
+  if (status === "error" && !items.length) empty = <ActivityError title="Followed presales couldn’t load" retry={onRetry}>
     {errorMessage ? <DiagnosticText message={errorMessage} /> : null}</ActivityError>;
   else if (searching && items.length) empty = <NoMatches what="presales" onClear={clear} />;
   return <DataList columns={PRESALE_COLUMNS.saved} empty={empty} label="Followed presales" pending={pending} search={field(!pending)}
@@ -54,10 +57,16 @@ export function FollowingList({ items, status, changes, nowMs, onRetry, errorMes
       sub={item.phase === "trading" && item.multiple !== null ? watchlistLine(item, nowMs) : item.name} />} />;
 }
 
-/** The presales this account follows, in the rail's order, with live prices. */
+/** The presales this account follows, coins first, with live prices. */
 export function FollowingPresales({ nowMs }: Readonly<{ nowMs: number }>) {
   const { rows, signedIn, retry } = useWatchlistRows();
+  const viewer = useSocialViewer();
+  const account = useContext(SocialAccountContext);
+  // Signed in without a list: the account is still on its way, or it could not be read.
+  const missing = !signedIn && (viewer.sessionPending || viewer.signedIn);
+  const failed = missing && account?.status === "error";
+  const status = failed ? "error" : signedIn || missing ? rows?.status ?? "loading" : "visitor";
   const items = rows?.items.map(item => rowOfSummary(item.presale)) ?? [];
-  return <FollowingList changes={useWatchedChanges(items)} errorMessage={rows?.errorMessage} items={items} nowMs={nowMs} onRetry={retry}
-    status={signedIn ? rows?.status ?? "loading" : "visitor"} />;
+  return <FollowingList changes={useWatchedChanges(items)} errorMessage={rows?.errorMessage} items={items} nowMs={nowMs}
+    onRetry={failed ? account.refresh : retry} status={status} />;
 }

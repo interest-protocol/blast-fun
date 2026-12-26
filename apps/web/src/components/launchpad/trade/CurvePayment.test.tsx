@@ -100,7 +100,7 @@ test("Home's pay coin: pending while the wallet reads, then picked, then its amo
   let retry: (() => void) | undefined;
   let dismiss = () => {};
   function Subject({ prefill, status, coins }: Readonly<{ prefill: CurvePayPrefill; status: "loading" | "ready" | "error"; coins: readonly WalletCoinView[] }>) {
-    const result = usePrefilledPayCoin(buy, prefill, usdcQuote, { status, coins, message: status === "error" ? "Your wallet could not load." : undefined, retry: () => { retried += 1; } }, coin => picks.push(coin?.symbol ?? null), input.amount);
+    const result = usePrefilledPayCoin(buy, prefill, usdcQuote, { status, coins, message: status === "error" ? "Your wallet couldn’t load." : undefined, retry: () => { retried += 1; } }, coin => picks.push(coin?.symbol ?? null), input.amount);
     notice = result.notice?.text ?? "";
     dismiss = result.dismiss;
     retry = result.notice?.retry;
@@ -121,7 +121,7 @@ test("Home's pay coin: pending while the wallet reads, then picked, then its amo
     assert.equal(input.amount, "", "no amount: the old one is cleared, never read in DEEP");
     await render({ payKey: DEEP, seq: 2 }, "error");
     assert.equal(shown(), "pending");
-    assert.equal(notice, "Your wallet could not load.");
+    assert.equal(notice, "Your wallet couldn’t load.");
     retry?.();
     assert.equal(retried, 1, "the error offers Try again");
     await render({ payKey: DEEP, seq: 2 }, "ready", [sui]);

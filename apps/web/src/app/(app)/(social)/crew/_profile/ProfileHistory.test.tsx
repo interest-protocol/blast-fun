@@ -77,7 +77,8 @@ for (const empty of [true, false]) {
     await waitFor(() => host.textContent?.includes("No activity yet"), "transactions", 4000);
     assert.match(host.textContent!, /Export CSV/);
     assert.doesNotMatch(host.textContent!, /Clear browsing history/);
-    assert.equal(host.querySelector('input[type="search"]')?.getAttribute("aria-label"), "Search transactions");
+    // Nothing in the list: nothing to search. The export stays.
+    assert.equal(host.querySelector('input[type="search"]'), null);
   });
 }
 

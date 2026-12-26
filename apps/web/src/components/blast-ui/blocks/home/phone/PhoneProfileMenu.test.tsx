@@ -52,7 +52,7 @@ function rows(menu: Element): string[] {
 
 test("the menu carries Signals, the row the phone header's bell left to it", async () => {
   const { menu, root } = await open({ unread: true });
-  assert.deepEqual(rows(menu), ["Profile", "Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
+  assert.deepEqual(rows(menu), ["Profile", "Signals", "Buy preset", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
   assert.equal(menu.querySelector('a[href="/history"]'), null);
   assert.equal(items(menu)[6]?.getAttribute("href"), "/@kai#settings");
   const alerts = items(menu)[1]!;
@@ -91,7 +91,7 @@ test("nothing unread leaves the row and the ball plain; no page means no row", a
   await act(async () => read.root.unmount());
 
   const bare = await open({ notificationsHref: undefined });
-  assert.deepEqual(rows(bare.menu), ["Profile", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
+  assert.deepEqual(rows(bare.menu), ["Profile", "Buy preset", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
   await act(async () => bare.root.unmount());
 });
 
@@ -104,7 +104,7 @@ test("guests can reach Sound without signing in or seeing private links", async 
 
 test("Settings stays reachable before a profile URL exists", async () => {
   const { menu, root } = await open({ profileHref: undefined });
-  assert.deepEqual(rows(menu), ["Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
+  assert.deepEqual(rows(menu), ["Signals", "Buy preset", "Leaderboard", "Vesting", "Airdrop", "Settings", "Sound"]);
   assert.equal(items(menu)[5]?.getAttribute("href"), "/settings");
   await act(async () => root.unmount());
 });
@@ -148,7 +148,7 @@ test("the identity row is the way to the profile, so no Profile row repeats it",
   const identity = menu.querySelector('[role="menuitem"][aria-label^="Your profile"]')!;
   assert.equal(identity.getAttribute("href"), "/@kai");
   assert.equal(identity.getAttribute("aria-label"), "Your profile, Kai Moreno, @kai");
-  assert.deepEqual(rows(menu).slice(1, 6), ["Signals", "Quick buy", "Leaderboard", "Vesting", "Airdrop"]);
+  assert.deepEqual(rows(menu).slice(1, 6), ["Signals", "Buy preset", "Leaderboard", "Vesting", "Airdrop"]);
   await act(async () => root.unmount());
 });
 

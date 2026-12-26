@@ -241,5 +241,5 @@ test("a wallet pick that throws frees the buttons, says nothing was linked, and 
   const sheet = linkSheet()!;
   assert.equal(sheet.querySelectorAll("button.start:disabled").length, 0, "every wallet can be tried again");
   assert.ok(sheet.textContent.includes(LINK_MESSAGES.failed));
-  assert.equal(sheet.querySelector('[role="alert"] .err-code')?.textContent.includes("request_failed"), true, "the code sits on its own line");
+  assert.match(sheet.querySelector('[role="alert"] [data-diagnostic]')?.getAttribute("data-diagnostic") ?? "", /request_failed/, "the code is kept for support");
 });

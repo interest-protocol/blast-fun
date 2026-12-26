@@ -229,7 +229,7 @@ function PhoneSoundSettings() {
   const touch = useTouchAudioDevice();
   return <Group className={styles.touch} id="settings-feel" title="Feel">
     <div className={styles.row}>
-      <Text title="Sound" sub="Music, trades and alerts" />
+      <Text title="Sound" />
       {touch ? <AudioMenu /> : null}
     </div>
   </Group>;
@@ -305,7 +305,7 @@ export function SettingsView(input: SettingsViewProps) {
       <TransactionSettings props={props} busy={busy} />
 
       {mode === "error" ? (
-        <EmptyState action={<KitButton onClick={props.onRetry} size="xs">Try again</KitButton>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
+        <EmptyState action={<KitButton size="sm" onClick={props.onRetry}>Try again</KitButton>} framed role="alert" title={<>Your settings couldn&rsquo;t load</>}>
           {props.errorMessage ?? diagnosticMessage("Nothing was changed. Check your connection, then try again.")}
         </EmptyState>
       ) : null}
@@ -336,7 +336,7 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
   return (
     <Group busy={busy} id="settings-transactions" title="Transactions">
       <div className={clsx(styles.row, styles.tall)}>
-        <Text sub={COPY.explorer.sub} title={COPY.explorer.title} />
+        <Text title={COPY.explorer.title} />
         {busy ? (
           <SkeletonBox className={styles.fieldSize} />
         ) : (
@@ -344,7 +344,7 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
         )}
       </div>
       <div className={clsx(styles.row, styles.tall)}>
-        <Text sub={COPY.transactionDelay.sub} title={COPY.transactionDelay.title} />
+        <Text title={COPY.transactionDelay.title} />
         {busy ? <SkeletonBox className={styles.switchSize} /> : (
           <AccountOnly props={props}>
             {(settings) => <Switch label={COPY.transactionDelay.title} on={transactionDelayEnabled(settings)} onChange={props.onTransactionDelay} busy={false} />}
@@ -354,7 +354,7 @@ function TransactionSettings({ props, busy }: Readonly<{ props: SettingsViewProp
       {/* Blast mode needs a mouse. */}
       <div className={styles.mouse}>
         <div className={clsx(styles.row, styles.tall)}>
-          <Text sub={COPY.oneBuy.sub} title={COPY.oneBuy.title} />
+          <Text title={COPY.oneBuy.title} />
           <Switch busy={false} label={COPY.oneBuy.title} on={props.oneBuy} onChange={props.onOneBuy} />
         </div>
       </div>

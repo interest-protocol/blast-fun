@@ -195,7 +195,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
         </SkeletonRegion>
       ) : wallets === "unavailable" ? (
         <EmptyState
-          action={onRetry ? <KitButton disabled={disabled} onClick={retry} size="xs">Try again</KitButton> : null}
+          action={onRetry ? <KitButton size="sm" disabled={disabled} onClick={retry}>Try again</KitButton> : null}
           compact
           role="alert"
           title={SUI_WALLETS_UNAVAILABLE}
@@ -526,7 +526,7 @@ export function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
           <>
             <SignInContent headingId="blast-sign-in-page-title" state={SIGN_IN_IDLE} unavailable walletAvailable={false} />
             <p className={styles.message} role="status">
-              Sign-in is not available right now. You can keep reading as a visitor.
+              Sign-in is not available right now.
             </p>
           </>
         )}

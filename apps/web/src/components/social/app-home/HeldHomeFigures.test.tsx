@@ -30,7 +30,7 @@ test("only a read newer than the copy shows its figures; one still out at the li
     await answer(builtAt);
     assert.equal(held(), true, "the stored rows are not an answer");
     await act(async () => { t.mock.timers.tick(SEED_HOLD_MAX_MS); });
-    assert.match([...notices.values()].join(), /^Launches could not refresh/);
+    assert.match([...notices.values()].join(), /^Launches couldn’t refresh/);
     await answer(builtAt + 1);
     assert.equal(held(), false);
     assert.equal(notices.size, 0);

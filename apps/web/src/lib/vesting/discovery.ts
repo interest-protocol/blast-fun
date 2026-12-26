@@ -18,7 +18,8 @@ function projection(row: DirectoryRow, now: bigint, locked: bigint) {
 export function lockedSchedules(rows: readonly DirectoryRow[], now: bigint) {
   return rows.flatMap(row => {
     const locked = row.status === "active" && directoryAmounts(row, now)?.unvested;
-    if (!locked) return [];
+    // A card is only its amount, so a coin whose decimals are not known has none to show.
+    if (!locked || row.coin_decimals === null) return [];
     return [{ row, locked, path: projection(row, now, locked) }];
   });
 }

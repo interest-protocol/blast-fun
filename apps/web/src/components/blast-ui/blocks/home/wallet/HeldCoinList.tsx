@@ -101,7 +101,7 @@ export function HeldCoinList({ query, onQuery, rows, onPick, note, emptyAction, 
               <li key={row.key}>
                 <BoardAction surface="walletChoice" aria-label={row.aria} onClick={() => onPick(row.key)}>
                   <HeldCoinFace mark={row.mark} size={32} />
-                  <span className="ws-crn"><b>{row.mark.symbol}{row.verified ? <> <VerifiedMark labelled={false} /></> : null}</b><span>{row.name}</span></span>
+                  <span className="ws-crn"><b>{row.mark.symbol}{row.verified ? <> <VerifiedMark labelled={false} /></> : null}</b>{row.name.toLowerCase() === row.mark.symbol.toLowerCase() ? null : <span>{row.name}</span>}</span>
                   <span className="num ws-crv"><b>{row.usd}</b><span>{row.amount}</span></span>
                 </BoardAction>
               </li>

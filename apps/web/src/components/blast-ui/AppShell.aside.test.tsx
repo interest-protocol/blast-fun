@@ -50,7 +50,7 @@ test("the side column stands below the header and level with the page's first ca
   ));
   const aside = () => document.getElementById("aside")!;
 
-  await render(false, "/invites");
+  await render(false, "/presale/project");
   assert.equal(aside().style.marginTop, "856px", "level with the page's first card");
   assert.equal(aside().style.top, "64px", "scrolled, it stops under the header's row, though no header has mounted yet");
   assert.equal(aside().hasAttribute("data-placed"), true, "the style sheet draws the column only once it is in place");

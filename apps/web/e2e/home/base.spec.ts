@@ -9,7 +9,7 @@ import { test } from "node:test";
 
 import type { ElementHandle, Locator, Page } from "playwright-core";
 
-import { COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { heard, COINS, CURVE_COIN, eventually, VIEWER, expectTradeReceipt, ONE_OF_EACH_KIND, openHome, showNewCoin, showNewOrder, waitForDesktopToolbar, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
 import { POOL_COIN, poolOf } from "../stub/board.ts";
 
@@ -19,7 +19,7 @@ const KINDS = Object.entries(ONE_OF_EACH_KIND);
 const delayedPrices = (page: Page) => page.getByRole("button", { name: /Service status: .*Prices may be delayed/i });
 // The words follow what is late: the first list, then the stream, then the list's own refresh.
 const retainedBoard = (page: Page) => page.getByRole("button", {
-  name: /^Service status: (Showing last available launches|Syncing · Prices may be delayed|Launches could not refresh\. Showing the last available data\.)$/,
+  name: /^Service status: (Showing last available launches|Syncing · Prices may be delayed|Launches couldn’t refresh\. Showing the last available data\.)$/,
 });
 const livePrices = (page: Page) => page.getByRole("dialog").getByText("Live", { exact: true });
 
@@ -32,8 +32,8 @@ const selectedTab = async (page: Page) =>
 test("desktop: Launches offers Retry when only one lane comes through", async (t) => {
   const home = await openHome(t, { frame: "desktop", homeHttpUnavailable: true, laneMode: "new-only" });
   await home.row("MOON").waitFor();
-  await home.page.getByText("Home did not load", { exact: true }).first().waitFor();
-  const retry = home.page.getByRole("button", { name: "Retry Launches", exact: true });
+  await home.page.getByText("Home couldn’t load", { exact: true }).first().waitFor();
+  const retry = home.page.getByRole("button", { name: "Try again: Launches", exact: true });
   await retry.waitFor();
   const newRead = home.page.waitForRequest((request) => new URL(request.url()).pathname === "/api/app/home");
   await retry.click();
@@ -297,6 +297,9 @@ test("phone: opening a coin clears the sticky header and Back restores the Home 
     await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), top);
     assert.equal(await page.evaluate(() => window.scrollY), top);
     await link.tap();
+    // The opening skeleton hands over to the page: measure the page.
+    await page.waitForURL((url) => url.pathname.startsWith("/coin/"));
+    await page.locator("[data-coin-page]").waitFor();
     const identity = page.locator("[data-coin-identity]");
     await identity.waitFor();
     const header = await page.locator("[data-shell-topbar]:visible").boundingBox();
@@ -363,10 +366,12 @@ async function checkPhoneChart(row: Locator) {
 /** Home's lanes say fast growth in the holder label; a loss is not said there. The phone also rotates its figures. */
 async function expectHolders(row: Locator, frame: Frame, count: number, change?: number, paused = false) {
   const state = frame === "phone" && paused ? "attached" : "visible";
+  // A phone row turns up to four figures through one slot, 3 s each.
+  const timeout = 15_000;
   const growth = change && change > 0 ? `, ${change} more in the last 5 minutes` : "";
   const label = `${count} holders${growth}`;
-  if (change === undefined) await row.locator(`[title^="${count} holders"]`).waitFor({ state });
-  else await row.getByTitle(label, { exact: true }).waitFor({ state });
+  if (change === undefined) await row.locator(`[title^="${count} holders"]`).waitFor({ state, timeout });
+  else await row.getByTitle(label, { exact: true }).waitFor({ state, timeout });
 }
 
 type SeenPop = Readonly<{ row: string | null; animation: string }>;
@@ -614,14 +619,15 @@ for (const frame of FRAMES) {
     const moon = home.row("MOON");
     await moon.waitFor();
     await stub.tick({ symbol: "MOON", holders: 321, volume: 723 });
-    await expectHolders(moon, frame, 321, 281);
+    // Growth comes with Home's read only: the release of 24 December (#1606) kept the live servers' older lane format.
+    await expectHolders(moon, frame, 321);
     await moon.locator('[title="24h volume: $723"]').waitFor();
     const cap = await stub.tick({ symbol: "MOON", capPct: 20, marketOnly: true });
     await eventually(async () => {
       const shown = marketCap(await rowText(moon));
       return shown !== undefined && Math.abs(shown - cap.cap) / cap.cap < 0.006;
     }, "the price-only update changes market cap");
-    await expectHolders(moon, frame, 321, 281);
+    await expectHolders(moon, frame, 321);
     await moon.locator('[title="24h volume: $723"]').waitFor();
 
     await home.context.setOffline(true);
@@ -862,10 +868,10 @@ for (const frame of FRAMES) {
     const list = tab.locator("[data-list-row]");
     await stub.rank(["AUG", "MOON"]);
     // Daily rankings use server eligibility. A socket alone cannot confirm a filtered row.
-    await page.getByRole("button", { name: "Service status: Trending unavailable" }).waitFor();
+    await page.getByRole("button", { name: "Service status: Trending couldn’t load" }).waitFor();
     assert.equal(await list.count(), 0);
     recover = true;
-    await page.getByRole("button", { name: frame === "phone" ? /Retry Trending/ : "Try again" }).click();
+    await page.getByRole("button", { name: frame === "phone" ? /Try again: Trending/ : "Try again" }).click();
     await list.first().waitFor();
     const lag = "Live data is 3 min behind.";
     const dot = page.getByRole("button", { name: /Service status: Trending .*3 min behind/ });
@@ -1008,7 +1014,8 @@ for (const frame of FRAMES) {
       const server = socket.connectToServer();
       socket.onMessage((raw) => {
         const request = JSON.parse(String(raw));
-        if (request.op === "set" && request.trade_cues && request.price_coins?.includes(coin.coinType)) watching = true;
+        // Home's own lanes ask for August too: only Trending's request, the latest one, can draw its trades.
+        if (request.op === "set") watching = !!request.trade_cues && !!request.home_rank && !!request.price_coins?.includes(coin.coinType);
         server.send(raw);
       });
       server.onMessage((raw) => {
@@ -1083,7 +1090,8 @@ for (const frame of FRAMES) {
     assert.ok(revealWallet);
     revealWallet();
     await home.page.getByRole("link", { name: /^0x77…7771 bought 0\.000000001 SUI of August/ }).waitFor();
-    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.01 AUG$/);
+    // No live server sends a trade's fee yet (release of 24 December, #1606), so the line leaves it out.
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", /^Cetus · .+ UTC$/);
     assert.equal(await line.getAttribute("class"), animation, "enriching the same buy keeps its ticker animation");
     assert.equal(await pop.count(), 0, "the second source did not flash the trade again");
     assert.ok(sendAggregateBuy);
@@ -1174,7 +1182,8 @@ for (const frame of FRAMES) {
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
       animation.effect?.getTiming().duration === 8_000)), "the visible buy has a progress line");
-    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.003 SUI$/);
+    // No live server sends a trade's fee yet (release of 24 December, #1606), so the line leaves it out.
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", /^\w+ \d+, \d\d:\d\d UTC$/);
 
     await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });
     await home.page.getByRole("link", { name: /sold Pico for 7 SUI/ }).waitFor();
@@ -1228,7 +1237,7 @@ for (const frame of FRAMES) {
     assert.equal(await pill.getAttribute("aria-busy"), "true", "the pill is busy while the wallet asks");
     assert.ok(Math.abs((await pill.boundingBox())!.width - width) < 1, "the busy pill keeps its width");
 
-    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought\s+AUG/ });
+    const receipt = home.page.locator("[data-sonner-toast]", { hasText: /Bought .*AUG/ });
     await Promise.all([
       home.wallet.approve(),
       home.row("AUG").locator('[data-side="buy"][data-tier]').waitFor({ timeout: 15_000 }),
@@ -1240,7 +1249,7 @@ for (const frame of FRAMES) {
       assert.ok(box);
       await home.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     }
-    const fill = await expectTradeReceipt(home.page, /Bought\s+AUG/, request);
+    const fill = await expectTradeReceipt(home.page, /Bought .*AUG/, request);
     assert.equal(await receipt.filter({ visible: true }).count(), 1);
     const receiptBox = await fill.boundingBox();
     const dock = await (frame === "phone" ? lanePill(home.page) : home.page.locator("[data-shell-dock]")).boundingBox();
@@ -1251,8 +1260,8 @@ for (const frame of FRAMES) {
     const ticker = home.page.locator("[data-home-live-trade]").filter({ visible: true });
     await ticker.waitFor();
     assert.equal(await fill.isVisible(), true, "the receipt and public ticker can appear together");
-    assert.ok((await fill.innerText()).replace(/\s+/g, " ").startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
-    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create", "execute", "settle"]);
+    assert.ok((await fill.evaluate(heard)).startsWith(`Bought AUG for ${spend}`), "the receipt confirms the amount shown before signing");
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "batch", "execute"]);
     await eventually(async () => (await pill.getAttribute("aria-busy")) !== "true", "the pill is free again");
   });
 
@@ -1288,7 +1297,7 @@ for (const frame of FRAMES) {
     await home.quickBuy("MOON");
     const request = await home.wallet.next(15_000);
     await home.wallet.approve();
-    await expectTradeReceipt(home.page, /Bought\s+MOON/, request, "suivision");
+    await expectTradeReceipt(home.page, /Bought .*MOON/, request, "suivision");
   });
 
   test(`${frame}: a signer the account does not list reconnects on the tap, then the next tap buys`, async (t) => {
@@ -1362,7 +1371,7 @@ for (const frame of FRAMES) {
     await home.wallet.next(15_000);
     await home.wallet.reject();
     await waitForToast(home.page, /didn.t confirm it/i, 10_000);
-    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "create"]);
+    assert.deepEqual((await stub.trades()).map((trade) => trade.kind), ["quote", "batch"]);
   });
 }
 
@@ -1497,8 +1506,8 @@ test("phone: the profile menu's quick-buy amount sets the one-tap pill", async (
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.row("MOON").waitFor();
   await home.page.getByRole("button", { name: "Your profile" }).click();
-  await home.page.getByRole("menuitem", { name: "Quick Buy Settings" }).click();
-  const sheet = home.page.getByRole("dialog", { name: "Quick Buy Settings" });
+  await home.page.getByRole("menuitem", { name: "Buy preset" }).click();
+  const sheet = home.page.getByRole("dialog", { name: "Buy preset" });
   await sheet.getByRole("textbox", { name: "Amount" }).fill("3");
   await sheet.getByRole("button", { name: "Done" }).click();
   await sheet.waitFor({ state: "hidden" });
@@ -1585,9 +1594,9 @@ for (const frame of FRAMES) {
       await page.keyboard.press("Escape");
     }
     await rejected;
-    const notice = page.locator('button[aria-description*="Filters failed. Showing all."]');
+    const notice = page.locator('button[aria-description*="Filters couldn’t load. Showing all."]');
     await notice.waitFor({ timeout: 5000 });
-    assert.equal(await page.getByText("Filters failed. Showing all.", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("Filters couldn’t load. Showing all.", { exact: true }).count(), 0);
     await home.row("PICO").waitFor();
     if (frame === "desktop") {
       await page.getByRole("radiogroup", { name: "View" }).getByRole("radio", { name: "Grid" }).click();
@@ -1597,8 +1606,8 @@ for (const frame of FRAMES) {
 
     rejectFilter = false;
     const retried = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
-    await page.getByRole("button", { name: "Retry New filters", exact: true }).click();
-    await page.getByRole("button", { name: "Retry New filters (loading)", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Try again: New filters", exact: true }).click();
+    await page.getByRole("button", { name: "Try again: New filters (loading)", exact: true }).waitFor();
     await home.row("PICO").waitFor();
     retryGate.resolve();
     await retried;
@@ -1608,6 +1617,8 @@ for (const frame of FRAMES) {
 
     rejectFilter = true;
     const rejectedRefresh = page.waitForResponse((response) => response.status() === 400 && isFiltered(new URL(response.url())));
+    // The next refresh is timed from the read above, once React has taken it in.
+    await page.waitForTimeout(500);
     await page.clock.fastForward(30_001);
     await rejectedRefresh;
     const stale = page.locator('button[aria-description*="Showing older filter results"]');
@@ -1616,7 +1627,7 @@ for (const frame of FRAMES) {
     assert.equal(await home.row("PICO").count(), 0, "a refresh failure keeps the last filtered result");
     rejectFilter = false;
     const fresh = page.waitForResponse((response) => response.ok() && isFiltered(new URL(response.url())));
-    await page.getByRole("button", { name: "Retry New filters", exact: true }).click();
+    await page.getByRole("button", { name: "Try again: New filters", exact: true }).click();
     await fresh;
     await stale.waitFor({ state: "hidden" });
   });
@@ -1625,7 +1636,7 @@ for (const frame of FRAMES) {
 test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   const home = await openHome(t, { frame: "desktop", signedIn: true });
   const page = home.page;
-  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Quick Buy Settings", exact: true }) });
+  const pop = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Buy preset", exact: true }) });
   const custom = pop.getByRole("textbox", { name: "Custom buy amount in SUI" });
   await home.row("MOON").waitFor();
   await page.locator('[data-header-balance="ready"]').waitFor({ timeout: 30_000 });
@@ -1653,7 +1664,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1000000000");
   await pop.getByRole("button", { name: "Done", exact: true }).click();
   const error = pop.getByRole("alert");
-  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor({ state: "attached" });
+  await error.locator('[data-diagnostic^="Code: invalid_preset_amount."]').waitFor();
   assert.equal(await custom.getAttribute("aria-invalid"), "true");
   assert.equal(await custom.getAttribute("aria-describedby"), await error.getAttribute("id"));
   assert.equal(await custom.inputValue(), "1000000000");
@@ -1662,7 +1673,7 @@ test("desktop: the ⚡ Preset amount sets the one-tap pill", async (t) => {
   await custom.fill("1.2.3");
   await error.waitFor({ state: "hidden" });
   await custom.press("Enter");
-  await error.getByText("Code: invalid_preset_amount.", { exact: true }).waitFor({ state: "attached" });
+  await error.locator('[data-diagnostic^="Code: invalid_preset_amount."]').waitFor();
   assert.equal(await home.row("MOON").locator(".k-qbuy").textContent(), "Buy 2.5");
 
   await custom.fill("1,234.50");
@@ -1708,11 +1719,11 @@ test("desktop: the keys Q W E, G, /, ?, L, S, P, U and M work", async (t) => {
   await page.keyboard.press("Escape");
   await keys.waitFor({ state: "hidden" });
 
-  const sound = page.getByRole("button", { name: "Sound", exact: true });
   await press("m");
-  await sound.and(page.locator('[aria-pressed="true"]')).waitFor();
-  await press("m");
-  await sound.and(page.locator('[aria-pressed="false"]')).waitFor();
+  const sound = page.getByRole("dialog", { name: "Sound", exact: true });
+  await sound.waitFor();
+  await page.keyboard.press("Escape");
+  await sound.waitFor({ state: "detached" });
 
   await press("s");
   const swap = page.getByRole("dialog").filter({ hasText: /swap/i }).first();
@@ -1749,7 +1760,7 @@ test("the dev catalog renders leaderboard loaders, trades, owner cards and firew
   const { page } = await openHome(t, { frame: "desktop", path: "about:blank", reducedMotion: true });
   for (const [id, selector] of [
     ["podium", '[data-place="1"]'],
-    ["trades", "text=No wins"],
+    ["trades-holding", "text=Top holdings"],
     ["card-owner", "text=Download"],
     ["celebration", "canvas"],
   ] as const) {

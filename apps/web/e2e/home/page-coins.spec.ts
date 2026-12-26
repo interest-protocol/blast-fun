@@ -10,8 +10,8 @@ import { MISSING_LAUNCH_ID } from "../stub/coin-page.ts";
  */
 const PAGES = [
   ["/no-such-page", 404, "Off the board"],
-  [`/coin/${MISSING_LAUNCH_ID}`, 404, "Off the board"],
-  ["/coin/no-such-coin", 404, "Off the board"],
+  [`/coin/${MISSING_LAUNCH_ID}`, 404, "Coin not found"],
+  ["/coin/no-such-coin", 404, "Coin not found"],
   ["/presale/tools", 200, ""],
   ["/", 200, ""],
 ] as const;
@@ -26,7 +26,7 @@ test("every page brings the coin list, a 404 too", async (t) => {
     if (heading) await page.locator("h1", { hasText: heading }).waitFor();
     const coins = await page.locator("#listed-coins").evaluateAll((all) => all.map((one) => (JSON.parse(one.textContent || "[]") as unknown[]).length));
     assert.ok(coins.length === 1 && coins[0]! > 0, `${path}: ${coins.length} lists, ${coins[0]} coins`);
-    assert.equal(await page.getByText("This page could not load").count(), 0, path);
+    assert.equal(await page.getByText("This page couldn’t load").count(), 0, path);
   }
   assert.deepEqual(broken, []);
 });

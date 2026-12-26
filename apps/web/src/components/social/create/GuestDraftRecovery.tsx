@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { useId, useRef, type ChangeEvent, type RefObject } from "react";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FileField } from "#web/components/blast-ui/TextField.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -82,7 +83,7 @@ export function GuestDraftRecovery({
         descriptionId={`${inputId}-adoption`}
         onUse={onUse}
       /> : null}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
       <KitButton
         size="xs"
         disabled={busy}

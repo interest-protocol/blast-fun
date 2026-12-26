@@ -1,4 +1,5 @@
 "use client";
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import fade from "#web/components/blast-ui/FadeCard.module.css";
@@ -588,29 +589,32 @@ function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
 function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: DetailView }>) {
   const view = { ...page, amounts: useLiveAmounts(page) };
   const { amounts, read, error, attempt } = view;
+  const signIn = useOpenSignIn();
   const release = nextRelease(view);
+  // A closed or canceled vesting has nothing left to claim: it says what was paid, and offers no button.
+  const over = page.schedule.status !== "active";
   return (
     <div className={detailStyles.claim}>
-      <h3><ScheduleIcon name="ready" />Available to claim</h3>
+      <h3>{over ? "Claimed" : <><ScheduleIcon name="ready" />Available to claim</>}</h3>
       {amounts ? (
-        <div className={detailStyles.claimAmount} data-ready={amounts.releasable > BigInt(0) || undefined}>
+        <div className={detailStyles.claimAmount} data-ready={(!over && amounts.releasable > BigInt(0)) || undefined}>
           <DisplayAmount
             view={view}
-            value={amounts.releasable}
-            label="claimable amount"
+            value={over ? BigInt(page.schedule.released) : amounts.releasable}
+            label={over ? "claimed amount" : "claimable amount"}
             compact
           />
         </div>
       ) : null}
       {phone && view.bounds ? <NextUnlock view={view} /> : null}
       <WalletRoute view={view} />
-      <MainAction {...claimAction(view, useOpenSignIn())} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />
+      {over && !attempt ? null : <MainAction {...claimAction(view, signIn)} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />}
       {release ? <p id="vesting-next-release">{release}</p> : null}
       {read.isError ? <p>Displaying the last confirmed schedule.</p> : null}
       <ClaimGas view={view} />
       {error && !attempt ? (
         <p className={styles.error} role="alert">
-          {error}
+          <DiagnosticText message={error} />
         </p>
       ) : null}
     </div>
@@ -723,7 +727,7 @@ function ActionReview({ view }: Readonly<{ view: DetailView }>) {
 
 /** A failure is an alert; a no in the wallet is a calm status on its own node, so it is announced. */
 function ReviewOutcome({ error, cancelled }: Readonly<{ error: string | null; cancelled: string | null }>) {
-  if (error) return <p className={styles.error} key="error" role="alert">{error}</p>;
+  if (error) return <p className={styles.error} key="error" role="alert"><DiagnosticText message={error} /></p>;
   return cancelled ? <p className={styles.notice} key="cancelled" role="status">{cancelled}</p> : null;
 }
 
@@ -785,14 +789,14 @@ function cancellationExplanation({
   if (wallet.walletLoading)
     return <SkeletonLine label="Loading your wallet…" />;
   if (wallet.walletError)
-    return "Your wallet could not be loaded. Retry the wallet check before canceling.";
+    return "Your wallet couldn’t load. Try again before you cancel.";
   if (!wallet.wallet)
     return "Connect your wallet to check cancellation permissions.";
   if (read.isError)
-    return "Retry the schedule refresh before preparing a cancellation.";
+    return "The schedule couldn’t load. Try again before you cancel.";
   if (eligibility.isPending || eligibility.isFetching)
     return <SkeletonLine label="Checking cancellation permissions…" />;
-  if (eligibility.isError) return eligibility.error instanceof VestingCapabilityUnavailable ? eligibility.error.message : "Unable to check cancellation permissions.";
+  if (eligibility.isError) return eligibility.error instanceof VestingCapabilityUnavailable ? eligibility.error.message : "Couldn’t check if you can cancel.";
   if (eligibility.data === undefined)
     return "Cancellation permissions are unknown.";
   return eligibility.data
@@ -842,7 +846,7 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
           variant="text" size="sm"
           onClick={() => void eligibility.refetch()}
         >
-          Retry authority check
+          Try again
         </KitButton>
       ) : null}
     </>

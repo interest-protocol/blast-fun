@@ -199,6 +199,8 @@ test("the desktop portfolio marks the list busy before revealing the decorative 
     await act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{ ...view, coins: [] }} />));
     assert.equal(list.hasAttribute("aria-busy"), false);
     assert.equal(list.querySelectorAll(".k-sk-visual").length, 0);
+    // With no coins, Deposit is the one main action.
+    assert.deepEqual([...document.querySelectorAll("[data-pf-io].pri")].map((button) => button.textContent), ["Deposit"]);
   } finally {
     await dispose();
   }
@@ -451,7 +453,7 @@ test("Deposit waits in its final frame, and nothing can be copied before the add
     assert.equal(frame(), waiting);
     assert.match(container.querySelector("[role=alert]")?.textContent ?? "", /isn’t ready/);
     assert.equal(line()?.textContent?.length, address.length);
-    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Retry")?.click());
+    await act(async () => [...container.querySelectorAll("button")].find((button) => button.textContent === "Try again")?.click());
     assert.equal(retried, 1);
 
     await act(async () => root.render(<WalletDeposit address={address} onBridge={noop} qr={{ d: "M0 0h1v1H0z", size: 33 }} />));

@@ -4,6 +4,7 @@
 .modal .bodyFrame { flex: 1 1 auto; }
 .bodyFrame { min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 0.5rem; }
 .scrollHint { color: var(--muted); font-size: 0.75rem; text-align: center; line-height: 1rem; }
+.scrollHint:not([data-more]) { visibility: hidden; }
 .body {
   min-height: 0;
   overflow-y: auto;
@@ -68,6 +69,10 @@
   .modal .bodyFrame { flex: none; }
   .modal .body { overflow: visible; }
   .modal .scrollHint { display: none; }
+}
+@media (max-width: 400px) {
+  /* A full address takes the whole row, so it breaks once and lines up with the others. */
+  .identifier { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.125rem; padding: 0.25rem 0; }
 }
 @media (max-width: 370px) {
   .scheduleRow { flex-direction: column; gap: 0.125rem; }

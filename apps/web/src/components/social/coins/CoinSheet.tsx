@@ -337,8 +337,8 @@ function CoinSheetBody(props: CoinSheetProps & Readonly<{ titleId: string }>) {
 function WalletFailure({ wallet: read, open, onRetry }: Pick<CoinSheetProps, "wallet" | "open" | "onRetry">) {
   const wallet = useWhileActive(read, open);
   if (wallet.status !== "error") return null;
-  const { text, detail } = splitDiagnostic(wallet.message ?? diagnosticMessage("Your wallet could not load.", { code: "service_unavailable" }));
-  return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <KitButton onClick={onRetry} size="xs">Try again</KitButton></p>;
+  const { text, detail } = splitDiagnostic(wallet.message ?? diagnosticMessage("Your wallet couldn’t load.", { code: "service_unavailable" }));
+  return <p className={styles.status} role="alert" data-diagnostic={detail ?? undefined}>{text} <KitButton size="sm" onClick={onRetry}>Try again</KitButton></p>;
 }
 
 function coinScreenClassName(screen: CoinScreen, outCoin: WalletCoinView, bridgeEnabled: boolean): string | undefined {
@@ -1063,7 +1063,7 @@ function WithdrawActions({
 }>) {
   return (
     <>
-      {retryBalance && !checking ? <KitButton onClick={retryBalance} size="xs">Retry balance</KitButton> : null}
+      {retryBalance && !checking ? <KitButton onClick={retryBalance} size="sm">Try again</KitButton> : null}
       {failed ? <p className={styles.status} role="alert">{failed}</p> : null}
       {/* The phase stays in words beside the ring; a session read keeps the resting label's width. */}
       <KitButton block disabled={action.disabled} {...(busy ? { status: "busy" as const } : { loading: restoringSession, loadingLabel: "Restoring session" })}

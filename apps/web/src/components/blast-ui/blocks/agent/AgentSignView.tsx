@@ -1,8 +1,10 @@
+import clsx from "clsx";
 import { useId, type MouseEvent } from "react";
 
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -23,7 +25,7 @@ export type AgentSignStep =
 
 const DONE_TITLE = {
   success: "Successful",
-  failure: "Sui ran it and it failed",
+  failure: "It failed on Sui",
   unknown: "Sui hasn’t shown it yet",
 } as const;
 
@@ -44,33 +46,35 @@ type Props = Readonly<{
  */
 export function AgentSignView(props: Props) {
   const { action, step } = props;
-  return <>
+  return <div className={styles.page}>
     <PageHeader title={action.op === "withdraw" ? "Withdraw from your sniper" : "Revoke a sniper strategy"} />
-    <AgentSignFacts action={action} sender={props.sender} gasText={props.gasText} />
-    {step.phase === "done" ? <AgentSignDone step={step} /> : <AgentSignAct {...props} />}
-  </>;
+    <section className={clsx(uiSlots.card, styles.card)} aria-label="What you’re signing">
+      <AgentSignFacts action={action} sender={props.sender} gasText={props.gasText} />
+      {step.phase === "done" ? <AgentSignDone step={step} /> : <AgentSignAct {...props} />}
+    </section>
+  </div>;
 }
 
 function AgentSignFacts({ action, sender, gasText }: Pick<Props, "action" | "sender" | "gasText">) {
-  return <section className={uiSlots.card} aria-label="What you’re signing">
-    <dl className={styles.facts}>
-      {action.op === "withdraw"
-        ? <><dt>Amount</dt><dd className={styles.hero}>{action.amountText}{"\u00a0"}SUI</dd></>
-        : <><dt>Strategy</dt><dd className={styles.hero}>{action.venue}</dd><dt>Buys with</dt><dd>{action.quote}</dd></>}
+  return <dl className={styles.facts}>
+    {action.op === "withdraw"
+      ? <div className={styles.hero}><dt>Amount</dt><dd>{action.amountText}{"\u00a0"}SUI</dd></div>
+      : <><div className={styles.hero}><dt>Strategy</dt><dd>{action.venue}</dd></div><div><dt>Buys with</dt><dd>{action.quote}</dd></div></>}
+    <div>
       <dt>{action.op === "withdraw" ? "To" : "Vault owner"}</dt>
       <dd><CopyAddress label="AI wallet" copyLabel="Copy AI wallet address" value={sender} /></dd>
-      <dt>Gas</dt>
-      <dd>Up to {gasText}{"\u00a0"}SUI, from the AI wallet</dd>
-    </dl>
-  </section>;
+    </div>
+    <div><dt>Network fee, from the AI wallet</dt><dd>Up to {gasText}{"\u00a0"}SUI</dd></div>
+  </dl>;
 }
 
 function AgentSignDone({ step }: Readonly<{ step: Extract<AgentSignStep, { phase: "done" }> }>) {
   return <EmptyState
+    icon={step.executed === "success" ? <CheckIcon size={20} /> : undefined}
     title={DONE_TITLE[step.executed]}
     role={step.executed === "success" ? undefined : "alert"}
     action={step.explorer ? <KitButtonLink href={step.explorer} target="_blank" rel="noreferrer">View transaction</KitButtonLink> : undefined}
-  />;
+  >{step.executed === "failure" ? "The network fee was spent." : null}</EmptyState>;
 }
 
 function AgentSignAct({ action, step, signInHref, onSignIn, onApprove }: Props) {
@@ -92,7 +96,7 @@ function AgentSignAct({ action, step, signInHref, onSignIn, onApprove }: Props) 
       {action.op === "withdraw" ? `Withdraw ${action.amountText}\u00a0SUI` : "Revoke strategy"}
     </KitButton>
     {reason ? <p id={reasonId} className={styles.reason}>{reason}</p> : null}
-    {retry ? <KitButton variant="text" onClick={retry}>Try again</KitButton> : null}
+    {retry ? <KitButton size="sm" onClick={retry}>Try again</KitButton> : null}
     {step.phase === "error" ? <p role="alert" className={styles.error}><DiagnosticText message={step.message} /></p> : null}
   </div>;
 }

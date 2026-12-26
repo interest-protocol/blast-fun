@@ -58,14 +58,22 @@ export type Ran = {
   error: { description: string; abort: Abort | null } | null;
   events: ChainEvent[];
   changed: { objectId: string; objectType: string; inputVersion: bigint; outputVersion: bigint; initialSharedVersion: bigint }[];
+  /** What the trades did to the sender's balances. */
+  moved: readonly Moved[];
   checkpoint: bigint | null;
   timestampMs: number;
-  /** A curve trade's coin, side and SUI amount, for the live socket's activity line. */
-  trade: { symbol: string; side: "buy" | "sell"; sui: number } | null;
+  /** Each trade's coin, side and SUI amount, for the live socket's activity line. */
+  trades: readonly Traded[];
 };
+export type Moved = Readonly<{ coinType: string; amount: bigint }>;
+export type Traded = { symbol: string; side: "buy" | "sell"; sui: number };
+/** A trade through pools, which the stub chain has none of: it lands as the backend priced it. */
+export type Swap = Traded & { from: string; target: string; amountIn: bigint; amountOut: bigint };
 
 const launches = new Map<string, Launch>();
 const landed = new Map<string, Ran>();
+/** The pool trades of a built transaction, by its digest. */
+const swaps = new Map<string, readonly Swap[]>();
 /** The viewer's balance changes by coin type, since the board's starting wallet. */
 export const walletDelta = new Map<string, bigint>();
 let checkpoint = CHECKPOINT_BASE;
@@ -73,6 +81,7 @@ let checkpoint = CHECKPOINT_BASE;
 export function resetChain() {
   launches.clear();
   landed.clear();
+  swaps.clear();
   walletDelta.clear();
   checkpoint = CHECKPOINT_BASE;
 }
@@ -113,6 +122,9 @@ export function advanceCurve(board: Board, symbol: string, quoteAmount: bigint):
   launch.version += 1n;
   return true;
 }
+
+/** Names the pool trades that a transaction built here stands for. */
+export const standsFor = (digest: string, trades: readonly Swap[]) => swaps.set(digest, trades);
 
 const launchType = (launch: Launch) => `${LAUNCHPAD}::launch::Launch<${launch.memeType}, ${SUI_TYPE}>`;
 
@@ -196,13 +208,21 @@ function aborted(fn: string, code: number, command: number) {
 }
 const move = (coinType: string, amount: bigint) => walletDelta.set(normalizeStructTag(coinType), (walletDelta.get(normalizeStructTag(coinType)) ?? 0n) + amount);
 
-type Outcome = Pick<Ran, "error"> & Partial<Pick<Ran, "events" | "changed" | "trade">>;
+type Outcome = Pick<Ran, "error"> & Partial<Pick<Ran, "events" | "changed" | "moved"> & { trade: Traded }>;
 
-/** A curve buy or sell under the contract's checks; `commit` applies it. */
-function curveTrade(board: Board, data: Data, sender: string, balance: Balances, commit: boolean): Outcome | null {
-  const at = data.commands.findIndex((c) => c.MoveCall?.module === "launch" && ["buy", "sell"].includes(c.MoveCall.function));
-  const call = data.commands[at]?.MoveCall;
-  if (!call) return null;
+/** Every curve buy and sell of a transaction, under the contract's checks: all of them land, or none. `commit` applies them. */
+function curveTrades(board: Board, data: Data, sender: string, balance: Balances, commit: boolean): Outcome[] | null {
+  const calls = data.commands.flatMap((c, at) => c.MoveCall?.module === "launch" && ["buy", "sell"].includes(c.MoveCall.function) ? [at] : []);
+  if (calls.length === 0) return null;
+  const tried = calls.map((at) => curveTrade(board, data, at, sender, balance, false));
+  const failed = tried.find((outcome) => outcome.error);
+  if (failed) return [failed];
+  return commit ? calls.map((at) => curveTrade(board, data, at, sender, balance, true)) : tried;
+}
+
+/** The curve buy or sell at command `at`. */
+function curveTrade(board: Board, data: Data, at: number, sender: string, balance: Balances, commit: boolean): Outcome {
+  const call = data.commands[at]!.MoveCall!;
   const launch = call.arguments.map((a) => inputIndex(a)).map((i) => (i === undefined ? undefined : data.inputs[i]?.Object?.SharedObject?.objectId))
     .map((id) => (id ? launchOf(board, id) : null)).find(Boolean);
   if (!launch) return failure("The e2e chain has no launch for this trade.");
@@ -229,38 +249,38 @@ function curveBuy({ launch, at, amount, minimum, balance, commit, changed, event
   if (balance(SUI_TYPE) < amount) return failure("InsufficientCoinBalance: the coin cannot cover this purchase.");
   const p = previewBuy(launch.curve, amount);
   if (p.memeOutNet < minimum) return aborted("buy", 16, at);
+  const moved = [{ coinType: SUI_TYPE, amount: p.quoteRefund - p.quoteInGross }, { coinType: launch.memeType, amount: p.memeOutNet }];
   if (commit) {
     launch.curve = { ...launch.curve, memeReserve: p.memeReserveAfter, realQuoteReserve: p.realQuoteReserveAfter };
     if (p.crossedThreshold) launch.lifecycle = "MigrationReady";
     launch.version += 1n;
-    move(SUI_TYPE, -(p.quoteInGross - p.quoteRefund));
-    move(launch.memeType, p.memeOutNet);
+    for (const each of moved) move(each.coinType, each.amount);
   }
   const contents = launchpadEventBcs.Bought.serialize({
     launch_id: launch.id, quote_in: p.quoteInGross, meme_out_gross: p.memeOutGross, meme_out_net: p.memeOutNet, quote_refund: p.quoteRefund,
     protocol_meme_fee: 0n, creator_meme_fee: p.memeFee, protocol_quote_fee: p.quoteFee, creator_quote_fee: 0n,
     meme_reserve: p.memeReserveAfter, real_quote_reserve: p.realQuoteReserveAfter,
   }).toBytes();
-  return { error: null, events: [event("Bought", contents)], changed, trade: { symbol: launch.coin.symbol, side: "buy", sui: Number(p.quoteInGross - p.quoteRefund) / 1e9 } };
+  return { error: null, events: [event("Bought", contents)], changed, moved, trade: { symbol: launch.coin.symbol, side: "buy", sui: Number(p.quoteInGross - p.quoteRefund) / 1e9 } };
 }
 
 function curveSell({ launch, at, amount, minimum, balance, commit, changed, event }: CurveTrade): Outcome {
   if (balance(launch.memeType) < amount) return failure("InsufficientCoinBalance: the coin cannot cover this sale.");
   const p = previewSell(launch.curve, amount, launch.sellBurnBps);
   if (p.quoteOutNet < minimum) return aborted("sell", 16, at);
+  const moved = [{ coinType: launch.memeType, amount: -amount }, { coinType: SUI_TYPE, amount: p.quoteOutNet }];
   if (commit) {
     launch.curve = { ...launch.curve, memeReserve: p.memeReserveAfter, realQuoteReserve: p.realQuoteReserveAfter };
     launch.pendingBurn += p.pendingBurnDelta;
     launch.version += 1n;
-    move(launch.memeType, -amount);
-    move(SUI_TYPE, p.quoteOutNet);
+    for (const each of moved) move(each.coinType, each.amount);
   }
   const contents = launchpadEventBcs.Sold.serialize({
     launch_id: launch.id, meme_in_gross: p.memeInGross, pending_burn: p.pendingBurnDelta, quote_out_gross: p.quoteOutGross,
     protocol_meme_fee: p.memeFee, creator_meme_fee: 0n, protocol_quote_fee: p.quoteFee, creator_quote_fee: 0n,
     meme_reserve: p.memeReserveAfter, real_quote_reserve: p.realQuoteReserveAfter,
   }).toBytes();
-  return { error: null, events: [event("Sold", contents)], changed, trade: { symbol: launch.coin.symbol, side: "sell", sui: Number(p.quoteOutNet) / 1e9 } };
+  return { error: null, events: [event("Sold", contents)], changed, moved, trade: { symbol: launch.coin.symbol, side: "sell", sui: Number(p.quoteOutNet) / 1e9 } };
 }
 
 /** `0x2::balance::send_funds<T>(balance, recipient)`: the gasless transfer from the sender's address balance. */
@@ -275,15 +295,42 @@ function sendFunds(data: Data, balance: Balances, commit: boolean): Outcome | nu
   return { error: null };
 }
 
+const ROUTER = `0x${"7".repeat(64)}`;
+/** The router's receipt of one swap, in Move field order. */
+const swapReceipt = bcs.struct("ConfirmSwapEventV3", {
+  quote_id: bcs.string(), from: bcs.string(), target: bcs.string(),
+  quote_amount_in: bcs.u64(), quote_amount_out: bcs.u64(), slippage: bcs.u64(),
+  amount_in: bcs.u64(), amount_out: bcs.u64(), amount_out_limit: bcs.u64(),
+  fee_amount: bcs.u64(), fee_rate: bcs.u32(), fee_recipient: bcs.Address,
+});
+
+function receiptOf({ from, target, amountIn, amountOut }: Swap, sender: string): ChainEvent {
+  const contents = swapReceipt.serialize({
+    // The router writes types as Move prints them, with no 0x in front.
+    quote_id: "e2e", from: normalizeStructTag(from).slice(2), target: normalizeStructTag(target).slice(2),
+    quote_amount_in: amountIn, quote_amount_out: amountOut, slippage: 50n, amount_in: amountIn, amount_out: amountOut, amount_out_limit: amountOut,
+    fee_amount: 0n, fee_rate: 0, fee_recipient: ROUTER,
+  }).toBytes();
+  return { packageId: ROUTER, module: "router", sender, eventType: `${ROUTER}::router::ConfirmSwapEventV3`, contents };
+}
+
 function run(board: Board, bytes: Uint8Array, sender: string, balanceOf: (owner: string, coinType: string) => bigint, commit: boolean): Ran {
   const data = Transaction.from(bytes).getData();
   const balance: Balances = (coinType) => balanceOf(sender, coinType);
-  const outcome = curveTrade(board, data, sender, balance, commit) ?? sendFunds(data, balance, commit)
-    ?? failure("The e2e chain runs curve buys and sells and gasless balance transfers only.");
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const swapped = swaps.get(digest) ?? [];
+  const transfer = sendFunds(data, balance, commit);
+  const ran = curveTrades(board, data, sender, balance, commit) ?? (transfer ? [transfer] : []);
+  const error = ran.find((outcome) => outcome.error)?.error
+    ?? (ran.length + swapped.length === 0 ? failure("The e2e chain runs curve buys and sells and gasless balance transfers only.").error : null);
+  const done = error ? [] : ran;
   return {
-    digest: TransactionDataBuilder.getDigestFromBytes(bytes), sender, bytes, error: outcome.error,
-    events: outcome.error ? [] : outcome.events ?? [], changed: outcome.error ? [] : outcome.changed ?? [],
-    checkpoint: null, timestampMs: Date.now(), trade: outcome.error ? null : outcome.trade ?? null,
+    digest, sender, bytes, error,
+    events: [...done.flatMap((outcome) => outcome.events ?? []), ...(error ? [] : swapped.map((swap) => receiptOf(swap, sender)))],
+    changed: done.flatMap((outcome) => outcome.changed ?? []),
+    moved: error ? [] : [...done.flatMap((outcome) => outcome.moved ?? []), ...swapped.flatMap(({ from, target, amountIn, amountOut }) => [{ coinType: from, amount: -amountIn }, { coinType: target, amount: amountOut }])],
+    checkpoint: null, timestampMs: Date.now(),
+    trades: error ? [] : [...done.flatMap((outcome) => outcome.trade ?? []), ...swapped],
   };
 }
 

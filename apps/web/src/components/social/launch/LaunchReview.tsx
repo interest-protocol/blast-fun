@@ -43,7 +43,7 @@ function sheetNote(done: boolean, running: boolean, opening: boolean, draft: Lau
     return recipient ? `${recipient} can claim creator fees.` : "Claim your share of fees on the Claims page.";
   }
   if (opening) return "Opening your wallet…";
-  return running ? "Follow your wallet’s prompts. Each step waits for confirmation." : "Your progress is saved.";
+  return running ? "Approve each step in your wallet." : "Your progress is saved.";
 }
 
 /** The sheet's title names the coin by its ticker, in the shared class. */

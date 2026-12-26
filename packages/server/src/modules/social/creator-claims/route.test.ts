@@ -92,6 +92,11 @@ type Options = Readonly<{
   signer?: CreatorClaimSigner | null;
   chainKey?: Uint8Array;
   simulation?: CreatorCapsSimulation;
+  /** The launch already holds fees for its creator. */
+  fees?: boolean;
+  /** The claim with those fees in it aborts. */
+  feesAbort?: boolean;
+  feesUnreadable?: boolean;
   sponsor?: (request: CreatorCapsSponsorRequest) => Promise<never>;
   /** The account's wallets, as `readAccountAddresses` lists them. */
   wallets?: readonly string[];
@@ -168,8 +173,16 @@ function harness(options: Options = {}) {
       const key = options.chainKey ?? signer?.publicKey;
       return key ? [Buffer.from(key).toString("hex")] : [];
     },
-    async kind(input) { built.push(input); return new Uint8Array([1, 2, 3]); },
-    async simulate() { return options.simulation ?? { status: "success" }; },
+    async kind(input) {
+      built.push(input);
+      if (input.fees && options.feesUnreadable) throw new Error("the vault did not answer");
+      const fees = input.fees && options.fees === true;
+      return { kindBytes: new Uint8Array(fees ? [1, 2, 3, 4] : [1, 2, 3]), fees };
+    },
+    async simulate(kind) {
+      if (options.feesAbort && kind.length === 4) return { status: "failure", reason: "vault:3" };
+      return options.simulation ?? { status: "success" };
+    },
   };
   const routes = createCreatorClaimRoutes({
     kit,
@@ -273,6 +286,7 @@ test("an account recipient's claim carries an attestation the contract verifies,
       transaction_kind_bytes: "AQID",
       sponsored: "r-1",
       attestation_expires_at_ms: NOW + CREATOR_CLAIM_ATTESTATION_MS,
+      fees_claimed: false,
     },
   );
   assert.deepEqual(h.sponsored.map((r) => [r.caller, r.sender, [...r.kindBytes]]), [[{ kind: "privy", did: DID, subject: DID }, EMBEDDED, [1, 2, 3]]]);
@@ -417,6 +431,22 @@ test("a dry run that aborts is nothing to claim and is never sponsored; a full s
 
   const limited = harness({ sponsor: async () => { throw new PresaleRouteError("budget_exceeded", { extra: { reason: "open_reservations" }, retryAfterSeconds: 30 }); } });
   await assertError(await limited.caps({ launch_id: LAUNCH_ID }), "rate_limited");
+});
+
+test("the fees a launch already holds come with its caps, and fees that abort never keep the caps back", async () => {
+  const together = harness({ fees: true });
+  assert.equal((await together.caps({ launch_id: LAUNCH_ID })).status, 200);
+  assert.deepEqual(together.sponsored.map(({ kindBytes }) => [...kindBytes]), [[1, 2, 3, 4]]);
+
+  const paused = harness({ fees: true, feesAbort: true });
+  assert.equal((await paused.caps({ launch_id: LAUNCH_ID })).status, 200);
+  assert.deepEqual(paused.built.map(({ fees }) => fees), [true, false]);
+  assert.deepEqual(paused.sponsored.map(({ kindBytes }) => [...kindBytes]), [[1, 2, 3]]);
+
+  const unreadable = harness({ feesUnreadable: true });
+  const answer = await unreadable.caps({ launch_id: LAUNCH_ID });
+  assert.deepEqual([answer.status, (await answer.json()).fees_claimed], [200, false]);
+  assert.deepEqual(unreadable.sponsored.map(({ kindBytes }) => [...kindBytes]), [[1, 2, 3]]);
 });
 
 test("the signer reads a Sui Ed25519 private key, stays off while unset, and refuses another scheme", () => {

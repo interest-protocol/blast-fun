@@ -18,7 +18,7 @@ export function LaunchesFilterFailure({ failed, fetching, hasRows, lane, onRetry
   stale: boolean;
   onRetry: () => Promise<unknown>;
 }>) {
-  const message = stale ? "Showing older filter results." : hasRows ? "Filters failed. Showing all." : "Filters unavailable.";
+  const message = stale ? "Showing older filter results." : hasRows ? "Filters couldn’t load. Showing all." : "Filters couldn’t load.";
   useServiceNotice(failed ? lane + " · " + message : null);
   if (!failed) return null;
   return <div className={retryStyles.filterNotice}>
@@ -39,12 +39,11 @@ export function HomeRetry({ className, failed, fetching, name, onRetry, waiting 
   const visible = failed || (fetching && hadError);
   if (visible !== hadError) setHadError(visible);
   if (!visible) return null;
-  return <KitButton
+  return <KitButton size="sm"
     aria-disabled={waiting || undefined}
-    aria-label={waiting ? `Retry ${name} (waiting)` : fetching ? `Retry ${name} (loading)` : `Retry ${name}`}
+    aria-label={waiting ? `Try again: ${name} (waiting)` : fetching ? `Try again: ${name} (loading)` : `Try again: ${name}`}
     className={clsx(className, retryStyles.delayedSpinner)}
     onClick={() => void onRetry()}
-    size="sm"
     status={fetching && !waiting ? "busy" : "idle"}
-  >Retry</KitButton>;
+  >Try again</KitButton>;
 }

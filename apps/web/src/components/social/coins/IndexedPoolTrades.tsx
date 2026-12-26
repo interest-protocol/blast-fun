@@ -303,7 +303,7 @@ export function IndexedPoolTrades({ trades, units, cue }: Readonly<{
   const view = held ?? live;
   const { rows, quotes } = view;
   const failure = trades.unavailable && <EmptyState title={rows.length ? "Trade history couldn’t load" : UNAVAILABLE} role="alert"
-    action={<KitButton size="xs" onClick={trades.retry}>Try again</KitButton>}>
+    action={<KitButton size="sm" onClick={trades.retry}>Try again</KitButton>}>
     <DiagnosticCode message={publicErrorMessage(trades.error, UNAVAILABLE)} generic={UNAVAILABLE} />
   </EmptyState>;
   if (!rows.length && !history.hasNextPage && !history.isError) {

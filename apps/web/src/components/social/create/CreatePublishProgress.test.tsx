@@ -171,12 +171,12 @@ test("an on-chain success with a failed metadata save preserves confirmed steps 
     assert.equal(container.querySelector('[aria-current="step"] > small')!.textContent, "Paused");
     assert.match(container.querySelector("h2")!.textContent ?? "", /on-chain/);
     assert.match(container.querySelector('[role="alert"]')!.textContent ?? "", /Retry/);
-    assert.equal(container.querySelector('[role="alert"] .err-code')!.textContent, " Code: metadata_failed.");
+    assert.equal(container.querySelector('[role="alert"] [data-diagnostic]')!.getAttribute("data-diagnostic"), "Code: metadata_failed.");
     assert.equal(container.querySelector(".snote")!.textContent, "Your progress is saved.", "paused: one muted line under the steps says it, once");
     assert.equal(container.textContent!.match(/saved\b/g)?.length, 1);
     assert.equal(container.querySelector(".cr-launch-flight"), null);
     const button = container.querySelector<HTMLButtonElement>("button")!;
-    assert.equal(button.textContent, "Retry finalization");
+    assert.equal(button.textContent, "Try again");
     assert.equal(isOff(button), false);
     await act(async () => button.click());
     assert.equal(retries, 1);

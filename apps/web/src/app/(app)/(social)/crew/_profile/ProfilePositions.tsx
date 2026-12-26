@@ -17,7 +17,6 @@ import { assetReturn, soldOut, withTotal } from "#web/components/blast-ui/blocks
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
-import { Withheld } from "./ProfileTrades.tsx";
 import type { Holdings, OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
 
 /** The card carries the row's own figure: what this coin made since launch. */
@@ -39,7 +38,6 @@ const FAILED = "Positions couldn’t load.";
 /** Why there is no row, in the list's own frame. */
 function emptyHoldings(holdings: Holdings, own: boolean) {
   if (holdings.status === "none" && own) return <EmptyState compact title="Connect a wallet to see positions." />;
-  if (holdings.status === "private") return <Withheld what="Positions" />;
   if (holdings.status === "syncing") return <EmptyState compact role="status" title="Syncing positions…" />;
   if (holdings.status === "error") return <ActivityError title={FAILED} retry={holdings.retry}>
     <DiagnosticCode generic={FAILED} message={holdings.message ?? diagnosticMessage(FAILED)} />
@@ -53,7 +51,7 @@ function sheetCards({ pnl, holdings }: PositionsRead, coinType: string, signer: 
   return <PositionCards callsign={signer} coins={holdings.sources} coinType={coinType} pnl={pnl.value} wallet={wallet} />;
 }
 
-type PositionsRead = Pick<ProfileRead, "pnl" | "holdings" | "withheld" | "retry">;
+type PositionsRead = Pick<ProfileRead, "pnl" | "holdings" | "retry" | "withheld">;
 
 /** Whether the trading record can be used, and if not, why. */
 function recordState({ pnl, withheld }: PositionsRead, hidden: boolean) {

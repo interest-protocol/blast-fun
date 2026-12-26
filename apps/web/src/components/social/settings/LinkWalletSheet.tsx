@@ -83,7 +83,7 @@ export function WalletChoices({
   if (wallets === "unavailable") {
     return (
       <EmptyState
-        action={<KitButton onClick={onRetry} size="xs">Try again</KitButton>}
+        action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>}
         compact
         role="alert"
         title={WALLETS_UNAVAILABLE}

@@ -33,10 +33,12 @@ export type PhoneWalletSheetProps = Readonly<{
  * hold, then Deposit, Withdraw and Bridge (`.wl-acts`).
  */
 export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: PhoneWalletSheetProps) {
+  // With nothing in the wallet, adding money is the one next step.
+  const empty = wallet?.holdingsPending !== true && wallet?.hasUnpricedAssets !== true && wallet?.total === "$0.00";
   const actions = (
     <div className={clsx("wl-acts", styles.actions)}>
       {useContext(WalletTabs).map((tab) => (
-        <KitButton aria-haspopup="dialog" key={tab} onClick={() => onAction(tab)} variant="line">
+        <KitButton aria-haspopup="dialog" key={tab} onClick={() => onAction(tab)} variant={empty && tab === "deposit" ? "primary" : "line"}>
           <ActionGlyph tab={tab} />
           {WALLET_TAB_LABEL[tab]}
         </KitButton>

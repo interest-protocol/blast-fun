@@ -25,7 +25,7 @@ import type { ProfileWallets } from "./use-profile-wallets.ts";
 
 /** What the chosen wallets hold now. `sources` are the same coins as the server names them. */
 export type Holdings =
-  | Readonly<{ status: "loading" | "none" | "syncing" | "private" }>
+  | Readonly<{ status: "loading" | "none" | "syncing" }>
   | Readonly<{ status: "error"; message?: string; retry?: () => void }>
   | Readonly<{ status: "ready"; rows: readonly Position[]; sources: readonly PortfolioCoin[] }>;
 
@@ -43,7 +43,7 @@ export type ProfileRead = Readonly<{
 }>;
 
 /** An account that shares no portfolio: whatever the browser still holds stays off the page. */
-const PRIVATE_READ: ProfileRead = { pnl: { status: "none" }, worth: null, holdings: { status: "private" }, withheld: true };
+export const PRIVATE_READ: ProfileRead = { pnl: { status: "none" }, worth: null, holdings: { status: "none" }, withheld: true };
 export const LOADING_READ: ProfileRead = { pnl: { status: "loading" }, worth: null, holdings: { status: "loading" } };
 
 function worthOf(summary: PortfolioSummary | null, hidden: boolean) {

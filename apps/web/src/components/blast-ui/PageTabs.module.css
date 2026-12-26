@@ -6,6 +6,10 @@
 .panel { min-width: 0; min-height: calc(100svh - 9rem); }
 @media (max-width: 760px) {
   .page { gap: .75rem; }
-  .tabs[role="tablist"] { gap: .25rem; }
+  .tabs[role="tablist"] { gap: .75rem; }
   .tabs[role="tablist"] [role="tab"] { flex: 1 0 auto; min-width: 2.75rem; }
+}
+/* Six tabs stay apart on a narrow phone; the ones that don't fit scroll. */
+@media (max-width: 400px) {
+  .tabs[role="tablist"] [role="tab"] { font-size: .875rem; }
 }

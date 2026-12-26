@@ -8,7 +8,9 @@
 .identity > * { grid-column: 1 / -1; }
 .portrait { grid-area: 1 / 1; place-self: start; }
 .acts { display: flex; align-items: center; gap: .5rem; margin-block-start: .75rem; }
-.acts > * { flex: 1 1 auto; min-width: 0; }
+.acts > * { flex: 1 1 0; min-width: 0; }
+/* Follow stands in a wrapper: the button fills it, so the row's buttons are one width. */
+.acts > div { display: grid; }
 .identity .doors { display: flex; flex-wrap: wrap; background: var(--card); border-radius: var(--rd-l); padding: .25rem; margin-block-start: 1rem; }
 .identity .doors a {
   flex: 1 1 auto;
@@ -97,6 +99,7 @@
 .handle > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 /* Their bio reads as a statement, in ink, right under the name. */
 .bio { min-width: 0; margin-block-start: .75rem; max-width: 62ch; font-size: 1rem; line-height: 1.5rem; color: var(--ink); overflow-wrap: anywhere; }
+.bio:has(> button) { display: flex; flex-wrap: wrap; gap: .5rem; }
 /* Where else to find them, and who follows them: one line where it fits. */
 .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; min-width: 0; margin-block-start: .5rem; }
 .links, .stats { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .75rem; min-width: 0; font-size: .875rem; line-height: 1.25rem; }
@@ -147,6 +150,7 @@
 /* A range with no figure says why in the headline's place, at reading size. */
 .recStatus { margin: 0; max-width: 34ch; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: var(--on-art); }
 .recNote { margin: .25rem 0 0; font-size: .8125rem; line-height: 1.25rem; color: var(--on-art-muted); }
+.recFailed { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
 
 /* What made the figure: three coins, or the days of a range. */
 .aside { grid-area: 2 / 2; align-self: center; inline-size: 100%; min-inline-size: 13rem; display: grid; gap: .125rem; font-variant-numeric: tabular-nums; }
@@ -169,7 +173,8 @@
   .record .recTop { min-block-size: 14rem; padding: 1rem; grid-template-rows: auto 1fr auto; row-gap: .5rem; }
   .recText { grid-column: 1 / -1; }
   .big { font-size: 2.5rem; line-height: 2.75rem; }
-  .big[data-long] { font-size: 2rem; }
+  /* A figure in the billions is never cut or split: it takes the size the card has room for. */
+  .big[data-long] { font-size: min(2rem, 9cqi); }
   .second { row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
   /* The tag ends the second line. A long ticker is cut to the room left there (a press reads it whole), and its 22px stay
      inside the line's 20: the card keeps its loading height. */

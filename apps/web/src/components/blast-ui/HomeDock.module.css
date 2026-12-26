@@ -21,7 +21,9 @@
   .place.place { display:none; }
 }
 
-[data-blast-ui] .dock .launch:hover { background:var(--ink-tint-10); }
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] .dock .launch:hover { background:var(--ink-tint-10); }
+}
 .market { display:flex; margin-inline-start:auto; }
 .quote, .cash span { display:inline-flex; align-items:center; gap:.25rem; white-space:nowrap; }
 .quote { color:var(--muted); justify-content:center; min-width:6.5rem; }
@@ -50,6 +52,8 @@
 }
 @media (width < 880px) {
   .dock .preset.preset { min-width:11.5rem; }
+  /* A very long amount takes its room from the balance's spare space. */
+  .dock .cash.cash { flex:0 1 14rem; min-width:12rem; }
   .dock .presetPlaceholder { width:11.5rem; }
 }
 @media (pointer: coarse) {

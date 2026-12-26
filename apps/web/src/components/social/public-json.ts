@@ -45,7 +45,7 @@ async function publicJsonResponse<Body>(
 
   if (response.status === 404 && options.notFound) throw options.notFound();
   const body: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw responseError(body, response, `${what} could not load. Try again.`);
+  if (!response.ok) throw responseError(body, response, `${what} couldn’t load. Try again.`);
 
   const parsed = parseSocialResponse(contract, body);
   if (parsed) return { data: parsed.data, headers: response.headers };

@@ -240,7 +240,7 @@ function LaneEmpty({ column, home, personal, shared, status }: Readonly<{
   status: ReturnType<ReturnType<typeof useFilteredLaunches>["status"]>;
 }>) {
   if (shared) return null;
-  if (status.failed) return <EmptyState compact role="alert" title={status.active ? "Filters did not load" : "Home did not load"} />;
+  if (status.failed) return <EmptyState compact role="alert" title={status.active ? "Filters couldn’t load" : "Home couldn’t load"} />;
   return <LaunchEmpty column={column} filtered={status.active} home={home} personal={personal} />;
 }
 
@@ -490,7 +490,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   return <>
     <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(ctx.nowMs, page.promotionClock)}>
       <TrendingList board={board} ctx={ctx} observe={observe} empty={
-        page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending did not load" />
+        page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending couldn’t load" />
           : <TrendingEmpty filtered={entries.length > 0} home={ctx.home} />} figuresOf={figuresOf}
         label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
         rankGroup={JSON.stringify([window, sort, filter])} read={page.listRead} sort={columnSort(shownSort, window === "24h")} sortable={sortableHeaders(kept, figure)} view={view} window={window} />

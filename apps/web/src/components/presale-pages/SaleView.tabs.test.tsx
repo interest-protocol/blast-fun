@@ -71,7 +71,7 @@ test("a thesis on a claim says the tokens, and a longer list has its next page",
 
 test("older theses that fail to load are said under the others, with a retry", async (t) => {
   const { reads } = await thesesTab(t, { theses: [thesisCard(1, "mika_trades", { text: "Fees keep climbing." })], whys: null });
-  await reads(/Fees keep climbing.*Couldn’t load earlier theses.*Retry/s);
+  await reads(/Fees keep climbing.*Couldn’t load earlier theses.*Try again/s);
 });
 
 test("with one side empty the other's rows stand alone, and with both the tab says so once", async (t) => {

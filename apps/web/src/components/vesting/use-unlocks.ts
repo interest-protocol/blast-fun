@@ -15,7 +15,7 @@ export function useUnlocks() {
   const rows = wallet && !read.isError && read.data?.wallet === wallet ? read.data.schedules : [];
   const now = useReleaseClock(rows, read.dataUpdatedAt, "alerts");
   const pending = identity.isPending || (read.isFetching && !read.isFetchedAfterMount);
-  return { pending, rows: rows.filter(row => payable(row, wallet ?? null, now)), now };
+  return { pending, failed: read.isError, retry: () => void read.refetch(), rows: rows.filter(row => payable(row, wallet ?? null, now)), now };
 }
 
 function milestone(row: DirectoryRow, now: bigint) {

@@ -426,7 +426,7 @@ export function ActivityView(props: ActivityViewProps): ReactNode {
     return <>
       <LaunchActivity props={props} />
       {(display.kind === "unavailable" || (display.kind === "rows" && display.stale)) &&
-        <KitButton variant="line" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Retry</KitButton>}
+        <KitButton variant="line" onClick={props.onRefresh} disabled={props.pending === "refresh"}>Try again</KitButton>}
     </>;
   }
   const { flow, window, units, pending } = props;
@@ -518,7 +518,7 @@ function TradeGap({ onShow, reading }: Readonly<{ onShow: () => void; reading: b
 function TradeStatus({ props, stale, reading }: Readonly<{ props: ActivityViewProps; stale: boolean; reading: boolean }>) {
   return <>
     {props.status && !stale && <span role="status" className={props.status === "live" || props.status === "connecting" ? "sr-only" : styles.connection}>{connection[props.status]}</span>}
-    {stale && <p className={styles.note} role="status">Trade updates delayed. <KitButton size="sm" onClick={props.onRefresh}>Retry</KitButton></p>}
+    {stale && <p className={styles.note} role="status">Trade updates delayed. <KitButton size="sm" onClick={props.onRefresh}>Try again</KitButton></p>}
     {props.activity.newer && <TradeGap onShow={props.onShowNewerActivity} reading={reading || !!props.anchor} />}
   </>;
 }

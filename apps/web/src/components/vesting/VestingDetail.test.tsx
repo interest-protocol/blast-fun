@@ -256,8 +256,6 @@ for (const [name, options, words, release] of [
   ["no wallet yet", { now: CLAIMABLE_AT, wallet: null, signedIn: true }, "Your Blast wallet isn’t ready yet", null],
   ["wallet loading", { now: CLAIMABLE_AT, loading: true }, "Claim vested coins", null],
   ["missing terms", { schedule: { ...baseSchedule, terms: { kind: "checkpoints" as const, checkpoints: null, checkpoint_count: "3" } } }, "The release data is unavailable", null],
-  ["canceled", { schedule: { ...baseSchedule, status: "canceled" as const } }, "This vesting is canceled", null],
-  ["closed", { schedule: { ...baseSchedule, status: "closed" as const } }, "This vesting is closed", null],
   ["fully claimed", { now: 1830000000000, schedule: { ...baseSchedule, released: baseSchedule.total } }, "All coins are claimed", null],
 ] as const) {
   test(`${name}: the claim button says why it is off`, async (t) => {
@@ -398,10 +396,10 @@ test("cancellation authority loading, unknown, failure and denial stay distinct"
   await update({ status: "success", fetchStatus: "idle" });
   assert.equal(message(), "Cancellation permissions are unknown.");
   await update({ status: "error", error: new Error("unavailable") });
-  assert.equal(message(), "Unable to check cancellation permissions.");
+  assert.equal(message(), "Couldn’t check if you can cancel.");
   assert.ok(
     [...host.querySelectorAll("button")].some(
-      (button) => button.textContent === "Retry authority check",
+      (button) => button.textContent === "Try again",
     ),
   );
   assert.equal(
@@ -636,7 +634,15 @@ test("canceled schedules distinguish the refunded balance from planned dates", a
   assert.match(host.textContent!, /No more releases are due/);
   assert.match(host.textContent!, /Planned end/);
   assert.doesNotMatch(host.textContent!, /Final release/);
-  assert.equal(claimButton(host).textContent, "This vesting is canceled");
+  assert.match(host.textContent!, /Claimed2\s*TOKEN/);
+  assert.doesNotMatch(host.textContent!, /Available to claim/);
+  assert.equal([...host.querySelectorAll("button")].some(button => /claim|canceled/i.test(button.textContent!)), false);
+});
+
+test("a closed vesting leads with what was claimed and offers no button for it", async (t) => {
+  const { host } = await mountDetail(t, { schedule: { ...baseSchedule, status: "closed", released: baseSchedule.total }, now: 1830000000000 });
+  assert.match(host.textContent!, /Claimed/);
+  assert.doesNotMatch(host.textContent!, /Available to claim|This vesting is closed/);
 });
 
 test("a canceled single release keeps its planned date with the refund, without a projection", async (t) => {
