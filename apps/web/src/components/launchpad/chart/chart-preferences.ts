@@ -1,4 +1,4 @@
-import { usePathname } from "next/navigation";
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
@@ -82,7 +82,7 @@ export function saveChartControls(current: ChartControls, next: ChartControls, c
  * so until then the address still holds the previous coin's query.
  */
 function usePageSearch(): string {
-  const pathname = usePathname();
+  const pathname = usePublicPathname();
   return typeof window === "undefined" || (pathname !== null && pathname !== window.location.pathname) ? "" : window.location.search;
 }
 
