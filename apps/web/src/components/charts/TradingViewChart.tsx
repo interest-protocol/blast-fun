@@ -18,8 +18,8 @@ import type {
   TickMarkType,
   Time,
 } from "lightweight-charts";
-import { useIsDark } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { readChartColor } from "./chart-colors.ts";
+import { usePageTheme } from "./use-page-theme.ts";
 import { chartNumber } from "./chart-price";
 import {
   atLiveEdge,
@@ -182,7 +182,7 @@ function useTradingViewPlot({
   const [browsing, setBrowsing] = useState(false);
   const [firstFramePainted, setFirstFramePainted] = useState(false);
   const zoomHint = useZoomHint();
-  const dark = useIsDark();
+  const theme = usePageTheme();
   const coinViewport = liveViewport && interactive;
   const ready = useEffectEvent((handle: ChartHandle) => onReady?.(handle));
   const handoffPreview = useEffectEvent(() => preview && !firstFramePainted
@@ -552,7 +552,7 @@ function useTradingViewPlot({
     coinViewport,
     intervalMs,
     scaleMargins,
-    dark,
+    theme,
   ]);
 
   useLayoutEffect(() => {

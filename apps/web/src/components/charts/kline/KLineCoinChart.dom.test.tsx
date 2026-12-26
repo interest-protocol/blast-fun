@@ -440,3 +440,34 @@ test("the legend stands on the foot it is given, short of the price axis, and Sh
   await show(null);
   assert.equal(container.querySelector("[data-chart-legend]"), null, "nothing to say: no legend");
 });
+
+test("the chart takes the colours of every theme picked while it is open", async (t) => {
+  const { HOME_PALETTES } = await import("#web/components/blast-ui/prefs.ts");
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const themes = Object.entries(HOME_PALETTES).flatMap(([theme, names]) => names.map((name) => ({ theme, name })));
+  const pick = ({ theme, name }: (typeof themes)[number]) => { container.dataset.theme = theme; container.dataset.appliedPalette = name; };
+  // jsdom reads no stylesheet: each theme gives each token a colour of its own.
+  const read = window.getComputedStyle.bind(window);
+  const colour = (token: string) => `rgb(${themes.findIndex(({ name }) => name === container.dataset.appliedPalette)}, ${token.length}, ${token.charCodeAt(2)})`;
+  t.mock.method(globalThis, "getComputedStyle", (element: HTMLElement) => {
+    const token = /^var\((--[\w-]+)\)$/.exec(element.style.color)?.[1];
+    return token ? { color: colour(token) } : read(element);
+  });
+  pick(themes[0]!);
+  await act(async () => root.render(
+    <KLineCoinChart sources={history()} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />,
+  ));
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  for (const theme of [...themes, themes[0]!]) {
+    await act(async () => pick(theme));
+    const { grid, yAxis, xAxis, crosshair, candle, overlay } = chart.getStyles();
+    assert.deepEqual([grid.horizontal.color, yAxis.axisLine.color, xAxis.tickLine.color], Array(3).fill(colour("--hair")), `${theme.name}: lines`);
+    assert.deepEqual([yAxis.tickText.color, crosshair.vertical.line.color], Array(2).fill(colour("--muted")), `${theme.name}: numbers`);
+    assert.equal(crosshair.horizontal.text.backgroundColor, colour("--ink"), `${theme.name}: the pointer's tag`);
+    assert.equal(overlay.text.color, colour("--card"), `${theme.name}: a line's tag`);
+    assert.deepEqual([candle.priceMark.last.upColor, candle.priceMark.last.downColor], [colour("--coin-chart-up"), colour("--coin-chart-down")], `${theme.name}: the price now`);
+  }
+});

@@ -16,6 +16,7 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
+import { usePageTheme } from "../use-page-theme.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
@@ -205,7 +206,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     /** The decimals the axis writes its market caps with: the readout's caps have as many. */
     capPlaces: signal(1),
   }));
-  const [theme, setTheme] = useState(0);
+  const [scheme, setScheme] = useState(0);
+  const theme = `${usePageTheme()} ${scheme}`;
   const mobile = useMobileChartLayout();
   const coinTrades = useContext(ChartPeopleTrades);
   const circulating = useCirculating();
@@ -338,11 +340,9 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const unsubscribePriceRange = view.priceRange.subscribe(() => readMarksAfterLayout());
     created.subscribeAction("onZoom", () => { moved.current = true; });
     created.subscribeAction("onScroll", () => { moved.current = true; });
-    const retheme = () => setTheme((count) => count + 1);
-    const scheme = matchMedia("(prefers-color-scheme: dark)");
-    scheme.addEventListener("change", retheme);
-    const themeObserver = new MutationObserver(retheme);
-    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class"] });
+    const retheme = () => setScheme((count) => count + 1);
+    const system = matchMedia("(prefers-color-scheme: dark)");
+    system.addEventListener("change", retheme);
     // A new width (a rotated phone, a resized window) fits the bars to it again, as a new range does, unless the viewer zoomed or scrolled.
     let width = element.clientWidth;
     let fullScreen = !!element.closest("dialog[open]");
@@ -361,9 +361,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
     resize.observe(element);
     return () => {
-      scheme.removeEventListener("change", retheme);
+      system.removeEventListener("change", retheme);
       unbindTouch();
-      themeObserver.disconnect();
       resize.disconnect();
       unsubscribePriceRange();
       cancelAnimationFrame(marksFrame.current);
@@ -684,7 +683,7 @@ function linesOf(levels: readonly KeyLevel[], barsHigh: number, { memeDecimals, 
 }
 
 /** ATH, graduation and the other key levels as labelled lines across the plot; returns their names for the trade labels to avoid. */
-function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: number, phone: boolean) {
+function useKeyLevelLines(chart: RefObject<Chart | null>, bars: readonly Bar[], barsHigh: number, scale: LevelScale, theme: string, phone: boolean) {
   const levels = useContext(KeyLevels);
   // A phone's plot has room for the name alone: with its note, the graduation chip was half as wide as the candles.
   const keyLevels = phone ? levels.map(level => ({ ...level, note: undefined })) : levels;
@@ -717,7 +716,7 @@ function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
  * panes. A pane names itself and its values at its top left; lines over the price stay unlabelled so the readout keeps
  * its corner. One colour per line: ink and muted for the first average set, the info blue for the second.
  */
-type IndicatorScale = Readonly<{ theme: number; precision: number; stepped: RefObject<() => number | null> }>;
+type IndicatorScale = Readonly<{ theme: string; precision: number; stepped: RefObject<() => number | null> }>;
 
 function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, on: readonly ChartIndicatorId[], { theme, precision, stepped }: IndicatorScale) {
   useLayoutEffect(() => {
@@ -790,7 +789,7 @@ function paneLegend(item: (typeof CHART_INDICATORS)[number], { colors, muted, di
 }
 
 /** Put volume under the candles on wide charts and on the price pane's floor above the stacked ticket. */
-function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, layout: (typeof PANE_LAYOUT)[keyof typeof PANE_LAYOUT], theme: number) {
+function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, layout: (typeof PANE_LAYOUT)[keyof typeof PANE_LAYOUT], theme: string) {
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
