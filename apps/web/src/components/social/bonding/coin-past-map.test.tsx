@@ -109,7 +109,7 @@ test("the slider reads the day a drag lets go on once, says which day shows, and
   assert.deepEqual(days, ["2026-12-15"], "the days a drag passed are never read");
   assert.equal(count(), drawn + 1, "that day's own holders");
   assert.ok(host.querySelector("[data-past]"), "what is about now steps aside");
-  await click("Share or export");
+  await click("Copy or export");
   assert.doesNotMatch(document.body.textContent!, /Copy link to this map/, "a link opens the map as it is now");
 
   assert.ok(host.textContent!.includes("Dec 15 UTC"), "the slider says whose day it is");
@@ -194,6 +194,44 @@ test("a wallet traced from a group is left on a day whose answer does not name i
   assert.match(host.textContent!, /isn’t on this day’s map/);
   await render(screen(null));
   assert.match(back()!, /Group 1/);
+});
+
+test("a coin with no holders says so once, with nothing to share, and its earlier days still open", async t => {
+  const { host, render, slider } = await mount(t);
+  const sold = { ...grouped(NOW_MS, []), holders: [] };
+  const screen = (day: number | null) => <LinkedHolders links={day === null ? sold : past} units={units} updatedAt={NOW_MS}
+    days={{ first: LAST - 9, last: LAST, day, choose: () => {}, links: day === null ? null : past, pending: false, failed: false, retry: () => {} }} />;
+  const past = grouped(NOW_MS, [[1, 4]]);
+  await render(screen(null));
+  assert.equal(host.textContent!.split("No holders yet").length, 2);
+  assert.equal(host.querySelector("[data-map]"), null);
+  assert.equal(host.querySelector('[aria-label="Share this map"]'), null);
+  assert.equal(host.querySelector('[aria-label="Find a wallet"]'), null);
+  assert.ok(slider());
+  await render(screen(LAST - 3));
+  assert.ok(host.querySelector("[data-map]"));
+  assert.doesNotMatch(host.textContent!, /No holders yet/);
+});
+
+test("a closed group takes focus back once, and new figures leave it where the reader went", async t => {
+  const { act, host, render, slider } = await mount(t);
+  const screen = (at: number) => <LinkedHolders links={grouped(at, [[1, 4], [2, 5]])} units={units} updatedAt={at}
+    days={{ first: LAST - 9, last: LAST, day: null, choose: () => {}, links: null, pending: false, failed: false, retry: () => {} }} />;
+  await render(screen(NOW_MS));
+  const row = () => host.querySelector<HTMLElement>("[data-anchor]")!;
+  await act(async () => { row().focus(); row().click(); });
+  const back = [...host.querySelectorAll("button")].find(button => button.textContent === "Map" && !button.hasAttribute("data-anchor") && button === document.activeElement)!;
+  await act(async () => back.click());
+  assert.ok(document.activeElement === row(), "Back lands on the group's row");
+  await act(async () => slider()!.focus());
+  await render(screen(NOW_MS + 15_000));
+  assert.ok(document.activeElement === slider(), "a live update takes no focus");
+  await render(<LinkedHolders links={{ ...grouped(NOW_MS, []), holders: [] }} units={units} updatedAt={NOW_MS}
+    days={{ first: LAST - 9, last: LAST, day: null, choose: () => {}, links: null, pending: false, failed: false, retry: () => {} }} />);
+  assert.equal(row(), null);
+  await render(screen(NOW_MS + 30_000));
+  assert.ok(row());
+  assert.ok(document.activeElement !== row(), "nor does the list that comes back after an empty day");
 });
 
 test("one finger holds the slider, and a drag cut short leaves it working", async t => {

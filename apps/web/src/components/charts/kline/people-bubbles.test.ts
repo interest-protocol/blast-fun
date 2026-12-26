@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, currentRows, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -147,6 +147,8 @@ test("one trader's trades close together are one entry, so the face with the mos
   const [mark] = layoutBubbles(twice, place, 1_000, 400, SIZE);
   assert.deepEqual(addresses(mark!), [A, B]);
   assert.deepEqual([mark!.people[0]!.bought, mark!.people[0]!.buys], [600, 2]);
+  const linked = (first: boolean) => layoutBubbles([person(A, 0, { followed: first }), person(A, 2, { followed: true })], place, 1_000, 400, SIZE)[0]!.people[0]!.followed;
+  assert.deepEqual([linked(true), linked(false)], [true, false], "a trade from before the wallet had its name is not told as a followed person's");
 });
 
 test("the trader with the most dollars has the face, also next to someone the viewer follows", () => {
@@ -341,10 +343,10 @@ test("trades off the plot draw nothing, a plot too short for a mark draws none, 
   assert.equal(tradeMarkerInset(32, 0, 200, 44), 32);
 });
 
-test("a followed person is known by wallet or by callsign, whatever the case", () => {
-  const named: PersonTrade = { id: "named", address: null, profile: { callsign: "Maralin", avatarUrl: null }, timestampMs: T0 + 1, side: "buy", usd: 10, labels: [] };
-  const people = barPeople([trade(A, 0, "buy"), trade(B, 0, "buy"), named], bars, new Set(), undefined, undefined, new Set([A, "maralin"]));
-  assert.deepEqual(people.filter((one) => one.followed).map((one) => one.address ?? one.profile.callsign).sort(), [A, "Maralin"].sort());
+test("a run of trades is a followed person's only when its first trade is", () => {
+  const people = (since: number) => barPeople([trade(A, 0, "buy"), trade(A, 1, "buy")], bars, new Set(), undefined, undefined, ({ timestampMs }) => timestampMs >= since);
+  assert.deepEqual(people(0).map(({ followed }) => followed), [true]);
+  assert.deepEqual(people(T0 + 60_000).map(({ followed }) => followed), [false], "the wallet was linked midway: its mark stays unnamed");
 });
 
 test("no profile shows an anonymous circle and a short address", () => {
@@ -482,4 +484,41 @@ test("a dev pin sits on the floor under its candles, lifts over candles that rea
       assert.ok(y + DEV_PIN <= span.top || y >= span.bottom, `${span.top}-${span.bottom} → ${y}`);
     }
   }
+});
+
+test("a trader who takes their name back is forgotten, and a time before their link says nothing", () => {
+  const cat = { callsign: "cat", avatarUrl: null };
+  const named = { [`${A}:${T0 + 100}`]: cat }, before = { [`${A}:${T0}`]: null }, withdrawn = { [`${A}:${T0 + 200}`]: null };
+  const seen = rememberProfiles(new Map(), [named, before]);
+  assert.deepEqual(profileAt(seen, A, T0 + 200), cat, "nobody was named before the link");
+  const forgotten = rememberProfiles(seen, [named, before, withdrawn]);
+  assert.equal(profileAt(forgotten, A, T0 + 200), null);
+  assert.equal(rememberProfiles(forgotten, [named, before, withdrawn]), forgotten, "the older cached answer does not bring the name back");
+  assert.deepEqual(profileAt(rememberProfiles(forgotten, [withdrawn, named]), A, T0 + 200), cat, "a later answer names them again");
+});
+
+test("an open list drops a name the history has taken back, and shows whose trades they are now", () => {
+  const cat = { address: null, profile: { callsign: "cat", avatarUrl: null } } as const;
+  const sale = (address: string, id: string, usd: number) => ({ ...trade(address, 1, "sell", usd), id });
+  const [first, second] = [sale(A, "1", 5), sale(B, "2", 7)];
+  const draw = (...trades: PersonTrade[]) => barPeople(trades, bars, new Set());
+  const other = draw(sale(C, "3", 1))[0]!;
+  const rows = [draw({ ...first, ...cat }, { ...second, ...cat })[0]!, other];
+  assert.equal(rows[0]!.sold, 12, "two wallets under one name");
+  assert.equal(currentRows(rows, [...draw({ ...first, ...cat }, { ...second, ...cat }), other]), rows, "nothing taken back");
+  assert.equal(currentRows(rows, []), rows, "trades the chart no longer holds");
+  const now = currentRows(rows, draw(first, second));
+  assert.deepEqual(now.map(({ address, sold }) => [address, sold]).sort(), [[A, 5], [B, 7], [C, 1]], "each wallet with its own trades");
+  assert.equal(currentRows(now, draw(second)), now, "still so once one of them is gone");
+  const third = sale(A, "4", 2);
+  const beside = currentRows([rows[0]!, draw(third)[0]!], draw(first, second, third));
+  assert.deepEqual(beside.map(({ address, sold }) => [address, sold]).sort(), [[A, 7], [B, 7]], "a wallet already listed is not counted twice");
+  // The launch's own history says it on the trade instead.
+  const named = draw(first);
+  const hidden = currentRows(named, draw({ ...first, anonymous: true }));
+  assert.equal(bubbleProfile(hidden[0]!, new Map([[A, { profile: cat.profile, sinceMs: 0 }]]), null), null);
+  assert.equal(currentRows(hidden, draw({ ...first, anonymous: true })), hidden);
+  const follow = (followed: boolean) => barPeople([first], bars, new Set(), undefined, undefined, () => followed);
+  const known = currentRows(named, follow(true));
+  assert.deepEqual([known[0]!.followed, currentRows(known, follow(true)) === known, currentRows(known, follow(false))[0]!.followed], [true, true, false]);
 });

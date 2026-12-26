@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
-import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { CoinDistributions, DistributionTransfer } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import { CurrentHolderMap, DistributionMap } from "./DistributionMap.tsx";
 import { distributionView, share } from "./distribution-model.ts";
@@ -120,9 +120,9 @@ test("only the picked wallet changes, including across live refreshes", async t 
   assert.equal(select.value, address(1), "unchanged before the first click");
   const zoom = host.querySelector<HTMLButtonElement>('[aria-label="Zoom in"]')!;
   await act(async () => zoom.click());
-  assert.ok(host.querySelector("svg[data-zoomed]"));
+  await waitFor(() => host.querySelector("svg[data-zoomed]") !== null, "the map zooms in");
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Fit the map"]')!.click());
-  assert.equal(host.querySelector("svg[data-zoomed]"), null);
+  await waitFor(() => host.querySelector("svg[data-zoomed]") === null, "the map fits again");
   await choose(select, address(3));
   assert.match(host.textContent!, /wallet3.sui/);
   assert.match(host.textContent!, /3 transfers/);
@@ -188,4 +188,23 @@ test("empty distribution samples do not send a trader away from the links view",
     read={read} activity={<button>Since last visit</button>}>List</HoldersMapSwitch>)).window.document;
   assert.doesNotMatch(doc.body.textContent!, /Distributions/);
   assert.match(doc.body.textContent!, /Since last visit/);
+});
+
+test("a map's first drawing already has its words", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const before = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!;
+  Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => 1_000 });
+  const client = createTestQueryClient();
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+    Object.defineProperty(Element.prototype, "clientWidth", before);
+  });
+  await act(async () => root.render(withQueryClient(client, <DistributionMap snapshot={sample} units={units} dev={null} />)));
+  assert.ok(host.querySelectorAll("[data-label][data-shown]").length > 0);
 });

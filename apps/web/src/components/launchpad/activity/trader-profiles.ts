@@ -35,7 +35,8 @@ function oneAnswer(trader: TraderProfileRequest, answers: TraderProfiles): Trade
   return { [key]: answers[key] ?? null };
 }
 
-const FRESH_TRADE_MS = 60_000;
+/** A trade this new is still on every open page at once, and an ask by wallet is one read per page: it waits. */
+export const FRESH_TRADE_MS = 60_000;
 /** On a busy coin the next trades come within this time, and go in the same read. */
 const SHARE_READ_MS = 4_000;
 const ASK_AGAIN_MS = 4_000;
@@ -58,22 +59,27 @@ const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderP
   return (trader) => oneAnswer(trader, answers);
 });
 
-/** The tabs' caches whose server refused a chart's read: not asked again this visit. */
-const refused = new WeakSet<QueryClient>();
+/** After a failed read a moving chart must not send it again and again. */
+const FAILED_REST_MS = 60_000;
+/** Until when each tab's cache asks no chart names: for good where the server refused, a while after any other failure. */
+const resting = new WeakMap<QueryClient, number>();
 
 /**
  * Asks who the traders on a chart are, all in one read, and leaves the answers where the trade list keeps its own, so
- * neither asks for what the other knows. A failed read changes nothing on the page.
+ * neither asks for what the other knows. A failed read changes nothing on the page. `named`: these wallets have a name
+ * now, so an older trade answered without one leaves none of them out.
  */
-export function askTraderNames(client: QueryClient, traders: readonly TraderProfileRequest[]): void {
-  if (refused.has(client)) return;
-  const nameless = namelessWallets(client);
+export function askTraderNames(client: QueryClient, traders: readonly TraderProfileRequest[], named = false): void {
+  if (Date.now() < (resting.get(client) ?? 0)) return;
+  const nameless = named ? NO_WALLETS : namelessWallets(client);
   for (const trader of traders) {
     if (nameless.has(trader.address.toLowerCase())) continue;
     client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: Infinity, gcTime: Infinity, retry: false })
-      .catch((error: unknown) => { if (error instanceof TooManyTraders) refused.add(client); });
+      .catch((error: unknown) => { resting.set(client, error instanceof TooManyTraders ? Infinity : Date.now() + FAILED_REST_MS); });
   }
 }
+
+const NO_WALLETS: ReadonlySet<string> = new Set();
 
 /** Wallets some read answered without a name. */
 function namelessWallets(client: QueryClient): ReadonlySet<string> {
@@ -84,6 +90,19 @@ function namelessWallets(client: QueryClient): ReadonlySet<string> {
     for (const [key, profile] of Object.entries(profiles ?? {})) if (!profile) wallets.add(key.slice(0, key.lastIndexOf(":")).toLowerCase());
   }
   return wallets;
+}
+
+/**
+ * An answer of nobody says a trader took their name back, also for the earlier trades it was given for: those answers go,
+ * or a chart opened later would name them again.
+ */
+export function dropTakenBack(client: QueryClient, answers: TraderProfiles): void {
+  for (const [key, profile] of Object.entries(answers)) {
+    if (profile) continue;
+    const split = key.lastIndexOf(":"), wallet = key.slice(0, split), until = Number(key.slice(split + 1));
+    client.removeQueries({ queryKey: [TRADER_PROFILES_QUERY, "trade"], type: "inactive", predicate: ({ state }) =>
+      Object.entries((state.data ?? {}) as TraderProfiles).some(([known, named]) => named && known.startsWith(`${wallet}:`) && Number(known.slice(wallet.length + 1)) <= until) });
+  }
 }
 
 type TradeOfTrader = Pick<ActivityRow, "actor" | "timestampMs" | "kind" | "position">;
@@ -220,6 +239,7 @@ function useProfileBatch(launchId: string, active: boolean, traders: readonly Tr
       const details = await loadTradeDetails(traders, AbortSignal.any([signal, AbortSignal.timeout(15000)]));
       // A new trade pushes the last of these down the list: it keeps its answer there, and is not asked for again.
       for (const trader of traders) client.setQueryData(traderQueryKey(trader), oneAnswer(trader, details.profiles));
+      dropTakenBack(client, details.profiles);
       return { ...details, positions: traders.flatMap(({ position }) => position ?? []) };
     },
     enabled: active && traders.length > 0,

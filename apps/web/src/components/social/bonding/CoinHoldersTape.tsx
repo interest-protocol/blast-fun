@@ -234,7 +234,7 @@ export const CoinHoldersTape = coinPanel(HolderResults, function useHolders(coin
   const failed = snapshot.isError || ranking.isError;
   const dev = useWalletHolding(source, "dev", coinType, inView, snapshot, pageWith(source?.dev?.address), failed);
   const launcher = useWalletHolding(source, "launcher", coinType, inView, snapshot, pageWith(source?.launcher?.address), failed);
-  const common = { symbol: options?.symbol, dev, launcher, tags, smartRule, mode, supply, suiNames, own: ownKeys(viewer), observe, theses };
+  const common = { symbol: options?.symbol, launched: !!source, dev, launcher, tags, smartRule, mode, supply, suiNames, own: ownKeys(viewer), observe, theses };
   if (!showWallets) {
     // A coin that trades has holders, so an answer without any is a count that has not ended.
     const counting = ranking.pages[0]?.data?.holders.length === 0 && countsHolders(coinType);

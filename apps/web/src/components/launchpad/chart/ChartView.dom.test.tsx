@@ -512,7 +512,7 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
     assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 12, "six choices show their buy and sell key; Smart Money shows why it is empty");
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 8, "four choices show their buy and sell key; the unread one says so");
   }
 }
 
@@ -542,8 +542,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   const preference = "blast.coin-chart.dev-trades";
-  const switches = ["trader-marks", "average-levels", "smart-money", "large-trades"];
-  for (const key of ["trader-marks", "average-levels"]) window.localStorage.setItem("blast.coin-chart." + key, "off");
+  const switches = ["smart-money", "large-trades"];
   if (phone) seedDesktopLayers();
   try {
     const render = (loading: boolean) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
@@ -584,50 +583,34 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     for (const name of ["Smart Money", "Whale"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Whale" ? "false" : "true", name);
     }
-    const smart = panel.querySelector('[role="switch"][aria-label="Smart Money"]')!.closest("[data-ui-row]")!;
-    // The read has no server here: its row keeps the two marks until the read fails, then says why nothing is drawn.
-    await waitFor(() => /Unavailable/.test(smart.textContent ?? ""), "the reason the group draws nothing");
+    // The read has no server here. An open menu keeps the row; the next opening leaves it out.
+    const smart = () => panel.querySelector('[role="switch"][aria-label="Smart Money"]')?.closest("[data-ui-row]");
+    await waitFor(() => /Unavailable/.test(smart()?.textContent ?? "") || null, "the read to fail");
     await checkTraderHelp(panel, phone);
     assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
     const enabled = (name: string) => choice(name).getAttribute("aria-checked") === "true";
     const toggle = (name: string) => act(async () => choice(name).click());
-    const marks = "Trade markers";
-    const lines = "Average entry & exit";
     const bubbles = enabled("All traders");
-    assert.ok(enabled(marks), "recover selected groups saved without a display");
-    await toggle("Smart Money");
-    assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "keep recovered display after clearing filters");
-    await toggle(lines);
-    assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "a reload preserves both displays");
-    await toggle(lines);
-    for (const group of ["Smart Money", "Whale"]) {
-      await toggle(marks);
-      assert.ok(!enabled(marks) && !enabled(group));
-      await toggle(group);
-      assert.ok(enabled(group) && enabled(marks), group);
-      assert.equal(enabled("All traders"), bubbles);
-      assert.equal(panel.querySelector('[role="status"]'), null, "summaries stay in the guide");
-    }
-    await toggle(lines);
-    await toggle(marks);
-    assert.ok(enabled("Whale") && enabled(lines) && !enabled(marks) && !enabled("Smart Money"));
-    await toggle("Smart Money");
-    assert.ok(enabled("Smart Money") && !enabled(marks), "honor averages only");
-    await toggle(lines);
-    assert.ok(!enabled("Smart Money") && !enabled("Whale"));
-    assert.equal(window.localStorage.getItem("blast.coin-chart.smart-money"), "paused");
-    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "paused");
+    await toggle("Whale");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "on");
+    assert.equal(enabled("All traders"), bubbles, "each group is its own switch");
+    assert.equal(panel.querySelector('[role="status"]'), null, "summaries stay in the guide");
     await act(async () => root.render(null));
     await render(false);
     const reopened = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     await act(async () => reopened.click());
     panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
-    assert.ok(!enabled(marks) && !enabled(lines), "a deliberate pause survives reload");
-    await toggle(marks);
-    assert.ok(enabled("Smart Money") && enabled("Whale"), "restore the paused filters");
-    assert.equal(enabled("Dev"), false);
-    const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
+    assert.ok(!enabled("Dev"), "each choice survives a reload");
+    await waitFor(() => !smart() || /Unavailable/.test(smart()!.textContent ?? "") || null, "the read to fail again");
+    const close = () => [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
+    await act(async () => close().click());
+    await waitFor(() => !panel.isConnected || null, "the menu to close");
+    await act(async () => reopened.click());
+    panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "the menu opened once more");
+    assert.ok(!smart(), "a group that can't be read is not offered");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "on");
+    const done = close();
     await act(async () => done.click());
     assert.equal(reopened.getAttribute("aria-expanded"), "false");
   } finally {
@@ -684,17 +667,23 @@ test("overlays hidden on another coin stay hidden where the menu can bring them 
   }
 });
 
-test("Following is a signed-in viewer's own switch, and turning every trader off leaves it as it was", async () => {
+test("Following is a switch for someone who follows a wallet, and turning every trader off leaves it as it was", async () => {
   const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
   const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+  const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
+  const { queryKeys } = await import("#web/lib/query/keys.ts");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const account = { account_id: "viewer", callsign: "maralin", avatar_url: null, wallets: [] } as never;
   const controls = { interval: "5m", range: "all" } as const;
   const saved = (name: string) => window.localStorage.getItem("blast.coin-chart." + name);
-  async function openMenu(signedIn: boolean, check: (toggle: (name: string) => HTMLElement | null) => Promise<void>) {
+  async function openMenu(wallets: readonly string[], check: (toggle: (name: string) => HTMLElement | null) => Promise<void>) {
     const container = document.body.appendChild(document.createElement("div"));
     container.setAttribute("data-blast-ui", "");
     const root = createRoot(container);
+    const client = createTestQueryClient();
+    client.setQueryData(queryKeys.me.followingWallets("viewer"), { wallets, people: [] });
     try {
-      await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}><SocialViewerProvider signedIn={signedIn}>
+      await act(async () => root.render(withQueryClient(client, <AppRouterContext value={{ push() {} } as never}><SocialViewerProvider signedIn getAccessToken={async () => "token"}><SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
         <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
           <ChartView compact keepContext
             source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
@@ -702,32 +691,30 @@ test("Following is a signed-in viewer's own switch, and turning every trader off
             controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
             onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
         </CoinPageRanges></ChartCoin></WalletTradesProvider>
-      </SocialViewerProvider></AppRouterContext>));
+      </SocialAccountContext></SocialViewerProvider></AppRouterContext>)));
       await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!.click());
       const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
       await check((name) => panel.querySelector<HTMLElement>(`[role="switch"][aria-label="${name}"]`));
     } finally {
       await act(async () => root.unmount());
+      client.clear();
       container.remove();
     }
   }
   const on = (element: HTMLElement | null) => element?.getAttribute("aria-checked");
   try {
-    await openMenu(false, async (toggle) => assert.equal(toggle("Following"), null, "a visitor follows nobody"));
-    await openMenu(true, async (toggle) => {
+    const friend = `0x${"a".repeat(64)}`;
+    await openMenu([], async (toggle) => assert.equal(toggle("Following"), null, "nobody to follow, nothing to switch"));
+    await openMenu([friend], async (toggle) => {
       assert.deepEqual([on(toggle("All traders")), on(toggle("Following"))], ["true", "true"]);
       await act(async () => toggle("All traders")!.click());
       assert.deepEqual([on(toggle("All traders")), on(toggle("Following"))], ["false", "true"]);
-    });
-    assert.deepEqual([saved("wallet-tags"), saved("following")], ["hidden", "shown"], "and so it stays on the next visit");
-    window.localStorage.removeItem("blast.coin-chart.following");
-    await openMenu(true, async (toggle) => {
-      assert.equal(on(toggle("Following")), "false", "a chart cleared before this switch existed stays clear");
       await act(async () => toggle("Following")!.click());
-      assert.equal(on(toggle("Following")), "true");
     });
+    assert.deepEqual([saved("wallet-tags"), saved("followed-trades")], ["hidden", "hidden"]);
+    await openMenu([friend], async (toggle) => assert.equal(on(toggle("Following")), "false", "and so it stays on the next visit"));
   } finally {
-    for (const key of ["wallet-tags", "following"]) window.localStorage.removeItem("blast.coin-chart." + key);
+    for (const key of ["wallet-tags", "followed-trades"]) window.localStorage.removeItem("blast.coin-chart." + key);
   }
 });
 
@@ -814,18 +801,15 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
     await act(async () => reset.click());
     assert.equal(graduation.getAttribute("aria-checked"), "false");
     assert.equal(window.localStorage.getItem("blast.coin-chart.key-graduation"), "shown");
-    const display = [...panel.querySelectorAll("h3")].find(heading => heading.textContent === "Display")!;
-    const shown: string[] = [];
-    for (let row = display.nextElementSibling; row && row.tagName !== "H3"; row = row.nextElementSibling) {
-      const name = row.querySelector('[role="switch"]')?.getAttribute("aria-label");
-      if (name) shown.push(name);
-    }
-    assert.deepEqual(shown, ["Average entry & exit", "Trade markers"], "averages lead the display");
-    assert.equal(panel.querySelector('[role="switch"][aria-label="Average entry & exit"]')?.getAttribute("aria-checked"), "true", "averages start on");
+    const sections = [...panel.querySelectorAll("h3")].map(heading => heading.firstChild?.textContent);
+    assert.deepEqual(sections, ["Trade size", "Who", "Lines"]);
+    const shown = [...panel.querySelectorAll('[role="switch"]')].map(control => control.getAttribute("aria-label"));
+    assert.deepEqual(shown, ["Your trades", "Dev", "Smart Money", "Whale", "All traders", "Chart high", "Graduation", "Your limits"],
+      "whose trades, then the lines this coin has: nothing to say how, and no one to follow for a visitor");
   } finally {
     await act(async () => root.unmount());
     container.remove();
-    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "key-orders", "dev-trades", "wallet-tags", "following", "large-trades", "smart-money", "trader-marks", "average-levels", "min-trade"]) {
+    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "key-orders", "dev-trades", "wallet-tags", "followed-trades", "large-trades", "smart-money", "min-trade"]) {
       window.localStorage.removeItem("blast.coin-chart." + key);
     }
   }

@@ -12,7 +12,7 @@ import { PoolCandleChart } from "#web/components/charts/PoolCandleChart.tsx";
 import type { KLineCoinChartProps } from "#web/components/charts/kline/KLineCoinChart.tsx";
 import { loadCoinRenderer, loadedCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
 import dynamic from "next/dynamic";
-import { KitSheet, KitSheetPopup, KitSheetHeader } from "#web/components/blast-ui/kit/KitSheet.tsx";
+import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { FullscreenPanel, useFullscreenPanel } from "#web/components/blast-ui/kit/FullscreenPanel.tsx";
 import { PriceCurrencySelect } from "#web/components/blast-ui/blocks/coin/PriceCurrencySelect.tsx";
 import { ChartIndicatorsMenu, type IndicatorChoice } from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx";
@@ -45,7 +45,6 @@ import { saveChartPreference, useChartPreference, type ShownPreference } from ".
 import { AllTimeHigh, useRaiseDollarHigh, useRaiseHighByTrade } from "./use-all-time-high.ts";
 import { DEFAULT_MIN_TRADE, MinTrade, parseMinTrade, type MinTradeChoice, type MinTradeSize } from "#web/components/charts/kline/marker-filter.ts";
 import { entryPrice, GraduationLevel, graduationNote, KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, KeyLevels, OrderLevels, type KeyLevelId } from "#web/components/charts/kline/key-levels.ts";
-import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useHolderPosition } from "#web/components/social/bonding/HolderLine.tsx";
 
 import { candleBucketStart, candleIntervalMs, comparePrices } from "@blast/core/modules/launchpad-contract/venue-history.ts";
@@ -69,6 +68,7 @@ import { ChartCoin, ChartIndicators, ChartLevels, CoinPageRanges, CreatorMarks, 
 import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, intervalOffReason, rangeInterval, rangeIntervals, LIVE_CHART_SPAN_MS, candleGaps, chartLatestTimestamp, chartOpening, chartSources, needsEarlierCandles, pageTruncated, type ChartCandlePage, type ChartControls, type ChartRange, type ChartRequest, type ChartState, type CandleGap, type SourceState } from "./chart-model";
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
+import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
 import { ChartTradesFrom, type TradesFrom } from "#web/components/charts/kline/sized-trades.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
@@ -463,9 +463,8 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
       aria-label={`Chart range and interval: ${RANGE_WORDS[range]} · ${interval} candles`} onClick={() => setOpen(true)}>
       {compact ? `${interval} candles` : <>{range === "live" || range === "30d" ? `${RANGE_LABEL[range]} · ` : ""}{interval}</>}
     </DisclosureButton>
-    <KitSheet open={open} onOpenChange={setOpen}>
-      <KitSheetPopup>
-      <KitSheetHeader title="Chart settings" />
+    <KitWindow open={open} onOpenChange={setOpen}>
+      <KitWindowPopup title="Chart settings">
       <div className={styles.chartSettings}>
         <fieldset>
           <legend>Time range</legend>
@@ -493,8 +492,8 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
         <ChartLegend view={view} inFilters />
       </div>
       <KitButton block size="lg" variant="primary" onClick={close}>Done</KitButton>
-      </KitSheetPopup>
-    </KitSheet>
+      </KitWindowPopup>
+    </KitWindow>
   </>;
 }
 
@@ -688,7 +687,7 @@ function LaunchMarks({ children }: Readonly<{ children: ReactNode }>) {
 }
 
 /** On phones only draw layers the viewer has explicitly enabled, unless the choice starts `shown` there too. */
-function useShownPreference(key: ShownPreference | "wallet-tags" | "following" | "dev-trades", shown = false) {
+function useShownPreference(key: ShownPreference | "wallet-tags" | "dev-trades" | "followed-trades", shown = false) {
   const saved = useChartPreference(key);
   const phone = usePhoneLayout();
   const [chosen, setChosen] = useState<boolean>();
@@ -836,43 +835,14 @@ function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewCon
   const levels = useTradeLevels({ expected: source.expected, pool, from: whalesFrom, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   const groups = levels?.result?.levels;
-  const averages = levels?.averages.on;
-  const plotted = useMemo(() => (groups ?? [])
-    .filter(level => averages || level.marks?.length)
-    .map(level => ({ ...level, hideLine: !averages })),
-  [groups, averages]);
   return <LevelControls value={levels}><ChartTradesFrom value={from}>
-    <ChartLevels value={visible && plotted.length ? plotted : null}>{children}</ChartLevels>
+    <ChartLevels value={visible && groups?.length ? groups : null}>{children}</ChartLevels>
   </ChartTradesFrom></LevelControls>;
-}
-
-/**
- * Every trader, and the people the viewer follows on their own. Someone who had turned every trader off before there
- * was a Following switch keeps a clean chart; turning them off from now on leaves the followed ones.
- */
-function useTraderLayers() {
-  const all = useShownPreference("wallet-tags");
-  const following = useShownPreference("following");
-  const { signedIn } = useSocialViewer();
-  const cleared = useChartPreference("wallet-tags") === "hidden";
-  const unset = !useChartPreference("following");
-  const [chosen, setChosen] = useState(false);
-  const on = following.on && !(cleared && unset && !chosen);
-  function toggleFollowing(next: boolean) {
-    setChosen(true);
-    following.toggle(next);
-  }
-  function toggleAll(next: boolean) {
-    // Kept as it is now, so it does not go with the others on the next visit.
-    if (!next && signedIn) toggleFollowing(on);
-    all.toggle(next);
-  }
-  return { on: all.on, toggle: toggleAll, following: signedIn ? { on, toggle: toggleFollowing } : undefined };
 }
 
 function useChartTraders(keepContext: boolean) {
   const coin = useContext(ChartCoin);
-  const traders = useTraderLayers();
+  const traders = useShownPreference("wallet-tags");
   const dev = useShownPreference("dev-trades");
   const launcher = useLaunchWallet();
   const allVenues = useContext(ChartPeopleTrades) !== null;
@@ -920,9 +890,13 @@ function useCompactLayout() {
 function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
   const { tools, phone, pageRanges, ranges } = useCompactLayout();
   const { traders, creator, allVenues } = useChartTraders(view.keepContext);
-  const [visible, setVisible] = useOverlaysShown(groupedPool(view) !== null || creator !== undefined);
+  const menu = groupedPool(view) !== null || creator !== undefined;
+  const [visible, setVisible] = useOverlaysShown(menu);
   const minTrade = useMinTradeChoice();
   const own = useShownPreference("own-trades");
+  const followedTrades = useShownPreference("followed-trades");
+  // Only the Overlays menu can turn it off, so a chart without one never draws it.
+  const following = useFollowedTraders(menu).size > 0 ? followedTrades : undefined;
   const keyLevels = useKeyLevels(view);
   // Indicators are a desktop coin page's (and its full screen's); a phone keeps the bare candles.
   const desktopPage = pageRanges && !phone;
@@ -940,11 +914,11 @@ function CompactChart({ view }: Readonly<{ view: ChartViewControls }>) {
           expand={<ExpandChartButton phone={phone} expanded={!!expanded} trigger={trigger} toggle={toggle} />}>
           {/* Held while the bars load, so the row never shifts when they arrive. */}
           <ChartTradersToggle visible={visible} setVisible={setVisible} view={view} phone={phone} iconOnly={ranges} traders={traders} dev={creator} allVenues={allVenues}
-            size={minTrade} own={own} keyLevels={keyLevels} />
+            size={minTrade} own={own} following={following} keyLevels={keyLevels} />
         </PageChartTools>
       </div>
     </>} footer={!empty && <CoinReturnStrip external={source.curvePoolKey === null} active={view.controls.range} onRange={range => view.onControls({ range, interval: rangeInterval(range) })} />} notices={view.geometry && <CompactSourceNotices view={view} />} timing={view.timing}>
-    <ChartLayers visible={visible} dev={creator} own={own} following={traders.following?.on ?? false} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
+    <ChartLayers visible={visible} dev={creator} own={own} following={following} minTrade={minTrade} keyLevels={keyLevels} indicators={desktopPage ? indicators.on : NO_INDICATORS}>
       <CompactChartBody view={retained ? { ...retained, latestAvailable: false } : view} traders={visible && traders.on} empty={empty} />
     </ChartLayers>
     {retained ? <ChartPriceStatus className={clsx(styles.note, styles.alertCard, styles.intervalStatus)}
@@ -970,12 +944,10 @@ function PageChartTools({ page, phone, indicators, expand, children }: Readonly<
 /** What the chart draws besides the candles, as the toolbar's menus set it. */
 function ChartLayers({ visible, dev, own, following, minTrade, keyLevels, indicators, children }: Readonly<{
   visible: boolean;
-  dev?: ReturnType<typeof useShownPreference>; own: ReturnType<typeof useShownPreference>; following: boolean; minTrade: MinTradeChoice;
+  dev?: ReturnType<typeof useShownPreference>; own: ReturnType<typeof useShownPreference>; following?: ReturnType<typeof useShownPreference>; minTrade: MinTradeChoice;
   keyLevels: ReturnType<typeof useKeyLevels>; indicators: readonly ChartIndicatorId[]; children: ReactNode;
 }>) {
-  // The switch for the people someone follows is in the Overlays menu, so a chart without that menu marks none of them.
-  const menu = useContext(LevelControls) !== null || dev !== undefined;
-  return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><ShowFollowedTrades value={visible && menu && following}><ShowGraduated value={visible}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}>
+  return <ShowDevTrades value={visible && (dev?.on ?? true)}><ShowOwnTrades value={visible && own.on}><ShowFollowedTrades value={visible && !!following?.on}><ShowGraduated value={visible}><MinTrade value={minTrade}><KeyLevels value={visible ? keyLevels.shown : NO_KEY_LEVELS}>
     <ChartIndicators value={indicators}><LaunchMarks>{children}</LaunchMarks></ChartIndicators>
   </KeyLevels></MinTrade></ShowGraduated></ShowFollowedTrades></ShowOwnTrades></ShowDevTrades>;
 }
@@ -1011,25 +983,24 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
   </>;
 }
 
-function ChartTradersToggle({ visible, setVisible, view, phone, iconOnly, traders, dev, allVenues, size, own, keyLevels }: Readonly<{
+function ChartTradersToggle({ visible, setVisible, view, phone, iconOnly, traders, dev, allVenues, size, own, following, keyLevels }: Readonly<{
   visible: boolean; setVisible: (next: boolean) => void;
   view: ChartViewControls;
   phone: boolean; iconOnly: boolean; allVenues: boolean;
-  traders: ReturnType<typeof useTraderLayers>; dev?: ReturnType<typeof useShownPreference>;
-  size: MinTradeChoice; own: ReturnType<typeof useShownPreference>; keyLevels: ReturnType<typeof useKeyLevels>;
+  traders: ReturnType<typeof useShownPreference>; dev?: ReturnType<typeof useShownPreference>;
+  size: MinTradeChoice; own: ReturnType<typeof useShownPreference>; following?: ReturnType<typeof useShownPreference>; keyLevels: ReturnType<typeof useKeyLevels>;
 }>) {
   const settings = useContext(LevelControls);
   const groups = settings?.groups;
   const small = usePhoneLayout();
   function reset() {
     setVisible(true);
-    for (const layer of [traders, traders.following, dev, groups?.smart, groups?.marks, own, ...Object.values(keyLevels.switches)]) layer?.toggle(!small);
+    for (const layer of [traders, dev, groups?.smart, own, following, ...Object.values(keyLevels.switches)]) layer?.toggle(!small);
     settings?.toggle(false);
-    settings?.averages.toggle(true);
     size.set(DEFAULT_MIN_TRADE);
   }
-  if (settings || dev) return <TradersMenu phone={phone} className={styles.phoneTraders} wallets={traders} following={traders.following} allVenues={allVenues} dev={dev} levels={settings}
-    size={size} own={own} lines={keyLevels.lines} visibility={{ on: visible, toggle: setVisible }} reset={reset} />;
+  if (settings || dev) return <TradersMenu phone={small} className={styles.phoneTraders} wallets={traders} allVenues={allVenues} dev={dev} levels={settings}
+    size={size} own={own} following={following} lines={keyLevels.lines} visibility={{ on: visible, toggle: setVisible }} reset={reset} />;
   if (!view.geometry && !loadingBars(view)) return null;
   if (iconOnly) return <IconButton tone="matte" size={phone ? "lg" : "md"} dot={traders.on} className={styles.phoneTraders}
     aria-label={allVenues ? "Traders, all venues" : "Traders"} aria-pressed={traders.on} onClick={() => traders.toggle(!traders.on)}><PeopleIcon /></IconButton>;

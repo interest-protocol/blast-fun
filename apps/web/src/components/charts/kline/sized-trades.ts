@@ -95,6 +95,8 @@ export function useSizedTrades(from: TradesFrom | null, min: MinTradeSize, enabl
     /** How far back `trades` is complete: null at the coin's first trade, undefined until this size has answered. */
     reachMs: reading && !isPlaceholderData ? data?.reachMs : undefined,
     pending: reading && isPending,
+    /** This size has not answered yet, though another's trades may stand in for it. */
+    waiting: reading && (isPending || isPlaceholderData),
     failed: reading && isError && !data,
   };
 }
@@ -151,12 +153,13 @@ function heldSince(tape: readonly PersonTrade[], kept: readonly PersonTrade[], f
  * The tape with every earlier trade of `min` or more that the coin's list reaches, so a big trade keeps its mark for as
  * long as the chart shows its candle. A trade the tape holds keeps the tape's row, which knows its trader's name.
  * `sinceMs` is where those marks begin; null when they go back to the first trade, or nothing has answered yet.
+ * `waiting`: earlier trades of this size may still come.
  */
 export function useWiderTrades(tape: readonly PersonTrade[], min: MinTradeSize, enabled: boolean, { decimals, usd }: QuoteRate) {
   const from = useContext(ChartTradesFrom);
   const coin = useContext(ChartCoin);
   const deployer = useLaunchWallet();
-  const { trades: read, reachMs, failed } = useSizedTrades(from, min, enabled);
+  const { trades: read, reachMs, failed, waiting } = useSizedTrades(from, min, enabled);
   const kept = useKeptTrades(tape, min, coin ?? sourceKey(from));
   // Only a list with an unpriced trade follows the live rate: any other would be drawn again on every tick for nothing.
   const rate = read?.some(trade => trade.volumeUsd === null) ? usd : null;
@@ -166,5 +169,5 @@ export function useWiderTrades(tape: readonly PersonTrade[], min: MinTradeSize, 
     return [...new Map([...older, ...kept, ...tape].map(trade => [trade.id, trade])).values()];
   }, [enabled, from, tape, kept, read, deployer, decimals, rate]);
   const sinceMs = Math.max(reachMs ?? 0, heldSince(tape, kept, failed));
-  return { trades, sinceMs: enabled && sinceMs > 0 ? sinceMs : null };
+  return { trades, waiting, sinceMs: enabled && sinceMs > 0 ? sinceMs : null };
 }

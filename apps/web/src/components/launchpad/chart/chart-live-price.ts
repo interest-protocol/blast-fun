@@ -7,7 +7,8 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 /** Raw quote atoms per meme atom; consumers apply the coin's decimals. */
 export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor: string | null; quiet?: true; provenance: Provenance }>;
 
-export type ChartPriceRead = (ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true }>) |
+export type KnownChartPrice = ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true }>;
+export type ChartPriceRead = KnownChartPrice |
   Readonly<{ price: null; provenance: Provenance; coveredByLive?: true }>;
 
 /** HTTP includes the whole checkpoint; a trade cursor may only cover its first transaction. */

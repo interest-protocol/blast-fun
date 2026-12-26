@@ -56,7 +56,7 @@ export type ActivityTab = NonNullable<ComponentProps<typeof CoinTradingActivity>
 export function CoinActivityTabs({ tab = 'trades', worth = 'MC' }: Readonly<{ tab?: ActivityTab; worth?: TradeWorthUnit }>) {
   return <div data-bonding-coin="" className={layout.page}>
     <CoinTradingActivity coin defaultTab={tab} key={tab} trades={<Trades worth={worth} />}
-      holders={<HoldersTape holders={holders} suiNames={new Map([[trades[1].wallet, "luna.sui"]])} supply={{atoms:"1000000000", decimals:0}} emptyNote="No holders reported." />}
+      holders={<HoldersTape holders={holders} suiNames={new Map([[trades[1].wallet, "luna.sui"]])} supply={{atoms:"1000000000", decimals:0}} />}
       top={<TraderResults data={{ through_ms: 0, buyers_today: null, public_traders: [] }} />}
       posts={<MarketsOlderTheses />} />
   </div>;

@@ -12,7 +12,7 @@ installTestDom();
 const { act, useContext, useMemo } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ChartCoin, ChartLevels } = await import("../../charts/kline/chart-coin.ts");
-const { keyChipRows, keyLevelName, keyNameBoxes, labelStart, levelLabels, nameBlocks, namesFrom, pointedLabels } = await import("../../charts/kline/level-study.ts");
+const { keyChipRows, keyLevelName, keyNameBoxes, namesFrom } = await import("../../charts/kline/level-study.ts");
 const { levelStream } = await import("./level-stream.ts");
 const { signalDetail } = await import("../../blast-ui/blocks/coin/wallet-tags.ts");
 const { useTradeLevels } = await import("./use-trade-levels.ts");
@@ -40,7 +40,7 @@ test("whale averages each side's whale-labelled fills in quote units, weighted b
 test("in dollars a fill counts what it was worth then, and one without a dollar price what it is worth now", () => {
   // Two coins bought for 4 SUI: 2 at $0.50 a SUI and 2 at $1.
   const tape = [whale({ ...buy("a", 2_000_000_000n, 1_000_000n), volumeUsd: "1", timestampMs: 1 }), whale({ ...buy("b", 2_000_000_000n, 1_000_000n), volumeUsd: "2", timestampMs: 2 })];
-  const price = { ...native, quoteUsd: "3", coins: 1, showMarks: true };
+  const price = { ...native, quoteUsd: "3", coins: 1 };
   const [level] = tradeLevels(tape, price).levels;
   assert.equal(level.value, 1.5);
   assert.deepEqual(level.marks?.map(mark => [mark.value, mark.usd]), [[1, 1], [2, 2]]);
@@ -63,7 +63,7 @@ test("drop duplicate positions, alternate routing legs, zero amounts and fills o
   const tape = [sell("s", 1000n), sell("s", 1000n), sell("z", 0n), buy("b", 90n, 0n), { ...sell("alt", 20n), coinSwapAlternate: true as const },
     ...Array.from({ length: 99 }, (_, i) => buy(String(i), 2000n)), sell("old", 50_000n), buy("old2", 60_000n)].map(whale);
   assert.deepEqual(tradeLevels(tape, native), { sample: 100, levels: [
-    { group: "Whale", side: "buy", count: 99, value: 2, label: "2" }, { group: "Whale", side: "sell", count: 1, value: 1, label: "1" },
+    { group: "Whale", side: "buy", count: 99, value: 2, label: "2", marks: [] }, { group: "Whale", side: "sell", count: 1, value: 1, label: "1", marks: [] },
   ] });
 });
 
@@ -94,16 +94,7 @@ test("opening allocations cannot count again alongside their pot buy, nor can a 
   assert.deepEqual(levelTape([pot], unpriced), [pot]);
 });
 
-test("the labels separate at identical levels without moving the price or clamping offscreen lines", () => {
-  const pair = tradeLevels([buy("b", 1000n), buy("c", 1000n), sell("s", 1000n), sell("t", 1000n)].map(whale), native).levels;
-  const [a, b] = levelLabels(pair, () => 101, 190);
-  assert.equal(a.y, b.y);
-  assert.ok(b.center - a.center >= 20);
-  assert.deepEqual(levelLabels(pair, () => -1, 190), []);
-  assert.ok(labelStart(240, 90, [17, 69, 81], 5) > 81);
-});
-
-test("a key level's name chip is blocked space at the plot's right edge, so an average's label keeps clear of it", () => {
+test("a key level's name chip is blocked space at the plot's right edge", () => {
   const names = [{ value: 100, label: "ATH", text: "$21K" }, { value: 50, label: "Your entry", text: "$8.6K" }];
   const pixel = (value: number) => 300 - value * 2;
   const boxes = keyNameBoxes(names, pixel, 300, 400, text => text.length * 6);
@@ -113,10 +104,6 @@ test("a key level's name chip is blocked space at the plot's right edge, so an a
   assert.deepEqual(boxes[0], { top: 92, bottom: 108, left: 370, right: 398 });
   const close = keyNameBoxes([...names, { value: 99, label: "Graduation", text: "$21K" }], pixel, 300, 400, text => text.length * 6);
   assert.ok(close[2].top > close[0].bottom, "nearby on-screen chips stay distinct");
-  const blocked = nameBlocks(boxes, 100);
-  assert.ok(Math.min(...blocked) === 370 && Math.max(...blocked) === 398);
-  assert.ok(labelStart(400, 90, blocked, 4) + 90 < 370, "the label ends before the chip");
-  assert.deepEqual(nameBlocks(boxes, 150), [], "a label on another row is not blocked");
   // A level beyond the view is pinned at the edge; the arrow rides its value on the axis, the name stays the name.
   assert.deepEqual(keyLevelName(-10, 300, { label: "Graduation · 1,420 SUI raised", value: "$15.7K" }),
     { y: 10, text: "Graduation · 1,420 SUI raised", value: "$15.7K ↑", pinned: true });
@@ -142,33 +129,6 @@ test("no level's name covers the current price: it steps to its own side, or to 
   assert.deepEqual(keyChipRows([-40, -20], 300, 40), [10, 59], "one fits above, the nearer one goes below");
   assert.deepEqual(keyChipRows([12, 14], 40, 20), [12, 30], "a plot too short to clear the price keeps both names");
   assert.deepEqual(keyChipRows([148], 300), [148], "a chart with no price tag moves nothing");
-});
-
-test("averages lead the display: on until the viewer turns them off", async () => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const root = createRoot(host);
-  const client = createTestQueryClient();
-  const read = () => host.querySelector("output")?.textContent;
-  function Probe() {
-    return <output>{String(useTradeLevels({ ...native, expected: null, pool: "blast_curve:0x1", from: null })?.averages.on)}</output>;
-  }
-  try {
-    for (const key of ["average-levels", "large-trades"]) localStorage.removeItem("blast.coin-chart." + key);
-    localStorage.setItem("blast.coin-chart.smart-money", "off");
-    await act(async () => root.render(withQueryClient(client, <Probe />)));
-    assert.equal(read(), "true", "a first visit shows averages");
-    await act(async () => root.unmount());
-    localStorage.setItem("blast.coin-chart.average-levels", "off");
-    const again = createRoot(host);
-    await act(async () => again.render(withQueryClient(client, <Probe />)));
-    assert.equal(read(), "false", "a viewer's off is kept");
-    await act(async () => again.unmount());
-  } finally {
-    for (const key of ["average-levels", "smart-money"]) localStorage.removeItem("blast.coin-chart." + key);
-    client.clear();
-    host.remove();
-  }
 });
 
 test("the stream follows only this pool, carries its recovery checkpoint and unsubscribes", () => {
@@ -207,12 +167,12 @@ test("the stream follows only this pool, carries its recovery checkpoint and uns
   assert.equal(stop, 1);
 });
 
-/** `listed`: a coin of another launchpad, which has no list of big trades. */
-function Study({ pool, priced = true, info = false, listed = false }: Readonly<{ pool: string; priced?: boolean; info?: boolean; listed?: boolean }>) {
+/** `opening`: how often the menu was opened before. `listed`: a coin of another launchpad, which has no list of big trades. */
+function Study({ pool, priced = true, info = false, listed = false, opening = 0 }: Readonly<{ pool: string; priced?: boolean; info?: boolean; listed?: boolean; opening?: number }>) {
   const from = useMemo(() => listed ? null : { source: { coinType: COIN }, expected: null, pools: [pool] }, [listed, pool]);
   const levels = useTradeLevels({ ...native, memeDecimals: priced ? native.memeDecimals : null, expected: null, pool, from });
   return levels && <ChartLevels value={levels.result?.levels ?? null}>
-    <TradeLevelSettings {...levels} info={info} /><TradeLevelSettings {...levels} info={info} display /><Values />
+    <TradeLevelSettings key={`${info} ${opening}`} {...levels} info={info} /><Values />
   </ChartLevels>;
 }
 
@@ -221,7 +181,7 @@ function Values() {
 }
 
 const CETUS = JSON.parse(readFileSync(new URL("../../../../../../packages/core/test/fixtures/modules/launchpad-contract/fixtures/v1-pool-trades-cetus.json", import.meta.url), "utf8"));
-const LEVEL_PREFERENCES = ["smart-money", "large-trades", "trader-marks", "average-levels"];
+const LEVEL_PREFERENCES = ["smart-money", "large-trades"];
 
 const COIN = `0x${"3".repeat(64)}::froggy::FROGGY`;
 /** Where the chart reads the coin's whales, and Smart Money's latest swaps. */
@@ -274,10 +234,10 @@ test("opt in once, read the routed history and clear the study with the same swi
     assert.equal(host.querySelector("output")?.textContent, "Whale buy,Whale sell", host.textContent ?? "");
     assert.match(toggle.getAttribute("aria-description") ?? "", /Avg buy .*\(2 trades\).*Avg sell .*\(2 trades\).*From trades since Dec 3, 2026/,
       "the pool's newest whales, small ones too, and the older big buy; one in both lists counts once, and one paid in an unknown coin has no price here");
-    await act(async () => root.render(withQueryClient(client, <Study pool={pool} priced={false} />)));
-    assert.match(toggle.getAttribute("aria-description") ?? "", /Averages unavailable/);
-    assert.doesNotMatch(toggle.getAttribute("aria-description") ?? "", /None of the last|No trades|Last 0/);
-    await act(async () => toggle.click());
+    await act(async () => root.render(withQueryClient(client, <Study pool={pool} priced={false} opening={1} />)));
+    assert.equal(host.querySelector('[aria-label="Whale"]'), null, "trades nobody can price leave no row that does nothing");
+    await act(async () => root.render(withQueryClient(client, <Study pool={pool} />)));
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Whale"]')!.click());
     assert.equal(host.querySelector("output")?.textContent, "");
     assert.equal(localStorage.getItem("blast.coin-chart.large-trades"), "off");
   } finally {
@@ -306,7 +266,7 @@ test("Smart Money and Whale read their own trades once and switch independently"
   try {
     await render();
     await act(async () => settleQueries(client));
-    assert.ok([...host.querySelectorAll('[role="switch"]')].every(control => control.classList.contains("sm")), "a full-size switch is as tall as a desktop row, so it touches the next one");
+    assert.ok([...host.querySelectorAll('[role="switch"]')].every(control => control.classList.contains("xs")), "a larger switch is as tall as a desktop row, so it touches the next one");
     assert.equal(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-checked"), "true", "Smart Money starts on at desktop widths");
     assert.equal(host.querySelector('[aria-label="Whale"]')?.getAttribute("aria-checked"), "false");
     assert.equal(output(), "Smart Money buy,Smart Money sell");
@@ -334,7 +294,7 @@ test("Smart Money and Whale read their own trades once and switch independently"
   }
 });
 
-test("Smart Money says it is unavailable when its list cannot be read, and Whale still draws", async () => {
+test("Smart Money keeps its row while the menu is open when its list cannot be read, then leaves it and its guide, and Whale still draws", async () => {
   const pool = CETUS.trades[0].pool_key;
   const restore = serveTape([], undefined, () => new Response(null, { status: 503 }));
   const host = document.createElement("div");
@@ -346,8 +306,13 @@ test("Smart Money says it is unavailable when its list cannot be read, and Whale
     await act(async () => root.render(withQueryClient(client, <Study pool={pool} />)));
     await act(async () => settleQueries(client));
     assert.equal(host.querySelector("output")?.textContent, "Whale buy,Whale sell");
-    assert.match(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-description") ?? "", /^Top 50 by net realized profit on Blast, in profit only\. · Averages unavailable/, "the rule is said without the list");
+    assert.equal(host.querySelector('[aria-label="Smart Money"]')?.closest("[data-ui-row]")?.textContent, "Smart MoneyUnavailable", "no row leaves an open menu");
+    await act(async () => root.render(withQueryClient(client, <Study pool={pool} opening={1} />)));
+    assert.equal(host.querySelector('[aria-label="Smart Money"]'), null);
+    assert.doesNotMatch(host.textContent ?? "", /navailable/);
     assert.match(host.querySelector('[aria-label="Whale"]')?.getAttribute("aria-description") ?? "", /Avg buy/);
+    await act(async () => root.render(withQueryClient(client, <Study pool={pool} info />)));
+    assert.doesNotMatch(host.textContent ?? "", /Smart Money|navailable/);
   } finally {
     await act(async () => root.unmount());
     restore();
@@ -445,7 +410,7 @@ test("a group with no labelled trade in the sample says so", async (t) => {
   const off = { on: false, toggle() {} };
   const result = { sample: 4, whalesSince: null, levels: [{ group: "Whale", side: "buy", count: 1, label: "$2" }] as const };
   try {
-    await act(async () => root.render(<TradeLevelSettings {...off} pending={false} result={result} groups={{ smart: { on: true, toggle() {} }, marks: off }} />));
+    await act(async () => root.render(<TradeLevelSettings {...off} pending={false} result={result} groups={{ smart: { on: true, toggle() {} } }} />));
     const description = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.getAttribute("aria-description") ?? "";
     // The wording is the shared tag vocabulary's (`wallet-tags.ts`); the menu adds its sample and status.
     const row = (label: string) => host.querySelector('[role="switch"][aria-label="' + label + '"]')?.closest("[data-ui-row]")?.textContent;
@@ -465,7 +430,7 @@ test("a group with no labelled trade in the sample says so", async (t) => {
     await act(async () => root.render(<TradeLevelSettings on toggle={() => {}} info pending={false} result={{ sample: 100, levels: [] }} />));
     assert.match(host.textContent ?? "", /No recent whale trades/);
     for (const [sample, words] of [[1, "Not in the last trade"], [0, "No trades yet"]] as const) {
-      await act(async () => root.render(<TradeLevelSettings {...off} pending={false} result={{ sample, levels: [] }} groups={{ smart: { on: true, toggle() {} }, marks: off }} />));
+      await act(async () => root.render(<TradeLevelSettings {...off} pending={false} result={{ sample, levels: [] }} groups={{ smart: { on: true, toggle() {} } }} />));
       assert.equal(description("Smart Money"), `${signalDetail("Smart Money")} · ${words}`);
     }
   } finally {
@@ -478,22 +443,12 @@ const { traderMarks, positionSignals } = await import("../../charts/kline/trader
 /** Each group's levels and markers from fills of that group, one per timestamp. */
 function groupLevels(groups: Readonly<{ whale?: true; smart?: true }>, ...times: number[]) {
   const tape = times.map(timestampMs => ({ ...buy(String(timestampMs), 9000n, 3n), timestampMs, whale: groups.whale, trader: "0xa" }));
-  return tradeLevels(tape, { ...native, showMarks: true }, groups.smart && SMART).levels;
+  return tradeLevels(tape, { ...native }, groups.smart && SMART).levels;
 }
 
-test("a fill with both labels shares one label and one marker carrying both groups", () => {
+test("a fill with both labels shares one marker carrying both groups", () => {
   const both = groupLevels({ whale: true, smart: true }, 120001);
   assert.deepEqual(both.map(l => [l.group, l.value, l.side, l.count]), [["Whale", 3, "buy", 1], ["Smart Money", 3, "buy", 1]]);
-  const labels = levelLabels(both, () => 10, 300);
-  assert.equal(labels.length, 1);
-  assert.equal(labels[0].both, true);
-  // Focusing either group keeps the shared line lit.
-  for (const focus of ["Whale", "Smart Money"]) {
-    const [shared] = levelLabels(both.map(level => ({ ...level, dim: level.group !== focus })), () => 10, 300);
-    assert.equal(shared.dim, false, focus);
-    // Hovering the shared line still names it "Both".
-    assert.deepEqual(pointedLabels([shared], shared.value, () => shared.y).map(label => label.both), [true], focus);
-  }
   const marks = traderMarks(both, "1m", new Map([[120000, 77]]), value => value * 40, 300, 240);
   assert.deepEqual(marks, [{ x: 77, y: 120, side: "buy", smart: true, whale: true, bucket: 120000, fills: [
     { group: "Smart Money", side: "buy", timestampMs: 120001, trader: "0xa" },
@@ -513,14 +468,8 @@ test("the newest visible candle keeps its only matching trade while clipped and 
   assert.deepEqual(traderMarks([trade], "1m", new Map([[60000, 50]]), v => v, 160, 320), []);
 });
 
-test("short plots retain all lines and distinguish opposite trades at the same price", () => {
-  const levels = Array.from({ length: 6 }, (_, value) => ({ side: "buy" as const, value, label: "buy", count: 2 }));
-  for (const height of [79, 157]) {
-    const labels = levelLabels(levels, n => 40 + n, height);
-    assert.deepEqual(labels.map(l => l.y), [40, 41, 42, 43, 44, 45]);
-    assert.ok(labels.some(l => l.center > 0) && labels.every(l => l.center <= height - 11));
-  }
-  const trade = { ...levels[0], group: "Smart Money" as const, marks: [{ value: 42, timestampMs: 120001 }] };
+test("short plots distinguish opposite trades at the same price", () => {
+  const trade = { side: "buy" as const, value: 0, label: "buy", count: 2, group: "Smart Money" as const, marks: [{ value: 42, timestampMs: 120001 }] };
   const pair = traderMarks([trade, { ...trade, side: "sell" }], "1m", new Map([[60000, 18], [120000, 20], [180000, 22]]), v => v, 79, 320);
   const bars = [{ x: 20, high: 40, low: 44 }];
   const placed = positionSignals(pair, bars, 0, 79, 320);
@@ -605,16 +554,6 @@ test("repeated buys cannot exhaust the pin budget before an older sell", () => {
   assert.ok(pins.some(pin => pin.side === "sell" && pin.x === 24));
 });
 
-test("six nearby prices keep distinct labels inside the mobile plot", () => {
-  const levels = Array.from({ length: 6 }, (_, index) => ({ side: "buy" as const, value: index, label: "buy", count: 2 }));
-  for (const y of [0, 130, 219]) {
-    const labels = levelLabels(levels, () => y, 220);
-    assert.equal(labels.length, 6);
-    assert.ok(labels[0].center >= 43 && labels[5].center <= 209);
-    assert.ok(labels.every((row, i) => row.y === y && (!i || row.center - labels[i - 1].center >= 23)));
-  }
-});
-
 test("screen-space collisions prefer recent fills and restore detail on zoom", () => {
   const marks = [10, 11, 12, 40].map(x => ({ x, y: 80, whale: false, smart: true, side: "buy" as const }));
   assert.deepEqual(spacedMarks(marks, 10).map(mark => mark.x), [40, 12]);
@@ -643,11 +582,39 @@ test("crowded groups retry older fills before dropping a group", () => {
 
 test("whale markers use individual fills and never change the weighted level", () => {
   const tape = [{ ...buy("a", 1000n), timestampMs: 42 }, { ...buy("b", 3000n), timestampMs: 43 }].map(whale);
-  const [line] = tradeLevels(tape, { ...native, showMarks: true }).levels;
+  const [line] = tradeLevels(tape, { ...native }).levels;
   assert.equal(line?.value, 2);
   assert.deepEqual(line.marks, [{ timestampMs: 42, value: 1, quote: 1000n, meme: 1n }, { timestampMs: 43, value: 3, quote: 3000n, meme: 1n }], "each fill keeps its exact amounts for the tooltip");
-  assert.equal(tradeLevels(tape, native).levels[0]?.marks, undefined);
   const trader = "0x" + "3".repeat(64);
-  const enriched = tradeLevels([{ ...tape[0], trader }, tape[1]], { ...native, showMarks: true });
+  const enriched = tradeLevels([{ ...tape[0], trader }, tape[1]], { ...native });
   assert.deepEqual(enriched.levels[0]?.marks?.map(mark => mark.trader), [trader, undefined]);
+});
+
+test("on a phone a level's name leaves the newest candles for the left edge, when that is free", async () => {
+  const { clearOfCandles } = await import("../../charts/kline/level-study.ts");
+  const box = { top: 100, bottom: 116, left: 260, right: 318 };
+  const candle = (x: number, high: number, low: number) => ({ left: x - 10, right: x + 10, high, low });
+  assert.deepEqual(clearOfCandles(box, [candle(300, 90, 140)], 320), { ...box, left: 2, right: 60 });
+  assert.equal(clearOfCandles(box, [candle(300, 90, 140), candle(30, 90, 140)], 320), box, "both sides are taken: it keeps its place by its value");
+  assert.equal(clearOfCandles(box, [candle(300, 20, 60)], 320), box, "no candle in its row");
+  assert.equal(clearOfCandles(box, [candle(300, 90, 140)], 900), box, "a wide plot has room at the right");
+});
+
+test("a row that came back while the menu is open stays when its next read fails", async () => {
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const show = (on: boolean, pending = false) => act(async () => root.render(<TradeLevelSettings on={on} toggle={() => {}} pending={pending} result={null} />));
+  const row = () => !!host.querySelector('[role="switch"][aria-label="Whale"]');
+  try {
+    await show(true);
+    assert.equal(row(), false, "unreadable when the menu opened");
+    await show(false);
+    assert.equal(row(), true, "Reset turned it off");
+    await show(true, true);
+    await show(true);
+    assert.equal(row(), true, "the switch just pressed stays");
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

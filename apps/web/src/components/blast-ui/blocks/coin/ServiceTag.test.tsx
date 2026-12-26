@@ -55,7 +55,7 @@ test("the holders tape carries each row's service, and leaves it null for everyo
 
 test("a wallet that never bought says so beside its name and with its balance, where a phone shows them", () => {
   const holder = { actor: { type: "address", address: `0x${"a".repeat(64)}`, short: "0xaaaa…aaaa" }, balance: "100", share_bps: 100, value_usd: null, basis_usd: null, basis_complete: false, average_entry_usd: null, average_buy_usd: null, bought_usd: "0.00", first_buy_ms: null, pnl_usd: null, pnl_multiple: null, why: null };
-  const said = (extra: object) => renderToStaticMarkup(<HoldersTape holders={[{ ...holder, ...extra }] as unknown as HomeHolderPosition[]} decimals={0} symbol="NOVA" supply={{ atoms: "10000", decimals: 0 }} emptyNote="" />).match(/Received, not bought/g)?.length ?? 0;
+  const said = (extra: object) => renderToStaticMarkup(<HoldersTape holders={[{ ...holder, ...extra }] as unknown as HomeHolderPosition[]} decimals={0} symbol="NOVA" supply={{ atoms: "10000", decimals: 0 }} />).match(/Received, not bought/g)?.length ?? 0;
   assert.equal(said({}), 2);
   assert.equal(said({ bought_usd: null }), 0, "buys that are private or unread are not called received");
 });

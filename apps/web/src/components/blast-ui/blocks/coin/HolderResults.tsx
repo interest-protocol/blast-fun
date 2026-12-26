@@ -6,8 +6,8 @@ import { CopyAddress } from "../../CopyAddress.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { compactBalance, COUNTING_HOLDERS, holderShare, mayBeOwn } from "./holders-tape.ts";
-import { CheckIcon } from "../../Icons.tsx";
 import { EmptyState } from "../../EmptyState.tsx";
+import { CheckIcon, PeopleIcon } from "../../Icons.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HistoryMore } from "./HistoryMore.tsx";
 import { RetryButton } from "../../kit/RetryButton.tsx";
@@ -47,11 +47,15 @@ function HoldingLine({ name, wallet, own }: NamedHolding) {
   </div>;
 }
 
-export function HolderResults({ mode, dev, launcher, ...props }: HolderResultsProps) {
+/** A wallet's own line says nothing beside "No holders yet", unless its newer balance shows that it does hold some. */
+const holds = (wallet: WalletHolding | undefined) => !!wallet?.balance;
+
+export function HolderResults({ mode, dev, launcher, launched = false, ...props }: HolderResultsProps) {
+  const none = !props.isPending && !props.counting && props.data?.holders.length === 0;
   return <>
-    {dev && <HoldingLine name="Dev" wallet={dev} own={props.own} />}
-    {launcher && <HoldingLine name="Launcher" wallet={launcher} own={props.own} />}
-    {mode && <div className={styles.holderModes}>
+    {dev && (!none || holds(dev)) && <HoldingLine name="Dev" wallet={dev} own={props.own} />}
+    {launcher && (!none || holds(launcher)) && <HoldingLine name="Launcher" wallet={launcher} own={props.own} />}
+    {mode && (!none || mode.accounts) && <div className={styles.holderModes}>
       <Seg aria-label="Group holders by" className={clsx(styles.modePicker, toolbar.control)}
         items={[
           { value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets", icon: <CheckIcon /> },
@@ -60,6 +64,7 @@ export function HolderResults({ mode, dev, launcher, ...props }: HolderResultsPr
         value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />
       {mode.accounts && <span>Wallets linked to one account are combined.</span>}
     </div>}
+    {none && !holds(dev) && !holds(launcher) && <EmptyState icon={<PeopleIcon />} title={launched ? "No holders yet" : "No holders found"} />}
     <Ranking key={mode?.accounts ? "accounts" : "holders"} {...props} />
   </>;
 }
@@ -85,8 +90,7 @@ function Ranking({ symbol, own, tags, smartRule, theses, spans, changed, data, s
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
   if (!data) return <EmptyState role="alert" title="Holders couldn’t load" action={retry && <RetryButton retry={retry} />} />;
   return <>
-    <HoldersTape symbol={symbol} own={own} tags={tags} smartRule={smartRule} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
-    emptyNote="No holders reported." />
+    <HoldersTape symbol={symbol} own={own} tags={tags} smartRule={smartRule} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError} />
     <RankingNote rankLimit={rankLimit} spans={spans} isError={isError} changed={changed} />
     {!isError && !changed &&
       <HistoryMore load={more} disabled={refreshing} loading={loadingMore} label="Loading more holders" />}
@@ -95,6 +99,8 @@ function Ranking({ symbol, own, tags, smartRule, theses, spans, changed, data, s
 }
 
 type HolderResultsProps = Readonly<{
+  /** Launched on Blast, so an empty answer means that nobody holds it. For another coin we may only not know. */
+  launched?: boolean;
   /** The wallet that owns the creator fees now. */
   dev?: WalletHolding;
   /** The wallet that launched the coin, when that is another one. */
