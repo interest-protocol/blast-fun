@@ -69,7 +69,7 @@ export function moneyOf({ side, amount, into, routed }: Pick<OwnTrade, "side" | 
 async function fly(scope: FeelScope, trade: OwnTrade): Promise<void> {
   const [money, coin] = [moneyOf(trade), coinPlace(trade.coin)];
   if (!money || !coin) return;
-  const flight: MoneyFlight = { side: trade.side, src: PAY_COIN_ICON[money.coin], coins: money.pieces, balance: balancePlace(money.coin), coin, answer: trade.ended.then((end) => ({ end, seen: coin() !== null })) };
+  const flight: MoneyFlight = { side: trade.side, src: PAY_COIN_ICON[money.coin], coins: money.pieces, balance: balancePlace(money.coin), coin, key: trade.coin, answer: trade.ended.then((end) => ({ end, seen: coin() !== null })) };
   let left = false;
   const arrived = scope.own({ remove: () => { left = true; } });
   try {

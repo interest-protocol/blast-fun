@@ -72,28 +72,24 @@ export function noHoldings(trader: HomeTrader): "Private" | "Sold out" | "No coi
   return Number(trader.portfolio.pnl_usd ?? 0) === 0 ? "No coins" : "Sold out";
 }
 
+/** A figure older than this is left off a shared card. */
 export const STALE_PNL_MS = 15 * 60_000;
+/** A row's figure is dated from this age on. A younger one says nothing: it comes up to date by itself. */
+export const DATED_PNL_MS = 24 * 60 * 60_000;
 /**
- * When a row's figure is more than 15 minutes older than the page, the time it
- * was computed: "14:05 UTC", with the day when it is not the page's day and
- * the year when it is not the page's year.
+ * When a row's figure is a day old or more, the time it was computed:
+ * "Dec 13, 08:00 UTC", with the year when it is not the page's year.
  */
-export function pnlAsOf(
-  asOfMs: number | undefined,
-  clockMs: number,
-): { day: string | null; time: string } | null {
-  if (asOfMs === undefined || clockMs - asOfMs <= STALE_PNL_MS) return null;
+export function pnlAsOf(asOfMs: number | undefined, clockMs: number): string | null {
+  if (asOfMs === undefined || clockMs - asOfMs < DATED_PNL_MS) return null;
   const at = new Date(asOfMs).toISOString();
-  const page = new Date(clockMs).toISOString();
-  const time = at.slice(11, 16) + " UTC";
-  if (at.slice(0, 10) === page.slice(0, 10)) return { day: null, time };
   const day = new Date(asOfMs).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
-    year: at.slice(0, 4) === page.slice(0, 4) ? undefined : "numeric",
+    year: at.slice(0, 4) === new Date(clockMs).toISOString().slice(0, 4) ? undefined : "numeric",
     timeZone: "UTC",
   });
-  return { day, time };
+  return `${day}, ${at.slice(11, 16)} UTC`;
 }
 
 /** The sole rank-1 account, so a tie never reads as a change of leader. */
@@ -121,7 +117,7 @@ export function accountPlayer(t: HomeTrader, clockMs: number): AccountPlayer | u
     avatarUrl: account.avatarUrl,
     rank: t.rank ?? 0,
     pnlUsd:
-      hasPublicPnl(t) && !pnlAsOf(t.pnl_as_of_ms, clockMs)
+      hasPublicPnl(t) && clockMs - (t.pnl_as_of_ms ?? clockMs) <= STALE_PNL_MS
         ? t.portfolio.pnl_usd
         : null,
   };

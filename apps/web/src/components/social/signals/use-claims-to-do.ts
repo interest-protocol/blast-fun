@@ -95,6 +95,15 @@ function failedReads({ claims, fees, presales, earnings, caps, unlocks }: Reads)
   ].flatMap(({ failed, retry }) => failed ? [retry] : []);
 }
 
+/** Reads the next page of every list that has one. */
+function morePages({ fees, earnings, caps }: Pick<Reads, "fees" | "earnings" | "caps">) {
+  const more = [...(fees.state.next ? [fees.more] : []), ...(earnings.more ? [earnings.loadMore] : []), ...(caps.more ? [caps.more] : [])];
+  return {
+    more: more.length ? () => { for (const next of more) next(); } : null,
+    loadingMore: fees.state.loadingMore || earnings.loadingMore || caps.loadingMore,
+  };
+}
+
 /** Everything the account can claim now: fees first, then presales, creator rights and unlocks. */
 export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: string }> | null, now: number) {
   const active = account !== null;
@@ -126,7 +135,6 @@ export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: 
   const rightKeys = new Set(caps.coins.map(row => creatorCapsClaimTarget({ launchId: row.launchId, name: "" }).key).filter(key => !withFees.has(key)));
   const walletReads = wallet !== null && (fees.state.status === "loading" || presales.status === "loading");
   const retries = failedReads({ claims, fees, presales, earnings, caps, unlocks });
-  const more = [...(fees.state.next ? [fees.more] : []), ...(earnings.more ? [earnings.loadMore] : []), ...(caps.more ? [caps.more] : [])];
   return {
     rows, claims, rateOf,
     /** Those of `rows` that pay nothing yet: a new launch's creator rights. */
@@ -135,8 +143,7 @@ export function useClaimsToDo(account: Readonly<{ account_id: string; callsign: 
     /** A read did not answer, so there may be more to claim than the rows say. */
     failed: retries.length > 0,
     retry: () => { for (const again of retries) again(); },
-    more: more.length ? () => { for (const next of more) next(); } : null,
-    loadingMore: fees.state.loadingMore || earnings.loadingMore || caps.loadingMore,
+    ...morePages({ fees, earnings, caps }),
   };
 }
 

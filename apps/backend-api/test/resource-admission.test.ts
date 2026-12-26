@@ -377,7 +377,10 @@ test("private replay uses its own Redis connection while retaining the exact non
     },
     privateReplayRedis: {
       async execute(args, options) {
-        assert.ok(args.includes("NX") && options?.repeatable, "a claim that is sent again must be one that is accepted once");
+        assert.ok(
+          args.includes("NX") && options?.repeatable,
+          "a claim that is sent again must be one that is accepted once",
+        );
         keys.push(args[1]!);
         return "OK";
       },

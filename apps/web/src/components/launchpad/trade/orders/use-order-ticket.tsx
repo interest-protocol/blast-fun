@@ -103,6 +103,9 @@ const IDLE: Phase = { kind: "idle" };
 /** A swap refused for bringing too little for a limit order: who was to pay with what, and whether an amount would do at the price it was quoted. */
 type SwapShort = Readonly<{ payer: string; places: (amount: bigint) => boolean }>;
 
+/** Another wallet was never refused, nor this one paying with another coin: its own default may change when the wallet is read again. */
+const phaseOf = (last: Phase, payer: string): Phase => last.kind === "failed" && last.short && last.short.payer !== payer ? IDLE : last;
+
 /** `price`: dollars per coin from the wallet read, for the swap's estimate only. */
 type PayCoin = Readonly<{ type: string; symbol: string; decimals: number; iconUrl?: string | null; price?: number | null }>;
 
@@ -441,8 +444,7 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   };
   const pay = payChoice.coin;
   const form = useOrderForm(mode, side, market, balances, pay, payChoice.balance, [typed, (amount) => setAmount(amount)]);
-  // Another wallet was never refused, nor this one paying with another coin: its own default may change when the wallet is read again.
-  const phase = last.kind === "failed" && last.short && last.short.payer !== form.payer ? IDLE : last;
+  const phase = phaseOf(last, form.payer);
   const showPressed = () => {
     payChoice.asPressed();
     form.asPressed();

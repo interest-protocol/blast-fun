@@ -49,6 +49,13 @@ function useNamedCoin(coinType: string | null, known: readonly WalletCoinView[])
   const asset = useAsset(coinType ?? "", onChain);
 
   if (named) return { coin: named, retry: null };
+  return readCoin({ home, held, row, asset });
+}
+
+/** The coin as the reads name it: Home first, then the wallet, then the chain. */
+function readCoin({ home, held, row, asset }: Readonly<{
+  home: HomeCoin | undefined; held: WalletCoinView | null; row: Readonly<{ isPending: boolean; dataUpdatedAt: number }>; asset: ReturnType<typeof useAsset>;
+}>): TradeCoin {
   if (home) return { coin: homeCoinView(home, row.dataUpdatedAt), retry: null };
   if (held && (openPresaleOf(held) || !row.isPending)) return { coin: held, retry: null };
   if (asset.data) {

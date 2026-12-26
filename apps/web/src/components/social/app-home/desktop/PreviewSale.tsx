@@ -28,16 +28,22 @@ function useAskedAgain(misses: boolean, counted: number, refetch: (options: { ca
   return due;
 }
 
+/** The backers the viewer follows, for a signed-in viewer of a sale that has some. */
+function useSalePeople(presaleId: string, backed: boolean, settled: boolean) {
+  const { signedIn, getAccessToken } = useSocialViewer();
+  const asksPeople = signedIn && backed;
+  const people = useQuery({
+    ...presaleViewerQuery(getAccessToken ?? NO_ACCESS_TOKEN, [presaleId]), enabled: settled && asksPeople, refetchOnWindowFocus: false,
+  }, useAppQueryClient());
+  return { asksPeople, people };
+}
+
 /** The sale's public read and, signed in, the people the viewer follows in it: both the presale page's own, asked once. */
 function useSaleFacts({ presaleId, presale, nowMs }: Sale): SaleFacts | null {
   const settled = useSettled();
   const client = useAppQueryClient();
-  const { signedIn, getAccessToken } = useSocialViewer();
   const sale = useQuery({ ...presaleDetailQuery(presaleId), enabled: settled, refetchOnWindowFocus: false }, client);
-  const asksPeople = signedIn && presale.backers > 0;
-  const people = useQuery({
-    ...presaleViewerQuery(getAccessToken ?? NO_ACCESS_TOKEN, [presaleId]), enabled: settled && asksPeople, refetchOnWindowFocus: false,
-  }, client);
+  const { asksPeople, people } = useSalePeople(presaleId, presale.backers > 0, settled);
   // The page may open on these reads, so they keep its retries. The preview stops waiting at the first failure.
   const unanswered = (read: typeof sale | typeof people) => read.failureCount > 0 || read.isPaused;
   const detail = isSaleDetail(sale.data, presaleId) ? sale.data : null;

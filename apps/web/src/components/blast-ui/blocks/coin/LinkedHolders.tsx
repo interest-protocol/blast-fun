@@ -835,6 +835,12 @@ function calendarOf(days: MapDays | undefined, past: boolean, pick: DayPick) {
   };
 }
 
+/** Where the map opens: what the link names, or the whole map when that is gone. */
+const firstPlace = (initial: MapView, gone: unknown): MapView => ({ target: gone ? WHOLE_MAP.target : initial.target, filter: initial.filter });
+
+/** The coin the filter's amounts are in: the map's own unless another is chosen. */
+const filteredCoin = (filter: MapFilter, units: LinkedUnits, shown: CoinLinks) => coinInfo(filter.coin || shown.coin, units, shown);
+
 /** The whole view: headline, map and groups. */
 export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES, dev = null, initial = WHOLE_MAP, onShown, days }: Readonly<{
   links: CoinLinks; units: LinkedUnits; updatedAt?: number | null;
@@ -865,7 +871,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     focusBack, choose, back } = useLinkedSelection(shown, side, mapColumn, initial.target);
   // An age counts from the live read; on a past day a payment has its date.
   const readAt = past ? null : updatedAt;
-  const place = useRef<MapView>({ target: gone ? WHOLE_MAP.target : initial.target, filter: initial.filter });
+  const place = useRef<MapView>(firstPlace(initial, gone));
   const show = (change: Partial<MapView>) => {
     place.current = { ...place.current, ...change };
     onShown?.(place.current);
@@ -882,7 +888,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
     setFilter(next);
     show({ filter: next });
   };
-  const { decimals } = coinInfo(filter.coin || shown.coin, units, shown);
+  const { decimals } = filteredCoin(filter, units, shown);
   const listed = useMemo(() => shownLinks(shown, filter, decimals), [shown, filter, decimals]);
   const rows = useMemo(() => mapTransfers(shown), [shown]);
 

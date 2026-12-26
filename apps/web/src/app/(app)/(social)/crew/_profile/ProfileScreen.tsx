@@ -151,6 +151,19 @@ function Identity({ data, tool, loading, onEdit, onShare, profile }: Readonly<{
   />;
 }
 
+/** What they made and what they hold, or that they keep it to themselves. */
+function Overview({ data, loading, nowMs, profile }: Readonly<{ data: ProfileScreenData; loading: Loading; nowMs: number; profile: ProfileScreenProfile }>) {
+  const { own, portfolio, read, wallets, hidden = false } = data;
+  const { callsign } = profile;
+  return <>
+    {read.withheld ? <EmptyState compact framed icon={<LockIcon />} title={profile.private ? "This profile is private" : "PnL and trades are private"} /> : <ProfileRecordCard callsign={read.unlinked ? undefined : callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool}
+      onLink={read.unlinked ? openProfileTool : undefined} period={read.period}
+      pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={wallets.selected || undefined} worth={read.worth} />}
+    {read.withheld && profile.private ? null : <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={!!loading} nowMs={nowMs} own={own}
+      portfolio={portfolio} read={read} wallets={wallets} />}
+  </>;
+}
+
 /**
  * A profile, in the order a trader asks: how much they made, on what, and what they hold now.
  * Yours and anyone else's are one layout; a menu page of yours takes the place of the figures.
@@ -163,7 +176,7 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, loading =
   onShare: ShareAction;
   loading?: Loading;
 }>) {
-  const { own, portfolio, read, wallets, hidden = false } = data;
+  const { own, portfolio } = data;
   const { callsign } = profile;
   const tool = useProfileTool(own && !loading);
   const warm = use(WarmAccountSettingsContext);
@@ -177,11 +190,7 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, loading =
     {tool ? <ProfileTools tool={tool} nowMs={nowMs} callsign={callsign} address={portfolio?.address} /> : null}
     <PnlCardDialog value={props => <CardSheet {...props} avatar={profile.avatar_url} publicOnly={!own || !!data.preview} />}>
       <div hidden={!!tool} className={styles.overview}>
-        {read.withheld ? <EmptyState compact framed icon={<LockIcon />} title={profile.private ? "This profile is private" : "PnL and trades are private"} /> : <ProfileRecordCard callsign={read.unlinked ? undefined : callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool}
-          onLink={read.unlinked ? openProfileTool : undefined} period={read.period}
-          pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={wallets.selected || undefined} worth={read.worth} />}
-        {read.withheld && profile.private ? null : <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={!!loading} nowMs={nowMs} own={own}
-          portfolio={portfolio} read={read} wallets={wallets} />}
+        <Overview data={data} loading={loading} nowMs={nowMs} profile={profile} />
       </div>
     </PnlCardDialog>
   </ProfileBoard>;

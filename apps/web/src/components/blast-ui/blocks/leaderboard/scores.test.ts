@@ -3,6 +3,7 @@ import test from "node:test";
 import { homeTradersPageSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { account, board, clockMs, heldCoin, miraResults } from "./example-board.ts";
 import {
+  DATED_PNL_MS,
   STALE_PNL_MS,
   accountPlayer,
   compactPnl,
@@ -18,21 +19,11 @@ test("the example board is a valid traders page", () => {
   assert.doesNotThrow(() => homeTradersPageSchema.parse(board));
 });
 
-test("a figure is dated only past 15 minutes, with the day and year when they differ", () => {
+test("a figure is dated only from one day on, with the year when it differs", () => {
   assert.equal(pnlAsOf(undefined, clockMs), null);
-  assert.equal(pnlAsOf(clockMs - STALE_PNL_MS, clockMs), null);
-  assert.deepEqual(pnlAsOf(clockMs - STALE_PNL_MS - 60_000, clockMs), {
-    day: null,
-    time: "09:44 UTC",
-  });
-  assert.deepEqual(pnlAsOf(clockMs - 26 * 60 * 60_000, clockMs), {
-    day: "Dec 13",
-    time: "08:00 UTC",
-  });
-  assert.deepEqual(pnlAsOf(Date.UTC(2025, 11, 31, 23, 5), clockMs), {
-    day: "Dec 31, 2025",
-    time: "23:05 UTC",
-  });
+  assert.equal(pnlAsOf(clockMs - DATED_PNL_MS + 1, clockMs), null);
+  assert.equal(pnlAsOf(clockMs - DATED_PNL_MS, clockMs), "Dec 13, 10:00 UTC");
+  assert.equal(pnlAsOf(Date.UTC(2025, 11, 31, 23, 5), clockMs), "Dec 31, 2025, 23:05 UTC");
 });
 
 test("a tie at the top names no leader and marks every tied row", () => {
