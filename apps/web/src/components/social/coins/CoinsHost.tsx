@@ -20,14 +20,12 @@ import { useTradeKit } from "../feed-ui/shell-bridge";
 import { walletIdentityQuery, walletIdentityScope, walletQuery } from "../queries";
 import { useCaptureViewerScope, useSocialViewer } from "../SignInGate";
 import { requestTradeQuote } from "../trades/trades-client";
-import { useBalancesContext } from "./balances";
 import { CoinSheet, type CoinSheetTrading, type CoinSheetWallet, type TradeAsk, type TradeOutcome } from "./CoinSheet";
 import { coinDraftKey, parseSavedCoinScreen, walletCoinViews, type CoinOpening, type CoinScreen, type WalletCoinView } from "./coin-model";
 import { useSignInDraft } from "../sign-in-draft";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "./signers";
 import { fetchListedTradeCoins } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { useDepositWatch } from "./use-deposit-watch";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
 import { useWalletActionDraft, type WalletActionDraft } from "./wallet-action-draft";
 import { CoinTradeResume } from "./coin-trade-visibility.ts";
@@ -148,7 +146,6 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const tradeKit = useTradeKit();
   const run = useShellActions();
   const toast = useToast();
-  const balances = useBalancesContext();
   const privyMounted = usePrivySessionMounted();
   const privy = useRef<PrivyCoinSigner | null>(null);
   const onPrivy = useCallback((signer: PrivyCoinSigner | null) => {
@@ -159,7 +156,7 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
   const { inline, draftOwner } = initial;
   const { open, setOpen, walletRead, setRead, session, first, screen, setScreen, extraCoins, show, walletDraft } = useCoinSheetState(initial, active, opening);
   const walletDraftSurface = useCoinActionHandoff(initial, viewer, open, show);
-  const read = walletReadFor(walletRead, accountId);
+  const read = useMemo(() => walletReadFor(walletRead, accountId), [walletRead, accountId]);
   const getAccessToken = viewer.getAccessToken;
   const api = useMemo(() => ({ getAccessToken: getAccessToken ?? (async () => null) }), [getAccessToken]);
 
@@ -235,15 +232,6 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     void load(controller.signal, inline);
     return () => controller.abort();
   }, [open, viewer.signedIn, viewer.sessionPending, accountId, load, inline]);
-
-  const depositing = open && viewer.signedIn && !viewer.sessionPending && screen?.kind === "dep";
-  const readDeposits = useCallback(async (signal: AbortSignal) => {
-    const wallet = await readWallet(true, signal);
-    if (signal.aborted || !wallet?.coins) return null;
-    setRead({ status: "ready", wallet, owner: accountId });
-    return walletCoinViews(wallet);
-  }, [readWallet, setRead, accountId]);
-  useDepositWatch(depositing, read.status === "ready" ? walletCoinViews(read.wallet) : null, readDeposits);
 
   const sheetWallet = coinSheetWallet(viewer, read);
 

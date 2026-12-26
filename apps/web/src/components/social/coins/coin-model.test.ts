@@ -20,10 +20,9 @@ const A3 = `0x${"a3".repeat(32)}`;
 
 test("OAuth navigation restores only recognized screens and discards account data", () => {
   assert.deepEqual(parseCoinScreen({ kind: "trade", key: "usdc", out: "sui", focus: "sui", balance: "900" }), { kind: "trade", key: "usdc", out: "sui", focus: "sui" });
-  assert.deepEqual(parseCoinScreen({ kind: "dep", key: "usdc" }), { kind: "dep" });
   assert.deepEqual(parseCoinScreen({ kind: "pickt", side: "out" }), { kind: "pickt", side: "out" });
   // A screen this sheet no longer has, saved by a page from before, opens nothing.
-  for (const value of [null, "trade", { kind: "wd", key: "sui" }, { kind: "pick", mode: "withdraw" }, { kind: "fund" }, { kind: "pickt", side: "sell" }, { kind: "trade", key: "" }, { kind: "trade", key: "usdc", out: 1 }]) assert.equal(parseCoinScreen(value), null);
+  for (const value of [null, "trade", { kind: "wd", key: "sui" }, { kind: "pick", mode: "withdraw" }, { kind: "fund" }, { kind: "dep" }, { kind: "pickt", side: "sell" }, { kind: "trade", key: "" }, { kind: "trade", key: "usdc", out: 1 }]) assert.equal(parseCoinScreen(value), null);
 });
 
 test("wallet coins: USDC and SUI by type, a sale coin by its presale; exact amounts and their dollars", () => {

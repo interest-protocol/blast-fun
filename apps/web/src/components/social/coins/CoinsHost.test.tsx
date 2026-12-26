@@ -18,13 +18,11 @@ const { createTestQueryClient, settleQueries, withQueryClient } = await import("
 const { fixtureDetail } = await import("../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
 const { saveSignInDraft } = await import("../sign-in-draft.ts");
 const { CoinsHost } = await import("./CoinsHost.tsx");
-const { DEPOSIT_POLL_MS } = await import("./use-deposit-watch.ts");
 const { CoinsOverlay } = await import("./CoinsOverlay.tsx");
 const { FIXTURE_COINS, FIXTURE_WALLET_ADDRESS, DEFAULT_SWAP_MODE } = await import("../../../../test/fixtures/social/coins/coins-fixture-model.ts");
 const { fixtureQuote } = await import("../../../../test/fixtures/social/coins/swap-fixture.ts");
 const { SWAP_SUCCESS_MS } = await import("./SwapForm.tsx");
 const { encodeTradeAction } = await import("./swap-model.ts");
-const { coinDraftKey } = await import("./coin-model.ts");
 
 const detail = fixtureDetail("kstl");
 const sale = detail.presale;
@@ -149,28 +147,6 @@ for (const status of ["traded", "pending"] as const) {
     assert.equal(document.querySelector('[role="dialog"]'), null, "pending or manual dismissal closes the sheet");
   });
 }
-
-test("a Deposit kept from before the sign-in shows the Sui address and polls only while it is visible", async (t) => {
-  t.mock.timers.enable({ apis: ["setInterval"] });
-  saveSignInDraft(window.sessionStorage, coinDraftKey("open"), window.location.pathname, { screen: JSON.stringify({ kind: "dep" }) });
-  const h = await mount(t);
-  const tick = async () => {
-    await act(async () => t.mock.timers.tick(DEPOSIT_POLL_MS));
-    await act(async () => settleQueries(h.client));
-  };
-  assert.equal(document.querySelector("h2")?.textContent, "Deposit");
-  assert.equal(document.querySelector('[role="dialog"] b.mono')?.textContent, FIXTURE_WALLET_ADDRESS);
-  assert.ok(document.querySelector('[role="dialog"] button[aria-label="Copy address"]'));
-
-  const addressReads = h.walletReads();
-  await tick();
-  assert.equal(h.walletReads(), addressReads + 1);
-
-  await act(async () => document.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close"]')!.click());
-  const closedReads = h.walletReads();
-  await tick();
-  assert.equal(h.walletReads(), closedReads);
-});
 
 test("an inline sale form keeps the global sheet actions and does not steal focus", async (t) => {
   const { click, motion } = await mount(t, { inline: true });

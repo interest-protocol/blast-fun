@@ -27,7 +27,6 @@ export type CoinScreen =
 export function parseCoinScreen(value: unknown): CoinScreen | null {
   if (!value || typeof value !== "object" || !("kind" in value)) return null;
   switch (value.kind) {
-    case "dep": return { kind: "dep" };
     case "pickt":
       return "side" in value && (value.side === "in" || value.side === "out") ? { kind: "pickt", side: value.side } : null;
     case "trade": return parseTradeScreen(value);
