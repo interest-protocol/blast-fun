@@ -42,6 +42,8 @@ test("a listed coin keeps its own ticker when the word is reserved, and still ca
   assert.equal(coinNameIssue("walofficial", "WAL", true), "reserved");
   assert.equal(coinNameIssue("deepbook", "DEEP", true), "reserved");
   assert.equal(coinNameIssue("suilend", "SUI", true), "reserved");
+  assert.equal(coinNameIssue("suitether", "SUI", true), "reserved", "another listed coin's ticker");
+  assert.equal(coinNameIssue("suitether", "suiTETHER", true), null);
   assert.equal(coinNameIssue("walarmy", "WAL"), "reserved", "a coin that only copies the ticker");
 });
 

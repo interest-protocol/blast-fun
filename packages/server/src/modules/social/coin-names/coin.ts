@@ -7,7 +7,7 @@ import { homeSpan, idsScope, readHomeBounds } from "@blast/server/modules/social
 
 type FactsRow = Readonly<{ coin_type: string; symbol: string | null; quote_type: string; tracked_pool_only: boolean }>;
 
-/** `listed`: on Blast's coin list, so it is the real coin of its ticker (`coinNameIssue`). */
+/** `listed`: from Blast's coin list, so it is the real coin of its ticker (`coinNameIssue`). */
 type NamedCoin = Readonly<{ key: string; symbol: string; listed: boolean }>;
 
 /**
@@ -16,7 +16,7 @@ type NamedCoin = Readonly<{ key: string; symbol: string; listed: boolean }>;
  * coin type) and its ticker. Null when Home does not know the coin, for a Test
  * SUI launch, and for a coin Blast only tracks a pool of.
  */
-export function launchedCoinOf(facts: ReadonlyMap<string, FactsRow>, key: string): NamedCoin | null {
+function launchedCoinOf(facts: ReadonlyMap<string, FactsRow>, key: string): NamedCoin | null {
   const exact = facts.get(key);
   const found = exact ? [key, exact] as const : [...facts].find(([, row]) => row.coin_type === key);
   if (!found) return null;
@@ -25,17 +25,22 @@ export function launchedCoinOf(facts: ReadonlyMap<string, FactsRow>, key: string
   return { key: canonical, symbol: row.symbol, listed: false };
 }
 
-/** A listed coin, as its page has it: from the coin list, because Home has no row for SUI and others. */
-export function listedCoinOf(key: string): NamedCoin | null {
-  const coin = coreCoin(key);
-  return coin ? { key: coin.coinType, symbol: coin.symbol, listed: true } : null;
+/**
+ * The coin a name is for, from a coin type or a presale id. A coin launched on
+ * Blast comes first, under the key and ticker its own page has, even when it is
+ * on the coin list too. Any other listed coin comes from that list, as on its
+ * page, because Home has no row for SUI and others. Null for the rest.
+ */
+export function coinNameCoinOf(facts: ReadonlyMap<string, FactsRow>, key: string): NamedCoin | null {
+  const launched = launchedCoinOf(facts, key);
+  if (launched) return launched;
+  const listed = coreCoin(key);
+  return listed ? { key: listed.coinType, symbol: listed.symbol, listed: true } : null;
 }
 
-/** The coin a name is for, from a coin type or a presale id: a listed coin, or one launched on Blast. Null for any other. */
+/** `coinNameCoinOf` over Home's coin facts. */
 export async function coinNameCoin(key: string, nowMs: number): Promise<NamedCoin | null> {
-  const listed = listedCoinOf(key);
-  if (listed) return listed;
   const db = socialFeedDatabase();
   const span = homeSpan("24h", await readHomeBounds(db, nowMs));
-  return launchedCoinOf(await readCoinFacts(db, idsScope([key]), span), key);
+  return coinNameCoinOf(await readCoinFacts(db, idsScope([key]), span), key);
 }

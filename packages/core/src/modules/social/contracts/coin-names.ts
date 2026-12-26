@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import type { RoutePath } from "@blast/core/modules/backend-api/route-path.ts";
+import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { isCleanCoinName } from "@blast/core/modules/social/create/coin-text-policy.ts";
 import { isReservedCoinName, isReservedCoinNameLead } from "@blast/core/modules/social/create/reserved-coins.ts";
 
@@ -74,6 +75,9 @@ export const COIN_NAME_ISSUES = [
 ] as const;
 export type CoinNameIssue = (typeof COIN_NAME_ISSUES)[number];
 
+/** The tickers of the coins on Blast's coin list, as names. */
+const listedTickers = fromCatalog(({ coins }) => new Set(coins.map((coin) => tickerStem(coin.symbol))));
+
 /**
  * Why `name` cannot belong to a coin with this ticker, or null when it can. The
  * same check runs in the sheet while the buyer types and on the server before
@@ -85,6 +89,8 @@ export function coinNameIssue(name: string, symbol: string, listed = false): Coi
   const stem = tickerStem(symbol);
   if (stem === "" || !name.startsWith(stem)) return "not_ticker";
   const ownTicker = listed && name === stem;
+  // SUI must not take the name of suiUSDT.
+  if (listed && !ownTicker && listedTickers().has(name)) return "reserved";
   if (!ownTicker && (isReservedCoinName(name) || (!listed && isReservedCoinName(stem)) || isReservedCoinNameLead(name, stem))) return "reserved";
   if (!isCleanCoinName(name) || !isCleanCoinName(stem)) return "blocked";
   return null;

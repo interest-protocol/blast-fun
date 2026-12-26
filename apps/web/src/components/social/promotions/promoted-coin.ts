@@ -1,4 +1,4 @@
-import { tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { coinNameIssue, tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
 
 /**
@@ -20,11 +20,17 @@ export type PromotedCoin = Readonly<{
   offHome?: boolean;
 }>;
 
-/** The keys to read, null for what this coin cannot have: a test launch gets neither, a coin Home never lists no boost, a ticker without letters no name. */
+/** The keys to read, null for what this coin cannot have: a test launch gets neither, a coin Home never lists no boost, a ticker no name can start with no name. */
 export function promotionKeys(coin: PromotedCoin) {
   if (isTestQuoteType(coin.quoteType) || isTestQuoteSymbol(coin.quoteSymbol)) return { boost: null, name: null };
   return {
     boost: coin.offHome ? null : coin.key,
-    name: tickerStem(coin.symbol) !== "" ? coin.key : null,
+    name: canStartName(coin.symbol) ? coin.key : null,
   };
+}
+
+/** False for a ticker without letters or digits, one longer than a name may be, and one like an address. */
+function canStartName(symbol: string): boolean {
+  const issue = coinNameIssue(tickerStem(symbol), symbol);
+  return issue !== "invalid" && issue !== "not_ticker";
 }

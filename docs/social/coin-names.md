@@ -29,7 +29,8 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
   refused anywhere in a name, and a short ticker cannot spell a reserved name
   (`isReservedCoinNameLead`).
 - A name is for a coin with a page of its own: a presale (keyed by presale id), a
-  curve coin and a listed coin (both keyed by coin type). A coin that was not
+  curve coin and a listed coin (both keyed by coin type). A launch that is on the coin list too is still
+  a launch. A coin that was not
   launched on Blast and is not on its coin list cannot have one. SUI, coins priced
   in USDC and listed coins without a pool have no boost, so their Promote card has only the name.
   Slurs, profanity, founder names and sexual terms are blocked

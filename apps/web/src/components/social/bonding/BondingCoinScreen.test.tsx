@@ -7,6 +7,7 @@ import { JSDOM } from "jsdom";
 
 import { checkWithdrawal, signedWithdrawal } from "./creator-rewards.ts";
 import { BondingCoinScreen, LegacyCoinScreen } from "./BondingCoinScreen.tsx";
+import { UntrackedCoinScreen } from "../coins/UntrackedCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
@@ -291,11 +292,26 @@ for (const symbol of ["OLDIE", "SUI", "vaultBTC"]) test(`the listed coin ${symbo
   const client = createTestQueryClient();
   const sale = { price_mist: "100000000000", price_version: "test", days: 365 };
   client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer: { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null } });
-  client.setQueryData(["coin-name", coin.coinType], { sale, offer: null, name: null });
-  const card = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />))).querySelector("#promote")!;
+  const named = (name: string | null) => {
+    client.setQueryData(["coin-name", coin.coinType], { sale, offer: null, name: name && { name, coin_key: coin.coinType, ends_at_ms: Date.now() + 86_400_000 } });
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />)));
+  };
+  const card = named(null).querySelector("#promote")!;
+  assert.ok(named(symbol.toLowerCase()).querySelector(`button[aria-label="${symbol.toLowerCase()}. Copy coin link"]`), "the header copies the bought name's link");
   client.clear();
   assert.match(card.textContent!, new RegExp(`/coin/${symbol.toLowerCase()} for one year.*Get a name 100`));
   assert.equal(card.textContent!.includes("Boost on Home"), !coin.major);
+});
+
+test("a listed coin without a pool sells its name, and an outside coin sells nothing", () => {
+  const client = createTestQueryClient();
+  const card = (coinType: string, symbol: string) => {
+    client.setQueryData(["coin-name", coinType], { sale: { price_mist: "100000000000", price_version: "test", days: 365 }, offer: null, name: null });
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <UntrackedCoinScreen coinType={coinType} name={symbol} symbol={symbol} trading={false} />))).querySelector("#promote");
+  };
+  for (const symbol of ["HARBOR", "USDC"]) assert.match(card(listedType(symbol), symbol)!.textContent!, new RegExp(`/coin/${symbol.toLowerCase()} for one year`));
+  assert.equal(card(`0x${"9".repeat(64)}::harbor::HARBOR`, "HARBOR"), null);
+  client.clear();
 });
 
 test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {
