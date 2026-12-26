@@ -62,6 +62,11 @@
    * the card and on raised tiles.
    */
   --series-1: #9280e5; --series-2: #fa4794; --series-3: #019cb6; --series-4: #b7851e;
+  /* The wallet maps: glossy as Blast's helmet, on ground lit from the middle. Each body runs from lit to deep. */
+  --series-1-lit: #9280e5; --series-1-deep: #5b46c2; --series-2-lit: #ff5ca3; --series-2-deep: #d61f6f;
+  --series-3-lit: #12a5bf; --series-3-deep: #046c80; --series-4-lit: #cf9620; --series-4-deep: #8a5c06;
+  --bubble-lit: #fffafd; --bubble-deep: #f7cfe1; --bubble-edge: #eeb3ce; --bubble-rest-lit: #a88c9b; --bubble-rest-deep: #725867;
+  --bubble-gloss: rgba(255, 255, 255, .82); --map-ground: radial-gradient(75% 75% at 50% 45%, #ffeaf3, transparent);
   /* The same hues as text: far enough toward the ink to read at 4.5:1 in both themes. */
   --series-1-ink: color-mix(in srgb, var(--series-1) 65%, var(--ink)); --series-2-ink: color-mix(in srgb, var(--series-2) 65%, var(--ink));
   --series-3-ink: color-mix(in srgb, var(--series-3) 65%, var(--ink)); --series-4-ink: color-mix(in srgb, var(--series-4) 65%, var(--ink));
@@ -143,6 +148,10 @@
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
   --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
     --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063;
+    --series-1-lit: #8f7bf5; --series-1-deep: #4527b0; --series-2-lit: #ff5aa2; --series-2-deep: #c2115f;
+    --series-3-lit: #1fa9c9; --series-3-deep: #06566e; --series-4-lit: #d89a26; --series-4-deep: #7d4e05;
+    --bubble-lit: #7d3560; --bubble-deep: #2b1020; --bubble-edge: #8c4069; --bubble-rest-lit: #b79bab; --bubble-rest-deep: #5c4452;
+    --bubble-gloss: rgba(255, 255, 255, .62); --map-ground: radial-gradient(75% 75% at 50% 45%, #3a0f26, transparent);
     --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
     --chip: #1d1d23;
     --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
@@ -181,6 +190,10 @@
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
   --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
   --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063;
+  --series-1-lit: #8f7bf5; --series-1-deep: #4527b0; --series-2-lit: #ff5aa2; --series-2-deep: #c2115f;
+  --series-3-lit: #1fa9c9; --series-3-deep: #06566e; --series-4-lit: #d89a26; --series-4-deep: #7d4e05;
+  --bubble-lit: #7d3560; --bubble-deep: #2b1020; --bubble-edge: #8c4069; --bubble-rest-lit: #b79bab; --bubble-rest-deep: #5c4452;
+  --bubble-gloss: rgba(255, 255, 255, .62); --map-ground: radial-gradient(75% 75% at 50% 45%, #3a0f26, transparent);
   --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
   --chip: #1d1d23;
   --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;

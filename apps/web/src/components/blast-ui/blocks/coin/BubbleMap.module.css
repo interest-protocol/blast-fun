@@ -9,16 +9,18 @@
 .map[data-focus] :is(.node, .edge):not([data-lit]) { opacity: .28; }
 
 .bubble { stroke: transparent; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
-.node[data-series="none"] .bubble { stroke: var(--ink-tint-16); }
-.node .bubble:hover { stroke: var(--ink); stroke-width: .125rem; }
+.node[data-series="none"] .bubble { stroke: var(--bubble-edge); }
 .node .bubble[data-service] { fill: var(--toolbar-well); stroke: var(--muted); stroke-dasharray: .3125rem .25rem; }
 .node .bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .1875rem; }
 .node .bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
 .node .bubble[data-new] { animation: pulse .6s var(--ease-std) 2; }
 
+/* A press answers at once. The parts of a bubble are drawn around its middle, so each shrinks into it. */
+.node > * { transition: scale var(--t1) var(--ease-std); }
+[data-press]:not([data-pulling]) > .node:active > * { scale: .97; }
 
 /* Drawn as one flat shape, then thinned, so where a line meets a bubble nothing shows twice. */
-.ground { opacity: .16; fill: currentColor; stroke: currentColor; pointer-events: none; }
+.ground { opacity: .2; fill: currentColor; stroke: currentColor; pointer-events: none; }
 .ground line { stroke-width: 4.4; stroke-linecap: round; }
 .ground circle { stroke: none; }
 .map[data-focus] .ground[data-lit] { opacity: .3; }
@@ -37,23 +39,29 @@
   stroke: currentColor;
   stroke-width: 1.5px;
   stroke-linecap: round;
-  stroke-opacity: .8;
+  stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 .arrow { fill: currentColor; pointer-events: none; }
-.edge:is(:hover, [data-lit]) .flow { stroke-opacity: 1; stroke-width: .15625rem; stroke-dasharray: 0 .3125rem; }
+.edge[data-lit] .flow { stroke-width: .15625rem; stroke-dasharray: 0 .3125rem; }
 @media (prefers-reduced-motion: no-preference) {
-  .edge:is(:hover, [data-lit]) .flow { animation: run 1.1s linear infinite; }
+  .edge[data-lit] .flow { animation: run 1.1s linear infinite; }
 }
 
 /* Another tie never joins a group, so its line is broken, quiet and still. */
 .tie { stroke: var(--muted); stroke-width: 1px; stroke-dasharray: 3 3; stroke-opacity: .5; vector-effect: non-scaling-stroke; pointer-events: none; }
-.edge:hover .tie { stroke-width: 1.5px; stroke-opacity: .8; }
 
 /* The wallet two holders share: outside the top holders, often empty, so it has no size to show. */
 .shared { fill: var(--toolbar-well); stroke: var(--ink-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: var(--blast-cursor-hand, pointer); }
-.shared:hover { stroke: var(--ink); }
+
+/* A tap leaves a finger's last target hovered, so only a real pointer gets these. */
+@media (hover: hover) and (pointer: fine) {
+  .node .bubble:hover { stroke: var(--ink); stroke-width: .125rem; }
+  .edge:hover .flow { stroke-width: .15625rem; }
+  .edge:hover .tie { stroke-width: 1.5px; stroke-opacity: .8; }
+  .shared:hover { stroke: var(--ink); }
+}
 
 @keyframes run { to { stroke-dashoffset: -.3125rem; } }
 @keyframes appear { from { opacity: 0; } }
@@ -112,6 +120,7 @@
 @media (hover: none) { .tip { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .node, .tag { transition: none; }
+  .node, .node > *, .tag { transition: none; }
+  [data-press] > .node:active > * { scale: none; }
   .links, .edge[data-new], .node .bubble[data-new] { animation: none; }
 }

@@ -5,13 +5,14 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useId, typ
 import type { ZoomTransform } from "d3-zoom";
 import type { CoinLinks, LinkedHolder, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import { HEIGHT, type Bubble, type Frame } from "./bubble-layout.ts";
+import type { Frame } from "./bubble-layout.ts";
 import { holderAddress } from "./holder-address.ts";
 import { heldText, keptShare, linkedHeadline, mediumKey, type LinkedUnits } from "./linked-holders.ts";
-import { Back, Bodies, Ring } from "./MapRing.tsx";
+import { Back, Bodies, Gloss, Ring } from "./MapRing.tsx";
 import { seriesTone } from "./map-series.ts";
 import { BubbleLabel, MapStage } from "./MapStage.tsx";
-import { light, type Edge, type MapNode, type Placed } from "./map-placing.ts";
+import { flowPath, groupLabels, LARGE_BPS, segment, type Place } from "./map-drawing.ts";
+import { light, type MapNode, type Placed } from "./map-placing.ts";
 import { narrowed, type MapFilter, type ShownLinks } from "./map-view.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import { useBubbleDrag } from "./use-bubble-drag.ts";
@@ -24,78 +25,6 @@ import styles from "./BubbleMap.module.css";
  *
  * It is a picture. The list beside it is the keyboard and screen-reader path to every wallet on it.
  */
-
-type Place = Pick<Bubble, "x" | "y" | "r">;
-
-/** A line from edge to edge of the two bubbles, so the arrowhead lands on the receiver's rim. */
-function segment(a: Place, b: Place) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const length = Math.hypot(dx, dy);
-  // Overlapping rims during a pull would turn the arrow backwards.
-  if (length <= a.r + b.r + 0.6) return null;
-  const ux = dx / length;
-  const uy = dy / length;
-  return { x1: a.x + ux * (a.r + .3), y1: a.y + uy * (a.r + .3), x2: b.x - ux * (b.r + 0.6), y2: b.y - uy * (b.r + 0.6) };
-}
-
-/** How far a payment's path bows. */
-const BOW = 1.4;
-/** How far each of two payments between the same wallets stands off the middle, so both arrows show. */
-const LANE = .75;
-const ARROW = 1.5;
-
-/** A payment's path from rim to rim, and the arrowhead on the rim of whoever received. */
-function flowPath({ source, target, paidBack }: Edge) {
-  const line = segment(source, target);
-  if (!line) return null;
-  const length = Math.hypot(line.x2 - line.x1, line.y2 - line.y1) || 1;
-  const aside = paidBack ? LANE / length : 0;
-  const [sx, sy] = [-(line.y2 - line.y1) * aside, (line.x2 - line.x1) * aside];
-  const [x1, y1, x2, y2] = [line.x1 + sx, line.y1 + sy, line.x2 + sx, line.y2 + sy];
-  const bow = paidBack ? 0 : Math.min(BOW, length * .16);
-  const x = (x1 + x2) / 2 - ((y2 - y1) / length) * bow;
-  const y = (y1 + y2) / 2 + ((x2 - x1) / length) * bow;
-  const last = Math.hypot(x2 - x, y2 - y) || 1;
-  const [ux, uy] = [(x2 - x) / last, (y2 - y) / last];
-  const [bx, by] = [x2 - ux * ARROW, y2 - uy * ARROW];
-  const half = ARROW * .45;
-  return { line: `M${x1} ${y1}Q${x} ${y} ${bx} ${by}`, head: `M${x2} ${y2}L${bx - uy * half} ${by + ux * half}L${bx + uy * half} ${by - ux * half}Z` };
-}
-
-/** From 5% of the supply one wallet alone moves the price, so it reads as loud as a group. */
-const LARGE_BPS = 500n;
-
-/** Where each coloured group's share sits: over its topmost wallet or under its lowest one, whichever covers less. */
-type GroupLabel = Readonly<{ anchor: string; cluster: number; share: string; x: number; y: number; below: boolean }>;
-/** About how much of the map the tag takes on a phone, where it takes the most. */
-const TAG = { width: 13, height: 6 };
-
-/** What a tag centred on `x`, from `top` down, would cover: wallets, or worse, another group's tag. */
-function covered(nodes: readonly MapNode[], tags: readonly GroupLabel[], x: number, top: number) {
-  if (top < 0 || top + TAG.height > HEIGHT) return Infinity;
-  const wallets = nodes.filter(node => Math.hypot(Math.max(0, Math.abs(node.x - x) - TAG.width / 2), Math.max(0, top - node.y, node.y - top - TAG.height)) < node.r).length;
-  const others = tags.filter(tag => Math.abs(tag.x - x) < TAG.width && Math.abs((tag.below ? tag.y + 1 : tag.y - 1 - TAG.height) - top) < TAG.height).length;
-  return wallets + 10 * others;
-}
-
-/** One wallet of a group already says its own share. A group's is worth a label when it is more than that. */
-function groupLabels(links: CoinLinks, units: LinkedUnits, nodes: readonly MapNode[], series: ReadonlyMap<number, string>): GroupLabel[] {
-  const byAddress = new Map(nodes.map((node) => [node.address, node]));
-  const tags: GroupLabel[] = [];
-  for (const cluster of links.clusters) {
-    const hue = series.get(cluster.id);
-    if (hue === undefined || hue === "rest") continue;
-    const members = cluster.members.flatMap((address) => byAddress.get(address) ?? []);
-    if (!members.length) continue;
-    const top = members.reduce((high, node) => (node.y - node.r < high.y - high.r ? node : high));
-    const low = members.reduce((deep, node) => (node.y + node.r > deep.y + deep.r ? node : deep));
-    const below = covered(nodes, tags, low.x, low.y + low.r + 1) < covered(nodes, tags, top.x, top.y - top.r - 1 - TAG.height);
-    const at = below ? low : top;
-    tags.push({ anchor: cluster.members[0]!, cluster: cluster.id, share: heldText(cluster.balance, links, units), x: at.x, y: at.y + (below ? at.r : -at.r), below });
-  }
-  return tags;
-}
 
 const middle = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
@@ -149,6 +78,9 @@ export type LinkedSelection =
   | Readonly<{ kind: "wallet"; address: string }>
   | null;
 
+/** A smaller bubble has no room for the streak. */
+const SHINES = 1.6;
+
 type WalletProps = Readonly<{
   x: number; y: number; r: number; index: number; address: string; cluster: number | null; defs: string; share: string;
   name?: string; hue: string; kept?: number | null;
@@ -162,6 +94,7 @@ const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, sh
     <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : `url(#${defs}-${hue === "none" && large ? "large" : hue})`}
       data-selected={selected || undefined} data-dev={dev || undefined} data-service={service || undefined} data-new={joined || undefined} />
     {cluster === null ? null : <Ring x={0} y={0} r={r} kept={kept} />}
+    {service || r < SHINES ? null : <Gloss r={r} />}
     <BubbleLabel r={r} share={share} name={name} />
   </g>;
 });
@@ -302,7 +235,7 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
         </g>;
       })}
     </g>
-    <g {...grip} data-pulling={pulling || undefined}>
+    <g {...grip} data-press="" data-pulling={pulling || undefined}>
       {nodes.map((node, index) => {
         const { holder } = holders.get(node.address)!;
         if (!filter.services && holder.service) return null;

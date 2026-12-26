@@ -5,12 +5,18 @@
 .arc { stroke: currentColor; stroke-linecap: round; }
 .outline { stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 
-.body { --hue: currentColor; --near: .62; --far: .26; }
-.body[data-series="rest"] { --near: .46; --far: .2; }
-.body[data-series="none"] { --hue: var(--ink); --near: .2; --far: .09; }
-.body[data-series="large"] { --hue: var(--ink); --near: .34; --far: .16; }
-.near { stop-color: var(--hue); stop-opacity: var(--near); }
-.far { stop-color: var(--hue); stop-opacity: var(--far); }
+/* A wallet's role is a tint of its colour. A group, or nobody in particular, is solid. */
+.body { --lit: currentColor; --deep: currentColor; --near: .62; --far: .26; }
+.body[data-series]:is([data-series="1"], [data-series="2"], [data-series="3"], [data-series="4"], [data-series="rest"], [data-series="none"], [data-series="large"]) { --near: 1; --far: 1; }
+.near { stop-color: var(--lit); stop-opacity: var(--near); }
+.far { stop-color: var(--deep); stop-opacity: var(--far); }
+.body[data-series="1"] { --lit: var(--series-1-lit); --deep: var(--series-1-deep); }
+.body[data-series="2"] { --lit: var(--series-2-lit); --deep: var(--series-2-deep); }
+.body[data-series="3"] { --lit: var(--series-3-lit); --deep: var(--series-3-deep); }
+.body[data-series="4"] { --lit: var(--series-4-lit); --deep: var(--series-4-deep); }
+.body[data-series="rest"] { --lit: var(--bubble-rest-lit); --deep: var(--bubble-rest-deep); }
+.body:is([data-series="none"], [data-series="large"]) { --lit: var(--bubble-lit); --deep: var(--bubble-deep); }
+.gloss { fill: var(--bubble-gloss); pointer-events: none; }
 /* Under the tint, so a line behind a wallet never runs through its share. */
 .back { fill: var(--toolbar-well); }
 

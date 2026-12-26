@@ -17,7 +17,7 @@ import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton
 import { SelectField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { Back, Bodies } from "./MapRing.tsx";
+import { Back, Bodies, Gloss } from "./MapRing.tsx";
 import { frameOf, layoutBubbles } from "./bubble-layout.ts";
 import { seriesTone } from "./map-series.ts";
 import { BubbleLabel, MapStage, useMapShape } from "./MapStage.tsx";
@@ -62,6 +62,7 @@ function BubblePlot({ bubbles, label, selected, onChange }: Choice & Readonly<{ 
             <circle r={r} className={styles.target} />
             {empty ? null : <Back r={drawn} />}
             <circle r={drawn} className={styles.dot} fill={empty ? undefined : `url(#${defs}-${hue})`} />
+            {empty ? null : <Gloss r={drawn} />}
             {empty ? null : <BubbleLabel r={drawn} share={words} />}
           </g>;
         })}

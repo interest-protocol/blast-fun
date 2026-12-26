@@ -82,6 +82,23 @@ export const pnlPaint = {
   white: artworkColors.white,
 } as const;
 
+/** The wallet map's dark theme, for the picture of it people share. The page's own are the `--series-*` and `--bubble-*` tokens. */
+export const mapPaint = {
+  well: "#0E0E12",
+  glow: "#3A0F26",
+  edge: "#8C4069",
+  tag: "#1B1B21",
+  dev: artworkColors.goldEnd,
+  tones: {
+    1: { line: "#A998FF", lit: "#8F7BF5", deep: "#4527B0" },
+    2: { line: artworkColors.blastPink, lit: "#FF5AA2", deep: "#C2115F" },
+    3: { line: "#5FD6F2", lit: "#1FA9C9", deep: "#06566E" },
+    4: { line: "#F4C063", lit: "#D89A26", deep: "#7D4E05" },
+    rest: { line: "#B5A3AD", lit: "#B79BAB", deep: "#5C4452" },
+    none: { line: "#8C4069", lit: "#7D3560", deep: "#2B1020" },
+  },
+} as const;
+
 /** Podium medals and the same paints baked into exported trade cards. */
 export const podiumPaint = {
   silver: "#D1D9E8",

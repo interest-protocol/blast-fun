@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { GLOSS } from "./map-drawing.ts";
 import { SERIES, seriesTone } from "./map-series.ts";
 import styles from "./MapRing.module.css";
 
@@ -12,6 +13,11 @@ export function Bodies({ id, tones = ON_THE_MAP }: Readonly<{ id: string; tones?
     <stop offset="0" className={styles.near} />
     <stop offset="1" className={styles.far} />
   </radialGradient>)}</>;
+}
+
+/** The light on a bubble. */
+export function Gloss({ x = 0, y = 0, r }: Readonly<{ x?: number; y?: number; r: number }>) {
+  return <path className={styles.gloss} transform={`translate(${x} ${y}) scale(${r})`} aria-hidden="true" d={GLOSS} />;
 }
 
 /** What a bubble's body is painted over, the same place and size. */

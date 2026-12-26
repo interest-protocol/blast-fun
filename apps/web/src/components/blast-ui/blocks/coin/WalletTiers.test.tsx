@@ -7,6 +7,7 @@ import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts"
 import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { evidenceFixture, LINKED_UNITS, linksFixture } from "./linked-holders.example-data.ts";
 import { share } from "./distribution-model.ts";
+import { SERIES } from "./map-series.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
 import { mediumKey } from "./linked-holders.ts";
 import { NO_FILTER, type MapFilter, type MapView } from "./map-view.ts";
@@ -45,7 +46,7 @@ test("opening a group keeps its name and matches roles in the diagram and balanc
     const diagram = host.querySelector('[aria-label="Wallet connections by layer"]')!;
     const list = host.querySelector('[aria-label="Wallet balances"]')!;
     // The rings keep the colour the group has on the map.
-    assert.equal(diagram.querySelectorAll('g.series[data-series="1"]').length, mode === "mixed" ? 3 : 2, mode);
+    assert.equal(diagram.querySelectorAll(`g.series[data-series="${SERIES[0]}"]`).length, mode === "mixed" ? 3 : 2, mode);
     // Every wallet inside the group can be pulled, and still has its own button for the keyboard.
     const wallets = diagram.querySelectorAll("circle[data-wallet]").length;
     assert.equal(wallets, mode === "mixed" ? 3 : 2);

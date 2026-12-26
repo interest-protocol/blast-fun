@@ -27,6 +27,7 @@ import { heldText, type LinkedUnits } from "./linked-holders.ts";
 import {
   coinInfo, filterCount, findWallets, linksCsv, mapLink, movedCoins, NO_FILTER, walletsCsv, type Found, type MapFilter, type MapTarget,
 } from "./map-view.ts";
+import { MapShare } from "./MapShareCard.tsx";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import type { Flow } from "./wallet-layers.ts";
 import styles from "./MapTools.module.css";
@@ -45,12 +46,13 @@ type ToolsProps = Readonly<{
   onFind: (address: string) => void;
 }>;
 
-/** Find a wallet, filter the payments, share or export: one row above the map and above an open trail. */
+/** Find a wallet, filter the payments, share, copy or export: one row above the map and above an open trail. */
 export function MapTools(props: ToolsProps) {
   return <div className={styles.tools}>
     {/* The combobox renders an input the page's CSP refuses in server HTML. */}
     <ClientOnly fallback={<div className={styles.search} aria-hidden="true" />}><WalletSearch {...props} /></ClientOnly>
     <MapFilters {...props} />
+    {props.past ? null : <ShareMap {...props} />}
     <MapMenu {...props} />
   </div>;
 }
@@ -174,21 +176,31 @@ function FilterFields({ filter, onFilter, wallet, ...props }: ToolsProps) {
   </div>;
 }
 
+/** The link to what is open, as filtered. */
+function useMapLink({ links, filter, target }: Pick<ToolsProps, "links" | "filter" | "target">) {
+  return mapLink(use(CoinLink) ?? coinLink(null, coinPagePath(links.coin)), { target, filter });
+}
+
+function ShareMap({ links, units, dev, filter, target }: ToolsProps) {
+  const url = useMapLink({ links, filter, target });
+  return <MapShare model={{ links, units, dev, target, url }} />;
+}
+
 function MapMenu({ links, units, names, dev, filter, target, past }: ToolsProps) {
   const save = (rows: string, what: string) =>
     downloadBlob(new Blob(["\uFEFF" + rows], { type: "text/csv;charset=utf-8" }), [units.symbol.replace(/[^\w-]/g, "") || "coin", what, new Date(links.timestampMs).toISOString().slice(0, 10)].join("-") + ".csv");
-  const link = use(CoinLink) ?? coinLink(null, coinPagePath(links.coin));
+  const link = useMapLink({ links, filter, target });
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(mapLink(link, { target, filter }));
+      await navigator.clipboard.writeText(link);
       showToast("Link to this map copied");
     } catch {
       showToast("Copying isn’t allowed here", { tone: "error" });
     }
   };
   return <KitMenu>
-    <KitMenuTrigger render={<IconButton tone="matte" aria-label="Share or export" title="Share or export"><DotsIcon /></IconButton>} />
-    <KitMenuPopup aria-label="Share or export">
+    <KitMenuTrigger render={<IconButton tone="matte" aria-label="Copy or export" title="Copy or export"><DotsIcon /></IconButton>} />
+    <KitMenuPopup aria-label="Copy or export">
       {!past && <KitMenuItem onClick={() => void copy()}>Copy link to this map</KitMenuItem>}
       <KitMenuItem onClick={() => save(walletsCsv(links, names, dev, units), "wallets")}>Download wallets</KitMenuItem>
       <KitMenuItem onClick={() => save(linksCsv(links), "links")}>Download links</KitMenuItem>
