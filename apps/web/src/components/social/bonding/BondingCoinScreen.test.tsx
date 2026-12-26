@@ -264,6 +264,7 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
     const client = createTestQueryClient();
     if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev, "now"], author);
     client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
+    client.setQueryData(["coin-name", coin.coinType], { sale: null, offer: null, name: null });
     if (home) client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: home === "listed" ? [{ ...fixtureMarket(), coin_type: coin.coinType, launched_ms: Date.UTC(2025, 7, 13) }] : [], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {},
     });
@@ -283,6 +284,18 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
   if (!dev) return;
   assert.doesNotMatch(date(row(offer, "listed", "pending")), /Promote/, "it waits for the dev's profile");
   assert.match(row(offer, "listed", { callsign: "nova", avatarUrl: null })[1]!, /^Dev @nova/, "the dev's Blast profile shows, whenever the wallet was linked");
+});
+
+for (const symbol of ["OLDIE", "SUI", "vaultBTC"]) test(`the listed coin ${symbol} sells its name, and a boost only where Home lists it`, () => {
+  const coin = indexedPoolCoin(listedType(symbol))!;
+  const client = createTestQueryClient();
+  const sale = { price_mist: "100000000000", price_version: "test", days: 365 };
+  client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer: { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null } });
+  client.setQueryData(["coin-name", coin.coinType], { sale, offer: null, name: null });
+  const card = JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />))).querySelector("#promote")!;
+  client.clear();
+  assert.match(card.textContent!, new RegExp(`/coin/${symbol.toLowerCase()} for one year.*Get a name 100`));
+  assert.equal(card.textContent!.includes("Boost on Home"), !coin.major);
 });
 
 test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {

@@ -23,9 +23,12 @@ import { promotionCoinKeySchema, promotionSponsorship } from "./promotions.ts";
  *   When the year ends the name is free again.
  * - **It starts with the coin's own ticker.** `x69`, `x69army` for X69, never
  *   `pepe`. Letters and digits only, at most 20 characters.
+ * - **For every coin with a page of its own** (2026-12-26): launched on Blast
+ *   or on Blast's coin list.
  * - **Reserved and dirty names are refused**: major coins and brands, Blast's
- *   own words, slurs, profanity and sexual terms. Blast can revoke any name at
- *   any time when it breaks these rules.
+ *   own words, slurs, profanity and sexual terms. A listed coin is the real one,
+ *   so its own ticker is never reserved to it. Blast can revoke any name at any
+ *   time when it breaks these rules.
  * - **Only through our frontend.** SUI sent any other way buys nothing.
  */
 
@@ -64,7 +67,7 @@ export const COIN_NAME_ISSUES = [
   "invalid",
   /** Does not start with the coin's ticker, or the ticker has no letters or digits. */
   "not_ticker",
-  /** A major coin, brand or one of Blast's own words; or the ticker itself is one. */
+  /** A major coin, brand or one of Blast's own words; or the ticker of a coin that is not listed is one. */
   "reserved",
   /** A slur, profanity, founder name or sexual term. */
   "blocked",
@@ -75,12 +78,14 @@ export type CoinNameIssue = (typeof COIN_NAME_ISSUES)[number];
  * Why `name` cannot belong to a coin with this ticker, or null when it can. The
  * same check runs in the sheet while the buyer types and on the server before
  * anything is held, so the browser never offers a name the server refuses.
+ * `listed`: the coin is on Blast's coin list.
  */
-export function coinNameIssue(name: string, symbol: string): CoinNameIssue | null {
+export function coinNameIssue(name: string, symbol: string, listed = false): CoinNameIssue | null {
   if (!NAME.test(name) || name.startsWith("0x")) return "invalid";
   const stem = tickerStem(symbol);
   if (stem === "" || !name.startsWith(stem)) return "not_ticker";
-  if (isReservedCoinName(name) || isReservedCoinName(stem) || isReservedCoinNameLead(name, stem)) return "reserved";
+  const ownTicker = listed && name === stem;
+  if (!ownTicker && (isReservedCoinName(name) || (!listed && isReservedCoinName(stem)) || isReservedCoinNameLead(name, stem))) return "reserved";
   if (!isCleanCoinName(name) || !isCleanCoinName(stem)) return "blocked";
   return null;
 }

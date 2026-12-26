@@ -2,7 +2,7 @@
 
 Anyone can pay SUI to give a coin a short link, `blast.fun/coin/<name>`,
 for one year. Any coin can buy one at any stage: a presale still raising, a
-curve coin, a graduated coin. The coin's normal address keeps working.
+curve coin, a graduated coin, a coin on Blast's coin list (Jose, 2026-12-26). The coin's normal address keeps working.
 
 **Blast can revoke any name at any time, for any reason or none, without
 notice, and a revoked name is not refunded** (Jose, 2026-12-18). The docs site says so in a warning at the top of
@@ -22,13 +22,16 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
   The name starts with the coin's ticker (its letters and digits), and anything
   after that is up to the buyer: `x69`, `x69army`.
 - Major coins, brands and Blast's own words are reserved
-  (`isReservedCoinName`), and so is any coin whose ticker is one of them.
+  (`isReservedCoinName`), and so is any coin whose ticker is one of them. A
+  listed coin is the real one of its ticker, so `wal` can open WAL and `sui`
+  can open SUI, while a launch called WAL still gets no name.
   Official-sounding words (`official`, `support`, `admin`, `blast`…) are
   refused anywhere in a name, and a short ticker cannot spell a reserved name
   (`isReservedCoinNameLead`).
-- Names are for coins launched on Blast: presales (keyed by presale id) and
-  curve coins (keyed by coin type, as Home keys them). A third-party coin Blast
-  only tracks a pool of cannot have one.
+- A name is for a coin with a page of its own: a presale (keyed by presale id), a
+  curve coin and a listed coin (both keyed by coin type). A coin that was not
+  launched on Blast and is not on its coin list cannot have one. SUI, coins priced
+  in USDC and listed coins without a pool have no boost, so their Promote card has only the name.
   Slurs, profanity, founder names and sexual terms are blocked
   (`isCleanCoinName`). Both checks run in the sheet as the buyer types and
   again on the server (`coinNameIssue`).

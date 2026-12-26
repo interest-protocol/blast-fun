@@ -116,7 +116,7 @@ export function useCoinNameDraft(symbol: string) {
  * signer bridge's callback. The money path is `buyCoinName`.
  */
 export function useCoinNamePurchase({ coin, offer, onSale, draft, onBought }: Readonly<{
-  coin: ComponentProps<typeof CoinNameForm>["coin"];
+  coin: PromotedCoin;
   offer: CoinNameSale;
   /** False once the sale closed under an open form, which still shows its last offer. */
   onSale: boolean;
@@ -127,7 +127,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft, onBought }: Re
   bridge: ReturnType<typeof useServerPayer>["bridge"];
   form: ComponentProps<typeof CoinNameForm>;
 }> {
-  const { key: coinKey, symbol } = coin;
+  const { key: coinKey, symbol, listed } = coin;
   const queries = useAppQueryClient();
   const viewer = useSocialViewer();
   const openSignIn = useOpenSignIn();
@@ -136,7 +136,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft, onBought }: Re
   const { name, setName, phase, setPhase, reset } = draft;
   const holds = useBalanceCheck();
   const terms = phase.paying ?? offer;
-  const issue = coinNameIssue(name, symbol);
+  const issue = coinNameIssue(name, symbol, listed);
   const availability = useAvailability(name, issue);
   const signedIn = viewer.signedIn && !viewer.sessionPending;
 

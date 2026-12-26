@@ -3,7 +3,7 @@ import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
 
 /**
  * A coin whose page has a Promote card, at every stage: a raising presale, a
- * curve coin, a graduated coin, a coin listed from its pool.
+ * curve coin, a graduated coin, a listed coin.
  */
 export type PromotedCoin = Readonly<{
   /** The key Home reads the coin by: a presale's id, else the coin type. */
@@ -14,15 +14,17 @@ export type PromotedCoin = Readonly<{
   /** What it trades in: a test launch cannot be boosted. */
   quoteType?: string | null;
   quoteSymbol?: string | null;
-  /** Names are for coins launched on Blast. */
+  /** It is on Blast's coin list, so it is the real one of its ticker. */
   listed?: boolean;
+  /** Home never lists it, like SUI: there is no spot to boost. */
+  offHome?: boolean;
 }>;
 
-/** The keys to read, null for what this coin cannot have: a test launch gets neither, a listed coin or a ticker without letters no name. */
+/** The keys to read, null for what this coin cannot have: a test launch gets neither, a coin Home never lists no boost, a ticker without letters no name. */
 export function promotionKeys(coin: PromotedCoin) {
   if (isTestQuoteType(coin.quoteType) || isTestQuoteSymbol(coin.quoteSymbol)) return { boost: null, name: null };
   return {
-    boost: coin.key,
-    name: !coin.listed && tickerStem(coin.symbol) !== "" ? coin.key : null,
+    boost: coin.offHome ? null : coin.key,
+    name: tickerStem(coin.symbol) !== "" ? coin.key : null,
   };
 }
