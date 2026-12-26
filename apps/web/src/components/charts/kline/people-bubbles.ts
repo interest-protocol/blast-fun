@@ -225,6 +225,9 @@ export const GAP = .25;
 export const RING = 2;
 /** Empty px between two marks. */
 const SPACING = 2;
+/** Px over the highest candle, and under the lowest, that the chart writes its price in. */
+const EDGE_PRICE = 14;
+const EDGE_PRICE_WIDTH = 56;
 /** Px the trade count reaches past the ring, up and to the right; each figure after the first adds its own width. */
 const BADGE = 4;
 const FIGURE = 7;
@@ -240,7 +243,7 @@ const LABEL = { height: 14, gap: 4 } as const;
 const labelWidth = (text: string) => [...text].reduce((sum, sign) => sum + (sign === "." ? 4 : sign === "K" ? 9 : /[A-Z]/.test(sign) ? 11 : 8), 0);
 
 /** Px the chart keeps free over its highest price, so one mark fits there: its gap, its face, and its count or the touch target around it. */
-export const bubbleHeadroom = (face: number, hit = face) => Math.ceil(face * GAP + RING + face / 2 + Math.max(hit / 2, face / 2 + BADGE));
+export const bubbleHeadroom = (face: number, hit = face) => Math.ceil(Math.max(face * GAP, EDGE_PRICE + SPACING) + RING + face / 2 + Math.max(hit / 2, face / 2 + BADGE));
 
 /** Protect the 44px developer control and, where space allows, its row of event pins. */
 export function tradeMarkerInset(top: number, events: number, bottom: number, hit: number) {
@@ -265,6 +268,8 @@ export type DrawnPrice = Readonly<{
   floorPins?: readonly Pin[];
   /** Words on the plot: the key levels' names at its right edge, and the legend. */
   names?: readonly NameBox[];
+  /** The prices the chart writes beside its highest and lowest candle: a mark steps aside for them before it covers one. */
+  prices?: readonly NameBox[];
   /** Half a drawn candle's width in px, so a wide candle beside a mark counts as under it. */
   halfBar?: number;
 }>;
@@ -477,6 +482,9 @@ class Plot {
   readonly #pins: readonly NameBox[];
   /** What a trade may cover when it has no other place: words, and the event pins' row. */
   readonly #soft: readonly NameBox[];
+  readonly #prices: readonly NameBox[];
+  /** The same prices as a mark meets them: its drawn face keeps clear, its touch target may reach over. */
+  readonly #figures: readonly NameBox[];
   readonly #spans: readonly BarSpan[];
   readonly #halfBar: number;
   readonly #top: number;
@@ -484,7 +492,7 @@ class Plot {
   readonly #half: number;
   readonly #up: number;
 
-  constructor(height: number, size: number, face: number, { topInset = 0, spans = [], pins = [], floorPins = [], names = [], halfBar = 0 }: DrawnPrice) {
+  constructor(height: number, size: number, face: number, { topInset = 0, spans = [], pins = [], floorPins = [], names = [], prices = [], halfBar = 0 }: DrawnPrice) {
     this.#height = height;
     this.#face = face;
     this.#top = topInset;
@@ -494,6 +502,9 @@ class Plot {
     this.#soft = [...names, ...floorPins.map(pinBox)];
     this.#half = Math.max(size / 2, face / 2 + RING);
     this.#up = Math.max(size / 2, face / 2 + RING + BADGE);
+    const side = this.#half - face / 2 - RING, over = this.#up - face / 2 - RING - BADGE;
+    this.#prices = prices;
+    this.#figures = prices.map((box) => ({ left: box.left + side, right: box.right - side, top: box.top + side, bottom: box.bottom - over }));
   }
 
   /** Places a group, or adds its trades to a mark that stands nearby when the plot has no room for one more. */
@@ -506,7 +517,10 @@ class Plot {
     const over = neighbour ? null : this.#anywhere(group);
     if (over) { this.#placed.push({ ...group, ...over }); return; }
     const host = neighbour ?? nearest(alike, group.x) ?? nearest(this.#placed.filter((mark) => mark.side === group.side), group.x) ?? nearest(this.#placed, group.x);
-    if (host) join(host, group.members);
+    if (host) { join(host, group.members); return; }
+    // The only mark on the plot, and a price in its one place: the trade shows.
+    const last = this.#beside(group, []) ?? this.#anywhere(group, []);
+    if (last) this.#placed.push({ ...group, ...last });
   }
 
   marks(width: number): Bubble[] {
@@ -544,9 +558,9 @@ class Plot {
    * Next to its candle: on its own side, there or at another candle its trades stand on, then on the other side; words
    * and event pins give way before a trade does.
    */
-  #beside(group: Group): Spot | null {
+  #beside(group: Group, figures = this.#figures): Spot | null {
     const home: Way = group.side === "buy" ? 1 : -1;
-    const taken = [...this.#pins, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
+    const taken = [...this.#pins, ...figures, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
     for (const blocked of this.#soft.length ? [[...taken, ...this.#soft], taken] : [taken]) {
       for (const [way, columns] of [[home, group.columns], [-home as Way, group.columns.slice(0, 1)]] as const) for (const column of columns) {
         const y = this.#slide({ ...group, ...column }, way, blocked);
@@ -574,9 +588,9 @@ class Plot {
   }
 
   /** A free place far from the candle, clear of the others where one is left, else over them. */
-  #anywhere(group: Group): Spot | null {
+  #anywhere(group: Group, figures = this.#figures): Spot | null {
     const way: Way = group.side === "buy" ? 1 : -1;
-    const taken = [...this.#pins, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
+    const taken = [...this.#pins, ...figures, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
     const highest = this.#top + this.#half, lowest = this.#height - this.#half;
     const places = [highest, lowest, ...taken.flatMap((box) => [box.bottom + this.#up + SPACING, box.top - this.#half - SPACING])]
       .filter((y) => y >= highest && y <= lowest && !taken.some((box) => boxesTouch(this.#box(group, y), box)));
@@ -597,11 +611,27 @@ class Plot {
     const { x, y, way } = placed, mark = this.#drawn(placed);
     const middle = y - LABEL.height / 2, outside = way > 0 ? mark.bottom + LABEL.gap : mark.top - LABEL.gap - LABEL.height;
     const spots = [["right", mark.right + LABEL.gap, middle], ["left", mark.left - LABEL.gap - text, middle], ["past", x - text / 2, outside]] as const;
-    const blocked = [...taken, ...this.#pins, ...this.#soft, ...this.#candles()];
+    const blocked = [...taken, ...this.#pins, ...this.#soft, ...this.#prices, ...this.#candles()];
     return spots.map(([at, left, top]) => ({ at, left, right: left + text, top, bottom: top + LABEL.height }))
       .find((box) => box.left >= 2 && box.right <= width - 2 && box.top >= this.#top && box.bottom <= this.#height - 2
         && !blocked.some((other) => boxesTouch(box, other))) ?? null;
   }
+}
+
+/**
+ * Where the chart library writes the highest and the lowest price in view, which marks keep clear of. It leaves one out while
+ * the current price's tag stands beside it; its place stays kept, so no mark moves as the price comes and goes.
+ */
+export function edgePriceBoxes(spans: readonly BarSpan[], width: number): NameBox[] {
+  const seen = spans.filter(({ x }) => x >= 0 && x < width);
+  if (!seen.length) return [];
+  const box = (x: number, top: number): NameBox => {
+    const left = x > width / 2 ? x - EDGE_PRICE_WIDTH : x;
+    return { left, right: left + EDGE_PRICE_WIDTH, top, bottom: top + EDGE_PRICE };
+  };
+  const high = seen.reduce((best, span) => span.top < best.top ? span : best);
+  const low = seen.reduce((best, span) => span.bottom > best.bottom ? span : best);
+  return [box(high.x, high.top - EDGE_PRICE), box(low.x, low.bottom)];
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
