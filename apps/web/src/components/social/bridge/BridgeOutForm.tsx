@@ -408,8 +408,8 @@ function outboundWork({ step, switchingTo, checking }: Readonly<{ step: string |
 export function useBridgeOut({ wallets, blastAddress, onSignIn, signedIn, chainChoice, opening }: BridgeOutFormProps) {
   const { chain } = chainChoice;
   const info = CHAINS[chain];
-  const [from, setFrom] = useState<BridgePair["sui"]>(opening?.sui ?? "SUI");
-  const [to, setTo] = useState<MayanBridgeOutput>(opening?.chain ?? "native");
+  const [from, setFrom] = useState<BridgePair["sui"]>(() => opening?.sui ?? "SUI");
+  const [to, setTo] = useState<MayanBridgeOutput>(() => opening?.chain ?? "native");
   const [amount, setAmount] = useState("");
   const [step, setStep] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

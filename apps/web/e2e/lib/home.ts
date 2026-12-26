@@ -508,6 +508,12 @@ export async function eventually(check: () => boolean | Promise<boolean>, what: 
   }
 }
 
+/** Waits until React runs a control the server painted: a press before that is lost, however ready the control looks. */
+export async function running(control: Locator): Promise<void> {
+  const ready = () => control.evaluate((element) => Object.keys(element).some((name) => name.startsWith("__reactProps$")));
+  await eventually(ready, "the page runs the control", 20_000);
+}
+
 /** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. A miss names every toast that came by. */
 /** The words a person hears: a picture is hidden from them, and so is the first letter of a coin drawn in it. Runs in the page. */
 export function heard(element: Element): string {

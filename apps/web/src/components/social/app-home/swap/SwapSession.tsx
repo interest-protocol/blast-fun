@@ -468,6 +468,8 @@ function usePickerSearch({ picking, active, marketFeedback }: ViewState) {
   return { searchResults, resultFigures, pickerFeedbackState };
 }
 
+const noShare = (controls: SwapControls) => controls.inBalancePending || (controls.inBalanceShown && !controls.inCoin.atoms);
+
 /** `choosable`: a locked form whose missing coin can still be chosen. */
 function SwapView({ controls, state, sale, choosable = false }: Readonly<{ controls: SwapControls; state: ViewState; sale?: OpenPresale; choosable?: boolean }>) {
   const { active, markets, trending, recent, onRecent, held, pair, field, setField, picking, setPicking } = state;
@@ -513,7 +515,7 @@ function SwapView({ controls, state, sale, choosable = false }: Readonly<{ contr
     typing: choosable && presaleOf(pair.get) === null,
     picked: (percents) => controls.successful ? null : selectedSellPreset(field, controls.inCoin, percents),
     // No share to take of a zero balance, nor of one still being read: the amount known until then may be an old one.
-    empty: controls.inBalancePending || (controls.inBalanceShown && !controls.inCoin.atoms),
+    empty: noShare(controls),
     error, notice,
     rows: controls.rows,
     waiting: controls.reading,

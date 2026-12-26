@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 
-import { CURVE_COIN, eventually, leastOut, openHome, PRESALE_COIN, readLeastOut, stub, typeSlippage } from "../lib/home.ts";
+import { CURVE_COIN, eventually, leastOut, openHome, PRESALE_COIN, readLeastOut, running, stub, typeSlippage } from "../lib/home.ts";
 
 /** "212266.5" of a coin of nine decimals, in atoms. */
 const atomsOf = (text: string) => { const [whole, part = ""] = text.split("."); return BigInt(whole! + part.padEnd(9, "0")); };
@@ -33,6 +33,7 @@ async function openBuyDialog(t: TestContext, symbol: string, setup?: () => Promi
   await home.row(symbol).waitFor();
   const bolt = home.buyButton(symbol);
   await bolt.and(home.page.locator(":not([data-wallet-pending])")).waitFor();
+  await running(bolt);
   // The bolt takes the pointer only while its row is hovered: put the pointer on the bolt's own spot first.
   await bolt.hover({ force: true });
   await bolt.click({ modifiers: ["Shift"] });
@@ -130,6 +131,7 @@ test("desktop: Shift+Enter on the ⚡ opens the buy dialog", async (t) => {
   await home.row("AUG").hover();
   const bolt = home.buyButton("AUG");
   await bolt.waitFor();
+  await running(bolt);
   await bolt.focus();
   await home.page.keyboard.press("Shift+Enter");
   const dialog = home.page.getByRole("dialog", { name: /Buy AUG/ });

@@ -196,10 +196,13 @@ function periodHeading(period: string) {
   return `Last ${windows[period] ?? period}`;
 }
 
+/** A coin that trades always has a holder part; a presale has one once something is known of its holders. */
+const knowsHolders = ({ presale, holders, activity }: DesktopCoin) => !presale || holders != null || !!activity?.largest;
+
 function CoinDetails({ coin, holderId, holderRisk, sale }: { coin: DesktopCoin; holderId: string; holderRisk?: ReactNode; sale?: ReactNode }) {
   const { activity, stats, priceUsd } = coin;
   const dev = stats?.dev && !stats.dev.none ? stats.dev : null;
-  const holders = !coin.presale || coin.holders != null || activity?.largest || dev;
+  const holders = knowsHolders(coin) || dev;
   return <>
     <div><strong>{coin.symbol}</strong> {priceUsd && <span>{readableUsdPrice(priceUsd)}</span>}</div>
     {coin.presale && <div id={holderId} className={styles.sale}>

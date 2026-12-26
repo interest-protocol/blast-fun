@@ -84,6 +84,8 @@ async function loadCreatorTrades(coin: string, signal: AbortSignal) {
   return fetchCreatorChartTrades(coin, signal);
 }
 
+const creatorSignals = (on: boolean, history: Readonly<{ signals?: DevEvents }> | null | undefined) => on ? history?.signals ?? NO_EVENTS : NO_EVENTS;
+
 function useCreatorHistory(coin: string | null) {
   const { data, isStale, refetch } = useQuery({
     queryKey: [...queryKeys.home.all, "creator-trades", coin],
@@ -147,7 +149,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
     const layers = merged.filter(trade => layerShown(trade, isOwnTrade(trade, own, callsign), isFollowed(trade), { own: showOwn, dev: showDev, all: enabled }));
     return filterPersonTrades(layers, min, own, callsign);
   }, [any, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, kept, min, own, callsign]);
-  const signals = showDev && launch ? history?.signals ?? NO_EVENTS : NO_EVENTS;
+  const signals = creatorSignals(showDev && !!launch, history);
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
   return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, hasMarkers: people.length > 0 || signals.length > 0 };
 }
@@ -400,6 +402,9 @@ function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who:
   </>;
 }
 
+/** Where a press on one trader leads: their profile, or their wallet in the explorer. */
+const traderPage = (who: ReturnType<typeof personIdentity>, explorer: string | undefined) => who.anonymous ? explorer : profilePagePath(who.callsign);
+
 /** One mark on the chart: one trader's trades, or everyone's who traded close together, under the leading trader's face. */
 const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, dollars }, current, size, profile, askNames, allVenues }: Readonly<{
   bubble: Bubble; current: readonly Person[]; size: number; profile: (person: Person) => TraderProfile | null; askNames: (people: readonly Person[]) => void; allVenues: boolean;
@@ -408,7 +413,7 @@ const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, doll
   const who = personIdentity(person.address, profile(person));
   const alone = people.length === 1;
   const explorer = useWalletExplorer(alone && who.anonymous ? person.address : null);
-  const page = useBubblePage(alone ? who.anonymous ? explorer?.url : profilePagePath(who.callsign) : undefined, who.anonymous);
+  const page = useBubblePage(alone ? traderPage(who, explorer?.url) : undefined, who.anonymous);
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly Person[] | null>(null);

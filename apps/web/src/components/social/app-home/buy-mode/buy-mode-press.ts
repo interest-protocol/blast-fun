@@ -272,8 +272,11 @@ export class BuyModePress {
     if (!face) return;
     const shown = this.#shown.get(face);
     if (shown && this.#madeAt(event) < shown.goneAt) {
-      // The press was made on the words, not on the coin under them.
-      if (shown.dismiss) this.#show(face, null);
+      // The press was made on the words, not on the coin under them. Words that still hold stay: the second of two fast clicks must not hide why neither bought.
+      const pressed = sideOf(event, mac);
+      const blocked = pressed && face.coin()[pressed].blocked;
+      if (blocked) this.#note(face, blocked);
+      else if (shown.dismiss) this.#show(face, null);
       return;
     }
     const { clear } = face.coin();

@@ -219,6 +219,12 @@ function howMany(rows: number) {
   return rows === 1 ? "one" : "some";
 }
 
+/** How many rows stand in while the first ones load. */
+const pendingCount = (short: number | undefined, inset: boolean) => short ?? (inset ? 1 : 5);
+
+/** The frame of a list with a toolbar or a switch that has nothing in it. */
+const bareFrame = (bare: boolean, tools: boolean) => (bare && tools) || undefined;
+
 /** A list with a height of its own, and whether it keeps that once its rows are here. */
 const shortness = (short: number | undefined, kept: boolean) => !short ? undefined : kept ? "kept" : "";
 
@@ -240,9 +246,9 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   const across = useColumns(list, Boolean(virtual) && !inset, amount);
   return <section aria-label={label} className={styles.list} data-one-column={inset || amount === "one" || undefined} ref={list}>
     {bare ? null : <Bar filter={filter} search={search} />}
-    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={(bare && !!(search || filter)) || undefined} data-many={amount === "many" || undefined} data-short={shortness(short, kept)} data-slot="data-list">
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={bareFrame(bare, !!(search || filter))} data-many={amount === "many" || undefined} data-short={shortness(short, kept)} data-slot="data-list">
       {inset || !columns || blank ? null : <Head columns={columns} />}
-      {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
+      {pending ? <PendingRows button={typeof action === "string"} count={pendingCount(short, inset)} figures={columns?.[1] !== ""} label={label} />
         : <Body empty={empty} items={items} itemKey={itemKey} row={row} virtual={virtual} columns={across} />}
       {end ? <RowKeys value={keys}><div className={styles.end}>{end}</div></RowKeys> : null}
     </div>

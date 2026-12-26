@@ -103,12 +103,12 @@ function Pnl({ value }: { value: string | null }) {
   );
 }
 
-/** How old a figure from an earlier read is, on one line; the whole time shows on hover. */
+/** How many days old a figure is, once it is a day old; the whole time shows on hover. */
 function AsOf({ t, clockMs }: { t: HomeTrader; clockMs: number }) {
   const at = pnlAsOf(t.pnl_as_of_ms, clockMs);
   if (!at) return null;
   return (
-    <small className={styles.asOf} title={`As of ${at.day ? at.day + ", " : ""}${at.time}`}>
+    <small className={styles.asOf} title={`As of ${at}`}>
       {agoText(t.pnl_as_of_ms!, clockMs)}
     </small>
   );

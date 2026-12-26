@@ -5,6 +5,8 @@ export type CropShape = Readonly<{
   ratio: number;
   /** The result's width in pixels, for a crop this wide in the original. */
   width: (cropped: number) => number;
+  /** The least height the crop itself must have in the original. */
+  minHeight?: number;
   /** What a browser that cannot write WebP (Safari) writes instead: PNG keeps a transparent background. */
   fallback: "image/jpeg" | "image/png";
 }>;
@@ -13,7 +15,7 @@ export type CropShape = Readonly<{
  * The centre of a picked image at the size it is stored at, so a phone photo of many
  * megabytes is sent as a small file. The server decodes and re-encodes it again.
  */
-export async function cropImage(file: Blob, { ratio, width: widthOf, fallback }: CropShape): Promise<Blob | "unreadable" | "small"> {
+export async function cropImage(file: Blob, { ratio, width: widthOf, minHeight = 0, fallback }: CropShape): Promise<Blob | "unreadable" | "small"> {
   let bitmap: ImageBitmap;
   try {
     bitmap = await createImageBitmap(file);
@@ -24,6 +26,7 @@ export async function cropImage(file: Blob, { ratio, width: widthOf, fallback }:
     if (bitmap.width < CROP_MIN_SIDE || bitmap.height < CROP_MIN_SIDE) return "small";
     const width = Math.min(bitmap.width, bitmap.height * ratio);
     const height = width / ratio;
+    if (height < minHeight) return "small";
     const canvas = document.createElement("canvas");
     canvas.width = widthOf(width);
     canvas.height = canvas.width / ratio;

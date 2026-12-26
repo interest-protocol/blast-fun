@@ -22,6 +22,8 @@ export type MoneyFlight = Readonly<{
   coins: number;
   balance: Place;
   coin: Place;
+  /** Which coin it is: the money of several buys waits over it as one. */
+  key: string;
   /** How the trade ended, and whether anybody saw the coin then: there is no late party when a tab or a coin comes back. */
   answer: Promise<Readonly<{ end: TradeEnd; seen: boolean }>>;
 }>;
@@ -34,8 +36,8 @@ const DROP_MS = 180;
 const BACK_MS = 300;
 /** Across a coin that flies, in px. */
 const SIZE = 26;
-/** With more trades than this at once the next ones have only their words. */
-const MOST = 3;
+/** With this many trades in sight the next ones send one piece of money each, whatever they pay. */
+const MANY = 3;
 
 const MIDDLE: Point = { x: 0, y: 0 };
 
@@ -56,25 +58,42 @@ function arc(from: Point, to: Point, lift: number, [small, big]: readonly [numbe
  * arrive there when the page scrolls.
  */
 class Flight {
+  /** The money that waits over each coin, the latest press last. Only that one is seen, so ten buys of a coin cost the page no more than one. */
+  static readonly #waiting = new Map<string, readonly Flight[]>();
+  static #begun = 0;
+
   readonly #layer = document.createElement("div");
+  readonly #scope: FeelScope;
   readonly #release: () => void;
+  readonly #order = ++Flight.#begun;
   #goal: Place;
   #left = false;
+  /** The coin it waits over. */
+  #coin: string | null = null;
+  #frameAsked = false;
 
   constructor(scope: FeelScope, goal: Place) {
     this.#goal = goal;
+    this.#scope = scope;
     this.#layer.className = styles.layer ?? "";
     this.#layer.setAttribute("aria-hidden", "true");
     this.#layer.dataset.moneyFlight = "";
     // The page takes it along when it is left.
     this.#release = scope.own({ remove: () => this.#leave() });
     (document.querySelector("[data-blast-ui]") ?? document.body).append(this.#layer);
-    const follow = () => {
-      if (this.over) return this.#leave();
-      this.#stand();
-      scope.raf(follow);
-    };
-    follow();
+    this.#follow();
+  }
+
+  /** What is put away asks for no more frames and reads nothing from the page. */
+  #follow(): void {
+    if (this.over) return this.#leave();
+    this.#stand();
+    if (this.#frameAsked) return;
+    this.#frameAsked = true;
+    this.#scope.raf(() => {
+      this.#frameAsked = false;
+      if (!this.#layer.hidden) this.#follow();
+    });
   }
 
   /** Nothing more may begin: the page is gone, or its reader asked for less motion. */
@@ -84,6 +103,7 @@ class Flight {
 
   #leave(): void {
     this.#left = true;
+    this.#wait(null);
     for (const coin of this.#layer.children) for (const animation of coin.getAnimations()) animation.cancel();
     this.#layer.remove();
   }
@@ -100,7 +120,41 @@ class Flight {
     this.#stand();
   }
 
-  coins(src: string, count: number): HTMLElement[] {
+  /** Out of sight, until it comes back on top. */
+  putAway(is: boolean): void {
+    if (is === this.#layer.hidden || this.#left) return;
+    this.#layer.hidden = is;
+    if (is) return;
+    this.#layer.parentElement?.append(this.#layer);
+    this.#follow();
+  }
+
+  /** Waits over a coin, under the money of any later buy there, or over none any more. */
+  #wait(coin: string | null): void {
+    const key = coin ?? this.#coin;
+    if (key === null) return;
+    this.#coin = coin;
+    const others = (Flight.#waiting.get(key) ?? []).filter((each) => each !== this);
+    const flights = coin === null ? others : [...others, this].sort((one, other) => one.#order - other.#order);
+    if (flights.length === 0) Flight.#waiting.delete(key);
+    else Flight.#waiting.set(key, flights);
+    for (const flight of flights) flight.putAway(flight !== flights.at(-1));
+  }
+
+  /** Waits over the coin for `answer`, and is in sight again after it. */
+  async waitOver<Answer>(coin: string, answer: Promise<Answer>): Promise<Answer> {
+    if (!this.over) this.#wait(coin);
+    try {
+      return await answer;
+    } finally {
+      this.#wait(null);
+      this.putAway(false);
+    }
+  }
+
+  coins(src: string, most: number): HTMLElement[] {
+    const others = document.querySelectorAll("[data-money-flight]:not([hidden])").length - 1;
+    const count = others < MANY ? most : 1;
     return Array.from({ length: this.over ? 0 : count }, (_, index) => {
       const coin = coin3d(src, SIZE);
       // Side by side, never all edge-on at once.
@@ -132,12 +186,13 @@ function seenFrom(goal: Place, place: Place): Point | null {
   return here && there && { x: there.x - here.x, y: there.y - here.y };
 }
 
-async function payIn(flight: Flight, { src, coins: count, balance, coin, answer }: MoneyFlight): Promise<void> {
+async function payIn(flight: Flight, { src, coins: most, balance, coin, key, answer }: MoneyFlight): Promise<void> {
   const from = seenFrom(coin, balance);
   if (!from) return;
-  const coins = flight.coins(src, count);
+  const coins = flight.coins(src, most);
+  const count = coins.length;
   await flight.play(coins, (index) => arc(from, slot(index, count), 34 + index * 14, [0.7, 1]), { duration: FLY_MS, easing: ACROSS });
-  const { end, seen } = await answer;
+  const { end, seen } = await flight.waitOver(key, answer);
   if (!seen || !coin()) return;
   if (end === "confirmed") return flight.play(coins, (index) => [{ transform: at(slot(index, count)) }, { transform: at({ x: 0, y: -14 }, 1.12), offset: 0.45 }, { transform: at(MIDDLE, 0.12) }], { duration: DROP_MS, easing: "cubic-bezier(.4, 0, .6, 1)" }, 30);
   const back = end === "failed" ? seenFrom(balance, coin) : null;
@@ -146,21 +201,26 @@ async function payIn(flight: Flight, { src, coins: count, balance, coin, answer 
   await flight.play(coins, (index) => arc(slot(index, count, back), MIDDLE, 20, [1, 0.5]), { duration: BACK_MS, easing: ACROSS }, 30);
 }
 
-async function payOut(flight: Flight, { src, coins: count, balance, coin, answer }: MoneyFlight): Promise<void> {
-  const { end, seen } = await answer;
-  if (end !== "confirmed" || !seen) return;
+async function payOut(flight: Flight, { src, coins: most, balance, coin }: MoneyFlight): Promise<void> {
   const from = seenFrom(balance, coin);
   if (!from) return;
   flight.goTo(balance);
-  const coins = flight.coins(src, count);
+  const coins = flight.coins(src, most);
+  const count = coins.length;
   await flight.play(coins, (index) => [{ transform: at(from, 0.3), opacity: 0 }, { transform: at(slot(index, count, from)), opacity: 1 }], { duration: 180, easing: OUT }, 30);
   await flight.play(coins, (index) => arc(slot(index, count, from), MIDDLE, 34 + index * 14, [1, 0.7]), { duration: FLY_MS, easing: ACROSS });
 }
 
 /** Shows one trade's money until the trade is over. Nothing with reduced motion or when an end of the way cannot be seen. */
 export async function flyMoney(scope: FeelScope, money: MoneyFlight): Promise<void> {
-  const flying = document.querySelectorAll("[data-money-flight]").length;
-  if (flying >= MOST || scope.stopped || prefersReducedMotion()) return;
+  if (money.side === "sell") {
+    // Before the answer a sale has nothing to show. A page left meanwhile shows none later.
+    let left = false;
+    const release = scope.own({ remove: () => { left = true; } });
+    const pays = await money.answer.then(({ end, seen }) => end === "confirmed" && seen && !left).finally(release);
+    if (!pays) return;
+  }
+  if (scope.stopped || prefersReducedMotion()) return;
   const flight = new Flight(scope, money.coin);
   try {
     await (money.side === "buy" ? payIn : payOut)(flight, money);

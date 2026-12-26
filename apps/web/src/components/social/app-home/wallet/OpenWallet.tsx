@@ -163,6 +163,9 @@ function needsWalletAddress(view: MoneyView, frame: WalletHostProps["frame"]) {
   return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
 }
 
+/** The desktop shows Deposit for "wallet" (`WalletFrame`). */
+const showsDeposit = (view: MoneyView, frame: WalletHostProps["frame"]) => view === "deposit" || (frame === "desktop" && view === "wallet");
+
 /** One opening of the wallet. Its code is loaded apart from the shell (`WalletHost`), on first use. */
 export function OpenWallet({ active, finalFocus, frame, place, view }: Readonly<{
   active: boolean;
@@ -199,8 +202,7 @@ export function OpenWallet({ active, finalFocus, frame, place, view }: Readonly<
     return refetch();
   }, [refetch, refreshAccount, queries, walletScope]);
 
-  // The desktop shows Deposit for "wallet" (`WalletFrame`).
-  const depositing = active && address !== null && (view === "deposit" || (frame === "desktop" && view === "wallet"));
+  const depositing = active && address !== null && showsDeposit(view, frame);
   const readDeposits = useCallback(async () => {
     const { data, isSuccess } = await refetch({ cancelRefetch: false });
     return isSuccess && data.coins ? walletCoinViews(data) : null;

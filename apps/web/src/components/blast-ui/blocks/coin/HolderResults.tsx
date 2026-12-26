@@ -50,20 +50,28 @@ function HoldingLine({ name, wallet, own }: NamedHolding) {
 /** A wallet's own line says nothing beside "No holders yet", unless its newer balance shows that it does hold some. */
 const holds = (wallet: WalletHolding | undefined) => !!wallet?.balance;
 
+/** Wallets one by one, or put together by account. */
+function HolderModes({ mode }: Readonly<{ mode: NonNullable<HolderResultsProps["mode"]> }>) {
+  return <div className={styles.holderModes}>
+    <Seg aria-label="Group holders by" className={clsx(styles.modePicker, toolbar.control)}
+      items={[
+        { value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets", icon: <CheckIcon /> },
+        { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },
+      ]}
+      value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />
+    {mode.accounts && <span>Wallets linked to one account are combined.</span>}
+  </div>;
+}
+
+/** The read answered, and nobody holds the coin. */
+const nobodyHolds = ({ isPending, counting, data }: Pick<HolderResultsProps, "isPending" | "counting" | "data">) => !isPending && !counting && data?.holders.length === 0;
+
 export function HolderResults({ mode, dev, launcher, launched = false, ...props }: HolderResultsProps) {
-  const none = !props.isPending && !props.counting && props.data?.holders.length === 0;
+  const none = nobodyHolds(props);
   return <>
     {dev && (!none || holds(dev)) && <HoldingLine name="Dev" wallet={dev} own={props.own} />}
     {launcher && (!none || holds(launcher)) && <HoldingLine name="Launcher" wallet={launcher} own={props.own} />}
-    {mode && (!none || mode.accounts) && <div className={styles.holderModes}>
-      <Seg aria-label="Group holders by" className={clsx(styles.modePicker, toolbar.control)}
-        items={[
-          { value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets", icon: <CheckIcon /> },
-          { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },
-        ]}
-        value={mode.accounts ? "accounts" : "wallets"} onValueChange={value => mode.setAccounts(value === "accounts")} />
-      {mode.accounts && <span>Wallets linked to one account are combined.</span>}
-    </div>}
+    {mode && (!none || mode.accounts) && <HolderModes mode={mode} />}
     {none && !holds(dev) && !holds(launcher) && <EmptyState icon={<PeopleIcon />} title={launched ? "No holders yet" : "No holders found"} />}
     <Ranking key={mode?.accounts ? "accounts" : "holders"} {...props} />
   </>;
