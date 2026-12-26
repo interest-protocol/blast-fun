@@ -42,7 +42,7 @@ function routed({ from, target, amount }: TradeRouteRequest, out: bigint): Trade
 }
 
 /** A wallet's coins, on the button and in the list, with the browser's routes and our server's quotes counted. */
-function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc") {
+function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc", decimals = 6) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const routes: string[] = [];
@@ -52,7 +52,7 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
   const kit = {
     batch: async () => world.deps,
     route: async (request: TradeRouteRequest) => { routes.push(request.from); return route(request); },
-    quote: async ({ in_coin }: SocialTradeQuoteRequest) => { served.push(in_coin); return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? "41000000" : "39000000", price_impact_bps: 20, unavailable_reason: null } }; },
+    quote: async ({ in_coin }: SocialTradeQuoteRequest) => { served.push(in_coin); return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? `41${"0".repeat(decimals)}` : `39${"0".repeat(decimals)}`, price_impact_bps: 20, unavailable_reason: null } }; },
   } as unknown as TradeKit;
   const source: SellAllSource = {
     address: WALLET, owner: `account:${WALLET}`, readAt: 1, hidden: false, payout, slippageBps: 100, coins,
@@ -265,6 +265,31 @@ test("a price carried past a lost value brings back no refused price and no old 
   await value(null);
   assert.equal(served.length, refused);
   assert.match(container.textContent ?? "", /41 USDC/, "the newer price, not the refused one");
+});
+
+// Fails if a coin our server priced stays ticked at the loss it had before SUI alone fell.
+test("a price is asked for again when SUI falls under it, and the sale waits meanwhile", async (t) => {
+  // 39 SUI at $1 is $39 of the coin's $40; at $0.60 it is $23.40.
+  const { client, container, served, pass, show } = shelf(t, [coin(1), { ...coin(2), usd: 39.5 }], () => ({ status: "no_route" }), "sui", 9);
+  const key = priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey;
+  const rate = (price_usd: string) => act(async () => { await client.cancelQueries({ queryKey: key }); client.setQueryData(key, { price_usd, price_as_of_ms: Date.now(), points: [] } as unknown as SocialPriceHistory); });
+  const ticks = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => box.getAttribute("aria-checked"));
+  await rate("1");
+  await show("list");
+  await rate("1");
+  await pass(0);
+  assert.deepEqual([served.length, ticks()], [2, ["true", "true"]]);
+  await rate("0.99");
+  await pass(2_000);
+  assert.equal(served.length, 2, "a small move asks for nothing");
+  await rate("0.6");
+  await pass(100);
+  assert.deepEqual([served.length, ticks()], [2, ["true", "true"]]);
+  assert.equal(container.querySelector("[data-trade]")?.getAttribute("aria-busy"), "true", "nothing sells at the old price");
+  await pass(1_100);
+  assert.equal(served.length, 4);
+  assert.deepEqual(ticks(), ["false", "false"]);
+  assert.match(container.textContent ?? "", /−41\.5% of its value/);
 });
 
 // Fails if dust our server priced without a rate keeps "Value unknown" after it is worth more and the rate is known.

@@ -58,6 +58,15 @@ export type SellAllEstimate =
 /** How far below its worth a coin sells. */
 export const lossBps = (share: number | null) => share === null ? null : Math.max(0, Math.round((1 - share) * 10_000));
 
+/** A sale signs what its quote pays. Past this the dollars have moved under it: a tenth is all a coin may lose and stay ticked. */
+const QUOTE_DRIFT = 0.03;
+/** Whether what the quote pays is worth less of the coin than when it was asked for, as when SUI alone has fallen since. */
+export function quoteDrifted({ usd }: SellAllCoin, estimate: SellAllEstimate | undefined, payout: QuickPay, payoutUsd: number | null): boolean {
+  if (estimate?.status !== "priced" || estimate.share === null || !usd || usd < DUST_USD) return false;
+  const paid = payoutDollars(estimate.out, payout, payoutUsd);
+  return paid !== null && paid / usd < estimate.share * (1 - QUOTE_DRIFT);
+}
+
 export type SellAllRow = Readonly<{
   coin: SellAllCoin;
   /** Null: it cannot be sold, so there is nothing to tick. */
