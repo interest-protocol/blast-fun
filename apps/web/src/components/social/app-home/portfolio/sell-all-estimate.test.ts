@@ -26,8 +26,9 @@ test("a coin that burns 30% of every sale waits for the trader, though the price
   assert.equal(plain.row.picked, true, `without the burn it loses ${plain.estimate.impactBps} bps`);
 });
 
-test("a coin nobody prices keeps its curve's own impact", async () => {
-  const { estimate } = await sellToad(3_000n, null);
+test("a coin nobody prices waits for the trader, and keeps its curve's own impact for them to read", async () => {
+  const { estimate, row } = await sellToad(3_000n, null);
+  assert.deepEqual([row.picked, row.note], [false, "Value unknown"]);
   assert.equal(estimate.share, null);
   assert.ok(estimate.impactBps! < 100);
 });

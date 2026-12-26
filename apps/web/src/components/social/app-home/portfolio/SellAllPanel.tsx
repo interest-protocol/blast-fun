@@ -139,6 +139,9 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
   const waiting = !ordered || rateLate || picks.length < ticked;
   const figures = figuresOf({ payout, payoutUsd, hidden: source.hidden });
   const line = (row: SellAllRow) => lineOf(row, figures);
+  const unknown = rows.filter((row) => row.unknown);
+  const unknownKeys = unknown.map(({ coin }) => coin.coinType);
+  const pick = (keys: readonly string[], picked: boolean) => setChoices((now) => ({ ...now, picks: new Map([...now.picks, ...keys.map((key) => [key, picked] as const)]), stopped: null }));
 
   const sell = async () => {
     if (!kit || running) return;
@@ -166,7 +169,8 @@ function Panel({ source, payout, live, phone, running, curves, onBack }: SellAll
       facts={factsOf(picks, waiting, figures, running?.step?.walletPays)} waiting={waiting}
       {...stoppedWords(choices.stopped)}
       kept={places.kept.map(line)} loading={!ordered} locked={running !== null} phone={phone} sold={places.sold.map(line)}
-      onPick={(key, picked) => setChoices((now) => ({ ...now, picks: new Map(now.picks).set(key, picked), stopped: null }))} />
+      unknown={{ keys: unknownKeys, picked: unknown.every(({ picked }) => picked), onPick: (picked) => pick(unknownKeys, picked) }}
+      onPick={(key, picked) => pick([key], picked)} />
   );
 }
 

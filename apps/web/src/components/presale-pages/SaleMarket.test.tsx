@@ -654,6 +654,8 @@ test("a graduated pool waits for proof of its price and names its move as the la
   });
   assert.equal(currency.value, "quote");
   assert.match(container.textContent!, /\+100\.00% 24h/, "the quote-coin view keeps the live move");
+  await act(async () => publishChartPrice(poolKey, null));
+  assert.equal(daily(), "1D+3.42%", "a price that ended measures no day: the market read's own move stands");
 });
 
 test("on the live screen, a graduated sale's market reads slow down once the stream carries the coin's stats, and speed up when it drops", async (t) => {
