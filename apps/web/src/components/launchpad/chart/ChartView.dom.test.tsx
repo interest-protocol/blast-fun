@@ -101,10 +101,10 @@ test("changing the interval leaves an untouched range at its coin default", asyn
   const { saveChartControls } = await import("./chart-preferences.ts");
   const key = "blast.coin-chart.controls";
   try {
-    saveChartControls({ interval: "5m", range: "all" }, { interval: "15m", range: "all" });
+    saveChartControls({ interval: "5m", range: "all" }, { interval: "15m", range: "all" }, "blast_curve:0xpicked");
     const saved = dom.window.localStorage.getItem(key) ?? "";
-    assert.equal(saved, "interval.all=15m");
-    assert.deepEqual(preferredChartControls(saved, "", { interval: "5m", range: "24h" }), {
+    assert.equal(saved, "interval.all=15m&coin.e%3A0xpicked=all%7E15m");
+    assert.deepEqual(preferredChartControls(saved, "", { interval: "5m", range: "24h" }, "blast_curve:0xother"), {
       interval: "5m",
       range: "24h",
     });
@@ -127,7 +127,7 @@ test("a link's range and interval open the chart when nothing is saved", async (
     window.history.replaceState(null, "", original);
   });
   function Probe() {
-    const { controls, ready } = useCoinChartControls(true, { range: "24h", interval: "5m" }, false);
+    const { controls, ready } = useCoinChartControls(true, "cetus:0xpool", { range: "24h", interval: "5m" }, false);
     return <p>{ready ? `${controls.range} / ${controls.interval}` : "waiting"}</p>;
   }
   for (const [search, shown] of [

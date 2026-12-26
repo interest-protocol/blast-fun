@@ -22,7 +22,7 @@ import { useChartUnits } from "./chart-market-cap";
 import { sameChartMigration } from "./chart-live-model";
 import { ChartStream } from "./chart-stream";
 import { useChartPrice } from "./chart-live-price";
-import { useCoinChartControls, useEntryRange } from "./chart-preferences";
+import { useCoinChartControls, useEntryRange, useOutdatedChart } from "./chart-preferences";
 import { ChartView, type ChartSourceName } from "./ChartView";
 import { useLiveScreen } from "../coin/LiveScreen";
 import { ChartCoin } from "#web/components/charts/kline/chart-coin.ts";
@@ -48,14 +48,16 @@ export function CoinChart({
   compact,
   coinType,
   initialControls,
+  requestedControls = initialControls,
   initialSnapshot,
   livePreset,
-}: Readonly<{ source: ChartSource; compact?: boolean; coinType: string; initialControls: ChartControls; initialSnapshot?: ChartSnapshot; livePreset: boolean }>) {
+}: Readonly<{ source: ChartSource; compact?: boolean; coinType: string; initialControls: ChartControls; requestedControls?: ChartControls; initialSnapshot?: ChartSnapshot; livePreset: boolean }>) {
   const { quoteUsd: rate, holding } = useChartRate(source.quoteType ?? null);
   const { quoteUsd, tradeUsd, marketCap, holding: unitHolding, unitChoice } = useChartUnits({ compact, standaloneRate: rate });
-  const [entry] = useState(initialSnapshot);
-  const { controls, ready, commit, resolveAuto, applyAuto, chosen } = useCoinChartControls(compact, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
-  const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, initialSnapshot));
+  const outdated = useOutdatedChart(requestedControls, source.curvePoolKey, livePreset);
+  const [entry] = useState(outdated ? undefined : initialSnapshot);
+  const { controls, ready, commit, resolveAuto, applyAuto, chosen } = useCoinChartControls(compact, source.curvePoolKey, initialControls, true, livePreset, entry !== undefined, () => allChartInterval(source.launchAt, Date.now()));
+  const [state, setState] = useState(() => chartFromSnapshot(source, initialControls, entry));
   const [hidden, setHidden] = useState<readonly ChartSourceName[]>([]);
   const [pending, setPending] = useState(false);
   const { network, deployment } = source.expected ?? { network: null, deployment: null };

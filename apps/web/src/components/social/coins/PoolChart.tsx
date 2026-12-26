@@ -77,7 +77,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   /** Wrap the chart and its fallback in the page's card. */
   frame?: (chart: ReactNode) => ReactNode;
 }>) {
-  const { controls, ready, commit, chosen } = useCoinChartControls(true, initialControls, false);
+  const { controls, ready, commit, chosen } = useCoinChartControls(true, poolKey, initialControls, false);
   // A saved range this pool barely traded in opens on all history instead, once (`useEntryRange`).
   const entryRange = useEntryRange();
   const { quoteUsd, tradeUsd, marketCap, holding, unitChoice } = useChartUnits({ compact: true });

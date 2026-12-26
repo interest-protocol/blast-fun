@@ -145,6 +145,8 @@ for (const { title, scenario } of cases) {
       for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
     }
     window.history.replaceState(null, "", "/coin/test");
+    // A choice pressed in one case is a saved preference in the next.
+    t.after(() => window.localStorage.clear());
     const gate = Promise.withResolvers<void>();
     let refreshing = false;
     let requested = 0;
