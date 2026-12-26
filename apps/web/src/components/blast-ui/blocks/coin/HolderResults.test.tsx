@@ -31,9 +31,28 @@ test("a coin whose first count is running is loading, never a coin that nobody h
   const none = { holders: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
   const draw = (counting: boolean, isError = false) => renderToStaticMarkup(<HolderResults data={none} isError={isError} isPending={false} counting={counting} retry={() => {}} />);
   assert.match(draw(true), /Holders are loading.*Still counting this coin’s holders\./);
-  assert.doesNotMatch(draw(true), /No holders reported|Try again/);
+  assert.doesNotMatch(draw(true), /No holders|Try again/);
   assert.match(draw(true, true), /Still counting this coin’s holders\..*Holders delayed\. Showing the last update\..*Try again/, "a refresh that failed still says so");
-  assert.match(draw(false), /No holders reported/);
+  assert.match(draw(false), /No holders found/, "a coin from elsewhere may have holders that we do not know");
+});
+
+// Jose, 2026-12-26, on a coin without holders: the map "looks nice", the list "a bit weird".
+// Fails if the list names a dev without a figure above one grey line again, or hides a dev who does hold some.
+test("a Blast coin that nobody holds says only that, as its map does", () => {
+  const none = { holders: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } };
+  const draw = (balance: Partial<NonNullable<Parameters<typeof HolderResults>[0]["dev"]>>) => renderToStaticMarkup(
+    <HolderResults launched data={none} dev={{ ...dev, balance: null, ...balance } as Parameters<typeof HolderResults>[0]["dev"]} isError={false} isPending={false}
+      mode={{ accounts: false, setAccounts: () => {} }} retry={undefined} />);
+  for (const html of [draw({}), draw({ waiting: true }), draw({ balance: 0n, decimals: 0, share: 0 })]) {
+    assert.match(html, /data-empty-state.*No holders yet/);
+    assert.doesNotMatch(html, /Dev holding|Wallets|—/);
+  }
+  const held = draw({ balance: 1_000n, decimals: 0, share: 500 });
+  assert.match(held, /Dev holding.*1K/);
+  assert.doesNotMatch(held, /No holders/);
+  const accounts = renderToStaticMarkup(<HolderResults launched data={none} launcher={{ ...dev, balance: 30n, decimals: 0, share: 160 }} isError={false} isPending={false}
+    mode={{ accounts: true, setAccounts: () => {} }} retry={undefined} />);
+  assert.match(accounts, /Launcher holding.*>30<.*Wallets/, "a launcher who holds some stays, and so does the way back from Accounts");
 });
 
 test("a first read that failed names the holders and offers one button, without a code", () => {

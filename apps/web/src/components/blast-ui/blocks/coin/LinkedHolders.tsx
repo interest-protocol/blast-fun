@@ -218,11 +218,12 @@ function ClusterRows({ links, units, clusters, series, fresh, returnTo, onOpen, 
   onOpen: (cluster: HolderCluster) => void;
 }>) {
   const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    if (returnTo === null) return;
-    const anchor = links.clusters.find((cluster) => cluster.members.includes(returnTo))?.members[0];
+  const focusRow = useEffectEvent((wallet: string) => {
+    const anchor = links.clusters.find((cluster) => cluster.members.includes(wallet))?.members[0];
     if (anchor) list.current?.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(anchor)}"]`)?.focus({ preventScroll: true });
-  }, [returnTo, links]);
+  });
+  // Once, as the group closes: new figures or another day must not take focus from where the reader is by then.
+  useEffect(() => { if (returnTo !== null) focusRow(returnTo); }, [returnTo]);
   const sales = salesKnown(links);
   return <div className={styles.rows}>
     <div className={styles.rowHead} aria-hidden="true"><span /><span /><span>Holds</span>{sales && <span title="Share of purchased tokens sold">Sold</span>}</div>
@@ -691,7 +692,6 @@ function SidePanel({ links, units, listed, filter, onFilter, list, onList, allHo
   onSelect: (selection: LinkedSelection) => void;
 }>) {
   const ranked = useMemo(() => rankedHolders(links, filter.services), [links, filter.services]);
-  if (!links.holders.length) return <EmptyState icon={<MapIcon />} title="No holders yet" />;
   const wallets = <HolderRows links={links} units={units} series={series} ranked={ranked} all={allHolders} onAll={onAllHolders} names={names} dev={dev} returnTo={returnTo} onPoint={onPoint}
     onOpen={(holder) => onSelect({ kind: "wallet", address: holder.address })} />;
   if (!links.clusters.length && !hasTies(links)) return wallets;
@@ -802,6 +802,10 @@ function useLinkedSelection(shown: CoinLinks, side: RefObject<HTMLDivElement | n
       if (sortedMedium(shown).findIndex((group) => mediumKey(group) === tie) >= MEDIUM_SHOWN) setAllTies(true);
     }
     flushSync(() => setSelection(null));
+    // Its row has focus by now. A list that mounts again, after a day without groups or a look at the other list,
+    // must not take it from where the reader is by then.
+    setReturnTo(null);
+    setReturnTie(null);
     side.current?.scrollTo({ top: listScroll.current, behavior: "instant" });
   };
   /** Open on another day, but not on this one: it comes back with a day that has it. */
@@ -891,6 +895,13 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
       {...settings} mapColumn={mapColumn} side={side} />
   </div></ReadTime>;
 
+  // Nothing to draw, find, filter or share. An earlier day can still have holders, so the slider stays.
+  if (!shown.holders.length) return <ReadTime value={readAt}><div {...frame}><div className={styles.none}>
+    <EmptyState icon={<MapIcon />} title="No holders yet" />
+    <MapNotice away={past && away} />
+    {calendar}
+  </div></div></ReadTime>;
+
   const point = (lit: Lit) => light(map.current, lit);
   return <ReadTime value={readAt}><div {...frame}><div className={styles.view} data-whole="">
     <Headline links={shown} units={units}>
@@ -904,7 +915,7 @@ export function LinkedHolders({ links, units, updatedAt = null, names = NO_NAMES
       <Legend links={shown} series={series} age={age} />
       <Omitted count={shown.linksOmitted} one="link" many="links" />
     </div>
-    <div ref={side} className={styles.side} data-empty={shown.holders.length ? undefined : ""}>
+    <div ref={side} className={styles.side}>
       <MapNotice gone={gone} away={past && away} count={shown.holders.length} />
       {service ? <ServiceDetail links={shown} holder={service} units={units} names={names} dev={dev} />
         : <SidePanel links={shown} units={units} listed={listed} filter={filter} onFilter={onFilter} list={list} onList={setList} allHolders={allHolders} onAllHolders={() => setAllHolders(true)}

@@ -1033,7 +1033,7 @@ const holdersAnswer = (coin: Readonly<{ coinType: string; decimals: number }>, h
   Response.json({ coin_type: coin.coinType, presale_id: null, decimals: coin.decimals, price_usd: null, price_as_of_ms: null, holders, next_rank: null, as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 } });
 
 // Fails if a coin that is not in our list, so nobody counts its holders for us, waits for a count that never comes.
-test("a coin outside our list with no holders says that none were reported", async (t) => {
+test("a coin outside our list with no holders says that none were found", async (t) => {
   const { document } = installTestDom();
   const { act } = await import("react");
   const { createRoot } = await import("react-dom/client");
@@ -1047,7 +1047,7 @@ test("a coin outside our list with no holders says that none were reported", asy
   t.after(async () => { await act(async () => root.unmount()); client.clear(); });
   await act(async () => root.render(withQueryClient(client, <CoinHoldersTape coinType={coin.coinType} source={{ symbol: "BELL" }} />)));
   await act(async () => settleQueries(client));
-  assert.match(container.textContent ?? "", /No holders reported/);
+  assert.match(container.textContent ?? "", /No holders found/);
   assert.doesNotMatch(container.textContent ?? "", /Still counting/);
 });
 

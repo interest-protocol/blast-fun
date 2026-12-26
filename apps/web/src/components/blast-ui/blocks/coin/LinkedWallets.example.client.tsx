@@ -23,10 +23,10 @@ export function HoldersMapFrame({ read = "answered" }: Readonly<{ read?: keyof t
 }
 
 /** The same switch for a coin with past days, `back` of them before its last one. */
-export function HoldersPastFrame({ back, failed = false }: Readonly<{ back: number | null; failed?: boolean }>) {
+export function HoldersPastFrame({ back, failed = false, read = "answered" }: Readonly<{ back: number | null; failed?: boolean; read?: keyof typeof LINKED_READS }>) {
   const [day, choose] = useState(back === null ? null : LINKED_DAYS.last - back);
   const links = useMemo(() => day === null || failed ? null : pastFixture(day), [day, failed]);
   const days = { ...LINKED_DAYS, day, choose, links, pending: false, failed, retry: () => undefined };
-  return <HoldersMapSwitch view="map" onView={() => undefined} read={{ ...LINKED_READS.answered, days }} units={LINKED_UNITS}
+  return <HoldersMapSwitch view="map" onView={() => undefined} read={{ ...LINKED_READS[read], days }} units={LINKED_UNITS}
     activity={<KitButton size="sm">Last 24 hours</KitButton>}><p>Top holders list</p></HoldersMapSwitch>;
 }

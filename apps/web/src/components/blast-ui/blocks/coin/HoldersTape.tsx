@@ -31,7 +31,7 @@ import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import styles from "./bonding-coin.module.css";
 
 /** Holder balances and public wallet actions with one expandable published thesis per wallet. */
-export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses, supply, suiNames, own, emptyNote, observe, stale = false }: Readonly<{
+export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses, supply, suiNames, own, observe, stale = false }: Readonly<{
   observe?: (node: HTMLElement | null) => void;
   symbol?: string;
   tags?: ReadonlyMap<string, ReadonlyMap<HolderTag, HolderTagSeen>>;
@@ -44,7 +44,6 @@ export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses
   /** The viewer's own rows (`ownKeys`), whose money hides with their balances. */
   own?: OwnKeys;
   theses?: ReadonlyMap<string, HolderThesis>;
-  emptyNote: string;
   /** The newest read failed and these rows are the last good answer; say so rather than hide it. */
   stale?: boolean;
 }>) {
@@ -62,7 +61,7 @@ export function HoldersTape({ symbol, tags, smartRule, holders, decimals, theses
   // React's own "adjust state when props change": a set that widened is written during the render
   // that widened it, so nothing paints the narrower table first.
   if (!sameColumns(settled, columns)) setSettled(columns);
-  if (rows.length === 0) return <p className={styles.tapeEmpty}>{emptyNote}</p>;
+  if (rows.length === 0) return null;
   /*
    * Real table elements, and no ARIA roles on top of them. Overriding a table's `display` (grid,
    * here, to hold the board's columns) used to drop table semantics out of the accessibility tree

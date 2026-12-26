@@ -1631,6 +1631,7 @@ The press under a coin's list that brings rows the page does not have yet.
 | `coin-holders-dev-unknown` | The dev's balance could not be read | both |
 | `coin-holders-dev-sold` | The dev holds none | both |
 | `coin-holders-dev-long` | A long ticker beside the dev's balance | both |
+| `coin-holders-none` | A coin that nobody holds yet | both |
 | `coin-holders-changed` | Wallet balances moved between pages | both |
 | `coin-holders-more-pending` | Loading another page | both |
 | `coin-holders-more-retry` | Retry the next page | both |
@@ -1710,6 +1711,7 @@ The whole view: headline, map and groups.
 | `holders-map-days` | Holders tab on Map for a coin with past days | both |
 | `holders-map-past` | Holders tab on Map on a past day | both |
 | `holders-map-past-failed` | Holders tab on Map, a past day that couldn’t load | both |
+| `holders-map-empty` | Holders tab on Map for a coin with no holders | both |
 | `holders-map-loading` | Holders tab on Map while reading | both |
 | `holders-map-uncovered` | Holders tab on Map for a coin the engine does not cover | both |
 
