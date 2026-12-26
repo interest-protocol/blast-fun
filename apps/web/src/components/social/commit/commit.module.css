@@ -26,6 +26,8 @@
 .window > * { flex-shrink: 0; }
 .window > [data-transaction-form] { flex: 1 0 auto; }
 .windowDock { position: sticky; bottom: 0; z-index: 2; padding-block: 0.75rem 0.25rem; background: linear-gradient(to bottom, transparent, var(--card) 0.75rem); }
+.pageDock { position: sticky; bottom: calc(var(--shell-dock-clearance, 0px) + 0.25rem); z-index: 5; border-radius: var(--r-sm); background: var(--card); }
+.pageDock::before { content: ""; position: absolute; inset: -1rem 0 100%; background: linear-gradient(to bottom, transparent, var(--card)); pointer-events: none; }
 
 /*
  * On the presale's own page the form shows one thing at a time (Jose, 2026-12-25): a line between what you pay and what
