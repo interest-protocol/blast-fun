@@ -45,7 +45,7 @@ function BannerEditor({ launchId, cover }: Readonly<{ launchId: string; cover: C
   const reread = () => void client.invalidateQueries({ queryKey: key });
 
   const pick = usePicturePick({
-    getAccessToken, current: cover?.url ?? null, failed: BANNER_FAILED, onStored: (next) => void show(next),
+    getAccessToken, current: cover?.url ?? null, failed: BANNER_FAILED, onStored: (next: CreatorBanner["cover"]) => void show(next),
     onFailed: (error, open) => {
       if (!open) toast(error, { tone: "error" });
       reread();

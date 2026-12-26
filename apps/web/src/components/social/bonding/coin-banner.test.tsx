@@ -57,6 +57,7 @@ test("the creator replaces and removes the live banner; a server that can't chan
   const cover = (name: string) => ({ url: `https://blob.example/${name}.webp`, width: 1536, height: 512, source: { width: 1536, height: 512 } });
   let answer: { cover?: ReturnType<typeof cover> | null } = {};
   const unmounts: (() => void)[] = [];
+  const clients: ReturnType<typeof createTestQueryClient>[] = [];
   let changed: () => Response | Promise<Response> = () => Response.json({ launch_id: launchId, cover: cover("new") });
   let slow: Promise<void> | null = null;
   const links = () => Response.json({ launch_id: launchId, site: "", x_handle: "", telegram: "", docs_url: "", audit_url: "", ...answer });
@@ -78,6 +79,7 @@ test("the creator replaces and removes the live banner; a server that can't chan
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     const client = createTestQueryClient();
+    clients.push(client);
     unmounts.push(() => root.unmount());
     t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
     await act(async () => root.render(<AppRouterContext.Provider value={router}><QueryProvider client={client}>
@@ -115,7 +117,7 @@ test("the creator replaces and removes the live banner; a server that can't chan
   await waitFor(() => box.querySelector('button[aria-label="Upload banner"]'), "the empty box");
   assert.doesNotMatch(box.textContent ?? "", /Too many changes/);
   assert.equal(refreshed, 2);
-  await act(async () => { reread(); await new Promise((resolve) => setTimeout(resolve, 20)); });
+  await act(async () => { reread(); await settleQueries(clients.at(-1)!); });
   assert.equal(shown(), null, "a reread from before the removal does not bring the banner back");
 
   let answered: (answer: Response) => void = () => {};
