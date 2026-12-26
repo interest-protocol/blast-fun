@@ -49,13 +49,16 @@ export function publishMarket(coinType: string, read: MarketFigures | null): voi
 }
 
 /**
- * Sui's own price for the pool the page charts, after an order found the page's to be another. The ticket works from it
- * until the page has a new price; a page that already lost its price, or moved to another pool, keeps what it has.
+ * Sui's own price for the pool the page charts, after an order found the one it was `read` at to be another. The ticket
+ * works from it until the page has a new price, and each press asks Sui again. A page that has lost its price, or has
+ * another one by now, keeps what it has.
  */
-export function correctMarket({ coinType, poolKey }: Readonly<{ coinType: string; poolKey: string }>, now: Pick<MarketFigures, "cap" | "quotePerToken" | "quoteUsd">): void {
-  const current = state.markets.get(coinType);
-  if (!current || current.late || current.poolKey !== poolKey) return;
-  set({ ...state, markets: new Map(state.markets).set(coinType, { ...current, ...now, wrong: current.wrong ?? current.quotePerToken, observed: Date.now() }) });
+export function correctMarket(read: Readonly<{ coinType: string } & Pick<MarketFigures, "poolKey" | "quotePerToken">>, quotePerToken: number, quoteUsd: number | null): void {
+  const current = state.markets.get(read.coinType);
+  if (!current || current.late || current.poolKey !== read.poolKey || current.quotePerToken !== read.quotePerToken) return;
+  const usd = quoteUsd ?? current.quoteUsd;
+  const cap = current.cap * (quotePerToken / current.quotePerToken) * (usd && current.quoteUsd ? usd / current.quoteUsd : 1);
+  set({ ...state, markets: new Map(state.markets).set(read.coinType, { ...current, cap, quotePerToken, quoteUsd: usd, wrong: current.wrong ?? current.quotePerToken, observed: Date.now() }) });
 }
 
 /** The page's price dropped out. The figures leave the page, but a ticket someone is filling in stays up and waits for the next ones. */
@@ -98,9 +101,12 @@ export function publishSigner(signer: LaunchpadSigner | null): void {
   if (state.signer !== signer) set({ ...state, signer });
 }
 
+/** The coin's figures as they stand, outside a component. */
+export const marketNow = (coinType: string): PageMarket | null => state.markets.get(coinType) ?? null;
+
 /** What a ticket is filled in against: the live figures, or the last ones while the price is out (`late`), when nothing may be sent. */
 export function useTicketMarket(coinType: string | null | undefined): PageMarket | null {
-  return useSyncExternalStore(subscribe, () => (coinType ? state.markets.get(coinType) ?? null : null), () => null);
+  return useSyncExternalStore(subscribe, () => (coinType ? marketNow(coinType) : null), () => null);
 }
 
 export function useMarketFigures(coinType: string | null | undefined): MarketFigures | null {
