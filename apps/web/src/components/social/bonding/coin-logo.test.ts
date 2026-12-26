@@ -17,7 +17,7 @@ function server(answer: () => Response) {
 
 test("a GIF is sent as picked, so it keeps moving, and its stored address comes back", async () => {
   const { sent, options } = server(() => Response.json({ logo_url: stored }));
-  assert.deepEqual(await uploadCoinLogo(options, picked("image/gif", 2_000_000)), { url: stored });
+  assert.deepEqual(await uploadCoinLogo(options, picked("image/gif", 2_000_000)), { stored });
   assert.deepEqual(sent, [{ path: "/api/social/me/coin-logo", type: "image/gif", size: 2_000_000 }]);
 });
 

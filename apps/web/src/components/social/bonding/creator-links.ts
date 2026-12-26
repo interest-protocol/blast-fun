@@ -87,7 +87,10 @@ export function curveFeeCapOwnerQuery(capId: string) {
 }
 
 /** `capId`: null once the claim left no cap, absent while the launch itself is not read. */
-export type CreatorLinksGate = Readonly<{ launchId: string; visible: boolean; recipientPending: boolean; capId?: string | null }>;
+export type CreatorLinksGate = Readonly<{ launchId: string; visible: boolean; recipientPending: boolean; capId?: string | null;
+  /** The wallet was already seen to hold the metadata cap, which the server accepts by itself. */
+  verified?: boolean;
+}>;
 
 /** The refusals that say the rights are someone else's. Any other failed read says nothing about the viewer. */
 const NOT_THE_CREATOR = new Set(["not_creator_recipient", "blast_wallet_missing"]);
@@ -138,7 +141,8 @@ export function useCreatorLinks(gate: CreatorLinksGate) {
   const { launchId } = gate;
   const viewer = useSocialViewer();
   const getAccessToken = viewer.getAccessToken ?? noToken;
-  const creator = useLooksLikeCreator(gate);
+  const looksLikeCreator = useLooksLikeCreator({ ...gate, visible: gate.visible && !gate.verified });
+  const creator = gate.verified || looksLikeCreator;
   const links = useQuery({
     queryKey: queryKeys.me.creatorLinks(walletIdentityScope(viewer), launchId),
     queryFn: async ({ signal }) => {
