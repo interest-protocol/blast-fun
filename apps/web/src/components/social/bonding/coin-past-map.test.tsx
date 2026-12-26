@@ -213,6 +213,21 @@ test("a coin with no holders says so once, with nothing to share, and its earlie
   assert.doesNotMatch(host.textContent!, /No holders yet/);
 });
 
+test("a closed group takes focus back once, and new figures leave it where the reader went", async t => {
+  const { act, host, render, slider } = await mount(t);
+  const screen = (at: number) => <LinkedHolders links={grouped(at, [[1, 4], [2, 5]])} units={units} updatedAt={at}
+    days={{ first: LAST - 9, last: LAST, day: null, choose: () => {}, links: null, pending: false, failed: false, retry: () => {} }} />;
+  await render(screen(NOW_MS));
+  const row = () => host.querySelector<HTMLElement>("[data-anchor]")!;
+  await act(async () => { row().focus(); row().click(); });
+  const back = [...host.querySelectorAll("button")].find(button => button.textContent === "Map" && !button.hasAttribute("data-anchor") && button === document.activeElement)!;
+  await act(async () => back.click());
+  assert.ok(document.activeElement === row(), "Back lands on the group's row");
+  await act(async () => slider()!.focus());
+  await render(screen(NOW_MS + 15_000));
+  assert.ok(document.activeElement === slider(), "a live update takes no focus");
+});
+
 test("one finger holds the slider, and a drag cut short leaves it working", async t => {
   const { act, render, move, press, letGo } = await mount(t);
   const chosen: (number | null)[] = [];

@@ -218,11 +218,12 @@ function ClusterRows({ links, units, clusters, series, fresh, returnTo, onOpen, 
   onOpen: (cluster: HolderCluster) => void;
 }>) {
   const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    if (returnTo === null) return;
-    const anchor = links.clusters.find((cluster) => cluster.members.includes(returnTo))?.members[0];
+  const focusRow = useEffectEvent((wallet: string) => {
+    const anchor = links.clusters.find((cluster) => cluster.members.includes(wallet))?.members[0];
     if (anchor) list.current?.querySelector<HTMLElement>(`[data-anchor="${CSS.escape(anchor)}"]`)?.focus({ preventScroll: true });
-  }, [returnTo, links]);
+  });
+  // Once, as the group closes: new figures or another day must not take focus from where the reader is by then.
+  useEffect(() => { if (returnTo !== null) focusRow(returnTo); }, [returnTo]);
   const sales = salesKnown(links);
   return <div className={styles.rows}>
     <div className={styles.rowHead} aria-hidden="true"><span /><span /><span>Holds</span>{sales && <span title="Share of purchased tokens sold">Sold</span>}</div>
