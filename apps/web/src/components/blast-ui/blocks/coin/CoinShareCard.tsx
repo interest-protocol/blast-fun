@@ -98,13 +98,20 @@ function CardNote({ note, setNote }: Readonly<{ note: string; setNote: (note: st
 
 type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;
 
-/** How long an open card holds the market cap's place for the headline's price; then it takes the page's figures as they are, unless they are old (`capLate`). */
+/** How long an open card holds the market cap's place for the headline's price; then it takes the page's figures as they are, but none that is old (`capLate`). */
 const CAP_WAIT_MS = 5_000;
+
+/** The cards without their leading figure, which the page only keeps from before. */
+function withoutLead({ coin, risk }: Shown): Shown {
+  const byPrice = coin.cap === null && coin.price != null;
+  return { risk, coin: { ...coin, capPending: false, cap: null, price: byPrice ? "—" : null } };
+}
 
 /** An open sheet's cards once the page has something newer they must state; null while they stand as they are. */
 function retakenCards(shown: Shown, page: Shown, kind: CardKind, waitedOut: boolean): Shown | null {
   if (page.coin.ownTrade !== shown.coin.ownTrade) return page;
-  if (shown.coin.capPending && (!page.coin.capPending || (waitedOut && !page.coin.capLate))) return { ...page, coin: { ...page.coin, capPending: false } };
+  if ((shown.coin.capPending || shown.coin.capLate) && !page.coin.capPending) return page;
+  if (shown.coin.capPending && waitedOut) return page.coin.capLate ? withoutLead(page) : { ...page, coin: { ...page.coin, capPending: false } };
   // The page had no checks when the cards were last taken: the chosen risk card returns with them.
   if (kind === "risk" && !shown.risk && page.risk) return { ...shown, risk: page.risk };
   return null;
@@ -141,7 +148,7 @@ function useShareSheet(model: CoinShareModel, risk: CoinRiskModel | null) {
   const logo = useCardLogo(card.coinType, card.iconUrl, shown !== null);
   const ref = useRef<SVGSVGElement>(null);
   const name = riskCard ? riskFileName(card.symbol) : cardFileName(card.symbol);
-  const key = shown && !waiting && !logo.pending ? JSON.stringify([opened, card.ownTrade, kind, riskCard ? null : note, logo.png ? 1 : 0]) : null;
+  const key = shown && !waiting && !logo.pending ? JSON.stringify([opened, card.ownTrade, kind, riskCard ? null : note, logo.png ? 1 : 0, card.cap, card.price]) : null;
   const made = useCardFile(ref, key, name);
   function open() {
     setOpened(opened + 1);

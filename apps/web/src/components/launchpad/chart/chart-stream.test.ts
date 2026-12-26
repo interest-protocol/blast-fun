@@ -1192,6 +1192,37 @@ test("an untraded pool's empty history outlasts a hidden tab, marked, until live
   }
 });
 
+// This fails if an untraded coin's price goes for good on a healthy stream because its history's own stamp is old.
+test("live data confirms an untraded pool by a read with an old stamp, and its end ends that", async () => {
+  for (const historyFirst of [false, true]) {
+    const s = setup([CURVE], undefined, null, false);
+    const empty: ChartPoolRead = { page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(10) } };
+    s.client.start();
+    s.source().ready(10);
+    s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+    s.loads.shift()!.resolve(empty);
+    await settle();
+    s.show(false);
+    fire(s, 15_000);
+    s.advance(150_000);
+    s.show(true);
+    const confirm = () => {
+      s.source().ready(10);
+      s.source().emit("hint", { type: "hello", provenance: wireProvenance(150_010) });
+    };
+    if (!historyFirst) confirm();
+    s.loads.shift()!.resolve(empty);
+    await settle();
+    if (historyFirst) confirm();
+    for (const load of s.loads.splice(0)) load.resolve(empty);
+    await settle();
+    assert.deepEqual(chartPriceRead(CURVE), { price: null, provenance: provenance(10), coveredByLive: true });
+    s.source().emit("status", { state: "stale" });
+    assert.equal(chartPriceRead(CURVE), null, "no longer covered, no longer confirmed");
+    s.client.stop();
+  }
+});
+
 // This fails if a trade still waiting for a frame when the tab was hidden shows on return as current, or blanks the price.
 test("a trade that a hidden tab never painted is the price it keeps", async () => {
   const s = setup([CURVE], undefined, null, false);

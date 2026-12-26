@@ -21,7 +21,7 @@ export type CoinShareModel = Readonly<{
   price?: string | null;
   /** The page's headline still waits for its price, so an opened card holds the leading figure's place for it. */
   capPending?: boolean;
-  /** The headline only keeps an old price while live data returns: the card waits however long that takes. */
+  /** The headline only keeps an old price while live data returns: a card never states it, and takes the live one when it lands. */
   capLate?: boolean;
   /** The checkpoint of the viewer's own latest trade: a new one makes an open card take the figures again. */
   ownTrade?: number | null;

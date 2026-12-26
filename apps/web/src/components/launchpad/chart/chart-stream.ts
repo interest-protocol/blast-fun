@@ -601,6 +601,8 @@ export class ChartStream {
       for (const item of buffered) this.apply(key, item.frame, item.chars, false);
     }
     this.publishPool(key);
+    // Live data stands behind a kept absence however old the read's own stamp.
+    if (chartPriceRead(key)?.retained) this.holdLiveEmptyPrice(key, pool);
     if (follow && this.caughtUp()) this.options.onStatus?.("streaming");
   }
 
@@ -674,6 +676,7 @@ export class ChartStream {
     pool.cancelPriceExpiry?.();
     pool.cancelPriceExpiry = null;
     pool.priceHeld = true;
+    pool.priceKept = false;
     publishChartPrice(key, { price: null, provenance: pool.section.provenance, coveredByLive: true });
     return true;
   }

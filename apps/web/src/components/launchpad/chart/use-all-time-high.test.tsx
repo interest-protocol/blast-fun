@@ -260,6 +260,28 @@ test("each live trade raises the high at the quote coin's price of its arrival, 
   await unmount();
 });
 
+// This fails if a trade that lands before the quote coin's rate returns sets a dollar high at the old rate, which stays.
+test("a trade at an old rate raises no dollar high", async () => {
+  const { CurrencyContext } = await import("#web/components/blast-ui/blocks/coin/price-currency.ts");
+  const client = new QueryClient();
+  const { render, unmount } = await mount(client);
+  function Page({ price, trade }: Readonly<{ price: string; trade: CandleTrade | null }>) {
+    useRaiseAllTimeHigh("0x1::a::A", price, .003);
+    useRaiseHighByTrade("0x1::a::A", trade, "3", 3, true);
+    return null;
+  }
+  const at = async (price: string, late: boolean) => {
+    const trade = { poolKey: "cetus:0x1", receivedAt: 1, trade: { cursor: price, price, timestampMs: Number(price) } } as unknown as CandleTrade;
+    await render(<CurrencyContext value={{ late } as never}><Page price={price} trade={trade} /></CurrencyContext>);
+    return client.getQueryData<LifetimeHigh>(key);
+  };
+  client.setQueryData(key, { price: "10", usd: .01 });
+  await at("9", true);
+  assert.deepEqual(await at("12", true), { price: "12", usd: .01 });
+  assert.equal((await at("11", false))?.usd, 11 * .003);
+  await unmount();
+});
+
 test("a visit keeps the highs it saw before the one now: the first read's, and the last of each hour that raised it", async () => {
   const client = new QueryClient();
   const { act, render, unmount } = await mount(client);
