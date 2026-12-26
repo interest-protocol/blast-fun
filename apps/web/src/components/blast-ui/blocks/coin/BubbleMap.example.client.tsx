@@ -16,10 +16,10 @@ const NOBODY: ReadonlySet<string> = new Set();
 const nothing = () => undefined;
 
 export function BubbleMapExample() {
-  const [well, shape] = useMapShape();
+  const { box, shape, wide } = useMapShape();
   const svg = useRef<SVGSVGElement>(null);
   const transform = useRef(zoomIdentity);
   const placed = useMemo(() => placeHolders(links, shape, null), [shape]);
-  return <div ref={well}><BubbleMap svg={svg} transform={transform} links={links} units={LINKED_UNITS} placed={placed} series={series} names={LINKED_NAMES} dev={LINKED_DEV}
+  return <div ref={box}><BubbleMap svg={svg} wide={wide} transform={transform} links={links} units={LINKED_UNITS} placed={placed} series={series} names={LINKED_NAMES} dev={LINKED_DEV}
     listed={listed} filter={NO_FILTER} selected={null} joined={NOBODY} linked={NOBODY} onSelect={nothing} onBusy={nothing} /></div>;
 }

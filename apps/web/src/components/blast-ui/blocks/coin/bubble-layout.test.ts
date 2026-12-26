@@ -61,3 +61,10 @@ test("the shape shows the whole map at once: tall on a phone, wide in a short wi
   assert.equal(shapeFor(358, 844), .8);
   assert.ok(shapeFor(850, 700) > shapeFor(850, 1000));
 });
+
+test("a holder who joins on the spot where another stands gets one of its own", () => {
+  const frame = frameOf(1);
+  const alone = layoutBubbles([{ id: "a", size: 100 }], frame);
+  const joined = layoutBubbles([{ id: "a", size: 100 }, { id: "b", size: 10 }], frame, alone);
+  assert.ok(overlap(joined) < .1, `they overlap by ${overlap(joined)}`);
+});

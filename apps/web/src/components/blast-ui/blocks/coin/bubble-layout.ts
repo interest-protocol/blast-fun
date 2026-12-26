@@ -1,4 +1,3 @@
-import { forceCollide, forceSimulation, forceX, forceY, type SimulationNodeDatum } from "d3-force";
 import { packEnclose, packSiblings } from "d3-hierarchy";
 
 /**
@@ -67,7 +66,7 @@ const BUTTONS_NARROW = [[6, 6, 8], [17, 6, 8], [25, 5, 6.5]] as const;
 const CORNER = { wide: 260, narrow: 440 };
 const narrow = (frame: Frame) => frame.width < frame.height;
 
-type Body = SimulationNodeDatum & { r: number; members: { id: string; r: number; dx: number; dy: number }[] };
+type Body = { x: number; y: number; r: number; members: { id: string; r: number; dx: number; dy: number }[] };
 
 export const frameOf = (shape: Shape): Frame => ({ width: HEIGHT * shape, height: HEIGHT });
 
@@ -94,13 +93,13 @@ function bodies(items: readonly BubbleInput[], scale: number, frame: Frame): Bod
   const loose: Body[] = [];
   for (const item of items) {
     if (item.group) grouped.set(item.group, [...grouped.get(item.group) ?? [], item]);
-    else loose.push({ r: radius(item) + GAP / 2, members: [{ id: item.id, r: radius(item), dx: 0, dy: 0 }] });
+    else loose.push({ x: 0, y: 0, r: radius(item) + GAP / 2, members: [{ id: item.id, r: radius(item), dx: 0, dy: 0 }] });
   }
   const together = [...grouped.values()].map((members): Body => {
     const circles = [...members].sort((a, b) => b.size - a.size).map((item) => ({ id: item.id, x: 0, y: 0, size: radius(item), r: radius(item) + LINE / 2 }));
     packSiblings(circles);
     const around = packEnclose(circles);
-    return { r: around.r - LINE / 2 + MARGIN, members: circles.map(({ id, x, y, size }) => ({ id, r: size, dx: x - around.x, dy: y - around.y })) };
+    return { x: 0, y: 0, r: around.r - LINE / 2 + MARGIN, members: circles.map(({ id, x, y, size }) => ({ id, r: size, dx: x - around.x, dy: y - around.y })) };
   });
   return [...together, ...loose];
 }
@@ -142,35 +141,89 @@ function seed(rows: Body[], frame: Frame, previous: BubbleLayout | null) {
   return rows;
 }
 
-const touching = (rows: readonly Body[], fixed: readonly Body[]) => rows.some((a, i) => [...rows.slice(0, i), ...fixed].some((b) =>
-  Math.hypot(a.x! - b.x!, a.y! - b.y!) < a.r + b.r - GAP - TOUCHING));
+/** Where the discs are and how fast they move, as plain numbers: the first `free` are bubbles, the rest are fixed. */
+type Discs = Readonly<{ x: Float64Array; y: Float64Array; vx: Float64Array; vy: Float64Array; r: Float64Array; free: number }>;
+
+export function discs(rows: readonly Readonly<{ x: number; y: number; r: number }>[], buttons: readonly (readonly [x: number, y: number, r: number])[] = []): Discs {
+  return {
+    x: Float64Array.from([...rows.map(({ x }) => x), ...buttons.map(([x]) => x)]), y: Float64Array.from([...rows.map(({ y }) => y), ...buttons.map(([, y]) => y)]),
+    r: Float64Array.from([...rows.map(({ r }) => r), ...buttons.map(([, , r]) => r)]),
+    vx: new Float64Array(rows.length + buttons.length), vy: new Float64Array(rows.length + buttons.length), free: rows.length,
+  };
+}
+
+/**
+ * Turns every two discs that will overlap away from each other, the larger one less. It is d3's `forceCollide` over
+ * every pair: a few hundred discs are compared several times faster than d3 builds and walks its tree of them, and
+ * that tree was most of the wait for a map. With thousands of discs on one map, d3's would win again.
+ */
+export function part({ x, y, vx, vy, r }: Discs) {
+  const count = x.length;
+  for (let i = 0; i < count; i += 1) {
+    const [xi, yi, ri] = [x[i]! + vx[i]!, y[i]! + vy[i]!, r[i]!];
+    for (let j = i + 1; j < count; j += 1) {
+      const reach = ri + r[j]!;
+      let dx = xi - x[j]! - vx[j]!;
+      if (dx >= reach || dx <= -reach) continue;
+      let dy = yi - y[j]! - vy[j]!;
+      // Two on the very same spot have no way to go, so each pair is given one.
+      if (dx === 0 && dy === 0) [dx, dy] = [Math.cos(j) * 1e-6, Math.sin(j) * 1e-6];
+      const apart = dx * dx + dy * dy;
+      if (apart >= reach * reach) continue;
+      const push = reach / Math.sqrt(apart) - 1;
+      const give = r[j]! * r[j]! / (ri * ri + r[j]! * r[j]!);
+      vx[i]! += dx * push * give;
+      vy[i]! += dy * push * give;
+      vx[j]! -= dx * push * (1 - give);
+      vy[j]! -= dy * push * (1 - give);
+    }
+  }
+}
+
+function touching({ x, y, r, free }: Discs) {
+  for (let i = 0; i < free; i += 1) for (let j = i + 1; j < x.length; j += 1) {
+    if (Math.hypot(x[i]! - x[j]!, y[i]! - y[j]!) < r[i]! + r[j]! - GAP - TOUCHING) return true;
+  }
+  return false;
+}
+
+/** One step: what pulls, what pushes, then every bubble moves and stays inside the frame. */
+function step(all: Discs, frame: Frame, pull: ((i: number) => readonly [x: number, y: number]) | null, pushes: number) {
+  const { x, y, vx, vy, r, free } = all;
+  if (pull) for (let i = 0; i < free; i += 1) {
+    const [px, py] = pull(i);
+    vx[i]! += (frame.width / 2 - x[i]!) * px;
+    vy[i]! += (frame.height / 2 - y[i]!) * py;
+  }
+  for (let push = 0; push < pushes; push += 1) part(all);
+  for (let i = 0; i < free; i += 1) {
+    vx[i]! *= SLOWING;
+    vy[i]! *= SLOWING;
+    x[i] = clamp(x[i]! + vx[i]!, r[i]! + EDGE, frame.width - r[i]! - EDGE);
+    y[i] = clamp(y[i]! + vy[i]!, r[i]! + EDGE, frame.height - r[i]! - EDGE);
+  }
+  // The buttons never move.
+  vx.fill(0, free);
+  vy.fill(0, free);
+}
+
+/** The speed a bubble keeps from one step to the next. */
+const SLOWING = .55;
 
 /** Whether every bubble found room of its own. */
 function settle(rows: Body[], frame: Frame): boolean {
-  const walls = () => {
-    for (const row of rows) {
-      row.x = clamp(row.x!, row.r + EDGE, frame.width - row.r - EDGE);
-      row.y = clamp(row.y!, row.r + EDGE, frame.height - row.r - EDGE);
-    }
-  };
   const wide = frame.width / frame.height;
-  const buttons = (narrow(frame) ? BUTTONS_NARROW : BUTTONS).map(([right, foot, r]): Body => ({ r, members: [], fx: frame.width - right, fy: frame.height - foot }));
-  const apart = forceCollide<Body>((row) => row.r);
-  const simulation = forceSimulation([...rows, ...buttons]).alphaDecay(1 - .02 ** (1 / TICKS)).velocityDecay(.45)
-    .force("x", forceX<Body>(frame.width / 2).strength((row) => (row.members.length > 1 ? .12 : .035) / wide ** 2))
-    .force("y", forceY<Body>(frame.height / 2).strength((row) => row.members.length > 1 ? .12 : .035))
-    .force("collide", apart)
-    .stop();
-  for (let tick = 0; tick < TICKS + REST; tick += 1) {
-    if (tick === TICKS) {
-      simulation.force("x", null).force("y", null);
-      apart.iterations(2);
-    }
-    if (tick >= TICKS && tick % 4 === 0 && !touching(rows, buttons)) return true;
-    simulation.tick();
-    walls();
+  const all = discs(rows, (narrow(frame) ? BUTTONS_NARROW : BUTTONS).map(([right, foot, r]) => [frame.width - right, frame.height - foot, r] as const));
+  let clear = false;
+  for (let tick = 0; tick < TICKS + REST && !clear; tick += 1) {
+    // The pull to the middle fades out over the first steps.
+    const heat = .02 ** ((tick + 1) / TICKS);
+    if (tick < TICKS) step(all, frame, i => rows[i]!.members.length > 1 ? [.12 * heat / wide ** 2, .12 * heat] : [.035 * heat / wide ** 2, .035 * heat], 1);
+    else step(all, frame, null, 2);
+    clear = tick >= TICKS - 1 && (tick + 1) % 4 === TICKS % 4 && !touching(all);
   }
-  return !touching(rows, buttons);
+  rows.forEach((row, i) => { [row.x, row.y] = [all.x[i]!, all.y[i]!]; });
+  return clear || !touching(all);
 }
 
 const sameWallets = (items: readonly BubbleInput[], previous: BubbleLayout) =>
@@ -191,5 +244,5 @@ export function layoutBubbles(items: readonly BubbleInput[], frame: Frame, previ
     scale *= TIGHTER;
     rows = bodies(items, scale, frame);
   }
-  return { frame, scale, fitting, groups, turn: (previous?.turn ?? 0) + 1, bubbles: new Map(rows.flatMap(({ x = 0, y = 0, members }) => members.map(({ id, r, dx, dy }) => [id, { id, r, x: x + dx, y: y + dy }]))) };
+  return { frame, scale, fitting, groups, turn: (previous?.turn ?? 0) + 1, bubbles: new Map(rows.flatMap(({ x, y, members }) => members.map(({ id, r, dx, dy }) => [id, { id, r, x: x + dx, y: y + dy }]))) };
 }

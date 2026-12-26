@@ -189,3 +189,22 @@ test("empty distribution samples do not send a trader away from the links view",
   assert.doesNotMatch(doc.body.textContent!, /Distributions/);
   assert.match(doc.body.textContent!, /Since last visit/);
 });
+
+test("a map's first drawing already has its words", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+  const before = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")!;
+  Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get: () => 1_000 });
+  const client = createTestQueryClient();
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    client.clear();
+    Object.defineProperty(Element.prototype, "clientWidth", before);
+  });
+  await act(async () => root.render(withQueryClient(client, <DistributionMap snapshot={sample} units={units} dev={null} />)));
+  assert.ok(host.querySelectorAll("[data-label][data-shown]").length > 0);
+});

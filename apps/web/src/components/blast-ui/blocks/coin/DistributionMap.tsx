@@ -41,7 +41,7 @@ type PlotBubble = Readonly<{
 
 /** Bubbles with no ties to draw, on the same stage and in the same look as the wallet map. The picker beside it is the keyboard path to each. */
 function BubblePlot({ bubbles, label, selected, onChange }: Choice & Readonly<{ bubbles: readonly PlotBubble[]; label: string }>) {
-  const [well, shape] = useMapShape();
+  const { box, shape, wide } = useMapShape();
   const defs = `plot-${useId().replace(/[^\w-]/g, "")}`;
   // Only sizes place bubbles: a new measure or name keeps every one where it is.
   const sizes = JSON.stringify(bubbles.map(({ id, size }) => [id, size]));
@@ -50,8 +50,8 @@ function BubblePlot({ bubbles, label, selected, onChange }: Choice & Readonly<{ 
   const placed = useMemo(() => [...layout.bubbles.values()], [layout]);
   const { bubbles: discs, grip, pulling, onPointerDownCapture } = useBubbleDrag(placed, width, height);
   const byId = new Map(bubbles.map(bubble => [bubble.id, bubble]));
-  return <div ref={well} className={styles.stage}>
-    <MapStage frame={layout.frame} shape={shape} label={label} drawn={bubbles} onPointerDownCapture={onPointerDownCapture} defs={<Bodies id={defs} />}>
+  return <div ref={box} className={styles.stage}>
+    <MapStage frame={layout.frame} shape={shape} wide={wide} label={label} drawn={bubbles} onPointerDownCapture={onPointerDownCapture} defs={<Bodies id={defs} />}>
       <g {...grip} data-pulling={pulling || undefined}>
         {discs.map(({ id, x, y, r }, index) => {
           const { size, shown = size, title, share: words, hue, empty } = byId.get(id)!;

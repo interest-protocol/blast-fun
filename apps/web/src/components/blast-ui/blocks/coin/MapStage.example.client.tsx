@@ -8,9 +8,9 @@ import { BubbleLabel, MapStage, useMapShape } from "./MapStage.tsx";
 const SHARES = [12, 7, 4, 2.5, 1.2, .6];
 
 export function MapStageExample() {
-  const [well, shape] = useMapShape();
+  const { box, shape, wide } = useMapShape();
   const { frame, bubbles } = useMemo(() => layoutBubbles(SHARES.map(size => ({ id: String(size), size })), frameOf(shape)), [shape]);
-  return <div ref={well}><MapStage frame={frame} shape={shape} label="Six wallets" drawn={bubbles} defs={<Bodies id="map-stage" />}>
+  return <div ref={box}><MapStage frame={frame} shape={shape} wide={wide} label="Six wallets" drawn={bubbles} defs={<Bodies id="map-stage" />}>
     {[...bubbles.values()].map(({ id, x, y, r }) => <g key={id} transform={`translate(${x} ${y})`}>
       <Back r={r} /><circle r={r} fill="url(#map-stage-none)" /><BubbleLabel r={r} share={id + "%"} />
     </g>)}

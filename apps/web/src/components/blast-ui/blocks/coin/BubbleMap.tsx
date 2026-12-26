@@ -125,7 +125,9 @@ function pulledTies(resting: TieShapes, moved: TieShapes, seen: ReadonlySet<stri
   return { lines: new Map([...[...resting.lines].filter(([, line]) => hidden(line)), ...moved.lines]), shared: [...resting.shared.filter(hidden), ...moved.shared] };
 }
 
-export function BubbleMap({ links, units, transform, placed, series, names, dev, listed, filter, selected, joined, linked, onSelect, onBusy, svg }: Readonly<{
+export function BubbleMap({ links, units, wide, transform, placed, series, names, dev, listed, filter, selected, joined, linked, onSelect, onBusy, svg }: Readonly<{
+  /** From `useMapShape`. */
+  wide: RefObject<number>;
   transform: RefObject<ZoomTransform>; links: CoinLinks; units: LinkedUnits; placed: Placed; series: ReadonlyMap<number, string>;
   names: ReadonlyMap<string, string>; dev: string | null;
   /** The groups, ties and payments the filters keep: the rest dims or is not drawn. */
@@ -201,7 +203,7 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
   const drawn = useMemo(() => ({ nodes, links, labels, names, services }), [nodes, links, labels, names, services]);
   const turn = placed.layout.turn;
 
-  return <MapStage frame={placed.layout.frame} shape={placed.shape} label={linkedHeadline(links)} transform={transform} ref={svg} drawn={drawn} className={styles.map}
+  return <MapStage frame={placed.layout.frame} shape={placed.shape} wide={wide} label={linkedHeadline(links)} transform={transform} ref={svg} drawn={drawn} className={styles.map}
     onView={(at, pixels) => {
       scale.current = pixels;
       follow([...over.current?.children ?? []] as HTMLElement[], { width, height }, at, pixels);
@@ -236,13 +238,14 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
         <line {...line} className={styles.tie} data-tie="" />
       </g>)}
       {edges.map((edge) => {
-        const path = listed.links.has(edge.key) ? flowPath(edge) : null;
-        if (!path) return null;
-        return <g key={edge.key} className={clsx(styles.edge, seriesTone)} data-series={series.get(edge.cluster) ?? "rest"} data-cluster={edge.cluster} data-new={linked.has(edge.key) || undefined}
+        if (!listed.links.has(edge.key)) return null;
+        // Two wallets pulled together leave no room for the arrow. It is hidden, not taken out: that restyles the page.
+        const path = flowPath(edge);
+        return <g key={edge.key} data-off={!path || undefined} className={clsx(styles.edge, seriesTone)} data-series={series.get(edge.cluster) ?? "rest"} data-cluster={edge.cluster} data-new={linked.has(edge.key) || undefined}
           onClick={() => onSelect({ kind: "cluster", anchor: edge.source.address })}>
-          <path d={path.line} className={styles.hit} />
-          <path d={path.line} className={styles.flow} data-kind={edge.kind} />
-          <path d={path.head} className={styles.arrow} />
+          <path d={path?.line} className={styles.hit} />
+          <path d={path?.line} className={styles.flow} data-kind={edge.kind} />
+          <path d={path?.head} className={styles.arrow} />
         </g>;
       })}
     </g>
