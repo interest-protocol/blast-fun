@@ -182,6 +182,8 @@ test("the desktop portfolio marks the list busy before revealing the decorative 
     await act(async () => root.render(<DesktopBalance header={header} tokens={tokens} onWallet={noop} portfolio={{ ...view, coins: [] }} />));
     assert.equal(list.hasAttribute("aria-busy"), false);
     assert.equal(list.querySelectorAll(".k-sk-visual").length, 0);
+    // With no coins, Deposit is the one main action.
+    assert.deepEqual([...document.querySelectorAll("[data-pf-io].pri")].map((button) => button.textContent), ["Deposit"]);
   } finally {
     await dispose();
   }

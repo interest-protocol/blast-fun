@@ -1,7 +1,7 @@
 import { HIDDEN_AMOUNT, shortAddress } from "@blast/core/web/format.ts";
 import { coinDisplayAlias } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { formatVestingAmount, vestingPath } from "@blast/core/modules/vesting/model.ts";
-import { compactVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { compactVestingAmount, listVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, duration, lockState, payable, timeline, timing, upcoming, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { releaseDate } from "#web/lib/vesting/discovery.ts";
 import { vestingDate } from "#web/lib/vesting/schedule-display.ts";
@@ -61,7 +61,7 @@ function NextUnlock({ row, now, hidden, explore, href }: RowProps) {
   const when = timing(row, now, next);
   const payout = when === "Streaming" ? null : next;
   const title = payout ? vestingDate(payout.time) : undefined;
-  const amount = payout && (hidden ? HIDDEN_AMOUNT :
+  const amount = payout && row.coin_decimals !== null && (hidden ? HIDDEN_AMOUNT :
     <span title={formatVestingAmount(payout.amount, row.coin_decimals)}>+{compactVestingAmount(payout.amount, row.coin_decimals)}</span>);
   if (explore) return <div className={styles.next} title={title}>
     {payout && <>
@@ -118,7 +118,7 @@ export function VestingList({ rows, now, wallet, hidden = false, onCoin = false,
       if (atoms === undefined) return "—";
       const n = BigInt(atoms);
       const scale = row.coin_decimals;
-      return <span title={formatVestingAmount(n, scale)}>{compactVestingAmount(n, scale)}</span>;
+      return <span title={scale === null ? undefined : formatVestingAmount(n, scale)}>{listVestingAmount(n, scale)}</span>;
     };
     const state = lockState(row);
 

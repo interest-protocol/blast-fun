@@ -101,6 +101,7 @@ test("each preview represents its own active lock even when several share a coin
   assert.match(coins[2]!.path!, /H71V32H74V2$/);
   assert.deepEqual(lockedSchedules([row, single], 10000n), []);
   assert.deepEqual(lockedSchedules([row], 2000n), []);
+  assert.deepEqual(lockedSchedules([{ ...row, coin_decimals: null }], 3000n), []);
   assert.equal(releaseDate(1796083200000n, 1796083100000n), "1 Dec");
   assert.equal(releaseDate(1796083200000n, 0n), "1 Dec ’26");
 });
