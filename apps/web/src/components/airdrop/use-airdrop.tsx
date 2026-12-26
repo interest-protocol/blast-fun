@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
@@ -115,7 +115,7 @@ export function useAirdrop(concurrency: number) {
   /** The earlier airdrop this wallet was just told about: while that shows, the next press leaves it behind. */
   const [leaves, setLeaves] = useState<Readonly<{ sender: string; id: string }> | null>(null);
   const replaces = error !== null && leaves?.sender === sender ? leaves.id : null;
-  /** An airdrop a later one took over: none of its batches can land any more, so it may be cleared. */
+  /** An airdrop a later one took over. Its sender was told how much of it paid, so it may be cleared. */
   const [replaced, setReplaced] = useState<string | null>(null);
 
   const estimate = useGasEstimate(sender, coin?.coinType ?? null, issue === null && !run ? parsed.recipients : null, transactions);
@@ -132,6 +132,9 @@ export function useAirdrop(concurrency: number) {
 
   // A second click lands before React re-renders `running`: this ref stops it starting a second send.
   const starting = useRef(false);
+  /** The wallet the page shows now, for an answer that arrives after a switch. */
+  const shownSender = useRef(sender);
+  useEffect(() => { shownSender.current = sender; }, [sender]);
   function start(): Promise<void> {
     if (running || starting.current || !sender) return Promise.resolve();
     starting.current = true;
@@ -167,6 +170,7 @@ export function useAirdrop(concurrency: number) {
     if (!(await beforeTransaction("Airdrop"))) return;
     setRunning(true);
     setError(null);
+    setLeaves(null);
     const owner = prepared.sender;
     const sameViewer = captureViewer();
     const outcome = await withAirdropLock(owner, async () => {
@@ -180,7 +184,6 @@ export function useAirdrop(concurrency: number) {
       setRun(current);
       // What this tab saw on an earlier try is over: the record says who is paid.
       setPhases(new Map());
-      setLeaves(null);
       return runAirdrop(current, {
         // This browser showed its own last airdrop as paid, so nobody has to be asked about that one.
         claim: airdropClaim(viewer.getAccessToken ?? noToken, current, replaces ?? (fresh ? kept?.id ?? null : null)),
@@ -199,19 +202,22 @@ export function useAirdrop(concurrency: number) {
         measuredBudget: fresh && estimate.data?.key === firstBatchKey(parsed.recipients) ? estimate.data.budget : undefined,
       }).catch((failure: unknown) => {
         if (failure instanceof AirdropHeld) {
-          if (failure.earlier) setLeaves({ sender: owner, id: failure.earlier });
-          if (failure instanceof AirdropReplaced) setReplaced(current.id);
+          const shown = shownSender.current === owner;
+          if (shown && failure.earlier) setLeaves({ sender: owner, id: failure.earlier });
+          if (shown && failure instanceof AirdropReplaced) setReplaced(current.id);
           // A new airdrop held before its first batch stays a draft: there is nothing to resume.
           const kept = fresh ? readSavedRun(owner) : null;
           if (kept?.id === current.id && kept.batches.every((record) => !record.digest)) {
             forgetRun(owner);
             setRun((shown) => (shown?.id === current.id ? null : shown));
           }
+          // It is about the other wallet's airdrops, and Resume there asks again.
+          if (!shown) return "";
         }
         return failure instanceof AirdropStopped ? failure.message : buildError(failure);
       });
     });
-    setError(typeof outcome === "string" ? outcome : runProblem(outcome));
+    setError(typeof outcome === "string" ? outcome || null : runProblem(outcome));
     setRunning(false);
     // Every wallet paid: their list clears itself. The run stays kept as paid, so a stale tab's Resume finds
     // nothing to send; the next airdrop overwrites it.

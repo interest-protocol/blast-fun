@@ -93,7 +93,7 @@ export class AirdropHeld extends AirdropStopped {
   }
 }
 
-/** A later airdrop took this one's place: it may send nothing more, and none of its batches can still land. */
+/** A later airdrop took this one's place: it may send nothing more, and Sui has answered for what it sent. */
 export class AirdropReplaced extends AirdropHeld {}
 
 export function runRecipients(run: Pick<AirdropRun, "recipients">): Recipient[] {
