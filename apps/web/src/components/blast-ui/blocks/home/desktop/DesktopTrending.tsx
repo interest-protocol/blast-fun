@@ -23,6 +23,7 @@ import { SkeletonRows } from "../../../kit/KitSkeleton.tsx";
 import { launchStage } from "../RowProgress.tsx";
 import { RankMotion } from "../RankMotion.tsx";
 import { trendingShape, type TrendingWait } from "./trending-shape.ts";
+import { HeldNews } from "../HeldNews.tsx";
 import { useRankHold } from "../use-rank-hold.ts";
 import { sameCoin, writtenCoin } from "../same-coin.ts";
 import { FirstBuyCue, RecentVolume } from "../CoinActivity.tsx";
@@ -122,7 +123,7 @@ type Head = Readonly<{ key: TrendingColumn | null; label: string; cls: string; s
 
 export function DesktopTrending({ label, timeframe, other, liquidity, rows, rankGroup, motionVersion = 0, sort, sortable, wait, onBodyHeight, onSort, onQuickBuy }: DesktopTrendingProps) {
   const group = `${timeframe}:${motionVersion}`;
-  const { rows: shown, inactive, controls, anchor } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group);
+  const { rows: shown, inactive, controls, anchor, news } = useRankHold(rows, (row) => row.coin.key, rankGroup ?? group);
   const waiting = wait !== undefined;
   const { tableRef, skeletonRef } = useBodyHeight(waiting, group, wait?.height ?? 0, onBodyHeight);
   // Liquidity and Holders keep their columns whatever the rows hold, so a column never pops in
@@ -136,7 +137,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
     <div aria-label={label} className={clsx("tr-tbl", styles.withStats, !liquidity && styles.noLiq, shownSort?.key === "price" && styles.byPrice, (shownSort?.key === "net" || shownSort?.key === "dev") && styles.bySideStat, hasBuy && styles.withBuy)} aria-busy={waiting || undefined} ref={tableRef} role="table">
       <TrendingHeader heads={heads} sort={shownSort} sortable={sortable} onSort={onSort} />
       {wait ? <div aria-hidden="true" ref={skeletonRef}><SkeletonRows count={wait.rows} label={`Loading ${label}`} /></div>
-        : <RankMotion anchor={anchor} group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>
+        : <><HeldNews news={news} /><RankMotion anchor={anchor} group={group} order={JSON.stringify(shown.map((row) => row.coin.key))} role="rowgroup" {...controls}>
         {shown.map(({ buyMode, ...row }) => {
           const missing = inactive.has(row.coin.key);
           return <div data-list-row={row.coin.key} data-stat={row.watch?.key} ref={missing ? undefined : row.watch?.ref} inert={missing} key={row.coin.key} role="presentation">
@@ -146,7 +147,7 @@ export function DesktopTrending({ label, timeframe, other, liquidity, rows, rank
             </RowBuyMode>
           </div>;
         })}
-      </RankMotion>}
+      </RankMotion></>}
     </div>
     {/* The skeleton is hidden from assistive tech; this one line says a new order is on its way. */}
     <span className="sr-only" role="status">{waiting ? `Loading ${label}` : ""}</span>

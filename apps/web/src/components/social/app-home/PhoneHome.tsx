@@ -28,6 +28,7 @@ import { useTabMotion, type TabMotion } from "#web/components/blast-ui/kit/Under
 import { PhoneTabs, type PhoneHomeTab, type PhoneTabsFilter } from "#web/components/blast-ui/blocks/home/phone/PhoneTabs.tsx";
 import { TrendingBar } from "#web/components/blast-ui/blocks/home/phone/TrendingBar.tsx";
 import { RankMotion } from "#web/components/blast-ui/blocks/home/RankMotion.tsx";
+import { HeldNews } from "#web/components/blast-ui/blocks/home/HeldNews.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
@@ -314,9 +315,9 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
   const { personal, lanes: earned, figuresOf: rowFigures, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf, pops: trades.pops, observe: observeBoard }, { nowMs, tradeHistory });
   const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status);
 
-  const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey);
+  const { shown, ranks } = useLaneHold(lanes, home.view + lane, filtered.rankKey, lane);
   const paidKeys = usePaidMarks(seated, shown);
-  useVisibleArrivals(live.arrivals, shown);
+  useVisibleArrivals(live.arrivals, shown, ranks);
   const moveThumb = useRef<MoveThumb>(null);
   // Subscribe to the selected lane immediately. Mount its swipe neighbors at lower
   // priority so the first tap can interrupt that work. A swipe still renders them now.
@@ -410,6 +411,7 @@ function LaunchesTab({ personal: selection, home, nowMs, trading, tap, balances,
     <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
       hasRows={!!rows?.length} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
     {personal.failed ? <div>{retry}</div> : <PaidPlaces keys={paidKeys}><div className={styles.lanes}>
+      <HeldNews news={ranks[lane].news} />
       <PhoneListCard
         flush empty={personal.waiting ? null : error} heading="Launches" loading={loading || !!personal.waiting}
         onPage={(index) => pick(APP_HOME_COLUMNS[index] ?? lane)} onSwipe={(position) => {
@@ -559,7 +561,7 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
   rankGroup: string;
   motionVersion?: number;
 }>) {
-  const { rows: shown, controls, inactive, anchor } = useRankHold(rows, homeCoinKey, rankGroup);
+  const { rows: shown, controls, inactive, anchor, news } = useRankHold(rows, homeCoinKey, rankGroup);
   const standouts = listStandouts(rows, figuresOf, (row, figures) => windowMove(row, figures, window, nowMs));
   function content(row: TrendingCoin, key: string, rank: number) {
     if (!("activity" in row)) {
@@ -581,12 +583,12 @@ function ListCard({ heading, rows, observe, figuresOf, window, pops, home, nowMs
     return <div data-list-row={key} data-stat={observe ? statKey(row.coin_type) : undefined}
       ref={inactive.has(key) ? undefined : observe} inert={inactive.has(key)} key={key}>{content(row, key, index + 1)}</div>;
   });
-  return <PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
+  return <><HeldNews news={news} /><PhoneListCard empty={shown.length === 0 ? empty : null} heading={heading} loading={loading} more={more} view="list" pages={[{
     empty: !shown.length && !empty ? settledEmpty : null,
     key: heading,
     label: heading,
     rows: <RankMotion anchor={anchor} group={`${rankGroup}:${motionVersion}`} order={JSON.stringify(shown.map(homeCoinKey))} {...controls}>
       {nodes}
     </RankMotion>,
-  }]} />;
+  }]} /></>;
 }

@@ -26,6 +26,7 @@ import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#
 import { trendingShape, type TrendingWait } from "#web/components/blast-ui/blocks/home/desktop/trending-shape.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
+import { HeldNews } from "#web/components/blast-ui/blocks/home/HeldNews.tsx";
 import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 
@@ -269,7 +270,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
   const limit = shownRows("launches", presses);
   const { shown, ranks } = useLaneHold(lanes, view + lane, filtered.rankKey);
   const paidKeys = usePaidMarks(seated, shown);
-  useVisibleArrivals(live.arrivals, shown);
+  useVisibleArrivals(live.arrivals, shown, ranks);
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
@@ -312,6 +313,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
         hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
       {state === "rows" ? <PaidPlaces keys={paidKeys}>
+        <HeldNews news={ranks[lane].news} />
         <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: ranks[lane].controls }}>{cards}</DesktopCoinGrid>
       </PaidPlaces> : null}
       {state === "empty" || state === "failed" ? <LaneEmpty column={lane} home={home} personal={personal} status={status} /> : null}
@@ -350,7 +352,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
               }}
               title={LANE_WORD[column]}
             >
-              {rows.length ? <RankMotion {...rank(column, rows)} {...ranks[column].controls}>
+              {rows.length ? <><HeldNews news={ranks[column].news} /><RankMotion {...rank(column, rows)} {...ranks[column].controls}>
                 {rowsOf(column, "list", rows).map((node, index) => {
                   const row = rows[index]!;
                   const key = homeCoinKey(row);
@@ -358,7 +360,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
                   const inactive = ranks[column].inactive.has(key);
                   return <div data-list-row={key} data-list-lane={column} data-stat={stat} inert={inactive} key={key} ref={inactive ? undefined : observe}>{node}</div>;
                 })}
-              </RankMotion> : null}
+              </RankMotion></> : null}
             </DesktopLane>
           </div>
         );
@@ -414,7 +416,7 @@ function CoinList({ label, rows, observe, view, figuresOf, changeOf, pops, ctx, 
       group: `${rankGroup}:${motionVersion}`, order: JSON.stringify(shown.map(homeCoinKey)), anchor: held.anchor, controls: held.controls,
     }}>{nodes}</DesktopCoinGrid>
     : <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>;
-  return <NewestRows value={{ rows: rows.filter((row) => "activity" in row), figuresOf }}>{list}</NewestRows>;
+  return <NewestRows value={{ rows: rows.filter((row) => "activity" in row), figuresOf }}>{rankedGrid ? <HeldNews news={held.news} /> : null}{list}</NewestRows>;
 }
 
 /** The headers that pick a sort, in the table's terms. */

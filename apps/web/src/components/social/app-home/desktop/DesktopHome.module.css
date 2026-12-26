@@ -21,7 +21,7 @@
 .lane { display: flex; flex-direction: column; min-width: 0; }
 .lane > :global(.lane-col) { flex: 1; }
 .lanePanel { --pin-top: calc(var(--shell-header-height, 4rem) + var(--home-tabs-height, 0px)); scroll-margin-top: var(--pin-top); }
-.laneList { --lane-header-top: var(--pin-top); }
+.laneList { --lane-header-top: var(--pin-top); --held-news-top: calc(var(--lane-header-top) + 3rem); }
 .laneList .lane :global(.lane-hd) {
   position: sticky;
   top: var(--lane-header-top);

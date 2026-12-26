@@ -557,11 +557,13 @@ export function useHomeTrades(all: readonly TickerCoin[], enabled: boolean, hist
 
 export type HomeLanes = Readonly<Record<AppHomeColumn, readonly AppHomeCoin[] | null>>;
 
-export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: AppHomeColumn) => string) {
+/** `open` is the one lane on screen on a phone; every other frame shows them all. */
+export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: AppHomeColumn) => string, open?: AppHomeColumn) {
+  const seen = (column: AppHomeColumn) => open === undefined || open === column;
   const ranks = {
-    new: useRankHold(lanes.new ?? [], homeCoinKey, view + rankKey("new")),
-    graduating: useRankHold(lanes.graduating ?? [], homeCoinKey, view + rankKey("graduating")),
-    graduated: useRankHold(lanes.graduated ?? [], homeCoinKey, view + rankKey("graduated")),
+    new: useRankHold(lanes.new ?? [], homeCoinKey, view + rankKey("new"), seen("new")),
+    graduating: useRankHold(lanes.graduating ?? [], homeCoinKey, view + rankKey("graduating"), seen("graduating")),
+    graduated: useRankHold(lanes.graduated ?? [], homeCoinKey, view + rankKey("graduated"), seen("graduated")),
   };
   const shown = { ...lanes };
   for (const column of APP_HOME_COLUMNS) {
@@ -572,21 +574,26 @@ export function useLaneHold(lanes: HomeLanes, view: string, rankKey: (column: Ap
 
 /**
  * The latest batch of arrivals a reader can see: coins in a column's rows after its filters.
- * Rank churn and filtered-out coins never glow. Home stays silent: only the coin a trader has open sounds.
+ * A coin that waits behind the pill glows once it is shown. Rank churn and filtered-out coins never glow. Home stays silent: only the coin a trader has open sounds.
  */
-export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes) {
+export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[]; seq: number }>, lanes: HomeLanes, ranks: ReturnType<typeof useLaneHold>["ranks"]) {
   const last = useRef(arrivals);
+  const held = useRef<readonly Arrival[]>([]);
   useLayoutEffect(() => {
-    if (last.current === arrivals) return;
+    const came = last.current === arrivals ? held.current : [...held.current, ...arrivals.items];
     last.current = arrivals;
-    if (document.hidden || !arrivals.items.length) return;
-    const visible = visibleArrivals(arrivals.items, lanes);
+    if (!came.length) return;
+    const waits = ({ key, column }: Arrival) => ranks[column].news?.waiting.some((row) => statKey(row.coin_type) === key) ?? false;
+    held.current = came.filter(waits);
+    const items = came.filter((event) => !waits(event));
+    if (document.hidden || !items.length) return;
+    const visible = visibleArrivals(items, lanes);
     const rows = new Map<string, HTMLElement>();
     for (const row of document.querySelectorAll<HTMLElement>("[data-list-row][data-stat][data-list-lane]")) {
       rows.set(row.dataset.listLane + ":" + row.dataset.stat, row);
     }
     // A snapshot-only legacy feed cannot prove a launch. Keep its data, skip the cue.
-    for (const event of arrivals.items) {
+    for (const event of items) {
       const { key, column, cue, threshold } = event;
       if (event.signal?.aborted) continue;
       if (!cue || !claimCue(key, cue, threshold) || !visible.get(column)?.has(key)) continue;
@@ -594,5 +601,5 @@ export function useVisibleArrivals(arrivals: Readonly<{ items: readonly Arrival[
       if (!row) continue;
       playCoinCue(row, cue, threshold);
     }
-  }, [arrivals, lanes]);
+  }, [arrivals, lanes, ranks]);
 }
