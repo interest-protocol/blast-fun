@@ -20,16 +20,14 @@ import {
   type BridgeWalletsStep,
 } from "./BridgeView.tsx";
 
-/** The board's ETH and BTC marks (Main.dc.html `COIN`), for the catalog only; the app shows Mayan's token logos. */
-const ETH_LOGO =
-  "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%2216%22%20fill%3D%22%23627EEA%22%2F%3E%3Cg%20fill%3D%22%23FFF%22%3E%3Cpath%20fill-opacity%3D%22.602%22%20d%3D%22M16.498%204v8.87l7.497%203.35z%22%2F%3E%3Cpath%20d%3D%22M16.498%204L9%2016.22l7.498-3.35z%22%2F%3E%3Cpath%20fill-opacity%3D%22.602%22%20d%3D%22M16.498%2021.968v6.027L24%2017.616z%22%2F%3E%3Cpath%20d%3D%22M16.498%2027.995v-6.028L9%2017.616z%22%2F%3E%3Cpath%20fill-opacity%3D%22.2%22%20d%3D%22M16.498%2020.573l7.497-4.353-7.497-3.348z%22%2F%3E%3Cpath%20fill-opacity%3D%22.602%22%20d%3D%22M9%2016.22l7.498%204.353v-7.701z%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E";
+/** The board's BTC mark (Main.dc.html `COIN`), for the catalog only; the app shows Mayan's token logo. */
 const BTC_LOGO =
   "data:image/svg+xml,%3Csvg%20viewBox%3D%220%200%2032%2032%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%2216%22%20fill%3D%22%23F7931A%22%2F%3E%3Cpath%20fill%3D%22%23FFF%22%20d%3D%22M23.189%2014.02c.314-2.096-1.283-3.223-3.465-3.975l.708-2.84-1.728-.43-.69%202.765c-.454-.114-.92-.22-1.385-.326l.695-2.783L15.596%206l-.708%202.839c-.376-.086-.746-.17-1.104-.26l.002-.009-2.384-.595-.46%201.846s1.283.294%201.256.312c.7.175.826.638.805%201.006l-.806%203.235c.048.012.11.03.18.057l-.183-.045-1.13%204.532c-.086.212-.303.531-.793.41.018.025-1.256-.313-1.256-.313l-.858%201.978%202.25.561c.418.105.828.215%201.231.318l-.715%202.872%201.727.43.708-2.84c.472.127.93.245%201.378.357l-.706%202.828%201.728.43.715-2.866c2.948.558%205.164.333%206.097-2.333.752-2.146-.037-3.385-1.588-4.192%201.13-.26%201.98-1.003%202.207-2.538zm-3.95%205.538c-.533%202.147-4.148.986-5.32.695l.95-3.805c1.172.293%204.929.872%204.37%203.11zm.535-5.569c-.487%201.953-3.495.96-4.47.717l.86-3.45c.975.243%204.118.696%203.61%202.733z%22%2F%3E%3C%2Fsvg%3E";
 
 /** The board's demo prices, balances and wallets (Main.dc.html `TPX`, `XB`, `BW`, `WALS`, `WADDR`). */
 const PX: Readonly<Record<string, number>> = { ETH: 3000, SOL: 140, POL: 0.2, AVAX: 22, HYPE: 28, MON: 0.05, USDC: 1, USDT: 1, WBTC: 90000, BONK: 0.00002, JUP: 0.5, SUI: 3.2 };
 const NAME: Readonly<Record<string, string>> = { ETH: "Ether", USDC: "USD Coin", USDT: "Tether", WBTC: "Wrapped BTC", SOL: "Solana", POL: "Polygon", AVAX: "Avalanche", HYPE: "Hyperliquid", MON: "Monad", BONK: "Bonk", JUP: "Jupiter", SUI: "Sui" };
-const LOGO: Readonly<Record<string, string>> = { ETH: ETH_LOGO, WBTC: BTC_LOGO, SUI: PAY_COIN_ICON.SUI, USDC: PAY_COIN_ICON.USDC };
+const LOGO: Readonly<Record<string, string>> = { ETH: BRIDGE_LOGO.ethereum, WBTC: BTC_LOGO, SUI: PAY_COIN_ICON.SUI, USDC: PAY_COIN_ICON.USDC };
 const EXT_HELD: Readonly<Record<string, number>> = { ETH: 0.42, SOL: 12.4, POL: 820, AVAX: 31, HYPE: 14, MON: 9000, USDC: 450, USDT: 120, WBTC: 0.004, BONK: 18e6, JUP: 240 };
 const BLAST_HELD: Readonly<Record<string, number>> = { SUI: 140.1, USDC: 1930.12 };
 const GAS: Readonly<Record<string, number>> = { ETH: 0.0004, SOL: 0.01, POL: 1, AVAX: 0.05, HYPE: 0.02, MON: 5 };
