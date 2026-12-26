@@ -36,6 +36,17 @@ test("major coins, brands and Blast's own words are reserved, and so is a coin w
   assert.equal(coinNameIssue("suidog", "SUIDOG"), null);
 });
 
+test("a listed coin keeps its own ticker when the word is reserved, and still cannot sound official", () => {
+  for (const symbol of ["WAL", "SUI", "BLAST", "haSUI"]) assert.equal(coinNameIssue(tickerStem(symbol), symbol, true), null, symbol);
+  assert.equal(coinNameIssue("walarmy", "WAL", true), null);
+  assert.equal(coinNameIssue("walofficial", "WAL", true), "reserved");
+  assert.equal(coinNameIssue("deepbook", "DEEP", true), "reserved");
+  assert.equal(coinNameIssue("suilend", "SUI", true), "reserved");
+  assert.equal(coinNameIssue("suitether", "SUI", true), "reserved", "another listed coin's ticker");
+  assert.equal(coinNameIssue("suitether", "suiTETHER", true), null);
+  assert.equal(coinNameIssue("walarmy", "WAL"), "reserved", "a coin that only copies the ticker");
+});
+
 test("slurs, profanity and sexual terms are refused, even glued to the ticker", () => {
   assert.equal(coinNameIssue("x69shit", "X69"), "blocked");
   assert.equal(coinNameIssue("x69porn", "X69"), "blocked");

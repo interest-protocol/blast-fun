@@ -22,12 +22,15 @@ const key = `0x${"4".repeat(64)}::x69::X69`;
 const coin = { key, symbol: "X69", iconUrl: null, coinType: key, quoteSymbol: "SUI" };
 const offer = { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null };
 
+/** No name is for sale: the card shows only the boost. */
+const namesClosed = (url: string) => url.includes("/api/launchpad/coin-names/") ? Response.json({ sale: null, offer: null, name: null }) : null;
+
 test("anyone sees whether a coin is boosted and can pay for it, without signing in", async (t) => {
   let answer: PromotionRead = { ends_at_ms: null, offer };
   const calls: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     calls.push(String(input));
-    return Response.json(answer);
+    return namesClosed(String(input)) ?? Response.json(answer);
   });
   const host = document.createElement("div");
   host.setAttribute("data-blast-ui", "");
@@ -57,7 +60,7 @@ test("anyone sees whether a coin is boosted and can pay for it, without signing 
   assert.match(await show({ ends_at_ms: now + 30 * HOUR, offer }), /BoostedUntil .+Add more from [^S]*$/, "a day ahead is the most a coin can hold");
   assert.match(await show({ ends_at_ms: null, offer: { ...offer, taken: 4, free_at_ms: now + HOUR } }), /All spots are takenNext one opens [^S]*$/);
   assert.equal(await show({ ends_at_ms: null, offer: null }), "", "nothing to show while sales are closed");
-  assert.ok(calls.every((call) => call.includes("/api/launchpad/promotions/")), "only the shared public read");
+  assert.ok(calls.every((call) => /\/api\/launchpad\/(promotions|coin-names)\//.test(call)), "only the shared public reads");
   calls.length = 0;
   assert.equal(await show({ ends_at_ms: null, offer }, { ...coin, listed: true, quoteSymbol: "TSUI" }), "");
   assert.deepEqual(calls, [], "a test launch has nothing to read");
@@ -82,6 +85,8 @@ async function sentCard(t: TestContext, minutes: number, answers: Readonly<{ rea
       return balance;
     }
     if (url.includes("/api/social/me/wallet")) return Response.json({ address: wallet, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 1 });
+    const names = namesClosed(url);
+    if (names) return names;
     if (url.includes("/api/launchpad/promotions/")) return Response.json(answers.read);
     calls.push(url.endsWith("/settle") ? "settle" : init?.method === "POST" ? "buy" : "mine");
     return url.endsWith("/settle") ? answers.settle() : answers.buy!();
