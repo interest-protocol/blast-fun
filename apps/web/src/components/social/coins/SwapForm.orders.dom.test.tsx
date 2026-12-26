@@ -1006,15 +1006,16 @@ async function limitKind() {
   return toBase64(await transaction.build({ onlyTransactionKind: true }));
 }
 
-/** A limit sell with a stop loss, or a DCA with a market cap to stay above, pressed while the page says $1.6M. */
-async function pressedAt(t: test.TestContext, tab: "Limit" | "DCA", cap: number | null, set?: (ticket: Awaited<ReturnType<typeof openTicket>>) => Promise<void>) {
+/** A limit, with a stop loss on a sell, or a DCA with a market cap to stay within, pressed while the page says $1.6M. */
+async function pressedAt(t: test.TestContext, tab: "Limit" | "DCA", cap: number | null, set?: (ticket: Awaited<ReturnType<typeof openTicket>>) => Promise<void>, side: "buy" | "sell" = "sell") {
   const kind = tab === "Limit" ? await limitKind() : await dcaKind(ME);
   const { signed, signers, chainAt } = orderDesk(t, async () => Response.json({ txKind: kind }));
   t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
   t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => ({ $kind: "Transaction", Transaction: { digest: "digest" } }));
-  const ticket = await openTicket(t, { tab, side: "sell", signers });
-  await ticket.type("amount", "5000");
-  await ticket.press(tab === "Limit" ? '[role="switch"][id$="-order-stop-on"]' : '[role="switch"][id$="-order-limit-on"]');
+  const ticket = await openTicket(t, { tab, side, signers });
+  await ticket.type("amount", side === "sell" ? "5000" : "20");
+  if (tab === "DCA") await ticket.press('[role="switch"][id$="-order-limit-on"]');
+  else if (side === "sell") await ticket.press('[role="switch"][id$="-order-stop-on"]');
   await set?.(ticket);
   chainAt(cap);
   await ticket.press("[data-trade]");
@@ -1023,9 +1024,9 @@ async function pressedAt(t: test.TestContext, tab: "Limit" | "DCA", cap: number 
 }
 
 // 26 Dec 2026: the page held an old price, so a stop loss 10% down was signed 10% under that one.
-for (const tab of ["Limit", "DCA"] as const) test(`an order is not signed at a price the coin has left: ${tab}`, async (t) => {
-  const { signed, alert, amount } = await pressedAt(t, tab, 1_280_000);
-  assert.deepEqual([signed, amount], [0, "5000"]);
+for (const tab of ["Limit", "DCA"] as const) for (const side of ["buy", "sell"] as const) test(`an order is not signed at a price the coin has left: ${tab} ${side}`, async (t) => {
+  const { signed, alert, amount } = await pressedAt(t, tab, 1_280_000, undefined, side);
+  assert.deepEqual([signed, amount], [0, side === "sell" ? "5000" : "20"]);
   assert.equal(alert, "Market cap is now $1.28M, not $1.6M. Check the order, then try again.");
 });
 
