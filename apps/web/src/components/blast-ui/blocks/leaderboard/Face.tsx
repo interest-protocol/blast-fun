@@ -9,8 +9,8 @@ export type FaceIdentity = Readonly<{
   avatarUrl: string | null;
 }>;
 
-// Use only the published identity. The leaderboard never carries an address,
-// so an unnamed row has no wallet to tint: it shows the wallet sign in grey.
+// Use only the published identity. The leaderboard lists named accounts and
+// carries no address, so a row without a name shows the wallet sign in grey.
 export function Face({ name, callsign, avatarUrl }: FaceIdentity) {
   return (
     <span className={styles.walletFace} aria-hidden="true">
