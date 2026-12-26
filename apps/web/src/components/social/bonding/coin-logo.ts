@@ -2,13 +2,12 @@ import { CREATE_LOGO_MAX_BYTES, CREATE_LOGO_SIDE, CREATE_LOGO_TYPES, SOCIAL_COIN
 import { callSocialApi, type ApiResult, type SocialApiOptions } from "#web/components/social/social-api.ts";
 import { LOGO_PICK_MAX_MB } from "#web/components/blast-ui/blocks/coin/coin-fields.ts";
 import { cropImage } from "#web/lib/crop-image.ts";
+import type { PictureUpload } from "./use-picture-pick.ts";
 
 const UNREADABLE = "Can’t read this image. Try another one.";
 const TOO_SMALL = "Use an image at least 64 pixels wide.";
 export const UPLOAD_FAILED = "Upload failed. Try again or use a link.";
 const SHAPE = { ratio: 1, width: (side: number) => Math.min(CREATE_LOGO_SIDE, side), fallback: "image/png" } as const;
-
-export type LogoUpload = Readonly<{ url: string }> | Readonly<{ error: string }>;
 
 /**
  * What is sent for a picked file: a square 512 px copy, so a phone photo uploads in a moment. A GIF or WebP
@@ -42,9 +41,9 @@ function refusal(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string 
 }
 
 /** Stores a picked logo and answers its public address. The coin itself changes only when its creator signs the edit. */
-export async function uploadCoinLogo(options: SocialApiOptions, file: File): Promise<LogoUpload> {
+export async function uploadCoinLogo(options: SocialApiOptions, file: File): Promise<PictureUpload<string>> {
   const prepared = await prepareLogo(file);
   if ("error" in prepared) return prepared;
   const result = await callSocialApi(options, SOCIAL_COIN_LOGO_PATH, { method: "PUT", raw: prepared.blob }, coinLogoResponseSchema);
-  return result.status === "ok" ? { url: result.body.logo_url } : { error: refusal(result) };
+  return result.status === "ok" ? { stored: result.body.logo_url } : { error: refusal(result) };
 }

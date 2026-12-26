@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { LAUNCH_DESCRIPTION_MAX, LAUNCH_NAME_MAX } from "@blast/core/modules/social/launch/model.ts";
 import { mainActionForm } from "../../kit/main-action-form.ts";
 import { MainAction, type ActionBlock } from "../../kit/MainAction.tsx";
@@ -48,11 +48,13 @@ function LogoBox({ id, symbol, iconUrl, logo: { preview, uploading, error, onPic
   </div>;
 }
 
-export function CoinEditForm({ draft, setDraft, symbol, logo, problem, changed, status, pending, note, onSave }: Readonly<{
+export function CoinEditForm({ draft, setDraft, symbol, logo, banner, problem, changed, status, pending, note, onSave }: Readonly<{
   draft: CoinFields;
   setDraft: (next: CoinFields) => void;
   symbol: string;
   logo: LogoPick;
+  /** The banner's own editor, which saves by itself. */
+  banner?: ReactNode;
   problem: CoinFieldProblem | null;
   /** Whether a save would change anything. */
   changed: boolean;
@@ -74,6 +76,7 @@ export function CoinEditForm({ draft, setDraft, symbol, logo, problem, changed, 
             disabled={logo.uploading} onChange={event => setDraft({ ...draft, iconUrl: event.target.value })} />
         </label>
       </div>
+      {banner}
       <label htmlFor={id + "-name"}>Name
         <TextField id={id + "-name"} value={draft.name} aria-required maxLength={LAUNCH_NAME_MAX} onChange={event => setDraft({ ...draft, name: event.target.value })} />
       </label>
