@@ -1,6 +1,7 @@
 "use client";
 
 import { CoinFollow } from "#web/components/blast-ui/blocks/coin/CoinMetadataRow.tsx";
+import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useState } from "react";
 
@@ -39,5 +40,5 @@ export function PostFollow({ callsign, persistent = false }: Readonly<{ callsign
 
   const label = on ? `Following @${callsign}. Unfollow` : `Follow @${callsign}`;
   if (persistent) return <CoinFollow following={on} callsign={callsign} onToggle={toggle} />;
-  return <KitButton aria-label={label} aria-pressed={on} data-follow-button="" onClick={toggle} size="sm">{on ? "Following" : "Follow"}</KitButton>;
+  return <KitButton className={styles.follow} aria-label={label} aria-pressed={on} data-follow-button="" onClick={toggle} size="sm">{on ? "Following" : "Follow"}</KitButton>;
 }

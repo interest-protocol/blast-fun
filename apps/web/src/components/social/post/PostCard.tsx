@@ -316,11 +316,11 @@ function verifiedOf(post: PostView) {
   return post.header.kind === "account" ? post.header.verified : post.header.kind === "presale" && post.header.presale.verified_team === true;
 }
 
-/** Your own post offers nothing to copy, so on its page it leads to its coin. */
+/** A post with nothing to copy, such as your own, leads to its coin on its page: to the presale while that still runs. */
 function wayOn({ kind, presale }: FeedItem): Exclude<PostCta, { kind: "buy" }> | null {
   if (!presale) return null;
   const presaleId = presale.presale_id;
-  return kind.startsWith("trade_") ? { kind: "coin", label: "View coin", presaleId } : { kind: "view", label: "View presale", presaleId };
+  return kind.startsWith("trade_") || presale.lifecycle === "migrated" ? { kind: "coin", label: "View coin", presaleId } : { kind: "view", label: "View presale", presaleId };
 }
 
 function ThesisCta({ alone, item, nowMs, post }: Readonly<{ alone: boolean; item: FeedItem; nowMs: number; post: PostView }>) {

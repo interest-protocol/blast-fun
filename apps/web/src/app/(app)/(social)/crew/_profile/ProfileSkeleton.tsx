@@ -12,12 +12,13 @@ export function ProfileSkeleton({ callsign, nowMs, own, profile }: Readonly<{
   own: boolean | null;
   profile?: ProfileScreenProfile;
 }>) {
+  // Until we know who is looking (`null`), nothing says private: it may be the owner's own page.
   const yours = own === true;
   // Someone who shares no portfolio has no wallet line, so none is held for them.
   const shares = yours || !profile || (profile.portfolio_public && !profile.private);
   const wallets = shares ? PENDING_WALLETS : { ...PENDING_WALLETS, pending: false };
   return <ProfileScreen
-    data={{ own: yours, read: yours ? { ...LOADING_READ, period: loadingPeriod } : shares ? LOADING_READ : PRIVATE_READ, wallets }}
+    data={{ own: yours, read: yours ? { ...LOADING_READ, period: loadingPeriod } : shares || own === null ? LOADING_READ : PRIVATE_READ, wallets }}
     loading={profile ? "viewer" : "profile"}
     nowMs={nowMs}
     onEdit={() => {}}

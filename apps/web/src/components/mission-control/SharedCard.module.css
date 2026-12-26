@@ -4,4 +4,3 @@
 /* While the server draws it, the card's own shape stands in its place. */
 .frame:not([data-state="ready"]) { background: var(--card); }
 .card { display: block; width: 100%; height: auto; }
-.frame[data-state="loading"] .card { opacity: 0; }
