@@ -115,7 +115,7 @@ test("rows keep their places when prices move, and only ticked coins with a pric
   // MEME falls and RUG recovers after the list was drawn; LEAF arrives late.
   const rows = [
     sellAllRow(meme!, { estimate: priced(60n, 2_000), sold: true }),
-    sellAllRow(rug!, { estimate: priced(90n), sold: false }),
+    sellAllRow(rug!, { estimate: priced(90n), pick: false }),
     sellAllRow(leaf!, { estimate: priced(20n) }),
   ];
   const places = sellAllPlaces(rows, order);

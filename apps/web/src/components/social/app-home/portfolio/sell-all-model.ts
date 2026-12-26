@@ -60,11 +60,14 @@ export const lossBps = (share: number | null) => share === null ? null : Math.ma
 
 /** A sale signs what its quote pays. Past this the dollars have moved under it: a tenth is all a coin may lose and stay ticked. */
 const QUOTE_DRIFT = 0.03;
-/** Whether what the quote pays is worth less of the coin than when it was asked for, as when SUI alone has fallen since. */
+/** Whether what the quote pays is worth less of the coin than when it was asked for, as when SUI alone has fallen since: by much, or past what a ticked coin may lose. */
 export function quoteDrifted({ usd }: SellAllCoin, estimate: SellAllEstimate | undefined, payout: QuickPay, payoutUsd: number | null): boolean {
   if (estimate?.status !== "priced" || estimate.share === null || !usd || usd < DUST_USD) return false;
   const paid = payoutDollars(estimate.out, payout, payoutUsd);
-  return paid !== null && paid / usd < estimate.share * (1 - QUOTE_DRIFT);
+  if (paid === null) return false;
+  const share = paid / usd;
+  const past = (part: number) => lossBps(part)! > SELL_ALL_MAX_IMPACT_BPS;
+  return share < estimate.share * (1 - QUOTE_DRIFT) || (past(share) && !past(estimate.share));
 }
 
 export type SellAllRow = Readonly<{
@@ -144,8 +147,8 @@ type SellAllTick = Readonly<{
   pick?: boolean;
   /** Why the last sale kept it. */
   refused?: TradeBatchReason;
-  /** The list it was put in when the prices came: a coin does not tick itself after that. */
-  sold?: boolean;
+  /** It was put in the list of coins to sell when the prices came. */
+  sold?: true;
 }>;
 
 const noBuyerWords = (coin: SellAllCoin, { small }: Extract<SellAllEstimate, { status: "none" }>) => small && isDust(coin) ? "Too small" : REASON_WORDS.no_market;

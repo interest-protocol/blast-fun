@@ -94,7 +94,9 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
     signal.throwIfAborted();
     if (!kit) return Promise.resolve(UNREAD);
     const pricing = { payout, slippageBps, payoutUsd, kit, asks, plan: list ? readPlan : knownPlan, curves };
-    return answerInTime(() => estimateSale(pricing, coin, signal), PRICE_WITHIN_MS, "This price took too long.");
+    // One that took too long is dropped too, or the next ones would pile up on it.
+    const over = new AbortController();
+    return answerInTime(() => estimateSale(pricing, coin, AbortSignal.any([signal, over.signal])), PRICE_WITHIN_MS, "This price took too long.").finally(() => over.abort());
   });
   // A coin's part of its worth needs the payout coin's rate, and a current one: it decides which sales lose too much.
   const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && !late && (list || rated(coin) === true);

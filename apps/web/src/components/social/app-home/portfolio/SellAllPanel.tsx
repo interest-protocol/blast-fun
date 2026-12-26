@@ -90,25 +90,21 @@ const NO_CHOICES: Choices = { picks: new Map(), refused: new Map(), stopped: nul
 function useRows({ source, payout, curves, live, running, choices }: Pick<SellAllPanelProps, "source" | "payout" | "live" | "running"> & Readonly<{ curves: CurveChain | null; choices: Choices }>) {
   const { estimates, payoutUsd, late: rateLate, askAgain } = useSellAllPrices({ source, payout, curves, live: live && running === null, shownOn: "list" });
   const [order, setOrder] = useState<SellAllGroups | null>(null);
-  // Once the list stands, only the trader ticks: a coin that lost its tick to its price does not take it back.
+  // Once the list stands, only the trader ticks: a coin that lost its tick to its price does not take it back. One whose
+  // value nobody knew yet was never judged: it is once the value is in, unless the trader began to choose without it.
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(() => new Set());
   const late = useOrderIsLate();
   const inSale = running && new Set(running.coins);
   const sold = new Set(order?.sold);
-  const kept = new Set(order?.kept);
-  const placedIn = (coinType: string) => {
-    if (sold.has(coinType)) return true;
-    return kept.has(coinType) ? false : undefined;
-  };
   const rows = source.coins.map((coin) => sellAllRow(coin, {
     estimate: estimates.get(coin.coinType),
     pick: inSale ? inSale.has(coin.coinType) : choices.picks.get(coin.coinType) ?? (unticked.has(coin.coinType) ? false : undefined),
     refused: choices.refused.get(coin.coinType),
-    sold: placedIn(coin.coinType),
+    sold: sold.has(coin.coinType) || undefined,
   }));
   const read = rows.every(({ picked, estimate }) => picked === null || estimate !== undefined);
   if (order === null && rows.length > 0 && (read || late || running !== null)) setOrder(sellAllGroups(rows));
-  const lost = order === null || inSale ? [] : rows.filter(({ coin, picked, estimate }) => estimate && !picked && !unticked.has(coin.coinType));
+  const lost = order === null || inSale ? [] : rows.filter(({ coin, picked, estimate, unknown }) => estimate && !picked && !unticked.has(coin.coinType) && (!unknown || choices.picks.size > 0));
   if (lost.length > 0) setUnticked(new Set([...unticked, ...lost.map(({ coin }) => coin.coinType)]));
   return { rows, places: sellAllPlaces(rows, order), ordered: order !== null || rows.length === 0, payoutUsd, rateLate, askAgain };
 }
