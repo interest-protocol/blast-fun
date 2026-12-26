@@ -111,6 +111,26 @@ test("a coin that fails on Sui stays, and the others are sold without it", async
   assert.deepEqual(steps.map(({ sold }) => sold), [0, 0, 0, 0, 0, 0], "the failed transaction sold nothing");
 });
 
+test("a no after a sale that failed on Sui still says that it failed, with its digest", async (t) => {
+  const { escape } = countdownOn(t);
+  for (const [seed, no] of [["0xe7", "escape"], ["0xe8", "wallet"]] as const) {
+    const { world, sell } = seller(seed);
+    world.outcome = () => stoppedAt(1);
+    const sign = world.sign;
+    world.answer = (build) => {
+      if (world.requests.length === 1) return build;
+      if (no === "escape") escape();
+      else world.sign = async () => { throw new Error("User rejected the request"); };
+      return build;
+    };
+    const { sold, kept, stopped } = await sell();
+    world.sign = sign;
+    assert.ok(stopped?.kind === "failed" && stopped.digest === world.sent[0], `${no}: ${JSON.stringify(stopped)}`);
+    assert.match(stopped.message, /failed on Sui/);
+    assert.deepEqual([sold, [...kept], world.sent.length], [[], [[NOVA, "try_again"]], 1]);
+  }
+});
+
 test("200 coins go out sixteen at a time, and each step says how many are sold", async () => {
   const { world, input, steps } = seller("0xe1");
   const coins = Array.from({ length: 200 }, (_, at) => fixtureCoinType(`C${at}`));
