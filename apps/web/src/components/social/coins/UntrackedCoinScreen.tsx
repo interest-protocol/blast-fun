@@ -4,7 +4,9 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ChartLineIcon } from "#web/components/blast-ui/Icons.tsx";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { CoinIdentityHeader } from "#web/components/social/bonding/CoinHeaderParts.tsx";
+import { LiveCoinPromotions } from "#web/components/social/promotions/LiveCoinPromotions.tsx";
 import { BuyKnownCoin } from "./BuyKnownCoin.tsx";
+import styles from "./UntrackedCoinScreen.module.css";
 
 type UntrackedCoinScreenProps = Readonly<{ coinType: string; name: string; symbol: string; iconUrl?: string | null; postQuantum?: string; trading: boolean }>;
 
@@ -19,6 +21,9 @@ export function UntrackedCoinScreen({ coinType, name, symbol, iconUrl = null, po
         mark={<CoinIdentityMarks coinName={name} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={marks.postQuantum} />} />
       <EmptyState framed icon={<ChartLineIcon />} title="No price or chart yet"
         action={trading && known && <BuyKnownCoin coinType={known.coinType} decimals={known.decimals} iconUrl={known.logoUrl} name={known.name} symbol={known.symbol} />} />
+      {known && <div className={styles.promotions}>
+        <LiveCoinPromotions coin={{ key: known.coinType, coinType: known.coinType, symbol: known.symbol, iconUrl: known.logoUrl, listed: true, offHome: true }} />
+      </div>}
     </div>
   );
 }

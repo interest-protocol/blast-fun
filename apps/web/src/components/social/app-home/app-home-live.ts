@@ -834,7 +834,7 @@ export function liveBoard(read: Board, launches: readonly AppHomeCoin[], stats: 
     else bonding.push({ coin: closing ? closedCurve(coin, "migration_ready") : coin, coinType: coin.coin_type, progressBps });
   }
   return {
-    new: appHomeNewRows(fresh.sort(compareNewProgress), ({ coin }) => isRaising(coin)).map(({ coin }) => coin),
+    new: appHomeNewRows(fresh.sort(compareNewProgress), ({ coin }) => isRaising(coin), ({ coin, launchedMs }) => coin.sale ? null : launchedMs).map(({ coin }) => coin),
     graduating: appHomeLaneRows(bonding.sort(compareBondingProgress), ({ coin }) => isRaising(coin)).map(({ coin }) => coin),
     graduated: [...movedIn.values(), ...graduated.values()].slice(0, APP_HOME_COLUMN_ROWS),
   };
