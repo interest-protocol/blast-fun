@@ -535,6 +535,24 @@ test("UI-10: the viewer read names the caller's followed backers and own positio
       await viewer(KAI, { presale_ids: [story.presaleIds.MRDN] }), "presale-viewer-response", "private, no-store",
     );
     assert.deepEqual(withSecondLink, after, "the same wallet counts once and keeps its earliest link");
+    // A wallet that a second account claims belongs to neither, until the claim goes.
+    const names = async () => (await ok<SocialPresaleViewerResponse>(
+      await viewer(KAI, { presale_ids: [story.presaleIds.MRDN] }), "presale-viewer-response", "private, no-store",
+    )).presales[story.presaleIds.MRDN].following.map((row) => row.account.callsign);
+    const everyone = await names();
+    assert.ok(everyone.includes("mirachen"));
+    await admin.query("INSERT INTO presale_embedded_wallets (privy_did, address) SELECT privy_did, $2 FROM social_accounts WHERE account_id = $1", [
+      PRESALE_STORY_ACCOUNTS.luca, PRESALE_STORY_WALLETS.mira,
+    ]);
+    assert.deepEqual(await names(), everyone.filter((name) => name !== "mirachen"));
+    await admin.query("DELETE FROM presale_embedded_wallets WHERE address = $2 AND privy_did = (SELECT privy_did FROM social_accounts WHERE account_id = $1)", [
+      PRESALE_STORY_ACCOUNTS.luca, PRESALE_STORY_WALLETS.mira,
+    ]);
+    // An account that turned private is gone on the next read.
+    const { rows: [shared] } = await admin.query("SELECT sharing_since FROM social_accounts WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.ana]);
+    await admin.query("UPDATE social_accounts SET privacy = 'private', sharing_since = NULL WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.ana]);
+    assert.deepEqual(await names(), everyone.filter((name) => name !== "anasouza"));
+    await admin.query("UPDATE social_accounts SET privacy = 'public', sharing_since = $2 WHERE account_id = $1", [PRESALE_STORY_ACCOUNTS.ana, shared.sharing_since]);
     await admin.query("UPDATE social_account_wallets SET verified_at = now() WHERE address = $1", [PRESALE_STORY_WALLETS.mira]);
     const lateLink = await ok<SocialPresaleViewerResponse>(
       await viewer(KAI, { presale_ids: [story.presaleIds.MRDN] }), "presale-viewer-response", "private, no-store",
@@ -548,6 +566,39 @@ test("UI-10: the viewer read names the caller's followed backers and own positio
     await refused(await viewer(KAI, { status: "soon" }), 400, "invalid_request");
     await refused(await viewer(STRANGER, { status: "live" }), 409, "account_required");
     await refused(await viewer("", { status: "live" }), 401, "unauthorized");
+  }));
+
+test("a sale names its 100 largest followed backers and is ordered by all of them", { skip }, () =>
+  withFixture(async ({ admin, story, viewer }) => {
+    const { MRDN, TIDE } = story.presaleIds;
+    const account = "('00000000-0000-4000-9000-' || lpad(n::text, 12, '0'))::uuid", wallet = "'0x' || lpad('f00d' || n, 64, '0')";
+    const { rows: [first] } = await admin.query<{ ms: string }>("SELECT min(timestamp_ms) AS ms FROM blast_infra_fixture.activity");
+    await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, privacy, sharing_since, onboarded_at)
+      SELECT ${account}, 'did:privy:crowd-' || n, 'crowd' || n, 'Crowd ' || n, 'public', since, since
+      FROM generate_series(1, 101) n, to_timestamp($1::bigint / 1000 - 86400) since`, [first!.ms]);
+    await admin.query(`INSERT INTO social_account_wallets (address, account_id, kind, verified_at)
+      SELECT ${wallet}, ${account}, 'slush', to_timestamp($1::bigint / 1000 - 86400) FROM generate_series(1, 101) n`, [first!.ms]);
+    await admin.query("DELETE FROM social_follows WHERE follower_account_id = $1", [PRESALE_STORY_ACCOUNTS.kai]);
+    await admin.query(`INSERT INTO social_follows (follower_account_id, target_kind, target_id, source)
+      SELECT $1::uuid, 'account', ${account}::text, 'user' FROM generate_series(1, 101) n`, [PRESALE_STORY_ACCOUNTS.kai]);
+    // The three smallest put in the same, so places 99 to 101 are one tie across the limit.
+    const back = async (sale: string, from: number, to: number) => {
+      await admin.query(`INSERT INTO blast_infra_fixture.presale_positions (presale_id, wallet, commitment, last_commit_ms)
+        SELECT $1, ${wallet}, greatest(n, 3) * 1000000, $2 FROM generate_series($3::int, $4::int) n`, [sale, first!.ms, from, to]);
+      await admin.query(`INSERT INTO blast_infra_fixture.activity
+        SELECT (jsonb_populate_record(NULL::blast_infra_fixture.activity, to_jsonb(a) || jsonb_build_object('part', 1000 + n, 'actor', ${wallet}, 'tx_sender', ${wallet}, 'quote_amount', greatest(n, 3) * 1000000))).*
+        FROM (SELECT * FROM blast_infra_fixture.activity WHERE presale_id = $1 AND kind = 'presale_commit' ORDER BY checkpoint LIMIT 1) a, generate_series($2::int, $3::int) n`, [sale, from, to]);
+    };
+    await back(TIDE, 1, 101);
+    await back(MRDN, 1, 100);
+    const live = () => viewer(KAI, { status: "live" }).then((response) => ok<SocialPresaleViewerResponse>(response, "presale-viewer-response", "private, no-store"));
+    const answer = await live();
+    const { following } = answer.presales[TIDE]!;
+    assert.equal(following.length, 100);
+    assert.deepEqual(following.slice(0, 98).map((row) => row.account.callsign), Array.from({ length: 98 }, (_, i) => `crowd${101 - i}`));
+    assert.deepEqual(answer.rows?.map((row) => row.name), ["Tidal", "Meridian"], "101 backers before 100, though each names 100");
+    await admin.query("DELETE FROM blast_infra_fixture.presale_positions WHERE presale_id = $1 AND wallet IN (SELECT address FROM social_account_wallets WHERE account_id::text LIKE '%-000000000001' OR account_id::text LIKE '%-000000000002')", [TIDE]);
+    assert.deepEqual((await live()).rows?.map((row) => row.name), ["Meridian", "Tidal"]);
   }));
 
 test("the viewer exposes the indexed claim quantity for the signing wallet before a market price or first claim exists", { skip }, () =>
