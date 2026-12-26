@@ -122,12 +122,11 @@
   font: 650 clamp(1.375rem, 2.25vw, 1.5rem) / 2rem var(--font);
   letter-spacing: -0.035em;
 }
+/* A figure's age stands in the space above "Trades", so it moves nothing when it comes or goes. */
 .step .count {
   margin: 0.125rem 0 0.5rem;
-}
-/* One old figure on the podium: every step keeps its line's place, so all three keep their height. */
-.stands:has(.asOf) .step .count {
-  min-block-size: 1rem;
+  block-size: 0;
+  pointer-events: none;
 }
 .stand[data-place="1"] .step {
   background: linear-gradient(var(--warn-soft), var(--card) 93%), var(--card);
