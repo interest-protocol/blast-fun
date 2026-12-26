@@ -1,7 +1,8 @@
 import { holderAddress } from "./holder-address.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bundles, burnAddress, groupWays } from "./wallet-connections.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
+import { bundles, groupWays } from "./wallet-connections.ts";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
@@ -346,12 +347,12 @@ test("burn and service wallets cannot join repeated payments or become ordinary 
   const listed = full.holders.map(h => h.address === repeat.from ? { ...h, service: { name: "Exchange", kind: "exchange" as const } } : h);
   assert.deepEqual(bundles({ ...full, links: [repeat], holders: listed }), []);
   for (const address of ["0x0", "0x" + "0".repeat(64), "0x" + "0".repeat(60) + "dead"]) {
-    assert.equal(burnAddress(address), true);
+    assert.equal(isBurnAddress(address), true);
     const funder = { address, amount: 1n, coinType: full.coin, isHolder: false, service: null, digest: "tx", timestampMs: 1, checkpoint: 1 };
     const holders = full.holders.map(h => h.address === repeat.to ? { ...h, funder } : h);
     assert.deepEqual(outsideFunding({ ...full, holders }, full.clusters[0]!.members), []);
   }
-  assert.equal(burnAddress("0x00008ecd" + "0".repeat(56)), false);
+  assert.equal(isBurnAddress("0x00008ecd" + "0".repeat(56)), false);
 });
 
 test("an omitted receipt elsewhere cannot promote a visible weak connection", () => {

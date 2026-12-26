@@ -2,16 +2,17 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
-import { presaleWord, type SaleRaise } from "./sale-raise.ts";
+import { LockIcon } from "../../Icons.tsx";
+import type { SaleRaise } from "./sale-raise.ts";
 import styles from "./PresaleTag.module.css";
 
 /**
  * The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px line as HOT so a
  * tagged row keeps the height and alignment of its neighbours. Hidden from assistive tech: the
- * row's label says "presale" itself.
+ * row's label says "presale" itself, or "allowlist presale" where a lock stands in the pill.
  */
 export function PresaleTag({ allowlisted }: Readonly<{ allowlisted?: boolean }>) {
-  return <span aria-hidden="true" className={styles.tag}>{presaleWord(allowlisted)}</span>;
+  return <span aria-hidden="true" className={styles.tag}>Presale{allowlisted ? <LockIcon size={12} strokeWidth={2.4} /> : null}</span>;
 }
 
 /**

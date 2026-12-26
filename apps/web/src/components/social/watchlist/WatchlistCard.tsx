@@ -15,6 +15,7 @@ import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx"
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { NOT_OPEN_YET, opensAt } from "@blast/core/web/format.ts";
+import { PresaleTag } from "#web/components/blast-ui/blocks/home/PresaleTag.tsx";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
 
 import { NextIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -136,7 +137,8 @@ function WatchlistItem({ presale, nowMs, changeBps }: Readonly<{ presale: Watchl
     <Link className={styles.lrow} href={presalePath(presale.presale_id)}>
       <Mark presale={presale} />
       <span className={styles.t}>
-        {presale.verifiedTeam ? <span className={styles.named}><b>{presale.name}</b><CoinVerifiedMark /></span> : <b>{presale.name}</b>}
+        <span className={styles.named}><b>{presale.name}</b>{presale.verifiedTeam ? <CoinVerifiedMark /> : null}<PresaleTag /></span>
+        <span className="sr-only">Presale</span>
         {presale.phase === "pending" ? <WatchlistOpening start={presale.start_ms} /> : <WatchlistTime presale={presale} serverNowMs={nowMs} />}
       </span>
       <NextIcon className={styles.chev} />

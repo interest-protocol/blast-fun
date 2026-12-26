@@ -73,6 +73,8 @@ export async function assertHomeRowButtons(page: Page) {
       const content = document.createRange();
       content.selectNodeContents(button);
       const words = content.getBoundingClientRect();
+      // The coin's mark and the words stand on one line, a pixel or two apart at most.
+      const spread = (middles: number[]) => Math.max(...middles) - Math.min(...middles);
       const box = button.getBoundingClientRect();
       const ticker = item.querySelector<HTMLElement>(".ticker")!;
       const sell = item.querySelector("button[data-card]")?.getBoundingClientRect();
@@ -81,7 +83,7 @@ export async function assertHomeRowButtons(page: Page) {
         text: button.innerText.trim(),
         size: `${box.width.toFixed(1)}x${box.height.toFixed(1)}`,
         whole: words.left >= box.left && words.right <= box.right && words.height <= box.height,
-        lines: new Set([...content.getClientRects()].filter(rect => rect.width > 0).map(rect => Math.round((rect.top + rect.height / 2) / 8))).size,
+        lines: spread([...content.getClientRects()].filter(rect => rect.width > 0).map(rect => rect.top + rect.height / 2)) < 8 ? 1 : 2,
         clipped: ticker.innerText.length <= 8 && ticker.scrollWidth > ticker.clientWidth + 1,
         apart: !sell?.width || sell.right < box.left,
       };
@@ -92,16 +94,19 @@ export async function assertHomeRowButtons(page: Page) {
   }
 }
 
-/** Home holds every row at one height, with room for two lines of ticker above the age. Copy takes its share of the width. */
-export async function assertLongTickerLines(page: Page) {
-  const ticker = page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: /^Copy / }) }).locator("[data-long] .ticker");
+/** A name never takes a second line: the longest ends in dots on the first. */
+export async function assertLongTickerLine(page: Page) {
+  const ticker = page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: /^Copy / }) }).locator(".ticker").first();
   await ticker.evaluate(node => { node.textContent = "W".repeat(32); });
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const seen = await ticker.evaluate(node => {
-      const { lineHeight, webkitLineClamp } = getComputedStyle(node);
-      return { lines: Math.round(node.getBoundingClientRect().height / parseFloat(lineHeight)), ellipsisOn: webkitLineClamp };
+      const boxes = [node, node.parentElement!, node.parentElement!.parentElement!];
+      return {
+        lines: Math.round(node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight)),
+        dots: boxes.some(box => box.scrollWidth > box.clientWidth && getComputedStyle(box).textOverflow === "ellipsis"),
+      };
     });
-    assert.deepEqual(seen, { lines: 2, ellipsisOn: "2" }, `${width}px: the longest ticker takes two lines and ends with an ellipsis`);
+    assert.deepEqual(seen, { lines: 1, dots: true }, `${width}px: the longest ticker stays on one line and ends in dots`);
   }
 }

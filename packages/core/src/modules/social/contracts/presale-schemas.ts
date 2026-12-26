@@ -76,6 +76,19 @@ export const socialPresaleRecipientSchema = z.strictObject({
   vesting: z.union([z.null(), socialPresaleVestingSchema]),
 });
 
+/** Lengths, not dates: the clock starts when the tokens are claimed or paid out. */
+const presaleLockSchema = z.strictObject({
+  cliff_ms: presaleAtomsSchema,
+  duration_ms: presaleAtomsSchema,
+});
+
+const socialPresaleTokenRecipientSchema = socialPresaleRecipientSchema.extend({
+  lock: z.union([z.null(), presaleLockSchema]).optional().meta({
+    description:
+      "How this recipient's tokens unlock after launch, set when the sale was created; null pays them out at launch. Absent when the terms read does not say, which never means unlocked.",
+  }),
+});
+
 export const buyerVestingTotalsSchema = z.strictObject({
   schedules: presaleIntegerSchema,
   total: presaleAtomsSchema,
@@ -150,7 +163,7 @@ export const socialPresaleTermsSchema = z.strictObject({
     total: presaleAtomsSchema,
     participants: socialPresaleShareSchema,
     liquidity: socialPresaleShareSchema,
-    recipients: z.array(socialPresaleRecipientSchema),
+    recipients: z.array(socialPresaleTokenRecipientSchema),
     protocol: socialPresaleShareSchema,
   }),
   raise: z.strictObject({
@@ -201,15 +214,7 @@ export const socialPresaleTermsSchema = z.strictObject({
     description:
       "R3-90: whether the sale stops at its target (the uncapped phase's hard_cap; the hard cap is then the target); false when it can go over the target; null when the terms read does not carry it.",
   }),
-  buyer_vesting: z
-    .union([
-      z.null(),
-      z.strictObject({
-        cliff_ms: presaleAtomsSchema,
-        duration_ms: presaleAtomsSchema,
-      }),
-    ])
-    .optional(),
+  buyer_vesting: z.union([z.null(), presaleLockSchema]).optional(),
 });
 
 export const socialPresaleFollowedBackerSchema = z.strictObject({

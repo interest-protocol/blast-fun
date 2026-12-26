@@ -1,13 +1,11 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
 import { parseCurveBody } from "@blast/core/modules/launchpad-coin/market-sections.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { readV1 } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { PUBLIC_STALE_MS } from "#web/lib/query/client.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
-import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { browserMarketDependencies } from "#web/components/launchpad/blast-infra-browser.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import { burnFigures } from "#web/components/launchpad/coin/sell-burn.ts";
@@ -20,6 +18,7 @@ import type { MarketPage } from "../../coin-home/market-batch.ts";
 import { hasBondingCurve, isDexMarket } from "../home-coin-view.ts";
 import { useCoinLinks } from "../../bonding/coin-linked-holders.ts";
 import { beforeGraduation, currentShare, missesPool, previewChecks, previewHolders, type Detail, type Preview } from "./preview-checks.ts";
+import { useSettled } from "./use-settled.ts";
 import { judgedChecks } from "../../bonding/coin-risk.ts";
 import { curveRisk } from "../../bonding/curve-risk.ts";
 
@@ -85,8 +84,7 @@ function usePreviewDetail(preview: Preview, enabled: boolean) {
 /** Mount only in the open preview. Skip pointer flyovers and share the coin page's cached reads without polling. */
 function usePreviewEvidence(props: Preview) {
   const { coin } = props;
-  const [settled, setSettled] = useState(false);
-  useEffect(() => scheduleDelay(() => setSettled(true), 200), []);
+  const settled = useSettled();
   const { plan, pending, failed } = usePreviewCurve(props, settled);
   // No other check can raise an Extreme warning. Avoid asking for more data in that case.
   const checkHolders = settled && !pending && plan?.warning?.state !== "extreme";

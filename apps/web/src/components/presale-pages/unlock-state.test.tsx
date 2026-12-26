@@ -62,6 +62,14 @@ test("only confirmed sales reserve the board while holdings wait for lifecycle d
   assert.equal(portfolio.querySelector("ol > li, button, a"), null);
 });
 
+// Fails if the sale page loses its Risk before launch, or a sale that refunds everyone is still judged on a launch it will not have.
+test("a sale shows its Risk until it is cancelled or ends below its target", () => {
+  const card = (phase: "open" | "closed" | "cancelled") => new JSDOM(renderToStaticMarkup(<SaleView detail={{ ...base, presale: { ...base.presale, phase } }} nowMs={FIXTURE_NOW} viewerEntry={null} />))
+    .window.document.querySelector('[aria-labelledby="coin-checks"]');
+  assert.match(card("open")!.textContent!, /^High risk.*Trading starts\+12%.*Top backer.*Team25\.0%.*Pool at launch\$375K/);
+  assert.deepEqual([card("closed"), card("cancelled")], [null, null]);
+});
+
 test("a prelaunch allocation without indexed vesting does not promise a future schedule", () => {
   const detail = {
     ...base,

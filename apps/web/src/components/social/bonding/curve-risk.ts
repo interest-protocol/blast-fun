@@ -3,6 +3,7 @@ import { atLeastPow10, divideExact, exactAtoms, exactDecimal, exactText, grouped
 import { readableUsd } from "#web/lib/market-format.ts";
 import { bpsPercent } from "@blast/core/lib/bps.ts";
 import { shortAddress } from "@blast/core/lib/format.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
 import type { CurveRead } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import { LAUNCH_CURVE_SHAPE, LAUNCH_DEAD_ADDRESS, LAUNCH_FIRST_CURVE_SHAPE } from "@blast/core/modules/social/launch/model.ts";
 import type { CoinRiskFact, RiskState } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -43,8 +44,8 @@ type CurveInput = Readonly<{
 }>;
 
 /** Under 0.5% either way is the launch form's own rounding (0.12% on the default raise in Bitcoin), not a choice. */
-function isRounding(bps: bigint): boolean {
-  return bps > -50n && bps < 50n;
+export function isRounding(bps: bigint | number): boolean {
+  return bps > -50 && bps < 50;
 }
 
 export const PRICE_CHANGE = "Est. price change";
@@ -121,7 +122,7 @@ function payouts(plan: CurveRead["plan"], makers: MakerWallets) {
     const name = recipientName(key, address, makers);
     const id = key + "-" + allocations.length;
     allocations.push({ ...allocation(name, memeBps, quoteBps), id, address, vested: recipient.vestingTerms !== null });
-    if (key === keyOf(LAUNCH_DEAD_ADDRESS) || key === "0x") {
+    if (isBurnAddress(address)) {
       burnedFunds += quoteBps;
       continue;
     }

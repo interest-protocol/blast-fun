@@ -259,6 +259,7 @@ test("a saved curve coin joins the ids at once but never the card's sale rows", 
   assert.equal(await pending, "on");
 });
 
+// A presale's name is followed by its tag, which is only seen, and by the same word for a screen reader.
 test("UI-12 (§5.5): the watchlist lines and the card", () => {
   const open = rowOfSummary(summary(1, { name: "Meridian" }));
   assert.equal(watchlistLine(open, NOW), "73% filled · 6h 12m left");
@@ -272,7 +273,7 @@ test("UI-12 (§5.5): the watchlist lines and the card", () => {
   const rows: WatchlistRow[] = [open, pending, rowOfSummary(summary(4, { name: "Cobalt", phase: "funded" }))];
   const html = renderToStaticMarkup(<WatchlistCardView items={rows} nowMs={NOW} status="ready" total={3} />);
   const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /Following 3 Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Cobalt Funded/);
+  assert.match(text, /Following 3 Meridian Presale Presale 73% filled · 6h 12m left Sable Presale Presale Opens 14 Oct ’26 Cobalt Presale Presale Funded/);
   assert.doesNotMatch(html, /<button|Notify/);
   assert.equal((html.match(/href="\/presale\//g) ?? []).length, 3);
   // Empty and visitor states keep the short status, without a count. Errors retain retry.
@@ -294,7 +295,7 @@ test("the boards' watchlist: a presale now trading is a coin row (ticker, price,
   const changes = new Map([[id(6), 1820], [id(7), -305]]);
   const html = renderToStaticMarkup(<WatchlistCardView changes={changes} items={[pending, open, unpriced, coin, falling]} nowMs={NOW} status="ready" total={5} />);
   const text = html.replace(/<svg.*?<\/svg>|<[^>]+>/g, " ").replace(/\s+/g, " ");
-  assert.match(text, /Following 5 HIPPO \$0\.0₅812 \+18\.2% NAVX \$0\.0412 −3\.05% Meridian 73% filled · 6h 12m left Sable Opens 14 Oct ’26 Quiet Trading/);
+  assert.match(text, /Following 5 HIPPO \$0\.0₅812 \+18\.2% NAVX \$0\.0412 −3\.05% Meridian Presale Presale 73% filled · 6h 12m left Sable Presale Presale Opens 14 Oct ’26 Quiet Presale Presale Trading/);
   assert.match(html, /<span class="up">\+18\.2%<\/span>/);
   assert.match(html, /<span class="down">−3\.05%<\/span>/);
   assert.match(html, /aria-label="HIPPO, \$0\.0₅812, \+18\.2% today"/);
