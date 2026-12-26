@@ -68,10 +68,10 @@ test("a pool coin's share card waits with the header for its supply", async (t) 
   assert.match(lead(), /^Market cap \$2/);
 });
 
-// This fails if a card, a picture that stays, can be shared with the price a returning tab only keeps from before.
-test("a pool coin's share card waits while the page keeps a price from before the tab was away", async (t) => {
+// This fails if a card, a picture that stays, can be shared with a price from before a drop or a time away.
+test("a pool coin's share card waits while live data has not confirmed the page's price", async (t) => {
   const { show, openCard, lead } = mountLinks(t);
-  await show({ read: { ...READ, behindFence: true, retained: true }, supply: SUPPLY });
+  await show({ read: { ...READ, behindFence: true }, supply: SUPPLY });
   await openCard();
   assert.equal(lead(), "Market cap \u2014");
   await show({ read: READ, supply: SUPPLY });

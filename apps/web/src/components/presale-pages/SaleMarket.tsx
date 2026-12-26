@@ -57,7 +57,7 @@ import { coinMarketFacts, windowPressure } from "#web/components/social/bonding/
 import { PressureBar, ChartCard, MarketOverview, type MarketFact } from "#web/components/social/bonding/CoinPageParts.tsx";
 import { CoinCapFigure, CoinPriceFigure, MarketPriceRow, PriceChange, useLastPrice, type CapFigure, type PriceMoveLabel } from "#web/components/social/bonding/CoinHeaderParts.tsx";
 import { CoinHeaderFactRow } from "#web/components/social/bonding/coin-header-facts.tsx";
-import { priceInView } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { priceInView, useChartPriceRead } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import coinStyles from "#web/components/blast-ui/blocks/coin/bonding-coin.module.css";
 import { ChartLastTrade } from "#web/components/launchpad/chart/ChartLastTrade.tsx";
@@ -740,7 +740,8 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   const { currency, live, last, prices, caps, leads, priceEmpty, change } = headline;
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
-  const delayed = usePriceDelay(market.coin_type, live);
+  // The chart's own mark: a pool with no trade since its last change is up to date, though nothing proves its price past that change.
+  const delayed = usePriceDelay(market.coin_type, useChartPriceRead(chartedPoolKey(market.pool)));
   const held = !shown && !currency?.pending && last != null;
   const timing = {
     pending: shown ? shown.behindFence === true : [held, currency?.pending, !priceEmpty].some(Boolean),
