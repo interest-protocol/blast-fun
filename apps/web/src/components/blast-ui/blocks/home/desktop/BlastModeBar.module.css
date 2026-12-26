@@ -92,7 +92,7 @@
 .amount:focus-within::after { opacity: 1; }
 .amount[data-blank]::after { box-shadow: inset 0 0 0 .125rem var(--warn); }
 /* The coin and the amount stand in the middle between Less and More, which keep their place while the amount is short. */
-.amount { display: flex; align-items: center; justify-content: center; gap: .25rem; min-inline-size: 3.75rem; block-size: 100%; padding-inline: .375rem .25rem; cursor: text; }
+.amount { display: flex; align-items: center; justify-content: center; gap: .25rem; min-inline-size: 3.75rem; block-size: 100%; padding-inline: .25rem .125rem; cursor: text; }
 /* The words behind the input give it their width: an amount is always there whole. */
 .number { position: relative; min-inline-size: .5rem; font-weight: 600; }
 .number::after { content: attr(data-text); visibility: hidden; padding-inline-end: .125rem; white-space: pre; }
