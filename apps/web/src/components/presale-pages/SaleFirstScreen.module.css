@@ -5,6 +5,8 @@
 
 .answer h2 { color: var(--ink); font-family: var(--display); font-size: clamp(1.75rem, 10cqi, 2.25rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.05; text-wrap: balance; }
 .answer p { min-block-size: 1.5rem; margin-block-start: .375rem; color: var(--ink-2); font-size: 1.0625rem; line-height: 1.5rem; }
+/* On the smallest phones what you put in takes its own line, kept for it, so nothing moves when it comes. */
+@container (max-width: 21.999rem) { .answer p[data-own] { min-block-size: 3rem; } }
 .answer p[data-warns] { color: var(--warn); }
 
 /* --at: where the presale ends and trading starts, for the figures and the drawing under them. */

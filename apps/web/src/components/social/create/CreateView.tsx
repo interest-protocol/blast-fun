@@ -130,21 +130,21 @@ export function CreateView({
       <PageHeader title={state.step === "review" ? "Review" : "Create a presale"} />
       <StepBar step={state.step} issues={issues} />
       <div aria-label={STEP_LABEL[state.step]} className={cx("cr-body")} data-create-step={state.step} role="group" tabIndex={-1}>
-        {/* Before the form, so nobody fills it in and finds out at its end. */}
-        {state.phase === "visitor" ? <EmptyState action={signIn} framed row title="Sign in to save your draft" /> : null}
         {/* A draft that could not load replaces the step (as Launch does): no blank form to fill and nothing to continue. */}
         {state.phase === "error" ? (
           <EmptyState action={<KitButton onClick={onRetry} size="xs">Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
             <DiagnosticCode generic={DRAFT_NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(DRAFT_NOT_LOADED)} />
           </EmptyState>
         ) : state.phase === "gone" ? (
-          <EmptyState action={<KitButton onClick={() => createStore.startNewDraft()} size="xs">Start a new one</KitButton>} framed role="alert" title="This draft no longer exists" />
+          <EmptyState action={<KitButton onClick={() => createStore.replaceGoneDraft()} size="xs">{state.dirty ? "Save as a new draft" : "Start a new one"}</KitButton>} framed role="alert" title="This draft no longer exists" />
         ) : (
           <div className={clsx(kitSlots.card, styles.panel)}>
             <CreateForm allowlistActions={allowlistActions} issues={issues} onCover={onCover} onCoverRemove={onCoverRemove} onList={onList} onLogo={onLogo} state={state} />
             {state.step === "review" ? <CreateReviewForm issues={issues} onPublish={onPublish} state={state} /> : null}
           </div>
         )}
+        {/* It comes once the account is read, so it stands under the form and moves nothing. */}
+        {state.phase === "visitor" ? <EmptyState action={signIn} framed row title="Sign in to save your draft" /> : null}
       </div>
       <CreateReview onPublish={onPublish} state={state} />
       <QuotePicker state={state} />

@@ -22,7 +22,7 @@ test("recovery exports exact retained copies, labels canonical import and expose
   try {
     await act(async () =>
       root.render(
-        <GuestDraftRecovery
+        <GuestDraftRecovery signedIn
           restored={{
             status: "recovery_required",
             snapshot: { retainedRaw: raw, canonicalRaw: null },
@@ -79,7 +79,7 @@ test("a recovered file needs explicit adoption and protects unsaved account edit
   ) =>
     act(async () =>
       root.render(
-        <GuestDraftRecovery
+        <GuestDraftRecovery signedIn
           restored={restored}
           busy={busy}
           error={error}
@@ -141,7 +141,7 @@ test("unavailable, conflicting and already saved browser copies offer a non-dest
   let separate = 0;
   try {
     for (const restored of states) {
-      await act(async () => root.render(<GuestDraftRecovery restored={restored} busy={false} error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("unresolved copy cannot be adopted")} onRetry={() => {}} onContinueSeparate={() => separate++} />));
+      await act(async () => root.render(<GuestDraftRecovery signedIn restored={restored} busy={false} error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("unresolved copy cannot be adopted")} onRetry={() => {}} onContinueSeparate={() => separate++} />));
       const button = [...container.querySelectorAll("button")].find((item) => item.textContent === "Start a new draft");
       assert.ok(button, `separate draft option for ${restored.status}`);
       assert.ok(container.querySelector("h1"), "replacement page keeps a main heading");
@@ -158,7 +158,7 @@ test("active publishing or uploads disables adoption with an associated explanat
   dom.document.body.append(container);
   const root = createRoot(container);
   try {
-    await act(async () => root.render(<GuestDraftRecovery restored={{ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "source" }} busy={false} activeOperation error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("active operation")} onRetry={() => {}} />));
+    await act(async () => root.render(<GuestDraftRecovery signedIn restored={{ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "source" }} busy={false} activeOperation error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => {}} onUse={() => assert.fail("active operation")} onRetry={() => {}} />));
     const use = [...container.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent === "Open this draft")!;
     assert.equal(use.disabled, true);
     const description = use.getAttribute("aria-describedby");
@@ -173,7 +173,7 @@ test("file import moves focus to the recovery heading and announces successful r
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
-  const render = (restored: GuestDraftRestore) => root.render(<GuestDraftRecovery restored={restored} busy={false} error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => { render({ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "receipt" }); }} onUse={() => {}} onRetry={() => {}} />);
+  const render = (restored: GuestDraftRestore) => root.render(<GuestDraftRecovery signedIn restored={restored} busy={false} error={null} unsavedDraft={false} separateDraft={false} onExport={() => {}} onImport={async () => { render({ status: "canonical", snapshot: { retainedRaw: "raw", canonicalRaw: "canonical" }, draft: blankDraft(), recoveredFrom: "receipt" }); }} onUse={() => {}} onRetry={() => {}} />);
   try {
     await act(async () => render({ status: "recovery_required", reason: "retained", snapshot: { retainedRaw: "raw", canonicalRaw: null } }));
     const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;

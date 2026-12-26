@@ -27,7 +27,7 @@ function Answer({ screen: { state, title, sub, warns, own }, now }: Readonly<{ s
   const reading = state === "checking";
   return <div className={styles.answer}>
     <h2 aria-live="polite">{reading ? <SkeletonText>{title}</SkeletonText> : title}</h2>
-    <p className="num" data-warns={warns || undefined}>{sub ? <><SaleWords now={now} words={sub} />{own && state !== "full" ? <Own amount={own} lead=" · " /> : null}</> : <SkeletonText>2h 51m left</SkeletonText>}</p>
+    <p className="num" data-own={state === "can_buy" || state === "in" || undefined} data-warns={warns || undefined}>{sub ? <><SaleWords now={now} words={sub} />{own && state !== "full" ? <Own amount={own} lead=" · " /> : null}</> : <SkeletonText>2h 51m left</SkeletonText>}</p>
   </div>;
 }
 

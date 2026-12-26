@@ -368,7 +368,7 @@ test("UI-20: Review says publishing is off and keeps Publish disabled (OA-13); n
 test("UI-20: the form stays visible for every session state but a failed load", () => {
   assert.match(view(ready({ phase: "visitor" })), />Sign in to save your draft<\/p>.*<a href="\/sign-in">Sign in<\/a>/s);
   const visiting = view(ready({ phase: "visitor" }));
-  assert.ok(visiting.indexOf("Sign in to save your draft") < visiting.indexOf("data-sec="), "it stands before the form");
+  assert.ok(visiting.indexOf("Sign in to save your draft") > visiting.lastIndexOf("data-sec="), "it stands under the form, which it never moves");
   const gone = view(ready({ phase: "gone" }));
   assert.match(gone, /role="alert"><p class="[^"]*">This draft no longer exists<\/p>.*Start a new one<\/button>/s);
   assert.doesNotMatch(gone, /data-sec=|Try again/);
@@ -1140,4 +1140,20 @@ test("a share's field fills its column at every width, so its figure can be read
     });
   });
   assert.deepEqual(shrunk, []);
+});
+
+test("a new draft in the place of one that is gone keeps what was typed since the last save", () => {
+  const before = createStore.get();
+  try {
+    createStore.reset({ ...ready({ phase: "gone", dirty: true }), ownerId: "me", draftId: "old", version: 4, draft: { ...ready({}).draft, name: "Typed", allowlist_id: "list" } });
+    createStore.replaceGoneDraft();
+    const { phase, draftId, version, draft, dirty } = createStore.get();
+    assert.deepEqual([phase, version, draft.name, draft.allowlist_id, dirty], ["ready", 0, "Typed", null, true]);
+    assert.notEqual(draftId, "old");
+    createStore.set({ phase: "gone", dirty: false });
+    createStore.replaceGoneDraft();
+    assert.equal(createStore.get().draft.name, "");
+  } finally {
+    createStore.reset(before);
+  }
 });

@@ -247,6 +247,12 @@ export const createStore = Object.freeze({
       nowMs: Date.now(),
     });
   },
+  /** A new draft in the place of one that is gone, with what was typed and not saved. Its pictures and list went with the old one. */
+  replaceGoneDraft(): void {
+    const { draft, dirty, step } = state;
+    createStore.startNewDraft();
+    if (dirty) createStore.set({ draft: { ...draft, allowlist_id: null }, dirty, step });
+  },
   /** This page's draft is a presale now: the page opens it (`CreateScreen`), and keeps the form as it was until it has. */
   published(presaleId: string): void {
     createStore.set({ phase: "ready", publishedPresaleId: presaleId, publishLocked: true, publishProgress: null, publishError: null, reviewOpen: true });

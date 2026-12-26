@@ -23,6 +23,7 @@ export function GuestDraftRecovery({
   onKeepCurrent,
   onContinueSeparate,
   activeOperation = false,
+  signedIn,
 }: Readonly<{
   restored: GuestDraftRestore;
   busy: boolean;
@@ -36,6 +37,7 @@ export function GuestDraftRecovery({
   onKeepCurrent?: () => void;
   onContinueSeparate?: () => void;
   activeOperation?: boolean;
+  signedIn: boolean;
 }>) {
   const inputId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -54,7 +56,7 @@ export function GuestDraftRecovery({
     <section aria-labelledby={`${inputId}-title`} className={clsx(cx("card"), styles.recovery)} data-guest-recovery="">
       <h1 id={`${inputId}-title`} ref={heading} tabIndex={-1}>{copy.title}</h1>
       <p role={recovered ? "status" : undefined}>{copy.description}</p>
-      {onContinueSeparate ? <p>All browser copies are kept. A new draft saves to your account, not in this browser.</p> : null}
+      {onContinueSeparate ? <p>All browser copies are kept. {signedIn ? "A new draft saves to your account, not in this browser." : "A new draft isn’t saved until you sign in."}</p> : null}
       {busy ? <LoadingIndicator label="Checking recovered draft" /> : null}
       {error ? <p className={styles.error} role="alert"><AlertCircleIcon /><span>{error}</span></p> : null}
       <div className={styles.main}>

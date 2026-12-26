@@ -340,7 +340,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSignerChange} /> : null}
       <VenueMovedNotice moved={state.venueMoved} />
       <SeparateDraftNotice disposition={guestDisposition} error={recoveryError} accountId={accountId} activeOperation={activeDraftOperation(state)} onReview={checkGuestStorage} />
-      {blocked && guestRestore ? <GuestDraftRecovery restored={guestRestore} busy={recoveryBusy} error={recoveryError}
+      {blocked && guestRestore ? <GuestDraftRecovery signedIn={state.ownerId !== null} restored={guestRestore} busy={recoveryBusy} error={recoveryError}
         unsavedDraft={state.dirty || accountSavePending} separateDraft={state.ownerId !== null && state.draftId !== null}
         onExport={exportCopy} onImport={importRecovered} onUse={onUseRecovered} onRetry={checkGuestStorage}
         activeOperation={activeDraftOperation(state)} onContinueSeparate={() => {
