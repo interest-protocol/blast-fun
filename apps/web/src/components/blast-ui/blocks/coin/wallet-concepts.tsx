@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { LOCK_SHAPE, WalletIcon } from "../../Icons.tsx";
+import { AvatarBall } from "../../kit/AvatarBall.tsx";
 import styles from "./wallet-concepts.module.css";
 
 /**
@@ -35,11 +36,12 @@ type Side = "buy" | "sell" | "both";
 /**
  * A trader's tag on the chart: a face ringed in the trade's side, with the concept's tag in its top right corner.
  * Every trader marker has this shape and size (the chart's people bubbles draw the same); Dev, Smart Money and
- * Whale differ only by the corner tag. `face` defaults to the anonymous wallet; further groups line up leftwards.
+ * Whale differ only by the corner tag. `face` defaults to the wallet sign, in the wallet's own
+ * colour when `wallet` gives its whole address and grey when nobody knows it; further groups line up leftwards.
  */
-export function TraderTag({ side, concepts = [], face }: Readonly<{ side: Side; concepts?: readonly WalletConcept[]; face?: ReactNode }>) {
+export function TraderTag({ side, concepts = [], face, wallet }: Readonly<{ side: Side; concepts?: readonly WalletConcept[]; face?: ReactNode; wallet?: string | null }>) {
   return <span className={styles.tag} data-trade-side={side} aria-hidden="true">
-    {face ?? <span className={styles.face}><WalletIcon /></span>}
+    {face ?? (wallet ? <AvatarBall name={wallet} size="p" decorative /> : <span className={styles.face}><WalletIcon /></span>)}
     <ConceptCorner concepts={concepts} />
   </span>;
 }
