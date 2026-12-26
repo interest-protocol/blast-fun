@@ -301,8 +301,16 @@ test(
     const largeCoin = "0x" + "9".repeat(64) + "::vesting_fixture::NOVA";
     const developer = "0x" + "8".repeat(64);
     await pool.query(
-      `INSERT INTO coins(coin_type,decimals,launcher,creator,pool_key,created_checkpoint,created_at_ms) VALUES($1,6,$2,'0x'||repeat('6',64),'blast_curve:0x'||repeat('9',64),1,1)`,
+      `INSERT INTO coins(coin_type,decimals,launcher,creator,pool_key,metadata,created_checkpoint,created_at_ms)
+       VALUES($1,6,'0x'||repeat('5',64),'0x'||repeat('6',64),'blast_curve:0x'||repeat('9',64),jsonb_build_object('dev',$2::text),1,1)`,
       [largeCoin, developer],
+    );
+    // The launcher (5…) passed its fee cap to the Dev (8…). A Dev needs the coin's launch curve.
+    await pool.query(
+      `INSERT INTO pools(pool_key,venue,coin_type,quote_type,lifecycle,created_checkpoint,created_at_ms,quote_reserve,params)
+       SELECT 'blast_curve:'||split_part(coin,'::',1),'blast_curve',coin,'0x2::sui::SUI','live',1,1,0,'{}'
+       FROM unnest(ARRAY[$1::text,'0x'||repeat('c',64)||'::pq::PQ','0x'||repeat('d',64)||'::pq::PQ']) coin`,
+      [largeCoin],
     );
     await pool.query(
       `INSERT INTO blast_infra_fixture.coin_metadata(coin_type,symbol,decimals) VALUES($1,'NOVA',6)`,

@@ -59,7 +59,7 @@
   .backdrop:is([data-starting-style], [data-ending-style]) { opacity: 0; }
   .backdrop[data-ending-style] { pointer-events: none; transition-duration: 100ms; }
   /* A menu opened inside a sheet: the sheet's scrim already dims the page, so this one only catches the press. */
-  :root:has([data-sheet-scrim]:not([data-closing])) .backdrop { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .backdrop[data-over-sheet] { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .positioner:not([data-anchored]) {
     position: fixed !important;
     inset: auto 0.5rem calc(0.5rem + env(safe-area-inset-bottom, 0px)) 0.5rem !important;

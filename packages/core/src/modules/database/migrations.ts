@@ -46,6 +46,9 @@ const RESET_PRESERVED_TABLES = new Set([
   "mission_control_promoted_coin",
   // Coin names are money records too.
   "mission_control_coin_name",
+  // What the admin website decided about them: today's prices and the banned names.
+  "mission_control_sale_price",
+  "mission_control_banned_coin_name",
   "mission_control_vault_buybacks",
   // Retired chain controls retain custody history until the offline runbook reconciles it.
   "mission_control_launchpad_buybacks",
@@ -111,6 +114,12 @@ async function inMigrationLock<Result>(
   }
 }
 
+/**
+ * One change under two names: main numbered it 0174, dev 0175. A database that ran dev's cannot run main's, which
+ * adds the same column again, so main's is recorded without running. Delete once no database has dev's history.
+ */
+const SAME_CHANGE: Readonly<Record<string, string>> = { "0174_mayan_bridge_out": "0175_mayan_bridge_out" };
+
 /** `through` stops after that migration, so a rehearsal can change privileges where production's history did. */
 export async function migrateDatabase(
   pool: Pool,
@@ -145,7 +154,7 @@ export async function migrateDatabase(
 
       await client.query("BEGIN");
       try {
-        await client.query(migration.up);
+        if (!appliedByName.has(SAME_CHANGE[migration.name] ?? "")) await client.query(migration.up);
         await client.query(
           `INSERT INTO mission_control_schema_migrations (name, checksum)
            VALUES ($1, $2)`,

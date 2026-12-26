@@ -6,7 +6,7 @@ import {
   HOLDER_HEALTH_STATEMENT_TIMEOUT_MS,
   knownTraderStatsOf,
   readHolderHealth,
-  type HolderHealthRow,
+  type HolderHealthSqlRow,
 } from "@blast/server/modules/social/home/trader-stats.ts";
 import {
   APP_HOME_LAUNCHES_WINDOW,
@@ -189,7 +189,7 @@ test("the published board answers the exact live Launches read, from a server re
 const publisherUrl = new URL("postgresql://publisher.invalid/published");
 const devUrl = new URL("postgresql://ordinary-dev.invalid/dev");
 
-function holderFixture(row?: HolderHealthRow, beforeRead = async () => {}) {
+function holderFixture(row?: HolderHealthSqlRow, beforeRead = async () => {}) {
   const calls = { reads: 0, closed: 0 };
   const client = Object.assign(new EventEmitter(), {
     release: () => {},
@@ -217,7 +217,8 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
   const coin = { coin_type: coinType, presale_id: null, pool_id: null, launch_id: null };
   const row = {
     coin_type: coinType,
-    top10: "300",
+    tracked: false,
+    top: ["300"],
     dev: null,
     dev_balance: null,
     dev_sold: false,
@@ -229,7 +230,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
       await release.promise;
     }
   });
-  const dev = holderFixture({ ...row, top10: null });
+  const dev = holderFixture({ ...row, top: null });
   const byReplica = new Map([
     [publisherUrl.href, published],
     [devUrl.href, dev],
@@ -252,7 +253,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
         (startBy) =>
           ctx.boundedRead(
             HOLDER_HEALTH_STATEMENT_TIMEOUT_MS,
-            (db) => readHolderHealth(db, coins, 1),
+            (db) => readHolderHealth(db, coins, { marketCheckpoint: 1 }),
             startBy,
           ),
         ms,
@@ -268,8 +269,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
       "the first frame asks for what the browser's path asks for",
     );
     const publisherRows = await read(context, [coin], 500);
-    const snapshot = { checkpoint: 1, startedAtMs: 1 };
-    const supply = context.holderHealth.supply(coinType, "1000", snapshot);
+    const supply = context.holderHealth.supply(coinType, "1000");
     assert.equal(
       knownTraderStatsOf(publisherRows?.get(coinType), supply, null, 1)?.top10_bps,
       3_000,
@@ -277,7 +277,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
 
     paused = true;
     const stale = await read(context, [coin, { ...coin, coin_type: "0x2::new::NEW" }], 0);
-    const heldSupply = context.holderHealth.supply(coinType, null, snapshot);
+    const heldSupply = context.holderHealth.supply(coinType, null);
     assert.equal(knownTraderStatsOf(stale?.get(coinType), heldSupply, null, 1)?.top10_bps, 3_000);
     assert.equal(dev.calls.reads, 1);
   } finally {

@@ -3,8 +3,11 @@
 .box { min-height: 7.75rem; margin: 0 0 0.75rem; }
 .me { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
 .me > :not(b) { flex: none; }
+/* As large as on the theses under the box, so the names stand under each other. */
+[data-blast-ui] .me :global(.k-av) { --k-s: 2.5rem; }
 /* The check sits against the name. */
 .me > b + * { margin-inline-start: -0.5rem; }
 .face { width: 2.5rem; height: 2.5rem; }
-.shows { color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; text-align: end; text-wrap: balance; }
+/* On a narrow phone it takes two lines before the name loses a letter. */
+.shows { flex: 1 1 6rem; min-width: 6rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; text-align: end; text-wrap: balance; }
 .note { margin: 0; color: var(--ink); font-size: 0.9375rem; line-height: 1.25rem; }

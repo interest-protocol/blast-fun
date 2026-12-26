@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import type { ComponentProps, ContextType } from "react";
+import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import type { LegendNote } from "#web/components/blast-ui/blocks/coin/ChartLegend.tsx";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "#web/test/fixtures/social/test-dom.ts";
 
@@ -7,7 +11,7 @@ const dom = installTestDom();
 installNoopCanvas(dom, (text) => text.length * 8);
 const { act, Suspense } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { init } = await import("klinecharts");
+const { dispose, init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("./KLineCoinChart.tsx");
 const NOW = 1_795_188_300_000;
 
@@ -28,7 +32,7 @@ function history(corrected = false): DrawnSeries[] {
   } }];
 }
 
-test("on phones only the history note follows the plot", async (t) => {
+test("on phones only the history note follows the plot, and the last trade is read out without being drawn", async (t) => {
   const original = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   const { EarlierCandlesFrom } = await import("./chart-coin.ts");
@@ -45,7 +49,10 @@ test("on phones only the history note follows the plot", async (t) => {
   const plot = container.querySelector("[data-kline-plot]")!;
   const note = container.querySelector("[data-earlier-candles]");
   assert.ok(note && (plot.compareDocumentPosition(note) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING));
-  assert.equal(container.querySelector("[data-chart-last-trade]"), null);
+  const spoken = container.querySelectorAll("[data-chart-last-trade]");
+  assert.equal(spoken.length, 1);
+  assert.ok(spoken[0]!.closest(".sr-only"), "a phone's plot has no room for the flag");
+  assert.match(spoken[0]!.textContent, /^Last tradeBuy 1/);
 });
 
 test("quiet history opens on actual activity and corrections preserve an inspected timestamp and zoom", async (t) => {
@@ -144,16 +151,128 @@ for (const width of [390, 1414]) {
   });
 }
 
+test("the price tag shows the price now, in view, while an old candle keeps what it traded at", async t => {
+  t.mock.method(Date, "now", () => NOW);
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // One buy hours ago, when a SUI was $1.20.
+  const source = history()[0]!;
+  const old = { ...source.page.candles[0]!, high: "1", close: "1", volumeUsd: "1.2" };
+  const show = (quoteUsd: string, latest = true) => act(async () => root.render(
+    <KLineCoinChart sources={[{ ...source, page: { ...source.page, candles: [old] } }]} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable={latest} label="test" traders={false} />,
+  ));
+  await show("1");
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  await waitFor(() => chart.getDataList().length === 1, "the old candle", 2_000);
+  const read = () => {
+    const { from, to } = chart.getYAxes({ paneId: "candle_pane" })[0]!.getRange();
+    const { open, close } = chart.getDataList()[0]!;
+    const now = chart.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value;
+    return { candle: [open, close], now, inView: now !== undefined && from <= now && to >= 1.2 };
+  };
+  await waitFor(() => read().inView, "a price scale that holds both");
+  assert.deepEqual(read(), { candle: [1.2, 1.2], now: 1, inView: true });
+  await show("0.7");
+  await waitFor(() => read().inView, "the scale follows the price now");
+  assert.deepEqual(read(), { candle: [1.2, 1.2], now: .7, inView: true });
+  await show("0.7", false);
+  assert.equal(read().now, undefined, "no tag while the newest price is not known");
+});
+
+test("a live trade on a coin quiet for weeks opens its candle at today's dollars at once, as a reload does, and moves no line", async t => {
+  const { KeyLevels, entryPrice } = await import("./key-levels.ts");
+  const HOUR = 3_600_000;
+  const now = NOW - NOW % HOUR + 60_000;
+  t.mock.method(Date, "now", () => now);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // One buy a month ago, when a SUI was $1.20. It is $0.90 now.
+  const old = { bucketStart: now - 60_000 - 720 * HOUR, open: "1", high: "1", low: "1", close: "1", volumeQuote: 1_000_000_000n, volumeUsd: "1.2", trades: 1 };
+  const small = { ...old, bucketStart: now - 60_000, high: "1.05", close: "1.05", volumeUsd: "0.9" };
+  const trade = { poolKey: "cetus:0x1", trade: { cursor: "10:0:1:0", timestampMs: now, side: "buy", price: "1.05", quoteAmount: 1_000_000_000n, memeAmount: 952_380_952n } };
+  const show = async (candles: readonly (typeof old)[], live: typeof trade | null, quoteUsd = "0.9") => {
+    const levels = [{ id: "ath", price: "1.5", usd: 1.5e-9 }, { id: "entry", price: entryPrice("1.1", "1000000000", quoteUsd, 9)! }] as const;
+    await act(async () => root.render(<KeyLevels value={levels}>
+      <KLineCoinChart sources={[{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1h", migration: null, candles } }] as DrawnSeries[]} trade={live as ComponentProps<typeof KLineCoinChart>["trade"]}
+        interval="1h" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </KeyLevels>));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    await waitFor(() => chart.getDataList().length > 0, "the candles", 2_000);
+    const near = (value: number | undefined) => Number(value?.toFixed(6));
+    return {
+      candles: chart.getDataList().map(({ open, high, low, close }) => [open, high, low, close].map(near)),
+      tag: near(chart.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value),
+      lines: chart.getOverlays({ groupId: "key-levels" }).map(({ points }) => near(points[0]?.value)),
+    };
+  };
+  const lines = [1.5, 1.1], bought = [1.2, 1.2, 1.2, 1.2];
+  assert.deepEqual(await show([old], null), { candles: [bought], tag: .9, lines });
+  const live = await show([old], trade);
+  assert.deepEqual(live, { candles: [bought, [.9, .945, .9, .945]], tag: .945, lines }, "no reload, no fall from $1.20");
+  assert.deepEqual(await show([old, small], null), live);
+  assert.deepEqual(await show([old, small], null, "0.8"), { ...live, tag: .84 }, "a tick of the quote coin moves the tag, and no candle");
+});
+
+test("the library takes the width a few bars are given", async () => {
+  const { FEW_BARS_SPACE } = await import("./kline-model.ts");
+  const element = dom.document.body.appendChild(dom.document.createElement("div"));
+  const chart = init(element)!;
+  chart.setBarSpace(FEW_BARS_SPACE);
+  assert.equal(chart.getBarSpace().bar, FEW_BARS_SPACE, "a wider one is ignored and the bars stay at the default");
+  dispose(element);
+  element.remove();
+});
+
+test("today's candle closes at the dollars of the last trade in the coin's list, as the tag, and only a trade moves it", async t => {
+  const { WalletTradesProvider, usePublishWalletTrades } = await import("#web/components/launchpad/activity/wallet-trades.tsx");
+  const DAY = 86_400_000;
+  const today = NOW - NOW % DAY;
+  t.mock.method(Date, "now", () => NOW);
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  // SUI went from $0.80 to $1.00 over the day's ten trades: $0.90 on average, $1.00 for the last.
+  const row = { position: "10:0:1:0", checkpoint: 10, digest: "d", kind: "venue_buy", source: "cetus:0x1", actor: "0x2", lifecycle: null, amounts: { quote: 2_000_000_000n } } as const;
+  const rows = [{ ...row, timestampMs: NOW - 1_000, volumeUsd: "2" }, { ...row, position: "9:0:1:0", timestampMs: NOW - 9_000_000, volumeUsd: "1.6" }];
+  const Published = ({ list, newest, children }: { list: typeof rows; newest: boolean; children: React.ReactNode }) => { usePublishWalletTrades(list, null, newest); return children; };
+  const sources = [{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1d", migration: null, candles: [
+    { bucketStart: today, open: "2", high: "3", low: "2", close: "3", volumeQuote: 10_000_000_000n, volumeUsd: "9", trades: 10 },
+  ] } }] as DrawnSeries[];
+  const show = async (quoteUsd: string, list = rows, visit = { id: 1, newest: true }) => {
+    await act(async () => root.render(<WalletTradesProvider key={visit.id} deployer={null}><Published list={list} newest={visit.newest}>
+      <KLineCoinChart sources={sources} interval="1d" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </Published></WalletTradesProvider>));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    await waitFor(() => chart.getDataList().length === 1, "today's candle", 2_000);
+    const { open, close } = chart.getDataList()[0]!;
+    return { open, close, tag: chart.getOverlays({ name: "blastPriceNow" })[0]?.points[0]?.value };
+  };
+  assert.deepEqual(await show("1"), { open: 1.8, close: 3, tag: 3 });
+  assert.deepEqual(await show("0.8"), { open: 1.8, close: 3, tag: 3 * .8 });
+  assert.deepEqual(await show("0.8", []), { open: 1.8, close: 3, tag: 3 * .8 }, "the list no longer says it, and nobody traded");
+  const linked = await show("0.8", rows.slice(1), { id: 2, newest: false });
+  assert.equal(linked.close, 3 * .9, "a list opened at an older trade names no last trade: the day's average");
+});
+
 test("returning from a suspended coin load restores volume, trader levels and graduation together", async t => {
   const { ChartLevels } = await import("./chart-coin.ts");
   const { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME } = await import("./kline-studies.ts");
   const { BLAST_LEVELS } = await import("./level-study.ts");
+  const { LevelControls } = await import("#web/components/launchpad/chart/use-trade-levels.ts");
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(LISTED_COIN_ROWS.map(row => ({ ...row, label_cutoffs: { whale_curve_trade_usd: "500", whale_pool_trade_usd: "1000" } })));
+  const menu = { place: "pool" } as NonNullable<ContextType<typeof LevelControls>>;
   const media = window.matchMedia;
   t.mock.method(window, "matchMedia", (query: string) => ({ ...media(query), matches: true }));
   t.mock.method(Date, "now", () => NOW);
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 390);
   for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 420);
   const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  container.dataset.blastUi = ""; // Where the marker's card is drawn.
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const { promise: pending } = Promise.withResolvers<void>();
@@ -162,9 +281,9 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const levels = [{ side: "buy", count: 2, value: 1.5, label: "$1.50", group: "Smart Money" }] as const;
   const show = (loading: boolean, marketCap = false) => act(async () => root.render(
     <Suspense fallback="Loading">
-      <ChartLevels value={levels}>
+      <LevelControls value={menu}><ChartLevels value={levels}>
         <KLineCoinChart sources={sources} marketCap={marketCap} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="test" traders={false} migrationAt={sources[0]!.page.candles[0]!.bucketStart} />
-      </ChartLevels>
+      </ChartLevels></LevelControls>
       {loading && <Pending />}
     </Suspense>,
   ));
@@ -183,7 +302,7 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const point = { timestampMs: 120001, value: 1.5 };
   act(() => {
     study.draw!({
-      indicator: { extendData: { ...study.extendData as object, interval: "1m", floor: 0, levels: [{ ...levels[0], hideLine: true, marks: [point] }] } },
+      indicator: { extendData: { ...study.extendData as object, interval: "1m", floor: 0, levels: [{ ...levels[0], group: "Whale", marks: [point] }, { ...levels[0], marks: [point] }] } },
       chart: { getDataList: () => [{ timestamp: 120000, volume: 1 }], getVisibleRange: () => ({ realFrom: 0, realTo: 1 }), getBarSpace: () => ({ halfGapBar: 2 }) },
       ctx: canvas, bounding: { width: 320, height: 160 }, xAxis: { convertToPixel: () => 310 }, yAxis: { convertToPixel: () => 80 },
     } as unknown as Parameters<NonNullable<typeof study.draw>>[0]);
@@ -191,6 +310,10 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   const marker = container.querySelector<HTMLButtonElement>('[aria-label^="Smart Money · Buy"]');
   assert.ok(marker, "the only match on the newest candle is inspectable");
   assert.equal(marker.style.left, (320 - parseFloat(marker.style.width) / 2) + "px");
+  act(() => marker.click()); // Read at once: the chart's next frame redraws its own marks.
+  const card = document.querySelector('[aria-label="Trades on this candle"]')?.textContent ?? "";
+  assert.match(card, /One trade of \$1,000 or more\./, "a pool's marker says the pool's size alone");
+  assert.match(card, /Top 50 by net realized profit on Blast, in profit only\./, "its Smart Money is told as Holders tells it");
   const target = chart.getDom("candle_pane", "main")!;
   t.mock.method(target, "getBoundingClientRect", () => ({ top: 0, height: 395 }));
   const fingers = [{ clientX: 80, clientY: 40, target }, { clientX: 80, clientY: 120, target }];
@@ -205,8 +328,53 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   await show(true);
   await show(false);
   assert.equal(gap(), 0, "restoring the same chart preserves its manual range");
+  // The library writes its high and low marks through this format: "6,343,495" stood beside an axis that says 6.4M.
+  const written = (text: string) => verify().getDecimalFold().format(text);
+  assert.equal(written("0.000006343"), "0.0₅6343");
   await show(false, true);
   assert.ok((gap() ?? 0) > 0, "switching to market cap reserves space for volume again");
+  assert.deepEqual(["6,343,495", "186,714", "-12,345", "$6.3435M", "54.21", "0.00"].map(written), ["$6.3435M", "$186.71K", "−$12.345K", "$6.3435M", "54.21", "0"]);
+  await show(false);
+  assert.equal(written("6,343,495"), "6,343,495", "a price keeps all its digits");
+});
+
+test("on a dollar chart of days, a trade or a tick of the quote coin draws no line again; a new high does, and only today's candle follows it", async t => {
+  const { KeyLevels } = await import("./key-levels.ts");
+  const { AllTimeHigh } = await import("../../launchpad/chart/use-all-time-high.ts");
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const DAY = 86_400_000;
+  const today = NOW - NOW % DAY;
+  const read = { usd: 8e-9, at: today - 2 * 3_600_000 };
+  const show = async (close: string, quoteUsd: string, usd: number, on = true) => {
+    const high = usd === read.usd ? { usdAt: read.at } : { usdAt: today + 3_600_000, before: [read] };
+    const candles = [today - DAY, today].map((bucketStart, index) => ({
+      bucketStart, open: "2", high: "3", low: "1", close: index ? close : "2", volumeQuote: 1_000_000_000n, volumeUsd: "2", trades: 1,
+    }));
+    await act(async () => root.render(<AllTimeHigh value={{ price: "3", usd, ...high }}><KeyLevels value={on ? [{ id: "ath", price: "3", usd }] : []}>
+      <KLineCoinChart sources={[{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1d", migration: null, candles } }] as DrawnSeries[]}
+        interval="1d" memeDecimals={9} quoteDecimals={9} quoteUsd={quoteUsd} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+    </KeyLevels></AllTimeHigh>));
+    const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+    const lines = chart.getOverlays({ groupId: "key-levels" });
+    assert.equal(lines.length, on ? 1 : 0);
+    const bars = chart.getDataList();
+    return { id: lines[0]?.id, value: lines[0]?.points[0]!.value, last: bars.at(-1)?.close, tops: bars.map((bar) => bar.high) };
+  };
+  const first = await show("2", "2", 8e-9);
+  assert.deepEqual([first.value, first.tops[0]], [8, 8], "the day of the high would end at $6 by its average rate");
+  assert.deepEqual((await show("2", "2", 8e-9, false)).tops, first.tops, "a switch never changes a candle");
+  const reloads = t.mock.method(init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!, "resetData");
+  const again = await show("2", "2", 8e-9);
+  const traded = await show("2.5", "2", 8e-9);
+  assert.notEqual(traded.last, first.last, "the trade moved the last candle");
+  assert.deepEqual([traded.id, traded.value], [again.id, 8]);
+  assert.deepEqual((await show("2.5", "2.2", 8e-9)).id, again.id, "a tick of the quote coin");
+  const higher = await show("2.5", "2.2", 9e-9);
+  assert.notEqual(higher.id, again.id, "a new high moves the line");
+  assert.deepEqual([higher.value, ...higher.tops].map((value) => Number(value!.toFixed(6))), [9, 8, 9], "and today's candle, not the old high's");
+  assert.equal(reloads.mock.callCount(), 0, "nothing reloads the chart");
 });
 
 test("a shared candle only shows arrows for the group on the pin", async t => {
@@ -238,20 +406,23 @@ test("the legend stands on the foot it is given, short of the price axis, and Sh
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   let cleared = 0;
-  const hidden = { text: "141 trades under $10 hidden", count: 141 };
-  const show = (notes: typeof hidden | null) => act(async () => root.render(
-    <ChartLegend signals={[]} hidden={notes} onShowAll={() => { cleared++; }} foot={300} axis={64} />,
+  const hidden: LegendNote = { text: "Trades under $10 hidden", short: null, under: 10 };
+  const show = (note: LegendNote | null) => act(async () => root.render(
+    <ChartLegend signals={[]} note={note} onShowAll={() => { cleared++; }} foot={300} axis={64} />,
   ));
   await show(hidden);
   const legend = container.querySelector<HTMLElement>("[data-chart-legend]")!;
   assert.equal(legend.style.getPropertyValue("--legend-foot"), "300px", "anchored to the pane's foot");
   assert.equal(legend.style.getPropertyValue("--legend-axis"), "72px", "short of the price axis, and only as wide as its chips");
-  assert.match(legend.textContent ?? "", /141 trades under \$10 hidden/, "the wide form says what the filter left off");
+  assert.match(legend.textContent ?? "", /Trades under \$10 hidden/, "the wide form says what the filter left off");
   const button = container.querySelector<HTMLButtonElement>("[data-chart-legend] button")!;
   assert.match(button.textContent ?? "", /Show all/);
-  assert.match(button.textContent ?? "", /Show 141 hidden/, "the narrow form carries the count in its button");
+  assert.match(button.textContent ?? "", /Show under \$10/, "the narrow form names the hidden size on its button");
   await act(async () => button.click());
   assert.equal(cleared, 1);
+  await show({ text: "Trades since 09:12", short: "Since 09:12", under: null });
+  assert.match(container.textContent ?? "", /Trades since 09:12/);
+  assert.equal(container.querySelector("[data-chart-legend] button"), null, "every size is shown already: nothing to press");
   await show(null);
   assert.equal(container.querySelector("[data-chart-legend]"), null, "nothing to say: no legend");
 });

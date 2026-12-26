@@ -20,5 +20,32 @@ export function isSuiAddressInput(value: unknown): value is string {
 
 /** Typed input that spells a whole Sui address, `0x` and 64 hex digits in either case, trimmed, before it is normalized. */
 export function isWholeSuiAddressInput(value: string): boolean {
-  return /^0x[0-9a-f]{64}$/i.test(value.trim());
+  return wholeSuiAddressProblem(value) === null;
+}
+
+export const NOT_AN_ADDRESS = "Not a Sui address";
+
+/**
+ * Why typed or pasted text is no whole Sui address, for the person who sent it; null when it is one. A wallet that
+ * lost characters is never filled up with zeros: that would name a stranger's wallet.
+ */
+export function wholeSuiAddressProblem(value: string): string | null {
+  const text = value.trim();
+  const digits = /^0x([0-9a-f]{1,64})$/i.exec(text)?.[1];
+  if (digits === undefined) return unreadableProblem(text);
+  const missing = 64 - digits.length;
+  if (missing === 0) return null;
+  // Never which one to add: a zero in front of an address that lost its last character is a stranger's wallet too.
+  return missing === 1 ? "1 character missing. Copy the full address again" : `${missing} characters missing`;
+}
+
+function unreadableProblem(text: string): string {
+  if (/^[0-9a-f]{64}$/i.test(text)) return "Add 0x in front";
+  if (/^0x[0-9a-f]+(?:…|\.{2,3})[0-9a-f]+$/i.test(text)) return "Paste the full address, not the short one";
+  return NOT_AN_ADDRESS;
+}
+
+/** The same for a field that pays a wallet: nobody has 0x0, so what is sent there is gone. */
+export function payeeProblem(value: string): string | null {
+  return /^0x0{64}$/i.test(value.trim()) ? "Not a wallet" : wholeSuiAddressProblem(value);
 }

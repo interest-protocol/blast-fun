@@ -1,3 +1,4 @@
+import { isTestMarket } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { socialInput } from "@blast/server/modules/social/route-kit/validation.ts";
 
 import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -100,6 +101,8 @@ function sponsorRefusal(error: unknown): unknown {
       return new SocialRouteError("rate_limited", { retryAfterSeconds: error.retryAfterSeconds ?? undefined });
     case "dry_run_failed":
       return unavailable(["swap_unavailable"]);
+    case "payment_pending":
+      return new SocialRouteError("payment_pending", { retryAfterSeconds: error.retryAfterSeconds ?? undefined });
     case "not_embedded_wallet":
       return new SocialRouteError("blast_wallet_missing");
     default:
@@ -132,7 +135,7 @@ export function createSocialCommitRoutes(dependencies: SocialCommitRouteDependen
     }
     const reads = chain(identity);
     const presale = await reads.presale(input.presaleId, { signal });
-    if (presale === null) {
+    if (presale === null || isTestMarket(normalizeStructTag(presale.saleToken), normalizeStructTag(presale.quote))) {
       // `chain_read_v1` names a sale the manifest's package does not hold: not one Blast can commit to.
       recordMetric("social.commit", { step: "build", outcome: "not_this_deployment", fee });
       throw new SocialRouteError("not_found");

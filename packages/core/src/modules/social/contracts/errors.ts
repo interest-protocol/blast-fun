@@ -2,8 +2,8 @@ import { z } from "zod";
 
 /**
  * Every error code a social route can answer, with its fixed HTTP status.
- * `retryAfter` marks the codes sent with a `Retry-After` header: `rate_limited`
- * and every 503. Bodies are `{ error: { code, message, ...extra } }`; the
+ * `retryAfter` marks the codes sent with a `Retry-After` header: `rate_limited`,
+ * `payment_pending` and every 503. Bodies are `{ error: { code, message, ...extra } }`; the
  * header is the only carrier of the retry time. A client treats an unknown
  * code with its generic failure copy. Later social routes add their own codes
  * here.
@@ -51,12 +51,15 @@ export const SOCIAL_ERRORS = {
   creator_x_not_found: { status: 422, retryAfter: false },
   creator_x_unavailable: { status: 503, retryAfter: true },
   logo_upload_unavailable: { status: 503, retryAfter: true },
-  // Sui would reject the transaction, which is not an outage either.
+  // Launch publishing, paid by the creator (owner ruling 2026-12-05): Sui
+  // would reject the transaction, or the creating wallet holds no SUI for its
+  // network fee. Neither is an outage, so neither answers 503.
   dry_run_failed: { status: 422, retryAfter: false },
-  // Launch publishing, paid by the creator (owner ruling 2026-12-05): the
-  // creating wallet holds too little SUI for the network fee, or too little of
-  // the first buy's coin. Neither is an outage, so neither answers 503.
   insufficient_gas: { status: 409, retryAfter: false },
+  // The same shortfall in what the launch itself spends: the creation fee, in
+  // SUI, and the first buy, in the draft's quote coin, which is USDC or WAL as
+  // often as SUI — so this one's wording names no coin, and says it can be
+  // lowered, which a network fee cannot.
   insufficient_first_buy: { status: 409, retryAfter: false },
   // Coins (UI-14): withdrawals from the Blast wallet.
   blast_wallet_missing: { status: 409, retryAfter: false },
@@ -81,6 +84,8 @@ export const SOCIAL_ERRORS = {
   commit_unavailable: { status: 409, retryAfter: false },
   // The commit transaction, built on the server: the Blast wallet holds less than the commitment.
   insufficient_balance: { status: 409, retryAfter: false },
+  // This wallet's last buy of the same sale was sent and may still land.
+  payment_pending: { status: 409, retryAfter: true },
   // Trades (R3-31): a key reused for another quote; Blast will not pay this trade's fee.
   trade_conflict: { status: 409, retryAfter: false },
   sponsorship_unavailable: { status: 409, retryAfter: false },
@@ -159,7 +164,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   invalid_reaction: "That reaction is not available.",
   cannot_follow_self: "You cannot follow yourself.",
   follow_limit: "You follow the most accounts and presales allowed. Unfollow one first.",
-  watchlist_limit: "Your watchlist is full. Remove a presale first.",
+  watchlist_limit: "You follow as many coins as you can. Unfollow one first.",
   invalid_callsign: "Use 3 to 20 lowercase letters, digits or underscores, starting and ending with a letter or digit.",
   invalid_display_name: "Use a display name of 1 to 32 characters.",
   callsign_reserved: "That callsign is reserved.",
@@ -181,7 +186,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   draft_limit: "You have the most drafts allowed. Delete one first.",
   draft_incomplete: "Finish the draft before publishing.",
   allowlist_not_found: "That allowlist was not found. Upload it again.",
-  invalid_logo: "Use PNG, JPEG, GIF or WebP, 64–4,096 px per side and up to 2 MB. Loops can be up to 6 seconds and 60 frames.",
+  invalid_logo: "Use a PNG, JPEG or WebP image from 64 to 4,096 pixels on each side, under 2 MB.",
   publish_unavailable: "Publishing is not available yet.",
   creator_x_not_found: "We couldn’t find that X account. Check the handle and try again.",
   creator_x_unavailable: "Assigning fees to X is temporarily unavailable. Try again shortly.",
@@ -205,6 +210,7 @@ export const SOCIAL_ERROR_MESSAGES: Readonly<Record<SocialErrorCode, string>> = 
   digest_taken: "That transaction is already registered to another account.",
   commit_unavailable: "Blasting is not available yet.",
   insufficient_balance: "Your Blast wallet holds less than this commitment.",
+  payment_pending: "Your last buy is not confirmed yet.",
   trade_conflict: "This trade was already sent with another quote. The recorded one stands.",
   sponsorship_unavailable: "Blast can’t pay this trade’s network fee right now. You can pay it from your SUI.",
   nothing_to_claim: "There is nothing to claim from this sale for your Blast wallet.",

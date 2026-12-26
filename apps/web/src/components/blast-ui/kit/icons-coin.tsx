@@ -1,4 +1,5 @@
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
+import { GoldGradient } from "./GoldGradient.tsx";
 import styles from "./icons-coin.module.css";
 
 export { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../coin-brand.ts";
@@ -16,11 +17,7 @@ export function KitDefs() {
   return (
     <svg aria-hidden="true" className={styles.defs} height="0" width="0">
       <defs>
-        <linearGradient gradientUnits="userSpaceOnUse" id="lr-gold" x1="0" x2="40" y1="0" y2="40">
-          <stop offset="0" stopColor={artworkColors.goldStart} />
-          <stop offset=".5" stopColor={artworkColors.goldLight} />
-          <stop offset="1" stopColor={artworkColors.goldEnd} />
-        </linearGradient>
+        <GoldGradient />
         <linearGradient id="k-sf" x1="0" x2="0" y1="0" y2="1">
           <stop className="th-stop-color-muted" offset="0" stopColor={artworkColors.muted} stopOpacity="0.24" />
           <stop className="th-stop-color-muted" offset="1" stopColor={artworkColors.muted} stopOpacity="0" />

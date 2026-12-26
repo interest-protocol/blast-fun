@@ -25,6 +25,8 @@ const SNAP = 0.08;
 const OFF_FIT = 0.02;
 /** How much a drawing is scaled before it is drawn again. */
 const SOFT = 2;
+/** Rounding, in px, that is no move past the map's edge. */
+const EDGE = 0.01;
 const inPixels = ({ x, y, k }: ZoomTransform, pixels: number) => zoomIdentity.translate(x * pixels, y * pixels).scale(k);
 /** The strong ease-out (`--ease-std`) as a function, for the zoom buttons' transition. */
 const easeOut = (t: number) => 1 - (1 - t) ** 4;
@@ -127,6 +129,10 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
   /** The zoom the map was last drawn at. While a gesture runs, that drawing is moved and scaled as one picture. */
   const drawnAt = useRef<ZoomTransform>(zoomIdentity);
   const drawnWide = useRef(0);
+  /** The frame the gesture was last told about. */
+  const fitted = useRef<Frame>({ width: 0, height: 0 });
+  /** Whether a finger or the pointer holds the map. */
+  const held = useRef(false);
   const zoomer = useRef<ZoomBehavior<HTMLDivElement, unknown> | null>(null);
   /** Where the buttons are taking the zoom, so a second press builds on the first instead of its midpoint. */
   const target = useRef<number | null>(null);
@@ -150,7 +156,8 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
     if (pixels) for (const each of element.querySelectorAll<SVGGElement>("[data-label]")) fitLabel(each, pixels * at.k);
     onView?.(at, pixels);
   });
-  useLayoutEffect(() => draw(), [drawn]);
+  // A new frame changes the pixels in a unit, so the words need sizing again even around the same bubbles.
+  useLayoutEffect(() => draw(), [drawn, width, height]);
 
   /** Follows a gesture with the picture already drawn: the browser moves it without painting two hundred bubbles again. */
   const move = useEffectEvent((next: ZoomTransform) => {
@@ -177,43 +184,64 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
     if (byUser && k !== 1 && Math.abs(k - 1) < SNAP) animateTo(zoomIdentity);
   });
 
-  // The gesture counts in page pixels, the map in its own units.
+  /** The gesture counts in page pixels, the map in its own units. */
+  const pixelsPerUnit = useEffectEvent(() => wide.current / width || 1);
+
+  /** Tells the gesture how large the map is, and brings back what a smaller one would leave outside it. */
+  const fitBox = useEffectEvent(() => {
+    const behavior = zoomer.current;
+    if (!box.current || !behavior) return;
+    const pixels = pixelsPerUnit();
+    const size: [[number, number], [number, number]] = [[0, 0], [width * pixels, height * pixels]];
+    behavior.extent(size).translateExtent(size);
+    const at = inPixels(transform.current, pixels);
+    const inside = behavior.constrain()(at, size, size);
+    if (Math.abs(inside.x - at.x) > EDGE || Math.abs(inside.y - at.y) > EDGE) {
+      transform.current = zoomIdentity.translate(inside.x / pixels, inside.y / pixels).scale(inside.k);
+    }
+    select(box.current).property("__zoom", inPixels(transform.current, pixels));
+    fitted.current = { width, height };
+  });
+
+  /** A new width or frame. A gesture counts from where it began, so it waits for the gesture's end. */
+  const resize = useEffectEvent(() => {
+    const element = box.current;
+    if (held.current || !element || !zoomer.current) return;
+    const same = drawnWide.current === element.clientWidth && fitted.current.width === width && fitted.current.height === height;
+    if (same) return;
+    wide.current = element.clientWidth;
+    fitBox();
+    draw();
+  });
+
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    const pixels = () => wide.current / width || 1;
-    let held = false;
     const behavior = mapZoom({
       zoomed: () => transform.current.k > PANS,
       onGesture: (on, byUser) => {
-        held = on;
+        held.current = on;
         if (!on) resize();
         gesture(on, byUser);
       },
-      onZoom: ({ x, y, k }) => move(k === 1 && !x && !y ? zoomIdentity : zoomIdentity.translate(x / pixels(), y / pixels()).scale(k)),
+      onZoom: ({ x, y, k }) => {
+        const pixels = pixelsPerUnit();
+        move(k === 1 && !x && !y ? zoomIdentity : zoomIdentity.translate(x / pixels, y / pixels).scale(k));
+      },
     });
     zoomer.current = behavior;
     const selection = select(element).call(behavior);
-    const fitBox = () => {
-      const size: [[number, number], [number, number]] = [[0, 0], [width * pixels(), height * pixels()]];
-      behavior.extent(size).translateExtent(size);
-      selection.property("__zoom", inPixels(transform.current, pixels()));
-    };
     fitBox();
-    // A gesture counts from where it began, so a new width waits for its end.
-    function resize() {
-      if (held || !element || drawnWide.current === element.clientWidth) return;
-      wide.current = element.clientWidth;
-      fitBox();
-      draw();
-    }
-    const observer = new ResizeObserver(resize);
+    if (transform.current !== drawnAt.current) draw();
+    const observer = new ResizeObserver(() => resize());
     observer.observe(element);
     return () => {
       observer.disconnect();
+      held.current = false;
       selection.interrupt().on(".zoom", null);
     };
-  }, [transform, wide, width, height]);
+  }, [transform, wide]);
+  useLayoutEffect(() => resize(), [width, height]);
 
   // The buttons, Fit and double-click glide like a pinch does (instant with reduced motion).
   function animateTo(next: ZoomTransform | number) {

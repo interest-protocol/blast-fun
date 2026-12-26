@@ -21,7 +21,5 @@
 }
 @media (max-width: 760px) {
   .cover { inset: calc(env(safe-area-inset-top, 0px) + var(--shell-header-height, 3rem)) 0 0; }
-  /* Home's own second bar floats above every page layer; the coin page has Buy and Sell in its place. */
-  :global(#main):has(> .cover) :global([data-second-bar]) { visibility: hidden; }
   .column { padding-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px)); }
 }

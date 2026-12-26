@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { routeSegments } from "@blast/core/modules/backend-api/route-path.ts";
 import { SOCIAL_TRANSFER_PATH } from "@blast/core/modules/backend-api/private/social-coins-contracts.ts";
 import { z } from "zod";
@@ -79,7 +80,7 @@ function requestIdOf(request: Request): string {
 function walletReadOptions(url: string) {
   const query = new URL(url).searchParams;
   const exact = query.has("balance_coin");
-  if (!exact && !query.has("identity")) return { mode: "listing", params: walletListParams(url) } as const;
+  if (!exact && !query.has("identity")) return { mode: "listing", params: walletListParams(url), marks: query.get("marks") === "1" } as const;
   const parameter = exact ? "balance_coin" : "identity";
   if (query.size !== 1) throw new SocialRouteError("invalid_parameter", { extra: { parameter } });
   if (exact) {
@@ -108,7 +109,8 @@ function isUniqueViolation(error: unknown): boolean {
  *   signs and who pays its fees, and its coins read from the fullnode for
  *   that one address (`coins: null` when the fullnode fails; the address
  *   still answers). `identity=1` returns wallet details only. `balance_coin`
- *   reads one canonical coin type directly from the fullnode.
+ *   reads one canonical coin type directly from the fullnode. `marks=1` adds
+ *   `verified_team` to the coins that wear a check.
  * - `PUT /api/social/me/transfers/{request_id}`: signed in with an account,
  *   bucket `social_transfer`, `private, no-store`. Records a withdrawal under
  *   the client's request id, adds its digest, and settles it against the
@@ -159,6 +161,8 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
         const address = await timed("social.wallet", () => blastWallet(caller), { mode, step: "resolve_wallet" }, WALLET_METRICS);
         if (mode === "exact") {
           if (address === null) throw new SocialRouteError("blast_wallet_missing");
+          const allowed = await database().read(`SELECT 1 WHERE ${liveCoinSql("$1::text")}`, [read.coinType]);
+          if (!allowed.rows.length) throw new SocialRouteError("not_found");
           const signal = AbortSignal.any([
             context.request.signal,
             AbortSignal.timeout(dependencies.fullnodeTimeoutMs ?? COINS_FULLNODE_TIMEOUT_MS),
@@ -173,7 +177,7 @@ export function createSocialCoinsRoutes(dependencies: SocialCoinsRoutesDependenc
         if (mode === "listing" && address !== null) {
           try {
             const balances = await timed("social.wallet", () => readOwnerBalances(fullnode(), address, dependencies.fullnodeTimeoutMs), { mode, step: "fullnode" }, WALLET_METRICS);
-            coins = await timed("social.wallet", () => walletCoins(database(), balances, now(), params?.hideTestMarkets), { mode, step: "enrich_coins" }, WALLET_METRICS);
+            coins = await timed("social.wallet", () => walletCoins(database(), balances, now(), { marks: read.marks }), { mode, step: "enrich_coins" }, WALLET_METRICS);
           } catch (error) {
             if (error instanceof SocialRouteError) throw error;
             recordMetric("social.wallet", { outcome: "coins_unavailable" });

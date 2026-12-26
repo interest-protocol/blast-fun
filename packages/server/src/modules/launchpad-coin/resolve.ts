@@ -1,3 +1,4 @@
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { RpcError, SuiGrpcClient } from "@mysten/sui/grpc";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { replicaPool } from "@blast/core/modules/database/pool.ts";
@@ -11,6 +12,7 @@ import { boundedFetch } from "@blast/server/lib/bounded-fetch.ts";
 import { publicReadCache } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { presaleExists } from "@blast/server/modules/social/read-model/presale-lookup.ts";
+import { postQuantumCoinSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 
 type CoinMetadata = Readonly<{ name: string | null; symbol: string | null; iconUrl: string | null }>;
 
@@ -26,10 +28,12 @@ export async function resolveCoinType(
     name: string | null;
     symbol: string | null;
     iconUrl: string | null;
+    postQuantum?: string | null;
   }>(
     `SELECT curve.pool_id AS launch_id, sale.presale_id, metadata.coin_type AS metadata_coin_type, metadata.name, metadata.symbol,
             CASE WHEN sale.presale_id IS NULL AND curve.pool_id IS NULL AND length(metadata.icon_url) <= 2048
-                 THEN metadata.icon_url END AS "iconUrl"
+                 THEN metadata.icon_url END AS "iconUrl",
+            ${postQuantumCoinSql("requested.coin_type")} AS "postQuantum"
      FROM (SELECT $1::text AS coin_type) requested
      LEFT JOIN LATERAL (
        SELECT presale_id FROM ${SHOWN_PRESALES} p
@@ -41,10 +45,11 @@ export async function resolveCoinType(
        WHERE venue = 'blast_curve' AND coin_type = requested.coin_type
        ORDER BY pool_id LIMIT 1
      ) curve ON sale.presale_id IS NULL
-     LEFT JOIN chain_read_v1.coin_metadata metadata ON metadata.coin_type = requested.coin_type`,
+     LEFT JOIN chain_read_v1.coin_metadata metadata ON metadata.coin_type = requested.coin_type
+     WHERE ${liveCoinSql("requested.coin_type")}`,
     [coinType],
   );
-  if (!row) throw new Error("Missing coin identity query result");
+  if (!row) return { kind: "not-found", coinType };
   if (row.presale_id) return { kind: "presale", coinType, presaleId: row.presale_id };
   if (row.launch_id) return { kind: "launch", coinType, launchId: row.launch_id };
   const curated = coreCoin(coinType);
@@ -52,7 +57,10 @@ export async function resolveCoinType(
   if (!metadata) return { kind: "not-found", coinType };
   const symbol = wireText(metadata.symbol, 64) ?? coinTypeName(coinType, 64);
   const iconUrl = wireIconUrl(row.iconUrl) ?? wireIconUrl("iconUrl" in metadata ? metadata.iconUrl : metadata.logoUrl);
-  return { kind: "generic", coinType, name: wireText(metadata.name, 128) ?? symbol, symbol, ...(iconUrl ? { iconUrl } : {}) };
+  return {
+    kind: "generic", coinType, name: wireText(metadata.name, 128) ?? symbol, symbol,
+    ...(iconUrl ? { iconUrl } : {}), ...(row.postQuantum ? { postQuantum: row.postQuantum } : {}),
+  };
 }
 
 export async function readNodeCoinMetadata(

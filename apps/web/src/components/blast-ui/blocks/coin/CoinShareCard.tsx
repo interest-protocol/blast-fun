@@ -61,7 +61,7 @@ function CoinShareArtwork({ model, note, logo, art }: Readonly<{ model: CoinShar
       {t.ticker}{model.quote && <tspan fill={ink.subtle}> / {model.quote}</tspan>}
     </text>
     {t.name && <text x="146" y="205" fontSize={t.nameSize} fill={ink.subtle}>{t.name}</text>}
-    <text x="44" y="262" fontSize="30" fill={ink.subtle}>Market cap</text>
+    <text x="44" y="262" fontSize="30" fill={ink.subtle}>{t.capLabel}</text>
     {model.capPending ? <rect x="44" y="296" width="400" height="88" rx="20" fill={ink.tile} />
       : <text x="36" y="384" fontSize={t.capSize} letterSpacing="-.04em" fontWeight="900" fontStyle="italic" fill={ink.pink}>{t.cap}</text>}
     {t.progress && <Progress progress={t.progress} />}

@@ -38,8 +38,8 @@ Label fixture replays separately from live observations.
    `apps/web/src/app/dev/ui/screens/`.
 4. Regenerate with `npm run generate:ui-catalog -w @blast/web` and run
    `npm run lint:ui`. Run `npm run catalog:check -w @blast/web` with local Chrome
-   or set `CHROME_BIN` to a Chromium executable. It builds the catalog into
-   `apps/web/.next-catalog` and serves it, unless `CATALOG_ORIGIN` names a
+   or set `CHROME_BIN` to a Chromium executable. It builds the catalog
+   into a folder of its own and serves it, unless `CATALOG_ORIGIN` names a
    running server. `CATALOG_ONLY=id,id` reruns a few frames and
    `CATALOG_SKIP_BUILD=1` reuses the last build. A frame fails if it does not
    mount or hydrate, or throws. Never edit generated files.

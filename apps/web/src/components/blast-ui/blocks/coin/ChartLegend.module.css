@@ -1,6 +1,6 @@
 /*
  * The legend over the plot's lower left (the chart places it: on the price pane's floor, short of the price axis):
- * the dev's vesting and transfers, and how many small trades the size filter left off. One row that takes no height;
+ * the dev's vesting and transfers, and which trades the marks leave out. One row that takes no height;
  * the row lets the chart's gestures through and only its chips take a touch. Under Latest when both are shown.
  */
 .legend {
@@ -20,7 +20,7 @@
 .legend { translate: 0 -100%; }
 .legend > * { flex: none; pointer-events: auto; }
 /* A see-through scrim, so the chip reads over the faint volume bars and they still show through. */
-.hiddenTrades {
+.note {
   display: inline-flex;
   align-items: center;
   gap: .25rem;
@@ -34,16 +34,17 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.hiddenTrades > button { position: relative; }
+.note:not(:has(> button)) { padding-inline-end: .5rem; }
+.note > button { position: relative; }
 @media (pointer: coarse) {
-  .hiddenTrades > button::after { content: ""; position: absolute; inset: -.5rem -.25rem; }
+  .note > button::after { content: ""; position: absolute; inset: -.5rem -.25rem; }
 }
-.hiddenNarrow { display: none; }
-/* A narrow chart has room for the chip and one button: the button carries the count. */
+.narrow { display: none; }
+/* A narrow chart has room for the chip, a date and one button: the button names the hidden size. */
 @container (width < 30rem) {
-  .hiddenTrades { padding-inline: .125rem; }
-  .hiddenWide { display: none; }
-  .hiddenNarrow { display: inline; }
+  .note:not(:has(> .narrow)) { padding-inline: .125rem; }
+  .wide { display: none; }
+  .narrow { display: inline; }
 }
 
 /* The catalog's stand-in plot (ChartLegend.example.tsx). */

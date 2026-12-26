@@ -43,7 +43,7 @@ test("one-time login gates private HTML and summary; logout clears the encrypted
   try {
     const publicPage = await fetch(fixture.origin);
     assert.equal(publicPage.headers.get("referrer-policy"), "same-origin");
-    assert.match(await publicPage.text(), /One-time password/);
+    assert.match(await publicPage.text(), /Team password/);
     assert.equal((await fetch(fixture.origin + "/api/summary")).status, 401);
     assert.equal((await fetch(fixture.origin + "/api/overview")).status, 401);
     assert.equal(overviewReads, 0);

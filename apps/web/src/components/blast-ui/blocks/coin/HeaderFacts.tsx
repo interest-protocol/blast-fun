@@ -23,9 +23,10 @@ function FactCell({ fact, ...reading }: Readonly<{ fact: HeaderFact }> & Reading
 }
 
 /**
- * A coin header's market facts, one wrapping line under the cap: a short muted label beside each figure. A figure on
+ * A coin header's market facts, beside the cap and the price: a short muted label over each figure. A figure on
  * its way is a `WaitingFigure`; one its read had no answer for (`undefined`) holds its place with a dash, or with a
- * skeleton where the whole row still waits for its reads (`waiting`); one the coin can never have (`null`) is left out.
+ * skeleton where the whole row still waits for its reads (`waiting`); one the coin can never have (`null`) is left out,
+ * and the stylesheet gives each label its own place, so the others stay where every coin has them.
  * A string figure pulses when a trade moves it; the day's volume does not, since every trade moves it.
  */
 export function HeaderFacts({ facts, tradeId = null, waiting = false }: Readonly<{ facts: readonly HeaderFact[]; tradeId?: string | null; waiting?: boolean }>) {

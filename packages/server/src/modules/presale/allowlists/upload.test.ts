@@ -39,8 +39,8 @@ async function refusal(upload: Request): Promise<{ code: string; rows?: unknown 
   assert.fail("the upload was accepted");
 }
 
-test("a CSV upload gives ordered, normalized entries; a short address is padded with a warning", async () => {
-  const csv = "﻿ Wallet , CAP \r\n" + `${A},5000000000\r\n` + "0xB0B,18446744073709551615\r\n";
+test("a CSV upload gives ordered, normalized entries", async () => {
+  const csv = "﻿ Wallet , CAP \r\n" + `${A},5000000000\r\n` + `0x${"B0".repeat(32)},18446744073709551615\r\n`;
   const upload = await readAllowlistUpload(csvUpload(csv));
   assert.deepEqual(upload, {
     fileName: "allowlist.csv",
@@ -48,9 +48,8 @@ test("a CSV upload gives ordered, normalized entries; a short address is padded 
     quote: USDC,
     entries: [
       { wallet: A, walletCap: 5_000_000_000n },
-      { wallet: `0x${"0".repeat(61)}b0b`, walletCap: 18_446_744_073_709_551_615n },
+      { wallet: `0x${"b0".repeat(32)}`, walletCap: 18_446_744_073_709_551_615n },
     ],
-    warnings: [{ code: "normalized_address", message: "Row 2's address was left-padded to 64 hex characters.", row: 2 }],
   });
 });
 
@@ -66,8 +65,8 @@ test("each invalid-row class is reported with its data row number and reason", a
     `0x${"e".repeat(64)},1.5`, // 7
     `0x${"f".repeat(64)},18446744073709551616`, // 8: u64 max + 1
     `0x${"A".repeat(64)},7`, // 9: duplicate of row 1 after normalization
-    "0x00b,1", // 10
-    "0xb,2", // 11: duplicate of row 10 after padding
+    "0x7a3f,1", // 10: the head of a wallet's short form
+    `${B.slice(0, -1)},0`, // 11: lost its last character, and a zero cap
     `0x${"9".repeat(64)},1,extra`, // 12
     "", // 13: an empty line that is not the last
     "bad,", // 14: invalid address and missing cap
@@ -77,20 +76,30 @@ test("each invalid-row class is reported with its data row number and reason", a
     code: "invalid_allowlist",
     rows: [
       { row: 2, reason: "invalid address" },
-      { row: 3, reason: "invalid address" },
+      { row: 3, reason: "invalid address: Add 0x in front" },
       { row: 4, reason: "invalid address" },
       { row: 5, reason: "cap must be at least 1" },
       { row: 6, reason: "cap must be at least 1" },
       { row: 7, reason: "cap must be a base-10 integer" },
       { row: 8, reason: "cap exceeds the u64 maximum" },
       { row: 9, reason: "duplicate wallet (first on row 1)" },
-      { row: 11, reason: "duplicate wallet (first on row 10)" },
+      { row: 10, reason: "invalid address: 60 characters missing" },
+      { row: 11, reason: "invalid address: 1 character missing. Copy the full address again" },
+      { row: 11, reason: "cap must be at least 1" },
       { row: 12, reason: "a row needs exactly a wallet and a cap" },
       { row: 13, reason: "a row needs exactly a wallet and a cap" },
       { row: 14, reason: "invalid address" },
       { row: 14, reason: "cap must be a base-10 integer" },
     ],
   });
+});
+
+test("a short address is refused with what is missing, never filled up into a stranger's", async () => {
+  for (const [cut, missing] of [["0x2", 63], ["0x7a3f", 60], ["0x7a3f0b3d", 56], [`0x${"7a".repeat(31)}`, 2]] as const) {
+    const refused = { code: "invalid_allowlist", rows: [{ row: 2, reason: `invalid address: ${missing} characters missing` }] };
+    assert.deepEqual(await refusal(csvUpload(`wallet,cap\n${A},1\n${cut},1\n`)), refused, cut);
+    assert.deepEqual(await refusal(jsonUpload({ quote: USDC, entries: [{ wallet: A, cap: "1" }, { wallet: cut, cap: "1" }] })), refused, cut);
+  }
 });
 
 test("row errors stop at the first 100", async () => {
@@ -101,12 +110,11 @@ test("row errors stop at the first 100", async () => {
 });
 
 test("a JSON upload validates its entries like CSV rows", async () => {
-  const upload = await readAllowlistUpload(jsonUpload({ quote: USDC, entries: [{ wallet: A, cap: "1" }, { wallet: "0x2", cap: "2" }] }));
+  const upload = await readAllowlistUpload(jsonUpload({ quote: USDC, entries: [{ wallet: A, cap: "1" }, { wallet: B, cap: "2" }] }));
   assert.deepEqual(upload.entries, [
     { wallet: A, walletCap: 1n },
-    { wallet: `0x${"0".repeat(63)}2`, walletCap: 2n },
+    { wallet: B, walletCap: 2n },
   ]);
-  assert.deepEqual(upload.warnings.map((warning) => warning.row), [2]);
   assert.deepEqual(
     await refusal(jsonUpload({ quote: USDC, entries: [{ wallet: A, cap: 1 }, { wallet: B }, "x", { wallet: 7, cap: "1", note: 1 }] })),
     {
@@ -155,9 +163,10 @@ test("a malformed body, header, quote or an empty list is invalid_request", asyn
 });
 
 test("over 65,536 rows or a body over 4 MiB is allowlist_too_large", async () => {
-  const rows = (count: number) => Array.from({ length: count }, (_, index) => `0x${(index + 1).toString(16)},1`);
-  assert.equal((await readAllowlistUpload(csvUpload(["wallet,cap", ...rows(65_536)].join("\n")))).entries.length, 65_536);
-  assert.equal((await refusal(csvUpload(["wallet,cap", ...rows(65_537)].join("\n")))).code, "allowlist_too_large");
+  // 4 MiB hold about 60,000 whole addresses, so only a file of other rows reaches the row limit.
+  const rows = (count: number) => ["wallet,cap", ...Array.from({ length: count }, () => "0xzz,1")].join("\n");
+  assert.equal((await refusal(csvUpload(rows(65_536)))).code, "invalid_allowlist");
+  assert.equal((await refusal(csvUpload(rows(65_537)))).code, "allowlist_too_large");
   const entries = Array.from({ length: 65_537 }, () => ({ wallet: "0x1", cap: "1" }));
   assert.equal((await refusal(jsonUpload({ quote: USDC, entries }))).code, "allowlist_too_large");
 
@@ -178,24 +187,6 @@ test("over 65,536 rows or a body over 4 MiB is allowlist_too_large", async () =>
     body: "{}",
   });
   assert.equal((await refusal(declared)).code, "allowlist_too_large", "a declared length over the limit is refused unread");
-});
-
-test("normalized_address warnings name the first 100 padded rows, then one summary item", async () => {
-  const csv = ["wallet,cap", A, ...Array.from({ length: 65_535 }, (_, index) => `0x${(index + 1).toString(16)}`)]
-    .map((wallet, index) => (index === 0 ? wallet : `${wallet},1`))
-    .join("\n");
-  const { entries, warnings } = await readAllowlistUpload(csvUpload(csv));
-  assert.equal(entries.length, 65_536);
-  assert.equal(warnings.length, 101);
-  assert.deepEqual(warnings[0], { code: "normalized_address", message: "Row 2's address was left-padded to 64 hex characters.", row: 2 });
-  assert.deepEqual(warnings[99], { code: "normalized_address", message: "Row 101's address was left-padded to 64 hex characters.", row: 101 });
-  assert.deepEqual(warnings[100], { code: "normalized_address", message: "65435 more rows normalized" });
-  assert.ok(JSON.stringify(warnings).length < 16_384, "the warnings stay small");
-
-  const exactly100 = ["wallet,cap", ...Array.from({ length: 100 }, (_, index) => `0x${(index + 1).toString(16)},1`)].join("\n");
-  const hundred = (await readAllowlistUpload(csvUpload(exactly100))).warnings;
-  assert.equal(hundred.length, 100, "no summary when nothing is left over");
-  assert.equal(hundred.every((warning) => warning.row !== undefined), true);
 });
 
 test("an oversized cap is refused by its length, before any number is parsed", async () => {

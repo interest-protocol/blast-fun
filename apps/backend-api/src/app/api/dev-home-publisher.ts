@@ -5,18 +5,18 @@ import { isSocialEnabled } from "@blast/core/lib/social-flag.ts";
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { withTransaction } from "@blast/core/modules/database/transaction.ts";
 import {
+  APP_HOME_LAUNCHES_WINDOW,
   APP_HOME_ROUTE,
   DEV_HOME_BOARD_MAX_BYTES,
   isLiveLaunchesBoard,
 } from "@blast/core/modules/social/contracts/app-home.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
-import { SOCIAL_HOME_ROUTE, type HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
-import type { HomeRankWindow } from "@blast/core/modules/social/contracts/home-rank.ts";
+import { SOCIAL_HOME_ROUTE } from "@blast/core/modules/social/contracts/home.ts";
 import {
   HOME_TRENDING_SEED_QUERY,
   isLiveTrendingSeed,
 } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
-import { appHomeBaseReads, readAppHome } from "@blast/server/modules/social/home/app-home.ts";
+import { readAppHome } from "@blast/server/modules/social/home/app-home.ts";
 import { boundedTransactionRead } from "@blast/server/modules/social/home/bounded-read.ts";
 import { readHomeTerms } from "@blast/server/modules/social/home/runtime.ts";
 import { createHolderHealthHold } from "@blast/server/modules/social/home/trader-stats.ts";
@@ -27,6 +27,7 @@ import {
 } from "@blast/server/modules/launchpad-market/legacy-fdv.ts";
 import {
   readHomeDiscover,
+  LANE_CURVES_BASE,
   readHomeDiscoverBase,
   type HomeReadContext,
 } from "@blast/server/modules/social/home/coins.ts";
@@ -41,7 +42,18 @@ const TRENDING_SEED_INTERVAL_MS = 10_000;
 const TRENDING_SEED_BUDGET_MS = 1_200;
 const MAX_RANK_BEFORE_SEED_MS = 3_500;
 
-export function withDevHomeSnapshot(
+/** `handlers` with Dev's published pages in front of both Home reads. */
+export function withDevHomeSnapshots<
+  Handlers extends Readonly<Record<"app.home" | "social.home", PrivateHandler>>,
+>(redis: RedisCommands, namespace: string, handlers: Handlers): Handlers {
+  return {
+    ...handlers,
+    "app.home": withDevHomeSnapshot(redis, namespace, "launches", handlers["app.home"]),
+    "social.home": withDevHomeSnapshot(redis, namespace, "trending", handlers["social.home"]),
+  };
+}
+
+function withDevHomeSnapshot(
   redis: RedisCommands,
   namespace: string,
   board: "launches" | "trending",
@@ -237,12 +249,15 @@ export function openDevTrendingSeedReader(url: URL, createPool = createRuntimePo
       includePresales: true,
       includeTraderStats: true,
       includePastLine: true,
+      includeRecentVolume: true,
       boundedRead,
       holderHealth,
     }),
     close: () => pool.end(),
   };
 }
+
+export type DevHomeSource = NonNullable<ReturnType<typeof openDevHomePublisherSource>>;
 
 /** The two Dev publishers share the rank and lanes connection. */
 export function openDevHomePublisherSource(url: URL | undefined, createPool = createRuntimePool) {
@@ -279,9 +294,6 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
     includeRecentBuys: true,
     includeRecentBuyUsd: true,
     includePresales: false,
-    includePostQuantum: true,
-    includeLiveMetrics: true,
-    includeRecentVolume: true,
   });
   // The tracked pools' market is a cached read on the API's own pool: warm it before a transaction opens, so a
   // cold load never holds the publisher's transaction idle past its limit. A failure leaves the read without it.
@@ -302,40 +314,35 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
   };
   const onePass = onePassAtATime();
   return {
-    async readRank(signal: AbortSignal, window: HomeRankWindow) {
+    async readRank(signal: AbortSignal) {
       await warmTrackedMarket();
-      return onePass("rank", () => readRankPass(signal, window), signal, takeSeedSettling);
+      return onePass("rank", () => readRankPass(signal), signal, takeSeedSettling);
     },
-    readLanes: async (window: HomeWindow) => {
+    readLanes: async () => {
       await warmTrackedMarket();
       const signal = AbortSignal.timeout(6_000);
-      return onePass("lanes", () => readLanesPass(signal, window), signal);
+      return onePass("lanes", () => readLanesPass(signal), signal);
     },
     async close() {
       await Promise.all([pool.end(), seedReader.close()]);
     },
   };
 
-  async function readRankPass(signal: AbortSignal, window: HomeRankWindow) {
+  async function readRankPass(signal: AbortSignal) {
     // A slow holder read serves held rows or drops only the trader stats.
     const read = seedReader.context(context(signal));
     const started = performance.now();
-    const seedTrending =
-      window === HOME_TRENDING_SEED_QUERY.window && started >= nextTrendingSeedAt;
     const { source, base } = await withTransaction(
       pool,
       async (tx) => {
         const replica = tx.forModule("social");
         const base = await readHomeDiscoverBase(
           replica,
-          window,
+          HOME_TRENDING_SEED_QUERY.window,
           HOME_TRENDING_SEED_QUERY.stage,
           read,
         );
-        const source = await readDiscoverRankSource(replica, read, 1, window, {
-          sharedBase: base,
-          seedTrending,
-        });
+        const source = await readDiscoverRankSource(replica, read, 1, base);
         return { source, base };
       },
       {
@@ -344,7 +351,7 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
         signal,
       },
     );
-    if (!seedTrending || performance.now() - started > MAX_RANK_BEFORE_SEED_MS) {
+    if (started < nextTrendingSeedAt || performance.now() - started > MAX_RANK_BEFORE_SEED_MS) {
       return source;
     }
 
@@ -380,16 +387,20 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
     return trendingSeed ? { ...source, trendingSeed } : source;
   }
 
-  function readLanesPass(signal: AbortSignal, window: HomeWindow) {
+  function readLanesPass(signal: AbortSignal) {
     return withTransaction(
       pool,
       async (tx) => {
         const replica = tx.forModule("social");
         const read = context(signal);
-        const reads = appHomeBaseReads(read);
-        const fresh = await readHomeDiscoverBase(replica, window, ...reads.new);
-        const graduating = await readHomeDiscoverBase(replica, window, ...reads.graduating);
-        const all = await readHomeDiscoverBase(replica, window, ...reads.all);
+        const window = APP_HOME_LAUNCHES_WINDOW;
+        const curves = await readHomeDiscoverBase(replica, window, LANE_CURVES_BASE, read);
+        const all = await readHomeDiscoverBase(replica, window, "all", read);
+        // This replica has no promotions table, so the lanes take the raising presales and no paid coin.
+        const sales = await readHomeDiscoverBase(replica, window, "all", {
+          ...read,
+          includePresales: true,
+        });
         // The creators' own links come from their launch drafts, read through the replica's published-links view
         // (0180) in this same transaction, so they reach the first paint. The primary still serves the creators'
         // X follower counts, as on the public route (`readAppHomeCreators`).
@@ -397,11 +408,8 @@ export function openDevHomePublisherSource(url: URL | undefined, createPool = cr
           { replica, primary: socialPortfolioDatabase(), draftLinks: "replica_view" },
           window,
           read,
-          {
-            new: fresh,
-            graduating,
-            all,
-          },
+          { curves, all, sales },
+          { liveMetrics: true },
         );
       },
       { isolationLevel: "REPEATABLE READ", label: "social.home.dev_lanes", signal },

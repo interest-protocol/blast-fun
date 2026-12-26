@@ -24,12 +24,12 @@ test("SHELL-1: the document's scrollbar is the gate's thin one, in each theme's 
   const light = token("[data-blast-ui]", "--hair-2");
   const dark = token('[data-blast-ui][data-theme="dark"]', "--hair-2");
   assert.equal(token('[data-blast-ui]:not([data-theme="light"])', "--hair-2"), dark);
-  const root = body(base, "html:has(> body > [data-blast-ui]), html:has(> body > [data-blast-ui]) > body");
+  const root = body(base, "html:has(> body > [data-blast-ui]), html > body:has(> [data-blast-ui])");
   assert.match(root, /scrollbar-width: thin;/);
   assert.match(root, new RegExp(`scrollbar-color: ${light} transparent;`));
   for (const selector of [
-    'html:has(> body > [data-blast-ui]:not([data-theme="light"])), html:has(> body > [data-blast-ui]:not([data-theme="light"])) > body',
-    'html:has(> body > [data-blast-ui][data-theme="dark"]), html:has(> body > [data-blast-ui][data-theme="dark"]) > body',
+    'html:has(> body > [data-blast-ui]:not([data-theme="light"])), html > body:has(> [data-blast-ui]:not([data-theme="light"]))',
+    'html:has(> body > [data-blast-ui][data-theme="dark"]), html > body:has(> [data-blast-ui][data-theme="dark"])',
   ]) {
     assert.match(body(base, selector), new RegExp(`scrollbar-color: ${dark} transparent;`), selector);
   }

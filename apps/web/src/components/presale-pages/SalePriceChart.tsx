@@ -75,7 +75,6 @@ export function SalePriceChartView({ history, loading, failed = false, fetching 
           {trade}
           <Seg aria-label="Chart range" fit items={windows.map(([value, label]) => ({ value, label }))} onValueChange={onWindow} size="sm" value={window} />
         </div>
-        <ChartLastTrade />
         <div aria-busy={loading || undefined} className={cx("trading-price-plot")} data-price-history={failed ? "error" : hasLine ? "available" : loading ? "loading" : "empty"}>
           <PriceHistory failed={failed} fetching={fetching} hasHistory={history != null} loading={loading} points={points} quoteSymbol={quote?.symbol} retry={retry} />
         </div>

@@ -1,3 +1,4 @@
+import { marketVisibility } from "../../launchpad-market/visibility.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
@@ -35,6 +36,7 @@ import {
   unreachableRouter,
   USDC,
 } from "../../../../test/fixtures/modules/social/trades/fixtures.ts";
+import { parseTradeCoinListQuery } from "@blast/server/modules/social/trades/coin-list.ts";
 import { openTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
 import { createSocialTradeRoutes } from "@blast/server/modules/social/trades/route.ts";
 
@@ -309,7 +311,7 @@ test("indexed non-Blast metadata reaches the router without a USD price; no liqu
 });
 
 test("search finds a graduated Blast coin by name, ticker and exact type", { skip }, async () => {
-  await withFixture(async ({ admin, coins }) => {
+  await withFixture(async ({ admin, coins, quote }) => {
     const coinType = "0xbcd73dc8d774982c2da4e07cd1c6803ec29e128821d1ade9e9a7ce4975b44944::joey::JOEY";
     const launchId = `0x${"cd".repeat(32)}`;
     const curveKey = `blast_curve:${launchId}`;
@@ -330,17 +332,59 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
     assert.deepEqual(byTicker.coins.map((coin) => [coin.coin_type, coin.launch_id]), [[coinType, launchId]]);
     assert.deepEqual(byName.coins.map((coin) => [coin.symbol, coin.name]), [["JOEY", "Little Joey"]]);
     assert.deepEqual((await coinPageOf(await coins("?q=Joey"))).coins, [], "the trade picker stays unchanged");
+    const ranked = async (query: string) => (await coinPageOf(await coins(`${query}&include_launch=1&sort=volume`))).coins;
+    // Letters missing at the end: `::JOE` is still a complete type, `::joey::`, the bare address and a piece of it are not.
+    for (const typed of [coinType, coinType.slice(0, -1), coinType.slice(0, -4), coinType.split("::")[0]!, coinType.slice(0, 60), coinType.toUpperCase().replace("0X", "0x").slice(0, 20)]) {
+      assert.deepEqual((await ranked(`?q=${encodeURIComponent(typed)}`)).map((coin) => coin.coin_type), [coinType], typed);
+    }
+    assert.deepEqual((await ranked(`?q=${encodeURIComponent(SALE_B.slice(0, -1))}`)).map((coin) => coin.coin_type), [SALE_A, SALE_B], "sales, both from one package");
+    assert.deepEqual((await ranked(`?q=${encodeURIComponent(OPEN_COIN.slice(0, -1))}`)).map((coin) => coin.coin_type), [OPEN_COIN], "a sale out of trading, as its full type does");
+    assert.deepEqual((await ranked("?q=0xc0de0::ope")).map((coin) => coin.coin_type), [OPEN_COIN], "leading zeros left out");
+    assert.deepEqual(await ranked(`?q=${encodeURIComponent(coinType.replace("bcd7", "bcd8"))}`), [], "a wrong letter names no coin");
+    assert.deepEqual((await coinPageOf(await coins(`?q=${encodeURIComponent(coinType.slice(0, -1))}&include_launch=1`))).coins, [], "a picker's exact lookup never answers another coin");
+    const launched = async (n: string, symbol: string, checkpoint: number) => {
+      const type = `0x${n.repeat(32)}::coin::COIN`;
+      await admin.query("INSERT INTO blast_infra_fixture.coin_metadata (coin_type, name, symbol, decimals) VALUES ($1, 'Copy', $2, 9)", [type, symbol]);
+      await admin.query("INSERT INTO coins (coin_type, decimals, launcher, pool_key, created_checkpoint, created_at_ms, metadata) VALUES ($1, 9, '0xc0ffee', $2, $3, $4, jsonb_build_object('name', 'Copy', 'symbol', $5::text))", [type, `blast_curve:0x${n.repeat(32)}`, checkpoint, NOW, symbol]);
+      await admin.query("INSERT INTO pools (pool_key, venue, coin_type, quote_type, lifecycle, created_checkpoint, created_at_ms) VALUES ($1, 'blast_curve', $2, $3, 'trading', $4, $5)", [`blast_curve:0x${n.repeat(32)}`, type, SUI, checkpoint, NOW]);
+      return type;
+    };
+    // A copy whose id sorts first, and a checked coin that only contains the term.
+    const made = [await launched("0a", "JOEY", 950), await launched("0b", "NOTJOEY", 960)];
+    await admin.query("INSERT INTO social_coin_trust (coin_type, verified_by, verified_at_ms, note) VALUES ($1, 'ops.a', 5, 'ranked')", [made[1]]);
+    assert.deepEqual((await ranked("?q=Joey")).map((coin) => coin.coin_type), [coinType, made[0], made[1]], "the full matches, the original over its copy, then the checked coin");
+    assert.deepEqual((await ranked("?q=oey")).map((coin) => coin.coin_type), [made[1], coinType, made[0]], "no full match: the checked coin leads");
+    assert.deepEqual((await ranked("?q=Joey&limit=1")).map((coin) => coin.coin_type), [coinType]);
+    // Zeros inside a module's name are its own, and a coin named after an address is not the coin at it.
+    const odd = `0x${"0c".repeat(32)}::m0x01::ODD`;
+    await admin.query("UPDATE blast_infra_fixture.coin_metadata SET name = $2 WHERE coin_type = $1", [made[0], `${coinType.slice(0, 20)} Club`]);
+    await admin.query("UPDATE coins SET metadata = jsonb_set(metadata, '{name}', to_jsonb($2::text)) WHERE coin_type = $1", [made[0], `${coinType.slice(0, 20)} Club`]);
+    assert.deepEqual((await ranked(`?q=${coinType.slice(0, 20)}`)).map((coin) => coin.coin_type), [coinType]);
+    assert.equal(parseTradeCoinListQuery(new URL(`https://blast.test/?q=${encodeURIComponent(odd.slice(0, -4))}`)).q, odd.slice(0, -4).toLowerCase());
+    for (const table of ["social_coin_trust", "pools", "coins"]) await admin.query(`DELETE FROM ${table} WHERE coin_type = ANY($1::text[])`, [made]);
     await admin.query("UPDATE blast_infra_fixture.presales SET sale_name = 'Sui sale' WHERE sale_token = ANY($1::text[])", [[SALE_A, SALE_B]]);
     await admin.query("UPDATE coins SET metadata = jsonb_set(metadata, '{name}', to_jsonb($2::text)) WHERE coin_type = $1", [coinType, "Sui Joey"]);
     const smallPage = await coinPageOf(await coins("?q=SUI&limit=2&include_launch=1"));
     assert.deepEqual(smallPage.coins.map((coin) => coin.symbol), ["SUI", "AYE"]);
+    assert.deepEqual((await ranked("?q=SUI&limit=50")).filter((coin) => coin.presale_id ?? coin.launch_id).map((coin) => coin.symbol).sort(), ["AYE", "BEE", "JOEY"], "sales and launches share the page");
     const secondPage = await coinPageOf(await coins(`?q=SUI&limit=2&include_launch=1&cursor=${smallPage.next_cursor}`));
     assert.deepEqual(secondPage.coins.map((coin) => coin.symbol), ["BEE"]);
 
     await admin.query("UPDATE pools SET quote_type = $1 WHERE pool_key = $2", [CREATE_TEST_SUI_QUOTE_TYPE, curveKey]);
     assert.deepEqual((await coinPageOf(await coins("?q=Joey&include_launch=1"))).coins, [], "test launches are hidden in text search");
+    assert.deepEqual(await ranked("?q=Joey"), [], "and in a ranked one");
     assert.deepEqual((await coinPageOf(await coins(`${query}&include_launch=1`))).coins, []);
     assert.deepEqual((await coinPageOf(await coins(query))).coins, []);
+
+    const visible = marketVisibility(() => ({ read: (sql, values) => admin.query(sql, values && [...values]) }));
+    const market = (path: string) => visible(new URL(path, "https://example.test/v1/"));
+    assert.equal(await market(`coins/${encodeURIComponent(coinType)}/holders`), false);
+    assert.equal(await market(`pools/blast_curve/${launchId}/candles`), false);
+    assert.equal(await market(`pools/cetus/${poolKey.split(":")[1]}`), false);
+    assert.equal(await market(`coins/${SUI}`), true);
+    assert.equal(await market("status"), true);
+    const blocked = await quoteOf(await quote({ in_coin: USDC, out_coin: coinType, side: "buy", amount_in: "1000000" }));
+    assert.equal(blocked.unavailable_reason, "not_tradable");
 
     const testLaunch = "0xbb95f095a7601a3500ee0a6983459a21ed1c91253ea2a2599eeb1e1ead76ef83::tsui::TSUI";
     await admin.query("UPDATE pools SET coin_type = $1, quote_type = $2 WHERE pool_key IN ($3, $4)", [testLaunch, SUI, curveKey, poolKey]);
@@ -352,11 +396,15 @@ test("search finds a graduated Blast coin by name, ticker and exact type", { ski
 });
 
 test("a pasted type finds the presale page even after commitments closed", { skip }, async () => {
-  await withFixture(async ({ coins }) => {
+  await withFixture(async ({ admin, coins }) => {
     const query = `?q=${encodeURIComponent(OPEN_COIN)}`;
     assert.deepEqual((await coinPageOf(await coins(query))).coins, [], "the trade picker excludes the closed sale");
     const result = await coinPageOf(await coins(`${query}&include_launch=1`));
-    assert.deepEqual(result.coins.map((coin) => [coin.coin_type, coin.presale_id, coin.in_presale]), [[OPEN_COIN, OPEN_SALE, undefined]]);
+    assert.deepEqual(result.coins.map((coin) => [coin.coin_type, coin.presale_id, coin.in_presale]), [[OPEN_COIN, OPEN_SALE, false]], "and says it has no market");
+    for (const lifecycle of ["pending", "funded", "cancelled"]) {
+      await admin.query("UPDATE blast_infra_fixture.presales SET lifecycle = $1 WHERE presale_id = $2", [lifecycle, OPEN_SALE]);
+      assert.equal((await coinPageOf(await coins(`${query}&include_launch=1`))).coins[0]?.in_presale, false, lifecycle);
+    }
   });
 });
 

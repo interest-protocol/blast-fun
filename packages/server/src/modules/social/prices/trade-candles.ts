@@ -20,6 +20,7 @@ import { chainViewsOnly } from "@blast/core/modules/social/presales/sql.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { socialParameter } from "@blast/server/modules/social/route-kit/validation.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 export function parseTradeCandlesQuery(url: URL) {
   const read = <T>(name: string, schema: z.ZodType<T>) =>
@@ -122,7 +123,7 @@ export const BALANCE_CANDLES_SQL =
           AND other.kind IN ('trade_buy', 'trade_sell') AND other.coin_type <> a.coin_type) AS ambiguous,
       a.timestamp_ms - a.timestamp_ms % $5::bigint AS bucket
     FROM chain_read_v1.activity a
-    WHERE a.coin_type = $1 AND a.kind IN ('trade_buy', 'trade_sell')
+    WHERE a.coin_type = $1 AND a.kind IN ('trade_buy', 'trade_sell') AND NOT ${UNSOLD_LEFTOVER}
       AND a.timestamp_ms >= $2::bigint AND a.timestamp_ms <= $3::bigint
       AND a.checkpoint <= $4::bigint
     ORDER BY a.timestamp_ms DESC LIMIT ${TRADE_TICK_LIMIT + 1}`);

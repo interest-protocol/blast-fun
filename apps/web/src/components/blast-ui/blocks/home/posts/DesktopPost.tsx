@@ -23,7 +23,7 @@ export function DesktopPost({ post, handlers, onTrades }: Readonly<{ post: PostV
   return (
     <ThesisPost
       rowId={post.id} coin={post.coin?.symbol} fresh={post.fresh}
-      avatar={author.kind === "team" ? <PostArt logo={author.logo} symbol={author.symbol} />
+      avatar={author.kind === "team" ? <PostArt logo={author.logo} symbol={author.symbol} toneKey={author.toneKey} />
         : <AvatarBall decorative name={author.name} src={author.avatar} tone={author.tone} toneKey={author.toneKey} />}
       author={author.name} verified={author.verified} time={time}
       action={action} body={post.text} press={press}

@@ -87,9 +87,8 @@ test('react-doctor leaves complexity, and only complexity, to this ledger, on th
   const workflow = readFileSync(new URL('../.github/workflows/contributor.yml', import.meta.url), 'utf8');
   const runner = readFileSync(new URL('./contributor-checks.sh', import.meta.url), 'utf8');
   const scripts = readFileSync(new URL('../apps/web/package.json', import.meta.url), 'utf8');
-  assert.deepEqual([...new Set(`${runner}${scripts}`.match(/react-doctor@[\d.]+/g))], [REACT_DOCTOR]);
-  assert.match(workflow, /base=\$\(git rev-parse HEAD\^1\)/);
-  assert.match(workflow, /export CONTRIBUTOR_BASE="\$base"/);
+  assert.deepEqual([...new Set(`${workflow}${runner}${scripts}`.match(/react-doctor@[\d.]+/g))], [REACT_DOCTOR]);
+  assert.match(workflow, /base="\$\(git rev-parse HEAD\^1\)"/);
   assert.match(runner, /node scripts\/react-doctor-gate\.mjs --base "\$base"/);
 });
 
@@ -137,13 +136,13 @@ test('a complexity message it cannot read, or two functions of one name, fail ra
 });
 
 test('name-status keeps both sides of a rename and knows when React source remains', () => {
-  const { paths, renames, sourceChanged } = parseNameStatus('M\tsrc/a.tsx\nR087\tsrc/old.tsx\tsrc/new.tsx\nD\tsrc/gone.tsx\n');
+  const { paths, renames, sourceChanged } = parseNameStatus('M\0src/a.tsx\0R087\0src/old.tsx\0src/new.tsx\0D\0src/gone.tsx\0');
   assert.deepEqual([...paths].sort(), ['src/a.tsx', 'src/gone.tsx', 'src/new.tsx', 'src/old.tsx']);
   assert.deepEqual([...renames], [['src/old.tsx', 'src/new.tsx']]);
   assert.equal(sourceChanged, true);
-  assert.equal(parseNameStatus('D\tsrc/gone.tsx\n').sourceChanged, false, 'a deletion leaves nothing to scan');
-  assert.equal(parseNameStatus('M\tsrc/a.module.css\nM\tpublic/x.min.js\nA\tsrc/__generated__/y.ts\n').sourceChanged, false, 'react-doctor lints none of these');
-  assert.equal(parseNameStatus('R100\tsrc/a.tsx\tsrc/b.tsx\n').sourceChanged, true);
-  assert.equal(parseNameStatus('M\tsrc/Index.HTML\n').sourceChanged, true, 'html in any case, as react-doctor lints it');
-  assert.equal(parseNameStatus('M\tsrc/Foo.TSX\n').sourceChanged, false, 'react-doctor does not lint an upper-case TSX');
+  assert.equal(parseNameStatus('D\0src/gone.tsx\0').sourceChanged, false, 'a deletion leaves nothing to scan');
+  assert.equal(parseNameStatus('M\0src/a.module.css\0M\0public/x.min.js\0A\0src/__generated__/y.ts\0').sourceChanged, false, 'react-doctor lints none of these');
+  assert.equal(parseNameStatus('R100\0src/a.tsx\0src/b.tsx\0').sourceChanged, true);
+  assert.equal(parseNameStatus('M\0src/Index.HTML\0').sourceChanged, true, 'html in any case, as react-doctor lints it');
+  assert.equal(parseNameStatus('M\0src/Foo.TSX\0').sourceChanged, false, 'react-doctor does not lint an upper-case TSX');
 });

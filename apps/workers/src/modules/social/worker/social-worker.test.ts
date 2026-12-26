@@ -72,28 +72,51 @@ test("T-025: an alert waits for its grace, repeats hourly, is redacted, and clea
   assert.equal(await logged.raise("defaults_incomplete", { count: 3 }), "logged");
 });
 
-test("T-024/T-026, R3-63, T-027/T-029, OA-25 Q16: the worker runs the intent steps, the claim steps, the milestones, the notifications, then the daily portfolio snapshot", async () => {
+test("T-024/T-026, R3-63, T-027/T-029, OA-25 Q16: the default worker registers wallets and indexes Smart Money before intents, claims, milestones, notifications and the daily snapshot", async () => {
   const { openSocialWorker } = await import("./main.ts");
   const { worker, close } = openSocialWorker(
     { BLAST_SOCIAL_ENABLED: "true", WATCHER_DATABASE_URL: "postgresql://blast_watcher:unused@127.0.0.1:9/none" },
     { log: () => undefined },
   );
   try {
-    // The intent steps come first (T-026): an attribution raises the source
+    // Intents precede notifications (T-026): an attribution raises the source
     // post's "through" counts and a why joins the new item, and the
     // notification steps read both. The claim steps (R3-63) settle what a
     // browser left open; nothing later reads them.
     assert.deepEqual(worker.steps, [
       "wallet-registration",
+      "smart-money",
       "intent-resolve", "intent-expiry", "claim-settle", "claim-vesting-settle", "claim-creator-settle", "claim-launch-settle",
       "claim-expiry",
-      "milestone-commits", "milestone-holders", "notify-trades", "notify-graduations", "notify-launch-actions",
-      "notify-vesting", "notify-lifecycle", "notify-retention",
+      "milestone-commits", "milestone-holders", "notify-curve-trades", "notify-graduations", "notify-bond-buyers", "notify-activity", "notify-lifecycle", "notify-clock", "notify-calls", "notify-retention",
       "portfolio-snapshot",
     ]);
   } finally {
     await close();
   }
+});
+
+test("SOCIAL_NOTIFY_COIN_ACTIONS=1 adds the coin action steps after the existing notification steps, and transfers only with SOCIAL_NOTIFY_TRANSFERS=1", async () => {
+  const { openSocialWorker } = await import("./main.ts");
+  const base = {
+    BLAST_SOCIAL_ENABLED: "true",
+    WATCHER_DATABASE_URL: "postgresql://blast_watcher:unused@127.0.0.1:9/none",
+    BLAST_NETWORK: "mainnet",
+    BLAST_DEPLOYMENT_FINGERPRINT: "0".repeat(64),
+    SOCIAL_NOTIFY_COIN_ACTIONS: "1",
+  };
+  const notifySteps = async (environment: Record<string, string>) => {
+    const { worker, close } = openSocialWorker(environment, { log: () => undefined });
+    try {
+      return worker.steps.filter((step) => step.startsWith("notify-"));
+    } finally {
+      await close();
+    }
+  };
+  const existing = ["notify-curve-trades", "notify-graduations", "notify-bond-buyers", "notify-activity", "notify-lifecycle", "notify-clock", "notify-calls"];
+  const coin = ["notify-coin-trades", "notify-coin-graduations", "notify-launch-actions", "notify-vesting"];
+  assert.deepEqual(await notifySteps(base), [...existing, ...coin, "notify-retention"]);
+  assert.deepEqual(await notifySteps({ ...base, SOCIAL_NOTIFY_TRANSFERS: "1" }), [...existing, ...coin, "notify-transfers", "notify-retention"]);
 });
 
 test("the worker takes no step before it has the coin list, and stops cleanly while it waits", async (t) => {
@@ -151,4 +174,20 @@ test("Shared vesting evidence accepts PostgreSQL line feeds and rejects other no
   assert.equal(execution(wrapped.replace("\n", "\r\n")), null);
   assert.equal(execution(wrapped.replace("\n", " ")), null);
   assert.equal(execution(wrapped.slice(0, -1)), null);
+});
+
+test("Discord social alerts show impact and operator guidance without account data or mentions", async () => {
+  const endpoint = "https://discord.com/api/webhooks/123/fixture";
+  const alerts = createSocialAlerts({
+    webhookUrl: endpoint + "/slack?thread_id=456&wait=false", log: () => {}, fetcher: async (target, init) => {
+      assert.equal(target, endpoint + "?thread_id=456&wait=true");
+      const body = JSON.parse(String(init?.body));
+      assert.deepEqual(body.allowed_mentions.parse, []);
+      assert.match(body.embeds[0].title, /same wallet/);
+      assert.ok(body.embeds[0].fields.some((field: { name: string }) => field.name === "What to do"));
+      assert.doesNotMatch(String(init?.body), /private-wallet|private-account/);
+      return new Response(null, { status: 204 });
+    },
+  });
+  assert.equal(await alerts.raise("wallet_conflict:private-wallet", { account: "private-account" }), "sent");
 });

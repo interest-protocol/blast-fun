@@ -44,13 +44,16 @@ const SOCIAL_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
  * the replica; no worker role touches it. The paid promotions (0219) are money
  * records: the web runtime writes them and changes their state, the replica
  * reads which coins hold a paid spot, and no role may delete one. Coin names
- * (0220) are money records the same way.
+ * (0220) are money records the same way. The admin website's prices and banned
+ * names (0229) are written by the web runtime; a price is replaced, never deleted.
  */
 const LAUNCHPAD_TABLE_GRANTS: Readonly<Record<string, readonly string[]>> = {
   mission_control_bonding_feature: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   mission_control_launchpad_outcome_commitments: ["blast_web:DELETE,INSERT,SELECT"],
   mission_control_promoted_coin: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
   mission_control_coin_name: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
+  mission_control_sale_price: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
+  mission_control_banned_coin_name: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
 };
 /**
  * The presale tables (`presale_` prefix, migration 0039 on): every table-level
@@ -173,6 +176,7 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_telegram_signal_rules: ["blast_web:DELETE,SELECT"],
   social_telegram_signal_jobs: ["blast_web:SELECT"],
   social_telegram_wallet_projection: ["blast_web:DELETE,SELECT"],
+  social_telegram_owner_buy: ["blast_web:SELECT"],
   social_blast_workspaces: ["blast_web:INSERT,SELECT,UPDATE"],
   social_blast_workspace_writers: ["blast_web:INSERT,SELECT,UPDATE"],
   social_accounts: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
@@ -194,8 +198,15 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_smart_positions: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
   social_smart_trades: ["blast_replica:SELECT", "blast_watcher:INSERT,SELECT", "blast_web:SELECT"],
   social_smart_progress: ["blast_replica:SELECT", "blast_web:SELECT"],
+  // 0215: the leaderboard refresher (an API process) keeps each account's last complete figure.
+  social_trader_pnl: ["blast_replica:SELECT", "blast_web:INSERT,SELECT,UPDATE"],
   // 0217: a thesis's text and stamp are written once; the web role may change only its moderation columns (column grants, below).
   social_coin_theses: ["blast_replica:SELECT", "blast_web:INSERT,SELECT"],
+  // 0237: a report is written once.
+  social_coin_thesis_reports: ["blast_web:INSERT,SELECT"],
+  // 0216: blast-infra's account ranking reads who owns which wallet; nobody else does.
+  social_account_wallet_links: ["blast_indexer:SELECT"],
+  social_account_wallet_links_revision: ["blast_indexer:SELECT"],
   social_worker_state: ["blast_watcher:INSERT,SELECT,UPDATE", "blast_web:SELECT"],
   social_wallet_owners: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:SELECT"],
   social_feed_entries: ["blast_replica:SELECT", "blast_watcher:SELECT", "blast_web:SELECT"],
@@ -219,8 +230,13 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_presale_publish_approvals: ["blast_web:INSERT,SELECT"],
   social_presale_raise_floor_rollout: ["blast_web:SELECT"],
   social_launch_drafts: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  social_launch_post_quantum_quota: ["blast_web:INSERT,SELECT,UPDATE"],
   // 0180: a published launch's four public link fields, read by the replica role and nobody else.
   social_launch_draft_links: ["blast_replica:SELECT"],
+  social_post_quantum_launches: ["blast_replica:SELECT", "blast_web:SELECT"],
+  social_launch_retired_media: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
+  // 0218: superseded launch digests, the web runtime's alone (routes and the backend's sweep).
+  social_launch_superseded_plans: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
   social_presale_pins: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0072: each account's starred presales, the web runtime's alone (private, never on the replica).
   social_history: ["blast_web:DELETE,INSERT,SELECT,UPDATE"],
@@ -242,6 +258,8 @@ const SOCIAL_FEED_GRANTS: Readonly<Record<string, readonly string[]>> = {
   social_sale_trust: ["blast_replica:SELECT", "blast_web:SELECT"],
   // 0164: a curve coin's verified-team flag; 0165: the row is the mark, so the web role inserts and deletes it.
   social_coin_trust: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
+  // 0229: the quantum mark of a coin launched outside Blast.
+  social_coin_quantum_proof: ["blast_replica:SELECT", "blast_web:DELETE,INSERT,SELECT"],
   // 0089 (R3-31): trades, the web runtime's alone (personal, never on the replica); it records and
   // settles them, its trigger keeps every other column, and nobody deletes one.
   social_swap_receipts: ["blast_web:INSERT,SELECT"],
@@ -414,9 +432,10 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
         "blast_web:social_telegram_revocations:retry_at:UPDATE",
         ...["bot_id", "account_id", "grant_id", "wallet_id", "address"].map((column) => `blast_web:social_telegram_wallets:${column}:INSERT`),
         ...["bot_id", "account_id", "telegram_id", "grant_id", "request_id", "mode", "wallet_id", "wallet_address", "activation_id",
-            "side", "launch_id", "symbol", "coin_type", "slippage_bps", "limit_price", "amount", "minimum", "output"]
+            "paper_wallet_generation", "side", "launch_id", "symbol", "coin_type", "slippage_bps", "limit_price", "amount", "minimum", "output"]
           .map((column) => `blast_web:social_telegram_orders:${column}:INSERT`),
-        ...["status", "digest", "simulation_output", "simulation_checkpoint"].map((column) => `blast_web:social_telegram_orders:${column}:UPDATE`),
+        ...["status", "digest", "simulation_output", "simulation_checkpoint", "settled_output", "settled_checkpoint", "settled_event_index", "receipt_pending_since"]
+          .map((column) => `blast_web:social_telegram_orders:${column}:UPDATE`),
         ...["account_id", "trial_telegram_id", "paid_model"].map((column) => `blast_web:social_telegram_ai_access:${column}:INSERT`),
         "blast_web:social_telegram_ai_access:paid_model:UPDATE",
         ...["payment_id", "account_id", "amount_usd", "buffer_bps"].map((column) => `blast_web:social_telegram_ai_credits:${column}:SELECT`),
@@ -435,11 +454,15 @@ test("the web migration shares blast-infra's roles and leaves CREATE on public t
           .map((column) => `blast_web:social_telegram_signal_jobs:${column}:UPDATE`),
         ...["grant_id", "primary_address"]
           .map((column) => `blast_web:social_telegram_wallet_projection:${column}:INSERT`),
-        ...["owner_hash", "address"]
+        ...["owner_hash", "address", "refresh_requested_at", "refresh_claimed"]
           .map((column) => `blast_web:social_telegram_wallet_projection:${column}:UPDATE`),
+        ...["account_id", "id", "phase", "bot_id", "grant_id", "update_id", "owner_hash", "wallet_address", "intent", "digest", "target_hash"]
+          .map((column) => `blast_web:social_telegram_owner_buy:${column}:INSERT`),
         // 0165: the admin website's verified mark, never the audited flag.
         ...["presale_id", "verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:INSERT`),
         ...["verified_team", "verified_by", "verified_at_ms", "note", "updated_at_ms"].map((column) => `blast_web:social_sale_trust:${column}:UPDATE`),
+        // 0208: a marked coin's official X handle, nothing else on the mark.
+        "blast_web:social_coin_trust:official_x:UPDATE",
         // 0217: a thesis's moderation, never its text or stamp.
         ...["state", "removed_at", "removed_by", "removal_reason"].map((column) => `blast_web:social_coin_theses:${column}:UPDATE`),
       ].sort(),
@@ -755,6 +778,12 @@ test("each role performs only its named table operations and cross-owner writes 
       // 0180: the replica reads published launches' public links through the view, and nobody writes it.
       "SELECT published_launch_id, site, x_handle, telegram FROM social_launch_draft_links": ["blast_replica"],
       "DELETE FROM social_launch_draft_links WHERE FALSE": [],
+      "SELECT count(*) FROM social_launch_retired_media": ["blast_web"],
+      "DELETE FROM social_launch_retired_media WHERE FALSE": ["blast_web"],
+      "TRUNCATE social_launch_retired_media": [],
+      "SELECT count(*) FROM social_launch_superseded_plans": ["blast_web"],
+      "DELETE FROM social_launch_superseded_plans WHERE FALSE": ["blast_web"],
+      "TRUNCATE social_launch_superseded_plans": [],
       "SELECT presale_id, published_at_ms FROM social_published_presales": ["blast_web", "blast_watcher", "blast_replica"],
       "DELETE FROM social_presale_drafts WHERE FALSE": ["blast_web"],
       // 0072: the watchlist is the web runtime's alone; the replica reads public search rows, never a profile.

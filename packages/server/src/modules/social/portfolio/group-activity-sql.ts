@@ -1,5 +1,6 @@
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { PUBLIC_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 import { TRADE_EVIDENCE_JOIN, WALLET_ACTIVITY } from "./trade-evidence.ts";
 
 // Use the original sale or curve to decide visibility. A public swap venue
@@ -14,7 +15,7 @@ export const GROUP_COVERAGE = `SELECT w.market_checkpoint::text AS market,
   WHERE s.presale_id IS NOT NULL OR (
     NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=$1)
     AND EXISTS (SELECT 1 FROM chain_read_v1.pools p WHERE p.venue='blast_curve'
-      AND p.coin_type=$1 AND p.quote_type <> '${CREATE_TEST_SUI_QUOTE_TYPE}'))
+      AND p.coin_type=$1 AND ${liveOriginSql("p.coin_type", "p.quote_type")}))
   LIMIT 2`;
 
 // $1 coin, $2 prior addresses, $3 first included checkpoint, $4 last,
@@ -39,7 +40,7 @@ FROM (WITH bounds AS MATERIALIZED (
   CROSS JOIN LATERAL (
     (SELECT 'a:' || a.activity_id AS key, a.activity_id, a.checkpoint, a.tx_slot, a.event_slot, a.part,
       a.timestamp_ms, a.digest, a.kind, a.actor, a.tx_sender, $1::text AS coin_type, a.venue, a.coin_amount,
-      a.quote_type, a.quote_amount, NULL::text AS peer, NULL::numeric AS sent, NULL::numeric AS received,
+      a.quote_type, a.quote_amount, a.usd_value, NULL::text AS peer, NULL::numeric AS sent, NULL::numeric AS received,
       false AS ambiguous
     FROM chain_read_v1.activity a
     WHERE a.actor=owners.wallet AND a.product='market' AND a.kind IN ('trade_buy','trade_sell')
@@ -51,7 +52,7 @@ FROM (WITH bounds AS MATERIALIZED (
     ORDER BY a.timestamp_ms,a.checkpoint,a.tx_slot,key LIMIT $8)
     UNION ALL
     (SELECT 'm:' || m.owner || ':' || coalesce(m.counterparty,''), NULL, m.checkpoint,m.tx_slot,NULL,NULL,
-      m.timestamp_ms,m.digest,'movement',m.owner,NULL,m.coin_type,NULL,NULL,NULL,NULL,
+      m.timestamp_ms,m.digest,'movement',m.owner,NULL,m.coin_type,NULL,NULL,NULL,NULL,NULL,
       m.counterparty,m.sent,m.received,m.custody_ambiguous
     FROM chain_read_v1.blast_pnl_receipt_movements m
     WHERE m.owner=owners.wallet AND m.coin_type=$1 AND m.checkpoint BETWEEN $5 AND $4
@@ -68,7 +69,7 @@ FROM (WITH bounds AS MATERIALIZED (
     CASE WHEN b.checkpoint IS NOT NULL OR s.checkpoint IS NOT NULL THEN 'wallet' ELSE 'gross' END AS settlement,
     CASE
       WHEN a.kind <> 'movement' THEN CASE
-        WHEN NOT (${WALLET_ACTIVITY}) THEN 'skip'
+        WHEN NOT (${WALLET_ACTIVITY}) OR ${UNSOLD_LEFTOVER} THEN 'skip'
         WHEN coalesce(b.coin_amount,a.coin_amount,0)<=0 THEN 'unknown'
         ELSE a.kind END
       -- A fee buy may first be published as an ambiguous net receipt.

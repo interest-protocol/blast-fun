@@ -283,8 +283,7 @@ test("over 65,536 rows or a body over 4 MiB returns allowlist_too_large", { skip
   const allowlists = routes(pool);
   const did = newDid();
   const before = await count(pool, "presale_allowlists");
-  const short = (index: number) => `0x${(index + 1).toString(16)}`;
-  await refused(await allowlists.create(csvRequest(csvRows(65_537, short), { did }), testClient()), "allowlist_too_large");
+  await refused(await allowlists.create(csvRequest(csvRows(65_537, () => "0xzz"), { did }), testClient()), "allowlist_too_large");
   const padded = (size: number) => {
     const prefix = JSON.stringify({ quote: USDC, entries: [{ wallet: wallet(0), cap: "1" }] });
     return prefix + " ".repeat(size - prefix.length);
@@ -299,10 +298,9 @@ test("a Quote the creation policy does not allow gives quote_not_allowed and sti
   const did = newDid();
   const node = policyNode([USDC, SUI]);
   const allowlists = routes(pool, { state: IDENTITY, client: () => node });
-  const disallowed = await created(await allowlists.create(csvRequest(`wallet,cap\n0xb0b,5\n`, { did }, MEME), testClient()));
+  const disallowed = await created(await allowlists.create(csvRequest(`wallet,cap\n${wallet(0)},5\n`, { did }, MEME), testClient()));
   assert.deepEqual(disallowed.warnings, [
     { code: "quote_not_allowed", message: "The current creation policy does not allow this Quote; a sale with it cannot be created." },
-    { code: "normalized_address", message: "Row 1's address was left-padded to 64 hex characters.", row: 1 },
   ]);
   assert.equal(node.reads, 1, "the policy is read through the SDK's PresaleClient");
   const stored = await pool.query("SELECT quote, warnings FROM presale_allowlists WHERE id = $1", [disallowed.allowlist_id]);
@@ -322,7 +320,7 @@ test("a Quote the creation policy does not allow gives quote_not_allowed and sti
   assert.deepEqual((await created(await failing.create(csvRequest(`wallet,cap\n${wallet(0)},5\n`, { did }, MEME), testClient()))).warnings, []);
 });
 
-test("at 65,536 rows the Quote warning survives a slow node and normalized_address warnings stay bounded", { skip }, async (t) => {
+test("at the most rows a file holds, the Quote warning survives a slow node", { skip }, async (t) => {
   const pool = await database();
   // A node that answers each read over a real socket after 200 ms.
   const server = createServer((_request, response) => setTimeout(() => response.end("ok"), 200));
@@ -332,36 +330,25 @@ test("at 65,536 rows the Quote warning survives a slow node and normalized_addre
     const node = policyNode([USDC], url);
     const allowlists = routes(pool, { state: IDENTITY, client: () => node });
     const did = newDid();
-    const short = (index: number) => `0x${(index + 1).toString(16)}`;
     const started = performance.now();
-    const creatorCount = 65_536;
-    const response = await allowlists.create(csvRequest(csvRows(creatorCount, short), { did }, MEME), testClient());
+    // 4 MiB of whole addresses and their caps.
+    const creatorCount = 57_000;
+    const response = await allowlists.create(csvRequest(csvRows(creatorCount), { did }, MEME), testClient());
     const elapsedMs = Math.round(performance.now() - started);
-    t.diagnostic(`65,536-row create: ${elapsedMs} ms`);
-    console.log(JSON.stringify({ measurement: "allowlist_create_65536_rows_ms", value: elapsedMs }));
+    t.diagnostic(`${creatorCount}-row create: ${elapsedMs} ms`);
+    console.log(JSON.stringify({ measurement: "allowlist_create_57000_rows_ms", value: elapsedMs }));
     const body = await created(response);
-    assert.equal(body.leaf_count, "65536");
-    assert.equal(body.entry_count, 65_536);
+    assert.equal(body.leaf_count, String(creatorCount));
+    assert.equal(body.entry_count, creatorCount);
     assert.equal(node.reads, 1);
-    const warnings = body.warnings as Record<string, unknown>[];
-    assert.deepEqual(warnings[0], {
+    assert.deepEqual(body.warnings, [{
       code: "quote_not_allowed",
       message: "The current creation policy does not allow this Quote; a sale with it cannot be created.",
-    }, "the build does not run down the policy read's timeout");
-    assert.equal(warnings.length, 102, "quote_not_allowed, 100 rows, one summary");
-    assert.deepEqual(warnings.slice(1, 101).map((warning) => warning.row), Array.from({ length: 100 }, (_, index) => index + 1));
-    assert.deepEqual(warnings[101], { code: "normalized_address", message: `${creatorCount - 100} more rows normalized` });
-    assert.ok(JSON.stringify(warnings).length < 16_384, `${JSON.stringify(warnings).length} bytes of warnings`);
-    const stored = await pool.query<{ warnings: unknown; bytes: number }>(
-      "SELECT warnings, octet_length(warnings::text) AS bytes FROM presale_allowlists WHERE id = $1",
-      [body.allowlist_id],
-    );
-    assert.deepEqual(stored.rows[0].warnings, warnings);
-    assert.ok(stored.rows[0].bytes < 16_384);
+    }], "the build does not run down the policy read's timeout");
     assert.deepEqual(await (await allowlists.read(readRequest(String(body.allowlist_id), { did }), testClient())).json(), body);
     assert.equal(
       (await pool.query("SELECT count(*)::int AS n FROM presale_allowlist_entries WHERE allowlist_id = $1", [body.allowlist_id])).rows[0].n,
-      65_536,
+      creatorCount,
     );
   } finally {
     await new Promise((resolve) => server.close(resolve));

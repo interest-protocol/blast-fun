@@ -29,7 +29,7 @@ test("signed out on the coin page, the round's facts come from the launch object
   assert.match(text, /Ends 23 Sept ’26/);
   assert.match(text, /Time left until 23 Sept ’26/);
   assert.match(text, /Total committed 125\.5 SUI/);
-  assert.match(text, /Bidders 2 \(indexed; may be behind\)/);
+  assert.match(text, /Bidders 2 \(may be behind\)/);
   assert.match(text, /allocated pro rata/);
   assert.match(text, /Token amount is unknown until settlement/);
   assert.match(html, /data-join-unavailable=""/);

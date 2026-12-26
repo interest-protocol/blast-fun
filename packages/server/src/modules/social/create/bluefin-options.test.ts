@@ -19,13 +19,13 @@ test("Bluefin admits its inclusive contract bounds without requiring a Cetus fee
 
   for (const [spacing, fee] of [[0, 1], [401, 1], [1.5, 1], [NaN, 1], [1, 0], [1, 20_001], [1, 1.5], [1, Infinity]]) {
     assert.equal(bluefinTierSupported(ready, spacing!, fee!), false);
-    assert.match(bluefinCreationIssue(ready, spacing!, fee!)!, /tick spacing and pool fee/);
+    assert.match(bluefinCreationIssue(ready, spacing!, fee!)!, /Pick a pool fee Bluefin offers/);
   }
 });
 
 test("Bluefin refuses unreadable config and spacings with no usable full-range position", () => {
   assert.equal(bluefinTierSupported({ status: "unavailable" }, 60, 3_000), false);
-  assert.match(bluefinCreationIssue({ status: "unavailable" }, 60, 3_000)!, /could not be verified/);
+  assert.match(bluefinCreationIssue({ status: "unavailable" }, 60, 3_000)!, /Can't check Bluefin/);
   assert.equal(bluefinTierSupported({ status: "ready", min_tick: -10, max_tick: 10 }, 60, 3_000), false);
   assert.ok(bluefinTierSupported({ status: "ready", min_tick: -10, max_tick: 10 }, 10, 3_000));
   assert.equal(bluefinTierSupported({ status: "ready", min_tick: 10, max_tick: -10 }, 10, 3_000), false);

@@ -2,22 +2,24 @@
 
 import { useState } from "react";
 
-import { IdentityGradient } from "#web/components/blast-ui/IdentityGradient.tsx";
+import { CoinFace } from "#web/components/blast-ui/CoinFace.tsx";
+import { coinHue } from "#web/components/blast-ui/coin-artwork-identity.ts";
 import { validMetadataIconUrl } from "./metadata-icon";
 import styles from "./primitives.module.css";
 
 /**
  * A coin's metadata icon. Valid creator images render as given; missing,
- * invalid, or broken ones become a colorful gradient derived from
+ * invalid, or broken ones become the coin's generated picture, from
  * `identity` (the coin type), never an official Sui or Blast mark. The icon
  * is decorative unless `label` names it.
  */
 export function MetadataIcon({
   src,
   identity,
+  symbol,
   label,
   size = 32,
-}: Readonly<{ src: string | null | undefined; identity: string; label?: string; size?: 24 | 32 | 40 }>) {
+}: Readonly<{ src: string | null | undefined; identity: string; symbol?: string | null; label?: string; size?: 24 | 32 | 40 }>) {
   const url = validMetadataIconUrl(src);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
 
@@ -55,7 +57,7 @@ export function MetadataIcon({
       height={size}
       {...named}
     >
-      <IdentityGradient identity={identity} />
+      <CoinFace hue={coinHue(identity, identity)} symbol={symbol ?? undefined} />
     </svg>
   );
 }

@@ -1518,7 +1518,7 @@
         "object",
         "null"
       ],
-      "description": "Original creating wallet; account respects privacy and sharing at creation.",
+      "description": "Original creating wallet. `account` is the public account the wallet is linked to now, also when it was linked after the creation; it is null for an unlinked wallet or a closed account.",
       "properties": {
         "wallet": {
           "type": "string",
@@ -1569,6 +1569,10 @@
               "additionalProperties": false
             }
           ]
+        },
+        "named_at_creation": {
+          "description": "Whether `account` already named the wallet when the sale was created. Partner v1 names the creator only then.",
+          "type": "boolean"
         }
       },
       "required": [

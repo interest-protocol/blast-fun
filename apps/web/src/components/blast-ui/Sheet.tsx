@@ -14,7 +14,7 @@ import { CloseIcon } from "./Icons";
 import styles from "./Sheet.module.css";
 import { bindSheetGesture, springSheetHome } from "./sheet-gesture";
 import { springHome } from "./sheet-gesture-model";
-import { closeSheetLayer, isTopSheet, openSheetLayer, removeSheetLayer, sheetReturnTargets } from "./sheet-layers";
+import { closeSheetLayer, isTopSheet, openSheetLayer, privyDialogOwnsKey, removeSheetLayer, sheetReturnTargets } from "./sheet-layers";
 import { closeSheetMotion, liveTranslateY, openSheetMotion, swapSheetMotion } from "./sheet-motion";
 import { bindSheetViewport } from "./sheet-viewport";
 import { instantFeedback, keyboardInput } from "./feedback-motion";
@@ -99,11 +99,6 @@ export function useSheet(): SheetApi {
 }
 
 const PHONE = "(max-width: 760px)";
-// Privy's Headless UI dialog is portaled above Blast sheets and handles its own keys.
-function privyDialogOwnsKey(event: Event): boolean {
-  return event.composedPath().some((node) => node instanceof HTMLElement && node.id === "privy-dialog")
-    || document.querySelector('#privy-dialog[aria-modal="true"]') !== null;
-}
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -347,7 +342,7 @@ export function SheetHeading({ id, leadId, title, lead }: Readonly<{ id: string;
 
 /** The sticky action area at the bottom of a sheet, fading the content above it. `className` adds the caller's own layout (gap). */
 export function SheetCta({ children, className }: Readonly<{ children: ReactNode; className?: string }>) {
-  return <div className={clsx(styles.cta, className)}>{children}</div>;
+  return <div className={clsx(styles.cta, className)} data-sheet-dock="">{children}</div>;
 }
 
 /**
@@ -356,5 +351,5 @@ export function SheetCta({ children, className }: Readonly<{ children: ReactNode
  * what scrolls under it. The sheet passes `hasDock`.
  */
 export function SheetDock({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className={styles.dock}>{children}</div>;
+  return <div className={styles.dock} data-sheet-dock="">{children}</div>;
 }

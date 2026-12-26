@@ -39,7 +39,6 @@ export const mayanBridgeOutQuoteDisplay = z.object({
   slippageBps: z.number().int().min(0).max(500),
 });
 export type MayanBridgeOutQuoteDisplay = z.infer<typeof mayanBridgeOutQuoteDisplay>;
-
 const quoteFacts = z.object({
   type: z.literal("FAST_MCTP"),
   fromChain: z.literal("sui"),
@@ -112,7 +111,7 @@ function bridgeOutDirectFloor(quote: z.infer<typeof quoteFacts>, chain: MayanBri
 
 /**
  * Verify the route and derive a floor no higher than its on-chain instructions.
- * Mayan 16.2.0 encodes an auction minimum with at most 8 decimals. A direct
+ * Mayan 16.1.0 encodes an auction minimum with at most 8 decimals. A direct
  * USDC bridge signs the intermediate amount and relayer and Circle fees.
  * Round the relayer fee up and allow the largest protocol fee redeem can take.
  */

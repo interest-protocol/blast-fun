@@ -116,7 +116,8 @@ export function BannerField({ state: { cover, coverPreview }, busy = false, disa
       <FactRows aria-label="Banner size" rows={[
         { label: "Best size", value: `${COVER_GUIDE.width} × ${COVER_GUIDE.height} px` },
         { label: "File", value: `JPG, PNG or WebP, ${SALE_COVER_MAX_BYTES / 1_000_000} MB` },
-        ...(shown && hint ? [{ label: "Yours", value: hint, tone: "warn" as const }] : []),
+        // Always a row, so a picture that lands or leaves moves nothing under it.
+        shown && hint ? { label: "Yours", value: hint, tone: "warn" as const } : { label: "Yours", value: shown ? "Added" : "None yet" },
       ]} />
     </div>
   );

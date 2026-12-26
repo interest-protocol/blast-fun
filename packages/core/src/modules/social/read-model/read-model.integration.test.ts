@@ -538,9 +538,10 @@ test("public activity and feed pages also drop test markets before pagination, i
     const missingQuote = { ...CHAIN_READ_ROWS.presales[0], presale_id: incompleteId, sale_token: incompleteCoin, quote_symbol: null, quote_decimals: null };
     const testSale = { ...CHAIN_READ_ROWS.presales[0], presale_id: testId, sale_token: testCoin, quote_type: CREATE_TEST_SUI_QUOTE_TYPE, quote_symbol: "TEST SUI" };
     await rebuildChainRead(admin, { activity: [visible, excluded, incomplete, testTrade, testCommit], presales: [...CHAIN_READ_ROWS.presales, missingQuote, testSale] });
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM chain_read_v1.activity")).rows[0].n, 5);
     for (const [activitySource, feedSource, newest] of [
       [PUBLIC_ACTIVITY, PUBLIC_FEED_ENTRIES, visible],
-      [SHOWN_ACTIVITY, SHOWN_FEED_ENTRIES, testCommit],
+      [SHOWN_ACTIVITY, SHOWN_FEED_ENTRIES, visible],
     ] as const) {
       const activity = await db.read<{ activity_id: string }>(`SELECT activity_id FROM ${activitySource} a ORDER BY a.timestamp_ms DESC LIMIT 1`);
       assert.deepEqual(activity.rows, [{ activity_id: id(newest).slice(2) }]);

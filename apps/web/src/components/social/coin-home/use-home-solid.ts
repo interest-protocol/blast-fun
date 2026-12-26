@@ -4,11 +4,12 @@ import { compareEventCursors } from "@blast/core/modules/launchpad-contract/curs
 import type { MarketTradeCue } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { coreCoin, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import type { SolidCue } from "#web/components/launchpad/activity/SolidActivity.tsx";
 import { solidFresh, solidLarge, solidNativeAmount } from "#web/components/launchpad/activity/solid-event.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 
+import { mayBeOwnCommitment } from "../app-home/own-trades.ts";
 import { tabActivityHints } from "../home/activity-hints.ts";
 import type { FreshnessHint } from "../home/feed-freshness.ts";
 import { homeCoinKey } from "./home-model.ts";
@@ -21,11 +22,12 @@ const ANNOUNCE = { buy: "New buy", sell: "New sell", commit: "New presale commit
 export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
   const [cues, setCues] = useState<ReadonlyMap<string, SolidCue>>(() => new Map());
   const announcement = useRef<HTMLSpanElement>(null);
-  const { amountsHidden } = useShellPrefs();
+  const hidesOwn = useHidesOwn();
   const announce = useEffectEvent((key: string, cue: SolidCue) => {
     const row = coins.find((coin) => homeCoinKey(coin) === key);
     if (!row || !announcement.current) return false;
-    const amount = !amountsHidden && cue.amount ? ` · ${cue.amount}` : "";
+    const hidden = cue.trader !== undefined && hidesOwn(cue.trader);
+    const amount = cue.amount && !hidden ? ` · ${cue.amount}` : "";
     announcement.current.replaceChildren(`${ANNOUNCE[cue.kind]} for ${row.symbol}${amount}`);
     return true;
   });
@@ -35,7 +37,8 @@ export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
       const row = coins.find((coin) => coin.presale_id === commitment.presaleId);
       if (row?.lifecycle !== "open" || "rankOnly" in row || coinKey(row.quote.type) !== coinKey(commitment.quoteType)) return;
       const amount = solidNativeAmount(commitment.quoteAtoms, row.quote.decimals, row.quote.symbol);
-      if (amount) push.current?.(homeCoinKey(row), { cursor: commitment.cursor, kind: "commit", amount, fresh: true }, commitment.timestampMs);
+      const trader = mayBeOwnCommitment(commitment.presaleId) ? null : undefined;
+      if (amount) push.current?.(homeCoinKey(row), { cursor: commitment.cursor, kind: "commit", amount, trader, fresh: true }, commitment.timestampMs);
       return;
     }
     if (!trade?.timestampMs || !trade.kind || !trade.quoteAtoms || !trade.quoteType) return;
@@ -49,7 +52,7 @@ export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
     const quote = createQuoteOf(trade.quoteType);
     const amount = solidNativeAmount(trade.quoteAtoms, quote?.decimals ?? null, quote?.symbol ?? "");
     if (amount) push.current?.(homeCoinKey(row), {
-      cursor: trade.cursor, kind: trade.kind === "trade_buy" ? "buy" : "sell", amount,
+      cursor: trade.cursor, kind: trade.kind === "trade_buy" ? "buy" : "sell", amount, trader: trade.actor ?? null,
       fresh: true, large: solidLarge(trade.usd), venue: trade.venue,
     }, trade.timestampMs);
   });
@@ -132,7 +135,7 @@ export function useHomeSolid(coins: readonly HomeListCoin[], enabled: boolean) {
     const amount = solidNativeAmount(trade.quote_atoms, quote?.decimals ?? null, quote?.symbol ?? "");
     if (!amount && trade.source !== "coin_swap") return;
     push.current?.(homeCoinKey(row), {
-      cursor: trade.cursor, kind: trade.side, amount, fresh: true,
+      cursor: trade.cursor, kind: trade.side, amount, trader: trade.actor ?? null, fresh: true,
       large: solidLarge(trade.usd), venue: trade.pool_key?.split(":")[0],
     }, trade.timestamp_ms);
   };

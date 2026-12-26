@@ -46,9 +46,10 @@ export function rotateSession() {
   }
 }
 
-export function watchSession() {
+/** `leave` reloads the page, once nothing would be lost by it. */
+export function watchSession(leave: (reload: () => void) => void = (reload) => reload()) {
   function check() {
-    if (sessionChanged()) window.location.reload();
+    if (sessionChanged()) leave(() => window.location.reload());
   }
   function stored(event: StorageEvent) {
     if (event.key === SESSION_VERSION) check();

@@ -22,10 +22,10 @@ export function bluefinTierSupported(options: BluefinCreateOptions, tickSpacing:
 
 export function bluefinCreationIssue(options: BluefinCreateOptions, tickSpacing: number, feeRate: number): string | null {
   if (options.status === "unavailable") {
-    return "Bluefin pool settings could not be verified. Try again shortly.";
+    return "Can't check Bluefin. Try again shortly";
   }
 
-  return bluefinTierSupported(options, tickSpacing, feeRate) ? null : "Bluefin does not support this tick spacing and pool fee.";
+  return bluefinTierSupported(options, tickSpacing, feeRate) ? null : "Pick a pool fee Bluefin offers";
 }
 
 export function bluefinDraftIssue(draft: CreateDraft, options: BluefinCreateOptions): CreateIssue | null {

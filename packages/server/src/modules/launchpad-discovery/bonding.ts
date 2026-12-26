@@ -23,7 +23,7 @@ import {
   withCachePolicy,
 } from "@blast/server/modules/read-routing/cache-policy.ts";
 import { discoveryRow, isPublicLaunch, openingRoundsOf } from "./row.ts";
-import { verifiedTeamOf, type VerifiedReader } from "./verified.ts";
+import { coinMarksOf, type VerifiedReader } from "./verified.ts";
 import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { SharedRead } from "./featured.ts";
 
@@ -116,7 +116,7 @@ async function bondingSnapshot(
       { holders: launch.holders ?? null, market: launch.market ?? null },
     ]),
   );
-  return { view: page.view, section, metrics, ...openingRoundsOf(launches), ...legacyValues, ...(await verifiedTeamOf(rows, readVerified)) };
+  return { view: page.view, section, metrics, ...openingRoundsOf(launches), ...legacyValues, ...(await coinMarksOf(rows, readVerified)) };
 }
 
 async function readGraduatedRanking(market: MarketDataDependencies) {
@@ -219,7 +219,7 @@ export async function handleBondingRequest(
       {
         limit: params.get("limit"),
         cursor: params.get("cursor"),
-        ...(creator ? {} : { excludeQuote: CREATE_TEST_SUI_QUOTE_TYPE }),
+        excludeQuote: CREATE_TEST_SUI_QUOTE_TYPE,
       },
       market,
     );
@@ -233,7 +233,7 @@ export async function handleBondingRequest(
         ? refuse("Start again from the first page.")
         : unavailable(view);
     const page = answer.data.value;
-    const launches = creator ? page.launches : page.launches.filter(isPublicLaunch);
+    const launches = page.launches.filter(isPublicLaunch);
     const body = await bondingSnapshot(page, launches, answer.status, answer.provenance, legacyValues, readVerified);
     const response = publicJson(
       body,

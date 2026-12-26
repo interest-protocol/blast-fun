@@ -9,6 +9,8 @@ const route = createOperatorRoutes({
   presales: handler("presales"),
   "bonding-feature": handler("bonding-feature"),
   "verified-mark": handler("verified-mark"),
+  "quantum-mark": handler("quantum-mark"),
+  prices: handler("prices"),
   promotions: handler("promotions"),
   "coin-names": handler("coin-names"),
   feedback: handler("feedback"),

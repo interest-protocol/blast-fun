@@ -22,6 +22,8 @@ export type ProfileWallets = Readonly<{
   pending: boolean;
   failed: boolean;
   retry: () => void;
+  /** The header's wallet, when the account has not linked it. */
+  unlinked?: string;
 }>;
 
 const nothing = () => {};
@@ -40,7 +42,8 @@ export function useOwnWallets(active: string | undefined): ProfileWallets {
   const { account, status, refresh } = useSocialAccount();
   const linked = account?.wallets.map(wallet => wallet.address) ?? [];
   const addresses = active ? [active, ...linked.filter(address => address !== active)] : linked;
-  return useChoice(addresses, { pending: status === "loading" && !addresses.length, failed: status === "error" && !addresses.length, retry: refresh });
+  const choice = useChoice(addresses, { pending: status === "loading" && !addresses.length, failed: status === "error" && !addresses.length, retry: refresh });
+  return { ...choice, unlinked: status === "ready" && active && !linked.includes(active) ? active : undefined };
 }
 
 /** The wallets a public account shares. The list is read again each minute, so an unlinked one leaves the page. */

@@ -20,9 +20,10 @@ import { socialParameter } from "@blast/server/modules/social/route-kit/validati
 import { observedHomePrice } from "@blast/server/modules/social/home/coins.ts";
 import { fdvOf, outstandingSaleTokensSql, presaleTotalSupply, supplyOf, usdOfSides } from "@blast/server/modules/social/home/fdv.ts";
 import { HOME_MARKET_COIN_SOURCES } from "@blast/server/modules/social/home/sources.ts";
-import { readHomeBounds, visibleKinds } from "@blast/server/modules/social/home/sql.ts";
+import { readHomeBounds, visibleKinds, type HomeBounds } from "@blast/server/modules/social/home/sql.ts";
 import { readAsOf } from "@blast/server/modules/social/items/as-of.ts";
-import { rollingPriceAtSql } from "@blast/server/modules/social/prices/price-at.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
+import { rollingPriceAtSql, tradeAnchorSql } from "@blast/server/modules/social/prices/price-at.ts";
 
 /**
  * Redesign gaps 1, 2, 8 and 10: one coin's market (`HomeCoinMarket`,
@@ -68,39 +69,14 @@ function openJoin(index: number, ms: number): string {
   return `LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${ms}`)}) open_${index} ON TRUE`;
 }
 
-// Five-minute curve closes expire after about a day. At an actual trade timestamp
-// the native reader can still use the USD stamp recorded on that swap. Seek the
-// trade through activity_coin, never use an execution average as a closing price.
-function tradeAnchor(first: boolean): string {
-  const cutoff = first ? "$2::bigint" : `$2::bigint - ${7 * DAY_MS}`;
-  const direction = first ? "ASC" : "DESC";
-  // Bound work even if pricing went offline or this coin has never been priced.
-  // Never read a mark from a millisecond that straddles the checkpoint fence.
-  return `SELECT candidate.timestamp_ms
-    FROM (
-      SELECT edge.timestamp_ms FROM (
-        SELECT a.timestamp_ms, a.usd_value
-        FROM chain_read_v1.activity a
-        WHERE a.coin_type = c.sale_token AND a.kind IN ('trade_buy', 'trade_sell')
-          AND a.timestamp_ms <= ${cutoff} AND a.checkpoint <= $3::bigint
-        ORDER BY a.timestamp_ms ${direction}, a.checkpoint, a.tx_slot, a.event_slot, a.part LIMIT 64
-      ) edge WHERE edge.usd_value > 0 ORDER BY edge.timestamp_ms ${direction} LIMIT 1
-    ) candidate
-    WHERE NOT EXISTS (
-      SELECT 1 FROM chain_read_v1.activity later
-      WHERE later.coin_type = c.sale_token AND later.timestamp_ms = candidate.timestamp_ms
-        AND later.kind IN ('trade_buy', 'trade_sell') AND later.checkpoint > $3::bigint
-    )`;
-}
-
 const RETURNS_JOINS = `
   LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${6 * HOME_MARKET_WINDOW_MS["1h"]}`)}) six_open ON TRUE
   LEFT JOIN LATERAL (${rollingPriceAtSql("c.sale_token", `$2::bigint - ${7 * DAY_MS}`)}) week_open ON TRUE
-  LEFT JOIN LATERAL (${tradeAnchor(false)}) prior_trade ON week_open.usd_price IS NULL
+  LEFT JOIN LATERAL (${tradeAnchorSql("c.sale_token", `$2::bigint - ${7 * DAY_MS}`, "$3::bigint", "DESC")}) prior_trade ON week_open.usd_price IS NULL
   LEFT JOIN LATERAL chain_read_v1.native_coin_price_at(c.sale_token, prior_trade.timestamp_ms) prior_mark
     ON prior_mark.as_of_ms = prior_trade.timestamp_ms
   -- Neither reader distinguishes an exact first swap from a bucket close in its result.
-  LEFT JOIN LATERAL (${tradeAnchor(true)}) launch ON NOT EXISTS (
+  LEFT JOIN LATERAL (${tradeAnchorSql("c.sale_token", "$2::bigint", "$3::bigint", "ASC")}) launch ON NOT EXISTS (
     SELECT 1 FROM chain_read_v1.activity same_time
     WHERE same_time.coin_type = c.sale_token AND same_time.timestamp_ms = launch.timestamp_ms
       AND same_time.kind IN ('trade_buy', 'trade_sell') OFFSET 1
@@ -162,7 +138,7 @@ export const MARKET_TRADES_SQL = `SELECT t.* FROM (
     SELECT a.actor, a.kind, a.quote_amount, a.usd_value, ${BAND_SQL} AS band, ${tinyTradeSql("a")} AS tiny
     FROM chain_read_v1.activity a
     WHERE a.coin_type = $1 AND a.timestamp_ms > $2::bigint - ${DAY_MS} AND a.timestamp_ms <= $2::bigint
-      AND a.kind = ANY($4::text[]) AND a.checkpoint <= $3::bigint
+      AND a.kind = ANY($4::text[]) AND a.checkpoint <= $3::bigint AND NOT ${UNSOLD_LEFTOVER}
   )
   SELECT 'trades' AS part, d.kind, d.band, count(*) FILTER (WHERE NOT d.tiny)::int AS n, coalesce(sum(d.quote_amount), 0)::text AS atoms,
     sum(d.usd_value)::text AS usd, count(*) FILTER (WHERE d.usd_value IS NULL AND NOT d.tiny)::int AS unpriced
@@ -286,6 +262,8 @@ function windowOf(row: CoinRow, bands: readonly BandRow[], index: number, name: 
 
 const ATOMS = /^(0|[1-9][0-9]*)$/;
 
+export { usdOfSides };
+
 /** The pool's reserves from the coin's row; null until blast-infra has read the pool. */
 function poolOf(row: CoinRow): HomeCoinMarket["pool"] {
   const { pool_id: id, venue, coin_reserve: coin, quote_reserve: quote, reserves_as_of_ms: asOf } = row;
@@ -295,6 +273,7 @@ function poolOf(row: CoinRow): HomeCoinMarket["pool"] {
 }
 
 export type MarketReadContext = Readonly<{
+  bounds?: HomeBounds;
   returns?: boolean;
   nowMs: number;
   hiddenKinds: readonly string[];
@@ -303,7 +282,7 @@ export type MarketReadContext = Readonly<{
 
 /** The coin's market, or `not_found` when no shown sale, launch vault or public curve trades it. */
 export async function readHomeMarket(db: ReadableDatabase, coinType: string, context: MarketReadContext): Promise<HomeCoinMarket> {
-  const [bounds, asOf] = await Promise.all([readHomeBounds(db, context.nowMs), readAsOf(db)]);
+  const [bounds, asOf] = await Promise.all([context.bounds ?? readHomeBounds(db, context.nowMs), readAsOf(db)]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   const kinds = visibleKinds(context.hiddenKinds).filter((kind) => (TRADE_KINDS as readonly string[]).includes(kind));
   const [coins, bands] = await Promise.all([

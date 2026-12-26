@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://blast-v2.invalid/social/contracts/home-traders-page.schema.json",
   "title": "Home traders page",
-  "description": "All public accounts with complete all-time USD P&L, globally ranked before identity/wallet search and pagination. Activity only scopes row details.",
+  "description": "Every listed account (live, with a callsign) ranked by its last complete all-time USD P&L (realized plus unrealized across linked wallets), ties sharing a rank, before identity/wallet search and pagination. The window only scopes row details (coins and sides).",
   "type": "object",
   "properties": {
     "window": {

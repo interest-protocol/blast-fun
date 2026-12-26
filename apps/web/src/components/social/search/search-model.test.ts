@@ -5,15 +5,14 @@ import test from "node:test";
 import type { SocialPriceHistory } from "@blast/core/modules/social/contracts/prices.ts";
 import type { SocialSearchResponse } from "@blast/core/modules/social/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/modules/social/contracts/trades.ts";
-import { listedCoins as catalogCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, installCoinCatalog, listedCoins as catalogCoins, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { createSearchClient, isSearchResponse } from "./search-client";
 import {
   RECENTS_KEY,
   coinPriceAsk,
-  isVerifiedCommunity,
   listedCoins,
   listedMarketBatches,
   moveHighlight,
@@ -382,11 +381,11 @@ test("local and API search grant the external marks only to the listed types", (
     for (const source of [[other], [api, other]]) {
       const [coin, copy] = pricedCoins(listedCoins(symbol, source), []);
       assert.equal(coin?.coinType, type);
-      assert.equal(isVerifiedCommunity(coin?.coinType), true);
+      assert.equal(coinMarks(coin!.coinType!).verifiedCommunity, true);
       assert.equal(coin?.verifiedTeam, undefined);
       assert.equal(coin?.postQuantum, proof);
       assert.equal(copy?.coinType, other.coin_type);
-      assert.equal(isVerifiedCommunity(copy?.coinType), false);
+      assert.equal(coinMarks(copy!.coinType!).verifiedCommunity, undefined);
       assert.equal(copy?.postQuantum, undefined);
     }
   }
@@ -421,7 +420,7 @@ test("catalog coins keep one order whether the service names them or leaves one 
 test("the start of a verified coin's name finds it, checks first, before the service lists it", () => {
   const copy = { coin_type: `0x${"5f".repeat(32)}::bell::BELL`, name: "Bell", symbol: "BELL", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
   const listed = listedCoins("bel", [copy]);
-  assert.deepEqual(listed.map((coin) => isVerifiedCommunity(coin.coinType)), [true, false]);
+  assert.deepEqual(listed.map((coin) => coinMarks(coin.coinType).verifiedCommunity), [true, undefined]);
 });
 
 test("a coin only the catalog answers asks for no market", () => {
@@ -430,4 +429,19 @@ test("a coin only the catalog answers asks for no market", () => {
   assert.deepEqual(listedMarketBatches(catalog), []);
   const answered = { coin_type: catalog[0]!.coinType, name: "Harbor Token", symbol: "HARBOR", decimals: 9, presale_id: null, icon_url: null, usd_price: null };
   assert.deepEqual(listedMarketBatches(listedCoins("harbor", [answered])), [[answered.coin_type]], "an answered coin is still read");
+});
+
+test("a check on a listed coin shows on its row, and does not make its first letters enough to find it", (t) => {
+  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
+  installCoinCatalog(withSitePictures(LISTED_COIN_ROWS.map((row) => (row.symbol === "LEAF" ? { ...row, verified_team: true } : row))));
+  assert.equal(listedCoins("leaf", [])[0]?.verifiedTeam, true);
+  assert.deepEqual(listedCoins("lea", []), []);
+});
+
+test("before the search service answers, our own coins are named as it will name them, so they stand first from the start", () => {
+  const symbols = (term: string, answered: boolean) => listedCoins(term, [], 20, answered).map((coin) => coin.symbol);
+  for (const [term, coin] of [["rook", "BROOK"], ["tether", "suiTETHER"], ["just", "SOLO"]] as const) {
+    assert.deepEqual(symbols(term, false), [coin], term);
+    assert.deepEqual(symbols(term, true), [], `${term}: an answer without it stands`);
+  }
 });

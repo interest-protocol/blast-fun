@@ -1,3 +1,4 @@
+import { isTestMarket } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { parseCurveBody, answerSection } from "@blast/core/modules/launchpad-coin/market-sections.ts";
 export { parseCurveBody } from "@blast/core/modules/launchpad-coin/market-sections.ts";
 import { settledAll } from "@blast/server/lib/settled-all.ts";
@@ -77,6 +78,15 @@ function venuePath(key: string): string {
   return `/v1/pools/${venue}/${poolId}`;
 }
 
+function missingCurve(curve: Section<CurveRead>, fresh: FreshLaunch): boolean {
+  return curve.state === "unavailable" && (fresh.status === "absent" || fresh.status === "foreign");
+}
+
+function hiddenLaunch(indexed: CurveRead | null, fresh: FreshLaunch): boolean {
+  if (indexed && isTestMarket(indexed.launch.coinType, indexed.launch.quoteType)) return true;
+  return fresh.status === "read" && isTestMarket(fresh.launch.memeType, fresh.launch.quoteType);
+}
+
 export async function readCoinPage(launchId: string, dependencies: CoinPageDependencies): Promise<CoinPageRead> {
   const { market } = dependencies;
   const v1 = <T>(path: string, parse: (body: unknown) => T): Promise<RoutedRead<V1Answer<T>>> =>
@@ -93,7 +103,7 @@ export async function readCoinPage(launchId: string, dependencies: CoinPageDepen
   if (denied(curveRead) && fresh.status !== "read") return { kind: "not-found" };
   const curve = dependencies.lastGood.settle(`curve:${launchId}`, answerSection(curveRead));
   // blast-infra cannot answer and never has here: the node decides.
-  if (curve.state === "unavailable" && (fresh.status === "absent" || fresh.status === "foreign")) {
+  if (missingCurve(curve, fresh)) {
     return { kind: "not-found" };
   }
 
@@ -102,6 +112,7 @@ export async function readCoinPage(launchId: string, dependencies: CoinPageDepen
   const indexed = data(curve);
   const freshRead = fresh.status === "read" ? fresh : null;
   const coinType = indexed?.launch.coinType ?? freshRead?.launch.memeType ?? null;
+  if (hiddenLaunch(indexed, fresh)) return { kind: "not-found" };
   const readCoin = (type: string) =>
     settle(
       `coin:${launchId}`,

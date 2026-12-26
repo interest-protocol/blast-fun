@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, use, useMemo, useState, type ReactNode } from "react";
+import { use, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { shortAddress } from "@blast/core/web/format.ts";
 import type { SocialWalletPage } from "@blast/core/web/contracts/wallet-page.ts";
@@ -9,7 +9,6 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { readAgain } from "#web/components/blast-ui/reads-on.ts";
 import { ActivityError, ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
-import { PnlCardDialog } from "#web/components/blast-ui/blocks/profile/pnl-card-dialog.ts";
 import { assetIcons } from "#web/components/blast-ui/blocks/profile/trade-rows.ts";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
@@ -37,8 +36,6 @@ import { AMOUNTS_HIDDEN, TradesFrame } from "./ProfileTrades.tsx";
 import { useWalletRead } from "./use-profile-read.ts";
 import type { ProfileWallets } from "./use-profile-wallets.ts";
 import { WalletHistory } from "./WalletHistory.tsx";
-
-const CardSheet = lazy(() => import("#web/components/social/profile/PnlCardSheet.tsx"));
 
 /** Its address to copy, its explorer page, and the public account it belongs to when there is one. */
 function WalletByline({ address, callsign }: Readonly<{ address: string; callsign: string | null }>) {
@@ -77,7 +74,7 @@ function WalletRecord({ address, nowMs, page, retry, month, receipts, readAt = n
   const pnl = wallet?.pnl ?? period.interval?.pnl;
   const scope: ProfileWallets = { addresses: [address], selected: "", choose: () => {}, scope: [address], pending: false, failed: false, retry };
   return <div className={styles.overview} hidden={!!receipts && !hydrated} data-wallet-preview={receipts ? "" : undefined}>
-    <ProfileRecordCard hidden={hidden} period={period} pnl={read.pnl} retry={retry} wallet worth={read.worth} />
+    <ProfileRecordCard hidden={hidden} period={period} pnl={read.pnl} retry={retry} worth={read.worth} />
     <ActivityTabs section={section} select={select}>
       {section === "positions" ? <ProfilePositions hidden={hidden} read={read} /> : null}
       {section === "trades" ? hidden ? <TradesFrame empty={AMOUNTS_HIDDEN} />
@@ -118,9 +115,7 @@ export function WalletView({ address, initial, month, nowMs, receipts, readAt }:
       />}
       label={`Wallet ${short}`}
     >
-      <PnlCardDialog value={props => <CardSheet {...props} publicOnly />}>
-        <WalletRecord key={address} receipts={seed} readAt={readAt} month={month} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
-      </PnlCardDialog>
+      <WalletRecord key={address} receipts={seed} readAt={readAt} month={month} address={address} nowMs={nowMs} page={loadableOf(query, enabled)} retry={() => void query.refetch()} />
     </ProfileBoard>
   </>;
 }

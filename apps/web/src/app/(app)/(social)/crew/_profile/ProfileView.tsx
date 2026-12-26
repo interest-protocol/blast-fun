@@ -147,21 +147,18 @@ type ScreenProps = Omit<ComponentProps<typeof ProfileScreen>, "data" | "loading"
 function OwnerProfile({ trading, onPreview, ...screen }: ScreenProps & Readonly<{ trading: boolean; onPreview: () => void }>) {
   const hidden = useAmountsHidden();
   const switching = useAccountSwitchPending();
-  const { portfolio, money, dock, runners } = useShellMoney(trading, true);
+  const { portfolio, money, dock } = useShellMoney(trading, true);
   usePublishHeaderExtras({ buy: null, money, dock });
   const wallets = useOwnWallets(portfolio.address);
   const read = useOwnRead(portfolio, wallets, hidden);
   // What is owed belongs to the wallet in the header, so another wallet's page does not offer it.
   const rewards = !wallets.selected || wallets.selected === portfolio.address ? portfolio.commitments : null;
-  return <>
-    <ProfileScreen {...screen} data={{
-      own: true, onPreview, hidden, portfolio, wallets,
-      // While the header changes wallets the page keeps its frame and waits for the new one's figures.
-      read: switching ? { ...LOADING_READ, period: read.period && { ...read.period, result: { status: "loading" } } } : read,
-      claimable: switching ? null : rewards?.claimable_usd ?? null, subcent: rewards?.claimable_usd_subcent,
-    }} />
-    {runners}
-  </>;
+  return <ProfileScreen {...screen} data={{
+    own: true, onPreview, hidden, portfolio, wallets,
+    // While the header changes wallets the page keeps its frame and waits for the new one's figures.
+    read: switching ? { ...LOADING_READ, period: read.period && { ...read.period, result: { status: "loading" } } } : read,
+    claimable: switching ? null : rewards?.claimable_usd ?? null, subcent: rewards?.claimable_usd_subcent,
+  }} />;
 }
 
 const shares = (profile: ProfileScreenProfile) => profile.portfolio_public && !profile.private;

@@ -4,6 +4,8 @@ import test from "node:test";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
+// A viewer 14 hours ahead of UTC, so a day in their own zone is never UTC's by chance.
+process.env.TZ = "Pacific/Kiritimati";
 const dom = installTestDom();
 installNoopCanvas(dom);
 const { act } = await import("react");
@@ -146,7 +148,7 @@ test("a link's range and interval open the chart when nothing is saved", async (
   assert.equal(node.textContent, "all / 15m");
 });
 
-test("compact style controls keep one chart and the trade cue above it", async () => {
+test("compact style controls keep one chart, with no last-trade line above it", async () => {
   const poolKey = "blast_curve:0x1";
   const venuePoolKey = `bluefin:0x${"a7".repeat(32)}`;
   const page = { poolKey, source: "curve" as const, venue: "blast_curve" as const, interval: "1m" as const, migration: null, candles: [{ bucketStart: 1_790_337_600_000, open: "1", high: "2", low: "1", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 }] };
@@ -174,7 +176,7 @@ test("compact style controls keep one chart and the trade cue above it", async (
     };
     const compactChart = (hidden: readonly "curve"[], trade: Omit<typeof buy, "side"> & { side: "buy" | "sell" } = buy, market = poolKey, close = "2", traded = 1) => (
       <AppRouterContext value={router as never}>
-      <WalletTradesProvider deployer={actor}><Tape /><ChartTradeContext value={{ trade, poolKey: market, receivedAt: receivedAt(trade.cursor), decimals: 9, symbol: "SUI" }}>
+      <WalletTradesProvider deployer={actor}><Tape /><ChartTradeContext value={{ trade, poolKey: market, receivedAt: receivedAt(trade.cursor), decimals: 9, symbol: "SUI", placement: "headline" }}>
       <ChartView
         compact
         source={{ expected: null, curvePoolKey: poolKey, venuePoolKey, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9, opening: { timestampMs: 1_790_337_617_000, price: "0.5" } }}
@@ -198,13 +200,10 @@ test("compact style controls keep one chart and the trade cue above it", async (
     const render = (...args: Parameters<typeof compactChart>) => act(async () => root.render(compactChart(...args)));
     assert.doesNotMatch(renderToStaticMarkup(compactChart([])), /data-kline-plot/, "the chart loads in the browser only");
     await render([], buy, poolKey, "2", 0);
-    const cue = container.querySelector("[data-trade-cue]");
-    assert.equal(cue?.textContent, "Buy · 0.1\u00a0SUI", "an observed trade remains readable without plotted geometry");
     assert.equal(container.querySelector("[data-kline-plot]"), null);
     await render([]);
     assert.equal(container.querySelector("[data-stream-notice]"), null);
-    assert.equal(container.querySelector("[data-trade-cue]"), cue, "showing the plot retains the original cue");
-    assert.ok(container.querySelector("[data-chart-last-trade]")?.nextElementSibling?.querySelector("[data-kline-plot]"), "the readout sits immediately above the real chart figure");
+    assert.equal(container.querySelector("[data-chart-last-trade]"), null, "a trade the page names in its header has no second line above the chart");
     assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1);
     assert.equal(container.querySelector('[aria-label="Chart style"]'), null, "a handful of trades still draws candles, so there is no style picker");
     await render([], buy, poolKey, "2", 10);
@@ -307,7 +306,7 @@ test("opening the chart's picker focuses its card, not its first field (focusing
   }
 });
 
-test("Live draws candles on every screen and keeps the newest trade cue", async (t) => {
+test("Live draws candles on every screen with the newest trade as the flag on the chart", async (t) => {
   const start = 1_800_000_000_000;
   const now = start;
   t.mock.method(Date, "now", () => now);
@@ -341,7 +340,7 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
       data: { ...page, poolKey: migration.venuePoolKey, source: "venue" as const, venue: "cetus" as const, migration, candles: [candle(now - 65_000, "93")] },
     } : { state: "empty" as const, provenance: checkpoint });
     return act(async () => root.render(
-    <WalletTradesProvider deployer={null}><TradeHistory row={history} /><ChartTradeContext value={{ trade, poolKey, receivedAt: trade ? performance.now() : null, decimals: 9, symbol: "SUI" }}><ChartView
+    <WalletTradesProvider deployer={null}><TradeHistory row={history} /><ChartTradeContext value={{ trade, poolKey, receivedAt: trade ? performance.now() : null, decimals: 9, symbol: "SUI", placement: "candle" }}><ChartView
       compact
       livePreset
       source={{ expected: null, curvePoolKey: poolKey, venuePoolKey: migration?.venuePoolKey ?? null, migration, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
@@ -366,10 +365,11 @@ test("Live draws candles on every screen and keeps the newest trade cue", async 
 
   const buy = { cursor: "2:0:1:0", timestampMs: now, side: "buy" as const, price: "93", quoteAmount: 20n, memeAmount: 1_000_000_000n };
   await render(buy);
-  assert.match(container.querySelector("[data-chart-last-trade] [data-trade-cue]")?.textContent ?? "", /^Buy/);
+  const flag = () => container.querySelector('[data-chart-last-trade="candle"] [data-solid-activity]')?.textContent ?? "";
+  assert.match(flag(), /^Buy /);
   await render(buy, { position: "2:0:2:0", checkpoint: 2, timestampMs: now, digest: "newer", kind: "curve_sell",
     source: "user", actor: null, lifecycle: null, amounts: { quote: 100_000_000n, meme: 1_000_000_000n } });
-  assert.equal(container.querySelector("[data-chart-last-trade] [data-trade-cue]")?.textContent, "Sell · 0.1\u00a0SUI", "newer history wins the cue");
+  assert.match(flag(), /^Sell 0\.1/, "newer history wins the cue");
 
   await render(null, null, "traded");
   assert.equal(container.querySelectorAll("[data-kline-plot]").length, 1, "a graduated coin is one chart");
@@ -512,7 +512,7 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
     assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 12, "six choices show their buy and sell key; Smart Money shows why it is empty");
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 8, "four choices show their buy and sell key; the unread one says so");
   }
 }
 
@@ -542,8 +542,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
   container.setAttribute("data-blast-ui", "");
   const root = createRoot(container);
   const preference = "blast.coin-chart.dev-trades";
-  const switches = ["trader-marks", "average-levels", "smart-money", "large-trades"];
-  for (const key of ["trader-marks", "average-levels"]) window.localStorage.setItem("blast.coin-chart." + key, "off");
+  const switches = ["smart-money", "large-trades"];
   if (phone) seedDesktopLayers();
   try {
     const render = (loading: boolean) => act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
@@ -575,6 +574,7 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     assert.equal(eye().textContent, "Hide overlays");
     await act(async () => eye().click());
     assert.equal(eye().textContent, "Show overlays");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.overlays"), "hidden", "the next coin opens without them too");
     assert.ok(dev.closest("[inert]"));
     await act(async () => eye().click());
     assert.equal(dev.closest("[inert]"), null);
@@ -583,50 +583,34 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     for (const name of ["Smart Money", "Whale"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Whale" ? "false" : "true", name);
     }
-    const smart = panel.querySelector('[role="switch"][aria-label="Smart Money"]')!.closest("[data-ui-row]")!;
-    // The read has no server here: its row keeps the two marks until the read fails, then says why nothing is drawn.
-    await waitFor(() => /Unavailable/.test(smart.textContent ?? ""), "the reason the group draws nothing");
+    // The read has no server here. An open menu keeps the row; the next opening leaves it out.
+    const smart = () => panel.querySelector('[role="switch"][aria-label="Smart Money"]')?.closest("[data-ui-row]");
+    await waitFor(() => /Unavailable/.test(smart()?.textContent ?? "") || null, "the read to fail");
     await checkTraderHelp(panel, phone);
     assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
     const enabled = (name: string) => choice(name).getAttribute("aria-checked") === "true";
     const toggle = (name: string) => act(async () => choice(name).click());
-    const marks = "Trade markers";
-    const lines = "Average entry & exit";
-    const bubbles = enabled("Traders per candle");
-    assert.ok(enabled(marks), "recover selected groups saved without a display");
-    await toggle("Smart Money");
-    assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "keep recovered display after clearing filters");
-    await toggle(lines);
-    assert.equal(window.localStorage.getItem("blast.coin-chart.trader-marks"), "on", "a reload preserves both displays");
-    await toggle(lines);
-    for (const group of ["Smart Money", "Whale"]) {
-      await toggle(marks);
-      assert.ok(!enabled(marks) && !enabled(group));
-      await toggle(group);
-      assert.ok(enabled(group) && enabled(marks), group);
-      assert.equal(enabled("Traders per candle"), bubbles);
-      assert.equal(panel.querySelector('[role="status"]'), null, "summaries stay in the guide");
-    }
-    await toggle(lines);
-    await toggle(marks);
-    assert.ok(enabled("Whale") && enabled(lines) && !enabled(marks) && !enabled("Smart Money"));
-    await toggle("Smart Money");
-    assert.ok(enabled("Smart Money") && !enabled(marks), "honor averages only");
-    await toggle(lines);
-    assert.ok(!enabled("Smart Money") && !enabled("Whale"));
-    assert.equal(window.localStorage.getItem("blast.coin-chart.smart-money"), "paused");
-    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "paused");
+    const bubbles = enabled("All traders");
+    await toggle("Whale");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "on");
+    assert.equal(enabled("All traders"), bubbles, "each group is its own switch");
+    assert.equal(panel.querySelector('[role="status"]'), null, "summaries stay in the guide");
     await act(async () => root.render(null));
     await render(false);
     const reopened = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     await act(async () => reopened.click());
     panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
-    assert.ok(!enabled(marks) && !enabled(lines), "a deliberate pause survives reload");
-    await toggle(marks);
-    assert.ok(enabled("Smart Money") && enabled("Whale"), "restore the paused filters");
-    assert.equal(enabled("Dev"), false);
-    const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
+    assert.ok(!enabled("Dev"), "each choice survives a reload");
+    await waitFor(() => !smart() || /Unavailable/.test(smart()!.textContent ?? "") || null, "the read to fail again");
+    const close = () => [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
+    await act(async () => close().click());
+    await waitFor(() => !panel.isConnected || null, "the menu to close");
+    await act(async () => reopened.click());
+    panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "the menu opened once more");
+    assert.ok(!smart(), "a group that can't be read is not offered");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "on");
+    const done = close();
     await act(async () => done.click());
     assert.equal(reopened.getAttribute("aria-expanded"), "false");
   } finally {
@@ -634,6 +618,52 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     container.remove();
     window.localStorage.removeItem(preference);
     for (const key of [...switches, "wallet-tags"]) window.localStorage.removeItem("blast.coin-chart." + key);
+  }
+});
+
+test("overlays hidden on another coin stay hidden where the menu can bring them back, and nowhere else", async () => {
+  const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
+  const { AllTimeHigh } = await import("./use-all-time-high.ts");
+  const { init } = await import("klinecharts");
+  window.localStorage.setItem("blast.coin-chart.overlays", "hidden");
+  const at = 1_790_337_600_000;
+  const candle = { bucketStart: at, open: "2", high: "2", low: "2", close: "2", volumeQuote: 20n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1 };
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const show = async (keepContext: boolean, interval: "5m" | "1d" = "5m") => {
+    const root = createRoot(container);
+    const controls = { interval, range: "all" } as const;
+    await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
+      <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}><AllTimeHigh value={{ price: "3", usd: null }}>
+        <ChartView compact keepContext={keepContext}
+          source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
+          state={{ key: `${interval}|all`, curve: {
+            state: "available", data: { poolKey: "blast_curve:0x1", source: "curve", venue: "blast_curve", interval, migration: null, candles: [candle], truncated: true },
+            provenance: { source: "blast-infra", network: "localnet", deployment: "fixture", checkpoint: 1, timestampMs: at, observedAt: at, lagMs: 0 },
+          }, venue: null, migration: null }}
+          controls={controls} request={chartRequest(controls, at + 60_000)} hidden={[]} pending={false}
+          onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+      </AllTimeHigh></CoinPageRanges></ChartCoin></WalletTradesProvider>
+    </AppRouterContext>));
+    const plot = await waitFor(() => container.querySelector<HTMLElement>("[data-kline-plot]"), "the plot");
+    const chart = init(plot)!;
+    await waitFor(() => chart.getDataList().length > 0, "its candle");
+    const shown = {
+      lines: chart.getOverlays({ groupId: "key-levels" }).length,
+      button: container.querySelector('[aria-label="Overlays off"]')?.textContent,
+      note: /(?:Chart|Pool prices) starts? [^.]+/.exec(container.textContent ?? "")?.[0],
+    };
+    await act(async () => root.unmount());
+    return shown;
+  };
+  try {
+    // 25 September 12:00 UTC is the 26th for this viewer; a day's candle starts at 00:00 UTC, so it keeps UTC's day.
+    assert.deepEqual(await show(true), { lines: 0, button: "Overlays off", note: "Chart starts Sep 26, 2026" });
+    assert.deepEqual(await show(false), { lines: 1, button: undefined, note: "Chart starts Sep 26, 2026" });
+    assert.equal((await show(false, "1d")).note, "Chart starts Sep 25, 2026");
+  } finally {
+    container.remove();
+    window.localStorage.removeItem("blast.coin-chart.overlays");
   }
 });
 
@@ -664,7 +694,7 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
     assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
     await act(async () => trigger.click());
     const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
-    for (const name of ["Dev", "Traders per candle", "Smart Money", "Whale", "Your trades", "Chart high", "Graduation"]) {
+    for (const name of ["Dev", "All traders", "Smart Money", "Whale", "Your trades", "Chart high", "Graduation"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
     const graduation = panel.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Graduation"]')!;
@@ -675,18 +705,15 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
     await act(async () => reset.click());
     assert.equal(graduation.getAttribute("aria-checked"), "false");
     assert.equal(window.localStorage.getItem("blast.coin-chart.key-graduation"), "shown");
-    const display = [...panel.querySelectorAll("h3")].find(heading => heading.textContent === "Display")!;
-    const shown: string[] = [];
-    for (let row = display.nextElementSibling; row && row.tagName !== "H3"; row = row.nextElementSibling) {
-      const name = row.querySelector('[role="switch"]')?.getAttribute("aria-label");
-      if (name) shown.push(name);
-    }
-    assert.deepEqual(shown, ["Average entry & exit", "Trade markers", "Traders per candle"], "averages lead the display");
-    assert.equal(panel.querySelector('[role="switch"][aria-label="Average entry & exit"]')?.getAttribute("aria-checked"), "true", "averages start on");
+    const sections = [...panel.querySelectorAll("h3")].map(heading => heading.firstChild?.textContent);
+    assert.deepEqual(sections, ["Trade size", "Who", "Lines"]);
+    const shown = [...panel.querySelectorAll('[role="switch"]')].map(control => control.getAttribute("aria-label"));
+    assert.deepEqual(shown, ["Your trades", "Dev", "Smart Money", "Whale", "All traders", "Chart high", "Graduation"],
+      "whose trades, then the lines this coin has: nothing to say how, and no one to follow for a visitor");
   } finally {
     await act(async () => root.unmount());
     container.remove();
-    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "dev-trades", "wallet-tags", "large-trades", "smart-money", "trader-marks", "average-levels", "min-trade"]) {
+    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "dev-trades", "wallet-tags", "large-trades", "smart-money", "min-trade"]) {
       window.localStorage.removeItem("blast.coin-chart." + key);
     }
   }

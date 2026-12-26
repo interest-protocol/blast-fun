@@ -15,8 +15,8 @@ const wallet = { actor: { type: "address", address, short: "0xad5e…0606" }, bo
 const data = { through_ms: 0, buyers_today: null, public_traders: [wallet, trader] };
 
 const examples: KitExample[] = [
-  { id: "coin-traders-exit", title: "Full exit", frame: "both", render: () => <TraderResults data={data} hidden={false} /> },
-  { id: "coin-traders-hidden", title: "Hidden amounts", frame: "both", render: () => <TraderResults data={data} hidden /> },
+  { id: "coin-traders-exit", title: "Full exit", frame: "both", render: () => <TraderResults data={data} /> },
+  { id: "coin-traders-hidden", title: "The viewer’s own row while balances are hidden", frame: "both", render: () => <TraderResults data={data} hidden={new Set([callsign])} /> },
   { id: "coin-traders-retry", title: "Recover and show empty ranking", frame: "both", render: () => <RetryTraders /> },
   { id: "coin-buyers-missing", title: "New to Blast while it reads (no row once it answers without a figure)", frame: "both", render: () => <dl><BuyerMetric data={null} /></dl> },
   { id: "coin-buyers-pending", title: "New to Blast on its way", frame: "both", render: () => <BuyerShare data={null} pending /> },

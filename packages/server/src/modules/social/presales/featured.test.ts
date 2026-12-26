@@ -25,7 +25,7 @@ test("admin pins resolve in newest-pin order through canonical summaries, ignori
   const db: ReadableDatabase = {
     read: async (sql, values) => {
       calls.push({ sql, values });
-      return { rows: sql.includes("chain_read_v1.watermark") ? [{ market_checkpoint: "1", presale_checkpoint: "1", market_timestamp_ms: "150", presale_timestamp_ms: "150", observed_ms: "150" }]
+      return { rows: sql.endsWith("FROM chain_read_v1.watermark") ? [{ market_checkpoint: "1", presale_checkpoint: "1", market_timestamp_ms: "150", presale_timestamp_ms: "150", observed_ms: "150" }]
         : sql.includes("FROM social_presale_pins") ? ["b", "f", "a", "c", "d"].map((letter) => ({ presale_id: id(letter) }))
         // Gap 11: four named backers among sale a's latest commits; the facepile keeps the latest three.
         : sql === BACKER_SAMPLE_SQL ? [person("kenji", "120"), person("ana", "140"), person("bo", "100"), person("cy", "130")] : [
@@ -49,7 +49,7 @@ test("admin pins resolve in newest-pin order through canonical summaries, ignori
 
 test("no admin pins returns no featured sales and never invents a selection", async () => {
   const db: ReadableDatabase = {
-    read: async (sql) => ({ rows: sql.includes("chain_read_v1.watermark")
+    read: async (sql) => ({ rows: sql.endsWith("FROM chain_read_v1.watermark")
       ? [{ market_checkpoint: "1", presale_checkpoint: "1", market_timestamp_ms: "150", presale_timestamp_ms: "150", observed_ms: "150" }]
       : [] }) as never,
   };

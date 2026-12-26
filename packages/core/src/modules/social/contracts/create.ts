@@ -463,33 +463,6 @@ export const createDraftRequestSchema = z.strictObject({
   draft: createDraftSchema,
 }).meta({"title": "Save a presale draft", "description": "PUT /api/social/me/drafts/{id}: version 0 creates, the stored version replaces."});
 
-/**
- * The coins the backend lists, as plain tags rather than this build's enum. A
- * browser keeps running after a deploy: with an enum here, the first answer
- * naming a coin added since that tab loaded fails whole — at `quotes[7]` —
- * and the creator's own USDC draft stops opening until they reload. What we
- * *accept* stays the derived list (`createDraftSchema.quote_type`), because a
- * creator can only have picked a coin their own build offered them.
- *
- * One case that leaves open, weighed rather than missed: two tabs on
- * different builds. A creator picks a new coin on the new build; a tab still
- * on the old one loads that draft, whose `quote_type` it has never heard of,
- * and the read fails. It costs a reload.
- *
- * Before paying for it, read the rest of the path. **Relaxing this field does
- * not fix it**: `create-client.ts` hands the parsed answer to `parseDraft`,
- * which checks `quote_type` against `createQuotes` (`create/model.ts`) and
- * throws anyway. A fix is both layers, and the schema half alone costs a
- * second inlined copy of the whole draft shape in the published schema —
- * 449 lines against the 3 below.
- *
- * The same mismatch during a rolling deploy has no cure at all: an old
- * backend instance refuses the new coin in `storedDraftOf` and answers
- * `service_unavailable`, which no reload helps. It ends when the old
- * instances do.
- */
-const storedQuoteTypeSchema = z.string().max(512).meta({"description": "A coin tag. Loose on purpose: a build older than the backend must read a list naming coins it has never heard of."});
-
 export const createDraftResponseSchema = z.strictObject({
   draft_id: z.string().regex(new RegExp("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "u")),
   version: z.number().min(1).refine(Number.isInteger).meta({"type": "integer"}),
@@ -524,7 +497,8 @@ export const createDraftResponseSchema = z.strictObject({
     lp_fee_quote_bps: z.number().min(0).max(10000).refine(Number.isInteger).meta({"type": "integer"}),
     source: z.enum(["chain", "config"]),
   }),
-  quotes: z.array(storedQuoteTypeSchema).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. Coin tags, not this build's list: a browser older than the backend reads them without choking on a coin added since. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
+  // Loose on purpose: a tab older than the backend must read a list naming coins it has never heard of.
+  quotes: z.array(z.string().max(512)).min(0).refine((items) => new Set(items).size === items.length).readonly().meta({"description": "Known quote types admitted by the deployed CreationPolicy. SUI also requires a conversion price; TEST_SUI requires the development opt-in. Empty when the live policy cannot be read or no quote is available.", "uniqueItems": true}),
   cetus_tiers: z.record(z.string(), z.array(z.tuple([z.number().min(1).refine(Number.isInteger).meta({"type": "integer"}), z.number().min(1).refine(Number.isInteger).meta({"type": "integer"})]).readonly()).readonly()).nullable().meta({"description": "Live permissioned Cetus tiers keyed by quote type, or null when verification failed."}).optional(),
   bluefin_options: z.xor([
     z.strictObject({

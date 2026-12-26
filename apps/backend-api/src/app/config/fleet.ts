@@ -11,21 +11,23 @@ import { SOCIAL_TRADE_QUOTE_WORKERS } from "@blast/core/modules/social/contracts
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-type Environment = Readonly<Record<string, string | undefined>>;
+import type { Environment } from "./transport.ts";
+
+const resourceCount = z.int().min(0).max(1_000_000);
 const resources = z.strictObject({
-  primaryClients: z.number().int().min(0).max(1_000_000),
-  replicaClients: z.number().int().min(0).max(1_000_000),
-  reportingClients: z.number().int().min(0).max(1_000_000),
-  quotaRedisClients: z.number().int().min(0).max(1_000_000),
-  cacheRedisClients: z.number().int().min(0).max(1_000_000),
-  infraHintSockets: z.number().int().min(0).max(1_000_000),
-  quoteWorkers: z.number().int().min(0).max(1_000_000),
+  primaryClients: resourceCount,
+  replicaClients: resourceCount,
+  reportingClients: resourceCount,
+  quotaRedisClients: resourceCount,
+  cacheRedisClients: resourceCount,
+  infraHintSockets: resourceCount,
+  quoteWorkers: resourceCount,
 });
 const schema = z.strictObject({
   evidence: z.string().min(1).max(128),
   visibleSubscribedTabs: positive(1_000_000),
-  marketSubscribedTabs: z.number().int().min(0).max(1_000_000).optional(),
-  legacyMarketStreams: z.number().int().min(0).max(1_000_000).optional(),
+  marketSubscribedTabs: resourceCount.optional(),
+  legacyMarketStreams: resourceCount.optional(),
   utilizationPercent: positive(100),
   api: z.strictObject({
     replicas: positive(32),
@@ -36,7 +38,7 @@ const schema = z.strictObject({
     defillama: z.boolean(),
   }),
   hints: z.strictObject({
-    replicas: positive(32),
+    replicas: z.int().min(1).max(32),
     maxHintStreams: positive(ACTIVITY_HINT_STREAM_BUDGET.maxClients),
     marketStream: z.boolean().optional(),
     sharedBrowserStream: z.boolean().optional(),
@@ -47,12 +49,9 @@ const schema = z.strictObject({
 
 export type BackendFleetEnvelope = z.infer<typeof schema>;
 
-type LocalSettings = Readonly<{
-  role: "api" | "hints";
-  maxHintStreams: number;
-  maxInflight: number;
-  maxApiReplicas?: number;
-}>;
+type LocalSettings =
+  | { readonly role: "api"; readonly maxInflight: number; readonly maxApiReplicas: number }
+  | { readonly role: "hints"; readonly maxHintStreams: number };
 
 function positive(max: number) {
   return z.number().int().min(1).max(max);
@@ -111,12 +110,8 @@ export function validateBackendFleet(environment: Environment, local: LocalSetti
     reportingClients: api * reporting,
     quotaRedisClients: 2 * (api + hints),
     cacheRedisClients: plan.api.cacheRedis ? api : 0,
-    // Only hints processes hold engine sockets: the shared market one, when enabled, and Home's lane
-    // reader beside it when Home lanes stream too (the hints process reads its own flag).
-    infraHintSockets:
-      hints *
-      (Number(Boolean(plan.hints.marketStream)) +
-        Number(homeLaneSocket(plan, environment, local.role))),
+    // Only hints processes hold an engine socket: the shared market one, when enabled.
+    infraHintSockets: hints * Number(Boolean(plan.hints.marketStream)),
     quoteWorkers: api * SOCIAL_TRADE_QUOTE_WORKERS,
   };
   const totals = { ...demand };
@@ -135,6 +130,7 @@ export function validateBackendFleet(environment: Environment, local: LocalSetti
   });
 }
 
+/** One hints process may serve a preview, which then has no failover. Production must cover the loss of one. */
 function validateStreamCapacity(
   plan: BackendFleetEnvelope,
   environment: Environment,
@@ -153,19 +149,6 @@ function validateStreamCapacity(
     throw new Error("Backend fleet cannot cover declared streams after one process failure.");
   }
   return streamsAfterFailure;
-}
-
-/** Whether each hints replica opens a second reader socket for Home's lanes (`LaneUpstream`). */
-function homeLaneSocket(
-  plan: BackendFleetEnvelope,
-  environment: Environment,
-  role: LocalSettings["role"],
-): boolean {
-  return (
-    role === "hints" &&
-    Boolean(plan.hints.marketStream) &&
-    environment.BLAST_HOME_LANES_STREAM_ENABLED === "true"
-  );
 }
 
 function marketSubscriberDemand(

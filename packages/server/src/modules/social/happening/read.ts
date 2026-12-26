@@ -28,12 +28,16 @@ import { publicCover, storedCoverOf } from "@blast/server/modules/social/sales/s
 import { walletNamingSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { PUBLIC_PRESALES, PUBLIC_ACTIVITY, pinnablePresaleSql } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { readTopCoins } from "@blast/server/modules/social/happening/top-coins.ts";
+import { createTopCoinCounts } from "@blast/server/modules/social/happening/top-coin-counts.ts";
+import { TOP_COINS_MARKET_TTL_MS, readTopCoins, type HappeningDatabase, type TopCoinsMarketHold } from "@blast/server/modules/social/happening/top-coins.ts";
+import { createReadCache } from "@blast/server/modules/social/read-cache.ts";
+import { HAS_WALLET_SERVICES_SQL } from "@blast/server/modules/social/home/sql.ts";
 import { saleMetadataJoinSql } from "@blast/server/modules/social/sales/store.ts";
-import { TEST_SUI_COIN_TYPES_SQL } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { DISCOVERY_PARTICIPANT_CAP, DISCOVERY_PRESALE_GOAL_FRACTION, DISCOVERY_VOLUME_CAP, DISCOVERY_WEIGHTS } from "@blast/core/modules/social/discovery/relevance.ts";
 import { readSteps } from "@blast/server/modules/social/read-steps.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 
 /**
  * Home's live public reads (contract in `contracts/happening.ts`), every one
@@ -70,9 +74,11 @@ type BoundsRow = {
   market_timestamp_ms: string | null;
   presale_checkpoint: string | null;
   presale_timestamp_ms: string | null;
+  has_wallet_services: boolean;
 };
 
-const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms
+const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms,
+  ${HAS_WALLET_SERVICES_SQL} AS has_wallet_services
 FROM chain_read_v1.watermark`;
 
 /**
@@ -104,7 +110,7 @@ FROM (
   SELECT a.activity_id, a.checkpoint, a.tx_slot, a.event_slot, a.part, a.kind, a.timestamp_ms, a.actor, a.presale_id,
     a.coin_type, a.usd_value, a.coin_amount, a.quote_refund
   FROM ${PUBLIC_ACTIVITY} a
-  WHERE a.timestamp_ms <= $1::bigint AND a.kind = ANY($2::text[]) AND NOT ${tinyTradeSql("a")}
+  WHERE a.timestamp_ms <= $1::bigint AND a.kind = ANY($2::text[]) AND NOT ${tinyTradeSql("a")} AND NOT ${UNSOLD_LEFTOVER}
     AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN $3::bigint ELSE $4::bigint END
   ORDER BY a.timestamp_ms DESC, a.checkpoint DESC, a.tx_slot DESC, a.event_slot DESC, a.part DESC
   LIMIT $5::int
@@ -199,7 +205,7 @@ FROM (
     AND p.quote_type = a.quote_type
   WHERE a.venue = 'blast_curve' AND a.kind = ANY($4::text[]) AND a.actor IS NOT NULL AND a.quote_amount > 0
     AND a.timestamp_ms > $1::bigint AND a.timestamp_ms <= $2::bigint AND a.checkpoint <= $3::bigint
-    AND p.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND p.coin_type NOT IN (${TEST_SUI_COIN_TYPES_SQL})
+    AND p.quote_type IS NOT NULL AND ${liveOriginSql("p.coin_type", "p.quote_type")}
   GROUP BY a.coin_type HAVING bool_or(NOT ${TINY})
   ORDER BY ${breadthSql(`count(DISTINCT a.actor) FILTER (WHERE NOT ${TINY})`)}
     + ${DISCOVERY_WEIGHTS.activity} * ${logSql("sum(a.usd_value)", DISCOVERY_VOLUME_CAP)}
@@ -310,7 +316,7 @@ function tapeEvent(row: TapeRow): HappeningTapeEvent {
 }
 
 /** The watermark's per-pipeline bounds, or `service_unavailable` when a pipeline has committed nothing readable. */
-async function readBounds(db: ReadableDatabase): Promise<{ presaleCheckpoint: number; presaleMs: number; marketCheckpoint: number; marketMs: number }> {
+async function readBounds(db: ReadableDatabase): Promise<{ presaleCheckpoint: number; presaleMs: number; marketCheckpoint: number; marketMs: number; hasWalletServices: boolean }> {
   const row = (await db.read<BoundsRow>(BOUNDS_SQL)).rows[0];
   if (!row || row.presale_checkpoint === null || row.presale_timestamp_ms === null || row.market_checkpoint === null) {
     throw new SocialRouteError("service_unavailable");
@@ -320,6 +326,7 @@ async function readBounds(db: ReadableDatabase): Promise<{ presaleCheckpoint: nu
     presaleMs: Number(row.presale_timestamp_ms),
     marketCheckpoint: Number(row.market_checkpoint),
     marketMs: Number(row.market_timestamp_ms ?? row.presale_timestamp_ms),
+    hasWalletServices: row.has_wallet_services,
   };
 }
 
@@ -336,8 +343,8 @@ async function readPresentAsOf(db: ReadableDatabase): Promise<NonNullable<Awaite
   return asOf;
 }
 
-/** The whole `GET /api/social/happening` body. */
-export async function readHappening(db: ReadableDatabase, request: HappeningRequest): Promise<SocialHappeningResponse> {
+/** The whole `GET /api/social/happening` body. `topCoinCounts` and `topCoinsMarket`: the process's held Top coins counts and prices; a caller without them reads its own. */
+export async function readHappening(db: HappeningDatabase, request: HappeningRequest, topCoinCounts = createTopCoinCounts(), topCoinsMarket?: TopCoinsMarketHold): Promise<SocialHappeningResponse> {
   const { config, nowMs, recentPresales } = request;
   const step = readSteps("happening");
   const [bounds, asOf] = await settledAll([step("bounds", () => readBounds(db)), step("as_of", () => readPresentAsOf(db))]);
@@ -401,7 +408,9 @@ export async function readHappening(db: ReadableDatabase, request: HappeningRequ
     settledAll([
       step("last_hour", () => db.read<{ wallets: number; usd: string; unpriced: number }>(LAST_HOUR_SQL, [clockMs, bounds.presaleCheckpoint])),
       step("tape", () => db.read<TapeRow>(TAPE_SQL, [clockMs, kinds, bounds.presaleCheckpoint, bounds.marketCheckpoint, HAPPENING_TAPE_MAX])),
-      hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, Math.min(nowMs, bounds.marketMs), nowMs, bounds.marketCheckpoint, request.communityOnly)),
+      hidden.has("trade_buy") ? Promise.resolve(null) : step("top_coins", () => readTopCoins(db, {
+        clockMs: Math.min(nowMs, bounds.marketMs), nowMs, marketCheckpoint: bounds.marketCheckpoint, walletServices: bounds.hasWalletServices,
+      }, topCoinCounts, topCoinsMarket, request.communityOnly)),
       recentPresales === "2" ? step("active_curves", () => readActiveCurves(db, nowMs, Math.min(nowMs, bounds.marketMs), bounds.marketCheckpoint, kinds)) : null,
     ]),
     step("presales", presales),
@@ -422,15 +431,17 @@ export async function readHappening(db: ReadableDatabase, request: HappeningRequ
  * Share overlapping public reads within one route's service-owned source context.
  * A producer owns its database and clock until all work settles; no completed
  * answer is retained, and each caller receives an independent response object.
+ * Only the Top coins counts and prices outlive a read: every answer of this reader shares them.
  */
-export function createHappeningReader(database: () => ReadableDatabase, now = Date.now) {
+export function createHappeningReader(database: () => HappeningDatabase, now = Date.now, topCoinCounts = createTopCoinCounts()) {
   const share = createPublicPresaleReader(Date.now, "happening");
+  const topCoinsMarket: TopCoinsMarketHold = createReadCache(TOP_COINS_MARKET_TTL_MS, 1);
   return async (request: Omit<HappeningRequest, "nowMs">): Promise<SocialHappeningResponse> => {
     const config = { ...request.config };
     const hiddenKinds = [...new Set(request.hiddenKinds)].sort();
     const { recentPresales, communityOnly = false } = request;
     const key = JSON.stringify([config.fastest_window_ms, hiddenKinds, recentPresales, communityOnly]);
-    const response = await share(key, () => readHappening(database(), { config, hiddenKinds, recentPresales, communityOnly, nowMs: now() }), 0);
+    const response = await share(key, () => readHappening(database(), { config, hiddenKinds, recentPresales, communityOnly, nowMs: now() }, topCoinCounts, topCoinsMarket), 0);
     return structuredClone(response);
   };
 }

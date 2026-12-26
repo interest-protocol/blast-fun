@@ -253,16 +253,16 @@
 [data-blast-ui] .value[data-standout] { font-weight: var(--market-emphasis); }
 /* Keep the same two lines when the change is live. The icon labels the total
    and the whole second line is available for “+1 in 5m”. Expiry restores the label. */
-.holders > svg { display: none; }
+.holders > svg { display: var(--holders-icon, none); color: var(--muted); }
 .cell:has([data-holder-change]) > .label { display: none; }
 .value:has([data-holder-change]) { block-size: auto; }
 .holders:has([data-holder-change]) {
+  --holders-icon: block;
   display: grid;
   grid-template-columns: auto 1fr;
   gap: .125rem .25rem;
   align-items: center;
 }
-.holders:has([data-holder-change]) > svg { display: block; color: var(--muted); }
 .holders > [data-holder-change] { grid-column: 1 / -1; }
 
 /* The First buy press keeps its 44 px hit area, so the cell does not clip it; at 12 px it fits the

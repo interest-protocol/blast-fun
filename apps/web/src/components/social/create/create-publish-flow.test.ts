@@ -550,8 +550,8 @@ test("a creation that ran where this node could not see it is found again, never
   flow.registerExternally();
   flow.move([FEE_COIN]);
   const { fetch } = flow.input.api;
-  flow.input.api.fetch = async () => Response.json({ error: { code: "dry_run_failed" } }, { status: 422 });
-  await assert.rejects(publishPresale(flow.input), /Publishing was refused/);
+  flow.input.api.fetch = async () => Response.json({ error: { code: "invalid_request", field: "coin", reason: "not_owned" } }, { status: 400 });
+  await assert.rejects(publishPresale(flow.input), /may already be on-chain from an earlier try\. Retry in a minute/);
   behind.mock.restore();
   flow.input.api.fetch = fetch;
   assert.equal(await publishPresale(flow.input), address("5a1e"));

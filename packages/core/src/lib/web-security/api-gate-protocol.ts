@@ -1,7 +1,8 @@
 /**
  * The first-party API gate's wire protocol, shared by the proxy, the
  * `/api/gate` route and the browser's fetch wrapper. No Node or browser API
- * here, so every side can import it (see docs/security/bot-protection.md).
+ * here, so every side can import it (why: the header of
+ * apps/web/src/lib/web-security/api-gate.ts).
  */
 
 /** The gate cookie over HTTPS (`__Host-`: Secure, Path=/, no Domain). */

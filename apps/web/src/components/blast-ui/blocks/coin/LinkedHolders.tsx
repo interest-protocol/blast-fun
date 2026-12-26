@@ -118,7 +118,7 @@ function coinWords(amount: bigint, coinType: string, units: LinkedUnits, links: 
   const coin = coinInfo(coinType, units, links);
   const value = coin.decimals == null ? null : atomsValue(amount, coin.decimals);
   const ticker = coin.symbol ? <span className={styles.asset}>
-    <CoinMark coin={{ key: coinType, coinType, iconUrl: coinType === links.coin ? units.iconUrl ?? null : null, symbol: coin.symbol }} size={16} showInitial />
+    <CoinMark coin={{ key: coinType, coinType, iconUrl: coinType === links.coin ? units.iconUrl ?? null : null, symbol: coin.symbol }} size={16} />
     {coinType === SUI ? <span className="sr-only">SUI</span> : <span className="ticker">{coin.symbol}</span>}
   </span> : null;
   return { ticker, priced: value !== null && value > 0 && ticker ? <strong className={styles.amount}>{smallQty(value)} {ticker}</strong> : null };

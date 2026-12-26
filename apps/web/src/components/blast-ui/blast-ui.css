@@ -68,13 +68,7 @@
   /* The same hues as text: far enough toward the ink to read at 4.5:1 in both themes. */
   --series-1-ink: color-mix(in srgb, var(--series-1) 65%, var(--ink)); --series-2-ink: color-mix(in srgb, var(--series-2) 65%, var(--ink));
   --series-3-ink: color-mix(in srgb, var(--series-3) 65%, var(--ink)); --series-4-ink: color-mix(in srgb, var(--series-4) 65%, var(--ink));
-  /*
-   * Split shades (allocation bars, fee splits and their keys), by place in the
-   * bar: ink, tint 2, tint 1, tint 3, repeating (splitShades). Tint 1 sits on
-   * ink's side and tints 2 and 3 on the light side, so neighbours alternate
-   * dark and light at 3:1 or more in both themes. Neutral on purpose: a split
-   * reads by order and label, never by hue.
-   */
+  /* Neutral steps between ink and the page: the linked-holders bar and the chart. */
   --ink-tint-1: #48484d; --ink-tint-2: #9a9aa0; --ink-tint-3: #c2c2c8;
   --on-pink: #ffffff; --chip: #f0f0f3;
   --seg-track: #ebebef; --seg-edge: #dadae1; --thumb: #ffffff;
@@ -92,7 +86,6 @@
   --toast-shadow: inset 0 0 0 1px var(--hair-2), var(--sh-pop);
   --sh-1: 0 1px 0.125rem rgba(0, 0, 0, .04);
   --sh-2: 0 1px 0.125rem rgba(15, 14, 19, .04), 0 0.625rem 1.75rem -1rem rgba(15, 14, 19, .18);
-  --sh-hover: 0 1px 0.125rem rgba(15, 14, 19, .04), 0 0 0 1px rgba(15, 14, 19, .07);
   --sh-pop: 0 0.125rem 0.375rem rgba(15, 14, 19, .06), 0 1.5rem 3.5rem -1.125rem rgba(15, 14, 19, .32);
   --focus: 0 0 0 0.125rem var(--ink);
   /* next/font sets --font-geist, --font-geist-mono and --font-bricolage on the root. */
@@ -160,7 +153,6 @@
     --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
     --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
     --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
-    --sh-hover: 0 0 0 1px rgba(255, 255, 255, .11);
     --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
     --focus: 0 0 0 0.125rem var(--ink);
   }
@@ -200,7 +192,6 @@
   --toast-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 0.25rem 0.75rem rgba(0, 0, 0, .32), 0 1.125rem 2.5rem -0.5rem rgba(0, 0, 0, .65);
   --sh-1: inset 0 1px 0 rgba(255, 255, 255, .04);
   --sh-2: 0 0 0 1px rgba(255, 255, 255, .05), 0 0.875rem 2.125rem -1.125rem rgba(0, 0, 0, .85);
-  --sh-hover: 0 0 0 1px rgba(255, 255, 255, .11);
   --sh-pop: 0 0 0 1px rgba(255, 255, 255, .07), 0 1.75rem 4rem -1.125rem rgba(0, 0, 0, .9);
   --focus: 0 0 0 0.125rem var(--ink);
 }
@@ -279,16 +270,20 @@
 }
 
 @media not all and (max-width: 760px) {
-  /* A page reads at most 67.5rem wide, beside the shell's own gutters. Only a coin's terminal takes Home's whole workspace. */
+  /* A page reads at most 67.5rem wide, beside the shell's own gutters. A coin's terminal, and a presale, which becomes one, take Home's whole workspace. */
   [data-blast-ui] [data-app-shell] { --page-max: calc(67.5rem + 2 * var(--page-gutter)); }
-  [data-blast-ui] [data-app-shell]:has([data-coin-page=""]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
+  [data-blast-ui] [data-app-shell]:has([data-coin-page=""], [data-sale-page=""]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
 }
 /* An opening coin's frame starts under the header, so its ticket sticks to the frame's own top. */
 [data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
 
 @media (max-width: 760px) {
-  /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
-  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 0.75rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
+  /* Mobile board: 16px gutters, which the header, the strip, the lane pill and the tab bar share; the title sits 8px under the header and 16px above the content. */
+  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 1rem; --page-title-top: 0.5rem; --page-title-gap: 1rem; }
+}
+/* Under 375px a list row needs its width: at 360 Home's rows drop to their smallest layout with 4px less on a side. */
+@media (width < 23.4375rem) {
+  [data-blast-ui] { --page-gutter: 0.75rem; }
 }
 
 /*
@@ -313,7 +308,7 @@ html:has(> body > [data-blast-ui]), html[data-blast-scale] { font-size: 1rem; }
 }
 
 html:has(> body > [data-blast-ui]),
-html:has(> body > [data-blast-ui]) > body {
+html > body:has(> [data-blast-ui]) {
   min-width: 0;
   background: #f5f5f7;
   color-scheme: light;
@@ -324,7 +319,7 @@ html:has(> body > [data-blast-ui]) > body {
 
 @media (prefers-color-scheme: dark) {
   html:has(> body > [data-blast-ui]:not([data-theme="light"])),
-  html:has(> body > [data-blast-ui]:not([data-theme="light"])) > body {
+  html > body:has(> [data-blast-ui]:not([data-theme="light"])) {
     background: #0a0a0d;
     color-scheme: dark;
     scrollbar-color: #2e2e35 transparent;
@@ -332,7 +327,7 @@ html:has(> body > [data-blast-ui]) > body {
 }
 
 html:has(> body > [data-blast-ui][data-theme="dark"]),
-html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
+html > body:has(> [data-blast-ui][data-theme="dark"]) {
   background: #0a0a0d;
   color-scheme: dark;
   scrollbar-color: #2e2e35 transparent;
@@ -351,6 +346,8 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
 @media (min-width: 761px) {
   html:where(:has(> body > [data-blast-ui])) { scrollbar-gutter: stable; }
 }
+/* The page behind an open sheet holds still (`sheet-layers.ts`). */
+body[data-sheet-open] { overflow: hidden; }
 
 /* Increase Contrast: the document's scrollbar takes that mode's --hair-2 too (written out, as above). */
 @media (prefers-contrast: more) {
@@ -491,8 +488,8 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
    so it is never clipped, cut to an ellipsis or pushed past its card. */
 [data-blast-ui] .ticker { min-width: 0; overflow-wrap: anywhere; }
 [data-blast-ui] .mono { font-family: var(--mono); font-size: max(.92em, var(--text-2xs)); letter-spacing: -.01em; }
-/* An error's code, on its own quieter line under the sentence (DiagnosticText): muted, 5.62:1 on the card, 5.15:1 on the warning tint. */
-[data-blast-ui] .err-code { display: block; margin-top: 0.125rem; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+/* An error's code and reference (DiagnosticText): in the page for support, never on screen or read out. */
+[data-blast-ui] .err-code { display: none; }
 [data-blast-ui] .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-blast-ui] .up { color: var(--up); }
 [data-blast-ui] .down { color: var(--down); }
@@ -590,6 +587,35 @@ html:has(> body > [data-blast-ui][data-theme="dark"]) > body {
     transition-property: opacity, color, background-color, border-color, box-shadow !important; transition-delay: 0s !important;
     scroll-behavior: auto !important;
   }
+}
+
+/*
+ * A window takes the focus in its first frame, still in the kit's closed look, and nothing hidden can. That look is
+ * see-through already. Only with a mouse: on a touch screen some windows would bring the keyboard up over themselves.
+ */
+@media (hover: hover) and (pointer: fine) {
+  [data-blast-ui] :is(.k-sheet, .k-dialog)[data-starting-style][aria-hidden] { visibility: visible; }
+  /* Closed with Escape and opened again with the mouse, the browser would still ring what the window focuses. */
+  html[data-blast-input="pointer"] [data-blast-ui] :is(.k-sheet, .k-dialog) :focus-visible:not(input, textarea) { outline: none; }
+}
+
+/* ---------- the bars at the page's foot, and the toasts above them (Toasts.module.css) ---------- */
+/* On html itself: `html:has(…) .toasts` would make the browser restyle the whole page each time anything is added to it. */
+@media (min-width: 761px) {
+  html:has([data-shell-dock]) { --dock-clear: 4rem; }
+  /* A narrow coin page keeps its Buy and Sell in a bar in that corner: right above it. */
+  html:has([data-coin-trade-dock]) { --dock-clear: 7.75rem; }
+}
+@media (max-width: 760px) {
+  /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
+  html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 9rem; }
+  /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
+  html:has([data-held-news]) { --toast-foot: 7.5rem; }
+  html:has([data-second-bar]):has([data-held-news]) { --toast-foot: 11.25rem; }
+  /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
+  html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
+  /* A coin opening over the page (CoinOpening.tsx): that bar floats above every page layer, and the coin has Buy and Sell in its place. */
+  #main[data-covered] [data-second-bar] { visibility: hidden; }
 }
 
 /* ---------- native theme and layout transitions ---------- */
@@ -783,7 +809,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --creator-violet: #3b2f66;
   --creator-violet-ink: #cfc4ff;
   --cyan-14: rgba(95,214,242, 0.14);
-  --down-on-card-36: color-mix(in srgb, var(--down) 36%, var(--card));
   --down-on-track-20: color-mix(in srgb, var(--down) 20%, var(--track));
   --down-on-track-28: color-mix(in srgb, var(--down) 28%, var(--track));
   --down-tint-10: color-mix(in srgb, var(--down) 10%, transparent);
@@ -843,7 +868,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --board-fill-high: var(--c-fill-hi, var(--chip));
   --board-fill-secondary: var(--c-fill-2, var(--chip));
   --shadow-veil: #0008;
-  --up-on-card-36: color-mix(in srgb, var(--up) 36%, var(--card));
   --up-tint-10: color-mix(in srgb, var(--up) 10%, transparent);
   --up-tint-12: color-mix(in srgb, var(--up) 12%, transparent);
   --up-tint-33: color-mix(in srgb, var(--up) 33%, transparent);
@@ -924,24 +948,9 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   [data-blast-ui] .k-btn[aria-pressed="true"] { outline: 0.125rem solid Highlight; outline-offset: -0.125rem; }
 }
 
-/* Allocation bars and their legend swatches. */
+/* A bar of two sides. */
 [data-blast-ui] [data-cr-split] { flex: 1; min-width: 0; display: flex; gap: 0.125rem; height: 0.625rem; }
 [data-blast-ui] [data-cr-split] i { display: block; height: 100%; min-width: 0.5rem; border-radius: 62.4375rem; }
-[data-blast-ui] .cr-color[data-cr-color="var(--ink)"] { background: var(--ink); }
-[data-blast-ui] .cr-color[data-cr-color="var(--ink-tint-1)"] { background: var(--ink-tint-1); }
-[data-blast-ui] .cr-color[data-cr-color="var(--ink-tint-2)"] { background: var(--ink-tint-2); }
-[data-blast-ui] .cr-color[data-cr-color="var(--ink-tint-3)"] { background: var(--ink-tint-3); }
-[data-blast-ui] .cr-color[data-cr-color="var(--series-1)"] { background: var(--series-1); }
-[data-blast-ui] .cr-color[data-cr-color="var(--series-2)"] { background: var(--series-2); }
-[data-blast-ui] .cr-color[data-cr-color="var(--series-3)"] { background: var(--series-3); }
-[data-blast-ui] .cr-color[data-cr-color="var(--series-4)"] { background: var(--series-4); }
-[data-blast-ui] .cr-color[data-cr-color="var(--faint)"] { background: var(--faint); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-1)"] { background: var(--allocation-color-1); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-2)"] { background: var(--allocation-color-2); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-3)"] { background: var(--allocation-color-3); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-4)"] { background: var(--allocation-color-4); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-5)"] { background: var(--allocation-color-5); }
-[data-blast-ui] .cr-color[data-cr-color="var(--allocation-color-6)"] { background: var(--allocation-color-6); }
 
 /* Coin marks. */
 .coin-amount { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
@@ -1184,6 +1193,10 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --c-seg-edge: #26262c;
   --c-selection: #29292f;
   --c-fill: var(--c-selection);
+  /* A button's fill and a skeleton's tint are worked out at the page root, so in a light theme they were light here too. */
+  --c-btn-hi: var(--c-selection);
+  --c-btn-lo: var(--c-seg-edge);
+  --ink-tint-10: rgba(255, 255, 255, 0.1);
   --board-tint-8: rgba(255, 255, 255, 0.08);
   --board-violet-ink: #c9beff;
   --board-cyan-ink: #9be5f7;
@@ -1498,7 +1511,7 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --pink-text: #c298ff;
   --pink-line: color-mix(in srgb,var(--pink-text) 36%,transparent);
 
-  & nav [aria-current="page"] svg { color: #14f195; }
+  & nav [aria-current="page"] svg { color: var(--nav-left, #14f195); }
 }
 
 [data-blast-ui][data-blast-ui][data-applied-palette="bitcoin"] {

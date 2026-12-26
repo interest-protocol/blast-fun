@@ -15,11 +15,11 @@ beforeEach(() => { process.env.BLAST_PROMOTED_SPOTS_READ = "1"; });
 afterEach(() => { process.env = { ...before }; });
 
 /** The real cache, so a lifetime it refuses fails here and not in production; a down Redis loads every time. */
-function read(key: string) {
+function read(key: string, price: () => Promise<{ price: { amount: number; version: string } | null }> = async () => ({ price: null })) {
   const share = createPublicReadCache({ execute: async () => { throw new Error("Redis down"); } }, "test", "s".repeat(32));
   return promotionReadHandler((coinKey) => sharedPromotion(coinKey, share, async () => ({
     live: [{ coinKey: COIN, startedAtMs: ENDS - 1, endsAtMs: ENDS }], spots: { taken: 1, freeAtMs: ENDS },
-  })))(new Request(`https://blast.test/api/launchpad/promotions/${encodeURIComponent(key)}`));
+  }), price))(new Request(`https://blast.test/api/launchpad/promotions/${encodeURIComponent(key)}`));
 }
 
 test("anyone reads whether a coin is boosted and what a day costs", async () => {
@@ -34,6 +34,14 @@ test("anyone reads whether a coin is boosted and what a day costs", async () => 
     assert.equal(body.offer?.free_at_ms, null);
   }
   assert.equal((await read("not a coin")).status, 400);
+});
+
+test("the admin website's price replaces the settings' own, and an unread price offers nothing", async () => {
+  installRuntimeConfig(SELLING);
+  const changed = promotionRead.parse(await (await read(COIN, async () => ({ price: { amount: 40, version: "admin-3" } }))).json());
+  assert.deepEqual([changed.offer?.price_mist, changed.offer?.price_version], ["40000000000", "admin-3"]);
+  const unread = await read(COIN, async () => { throw new Error("database down"); });
+  assert.deepEqual(await unread.json(), { ends_at_ms: ENDS, offer: null }, "an old price is never shown instead");
 });
 
 test("a sale open only to test buyers is not on offer to everyone", async () => {

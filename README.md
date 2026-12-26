@@ -3,10 +3,14 @@
 Blast is a launchpad on Sui. This repository contains the Next.js web app, the
 Bun and Effect backend, TypeScript workers, and shared protocol and server code.
 
+The [private Telegram pilot](agents/telegram/README.md) covers pairing, paper trading,
+[signed market events](agents/telegram/FEED.md) and [Aftermath route coverage](agents/telegram/AFTERMATH.md).
+The pilot is disabled by default.
+
 To list a coin, add one entry to `deploy/coins.mainnet.toml` in blast-infra. No coin is written in this repository:
 every server and page reads that list ([coin-catalog.ts](packages/core/src/modules/social/coins/coin-catalog.ts)).
 Import its trades from before the listing first, or its chart starts empty. Nothing does that today: the scripts that
-did were removed after `8e13c805b` (`scripts/external-coins`), and the indexer must take it over before the next listing.
+did were removed after commit `8e13c805b`, and the indexer must take it over before the next listing.
 
 ## Start locally
 
@@ -76,7 +80,7 @@ Feature PRs target `dev`, which deploys to dev.blast.fun. `dev` reaches `main`
 through one long-lived release PR; `main` requires the merge queue.
 
 **Deploy dev only from a normal clone checked out on `dev`.** Never deploy from
-a git worktree (such as `.claude/worktrees/…`) or a detached HEAD. From those,
+a git worktree or a detached HEAD. From those,
 `vercel deploy --target=dev` records no GitHub branch, so the deployment's
 `VERCEL_GIT_COMMIT_REF` is missing or `HEAD`. The relay's quota namespace is
 derived from that branch, so the backend refuses every private read with 403:
@@ -132,6 +136,11 @@ required job names and queue triggers must remain intact; the PR-to-`main` split
 depends on `main` requiring the queue. A manual run of the backend workflow
 (`workflow_dispatch`) also runs the backend types and unit tests.
 
+## Production web releases
+
+See the [OVH production release runbook](scripts/production-web-release/README.md)
+for the automatic Render-backed partner API checks and GitHub results.
+
 ## Rehearse database migrations
 
 With dependencies installed and Docker running, run this from the repository
@@ -158,7 +167,8 @@ For changes to grants or ownership, also run the
 | [`@blast/core`](packages/core/package.json) | Shared protocol, persistence and route contracts |
 | [`@blast/server`](packages/server/README.md) | Server workflows, provider integrations and persistence operations |
 
-Each workspace's `package.json` lists its commands. See the
+Each workspace's `package.json` lists its commands. Runbooks, contracts and
+product rules are indexed in [docs](docs/README.md). See the
 [contribution guidance](AGENTS.md) for platform and architecture boundaries and
 the [security policy](SECURITY.md) for reporting vulnerabilities.
 

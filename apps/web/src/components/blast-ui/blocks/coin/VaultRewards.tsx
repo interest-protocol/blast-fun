@@ -38,20 +38,20 @@ function saleUnits(sale: Sale): FeeUnits {
 }
 
 /** The third read: how a vault pays holders, and a creator's leftover balance when the creator has no share. */
-function PayoutRules({ units, vault, leftover }: Readonly<{ units: FeeUnits; vault: Vault; leftover: boolean }>) {
+function PayoutRules({ units, vault, leftover, hidden }: Readonly<{ units: FeeUnits; vault: Vault; leftover: boolean; hidden?: boolean }>) {
   return <div className={styles.rewardDetails}><Disclosure title="How payouts work" size="md">
     <dl className={styles.rewardRules}>
       <div><dt>Payouts</dt><dd>Daily, sent automatically</dd></div>
       <div><dt>Who gets paid</dt><dd>{HOLDING_FLOOR}</dd></div>
       <div><dt>Pays out at</dt><dd>{PAYOUT_MINIMUM}</dd></div>
       <div><dt>Blast fee</dt><dd>Taken before the split</dd></div>
-      {leftover && <div><dt>Creator</dt><dd><FeeAmounts units={units} meme={vault.ownerMeme} quote={vault.ownerQuote} /></dd></div>}
+      {leftover && <div><dt>Creator</dt><dd><FeeAmounts units={units} meme={vault.ownerMeme} quote={vault.ownerQuote} hidden={hidden} /></dd></div>}
     </dl>
   </Disclosure></div>;
 }
 
 /** The first and second reads: what is waiting for holders, and their share of fees beside the title. */
-function RewardsCard({ units, vault, holders, creator }: Readonly<{ units: FeeUnits; vault: Vault; holders: boolean; creator: boolean }>) {
+function RewardsCard({ units, vault, holders, creator, hidden }: Readonly<{ units: FeeUnits; vault: Vault; holders: boolean; creator: boolean; hidden?: boolean }>) {
   // A creator with a share of fees is a main row; a creator without one only has a leftover balance.
   const creatorRow = creator && (!holders || vault.creator > ZERO);
   return <section className={styles.creatorFees} data-coin-surface="" aria-label="Pool rewards">
@@ -62,21 +62,22 @@ function RewardsCard({ units, vault, holders, creator }: Readonly<{ units: FeeUn
     <dl className={styles.feeSummary}>
       {holders && <div><dt>To pay out</dt><dd><FeeAmounts units={units} meme={vault.rewardsMeme} quote={vault.rewardsQuote} /></dd></div>}
       {creatorRow && <div><dt>{vault.creator > ZERO ? "Creator available" : "Creator balance"}</dt>
-        <dd><FeeAmounts units={units} meme={vault.ownerMeme} quote={vault.ownerQuote} /></dd></div>}
+        <dd><FeeAmounts units={units} meme={vault.ownerMeme} quote={vault.ownerQuote} hidden={hidden} /></dd></div>}
     </dl>
-    {holders && <PayoutRules units={units} vault={vault} leftover={!creatorRow && creator} />}
+    {holders && <PayoutRules units={units} vault={vault} leftover={!creatorRow && creator} hidden={hidden} />}
   </section>;
 }
 
 /**
  * A presale vault's fee rewards. Read first: what is waiting for holders. Second: their share of
- * fees. Payout rules and a creator's leftover balance sit behind a tap.
+ * fees. Payout rules and a creator's leftover balance sit behind a tap. `hidden`: the creator's amounts, while
+ * the viewer may be that creator and hides their balances; what holders are paid is public.
  */
-export function VaultRewards({ sale, vault, pending, retry }: Readonly<{ sale: Sale; vault?: Vault; pending?: boolean; retry?: () => void }>) {
+export function VaultRewards({ sale, vault, hidden, pending, retry }: Readonly<{ sale: Sale; vault?: Vault; hidden?: boolean; pending?: boolean; retry?: () => void }>) {
   if (pending) return null;
   if (!vault) return <div className={styles.feeDelay} role="status">Pool rewards unavailable <KitButton variant="text"
     onClick={retry}>Retry</KitButton></div>;
   const { holders, creator } = rewardRecipients(vault);
   if (!holders && !creator) return null;
-  return <RewardsCard units={saleUnits(sale)} vault={vault} holders={holders} creator={creator} />;
+  return <RewardsCard units={saleUnits(sale)} vault={vault} holders={holders} creator={creator} hidden={hidden} />;
 }

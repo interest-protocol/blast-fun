@@ -7,7 +7,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 import { CANDLE_INTERVALS, TRADE_PAGE, candleBucketStart, candleIntervalMs, comparePrices, parsePoolCandlePage, parsePoolTradesPage, type Candle, type CandleInterval, type MigrationMarker, type PoolTrade } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 
 import type { StreamChartPage } from "./chart-client.ts";
-import type { ChartRequest } from "./chart-model.ts";
+import type { ChartCandle, ChartRequest } from "./chart-model.ts";
 
 /** Source progress expires independently of transport liveness or the age of the last swap. */
 export function chartPriceRemaining(provenance: Provenance, now: number): number {
@@ -74,9 +74,7 @@ export function sameChartMigration(left: MigrationMarker, right: MigrationMarker
   return right !== null && left.cursor === right.cursor && left.timestampMs === right.timestampMs && left.curvePoolKey === right.curvePoolKey && left.venuePoolKey === right.venuePoolKey;
 }
 
-function sumUsd(left: string | null, right: string | null): string | null {
-  if (left === null) return right;
-  if (right === null) return left;
+function sumDollars(left: string, right: string): string {
   const atoms = (value: string) => {
     const [whole, fraction = ""] = value.split(".");
     return BigInt(whole + fraction.padEnd(18, "0"));
@@ -86,6 +84,11 @@ function sumUsd(left: string | null, right: string | null): string | null {
   return sum.slice(0, -18) + (fraction ? `.${fraction}` : "");
 }
 
+/** A candle has dollars only when all its trades have them: a part of the sum would draw its price too low. */
+export function sumUsd(left: string | null, right: string | null): string | null {
+  return left === null || right === null ? null : sumDollars(left, right);
+}
+
 function closeCandle(candles: Candle[], candle: Candle, request: ChartRequest): void {
   const at = candles.findIndex((item) => item.bucketStart === candle.bucketStart);
   if (at >= 0) candles[at] = candle;
@@ -93,7 +96,7 @@ function closeCandle(candles: Candle[], candle: Candle, request: ChartRequest): 
   else if (request.from === undefined || candle.bucketStart >= request.from) throw new ChartBackfillRequired("closed candle is missing from the loaded history");
 }
 
-function tradedCandle(previous: Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle {
+function tradedCandle(previous: Candle | undefined, trade: PoolTrade & { price: string }, bucketStart: number): Candle & Pick<ChartCandle, "lastTrade"> {
   const active = previous?.bucketStart === bucketStart ? previous : null;
   const open = active?.open ?? previous?.close ?? trade.price;
   const base = active ?? { bucketStart, open, high: open, low: open, close: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
@@ -103,10 +106,11 @@ function tradedCandle(previous: Candle | undefined, trade: PoolTrade & { price: 
     low: comparePrices(trade.price, base.low) < 0 ? trade.price : base.low,
     volumeQuote: base.volumeQuote + trade.quoteAmount,
     volumeMeme: base.volumeMeme + trade.memeAmount,
-    volumeUsd: sumUsd(base.volumeUsd, trade.volumeUsd),
+    volumeUsd: active ? sumUsd(active.volumeUsd, trade.volumeUsd) : trade.volumeUsd,
     buys: base.buys + (trade.side === "buy" ? 1 : 0),
     sells: base.sells + (trade.side === "sell" ? 1 : 0),
     trades: base.trades + 1,
+    lastTrade: { volumeUsd: trade.volumeUsd, quoteAmount: trade.quoteAmount },
   };
 }
 

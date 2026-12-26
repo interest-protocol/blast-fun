@@ -1,15 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
-import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { portfolioQuery } from "../../queries";
 import type { AccessTokenSource } from "../../viewer-state-client";
-
-export function currentWalletSync(summary: SocialPortfolio | null, full: SocialPortfolio | undefined) {
-  const expected = summary?.wallet_sync;
-  const received = full?.wallet_sync;
-  if (expected?.status !== "ready" || received?.status !== "ready") return false;
-  return !expected.checkpoint || !received.checkpoint || BigInt(received.checkpoint) >= BigInt(expected.checkpoint);
-}
 
 /** Pair cold reads for one wallet in this viewer's account. Hold an early full response
  * until its exact summary finishes so React Query publishes them in order.

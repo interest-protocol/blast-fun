@@ -26,6 +26,8 @@ import type { SponsorCaller } from "@blast/server/modules/sponsor/caller.ts";
 import type { CreatorCapsChain } from "./chain.ts";
 import type { ReadPublishedLaunch } from "@blast/server/modules/social/launch/reconcile.ts";
 import { readLaunchCreatorXRecipient, recordLaunchPublished } from "@blast/server/modules/social/launch/store.ts";
+import { scheduleRetiredLaunchMedia, type ReserveMediaCleanup } from "@blast/server/modules/social/launch/media.ts";
+import type { LaunchAssetRemover } from "@blast/server/modules/launch-assets/store.ts";
 import { assignedCreatorCaps, hasCreatorAssignment } from "./inbox.ts";
 import { creatorCommitmentOf, readCreatorCommitment } from "./commitment.ts";
 import type { CreatorClaimSigner } from "./signer.ts";
@@ -53,6 +55,8 @@ export type CreatorClaimRouteDependencies = Readonly<{
   blastWallet: (caller: SocialCaller) => Promise<string | null>;
   linkedXSubject: (did: string) => Promise<string | null>;
   readPublishedLaunch: ReadPublishedLaunch;
+  launchAssets?: () => LaunchAssetRemover | null;
+  reserveMediaCleanup?: ReserveMediaCleanup;
   /** The presale sponsor's server-built `creator_caps`; throws its `PresaleRouteError`s. */
   sponsor: (request: CreatorCapsSponsorRequest) => Promise<SponsorResponse>;
   now?: () => number;
@@ -105,7 +109,7 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
     if (!proof || proof.launchId !== launch.objectId || normalizeStructTag(proof.memeType) !== normalizeStructTag(launch.memeType)) {
       throw new SocialRouteError("not_creator_recipient");
     }
-    return { accountId: assignedX.account_id, draftId: assignedX.draft_id };
+    return { accountId: assignedX.account_id, draftId: assignedX.draft_id, digest: assignedX.creation?.digest };
   }
 
   async function admittedSigner(reads: CreatorCapsChain, signal: AbortSignal): Promise<CreatorClaimSigner> {
@@ -205,10 +209,12 @@ export function createCreatorClaimRoutes(dependencies: CreatorClaimRouteDependen
       const assignment = account?.assignment;
       if (assignment) {
         const outcome = await context.transaction(
-          (social) => recordLaunchPublished(social, assignment.accountId, assignment.draftId, launch.objectId),
+          (social) => recordLaunchPublished(social, assignment.accountId, assignment.draftId, launch.objectId, assignment.digest),
           { label: "social.launch_published" },
         );
         if (outcome.kind !== "already" && outcome.kind !== "recorded") throw new SocialRouteError("not_creator_recipient");
+        const store = dependencies.launchAssets?.() ?? null;
+        await scheduleRetiredLaunchMedia(context, store, store, dependencies.reserveMediaCleanup);
       }
 
       const { signal } = context.request;

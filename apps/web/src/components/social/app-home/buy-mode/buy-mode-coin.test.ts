@@ -4,6 +4,8 @@ import test from "node:test";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import type { RowBuy } from "../phone-home-model.ts";
+import { showTrade } from "#web/components/blast-feel/trade-show.ts";
+import { coveredNow, pressedCoin } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { buyModeCoin } from "./buy-mode-coin.ts";
 
 type Input = Parameters<typeof buyModeCoin>[0];
@@ -67,10 +69,10 @@ test("a press holds only for the wallet, the coins and the slippage it was made 
 });
 
 test("a coin with a trade on its way, one not held and one that cannot trade here say so", () => {
-  for (const over of [{ buying: true }, { sell: { ...HELD, busy: true } }]) {
-    const { buy, sell } = coin(over);
-    assert.deepEqual([buy.blocked, sell.blocked], ["Trade on its way", "Trade on its way"]);
-  }
+  const blocked = (over: Partial<Input>) => { const { buy, sell } = coin(over); return [buy.blocked, sell.blocked]; };
+  assert.deepEqual(blocked({ sell: { ...HELD, busy: true } }), ["Trade on its way", "Trade on its way"]);
+  assert.deepEqual(blocked({ buying: true }), [undefined, "Trade on its way"], "a buy takes another buy beside it, never a sale");
+  assert.equal(coin({ buying: true }).buying, true);
   // Sent and not settled: another press must not become a second sale.
   assert.equal(coin({ sell: { ...HELD, pending: true } }).sell.blocked, "Trade on its way");
   assert.equal(coin({ sell: { held: false, onSell: () => {} } }).sell.blocked, "You hold no CAT");
@@ -99,4 +101,20 @@ test("a presale joins through its own sheet, with nothing to climb or sell", () 
   assert.equal(sell.blocked, "Nothing to sell yet");
   const unheld = coin({ row: row({ presale_id: "0xsale", launch_id: null, curve: null, lifecycle: "open", sale }), sell: { held: false, readAt: 1, onSell: () => {} } });
   assert.deepEqual([unheld.held, unheld.sell.blocked, unheld.buy.blocked], [false, "Nothing to sell yet", undefined], "gray like every coin not held");
+});
+
+test("buys on their way count in what the wallet still covers, for every coin paid with the same money", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const pay = (over: object = {}) => showTrade({ side: "buy", coin: "dog", symbol: "DOG", wallet: "0xme", amount: "0.25 SUI", pays: { coin: "SUI", atoms: 250_000_000n }, ...over });
+  const now = (over?: Partial<Input>) => { const read = coin({ balances: { sui: "600000000", usdc: "9000000" }, ...over }); const { covered, blocked } = pressedCoin(read, undefined, false, coveredNow(read)).buy; return [covered, blocked]; };
+  assert.deepEqual(now(), [2, undefined]);
+  const others = [pay({ wallet: "0xother" }), pay({ pays: { coin: "USDC", atoms: 9_000_000n } }), pay({ pays: undefined })];
+  assert.deepEqual(now(), [2, undefined], "another wallet, another coin, a buy paid some other way");
+  const [first, second] = [pay(), pay()];
+  assert.deepEqual(now(), [0, "Not enough SUI"]);
+  assert.deepEqual(now({ balances: null }), [4, "Reading your balance"], "what stood in the way before is said first");
+  first("failed", "Price moved");
+  assert.deepEqual(now(), [1, undefined], "what was not spent is there again");
+  for (const end of [second, ...others]) end("confirmed");
+  t.mock.timers.runAll();
 });

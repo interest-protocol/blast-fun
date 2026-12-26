@@ -81,7 +81,7 @@ export function runRecipients(run: Pick<AirdropRun, "recipients">): Recipient[] 
 /** A kept airdrop's own wallets and amounts, for the form to show instead of its draft: Resume pays these. */
 export function runList(run: Pick<AirdropRun, "recipients" | "decimals">) {
   const recipients = runRecipients(run);
-  const parsed: RecipientList = { recipients, issues: [], notes: new Map(), repeated: 0 };
+  const parsed: RecipientList = { recipients, issues: [], notes: new Map(), repeated: 0, notWallets: 0, unwritten: [] };
   const rows = recipients.map(({ address, atoms }, id) => ({ id, address, amount: atomsText(atoms, run.decimals) }));
   return { rows, mode: "listed", amount: "", undo: null, parsed } as const;
 }

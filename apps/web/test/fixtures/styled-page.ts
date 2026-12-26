@@ -20,7 +20,11 @@ export async function withStyles<T>(load: () => Promise<T>) {
       // Next scopes class names only: a container named in one module is asked about in another.
       const { code, exports } = transform({ filename, code: readFileSync(filename), cssModules: { container: false } });
       sheets.push(code.toString());
-      const classes = Object.fromEntries(Object.entries(exports!).map(([key, value]) => [key, value.name]));
+      // A class comes with those it composes from its own sheet, as Next gives it.
+      const classes = Object.fromEntries(Object.entries(exports!).map(([key, { name, composes }]) => {
+        const own = composes.filter(({ type }) => type === "local").map((from) => from.name);
+        return [key, [name, ...own].join(" ")];
+      }));
       return { shortCircuit: true, format: "module", source: `export default ${JSON.stringify(classes)}` };
     },
   });

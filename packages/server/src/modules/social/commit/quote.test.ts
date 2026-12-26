@@ -11,13 +11,17 @@ import {
   coinAmount,
   coinMoney,
   commitAmounts,
+  commitPresets,
+  commitPrimary,
   commitRefusal,
+  commitRefusalText,
   commitTerms,
   commitToastSub,
   commitToastTitle,
   conversionLine,
   minimumLabel,
   payBalance,
+  presetAmount,
   sanitizeAmount,
   saleIsOpen,
   shareLine,
@@ -81,28 +85,50 @@ test("T-028: the default panel is the gate's, down to the button's words", () =>
   assert.deepEqual(commitAmounts(input), { typed: 50, usd: 50, pay: 50, quote: 50 });
   assert.equal(conversionLine(input), "Paid in USDC");
   assert.equal(balanceLine(input), "Balance $860.00");
+  assert.deepEqual(
+    commitPresets(input).map((preset) => [preset.label, preset.value, preset.ariaLabel, preset.pressed]),
+    [
+      ["$50", "50", null, true],
+      ["$100", "100", null, false],
+      ["$500", "500", null, false],
+      ["Max", "Max", null, false],
+    ],
+  );
   const terms = commitTerms(MERIDIAN, 50);
   assert.equal(terms.tokens, 90_000);
   assert.equal(allocationLine(terms), "Under target · you get 100%");
   assert.equal(shareLine(terms), "0.02%");
-  assert.equal(commitRefusal(input), null);
+  assert.deepEqual(commitPrimary(input), { label: "Blast $50", disabled: false, action: "commit" });
   assert.equal(commitRefusal(input), null);
 });
 
-test("T-028: paying in SUI takes SUI as the input unit, with the foot line and button", () => {
+test("T-028: paying in SUI takes SUI as the input unit, with the R3 ladder, foot line and button", () => {
   // The gate prefills the same commitment re-expressed: 50 / 3.42 = 14.62 SUI.
   const input = panel({ payWith: "SUI", typed: "14.62" });
   assert.equal(commitAmounts(input).usd, 50.0);
   assert.equal(conversionLine(input), "≈ $50.00, swapped to USDC for you");
   assert.equal(balanceLine(input), "Balance 412.38 SUI");
+  assert.deepEqual(
+    commitPresets(input).map((preset) => [preset.label, preset.ariaLabel]),
+    [
+      ["10", "10 SUI"],
+      ["25", "25 SUI"],
+      ["100", "100 SUI"],
+      ["Max", null],
+    ],
+  );
   // The SUI pay path is blocked for a USDC sale (no swap route), so the label
   // is the amount and the button is off, with the reason above it.
-  assert.equal(commitRefusal({ ...input, blockers: ["swap_unavailable"] }), "blocked");
+  assert.deepEqual(commitPrimary({ ...input, blockers: ["swap_unavailable"] }), {
+    label: "Blast 14.62 SUI",
+    disabled: true,
+    action: "none",
+  });
   // A SUI-quoted sale has no swap to make, and the same box reads SUI.
   const suiSale: CommitSale = { ...MERIDIAN, quoteCoin: "SUI", minCommitment: 25, walletCap: 7_000, raised: 50_000, target: 70_000, presalePrice: 0.000_162_5 };
   const suiPanel = panel({ sale: suiSale, payWith: "SUI", typed: "125" });
   assert.equal(conversionLine(suiPanel), "Paid in SUI");
-  assert.equal(commitRefusal(suiPanel), null);
+  assert.deepEqual(commitPrimary(suiPanel), { label: "Blast 125 SUI", disabled: false, action: "commit" });
   assert.equal(commitAmounts(suiPanel).quote, 125);
   // Paying USDC into a SUI sale shows the SUI it is swapped into.
   assert.equal(conversionLine(panel({ sale: suiSale, payWith: "USDC", typed: "100" })), "≈ 29.24 SUI, swapped to SUI for you");
@@ -124,12 +150,12 @@ test("T-028: the minimum is named in the pay coin, rounded up so the named amoun
 });
 
 test("T-028-AC-2: below the minimum, over the balance and an empty box each say so and refuse", () => {
-  assert.equal(commitRefusal(panel({ typed: "" })), "empty");
-  assert.equal(commitRefusal(panel({ typed: "0" })), "empty");
-  assert.equal(commitRefusal(panel({ typed: "5" })), "min");
+  assert.deepEqual(commitPrimary(panel({ typed: "" })), { label: "Enter an amount", disabled: true, action: "none" });
+  assert.deepEqual(commitPrimary(panel({ typed: "0" })), { label: "Enter an amount", disabled: true, action: "none" });
+  assert.deepEqual(commitPrimary(panel({ typed: "5" })), { label: "Minimum is $10", disabled: true, action: "none" });
   // Over the balance is an action, not a dead end: it opens Deposit.
-  assert.equal(commitRefusal(panel({ typed: "2000" })), "insufficient");
-  assert.equal(commitRefusal(panel({ payWith: "SUI", typed: "500" })), "insufficient");
+  assert.deepEqual(commitPrimary(panel({ typed: "2000" })), { label: "Add USDC", disabled: false, action: "deposit" });
+  assert.deepEqual(commitPrimary(panel({ payWith: "SUI", typed: "500" })), { label: "Add SUI", disabled: false, action: "deposit" });
   // The ticket's own example: amount 50, minimum 100, Max 500 prefills 100 and clears.
   const steep: CommitSale = { ...MERIDIAN, minCommitment: 100 };
   assert.equal(commitRefusal(panel({ sale: steep, typed: "50" })), "min");
@@ -146,7 +172,11 @@ test("T-028: above the wallet cap is refused before the press, which the referen
   // `commitErrorText('cap')` is only seen after Blast is pressed.
   const rich: CommitViewer = { ...KAI, usdc: 60_000 };
   assert.equal(walletRoom(MERIDIAN, rich, NOW), 25_000);
-  assert.equal(commitRefusal(panel({ viewer: rich, typed: "26000" })), "cap");
+  assert.deepEqual(commitPrimary(panel({ viewer: rich, typed: "26000" })), {
+    label: "The most one wallet can put in is $25,000",
+    disabled: true,
+    action: "none",
+  });
   // What the wallet already holds counts against the cap.
   const held: CommitViewer = { ...rich, committed: 24_000 };
   assert.equal(walletRoom(MERIDIAN, held, NOW), 1_000);
@@ -160,7 +190,11 @@ test("T-028: above the wallet cap is refused before the press, which the referen
   assert.equal(commitRefusal(panel({ sale: allowlisted, viewer: onList, typed: "2500" })), "cap");
   // Off the list: no amount helps, and the reference has no copy for it (OA-13).
   const offList: CommitViewer = { ...rich, allowlist: { on: false, cap: null } };
-  assert.equal(commitRefusal(panel({ sale: allowlisted, viewer: offList, typed: "100" })), "allowlist");
+  assert.deepEqual(commitPrimary(panel({ sale: allowlisted, viewer: offList, typed: "100" })), {
+    label: "You’re not on the allowlist",
+    disabled: true,
+    action: "none",
+  });
   // Until the leaf has been read, nothing is claimed about the list.
   assert.equal(commitRefusal(panel({ sale: allowlisted, viewer: { ...rich, allowlist: null }, typed: "100" })), null);
 });
@@ -168,33 +202,59 @@ test("T-028: above the wallet cap is refused before the press, which the referen
 test("T-028: a sale that closed while the dialog was open refuses in the reference's words", () => {
   assert.ok(saleIsOpen(MERIDIAN, NOW));
   assert.ok(!saleIsOpen(MERIDIAN, MERIDIAN.endMs));
-  assert.equal(commitRefusal(panel({ nowMs: MERIDIAN.endMs + 1 })), "closed");
+  assert.deepEqual(commitPrimary(panel({ nowMs: MERIDIAN.endMs + 1 })), {
+    label: "Meridian isn’t taking commitments",
+    disabled: true,
+    action: "none",
+  });
   for (const lifecycle of ["pending", "funded", "cancelled", "migrated", "closed"]) {
     assert.equal(commitRefusal(panel({ sale: { ...MERIDIAN, lifecycle } })), "closed", lifecycle);
   }
 });
 
-test("T-028: a why that fails is refused, but an unaffordable amount comes first", () => {
-  assert.equal(commitRefusal(panel({ whyError: "Links aren’t allowed in a why." })), "why");
+test("T-028: a why that fails disables the button, but an unaffordable amount is offered first", () => {
+  assert.deepEqual(commitPrimary(panel({ whyError: "Links aren’t allowed in a why." })), {
+    label: "Fix your why to continue",
+    disabled: true,
+    action: "none",
+  });
   // The reference's own order (`!amt || under || (!!bad && !short1)`): "Add
   // USDC" is an action and wins over a correction.
-  assert.equal(commitRefusal(panel({ typed: "2000", whyError: "Keep it to 280 characters." })), "insufficient");
+  assert.deepEqual(commitPrimary(panel({ typed: "2000", whyError: "Keep it to 280 characters." })), {
+    label: "Add USDC",
+    disabled: false,
+    action: "deposit",
+  });
   // And a refusal no amount fixes wins over both.
   assert.equal(commitRefusal(panel({ typed: "2000", whyError: "x", nowMs: MERIDIAN.endMs + 1 })), "closed");
 });
 
-test("T-028: blasting off refuses every amount, with one published line", () => {
+test("T-028: blasting off keeps the amount's label and turns the button off, with one published line", () => {
   const off = panel({ blockers: ["presale_not_deployed"] });
   assert.equal(commitRefusal(off), "blocked");
+  assert.deepEqual(commitPrimary(off), { label: "Blast $50", disabled: true, action: "none" });
   assert.equal(
     commitOffLine(["presale_not_deployed"]),
-    "Blasting opens once the sale contract is live on Sui mainnet. Nothing is sent until then.",
+    "Buying opens once the sale contract is live on Sui mainnet. Nothing is sent until then.",
   );
   assert.equal(commitOffLine(["wallet_missing"]), "Your Blast wallet is still being set up. Try again in a moment.");
   assert.equal(commitOffLine(["swap_unavailable"]), "A swap into this sale’s coin is unavailable or the quote changed. Refresh the quote or pay with the coin it raises in.");
   // Every blocker has a line, and the most important one is named first.
   for (const blocker of COMMIT_BLOCKERS) assert.ok(commitOffLine([blocker]).length > 0, blocker);
   assert.equal(commitOffLine(["wallet_missing", "presale_not_deployed"]), commitOffLine(["presale_not_deployed"]));
+});
+
+test("T-028: a held blast is refused for exactly what the panel refuses, in one sentence", () => {
+  assert.equal(commitRefusalText(panel()), null);
+  assert.equal(commitRefusalText(panel({ blockers: ["presale_not_deployed"] })), commitOffLine(["presale_not_deployed"]));
+  assert.equal(commitRefusalText(panel({ typed: "5" })), "Minimum is $10");
+  // "Add USDC" is the panel's button; with no panel it is a reason, in R3's shared words.
+  assert.equal(commitRefusalText(panel({ typed: "2000" })), "Not enough to cover it");
+  const held: CommitViewer = { ...KAI, usdc: 60_000, committed: 24_500 };
+  assert.equal(commitRefusalText(panel({ viewer: held, typed: "1000" })), "The most one wallet can put in is $25,000");
+  assert.equal(commitRefusalText(panel({ nowMs: MERIDIAN.endMs })), "Meridian isn’t taking commitments");
+  const allowlisted: CommitSale = { ...MERIDIAN, allowlisted: true, minCommitment: null, walletCap: null };
+  assert.equal(commitRefusalText(panel({ sale: allowlisted, viewer: { ...KAI, allowlist: { on: false, cap: null } } })), "You’re not on the allowlist");
 });
 
 test("T-024/T-028: the blocker list is one list, and it is the same on both sides of the wire", () => {
@@ -213,9 +273,19 @@ test("T-024/T-028: the blocker list is one list, and it is the same on both side
   assert.equal(mainnetIdentity({ status: "unavailable", reason: "missing" }), null);
 });
 
-test("T-028: the pay balance is the wallet's, in the pay coin and in dollars", () => {
+test("T-028: Max never offers more than the wallet holds, and the presets press on what is typed", () => {
+  assert.equal(presetAmount("Max", panel()), 860);
+  assert.equal(presetAmount("Max", panel({ payWith: "SUI" })), 412.38);
+  assert.equal(presetAmount("100", panel()), 100);
   assert.equal(payBalance(panel()).coin, 860);
   assert.equal(payBalance(panel({ payWith: "SUI" })).usd, 412.38 * SUI_USD);
+  const maxed = commitPresets(panel({ typed: "860" }));
+  assert.deepEqual(maxed.map((preset) => preset.pressed), [false, false, false, true]);
+  // An empty box presses nothing, including Max on a wallet holding nothing.
+  assert.deepEqual(
+    commitPresets(panel({ typed: "", viewer: { ...KAI, usdc: 0 } })).map((preset) => preset.pressed),
+    [false, false, false, false],
+  );
 });
 
 test("T-028: the amount box takes digits and one dot with at most two decimals", () => {
@@ -305,28 +375,35 @@ const DRIFTWOOD: CommitSale = Object.freeze({
   presalePrice: 0.000_222_222_222,
 });
 
-test("R3-41-AC-1/2/3/4: a SUI-quoted sale takes SUI: `Minimum is 25 SUI`, `Blast 125 SUI`, `Paid in SUI`", () => {
+test("R3-41-AC-1/2/3/4: a SUI-quoted sale takes SUI: presets 10 · 25 · 100 · Max named in SUI, `Minimum is 25 SUI`, `Blast 125 SUI`, `Paid in SUI`", () => {
   const sui = (typed: string, viewer: CommitViewer = KAI) => panel({ sale: DRIFTWOOD, payWith: "SUI", typed, viewer });
-  assert.equal(commitRefusal(sui("10")), "min");
-  assert.equal(commitRefusal(sui("125")), null);
-  assert.equal(commitRefusal(sui("125.5")), null);
+  assert.deepEqual(
+    commitPresets(sui("25")).map((preset) => [preset.label, preset.value, preset.ariaLabel, preset.pressed]),
+    [["10", "10", "10 SUI", false], ["25", "25", "25 SUI", true], ["100", "100", "100 SUI", false], ["Max", "Max", null, false]],
+  );
+  assert.deepEqual(commitPrimary(sui("10")), { label: "Minimum is 25 SUI", disabled: true, action: "none" });
+  assert.deepEqual(commitPrimary(sui("125")), { label: "Blast 125 SUI", disabled: false, action: "commit" });
+  assert.deepEqual(commitPrimary(sui("125.5")), { label: "Blast 125.5 SUI", disabled: false, action: "commit" });
   assert.equal(conversionLine(sui("125")), "Paid in SUI");
   assert.deepEqual(commitAmounts(sui("125")), { typed: 125, usd: 427.5, pay: 125, quote: 125 });
   // The cap and the balance in SUI: 5,000 SUI per wallet, and Kai holds 412.38.
-  assert.equal(commitRefusal(sui("400", { ...KAI, sui: 10_000 })), null);
-  assert.equal(commitRefusal(sui("5001", { ...KAI, sui: 10_000 })), "cap");
-  assert.equal(commitRefusal(sui("500")), "insufficient");
+  assert.deepEqual(commitPrimary(sui("400", { ...KAI, sui: 10_000 })), { label: "Blast 400 SUI", disabled: false, action: "commit" });
+  assert.deepEqual(commitPrimary(sui("5001", { ...KAI, sui: 10_000 })), { label: "The most one wallet can put in is 5,000 SUI", disabled: true, action: "none" });
+  assert.deepEqual(commitPrimary(sui("500")), { label: "Add SUI", disabled: false, action: "deposit" });
   // Held already counts against the cap, in SUI.
   assert.equal(walletRoom(DRIFTWOOD, { ...KAI, committed: 4_900 }, NOW), 100);
+  // The held gesture refuses in the same words.
+  assert.equal(commitRefusalText(sui("10")), "Minimum is 25 SUI");
+  assert.equal(commitRefusalText(sui("500")), "Not enough to cover it");
 });
 
 test("R3-41: a SUI-quoted sale needs no SUI price to commit in SUI — the minimum and the button stand; only the dollar figure is unknown", () => {
   const unpriced = { ...KAI, suiUsd: null };
   const input = panel({ sale: DRIFTWOOD, payWith: "SUI", typed: "125", viewer: unpriced });
   assert.equal(minimumLabel(input), "25 SUI");
-  assert.equal(commitRefusal(input), null);
+  assert.deepEqual(commitPrimary(input), { label: "Blast 125 SUI", disabled: false, action: "commit" });
   assert.deepEqual(commitAmounts(input), { typed: 125, usd: 0, pay: 125, quote: 125 });
-  assert.equal(commitRefusal({ ...input, typed: "24.99" }), "min");
+  assert.deepEqual(commitPrimary({ ...input, typed: "24.99" }), { label: "Minimum is 25 SUI", disabled: true, action: "none" });
 });
 
 test("R3-41-AC-5: the toast says which coin paid: `Paid with SUI · through Mira’s post`, or what it was swapped to", () => {
@@ -347,6 +424,7 @@ test("an unpriced TSUI commitment keeps quote units, precision and balances with
   const viewer = { ...KAI, quoteCoin: "TSUI", quoteBalance: 25.000000001, quoteUsd: null };
   const input = panel({ sale, viewer, payWith: "TSUI", typed: "25.000000001" });
   assert.deepEqual(commitAmounts(input), { typed: 25.000000001, quote: 25.000000001, pay: 25.000000001, usd: 0 });
+  assert.equal(commitPrimary(input).label, "Blast 25.000000001 TSUI");
   assert.equal(balanceLine(input), "Balance 25.000000001 TSUI");
   assert.equal(coinMoney(0.000000001, "TSUI"), "0.000000001 TSUI");
   assert.equal(sanitizeAmount("25.0000000019", 9), "25.000000001");

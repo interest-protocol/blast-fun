@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DefillamaError } from "@blast/core/modules/defillama/contracts.ts";
-import { createDailyAnalyticsReader } from "./daily-analytics.ts";
+import {
+  createDailyAnalyticsReader,
+  summarizeDailyAnalytics,
+} from "./daily-analytics.ts";
 import { handleDailyStatsRequest } from "./daily-stats.ts";
 
 const path = "https://blast.test/api/v1/market/launchpad/daily-stats";
@@ -161,6 +164,44 @@ test("the overview retries incomplete publications and changes windows at UTC mi
   assert.deepEqual(requests, ["2026-11-23", "2026-11-23", "2026-11-24"]);
 });
 
+test("private revenue bounds retain confirmed fees and cap only the matching unresolved item", () => {
+  const sui = "0x2::sui::SUI";
+  const asset = `sui:${sui}`;
+  const report = summarizeDailyAnalytics("2026-11-23", [
+    {
+      date: "2026-11-23",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: "10" } },
+    },
+    {
+      date: "2026-11-22",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: null }, cetus: { [asset]: "7" } },
+      unresolved_protocol: [
+        { source: "curve_swaps", coin_type: sui, amount: "70" },
+      ],
+    },
+    {
+      date: "2026-11-08",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: null } },
+      unresolved_protocol: [
+        { source: "migration", coin_type: sui, amount: "80" },
+      ],
+    },
+  ]);
+  assert.deepEqual(report.revenue, [
+    { days: 1, published_days: 1, assets: { [asset]: "10" } },
+    {
+      days: 7,
+      published_days: 2,
+      assets: { [asset]: null },
+      asset_ranges: { [asset]: { lower: "17", upper: "87" } },
+    },
+    { days: 30, published_days: 3, assets: { [asset]: null } },
+  ]);
+});
+
 test("the overview holds unpublished and failed reads until their retry times", async () => {
   let clock = now;
   let reads = 0;
@@ -185,4 +226,37 @@ test("the overview holds unpublished and failed reads until their retry times", 
   clock++;
   assert.equal((await load()).through, "2026-11-23");
   assert.equal(reads, 3);
+});
+
+test("the dashboard can show the latest reported daily revenue until yesterday publishes", () => {
+  const asset = "sui:0x2::sui::SUI";
+  const days = [
+    { date: "2026-11-23", volume: null, revenue: null },
+    {
+      date: "2026-11-22",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: "4500000000" } },
+    },
+    {
+      date: "2026-11-21",
+      volume: [],
+      revenue: { curve_swaps: { [asset]: "2000000000" } },
+    },
+  ];
+  assert.equal(
+    summarizeDailyAnalytics("2026-11-23", days).latest_daily_revenue,
+    undefined,
+  );
+  const report = summarizeDailyAnalytics("2026-11-23", days, true);
+  assert.deepEqual(report.latest_daily_revenue, {
+    date: "2026-11-22",
+    assets: { [asset]: "4500000000" },
+  });
+  assert.equal(report.revenue[0]?.published_days, 0);
+  assert.equal(report.revenue[1]?.assets[asset], "6500000000");
+  assert.equal(
+    summarizeDailyAnalytics("2026-11-22", days.slice(1), true)
+      .latest_daily_revenue,
+    undefined,
+  );
 });

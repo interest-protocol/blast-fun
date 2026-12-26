@@ -135,9 +135,9 @@ async function bench() {
     { name: "sale coin → sale coin: both coins", sql: TRADE_SALE_COINS_SQL, values: [[sale(3), sale(1_500)]] },
     { name: "sale coin → sale coin: both prices", sql: TRADE_PRICES_SQL, values: [[sale(3), sale(1_500)]] },
     // R3-33: the picker's "More coins" — every migrated sale's coin by ticker (667 of 2,000), 50 a page, with its price.
-    { name: "picker: the first page of tradable coins", sql: TRADE_COIN_LIST_SQL, values: [null, null, null, 51, NOW_MS, false, null] },
-    { name: "picker: a later page (keyset after T501)", sql: TRADE_COIN_LIST_SQL, values: [null, "T501", hex(501), 51, NOW_MS, false, null] },
-    { name: "picker: a search (\"t19\", ticker or name)", sql: TRADE_COIN_LIST_SQL, values: [likePattern("t19"), null, null, 51, NOW_MS, false, null] },
+    { name: "picker: the first page of tradable coins", sql: TRADE_COIN_LIST_SQL, values: [null, null, null, 51, NOW_MS, null, null] },
+    { name: "picker: a later page (keyset after T501)", sql: TRADE_COIN_LIST_SQL, values: [null, "T501", hex(501), 51, NOW_MS, null, null] },
+    { name: "picker: a search (\"t19\", ticker or name)", sql: TRADE_COIN_LIST_SQL, values: [likePattern("t19"), null, null, 51, NOW_MS, null, null] },
   ];
   const plans: string[] = [];
   for (const [pool, statement] of [...statements.map((entry) => [replica, entry] as const), ...swapStatements.map((entry) => [web, entry] as const)]) {

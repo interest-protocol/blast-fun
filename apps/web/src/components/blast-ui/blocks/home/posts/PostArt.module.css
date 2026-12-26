@@ -1,3 +1,6 @@
 /* A coin logo inside the Posts tab's art square: it fills the square and keeps its corners. */
 .logo { overflow: hidden; }
 .logo > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* The letter of a coin with no logo, in the middle of the square. The kit draws the square as a block. */
+[data-blast-ui] .letter.letter { display: grid; place-items: center; font-size: 1rem; font-weight: 700; line-height: 1; }

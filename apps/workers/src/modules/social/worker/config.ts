@@ -33,8 +33,15 @@ export type SocialWorkerConfig = Readonly<{
   batchSize: number;
   /** `SOCIAL_NOTIFICATION_RETENTION_DAYS`: notifications older than this are deleted (90 by default, 7 to 730). */
   retentionDays: number;
+  /** `SOCIAL_NOTIFICATION_UNLOCK_LEAD_DAYS`: how long before a team unlock backers hear of it (7 by default, 1 to 120). */
+  unlockLeadDays: number;
   /**
-   * `SOCIAL_NOTIFY_TRANSFERS`: 1 runs the transfer and airdrop notifications (0 by default). Turn it on once
+   * `SOCIAL_NOTIFY_COIN_ACTIONS`: 1 runs the coin action notifications (`coin-actions.ts`; 0 by default). Turn it on
+   * once migration 0213 is applied: a failing step marks the whole pass failed.
+   */
+  notifyCoinActions: boolean;
+  /**
+   * `SOCIAL_NOTIFY_TRANSFERS`: 1 adds the transfer and airdrop notifications to them (0 by default). Turn it on once
    * blast-infra indexes `pnl_receipt_movements` by checkpoint; without that index each pass scans every movement.
    */
   notifyTransfers: boolean;
@@ -67,6 +74,8 @@ export function socialWorkerConfigFromEnvironment(
     leaseTtlMs: wholeNumberSetting(environment, "SOCIAL_WORKER_LEASE_TTL_MS", 30_000, 5_000, 50_000),
     batchSize: wholeNumberSetting(environment, "SOCIAL_NOTIFICATION_BATCH", 500, 10, 5_000),
     retentionDays: wholeNumberSetting(environment, "SOCIAL_NOTIFICATION_RETENTION_DAYS", 90, 7, 730),
+    unlockLeadDays: wholeNumberSetting(environment, "SOCIAL_NOTIFICATION_UNLOCK_LEAD_DAYS", 7, 1, 120),
+    notifyCoinActions: wholeNumberSetting(environment, "SOCIAL_NOTIFY_COIN_ACTIONS", 0, 0, 1) === 1,
     notifyTransfers: wholeNumberSetting(environment, "SOCIAL_NOTIFY_TRANSFERS", 0, 0, 1) === 1,
     portfolioSnapshotBatch: wholeNumberSetting(environment, "SOCIAL_PORTFOLIO_SNAPSHOT_BATCH", 100, 10, 1_000),
     portfolioSnapshotRetentionDays: wholeNumberSetting(

@@ -49,7 +49,6 @@ test("use space first across web stylesheets", () => {
     // Recipient, pool split and protocol fees have different scopes.
     "social/launch/launch-card.module.css divider .group + .group",
     // The last boundary introduces the wallet requirement and action.
-    "social/create/create-panel.module.css divider .finish",
     "social/create/create.module.css divider :global([data-blast-ui]) .cr-fold + .cr-fold",
     "social/rewards/Rewards.module.css divider .coin + .coin",
     "social/rewards/Rewards.module.css divider .fig + .fig",

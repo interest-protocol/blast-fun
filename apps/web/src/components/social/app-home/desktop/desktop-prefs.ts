@@ -18,6 +18,17 @@ export const DEFAULT_DESKTOP_PREFS: DesktopPrefs = { keys: DEFAULT_HOTKEYS, tabs
 
 const ONE_KEY = /^[A-Z0-9/?.,;'[\]\\=`-]$/;
 
+/** Written beside saved keys since Blast mode has B, so keys the reader sets from here on stay as they are. */
+const KEYS_VERSION = 2;
+
+/** Keys saved before Blast mode had B (Jose, 2026-12-25): it changes places with the buy preset, unless the reader had moved one of them. */
+function giveBlastModeB(actions: Record<string, unknown>, tabs: Record<string, unknown>): void {
+  if (actions.preset !== "B") return;
+  const { buyMode = "T", ...others } = actions;
+  const free = ![...Object.values(others), ...Object.values(tabs)].includes("T");
+  if (free && buyMode === "T") Object.assign(actions, { buyMode: "B", preset: "T" });
+}
+
 /**
  * Saved keys, when every action and tab has one key and no two share it; else the board's.
  * `tabOrder` is the reader's own strip (`tabsFrom`), because a key belongs to a place in it: the
@@ -27,12 +38,13 @@ export function keysFrom(raw: unknown, tabOrder: readonly DesktopHomeTab[] = DES
   const dealt = keysInOrder(DESKTOP_TAB_ORDER, tabOrder, DESKTOP_TAB_KEYS);
   const board: HomeHotkeys = { ...DEFAULT_HOTKEYS, tabs: dealt };
   if (typeof raw !== "object" || raw === null) return board;
-  const { actions, tabs } = raw as Record<string, unknown>;
+  const { actions, tabs, version } = raw as Record<string, unknown>;
   if (typeof actions !== "object" || actions === null || typeof tabs !== "object" || tabs === null) return board;
   const a = { ...actions } as Record<string, unknown>;
   const t = tabs as Record<string, unknown>;
   // Retire the unused Blast mode binding. Never steal a reader's existing key.
   delete a.blast;
+  if (version !== KEYS_VERSION) giveBlastModeB(a, t);
   for (const id of ["display", "more", "preset", "account", "notifications", "leaderboard", "service", "buyMode"] as const) {
     if (id in a) continue;
     const used = new Set([...Object.values(a), ...Object.values(t)]);
@@ -133,7 +145,7 @@ export function saveDesktopPrefs(next: Partial<DesktopPrefs>): void {
   const store = storage();
   try {
     if (!store) throw new Error("no storage");
-    if (next.keys) store.setItem(KEYS_KEY, JSON.stringify(next.keys));
+    if (next.keys) store.setItem(KEYS_KEY, JSON.stringify({ ...next.keys, version: KEYS_VERSION }));
     if (next.tabs) store.setItem(TABS_KEY, JSON.stringify(next.tabs));
   } catch {
     unsaved = { ...unsaved, ...next };

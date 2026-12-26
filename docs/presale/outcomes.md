@@ -1,6 +1,6 @@
 # Presale outcome registration
 
-The presale page records each commit as a verified outcome (contract section 3.6, T-017 of the presale backend workflow). The rules are the launchpad's, in [`docs/launchpad/telemetry.md`](../launchpad/telemetry.md), applied to the presale's `Committed` event. The code is in `apps/web/src/modules/presale/outcomes/`.
+The presale page records each commit as a verified outcome (contract section 3.6, T-017 of the presale backend workflow). The rules are the launchpad's, in `packages/server/src/modules/launchpad-telemetry/outcomes.ts`, applied to the presale's `Committed` event. The code is in `packages/server/src/modules/presale/outcomes/`.
 
 ## Rules
 
@@ -64,6 +64,12 @@ Each transaction runs with `SET LOCAL` budgets (`PRESALE_OUTCOME_STORAGE_TIMEOUT
 - `outcome_report` `rejected` or `dropped` with the verifier's reason;
 - `outcome_privy` `rejected` (`other-wallet`, `no-wallet`) or `dropped` (an error label or `timeout`);
 - `outcome_commitment` `late` with a count;
-- `sponsored_commit` `dropped`.
+- `sponsored_commit` `dropped` for one failed try, and `lost` with a reason when no try is left. A lost buy counts for nobody until it is recorded again. This finds them:
+
+  ```sql
+  SELECT r.presale_id, r.digest, r.privy_did FROM presale_sponsor_reservations r
+  WHERE r.intent = 'commit' AND r.state = 'executed'
+    AND NOT EXISTS (SELECT 1 FROM presale_outcomes o WHERE o.tx_digest = r.digest);
+  ```
 
 Outcomes are a lower bound, as on the launchpad. A report sent before the server's node has the transaction is `not_found` and records nothing; the page should report once its own node shows the commit.

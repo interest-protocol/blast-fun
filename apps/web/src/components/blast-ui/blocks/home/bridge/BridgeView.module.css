@@ -44,6 +44,21 @@
 @media (prefers-reduced-motion: reduce) { .facts { transition: none; } }
 
 /*
+ * The button stays at the window's foot while the form scrolls behind it. Only the button: with the terms above it the
+ * dock would cover the amount that arrives. The rate and Recent, which come after it, pass over its ground.
+ */
+.go.go { margin-block-start: -0.5rem; }
+.go ~ * { position: relative; z-index: 2; }
+/* From this height on nothing passes behind it, and mid-window its ground would show as a faint patch. The phone's sheet asks what its keyboard leaves. */
+@media (width > 760px) and (height >= 40rem) { .go.go { background: none; } }
+@container (height >= 40rem) { .go.go { background: none; } }
+/* A strip too low for a field above it, as over a keyboard on a phone held sideways: it scrolls with the form. */
+@container (height < 16rem) { .go.go { position: static; } }
+/* A field in use stops above it. Firefox before 121 has no :has(). */
+[data-blast-ui] :is(:global(.k-sheet), :global(.k-dialog)):has(.go) { scroll-padding-block-end: 5rem; }
+@supports not selector(:has(*)) { .step input { scroll-margin-block-end: 5rem; } }
+
+/*
  * A coin with its chain's badge. The coin is cut away around the badge instead of the badge carrying a
  * disc, so whatever is behind (a row, a hovered row, glass) shows through.
  */

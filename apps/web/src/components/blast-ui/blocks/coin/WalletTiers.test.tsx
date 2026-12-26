@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
-import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { evidenceFixture, LINKED_UNITS, linksFixture } from "./linked-holders.example-data.ts";
 import { share } from "./distribution-model.ts";
 import { SERIES } from "./map-series.ts";
@@ -302,4 +302,34 @@ test("what is open and filtered stays when the distribution sample arrives", asy
   await show({ coin: links.coin, checkpoint: 100, timestampMs: links.timestampMs, originalSupply: 1000n, liveSupply: 850n, sources: [], positions: [],
     coverage: { status: "bounded", reason: null, holdersChecked: 5, changesPerHolder: 64, firstCheckpoint: 1, lastCheckpoint: 80 } });
   assert.equal(host.querySelector('[aria-label="Wallet connections by layer"]'), diagram);
+});
+
+test("a wallet pulled in the diagram follows the pointer, also when the page around it renders again", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const links = linksFixture([[0, 1, 2]]);
+  const trail = ownTrail(links, links.clusters[0]!);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  const show = () => act(async () => root.render(<WalletTiers roles={walletRoles(trail, null)} select={() => {}} amount={() => ""} size={() => "1%"}
+    view={{ ...trail, ...trailBalances(links, trail.members, new Map()), loading: false, checking: false, failed: false, partial: false, retry: null }} />));
+  await show();
+  const wallet = host.querySelector<SVGElement>("circle[data-wallet]")!;
+  wallet.setPointerCapture = () => undefined;
+  const place = () => (wallet.closest("[transform]")?.getAttribute("transform") ?? "") + [wallet.getAttribute("cx"), wallet.getAttribute("cy")].join(" ");
+  const point = (type: string, clientX: number) => act(async () => {
+    wallet.dispatchEvent(testEvent(type, { pointerId: 1, isPrimary: true, button: 0, clientX, clientY: 50 }));
+    await new Promise(requestAnimationFrame);
+  });
+  const rest = place();
+  await point("pointerdown", 180);
+  await point("pointermove", 205);
+  const pulled = place();
+  assert.notEqual(pulled, rest);
+  await show();
+  assert.equal(place(), pulled);
 });

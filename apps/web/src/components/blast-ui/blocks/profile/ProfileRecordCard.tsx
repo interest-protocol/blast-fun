@@ -60,7 +60,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: RecordP
     const total = pnlFigure(figures?.total_usd ?? null, hidden);
     const realized = rowFigure(figures?.realized_usd ?? null, hidden);
     const unrealized = rowFigure(figures?.unrealized_change_usd ?? null, hidden);
-    return { slice, figures: periodFigures(figures), total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
+    return { slice, coins: lifetime?.assets, figures: periodFigures(figures), total, realized, unrealized, syncing: false, waiting: !hidden && result.status === "loading",
       failed: readFailure(result), value: null, excluded: estimate?.excluded ?? [], approximate: estimate !== null,
       untotaled: slice !== null && slice.total_usd === null && estimate === null };
   }
@@ -74,7 +74,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: RecordP
   const waiting = !hidden && (pnl.status === "loading" || (syncing && value?.totals.total_usd === null));
   const failed = readFailure(pnl);
   const untotaled = value !== null && !syncing && totals?.total_usd === null;
-  return { value, figures: totals ?? null, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], approximate: Boolean(priced), untotaled };
+  return { value, coins: value?.assets, figures: totals ?? null, total, realized, unrealized, syncing, waiting, failed, slice: null, excluded: priced?.excluded ?? [], approximate: Boolean(priced), untotaled };
 }
 
 /** The share button's own shape, filled as a skeleton, so the range switch never slides while a range loads. */
@@ -100,11 +100,11 @@ function returnText({ value, slice, approximate, waiting }: ReturnType<typeof re
  * The card for the figure the record shows, never another number (owner rule, 2026-12-18): an approximate total
  * reads "≈" on the card too, with the badge's own words ("Skips BCAT, NPCS and 4 more") on it. No total, no card.
  */
-function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string, wallet: boolean): PnlCard | null {
+function shownCard({ value, slice, coins, figures, approximate, excluded }: ReturnType<typeof recordState>, callsign: string, wallet?: string): PnlCard | null {
   if (!figures || !canCreatePnlCard(figures)) return null;
   const note = approximate ? cardSkipNote(excluded) : undefined;
   if (slice) return {
-    callsign, figures, note, wallet,
+    callsign, figures, note, wallet, coins,
     days: slice.period === "1w" ? 7 : 30,
     // The daily marks add up to the exact total, so they draw only that one.
     values: !approximate && slice.daily_usd.every(v => v !== null) ? slice.daily_usd.map(Number) : undefined,
@@ -112,10 +112,10 @@ function shownCard({ value, slice, figures, approximate, excluded }: ReturnType<
   };
   // Whenever the headline shows the figure, syncing or not: the button never comes and goes beside the range switch.
   if (!value?.assets.length) return null;
-  return { callsign, figures, note, wallet, returnText: approximate ? null : portfolioReturn(value) };
+  return { callsign, figures, note, wallet, coins, returnText: approximate ? null : portfolioReturn(value) };
 }
 
-function cardAction(record: ReturnType<typeof recordState>, callsign: string, wallet: boolean) {
+function cardAction(record: ReturnType<typeof recordState>, callsign: string, wallet?: string) {
   if (record.waiting) return cardActionPlaceholder();
   const snapshot = shownCard(record, callsign, wallet);
   return snapshot ? <PnlCardButton snapshot={() => snapshot} /> : null;
@@ -144,9 +144,10 @@ function unavailableStatus({ untotaled, total, value, slice, failed }: ReturnTyp
   return "No " + range + " total: Blast can’t add up every trade.";
 }
 
-function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void) {
+function recordNote({ syncing, failed }: ReturnType<typeof recordState>, retry?: () => void, onLink?: MouseEventHandler<HTMLAnchorElement>) {
   if (failed) return <><DiagnosticText message={failed} /> {retry ? <KitButton onClick={retry} size="xs" variant="text">Try again</KitButton> : "Refresh the page to try again."}</>;
-  return syncing ? "Syncing wallet history…" : null;
+  if (syncing) return "Syncing wallet history…";
+  return onLink ? <>Not linked to your account, so your total leaves it out. <KitButtonLink id="profile-record-link" href="#settings" onClick={onLink} size="xs" variant="text">Link it in Settings</KitButtonLink></> : null;
 }
 
 /** An approximate total reads "≈ +$1.20": the sign says it skips a coin, the tag says which. */
@@ -185,7 +186,7 @@ function recordAside({ waiting, value, slice, failed }: ReturnType<typeof record
   if (!best.length && !claim && !none) return null;
   return <RecordBest claim={claim} trades={best.map(asset => ({
     key: asset.coin_type, symbol: asset.symbol, tone: "up" as const,
-    mark: <CoinMark showInitial size={22} coin={{ key: asset.coin_type, coinType: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />,
+    mark: <CoinMark size={22} coin={{ key: asset.coin_type, coinType: asset.coin_type, symbol: asset.symbol, iconUrl: asset.icon_url }} />,
     text: pnlFigure(asset.total_usd, false, true).text,
   }))} />;
 }
@@ -211,8 +212,10 @@ const SCOPE = "Trades in Blast coins since Blast launched. Gas isn’t counted."
  * How much money this person made, first and largest, for one wallet or all of them. The card is
  * always here and always one height: no trades reads $0.00, so nothing under it moves.
  */
-export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet = false, withheld = false }: Readonly<{
+export function ProfileRecordCard({ onClaim, onLink, pnl, period, hidden, callsign, claimable = null, subcent, retry, worth = null, wallet, withheld = false }: Readonly<{
   onClaim?: MouseEventHandler<HTMLAnchorElement>;
+  /** Set when these are the figures of a wallet your account has not linked: opens Settings, where it can be. */
+  onLink?: MouseEventHandler<HTMLAnchorElement>;
   pnl: Loadable<SocialPnl>;
   period?: RecordPeriod;
   hidden: boolean;
@@ -224,8 +227,8 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
   retry?: () => void;
   /** What the same wallets hold now ("$3.75"); null while unknown. */
   worth?: string | null;
-  /** One wallet's record, rather than an account's across its linked wallets. */
-  wallet?: boolean;
+  /** One wallet's record, by its address, rather than an account's across its linked wallets. */
+  wallet?: string;
   /** This account does not share its results. */
   withheld?: boolean;
 }>) {
@@ -241,7 +244,7 @@ export function ProfileRecordCard({ onClaim, pnl, period, hidden, callsign, clai
     tone={record.waiting ? null : record.total.tone}
     second={hidden ? null : breakdown(record, Boolean(selected), worth)}
     status={quiet ? null : unavailableStatus(record, withheld, selected)}
-    note={hidden ? null : recordNote(record, selected?.retry ?? retry)}
+    note={hidden ? null : recordNote(record, selected?.retry ?? retry, onLink)}
     controls={recordControls(share, period)}
     aside={hidden ? null : recordAside(record, claimRow(claimText(claimable, subcent), onClaim))}
   />;

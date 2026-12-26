@@ -1,18 +1,16 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import { isValidSuiNSName } from "@mysten/sui/utils";
 
 import { diagnosticMessage } from "./errors.ts";
-import { resolveSuiName, SUI_NAME_LOOKUP_ERROR_CODE } from "./sui-address-input.ts";
+import { dotSuiName, resolveSuiName, SUI_NAME_LOOKUP_ERROR_CODE } from "./sui-address-input.ts";
 
 export const WALLET_SEARCH_MAX_LENGTH = 235;
 export const TRADER_SEARCH_TEXT_LIMIT = 128;
 export const SUI_NAME_SEARCH_NOT_FOUND = "This SuiNS name has no wallet address";
 
-/** Only dot-form names are unambiguous in fields that also search @handles. */
 export function walletSearchLookup(query: string): Promise<string | null> | null {
-  return !query.includes("@") && isValidSuiNSName(query) ? resolveSuiName(query) : null;
+  return dotSuiName(query) === null ? null : resolveSuiName(query);
 }
 
 type WalletSearchStatus =

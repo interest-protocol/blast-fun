@@ -10,7 +10,7 @@ import { publicKeyFromRawBytes, publicKeyFromSuiBytes } from "@mysten/sui/verify
 
 import type { EmbeddedSuiWallet } from "./privy-embedded-wallet.ts";
 
-export { findEmbeddedSuiWallet, type EmbeddedSuiWallet } from "./privy-embedded-wallet.ts";
+export { findEmbeddedSuiWallet, openVerifiedSuiRecovery, type EmbeddedSuiWallet } from "./privy-embedded-wallet.ts";
 
 export type SignRawHash = (input: Readonly<{
   address: string;

@@ -1,5 +1,4 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
-import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -211,7 +210,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
-      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER }),
       accounts,
       primary: () => primary,
     });
@@ -677,6 +676,15 @@ test("referrals are atomic at signup for generated and explicit identities; exis
       await assert.rejects(fixture.web.query("UPDATE social_accounts SET referrer_account_id = NULL WHERE account_id = $1", [account.account_id]), { code: "23514" });
     }
     await refusal(await fixture.routes.create.POST(...invitedCreate(EXISTING.did, {}, MEMBER.callsign)), 409, "account_exists");
+    // A member's own handle and the name on their profile credit the same account.
+    const { rows: [member] } = await fixture.admin.query<{ account_id: string }>(`INSERT INTO social_accounts (account_id, profile_id, callsign)
+      SELECT $1::uuid, profile_id, 'taken_new' FROM mission_control_profiles WHERE callsign = $2
+      ON CONFLICT (profile_id) DO UPDATE SET callsign = EXCLUDED.callsign RETURNING account_id`, [uuid(0x77), MEMBER.callsign]);
+    for (const [n, referrer] of ["taken_new", MEMBER.callsign].entries()) {
+      const account = await created(await fixture.routes.create.POST(...invitedCreate(did(`member_ref_${n}`), { callsign: `member_ref_${n}` }, referrer)));
+      const { rows } = await fixture.admin.query("SELECT referrer_account_id FROM social_accounts WHERE account_id = $1", [account.account_id]);
+      assert.equal(rows[0].referrer_account_id, member!.account_id, referrer);
+    }
     for (const referrer of ["unknown_referrer", "../invalid", "self_referred"]) {
       const account = await created(await fixture.routes.create.POST(...invitedCreate(did(referrer), { callsign: referrer === "self_referred" ? referrer : `invalid_ref_${referrer === "../invalid" ? "two" : "one"}` }, referrer)));
       const { rows } = await fixture.admin.query("SELECT referrer_account_id FROM social_accounts WHERE account_id = $1", [account.account_id]);
@@ -763,6 +771,9 @@ test("launch-code and creator recruits remain in the combined count when social 
     const importedPage = await (await fixture.invitees(MEMBER.did)).json();
     assert.equal(importedPage.invitees[0].avatar_url, avatar);
     assert.equal(importedPage.invitees[0].x_handle, "legacy_recruit");
+    await fixture.admin.query("UPDATE social_accounts SET hide_x = true WHERE account_id = $1", [recruit.account_id]);
+    assert.equal((await (await fixture.invitees(MEMBER.did)).json()).invitees[0].x_handle, null, "an invitee who hides their X is not named by it");
+    assert.equal((await fixture.me(did("legacy-recruit"))).account!.x_handle, "legacy_recruit", "the owner still reads their own");
     await fixture.admin.query("UPDATE social_accounts SET picture = 'none' WHERE account_id = $1", [recruit.account_id]);
     assert.equal((await (await fixture.invitees(MEMBER.did)).json()).invitees[0].avatar_url, null, "an explicit generated-avatar choice wins over the legacy image");
     const uploaded = "https://images.example.test/uploaded.png";

@@ -75,6 +75,23 @@ test("a stuck writer still has a bounded wait and its contender cannot publish w
   assert.equal(await other("list", async () => "fresh", 1_000), "fresh");
 });
 
+test("a key with a longer wait of its own is read once, however slow, while the others keep the default second", { timeout: 4_000 }, async () => {
+  const { redis, contention } = fixture();
+  const instance = () => createPublicReadCache(redis, "test", "s".repeat(32), { waitMs: key => key === "slow" ? 3_000 : undefined });
+  const [first, second] = [instance(), instance()];
+  const reads: string[] = [];
+  const gate = Promise.withResolvers<void>();
+  const load = (key: string) => async () => { reads.push(key); await gate.promise; return key; };
+  const owners = ["slow", "usual"].map(key => first(key, load(key), 1_000));
+  while (reads.length < 2) await setTimeout(1);
+  const waiters = ["slow", "usual"].map(key => second(key, load(key), 1_000));
+  while (contention() < 2) await setTimeout(1);
+  await setTimeout(1_200);
+  gate.resolve();
+  assert.deepEqual(await Promise.all([...owners, ...waiters]), ["slow", "usual", "slow", "usual"]);
+  assert.deepEqual(reads, ["slow", "usual", "usual"]);
+});
+
 test("a delayed cache miss does not start another lease command after the wait deadline", async (t) => {
   let monotonic = 0;
   let gets = 0;

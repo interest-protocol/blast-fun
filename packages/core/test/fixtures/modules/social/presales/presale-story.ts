@@ -325,8 +325,8 @@ async function seedSocialStory(
     const person = PRESALE_STORY_PEOPLE[key];
     const callsign = key === "kai" ? "kaimoreno" : person.name.toLowerCase().replace(/[^a-z]/g, "");
     await admin.query(
-      `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_handle, privacy, sharing_since, onboarded_at)
-         VALUES ($1, $2, $3, $4, $5, 'public', $6, $6)`,
+      `INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at)
+         VALUES ($1, $2, $3, $4, 'x-' || $5::text, $5, 'public', $6, $6)`,
       [PRESALE_STORY_ACCOUNTS[key], `did:privy:presale-story-${key}`, callsign, person.name, person.x, since],
     );
     await admin.query("INSERT INTO social_account_wallets (address, account_id, kind, verified_at) VALUES ($1, $2, 'slush', $3)", [

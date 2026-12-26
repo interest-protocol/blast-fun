@@ -86,3 +86,12 @@ test("v1 detail activity keeps amounts.usd at exactly two decimals; first-party 
   });
   assert.equal(detail.activity[0]!.amounts!.usd, "0.000999838", "first-party source data is preserved");
 });
+
+test("v1 names a sale's creator only when the account already named the wallet at the creation", () => {
+  const account = { callsign: "lucaromano" };
+  const creator = (value: unknown) => (v1PresaleDetail({ presale: {}, terms: null, creator: value }) as { creator: unknown }).creator;
+  assert.deepEqual(creator({ wallet: "0x1", account, named_at_creation: true }), { wallet: "0x1", account });
+  assert.deepEqual(creator({ wallet: "0x1", account, named_at_creation: false }), { wallet: "0x1", account: null }, "linked later: the website's name, not v1's");
+  assert.deepEqual(creator({ wallet: "0x1", account }), { wallet: "0x1", account }, "an older backend, which names by the v1 rule itself");
+  assert.equal(creator(null), null);
+});

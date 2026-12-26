@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { installTestDom, setInputValue, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { forgetTrades } from "../../../../../test/fixtures/social/forget-trades.ts";
 
 const { document, window } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { BuyModeFace } = await import("#web/components/blast-ui/blocks/home/desktop/BuyMode.tsx");
+const { MOST_BUYS, SETTLE_MS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
+const { setDevicePref } = await import("#web/components/blast-ui/device-prefs.ts");
 const { useKitPopoverTrigger } = await import("#web/components/blast-ui/kit/KitPopover.tsx");
 const { PRESET_DEFAULT_PREFS } = await import("#web/components/blast-ui/preset-prefs.ts");
 const { PresetPrefsProvider, usePresetPrefs } = await import("#web/components/blast-ui/use-preset-prefs.tsx");
@@ -15,11 +18,12 @@ const { useRankHold } = await import("#web/components/blast-ui/blocks/home/use-r
 const { RELOAD_MS, blastModeSwitch, turnOffBlastMode, useKeptBlastMode } = await import("#web/components/blast-ui/blocks/home/desktop/blast-mode-switch.ts");
 const { DesktopHeader } = await import("#web/components/blast-ui/blocks/home/desktop/DesktopHeader.tsx");
 const { HeaderExtrasProvider, usePublishHeaderExtras } = await import("#web/components/blast-ui/header-extras.tsx");
-const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
+const { showTrade } = await import("#web/components/blast-feel/trade-show.ts");
 const { HomeBlastBar } = await import("./HomeBlastBar.tsx");
+const { pressTrade, tradeRounds } = await import("../../trade/trade-rounds.ts");
 const { useBuyMode } = await import("./use-buy-mode.ts");
 const { useAmountDraft } = await import("./use-amount-draft.ts");
-const { SENT_MS, SETTLE_MS } = await import("./buy-mode-press.ts");
+const { SENT_MS } = await import("./buy-mode-press.ts");
 
 type Mode = ReturnType<typeof useBuyMode>;
 type Test = Pick<import("node:test").TestContext, "after" | "mock">;
@@ -60,7 +64,7 @@ async function open(t: Test) {
   t.after(async () => {
     await act(async () => root.unmount());
     turnOffBlastMode();
-    ownTrades.setState(new Map(), true);
+    forgetTrades();
     window.sessionStorage.clear();
   });
   const draw = (props: Draw = {}) => act(async () => root.render(<PresetPrefsProvider initial={PRESET_DEFAULT_PREFS}><Page {...props} /></PresetPrefsProvider>));
@@ -111,7 +115,7 @@ test("the key turns the mode on and off, and a coin takes a press only while it 
   assert.equal(await toggle(), "Blast mode on");
   assert.ok(face());
   const copy = page.querySelector("[data-copy]")!;
-  // Whoever pressed T by accident and clicks to open a coin: the bar is up and that click trades nothing.
+  // Whoever pressed B by accident and clicks to open a coin: the bar is up and that click trades nothing.
   assert.match(bar()?.textContent ?? "", /^Blast mode.*Left click.*Buy.*Right click.*Sell 25%.*Exit/);
   assert.equal(page.querySelector<HTMLInputElement>("[aria-label='SUI per click']")?.value, "2");
   await act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
@@ -242,6 +246,19 @@ test("the amount field keeps its keys until a coin is traded, and Escape leaves 
   assert.equal(on(), false);
 });
 
+test("Escape first takes out the buys that have not left, and the next one leaves the mode", async (t) => {
+  const { on, toggle } = await open(t);
+  await toggle();
+  const ends: string[] = [];
+  const shown = { side: "buy", coin: "cat", symbol: "CAT", wallet: "0xme", amount: "2 SUI" } as const;
+  await act(async () => { for (let count = 0; count < 2; count += 1) pressTrade({ shown, kit: { batch: async () => ({ refused: "never sent" }) } as never, isCurrentViewer: () => true, price: () => new Promise(() => {}), turn: () => {}, ended: ({ kind }) => { ends.push(kind); } }); });
+  const escape = () => act(async () => { document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }) as unknown as Event); });
+  await escape();
+  assert.deepEqual([on(), ends], [true, ["cancelled", "cancelled"]]);
+  await escape();
+  assert.equal(on(), false);
+});
+
 test("an empty amount goes with the bar: the mode starts again on the setting itself", async (t) => {
   const { bar, bought, mouse, quiet, row, seen, toggle } = await open(t);
   t.mock.method(document, "hasFocus", () => true);
@@ -285,12 +302,69 @@ test("the bar shows each coin's trade on its way, the last two and how many more
   for (const symbol of ["CAT", "DOG", "FOX", "OWL"]) await act(async () => { ends.push(showTrade({ side: "buy", coin: symbol, symbol, wallet: "0xme", amount: "2 SUI" })); });
   assert.deepEqual(shown(), ["F wait", "O wait"]);
   assert.match(bar()!.textContent, /\+2/);
-  await act(async () => { ends[0]!("confirmed"); ends[3]!("failed", "Price moved"); });
-  assert.deepEqual(shown(), ["F wait", "O failed"]);
-  const moved = () => [...bar()!.querySelectorAll("[data-balance][data-turn]")].map((balance) => `${balance.getAttribute("data-balance")} ${balance.getAttribute("data-turn")}`);
-  assert.deepEqual(moved(), ["SUI buy"], "the balance that paid says so");
-  await act(async () => ends[1]!("confirmed", undefined, "12.4\u00a0USDC"));
-  assert.deepEqual(moved(), ["USDC buy"], "the coin that really paid");
+  await act(async () => { ends[0]!("confirmed"); ends[2]!("unknown", "Couldn’t check the buy"); ends[3]!("failed", "Price moved"); });
+  assert.deepEqual(shown(), ["F unknown", "O failed"]);
+  const marked = [...bar()!.querySelectorAll("[data-end]")].map((trade) => trade.querySelector("svg") !== null);
+  assert.deepEqual(marked, [false, true], "a cross only for the one that failed");
+});
+
+/** Blast mode with these quick buys, none of which has its price yet. */
+async function gather(t: Test, symbols: readonly string[]) {
+  let now = 1_000;
+  t.mock.method(performance, "now", () => now);
+  const { bar, status, toggle } = await open(t);
+  await toggle();
+  const ended: string[] = [];
+  const priceless = new Map<string, () => void>();
+  t.after(() => act(async () => priceless.forEach((fail) => fail())));
+  for (const symbol of symbols) await act(async () => pressTrade({
+    shown: { side: "buy", coin: symbol, symbol, wallet: "0xme", amount: "2 SUI" }, kit: { batch: async () => ({ refused: "no wallet here" }) },
+    isCurrentViewer: () => true, turn: () => {}, ended: ({ kind }) => ended.push(`${symbol} ${kind}`),
+    price: () => new Promise<never>((_, refuse) => { priceless.set(symbol, () => refuse(new Error("no price"))); }),
+  }));
+  const waiting = () => [...bar()!.querySelectorAll<HTMLElement>('[aria-label^="Take "]')];
+  return {
+    ended, status, waiting,
+    /** Its price does not come, so it leaves by itself. */
+    fail: (symbol: string) => act(async () => priceless.get(symbol)!()),
+    click: (at: number, detail = 1) => act(async () => { waiting()[at]!.dispatchEvent(testEvent("click", { detail, timeStamp: now })); }),
+    settle: () => { now += SETTLE_MS; },
+  };
+}
+
+test("a quick buy that still waits is taken out on the bar: one click takes one, also a double click, and the keyboard goes on to the next", async (t) => {
+  const { click, ended, settle, status, waiting } = await gather(t, ["CAT", "DOG", "FOX", "OWL"]);
+  assert.deepEqual([waiting().map((button) => button.getAttribute("aria-label")), status()], [["Take CAT out", "Take DOG out", "Take FOX out", "Take OWL out"], "4 buys · CAT, DOG, FOX, OWL"]);
+  settle();
+  await click(1);
+  settle();
+  await click(1, 2);
+  assert.deepEqual([ended, status()], [["DOG cancelled"], "3 buys · CAT, FOX, OWL"]);
+  await act(async () => waiting()[1]!.focus());
+  await click(1, 0);
+  assert.deepEqual([ended, document.activeElement?.getAttribute("aria-label")], [["DOG cancelled", "FOX cancelled"], "Take OWL out"]);
+  settle();
+  await click(0);
+  assert.equal(waiting().length, 0, "a coin alone looks as it always did");
+});
+
+test("a click right after the waiting coins moved by themselves takes none out: another one may stand under the mouse", async (t) => {
+  const { click, ended, fail, settle } = await gather(t, ["CAT", "DOG", "OWL", "FOX"]);
+  settle();
+  await fail("FOX");
+  await click(0);
+  assert.deepEqual(ended, ["FOX failed"], "CAT moved to where DOG stood");
+  settle();
+  const out = { id: -1, phase: "done", asks: false, walletName: null, coins: [{ id: -2, state: "bought", side: "buy", coin: "ANT", symbol: "ANT", amount: "2 SUI" }] } as const;
+  const show = (round: typeof out | null) => act(async () => tradeRounds.setState((all) => new Map(all).set("0xme", { ...all.get("0xme")!, out: round }), true));
+  await show(out);
+  settle();
+  await show(null);
+  await click(0);
+  assert.deepEqual(ended, ["FOX failed"], "the one before them went, and their words came");
+  settle();
+  await click(0);
+  assert.deepEqual(ended, ["FOX failed", "CAT cancelled"]);
 });
 
 test("no coin moves while the mouse is over the list: a new order, a new coin and one that left all wait", async (t) => {
@@ -413,7 +487,58 @@ test("the mode never passes to another wallet, and a reload while a trade is on 
   assert.equal(on(), false, "no coin would know of the trade");
 });
 
-test("a trade shows on its coin from the click to the answer, and a second click meanwhile buys nothing", async (t) => {
+test("a click buys again while the buys before it are on their way, a sale waits for them, and Settings can prevent the second buy", async (t) => {
+  t.after(() => setDevicePref("oneBuy", false));
+  t.mock.method(document, "hasFocus", () => true);
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const { mouse, notes, row, seen, sent, status, toggle } = await open(t);
+  const cat = { side: "buy", coin: "cat", symbol: "CAT", wallet: "0xme", amount: "2 SUI" } as const;
+  await toggle();
+  now += SETTLE_MS;
+  await seen();
+  const click = (buttons = 1, button = 0) => act(async () => { mouse(row("cat"), "pointerdown", buttons, button); mouse(row("cat"), "pointerup", 0, button); });
+  /** The note went, and the coin says again what is on its way. */
+  const noteGone = async () => {
+    await waitFor(() => /^(Still b|B)uying/.test(status() ?? ""), "the note to go");
+    await seen();
+  };
+  const ends: ReturnType<typeof showTrade>[] = [];
+  // In one go, with no pause for the coin to settle: as fast as a hand clicks.
+  for (let count = 0; count < MOST_BUYS; count += 1) {
+    await click();
+    await act(async () => { ends.push(showTrade(cat)); });
+  }
+  assert.equal(sent.length, MOST_BUYS);
+  assert.equal(status(), `Buying ${MOST_BUYS} × 2 SUI · CAT`);
+  assert.equal(row("cat").getAttribute("data-buy-mode-coin"), "", "and that is the most");
+  await click();
+  assert.deepEqual([sent.length, notes.at(-1)], [MOST_BUYS, `${MOST_BUYS} buys on their way, wait for one · CAT`]);
+  await noteGone();
+  await act(async () => { for (const end of ends.slice(1)) end("confirmed"); });
+  await click(2, 2);
+  assert.equal(notes.at(-1), "Sell it after the buy · CAT");
+  await noteGone();
+  assert.equal(row("cat").getAttribute("data-buy-mode-coin"), "buys");
+
+  await act(async () => setDevicePref("oneBuy", true));
+  assert.equal(row("cat").getAttribute("data-buy-mode-coin"), "");
+  now += SETTLE_MS;
+  await click();
+  assert.deepEqual([sent.length, notes.at(-1)], [MOST_BUYS, "Already buying, one click is enough · CAT"]);
+  await noteGone();
+  await act(async () => { ends[0]!("confirmed"); });
+  assert.equal(status(), `Bought ${MOST_BUYS} × 2 SUI · CAT`);
+  await click();
+  assert.deepEqual([sent.length, notes.at(-1)], [MOST_BUYS, "Click again · CAT"], "what stood in the way just went, so it settles first");
+  await waitFor(() => status()?.startsWith("Click again") === false, "the note to go");
+  await seen();
+  now += SETTLE_MS;
+  await click();
+  assert.equal(sent.length, MOST_BUYS + 1, "the next buy goes once the last one is done");
+});
+
+test("a trade shows on its coin from the click to the answer, and while it is a sale a click buys nothing", async (t) => {
   t.mock.method(document, "hasFocus", () => true);
   let now = 0;
   t.mock.method(performance, "now", () => now);
@@ -431,14 +556,15 @@ test("a trade shows on its coin from the click to the answer, and a second click
   assert.equal(page.querySelector("[data-copy]")!.hasAttribute("inert"), false);
   now += SETTLE_MS;
   const click = () => act(async () => { mouse(row("cat"), "pointerdown", 1); mouse(row("cat"), "pointerup"); });
+  await act(async () => { end = showTrade({ ...cat, side: "sell", amount: "25%" }); });
   await click();
   assert.deepEqual(sent, []);
-  assert.equal(status(), "Already buying, one click is enough · CAT");
+  assert.equal(status(), "Buy it after the sale · CAT");
   await act(async () => { end("confirmed"); });
   await waitFor(() => is() === "done", "the answer in the place of the note");
-  assert.equal(status(), "Bought 2 SUI · CAT");
+  assert.equal(status(), "Sold 25% · CAT");
   await act(async () => { end = showTrade(cat); end("failed", "Price moved, nothing bought"); });
-  assert.equal(face()?.textContent, "CPrice moved, nothing bought");
+  assert.deepEqual([is(), face()?.textContent], ["failed", "CPrice moved, nothing bought"]);
   await seen();
   now += SETTLE_MS;
   await click();
@@ -448,9 +574,9 @@ test("a trade shows on its coin from the click to the answer, and a second click
   assert.deepEqual(sent, [], "and one made before the eye saw it go");
   await quiet();
   await act(async () => { end = showTrade(cat); end("unknown", "Couldn’t check the buy"); });
-  assert.equal(face()?.textContent, "CCouldn’t check the buy", "nobody saw it done, so it does not say Bought");
+  assert.deepEqual([is(), face()?.textContent], ["note", "CCouldn’t check the buy"], "nobody saw it done or fail, so it says neither");
   // The reason goes by itself, right under the mouse.
-  await act(async () => ownTrades.setState(new Map(), true));
+  await act(async () => forgetTrades());
   await click();
   assert.deepEqual(sent, []);
   now += SETTLE_MS;

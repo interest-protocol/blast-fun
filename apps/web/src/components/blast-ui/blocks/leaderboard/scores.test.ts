@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { homeTradersPageSchema } from "@blast/core/modules/social/contracts/home-schemas.ts";
-import {
-  account,
-  accountScore,
-  board,
-  clockMs,
-} from "./example-board.ts";
+import { account, board, clockMs, heldCoin, miraResults } from "./example-board.ts";
 import {
   STALE_PNL_MS,
   accountPlayer,
@@ -15,6 +10,7 @@ import {
   money,
   noHoldings,
   pnlAsOf,
+  resultsNow,
   tied,
 } from "./scores.ts";
 
@@ -56,38 +52,26 @@ test("a zero is never signed", () => {
   assert.equal(money("-0.01"), "−$0.01");
 });
 
-test("an account sums its shared wallets' scores and keeps only a fresh, public figure", () => {
-  const scores = [
-    accountScore,
-    { ...accountScore, realizedUsd: null, buys: 4, sells: 3, wins: 2, losses: 0 },
-    { ...accountScore, realizedUsd: "-0.22", smart: false },
-  ];
-  const mira = accountPlayer(board.traders[0]!, scores, clockMs)!;
+test("an account keeps only a fresh, public figure", () => {
+  const mira = accountPlayer(board.traders[0]!, clockMs)!;
   assert.deepEqual(mira, {
     wallet: null,
     callsign: "mira",
     name: "Mira",
     avatarUrl: null,
-    smart: true,
-    realizedUsd: "654",
-    buys: 10,
-    sells: 7,
-    wins: 4,
-    losses: 2,
     rank: 1,
     pnlUsd: "1654321.22",
   });
-  assert.equal(accountPlayer(board.traders[0]!, [], clockMs), undefined);
   const unranked = account(9, "nobody", "5.00", { rank: null });
-  assert.equal(accountPlayer(unranked, scores, clockMs)!.rank, 0);
+  assert.equal(accountPlayer(unranked, clockMs)!.rank, 0);
   const stale = account(5, "late", "9.00", {
     pnl_as_of_ms: clockMs - STALE_PNL_MS - 1,
   });
-  assert.equal(accountPlayer(stale, scores, clockMs)!.pnlUsd, null);
+  assert.equal(accountPlayer(stale, clockMs)!.pnlUsd, null);
   const hidden = account(5, "shy", "9.00", {
     portfolio: { public: false, value_usd: null, pnl_usd: "9.00" },
   });
-  assert.equal(accountPlayer(hidden, scores, clockMs)!.pnlUsd, null);
+  assert.equal(accountPlayer(hidden, clockMs)!.pnlUsd, null);
 });
 
 test("an account without holdings to show says why, and says nothing when they were not read", () => {
@@ -97,4 +81,36 @@ test("an account without holdings to show says why, and says nothing when they w
   assert.equal(of("9.00", { holdings_public: false, holdings_total: 0 }), "Private");
   assert.equal(of("9.00", { portfolio: { public: false, value_usd: null, pnl_usd: "9.00" } }), "Private");
   assert.equal(of("9.00", { holdings: undefined, holdings_total: undefined }), null);
+});
+
+test("the three sums still give the figure when prices move, and a coin outside the list keeps its part", () => {
+  const holding = {
+    usd: "1000.00",
+    total: 3,
+    coins: [
+      // A million bought for $5,000, and as many again received: only the bought part gains.
+      heldCoin("PIP", 1, "3000.00", { cost_usd: "5000.00", value_usd: "16000.00", balance: "2" + "0".repeat(15) }),
+      heldCoin("GIFT", 2, "0.00", { cost_usd: "0", value_usd: "10.00", bought: "0" }),
+    ],
+  };
+  const results = { ...miraResults, holding };
+  const at = (price: string | null) => resultsNow(results, (coin) => coin.endsWith("PIP") ? { price, cap: 4_000_000 } : undefined);
+
+  const moved = at("0.004");
+  const [pip, gift] = moved.holding.coins;
+  assert.equal(pip!.value_usd, "8000.00");
+  assert.equal(pip!.pnl_usd, "-1000.00");
+  // Bought at $0.005 a coin, a quarter over today's cap.
+  assert.equal(pip!.entryCap, 5_000_000);
+  assert.equal(gift!.value_usd, "10.00");
+  assert.equal(moved.holding.usd, "-3000.00", "the third coin's −$2,000 stays in the sum");
+  assert.equal(moved.pnlUsd, "1647774.22");
+
+  // A price of zero is a price nobody knows, not a coin that lost it all.
+  for (const unknown of [null, "0"]) {
+    const unpriced = at(unknown);
+    assert.equal(unpriced.holding.usd, "1000.00");
+    assert.equal(unpriced.holding.coins[0]!.pnl_usd, "3000.00");
+    assert.equal(unpriced.holding.coins[0]!.entryCap, null);
+  }
 });

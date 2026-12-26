@@ -5,11 +5,11 @@ import { coinGain, portfolioCoinOf } from "../desktop/desktop-home-model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
+import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
 import {
-  atomsDecimal,
   boardCoin,
   boardPlan,
   keptPlans,
@@ -133,7 +133,7 @@ test("the profile reads a small position's percent as the coin page does, before
   assert.equal(coinGain(liveCoin({ ...joey, basis_usd: "0.00", basis_usd_exact: "0", pnl_usd: null, pnl_multiple: null }, 0.2)), null);
 });
 
-test("live totals use one wallet snapshot and keep the compact 24-hour calculation", () => {
+test("live totals use one wallet snapshot, and the 24-hour figure moves by the same dollars", () => {
   const wallet = { status: "ready", checkpoint: "100", as_of_ms: 100 } as const;
   const cash = { sui: { atoms: "10000000000", usd: "30.00" }, usdc: { atoms: "0", usd: "0.00" } };
   const full: SocialPortfolio = {
@@ -154,14 +154,29 @@ test("live totals use one wallet snapshot and keep the compact 24-hour calculati
   const recent = { portfolio: full, updatedAt: 200, summaryUpdatedAt: 150 };
   const live = liveSummary(compact, snapshot, prices, key, recent);
   assert.equal(live.status === "ready" && live.summary.total_usd, 1130);
-  assert.deepEqual(live.status === "ready" && live.summary.today, rolling);
-  for (const stale of [{ ...full, prices_as_of_ms: 99 }, { ...full, wallet_sync: { ...wallet, checkpoint: "99" } }]) {
+  // The coin is up $100 since the read: $45 over 24 hours is $145, on the $985 the wallet was worth then.
+  assert.deepEqual(live.status === "ready" && live.summary.today, { usd: 145, pct: 145 / 985 * 100 });
+  const quiet = liveSummary(compact, snapshot, new Map(), key, recent);
+  assert.deepEqual(quiet.status === "ready" && quiet.summary.today, rolling, "no price moved");
+  // The full read is asked after the short one, so on the real server it is a few checkpoints newer. "101" is more than
+  // "99" as a number, not as text.
+  const older = { ...snapshot, wallet_sync: { ...wallet, checkpoint: "99" } };
+  const ahead = { ...recent, portfolio: { ...full, wallet_sync: { ...wallet, checkpoint: "101" } } };
+  const totals = [1.1, 1.2].map((price) => liveSummary(compact, older, new Map([[STONE, price]]), key, ahead));
+  assert.deepEqual(totals.map((state) => state.status === "ready" && state.summary.total_usd), [1130, 1230], "a coin's price moves the total");
+  assert.deepEqual(totals.map((state) => state.status === "ready" && state.summary.today), [145, 245].map((usd) => ({ usd, pct: usd / 985 * 100 })));
+  // A read's price time is its oldest coin's, so of two reads asked together either can have the older one.
+  const early = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: { ...full, prices_as_of_ms: 99 } });
+  assert.equal(early.status === "ready" && early.summary.total_usd, 1130, "a full read with older prices moves the total");
+  const behind = { ...full, wallet_sync: { ...wallet, checkpoint: "99" } };
+  const unknown = { ...full, wallet_sync: { ...wallet, checkpoint: null } };
+  for (const stale of [behind, unknown, { ...full, prices_as_of_ms: null }]) {
     const unchanged = liveSummary(compact, snapshot, prices, key, { ...recent, portfolio: stale });
     assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
   }
   const withdrawn = liveSummary(compact, {
     ...snapshot, balances: { ...cash, usdc: { atoms: "5000000", usd: "5.00" } },
-  }, new Map([[SUI_COIN_TYPE, null]]), key, { ...recent, portfolio: { ...full, prices_as_of_ms: 99 } });
+  }, new Map([[SUI_COIN_TYPE, null]]), key, { ...recent, portfolio: behind });
   assert.equal(withdrawn.status, "ready");
   if (withdrawn.status === "ready") {
     assert.equal(withdrawn.summary.total_usd, null);
@@ -169,7 +184,7 @@ test("live totals use one wallet snapshot and keep the compact 24-hour calculati
     assert.equal(withdrawn.summary.today, null);
     assert.deepEqual(withdrawn.summary.wallet?.sui, { units: 10, usd: null });
   }
-  const cached = { ...recent, portfolio: { ...full, prices_as_of_ms: 100 }, updatedAt: 149 };
+  const cached = { ...recent, updatedAt: 149 };
   const unchanged = liveSummary(compact, snapshot, prices, key, cached);
   assert.equal(unchanged.status === "ready" && unchanged.summary.total_usd, 1045);
 });
@@ -190,9 +205,6 @@ test("a preset sells its share in atoms, and Max is the whole balance exactly", 
   assert.equal(sellAtoms("1000000001", 25, coin), 250000000n);
   assert.equal(sellAtoms("1000000001", 100, "0x2::sui::SUI"), 980000001n, "SUI keeps the network fee");
   assert.equal(sellAtoms("1", 100, "0x2::sui::SUI"), 0n);
-  assert.equal(atomsDecimal(250000000n, 6), "250");
-  assert.equal(atomsDecimal(1000000001n, 6), "1000.000001");
-  assert.equal(atomsDecimal(5n, 0), "5");
 });
 
 test("a figure flashes only when it moves a cent, in its direction; first sight is quiet", () => {
@@ -227,11 +239,20 @@ test("the wallet sheet lists cash and then every coin, so its lines add up to th
   assert.deepEqual(rows[0], { key: "SUI", symbol: "SUI", pay: "SUI", amount: "140.1", usd: "$507.16" });
   // Dust reads as the amount it is, never 0.00, and no price means no dollar figure.
   assert.deepEqual(rows[1], { key: "USDC", symbol: "USDC", pay: "USDC", amount: "0.0004", usd: null });
-  assert.deepEqual(rows[2], { key: STONE, symbol: "STONE", icon: null, amount: "1,000", usd: "$1,000.00", gain: { pct: "+25.0%", dir: "up" } });
+  assert.deepEqual(rows[2], { key: STONE, symbol: "STONE", verified: false, icon: null, amount: "1,000", usd: "$1,000.00", gain: { pct: "+25.0%", dir: "up" } });
   assert.equal(rows[3]?.usd, null);
   // Hidden amounts hide every line, and there are no lines before the balances are read.
   assert.deepEqual([...new Set(walletBalances(WALLET, [COIN], true).map((row) => row.amount))], ["\u2022\u2022\u2022\u2022"]);
   assert.deepEqual(walletBalances({ total_usd: 1, today: null }, [COIN], false), []);
+});
+
+test("both wallet lists take a coin's check from our coin list or the team, never from its ticker", () => {
+  const listed = { ...COIN, coin_type: listedType("BELL"), symbol: "BELL" };
+  const held = [listed, { ...COIN, verified_team: true as const }, { ...listed, coin_type: "0xbad::bell::BELL" }];
+  const marks = ({ verified, verifiedCommunity }: Readonly<{ verified?: boolean; verifiedCommunity?: boolean }>) => [verified, verifiedCommunity];
+  const expected = [[false, true], [true, undefined], [false, undefined]];
+  assert.deepEqual(held.map((coin) => marks(portfolioCoinOf(coin, false))), expected, "the drawer");
+  assert.deepEqual(walletBalances(WALLET, held, false).slice(2).map(marks), expected, "the phone's sheet");
 });
 
 test("a holder still sees a coin that Home's lists leave out for its name", () => {

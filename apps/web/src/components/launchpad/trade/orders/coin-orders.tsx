@@ -15,7 +15,7 @@ import { compactFigure } from "#web/lib/market-format.ts";
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { pastDcaOrders, pastLimitOrders, sameCoin, type DcaOrder, type LimitOrder } from "./aftermath-orders.ts";
 import { capAt, capText, everySpan, moveText, shortSpan, type OrderMarket, type OrderSide } from "./order-math.ts";
-import { publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
+import { pauseMarket, publishMarket, useMarketFigures, useOrderSigner } from "./order-store.ts";
 import { cancelOpenOrder, ensureCredential, useCoinOrders, useRefreshOrders, type OpenOrders } from "./use-orders.ts";
 
 const OrderHistory = lazy(() => import("./OrderBook.tsx"));
@@ -48,9 +48,8 @@ export function useCoinOrdersLink({ coinType: pageCoin, quoteType, capUsd, quote
   const quoteDecimals = units?.quoteDecimals ?? 0;
   useEffect(() => {
     if (!coinType) return;
-    publishMarket(coinType, live && quoteType
-      ? { observed: Date.now(), cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } }
-      : null);
+    if (live && quoteType) publishMarket(coinType, { observed: Date.now(), cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } });
+    else pauseMarket(coinType);
   }, [coinType, live, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
   useEffect(() => () => { if (coinType) publishMarket(coinType, null); }, [coinType]);
   if (!placed || !coinType || !units) return null;

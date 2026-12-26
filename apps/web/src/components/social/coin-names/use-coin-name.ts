@@ -56,15 +56,13 @@ export function useBoughtName(coin: PromotedCoin | null): string | null {
 /**
  * `paying`: what the payment under way, or one without an answer, was asked for. The form shows it until that ends,
  * whatever the price is by then.
- * `until`: the year's last day, formatted when the purchase lands (an event, so never during a server render).
  */
 type Phase = Readonly<{
   step: string;
   failure: CoinNameFailure | null;
   paying?: CoinNameSale;
-  bought: Readonly<{ record: CoinNameRecord; until: string }> | null;
 }>;
-const READY: Phase = { step: "", failure: null, bought: null };
+const READY: Phase = { step: "", failure: null };
 
 const UNTIL = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -99,29 +97,32 @@ export function useCoinNameDraft(symbol: string) {
   const [name, setName] = useState(first);
   const [phase, setPhase] = useState(READY);
   const waiting = phase.step !== "" || phase.failure?.unanswered !== undefined;
+  /** The next name starts from the ticker again. */
+  const reset = () => {
+    setName(first);
+    setPhase(READY);
+  };
   return {
-    name, setName, phase, setPhase,
+    name, setName, phase, setPhase, reset,
     /** Something about a payment is still to be seen, so the form stays within reach though the sale closed. */
     unseen: waiting || phase.failure !== null,
     /** The buyer closed the form. */
-    leave: () => {
-      if (waiting) return;
-      setName(first);
-      setPhase(READY);
-    },
+    leave: () => { if (!waiting) reset(); },
   };
 }
 
 /**
- * Buying a name: the form's props through picking, paying and the bought
- * state, and the Privy signer bridge's callback. The money path is `buyCoinName`.
+ * Buying a name: the form's props through picking and paying, and the Privy
+ * signer bridge's callback. The money path is `buyCoinName`.
  */
-export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
+export function useCoinNamePurchase({ coin, offer, onSale, draft, onBought }: Readonly<{
   coin: ComponentProps<typeof CoinNameForm>["coin"];
   offer: CoinNameSale;
   /** False once the sale closed under an open form, which still shows its last offer. */
   onSale: boolean;
   draft: ReturnType<typeof useCoinNameDraft>;
+  /** The name is the buyer's: the form has nothing left to do. */
+  onBought: () => void;
 }>): Readonly<{
   bridge: ReturnType<typeof useServerPayer>["bridge"];
   form: ComponentProps<typeof CoinNameForm>;
@@ -132,7 +133,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   const openSignIn = useOpenSignIn();
   const { bridge, payer } = useServerPayer();
   const toast = useToast();
-  const { name, setName, phase, setPhase } = draft;
+  const { name, setName, phase, setPhase, reset } = draft;
   const holds = useBalanceCheck();
   const terms = phase.paying ?? offer;
   const issue = coinNameIssue(name, symbol);
@@ -159,6 +160,13 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
     finish(await checkCoinName({ getAccessToken }, order, name, symbol));
   }
 
+  /** The corner message of a confirmed name, with its payment and its link to share. */
+  function tellOwned({ name: owned, digest }: CoinNameRecord, sub: string) {
+    const copy = () => void navigator.clipboard.writeText(coinNameUrl(owned))
+      .then(() => toast("Copied coin link", { sub: COIN_ADDRESS + owned }), () => toast("Couldn’t copy. Select the text instead.", { tone: "error" }));
+    toast(`You own ${owned}`, { sub, transaction: { digest, status: "confirmed" }, also: { label: "Copy link", onClick: copy } });
+  }
+
   function finish(outcome: CoinNameOutcome) {
     const landed = "bought" in outcome ? outcome.bought : outcome.earlier;
     if (landed) {
@@ -177,10 +185,7 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
     } else if ("error" in outcome && outcome.error.includes("coin_name_price_changed")) {
       void queries.invalidateQueries({ queryKey: ["coin-name", coinKey] });
     }
-    if ("error" in outcome && outcome.earlier) {
-      const { name: earlier, digest } = outcome.earlier;
-      toast(`You own ${earlier}`, { sub: "Your earlier payment went through.", transaction: { digest: digest, status: "confirmed" } });
-    }
+    if ("error" in outcome && outcome.earlier) tellOwned(outcome.earlier, "Your earlier payment went through.");
     if ("error" in outcome && blockedBy(outcome) === "sale") {
       // The server knows better than the last read or one under way; the next read may know better than this answer.
       void queries.cancelQueries({ queryKey: ["coin-name", coinKey], exact: true });
@@ -188,9 +193,9 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
       return setPhase(READY);
     }
     if ("error" in outcome) return setPhase({ ...READY, failure: outcome, paying: outcome.unanswered ? terms : undefined });
-    const { bought } = outcome;
-    toast(`You own ${bought.name}`, { sub: COIN_ADDRESS + bought.name, transaction: { digest: bought.digest, status: "confirmed" } });
-    setPhase({ ...READY, bought: { record: bought, until: bought.ends_at_ms === null ? "" : coinNameUntil(bought.ends_at_ms) } });
+    reset();
+    onBought();
+    tellOwned(outcome.bought, COIN_ADDRESS + outcome.bought.name);
   }
 
   // Only another read clears it: no other name changes the buyer's balance.
@@ -209,24 +214,16 @@ export function useCoinNamePurchase({ coin, offer, onSale, draft }: Readonly<{
   const sentOrder = phase.failure?.unanswered;
   const button = failedButton(phase.failure, () => void recheck());
   const closed = !onSale && sentOrder === undefined;
-  const record = phase.bought?.record ?? null;
-  const shown = record?.name ?? name;
   return {
     bridge,
     form: {
-      coin, name: shown, availability, price: promotionPrice(terms), days: terms.days, signedIn,
+      coin, name, availability, price: promotionPrice(terms), days: terms.days, signedIn,
       onName: (next) => { setName(next); if (!phase.step && !isShort) setPhase(READY); },
-      problem: issue && !record ? coinNameProblem(issue, name, tickerStem(symbol)) : null,
+      problem: issue ? coinNameProblem(issue, name, tickerStem(symbol)) : null,
       step: phase.step, error: failureText(phase.failure, closed),
       press: button.press,
       block: closed ? { reason: NAMES_CLOSED, goTo: () => void recheck() } : button.block,
       onPay: () => void (sentOrder === undefined || !signedIn ? pay() : check(sentOrder)),
-      bought: phase.bought && record ? {
-        until: phase.bought.until,
-        digest: record.digest,
-        onCopy: () => void navigator.clipboard.writeText(coinNameUrl(shown))
-          .then(() => toast("Copied coin link", { sub: COIN_ADDRESS + shown }), () => toast("Couldn’t copy. Select the text instead.", { tone: "error" })),
-      } : null,
     },
   };
 }

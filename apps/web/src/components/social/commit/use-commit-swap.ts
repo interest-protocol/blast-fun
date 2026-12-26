@@ -8,7 +8,7 @@ import { tradeQuoteReader, type TradeQuoteRequester } from "../trades/trades-cli
 import { canTrade } from "../coins/swap-model";
 import { requestTradeQuote } from "../trades/trades-client";
 import { paymentRequest } from "./commit-payment";
-import { paymentStatus, paymentStatusMessage } from "./payment-status";
+import { paymentStatus } from "./payment-status";
 import { useSocialViewer } from "../SignInGate";
 import { useTradeQuoteQuery, type TradeQuoteTimers } from "../trade/trade-quote-query";
 
@@ -23,9 +23,8 @@ export function useCommitSwap(coin: WalletCoinView | null, quoteCoin: WalletCoin
   const snapshot = useTradeQuoteQuery({ read: tradeQuoteReader(requester ?? read), request, held, ...(timers ? { timers } : {}), scope });
   const { nowMs } = snapshot;
   const refresh = () => snapshot.refresh({ cancel: true });
-  const quote = snapshot.quote;
   const state = active && coin && !canTrade(coin) ? "unsupported" : paymentStatus(snapshot, request, nowMs, held);
-  const ready = state === "ready";
-  const message = paymentStatusMessage(state, coin?.symbol ?? "this coin", quoteCoin.symbol);
-  return { quote, ready, message, atoms, state, refresh, loading: snapshot.loading };
+  // An answer that is not for this amount and coin has no figure to show.
+  const quote = state === "temporary-error" ? null : snapshot.quote;
+  return { quote, ready: state === "ready", atoms, state, refresh, loading: snapshot.loading };
 }

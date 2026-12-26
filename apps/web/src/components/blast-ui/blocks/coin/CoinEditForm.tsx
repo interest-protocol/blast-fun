@@ -37,7 +37,7 @@ export function CoinEditForm({ draft, setDraft, symbol, coinType, iconUrl, probl
   const id = useId();
   return <form className={styles.form} {...mainActionForm}>
     <div className={styles.identity}>
-      <CoinMark coin={{ key: coinType, coinType, iconUrl }} size={44} />
+      <CoinMark coin={{ key: coinType, coinType, symbol, iconUrl }} size={44} />
       <div><strong>${symbol}</strong><p>The ticker is permanent.</p></div>
     </div>
     <fieldset disabled={!!status || pending}>

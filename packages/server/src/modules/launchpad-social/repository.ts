@@ -1,3 +1,4 @@
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import type { Disclosure } from "@blast/core/modules/launchpad-social/post-contract.ts";
 import type { QueryResultRow } from "pg";
 
@@ -169,7 +170,7 @@ export async function checkLaunch(
      LEFT JOIN (
        SELECT p.coin_type, c.creator
        FROM chain_read_v1.pools p
-       JOIN chain_read_v1.coins c ON c.coin_type = p.coin_type
+       JOIN chain_read_v1.coins c ON c.coin_type = p.coin_type AND ${liveOriginSql("p.coin_type", "p.quote_type")}
        WHERE p.pool_key = 'blast_curve:' || $1 AND p.venue = 'blast_curve'
      ) l ON TRUE`,
     [launchId],

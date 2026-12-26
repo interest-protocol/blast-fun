@@ -5,9 +5,9 @@ import { CHART_CONTROLS_COOKIE, CHART_RANGES, LIVE_CHART_INTERVALS, chartSearch,
 
 import { listOriginHistoryState } from "#web/components/blast-ui/list-restoration.ts";
 
-type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "large-trades" | "smart-money" | "trader-marks" | "average-levels"
-  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "indicators";
-export type ShownPreference = Extract<Preference, "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry">;
+type Preference = "controls" | "unit" | "wallet-tags" | "dev-trades" | "followed-trades" | "large-trades" | "smart-money"
+  | "min-trade" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry" | "overlays" | "indicators";
+export type ShownPreference = Extract<Preference, "overlays" | "own-trades" | "key-ath" | "key-graduation" | "phone-key-graduation" | "key-entry">;
 
 function snapshot(name: Preference): string {
   try {

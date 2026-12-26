@@ -4,14 +4,22 @@ import { createContext, useContext, useSyncExternalStore, type ReactNode } from 
 
 import { MAYAN_BRIDGE_OUT_DEV_ORIGIN } from "@blast/core/modules/social/contracts/mayan-bridge-chains.ts";
 
+import { WalletTabs } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 
 const BridgeContext = createContext(false);
 const BridgeOutContext = createContext(false);
 
-/** Whether the server turned Bridge to Sui on. */
+const WITHOUT_BRIDGE = ["deposit", "withdraw"] as const;
+const WITH_BRIDGE = [...WITHOUT_BRIDGE, "bridge"] as const;
+
+/** Whether the server turned Bridge to Sui on. Off, the wallet offers no way to it. */
 export function BridgeProvider({ enabled, reverseEnabled = false, children }: Readonly<{ enabled: boolean; reverseEnabled?: boolean; children: ReactNode }>) {
-  return <BridgeContext value={enabled}><BridgeOutContext value={reverseEnabled}>{children}</BridgeOutContext></BridgeContext>;
+  return <BridgeContext value={enabled}>
+    <BridgeOutContext value={reverseEnabled}>
+      <WalletTabs value={enabled ? WITH_BRIDGE : WITHOUT_BRIDGE}>{children}</WalletTabs>
+    </BridgeOutContext>
+  </BridgeContext>;
 }
 
 const subscribeOrigin = () => () => undefined;

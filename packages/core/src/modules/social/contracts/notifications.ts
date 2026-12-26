@@ -20,23 +20,23 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   Both answer `notification-unread-response`; repeating either is harmless.
  *
  * Passing curves=1 on page, unread and mark-read requests includes Blast
- * launches. Passing signals=1 on unread and mark-read requests counts signals
- * (the rows of the Signals page, `signals.ts`) instead of notifications, and
- * includes Blast launches as curves=1 does.
+ * curve trades (follow), 90% bonding (fill) and completed bonds (graduated).
+ * Without it the legacy response and read watermark remain unchanged.
+ * Passing signals=1 on unread and mark-read requests counts signals (the rows
+ * of the Signals page, `signals.ts`) instead of notifications.
  *
  * Kinds and the switch (`social_notification_preferences`, 0059) that turns
  * each source off:
  *
  * | kind | source | switch |
  * | --- | --- | --- |
- * | `fill` | a followed or backed sale passes a backer milestone (`participant_milestones`) or 80% of its target | `almost_full` |
- * | `follow` | an account the recipient follows, or the dev of a coin the recipient follows, acts: a trade, a launch, a creator fee or cap claim, a vesting or vesting claim, an airdrop or transfer (`data.action`). One row per event however many follows reach it | `people_you_follow` |
+ * | `fill` | a backed sale passes a backer milestone (`participant_milestones`) or 80% of its target | `almost_full` |
+ * | `follow` | an account the recipient follows commits, named by the naming rule | `people_you_follow` |
  * | `claim` | a backed sale migrates (tokens) or is cancelled (refunds), not yet claimed | `claims_open` |
  * | `funded` | a backed sale is funded | `funded` |
- * | `soon` | a followed sale opens within the hour (`opens_soon`); a backed open sale closes within the hour (`last_hour`) | `opens_soon`, `last_hour` |
+ * | `soon` | a followed sale opened (always sent); a backed open sale closes within the hour | `last_hour` |
  * | `unlock` | a backed sale's team vesting starts within the lead time | `unlocks` |
  * | `call_up` | a sale the recipient called (a named commit, OA-9) trades past +50%, +100%, +200%, +500% or +1,000% over its entry price, the highest threshold crossed and only once each | `call_moves` |
- * | `graduated` | a coin's curve fills and it trades on a pool: everyone who bought it on its curve and everyone following it, once each | `funded` |
  */
 
 export const NOTIFICATION_KINDS = [
@@ -49,27 +49,6 @@ export const NOTIFICATION_KINDS = [
   "call_up",
   "graduated",
 ] as const;
-
-/**
- * The kinds V2 writes and reads. Curve coins: `follow` and `graduated` (Jose,
- * 2026-12-11). Every other coin action (sells, launches, creator claims,
- * vesting, airdrops; Jose, 2026-12-18) is a `follow` too, so no tab open on an
- * older bundle meets a kind it cannot parse. Presales tell their backers whether they succeeded or failed
- * (Jose, 2026-12-17): `funded`, and `claim` for tokens or a refund. The other
- * presale kinds (`fill`, `soon`, `unlock`) are not generated, and neither is
- * `call_up`, whose entry price came from a sale's claims; rows written before
- * that stay in the table until retention clears them and the reads leave them
- * out.
- *
- * A tab already open on the previous bundle cannot read a page that carries
- * `graduated` or `coin`: the item schema is strict and its kind enum had
- * neither, so one such item makes that tab reject the whole page until it
- * reloads. The page's own error state offers a retry, which does not help
- * until the reload happens. That is the cost of a new kind while the item
- * schema stays strict, and it is worth knowing before the next kind.
- */
-export const LIVE_NOTIFICATION_KINDS = ["follow", "graduated", "funded", "claim"] as const;
-export type LiveNotificationKind = (typeof LIVE_NOTIFICATION_KINDS)[number];
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const SOCIAL_NOTIFICATIONS_ROUTE = "GET /api/social/me/notifications";
@@ -101,11 +80,6 @@ export function isNotificationId(value: unknown): value is string {
 
 export type NotificationPresale = FeedReadonly<
   z.infer<(typeof socialNotificationSchema.shape.presale.options)[1]>
->;
-
-/** The coin a notification is about, on its curve or past it. */
-export type NotificationCoin = FeedReadonly<
-  z.infer<ReturnType<(typeof socialNotificationSchema.shape.coin)["unwrap"]>["options"][1]>
 >;
 
 /** The account a `follow` notification is about (its public identity). */

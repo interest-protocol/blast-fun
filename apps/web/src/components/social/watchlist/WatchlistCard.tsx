@@ -99,7 +99,7 @@ function WatchlistTime({ presale, serverNowMs }: Readonly<{ presale: WatchlistRo
 }
 
 function Mark({ presale }: Readonly<{ presale: WatchlistRow }>) {
-  return <CoinMark showInitial size={32} coin={{ key: presale.presale_id, coinType: presale.coin_type, symbol: presale.symbol, iconUrl: presale.icon_url || null }} />;
+  return <CoinMark size={32} coin={{ key: presale.presale_id, coinType: presale.coin_type, symbol: presale.symbol, iconUrl: presale.icon_url || null }} />;
 }
 
 function WatchlistOpening({ start }: Readonly<{ start: number }>) {

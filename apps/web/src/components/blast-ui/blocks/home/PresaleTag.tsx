@@ -2,7 +2,7 @@ import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { LiveRollText } from "../../kit/LiveRollText.tsx";
-import type { SaleRaise } from "./sale-raise.ts";
+import { presaleWord, type SaleRaise } from "./sale-raise.ts";
 import styles from "./PresaleTag.module.css";
 
 /**
@@ -10,16 +10,16 @@ import styles from "./PresaleTag.module.css";
  * tagged row keeps the height and alignment of its neighbours. Hidden from assistive tech: the
  * row's label says "presale" itself.
  */
-export function PresaleTag() {
-  return <span aria-hidden="true" className={styles.tag}>Presale</span>;
+export function PresaleTag({ allowlisted }: Readonly<{ allowlisted?: boolean }>) {
+  return <span aria-hidden="true" className={styles.tag}>{presaleWord(allowlisted)}</span>;
 }
 
 /**
  * The start of a presale row's second line: the Presale pill, then its fill. It sits on the meta
  * line, not beside the ticker, so a narrow lane never cuts the ticker to make room for it.
  */
-export function PresaleLead({ children }: Readonly<{ children?: ReactNode }>) {
-  return <span className={styles.lead}><PresaleTag />{children}</span>;
+export function PresaleLead({ allowlisted, children }: Readonly<{ allowlisted?: boolean; children?: ReactNode }>) {
+  return <span className={styles.lead}><PresaleTag allowlisted={allowlisted} />{children}</span>;
 }
 
 /**

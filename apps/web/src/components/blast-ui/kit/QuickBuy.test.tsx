@@ -105,16 +105,18 @@ test("every Buy writes a short amount and the coin's mark, and still says the ex
   assert.doesNotMatch(unset, /<img/);
 });
 
-test("presales have one Buy label while the signing wallet loads", () => {
+test("a presale says Join, with no amount and no bolt: the press opens its form", () => {
   for (const form of ["desktop", "phone", "phone-card"] as const) {
     const html = renderToStaticMarkup(
       <QuickBuyWalletPending value={{ id: "wallet-wait", text: "Loading your Blast wallet" }}>
-        <QuickBuy form={form} amount="10" coin="SUI" label="Buy 10 SUI · Review the Kelp presale" presale />
+        <QuickBuy form={form} amount="10" coin="SUI" label="Join the Kelp presale with 10 SUI" presale />
       </QuickBuyWalletPending>,
     );
-    assert.match(html, /aria-label="Buy 10 SUI · Review the Kelp presale"/);
+    assert.match(html, /aria-label="Join the Kelp presale with 10 SUI"/);
     assert.doesNotMatch(html, /data-wallet-pending|data-unavailable|>Put /);
     const text = html.replace(/<[^>]+>/g, "");
-    assert.equal(text.trim(), "Buy 10");
+    assert.equal(text.trim(), "Join");
+    assert.match(html, /aria-haspopup="dialog"/);
+    assert.doesNotMatch(html, /<img/);
   }
 });

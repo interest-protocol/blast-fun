@@ -66,7 +66,7 @@ export function trendingChange(row: AppHomeCoin, figures: LiveFigures, window: T
     const figure = view.text.replace(/^[+−-]/, "");
     const move = view.dir === "flat" ? figure : `${view.dir} ${figure}`;
     const shorter = shorterPeriod(row, window, nowMs);
-    return { ...view, say: `${move} over ${movePeriod(row, window, nowMs)}`, ...(shorter && { period: shorter }) };
+    return { text: view.text, dir: view.dir, say: `${move} over ${movePeriod(row, window, nowMs)}`, ...(shorter && { period: shorter }) };
   }
   if (isNewInWindow(row.launched_ms, nowMs, window)) {
     return { text: "New", dir: "flat", say: `New: less than ${period} old`, note: `Launched less than ${period} ago` };

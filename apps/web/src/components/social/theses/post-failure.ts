@@ -2,6 +2,7 @@ import { COIN_THESIS_REFUSAL_COPY, THESIS_EVERY_MS, type CoinThesisRefusal } fro
 import { WHY_TEXT_MESSAGES } from "#web/components/social/post/why-client.ts";
 import type { ApiResult } from "#web/components/social/social-api.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
+import { positionUnseen } from "./thesis-client.ts";
 
 /** The refusals a writer can meet, each short enough for the line beside Post on a phone. */
 const POST_REFUSALS: ReadonlyMap<string, string> = new Map([
@@ -21,8 +22,9 @@ export function refusalCopy(reason: CoinThesisRefusal, symbol: string): string {
   return COIN_THESIS_REFUSAL_COPY[reason].replace("{symbol}", () => `$${symbol}`).replaceAll("'", "’");
 }
 
-/** The words for a refused or failed post; one nobody expected comes with its code, on the same line. */
-export function postFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>): string {
+/** The words for a refused or failed post, also right after a buy; one nobody expected comes with its code, on the same line. */
+export function postFailureMessage(result: Exclude<ApiResult<unknown>, { status: "ok" }>, bought = false): string {
+  if (bought && positionUnseen(result)) return "We don’t see your buy yet. Try again in a moment.";
   const known = result.status === "refused" ? POST_REFUSALS.get(result.code) : undefined;
   return known ?? diagnosticMessage(result.status === "refused" || result.httpStatus ? "Couldn’t post. Try again." : "Couldn’t connect. Try again.", result);
 }

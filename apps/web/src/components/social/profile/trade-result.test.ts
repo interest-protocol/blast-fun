@@ -16,7 +16,7 @@ test("the current trade and previous exit keep separate returns even on the same
   assert.equal(open?.figures.total_usd, "50.00");
   assert.equal(last?.returnText, "−40%");
   assert.equal(last?.figures.unrealized_usd, "0.00");
-  assert.ok(pnlCardSvg({ ...last!, callsign: "kai", wallet: true }).includes("−40%"));
+  assert.ok(pnlCardSvg({ ...last!, callsign: "kai", wallet: "0xaaaa" }).includes("−40%"));
   const stale = tradeResults({ ...asset, unrealized_usd: null, total_usd: null });
   assert.equal(stale.length, 1);
   assert.deepEqual(stale[0]?.figures, last?.figures);

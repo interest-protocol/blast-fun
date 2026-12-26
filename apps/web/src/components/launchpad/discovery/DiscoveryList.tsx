@@ -63,7 +63,7 @@ function DiscoveryRowLink({
   ].join(" ");
   const content = <>
         <span className={styles.icon}>
-          <MetadataIcon src={row.iconUrl} identity={row.coinType} size={32} />
+          <MetadataIcon src={row.iconUrl} identity={row.coinType} symbol={row.symbol} size={32} />
         </span>
         <DiscoveryTicker row={row} id={id} launch={launch} />
         <span className={styles.name} data-missing={row.name === null || undefined} id={`${id}-name`}>

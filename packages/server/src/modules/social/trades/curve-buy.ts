@@ -11,7 +11,7 @@ import {
   LaunchpadTransactions,
   previewSell,
 } from "@interest-protocol/blast-sdk/launchpad";
-import { Transaction } from "@mysten/sui/transactions";
+import { Transaction, type TransactionObjectArgument } from "@mysten/sui/transactions";
 import { fromBase64, normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import {
@@ -45,7 +45,7 @@ import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.
 import type { SponsorResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import type { TradeRouter } from "./aggregator.ts";
 import type { TradeChain } from "./chain.ts";
-import { openTradeQuote } from "./quote-token.ts";
+import { openTradeQuote, type SealedTradeQuote } from "./quote-token.ts";
 import {
   socialTradeChain,
   socialTradeQuoteKey,
@@ -97,27 +97,10 @@ export async function buildRoutedCurveBuy(
     balance: quote.amountIn,
     useGasCoin: dependencies.useGasCoin ?? true,
   });
-  const output = await router.appendSwap(
-    tx,
-    quote.route,
-    payment,
-    quote.slippageBps,
-  );
-  const [funding] = tx.splitCoins(output, [tx.pure.u64(quote.minOut)]);
-  const sdk = new LaunchpadTransactions(launchpadDeployment(deployment));
-  const bought = tx.add(
-    sdk.call.buy({
-      memeType: launch.memeType,
-      quoteType: launch.quoteType,
-      launch: {
-        objectId: launch.objectId,
-        initialSharedVersion: launch.initialSharedVersion,
-      },
-      quoteCoin: funding,
-      minMemeOut: BigInt(input.min_meme_out),
-    }),
-  );
-  tx.transferObjects([output, bought[0], bought[1]], sender);
+  const { bought, change } = await appendCurveBuy(tx, {
+    deployment, launch, router, payment, quote, minMemeOut: BigInt(input.min_meme_out),
+  });
+  tx.transferObjects([...change, bought], sender);
   const kind = await tx.build({
     client: chain.client,
     onlyTransactionKind: true,
@@ -135,20 +118,43 @@ export async function buildRoutedCurveBuy(
   };
 }
 
-async function liveCurve(dependencies: Pick<Dependencies, "chain" | "manifest" | "mode">, launchId: string) {
-  const { chain } = dependencies;
-  const deployment = defineBlastDeployment(dependencies.manifest);
+/**
+ * Buys on the curve with `payment`, which `quote` first swaps into the curve's quote coin when it is another one. The
+ * buy spends exactly what the swap guarantees, so `change`, all in the quote coin, goes back to the owner.
+ */
+export async function appendCurveBuy(tx: Transaction, { deployment, launch, router, payment, quote, minMemeOut }: Readonly<{
+  deployment: Awaited<ReturnType<typeof signingDeployment>>;
+  launch: Awaited<ReturnType<typeof readLiveLaunch>>;
+  router: TradeRouter;
+  payment: TransactionObjectArgument;
+  quote: Pick<SealedTradeQuote, "route" | "slippageBps" | "minOut"> | null;
+  minMemeOut: bigint;
+}>): Promise<Readonly<{ bought: TransactionObjectArgument; change: readonly TransactionObjectArgument[] }>> {
+  const swapped = quote ? await router.appendSwap(tx, quote.route, payment, quote.slippageBps) : null;
+  const quoteCoin = swapped && quote ? tx.splitCoins(swapped, [tx.pure.u64(quote.minOut)])[0]! : payment;
+  const bought = tx.add(new LaunchpadTransactions(launchpadDeployment(deployment)).call.buy({
+    memeType: launch.memeType,
+    quoteType: launch.quoteType,
+    launch: { objectId: launch.objectId, initialSharedVersion: launch.initialSharedVersion },
+    quoteCoin,
+    minMemeOut,
+  }));
+  return { bought: bought[0]!, change: [...(swapped ? [swapped] : []), bought[1]!] };
+}
+
+/** The mainnet deployment, once its contracts accept signed transactions. */
+export async function signingDeployment({ chain, manifest, mode }: Pick<Dependencies, "chain" | "manifest" | "mode">) {
+  const deployment = defineBlastDeployment(manifest);
   if (deployment.network !== "mainnet")
     throw new SocialRouteError("service_unavailable");
   const runtime = await observeDeploymentRuntime(chain.client, deployment);
-  if (
-    evaluateProtocolAccess({
-      manifest: deployment,
-      mode: dependencies.mode,
-      runtime,
-    }).signing !== "enabled"
-  )
+  if (evaluateProtocolAccess({ manifest: deployment, mode, runtime }).signing !== "enabled")
     throw new SocialRouteError("service_unavailable");
+  return deployment;
+}
+
+/** The launch as it stands, on a curve that still trades. */
+export async function readLiveLaunch(chain: TradeChain, deployment: Awaited<ReturnType<typeof signingDeployment>>, launchId: string) {
   const { object } = await chain.client.core.getObject({
     objectId: launchId,
     include: { content: true },
@@ -166,7 +172,12 @@ async function liveCurve(dependencies: Pick<Dependencies, "chain" | "manifest" |
     deployment.packages.launchpad.originalPackageId,
   );
   if (launch.lifecycle !== "Live") throw new SocialRouteError("invalid_request");
-  return { deployment, launch };
+  return launch;
+}
+
+async function liveCurve(dependencies: Pick<Dependencies, "chain" | "manifest" | "mode">, launchId: string) {
+  const deployment = await signingDeployment(dependencies);
+  return { deployment, launch: await readLiveLaunch(dependencies.chain, deployment, launchId) };
 }
 
 /** Convert the entire curve output before transferring the selected payout to the owner. */

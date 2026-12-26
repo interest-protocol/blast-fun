@@ -58,6 +58,14 @@ test("the bulk CSV has no first-party route and uses a dedicated partner budget"
   assert.equal(firstPartyReadRoute(csv), null);
 });
 
+test("a coin's merged trades are first-party only and share the pool trades' budget", () => {
+  const coin = `${ID}%3A%3Acoin%3A%3ACOIN`;
+  const path = `/api/v1/market/coins/${coin}/trades`;
+  assert.equal(partnerV1Route(path), null);
+  assert.deepEqual(firstPartyReadRoute(path), { name: "market", sourcePath: `/api/launchpad/market/coins/${coin}/trades` });
+  assert.equal(firstPartyEndpointBucket(path), "launchpad_market_trades");
+});
+
 test("coin distributions are first-party only and use a separate budget", () => {
   const coin = `${ID}%3A%3Acoin%3A%3ACOIN`;
   const path = `/api/v1/market/coins/${coin}/distributions`;

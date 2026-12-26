@@ -37,7 +37,7 @@ _Avoid_: Fee wallet, vault
 ### Planning
 
 **Period**:
-One day of a Vault's history that at most one Round rewards. Periods follow each other from the Vault's creation. The combined USD value of holder Meme and Quote after the Gas Reserve needs to reach at least $100 and at least $1 per Qualifying Holder. Every Round pays Quote to at least one Holder. If holders receive no Quote, the Period is skipped and both assets stay in the Vault.
+One day of a Vault's history that at most one Round rewards. Periods follow each other from the Vault's creation. A Vault pays at the first daily Cut when its unreserved Meme and Quote after Gas Reserve reach $100 combined or seven days have elapsed since the last funded Period. The first week starts with the first Period under this policy. Skips preserve the clock and the funds. At least one Holder must receive a positive amount of either asset.
 _Avoid_: Epoch, day, cycle
 
 **Cut**:

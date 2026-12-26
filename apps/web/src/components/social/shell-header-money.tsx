@@ -11,7 +11,7 @@ import { DesktopMoneySkeleton } from "#web/components/blast-ui/blocks/home/deskt
 import { DesktopBalance, DesktopServedBalance } from "#web/components/blast-ui/blocks/home/desktop/DesktopPortfolio.tsx";
 import { DesktopPreset } from "#web/components/blast-ui/blocks/home/desktop/DesktopPreset.tsx";
 import { quickPayCoin, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
-import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
+import type { WalletPage } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { compactFigure } from "#web/lib/market-format.ts";
@@ -24,23 +24,31 @@ import { presetHandlers } from "./preset-handlers.ts";
 import { quickPercentPresets } from "./app-home/phone-home-model";
 import { useDesktopPrefs } from "./app-home/desktop/desktop-prefs.ts";
 import type { usePortfolio } from "./app-home/portfolio";
+import type { SellAllSource } from "./app-home/portfolio/sell-all-model.ts";
+import { warmSellAll } from "./app-home/portfolio/sell-all-code.ts";
+import { SellAllPage } from "./app-home/portfolio/SellAllPage.tsx";
 import { closeWallet, openWallet, useWallet, warmWallet, WalletHost } from "./app-home/wallet";
 
 const slippageText = (bps: number) => String(bps / 100);
 
-/** The portfolio drawer's money pages: the open one, and a wallet host of their own to draw its panel. */
-function useDrawerPages(open: boolean) {
+/** The portfolio drawer's pages: the open one, and its panel: Sell all, or the wallet's from a host of their own. */
+function useDrawerPages(open: boolean, sellAll: SellAllSource | null) {
   const wallet = useWallet();
   // Only Home keeps a wallet host mounted, so elsewhere nothing has asked for the pages' code yet.
   useEffect(() => {
-    if (open) warmWallet();
+    if (!open) return;
+    warmWallet();
+    warmSellAll();
   }, [open]);
+  const page = wallet.place === "drawer" && wallet.view !== "wallet" ? wallet.view : null;
   return {
-    page: wallet.place === "drawer" && wallet.view !== "wallet" ? wallet.view : null,
-    onPage: (next: WalletTab | null) => (next ? openWallet(next, "drawer") : closeWallet("drawer")),
+    page,
+    onPage: (next: WalletPage | null) => (next ? openWallet(next, "drawer") : closeWallet("drawer")),
     // `live` goes false the moment Back is pressed, so a counting Undo stands down there and not
     // when the slide ends; the panel stays drawn for its way out.
-    pageBody: (live: boolean) => <WalletHost active={open && live} frame="desktop" place="drawer" />,
+    pageBody: (live: boolean, back: () => void) => page === "sell-all"
+      ? <SellAllPage live={open && live} onBack={back} source={sellAll} />
+      : <WalletHost active={open && live} frame="desktop" place="drawer" />,
   };
 }
 
@@ -77,10 +85,10 @@ function useServedPill(portfolio: Pick<ReturnType<typeof usePortfolio>, "activeW
  * figures ⚡ spends are the same ones on every page, and switching page cannot quietly change them.
  */
 export function ShellHeaderMoney({ keys, balances, portfolio, presetTrigger }: Readonly<{
-  /** Home's hotkey letters while Home is mounted; elsewhere the pills carry no letter. */
+  /** The keys that open these here: Home hears both, every other page the portfolio's. */
   keys?: Readonly<{ pay?: string; portfolio?: string }>;
   balances: Readonly<Record<QuickPay, string>> | null;
-  portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "setOpen" | "state">;
+  portfolio: Pick<ReturnType<typeof usePortfolio>, "activeWallet" | "desktop" | "sellAll" | "setOpen" | "state">;
   presetTrigger: KitPopoverTriggerProps;
 }>) {
   const run = useShellActions();
@@ -94,7 +102,7 @@ export function ShellHeaderMoney({ keys, balances, portfolio, presetTrigger }: R
   const loading = switching || accountState === "loading" || accountState === "guest-pending" || (signedIn && state.status === "loading");
   const served = useServedPill(portfolio, loading, amountsHidden);
   const payBalances = usePayBalanceText(signedIn, balances);
-  const pages = useDrawerPages(!loading && desktop?.open === true);
+  const pages = useDrawerPages(!loading && desktop?.open === true, portfolio.sellAll);
   const [quick, setQuick] = usePresetPrefs();
   const profile = useContext(ProfileAnchor);
   const [preset, setPreset] = useState<{ open: boolean; triggerId?: string }>({ open: false });

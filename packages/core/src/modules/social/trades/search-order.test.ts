@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listedCoins } from "../coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS } from "../../../../test/fixtures/modules/social/listed-coins.ts";
+import { installCoinCatalog, listedCoins } from "../coins/coin-catalog.ts";
 import { realCoinsFirst, type RankedCoin } from "./search-order.ts";
 
 const catalog = (symbol: string) => listedCoins().find((coin) => coin.symbol === symbol)!;
@@ -46,6 +47,35 @@ test("a check in our catalog counts without the search service saying so", () =>
   assert.deepEqual(order("su", sui!, tether!, buck!, leaf!, solo!).slice(0, 2), [sui, solo]);
   const launched = launch("GOLDIGGER", 1);
   assert.deepEqual(order("ldi", tether!, buck!, leaf!, launched, oldie!), [oldie, tether, buck, launched, leaf]);
+});
+
+test("one of Blast's own first coins leads the launches only with its team check", () => {
+  const search = () => {
+    const [tether, buck, oldie] = ["suiTETHER", "BUCK", "OLDIE"].map(catalog);
+    return order("ldi", tether!, buck!, launch("GOLDIGGER", 1), oldie!).map((coin) => coin.symbol);
+  };
+  assert.deepEqual(search(), ["OLDIE", "suiTETHER", "BUCK", "GOLDIGGER"]);
+  try {
+    installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.symbol === "OLDIE" ? { ...row, verified_team: false } : row)));
+    assert.deepEqual(search(), ["suiTETHER", "BUCK", "GOLDIGGER", "OLDIE"]);
+  } finally {
+    installCoinCatalog(LISTED_COIN_ROWS);
+  }
+});
+
+test("a check on SUI, USDC and the like does not push the launches down", () => {
+  const search = () => {
+    const [sui, tether, buck, harbor, solo] = ["SUI", "suiTETHER", "BUCK", "HARBOR", "SOLO"].map(catalog);
+    return order("su", sui!, tether!, buck!, harbor!, solo!, launch("SUSHI", 1)).map((coin) => coin.symbol);
+  };
+  const before = search();
+  assert.equal(before.indexOf("SUSHI"), 4);
+  try {
+    installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.kind === "ecosystem" ? { ...row, verified_team: true } : row)));
+    assert.deepEqual(search(), before);
+  } finally {
+    installCoinCatalog(LISTED_COIN_ROWS);
+  }
 });
 
 test("ranking a ranked list changes nothing, so the browser can add its own rows", () => {

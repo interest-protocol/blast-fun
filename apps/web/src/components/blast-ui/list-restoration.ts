@@ -13,7 +13,10 @@ export const captureLists = () => window.dispatchEvent(new window.Event("blast:c
 let traversedEntry: {
   href: string;
   entry: string | undefined;
-  snapshot?: Readonly<{ lists: unknown; content: unknown }>;
+  lists: unknown;
+  content: unknown;
+  /** The page being left can write these back into the entry before the entry's own page mounts and reads `content`. */
+  claimed?: true;
 } | undefined;
 let checkedDocumentTraversal = false;
 
@@ -22,7 +25,8 @@ function recordTraversal(state: { blastLists?: unknown; blastListContent?: unkno
   traversedEntry = {
     href: window.location.href,
     entry: window.navigation?.currentEntry?.key,
-    snapshot: { lists: state?.[STATE_KEY], content: state?.blastListContent },
+    lists: state?.[STATE_KEY],
+    content: state?.blastListContent,
   };
 }
 
@@ -55,16 +59,16 @@ function recordDocumentTraversal(): void {
 
 function restoreTraversedLists(): boolean {
   const traversal = currentTraversal();
-  const snapshot = traversal?.snapshot;
-  if (!traversal || !snapshot) return false;
+  if (!traversal || traversal.claimed) return false;
   // A child content hook may claim the saved state before its parent list mounts.
-  traversal.snapshot = undefined;
+  traversal.claimed = true;
+  const { lists, content } = traversal;
   const state = window.history.state ?? {};
-  if ((!state[STATE_KEY] && snapshot.lists) || (!state.blastListContent && snapshot.content)) {
+  if ((!state[STATE_KEY] && lists) || (!state.blastListContent && content)) {
     window.history.replaceState({
       ...state,
-      [STATE_KEY]: state[STATE_KEY] ?? snapshot.lists,
-      blastListContent: state.blastListContent ?? snapshot.content,
+      [STATE_KEY]: state[STATE_KEY] ?? lists,
+      blastListContent: state.blastListContent ?? content,
     }, "");
     return true;
   }
@@ -158,7 +162,8 @@ export function anchorListReorder(root: HTMLElement, surviving: ReadonlySet<stri
   }
 }
 
-function restorePosition(root: HTMLElement, position: Position): void {
+/** Returns how to keep the place for one more frame when the pressed link is focused again. */
+function restorePosition(root: HTMLElement, position: Position): (() => void) | undefined {
   const scroll = scroller(root);
   const row = rowAt(root, position.row);
   const edge = scroll === document.scrollingElement ? 0 : scroll.getBoundingClientRect().top;
@@ -167,7 +172,10 @@ function restorePosition(root: HTMLElement, position: Position): void {
   const focus = position.focus && [row ?? root, ...(row ?? root).querySelectorAll<HTMLElement>("a[href]")].find(
     link => link.matches("a[href]") && link.getAttribute("href") === position.focus && !link.closest("[inert]"),
   );
-  if (focus) focus.focus({ preventScroll: true });
+  if (!focus) return;
+  focus.focus({ preventScroll: true });
+  const { scrollTop } = scroll;
+  return () => { scroll.scrollTop = scrollTop; };
 }
 
 /** Restore content first, then anchor once its local loading has settled. No timed scroll retries. */
@@ -232,6 +240,8 @@ export function useListRestoration<T>(
       if (!historyOnly) return;
       waitingForPosition = false;
       keepEntryCurrent = true;
+      // The lists are back. One that mounts later in this visit starts at its first page.
+      if (traversedEntry) traversedEntry.content = undefined;
       writeEntry();
     };
     const initializeEntry = () => {
@@ -271,8 +281,11 @@ export function useListRestoration<T>(
         window.cancelAnimationFrame(frame);
         // Let React commit restored controls/expanded content and Next finish its own scroll pass.
         frame = window.requestAnimationFrame(() => {
-          restorePosition(element, position);
+          const keepPlace = restorePosition(element, position);
           startSaving();
+          // A list may answer the focus by scrolling its row clear of pinned titles on the next frame. That is for a
+          // reader who moves by keyboard, so the place Home was left in wins before the frame is drawn.
+          if (keepPlace) frame = window.requestAnimationFrame(keepPlace);
         });
       };
       observer = new MutationObserver(finish);
@@ -326,9 +339,9 @@ export function useListRestoration<T>(
  * Read only the pending traversal. A reload or a fresh Home link starts at page one. */
 export function initialListContent<T>(identity: string, fallback: T): T {
   const entry = traversedEntry;
-  if (!entry?.snapshot || typeof window === "undefined" || entry.href !== window.location.href ||
+  if (!entry || typeof window === "undefined" || entry.href !== window.location.href ||
       entry.entry !== window.navigation?.currentEntry?.key) return fallback;
-  const content = entry.snapshot.content as Record<string, T> | undefined;
+  const content = entry.content as Record<string, T> | undefined;
   return content?.[identity] ?? fallback;
 }
 

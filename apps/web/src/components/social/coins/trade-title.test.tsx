@@ -197,8 +197,8 @@ test("OA-48: the coin in focus is kept through the sealed quote a press asks for
   assert.equal(h.name(), "Sell $KSTL");
 });
 
-test("OA-48: the Money menu's plain swap and a coin's own Trade stay `Swap`, flipped or not", async (t) => {
-  const plain = await mount(t, tradeOpening(undefined)!.screen);
+test("OA-48: a trade with no coin in focus stays `Swap`, flipped or not", async (t) => {
+  const plain = await mount(t, { kind: "trade", key: "usdc", out: "sui" });
   assert.equal(plain.title(), "Swap");
   assert.equal(plain.name(), "Swap");
   await typeInto(amount(plain), "100");

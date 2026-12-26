@@ -37,10 +37,11 @@ registerHooks({ resolve(specifier, context, next) {
 const { generateMetadata } = await import("../../../app/(app)/presale/(sales)/[presaleId]/page.tsx");
 const { GET, HEAD } = await import("../../../app/presale/(tools)/[presaleId]/share-image/route.ts");
 const params = Promise.resolve({ presaleId: state.detail.presale.presale_id });
+const searchParams = Promise.resolve({});
 const request = (id = state.detail.presale.presale_id) => new Request(`https://www.blast.fun/presale/${id}/share-image`);
 
 test("page metadata and thin image transport reach the canonical PNG owner and respect social visibility", async (t) => {
-  assert.deepEqual(await generateMetadata({ params }), presaleShareMetadata(state.detail.presale));
+  assert.deepEqual(await generateMetadata({ params, searchParams }), presaleShareMetadata(state.detail.presale));
   assert.equal(GET, HEAD);
   const response = await GET(request());
   assert.equal(state.relays, 1); assert.equal(response.status, 200);
@@ -49,14 +50,16 @@ test("page metadata and thin image transport reach the canonical PNG owner and r
   assert.deepEqual([image.width, image.height], [1200, 675]);
   state.enabled = false;
   const reads = state.reads;
-  assert.deepEqual(await generateMetadata({ params }), {});
+  assert.deepEqual(await generateMetadata({ params, searchParams }), {});
   const hidden = await GET(request());
   assert.equal(hidden.status, 404); assert.equal(hidden.headers.get("cache-control"), "private, no-store");
   assert.equal(state.reads, reads, "disabled releases do not read data even after a cached image");
   state.enabled = true; state.status = "missing";
-  await assert.rejects(generateMetadata({ params }), /NEXT_HTTP_ERROR_FALLBACK;404/);
+  await assert.rejects(generateMetadata({ params, searchParams }), /NEXT_HTTP_ERROR_FALLBACK;404/);
+  const justMade = await generateMetadata({ params, searchParams: Promise.resolve({ new: "1" }) });
+  assert.deepEqual(justMade.title, { absolute: "Presale · Blast" }, "a presale its creator just made has its page before the server lists it");
   assert.equal((await GET(request())).status, 404);
-  await assert.rejects(generateMetadata({ params: Promise.resolve({ presaleId: "bad" }) }), /NEXT_HTTP_ERROR_FALLBACK;404/);
+  await assert.rejects(generateMetadata({ params: Promise.resolve({ presaleId: "bad" }), searchParams }), /NEXT_HTTP_ERROR_FALLBACK;404/);
   assert.equal((await GET(request("bad"))).status, 404);
   state.status = "error"; t.mock.method(console, "error", () => undefined);
   assert.equal((await GET(request())).status, 503);

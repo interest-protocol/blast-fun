@@ -2,12 +2,20 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { scheduleDelay } from "./schedule-delay.ts";
+
 // One observer per list. React runs the returned ref cleanup for each row
 // that leaves, including when the whole list unmounts.
-function rowVisibility(setKeys: (keys: ReadonlySet<string>) => void) {
+function rowVisibility(setKeys: (keys: ReadonlySet<string>) => void, restMs: number) {
   const observed = new Set<Element>();
   const seen = new Map<Element, string>();
-  const publish = () => setKeys(new Set(seen.values()));
+  const report = () => setKeys(new Set(seen.values()));
+  let cancel = () => {};
+  const publish = () => {
+    cancel();
+    if (restMs > 0) cancel = scheduleDelay(report, restMs);
+    else report();
+  };
   let observer: IntersectionObserver | undefined;
 
   function update(entries: IntersectionObserverEntry[]) {
@@ -42,11 +50,11 @@ function rowVisibility(setKeys: (keys: ReadonlySet<string>) => void) {
   return { observe, observed, publish };
 }
 
-/** Visible data-stat keys. Null means visibility is still unknown. */
-export function useRowsInView(enabled: boolean) {
+/** Visible data-stat keys, told once they stand still for `restMs`. Null means visibility is still unknown. */
+export function useRowsInView(enabled: boolean, restMs = 0) {
   const [keys, setKeys] = useState<ReadonlySet<string> | null>(null);
   if (!enabled && keys !== null) setKeys(null);
-  const rows = useMemo(() => rowVisibility(setKeys), []);
+  const rows = useMemo(() => rowVisibility(setKeys, restMs), [restMs]);
   useEffect(() => {
     // No mounted rows means there will be no intersection callback.
     if (enabled && !rows.observed.size) rows.publish();

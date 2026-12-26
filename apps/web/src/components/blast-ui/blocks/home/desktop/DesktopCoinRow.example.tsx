@@ -86,6 +86,9 @@ export const PRESALE_NEW: DesktopCoin = worst("p-kelp", "KELP", "Kelp", {
 export const PRESALE_BONDING: DesktopCoin = worst("p-tide", "TIDE", "Tidal", {
   kind: "graduating", progress: 73.1, links: { x: "#x", web: "#web" }, verified: true, presale: { raised: "$29.2K", target: "$40K", backers: 388, clock: "11d left" },
 });
+const PRESALE_ALLOWLIST: DesktopCoin = worst("p-halo", "HALO", "Halo", {
+  kind: "graduating", progress: 100, links: { x: "#x" }, presale: { raised: "$10.4K", target: "$10K", backers: 388, clock: "23h left", allowlisted: true },
+});
 
 const examples: KitExample[] = [
   {
@@ -137,13 +140,13 @@ const examples: KitExample[] = [
   {
     // A presale is a normal lane row: the Presale pill, its fill as the lead and ring, backers, and its raise in the market cap's place.
     id: "desktop-coin-row-presale",
-    title: "Presales beside curves: New at 18% and Bonding at 73% (commit only)",
+    title: "Presales beside curves: New at 18%, Bonding at 73% and a full one with an allowlist (commit only)",
     frame: "desktop",
-    height: 240,
+    height: 310,
     render: () => (
       <>
         <RowsExample coins={[NEW_LANE[0]!, PRESALE_NEW]} lane="new" />
-        <RowsExample coins={[GRADUATING_LANE[2]!, PRESALE_BONDING]} lane="graduating" />
+        <RowsExample coins={[GRADUATING_LANE[2]!, PRESALE_BONDING, PRESALE_ALLOWLIST]} lane="graduating" />
       </>
     ),
   },

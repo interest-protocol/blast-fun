@@ -1166,7 +1166,7 @@
               "maximum": 10000
             }
           ],
-          "description": "Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, at most 10000); null for any other coin without a curve or with an unknown target."
+          "description": "Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, capped at 10000); null for any other coin without a curve or with an unknown target."
         },
         "known_deployer": {
           "type": "boolean"
@@ -1190,186 +1190,6 @@
         "hot": {
           "description": "The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot.",
           "type": "boolean"
-        },
-        "dex_swaps": {
-          "description": "Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available.",
-          "type": "object",
-          "properties": {
-            "scope": {
-              "type": "string",
-              "const": "cetus_bluefin"
-            },
-            "count": {
-              "anyOf": [
-                {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "market_checkpoint": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "to_ms": {
-              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
-            },
-            "sides": {
-              "type": "object",
-              "properties": {
-                "buys": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991
-                },
-                "sells": {
-                  "type": "integer",
-                  "minimum": 0,
-                  "maximum": 9007199254740991
-                }
-              },
-              "required": [
-                "buys",
-                "sells"
-              ],
-              "additionalProperties": false
-            }
-          },
-          "required": [
-            "scope",
-            "count",
-            "market_checkpoint",
-            "to_ms"
-          ],
-          "additionalProperties": false
-        },
-        "holder_baseline_5m": {
-          "description": "Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home and Discover return it with live_metrics=1 where indexed history covers the window.",
-          "type": "object",
-          "properties": {
-            "holders": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "holders_at_start": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "as_of_ms": {
-              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
-            },
-            "valid_until_ms": {
-              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
-            },
-            "market_checkpoint": {
-              "type": "integer",
-              "minimum": 0
-            }
-          },
-          "required": [
-            "holders",
-            "holders_at_start",
-            "market_checkpoint",
-            "as_of_ms",
-            "valid_until_ms"
-          ],
-          "additionalProperties": false
-        },
-        "holder_observation": {
-          "description": "The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot.",
-          "type": "object",
-          "properties": {
-            "holders": {
-              "anyOf": [
-                {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "market_checkpoint": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "as_of_ms": {
-              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
-            }
-          },
-          "required": [
-            "holders",
-            "market_checkpoint",
-            "as_of_ms"
-          ],
-          "additionalProperties": false
-        },
-        "pool_liquidity": {
-          "description": "USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.",
-          "type": "object",
-          "properties": {
-            "chain": {
-              "type": "string",
-              "const": "sui"
-            },
-            "pool_key": {
-              "type": "string",
-              "pattern": "^(cetus|bluefin):(0x[0-9a-f]{64})$"
-            },
-            "usd": {
-              "type": "string",
-              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
-            },
-            "reserves_as_of_ms": {
-              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
-            }
-          },
-          "required": [
-            "chain",
-            "pool_key",
-            "usd",
-            "reserves_as_of_ms"
-          ],
-          "additionalProperties": false
-        },
-        "volume_5m": {
-          "description": "Covered trading volume from the first whole minute in the last five minutes through the committed market checkpoint.",
-          "type": "object",
-          "properties": {
-            "usd": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "maxLength": 80,
-                  "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "usd_complete": {
-              "type": "boolean"
-            },
-            "market_checkpoint": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "as_of_ms": {
-              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
-            }
-          },
-          "required": [
-            "usd",
-            "usd_complete",
-            "market_checkpoint",
-            "as_of_ms"
-          ],
-          "additionalProperties": false
         },
         "creator": {
           "description": "Who launched the coin; null for a coin with no indexed creator (a sale). Absent from older servers.",
@@ -1458,6 +1278,61 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "dex_swaps": {
+          "description": "Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available.",
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "const": "cetus_bluefin"
+            },
+            "count": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "to_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "sides": {
+              "type": "object",
+              "properties": {
+                "buys": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "sells": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "buys",
+                "sells"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "scope",
+            "count",
+            "market_checkpoint",
+            "to_ms"
+          ],
+          "additionalProperties": false
         },
         "dex_swaps_1h": {
           "description": "The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a trade in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start.",
@@ -1576,7 +1451,7 @@
                   "pattern": "^-?(0|[1-9][0-9]*)\\.[0-9]{2}$"
                 }
               ],
-              "description": "Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."
+              "description": "Dollars bought minus dollars sold in the window. Where the indexer has written a pool of the coin: the quote bought less sold across every pool the indexer registered for it (its curve and DEX pools), at the quote's price; on a missed read, the coin's last net in the past 30 s, else null; null when a quote that moved is unpriced. Otherwise a filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."
             },
             "net_as_of_ms": {
               "anyOf": [
@@ -1712,25 +1587,128 @@
           "type": "string",
           "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$"
         },
-        "recorded_high": {
-          "description": "Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations.",
+        "pool_liquidity": {
+          "description": "USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.",
           "type": "object",
           "properties": {
+            "chain": {
+              "type": "string",
+              "const": "sui"
+            },
+            "pool_key": {
+              "type": "string",
+              "pattern": "^(cetus|bluefin):(0x[0-9a-f]{64})$"
+            },
             "usd": {
               "type": "string",
               "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
             },
-            "at_ms": {
+            "reserves_as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "chain",
+            "pool_key",
+            "usd",
+            "reserves_as_of_ms"
+          ],
+          "additionalProperties": false
+        },
+        "holder_observation": {
+          "description": "The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "market_checkpoint",
+            "as_of_ms"
+          ],
+          "additionalProperties": false
+        },
+        "holder_baseline_5m": {
+          "description": "Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home returns it with live_metrics=1 where indexed history covers the window.",
+          "type": "object",
+          "properties": {
+            "holders": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "holders_at_start": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
               "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             },
-            "all_stamped": {
+            "valid_until_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            }
+          },
+          "required": [
+            "holders",
+            "holders_at_start",
+            "market_checkpoint",
+            "as_of_ms",
+            "valid_until_ms"
+          ],
+          "additionalProperties": false
+        },
+        "volume_5m": {
+          "description": "Trading volume from the first whole minute in the last five minutes through the committed market checkpoint. Check usd_complete before treating a partial sum as a total.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80,
+                  "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "usd_complete": {
               "type": "boolean"
+            },
+            "market_checkpoint": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "as_of_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
             }
           },
           "required": [
             "usd",
-            "at_ms",
-            "all_stamped"
+            "usd_complete",
+            "market_checkpoint",
+            "as_of_ms"
           ],
           "additionalProperties": false
         },
@@ -1767,20 +1745,6 @@
           ],
           "description": "The last trading minutes of the coin's live pool, or of its curve while nobody has traded its DEX pool, sent when nobody traded the coin in the last 23 hours or spark has fewer than two points: each minute's closing price in its quote coin as basis points of the newest one (10000), oldest first, from from_ms. Minutes without a trade are left out. A reader holds the newest price level until the next trade. App Home dates the coin by last_trade_ms, which does not count a DEX pool's swaps, so there a DEX coin can bring it while it trades. Absent for a coin with no trade on record, and from older servers."
         },
-        "curve_liquidity": {
-          "description": "Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price.",
-          "type": "object",
-          "properties": {
-            "usd": {
-              "type": "string",
-              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
-            }
-          },
-          "required": [
-            "usd"
-          ],
-          "additionalProperties": false
-        },
         "curve_trades": {
           "description": "Buys and sells in the activity window of a coin still on its Blast curve, tiny ones included, as its live feed counts them. Returned with dex_swaps=1&dex_sides=1. Absent without a trade on record in the window, for any other coin (dex_swaps has its split) and from older servers.",
           "type": "object",
@@ -1801,6 +1765,46 @@
             "sells"
           ],
           "additionalProperties": false
+        },
+        "recorded_high": {
+          "description": "Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)(?:\\.[0-9]+)?$"
+            },
+            "at_ms": {
+              "$ref": "https://blast-v2.invalid/social/contracts/feed-item.schema.json#/$defs/millis"
+            },
+            "all_stamped": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "usd",
+            "at_ms",
+            "all_stamped"
+          ],
+          "additionalProperties": false
+        },
+        "curve_liquidity": {
+          "description": "Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price.",
+          "type": "object",
+          "properties": {
+            "usd": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
+            }
+          },
+          "required": [
+            "usd"
+          ],
+          "additionalProperties": false
+        },
+        "allowlisted": {
+          "description": "A presale: whether it has an allowlist, whose wallets alone can join, or join before anyone else. Absent for any other coin and from older servers.",
+          "type": "boolean"
         }
       },
       "required": [

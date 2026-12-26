@@ -1,11 +1,12 @@
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
-import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { listedCoins, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { PORTFOLIO_COINS_PAGE_SIZE, PORTFOLIO_PRICE_MAX_AGE_MS, type PortfolioCoinPage } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
-import { BLAST_LAUNCH_COINS, TEST_SUI_COIN_TYPES_SQL } from "../read-model/blast-launch-coins.ts";
+import { liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
+import { BLAST_LAUNCH_COINS } from "../read-model/blast-launch-coins.ts";
 
 /** Aggregate linked wallets before filtering, ranking and limiting; prices never exclude a holding. */
 export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: readonly string[], page: number, search: string, nowMs: number, hideSmall = false): Promise<PortfolioCoinPage> {
@@ -14,6 +15,7 @@ export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: rea
       SELECT b.coin_type, sum(b.balance)::numeric AS balance
       FROM (SELECT DISTINCT unnest((SELECT $1::text[])) AS owner) w
       JOIN chain_read_v1.wallet_balances b USING (owner)
+      WHERE ${liveCoinSql("b.coin_type")}
       GROUP BY b.coin_type HAVING sum(b.balance) > 0
     ), priced AS (
       SELECT h.coin_type, h.balance::text, h.coin_type = ANY($8::text[]) AS is_core,
@@ -22,8 +24,7 @@ export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: rea
         coalesce($9::jsonb->h.coin_type->>'symbol',m.symbol,p.sale_symbol,split_part(split_part(h.coin_type,'<',1),'::',3)) AS symbol,
         d.decimals, coalesce(m.icon_url,p.sale_icon_url,$11::jsonb->h.coin_type->>'logoUrl') AS icon_url, p.presale_id,
         ${verifiedTeamSql("p.presale_id", "h.coin_type")} AS verified_team,
-        CASE WHEN h.coin_type IN (${TEST_SUI_COIN_TYPES_SQL}) THEN 0::numeric
-          WHEN h.coin_type = $6 THEN h.balance * 0.000001::numeric
+        CASE WHEN h.coin_type = $6 THEN h.balance * 0.000001::numeric
           WHEN EXISTS (SELECT 1 FROM chain_read_v1.coin_unavailable WHERE coin_type = h.coin_type) THEN NULL
           WHEN pr.as_of_ms >= $4::bigint - ${PORTFOLIO_PRICE_MAX_AGE_MS} AND d.decimals IS NOT NULL
           THEN h.balance * pr.usd_price * ('1e-' || d.decimals)::numeric END AS value_usd_exact
@@ -48,14 +49,15 @@ export async function readPortfolioCoinPage(db: ReadableDatabase, addresses: rea
       LIMIT ${PORTFOLIO_COINS_PAGE_SIZE} OFFSET (SELECT (page-1)*${PORTFOLIO_COINS_PAGE_SIZE} FROM bounds)
     ), linked AS (
       -- Only the page's rows look up their launch: at most one indexed probe per shown coin.
-      SELECT s.*, c.launch_id FROM slice s
+      SELECT s.*, c.launch_id, ${postQuantumCoinSql("s.coin_type")} AS post_quantum FROM slice s
       LEFT JOIN LATERAL (SELECT c.launch_id FROM ${BLAST_LAUNCH_COINS} c WHERE c.coin_type = s.coin_type AND c.launch_id IS NOT NULL ORDER BY c.launch_id LIMIT 1) c ON TRUE
     )
     SELECT total,page,exists(SELECT 1 FROM held) AS wallet_has_coins,coalesce((SELECT jsonb_agg(jsonb_build_object(
       'coin_type',coin_type,'balance',balance,'name',name,'symbol',symbol,'decimals',decimals,
       'icon_url',icon_url,'presale_id',presale_id,'launch_id',launch_id,'value_usd',value_usd::text,
       'value_usd_exact',trim_scale(value_usd_exact)::text
-    ) || CASE WHEN verified_team THEN '{"verified_team":true}'::jsonb ELSE '{}'::jsonb END ORDER BY value_usd DESC NULLS LAST,preferred_order ASC NULLS LAST,is_core DESC,coin_type ASC) FROM linked),'[]'::jsonb) AS coins FROM bounds) AS coin_page`,
+    ) || CASE WHEN verified_team THEN '{"verified_team":true}'::jsonb ELSE '{}'::jsonb END || CASE WHEN post_quantum IS NOT NULL THEN jsonb_build_object('post_quantum', post_quantum) ELSE '{}'::jsonb END
+    ORDER BY value_usd DESC NULLS LAST,preferred_order ASC NULLS LAST,is_core DESC,coin_type ASC) FROM linked),'[]'::jsonb) AS coins FROM bounds) AS coin_page`,
   [[...addresses], page, search, nowMs, PORTFOLIO_COIN_TYPES.sui, PORTFOLIO_COIN_TYPES.usdc, hideSmall, listedCoins().map(coin => coin.coinType), Object.fromEntries(listedCoins().map(coin => [coin.coinType, { symbol: coin.symbol, name: coin.name }])), preferredCoins().map(coin => coin.coinType), Object.fromEntries(preferredCoins().map(coin => [coin.coinType, coin]))]);
   const row = rows[0];
   if (!row) throw new TypeError("The coin page query always returns its count.");

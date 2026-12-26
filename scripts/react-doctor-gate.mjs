@@ -20,6 +20,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
+import { git as ask } from './eslint/git-env.mjs';
 
 // The workflow's react-doctor step runs the same version (a test pins it). A version or threshold change
 // moves measures: regenerate the ledger from a full scan in the same pull request.
@@ -120,39 +121,41 @@ export function ledgerEditsOutsideChanges(before, after, paths) {
     .map((path) => `${path}: its entry changed, but the pull request does not change the file`);
 }
 
-/** `git diff --name-status -M` output: every path on either side, the renames, and whether React source still exists after it. */
+/** The output of a `--name-status -M -z` diff: every path on either side, the renames, and whether React source still exists after it. */
 export function parseNameStatus(text) {
   const paths = new Set();
   const renames = new Map();
   let sourceChanged = false;
-  for (const line of text.split('\n').filter(Boolean)) {
-    const [status, first, second] = line.split('\t');
+  const fields = text.split('\0').values();
+  for (const status of fields) {
+    if (!status) continue; // after the last separator
+    const first = fields.next().value;
+    // A rename or a copy lists both paths.
+    const second = /^[RC]/.test(status) ? fields.next().value : undefined;
     paths.add(first);
     if (second) paths.add(second);
-    if (status.startsWith('R') && second) renames.set(first, second);
+    if (status.startsWith('R')) renames.set(first, second);
     const current = second ?? first;
     if (!status.startsWith('D') && LINTED.test(current) && !GENERATED.test(current)) sourceChanged = true;
   }
   return { paths, renames, sourceChanged };
 }
 
-function git(...args) {
-  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-}
+const git = (args, cwd = process.cwd()) => ask(args, { cwd, maxBuffer: 64 * 1024 * 1024 });
 
 /** The ledger on the base, or null before this file existed there (every pull request to main until this reaches it). */
 function baseLedger(base) {
-  const listed = git('ls-tree', '--name-only', base, '--', LEDGER_PATH).trim();
-  return listed ? JSON.parse(git('cat-file', 'blob', `${base}:${LEDGER_PATH}`)) : null;
+  const listed = git(['ls-tree', '--name-only', '-z', base, '--', LEDGER_PATH]);
+  return listed ? JSON.parse(git(['cat-file', 'blob', `${base}:${LEDGER_PATH}`])) : null;
 }
 
 function main() {
   const { values } = parseArgs({ options: { base: { type: 'string' } } });
   if (!values.base) throw new Error('--base <commit> is required');
   // react-doctor compares from the merge base; on a pull request's merge commit that is the base itself.
-  const base = git('merge-base', `${values.base}^{commit}`, 'HEAD').trim();
+  const base = git(['merge-base', `${values.base}^{commit}`, 'HEAD']).trim();
   const ledger = JSON.parse(readFileSync(LEDGER_PATH, 'utf8'));
-  const { paths, renames, sourceChanged } = parseNameStatus(git('-C', WEB, 'diff', '--name-status', '-M', '--relative', base, 'HEAD'));
+  const { paths, renames, sourceChanged } = parseNameStatus(git(['diff', '--name-status', '-M', '-z', '--relative', base, 'HEAD'], WEB));
   const directory = mkdtempSync(join(tmpdir(), 'react-doctor-gate-'));
   let report;
   try {

@@ -54,7 +54,7 @@ export async function reloadAfterAbandonConflict(input: Readonly<{
       return;
     }
     if (when === "untouched" && !untouchedBlank(input.blankId)) {
-      input.toast(NOT_RESET, { sub: `${savedAgain} Nothing was reset.`, action: retry });
+      input.toast(NOT_RESET, { tone: "error", sub: `${savedAgain} Nothing was reset.`, action: retry });
       return;
     }
     if (!input.open(answer.body)) {
@@ -65,7 +65,7 @@ export async function reloadAfterAbandonConflict(input: Readonly<{
     // The step a fresh load opens on (`loadNewest` keeps the initial first
     // step); Review for a launch already publishing, where Launch resumes it.
     setLaunchStep(answer.body.publishing || answer.body.published_launch_id !== null ? "review" : "coin");
-    input.toast(NOT_RESET, { sub: `${savedAgain} Reloaded it; nothing was reset.` });
+    input.toast(NOT_RESET, { tone: "error", life: 7000, sub: `${savedAgain} Reloaded it; nothing was reset.` });
   };
   await reload("untouched");
 }

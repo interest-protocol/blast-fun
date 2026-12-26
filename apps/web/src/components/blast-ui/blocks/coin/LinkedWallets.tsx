@@ -181,16 +181,19 @@ const VIEWS = [{ value: "list", label: "List" }, { value: "map", label: "Map" }]
  * survive a look. The map takes the page's scroll, not the panel's (`data-holders-map`), so its
  * headline never scrolls away inside the card; the list's scroll position starts over after a look.
  */
-export function HoldersMapSwitch({ view, onView, read, units, children, balances, activity, arrival, onShown, ref }: Omit<BodyProps, "initial"> & Readonly<{
+export function HoldersMapSwitch({ view, onView, read, units, children, balances, counting = false, activity, arrival, onShown, ref }: Omit<BodyProps, "initial"> & Readonly<{
   /** The map the page's address named, and which visit that was: a new one opens the map afresh. */
   arrival?: Readonly<{ id: number; view: MapView | null }>;
   /** The row with the switch, for a page that scrolls to the map. */
   ref?: Ref<HTMLDivElement>;
+  /** The coin's holders are still being counted: `balances` says so, also when a history read failed. */
+  counting?: boolean;
   activity?: ReactNode; balances?: ReactNode; view: HoldersView; onView: (view: HoldersView) => void; children: ReactNode;
 }>) {
   const sample = read.distributions;
-  const balancesOnly = balances && read.uncovered && !read.failed && !read.pending && sample &&
+  const missing = read.uncovered && !read.failed && !read.pending && sample &&
     !sample.failed && !sample.pending && !sample.snapshot;
+  const balancesOnly = balances && (counting || missing);
   return <>
     <div ref={ref} className={styles.mapNav} data-past={onPastDay(read) || undefined}>
       <Seg aria-label="Holders view" size="lg" tight items={VIEWS} value={view} onValueChange={onView} />

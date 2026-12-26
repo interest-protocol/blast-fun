@@ -1,5 +1,4 @@
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
-import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
 import test from "node:test";
@@ -85,7 +84,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
   await seedFeedStory(admin, { nowMs: NOW });
   const web = createRuntimePool(urlAs(url, "blast_web"), POOL, "social-transactions-web");
   try {
-    const real = new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER });
+    const real = new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER });
     const limiter = { full: false };
     const port: RateLimitPort = {
       consume: async (bucket, subject) =>

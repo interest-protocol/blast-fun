@@ -9,9 +9,11 @@ import { FactRows, type FormFact } from "#web/components/blast-ui/kit/Transactio
 import { CloseIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { walletLabel, type FieldType } from "#web/components/social/create/create-field-model.ts";
 import { focusNextFrame } from "#web/lib/deferred-focus.ts";
+import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import {
   LAUNCH_CREATOR_RECIPIENT_MAX,
   LAUNCH_MAX_RECIPIENTS,
+  pct,
   launchAmountDecimals,
   launchCreatorFeeRecipient,
   launchSplit,
@@ -20,7 +22,8 @@ import {
 } from "@blast/core/modules/social/launch/model.ts";
 
 import { cx, createSlots } from "../create/cx";
-import { CrErr, CrField, CrIn, CrSeg } from "../create/fields";
+import { CrErr, CrField, CrIn, CrMessage, CrSeg } from "../create/fields";
+import { compact } from "./launch-format";
 import { launchStore, typeLaunchField } from "./launch-store";
 import { shown, type Form } from "./launch-form-model";
 import { EDITING_RIGHTS } from "./launch-review-rows.tsx";
@@ -42,12 +45,13 @@ function valueAt(draft: LaunchDraft, path: string): string | number {
   return draft[head as ListKey][Number(index)]![key as keyof LaunchRecipient];
 }
 
-export function Field(props: Readonly<{ form: Form; path: string; type: FieldType; label: string; id?: string; placeholder?: string; maxLength?: number; pre?: ReactNode; suf?: ReactNode; className?: string; normalize?: (value: string) => string; describedBy?: string; size?: "md" | "lg" }>) {
+export function Field(props: Readonly<{ form: Form; path: string; type: FieldType; label: string; id?: string; placeholder?: string; maxLength?: number; pre?: ReactNode; suf?: ReactNode; className?: string; normalize?: (value: string) => string; describedBy?: string; size?: "md" | "lg"; note?: ReactNode }>) {
   const { form, path, normalize } = props;
   const error = shown(form, path);
   return (
     <CrIn
       addressError={props.type === "addr" ? error : undefined}
+      addressNote={props.note}
       showLookupError={form.state.reviewed}
       bad={error !== ""}
       className={props.className}
@@ -71,8 +75,16 @@ export function Field(props: Readonly<{ form: Form; path: string; type: FieldTyp
   );
 }
 
+/** What a wallet's share comes to and when it arrives. */
+function shareNote({ draft }: Form["state"], list: ListKey, bps: number): string {
+  if (list === "fee_recipients") return bps > 0 ? `${pct(bps)} of the pool fees` : "Paid from every trade in the pool";
+  if (!(bps > 0)) return "Paid at graduation";
+  const supply = Number(memeAtomicSupply(draft.decimals)) / 10 ** draft.decimals;
+  return `${compact((supply * bps) / 10_000)} ${draft.symbol || "tokens"} at graduation`;
+}
+
 /** Wallets that share something, a line each. The contract pays 16 at most, and what is left over of the supply takes one of those places. */
-export function RecipientRows({ form, list, label, add }: Readonly<{ form: Form; list: ListKey; label: string; add: string }>) {
+export function RecipientRows({ form, list, label, add, error }: Readonly<{ form: Form; list: ListKey; label: string; add: string; error: string }>) {
   const { draft } = form.state;
   const rows = draft[list];
   const rowKeys = useRowKeys(rows.length);
@@ -94,19 +106,17 @@ export function RecipientRows({ form, list, label, add }: Readonly<{ form: Form;
   return (
     <div className={styles.wallets}>
       {keyedRows.map(({ row, rowKey }, index) => (
-        <div className={styles.walletGroup} key={rowKey}>
-          <div className={styles.wallet} data-rec={`${list}.${index}`}>
-            <Field form={form} label={`${label}: name`} maxLength={40} path={`${list}.${index}.label`} placeholder="Name" size="md" type="text" />
-            <Field className="cr-addr" form={form} label={`${label}: ${walletLabel(row.label || "recipient")}`} path={`${list}.${index}.address`} size="md" type="addr" />
-            <Field className="cr-pct" form={form} label={`${label}: ${row.label || "recipient"} share`} path={`${list}.${index}.bps`} size="md" suf="%" type="pct" />
-            <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx(createSlots.close)} onClick={() => remove(index)}><CloseIcon strokeWidth="2" /></IconButton>
-          </div>
-          <CrErr message={shown(form, `${list}.${index}.address`) ? "" : shown(form, `${list}.${index}.bps`)} path={`${list}.${index}.bps`} />
+        <div className={styles.wallet} key={rowKey} data-rec={`${list}.${index}`}>
+          <Field form={form} label={`${label}: name`} maxLength={40} path={`${list}.${index}.label`} placeholder="Name" size="md" type="text" />
+          <Field className="cr-addr" form={form} label={`${label}: ${walletLabel(row.label || "recipient")}`} path={`${list}.${index}.address`} size="md" type="addr"
+            note={<CrMessage help={shareNote(form.state, list, row.bps)}><CrErr message={shown(form, `${list}.${index}.bps`)} path={`${list}.${index}.bps`} /></CrMessage>} />
+          <Field className="cr-pct" form={form} label={`${label}: ${row.label || "recipient"} share`} path={`${list}.${index}.bps`} size="md" suf="%" type="pct" />
+          <IconButton aria-label={`Remove ${row.label || "recipient"}`} className={cx(createSlots.close)} onClick={() => remove(index)}><CloseIcon strokeWidth="2" /></IconButton>
         </div>
       ))}
       <div className={cx("cr-add")}>
         <KitButton disabled={rows.length >= LAUNCH_MAX_RECIPIENTS} icon={<PlusIcon strokeWidth={2.2} />} onClick={append} size="md">{add}</KitButton>
-        {rows.length > 0 ? <span>{rows.length} of {LAUNCH_MAX_RECIPIENTS}</span> : null}
+        <CrMessage help={rows.length > 0 ? `${rows.length} of ${LAUNCH_MAX_RECIPIENTS}` : undefined}><CrErr message={error} path={list} /></CrMessage>
       </div>
     </div>
   );

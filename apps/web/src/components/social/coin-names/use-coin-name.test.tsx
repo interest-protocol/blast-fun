@@ -16,6 +16,7 @@ const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { useBoughtName, useCoinNameRead } = await import("./use-coin-name.ts");
 const { CoinPromoteLink, LiveCoinPromotions } = await import("../promotions/LiveCoinPromotions.tsx");
 const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
+type Told = Parameters<Parameters<typeof ToastRoute>[0]["show"]>;
 
 const key = `0x${"4".repeat(64)}::x69::X69`;
 const wallet = `0x${"a".repeat(64)}`;
@@ -26,10 +27,11 @@ const order = {
 };
 const refused = (reason: string) => Response.json({ status: "refused", reason });
 
-/** The open name form of a signed-in buyer. `calls` lists each order, and the id each check asked about; a `read` of null is a server error. */
+/** The open name form of a signed-in buyer. `calls` lists each order, and the id each check asked about; `told` lists the corner messages; a `read` of null is a server error. */
 async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response | Promise<Response>; settle?: () => Response; read?: (key: string) => CoinNameRead | null | Promise<CoinNameRead>; suiAtoms?: () => string }>) {
   const calls: string[] = [];
   const reads: string[] = [];
+  const told: Told[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes("balance_coin=")) return Response.json({ address: wallet, coin_type: SUI_COIN_TYPE, atoms: answers.suiAtoms!(), as_of_ms: 1 });
@@ -53,7 +55,7 @@ async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response 
   t.after(async () => { await act(() => root.unmount()); host.remove(); });
   await act(async () => {
     root.render(withQueryClient(client, <AppRouterContext value={{} as never}>
-      <SocialViewerProvider signedIn callsign="buyer" getAccessToken={async () => "token"}><ToastRoute show={() => undefined}><LiveCoinPromotions coin={{ key, symbol: "X69", iconUrl: null, coinType: key, quoteSymbol: "SUI", listed: false }} /></ToastRoute></SocialViewerProvider>
+      <SocialViewerProvider signedIn callsign="buyer" getAccessToken={async () => "token"}><ToastRoute show={(...message) => { told.push(message); }}><LiveCoinPromotions coin={{ key, symbol: "X69", iconUrl: null, coinType: key, quoteSymbol: "SUI", listed: false }} /></ToastRoute></SocialViewerProvider>
     </AppRouterContext>));
   });
   const buttons = () => [...document.querySelectorAll("button")];
@@ -72,14 +74,15 @@ async function nameForm(t: TestContext, answers: Readonly<{ buy: () => Response 
     await act(() => offered.click());
     await field();
   };
+  const closed = () => waitFor(() => document.querySelector("input") === null || null, "the form to close");
   await open();
   return {
-    calls, reads, blocked, press, pressBlocked, field, open, sold,
+    calls, reads, told, blocked, press, pressBlocked, field, open, closed, sold,
     /** The page reads this coin or name again, as it does by itself after a while. */
     readAgain: (asked: string) => client.invalidateQueries({ queryKey: ["coin-name", asked] }),
     close: async () => {
       await act(() => document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-      await waitFor(() => document.querySelector("input") === null || null, "the form to close");
+      await closed();
     },
     type: async (name: string) => {
       const input = await field();
@@ -200,27 +203,41 @@ test("the form keeps the price being paid until that payment ends, and only then
 
 const landed = Response.json.bind(null, { ...order, digest: "9".repeat(44), state: "paid", started_at_ms: Date.now(), ends_at_ms: Date.now() + 1e9 });
 
-for (const [outcome, settle, button, says] of [
-  ["a refund", () => refused("paid_name_taken"), "Names aren’t on sale", /We’ll refund you/],
-  ["the name", landed, "Copy link", /Yours until/],
-] as const) {
-  test(`a payment settled once the sale has closed tells of ${outcome}, and sells no other name`, async (t) => {
-    let onSale = true;
-    const { press, blocked, readAgain, close, sold } = await nameForm(t, {
-      buy: () => Response.json({ ...order, state: "held" }),
-      settle,
-      read: () => ({ sale: onSale ? offer : null, offer: null, name: null }),
-    });
-    await press("Pay 50 SUI");
-    onSale = false;
-    await readAgain(key);
-    await press("Check payment");
-    await blocked(button);
-    assert.match(document.body.textContent!, says);
-    await close();
-    assert.equal(sold(), undefined);
+/** A payment sent while names were on sale, and checked once they no longer were. */
+async function settledLate(t: TestContext, settle: () => Response) {
+  let onSale = true;
+  const form = await nameForm(t, {
+    buy: () => Response.json({ ...order, state: "held" }),
+    settle,
+    read: () => ({ sale: onSale ? offer : null, offer: null, name: null }),
   });
+  await form.press("Pay 50 SUI");
+  onSale = false;
+  await form.readAgain(key);
+  await form.press("Check payment");
+  return form;
 }
+
+test("a refund owed once the sale has closed is told in the form, which sells no other name", async (t) => {
+  const { told, blocked, close, sold } = await settledLate(t, () => refused("paid_name_taken"));
+  await blocked("Names aren’t on sale");
+  assert.match(document.body.textContent!, /We’ll refund you/);
+  assert.deepEqual(told, []);
+  await close();
+  assert.equal(sold(), undefined);
+});
+
+test("a confirmed name closes its window, and the corner message has the payment and the link to share", async (t) => {
+  const writes = recordClipboardWrites(t);
+  const { told, closed, sold } = await settledLate(t, landed);
+  await closed();
+  assert.equal(sold(), undefined);
+  const [title, options] = told[0]!;
+  assert.deepEqual([told.length, title, options?.transaction, options?.also?.label], [1, "You own x69", { digest: "9".repeat(44), status: "confirmed" }, "Copy link"]);
+  await act(async () => options!.also!.onClick());
+  assert.match(writes[0] ?? "", /\/coin\/x69$/);
+  assert.equal(told[1]?.[0], "Copied coin link");
+});
 
 test("an open page's next read of a live name is an hour away, also after one that failed, and a coin without a name has none", async (t) => {
   const named = (left: number): CoinNameRead => ({ sale: null, offer: null, name: { name: "x69", coin_key: key, ends_at_ms: Date.now() + left } });
@@ -253,7 +270,7 @@ test("an open page's next read of a live name is an hour away, also after one th
 
 test("a bought name stays when a read from before the purchase answers after it", async (t) => {
   let answer: () => CoinNameRead | Promise<CoinNameRead> = () => ({ sale: offer, offer: null, name: null });
-  const { reads, press, blocked, readAgain, close } = await nameForm(t, {
+  const { reads, press, readAgain, closed } = await nameForm(t, {
     buy: () => Response.json({ ...order, state: "held" }),
     settle: landed,
     read: (asked) => asked === key ? answer() : { sale: offer, offer: null, name: null },
@@ -265,9 +282,8 @@ test("a bought name stays when a read from before the purchase answers after it"
   void readAgain(key);
   await waitFor(() => reads.length > asked || null, "the older read");
   await press("Check payment");
-  await blocked("Copy link");
+  await closed();
   await act(() => older.resolve({ sale: offer, offer: null, name: null }));
-  await close();
   assert.match(document.body.textContent!, /Coin name until/);
 });
 

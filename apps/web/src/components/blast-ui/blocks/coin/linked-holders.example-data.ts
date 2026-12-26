@@ -41,6 +41,8 @@ export function linksFixture(groups: readonly (readonly number[])[], count = 80,
 export const LINKED_UNITS = { symbol: "FROGGY", decimals: 6 } as const;
 /** The catalog's dev: a member of the largest group. */
 export const LINKED_DEV = address(1);
+/** The dev of the crowded example. */
+export const LINKED_CROWDED_DEV = address(12);
 
 /** SuiNS names the screen would have resolved for a few linked wallets (the rest show short addresses). */
 export const LINKED_NAMES: ReadonlyMap<string, string> = new Map([[address(1), "crypt-willie.sui"], [address(4), "boogie.sui"]]);

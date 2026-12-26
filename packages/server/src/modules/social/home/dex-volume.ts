@@ -3,23 +3,23 @@ import type { ReadableDatabase } from "@blast/core/modules/database/transaction.
 import { volumeWindowStartMs, type HomeCoin, type HomeDexVolume, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { poolDetails } from "@blast/server/config/exact-pool.ts";
 
 import type { HomeBounds } from "./sql.ts";
 
-const trackedPoolTypes = fromCatalog(({ tracked }) => new Set<string>(tracked.map((coin) => coin.coinType)));
-
-const perCoinCoverageTypes = fromCatalog(({ tracked }) => new Set<string>(tracked
+const trackedPoolTypes = fromCatalog(() => new Set<string>(poolDetails().map((coin) => coin.coinType)));
+const perCoinCoverageTypes = fromCatalog(() => new Set<string>(poolDetails()
   .filter((coin) => coin.trackingStartedAtMs !== undefined).map((coin) => coin.coinType)));
 
 /** Coins whose projection has reached this market checkpoint, with its coverage at the window start. */
-function eligibleCoinsSql(includeTracked: boolean, includePerCoin: boolean, includePartialNative: boolean): string {
+function eligibleCoinsSql(includeTracked: boolean, includePerCoin: boolean): string {
   return `(
   SELECT coin_type, bool_or(window_complete) AS window_complete
   FROM (
-    SELECT coin_type, coverage.started_at_ms <= $2::bigint AS window_complete
+    SELECT coin_type, TRUE AS window_complete
     FROM unnest($1::text[]) AS native(coin_type)
     CROSS JOIN chain_read_v1.dex_swap_volume_coverage coverage
-    WHERE coverage.checkpoint >= $4::bigint ${includePartialNative ? "" : "AND coverage.started_at_ms <= $2::bigint"}
+    WHERE coverage.started_at_ms <= $2::bigint AND coverage.checkpoint >= $4::bigint
     ${includeTracked ? `UNION ALL
     SELECT coin_type, coverage.started_at_ms <= $2::bigint AS window_complete
     FROM unnest($5::text[]) AS tracked(coin_type)
@@ -35,13 +35,14 @@ function eligibleCoinsSql(includeTracked: boolean, includePerCoin: boolean, incl
 }
 
 /**
- * One coin's volume and trade count in the window, as every page shows them: its curve's tape trades (a
- * graduated launch's trades before graduation) plus gross Cetus and Bluefin swaps, from the window's first
- * whole minute (`$2`) to the chain clock (`$3`). A sum is complete only when the DEX coverage reaches the
- * window start and no row in it is unpriced; the count is known only when that coverage does. The count takes
- * every curve trade, tiny ones too, as it takes every DEX swap: it is the total a trader sees.
+ * One coin's volume in the window, as every page shows it: its curve's tape trades (a graduated
+ * launch's trades before graduation) plus gross Cetus and Bluefin swaps, from the window's first whole
+ * minute (`$2`) to the chain clock (`$3`). A sum is complete only when the DEX coverage
+ * reaches the window start and no row in it is unpriced. The same scan counts every trade: the curve's
+ * trades plus the physical swaps (priced or not, tiny ones too; null unless the coverage reaches the window
+ * start) and, where the view carries `trade_side`, how many were buys and sells. It is the total a trader sees.
  */
-function volumeSql(includeTracked: boolean, includePerCoin: boolean, includeSides = false, includePartialNative = false): string {
+function volumeSql(includeTracked: boolean, includePerCoin: boolean, includeSides: boolean): string {
   return `SELECT c.coin_type,
   trim_scale(CASE WHEN d.usd IS NULL AND t.usd IS NULL THEN NULL ELSE coalesce(d.usd, 0) + coalesce(t.usd, 0) END)::text AS usd,
   trim_scale(d.cetus_usd)::text AS cetus_usd,
@@ -49,11 +50,11 @@ function volumeSql(includeTracked: boolean, includePerCoin: boolean, includeSide
   CASE WHEN c.window_complete THEN (d.swaps + t.trades)::text END AS swaps,
   ${includeSides ? `(d.buys + t.buys)::text AS buys, (d.sells + t.sells)::text AS sells,
   CASE WHEN c.window_complete AND d.unpriced = 0 AND d.unsided = 0 AND t.unpriced = 0
-    THEN round(coalesce(d.buy_usd, 0) - coalesce(d.sell_usd, 0) + coalesce(t.buy_usd, 0) - coalesce(t.sell_usd, 0), 2)::text END AS net_usd,` : ''}
+    THEN round(coalesce(d.buy_usd, 0) - coalesce(d.sell_usd, 0) + coalesce(t.buy_usd, 0) - coalesce(t.sell_usd, 0), 2)::text END AS net_usd,` : ""}
   c.window_complete AND d.unpriced = 0 AND t.unpriced = 0 AS complete,
   c.window_complete AND d.cetus_unpriced = 0 AS cetus_complete,
   c.window_complete AND d.bluefin_unpriced = 0 AS bluefin_complete
-FROM ${eligibleCoinsSql(includeTracked, includePerCoin, includePartialNative)} c
+FROM ${eligibleCoinsSql(includeTracked, includePerCoin)} c
 CROSS JOIN LATERAL (
   SELECT sum(s.usd_value) AS usd,
     count(*) AS swaps,
@@ -100,9 +101,9 @@ function pricedVolume(usd: string | null, complete: boolean): HomeDexVolume["ven
 
 type DexCoin = Readonly<{ coin_type: string; tracked_pool_only: boolean }>;
 
-function dexReadArgs(coins: readonly DexCoin[], window: HomeTrendingWindow, bounds: HomeBounds, kinds: readonly string[], minFromMs: number) {
+function dexReadArgs(coins: readonly DexCoin[], window: HomeTrendingWindow, bounds: HomeBounds, kinds: readonly string[]) {
   const toMs = bounds.dexClockMs;
-  if (toMs === undefined || toMs <= minFromMs || coins.length === 0 || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) {
+  if (toMs === undefined || coins.length === 0 || !kinds.includes("trade_buy") || !kinds.includes("trade_sell")) {
     return null;
   }
   const native = coins.filter((coin) => !coin.tracked_pool_only && !perCoinCoverageTypes().has(coin.coin_type)).map((coin) => coin.coin_type);
@@ -113,7 +114,7 @@ function dexReadArgs(coins: readonly DexCoin[], window: HomeTrendingWindow, boun
     ? coins.filter((coin) => perCoinCoverageTypes().has(coin.coin_type)).map((coin) => coin.coin_type)
     : [];
   if (native.length === 0 && tracked.length === 0 && perCoin.length === 0) return null;
-  const values = [native, Math.max(volumeWindowStartMs(toMs, window), minFromMs), toMs, bounds.marketCheckpoint];
+  const values = [native, volumeWindowStartMs(toMs, window), toMs, bounds.marketCheckpoint];
   return {
     toMs,
     includeTracked: tracked.length > 0,
@@ -132,6 +133,12 @@ export type HomeDexRead = Readonly<{
   netUsd?: string | null;
 }>;
 
+/** A five-minute read's volume, dated so a newer live frame can replace it. */
+export function recentVolumeOf({ volume, swaps }: HomeDexRead): HomeRecentVolume {
+  return { usd: volume.usd, usd_complete: volume.usd_complete, market_checkpoint: swaps.market_checkpoint, as_of_ms: swaps.to_ms };
+}
+
+/** The covered count, with its buy/sell split only when every counted swap has a known direction. */
 function swapsOf(row: VolumeRow, marketCheckpoint: number, toMs: number): HomeDexRead["swaps"] {
   const count = row.swaps === null ? null : Number(row.swaps);
   const buys = Number(row.buys);
@@ -142,7 +149,7 @@ function swapsOf(row: VolumeRow, marketCheckpoint: number, toMs: number): HomeDe
 
 /** Whether `readDexVolumes` would query at all (some coins, a DEX clock), so a caller can skip opening a connection for nothing. */
 export function hasDexVolumeRead(coins: readonly DexCoin[], window: HomeTrendingWindow, bounds: HomeBounds, kinds: readonly string[]): boolean {
-  return dexReadArgs(coins, window, bounds, kinds, 0) !== null;
+  return dexReadArgs(coins, window, bounds, kinds) !== null;
 }
 
 /** Tracked coins can show priced swaps while their coverage fills the requested window. */
@@ -152,9 +159,8 @@ export async function readDexVolumes(
   window: HomeTrendingWindow,
   bounds: HomeBounds,
   kinds: readonly string[],
-  minFromMs = 0,
 ): Promise<ReadonlyMap<string, HomeDexRead>> {
-  const args = dexReadArgs(coins, window, bounds, kinds, minFromMs);
+  const args = dexReadArgs(coins, window, bounds, kinds);
   if (!args) return new Map();
   const sql = volumeSql(args.includeTracked, args.includePerCoin, Boolean(bounds.hasDexTradeSides));
   assertChainReadThroughViews(sql);
@@ -169,22 +175,5 @@ export async function readDexVolumes(
     },
     swaps: swapsOf(row, bounds.marketCheckpoint, args.toMs),
     ...(row.net_usd !== undefined && { netUsd: row.net_usd }),
-  }]));
-}
-
-/** Use the same covered swaps plus curve tape for the short window and the 24-hour total. */
-export async function readHomeRecentVolumes(
-  db: ReadableDatabase,
-  coins: readonly DexCoin[],
-  bounds: HomeBounds,
-  kinds: readonly string[],
-): Promise<ReadonlyMap<string, HomeRecentVolume>> {
-  const args = dexReadArgs(coins, "5m", bounds, kinds, 0);
-  if (!args) return new Map();
-  const sql = volumeSql(args.includeTracked, args.includePerCoin, false, true);
-  assertChainReadThroughViews(sql);
-  const { rows } = await db.read<VolumeRow>(sql, args.values);
-  return new Map(rows.map((row) => [row.coin_type, {
-    ...pricedVolume(row.usd, row.complete), market_checkpoint: bounds.marketCheckpoint, as_of_ms: args.toMs,
   }]));
 }

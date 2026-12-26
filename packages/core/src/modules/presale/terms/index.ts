@@ -209,7 +209,7 @@ export function parsePresaleTerms(presaleId: string, body: unknown): PresaleTerm
 export function createPresaleTermsReader(
   options: Readonly<{
     origin: () => string;
-    fetch: (input: URL, init: RequestInit) => Promise<Response>;
+    fetch: typeof fetch;
     timeoutMs: number;
     /** How long a final answer (and an unknown sale) is kept. */
     cacheMs: number;
