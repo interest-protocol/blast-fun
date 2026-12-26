@@ -14,7 +14,7 @@ import { KitWindow, KitWindowPopup, KitWindowTrigger } from "../../kit/KitWindow
 import { DisclosureButton } from "../../kit/DisclosureButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { VestedWallets } from "./vested-wallets.ts";
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useState, type ReactNode } from "react";
 import { atomsGrouped, HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import clsx from "clsx";
@@ -220,9 +220,9 @@ function HolderMetrics({ columns, row, hidden }: Readonly<{ columns: TapeColumns
   </>;
 }
 
-function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: HolderRow; amount: string; symbol?: string; decimals?: number }>) {
-  const unit = decimals === undefined ? "" : symbol;
-  const quantity = decimals === undefined ? amount : compactBalance(amount);
+function MobilePosition({ row, amount, symbol }: Readonly<{ row: HolderRow; amount: string; symbol?: string }>) {
+  const unit = symbol;
+  const quantity = compactBalance(amount);
   const display = unit && unit.length <= 4 && quantity.length + unit.length <= 9 ? <>{quantity}<span className={styles.balanceUnit}> {unit}</span></> : quantity;
   const { primary, secondary } = holderPosition(row, quantity);
   const description = [row.value, row.averageEntry && "Avg entry " + row.averageEntry + " MC", row.neverBought && NEVER_BOUGHT, row.share && row.share + " of supply", row.profit && "Return " + row.profit.text].filter(Boolean).join(" · ");
@@ -231,21 +231,28 @@ function MobilePosition({ row, amount, symbol, decimals }: Readonly<{ row: Holde
   </CopyValue>;
 }
 
+/** A balance as `children` draws it, unless it is hidden or not known. */
+function HeldFigure({ hidden, missing, children }: Readonly<{ hidden: boolean; missing: boolean; children: ReactNode }>) {
+  if (hidden) return <span>{HIDDEN_AMOUNT}</span>;
+  return missing ? <span>{dash}</span> : children;
+}
+
 function HolderDetails({ symbol, row, open, hidden, balance, decimals }: Readonly<{ symbol?: string; row: HolderRow; open: boolean; hidden: boolean; balance: string; decimals?: number }>) {
   const explorer = useWalletExplorer(row.address);
-  const amount = hidden ? HIDDEN_AMOUNT : decimals === undefined ? balance + " base units" : atomsGrouped(BigInt(balance), decimals);
+  // Without the coin's decimals its raw count would read as a balance, so there is no figure.
+  const amount = decimals === undefined ? null : atomsGrouped(BigInt(balance), decimals);
   return <td className={styles.holderDetails} data-expanded={open}>
     {explorer && <IconButtonLink size="xs" tone="plain" className={styles.explorer} href={explorer.url}
       aria-label={explorer.label} title={explorer.name} target="_blank" rel="noopener noreferrer">
       <ExternalIcon />
     </IconButtonLink>}
     <span className={styles.balance}><span>Balance </span>
-      {hidden || decimals === undefined ? amount : <CopyValue label="balance" value={symbol ? amount + " " + symbol : amount} copyValue={amount}>
+      <HeldFigure hidden={hidden} missing={amount === null}>{amount !== null && <CopyValue label="balance" value={symbol ? amount + " " + symbol : amount} copyValue={amount}>
         {compactBalance(amount)}
-      </CopyValue>}
+      </CopyValue>}</HeldFigure>
     </span>
     <span className={styles.mobilePosition}>
-      {hidden ? <span>{HIDDEN_AMOUNT}</span> : <MobilePosition row={row} symbol={symbol} decimals={decimals} amount={amount} />}
+      <HeldFigure hidden={hidden} missing={amount === null && !row.value}>{amount === null ? <strong>{row.value}</strong> : <MobilePosition row={row} symbol={symbol} amount={amount} />}</HeldFigure>
     </span>
     {!hidden && <EntryAndProfit row={row} />}
   </td>;
@@ -267,7 +274,7 @@ const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No fi
  * account's profile, or the wallet's own page. The full address copies from the button beside it.
  */
 function HolderName({ row }: Readonly<{ row: HolderRow }>) {
-  const name = <><AvatarBall name={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
+  const name = <><AvatarBall name={row.name} toneKey={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   const address = row.address;
   const href = row.path ?? (address ? walletPagePath(address) : null);
   return <>

@@ -1,5 +1,7 @@
 "use client";
 
+import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
+import { WalletIcon } from "../Icons.tsx";
 import { useAvatarImage } from "../use-avatar-image.ts";
 import styles from "./AvatarBall.module.css";
 import { tileTone, type TileTone } from "./Tile.tsx";
@@ -19,11 +21,26 @@ export function buyerTone(key: string): BuyerTone {
   return BUYER_TONES[(Math.imul(hash, 2654435761) >>> 0) % BUYER_TONES.length]!;
 }
 
+/** An address, whole or shortened. */
+const ADDRESS_TEXT = /^(0x[0-9a-f]+)(?:…([0-9a-f]+))?$/;
+
+/**
+ * The key of a wallet nobody is named for: the name is its address, whole or shortened, and `toneKey`
+ * says nobody else. One wallet has one tint everywhere, from its whole address in lower case.
+ */
+function bareWallet(name: string, toneKey = name): string | null {
+  const key = toneKey.toLowerCase();
+  const [, head, tail] = ADDRESS_TEXT.exec(name.toLowerCase()) ?? [];
+  if (!head) return null;
+  if (isSuiAddress(key)) return key === head || (tail && key.startsWith(head) && key.endsWith(tail)) ? key : null;
+  return tail && toneKey === name ? key : null;
+}
+
 /** `p` 20 (a face in a stack, cut from its surface), `xs` 24, `sm` 32, `default` 40, `xl` 64 px. */
 export type AvatarSize = "p" | "xs" | "sm" | "default" | "xl";
 
 export type AvatarBallProps = Readonly<{
-  /** The person's name or handle; its first character is the letter when there is no picture. */
+  /** The person's name or handle; its first character is the letter when there is no picture. An address shows the wallet sign. */
   name: string;
   /** Their picture: an `https` URL (an X photo tries its original, then its 400 px size) or an inline raster. */
   src?: string | null;
@@ -47,20 +64,24 @@ const PLACE = { ticker: "tk-av", search: "sr-av" } as const;
 
 /**
  * The board's person ball (`k-av`): their picture filling the circle, or else their initial on a
- * tint, with a soft top light. A picture that fails falls back to the initial.
+ * tint, with a soft top light. A picture that fails falls back to the initial. A wallet nobody is
+ * named for shows the wallet sign: pass its address as the name, or as `toneKey` beside a short one.
  */
 export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, place, decorative }: AvatarBallProps) {
   // Each failure moves to the next candidate; once all failed the initial stays.
   const { image, onFailed: failed } = useAvatarImage(src);
+  const wallet = bareWallet(name, toneKey);
+  // The ticker knows a wallet by its short name alone, and hands over the tint of its whole address.
+  const tint = wallet && (isSuiAddress(wallet) || !tone) ? buyerTone(wallet) : tone ?? tileTone(toneKey ?? name);
   const classes = ["k-av", size === "default" ? "" : size, place ? PLACE[place] : "", empty ? "empty" : "", styles.ball].filter(Boolean).join(" ");
   return (
-    <span aria-hidden={decorative || undefined} className={classes} data-tone={empty ? undefined : (tone ?? tileTone(toneKey ?? name))}>
+    <span aria-hidden={decorative || undefined} className={classes} data-tone={empty ? undefined : tint}>
       {image ? (
         // A remote picture of any host; next/image would need every host configured.
         // eslint-disable-next-line @next/next/no-img-element
         <img alt="" decoding="async" key={image} onError={failed} referrerPolicy="no-referrer" src={image}
           ref={(element) => { if (element?.complete && element.naturalWidth === 0) failed(); }} />
-      ) : (
+      ) : wallet ? <WalletIcon /> : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
         <span>{[...name][0] ?? ""}</span>
       )}

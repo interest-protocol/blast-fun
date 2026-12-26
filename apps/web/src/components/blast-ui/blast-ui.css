@@ -265,9 +265,9 @@
 }
 
 @media not all and (max-width: 760px) {
-  /* A page reads at most 67.5rem wide, beside the shell's own gutters. A coin's terminal, and a presale, which becomes one, take Home's whole workspace. */
+  /* A page reads at most 67.5rem wide, beside the shell's own gutters. A coin's terminal, a presale, which becomes one, and the Trade page take Home's whole workspace. */
   [data-blast-ui] [data-app-shell] { --page-max: calc(67.5rem + 2 * var(--page-gutter)); }
-  [data-blast-ui] [data-app-shell]:has([data-coin-page=""], [data-sale-page=""]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
+  [data-blast-ui] [data-app-shell]:has([data-coin-page=""], [data-sale-page=""], [data-trade-page]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
 }
 /* An opening coin's frame starts under the header, so its ticket sticks to the frame's own top. */
 [data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
@@ -790,11 +790,11 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --bonding-highlight: #ffe29a;
   --buyer-cyan-22: rgba(155,229,247, 0.22);
   --buyer-green-22: rgba(63,211,139, 0.22);
-  --buyer-green-ink: #7fe5b2;
-  --buyer-pink-ink: #ff80b8;
+  --buyer-green-ink: light-dark(#0b6b3c, #7fe5b2);
+  --buyer-pink-22: rgba(255,76,152, 0.22);
+  --buyer-pink-ink: light-dark(#b01663, #ff80b8);
   --buyer-rose-22: rgba(255,128,184, 0.22);
   --buyer-violet-22: rgba(201,190,255, 0.22);
-  --buyer-violet-ink: #c9beff;
   --creator-cyan: #164a55;
   --creator-cyan-ink: #9be5f7;
   --creator-gold: #5c4318;
@@ -851,7 +851,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --on-art-down: #ff6b7e;
   --on-art-warn: #f4c063;
   --on-art-warn-tint-14: color-mix(in srgb, var(--on-art-warn) 14%, transparent);
-  --pink-glow-22: rgba(255,76,152, 0.22);
   --pink-text-on-card-12: color-mix(in srgb, var(--pink-text) 12%, var(--card));
   --pink-text-on-track-20: color-mix(in srgb, var(--pink-text) 20%, var(--track));
   --pink-text-on-track-28: color-mix(in srgb, var(--pink-text) 28%, var(--track));
@@ -1660,7 +1659,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --pink-accent: var(--home-accent);
   --pink-soft: color-mix(in srgb, var(--home-accent) 12%, transparent);
   --pink-soft-2: color-mix(in srgb, var(--home-accent) 20%, transparent);
-  --pink-glow-22: color-mix(in srgb, var(--home-accent) 22%, transparent);
 }
 /* Working, done, and Sign in while the session is read are not refusals: they keep the accent, not the kit's disabled grey. */
 [data-blast-ui][data-applied-palette] :is(.k-btn.pri:is([aria-busy="true"], .is-ok), [data-header-sign-in]) {

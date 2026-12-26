@@ -108,7 +108,7 @@ test("an order's tile waits for its coin's logo, then has its letter until a slo
     roots[1]!.render(<QueryProvider client={client}><OrderDetail address="0xa" order={order!} /></QueryProvider>);
   });
   const tile = () => host.querySelector("[data-coin-mark]")?.textContent;
-  const note = () => detail.textContent!.includes("Coin units unavailable");
+  const note = () => detail.textContent!.includes("This order couldn’t load");
   const seen = () => [tile(), notified.at(-1)?.iconPending, note()];
   assert.deepEqual(seen(), ["", true, false]);
   const letter = () => tile() === "C" && notified.at(-1)?.iconPending === false && note();

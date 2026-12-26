@@ -3179,7 +3179,7 @@ The shared Profile identity, account menu and active section.
 | `profile-board-new` | Your page before the first trade | both |
 | `profile-board-visitor` | Public visitor | both |
 | `profile-board-private` | Visitor with a long name, nothing listed yet | both |
-| `profile-board-wallet` | Wallet page: address byline, no account | both |
+| `profile-board-wallet` | Wallet page: no account, the profile's shape | both |
 | `profile-board-phone-rewards` | Phone menu: Rewards open on Invites | both |
 | `profile-board-phone-settings` | Phone menu: Settings open | both |
 | `profile-board-busy` | Restoring profile | both |

@@ -955,7 +955,7 @@ test("a refused swap is never held against another wallet that pays the same amo
 test("a swap that landed before its order's answer was lost claims nothing is left over", async (t) => {
   const { asked, signed, toasts, alert } = await routedDca(t, () => {}, () => { throw new Error("network"); });
   assert.deepEqual([asked[0]?.allocateCoinAmount, signed.length], ["39000000n", 2], "what the swap brought went into the order");
-  assert.match(alert, /may have been placed. Check Your orders/);
+  assert.match(alert, /may have been placed. Check your orders/);
   assert.deepEqual(toasts, [], "the coin may be in the order, so nothing says it is in the wallet");
 });
 
@@ -1004,7 +1004,7 @@ test("another wallet is chosen for one DCA, and never carried into the next", as
   await type("amount", "4000");
   await press("[data-trade]");
   assert.equal(asked[1]!.customRecipient, undefined, `the next one pays ${address}`);
-  assert.match(text('[role="alert"]') ?? "", /may have been placed. Check Your orders/);
+  assert.match(text('[role="alert"]') ?? "", /may have been placed. Check your orders/);
   assert.equal(field("amount").value, "", "an order that may be on chain is never one press from a second");
   assert.deepEqual(toasts, ["DCA sell started"], "nothing claims it failed");
 });

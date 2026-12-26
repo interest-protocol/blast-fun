@@ -9,8 +9,8 @@ import { AccountAvatar } from "../AccountAvatar";
 import styles from "./PostCard.module.css";
 
 /**
- * The pictures of a post: an account's avatar (`.av`), a presale's mark
- * (`.mk`) and an anonymous wallet's gradient (`.wav`). A remote picture must
+ * The pictures of a post: an account's avatar (`.av`) and a presale's mark
+ * (`.mk`). A remote picture must
  * be a public `https` URL (an X photo loads at the width that is sharp at
  * its size); a missing, unusable or broken one becomes a
  * colorful gradient derived from the identity (the same rule as every
@@ -49,29 +49,6 @@ export function PresaleMark({
           <HelmetMark />
         </span>
       ) : null}
-    </span>
-  );
-}
-
-/**
- * An anonymous wallet's gradient circle (44, 40 on phones): the design's
- * `linear-gradient(140deg, hsl(H 70% 66%), hsl(H+52 64% 50%))`, drawn as an
- * SVG gradient with the same line (presentation attributes, so the page's CSP,
- * which allows no inline styles, holds).
- */
-export function WalletAvatar({ hue }: Readonly<{ hue: number }>) {
-  const id = `wav-${hue}`;
-  return (
-    <span aria-hidden="true" className={styles.wav}>
-      <svg preserveAspectRatio="none" viewBox="0 0 1 1">
-        <defs>
-          <linearGradient id={id} x1="0.047" x2="0.953" y1="-0.04" y2="1.04">
-            <stop offset="0" stopColor={`hsl(${hue} 70% 66%)`} />
-            <stop offset="1" stopColor={`hsl(${(hue + 52) % 360} 64% 50%)`} />
-          </linearGradient>
-        </defs>
-        <rect fill={`url(#${id})`} height="1" width="1" />
-      </svg>
     </span>
   );
 }

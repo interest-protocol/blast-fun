@@ -766,3 +766,19 @@ test("details offer supply, lifecycle, fees and metadata on both sides of gradua
     assert.doesNotMatch(doc.body.textContent!, /Locked forever/);
   }
 });
+
+test("the trade card keeps the ticket's room while the ticket streams in, so Risk stands where it stays", () => {
+  // A section that cannot render on the server leaves what a slow one shows: its stand-in.
+  const Late = (): never => { throw new Error("not here yet"); };
+  const trade = (page: CoinPage) => {
+    const { props } = coinScreen(page);
+    const doc = new JSDOM(renderToStaticMarkup(<BondingCoinScreen {...props} slots={{ ...props.slots, execution: <Late /> }} />)).window.document;
+    return doc.querySelector('section[aria-label="Trade"]')!;
+  };
+  const page = coinScreenFixture("live");
+  assert.ok(trade(page).querySelector('[aria-label="Loading trading"]'));
+  assert.doesNotMatch(trade(page).textContent!, /Loading execution/);
+  // Nobody trades an unverified launch: its card holds one short reason, not a ticket.
+  const unverified = { ...page, availability: { kind: "unverified", reason: "Not verified" } } as unknown as CoinPage;
+  assert.equal(trade(unverified).querySelector('[aria-label="Loading trading"]'), null);
+});

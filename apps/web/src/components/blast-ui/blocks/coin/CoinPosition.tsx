@@ -80,16 +80,17 @@ export function CoinPositionProvider({ children }: Readonly<{ children: ReactNod
   </OrdersHost></PositionHost></PlaceOrders></PlacePosition>;
 }
 
-export function CoinPositionSlot({ preview = false }: Readonly<{ preview?: boolean }>) {
+/** `orders`: false on a page whose own list has the orders. */
+export function CoinPositionSlot({ preview = false, orders = true }: Readonly<{ preview?: boolean; orders?: boolean }>) {
   const place = useContext(PlacePosition);
   const placeOrders = useContext(PlaceOrders);
   return place && <>
     <div ref={preview ? undefined : place} className={styles.positionSlot} data-coin-slot="position" data-phone-preview={preview || undefined}>
       <SkeletonBox className={styles.positionHold} />
     </div>
-    <div ref={preview ? undefined : placeOrders} className={styles.positionSlot} data-coin-slot="orders" data-phone-preview={preview || undefined}>
+    {orders && <div ref={preview ? undefined : placeOrders} className={styles.positionSlot} data-coin-slot="orders" data-phone-preview={preview || undefined}>
       <SkeletonBox className={styles.ordersHold} />
-    </div>
+    </div>}
   </>;
 }
 
@@ -131,6 +132,9 @@ export function useHasOrdersPlace(): boolean {
   return useContext(OrdersHost) !== undefined;
 }
 
+/** What can be done with the position, at the card's end, on a page that has a form beside it. */
+export const PositionActions = createContext<ReactNode>(null);
+
 /** The card's figures while the cost is read: they keep their place. */
 const READING = {
   percent: <SkeletonRegion inline label="Reading your cost"><SkeletonText>+00.0%</SkeletonText></SkeletonRegion>,
@@ -157,6 +161,7 @@ export function CoinPosition({ line, label, balance, unknownCost, received, pend
   line: HolderLine | null; balance: string | null | undefined; label: string; unknownCost?: string; received?: string | null; pending?: boolean; children: ReactNode;
 }>) {
   const placed = useContext(PositionHost) !== undefined;
+  const actions = useContext(PositionActions);
   const phone = usePhoneLayout();
   if (!placed) return children;
   const heading = <PositionHeading label={phone && label === "Your position" ? "You hold" : label} balance={balance} />;
@@ -167,6 +172,7 @@ export function CoinPosition({ line, label, balance, unknownCost, received, pend
       <h2>{heading}</h2>
       <span className={styles.positionValue}><strong>{value}</strong></span>
       <span className={styles.unknownCost}>{unknownCost ?? "Cost unavailable"}</span>
+      {actions}
     </section>
   );
   const headline = <span className={styles.positionValue}>
@@ -187,12 +193,14 @@ export function CoinPosition({ line, label, balance, unknownCost, received, pend
         <span className={styles.priceChange} data-direction={figures.tone}>{figures === READING ? figures.percent : <>{figures.pnl}{figures.percent && ` · ${figures.percent}`}</>}</span>
       </summary>
       {facts}
+      {actions}
     </details>
   ) : (
     <section data-coin-surface="" className={styles.positionCard} aria-label={label} data-coin-position="">
       <h2>{heading}</h2>
       {headline}
       {facts}
+      {actions}
     </section>
   );
 }

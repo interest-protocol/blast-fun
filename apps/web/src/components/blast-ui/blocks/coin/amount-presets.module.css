@@ -22,7 +22,7 @@
 [data-blast-ui] .row.row.row > .edit.edit { --ic: .75rem; justify-content: flex-end; inline-size: var(--pick-edit, 2.5rem); gap: .125rem; }
 .row .edit svg { display: var(--pick-pencil, block); }
 [data-blast-ui] .row .edit.edit::before { display: none; }
-[data-blast-ui] .row.row.row > .edit.edit:hover { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { [data-blast-ui] .row.row.row > .edit.edit:hover { color: var(--ink); } }
 [data-blast-ui] .row.row.row > .edit.edit:disabled { color: inherit; opacity: .4; }
 
 @media (max-width: 760px), (pointer: coarse) {

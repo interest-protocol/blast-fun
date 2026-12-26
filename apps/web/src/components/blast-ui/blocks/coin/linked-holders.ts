@@ -218,7 +218,7 @@ const groupSize = (group: HolderCluster) => `${countWords(group.members.length, 
 function snapshotHeadline(links: CoinLinks, top: HolderCluster | null): string {
   if (top) return links.liveSupply > 0n ? `Largest linked group holds ${share(top.balance, links.liveSupply)}` : groupSize(top);
   if (hasTies(links)) return "Connections found";
-  if (!links.history || links.history.complete + links.history.partial === 0) return "Wallet history unavailable";
+  if (!links.history || links.history.complete + links.history.partial === 0) return "No wallet history yet";
   return "No links found in available receipts";
 }
 

@@ -231,7 +231,7 @@ function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckSta
             ? <RecipientAddress address={address} label={name === "Dev" || name === "Launcher" ? name : undefined} />
             : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
       </table>}
-      {curve.incomplete && <p>Some launch terms are unavailable.</p>}
+      {curve.incomplete && <p>Some launch terms are missing.</p>}
     </CurveSplit>
   </div>;
 }

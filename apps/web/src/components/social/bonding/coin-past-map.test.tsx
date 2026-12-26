@@ -122,7 +122,7 @@ test("the slider reads the day a drag lets go on once, says which day shows, and
     await waitFor(() => host.textContent!.includes(`${label} couldn’t load`), "a refusal to pass off now as a past day", 3000);
     assert.match(age(), /^Updated /, "the live map shows, and says so");
   }
-  await click("Retry");
+  await click("Try again");
   assert.equal(document.activeElement, slider(), "the keyboard stays when the button leaves");
 
   onlineManager.setOnline(false);

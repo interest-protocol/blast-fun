@@ -7,7 +7,7 @@ import { CurrentHolderMap } from "#web/components/blast-ui/blocks/coin/Distribut
 import { COUNTING_HOLDERS } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { RetryButton } from "#web/components/blast-ui/kit/RetryButton.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -45,7 +45,7 @@ export function useCountingHolders(coinType: string, enabled: boolean): boolean 
 export function CurrentMap({ coinType, units }: Readonly<{ coinType: string; units: LinkedUnits }>) {
   const read = useMapHolders(coinType, true);
   if (read.isError) return <EmptyState role="alert" title="Holders couldn’t load"
-    action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
+    action={<RetryButton retry={() => read.refetch()} />} />;
   if (!read.data) return <SkeletonRegion label="Loading holders"><SkeletonText>Top holders</SkeletonText></SkeletonRegion>;
   if (!read.data.holders.length && countsHolders(coinType)) return <EmptyState title={COUNTING_HOLDERS} />;
   return <CurrentHolderMap holders={read.data.holders} units={{ ...units, decimals: read.data.decimals ?? units.decimals }} />;

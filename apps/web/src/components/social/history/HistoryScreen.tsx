@@ -122,7 +122,7 @@ function VisitRow({ item, now, quote, icon, verified, busy, onRemove }: VisitPro
     action={remove(name)}
     copy={wallet ? { value: visit.key, label: `Copy the full address ${name}` } : undefined}
     href={wallet ? walletPagePath(visit.key) : profilePath(visit.key)}
-    mark={<AvatarBall decorative name={wallet ? visit.key.slice(2) : visit.key} toneKey={visit.key} />}
+    mark={<AvatarBall decorative name={visit.key} />}
     name={name}
     sub={wallet ? "Wallet" : "Profile"}
     title={visit.key}

@@ -233,7 +233,7 @@ test("listed wallets show coverage gaps without scoring an unknown history", () 
   assert.equal(bundleFact(read), null);
   assert.equal(historyLine(snapshot), "4 of 200 wallets read", "said the same way as on a launched coin");
   assert.equal(linkedHeadline(snapshot), "No links found in available receipts");
-  assert.equal(linkedHeadline({ ...snapshot, history: null }), "Wallet history unavailable");
+  assert.equal(linkedHeadline({ ...snapshot, history: null }), "No wallet history yet");
   const grouped = { ...snapshot, clusters: [cluster(0, 100n)] };
   assert.equal(linkedHeadline(grouped), "2 wallets in the largest linked group");
   for (const bad of [undefined, "0", "199", "1.25", "18446744073709551616"]) assert.equal(withMapSupply(grouped, bad), grouped);
