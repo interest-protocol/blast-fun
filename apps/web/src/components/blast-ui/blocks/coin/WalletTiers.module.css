@@ -17,7 +17,6 @@
 .well svg { overflow: visible; display: block; inline-size: 100%; block-size: 100%; max-inline-size: 31.5rem; min-block-size: 0; }
 .well text { font-size: 1rem; font-weight: 600; text-anchor: middle; fill: var(--ink); font-variant-numeric: tabular-nums; }
 .well text:is(.role, .incoming, .outgoing, .both) { fill: currentColor; }
-.well .percent[data-solid] { fill: var(--on-art); }
 .well .label { font-size: .9375rem; }
 .well .percent, .well .role { font-weight: 700; }
 .well .percent[data-small] { font-size: .9375rem; letter-spacing: -.03em; }

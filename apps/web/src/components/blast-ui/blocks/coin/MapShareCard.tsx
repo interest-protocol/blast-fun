@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, type Ref } from "react";
+import { Fragment, useId, useMemo, useRef, useState, type Ref } from "react";
 import { mapPaint, pnlPaint as ink } from "../../artwork-colors.ts";
 import { CardCoin, useCardLogo, type CardLogo } from "../../card-coin.tsx";
 import { ShareIcon } from "../../Icons.tsx";
@@ -11,7 +11,7 @@ import { CardActions } from "./CardActions.tsx";
 import { keptShare, heldText } from "./linked-holders.ts";
 import { flowPath, GLOSS, groupLabels } from "./map-drawing.ts";
 import { placeHolders, type MapNode } from "./map-placing.ts";
-import { seriesByCluster } from "./map-series.ts";
+import { SERIES, seriesByCluster } from "./map-series.ts";
 import { litWallets, mapCardText, mapFileName, type MapShareModel } from "./map-share-card.ts";
 import { SHARE_FIELD } from "./share-field.ts";
 import { useCardFile } from "./use-card-file.ts";
@@ -22,7 +22,7 @@ const MAP = { x: 516, y: 24, width: 660, height: 627 } as const;
 const SCALE = 6.27;
 const DIM = .22;
 
-const toneOf = (hue: string) => mapPaint.tones[hue as keyof typeof mapPaint.tones] ?? mapPaint.tones.none;
+const toneOf = (hue: string) => mapPaint.tones[hue as keyof typeof mapPaint.tones] ?? mapPaint.tones.rest;
 
 /** One wallet, as the page draws it, in the card's own paints: a picture has no theme to read them from. */
 function CardWallet({ node, hue, defs, share, kept, service, dim }: Readonly<{
@@ -34,13 +34,15 @@ function CardWallet({ node, hue, defs, share, kept, service, dim }: Readonly<{
   const line = r * .13;
   const round = 2 * Math.PI * (r - line / 2);
   return <g transform={`translate(${x} ${y})`} opacity={dim ? DIM : undefined}>
+    {hue === "none" || hue === "rest" ? null : <circle r={r * 1.36} fill={`url(#${defs}-${hue}-glow)`} />}
+    <circle r={r} fill={mapPaint.well} />
     {service ? <circle r={r} fill={mapPaint.well} stroke={ink.subtle} strokeWidth=".3" strokeDasharray=".8 .6" />
       : <circle r={r} fill={`url(#${defs}-${hue})`} stroke={node.cluster === null ? mapPaint.edge : undefined} strokeWidth=".2" />}
     {node.cluster === null ? null : kept === null ? <circle r={r} fill="none" stroke={tone.line} strokeWidth=".25" /> : <g fill="none" stroke={tone.line} strokeWidth={line}>
       <circle r={r - line / 2} strokeOpacity=".24" />
       <circle r={r - line / 2} transform="rotate(-90)" strokeDasharray={`${round * Math.min(100, kept) / 100} ${round}`} />
     </g>}
-    {node.cluster === null || r < 1.6 ? null : <path d={GLOSS} transform={`scale(${r})`} fill={ink.white} fillOpacity=".62" />}
+    {hue !== SERIES[0] || r < 1.6 ? null : <path d={GLOSS} transform={`scale(${r})`} fill={ink.white} fillOpacity=".62" />}
     {size < 12 ? null : <text y={size * .35 / SCALE} fontSize={size / SCALE} textAnchor="middle" fontWeight="800" letterSpacing="-.02em" fill={node.cluster === null ? ink.label : undefined}>{share}</text>}
   </g>;
 }
@@ -62,9 +64,15 @@ function CardMap({ model }: Readonly<{ model: MapShareModel }>) {
   const developer = dev === null ? undefined : nodes.find(({ address }) => address === dev);
   return <g transform={`translate(${MAP.x} ${MAP.y})`}>
     <defs>
-      {Object.entries(mapPaint.tones).map(([name, tone]) => <radialGradient key={name} id={`${defs}-${name}`} cx=".36" cy=".28" r=".85">
-        <stop offset="0" stopColor={tone.lit} /><stop offset="1" stopColor={tone.deep} />
-      </radialGradient>)}
+      <radialGradient id={`${defs}-none`} fx=".34" fy=".26"><stop offset=".6" stopColor={mapPaint.plain.lit} /><stop offset="1" stopColor={mapPaint.plain.deep} /></radialGradient>
+      {Object.entries(mapPaint.tones).map(([name, { line, near, mid, far }]) => <Fragment key={name}>
+        <radialGradient id={`${defs}-${name}`} fx=".34" fy=".26">
+          <stop offset="0" stopColor={line} stopOpacity={near} /><stop offset=".6" stopColor={line} stopOpacity={mid} /><stop offset="1" stopColor={line} stopOpacity={far} />
+        </radialGradient>
+        <radialGradient id={`${defs}-${name}-glow`}>
+          <stop offset=".72" stopColor={line} stopOpacity=".6" /><stop offset=".84" stopColor={line} stopOpacity=".22" /><stop offset="1" stopColor={line} stopOpacity="0" />
+        </radialGradient>
+      </Fragment>)}
       <radialGradient id={`${defs}-ground`} cx=".5" cy=".45" r=".75"><stop offset="0" stopColor={mapPaint.glow} /><stop offset="1" stopColor={mapPaint.well} /></radialGradient>
     </defs>
     <rect width={MAP.width} height={MAP.height} rx="36" fill={`url(#${defs}-ground)`} stroke={ink.white} strokeOpacity=".08" strokeWidth="2" />
@@ -73,7 +81,7 @@ function CardMap({ model }: Readonly<{ model: MapShareModel }>) {
         const of = nodes.filter(({ cluster }) => cluster === id);
         const [hub] = of;
         const { line } = toneOf(hueOf(id));
-        return hub ? <g key={id} opacity={dimmed(members[0]!) ? .06 : .2} fill={line} stroke={line}>
+        return hub ? <g key={id} opacity={dimmed(members[0]!) ? .03 : .09} fill={line} stroke={line}>
           {of.slice(1).map(node => <line key={node.address} x1={hub.x} y1={hub.y} x2={node.x} y2={node.y} strokeWidth="4.4" strokeLinecap="round" />)}
           {of.map(node => <circle key={node.address} cx={node.x} cy={node.y} r={node.r + 1.5} stroke="none" />)}
         </g> : null;
@@ -100,8 +108,8 @@ function CardMap({ model }: Readonly<{ model: MapShareModel }>) {
         </g>;
       })}
       {developer ? <g transform={`translate(${developer.x} ${developer.y})`} opacity={dimmed(developer.address) ? DIM : undefined}>
-        <circle r={developer.r} fill="none" stroke={mapPaint.dev} strokeWidth=".4" />
-        <g transform={`translate(0 ${developer.r})`}>
+        {developer.cluster === null ? <circle r={developer.r} fill="none" stroke={mapPaint.dev} strokeWidth=".4" /> : null}
+        <g transform={`translate(0 ${developer.r + 2})`}>
           <rect x="-4.2" y="-1.9" width="8.4" height="3.8" rx="1" fill={mapPaint.dev} />
           <text y="1" fontSize="2.8" fontWeight="800" textAnchor="middle" fill={ink.canvas}>DEV</text>
         </g>

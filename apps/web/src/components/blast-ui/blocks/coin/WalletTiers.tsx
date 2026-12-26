@@ -9,7 +9,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CheckIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { holderAddress } from "./holder-address.ts";
 import { keptShare } from "./linked-holders.ts";
-import { Back, Bodies, Gloss, Ring } from "./MapRing.tsx";
+import { Back, Bodies, Glow, Ring } from "./MapRing.tsx";
 import { SERIES, seriesTone } from "./map-series.ts";
 import { useBubbleDrag } from "./use-bubble-drag.ts";
 import { reciprocalPairs } from "./wallet-connections.ts";
@@ -285,15 +285,15 @@ function TierBubble({ point, index, bodies, group, series, view, size, roles, se
   const member = group?.members.includes(address) ?? false;
   const body = bodyOf({ group, series, point }, role.tone);
   return <g className={[styles.node, styles[role.tone]].join(" ")} data-active={selected === address || undefined}>
+    {body === "none" ? null : <Glow x={x} y={y} r={r} fill={`${bodies}-${body}`} />}
     <Back cx={x} cy={y} r={r} />
     <circle cx={x} cy={y} r={r} className={styles.disc} fill={`url(#${bodies}-${body})`} />
     <g className={member ? seriesTone : undefined} data-series={series}>
       <Ring x={x} y={y} r={r} kept={member ? keptShare(group!.soldBps) : null} />
     </g>
-    <Gloss x={x} y={y} r={r} />
     {showDev && <text className={styles.role} x={x} y={y - 5}>DEV</text>}
     <BubbleLabels point={point} payment={payment} role={role.label} />
-    <text className={styles.percent} data-solid={body === series || undefined} data-small={r < 36 || undefined} x={x} y={y + (showDev ? 15 : 5)}>{value === undefined ? "—" : size(value)}</text>
+    <text className={styles.percent} data-small={r < 36 || undefined} x={x} y={y + (showDev ? 15 : 5)}>{value === undefined ? "—" : size(value)}</text>
     <foreignObject {...hitBox(point)}>
       <BoardAction surface="plain" className={styles.hit} aria-label={role.label + " " + holderAddress(address)}
         aria-pressed={selected === address} onClick={() => select(address)} />

@@ -41,8 +41,6 @@
 .label .name { font-weight: 550; letter-spacing: 0; fill: var(--ink-2); }
 /* A wallet in no group is told quietly, so the groups are what stands out. */
 .map [data-series="none"] .label text { fill: var(--muted); }
-/* A coloured body is as deep in the light theme as in the dark one. */
-.map [data-series]:not([data-series="none"]) .label text { fill: var(--ink); }
 /* Zoom in, out and fit, always there (Fit only away from the fit); the wheel zooms with Ctrl or Cmd. */
 .zoom {
   position: absolute;

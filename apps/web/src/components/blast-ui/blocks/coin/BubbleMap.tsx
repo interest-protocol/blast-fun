@@ -8,10 +8,10 @@ import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import type { Frame } from "./bubble-layout.ts";
 import { holderAddress } from "./holder-address.ts";
 import { heldText, keptShare, linkedHeadline, mediumKey, type LinkedUnits } from "./linked-holders.ts";
-import { Back, Bodies, Gloss, Ring } from "./MapRing.tsx";
-import { seriesTone } from "./map-series.ts";
+import { Back, Bodies, Gloss, Glow, Ring } from "./MapRing.tsx";
+import { SERIES, seriesTone } from "./map-series.ts";
 import { BubbleLabel, MapStage } from "./MapStage.tsx";
-import { flowPath, groupLabels, LARGE_BPS, segment, type Place } from "./map-drawing.ts";
+import { flowPath, groupLabels, segment, type Place } from "./map-drawing.ts";
 import { light, type MapNode, type Placed } from "./map-placing.ts";
 import { narrowed, type MapFilter, type ShownLinks } from "./map-view.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
@@ -78,25 +78,25 @@ export type LinkedSelection =
   | Readonly<{ kind: "wallet"; address: string }>
   | null;
 
-/** Only a wallet in a group shines, and a smaller bubble has no room for it. */
+/** A smaller bubble has no room for the shine. */
 const SHINES = 1.6;
 
 type WalletProps = Readonly<{
   x: number; y: number; r: number; index: number; address: string; cluster: number | null; defs: string; share: string;
   name?: string; hue: string; kept?: number | null;
-  dim: boolean; selected: boolean; dev: boolean; service: boolean; large: boolean; joined: boolean;
+  dim: boolean; selected: boolean; dev: boolean; service: boolean; joined: boolean;
 }>;
 
 /** One wallet. It takes plain values, so a refresh or a pull redraws only the bubbles it changed. */
-const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, share, name, hue, kept, dim, selected, dev, service, large, joined }: WalletProps) {
+const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, share, name, hue, kept, dim, selected, dev, service, joined }: WalletProps) {
   return <g className={clsx(styles.node, seriesTone)} transform={`translate(${x} ${y})`} data-series={hue} data-id={address} data-dim={dim || undefined}>
     <g className={styles.face}>
-      {cluster === null ? null : <circle r={r * 1.5} fill={`url(#${defs}-${hue}-glow)`} pointerEvents="none" />}
+      {hue === "none" || hue === "rest" ? null : <Glow r={r} fill={`${defs}-${hue}`} />}
     <Back r={r} />
-      <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : hue === "none" ? "transparent" : `url(#${defs}-${hue === "none" && large ? "large" : hue})`}
+      <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : `url(#${defs}-${hue})`}
         data-selected={selected || undefined} data-dev={dev || undefined} data-service={service || undefined} data-new={joined || undefined} />
       {cluster === null ? null : <Ring x={0} y={0} r={r} kept={kept} />}
-      {null}
+      {hue !== SERIES[0] || r < SHINES ? null : <Gloss r={r} />}
       <BubbleLabel r={r} share={share} name={name} />
     </g>
   </g>;
@@ -284,7 +284,7 @@ export function BubbleMap({ links, units, transform, placed, series, names, dev,
           share={heldText(holder.balance, links, units)} name={holder.service?.name ?? names.get(node.address)}
           hue={node.cluster === null ? "none" : series.get(node.cluster) ?? "rest"} kept={node.cluster === null ? undefined : kept.get(node.cluster)}
           dim={dimmed(node.address)} selected={selected === node.address} dev={node.address === dev} service={holder.service !== null}
-          large={holder.shareBps >= LARGE_BPS} joined={joined.has(node.address)} />;
+          joined={joined.has(node.address)} />;
       })}</g>)}
     </g>
     {ties.shared.map(({ tie, node }) => <circle key={tie} cx={node.x} cy={node.y} r={node.r} className={styles.shared} data-off={hiddenTie(tie)} onClick={() => onSelect({ kind: "medium", key: tie })}>

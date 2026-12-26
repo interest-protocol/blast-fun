@@ -11,9 +11,10 @@
 .map[data-alone] :is(.node, .edge):not([data-lit]) { opacity: .28; }
 
 .bubble { stroke: transparent; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
-.node[data-series="none"] .bubble { stroke: var(--ink-tint-3); }
+.node[data-series="none"] .bubble { stroke: var(--bubble-edge); }
 .node .bubble[data-service] { fill: var(--toolbar-well); stroke: var(--muted); stroke-dasharray: .3125rem .25rem; }
-.node .bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .1875rem; }
+/* In a group the ring is the group's, and the badge says who it is. */
+.node[data-series="none"] .bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .1875rem; }
 .node .bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
 .node .bubble[data-new] { animation: pulse .6s var(--ease-std) 2; }
 
@@ -92,8 +93,8 @@
 }
 .over .tag[data-series] { color: var(--hue-ink); }
 .tag[data-below] { transform: translate(-50%, .25rem); }
-/* On the rim of its bubble, clear of the share inside. */
-.over .tag[data-dev-tag] { z-index: 1; background: var(--wallet-dev); color: var(--bg); font-size: .75rem; line-height: 1rem; transform: translate(-50%, -50%); }
+/* Under its bubble, clear of the ring and the share inside. */
+.over .tag[data-dev-tag] { z-index: 1; background: var(--wallet-dev); color: var(--bg); font-size: .75rem; line-height: 1rem; transform: translate(-50%, .0625rem); }
 .tag:focus-visible { box-shadow: var(--focus); }
 .tag[data-dim], .tag[inert], .tip[inert], .tip:not([data-shown]) { visibility: hidden; }
 /* The figure is small; a finger gets the full target. It grows up more than down, so its bubble can still be dragged. */

@@ -47,9 +47,6 @@ export function flowPath({ source, target, paidBack }: Edge) {
   return { line: `M${x1} ${y1}Q${x} ${y} ${bx} ${by}`, head: `M${x2} ${y2}L${bx - uy * half} ${by + ux * half}L${bx + uy * half} ${by - ux * half}Z` };
 }
 
-/** From 5% of the supply one wallet alone moves the price, so it reads as loud as a group. */
-export const LARGE_BPS = 500n;
-
 /** Where each coloured group's share sits: over its topmost wallet or under its lowest one, whichever covers less. */
 export type GroupLabel = Readonly<{ anchor: string; cluster: number; share: string; x: number; y: number; below: boolean }>;
 /** About how much of the map the tag takes on a phone, where it takes the most. */
