@@ -1,3 +1,5 @@
+"use client";
+
 import { useState } from "react";
 
 import { AvatarBall, buyerTone } from "../../../kit/AvatarBall.tsx";

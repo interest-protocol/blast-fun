@@ -72,7 +72,7 @@ export function GuestDraftRecovery({
         <GuestDraftExports onExport={onExport} snapshot={snapshot} />
         {canImport ? <span className={styles.file}>
           <FileField accept="application/json,.json" disabled={busy} id={inputId} onChange={importFile} />
-          <label htmlFor={inputId}>Open a draft file</label>
+          <label className={styles.fileLabel} htmlFor={inputId}>Open a draft file</label>
         </span> : null}
         <KitButton disabled={busy} onClick={onRetry} size="xs">Check again</KitButton>
       </div>
