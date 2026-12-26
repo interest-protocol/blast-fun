@@ -5,7 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
-import { focusWithdrawField, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import type { WalletWithdrawView, WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { focusWithdrawField, withdrawField } from "#web/components/blast-ui/blocks/home/wallet/withdraw-fields.ts";
 import { changeStep } from "#web/components/blast-ui/kit/dialog-parts.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
@@ -222,7 +223,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       setAmount("");
       setPreset(null);
       setFailure(null);
-    }, () => focusWithdrawField("amount")));
+    }, () => withdrawField("amount")));
   }
 
   const lookUpAgain = () => {
@@ -348,7 +349,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
         setAmount("");
         setPreset(null);
         setFailure(null);
-      }, () => focusWithdrawField("query"));
+      }, () => withdrawField("query"));
     },
     announce: form.announce,
   };

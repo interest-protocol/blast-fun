@@ -169,6 +169,8 @@ function EndedLoading({ symbol, over }: Readonly<{ symbol: string; over: boolean
   return <div aria-busy className={SIDE_BOX}><FactRows rows={labels.map((label) => ({ label, value: <SkeletonText>000,000 {symbol}</SkeletonText> }))} /></div>;
 }
 
+const ZERO_ATOMS = 0n;
+
 /** An ended sale, while it settles and while Blast launches it: what the viewer put in, what that gets and what comes back. */
 function EndedSideBox({ detail, mine, gate, position }: Pick<SideBoxContext, "detail" | "mine" | "gate" | "position">) {
   const sale = detail.presale;
@@ -180,7 +182,7 @@ function EndedSideBox({ detail, mine, gate, position }: Pick<SideBoxContext, "de
       <FactRows rows={[
         { label: "You put in", total: true, value: <QuoteAmount atoms={mine.commitment_atoms} sale={sale} /> },
         ...(own ? heldRows({ ...own, ended: readAfterEnd(detail) }) : []),
-        ...(back > 0n ? [{ label: "Comes back", value: <QuoteAmount atoms={back} sale={sale} /> }] : []),
+        ...(back > ZERO_ATOMS ? [{ label: "Comes back", value: <QuoteAmount atoms={back} sale={sale} /> }] : []),
       ]} />
     </div>
   );

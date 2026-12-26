@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+import { onlyWallet } from "./only-wallet.ts";
 import { TraderTag } from "./wallet-concepts.tsx";
 import { SIGNAL_CONCEPTS, signalDetail, type SignalName, type TradePlace } from "./wallet-tags.ts";
 import styles from "./TraderSignals.module.css";
@@ -18,9 +19,6 @@ type SignalMark = { x: number; y: number; bucket: number; side: Side; hit?: numb
 
 // Render only after hydration so the timestamp always uses the viewer’s timezone.
 const tradeTime = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).format;
-
-/** The one wallet behind these trades; null when there are several or one is unknown, so no wallet lends the mark its colour. */
-export const onlyWallet = (fills: readonly SignalFill[]) => fills.every(fill => fill.trader === fills[0].trader) ? fills[0].trader : null;
 
 type Wallet = (address: string) => ReactNode;
 const copyWallet: Wallet = address => <CopyAddress inline value={address} copyLabel="Copy address" />;

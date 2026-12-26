@@ -446,8 +446,8 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
     const parsed = parseTradeAmount(amount, paid.decimals);
     kept?.write(paid, { ...EMPTY_TRADE_AMOUNT, typed: !parsed.ok && parsed.reason === "grouping" ? "" : amount });
   };
-  const setAmount = (amount: string, paid = payChoice.view) => {
-    keepAmount(amount, paid);
+  const setAmount = (amount: string, paid?: WalletCoinView) => {
+    keepAmount(amount, paid ?? payChoice.view);
     if (last.kind === "failed") setPhase(IDLE);
   };
   const pay = payChoice.coin;

@@ -35,7 +35,7 @@ export function ThesisWindow() {
   /** The step's field. On a touch screen the keyboard waits for a tap on it. */
   const field = () => hasMouse ? step.current?.querySelector<HTMLElement>("input, textarea") : null;
 
-  const go = (next: ToastCoin | null) => changeStep(() => pickThesisCoin(next), () => field()?.focus());
+  const go = (next: ToastCoin | null) => changeStep(() => pickThesisCoin(next), field);
 
   function posted() {
     closeThesisWindow();

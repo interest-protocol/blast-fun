@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { missingAt } from "./MissingPage.tsx";
+import { missingAt } from "./missing-at.ts";
 
 test("a missing page names what the address asked for, and an address that names nothing keeps the plain words", () => {
   const title = (path: string | null) => missingAt(path)?.title;

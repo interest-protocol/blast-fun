@@ -402,9 +402,11 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
     const right = width - Math.max(edge, face / 2 + RING + group.count);
     const candles = new Set(group.members.map(({ point }) => point.x).filter((x) => Math.abs(x - group.candle) < reach));
     // Zoomed out, candles a few px apart are one place to stand.
-    const columns = [...candles].sort((a, b) => Math.abs(a - group.candle) - Math.abs(b - group.candle))
-      .reduce<number[]>((apart, x) => apart.some((other) => Math.abs(other - x) < COLUMN) ? apart : [...apart, x], [group.candle])
-      .map((candle) => ({ candle, x: clamp(candle, edge, right) }));
+    const apart = [group.candle];
+    for (const x of [...candles].sort((a, b) => Math.abs(a - group.candle) - Math.abs(b - group.candle))) {
+      if (!apart.some((other) => Math.abs(other - x) < COLUMN)) apart.push(x);
+    }
+    const columns = apart.map((candle) => ({ candle, x: clamp(candle, edge, right) }));
     return { ...group, ...columns[0]!, columns };
   };
 

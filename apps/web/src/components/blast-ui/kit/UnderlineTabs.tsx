@@ -29,6 +29,8 @@ type Props<T extends string> = Readonly<{
   tabs: readonly T[];
   tab: T;
   names: Readonly<Record<T, string>>;
+  /** A press on the tab that is open already. */
+  onSameTab?: () => void;
   keys?: Readonly<Record<T, string>>;
   unread?: Readonly<Partial<Record<T, boolean>>>;
   onTab: (tab: T) => void;
@@ -78,25 +80,8 @@ function useUnderline(tab: string, motion?: TabMotion, instant?: boolean) {
   }, [instant, local, motion, tab]);
 }
 
-/**
- * Puts the line where a swipe between the tabs' pages has got to, from 0 to the last tab. At its own tab it is back
- * under its word. `bar` holds the tabs.
- */
-export function followSwipe(bar: HTMLElement | null, position: number) {
-  const line = bar?.querySelector<HTMLElement>("[data-tab-line]");
-  const words = Array.from(bar?.querySelectorAll<HTMLElement>('[role="tab"] > span') ?? [], (word) => ({ own: word.contains(line ?? null), box: word.getBoundingClientRect() }));
-  const from = words[Math.floor(position)];
-  const to = words[Math.ceil(position)];
-  const home = words.find(({ own }) => own);
-  if (!line || !from || !to || !home?.box.width) return;
-  const between = (a: number, b: number) => a + (b - a) * (position % 1);
-  const left = between(from.box.left, to.box.left) - home.box.left;
-  const width = between(from.box.width, to.box.width) / home.box.width;
-  line.style.transform = from === to && from.own ? "" : `translateX(${left}px) scaleX(${width})`;
-}
-
 /** Text tabs with a sliding underline, keyboard navigation and optional unread dots. */
-export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, locked = false }: Props<T>) {
+export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys, unread, onTab, className, motion, instant, panelGroup, shortNames, locked = false, onSameTab }: Props<T>) {
   const underline = useUnderline(tab, motion, instant);
 
   return (
@@ -108,7 +93,7 @@ export function UnderlineTabs<T extends string>({ label, tabs, tab, names, keys,
             <Tabs.Tab id={panelGroup ? `${panelGroup}-${id}` : undefined}
               aria-controls={panelGroup ? `${panelGroup}-${id}-panel` : undefined}
               aria-keyshortcuts={keys?.[id]} aria-label={names[id] + (dot ? ", new" : "")}
-              className={styles.tab} disabled={locked && id !== tab} key={id} value={id}>
+              className={styles.tab} disabled={locked && id !== tab} key={id} onClick={id === tab ? onSameTab : undefined} value={id}>
               <span className={styles.label} data-short-name={shortNames?.[id]}>
                 {shortNames?.[id] ? <span className={styles.fullName}>{names[id]}</span> : names[id]}
                 {dot && <span aria-hidden="true" className={styles.dot} />}

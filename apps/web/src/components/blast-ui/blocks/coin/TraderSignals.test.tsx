@@ -3,7 +3,8 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { personTone } from "../../kit/person-tone.ts";
 import { TraderTag } from "./wallet-concepts.tsx";
-import { onlyWallet, type SignalFill } from "./TraderSignals.tsx";
+import { onlyWallet } from "./only-wallet.ts";
+import type { SignalFill } from "./TraderSignals.tsx";
 
 const [ONE, TWO] = ["7b", "1c"].map(pair => "0x" + pair.repeat(32)) as [string, string];
 const fill = (trader?: string | null): SignalFill => ({ side: "buy", group: "Whale", timestampMs: 1, trader });

@@ -80,7 +80,7 @@ const noChange = () => () => undefined;
  * What the page opens on when its address names no coin (see `openingCoin`), or null while that is not known.
  * `holdings`: the wallet's coins, dearest first; undefined while they are read, null when there are none to read.
  */
-export function useOpeningCoin(needed: boolean, holdings: readonly string[] | null | undefined): string | null {
+function useOpeningCoin(needed: boolean, holdings: readonly string[] | null | undefined): string | null {
   // Undefined until this browser has been asked.
   const last = useSyncExternalStore<string | null | undefined>(noChange, lastCoin, () => undefined);
   const wanted = needed && last === null && holdings !== undefined && !holdings?.length;
@@ -89,4 +89,13 @@ export function useOpeningCoin(needed: boolean, holdings: readonly string[] | nu
   if (!needed || last === undefined) return null;
   const trending = read.data?.coins.flatMap((coin) => coinKey(coin.coin_type) ?? []);
   return openingCoin({ last, holdings, trending: trending ?? (failed ? null : undefined) });
+}
+
+/** The page, started on a coin when its address names none (`holdings`: see `useOpeningCoin`). */
+export function useOpenedTradePage({ holdings, ...page }: Parameters<typeof useTradePage>[0] & Readonly<{ holdings: readonly string[] | null | undefined }>) {
+  const { start, ...opened } = useTradePage(page);
+  const waiting = opened.state.coin === null;
+  const opening = useOpeningCoin(waiting, holdings);
+  if (waiting && opening !== null) start(opening);
+  return opened;
 }

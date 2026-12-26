@@ -41,7 +41,7 @@ export function PresaleDetails({ presale, progress, facts }: Readonly<{
   facts?: SaleFacts | null;
 }>) {
   // The room is set by the row's own count as the preview opens, so neither the read nor a new backer moves anything.
-  const [backed] = useState(presale.backers);
+  const [backed] = useState(() => presale.backers);
   return <>
     <section className={styles.details}>
       <h3><ScheduleIcon name="next" />Presale</h3>

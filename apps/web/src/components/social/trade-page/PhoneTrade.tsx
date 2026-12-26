@@ -9,7 +9,8 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { KitWindow, KitWindowPopup } from "#web/components/blast-ui/kit/KitWindow.tsx";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
-import { followSwipe, UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
+import { followSwipe } from "#web/components/blast-ui/kit/follow-swipe.ts";
+import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
 import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { OpenOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
@@ -25,8 +26,8 @@ import { TokenPicker } from "../coins/TokenPicker";
 import { useSwapPickerHoldings } from "../coins/use-wallet";
 import { useOpenSignIn } from "../SignInGate.tsx";
 import styles from "./phone-trade.module.css";
-import { ORDER_TITLES, OrderForm } from "./TradeForm.tsx";
-import { TRADE_NAMES, TRADE_TYPES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
+import { OrderForm } from "./TradeForm.tsx";
+import { COIN_LISTS, type CoinList, ORDER_TITLES, TRADE_NAMES, TRADE_TYPES, type TradePageState, type TradeSide, type TradeType } from "./trade-page-model.ts";
 import { formPair, pairOn } from "./trade-pair.ts";
 import { FollowedCoins } from "./TradeLists.tsx";
 import { WalletCoins } from "./TradeWallet.tsx";
@@ -34,9 +35,6 @@ import { WalletCoins } from "./TradeWallet.tsx";
 type OrderType = Exclude<TradeType, "swap">;
 /** Which orders a list shows. */
 export type Showing = "open" | "past";
-/** Which coins stand beside the swap form. */
-export type CoinList = "portfolio" | "following";
-export const COIN_LISTS = [{ value: "portfolio", label: "Portfolio" }, { value: "following", label: "Following" }] as const;
 
 const NEW: Readonly<Record<TradeType, string>> = { swap: "Swap", limit: "New limit", dca: "New DCA" };
 const KINDS = { limit: "Limit", dca: "DCA" } as const;
@@ -137,6 +135,9 @@ function openCount(orders: OpenOrders | undefined, type: OrderType): ReactNode {
   return count ? <small className={clsx("num", styles.count)}>{count}</small> : null;
 }
 
+/** The tab that is open already goes to the top of its list. */
+const toTop = () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
+
 /** The types as tabs over their lists. The line under a tab goes with the finger that swipes the list. */
 function Types({ type, onType, pages }: Readonly<{ type: TradeType; onType: (type: TradeType) => void }> & Pick<ComponentProps<typeof PhoneListCard>, "pages">) {
   const bar = useRef<HTMLDivElement>(null);
@@ -147,10 +148,7 @@ function Types({ type, onType, pages }: Readonly<{ type: TradeType; onType: (typ
     onType(next);
   };
   return <>
-    <div className={styles.types} ref={bar} onClick={({ target }) => {
-      // The tab that is open already goes to the top of its list.
-      if (target instanceof Element && target.closest('[role="tab"]')?.getAttribute("aria-selected") === "true") window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "instant" : "smooth" });
-    }}><UnderlineTabs label="Ways to trade" names={TRADE_NAMES} onTab={pick} tab={type} tabs={TRADE_TYPES} /></div>
+    <div className={styles.types} ref={bar}><UnderlineTabs label="Ways to trade" names={TRADE_NAMES} onSameTab={toTop} onTab={pick} tab={type} tabs={TRADE_TYPES} /></div>
     <div className={styles.lane} onPointerDownCapture={() => { finger.current = true; }}>
       <PhoneListCard flush heading={TRADE_NAMES[type]} onPage={(page) => onType(TRADE_TYPES[page]!)} onSwipe={(position) => { if (finger.current) followSwipe(bar.current, position); }}
         page={TRADE_TYPES.indexOf(type)} pages={pages} view="list" />

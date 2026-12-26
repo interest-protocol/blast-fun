@@ -10,7 +10,7 @@ import {
   type BridgeRecentRow,
   type BridgeViewActions,
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
-import { focusBridgeField } from "#web/components/blast-ui/blocks/home/bridge/bridge-fields.ts";
+import { bridgeField, focusBridgeField } from "#web/components/blast-ui/blocks/home/bridge/bridge-fields.ts";
 import type { AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
 import { changeStep } from "#web/components/blast-ui/kit/dialog-parts.ts";
 import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
@@ -365,7 +365,7 @@ function Inbound({ panel, card, pair, setPair, flippedRef, blast, onDone, addres
         if (next) form.changed(form.chooseToken)(next);
       }
       panel.go(FORM);
-    }, focusAmount),
+    }, amountField),
     onAmount: (text) => {
       panel.setTyped(true);
       form.changed(form.setAmount)(text);
@@ -389,7 +389,7 @@ function Inbound({ panel, card, pair, setPair, flippedRef, blast, onDone, addres
         send.clearTransfer();
         panel.go(FORM);
       };
-      if (!done) return changeStep(toForm, focusAmount);
+      if (!done) return changeStep(toForm, amountField);
       toForm();
       onDone?.();
     },
@@ -416,6 +416,7 @@ function Inbound({ panel, card, pair, setPair, flippedRef, blast, onDone, addres
   );
 }
 
+const amountField = () => bridgeField("amount");
 const focusAmount = () => focusBridgeField("amount");
 
 type InboundExtras = Readonly<{
@@ -618,7 +619,7 @@ function Outbound({ panel, card, pair, setPair, flippedRef, blast, coins, onDone
           form.setAmount("");
         });
       panel.go(FORM);
-    }, focusAmount),
+    }, amountField),
     onAmount: (text) => {
       panel.setTyped(true);
       form.edit(() => form.setAmount(text));
@@ -637,7 +638,7 @@ function Outbound({ panel, card, pair, setPair, flippedRef, blast, coins, onDone
     onStatusButton: () => {
       const done = shownRow && panel.watched[shownRow.hash]?.state === "done";
       const toForm = () => panel.go(FORM);
-      if (!done) return changeStep(toForm, focusAmount);
+      if (!done) return changeStep(toForm, amountField);
       toForm();
       onDone?.();
     },
