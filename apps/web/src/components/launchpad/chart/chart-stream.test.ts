@@ -1615,6 +1615,13 @@ test("a price that a trade without one ended does not return with the next candl
     loading.client.stop();
     const next = open();
     assert.equal(chartPriceRead(CURVE), null, heard);
+    next.loads.shift()!.resolve(answer(11));
+    await settle();
+    assert.equal(chartPriceRead(CURVE), null, "nor does history from before it pass for the price");
+    next.source().ready(15);
+    next.loads.shift()!.resolve(answer(15));
+    await settle();
+    assert.deepEqual([chartPriceRead(CURVE)?.provenance.checkpoint, chartPriceRead(CURVE)?.behindFence], [15, undefined], "live data brings the price back");
     next.client.stop();
   }
 });
