@@ -137,22 +137,32 @@ test("a second sale that uses none of the first one's coins is not sent while th
 
   // More of it came in: the server takes that coin object, so Sui would run both.
   const received = { ...BATCH_COIN, objectId: normalizeSuiAddress("0xc1") };
+  const sameCoin = world.answer;
   world.answer = (build) => ({ ...build, transaction: { ...build.transaction, transaction_bytes: toBase64(batchBytes(address, build.trades.length, 9, received)) } });
   world.outcome = (digest) => digest === world.signed[0] ? null : RAN_WELL;
   t.mock.timers.tick(3 * 60_000);
   assert.match(((await sell()).stopped as { message: string }).message, /last sale of MOON may still go through/);
+  const otherCoin = world.answer;
+  Object.assign(world, { answer: sameCoin, immutable: true });
+  assert.match(((await sell()).stopped as { message: string }).message, /last sale of MOON/, "an object nobody uses up proves nothing");
+  Object.assign(world, { answer: otherCoin, immutable: false });
   assert.equal(world.sent.length, 1);
   assert.deepEqual((await sellAllCoins({ batch: async () => world.deps }, { ...input, coins: input.coins.slice(1) })).sold, [NOVA, KITE], "coins it does not hold can go");
 
-  t.mock.timers.tick(15 * 60_000);
-  assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE], "Blast's gas for the first is long gone");
+  // The first one fails for good while the wallet still asks about the second.
+  world.sign = async () => { world.outcome = (digest) => digest === world.signed[0] ? stoppedAt(0) : RAN_WELL; };
+  assert.deepEqual((await sell()).sold, [MOON, NOVA, KITE]);
 });
 
 test("each step says once the wallet pays the network fee itself, and the end is less that fee", async () => {
   const { address, world, steps, sell } = seller("0xe3", "wallet");
-  world.answer = (build) => world.requests.length === 1 ? onOwnGas(without(build, { later: [KITE] })) : build;
-  world.changes = [{ address, coinType: SOCIAL_TRADE_BASE_COINS.sui, amount: "-4" }];
-  assert.equal((await sell()).received, -8n);
+  // Dust for less than its fee, then a sale whose fee Blast pays.
+  world.answer = (build) => {
+    const first = world.requests.length === 1;
+    world.changes = [{ address, coinType: SOCIAL_TRADE_BASE_COINS.sui, amount: first ? "-9" : "4" }];
+    return first ? onOwnGas(without(build, { later: [KITE] })) : build;
+  };
+  assert.equal((await sell()).received, -5n);
   assert.deepEqual(steps.map(({ walletPays }) => walletPays), [false, true, true, true, true, true]);
 });
 

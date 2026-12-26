@@ -81,6 +81,8 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
     changes: [] as SuiClientTypes.BalanceChange[],
     /** The coin object as Sui has it now, and who used it last. */
     coin: { version: BATCH_COIN.version, usedBy: BATCH_COIN.digest },
+    /** Nobody owns the coin object: any number of transactions may read it. */
+    immutable: false,
     /** Runs before Sui answers what became of an object or of its last transaction. */
     look: (async () => undefined) as (what: "object" | "transaction", signal?: AbortSignal) => Promise<void>,
     offer(ask: BatchAsk): BatchAsk {
@@ -139,7 +141,7 @@ export function batchWorld(wallet: string, { signer = "privy", asks = [] }: Read
       },
       async getObject({ signal }: { signal?: AbortSignal }) {
         await world.look("object", signal);
-        return { object: { version: world.coin.version, previousTransaction: world.coin.usedBy } };
+        return { object: { version: world.coin.version, previousTransaction: world.coin.usedBy, owner: world.immutable ? { $kind: "Immutable", Immutable: true } : { $kind: "AddressOwner", AddressOwner: wallet } } };
       },
       async executeTransaction({ transaction }: { transaction: Uint8Array }) {
         const digest = TransactionDataBuilder.getDigestFromBytes(transaction);

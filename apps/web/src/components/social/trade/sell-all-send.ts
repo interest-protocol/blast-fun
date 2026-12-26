@@ -146,8 +146,13 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
 
   const now = { more: next.length > 0, ...step, walletPays: step.walletPays || payer === "wallet" };
   const batch = await signBatch(deps, signer, { ...build, transaction }, () => input.onStep?.({ phase: "signing", ...now }), "Sell all");
-  const twice = trades.find((trade) => open.some((sent) => canBothLand(sent, trade.coin_type, batch.bytes)));
-  if (twice) throw stoppedBy(`Your last sale of ${own(twice.coin_type).symbol} may still go through. Untick it, or try again later.`, "execution_unconfirmed");
+  // A wallet can take its time to sign, so what is still open is looked up again.
+  const selling = new Map(trades.map(({ coin_type }) => [normalizeStructTag(coin_type), own(coin_type)]));
+  for (const sent of open.length > 0 ? await openSales(deps, signer.address, selling) : []) {
+    if (!await canBothLand(deps, sent, batch.bytes)) continue;
+    const twice = sent.coins.map(({ coin }) => selling.get(normalizeStructTag(coin))).find((coin) => coin !== undefined);
+    throw stoppedBy(`Your last sale of ${twice!.symbol} may still go through. Untick it, or try again later.`, "execution_unconfirmed");
+  }
   input.onStep?.({ phase: "selling", ...now });
   const sells = trades.map((trade) => own(trade.coin_type));
   const types = sells.map(({ coinType }) => coinType);
@@ -180,10 +185,16 @@ async function openSales(deps: BatchDependencies, wallet: string, asked: Readonl
   return ends.flatMap(({ sent, now }) => now === "pending" ? [sent] : []);
 }
 
-/** Whether Sui could run both a sale it does not show and this one of the same coin: they use up no object in common. */
-function canBothLand({ coins, objects }: SentTrade, coinType: string, bytes: Uint8Array): boolean {
+/**
+ * Whether Sui could run both a sale it does not show and this one. Only an object they both use up rules that out: one
+ * that belongs to an address, at the same version. An immutable object looks the same in the bytes and proves nothing.
+ */
+async function canBothLand(deps: BatchDependencies, { objects }: SentTrade, bytes: Uint8Array): Promise<boolean> {
   const uses = new Set(ownObjects(bytes).map(({ id, version }) => `${id}:${version}`));
-  return coins.some(({ side, coin }) => side === "sell" && normalizeStructTag(coin) === normalizeStructTag(coinType)) && !objects.some(({ id, version }) => uses.has(`${id}:${version}`));
+  const common = objects.filter(({ id, version }) => uses.has(`${id}:${version}`));
+  const usedUp = await Promise.all(common.map(({ id }) => inTime(() => deps.client().core.getObject({ objectId: id }), STEP_MS, () => new Error("no answer"))
+    .then(({ object }) => object.owner.$kind === "AddressOwner", () => false)));
+  return !usedUp.includes(true);
 }
 
 /** What the wallet got of the payout coin, as Sui says. */
