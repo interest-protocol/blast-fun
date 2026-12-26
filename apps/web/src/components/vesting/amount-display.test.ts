@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compactVestingAmount, displayVestingAmount } from "#web/lib/vesting/amount-display.ts";
+import { compactVestingAmount, displayVestingAmount, listVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import {
   formatVestingAmount,
   parseVestingAmount,
@@ -43,4 +43,9 @@ test("compact list amounts keep small payouts visible and never round a partial 
   assert.equal(compactVestingAmount("999999999", 6), "999.99");
   assert.equal(compactVestingAmount("999999999999", 6), "999K");
   assert.equal(compactVestingAmount("1500", null), "1,500 atoms");
+});
+
+test("a list shows a dash, never raw units, for a coin whose decimals are not known", () => {
+  assert.equal(listVestingAmount("66971080669711", null), "—");
+  assert.equal(listVestingAmount("999999999999", 6), "999K");
 });

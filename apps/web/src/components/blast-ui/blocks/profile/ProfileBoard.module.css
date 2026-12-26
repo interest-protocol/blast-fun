@@ -57,7 +57,7 @@
     .wrap .phoneMenu nav:first-child {
       position: fixed;
       z-index: 35;
-      inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
+      inset-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px));
       bottom: calc(var(--shell-phone-nav-height, 0px) + .5rem);
       border-radius: var(--rd-toolbar);
       background: var(--home-control);
@@ -173,7 +173,8 @@
   .record .recTop { min-block-size: 14rem; padding: 1rem; grid-template-rows: auto 1fr auto; row-gap: .5rem; }
   .recText { grid-column: 1 / -1; }
   .big { font-size: 2.5rem; line-height: 2.75rem; }
-  .big[data-long] { font-size: 2rem; }
+  /* A figure in the billions is never cut or split: it takes the size the card has room for. */
+  .big[data-long] { font-size: min(2rem, 9cqi); }
   .second { row-gap: 0; min-block-size: 2.5rem; font-size: .875rem; line-height: 1.25rem; }
   /* The tag ends the second line. A long ticker is cut to the room left there (a press reads it whole), and its 22px stay
      inside the line's 20: the card keeps its loading height. */

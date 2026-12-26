@@ -23,7 +23,7 @@ import { useWalletSchedules } from "#web/components/social/portfolio/ReceivedSch
 import { scheduleRows } from "#web/components/social/portfolio/received-schedules.ts";
 import { SignInLink, useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useActiveWallet } from "#web/components/social/use-active-wallet.ts";
-import { compactVestingAmount, exactAmount } from "#web/lib/vesting/amount-display.ts";
+import { compactVestingAmount, exactAmount, listVestingAmount } from "#web/lib/vesting/amount-display.ts";
 import { directoryAmounts, lockState, payable, timing, upcoming } from "#web/lib/vesting/directory.ts";
 import { historyDecimals, historyEntry, historySymbol } from "#web/lib/vesting/history-copy.ts";
 import { useReleaseClock } from "./use-directory.ts";
@@ -35,7 +35,7 @@ function Coins({ atoms, coin, hidden }: Readonly<{
   atoms: bigint | string; coin: Readonly<{ symbol: string; decimals: number | null }>; hidden: boolean;
 }>) {
   if (hidden) return <>{HIDDEN_AMOUNT}</>;
-  return <span title={exactAmount(atoms, coin.decimals) + " " + coin.symbol}>{compactVestingAmount(atoms, coin.decimals)}</span>;
+  return <span title={coin.decimals === null ? undefined : exactAmount(atoms, coin.decimals) + " " + coin.symbol}>{listVestingAmount(atoms, coin.decimals)}</span>;
 }
 
 const scheduleSymbol = (row: PublicVesting) => coinDisplayAlias(row.coin_type)?.symbol ?? row.coin_symbol ?? "Coin";
@@ -45,7 +45,7 @@ const scheduleCoin = (row: PublicVesting) => ({ type: row.coin_type, symbol: sch
 function nextRelease(row: PublicVesting, now: bigint, hidden: boolean) {
   const next = upcoming(row, now);
   const when = timing(row, now, next);
-  return next && !hidden && when !== "Streaming" ? `+${compactVestingAmount(next.amount, row.coin_decimals)} ${when}` : when;
+  return next && !hidden && row.coin_decimals !== null && when !== "Streaming" ? `+${compactVestingAmount(next.amount, row.coin_decimals)} ${when}` : when;
 }
 
 type RowProps<T> = Readonly<{ row: T; wallet: string; hidden: boolean }>;

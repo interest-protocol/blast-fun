@@ -52,7 +52,8 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
           <SegTabs aria-label="Wallet" className={kitSlots.walletTabs} items={TABS.filter(({ value }) => offered.includes(value))} onValueChange={onTab} value={tab} />
         </KitDialogHeader>
         <div aria-labelledby={`ws-tab-${tab}`} className="ws-pn" id="ws-panel" ref={panel} role="tabpanel">
-          {activeWallet === undefined ? null : <ActiveWalletLine wallet={activeWallet} />}
+          {/* Bridge names this wallet beside its amount. */}
+          {activeWallet === undefined || tab === "bridge" ? null : <ActiveWalletLine wallet={activeWallet} />}
           {children}
         </div>
       </KitDialogPopup>

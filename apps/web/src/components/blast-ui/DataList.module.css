@@ -115,6 +115,10 @@
   .head, .day { padding-inline-start: .5rem; }
   .bar > .search { flex-basis: 9rem; }
 }
+/* Beside an amount and a Claim the name needs the room more than its copy sign: the coin's page has it too. */
+@container data-list (width < 24rem) {
+  [data-blast-ui] [data-action="word"] .row .copy { display: none; }
+}
 /* Beside a long name the percent speaks alone, never a cut figure. */
 @container data-list (width < 22rem) {
   .wide { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }

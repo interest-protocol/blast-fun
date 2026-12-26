@@ -263,8 +263,8 @@ function FeedEnd({ profile, status, loaded, more, count, loadMore, sentinel, err
   if (profile && status === "idle" && !more) return null;
   return (
       <div className={styles.more}>
-        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label="Loading more theses"><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
-        {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading theses…</p> : null}
+        {status === "loading" && loaded ? <SkeletonRegion className={styles.moreSkeleton} label={`Loading more ${profile ? "trades" : "theses"}`}><PostSkeleton named={false} /><PostSkeleton named={false} /></SkeletonRegion> : null}
+        {status === "loading" && !loaded ? <p className={styles.srOnly} role="status">Loading {profile ? "trades" : "theses"}…</p> : null}
         {status === "error" && <FeedFailure profile={profile} hasRows={count > 0} error={error} retry={loadMore} />}
         {status === "idle" && more ? (
           // Scrolling loads the next page; the button is there for the keyboard (shown on focus).
@@ -281,13 +281,13 @@ function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
 }>) {
   const details = error instanceof PublicError ? error : { code: "request_failed" };
   if (profile && !hasRows) {
-    return <EmptyState role="alert" title="Theses couldn’t load" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>}>
+    return <EmptyState role="alert" title="Trades couldn’t load" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>}>
       {diagnosticMessage("Check your connection and try again.", details)}
     </EmptyState>;
   }
   return <>
     <p role="alert">
-      <DiagnosticText message={diagnosticMessage(hasRows ? "Couldn’t load more theses." : "Couldn’t load theses. Check your connection and try again.", details)} />
+      <DiagnosticText message={diagnosticMessage(hasRows ? `Couldn’t load more ${profile ? "trades" : "theses"}.` : `Couldn’t load ${profile ? "trades" : "theses"}. Check your connection and try again.`, details)} />
     </p>
     <KitButton size="sm" onClick={retry}>Try again</KitButton>
   </>;
