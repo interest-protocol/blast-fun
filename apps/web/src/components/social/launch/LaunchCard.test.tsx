@@ -153,7 +153,7 @@ test("a missing X recipient can be retried unchanged and clears only when the re
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
-  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap", "Graduates at", "Pool opens at", "Pool price Same · 21% burned", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
+  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap", "Graduates at", "Pool opens at", "Pool price Same", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
@@ -185,6 +185,14 @@ test("one trading pair selector names the current coin", () => {
 test("with the raise coin's rate, market caps read in dollars and keep the coin amount on hover", () => {
   assert.equal(renderToStaticMarkup(<>{valuation(4_518_000 / 0.8194, "MANIFEST", "0.000235")}</>), '<span title="5.5M MANIFEST">$1.3K</span>');
   assert.match(renderToStaticMarkup(<>{valuation(6_102, "SUI", null)}</>), /^6\.1K .*SUI/, "no rate, the coin amount");
+});
+
+test("the pool price warns only when the pool opens below the curve's last price", () => {
+  const poolPrice = (split: { curve_bps: number; pool_bps: number }) =>
+    /<dt>Pool price<\/dt>(<dd[^>]*>)<span>([^<]+)/.exec(card(ready({ draft: { ...ready().draft, ...split } })))!.slice(1);
+  assert.deepEqual(poolPrice({ curve_bps: 8_194, pool_bps: 1_556 }), ["<dd>", "Same"]);
+  assert.deepEqual(poolPrice({ curve_bps: 8_194, pool_bps: 1_400 }), ["<dd>", "11% higher"]);
+  assert.deepEqual(poolPrice({ curve_bps: 8_000, pool_bps: 1_750 }), ['<dd data-tone="warn">', "13% lower"]);
 });
 
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {

@@ -4,9 +4,11 @@ import { useLayoutEffect, useRef } from "react";
 
 import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
+import { PRICE_DELAY_NOTICE } from "#web/components/launchpad/coin/price-delay.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { CoinLoading } from "#web/components/blast-ui/blocks/coin/CoinLoading.tsx";
 import { HeaderFacts } from "#web/components/blast-ui/blocks/coin/HeaderFacts.tsx";
+import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { CoinIdentityHeader, CoinPriceFigure, MarketPriceRow, type PriceMoveLabel } from "./CoinHeaderParts.tsx";
@@ -74,8 +76,9 @@ function dayVolumeText(activity: OpeningCoin["activity"]) {
 }
 
 function Price({ coin, late }: Readonly<{ coin: OpeningCoin; late: boolean }>) {
-  // The figures are the row's at the press, so late ones stay marked: a late list's, or a row's that calls its own old.
+  // The figures are the row's at the press, so late ones keep the status icon yellow: a late list's, or a row's that calls its own old.
   const delayed = late || Object.values(coin.stats ?? {}).some((stat) => stat?.old);
+  useServiceNotice(delayed ? PRICE_DELAY_NOTICE : null);
   const { marketCap, priceUsd, holders, activity } = coin;
   return <MarketPriceRow coinHeader delayed={delayed} showCurrency={false} priceLabel="Current pool price"
     price={priceUsd ? <CoinPriceFigure price={priceUsd} tradeId={null} /> : undefined}

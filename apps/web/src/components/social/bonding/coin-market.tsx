@@ -86,7 +86,7 @@ function useCapFigure(units: PriceUnits | null, price: string | null | undefined
   return {
     cap: {
       // Rivals often lead with FDV, so the same coin can read higher there; say which supply this figure counts.
-      explain: circulating ? `Price × ${circulating} coins in circulation: every coin minted, less coins burned and coins sent to 0x0. FDV prices every coin minted, so it can read higher.` : undefined,
+      explain: circulating ? `Price × ${circulating} coins in circulation: every coin minted, less coins burned, coins sent to 0x0 and coins the curve can never sell. FDV prices every coin minted, so it can read higher.` : undefined,
       figure: price == null ? missingPrice(pending) : <CoinCapFigure cap={caps.price(price)} tradeId={tradeId} />,
       reserve: price == null && last != null ? <CoinCapFigure cap={caps.price(last)} tradeId={null} /> : null,
     },

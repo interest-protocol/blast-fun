@@ -32,7 +32,6 @@ export function CurveSplit({ coinType, curve, children }: Readonly<{ coinType?: 
       {warning && warning !== gap && <span className={styles.curveGap} data-state={warning.state}>
         {warning.label} <strong>{warning.value}</strong>
       </span>}
-      {/* The price, not the market cap: burning the unsold coins lowers the cap of every launch, the default one included. */}
       {gap && <span className={styles.curveGap} data-state={gap.state}>
         {gap.label} <strong>{gap.value}</strong>
       </span>}

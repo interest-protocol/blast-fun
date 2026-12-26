@@ -1,4 +1,4 @@
-import { launchFigures, launchSplit, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import { launchFigures, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
 
 import { LaunchOverview } from "#web/components/blast-ui/blocks/launch/LaunchOverview.tsx";
 import { valuation } from "#web/components/blast-ui/blocks/launch/launch-values.tsx";
@@ -20,5 +20,5 @@ export function LaunchMarketCaps({ state, rules }: Readonly<{ state: Pick<Launch
     if (pending || amountsPending(state)) return <SkeletonText>$00.0K</SkeletonText>;
     return value === undefined ? "—" : valuation(value, quoteLabel(draft.quote_type), rate);
   };
-  return <LaunchOverview opening={cap(figures?.opening)} graduation={cap(figures?.terminal)} pool={cap(figures?.pool)} poolPrice={poolPrice(figures, launchSplit(draft, rules).unsold_bps, draft.burnable)} />;
+  return <LaunchOverview opening={cap(figures?.opening)} graduation={cap(figures?.terminal)} pool={cap(figures?.pool)} poolPrice={poolPrice(figures)} />;
 }

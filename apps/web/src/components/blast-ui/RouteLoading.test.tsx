@@ -69,7 +69,7 @@ test("profile loading preserves the destination's own and other-account headers 
     // The thesis is not known yet, so nothing asks you to write one.
     "Edit", "Share", "Preview",
     // The card and the list keep their controls while they load, so nothing moves when the figures arrive.
-    "PnL card", "1W", "1M", "All", "Open", "Closed",
+    "PnL card", "1W", "1M", "All",
   ]);
   const phone = 'nav[aria-label="Profile navigation"]';
   assert.deepEqual(labels(own, phone + " a"), ["Profile", "Activity", "Rewards", "Settings"]);

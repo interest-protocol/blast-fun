@@ -67,14 +67,28 @@ test("a trade Sui no longer knows after its last moment is let go: its coin says
   assert.deepEqual(Object.keys(window.localStorage).filter((key) => /sent-trades|open-trade/.test(key)), [], "a reload finds nothing to look for");
 });
 
-test("coins sold together have one message after a reload, however many they are, and the live tape leaves them to it", async (t) => {
+test("two one-tap sells that left in one transaction are no Sell all: after a reload each coin says how it ended", async (t) => {
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
+  t.after(async () => act(async () => { toast.dismiss(); root.unmount(); }));
+  const wallet = normalizeSuiAddress("0xf5");
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
+    { digest: "J".repeat(43), sentAt: Date.now(), sponsored: true, objects: [], coins: ["TEN", "ELEVEN"].map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "25%" })) },
+  ]));
+  const world = batchWorld(wallet);
+  await act(async () => { await resumeSentTrades({ batch: async () => world.deps }); });
+  await waitFor(() => /Sold TEN/.test(words()) && /Sold ELEVEN/.test(words()), "each coin's end");
+  assert.doesNotMatch(words(), /2 coins/);
+});
+
+test("the coins of a Sell all have one message after a reload, however many they are, and the live tape leaves them to it", async (t) => {
   const root = createRoot(document.body.appendChild(document.createElement("div")));
   await act(async () => root.render(<ToastProvider>{null}</ToastProvider>));
   t.after(async () => act(async () => { toast.dismiss(); root.unmount(); }));
   const wallet = normalizeSuiAddress("0xf3");
   const [landed, stopped, lost] = ["E", "F", "G"].map((letter) => letter.repeat(43)) as [string, string, string];
   const sale = (digest: string, sentAt: number, symbols: readonly string[]) => ({
-    digest, sentAt, sponsored: true, objects: [], coins: symbols.map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" })),
+    digest, sentAt, sponsored: true, sellAll: true, objects: [], coins: symbols.map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" })),
   });
   window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([
     sale(landed, Date.now(), ["ONE", "TWO", "THREE"]), sale(stopped, Date.now(), ["FOUR", "FIVE"]), sale(lost, Date.now() - 16 * 60_000, ["SIX", "SEVEN", "EIGHT", "NINE"]),

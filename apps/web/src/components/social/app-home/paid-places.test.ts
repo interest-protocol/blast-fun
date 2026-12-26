@@ -14,7 +14,7 @@ const NOW = 1_800_000_000_000;
 const type = (n: number) => `0x${n}::coin::COIN`;
 const idOf = (coinType: string) => Number(coinType.split("::")[0]!.slice(2));
 const curve = (n: number, bps: number) =>
-  ({ coin_type: type(n), launch_id: `0x${n}`, presale_id: null, sale: null, curve: { lifecycle: "live" }, lifecycle: "migrated", progress_bps: bps }) as unknown as AppHomeCoin;
+  ({ coin_type: type(n), launch_id: `0x${n}`, presale_id: null, sale: null, curve: { lifecycle: "live" }, lifecycle: "migrated", progress_bps: bps, activity: { claimers: 0, backers: 0, latest_ms: null, preview: [] } }) as unknown as AppHomeCoin;
 const graduate = (n: number) => ({ ...curve(n, 0), curve: { lifecycle: "migrated" }, progress_bps: null }) as unknown as AppHomeCoin;
 const numbers = (rows: readonly AppHomeCoin[] | null) => rows?.map(({ coin_type }) => idOf(coin_type));
 const LANES = { new: [1, 2, 3, 4, 5, 6].map((n) => curve(n, 4_000 - n)), graduating: [curve(7, 9_000), curve(8, 8_000)], graduated: [graduate(9)] };
@@ -64,7 +64,7 @@ test("no place is sold in a column the trader filtered, in Positions or in Follo
   const marked = (members: ReadonlySet<string> | null, filtered: readonly AppHomeColumn[]) => {
     let keys: readonly string[] = [];
     const Lanes = () => {
-      const { lanes, seated } = usePaidLanes(LANES, paid, { members }, (column) => ({ active: filtered.includes(column) }) as never);
+      const { lanes, seated } = usePaidLanes(LANES, paid, { members }, (column) => ({ active: filtered.includes(column) }) as never, new Map(), NOW);
       keys = [...usePaidMarks(seated, lanes)];
       return null;
     };
