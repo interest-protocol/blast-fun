@@ -42,7 +42,7 @@ function routed({ from, target, amount }: TradeRouteRequest, out: bigint): Trade
 }
 
 /** A wallet's coins, on the button and in the list, with the browser's routes and our server's quotes counted. */
-function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc", decimals = 6, answer?: (signal: AbortSignal) => Promise<never>) {
+function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc", decimals = 6, answer?: (signal: AbortSignal) => Promise<null> | null) {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   const routes: string[] = [];
@@ -52,7 +52,7 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
   const kit = {
     batch: async () => world.deps,
     route: async (request: TradeRouteRequest) => { routes.push(request.from); return route(request); },
-    quote: async ({ in_coin }: SocialTradeQuoteRequest, signal: AbortSignal) => { served.push(in_coin); if (answer) return answer(signal); return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? `41${"0".repeat(decimals)}` : `39${"0".repeat(decimals)}`, price_impact_bps: 20, unavailable_reason: null } }; },
+    quote: async ({ in_coin }: SocialTradeQuoteRequest, signal: AbortSignal) => { served.push(in_coin); await answer?.(signal); return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? `41${"0".repeat(decimals)}` : `39${"0".repeat(decimals)}`, price_impact_bps: 20, unavailable_reason: null } }; },
   } as unknown as TradeKit;
   const source: SellAllSource = {
     address: WALLET, owner: `account:${WALLET}`, readAt: 1, hidden: false, payout, slippageBps: 100, coins,
@@ -243,6 +243,9 @@ test("our server is not asked again for a coin that loses its value, and the coi
   assert.equal(served.length, 1);
   assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "false");
   assert.match(container.textContent ?? "", /39 USDC.*Value unknown/);
+  coins[0] = coin(1);
+  await show("list");
+  assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "false", "only the trader ticks it again");
 });
 
 // Fails if a price a sale refused comes back when the coin's value goes away again, or a loss measured by a value that is gone stays on the row.
@@ -312,12 +315,35 @@ test("a small fall of SUI that takes a coin past the loss limit asks again", asy
 
 // Fails if a price our server never answers keeps its request open after the list gave up on it.
 test("a price that takes too long is dropped", async (t) => {
+  // The oldest browsers we support have none.
+  t.mock.method(AbortSignal, "any", () => assert.fail("prices must work without AbortSignal.any"));
   const signals: AbortSignal[] = [];
   const { show, pass } = shelf(t, [coin(1)], () => ({ status: "no_route" }), "usdc", 6, (signal) => { signals.push(signal); return new Promise(() => undefined); });
   await show("list");
   assert.deepEqual(signals.map(({ aborted }) => aborted), [false]);
   await pass(12_000);
   assert.deepEqual(signals.map(({ aborted }) => aborted), [true]);
+});
+
+// Fails if a coin whose first judged price is still on its way is ticked meanwhile, or ticks itself after the trader chose.
+test("a coin waits unticked for its first judged price, and stays so once the trader chooses", async (t) => {
+  const coins: SellAllCoin[] = [coin(1), { ...coin(2), usd: null }];
+  let answers = true;
+  const { container, pass, show } = shelf(t, coins, () => ({ status: "no_route" }), "usdc", 6, () => answers ? null : new Promise((resolve) => { late = resolve; }));
+  let late: ((answer: null) => void) | undefined;
+  const boxes = () => [...container.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  const ticks = () => boxes().map((box) => box.getAttribute("aria-checked"));
+  await show("list");
+  assert.deepEqual(ticks(), ["true", "false"]);
+  answers = false;
+  coins[1] = coin(2);
+  await show("list");
+  assert.ok(late, "its price is asked for again");
+  assert.deepEqual(ticks(), ["true", "false"]);
+  await act(async () => boxes()[0]!.click());
+  late(null);
+  await pass(1_000);
+  assert.deepEqual(ticks(), ["false", "false"]);
 });
 
 // Fails if a list opened before SUI's rate leaves every coin to be ticked by hand, or ticks more once the trader chose some.
