@@ -27,13 +27,15 @@ function HolderChangeChip({ count, expiresAtMs }: RecentHolderChange) {
   const isCurrent = useCallback(() => Date.now() < expiresAtMs, [expiresAtMs]);
   const current = useSyncExternalStore(subscribe, isCurrent, noExpiry);
   if (!current) return null;
-  // Four digits plus the thousands separator leave room for a slash in a narrow grid cell.
   const amount = Math.abs(count);
-  const text = `${count > 0 ? "+" : "−"}${holdersText(amount)}${amount >= 1_000 ? "/" : " in "}5m`;
   const label = holderChangeLabel(count);
   return (
     <span className={styles.change} data-holder-change={count} data-direction={count > 0 ? "up" : "down"} title={label}>
-      <span aria-hidden="true" className="num"><LiveRollText text={text} /></span>
+      <span aria-hidden="true" className={clsx("num", styles.words)}>
+        <span><LiveRollText text={`${count > 0 ? "+" : "−"}${holdersText(amount)}`} /></span>
+        {/* Four digits plus the thousands separator leave room for a slash in a narrow grid cell. */}
+        <span>{amount >= 1_000 ? "/5m" : " in 5m"}</span>
+      </span>
       <span className="vh">{label}</span>
     </span>
   );

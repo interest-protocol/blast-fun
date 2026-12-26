@@ -7,6 +7,7 @@ const { document, window } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { flushSync } = await import("react-dom");
+const { default: Link } = await import("next/link");
 const { captureLists, initialListContent, savedList, saveListContent, useListContent, useListVisit, useListOrigin, useListRestoration, useListTraversal } = await import("./list-restoration");
 const frame = () => act(async () => { await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve))); });
 
@@ -347,6 +348,36 @@ test("Home ignores an old snapshot on reload and restores its latest state on re
   });
   await frame();
   assert.equal(coin()?.getAttribute("aria-expanded"), "true");
+});
+
+test("a scroll finds its scroller once, not at every event, and the next scroll finds it again", async (t) => {
+  const container = document.createElement("div");
+  container.style.overflowY = "auto";
+  Object.defineProperties(container, { scrollHeight: { value: 2000 }, clientHeight: { value: 400 } });
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, "", "/");
+  });
+  function List() {
+    const ref = useListRestoration("home:scrolled", null, () => {}, { restoreOnMount: "history-traversal" });
+    return <div ref={ref}><Link data-list-row="bcat" href="/coin/bcat">BCAT</Link></div>;
+  }
+  await act(async () => root.render(<List />));
+  await frame();
+
+  const styles = t.mock.method(globalThis, "getComputedStyle");
+  const scrollAt = (ms: number, top: number) => {
+    container.scrollTop = top;
+    const event = new window.Event("scroll");
+    Object.defineProperty(event, "timeStamp", { value: ms });
+    container.dispatchEvent(event);
+    return styles.mock.callCount();
+  };
+  assert.deepEqual([scrollAt(1_000, 40), scrollAt(1_016, 80), scrollAt(1_160, 120)], [1, 1, 1], "a slow frame is the same scroll");
+  assert.equal(scrollAt(2_000, 160), 2);
 });
 
 test("a return starts at the saved list size only for the matching history entry", async (t) => {

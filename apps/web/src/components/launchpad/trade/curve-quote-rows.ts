@@ -17,7 +17,7 @@ import type { SignerSource } from "../transaction/controller.ts";
 type Asset = Readonly<{ symbol: string; decimals: number; quote: QuoteAsset }>;
 
 /** A curve trade as a form's rows, from its estimate or the reviewed trade: the same on the coin page and in the Swap dialog. */
-export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, signers, priceChanged, bonded = null, payment = [] }: Readonly<{
+export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, signers, priceChanged, bonded, payment = [] }: Readonly<{
   estimate: IndicativeEstimate | null | undefined;
   asset: Asset | null;
   direction: TradeDirection;
@@ -25,6 +25,7 @@ export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, 
   slippageBps: bigint | null;
   signers: SignerSource;
   priceChanged: boolean;
+  /** How far the curve is after a buy, null until its chart says so. Left out in the Swap dialog, which has no chart: each side has one row less there. */
   bonded?: string | null;
   /** What paying with another coin adds. */
   payment?: readonly FormFact[];
@@ -43,7 +44,7 @@ export function curveQuoteRows({ estimate, asset, direction, rate, slippageBps, 
       slippage: slippageBps === null ? null : bpsPercent(slippageBps),
       route: "Blast curve",
     },
-    extra: [...curveExtras(estimate, bonded, asset), ...payment],
+    extra: [...curveExtras(estimate, direction, bonded, asset), ...payment],
   };
 }
 
@@ -55,14 +56,17 @@ function curveNetworkFee(signers: SignerSource): string | null {
   return blastPaysGas(signer) ? "Paid by Blast" : "Paid from your SUI";
 }
 
-/** The facts only a curve trade has, under Details. */
-function curveExtras(preview: IndicativeEstimate | null | undefined, bonded: string | null | undefined, asset: Asset | null): FormFact[] {
-  const rows: FormFact[] = [];
-  if (bonded) rows.push({ label: "Bonded after buy", value: bonded });
-  if (preview?.refund) rows.push({ label: "Refund", value: displayUnits(preview.refund, asset) });
-  if (preview?.burn) rows.push({ label: "Burned", value: displayUnits(preview.burn, asset) });
-  if (preview?.burnRate) rows.push({ label: "Burn rate", value: preview.burnRate });
-  return rows;
+/**
+ * The facts only a curve trade has, under Details: as many on Buy as on Sell, and there before there is an estimate,
+ * so neither typing an amount nor switching sides moves the form.
+ */
+function curveExtras(estimate: IndicativeEstimate | null | undefined, direction: TradeDirection, bonded: string | null | undefined, asset: Asset | null): FormFact[] {
+  if (direction === "buy") {
+    const refund = { label: "Refund", value: estimate && asset ? displayUnits(estimate.refund ?? `0 ${asset.quote.symbol}`, asset) : null };
+    return bonded === undefined ? [refund] : [{ label: "Bonded after buy", value: bonded }, refund];
+  }
+  const burned = { label: "Burned", value: estimate && asset ? displayUnits(estimate.burn ?? `0 ${asset.symbol}`, asset) : null };
+  return bonded === undefined ? [burned] : [burned, { label: "Burn rate", value: estimate ? estimate.burnRate ?? "None" : null }];
 }
 
 /** The displayed ticker for the quote coin ("SUI", never the raw test symbol). */

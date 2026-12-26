@@ -1,4 +1,4 @@
-import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
+import { beforeTransaction, pastStopping, type TransactionPress } from "#web/components/social/transaction-delay.ts";
 import { accountSwitchPending } from "../account-selection.ts";
 import { diagnosticMessage, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { bcs } from "@mysten/sui/bcs";
@@ -65,6 +65,7 @@ export type TradeDependencies = Readonly<{
   signer: TransactionSigner;
   onPhase?: (phase: TradePhase) => void;
   canSubmit?: () => boolean;
+  press?: TransactionPress;
 }>;
 
 export type TradeResult =
@@ -93,7 +94,7 @@ function failure(code: string | null, inSymbol: string, trade: SocialTrade | nul
   return { status: "failed", message: diagnosticMessage(message, { ...diagnostic, code }), code, trade };
 }
 
-function unsignedFailure(unsigned: Unsigned, trade: SocialTrade): TradeResult {
+function unsignedFailure(unsigned: Unsigned, trade: SocialTrade | null): TradeResult {
   // A wallet may rebuild what it signs: only the bytes the server built may go out.
   if (unsigned.reason === "mismatch") return { status: "failed", message: diagnosticMessage(TRADE_BYTES_CHANGED, { code: "invalid_response" }), code: null, trade };
   const cancelled = unsigned.reason === "rejected";
@@ -162,6 +163,12 @@ function changedAccount(trade: SocialTrade | null): TradeResult {
   return { status: "failed", code, trade, message: diagnosticMessage("Your account changed. Nothing was sent.", { code }) };
 }
 
+/** Nothing was built. A trader who stopped the trade meanwhile is not asked for its fee. */
+function feeOffer(offer: TradeFeeRequired, press: TransactionPress | undefined): TradeResult {
+  pastStopping(press);
+  return press?.signal.aborted ? unsignedFailure({ status: "unsigned", reason: "rejected" }, null) : offer;
+}
+
 export async function runTrade(deps: TradeDependencies, request: TradeRequest): Promise<TradeResult> {
   if (!canSend(deps)) return changedAccount(null);
   deps.onPhase?.("preparing");
@@ -172,12 +179,14 @@ export async function runTrade(deps: TradeDependencies, request: TradeRequest): 
     idempotency_key: request.idempotencyKey,
     ...(request.acceptFee ? { accept_fee: true } : {}),
   });
-  if (created.status === "fee_required") return created;
-  if (created.status === "error") return failure(created.code ?? "network_unavailable", request.inSymbol, null, created);
-  if (created.status === "refused") return failure(created.code, request.inSymbol, null, created);
+  if (created.status === "fee_required") return feeOffer(created, deps.press);
+  if (created.status !== "ok") return failure(created.code ?? "network_unavailable", request.inSymbol, null, created);
   const { trade } = created;
   // A replay of a trade already sent: settle it, never sign it again.
-  if (trade.status !== "built" || trade.transaction_bytes === null) return ended(trade.status === "built" ? await settled(deps, trade) : trade, request, !created.fresh);
+  if (trade.status !== "built" || trade.transaction_bytes === null) {
+    pastStopping(deps.press);
+    return ended(trade.status === "built" ? await settled(deps, trade) : trade, request, !created.fresh);
+  }
 
   return executeBuiltTrade(deps, request, trade, trade.transaction_bytes, created.fresh);
 }
@@ -187,7 +196,7 @@ async function executeBuiltTrade(deps: TradeDependencies, request: TradeRequest,
   if (bytes === null) return { status: "failed", message: diagnosticMessage(TRADE_BYTES_UNEXPECTED, { code: "invalid_response" }), code: null, trade };
 
   if (!canSend(deps)) return changedAccount(trade);
-  if (!await beforeTransaction("Swap", deps.api.signal)) return unsignedFailure({ status: "unsigned", reason: "rejected" }, trade);
+  if (!await beforeTransaction("Swap", deps.api.signal, deps.press)) return unsignedFailure({ status: "unsigned", reason: "rejected" }, trade);
   if (!canSend(deps)) return changedAccount(trade);
   if (trade.expires_at_ms !== null && Date.now() >= trade.expires_at_ms) return failure("expired", request.inSymbol, trade);
   deps.onPhase?.("signing");

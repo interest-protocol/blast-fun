@@ -31,16 +31,6 @@
 .anchor { position: relative; display: flex; }
 :global(.k-pop.lane-pop) > .actions { margin-top: 0; }
 
-@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
-  @media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
-    .lane .header[data-stage] {
-      background-color: var(--bg-tint-94);
-      -webkit-backdrop-filter: blur(1.25rem) saturate(155%);
-      backdrop-filter: blur(1.25rem) saturate(155%);
-    }
-  }
-}
-
 .error { font-size: .8125rem; color: var(--down); }
 
 .header[data-stage="new"] { --stage: var(--info); --stage-9: var(--info-tint-9); }
@@ -48,7 +38,7 @@
 .header[data-stage="graduated"] { --stage: var(--warn); --stage-9: var(--warn-tint-9); }
 [data-blast-ui] .lane .header[data-stage]::before {
   /* Fade the stage tint into the same card colour as the first row.
-     Leave the sticky backdrop and the header controls fully opaque. */
+     Leave the pinned ground and the header controls fully opaque. */
   background-image:
     linear-gradient(to bottom, transparent 55%, var(--card)),
     linear-gradient(110deg, var(--stage-9), transparent 80%);

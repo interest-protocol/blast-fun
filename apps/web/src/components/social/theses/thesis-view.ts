@@ -2,6 +2,7 @@ import { ago, multiple, px, short } from "@blast/core/lib/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import type { ThesisCard, ThesisPosition } from "@blast/core/web/contracts/coin-theses.ts";
 import type { PostedThesisView, ThesisHold, ThesisResult } from "#web/components/blast-ui/blocks/coin/PostedThesis.tsx";
+import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
 import { changeText } from "../app-home/app-home-model.ts";
 import { presaleHref } from "../feed-ui/shell-bridge-model.ts";
 
@@ -11,6 +12,14 @@ export type CoinFigures = Readonly<{ priceUsd: string | null; marketCapUsd: stri
 /** The page of a thesis's coin. */
 export function thesisCoinHref({ presale_id, coin_type }: ThesisCard["coin"]): string {
   return presale_id === null ? coinPagePath(coin_type) : presaleHref(presale_id);
+}
+
+/** The coin a thesis's well opens, and its page. */
+export type ThesisCoin = OpeningCoin & Readonly<{ href: string }>;
+
+/** That coin from the thesis alone, until the live one is read. */
+export function thesisCoin(coin: ThesisCard["coin"]): ThesisCoin {
+  return { href: thesisCoinHref(coin), symbol: coin.symbol, name: coin.name, logo: coin.icon_url, address: coin.coin_type };
 }
 
 /** What the coin's price did from `from` to `to`: "3.4×" from twice the price on, else "+18.4%" or "−62.1%". Null when either is unknown. */

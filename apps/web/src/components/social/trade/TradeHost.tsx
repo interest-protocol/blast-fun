@@ -26,6 +26,7 @@ import type { TradeRouteFinder } from "./trade-estimate";
 import { walletCoinBalanceQuery } from "../coins/use-wallet-coin-balance";
 import { readViewerWallet } from "../coins/wallet-read";
 import { useWarmThesisTurn } from "../theses/use-theses.ts";
+import { fromPress } from "../transaction-delay.ts";
 import { useCaptureActiveWallet } from "../use-active-wallet.ts";
 import { loadResume, loadSigning, loadTrade } from "./load-trade";
 import { anySentTrade } from "./sent-trades";
@@ -176,9 +177,10 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
         const existing = quoteId === null ? undefined : submitted.get(quoteId);
         if (existing) return existing;
         const { shell, sameViewer, signing } = press(now.account);
-        const outcome = loadTrade().then(([{ sendTrade }, [{ walletCommitSigner }, { SuiGrpcClient }], flow]) => sendTrade(
+        const outcome = fromPress((pressed) => loadTrade().then(([{ sendTrade }, [{ walletCommitSigner }, { SuiGrpcClient }], flow]) => sendTrade(
           {
             ...signing(SuiGrpcClient, walletCommitSigner),
+            press: pressed,
             suiBalance: (address) => queries.fetchQuery({ ...walletCoinBalanceQuery(address, SUI_COIN_TYPE, api.getAccessToken), staleTime: 0 }).then((balance) => balance.atoms, () => null),
             flow: () => Promise.resolve(flow),
             key: () => crypto.randomUUID(),
@@ -194,7 +196,7 @@ export function useTradeHost({ balances: shellBalances }: TradeHostOptions = {})
           // Nothing was sent: the code did not load, so the same quote may be pressed again.
           shell.feel.play({ kind: "error" });
           return { status: "refused", code: null, message: "The trade could not start. Check your connection and try again." };
-        });
+        }));
         if (input.quote.side === "buy") warmThesisTurn();
         if (quoteId !== null) {
           submitted.set(quoteId, outcome);

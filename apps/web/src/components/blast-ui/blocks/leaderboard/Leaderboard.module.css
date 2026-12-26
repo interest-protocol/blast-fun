@@ -247,7 +247,7 @@
   box-shadow: 0 0 0 1.5px var(--card);
   border-radius: 50%;
 }
-.pile > span + span {
+.pile > span:not(:first-child) {
   margin-left: -0.25rem;
 }
 .more {

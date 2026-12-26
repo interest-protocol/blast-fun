@@ -36,8 +36,11 @@
 .dock .pricePlaceholder, .dock .balancePlaceholder, .dock .presetPlaceholder { background:var(--ink-tint-10); }
 .pricePlaceholder, .balancePlaceholder { width:4.5rem; height:.875rem; }
 .dock .presetPlaceholder { width:12.75rem; height:2.25rem; border-radius:var(--rd-toolbar); }
-.dock .preset.preset { min-width:12.75rem; font-size:inherit; white-space:nowrap; background:var(--ink-tint-10); }
-.preset b { margin-inline-start:.25rem; }
+.dock .preset.preset { flex:0 9999 auto; min-width:12.75rem; font-size:inherit; white-space:nowrap; background:var(--ink-tint-10); }
+/* An amount too long for the dock pushes "preset" out of the button and then "Buy", each whole; the amount stays. */
+.quickLabel { block-size:1.25rem; min-width:0; overflow:hidden; text-align:end; }
+.quickLabel::before { content:""; display:inline-block; }
+.preset b { flex:none; margin-inline-start:.25rem; white-space:nowrap; }
 .bolt { color:var(--pink-text); }
 .preset[aria-expanded="false"] [data-ui-chevron] { transform:rotate(180deg); }
 .preset.preset[aria-expanded="true"] [data-ui-chevron] { transform:none; }

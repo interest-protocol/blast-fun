@@ -7,7 +7,7 @@ import { TRADE_BATCH_PATH, tradeBatchBuildSchema, type BatchTrade, type TradeBat
 import { lastMoment, leaveOpenTrade, lookAtTrade } from "#web/components/launchpad/trade/open-trade.ts";
 import { callSocialApi, exactSocialResponse } from "#web/components/social/social-api.ts";
 import { executeOnFullnode, sendSponsored, signExactly, type Sent, type SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
-import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
+import { beforeTransaction, type TransactionPress } from "#web/components/social/transaction-delay.ts";
 import { diagnosticMessage, publicErrorCopy, publicErrorMessage, type ErrorDiagnostic } from "#web/lib/errors.ts";
 import { isGasBalanceError } from "#web/lib/sui-signing.ts";
 
@@ -31,6 +31,8 @@ export type BatchAsk = Readonly<{ trade: BatchTrade; inCoin: string; amountIn: b
 export type BatchDependencies = Pick<TradeSendDependencies, "api" | "client" | "wallet" | "stillActive" | "embedded" | "walletSigner" | "moved"> & Readonly<{
   /** The account that pressed is still the one signed in. */
   canSubmit: () => boolean;
+  /** The presses of these trades: Escape stops them until the wallet asks. */
+  presses?: readonly TransactionPress[];
 }>;
 
 type Shown = Readonly<{ events: true; balanceChanges: true; effects: true }>;
@@ -144,7 +146,7 @@ function checkAge({ expires_at_ms }: BatchTransaction): void {
 export async function signBatch(deps: BatchDependencies, signer: BatchSigner, build: TradeBatchBuild & Readonly<{ transaction: BatchTransaction }>, asking: () => void, action = "Trade"): Promise<SignedBatch> {
   const { transaction, trades } = build;
   const bytes = await bytesToSign(deps, transaction, signer);
-  const goes = beforeTransaction(action, deps.api.signal);
+  const goes = beforeTransaction(action, deps.api.signal, ...deps.presses ?? []);
   // Only a countdown that was on screen makes it wait for an answer.
   if (!await goes) throw new BatchStopped(TRADE_NOT_SIGNED, "cancelled", typeof goes !== "boolean");
   checkAccount(deps, signer.address);

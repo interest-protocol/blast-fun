@@ -172,7 +172,9 @@ function useBoardPanel(home: boolean) {
     onHotkeys: () => setBoardPanel("hotkeys"),
     swapKey,
   }, [home, swapKey]);
-  if (home && boardPanel) setBoardPanel(null);
+  // Closed once another page has made room for Home, never while Home is drawn: if that drawing is given up, React takes
+  // the window's own close for no change (as in RouteFeedback).
+  useEffect(() => home ? undefined : () => setBoardPanel(null), [home]);
   return { settings, panel: home ? null : boardPanel, closePanel: () => setBoardPanel(null) };
 }
 
