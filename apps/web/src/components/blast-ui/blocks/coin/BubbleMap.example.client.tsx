@@ -2,7 +2,8 @@
 
 import { useMemo, useRef } from "react";
 import { zoomIdentity } from "d3-zoom";
-import { BubbleMap, placeHolders } from "./BubbleMap.tsx";
+import { BubbleMap } from "./BubbleMap.tsx";
+import { placeHolders } from "./map-placing.ts";
 import { evidenceFixture, LINKED_DEV, LINKED_NAMES, LINKED_UNITS } from "./linked-holders.example-data.ts";
 import { SERIES } from "./map-series.ts";
 import { useMapShape } from "./MapStage.tsx";

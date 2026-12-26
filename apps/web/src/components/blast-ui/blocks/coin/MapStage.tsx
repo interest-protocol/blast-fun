@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { select } from "d3-selection";
 import "d3-transition";
 import { zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefCallback, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefCallback, type RefObject } from "react";
 import { MinusIcon, PlusIcon, ReplayIcon } from "#web/components/blast-ui/Icons.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { T3 } from "#web/components/blast-ui/motion-tokens.ts";
@@ -28,16 +28,17 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
 export function useMapShape(): readonly [RefCallback<HTMLElement>, Shape] {
   const phone = usePhoneLayout();
   const [measured, setMeasured] = useState<Shape | null>(null);
-  const measure = useCallback((element: HTMLElement | null) => {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  // Measured before the first paint, so the first picture already has its shape.
+  useLayoutEffect(() => {
     if (!element || typeof ResizeObserver === "undefined") return;
-    // Measured as it mounts, so the first picture painted already has its shape.
     const read = () => { if (element.clientWidth) setMeasured(shapeFor(element.clientWidth, window.innerHeight)); };
     read();
     const observer = new ResizeObserver(read);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  return [measure, measured ?? (phone ? SHAPES[0] : 1.3)];
+  }, [element]);
+  return [setElement, measured ?? (phone ? SHAPES[0] : 1.3)];
 }
 
 /** The well a map is drawn into, in its shape. Also what waits for the map, at the same size. */
