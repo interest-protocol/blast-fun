@@ -14,7 +14,7 @@ import { PresalePageLink } from "./PresalePageLink";
  * no market yet, so none of them quotes it; they draw this in place of their own form. Once the coin trades,
  * `presaleOf` answers null and the ordinary form is back.
  */
-export function PresaleForm({ coin, sale, payCoin, draft, onDraftChange, active, place = "window", onClose, closes = true, onChangeCoin, onPendingChange }: Readonly<{
+export function PresaleForm({ coin, sale, payCoin, draft, onDraftChange, active, place = "window", onClose, closes = true, inSheet = false, onChangeCoin, onPendingChange }: Readonly<{
   coin: WalletCoinView;
   sale: OpenPresale;
   payCoin: WalletCoinView;
@@ -26,6 +26,8 @@ export function PresaleForm({ coin, sale, payCoin, draft, onDraftChange, active,
   onClose: () => void;
   /** Whether a confirmed commitment closes what is around the form. A form that is part of a page stays. */
   closes?: boolean;
+  /** The form stands in a sheet, which covers the wallet: Deposit closes it first. */
+  inSheet?: boolean;
   /** The coin itself can be changed from the form. Left out where the window's own head does that. */
   onChangeCoin?: () => void;
   onPendingChange?: (pending: boolean) => void;
@@ -37,6 +39,6 @@ export function PresaleForm({ coin, sale, payCoin, draft, onDraftChange, active,
     key={sale.presaleId}
     kit={kit}
     presaleId={sale.presaleId}
-    purchase={{ active, coin, draft, initialPayCoin: payCoin.coinType, initialPaymentCoin: payCoin, onChangeCoin, onConfirmed: closes ? onClose : undefined, onDetails: onClose, onDraftChange, onPendingChange, place }}
+    purchase={{ active, coin, draft, initialPayCoin: payCoin.coinType, initialPaymentCoin: payCoin, onChangeCoin, onConfirmed: closes ? onClose : undefined, onDeposit: inSheet ? () => { onClose(); kit.deposit(); } : undefined, onDetails: onClose, onDraftChange, onPendingChange, place }}
   />;
 }

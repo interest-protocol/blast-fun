@@ -13,8 +13,8 @@ import { installTestDom, pageHeld, recordAnimations, testEvent, TestElement } fr
  * sale dialogs), so the DOM said which sheet was on top, not which opened
  * last:
  *
- * - **Commit → Deposit** (`CommitHost`'s `openDeposit`: `close()` and
- *   `run("openDeposit")` in one tick). For the commit sheet's 220 ms close
+ * - **Commit → Deposit** (a sheet that closed and opened another in one
+ *   tick; Deposit has since become a kit window, see `afterSheets`). For the commit sheet's 220 ms close
  *   its scrim covered the coin sheet, the end of the close unlocked the page
  *   and focused the commit sheet's opener, Escape and Tab went to the
  *   closing sheet, and the coin sheet's own return target (the Deposit
@@ -43,7 +43,7 @@ const { useShellAction, useShellActions } = await import("./shell-actions");
 
 const router = { push: () => undefined, replace: () => undefined, refresh: () => undefined, back: () => undefined, forward: () => undefined, prefetch: () => undefined };
 
-/** A sheet a shell action opens (`CoinsHost`'s `openDeposit`, the sign-in sheet's `openSignIn`). */
+/** A sheet a shell action opens (a stand-in Deposit, the sign-in sheet's `openSignIn`). */
 function ActionSheet({ action, title, focus }: Readonly<{ action: "openDeposit" | "openSignIn"; title: string; focus: string }>) {
   const [open, setOpen] = useState(false);
   useShellAction(action, () => setOpen(true));
@@ -63,7 +63,7 @@ function HostSheet({ open, onClose, title, label, then }: Readonly<{ open: boole
   const run = useShellActions();
   const press = () => {
     if (then === "deposit") {
-      // `CommitHost`'s `openDeposit`: the commit dialog closes and the coin sheet opens in the same tick.
+      // One sheet closes and another opens in the same tick.
       onClose();
       run("openDeposit", "usdc");
     } else run("openSignIn"); // A signed-out action: the sale dialog stays.

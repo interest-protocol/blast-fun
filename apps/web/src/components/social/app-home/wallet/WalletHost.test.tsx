@@ -3,11 +3,13 @@ import test, { type TestContext } from "node:test";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
-import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { useState } = await import("react");
+const { Sheet } = await import("#web/components/blast-ui/Sheet.tsx");
 const { ShellActionsProvider, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { SocialViewerProvider } = await import("../../SignInGate");
 const { SocialAccountContext } = await import("../../use-social-account");
@@ -100,4 +102,58 @@ test("on the phone, Back from a payment's Deposit returns to the page, and from 
   await act(async () => openWallet("deposit"));
   await closeWith("Back");
   await waitFor(() => openWindows().length === 0, "the page");
+});
+
+/** A payment in a sheet: it closes itself and asks for Deposit in the same press. */
+function SheetPayment() {
+  const run = useShellActions();
+  const [open, setOpen] = useState(false);
+  return <>
+    <button data-open-payment="" onClick={() => setOpen(true)} type="button">Buy</button>
+    <Sheet labelledBy="payment-title" onRequestClose={() => setOpen(false)} open={open}>
+      <h2 id="payment-title">Buy ALON</h2>
+      <button data-pay="" onClick={() => { setOpen(false); run("openDeposit"); }} type="button">Add 5 SUI</button>
+    </Sheet>
+  </>;
+}
+
+test("a payment in a sheet opens Deposit once that sheet is gone, and the focus stays in Deposit", async (t) => {
+  const motion = recordAnimations();
+  await mountHost(t, "desktop", <><SheetPayment /><PageWallet home={false} /></>);
+  const press = (selector: string) => act(async () => { const button = document.querySelector<HTMLElement>(selector)!; button.focus(); button.click(); });
+  await press("[data-open-payment]");
+  await act(async () => motion.finishAll());
+  await press("[data-pay]");
+  assert.equal(document.querySelector("#wal-sheet"), null, "the closing sheet would cover it");
+  await act(async () => motion.finishAll());
+  await waitFor(() => document.querySelector("#wal-sheet")?.contains(document.activeElement), "the focus in Deposit");
+  assert.equal(document.querySelector("#payment-title"), null);
+  assert.equal(openWindows().length, 1);
+});
+
+test("a payment's Deposit is called off when its sheet comes back, or the page changes while it closes", async (t) => {
+  const motion = recordAnimations();
+  await mountHost(t, "desktop", <><SheetPayment /><PageWallet home={false} /></>);
+  const press = (selector: string) => act(async () => document.querySelector<HTMLElement>(selector)!.click());
+  const finish = () => act(async () => motion.finishAll());
+  await press("[data-open-payment]");
+  await finish();
+  await press("[data-pay]");
+  await press("[data-open-payment]");
+  await finish();
+  assert.ok(document.querySelector("#payment-title"), "the sheet is back");
+  await act(async () => document.querySelector<HTMLElement>("#payment-title")!.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  await finish();
+  assert.equal(document.querySelector("#payment-title"), null);
+  assert.equal(document.querySelector("#wal-sheet"), null, "closing it later asks for nothing");
+
+  const page = window.location.pathname;
+  t.after(() => window.history.replaceState(null, "", page));
+  await press("[data-open-payment]");
+  await finish();
+  await press("[data-pay]");
+  window.history.replaceState(null, "", "/another-page");
+  await finish();
+  assert.equal(document.querySelector("#payment-title"), null);
+  assert.equal(document.querySelector("#wal-sheet"), null, "another page did not ask");
 });
