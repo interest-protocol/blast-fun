@@ -221,3 +221,52 @@ test("a sale under way: its page says how many are sold, and a message takes ove
   await show("none");
   assert.deepEqual(messages(), [], "the sale has ended");
 });
+
+// This fails if a sale stays shut for good because the payout coin's rate is missing or was lost.
+for (const [payout, after, lost, within] of [
+  ["sui", "its read answers", "line", 75], ["sui", "every read fails", "line", 130], ["usdc", "every read fails", "line", 0],
+  // A tab that comes back: its rate is an old one, with or without its own limit, until a new one comes or its time is over.
+  ["sui", "its read answers", "tab", 75], ["sui", "every read fails", "tab", 155], ["usdc", "every read fails", "tab", 40],
+  ["sui", "every read fails", "tab, no limit", 160], ["usdc", "every read fails", "tab, no limit", 160],
+] as const) {
+  test(`a ${payout.toUpperCase()} rate lost with the ${lost} holds the sale only for a while: ${after}`, async (t) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+    Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+    t.after(() => original ? Object.defineProperty(globalThis, "WebSocket", original) : Reflect.deleteProperty(globalThis, "WebSocket"));
+    let stream: MarketStreamListener | undefined;
+    t.mock.method(MarketStreamHub.prototype, "subscribe", ({ priceCoins, listener }: { priceCoins?: readonly string[]; listener: MarketStreamListener }) => {
+      if (priceCoins?.length) stream = listener;
+      return { state: () => "live", ready: () => true, stop: () => undefined };
+    });
+    const type = SOCIAL_TRADE_BASE_COINS[payout];
+    // Coin 2 has no price anywhere: it must not hold the others.
+    const unpriced = { ...coin(2), usd: null };
+    const { container, show, pass } = shelf(t, [coin(1), unpriced], (request) => request.from === unpriced.coinType ? { status: "no_route" } : routed(request, payout === "sui" ? 13_000_000_000n : 39_000_000n), payout);
+    const waits = () => container.querySelector("[data-trade]")?.getAttribute("aria-busy") === "true";
+    await show("list");
+    await act(async () => {
+      stream!.prices?.({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [{ coin_type: type, usd_price: payout === "sui" ? "3" : "1", as_of_ms: Date.now(), ...(lost !== "tab, no limit" && { fresh_until_ms: Date.now() + 60_000 }) }] });
+      stream!.state("live");
+    });
+    await pass(5_000);
+    assert.equal(waits(), false);
+    const lapse = () => act(async () => stream!.prices?.({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [], lapsed: [type] }));
+    await act(async () => { if (lost !== "line") stream!.state("paused"); stream!.state("reconnecting"); });
+    if (lost === "line") await lapse();
+    assert.equal(waits(), lost !== "line" || payout === "sui", "USDC falls back to a dollar at once when the line drops");
+    // The read is asked for again within a minute, before the lost rate is too old to stand in.
+    if (after === "its read answers") t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => String(input).startsWith("/api/social/prices?")
+      ? Response.json({ window: "1h", clock_ms: Date.now(), as_of: { checkpoint: 1, timestamp_ms: Date.now(), lag_ms: 0 }, prices: [{ presale_id: null, coin_type: new URL(String(input), "http://x").searchParams.get("coin"), tier: "5m", from_ms: 0, points: [], price_usd: "3", price_as_of_ms: Date.now(), price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null }] })
+      : new Response(null, { status: 503 }));
+    let seconds = 0;
+    // The hub ends a price that no live data followed 30 seconds after the tab is back.
+    for (; waits() && seconds <= within; seconds += 1) { if (lost === "tab" && seconds === 30) await lapse(); await pass(1_000); }
+    assert.ok(seconds <= within, `the sale opens again within ${within} seconds`);
+    t.diagnostic(`opens after ${seconds} s`);
+    const box = () => container.querySelector<HTMLElement>('[role="checkbox"]')!;
+    if (box().getAttribute("aria-checked") !== "true") await act(async () => box().click());
+    await pass(2_000);
+    const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
+    assert.equal(waits() || button.disabled || button.getAttribute("aria-disabled") === "true", false, "and the coin can be sold");
+  });
+}

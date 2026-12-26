@@ -1656,3 +1656,47 @@ test("a price from before a trade without one does not come back with the next c
     assert.equal(lastPrices.has(CURVE), false, painted ? "painted" : "before the next paint");
   }
 });
+
+// This fails if Limit and DCA, which wait while the price is behind the live line, stay shut when that line is gone for good but plain reads work.
+test("with the live line lost, a plain read that reaches its last fence is a current price again", async (t) => {
+  const s = setup([CURVE], undefined, null, false);
+  t.after(() => s.client.stop());
+  s.client.start();
+  s.source().ready(10);
+  s.loads.shift()!.resolve(answer(10));
+  await settle();
+  const behind = () => { const read = chartPriceRead(CURVE); return read?.price != null && read.behindFence === true; };
+  assert.equal(behind(), false);
+  s.source().emit("error");
+  assert.equal(behind(), true, "orders wait");
+  const failed = s.client.refresh();
+  s.loads.shift()!.reject(new Error("Failed to fetch"));
+  await failed;
+  assert.equal(behind(), true);
+  s.advance(5_000);
+  const read = s.client.refresh();
+  s.loads.shift()!.resolve(answer(5_000));
+  await read;
+  s.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "1");
+  assert.equal(behind(), false, "and need no live line to go on");
+});
+
+// This fails if a candle size picked while the live line is gone keeps orders waiting although plain reads have caught up.
+test("with the live line lost, another candle size is a current price again once its own read has caught up", async (t) => {
+  const { next, lastPrices } = await afterTrade(t, answer(10));
+  next.source().ready(12);
+  for (const load of next.loads.splice(0)) load.resolve(answer(12));
+  await settle();
+  next.source().emit("error");
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  next.client.stop();
+  const s = setup([CURVE], undefined, null, false, lastPrices);
+  t.after(() => s.client.stop());
+  s.client.start();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true, "the last price, marked");
+  s.loads.shift()!.resolve(answer(5_000));
+  await settle();
+  s.flush();
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["1", undefined]);
+});
