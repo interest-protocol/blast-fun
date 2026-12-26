@@ -224,7 +224,7 @@ test("recovered adoption waits for publish and uploads, then clears only the pre
       assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), canonical);
     }
     await act(async () => createStore.set({ ...idle, reviewOpen: true, publishProgress: "Old failed step", publishError: "Old publish error", touched: new Set(["symbol"]), tried: new Set(["token"]), quoteOpen: true, flash: { section: "identity", path: "symbol", nonce: 1 } }));
-    assert.equal(adoptionButton().getAttribute("aria-disabled"), "false");
+    assert.equal(adoptionButton().getAttribute("aria-disabled"), null);
     await act(async () => adoptionButton().click());
     const adopted = createStore.get();
     assert.notEqual(adopted.draftId, originalId);
@@ -374,13 +374,13 @@ for (const failedBeforeSwitch of [false, true]) test(`a ${failedBeforeSwitch ? "
     assert.equal(createStore.get().draftId, bId);
     assert.equal(createStore.get().draft.name, "Account B saved draft");
     const accountBUse = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open as a new draft")!;
-    assert.equal(accountBUse().getAttribute("aria-disabled"), "false", "an aborted account A save cannot keep account B's recovery control busy");
+    assert.equal(accountBUse().getAttribute("aria-disabled"), null, "an aborted account A save cannot keep account B's recovery control busy");
     assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), source);
     assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), canonical);
     if (!failedBeforeSwitch) await act(async () => response.resolve(Response.json({ ...saved(pendingId!), version: 1, draft: { ...filledSample(), name: "Recovered guest" } })));
     assert.equal(createStore.get().draftId, bId);
     assert.equal(createStore.get().ownerId, "second-existing-account");
-    assert.equal(accountBUse().getAttribute("aria-disabled"), "false", "a late account A response cannot change account B's recovery choice");
+    assert.equal(accountBUse().getAttribute("aria-disabled"), null, "a late account A response cannot change account B's recovery choice");
     assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), source);
     assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), canonical);
     assert.equal(writes.length, 1);
