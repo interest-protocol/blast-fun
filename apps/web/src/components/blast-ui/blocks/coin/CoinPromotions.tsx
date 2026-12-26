@@ -50,7 +50,7 @@ export function CoinPromotions({ symbol, boost, name }: Readonly<{
 }>) {
   if (boost === null && name === null) return null;
   return <section className={styles.card} data-coin-surface="" id="promote" tabIndex={-1} aria-label={`Promote $${symbol}`}>
-    <h2>Promote<span className={styles.note}>Anyone can pay</span></h2>
+    <h2>Promote</h2>
     <ul className={styles.rows}>
       {boost && <li>{boost === "pending" ? <PendingRow label="Reading this coin’s boost" /> : <BoostRow symbol={symbol} boost={boost} />}</li>}
       {name && <li>{name === "pending" ? <PendingRow label="Reading this coin’s name" /> : <NameRow name={name} />}</li>}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { loadCoinRenderer } from "#web/components/charts/kline/coin-renderer.ts";
-import { useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { useTradesListed, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import type { DrawnSeries } from "./chart-geometry";
 
 /** The longest a coin's first draw waits for its trade list. */
@@ -34,9 +34,10 @@ function newestTrades(drawn: readonly DrawnSeries[]): number {
  */
 export function useLastTradeWait({ coin, interval, drawn, quoteUsd, listed }: FirstDraw): boolean {
   const trades = useWalletTrades();
+  const coming = useTradesListed();
   const [first, setFirst] = useState({ coin, interval, done: false });
   const current = first.coin === coin ? first : { coin, interval, done: false };
-  const waits = listed && !current.done && current.interval === interval && drawn !== null
+  const waits = listed && coming && !current.done && current.interval === interval && drawn !== null
     && trades.length === 0 && exactDecimal(quoteUsd) !== null && newestTrades(drawn) > 1;
   const done = current.done || current.interval !== interval || (drawn !== null && !waits);
   if (current !== first || done !== first.done) setFirst({ ...current, done });

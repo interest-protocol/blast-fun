@@ -80,7 +80,8 @@ import { ProgressBar } from "#web/components/blast-ui/ProgressBar.tsx";
 import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
-import { RelTag, Row, TimeLeft, WalletAvatar } from "./bits";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { RelTag, Row, TimeLeft } from "./bits";
 
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { cx, presaleSlots } from "./cx";
@@ -642,7 +643,7 @@ function BackerRow({ following, now, rank, row, sale }: Readonly<{
       <td className={cx("num muted backer-desktop")}>{rank}</td>
       <td>
         <span className={cx("bk")}>
-          {row.account ? <PersonAvatar person={row.account} size={26} /> : <WalletAvatar address={name} />}
+          {row.account ? <PersonAvatar person={row.account} size={26} /> : <AvatarBall decorative name={row.wallet} size="xs" />}
           {row.account ? <Link href={`/@${row.account.callsign}`}>{name}</Link> : <span className="mono">{name}</span>}
           {following ? <RelTag>Following</RelTag> : null}
         </span>
@@ -754,7 +755,7 @@ function ActivityRows({ detail, now }: Readonly<{ detail: SocialPresaleDetail; n
           <>
             {item.actor.type === "account"
               ? <PersonAvatar person={{ callsign: item.actor.callsign, avatar_url: item.actor.avatar_url }} size={34} />
-              : <WalletAvatar address={item.actor.short} size={34} />}
+              : <AvatarBall decorative name={item.actor.address} size="sm" />}
             <span className={cx("t")}>
               <span className={cx("fr-top")}>
                 <b>{name}</b>

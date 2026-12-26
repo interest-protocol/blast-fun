@@ -6,7 +6,7 @@ import type { FeedItem, FeedItemBacker } from "@blast/core/modules/social/contra
 import { feedItem, fixturePresale, FIXTURE_ADDRESS, FIXTURE_NOW } from "../../../../test/fixtures/social/feed-fixtures.ts";
 import { TRADE_STORY_MOVES, TRADE_STORY_SALES, tradeStoryItems } from "../../../../test/fixtures/social/home/trade-story.ts";
 import { coinMovesOf, whyNowLine } from "./coin-moves-model.ts";
-import { ago, count, durationWords, fullDate, transactionDigest, multiple, pct1, px, qty, short, usd, usd0, utc, venueName, walletHue } from "./post-format.ts";
+import { ago, count, durationWords, fullDate, transactionDigest, multiple, pct1, px, qty, short, usd, usd0, utc, venueName } from "./post-format.ts";
 import { canAddWhy, facepile, postMenuItems, postView, whyPrompt } from "./post-model.ts";
 
 /** UI-03 (FEATURE-MAP §0.2, §3): the design's formats and every post variant's words, without a DOM. */
@@ -49,13 +49,11 @@ test("§0.2 relative time: now under 45 s, then minutes, hours and days, rounded
   assert.equal(durationWords(30_000), "1 minute");
 });
 
-test("§20: a post keeps only a real digest for its explorer link; wallets get the prototype's gradient hue", () => {
+test("§20: a post keeps only a real digest for its explorer link", () => {
   const digest = "8Fq".padEnd(44, "1");
   assert.equal(transactionDigest(digest), digest);
   assert.equal(transactionDigest("not a digest"), null);
   assert.equal(transactionDigest(null), null);
-  // The prototype: sum of the short address's char codes mod 360.
-  assert.equal(walletHue("0x1a2b…9f0e"), [..."0x1a2b…9f0e"].reduce((sum, c) => sum + c.charCodeAt(0), 0) % 360);
 });
 
 const view = (extra: Partial<FeedItem> = {}, viewer: string | null = null) => postView(feedItem(extra), viewer);

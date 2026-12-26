@@ -368,12 +368,12 @@ test("holders page to the last rank on demand, keep position and copy the full a
   const rows = holders.locator("tr[data-stat]");
   await rows.nth(49).waitFor({ state: "attached" });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const copy = rows.first().getByRole("button", { name: /^Copy wallet address for / });
-  // Drawn 32px tall; a finger reaches it over 44px.
-  assert.deepEqual(await copy.evaluate(button => {
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return [-21, 21].map(away => button.contains(document.elementFromPoint(x + width / 2, y + height / 2 + away)));
-  }), [true, true]);
+  const copy = rows.first().getByRole("button", { name: /Copy wallet address/ });
+  await copy.scrollIntoViewIfNeeded();
+  assert.ok(await copy.evaluate(node => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    return [-21.5, 0, 21.5].every(dy => node.contains(document.elementFromPoint(left + width / 2, top + height / 2 + dy)));
+  }), "a finger has 44px of height to press Copy");
   await copy.click();
   await rows.first().getByRole("button", { name: "Copied" }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^0x[0-9a-f]{64}$/);
@@ -539,7 +539,7 @@ for (const frame of ["desktop", "phone"] as const) test(`all 279 wallets page se
   assert.ok(row.y + row.height - explorerBox.y - explorerBox.height >= 7.5, "details sit inside the row highlight");
   assert.ok(explorerBox.height >= (frame === "phone" ? 43.5 : 31.5), "the explorer link has a usable target");
   await more.click();
-  const retry = holders.getByRole("button", { name: "Retry" });
+  const retry = holders.getByRole("button", { name: "Try again" });
   await retry.waitFor();
   assert.equal(await rows.count(), 100);
   await retry.click();
@@ -601,7 +601,7 @@ test("failed holder pagination offers retry at the bottom and keeps the previous
   await page.getByRole("tab", { name: /^Holders/ }).click();
   await rows.nth(49).waitFor({ state: "attached" });
   await holders.getByRole("button", { name: "Show more", exact: true }).click();
-  const retry = holders.getByRole("button", { name: "Retry", exact: true });
+  const retry = holders.getByRole("button", { name: "Try again", exact: true });
   await retry.waitFor();
   const panel = await holders.boundingBox();
   const button = await retry.boundingBox();

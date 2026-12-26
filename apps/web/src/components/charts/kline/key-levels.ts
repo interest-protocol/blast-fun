@@ -9,10 +9,12 @@ export { KEY_LEVEL_HINTS, KEY_LEVEL_IDS, KEY_LEVEL_LABELS, type KeyLevelId } fro
  * prices arrive in, so the chart scales it to price or market cap exactly as it scales the candles. `usd`, in dollars
  * per coin atom, is what a past price was worth then; without it a dollar chart uses the quote coin's price now.
  */
-export type KeyLevel = Readonly<{ id: KeyLevelId; price: string; usd?: number | null; note?: string }>;
+export type KeyLevel = Readonly<{ id: KeyLevelId; price: string; usd?: number | null; note?: string; /** Its own name, where one switch draws several lines. */ label?: string }>;
 
 /** The reference lines the chart draws, already resolved from their sources and the viewer's switches. */
 export const KeyLevels = createContext<readonly KeyLevel[]>([]);
+/** The viewer's open limit orders on the coin, on a page that reads them. */
+export const OrderLevels = createContext<readonly KeyLevel[]>([]);
 /**
  * A bonding coin page's graduation: the projected price (`graduationPrice`) and the raise it completes at, in the words
  * the bonding bar uses ("1,420 SUI"), so the chart's line and the bar name one target. Null off a curve.

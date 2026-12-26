@@ -57,6 +57,20 @@ test("the first draw waits for a list that is in time, and draws once with it", 
   assert.equal(state(), "draws", "a list that goes again hides nothing");
 });
 
+test("a page that shows the chart without a trade list draws at once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const seen: boolean[] = [];
+  function Probe() {
+    seen.push(useLastTradeWait({ coin: "a", interval: "1d", drawn: SEVERAL, quoteUsd: "1", listed: true }));
+    return null;
+  }
+  await act(async () => root.render(<WalletTradesProvider deployer={null} listed={false}><Probe /></WalletTradesProvider>));
+  assert.ok(seen.length > 0 && seen.every((waits) => !waits));
+});
+
 test("a late or failed list holds the first draw for the limit and no longer", async (t) => {
   const { show, pass, state } = mount(t);
   await show({});

@@ -316,7 +316,7 @@
 .stats > div { padding: 1rem; border-radius: var(--rd-l); background: var(--raised); min-width: 0; }
 .stats dt, .facts dt { font-size: .75rem; color: var(--muted); }
 .stats dd { overflow-wrap: anywhere; margin: .5rem 0 0; font-size: 1.0625rem; font-weight: 600; }
-.facts { margin: 0; display: grid; gap: .75rem; }
+.facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .facts > div { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .facts dd { margin: 0; text-align: right; font-size: .8125rem; font-weight: 550; overflow-wrap: anywhere; }
 .detailPanel > .card { padding: 1rem 0 0; }
@@ -861,7 +861,7 @@
 .holdersTape { display: grid; border-collapse: collapse; }
 .holdersTape:focus-visible { outline: .125rem solid var(--ink); outline-offset: -.125rem; }
 .tapeGroup { display: contents; }
-.holdersTape[data-columns="figures"] { --t-holder-metrics: 5.25rem 5rem; }
+.holdersTape:is([data-columns="figures"], .tapeBones) { --t-holder-metrics: 5.25rem 5rem; }
 .holdersTape:is([data-columns="entry"], [data-columns="profit"]) { --t-holder-metrics: 5.25rem; }
 .holderGrid {
   display: grid;
@@ -959,7 +959,8 @@
 .serviceBeside { display: inline-flex; flex: none; }
 .holderDetails .explorer { flex: none; color: var(--ink-2); }
 .holderGrid .holderDetails .explorer::before { content: none; }
-.holderDetails .explorer:is(:hover, :focus-visible) { color: var(--pink-text); }
+.holderDetails .explorer:focus-visible { color: var(--pink-text); }
+@media (hover: hover) and (pointer: fine) { .holderDetails .explorer:hover { color: var(--pink-text); } }
 .holderGrid.tapeHead .cRank, .holderGrid .rank { text-align: center; }
 /* The rank is the label. The row already paints the hover surface. */
 .holderGrid .rank button { inline-size: 2.75rem; font: inherit; color: var(--ink-2); }
@@ -1003,10 +1004,10 @@
 }
 /* The simple wallet list fits inline sooner than the full account ranking. */
 @container (34rem <= width <= 44rem) {
-  .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
+  .holdersTape[data-columns="plain"] .holderGrid {
     grid-template-columns: 2.75rem 10.5rem minmax(0, 1fr) 4rem 5rem;
   }
-  .holdersTape:is([data-columns="plain"], .tapeBones) :is(.balanceHead, .rank > span) { display: block; }
+  .holdersTape[data-columns="plain"] :is(.balanceHead, .rank > span) { display: block; }
   .holdersTape[data-columns="plain"] .holderGrid:not([data-has-thesis]) .rank button,
   .holdersTape[data-columns="plain"] .balance > span:first-child,
   .holdersTape[data-columns="plain"] [data-has-thesis] .rank > span { display: none; }
@@ -1058,7 +1059,6 @@
   .holderGrid .holderDetails[data-expanded] { display: contents; }
   .holderGrid .explorer { grid-area: 1 / 4; }
   .holderGrid :is(.cRank, .explorer) { margin-block-end: 1.5rem; }
-  .tapeBones .tapeRow .cWho { block-size: .9375rem; margin-block-end: 1.5rem; padding: 0; }
   .holderGrid .mobilePosition, .tapeBones .tapeRow .balanceHead {
     grid-area: 1 / 3;
     justify-self: end;
@@ -1120,8 +1120,18 @@
   .holderGrid .mobilePosition button > span > span { font-size: .75rem; }
 }
 /* The tape's pending bars: one line tall, so a row measures the same before and after its figures land. */
-.bone { block-size: .9375rem; inline-size: 100%; }
-.boneRank { block-size: .9375rem; inline-size: 1.375rem; }
+.bone { block-size: .9375rem; inline-size: 3.5rem; }
+.boneRank { block-size: .9375rem; inline-size: 1rem; margin-inline: auto; }
+.boneFace { flex: none; block-size: 1.5rem; inline-size: 1.5rem; }
+.boneName { block-size: .9375rem; inline-size: 6rem; }
+.tapeBones .boneEnd { display: grid; justify-items: end; }
+/* A wide row's balance is one figure; a phone's position is two lines, and the name has its entry under it. */
+.boneEntry, .balanceHead > .bone + .bone { display: none; }
+@container coin-activity (width < 34rem) {
+  .tapeBones .balanceHead.boneEnd { grid-template-rows: 1.25rem 1.25rem; gap: .25rem; align-items: center; inline-size: 4.75rem; }
+  .tapeBones .balanceHead > .bone + .bone { display: block; }
+  .tapeBones .boneEntry { display: block; position: absolute; inset-inline-start: .25rem; inset-block-end: .8125rem; block-size: .8125rem; inline-size: 7rem; }
+}
 
 @media (max-width: 760px) {
   .page[data-coin-page] .marketChart:has([data-compact-chart], .terminalHeader) {
@@ -1376,8 +1386,8 @@
   }
   .marketChart:has(.terminalHeader > [data-recent-coins]:not(:empty)) {
     --phone-history-height: 44px;
-    /* Reserve the same line above the dock through feed reconnects. */
-    --phone-status-height: 1.25rem;
+    /* Reserve the same line, and a gap under it, above the dock through feed reconnects. */
+    --phone-status-height: 1.75rem;
   }
   .marketChart .reconnecting { line-height: 1rem; }
   .marketChart:has(.headerPrice [data-chart-last-trade="headline"]) {
@@ -1393,7 +1403,7 @@
   }
   .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ strong, .page[data-coin-page] .headerPrice .quoteLead > .quoteLabel[data-cap-label] ~ .priceHold > strong { min-inline-size: 5.25rem; }
   .page[data-coin-page] .headerPrice .marketPrice .capPrice:not(:empty) {
-    /* One fixed line: the move and "Delayed" are set in other sizes on its baseline, which would push the chart down. */
+    /* One fixed line: the move is set in another size on its baseline, which would push the chart down. */
     display: flex; align-items: baseline; justify-content: flex-end; gap: .5rem; align-self: start; block-size: 1.25rem; white-space: nowrap;
   }
   .page[data-coin-page] .headerPrice .capPrice .priceChange { order: -1; }
@@ -1991,12 +2001,12 @@
 }
 .walletTags .vested > span:not([data-wallet-label]) { display: none; }
 @container (min-width: 34rem) {
-  .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
+  .holdersTape[data-columns="plain"] .holderGrid {
     grid-template-columns: 2.75rem clamp(13.5rem, 30cqi, 16rem) minmax(0, 1fr) 4rem 5rem;
   }
 }
 @container (44rem < width <= 51rem) {
-  .holdersTape:is([data-columns="plain"], .tapeBones) .holderGrid {
+  .holdersTape[data-columns="plain"] .holderGrid {
     grid-template-columns: 2.75rem 17rem minmax(0, 1fr) 4rem 5rem;
     --concept-name: inline-flex;
   }
@@ -2067,7 +2077,8 @@
 .supplyAmount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 /* Total burned: the amount, then its share of the initial supply in a quieter voice. */
 .burnedFigure { display: inline-flex; align-items: baseline; gap: .5rem; min-inline-size: 0; max-inline-size: 100%; }
-.burnedShare { color: var(--muted); font-weight: 500; white-space: nowrap; }
+.burnedFigure > button { min-inline-size: 0; }
+.burnedShare { flex: none; color: var(--muted); font-weight: 500; white-space: nowrap; }
 .burnedIcon { inline-size: 1em; block-size: 1em; flex: none; align-self: center; margin-inline-end: -.125rem; }
 .detailPanel .facts dd > button { max-inline-size: 100%; }
 
@@ -2217,6 +2228,13 @@
 /* A label that opens its explanation: reads as the label, with a dotted underline as the hint. */
 .explained { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: inherit; cursor: help; text-decoration: underline dotted; text-underline-offset: .2em; }
 .explained:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; border-radius: var(--rd-xs); }
+/* A finger opens the note from the figure below the name as well: 44px high, and clear of the row under it. */
+@media (max-width: 760px), (pointer: coarse) {
+  :is(.marketStats [data-market-fact], .page[data-coin-page] .checkRows, .curveComparison) .explained { position: relative; }
+  .page[data-coin-page] .checkRows .explained::before { content: ""; position: absolute; inset: -.5rem -.5rem -1.25rem; min-inline-size: 2.75rem; }
+  .curveComparison .explained::before { content: ""; position: absolute; inset: -.875rem -.5rem; }
+  .marketStats [data-market-fact] .explained::before { content: ""; position: absolute; inset: -.25rem -.25rem -1.5rem; min-inline-size: 2.75rem; }
+}
 /* Three figures share a phone's row, so each name keeps to one line. */
 @media (max-width: 760px) { .stats .labelRule { display: none; } }
 

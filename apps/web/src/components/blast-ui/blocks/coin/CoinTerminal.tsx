@@ -91,12 +91,12 @@ export function CoinTerminal({ identity, metadata, price, foot, chart, returns, 
         <CoinPageRanges value={returns}>{chart}</CoinPageRanges>
       </CoinChartToolsOpen>
       {narrow && <div className={styles.chartActions} data-coin-chart-actions="">
-        <div data-coin-panel={panel === "details" ? "open" : "closed"} inert={panel !== "details"}>
+        {metadata && <div data-coin-panel={panel === "details" ? "open" : "closed"} inert={panel !== "details"}>
           <CoinMetadataRow metadata={metadata} />
-        </div>
+        </div>}
         <div className={styles.actionPair}>
-          <DisclosureButton size="md" aria-expanded={panel === "details"}
-            onClick={() => setPanel(panel === "details" ? null : "details")}>Coin details</DisclosureButton>
+          {metadata && <DisclosureButton size="md" aria-expanded={panel === "details"}
+            onClick={() => setPanel(panel === "details" ? null : "details")}>Coin details</DisclosureButton>}
           <DisclosureButton size="md" data-chart-tools-trigger="" aria-expanded={panel === "tools"}
             onClick={() => setPanel(panel === "tools" ? null : "tools")}>Chart tools</DisclosureButton>
         </div>

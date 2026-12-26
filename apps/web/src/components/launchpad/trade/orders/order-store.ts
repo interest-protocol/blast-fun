@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import type { LaunchpadSigner } from "../../transaction/signer.ts";
 import { sameCoin } from "./aftermath-orders.ts";
@@ -46,6 +46,34 @@ export function publishMarket(coinType: string, figures: MarketFigures | null): 
 export function pauseMarket(coinType: string): void {
   const current = state.markets.get(coinType);
   if (current && !current.late) set({ ...state, markets: new Map(state.markets).set(coinType, { ...current, late: true }) });
+}
+
+/** A coin's price as its page reads it: text, or null while unknown. */
+export type MarketRead = Readonly<{
+  coinType: string | null;
+  /** The coin the page's market ticket pays with; orders trade against it too. */
+  quote: Readonly<{ coinType: string | null | undefined; symbol: string; decimals: number }> | null;
+  capUsd: string | null;
+  /** Quote coins per coin, decimal-adjusted. */
+  quotePerToken: string | null;
+  quoteUsd: string | null;
+}>;
+
+/** Publishes the coin's figures while `enabled` and all of them are known, pauses them while one is missing, and takes them back when the page lets go of the coin. */
+export function usePublishedMarket({ coinType, quote, capUsd, quotePerToken, quoteUsd }: MarketRead, enabled: boolean): void {
+  const cap = Number(capUsd);
+  const perToken = Number(quotePerToken);
+  const usd = quoteUsd === null ? null : Number(quoteUsd);
+  const quoteType = quote?.coinType;
+  const live = enabled && coinType !== null && Boolean(quoteType) && cap > 0 && perToken > 0;
+  const quoteSymbol = quote?.symbol ?? "";
+  const quoteDecimals = quote?.decimals ?? 0;
+  useEffect(() => {
+    if (!coinType) return;
+    if (live && quoteType) publishMarket(coinType, { observed: Date.now(), cap, quotePerToken: perToken, quoteUsd: usd !== null && usd > 0 ? usd : null, quote: { coinType: quoteType, symbol: quoteSymbol, decimals: quoteDecimals } });
+    else pauseMarket(coinType);
+  }, [coinType, live, cap, perToken, usd, quoteType, quoteSymbol, quoteDecimals]);
+  useEffect(() => () => { if (coinType) publishMarket(coinType, null); }, [coinType]);
 }
 
 export function publishSigner(signer: LaunchpadSigner | null): void {

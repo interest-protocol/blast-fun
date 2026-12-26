@@ -96,7 +96,9 @@
   font-weight: 600;
 }
 .fixedCoin :global([data-coin-mark][data-coin-size="28"]) { width: 1.625rem; height: 1.625rem; }
-.tokSymbol { max-width: 5.25rem; font-size: 0.9375rem; }
+/* One line beside the amount: ten wide letters stand whole at the smaller size, and only a longer ticker ends in dots. */
+[data-blast-ui] .tokSymbol.tokSymbol { max-width: 8.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; }
+[data-blast-ui] .tokSymbol.tokSymbol[data-long] { font-size: 0.75rem; }
 
 /* On a phone the action docks to the trade sheet's bottom edge, the same dock every sheet uses. */
 .dock { composes: dock from "../../Sheet.module.css"; }
@@ -108,7 +110,8 @@
 .action {
   position: sticky;
   z-index: 2;
-  bottom: 0;
+  /* `--dock-lift`: how much of the window's foot a page's own bar covers. */
+  bottom: max(0px, var(--dock-lift, 0px) - .75rem);
   display: flex;
   flex-direction: column;
   margin: -.5rem calc(var(--sheet-px, 1.5rem) * -1) -.75rem;

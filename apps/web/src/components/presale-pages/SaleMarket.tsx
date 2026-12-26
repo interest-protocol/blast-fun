@@ -462,7 +462,7 @@ function SaleHolders({ coin, liquidity, loading, failed, summary, onRetry }: Rea
   summary: boolean;
   onRetry: () => void;
 }>) {
-  const retry = <KitButton onClick={onRetry} size="xs" variant="text">Retry market data</KitButton>;
+  const retry = <KitButton onClick={onRetry} size="xs" variant="text">Try again</KitButton>;
   const table = coin ? <HolderTable key={coin.coin_type} coin={coin} /> : null;
   return <>
     {coin ? (
@@ -475,7 +475,7 @@ function SaleHolders({ coin, liquidity, loading, failed, summary, onRetry }: Rea
         <SkeletonText>Holder balances</SkeletonText>
       </div>
     ) : (
-      <EmptyState action={retry} role="alert" title="Holder data is unavailable">Try again in a moment.</EmptyState>
+      <EmptyState action={retry} role="alert" title="Holders couldn’t load" />
     )}
     {liquidity ? (
       <dl className={cx("sale-liquidity-allocation")}>

@@ -782,7 +782,7 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
   t.mock.method(window, "matchMedia", (query: string) => ({ ...original(query), matches: query.includes("760px") }));
   const { ChartCoin, CoinPageRanges } = await import("../../charts/kline/chart-coin.ts");
   const { AllTimeHigh } = await import("./use-all-time-high.ts");
-  const { GraduationLevel } = await import("../../charts/kline/key-levels.ts");
+  const { GraduationLevel, OrderLevels } = await import("../../charts/kline/key-levels.ts");
   const controls = { interval: "5m", range: "all" } as const;
   const container = document.body.appendChild(document.createElement("div"));
   container.setAttribute("data-blast-ui", "");
@@ -790,20 +790,20 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
   try {
     await act(async () => root.render(<AppRouterContext value={{ push() {} } as never}>
       <WalletTradesProvider deployer="0x1"><ChartCoin value="demo"><CoinPageRanges value={{}}>
-        <AllTimeHigh value={{ price: "2", usd: null }}><GraduationLevel value={{ price: "3", target: null }}>
+        <AllTimeHigh value={{ price: "2", usd: null }}><GraduationLevel value={{ price: "3", target: null }}><OrderLevels value={[{ id: "orders", price: "1", label: "Buy" }]}>
         <ChartView compact keepContext
           source={{ expected: null, curvePoolKey: "blast_curve:0x1", venuePoolKey: null, migration: null, symbol: "PIP", quoteSymbol: "SUI", memeDecimals: 9, quoteDecimals: 9 }}
           state={{ key: "5m|all", curve: { state: "loading" }, venue: null, migration: null }}
           controls={controls} request={chartRequest(controls, 1_790_341_260_000)} hidden={[]} pending={false}
           onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
-        </GraduationLevel></AllTimeHigh>
+        </OrderLevels></GraduationLevel></AllTimeHigh>
       </CoinPageRanges></ChartCoin></WalletTradesProvider>
     </AppRouterContext>));
     const trigger = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     assert.equal(trigger.textContent, "Overlays", "the phone trigger names the menu in words");
     await act(async () => trigger.click());
     const panel = await waitFor(() => document.querySelector('[role="switch"][aria-label="Dev"]')?.closest('[role="dialog"]'), "Overlays panel");
-    for (const name of ["Dev", "All traders", "Smart Money", "Whale", "Your trades", "Chart high", "Graduation"]) {
+    for (const name of ["Dev", "All traders", "Smart Money", "Whale", "Your trades", "Chart high", "Graduation", "Your limits"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), "false", name);
     }
     const graduation = panel.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Graduation"]')!;
@@ -825,7 +825,7 @@ test("phone overlays ignore desktop graduation, allow individual lines and reset
   } finally {
     await act(async () => root.unmount());
     container.remove();
-    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "dev-trades", "wallet-tags", "following", "large-trades", "smart-money", "trader-marks", "average-levels", "min-trade"]) {
+    for (const key of ["own-trades", "key-ath", "key-graduation", "phone-key-graduation", "key-entry", "key-orders", "dev-trades", "wallet-tags", "following", "large-trades", "smart-money", "trader-marks", "average-levels", "min-trade"]) {
       window.localStorage.removeItem("blast.coin-chart." + key);
     }
   }
