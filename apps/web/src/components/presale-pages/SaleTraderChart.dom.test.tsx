@@ -18,7 +18,7 @@ const { createRoot } = await import("react-dom/client");
 const { init } = await import("klinecharts");
 const { default: KLineCoinChart } = await import("#web/components/charts/kline/KLineCoinChart.tsx");
 const { SaleTradeFeed } = await import("./SaleTrades.tsx");
-const { ChartCoin, OwnTradeHistory } = await import("#web/components/charts/kline/chart-coin.ts");
+const { ChartCoin, OwnTradeHistory, ShowFollowedTrades } = await import("#web/components/charts/kline/chart-coin.ts");
 const { KeyLevels } = await import("#web/components/charts/kline/key-levels.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
@@ -146,14 +146,16 @@ test("a buy on the newest candle leaves the name of the entry level readable", a
   for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) {
     t.mock.getter(window.HTMLElement.prototype, side, () => size);
   }
-  const start = FIXTURE_NOW - 3_600_000;
+  // Enough candles to fill the plot, so the newest one stands under the names at its right edge.
+  const count = 24;
+  const start = FIXTURE_NOW - count * 300_000;
   const sources: DrawnSeries[] = [{ source: "venue", page: {
     poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
-    candles: Array.from({ length: 12 }, (_, bar) => ({
+    candles: Array.from({ length: count }, (_, bar) => ({
       bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
     })),
   } }];
-  const trades: readonly PersonTrade[] = [{ id: "newest", timestampMs: start + 11 * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 25, labels: [] }];
+  const trades: readonly PersonTrade[] = [{ id: "newest", timestampMs: start + (count - 1) * 300_000 + 1_000, address: `0x${"a".repeat(64)}`, side: "buy", usd: 25, labels: [] }];
   const client = createTestQueryClient();
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -224,6 +226,53 @@ test("with other traders off, the viewer's own $1 buy is marked by name and stay
   assert.equal(markers(), 1, "and once it is refused");
 });
 
+test("with other traders off, a followed person's trade is marked by the name a presale's feed gives it", async (t) => {
+  const { document, window } = dom;
+  for (const [side, size] of [["clientWidth", 840], ["offsetWidth", 840], ["clientHeight", 420], ["offsetHeight", 420]] as const) {
+    t.mock.getter(window.HTMLElement.prototype, side, () => size);
+  }
+  const asked: string[][] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), window.location.origin).pathname;
+    if (path === "/api/social/me/following/wallets") return Response.json({ wallets: [`0x${"a".repeat(64)}`] });
+    if (path !== "/api/social/viewer-state") return Response.json({}, { status: 404 });
+    asked.push(JSON.parse(String(init?.body)).callsigns);
+    return Response.json({ reactions: {}, follows: { accounts: { kai: true }, presales: {} }, backers: {}, follows_you: {} });
+  });
+  const start = FIXTURE_NOW - 3_600_000;
+  const sources: DrawnSeries[] = [{ source: "venue", page: {
+    poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "5m", migration: null,
+    candles: Array.from({ length: 12 }, (_, bar) => ({
+      bucketStart: start + bar * 300_000, open: "1", high: "2", low: "1", close: "1.5", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 0, trades: 1,
+    })),
+  } }];
+  const named = (callsign: string, bar: number): PersonTrade => ({ id: `${bar}:0:0:0`, timestampMs: start + bar * 300_000 + 1_000, address: null, profile: { callsign, avatarUrl: null }, side: "buy", usd: 20, labels: [] });
+  const trades = [named("kai", 5), named("rho", 1)];
+  const account = { account_id: "me", callsign: "maralin", avatar_url: null, wallets: [] } as never;
+  const token = async () => "token";
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const show = (following: boolean) => act(async () => root.render(withQueryClient(client,
+    <SocialViewerProvider signedIn sessionIdentity="did:maralin" callsign="maralin" getAccessToken={token}>
+      <SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
+        <ShowFollowedTrades value={following}><ChartPeopleTrades value={trades}>
+          <KLineCoinChart sources={sources} interval="5m" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders={false} />
+        </ChartPeopleTrades></ShowFollowedTrades>
+      </SocialAccountContext>
+    </SocialViewerProvider>,
+  )));
+  const markers = () => [...container.querySelectorAll("[data-side=buy][aria-label]")].map(marker => marker.getAttribute("aria-label"));
+  await show(false);
+  await waitFor(() => client.isFetching() === 0 || null, "the followed wallets", 2_000);
+  assert.deepEqual(asked, [], "nothing is asked while the layer is off");
+  await show(true);
+  await waitFor(() => markers().length === 1 || null, "the followed person's marker", 3_000);
+  assert.match(markers()[0] ?? "", /kai/);
+  assert.deepEqual(asked, [["kai", "rho"]]);
+});
+
 test("the grouped trader marker opens wallet actions and public profiles", async (t) => {
   const { document, window } = dom;
   t.mock.getter(window.HTMLElement.prototype, "clientWidth", () => 840);
@@ -258,7 +307,7 @@ test("the grouped trader marker opens wallet actions and public profiles", async
     </ChartPeopleTrades>
   ))));
   await show(trades);
-  const group = await waitFor(() => container.querySelector<HTMLButtonElement>('button[aria-label^="+"]'), "the grouped trader marker", 2_000);
+  const group = await waitFor(() => container.querySelector<HTMLButtonElement>('button[aria-label*="10 traders"]'), "the grouped trader marker", 2_000);
   assert.ok(group);
   await act(async () => group.click());
   const list = await waitFor(() => document.querySelector('ul[aria-label="Traders"]'), "the trader list", 2_000);
@@ -275,14 +324,14 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   const wallets = () => [...list.querySelectorAll("a[target=_blank]")].map((link) => link.getAttribute("href"));
   const initialWallets = wallets();
   const initialLabel = group.getAttribute("aria-label");
-  assert.match(initialLabel ?? "", /^\+10,/);
+  assert.match(initialLabel ?? "", /, 10 traders, all buys$/);
   assert.equal(list.querySelectorAll("time[datetime]").length, 10);
   copy.focus();
   await show(trades.slice(0, -1));
-  await waitFor(() => group.getAttribute("aria-label")?.startsWith("+9,"), "the live group count", 2_000);
+  await waitFor(() => group.getAttribute("aria-label")?.includes("9 traders"), "the live group count", 2_000);
   assert.deepEqual(wallets(), initialWallets, "the open wallet list stays stable when the marker shrinks");
   assert.equal(document.activeElement, copy);
-  assert.match(list.closest('[role="dialog"]')?.textContent ?? "", /10 more traders/);
+  assert.match(list.closest('[role="dialog"]')?.textContent ?? "", /10 traders/);
 
   await show(refreshedTrades);
   assert.deepEqual(wallets(), initialWallets);

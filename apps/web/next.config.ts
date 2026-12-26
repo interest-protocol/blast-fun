@@ -68,9 +68,6 @@ const nextConfig = (phase: string): NextConfig => ({
     // the first request. Minimal-mode servers already skip that eager pass.
     // Drop this override when an isolated Home visit no longer loads unrelated routes.
     preloadEntriesOnStart: false,
-    // The default merges the styles of other screens into the ones every page waits for: Home loaded the vesting,
-    // airdrop and profile styles before its first picture. This splits them by the pages that import them.
-    cssChunking: "graph",
     // A page visited in the last 30 s opens from the router's cache instead of
     // waiting on the server again. Live reads on the pages keep their figures
     // current. A page that reads all its data in the browser says 5 minutes

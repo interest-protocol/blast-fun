@@ -100,14 +100,14 @@ export type ShownLinks = Readonly<{
   unsized: number;
 }>;
 
-/** Groups and ties with at least one payment the filter keeps. */
-export function shownLinks(links: CoinLinks, filter: MapFilter, decimals: number | null): ShownLinks {
+/** Groups and ties with at least one payment the filter keeps. `center`: the open wallet, which in and out are read from. */
+export function shownLinks(links: CoinLinks, filter: MapFilter, decimals: number | null, center?: string): ShownLinks {
   const kept = new Set<string>();
   const legs = new Set<LinkProof>();
   const minimum = filter.coin !== "" && least(filter.min, decimals) !== null;
   let unknown = 0;
   const keep = (flows: readonly Flow[]) => {
-    const rows = keepFlows(flows, filter, decimals);
+    const rows = keepFlows(flows, filter, decimals, center);
     if (minimum && rows.length > 0 && rows.every(unsized)) unknown += 1;
     return rows;
   };
@@ -125,6 +125,16 @@ export function shownLinks(links: CoinLinks, filter: MapFilter, decimals: number
     return rows.length > 0 || !narrowed(filter);
   });
   return { clusters, ties: shown, total, links: kept, legs, unsized: unknown };
+}
+
+/** The wallets of the groups and ties a filter keeps. Null while nothing narrows the lists, when every wallet stays lit. */
+export function keptWallets(filter: MapFilter, listed: ShownLinks): ReadonlySet<string> | null {
+  return narrowed(filter) ? new Set([...listed.clusters, ...listed.ties].flatMap(group => group.members)) : null;
+}
+
+/** Lines that never join a group stay off a map that has groups, until asked for. */
+export function drawsTies(filter: MapFilter, links: CoinLinks): boolean {
+  return filter.ties || narrowed(filter) || !links.clusters.length;
 }
 
 /** Every coin a listed payment moved, this coin first, then SUI, then by how often each appears. */

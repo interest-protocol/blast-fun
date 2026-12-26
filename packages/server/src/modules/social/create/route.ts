@@ -25,7 +25,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { PresaleDeploymentState, PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, createQuotes, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, presaleQuotes, catalogQuoteTypes, CREATE_QUOTE_TYPE, createQuoteOf, CREATE_PRESALE_FEE_CAPABILITY, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, createQuotes, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, presaleQuotes, catalogQuoteTypes, CREATE_QUOTE_TYPE, createQuoteOf, CREATE_PRESALE_FEE_CAPABILITY, SOCIAL_COIN_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
@@ -222,6 +222,21 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
   const { kit, database } = dependencies;
   const now = dependencies.now ?? Date.now;
   const account = { auth: "account", account: "required", cache: "private" } as const;
+
+  /** Reads an uploaded logo within its size limit; the answer decodes it, stores the optimized copy and gives its URL. */
+  async function logoUpload({ request }: Context): Promise<() => Promise<string>> {
+    const store = dependencies.logoStore();
+    if (!store) throw new SocialRouteError("logo_upload_unavailable");
+    const declared = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
+    const bytes = await readSocialBody(request, CREATE_LOGO_MAX_BYTES);
+    return async () => {
+      const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
+      if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
+      const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
+      if (!url) throw new SocialRouteError("logo_upload_unavailable");
+      return url;
+    };
+  }
 
   function read<Result>(context: Context, label: string, operation: (db: ReadableDatabase) => Promise<Result>): Promise<Result> {
     return database ? operation(database()) : context.transaction((social) => operation(social), { label });
@@ -469,21 +484,22 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     logo: Object.freeze({
       PUT: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_LOGO_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
-        const store = dependencies.logoStore();
-        if (!store) throw new SocialRouteError("logo_upload_unavailable");
-        const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
-        const bytes = await readSocialBody(context.request, CREATE_LOGO_MAX_BYTES);
+        const store = await logoUpload(context);
         const accountId = context.account!.account_id;
         if (!(await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context))))) throw new SocialRouteError("not_found");
         const row = await timed("social.create", async () => {
-          const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
-          if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
-          const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
-          if (!url) throw new SocialRouteError("logo_upload_unavailable");
+          const url = await store();
           return context.transaction((social) => setDraftLogo(social, accountId, draftId, url, hiddenQuotes(context)), { label: "social.create_logo" });
         }, { operation: "logo" });
         if (!row) throw new SocialRouteError("not_found");
         return context.json(await respond(context, row));
+      }),
+    }),
+
+    coinLogo: Object.freeze({
+      PUT: kit.route({ ...account, name: SOCIAL_COIN_LOGO_ROUTE, bucket: "social_create_logo" }, async (context) => {
+        const store = await logoUpload(context);
+        return context.json({ logo_url: await timed("social.create", store, { operation: "coin_logo" }) });
       }),
     }),
 

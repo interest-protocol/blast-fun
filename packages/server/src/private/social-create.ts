@@ -14,6 +14,7 @@ export const SOCIAL_CREATE_HANDLERS = {
   "social.create.save": (request, { client }) => socialCreateRoutes().draft.PUT(request, client),
   "social.create.delete": (request, { client }) => socialCreateRoutes().draft.DELETE(request, client),
   "social.create.logo": (request, { client }) => socialCreateRoutes().logo.PUT(request, client),
+  "social.coin.logo": (request, { client }) => socialCreateRoutes().coinLogo.PUT(request, client),
   "social.create.cover.upload": (request, { client }) => socialCreateRoutes().cover.POST(request, client),
   "social.create.cover.delete": (request, { client }) => socialCreateRoutes().cover.DELETE(request, client),
   "social.create.published": (request, { client }) => socialCreateRoutes().published.POST(request, client),

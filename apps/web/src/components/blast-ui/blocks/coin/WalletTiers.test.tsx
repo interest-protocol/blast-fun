@@ -4,9 +4,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import type { CoinDistributions } from "@blast/core/modules/launchpad-contract/distributions.ts";
 import type { CoinLinks } from "@blast/core/modules/launchpad-contract/links.ts";
-import { installTestDom, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { evidenceFixture, LINKED_UNITS, linksFixture } from "./linked-holders.example-data.ts";
 import { share } from "./distribution-model.ts";
+import { SERIES } from "./map-series.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
 import { mediumKey } from "./linked-holders.ts";
 import { NO_FILTER, type MapFilter, type MapView } from "./map-view.ts";
@@ -45,7 +46,7 @@ test("opening a group keeps its name and matches roles in the diagram and balanc
     const diagram = host.querySelector('[aria-label="Wallet connections by layer"]')!;
     const list = host.querySelector('[aria-label="Wallet balances"]')!;
     // The rings keep the colour the group has on the map.
-    assert.equal(diagram.querySelectorAll('g.series[data-series="1"]').length, mode === "mixed" ? 3 : 2, mode);
+    assert.equal(diagram.querySelectorAll(`g.series[data-series="${SERIES[0]}"]`).length, mode === "mixed" ? 3 : 2, mode);
     // Every wallet inside the group can be pulled, and still has its own button for the keyboard.
     const wallets = diagram.querySelectorAll("circle[data-wallet]").length;
     assert.equal(wallets, mode === "mixed" ? 3 : 2);
@@ -140,7 +141,7 @@ test("wallets in an opened group keep their relative size, and the smallest stil
 test("ties that join no group are drawn only where there is no group, or when asked for", () => {
   const drawn = (links: CoinLinks, ties?: boolean) => {
     const initial = ties === undefined ? undefined : { target: { kind: "all" as const }, filter: { ...NO_FILTER, ties } };
-    return new JSDOM(renderToStaticMarkup(<LinkedHolders links={links} units={LINKED_UNITS} initial={initial} />)).window.document.querySelectorAll("line[data-tie]").length;
+    return new JSDOM(renderToStaticMarkup(<LinkedHolders links={links} units={LINKED_UNITS} initial={initial} />)).window.document.querySelectorAll(":not([data-off]) > line[data-tie]").length;
   };
   assert.equal(drawn(evidenceFixture()), 0);
   assert.ok(drawn(evidenceFixture(), true) > 0);
@@ -149,7 +150,7 @@ test("ties that join no group are drawn only where there is no group, or when as
 
 test("a tie to a wallet too small to draw still shows both ends", () => {
   const data = evidenceFixture({ groups: [] });
-  const drawn = (links: CoinLinks) => new JSDOM(renderToStaticMarkup(<LinkedHolders links={links} units={LINKED_UNITS} />)).window.document.querySelectorAll("line[data-tie]").length;
+  const drawn = (links: CoinLinks) => new JSDOM(renderToStaticMarkup(<LinkedHolders links={links} units={LINKED_UNITS} />)).window.document.querySelectorAll(":not([data-off]) > line[data-tie]").length;
   const speck = data.mediumGroups.find(group => group.relation === "one_way_transfer")!.members[1];
   const holders = data.holders.map(holder => holder.address === speck ? { ...holder, balance: 1n, shareBps: 0n } : holder);
   assert.equal(drawn({ ...data, holders }), drawn(data));
@@ -228,7 +229,7 @@ test("a filter reads every payment a trail lists: lines, loose legs, first fundi
   const spread = links.mediumGroups.find(row => row.relation === "received_from")!;
   const mixed = { ...links, clusters: [], links: [], mediumGroups: [{ ...spread, proofs: spread.proofs.map((leg, i) => i ? leg : { ...leg, coinType: usdc }) }] };
   const lines = (change: Partial<MapFilter>) => new JSDOM(renderToStaticMarkup(<LinkedHolders links={mixed} units={LINKED_UNITS}
-    initial={{ target: { kind: "all" }, filter: { ...NO_FILTER, ...change } }} />)).window.document.querySelectorAll("line[data-tie]").length;
+    initial={{ target: { kind: "all" }, filter: { ...NO_FILTER, ...change } }} />)).window.document.querySelectorAll(":not([data-off]) > line[data-tie]").length;
   assert.deepEqual([lines({}), lines({ coin: usdc })], [3, 1]);
 });
 
@@ -301,4 +302,34 @@ test("what is open and filtered stays when the distribution sample arrives", asy
   await show({ coin: links.coin, checkpoint: 100, timestampMs: links.timestampMs, originalSupply: 1000n, liveSupply: 850n, sources: [], positions: [],
     coverage: { status: "bounded", reason: null, holdersChecked: 5, changesPerHolder: 64, firstCheckpoint: 1, lastCheckpoint: 80 } });
   assert.equal(host.querySelector('[aria-label="Wallet connections by layer"]'), diagram);
+});
+
+test("a wallet pulled in the diagram follows the pointer, also when the page around it renders again", async t => {
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const links = linksFixture([[0, 1, 2]]);
+  const trail = ownTrail(links, links.clusters[0]!);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  const show = () => act(async () => root.render(<WalletTiers roles={walletRoles(trail, null)} select={() => {}} amount={() => ""} size={() => "1%"}
+    view={{ ...trail, ...trailBalances(links, trail.members, new Map()), loading: false, checking: false, failed: false, partial: false, retry: null }} />));
+  await show();
+  const wallet = host.querySelector<SVGElement>("circle[data-wallet]")!;
+  wallet.setPointerCapture = () => undefined;
+  const place = () => (wallet.closest("[transform]")?.getAttribute("transform") ?? "") + [wallet.getAttribute("cx"), wallet.getAttribute("cy")].join(" ");
+  const point = (type: string, clientX: number) => act(async () => {
+    wallet.dispatchEvent(testEvent(type, { pointerId: 1, isPrimary: true, button: 0, clientX, clientY: 50 }));
+    await new Promise(requestAnimationFrame);
+  });
+  const rest = place();
+  await point("pointerdown", 180);
+  await point("pointermove", 205);
+  const pulled = place();
+  assert.notEqual(pulled, rest);
+  await show();
+  assert.equal(place(), pulled);
 });
