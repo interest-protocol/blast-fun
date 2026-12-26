@@ -369,7 +369,8 @@ export async function readSettledBasis(db: ReadableDatabase, addresses: readonly
     const scope = presaleIds ? { presales: new Set(presaleIds) } : "basis";
     const [settled, listed] = await Promise.all([
       readPnlLedger(db, addresses, wallet, scope, snapshot ? "as-of" : "current"),
-      presaleIds ? [] : readListedTrades(db, addresses),
+      // The presales page passes no snapshot and asks for sale coins only.
+      presaleIds || !snapshot ? [] : readListedTrades(db, addresses),
     ]);
     const ids = new Map(wallet.holdings.map(h => [h.launch_id ?? h.presale_id, h.coin_type]));
     const key = (id: string) => ids.get(id) ?? id;

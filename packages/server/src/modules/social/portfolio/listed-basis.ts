@@ -14,19 +14,22 @@ type ChangeRow = { coin_type: string; balance: string; actor: string; checkpoint
 /**
  * Each balance change of the listed coins the wallets hold, beside what they hold, in one snapshot and only while every
  * wallet is synced. $1 the wallets, $2 cash, $3 one coin or null, $4 the most rows. `usd` prices the wallet's own
- * change at its swap: a router's fee is part of the swap and never reached the wallet.
+ * change at its share of the swap, as the rest may be a router's fee or a gift to someone else: the view cannot tell.
+ * The limit cuts before the sort, so a wallet with a huge history stops at $4 rows; a cut result is never used.
  */
-const LISTED_CHANGES_SQL = throughViews(`SELECT held.coin_type, held.balance::text, c.owner AS actor, c.checkpoint::text, c.tx_slot::text,
+const LISTED_CHANGES_SQL = throughViews(`SELECT coin_type, balance, actor, checkpoint::text, tx_slot::text, timestamp_ms, change, usd FROM (
+  SELECT held.coin_type, held.balance::text, c.owner AS actor, c.checkpoint, c.tx_slot,
     c.timestamp_ms::text, c.change::text, round(abs(c.change) * c.swap_usd / nullif(c.swap_coin_amount, 0), 18)::text AS usd
   FROM (
     SELECT b.coin_type, sum(b.balance) AS balance FROM chain_read_v1.wallet_balances b
-    WHERE b.owner = ANY($1::text[]) AND b.balance > 0 AND b.coin_type <> ALL($2::text[]) AND ($3::text IS NULL OR b.coin_type = $3)
+    WHERE b.owner = ANY((SELECT $1::text[])::text[]) AND b.balance > 0 AND b.coin_type <> ALL($2::text[]) AND ($3::text IS NULL OR b.coin_type = $3)
       AND EXISTS (SELECT FROM chain_read_v1.listed_coins l WHERE l.coin_type = b.coin_type AND jsonb_array_length(l.pools) > 0)
-      AND NOT EXISTS (SELECT FROM unnest($1::text[]) AS w(owner) LEFT JOIN chain_read_v1.wallet_sync s USING (owner) WHERE s.status IS DISTINCT FROM 'ready')
+      AND NOT EXISTS (SELECT FROM unnest((SELECT $1::text[])) AS w(owner) LEFT JOIN chain_read_v1.wallet_sync s USING (owner) WHERE s.status IS DISTINCT FROM 'ready')
     GROUP BY b.coin_type
   ) held
-  JOIN chain_read_v1.wallet_coin_changes c ON c.owner = ANY($1::text[]) AND c.coin_type = held.coin_type
-  ORDER BY c.checkpoint, c.tx_slot LIMIT $4`);
+  JOIN chain_read_v1.wallet_coin_changes c ON c.owner = ANY((SELECT $1::text[])::text[]) AND c.coin_type = held.coin_type
+  LIMIT $4
+) changes ORDER BY changes.checkpoint, changes.tx_slot`);
 
 /**
  * The trades of the listed coins (BLAST, MANIFEST) an account holds, as the cost basis reads them. The PnL receipts
