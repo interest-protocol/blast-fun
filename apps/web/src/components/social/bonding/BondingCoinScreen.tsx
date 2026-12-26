@@ -914,7 +914,8 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
           {phone ? <BondingChecks view={view} page={page} poolKey={poolKey} expected={expected} />
             : view.identity.coinType && <SkeletonBox className={styles.phoneChecksPreview} />}
           {activity}
-          {phone && <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />}
+          {phone ? <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />
+            : hasFees(view) && <SkeletonBox className={styles.phoneFeesPreview} />}
         </>}
         identity={identity} metadata={<CoinHeaderMetadata expected={expected} page={page} view={view} details={details}
           share={share} sharePending={currency?.reading} risk={risk} />}
@@ -1671,12 +1672,14 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   </div></CoinOpenedAtProvider>;
 }
 
+const hasFees = ({ fresh, curve }: View) => Boolean(fresh || curve);
+
 function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<{
   setup: PoolFeeSetup | null;
   launchId: string; view: View; details: LaunchPageDetails | null; expected: ExpectedDeployment | null;
 }>) {
   const { fresh, identity, memeDecimals, quoteDecimals } = view;
-  if (!fresh && !view.curve) return null;
+  if (!hasFees(view)) return null;
   return (
     <CreatorFees
       launch={{ launchId, name: identity.name ?? identity.symbol }}

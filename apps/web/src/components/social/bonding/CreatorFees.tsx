@@ -10,7 +10,7 @@ import type { CreatorLinks } from "@blast/core/web/contracts/creator-claims.ts";
 import { formatAmountShort } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { FeeDestinations } from "#web/components/blast-ui/blocks/coin/FeeDestinations.tsx";
-import { FeeSummary } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
+import { FeeSummary, FeeSummaryPending } from "#web/components/blast-ui/blocks/coin/FeeSummary.tsx";
 import { CollectIcon, GlobeIcon } from "#web/components/blast-ui/Icons.tsx";
 import { CoinLinksForm } from "#web/components/blast-ui/blocks/coin/CoinLinksForm.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -18,7 +18,6 @@ import { KitWindow, KitWindowPopup, KitWindowTrigger } from "#web/components/bla
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
-import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
 import type { FeeUnits } from "#web/components/blast-ui/blocks/coin/fee-amount.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { ClaimButton, useToastedClaims } from "#web/components/social/claim/ClaimButton.tsx";
@@ -244,7 +243,7 @@ function FeeBalances({ launch, expected, units, recipientPending, capId, visible
     </div>
     {rights}
   </>;
-  if (!data) return <><SkeletonLine label="Checking fees" />{rights}</>;
+  if (!data) return <><FeeSummaryPending symbol={units.quoteSymbol} />{rights}</>;
   return <>
     <FeeSummary units={units} creator={data.creator} pool={data.pool} hidden={hidden} />
     {rights}

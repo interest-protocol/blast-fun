@@ -66,7 +66,7 @@
    chips may wrap to a second line on a narrow card, but "1h" must never be parted from its move. */
 
 /* The checks: a label and a share per row, and one word for the lot. */
-.market .phoneChecksPreview { display: none; }
+.market .phoneChecksPreview, .market .phoneFeesPreview { display: none; }
 .checks { display: grid; gap: .75rem; }
 .checks .riskTitle { margin: 0; font-size: 1.0625rem; line-height: 1.5rem; font-weight: 650; }
 .riskTitle[data-state="ok"] { color: var(--up); }
@@ -1807,7 +1807,8 @@
     border-block-start: 1px solid var(--hair);
   }
   /* Reserve the heading and four rows before the phone layout and linked-wallet reads resolve. */
-  .market .phoneChecksPreview { display: block; }
+  .market .phoneChecksPreview, .market .phoneFeesPreview { display: block; }
+  .market .phoneFeesPreview { block-size: 11.5rem; border-radius: var(--rd-f); } /* The title and two amounts, before the phone layout resolves. */
   .market .phoneChecksPreview, .page[data-coin-page] .market .checks { min-block-size: 17.75rem; } /* Three rows: Bundle and New to Blast stand in theirs while they load. */
   .page[data-coin-page] .market .checks {
     background: transparent;
