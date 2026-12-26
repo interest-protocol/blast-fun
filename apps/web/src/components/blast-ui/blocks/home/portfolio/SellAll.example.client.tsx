@@ -1,10 +1,9 @@
 "use client";
 
-import type { ComponentProps } from "react";
-import { SellAllExample } from "./example-sell-all.tsx";
+import type { ReactNode } from "react";
 import { SellAllSheet } from "./SellAllSheet.tsx";
 
 /** Catalog only: the open sheet, whose Back does nothing. */
-export function SellAllSheetExample({ state }: Pick<ComponentProps<typeof SellAllExample>, "state">) {
-  return <SellAllSheet onBack={() => {}} open><SellAllExample phone state={state} /></SellAllSheet>;
+export function SellAllSheetExample({ children }: Readonly<{ children: ReactNode }>) {
+  return <SellAllSheet onBack={() => {}} open>{children}</SellAllSheet>;
 }

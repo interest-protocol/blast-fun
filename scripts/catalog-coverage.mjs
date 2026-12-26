@@ -150,6 +150,19 @@ function strings(type, tree) {
   return alias && ts.isTypeAliasDeclaration(alias) ? strings(alias.type, tree) : null;
 }
 
+// Our words for a look: neither an HTML element nor a Base UI part takes one of these.
+const ownWords = new Set(['variant', 'tone', 'surface', 'look']);
+
+// The props of a native element or of a Base UI part, taken over whole or without a few.
+function borrowedProps(type, tree) {
+  const name = type.typeName.getText();
+  const [first] = type.typeArguments ?? [];
+  if (name === 'Omit') return ts.isTypeReferenceNode(first) && borrowedProps(first, tree);
+  if (/^(?:React\.)?ComponentProps(?:WithRef|WithoutRef)?$/.test(name)) return Boolean(first) && ts.isLiteralTypeNode(first);
+  return tree.statements.some(item => ts.isImportDeclaration(item) && item.moduleSpecifier.text.startsWith('@base-ui/react') &&
+    item.importClause?.namedBindings?.elements?.some(element => element.name.text === name.split('.')[0]));
+}
+
 const SAME_FIELDS = new Set(['Readonly', 'Partial', 'Required']);
 
 function memberStrings(type, field, tree) {
@@ -171,6 +184,7 @@ function allowed(type, field, tree) {
   if (!type) return null;
   if (ts.isParenthesizedTypeNode(type)) return allowed(type.type, field, tree);
   if (ts.isTypeLiteralNode(type) || ts.isInterfaceDeclaration(type)) return memberStrings(type, field, tree);
+  if (ts.isTypeReferenceNode(type) && ownWords.has(field) && borrowedProps(type, tree)) return undefined;
   if (ts.isTypeReferenceNode(type)) return allowed(referred(type, tree), field, tree);
   if (!ts.isIntersectionTypeNode(type) && !ts.isUnionTypeNode(type)) return null;
   const parts = type.types.map(part => allowed(part, field, tree)).filter(part => part !== undefined);
