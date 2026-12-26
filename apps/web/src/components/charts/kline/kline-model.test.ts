@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, capDecimals, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -199,6 +199,14 @@ test("an overview keeps trader markers clear of duplicate high and low labels", 
   const y = (value: number) => 400 - value / 100;
   assert.deepEqual(priceMarks(bars, null, y, 400, true), { high: false, low: false }, "a stack may overlap a neighbouring candle too");
   assert.deepEqual(priceMarks(bars, null, y, 400, false), { high: true, low: true }, "inspection restores labels");
+});
+
+test("the readout's market caps have the axis's decimals, also on a candle of one price", () => {
+  const axis = capTickLabels([1_229.6, 1_229.8, 1_230]);
+  assert.deepEqual(axis, ["1.2296K", "1.2298K", "1.23K"]);
+  assert.equal(capDecimals(axis), 4);
+  assert.deepEqual(capLabels([1_229.8, 1_229.8, 1_229.8, 1_229.8], capDecimals(axis)), ["1.2298K", "1.2298K", "1.2298K", "1.2298K"]);
+  assert.equal(capDecimals(capTickLabels([84_000, 85_000])), 0);
 });
 
 test("the current-price tag covers no axis label and no high or low mark", () => {

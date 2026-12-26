@@ -19,7 +19,7 @@ import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { poolPrices } from "../candle-data.ts";
 import type { CandleTrade } from "../candle-trade.ts";
 import {
-  axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
+  axisWith, barChanges, chartBarFit, initialBarEnd, barTone, blankTicks, capDecimals, capLabels, capTickLabels, chartDate, fillGaps, onAxis, priceMarks, steadyAxisRange, ticksUnderTag, FLOOR_VOLUME_SHARE, foldTrades, PANE_LAYOUT, paneGaps, plotHeightFor, priceParts, pricePrecision, ticksInside, volumeText,
   type Bar,
 } from "./kline-model.ts";
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
@@ -202,6 +202,8 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     rem: signal(16),
     away: signal<number | null>(null),
     priceRange: signal<ManualPriceAxis | null>(null),
+    /** The decimals the axis writes its market caps with: the readout's caps have as many. */
+    capPlaces: signal(1),
   }));
   const [theme, setTheme] = useState(0);
   const mobile = useMobileChartLayout();
@@ -505,6 +507,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         built.height = bounding.height;
         built.covered = covered.join();
         const texts = marketCap ? capTickLabels(defaultTicks.map((tick) => Number(tick.value))) : null;
+        if (texts) view.capPlaces.set(Math.min(6, Math.max(1, capDecimals(texts))));
         // On a phone the readout can extend across the axis. Keep the grid under it, without a second label.
         if (mobile && showReadout) defaultTicks.forEach((tick, index) => {
           if (tick.coord < 34) covered.push(index);
@@ -606,7 +609,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     <MarkerUnitsContext value={units}>
     <div className={styles.chart} data-kline-chart="">
       <BubbleStage>
-        <Readout contextFrom={readoutFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
+        <Readout contextFrom={readoutFrom} bars={bars} hovered={view.hovered} interval={interval} precision={precision} capPlaces={view.capPlaces} marketCap={marketCap} dollar={dollar} quoteSymbol={quoteSymbol} spoken={stepping} />
         {/* A phone's plot has no room for the flag; screen readers still hear the last trade. */}
         {phone ? <div className="sr-only"><ChartLastTrade placement="candle" showAge /></div> : <Floats hovered={view.hovered} />}
         {showPrint && <CandlePrint interval={interval} anchor={view.print} end={view.printEnd} rem={view.rem} hovered={view.hovered} away={view.away} />}
@@ -856,8 +859,9 @@ function barAt(chart: Chart, x: number): number | null {
  * zone, open, high, low, close, the change from the bar before, and its volume. The region stays so keyboard steps
  * are heard; with nothing inspected it holds only the earlier-candles note, so the price axis carries last, high and low.
  */
-function Readout({ contextFrom, bars, hovered, interval, precision, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
+function Readout({ contextFrom, bars, hovered, interval, precision, capPlaces, marketCap, dollar, quoteSymbol, spoken }: Readonly<{
   bars: readonly Bar[]; hovered: Signal<number | null>; interval: CandleInterval; precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
+  capPlaces: Signal<number>;
   contextFrom?: number;
   /** Read out each change, while the keyboard steps through the bars. */
   spoken: boolean;
@@ -866,15 +870,15 @@ function Readout({ contextFrom, bars, hovered, interval, precision, marketCap, d
   const index = at === null ? -1 : bars.findIndex((bar) => bar.timestamp === at);
   const bar = index < 0 ? undefined : bars[index];
   const context = at === null ? earlierCandles(bars, contextFrom) : null;
-  const units = { precision, marketCap, dollar, quoteSymbol };
+  const units = { precision, capPlaces: useSignal(capPlaces), marketCap, dollar, quoteSymbol };
   return <div className={styles.readoutRegion} aria-live={spoken ? "polite" : "off"}>
     {context ?? (bar && <CandleReadout bar={bar} interval={interval} previous={bars[index - 1]?.close} latest={false} {...units} />)}
   </div>;
 }
 
-function CandleReadout({ bar, interval, previous, latest, precision, marketCap, dollar, quoteSymbol }: Readonly<{
+function CandleReadout({ bar, interval, previous, latest, precision, capPlaces, marketCap, dollar, quoteSymbol }: Readonly<{
   bar: Bar; interval: CandleInterval; previous: number | undefined; latest: boolean;
-  precision: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
+  precision: number; capPlaces: number; marketCap: boolean; dollar: boolean; quoteSymbol: string;
 }>) {
   const dateTime = useMemo(() => readoutDate(interval), [interval]);
   return <p className={styles.readout} data-kline-readout={latest ? undefined : ""} data-latest-bar={latest || undefined} data-no-trades={bar.volume === 0 || undefined}>
@@ -885,7 +889,7 @@ function CandleReadout({ bar, interval, previous, latest, precision, marketCap, 
       </span>
       <span className={styles.readoutVolume}><abbr title="Volume">Vol</abbr> {volumeText(bar.volume)} {quoteSymbol}</span>
     </span>
-    <ReadoutPrices bar={bar} previous={previous ?? bar.open} precision={precision} marketCap={marketCap} dollar={dollar} />
+    <ReadoutPrices bar={bar} previous={previous ?? bar.open} precision={precision} capPlaces={capPlaces} marketCap={marketCap} dollar={dollar} />
     <span className="sr-only"> {marketCap ? "Market cap" : "Prices"} in {dollar ? "USD" : quoteSymbol}.</span>
   </p>;
 }
@@ -907,11 +911,13 @@ function LastCandle({ at }: Readonly<{ at: number }>) {
 const direction = (delta: number) => delta > 0 ? "up" : delta < 0 ? "down" : undefined;
 
 /** Open, high, low and close, coloured by the bar's direction, then the change from the close before. */
-function ReadoutPrices({ bar, previous, precision, marketCap, dollar }: Readonly<{ bar: Bar; previous: number; precision: number; marketCap: boolean; dollar: boolean }>) {
+function ReadoutPrices({ bar, previous, precision, capPlaces, marketCap, dollar }: Readonly<{ bar: Bar; previous: number; precision: number; capPlaces: number; marketCap: boolean; dollar: boolean }>) {
   const change = previous > 0 ? (bar.close - previous) / previous : 0;
-  // A candle's four market caps take the places they need to read apart: $1.25M to $1.251M is not $1.3M twice.
-  const caps = capLabels([bar.open, bar.high, bar.low, bar.close], 1);
-  return <span className={styles.readoutPrices} data-side={direction(bar.close - bar.open)}>
+  // A candle's four market caps take the axis's decimals, or more where they need them to read apart: $1.25M to $1.251M
+  // is not $1.3M twice, and a candle at $1.2298K is not $1.2K beside an axis that says 1.2298K.
+  const caps = capLabels([bar.open, bar.high, bar.low, bar.close], capPlaces);
+  const long = marketCap && caps.some(({ length }) => length > 6);
+  return <span className={styles.readoutPrices} data-long={long || undefined} data-side={direction(bar.close - bar.open)}>
     {(["O", "H", "L", "C"] as const).map((key, index) => {
       const value = bar[({ O: "open", H: "high", L: "low", C: "close" } as const)[key]];
       return <span key={key}>

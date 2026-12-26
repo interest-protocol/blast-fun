@@ -85,6 +85,9 @@ export function capLabels(values: readonly number[], from: number): string[] {
   return finest;
 }
 
+/** The most decimals among these market caps as written: 4 in "1.2298K", 0 in "84K". */
+export const capDecimals = (texts: readonly string[]) => Math.max(0, ...texts.map((text) => /\.(\d+)/.exec(text)?.[1]!.length ?? 0));
+
 /** Axis ticks, short as {@link capLabels}; ticks too close for six short places read in full: 1,250,000.2. */
 export function capTickLabels(values: readonly number[]): string[] {
   const texts = capLabels(values, 2);
