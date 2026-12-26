@@ -80,7 +80,8 @@
   grid-auto-flow: column;
   grid-auto-columns: auto;
 }
-.seg.seg.tight > button { padding-inline: .5rem; }
+/* A word as short as "1h" still gets a whole button to press. */
+.seg.seg.tight > button { min-inline-size: 2.25rem; padding-inline: .5rem; }
 .seg.seg.tight:not(:global(.fit)) > button { padding-inline: .25rem; }
 .tight > :global(.k-thumb) { display: none; }
 [data-blast-ui] .seg.seg.tight > button:is([aria-checked="true"], [aria-selected="true"]) { background: var(--c-selection); }
