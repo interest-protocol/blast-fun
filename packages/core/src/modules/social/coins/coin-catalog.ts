@@ -544,7 +544,7 @@ export function blastV1Coin(coinType: string): ListedCoin | undefined {
  */
 export function listedMeme(coinType: string): ListedCoin | undefined {
   const coin = coreCoin(coinType);
-  return coin && (coin.category === "Community" || coin.category === "Legacy" || coin.verifiedCommunity === true) ? coin : undefined;
+  return coin && (coin.kind === "blast_v1" || coin.category === "Community" || coin.verifiedCommunity === true) ? coin : undefined;
 }
 
 /**
