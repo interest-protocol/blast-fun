@@ -18,6 +18,7 @@ import { SellReturn } from "#web/components/blast-ui/SellReturn.tsx";
 import { Avatar } from "#web/components/blast-ui/Avatar.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { UserIcon } from "#web/components/blast-ui/Icons.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
@@ -340,6 +341,12 @@ function lowPriceBox(spans: readonly BarSpan[], width: number): NameBox[] {
   return [{ left, right: left + LOW_PRICE.width, top, bottom: top + LOW_PRICE.height }];
 }
 
+/** A trader without a name wears the face of their wallet, whose address the card shows too; without an address, a plain icon. */
+function UnnamedFace({ address }: Readonly<{ address: string | null }>) {
+  if (address === null) return <span className={styles.anonymous}><UserIcon /></span>;
+  return <span className={styles.unnamed}><AvatarBall decorative name={address} /></span>;
+}
+
 /** A trader's face with its side's ring, the trades it stands for, and what kind of trader it is. */
 function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number; trades: number }>) {
   const count = countText(trades);
@@ -348,7 +355,7 @@ function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who:
   const badge = person.labels.includes("deployer") ? "deployer" : count ? undefined : person.labels[0];
   const corner = badge && <ConceptCorner concepts={[badge]} />;
   return <>
-    {who.anonymous ? <span className={styles.anonymous}><UserIcon /></span>
+    {who.anonymous ? <UnnamedFace address={person.address} />
       : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
     {count && <span className={styles.count} aria-hidden="true">{count}</span>}
     {corner && (count ? <span className={styles.lowCorner}>{corner}</span> : corner)}

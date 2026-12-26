@@ -42,6 +42,9 @@
 
 .anonymous { display: grid; place-items: center; inline-size: 100%; block-size: 100%; border-radius: 50%; background: var(--raised); color: var(--muted); }
 .anonymous svg { inline-size: 62%; block-size: 62%; }
+/* The wallet's ball fills the face, and drops its own shadow: the side's ring is the mark's edge. */
+.unnamed { display: block; inline-size: 100%; block-size: 100%; }
+.bubble .unnamed > :global(.k-av) { --k-s: 100%; font-size: .6875rem; box-shadow: none; }
 
 /* How many trades one mark stands for, in its side's colour on the face's top right corner; more figures grow away from the face. */
 .count {

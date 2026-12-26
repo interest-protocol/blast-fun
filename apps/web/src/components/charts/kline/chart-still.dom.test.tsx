@@ -126,3 +126,28 @@ for (const [frame, width, height] of [["desktop", 1_000, 460], ["phone", 390, 34
     assert.notDeepEqual(place(), before, "one px of movement would have failed every check above");
   });
 }
+
+test("an unnamed trader wears the face of the wallet their card names", async (t) => {
+  const { window, document } = dom;
+  t.mock.method(Date, "now", () => FIXTURE_NOW);
+  for (const [side, size] of [["clientWidth", 1_000], ["offsetWidth", 1_000], ["clientHeight", 460], ["offsetHeight", 460]] as const) t.mock.getter(window.HTMLElement.prototype, side, () => size);
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const trades = [trade(5, { usd: 900 }), trade(30, { usd: 900, anonymous: true, labels: ["deployer"] })];
+  await act(async () => root.render(withQueryClient(client, <ChartPeopleTrades value={trades}>
+    <KLineCoinChart sources={SOURCES} interval="1h" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders />
+  </ChartPeopleTrades>)));
+  const marks = () => [...container.querySelectorAll<HTMLElement>("[data-traders]")];
+  await waitFor(() => marks().length === 2, "both marks", 3_000);
+  for (const [index, mark] of [[5, marks().find((one) => !one.dataset.launcher)!], [30, marks().find((one) => one.dataset.launcher)!]] as const) {
+    assert.ok(mark.querySelector(".k-av[aria-hidden]"), "the wallet's own ball");
+    await act(async () => { mark.focus(); mark.click(); });
+    const card = await waitFor(() => document.querySelector('[role="dialog"]'), "its card", 2_000);
+    assert.ok(card!.querySelector(`a[href$="/account/${wallet(index % 25)}"]`), "which shows the address already");
+    await act(async () => mark.click());
+    await waitFor(() => !document.querySelector('[role="dialog"]'), "the card to close", 2_000);
+  }
+});
