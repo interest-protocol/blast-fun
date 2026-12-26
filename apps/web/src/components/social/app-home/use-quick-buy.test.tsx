@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import type { TradeKit } from "../trade/trade-kit";
 import type { UseSocialAccount } from "../use-social-account";
@@ -10,7 +11,8 @@ import type { QuickBuyTap } from "./use-quick-buy";
 
 const { document } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { ToastProvider } = await import("#web/components/blast-ui/Toasts.tsx");
@@ -18,8 +20,11 @@ const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { createQuickBuys } = await import("./use-home-controller");
+const { dropWaitingBuys, tradeRounds } = await import("../trade/trade-rounds.ts");
 const { withinPress } = await import("./portfolio/exact-balance.ts");
 const { useQuickBuy } = await import("./use-quick-buy.tsx");
+const { MOST_BUYS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
+const { setDevicePref } = await import("#web/components/blast-ui/device-prefs.ts");
 
 const NOVA = "0xc01::nova::NOVA";
 const buy = {
@@ -27,15 +32,14 @@ const buy = {
   action: { side: "buy", slippageBps: 100, coin: { coin_type: NOVA, symbol: "NOVA", decimals: 9, icon_url: null } },
 } as unknown as RowBuy;
 const ACCOUNT = { status: "ready", account: { account_id: "account", wallets: [{ address: "0xa11ce", kind: "embedded" }] }, refresh: () => {} } as unknown as UseSocialAccount;
-const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => (toast.textContent ?? "").replace(/\s+/g, " ")).join(" / ");
+const words = () => [...document.querySelectorAll("[data-sonner-toast]")].map((toast) => wordsOf(toast).replace(/\s+/g, " ")).join(" / ");
 
-test("from the press to its result a buy always shows a sign: Buying at once, and a busy button until the result is on the page", async (t) => {
+/** Home over the wallet in the shell, each with its own buy buttons. */
+async function open(t: import("node:test").TestContext, quote: TradeKit["quote"]) {
   t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
-  let answer: (failed: Error) => void = () => {};
-  let quotes = 0;
   const kit = {
     signedIn: true, signIn: () => {}, wallet: async () => null, send: async () => { throw new Error("never sent"); },
-    quote: () => { quotes += 1; return new Promise((_, reject) => { answer = reject; }); },
+    quote, batch: async () => ({ refused: "never sent" }),
   } as unknown as TradeKit;
   const quickBuys = createQuickBuys();
   const busy = () => quickBuys.read().busy.has("nova");
@@ -43,7 +47,7 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   function Board({ name, store }: Readonly<{ name: string; store: QuickBuys }>) {
     const quick = useQuickBuy(store);
     useLayoutEffect(() => { taps[name] = quick.tap; });
-    return quick.runner;
+    return null;
   }
   const client = createTestQueryClient();
   const root = createRoot(document.body.appendChild(document.createElement("div")));
@@ -60,7 +64,14 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
     </AppRouterContext>,
   ));
   await page(true);
-  const at = { key: "nova", href: "/coin/nova", symbol: "NOVA", walletAddress: "0xa11ce" };
+  return { busy, page, quickBuys, taps };
+}
+const at = { key: "nova", href: "/coin/nova", symbol: "NOVA", walletAddress: "0xa11ce" };
+
+test("from the press to its result a buy always shows a sign: Buying at once, and a busy button until the result is on the page", async (t) => {
+  let answer: (failed: Error) => void = () => {};
+  let quotes = 0;
+  const { busy, page, quickBuys, taps } = await open(t, () => { quotes += 1; return new Promise((_, reject) => { answer = reject; }); });
   const press = () => taps.home!(buy, at);
 
   press();
@@ -69,19 +80,20 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   press();
   taps.portfolio!(buy, { ...at, key: NOVA });
   await waitFor(() => quotes === 1, "one buy");
+  await waitFor(() => words().includes("Already buying NOVA. One press is enough."), "a second press says why it buys nothing");
 
   // What is on the page at the moment the button lets go.
   let atRelease: string | undefined;
   quickBuys.subscribe(() => { if (!busy()) atRelease ??= words(); });
   answer(new Error("offline"));
   await waitFor(() => !busy(), "the button lets go");
-  assert.match(atRelease!, /Couldn’t check the buy/, "the result was already on the page");
+  assert.match(atRelease!, /NOVA not bought\. Nothing was sent\. Try again\./, "the result was already on the page");
   await waitFor(() => !words().includes("Buying"), "Buying is gone");
   assert.equal(quotes, 1, "a second press bought nothing, on this list or another");
 
   // The route comes too late to buy with: nothing is sent, and the next press works.
   taps.home!(buy, { ...at, route: withinPress(new Promise<RowBuy>(() => {}), 10) });
-  await waitFor(() => words().includes("Quick Buy unavailable") && !busy(), "a late route ends the press");
+  await waitFor(() => words().includes("NOVA not bought. Open the coin to buy it.") && !busy(), "a late route ends the press");
   assert.equal(quotes, 1, "a late route buys nothing");
   press();
   await waitFor(() => quotes === 2, "the next press buys");
@@ -90,27 +102,131 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
 
   // How the coin trades is still being read: the same sign, and the same lock on every list.
   let routed: (buy: RowBuy | null) => void = () => {};
-  const curve = { ...buy, route: "curve" } as RowBuy;
   taps.home!(buy, { ...at, route: new Promise((resolve) => { routed = resolve; }) });
   assert.ok(busy(), "busy before the route is known");
   await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "Buying before the route is known");
   taps.portfolio!(buy, { ...at, key: NOVA });
   assert.equal(quotes, 2, "the other list waits");
 
-  // A curve buy runs with its page. Left before its route came: nothing was sent.
+  // The press goes on without its page, and says how it ended on the next one.
+  await waitFor(() => !words().includes("not bought"), "the last result has gone");
   await page(false);
-  routed(curve);
-  await waitFor(() => words().includes("Nothing was sent"), "a buy that never started says so");
-  assert.ok(!words().includes("Buying"), "and Buying does not stay");
-  await page(true);
-  taps.home!(curve, at);
-  await page(false);
-  await waitFor(() => words().includes("Couldn’t follow the buy"), "leaving the page says so");
-  await waitFor(() => !words().includes("Buying") && !words().includes("Couldn’t check"), "neither Buying nor the last result stays");
+  routed(buy);
+  await waitFor(() => quotes === 3, "it is priced without its page");
+  answer(new Error("offline"));
+  await waitFor(() => words().includes("NOVA not bought. Nothing was sent. Try again."), "its result");
+  await waitFor(() => !words().includes("Buying"), "and Buying does not stay");
+  assert.ok(!busy());
 
   // Another account never sees a trade the last one left on its way.
   taps.portfolio!(buy, { ...at, key: NOVA });
   await waitFor(() => words().includes("Buying NOVA for 2 SUI"), "a buy on its way");
   await page(false, "other");
   await waitFor(() => !words().includes("Buying"), "it closes with the change of account");
+  answer(new Error("offline"));
+  await waitFor(() => [...tradeRounds.getState().values()].every(({ out, next }) => out === null && next === null), "the end of that buy");
+  assert.doesNotMatch(words(), /NOVA/, "and neither does its end");
+});
+
+test("each click of Blast mode is its own buy, a ⚡ meanwhile is not, and Settings can prevent the second one", async (t) => {
+  t.after(() => setDevicePref("oneBuy", false));
+  const answers: ((failed: Error) => void)[] = [];
+  const { busy, taps } = await open(t, () => new Promise((_, reject) => { answers.push(reject); }));
+  const click = () => taps.home!(buy, { ...at, again: true });
+  for (let count = 0; count < MOST_BUYS + 1; count += 1) click();
+  taps.home!(buy, at);
+  await waitFor(() => answers.length > 0, "the prices");
+  await waitFor(() => words().includes("Already buying NOVA. One press is enough."), "the ⚡ and one click too many say why");
+  assert.equal(answers.length, MOST_BUYS);
+  for (const answer of answers.splice(1)) answer(new Error("offline"));
+  await waitFor(() => [...tradeRounds.getState().values()].every(({ next }) => next?.coins.length === 1), "one of them is still on its way");
+  assert.ok(busy(), "so the ⚡ stays busy");
+
+  setDevicePref("oneBuy", true);
+  click();
+  assert.equal(answers.length, 1);
+  answers.pop()!(new Error("offline"));
+  await waitFor(() => !busy(), "all of them ended");
+  click();
+  await waitFor(() => answers.length === 1, "one at a time still buys");
+  answers.pop()!(new Error("offline"));
+  await waitFor(() => !busy(), "its end");
+});
+
+test("buys stopped together before they left say so once, and the coin takes a click again", async (t) => {
+  const { busy, taps } = await open(t, () => new Promise(() => {}));
+  for (let count = 0; count < 3; count += 1) taps.home!(buy, { ...at, again: true });
+  assert.ok(busy());
+  assert.equal(dropWaitingBuys(at.walletAddress), true);
+  assert.ok(!busy());
+  await waitFor(() => words().includes("Waiting buys canceled"), "the one message");
+  assert.equal(words().split("canceled").length, 2);
+  assert.doesNotMatch(words(), /not bought/);
+});
+
+test("a press on the page's first render waits for the session, and never asks a trader to sign in", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
+  const quickBuys = createQuickBuys();
+  let firstTap: QuickBuyTap | undefined;
+  function Board() {
+    const { tap } = useQuickBuy(quickBuys);
+    useLayoutEffect(() => { firstTap ??= tap; });
+    return null;
+  }
+  const opened: string[] = [];
+  const client = createTestQueryClient();
+  const loading = { status: "loading", account: null, refresh: () => {} } as unknown as UseSocialAccount;
+  const page = <AppRouterContext value={{ push: (href: string) => opened.push(href), replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
+    {withQueryClient(client, <SocialViewerProvider sessionPending signedIn={false}>
+      <SocialAccountContext value={loading}><ToastProvider><Board /></ToastProvider></SocialAccountContext>
+    </SocialViewerProvider>)}
+  </AppRouterContext>;
+  const host = document.body.appendChild(document.createElement("div"));
+  host.innerHTML = renderToString(page);
+  const root = await act(async () => hydrateRoot(host, page));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    host.remove();
+  });
+  firstTap!(buy, { key: "nova", href: "/coin/nova", symbol: "NOVA" });
+  await waitFor(() => words().includes("Loading your account. Try again in a moment."), "the wait message");
+  assert.deepEqual(opened, [], "sign-in stays closed");
+  assert.equal(quickBuys.read().busy.size, 0, "and nothing buys");
+});
+
+test("Sign in again goes to the sign-in page where no sign-in window is there to open", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("{}", { status: 503 }));
+  const quickBuys = createQuickBuys();
+  const opened: string[] = [];
+  const client = createTestQueryClient();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+  });
+  const noWallet = { status: "ready", account: { account_id: "account", wallets: [] }, refresh: () => {} } as unknown as UseSocialAccount;
+  let tap: QuickBuyTap | undefined;
+  function Board() {
+    const quick = useQuickBuy(quickBuys);
+    useLayoutEffect(() => { tap = quick.tap; });
+    return null;
+  }
+  const page = (signedIn: boolean) => act(async () => root.render(
+    <AppRouterContext value={{ push: (href: string) => opened.push(href), replace() {}, prefetch() {}, back() {}, forward() {}, refresh() {} } as never}>
+      {withQueryClient(client, <SocialViewerProvider getAccessToken={async () => null} sessionIdentity="first" signOut={() => page(false)} signedIn={signedIn}>
+        <SocialAccountContext value={noWallet}><ToastProvider><Board /></ToastProvider></SocialAccountContext>
+      </SocialViewerProvider>)}
+    </AppRouterContext>,
+  ));
+  await page(true);
+  await waitFor(() => {
+    tap!(buy, { key: "nova", href: "/coin/nova", symbol: "NOVA" });
+    return words().includes("Your Blast account has no wallet yet. Sign in again to trade.");
+  }, "a reconnect that did not help", 5_000);
+  assert.equal(opened.length, 0);
+  const signIn = [...document.querySelectorAll<HTMLButtonElement>("[data-sonner-toast] button")].find((button) => button.textContent === "Sign in")!;
+  await act(async () => signIn.click());
+  await waitFor(() => opened.length > 0, "the sign-in page", 5_000);
+  assert.deepEqual(opened.map((href) => href.split("?")[0]), ["/sign-in"]);
 });

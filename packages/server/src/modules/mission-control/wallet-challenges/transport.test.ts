@@ -3,12 +3,19 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import test from "node:test";
 import { Ed25519Keypair } from "@mysten/sui/keypairs/ed25519";
+import { Secp256k1Keypair } from "@mysten/sui/keypairs/secp256k1";
+import { Secp256r1Keypair } from "@mysten/sui/keypairs/secp256r1";
 import { MultiSigPublicKey } from "@mysten/sui/multisig";
 import {
   getZkLoginSignature,
   toZkLoginPublicIdentifier,
 } from "@mysten/sui/zklogin";
 import { createSuiPersonalMessageVerifier } from "./service.ts";
+
+/** The scheme flag and the 64 signature bytes, as a caller sends them when the public key is left off. */
+function withoutPublicKey(signature: string): string {
+  return Buffer.from(signature, "base64").subarray(0, 65).toString("base64");
+}
 
 test("ordinary wallet proofs bind the exact signer address without calling the node", async () => {
   const signer = Ed25519Keypair.fromSecretKey(new Uint8Array(32).fill(19));
@@ -20,6 +27,48 @@ test("ordinary wallet proofs bind the exact signer address without calling the n
   });
   assert.equal(await verify(message, signature, signer.toSuiAddress()), true);
   assert.equal(await verify(message, signature, `0x${"1".repeat(64)}`), false);
+});
+
+test("a plain-key signature without its public key is not valid, and is counted by its kind only", async (t) => {
+  const previousMetrics = process.env.MISSION_CONTROL_METRICS;
+  process.env.MISSION_CONTROL_METRICS = "on";
+  t.after(() => {
+    if (previousMetrics === undefined) delete process.env.MISSION_CONTROL_METRICS;
+    else process.env.MISSION_CONTROL_METRICS = previousMetrics;
+  });
+  const lines: string[] = [];
+  t.mock.method(console, "info", (line: string) => { lines.push(line); });
+  const message = new TextEncoder().encode("synthetic wallet proof");
+  const verify = createSuiPersonalMessageVerifier({
+    baseUrl: "http://127.0.0.1:1",
+    fetch: async () => assert.fail("ordinary wallet proofs verify offline"),
+  });
+  const secret = new Uint8Array(32).fill(19);
+  const ed25519 = Ed25519Keypair.fromSecretKey(secret);
+  const secp256k1 = Secp256k1Keypair.fromSecretKey(secret);
+  const secp256r1 = Secp256r1Keypair.fromSecretKey(secret);
+  const signedEd25519 = (await ed25519.signPersonalMessage(message)).signature;
+  const signedSecp256k1 = (await secp256k1.signPersonalMessage(message)).signature;
+  const signedSecp256r1 = (await secp256r1.signPersonalMessage(message)).signature;
+
+  assert.equal(await verify(message, signedEd25519, ed25519.toSuiAddress()), true);
+  assert.equal(await verify(message, signedSecp256k1, secp256k1.toSuiAddress()), true);
+  assert.equal(await verify(message, signedSecp256r1, secp256r1.toSuiAddress()), true);
+  assert.deepEqual(lines, []);
+
+  assert.equal(await verify(message, withoutPublicKey(signedEd25519), ed25519.toSuiAddress()), false);
+  assert.equal(await verify(message, withoutPublicKey(signedSecp256k1), secp256k1.toSuiAddress()), false);
+  assert.equal(await verify(message, withoutPublicKey(signedSecp256r1), secp256r1.toSuiAddress()), false);
+  // Every field but the time (30 is info): no address, message or signature.
+  const counted = { metric: "wallet_challenge.verify", level: 30, at: "", error: "RangeError", outcome: "malformed" };
+  assert.deepEqual(
+    lines.map((line) => ({ ...JSON.parse(line), at: "" })),
+    [
+      { ...counted, scheme: "ED25519" },
+      { ...counted, scheme: "Secp256k1" },
+      { ...counted, scheme: "Secp256r1" },
+    ],
+  );
 });
 
 test(

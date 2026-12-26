@@ -27,7 +27,7 @@ import { deployment, fingerprint, cap, id, key, base, bytes, vault, memeType, qu
 const url=process.env.MISSION_CONTROL_TEST_DATABASE_URL;
 const digest=(digit:string)=>digit.repeat(32);
 const cut={checkpoint:"20",digest:digest("C"),timestampMs:"86401000"};
-const settings={fingerprint,gasReserveBps:0,maxAgeMs:60000,maxConfidenceBps:50,exclusions:[],noMinimumVaults:[],catchUpAtMs:null};
+const settings={fingerprint,gasReserveBps:0,maxAgeMs:60000,maxConfidenceBps:50,exclusions:[]};
 test("fresh vault planning, immutable manifests, exact reservations and signed custody survive local DB races",{skip:!url},async()=>{
   assert.equal(new URL(url!).hostname,"127.0.0.1");
   const database=await freshDatabase(20);
@@ -411,7 +411,7 @@ test("fresh vault planning, immutable manifests, exact reservations and signed c
 
     for (const [offset, grossMeme, grossQuote] of [[8n, "2", "0"], [9n, "0", "2"], [10n, "1", "1"]] as const) {
       const smallPlan = await seedJoeyPlan(offset * DAY_MS, {
-        payoutPolicy: "no-minimum", grossMeme, grossQuote, quotePrice: null, qualifiers: 2, globalWeight: "2",
+        payoutPolicy: "weekly-or-usd", payoutAnchorMs: "0", grossMeme, grossQuote, quotePrice: null, qualifiers: 2, globalWeight: "2",
       }, "allocating");
       await admin.query("INSERT INTO vault_reward_holders VALUES($1,$2,1),($1,$3,1)", [smallPlan, id("0xd1"), id("0xd2")]);
       await allocatePage(planner, smallPlan);
@@ -424,63 +424,78 @@ test("fresh vault planning, immutable manifests, exact reservations and signed c
       }
     }
 
-    const catchUpVault = id("0x3333"), defaultVault = id("0x4444");
-    for (const v of [catchUpVault, defaultVault]) {
-      await admin.query("INSERT INTO reward_test_vaults VALUES($1,$2,'launch',$3,$4,$5,1,0,1)", [v, id("0xef"), memeType, quoteType, id("0xdd")]);
-      await admin.query(`INSERT INTO vault_reward_periods(period_id,network,deployment_fingerprint,vault_id,start_ms,end_ms,status)
-        VALUES($1,'mainnet',$2,$3,0,$4,'skipped')`, [randomUUID(), fingerprint, v, DAY_MS.toString()]);
+    const reservePlanId = await seedJoeyPlan(11n * DAY_MS, {
+      payoutPolicy: "weekly-or-usd", payoutAnchorMs: "0", grossMeme: "0", grossQuote: "12",
+      gasReserveBps: 909, reserve: "1", qualifiers: 3, globalWeight: "3",
+    }, "allocating");
+    await admin.query("INSERT INTO vault_reward_holders VALUES($1,$2,1),($1,$3,1),($1,$4,1)",
+      [reservePlanId, id("0xd1"), id("0xd2"), id("0xd3")]);
+    await allocatePage(planner, reservePlanId);
+    await buildManifest(planner, reservePlanId);
+    const rounded = await readPlan(watcher, reservePlanId);
+    assert.equal(manifestSummary(rounded.manifest).quoteAmount, "9");
+    assert.equal(frozenSchema.parse(rounded.inputs).reserve, "0", "small weekly allocations cap the reserve after rounding");
+
+    const weeklyVault = id("0x3333"), defaultVault = id("0x4444");
+    for (const v of [weeklyVault, defaultVault]) {
+      await admin.query("INSERT INTO reward_test_vaults VALUES($1,$2,'launch',$3,$4,$5,0,1000,10)", [v, id("0xef"), memeType, quoteType, id("0xdd")]);
     }
-    const catchUpAtMs = cut.timestampMs;
-    const scopedSettings = { ...settings, noMinimumVaults: [catchUpVault], catchUpAtMs };
-    await Promise.all([discoverPeriods(planner, scopedSettings, 8), discoverPeriods(planner, scopedSettings, 8)]);
+    await Promise.all([discoverPeriods(planner, settings, 8), discoverPeriods(planner, settings, 8)]);
     const windows = () => admin.query(`SELECT vault_id,start_ms::text,end_ms::text,status FROM vault_reward_periods
-      WHERE vault_id=ANY($1) ORDER BY vault_id,start_ms`, [[catchUpVault, defaultVault]]);
-    assert.deepEqual((await windows()).rows, [
-      { vault_id: catchUpVault, start_ms: "0", end_ms: DAY_MS.toString(), status: "skipped" },
-      { vault_id: catchUpVault, start_ms: "1000", end_ms: catchUpAtMs, status: "planning" },
-      { vault_id: defaultVault, start_ms: "0", end_ms: DAY_MS.toString(), status: "skipped" },
-    ], "only the opted-in vault rebases and racing discovery inserts one catch-up window");
-    const catchUpCollection = {
+      WHERE vault_id=ANY($1) ORDER BY vault_id,start_ms`, [[weeklyVault, defaultVault]]);
+    assert.deepEqual((await windows()).rows, [weeklyVault, defaultVault].map(vault_id => ({
+      vault_id, start_ms: "1000", end_ms: cut.timestampMs, status: "planning",
+    })), "racing discovery opens exactly one daily window per vault");
+    const weeklyCollection = {
       ...collected,
       bcs: Buffer.from(vaultEventBcs.FeesCollected.serialize({
-        vault_id: catchUpVault, gross_meme_amount: 100n, gross_quote_amount: 0n,
+        vault_id: weeklyVault, gross_meme_amount: 100n, gross_quote_amount: 0n,
         protocol_meme_amount: 0n, protocol_quote_amount: 0n, route_meme_amounts: [100n], route_quote_amounts: [0n],
       }).toBytes()).toString("base64"),
     };
-    await admin.query("INSERT INTO blast_infra_fixture.transaction_evidence VALUES($1,20,86401000,$2,true,$3)", [digest("9"), key.toSuiAddress(), json([catchUpCollection])]);
+    await admin.query("INSERT INTO blast_infra_fixture.transaction_evidence VALUES($1,20,86401000,$2,true,$3)", [digest("9"), key.toSuiAddress(), json([weeklyCollection])]);
     await admin.query("INSERT INTO reward_test_collections VALUES($1,20,1,0,$2,$3,ARRAY[100]::numeric[],ARRAY[0]::numeric[])",
-      [catchUpVault, digest("9"), json({ routes: [{ destination: { kind: "holder_rewards" } }] })]);
-    const { period_id: catchUpPeriod } = (await admin.query("SELECT period_id FROM vault_reward_periods WHERE vault_id=$1 AND end_ms=$2", [catchUpVault, catchUpAtMs])).rows[0];
-    const catchUpPlan = await freezePeriod(planner, deployment, scopedSettings, catchUpPeriod);
-    const frozenCatchUp = frozenSchema.parse((await readPlan(watcher, catchUpPlan)).inputs);
-    assert.deepEqual([frozenCatchUp.payoutPolicy, frozenCatchUp.grossMeme, frozenCatchUp.grossQuote, frozenCatchUp.quotePrice], ["no-minimum", "100", "0", null]);
-    await qualifyPage(planner, catchUpPlan, await fillIdentityGaps(planner, catchUpPlan, chain([objectHolder])));
-    await allocatePage(planner, catchUpPlan);
-    await buildManifest(planner, catchUpPlan);
-    await uploadManifest(planner, catchUpPlan, storage);
-    await reservePlan(planner, deployment, catchUpPlan);
-    const catchUpReserved = await readPlan(watcher, catchUpPlan);
-    assert.equal(catchUpReserved.stage, "reserved");
-    const catchUpSummary = manifestSummary(catchUpReserved.manifest);
-    assert.deepEqual([catchUpSummary.memeAmount, catchUpSummary.quoteAmount], ["100", "0"]);
-    const catchUpHolders = await admin.query(
+      [weeklyVault, digest("9"), json({ routes: [{ destination: { kind: "holder_rewards" } }] })]);
+    const { period_id: weeklyPeriod } = (await admin.query("SELECT period_id FROM vault_reward_periods WHERE vault_id=$1 AND end_ms=$2", [weeklyVault, cut.timestampMs])).rows[0];
+    const weeklyPlan = await freezePeriod(planner, deployment, settings, weeklyPeriod);
+    const frozenWeekly = frozenSchema.parse((await readPlan(watcher, weeklyPlan)).inputs);
+    assert.deepEqual([frozenWeekly.payoutPolicy, frozenWeekly.grossMeme, frozenWeekly.grossQuote, frozenWeekly.quotePrice], ["weekly-or-usd", "100", "0", null]);
+    await qualifyPage(planner, weeklyPlan, await fillIdentityGaps(planner, weeklyPlan, chain([objectHolder])));
+    await allocatePage(planner, weeklyPlan);
+    await buildManifest(planner, weeklyPlan);
+    await uploadManifest(planner, weeklyPlan, storage);
+    await reservePlan(planner, deployment, weeklyPlan);
+    const weeklyReserved = await readPlan(watcher, weeklyPlan);
+    assert.equal(weeklyReserved.stage, "reserved");
+    const weeklySummary = manifestSummary(weeklyReserved.manifest);
+    assert.deepEqual([weeklySummary.memeAmount, weeklySummary.quoteAmount], ["100", "0"]);
+    const weeklyHolders = await admin.query(
       "SELECT beneficiary FROM vault_reward_allocations WHERE plan_id=$1 ORDER BY beneficiary",
-      [catchUpPlan],
+      [weeklyPlan],
     );
     assert.deepEqual(
-      catchUpHolders.rows.map((row) => row.beneficiary),
+      weeklyHolders.rows.map((row) => row.beneficiary),
       [longerHolder, id("0xd1"), id("0xd2"), quoteRecipient],
-      "the $10 holding minimum also applies to rounds without a minimum payout budget",
+      "the $10 holding minimum also applies to single-asset rounds",
     );
-    const nextDay = (BigInt(catchUpAtMs) + DAY_MS).toString();
-    await admin.query("UPDATE vault_reward_periods SET status='funded' WHERE vault_id=$1 AND end_ms=$2", [catchUpVault, catchUpAtMs]);
+    const skippedId = (await admin.query("SELECT period_id FROM vault_reward_periods WHERE vault_id=$1", [defaultVault])).rows[0].period_id;
+    const skipped = await freezePeriod(planner, deployment, settings, skippedId);
+    await qualifyPage(planner, skipped, new Map());
+    assert.equal((await readPlan(planner, skipped)).stage, "skipped");
+    const nextDay = (BigInt(cut.timestampMs) + DAY_MS).toString();
+    await admin.query("UPDATE vault_reward_periods SET status='funded' WHERE vault_id=$1 AND end_ms=$2", [weeklyVault, cut.timestampMs]);
     await admin.query("INSERT INTO checkpoint_journal(checkpoint,network,digest,epoch,timestamp_ms,total_transactions,format_version,payload,payload_hash) VALUES(21,'mainnet',$1,1,$2,1,1,''::bytea,decode(repeat('00',32),'hex'))", [digest("D"), nextDay]);
     await admin.query("INSERT INTO blast_infra_fixture.checkpoint_headers VALUES(21,$1,$2)", [digest("D"), nextDay]);
     await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive=21,timestamp_ms_hi_inclusive=$1 WHERE pipeline IN ('market','intake')", [nextDay]);
-    await discoverPeriods(planner, scopedSettings, 8);
-    assert.deepEqual((await windows()).rows.filter(row => row.status === "planning"), [
-      { vault_id: catchUpVault, start_ms: catchUpAtMs, end_ms: nextDay, status: "planning" },
-      { vault_id: defaultVault, start_ms: DAY_MS.toString(), end_ms: (2n * DAY_MS).toString(), status: "planning" },
-    ], "the catch-up anchors the next 24-hour window while other vaults keep their old cadence");
+    await discoverPeriods(planner, settings, 8);
+    const next = (await windows()).rows.filter(row => row.status === "planning");
+    assert.deepEqual(next.map(row => row.vault_id), [weeklyVault, defaultVault]);
+    const freezeDay = async (vaultId: string, startMs: string) => {
+      const row = (await admin.query("SELECT period_id FROM vault_reward_periods WHERE vault_id=$1 AND start_ms=$2", [vaultId, startMs])).rows[0];
+      const id = await freezePeriod(planner, deployment, settings, row.period_id);
+      return frozenSchema.parse((await readPlan(planner, id)).inputs);
+    };
+    assert.equal((await freezeDay(weeklyVault, cut.timestampMs)).payoutAnchorMs, cut.timestampMs, "funding resets the week");
+    assert.equal((await freezeDay(defaultVault, cut.timestampMs)).payoutAnchorMs, "1000", "skipping carries the week");
   } finally { await planner.end();await watcher.end();await admin.end();await database.drop(); }
 });

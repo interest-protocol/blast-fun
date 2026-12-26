@@ -1,0 +1,8 @@
+/* 32 x 20, for a dense menu. The boards draw only the two larger sizes (`kit.css`), so this one is ours. Its tap area stays 44 px. */
+:global([data-blast-ui]) .xs:global(.k-sw) { inline-size: 2rem; block-size: 1.25rem; border-radius: 62.4375rem; }
+:global([data-blast-ui]) .xs:global(.k-sw) :global(.k-th) { inset: .125rem auto auto .125rem; inline-size: 1rem; block-size: 1rem; }
+:global([data-blast-ui]) .xs:global(.k-sw) :global(.k-th)::after { inline-size: .5rem; block-size: .5rem; margin: -.25rem 0 0 -.25rem; }
+:global([data-blast-ui]) .xs:global(.k-sw)[aria-checked="true"] :global(.k-th) { transform: translateX(.75rem); }
+:global([data-blast-ui]) .xs:global(.k-sw):active :global(.k-th) { transform: translateX(.0625rem) scaleX(1.12); }
+:global([data-blast-ui]) .xs:global(.k-sw)[aria-checked="true"]:active :global(.k-th) { transform: translateX(.6875rem) scaleX(1.12); }
+:global([data-blast-ui]) button.xs:global(.k-sw)::after { inset: -.75rem -.375rem; }

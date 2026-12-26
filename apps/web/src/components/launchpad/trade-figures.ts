@@ -72,3 +72,12 @@ export function useTradeFigures(coinType: string | null): TradeFigures | null {
   // Another coin's figures never show, even for the render before its effect runs.
   return shown && shown.coinType === coinType ? shown.figures : null;
 }
+
+/**
+ * Whether the tab's market stream carried a trade on `poolKey` newer than a read at `checkpoint`: an
+ * untraded curve has then left its opening price. Any frame counts, even one whose summary is malformed.
+ */
+export function useTradedSince(coinType: string | null, poolKey: string | null, checkpoint: number | null): boolean {
+  const latest = newerThanRead(useTradeFigures(coinType), checkpoint);
+  return latest !== null && latest.poolKey === poolKey;
+}

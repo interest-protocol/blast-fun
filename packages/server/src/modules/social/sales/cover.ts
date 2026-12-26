@@ -1,14 +1,12 @@
 import type { StoredCover } from "@blast/server/modules/social/sales/contracts.ts";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import type { LaunchAssetRemover, LaunchAssetStore } from "@blast/server/modules/launch-assets/store.ts";
 import { SALE_COVER_FIELD, SALE_COVER_HEIGHT, SALE_COVER_MAX_BYTES, SALE_COVER_TYPES, SALE_COVER_WIDTH } from "@blast/core/modules/social/contracts/sales.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 import { readSocialBody } from "@blast/server/modules/social/route-kit/route.ts";
-import { squareImagePath, type SquareImageLimits } from "@blast/server/modules/social/square-image.ts";
+import { sniffSquareImageType, squareImageContentKey, storeSquareImage, type SquareImageLimits } from "@blast/server/modules/social/square-image.ts";
 
-const coverUrlSchema = z.string().regex(/^https:\/\/[^\s]{1,2040}$/);
 const coverPartsSchema = z.tuple([z.tuple([z.literal(SALE_COVER_FIELD), z.instanceof(File)])]);
 
 /**
@@ -45,27 +43,15 @@ export function draftCoverFolder(draftId: string): string {
 export type SaleCoverStore = Pick<LaunchAssetStore, "write"> & LaunchAssetRemover;
 
 
-/**
- * Writes a sanitized cover at `<folder>/<sha256>.webp` (its content address
- * in that folder) and answers where it is, with its upload's size, or null
- * when the store failed or answered anything but an https URL (the caller's
- * `cover_upload_unavailable`).
- */
+/** Writes a sanitized cover and returns its location and dimensions. */
 export async function storeCover(
   store: Pick<LaunchAssetStore, "write">,
   folder: string,
   image: Readonly<{ bytes: Buffer; contentType: "image/webp"; source: StoredCover["source"] }>,
+  key = squareImageContentKey(folder, image.bytes),
 ): Promise<StoredCover | null> {
-  const key = squareImagePath(folder, createHash("sha256").update(image.bytes).digest("hex"));
-  let url: string;
-  try {
-    url = (await store.write(key, image.bytes, image.contentType)).url;
-  } catch {
-    return null;
-  }
-  return coverUrlSchema.safeParse(url).success
-    ? { key, url, width: SALE_COVER_WIDTH, height: SALE_COVER_HEIGHT, source: image.source }
-    : null;
+  const url = await storeSquareImage(store, folder, image, key);
+  return url ? { key, url, width: SALE_COVER_WIDTH, height: SALE_COVER_HEIGHT, source: image.source } : null;
 }
 
 /** Room for the multipart envelope around the file. */
@@ -91,6 +77,8 @@ export async function readCoverUpload(request: Request): Promise<Readonly<{ byte
   if (!parts.success) throw new SocialRouteError("invalid_request");
   const [[, file]] = parts.data;
   if (file.size > SALE_COVER_MAX_BYTES) throw new SocialRouteError("body_too_large");
-  const declared = file.type ? file.type.split(";", 1)[0]!.trim().toLowerCase() : null;
-  return { bytes: new Uint8Array(await file.arrayBuffer()), declared };
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // Bun reads a part's type from its file name, and drops the declared type of a name without an extension.
+  const declared = file.type ? file.type.split(";", 1)[0]!.trim().toLowerCase() : sniffSquareImageType(bytes);
+  return { bytes, declared };
 }

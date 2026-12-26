@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -8,12 +10,18 @@ import { launchBlocks, launchWait, paymentDetail } from "./launch-action";
 import type { Form } from "./launch-form-model";
 import type { LaunchPayment } from "./launch-payment";
 import { launchStore, showLaunchNotices, type LaunchState } from "./launch-store";
+import styles from "./launch-card.module.css";
 
 export function launchVerb(state: LaunchState): string {
   if (state.stored?.payment_state === "waiting") return "Check payment";
   if (state.publishing) return "Resume launch";
   if (state.missingCreatorX) return "Retry launch";
   return state.draft.symbol ? `Launch $${state.draft.symbol}` : "Launch";
+}
+
+/** Launch stays in view while the page scrolls, above the bar at the bottom, also while the form loads. */
+export function launchPageDock(end: ReactNode): ReactNode {
+  return <div className={styles.dock}>{end}</div>;
 }
 
 type LaunchEnd = Pick<TransactionFormProps, "facts" | "error"> & Readonly<{ action: Omit<MainActionProps, "onPress"> & Partial<Pick<MainActionProps, "onPress">> }>;

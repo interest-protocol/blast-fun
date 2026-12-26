@@ -32,12 +32,8 @@ const FLY_MS = 420;
 const NEXT_MS = 60;
 const DROP_MS = 180;
 const BACK_MS = 300;
-const FALL_MS = 640;
-/** Across a coin that flies, and one that falls out, in px. */
+/** Across a coin that flies, in px. */
 const SIZE = 26;
-const SMALL = 15;
-/** Where the small ones fall to, in px sideways. */
-const FALLS = [-38, -20, 4, 24, 42] as const;
 /** With more trades than this at once the next ones have only their words. */
 const MOST = 3;
 
@@ -104,9 +100,9 @@ class Flight {
     this.#stand();
   }
 
-  coins(src: string, count: number, size: number): HTMLElement[] {
+  coins(src: string, count: number): HTMLElement[] {
     return Array.from({ length: this.over ? 0 : count }, (_, index) => {
-      const coin = coin3d(src, size);
+      const coin = coin3d(src, SIZE);
       // Side by side, never all edge-on at once.
       (coin.firstElementChild as HTMLElement).style.animationDelay = `${index * -170}ms`;
       this.#layer.append(coin);
@@ -139,28 +135,15 @@ function seenFrom(goal: Place, place: Place): Point | null {
 async function payIn(flight: Flight, { src, coins: count, balance, coin, answer }: MoneyFlight): Promise<void> {
   const from = seenFrom(coin, balance);
   if (!from) return;
-  const coins = flight.coins(src, count, SIZE);
+  const coins = flight.coins(src, count);
   await flight.play(coins, (index) => arc(from, slot(index, count), 34 + index * 14, [0.7, 1]), { duration: FLY_MS, easing: ACROSS });
   const { end, seen } = await answer;
   if (!seen || !coin()) return;
-  if (end === "confirmed") {
-    await flight.play(coins, (index) => [{ transform: at(slot(index, count)) }, { transform: at({ x: 0, y: -14 }, 1.12), offset: 0.45 }, { transform: at(MIDDLE, 0.12) }], { duration: DROP_MS, easing: "cubic-bezier(.4, 0, .6, 1)" }, 30);
-    for (const each of coins) each.remove();
-    return spill(flight, src);
-  }
+  if (end === "confirmed") return flight.play(coins, (index) => [{ transform: at(slot(index, count)) }, { transform: at({ x: 0, y: -14 }, 1.12), offset: 0.45 }, { transform: at(MIDDLE, 0.12) }], { duration: DROP_MS, easing: "cubic-bezier(.4, 0, .6, 1)" }, 30);
   const back = end === "failed" ? seenFrom(balance, coin) : null;
   if (!back) return flight.play(coins, () => [{ opacity: 1 }, { opacity: 0 }], { duration: BACK_MS, easing: OUT }, 0);
   flight.goTo(balance);
   await flight.play(coins, (index) => arc(slot(index, count, back), MIDDLE, 20, [1, 0.5]), { duration: BACK_MS, easing: ACROSS }, 30);
-}
-
-/** The money bursts out where it went in. */
-async function spill(flight: Flight, src: string): Promise<void> {
-  await flight.play(flight.coins(src, FALLS.length, SMALL), (index) => Array.from({ length: STEPS + 1 }, (_, step) => {
-    const t = step / STEPS;
-    const up = 40 + ((index * 37) % 23);
-    return { transform: at({ x: FALLS[index]! * t * 1.3, y: 44 * t * t - up * 4 * t * (1 - t) }), opacity: t < 0.7 ? 1 : (1 - t) / 0.3 };
-  }), { duration: FALL_MS }, 24);
 }
 
 async function payOut(flight: Flight, { src, coins: count, balance, coin, answer }: MoneyFlight): Promise<void> {
@@ -169,7 +152,7 @@ async function payOut(flight: Flight, { src, coins: count, balance, coin, answer
   const from = seenFrom(balance, coin);
   if (!from) return;
   flight.goTo(balance);
-  const coins = flight.coins(src, count, SIZE);
+  const coins = flight.coins(src, count);
   await flight.play(coins, (index) => [{ transform: at(from, 0.3), opacity: 0 }, { transform: at(slot(index, count, from)), opacity: 1 }], { duration: 180, easing: OUT }, 30);
   await flight.play(coins, (index) => arc(slot(index, count, from), MIDDLE, 34 + index * 14, [1, 0.7]), { duration: FLY_MS, easing: ACROSS });
 }

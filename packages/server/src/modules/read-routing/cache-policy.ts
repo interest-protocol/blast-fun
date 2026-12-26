@@ -25,7 +25,7 @@ export const PRIVATE_NO_STORE = "private, no-store";
 
 /**
  * Cookies that never make a response personal. The API gate's cookie
- * (docs/security/bot-protection.md) rides on every same-origin request and
+ * (apps/web/src/lib/web-security/api-gate.ts) rides on every same-origin request and
  * only proves a page was loaded; were it counted, nothing would ever be
  * publicly cached again. Its value never reaches a handler.
  */

@@ -26,7 +26,7 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   give null USD. `wallet_sync` distinguishes initial sync and stale holdings.
  * - `vesting`: presale allocations across linked wallets plus covered utility
  *   schedules receiving or created by the authenticated active wallet (the same
- *   scope as `/me/vesting`). The owner's `href` opens `/claims`.
+ *   scope as `/me/vesting`). The owner's `href` opens `/portfolio/vestings`.
  *   Public portfolios retain the paying sale's website for presale allocations.
  *   An unavailable required schedule read stays null and listed in `unavailable`.
  * - The public read (OA-10, below) answers the same body, `coins` and
@@ -49,6 +49,7 @@ import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
  *   history; the owner's own read shows the whole history.
  */
 export const SOCIAL_PORTFOLIO_ROUTE = "GET /api/social/me/portfolio";
+export const ACTIVE_PORTFOLIO_WALLET = "active";
 export const SOCIAL_PORTFOLIO_PATH = "/api/social/me/portfolio";
 /** Owner reads opt into the additional row field so older strict parsers retain their response shape. */
 export const PORTFOLIO_BASIS_REASON_PARAM = "basis_reason";
@@ -59,7 +60,7 @@ export const PORTFOLIO_BASIS_EXACT_PARAM = "basis_exact";
  * coin's basis stays incomplete: a reader that sets the cost against the whole balance would show a false profit.
  */
 export const PORTFOLIO_RECEIVED_PARAM = "received";
-/** Summary clients opt into the rolling move to preserve older clients' strict response shape. */
+/** Summary clients opt into the rolling move to preserve older clients’ strict response shape. */
 export const PORTFOLIO_ROLLING_MOVE_PARAM = "move_24h";
 
 /** The owner's read as this build asks for it, from the browser and from the page's own server render alike. */
@@ -192,7 +193,7 @@ export const NO_PORTFOLIO_TREND: PortfolioTrend = Object.freeze({
  *   Account required, `private, no-store`.
  * - `GET /api/social/profiles/{callsign}/portfolio/history?range=`: a public
  *   portfolio's, only the days since it became public, refused as
- *   `portfolio_private` otherwise.
+ *   `portfolio_private` otherwise, as `/portfolio` is.
  */
 export const PORTFOLIO_HISTORY_RANGES = ["1w", "1m", "all"] as const;
 export type PortfolioHistoryRange = (typeof PORTFOLIO_HISTORY_RANGES)[number];

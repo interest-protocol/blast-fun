@@ -87,7 +87,7 @@ test("the v1 list page publishes exactly the pinned PresaleListPage", () => {
 });
 
 test("blast-v2#566: the v1 presale detail publishes exactly the pinned PresaleDetail", () => {
-  const drop = { "detail.presale": V1_UNPUBLISHED.identity, "detail.activity[].presale": V1_UNPUBLISHED.activity, "detail.terms": V1_UNPUBLISHED.terms, "detail.presale.metadata.cover": V1_UNPUBLISHED.cover };
+  const drop = { "detail.presale": V1_UNPUBLISHED.identity, "detail.activity[].presale": V1_UNPUBLISHED.activity, "detail.terms": V1_UNPUBLISHED.terms, "detail.creator": V1_UNPUBLISHED.creator, "detail.presale.metadata.cover": V1_UNPUBLISHED.cover };
   assert.deepEqual(differences(social("presale-detail"), v1("PresaleDetail"), drop, "detail"), []);
 });
 

@@ -46,15 +46,16 @@ import {
   orderSpendable,
   parseCap,
   orderGas,
+  ORDER_NETWORK_FEE_ATOMS,
   percentAway,
   spentCoinUsd,
   placedSub,
+  recipientBlock,
   spanText,
   swappedOrderAmount,
   swappedSpend,
   swapShortBlock,
   typedAmountBlock,
-  validRecipient,
   wholeNumber,
   type DcaDraft,
   type LimitDraft,
@@ -124,7 +125,7 @@ const dcaLimitWay = (side: OrderSide): Way => (side === "buy" ? "above" : "below
 type Span = Readonly<{ count: string; unit: string }>;
 const spanMs = ({ count, unit }: Span) => wholeNumber(count) * Number(unit);
 
-type Balances = Readonly<{ quote: bigint | null; meme: bigint | null }>;
+type Balances = Readonly<{ quote: bigint | null; meme: bigint | null; sui?: bigint | null }>;
 type LimitState = Readonly<{ target: Target; stopOn: boolean; stop: Target; expiry: Span }>;
 type DcaState = Readonly<{ owner?: string; recipient?: string; trades: string; every: Span; capOn: boolean; cap: Target }>;
 
@@ -149,7 +150,6 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const [limit, setLimit] = useState<LimitState>(() => ({ target: { by: "percent", text: side === "buy" ? "25" : "100" }, stopOn: false, stop: { by: "percent", text: "30" }, expiry: { count: "7", unit: String(DAY) } }));
   const { dca, setDca, customRecipient } = useDcaSettings(side);
   const balance = spentBalance(side, swapping, payBalance.atoms, balances);
-  const paysSui = sameCoin(market.quoteType, SUI_TYPE);
   const parsed = parseTradeAmount(amount, pay.decimals);
   const amountAtoms = typedAtoms(parsed);
   const trades = wholeNumber(dca.trades);
@@ -162,8 +162,8 @@ function useOrderForm(mode: OrderMode, side: OrderSide, market: OrderMarket, bal
   const reserve = sameCoin(pay.type, SUI_TYPE) ? keeper : null;
   const funds: OrderFunds = {
     pay, swapping, balance, spendable: orderSpendable(side, balance, reserve), keeper, feeBps: orderFee()?.feeBps ?? 0,
-    // A buy in SUI already keeps its gas back; a buy in another coin leaves the gas to the wallet's dry run.
-    sui: side === "sell" && paysSui ? balances.quote : null,
+    // Paid in SUI, the amount already keeps the gas back.
+    sui: reserve !== null ? null : balances.sui ?? null,
   };
   const block = typedAmountBlock(amount, parsed, pay.decimals) ?? orderBlock(mode, market, { limitDraft, dcaDraft }, funds);
   // The swap is sized against the paid coin's own balance: until it is read, nothing goes.
@@ -189,8 +189,10 @@ function spentBalance(side: OrderSide, swapping: boolean, payBalance: bigint | n
 
 const sideBalance = (side: OrderSide, balances: Balances) => (side === "buy" ? balances.quote : balances.meme);
 
-const orderBlock = (mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: OrderFunds): OrderBlock | null =>
-  mode === "limit" ? limitBlock(market, drafts.limitDraft, funds) : dcaBlock(market, drafts.dcaDraft, funds);
+function orderBlock(mode: OrderMode, market: OrderMarket, drafts: Readonly<{ limitDraft: LimitDraft; dcaDraft: DcaDraft }>, funds: OrderFunds): OrderBlock | null {
+  if (market.late) return { reason: "Waiting for the price", field: "amount" };
+  return mode === "limit" ? limitBlock(market, drafts.limitDraft, funds) : dcaBlock(market, drafts.dcaDraft, funds);
+}
 
 /** Whether `amount` of the order's own coin places the order as it is set. */
 const orderFunded = (mode: OrderMode, market: OrderMarket, { limitDraft, dcaDraft }: OrderForm, amount: bigint) =>
@@ -443,11 +445,11 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
   return {
     id,
     amount: <OrderAmount id={id} invalid={refused} short={action.block?.short === true} label={amountLabel(mode, side)} form={form} decimals={pay.decimals} symbol={pay.symbol} locked={signing}
-      unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} purchase={false} inField {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
+      unit={payChoice.picker ? <PaymentCoinSelector id={`${id}-order-coin`} coins={[]} busy={signing} {...payChoice.picker} onPick={(coin) => { payChoice.picker?.onPick(coin); form.setAmount(""); }} /> : payUnit}
       usdEach={form.funds.swapping ? pay.price ?? null : spentCoinUsd(market, side)} />,
     limit: mode === "limit" ? limitTicket(side, market, form.limit, form.setLimit) : null,
     dca: mode === "dca" ? dcaTicket(side, market, form.dca, form.setDca) : null,
-    facts: [...(mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl)), ...orderCosts(market, form, pay)],
+    facts: [...(mode === "limit" ? limitFacts(side, market, form, iconUrl) : dcaFacts(side, market, form, iconUrl)), ...orderCosts(mode, market, form, pay)],
     failure: phase.kind === "failed" && !phase.declined ? phase.message : null,
     cancelled: phase.kind === "failed" && phase.declined ? phase.message : null,
     action,
@@ -456,17 +458,22 @@ export function useOrderTicket({ id, mode, side, market, placing, balances: list
 
 type OrderForm = ReturnType<typeof useOrderForm>;
 
+const suiFigure = (atoms: bigint) => Number(atoms) / 1e9;
+
 /** What it costs, Market's own rows. */
-function orderCosts(market: OrderMarket, { funds }: OrderForm, pay: PayCoin): FormFact[] {
-  // An estimate: the keeper's gas is put aside with the order, the rest is what the wallet's own transactions cost.
-  const network = { label: "Network fee", value: <CoinAmount named amount={`≈ ${Number(orderGas(funds.keeper)) / 1e9}`} symbol="SUI" coinType={SUI_TYPE} /> };
+function orderCosts(mode: OrderMode, market: OrderMarket, { funds }: OrderForm, pay: PayCoin): FormFact[] {
+  const sui = (amount: string) => <CoinAmount named amount={amount} symbol="SUI" coinType={SUI_TYPE} />;
+  // A DCA puts 0.05 SUI aside per trade, of which its keeper uses about a hundredth: the rest comes back when the order ends.
+  const network = mode === "dca"
+    ? [{ label: "Network fee", value: sui(`≈ ${suiFigure(ORDER_NETWORK_FEE_ATOMS)}`) }, { label: "Refundable gas", value: sui(`≈ ${suiFigure(funds.keeper)}`) }]
+    : [{ label: "Network fee", value: sui(`≈ ${suiFigure(orderGas(funds.keeper))}`) }];
   const fee = funds.feeBps > 0 ? bpsPercent(funds.feeBps) : null;
-  if (!funds.swapping) return [...(fee ? [{ label: "Blast fee", value: fee }] : []), network];
+  if (!funds.swapping) return [...(fee ? [{ label: "Blast fee", value: fee }] : []), ...network];
   // Said before the press: a cancelled order gives the quote coin back, not the coin it was paid with. Each step has its own fee.
   return [
     { label: "Swap first", value: <SwapPair pay={pay} market={market} /> },
     ...(fee ? [{ label: "Swap fee", value: fee }, { label: "Order fee", value: fee }] : []),
-    network,
+    ...network,
   ];
 }
 
@@ -545,7 +552,7 @@ function dcaFacts(side: OrderSide, market: OrderMarket, { dca, dcaDraft, funds }
 }
 
 /** Another wallet, in full: it is where the money goes. */
-const recipientFacts = (recipient: string | undefined): FormFact[] => (recipient && validRecipient(recipient) ? [
+const recipientFacts = (recipient: string | undefined): FormFact[] => (recipient !== undefined && recipientBlock(recipient) === null ? [
   { label: "All proceeds go to", value: recipient, tone: "warn", wide: true },
   { label: "Once sent", value: "Cannot be reversed", tone: "warn" },
 ] : []);
@@ -724,12 +731,15 @@ function useFreshPayBalance() {
 type PayBalance = Readonly<{ atoms: bigint | null; retry: (() => void) | null }>;
 
 /**
- * The order's two coins as the wallet holds them. The quote coin is read from the wallet itself, for a buy that pays with it
- * and for a sell whose gas is SUI: a page can open without the wallet's coins. The page's own figure covers the wait.
+ * The order's two coins as the wallet holds them, and the SUI its gas needs. The quote coin and SUI are read from the wallet
+ * itself: a page can open without the wallet's coins. The page's own figure covers the wait.
  */
 function useHeldCoins(market: OrderMarket, side: OrderSide, listed: Balances | null): Balances {
-  const quote = usePayBalance(market.quoteType, side === "buy" || sameCoin(market.quoteType, SUI_TYPE));
-  return { quote: quote.atoms ?? listed?.quote ?? null, meme: listed?.meme ?? null };
+  const paysSui = sameCoin(market.quoteType, SUI_TYPE);
+  const read = usePayBalance(market.quoteType, side === "buy" || paysSui);
+  const gas = usePayBalance(SUI_TYPE);
+  const quote = read.atoms ?? listed?.quote ?? null;
+  return { quote, meme: listed?.meme ?? null, sui: gas.atoms ?? (paysSui ? quote : null) };
 }
 
 /** The wallet’s balance of a coin the order spends. */

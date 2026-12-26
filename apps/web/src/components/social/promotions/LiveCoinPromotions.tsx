@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 
 import { tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { BoostForm } from "#web/components/blast-ui/blocks/coin/BoostForm.tsx";
@@ -54,8 +54,9 @@ export function CoinPromoteLink({ coin }: Readonly<{ coin: PromotedCoin }>) {
 }
 
 /**
- * The buying form keeps its offer and stays up while it is open, whatever the reads say next: a payment is never
- * closed under the buyer. `held` keeps a closed form within reach too.
+ * The buying form keeps its offer and stays up while it is open, whatever the reads say next: only the buyer or a
+ * confirmed payment closes it, and then the corner message tells what was bought. `held` keeps a closed form within
+ * reach too.
  */
 function useSale<Offer>(offer: Offer | null, price: (offer: Offer) => CoinPriceValue, form: (offer: Offer, close: () => void) => ReactNode, { onToggle, held = false }: Readonly<{
   onToggle: (open: boolean) => void;
@@ -79,24 +80,24 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
   const payment = useBoostPayment(boost);
   const attempt = useBoostAttempt(payment, reads);
   const { pending, offer, until, now, onSale, opensAt } = reads;
-  const sale = useSale(onSale ? offer : null, promotionPrice, (selling, close) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} attempt={attempt} onDone={close} />,
-    { onToggle: (opened) => { attempt.forget(); if (!opened && payment.paidUntil) payment.seen(); } });
-  const formOpen = sale?.open === true;
+  const sale = useSale(onSale ? offer : null, promotionPrice, (selling) => <BoostPurchase coin={coin} offer={selling} sale={reads} payment={payment} attempt={attempt} />,
+    { onToggle: attempt.forget });
   const { paidUntil } = payment;
-  const announced = useRef<number | null>(null);
+  const [asked, setAsked] = useState(false);
   const confirmPaid = useEffectEvent((end: number) => {
-    // An open form still shows the payment, so it is only marked as seen once that form closes.
-    const news = formOpen || payment.seen();
-    if (!news || announced.current === end || end <= Date.now()) return;
-    announced.current = end;
-    toast(`$${coin.symbol} boosted`, { id: `boost:${payment.digest ?? end}`, sub: `Until ${promotionTime(end, Date.now())}`, transaction: { digest: payment.digest, status: "confirmed" } });
+    const waitedFor = asked || sale?.open === true;
+    if (sale?.open) sale.onOpenChange(false);
+    const over = end <= Date.now();
+    // A boost that ran its time while its buyer was away is no news, but one who just asked about the payment gets an answer.
+    if (!payment.seen() || (over && !waitedFor)) return;
+    toast(`$${coin.symbol} ${over ? "was boosted" : "boosted"}`, { id: `boost:${payment.digest ?? end}`, sub: `Until ${promotionTime(end, Date.now())}`, transaction: { digest: payment.digest, status: "confirmed" } });
   });
   useEffect(() => {
     if (paidUntil !== null) confirmPaid(paidUntil);
-  }, [paidUntil, formOpen]);
+  }, [paidUntil]);
   if (pending) return "pending";
   // A payment without an answer can always be checked, whatever is on sale.
-  const check = payment.open || (payment.lost && !sale) ? { busy: payment.checking, onCheck: () => void payment.check() } : null;
+  const check = payment.open || (payment.lost && !sale) ? { busy: payment.checking, onCheck: () => { setAsked(true); void payment.check(); } } : null;
   if (!sale && !check && until === null && opensAt === null) return null;
   return {
     sale,
@@ -112,7 +113,7 @@ function useBoostStatus(coin: PromotedCoin): BoostStatus | "pending" | null {
 function useNameStatus(coin: PromotedCoin): CoinNameStatus | "pending" | null {
   const { live, offer, pending } = useCoinNameRead(promotionKeys(coin).name);
   const draft = useCoinNameDraft(coin.symbol);
-  const sale = useSale(offer, promotionPrice, (selling) => <CoinNamePurchase coin={coin} offer={selling} onSale={offer !== null} draft={draft} />,
+  const sale = useSale(offer, promotionPrice, (selling, close) => <CoinNamePurchase coin={coin} offer={selling} onSale={offer !== null} draft={draft} onBought={close} />,
     { onToggle: (opened) => { if (!opened) draft.leave(); }, held: draft.unseen });
   if (pending) return "pending";
   if (!live && !sale) return null;

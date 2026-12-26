@@ -1,7 +1,6 @@
 node_modules/
 generated/
 public/tokens.css
-public/kit.css
 public/controls.css
 public/page-header.css
 public/empty-state.css

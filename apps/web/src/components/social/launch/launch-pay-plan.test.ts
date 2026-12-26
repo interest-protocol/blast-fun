@@ -228,7 +228,7 @@ test("each server refusal of a routed step reads as words with figures", () => {
   matchText(words("invalid_request", { field: "fee_quote_id", reason: "one_quote_for_sui" })!, /one swap \(4\.1 USDC → 2 SUI\)/);
   matchText(words("invalid_request", { field: "first_buy_quote_id", reason: "nothing_to_pay" })!, /no first buy left for the first buy swap \(25\.3 SUI → 50 DEEP\)/);
   matchText(words("invalid_request", { field: "creator", reason: "blast_wallet_only" })!, /^Only your Blast wallet can pay/);
-  matchText(words("invalid_request", { field: "fee_quote_id", reason: "plan_already_built" })!, /already prepared to pay the fee \(2 SUI\) from your wallet directly/);
+  matchText(words("invalid_request", { field: "fee_quote_id", reason: "plan_already_built" })!, /already prepared to pay the fee \(2 SUI\) another way/);
   matchText(words("invalid_request", { field: "first_buy_quote_id", reason: "wallet_fee_needs_digest" })!, /X account need the first buy \(50 DEEP\) paid directly/);
   assert.ok(routedRefusal("invalid_request", { field: "fee_quote_id", reason: "quote_short" }, ROUTED) instanceof LaunchReviewAgain);
   const gone = routedRefusal("invalid_request", { field: "coin", reason: "not_owned" }, ROUTED);

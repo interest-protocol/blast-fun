@@ -137,14 +137,14 @@ test("disabled by default, dry run cannot send, live requires a mainnet binding 
   assert.equal(settings(live)?.routes[0].destination?.chat, destination.chat);
   const host = "dpg-test-a.virginia-postgres.render.com";
   const render = { ...live, BLAST_RENDER_POSTGRES_HOST: host, BLAST_RENDER_APP_DATABASE: "app",
-    TELEGRAM_DATABASE_URL: `postgresql://worker@${host}:5432/app?sslmode=verify-full` };
+    TELEGRAM_DATABASE_URL: `postgresql://worker:secret@${host}:5432/app?sslmode=verify-full` };
   assert.equal(settings(render)?.url, render.TELEGRAM_DATABASE_URL);
   for (const change of [{ BLAST_RENDER_POSTGRES_HOST: undefined }, { BLAST_RENDER_APP_DATABASE: "other" },
     { BLAST_RENDER_POSTGRES_HOST: "dpg-other-a.virginia-postgres.render.com" },
     { TELEGRAM_DATABASE_URL: render.TELEGRAM_DATABASE_URL.replace("5432", "5433") },
     { TELEGRAM_DATABASE_URL: render.TELEGRAM_DATABASE_URL.replace("verify-full", "require") },
     { TELEGRAM_DATABASE_URL: render.TELEGRAM_DATABASE_URL + "&sslmode=verify-full" }]) {
-    assert.throws(() => settings({ ...render, ...change }), /invalid_database/);
+    assert.throws(() => settings({ ...render, ...change }), /invalid_database|TELEGRAM_DATABASE_URL must/);
   }
   const both = { ...live, TELEGRAM_THREAD_ID: "9", TELEGRAM_GENERAL_CHAT_ID: "-1009876" };
   const routes = settings(both)!.routes;

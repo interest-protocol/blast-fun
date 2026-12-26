@@ -6,6 +6,7 @@ import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 
 import { AmountPresets } from "./AmountPresets.tsx";
 import { TradeBalance, TradeCoin, TradePanel } from "./CoinTradeCard.tsx";
@@ -93,7 +94,6 @@ function useDca(sell: boolean, toWallet: boolean): DcaTicket {
   };
 }
 
-const isWallet = (text: string) => /^0x(?!0+$)[0-9a-f]{64}$/i.test(text);
 
 const VERBS = { limit: "Place limit buy", sell: "Place limit sell", dca: "Start DCA", dcaSell: "Start DCA sell" };
 const LABELS = { limit: "You pay", sell: "You sell", dca: "Total to spend", dcaSell: "Total to sell" };
@@ -103,7 +103,8 @@ function blockOf(story: Story, amount: string, { recipient }: DcaTicket, setAmou
   if (amount === "") return { reason: "Enter an amount", field: "amount" };
   if (story === "problem" && amount === "1") return { reason: "Use 9.02\u00a0SUI ($5 minimum)", field: "amount", fix: () => setAmount("9.02") };
   if (story === "short") return { reason: "Not enough SUI for the $5 minimum", field: "amount", wrong: true };
-  if (recipient !== undefined && !isWallet(recipient)) return { reason: "Enter a full Sui wallet address", field: "recipient" };
+  if (recipient === "") return { reason: "Enter an address", field: "recipient" };
+  if (recipient !== undefined && payeeProblem(recipient)) return { reason: "Not a Sui address", field: "recipient", wrong: true };
   return null;
 }
 
@@ -143,7 +144,7 @@ function dcaFacts({ count, every, limit, recipient }: DcaTicket, sell: boolean, 
       { label: `Number of ${side}s`, value: `Up to ${trades}` },
       { label: sell ? "Only above" : "Only below", value: `≈ ${capText(limit.cap)} market cap` },
     ] : [{ label: `Last ${side}`, value: `In ${spanOf(every, trades - 1)}` }]),
-    ...(recipient !== undefined && isWallet(recipient) ? [
+    ...(recipient !== undefined && payeeProblem(recipient) === null ? [
       { label: "All proceeds go to", value: recipient, tone: "warn" as const, wide: true as const },
       { label: "Once sent", value: "Cannot be reversed", tone: "warn" as const },
     ] : []),

@@ -10,7 +10,7 @@ import { EXAMPLE_AVATAR } from "../home/example-avatar.ts";
 import { large } from "./example-pnl.ts";
 import { ExamplePositions } from "./PositionList.example.client.tsx";
 import { ProfileLinks } from "./ProfileLinks.tsx";
-import { wide } from "./PositionList.example.tsx";
+import { gone, wide } from "./PositionList.example.tsx";
 import { ExampleWallets } from "./ProfileWallets.example.client.tsx";
 import { ExampleRecord } from "./ProfileRecordCard.example.client.tsx";
 
@@ -32,7 +32,7 @@ const best = <RecordBest trades={[
 const phoneMenu = <ProfilePhoneMenu callsign="kai" current={null} />;
 
 const examples: KitExample[] = [
-  { id: "profile-board-owner", title: "Your page: many wallets, a bio and positions", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={phoneMenu} identity={owner}><ExampleRecord claimable={null} record={large} /><ExamplePositions closed={large.assets} coins={wide} opens /></ProfileBoard> },
+  { id: "profile-board-owner", title: "Your page: many wallets, a bio and positions", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={phoneMenu} identity={owner}><ExampleRecord claimable={null} record={large} /><ExamplePositions sold={gone} coins={wide} opens /></ProfileBoard> },
   { id: "profile-board-cover", title: "Your page with a cover and a claim", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={phoneMenu} identity={owner} coverUrl={EXAMPLE_AVATAR}><ExampleRecord /></ProfileBoard> },
   { id: "profile-board-new", title: "Your page before the first trade", frame: "both", height: 1100, render: () => <ProfileBoard label="Your profile" phoneMenu={phoneMenu} identity={<ProfileIdentity {...own} links={null} bio={<KitButton size="sm" variant="text">Add a bio</KitButton>} wallets={<ExampleWallets count={1} />} />}><ExampleRecord claimable={null} record={{ ...large, assets: [], totals: { total_usd: null, realized_usd: null, unrealized_usd: null } }} /><ExamplePositions coins={[]} /></ProfileBoard> },
   { id: "profile-board-visitor", title: "Public visitor", frame: "both", height: 620, render: () => <ProfileBoard label="Kai" identity={<ProfileIdentity avatar={avatar} handle="kai" name="Kai" bio={bio} links={x} stats={stats} actions={visit} wallets={<ExampleWallets count={2} />} mutuals="Followed by Mira, Theo, Ana and others you follow" />}><ProfileRecord label="PnL · All time" amount="−$18.40" change="−4.3%" tone="down" aside={best} /><ActivityError title="Launches could not load" /></ProfileBoard> },

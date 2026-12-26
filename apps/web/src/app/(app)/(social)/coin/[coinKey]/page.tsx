@@ -20,7 +20,8 @@ import { type ChartControls, allChartInterval, CHART_CONTROLS_COOKIE, linkedInte
 import { CoinLive } from "#web/components/launchpad/coin/CoinLive.tsx";
 import { LiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { coinIdentity, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
-import { coinChartOptions, coinScreenSlots, type CoinActionSlots, type ThesesSlot } from "#web/components/launchpad/coin/CoinSlots.tsx";
+import { coinChartOptions } from "#web/components/launchpad/coin/coin-chart-options.ts";
+import { coinScreenSlots, type CoinActionSlots, type ThesesSlot } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { readActivityPage } from "#web/components/launchpad/activity/activity-client.ts";
 import { listStart } from "#web/components/launchpad/activity/activity-feed.ts";
 import { canWidenPool, readChartSnapshot, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
@@ -41,7 +42,7 @@ import { coinShareIdentity, coinShareMetadata } from "#web/modules/launchpad-coi
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { FreshLaunch } from "@blast/core/modules/launchpad-coin/fresh-types.ts";
 import type { CoinPageTransfer } from "@blast/core/modules/launchpad-coin/transfer.ts";
-import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks, indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 // This server instance always targets the same configured market relay.
 const activityRelay = { retryAt: 0, facts: 0 };
@@ -249,16 +250,16 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   const controls = parseChartControls(search ?? {}, DEFAULT_CHART_CONTROLS);
   const config = webConfig();
   const signing = config.signingChain ? { network: config.signingChain.network, privyAppId: config.privyAppId, nonce: requestHeaders.get("x-nonce") ?? "" } : undefined;
+  const chartLoading = <CompactChartLoading external controls={controls} />;
   return (
     <LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
-      chart={<Suspense fallback={<CompactChartLoading external controls={controls} />}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
+      chartLoading={chartLoading}
+      chart={<Suspense fallback={chartLoading}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
       trade={trading ? <TradeBoundary>
         <GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} signing={signing} />
       </TradeBoundary> : null}
       legacy={poolCoin.category === "Legacy"}
-      verified={poolCoin.category === "Legacy" && poolCoin.verifiedTeam}
-      verifiedCommunity={"verifiedCommunity" in poolCoin && poolCoin.verifiedCommunity}
       postQuantum={postQuantum}
       dev={"dev" in poolCoin ? poolCoin.dev : null}
     />
@@ -363,7 +364,7 @@ async function renderLaunchCoin(
   return (
     <>
       <HydrationBoundary state={quoteRate ?? undefined}>
-        <BondingCoinScreen creator={creator} page={page} details={details ?? null} verified={verifiedTeam === true} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
+        <BondingCoinScreen creator={creator} page={page} details={details ?? null} marks={coinMarks(identity.coinType ?? "", verifiedTeam)} slots={{ ...slots, execution }} expected={browserMarket?.expected ?? null} activityAnchored={anchor !== null} />
       </HydrationBoundary>
       <CoinLive launchId={launchId} coinType={identity.coinType} tradable={page.tradable} refreshMs={refreshMs} restWhileListening={flags.liveScreen && healthy} />
     </>

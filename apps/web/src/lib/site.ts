@@ -10,18 +10,16 @@ export function isHomeRankStreamEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";
 }
 
-/**
- * Public build-time opt-in for coin names (`docs/social/coin-names.md`): with it the coin
- * header holds the name's slot from the first paint, so the read landing moves nothing.
- */
-export function areCoinNamesEnabled(): boolean {
-  return process.env.NEXT_PUBLIC_BLAST_COIN_NAMES === "1";
-}
-
 /** Limit active, distinct wallet lookups per tab while a map is open. */
 export function walletReadConcurrency(): number {
   const value = Number(process.env.NEXT_PUBLIC_WALLET_READ_CONCURRENCY);
   return Number.isInteger(value) && value > 0 ? Math.min(4, value) : 3;
+}
+
+/** Sale prices a tab asks for at once: at 0.7 seconds each, twelve at a time price 200 coins in twelve seconds. */
+export function saleQuoteConcurrency(): number {
+  const value = Number(process.env.NEXT_PUBLIC_SALE_QUOTE_CONCURRENCY);
+  return Number.isInteger(value) && value > 0 ? Math.min(12, value) : 12;
 }
 
 export const SITE_NAME = "BLAST.FUN";

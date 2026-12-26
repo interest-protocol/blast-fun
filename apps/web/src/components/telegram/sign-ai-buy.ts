@@ -13,7 +13,7 @@ import { exactDecimal, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { AI_WALLET_PREFIX } from "@blast/core/lib/privy-adapter/wallet-role.ts";
 import { consumeWalletClick } from "#web/components/auth/wallet-click.ts";
 import type { PrivyRuntime } from "#web/components/auth/privy-session.ts";
-import { findEmbeddedSuiWallet, privySuiSigner } from "#web/components/mission-control/privy-sui-wallet.ts";
+import { loadPrivyKey, type PrivyKey } from "#web/components/social/coins/load-privy-key.ts";
 import { readSocialAccount } from "#web/components/social/social-account-client.ts";
 import { telegramClient, type ReviewedAiBuy } from "./client.ts";
 
@@ -82,9 +82,10 @@ async function verifyOwner(review: ReviewedAiBuy, signal: AbortSignal, getAccess
 
 type WalletTarget = Pick<ReviewedAiBuy, "userId" | "mainAddress" | "address"> & { externalId?: string };
 
-export function linkedAiWallet(user: PrivyRuntime["user"], target: WalletTarget) {
+/** `key` is loaded by the caller, so the check itself waits for nothing and holds when the caller acts on it. */
+export function linkedAiWallet(key: PrivyKey, user: PrivyRuntime["user"], target: WalletTarget) {
   if (!user || user.id !== target.userId || target.address === target.mainAddress ||
-      !findEmbeddedSuiWallet(user, target.mainAddress)) refuse();
+      !key.findEmbeddedSuiWallet(user, target.mainAddress)) refuse();
   const accounts = user.linkedAccounts.filter((item) => item.type === "wallet");
   const matches = accounts.filter((wallet) => wallet.address === target.address);
   const [wallet] = matches;
@@ -98,17 +99,17 @@ export function linkedAiWallet(user: PrivyRuntime["user"], target: WalletTarget)
   return { address: wallet.address, id: wallet.id, publicKey: wallet.publicKey, delegated: wallet.delegated };
 }
 
-export function linkedSigner(user: PrivyRuntime["user"], target: WalletTarget) {
-  const wallet = linkedAiWallet(user, target);
+export function linkedSigner(key: PrivyKey, user: PrivyRuntime["user"], target: WalletTarget) {
+  const wallet = linkedAiWallet(key, user, target);
   if (wallet.delegated !== false) refuse();
   return { address: wallet.address, id: wallet.id, publicKey: wallet.publicKey };
 }
 
-function activeWallet(review: ReviewedAiBuy, session: SigningSession) {
+function activeWallet(key: PrivyKey, review: ReviewedAiBuy, session: SigningSession) {
   const runtime = session.currentRuntime();
   if (session.signal.aborted || !Number.isSafeInteger(review.expiresAtMs) || Date.now() >= review.expiresAtMs ||
       !runtime?.authenticated) refuse();
-  const wallet = linkedSigner(runtime.user, review);
+  const wallet = linkedSigner(key, runtime.user, review);
   if (wallet.id !== review.walletId) refuse();
   return { runtime, wallet: { address: wallet.address, publicKey: wallet.publicKey } };
 }
@@ -118,8 +119,9 @@ export async function signReviewedAiBuy(click: MouseEvent, reviewed: ReviewedAiB
   try {
     consumeWalletClick(click);
     const review = { ...reviewed, quote: { ...reviewed.quote } };
+    const key = await loadPrivyKey();
     const bytes = await reviewedBytes(review);
-    const active = () => activeWallet(review, session);
+    const active = () => activeWallet(key, review, session);
     async function getAccessToken() {
       const token = await active().runtime.getAccessToken();
       active();
@@ -130,7 +132,7 @@ export async function signReviewedAiBuy(click: MouseEvent, reviewed: ReviewedAiB
 
     const { wallet } = active();
     const api = telegramClient(getAccessToken, session.signal);
-    const signer = privySuiSigner(wallet, async (input) => {
+    const signer = key.privySuiSigner(wallet, async (input) => {
       // The final server read checks the exact prepared order, active grant,
       // and Privy ownership, including the external_id omitted by Privy React.
       const check = await api.checkOwnerBuy(review.id, review.digest, review.grantId);

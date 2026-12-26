@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { currentWalletSync } from "../../portfolio/portfolio-model.ts";
 
 installTestDom();
 const { QueryClient } = await import("@tanstack/react-query");
 const { portfolioQuery } = await import("../../queries");
-const { currentWalletSync, warmHoldings } = await import("./warm-holdings.ts");
+const { warmHoldings } = await import("./warm-holdings.ts");
 const token = async () => null;
 const address = "0x" + "1".repeat(64);
 

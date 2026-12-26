@@ -99,6 +99,17 @@ test("a picker's card is a button that hands over the coin, with no option role"
   assert.deepEqual(taken, ["0xb"]);
 });
 
+test("a card whose ticker looks like a listed coin's says Unverified where the ticker was", async (t) => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(() => act(() => root.unmount()));
+  const { HotCoins } = await import("./HotCoins.tsx");
+  const card = { name: "Bell", symbol: "BELL", value: null, change: null, label: "Bell" };
+  await act(() => root.render(<HotCoins coins={[{ ...card, key: "0xa" }, { ...card, key: "0xb", warning: "This is not the BELL listed on Blast" }]} onChoose={() => {}} />));
+  // The mark says "B" in place of a picture.
+  assert.deepEqual([...container.querySelectorAll("button")].map((button) => button.textContent), ["BBell$BELL", "BBellUnverified"]);
+});
+
 test("a checked team's coin shows and says its mark, and its copy has none", async (t) => {
   const row = (key: string, verified: boolean) => ({ key, verified, href: `/coin/${key}`, face: { kind: "coin" as const, symbol: "JOEY", toneKey: key }, name: "Joey", sub: "JOEY", label: "Joey, JOEY" });
   const container = document.createElement("div");

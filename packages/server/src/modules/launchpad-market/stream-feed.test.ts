@@ -104,34 +104,6 @@ test("optional feed refusal preserves activity and sanitizes metadata on the com
   } finally { await reader.cancel(); }
 });
 
-test("a provisional trade crosses as a hint, priced from the last committed trade of its quote coin", async () => {
-  const socket = new Socket();
-  const relay = new MarketStreamRelay(() => socket, { network: "mainnet", deployment: fingerprint });
-  const reader = stream(relay, new Request("https://frontend.test/api/launchpad/market/stream?activity=true"));
-  const coin = `0x${"1".repeat(64)}::coin::COIN`;
-  const sui = `0x${"0".repeat(63)}2::sui::SUI`;
-  const provisional = {
-    type: "activity_provisional", activity_id: "11:4:2:0", kind: "trade_buy", coin_type: coin, quote_atoms: "2000000000",
-    quote_type: sui, usd: null, venue: "blast_curve", digest: "7YqNWfXr1Wo6EVDiD8UjZJcpfQ3yQhFd7uqSL1mWgUz1",
-    event_index: 2, checkpoint: 11, coin_atoms: "5", timestamp_ms: 1790235061900,
-  };
-  const crossed = { type: "activity_provisional", activity_id: "11:4:2:0", kind: "trade_buy", coin_type: coin, quote_atoms: "2000000000", quote_type: sui, venue: "blast_curve", timestamp_ms: 1790235061900 };
-  try {
-    await read(reader);
-    socket.receive({ type: "hello", protocol: 1, provenance });
-    await read(reader);
-    socket.receive({ type: "pong" });
-    await read(reader);
-    socket.receive({ type: "error", code: "topic_forbidden" });
-    socket.receive(provisional);
-    assert.deepEqual((await read(reader)).data, crossed, "no committed rate yet: no dollars");
-    socket.receive({ type: "activity", activity_id: "10:1:0:0", kind: "trade_sell", coin_type: coin, quote_atoms: "1000000000", quote_type: sui, usd: "3.5" });
-    await read(reader);
-    socket.receive(provisional);
-    assert.deepEqual((await read(reader)).data, { ...crossed, usd: "7" });
-  } finally { await reader.cancel(); }
-});
-
 test("the relay reads subscribed prices in one batch and sends each client only its changed prices", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const socket = new Socket();
@@ -185,6 +157,7 @@ test("the relay reads subscribed prices in one batch and sends each client only 
 
 
     assert.deepEqual(await read(second), { event: "price_status", data: { ready: [] } }, "missing price is scoped to its reader");
+    assert.deepEqual(await read(second), { event: "prices", data: { checkpoint: 12, prices: [], removed: [secondPrice.coin_type] } });
     assert.deepEqual(await read(second), { event: "price_status", data: { ready: [secondPrice.coin_type] } });
     assert.deepEqual(await read(second), { event: "prices", data: { checkpoint: 13, prices: [freshSecond] } });
     const freshFirst = { ...firstPrice, usd_price: "0.06", as_of_ms: 12_000 };

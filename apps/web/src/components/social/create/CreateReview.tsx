@@ -12,14 +12,15 @@ import { CreatePublishProgress } from "./CreatePublishProgress";
  * The wallet signs the server's plan one step at a time.
  */
 export function CreateReview({ state, onPublish }: Readonly<{ state: CreateState; onPublish?: () => void }>) {
+  const published = state.publishedPresaleId !== null;
+  // Once published, the presale's own page is on its way: there is no form to go back to.
   const close = () => {
-    if (state.publishedPresaleId !== null) createStore.startNewDraft();
-    else createStore.set({ reviewOpen: false });
+    if (!published) createStore.set({ reviewOpen: false });
   };
-  const publishing = state.publishProgress !== null || state.publishError !== null || state.publishLocked || state.publishedPresaleId !== null;
+  const publishing = state.publishProgress !== null || state.publishError !== null || state.publishLocked || published;
   return (
     <Sheet className={cx(createSlots.sheet)} hasCta labelledBy="cr-review-title" onRequestClose={close} open={state.reviewOpen && publishing}>
-      <SheetClose onClick={close} />
+      {published ? null : <SheetClose onClick={close} />}
       {publishing ? <CreatePublishProgress onRetry={onPublish} state={state} /> : null}
     </Sheet>
   );

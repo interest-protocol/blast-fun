@@ -108,7 +108,8 @@
 .pageTabs { flex: 1; min-inline-size: 0; }
 /* The kit sizes an icon from the control that holds it; a segment holds a 16 px one, as the buttons do. */
 [data-blast-ui] .pageTabs.pageTabs > button > svg { flex: none; inline-size: 1rem; block-size: 1rem; }
-.pageBody { flex: 1; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; margin-block-start: -0.25rem; padding: 0.25rem 1rem 1rem; }
+/* Its height is the window's, never its form's, so a form can ask it how much room there is. */
+.pageBody { container-type: size; flex: 1; min-block-size: 0; overflow: hidden auto; overscroll-behavior: contain; margin-block-start: -0.25rem; padding: 0.25rem 1rem 1rem; }
 /* A tall list scrolls; it never squeezes the field above it. */
 .pageBody.pageBody > *,
 .pageBody [data-ws-step] > * { flex: none; }
@@ -129,13 +130,13 @@
   scrollbar-gutter: auto;
 }
 /* A picker is one step deeper: its own back arrow and title take the head's place. */
-.page:has([data-ws-step="pick"], [data-ws-step="wallets"]) > .pageHead { display: none; }
+.page > .pageHead:has(~ * [data-ws-step="pick"], ~ * [data-ws-step="wallets"]) { display: none; }
 .pageBody [data-ws-step] > :global(.ws-pkh) { min-block-size: 2.5rem; padding-inline-end: 3rem; gap: 0.75rem; }
 /* The chains: the mark beside its name, so eleven take three short rows. */
 .pageBody [data-ws-step] :global(.ws-cht) { flex-direction: row; gap: 0.5rem; block-size: 2.5rem; padding: 0 0.5rem; }
 
 /* Deposit, Withdraw and Bridge: three equal labelled buttons under the total. */
-.io { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; padding: 0.5rem 1rem 0.75rem; }
+.io { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.5rem; padding: 0.5rem 1rem 0.75rem; }
 .io > * { min-width: 0; }
 
 /* Keep the space for Coin, Value and Gain independent of the trade preset. */
@@ -159,6 +160,8 @@
 }
 /* Space, not a line, between cash and your coins. */
 .gap { margin-top: 0.75rem; }
+/* Sell all lines up with Deposit, Withdraw and Bridge. */
+.sellAll { padding-inline: 0.5rem; }
 /* A figure we cannot measure (a coin with no price, a buy made outside Blast): muted, and the cell
    says why under the cursor. Scoped past the kit's `.pf-val b`, which paints its figures in ink. */
 [data-blast-ui] .row.row .none { color: var(--muted); }

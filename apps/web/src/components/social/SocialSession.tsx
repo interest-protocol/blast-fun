@@ -32,6 +32,7 @@ import { accountSwitchPreview, subscribeAccountSwitch, setAccountSwitchVerifying
 import { useActivePrivySession } from "./use-active-privy-session";
 import { HOME_FEED_ENDPOINT } from "./feed-client";
 import { showWallet } from "./app-home/wallet/wallet-store";
+import { reloadAfterWithdrawal } from "./coins/withdraw-attempt";
 import { useTransactionDelay } from "./use-transaction-delay.tsx";
 import { viewerSession } from "./viewer-session";
 import { clearMemberCookie, setMemberCookie } from "./member-cookie";
@@ -60,7 +61,7 @@ type SessionContent = Readonly<{ children: ReactNode; accountSeed?: PrivyAccount
  * during that load; the sign-in sheet lives in the app shell (`SocialShell`).
  */
 export function SocialSession({ children, initialSelection = null, accountSeed, walletCount, servedWallet }: SessionContent & Readonly<{ initialSelection?: AccountSession | null }>) {
-  useEffect(watchSession, []);
+  useEffect(() => watchSession(reloadAfterWithdrawal), []);
   const inherited = useAppQueryClient();
   const [scope, setScope] = useState<AccountScope>({ client: inherited, selection: initialSelection, generation: 0 });
   const activeClient = useRef(inherited);

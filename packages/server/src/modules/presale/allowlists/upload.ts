@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import type { AllowlistEntry } from "@interest-protocol/blast-sdk/presale";
 
-import type { AllowlistWarning } from "@blast/core/modules/presale/contracts/web-api.ts";
+import { NOT_AN_ADDRESS, wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import {
   allowlistUploadEnvelopeSchema,
   allowlistUploadRowSchema,
@@ -17,14 +17,8 @@ export const ALLOWLIST_BODY_LIMIT_BYTES = 4 * 1_024 * 1_024;
 export const ALLOWLIST_MAX_ROWS = 65_536;
 /** At most this many row errors are reported. */
 export const ALLOWLIST_MAX_ROW_ERRORS = 100;
-/** At most this many rows get their own `normalized_address` warning; one summary item counts the rest. */
-export const ALLOWLIST_MAX_ROW_WARNINGS = 100;
 
 const U64_MAX = (1n << 64n) - 1n;
-const uploadAddressSchema = z
-  .string()
-  .regex(/^0x[0-9a-fA-F]{1,64}$/)
-  .transform((value) => `0x${value.slice(2).toLowerCase().padStart(64, "0")}`);
 const uploadQuoteSchema = z
   .string()
   .refine(isValidStructTag)
@@ -51,7 +45,6 @@ export type AllowlistUpload = Readonly<{
   quote: string;
   /** In row order: entry index = data row - 1. */
   entries: AllowlistEntry[];
-  warnings: AllowlistWarning[];
   includeBlastHolders?: boolean;
   fileName?: string;
 }>;
@@ -67,9 +60,8 @@ type RowError = { row: number; reason: string };
  * - A malformed body, header, quote or an empty list: `invalid_request`.
  * - Invalid rows: `invalid_allowlist` with every offending row and reason,
  *   the first 100 (CL-6a).
- * - A short address is left-padded with a `normalized_address` warning for
- *   its row, for the first 100 such rows; one row-less item counts the rest
- *   (CL-6b), so the stored and returned warnings stay small.
+ * - A wallet is a whole address. A shorter one has lost characters: filling it
+ *   up with zeros would put a stranger on the list, so its row is refused.
  *
  * Nothing here logs or echoes the upload's content.
  */
@@ -168,10 +160,8 @@ function entries(
   if (count > ALLOWLIST_MAX_ROWS) throw new PresaleRouteError("allowlist_too_large");
   if (count === 0) throw new PresaleRouteError("invalid_request");
   const result: AllowlistEntry[] = [];
-  const warnings: AllowlistWarning[] = [];
   const errors: RowError[] = [];
   const firstRow = new Map<string, number>();
-  let padded = 0;
   const fail = (rowNumber: number, reason: string) => {
     if (errors.length < ALLOWLIST_MAX_ROW_ERRORS) errors.push({ row: rowNumber, reason });
   };
@@ -182,40 +172,23 @@ function entries(
       fail(rowNumber, "a row needs exactly a wallet and a cap");
       return;
     }
-    const address = uploadAddressSchema.safeParse(raw.wallet);
     const cap = uploadCapSchema.safeParse(raw.cap);
-    const wallet = address.success ? address.data : null;
+    const wallet = typeof raw.wallet === "string" ? raw.wallet.trim().toLowerCase() : "";
+    const problem = wholeSuiAddressProblem(wallet);
     const reason = cap.success ? null : cap.error.issues[0].message;
-    if (wallet === null) fail(rowNumber, "invalid address");
+    if (problem) fail(rowNumber, problem === NOT_AN_ADDRESS ? "invalid address" : `invalid address: ${problem}`);
     if (reason) fail(rowNumber, reason);
-    if (wallet === null) return;
+    if (problem) return;
     const first = firstRow.get(wallet);
     if (first !== undefined) {
       fail(rowNumber, `duplicate wallet (first on row ${first})`);
       return;
     }
     firstRow.set(wallet, rowNumber);
-    if (reason) return;
-    if ((raw.wallet as string).length < 66) {
-      padded += 1;
-      if (padded <= ALLOWLIST_MAX_ROW_WARNINGS) {
-        warnings.push({
-          code: "normalized_address",
-          message: `Row ${rowNumber}'s address was left-padded to 64 hex characters.`,
-          row: rowNumber,
-        });
-      }
-    }
     if (cap.success) result.push({ wallet, walletCap: cap.data });
   };
   for (let index = 0; index < count; index += 1) appendRow(index);
   if (errors.length > 0)
     throw new PresaleRouteError("invalid_allowlist", { extra: { rows: errors } });
-  if (padded > ALLOWLIST_MAX_ROW_WARNINGS) {
-    warnings.push({
-      code: "normalized_address",
-      message: `${padded - ALLOWLIST_MAX_ROW_WARNINGS} more rows normalized`,
-    });
-  }
-  return { quote: parsedQuote, entries: result, warnings };
+  return { quote: parsedQuote, entries: result };
 }

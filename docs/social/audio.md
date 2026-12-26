@@ -60,10 +60,10 @@ Play cues through `useFeelSound().play`. A trade needs no call of its own: its t
 ## The files
 
 Every clip was made for Blast in code (synthesis, no samples). The masters, the scripts and the listening board are in
-the workspace at `outputs/audio/2026-12-23-blast-sound-sets/`; `src/kaching.py` makes every
-sound, and `src/web_files.py` writes the MP3 file and the table in `sound-clips.ts`. The ka-ching and its
-reverse are the two Jose picked on 2026-12-23: the script stops when it would make anything else. Dew is in
-`outputs/audio/2026-12-23-navigation-sounds/`. It sits in the file 20 dB louder than it plays, because MP3 drops detail
+the workspace's audio outputs, in `2026-12-23-blast-sound-sets`; its `kaching.py` makes every
+sound, and its `web_files.py` writes the MP3 file and the table in `sound-clips.ts`. The ka-ching and its
+reverse are the two Jose picked on 2026-12-23: the script stops when it would make anything else. Dew is beside it,
+in `2026-12-23-navigation-sounds`. It sits in the file 20 dB louder than it plays, because MP3 drops detail
 that quiet, and the player turns it back down.
 
 *Cozy Vinyl Groove* starts off in an independent tab. Opening Sound does not fetch it. Turning music on loads the

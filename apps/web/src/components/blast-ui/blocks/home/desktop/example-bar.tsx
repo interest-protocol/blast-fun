@@ -29,7 +29,9 @@ import { DEFAULT_HOTKEYS, type HomeHotkeys } from "./hotkeys.ts";
 import { BUY_TICKER_MS } from "../buy-ticker.ts";
 import type { TickerHintView } from "../ticker-hint.ts";
 import type { QuickPreset } from "../quick-preset.ts";
-import type { WalletTab } from "../wallet/wallet-icons.tsx";
+import { SellAllExample } from "../portfolio/example-sell-all.tsx";
+import { SellAllFor } from "../portfolio/SellAll.tsx";
+import type { WalletPage } from "../wallet/wallet-tab.ts";
 import { WalletPanelExample } from "../wallet/example-wallet.tsx";
 
 /** The board's account menu below the identity row (which links to the profile); Log out follows the line. */
@@ -135,8 +137,8 @@ export type HeaderStart = Readonly<{
   today?: DesktopMove | null;
   /** Replays sample buys every 3 s and moves the 24h figure every 2 s. */
   live?: boolean;
-  /** The money page the drawer starts on (with `open` "portfolio"); null for your coins. */
-  initialPage?: WalletTab | null;
+  /** The page the drawer starts on (with `open` "portfolio"); null for your coins. */
+  initialPage?: WalletPage | null;
   /** Some coins have no price, so the total is a part of the money and says so. */
   unpriced?: boolean;
 }>;
@@ -187,7 +189,7 @@ export function HeaderExample({ lead, buy = BOARD_BUY, hint = null, who = "ready
   </> : null;
   return (
     <>
-      <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money} onSignIn={() => undefined}
+      <DesktopHeader lead={lead} buy={shownBuy} hint={hint} money={who === "loading" ? null : money}
         account={signedIn ? {
           menu: ACCOUNT_MENU,
           profileHref: "#profile",
@@ -230,7 +232,7 @@ function presetBalances(who: HeaderStart["who"]) {
 function examplePortfolio(empty: boolean, view: Readonly<{
   total: string | null; today: DesktopMove | null; coins: readonly DesktopPortfolioCoin[] | null; hotkey: string;
   trade: (key: string, side: "buy" | "sell") => void; open: boolean; onOpenChange: (open: boolean) => void;
-  page: WalletTab | null; onPage: (page: WalletTab | null) => void; unpriced: boolean;
+  page: WalletPage | null; onPage: (page: WalletPage | null) => void; unpriced: boolean;
 }>): DesktopPortfolioProps {
   const { trade, unpriced, ...rest } = view;
   return {
@@ -241,7 +243,11 @@ function examplePortfolio(empty: boolean, view: Readonly<{
     todayUsd: !empty && view.today && view.total === BOARD_TOTAL ? "$96.40" : null,
     empty,
     coins: empty ? [] : view.coins,
-    pageBody: () => (view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null),
+    sellAll: empty ? undefined : { value: <SellAllFor value="~$10,998" /> },
+    pageBody: (_live, back) => {
+      if (view.page === "sell-all") return <SellAllExample onBack={back} />;
+      return view.page ? <WalletPanelExample onBridge={() => view.onPage("bridge")} tab={view.page} withdraw="list" /> : null;
+    },
     onSwap: () => undefined,
     onSell: (key) => trade(key, "sell"),
     onBuy: (key) => trade(key, "buy"),

@@ -206,6 +206,10 @@
             }
           ]
         },
+        "holder_wallet": {
+          "type": "string",
+          "pattern": "^0x[0-9a-f]{64}$"
+        },
         "average_buy_usd": {
           "oneOf": [
             {
@@ -253,6 +257,43 @@
         "pnl_multiple": {
           "$ref": "https://blast-v2.invalid/social/contracts/portfolio-response.schema.json#/$defs/pnl_multiple"
         },
+        "why_entry_id": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          ],
+          "description": "The activity entry the why was written on; null without a why."
+        },
+        "why_at_ms": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ],
+          "description": "When the why was written, in milliseconds; null without a why."
+        },
+        "why_rockets": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0
+            }
+          ],
+          "description": "Rockets on the why's post; null without a why."
+        },
         "sold_atoms": {
           "oneOf": [
             {
@@ -262,8 +303,7 @@
               "type": "string",
               "pattern": "^(0|[1-9][0-9]*)$"
             }
-          ],
-          "description": "With exits=1: every token atom the holder sold; \"0\" when it never sold, null when any sale is unknown."
+          ]
         },
         "proceeds_usd": {
           "oneOf": [
@@ -276,67 +316,6 @@
             }
           ],
           "description": "With exits=1: the dollars those sales brought, each at its own time; null exactly when sold_atoms is."
-        },
-        "why_entry_id": {
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            }
-          ],
-          "description": "With why=1: the post the why is on, so a reader can open it or rocket it; null exactly when why is."
-        },
-        "why_at_ms": {
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "integer",
-              "minimum": 0
-            }
-          ],
-          "description": "With why=1: when the why was written; null exactly when why is."
-        },
-        "why_rockets": {
-          "oneOf": [
-            {
-              "type": "null"
-            },
-            {
-              "type": "integer",
-              "minimum": 0
-            }
-          ],
-          "description": "With why=1: rockets on that post; null exactly when why is."
-        },
-        "holder_wallet": {
-          "type": "string",
-          "pattern": "^0x[0-9a-f]{64}$"
-        },
-        "service": {
-          "description": "Set only on a wallet blast-infra lists as a service (Blast's own wallets, burn addresses, routers, exchanges): its kind and name. It holds the coin; the Top 10 figure leaves it out.",
-          "type": "object",
-          "properties": {
-            "kind": {
-              "type": "string",
-              "pattern": "^[a-z0-9_]{1,64}$"
-            },
-            "name": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            }
-          },
-          "required": [
-            "kind",
-            "name"
-          ],
-          "additionalProperties": false
         },
         "bought_usd": {
           "oneOf": [
@@ -361,6 +340,30 @@
             }
           ],
           "description": "With buys=1: when the holder first bought or claimed the coin, in milliseconds; null when it never did or bought_usd is null."
+        },
+        "service": {
+          "description": "Set only on a wallet blast-infra lists as a service (Blast's own wallets, burn addresses, routers, exchanges): its kind and name. It holds the coin; the Top 10 figure leaves it out.",
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "pattern": "^[a-z0-9_]{1,64}$"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "received_atoms": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$"
         }
       },
       "additionalProperties": false,

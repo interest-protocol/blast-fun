@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { COIN_FIXTURE } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
 import { startCoinFixtureServer, type CoinFixtureServer } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/fixture-server.ts";
 import { activityAnchor } from "@blast/core/modules/launchpad-contract/activity.ts";
-import { sameOriginFetch, TEST_BLAST_INFRA_KEY, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
+import { sameOriginFetch, TEST_APP_ORIGIN, TEST_BLAST_INFRA_KEY, testMarketRoutes } from "../../../../test/fixtures/modules/launchpad-market/testing.ts";
 
 import { browserMarketDependencies } from "../blast-infra-browser";
 import { activityReaderAfter, createActivityReader, readActivityPage, readFlow } from "./activity-client";
@@ -18,9 +18,27 @@ before(async () => {
 
 after(() => fixture.close());
 
-/** The browser's reads: this app's same-origin market routes, which relay blast-infra's /v1 with the key. */
-const dependencies = (apiKey?: string | null) =>
-  browserMarketDependencies(null, sameOriginFetch(testMarketRoutes(fixture.origin, { apiKey })));
+/**
+ * The browser's reads: this app's same-origin market routes, which relay blast-infra's /v1 with the key. The live
+ * servers still refuse `trade_fees`, so a request that asks for it goes through routes that pass it on, as theirs will.
+ */
+function dependencies(apiKey?: string | null) {
+  const live = sameOriginFetch(testMarketRoutes(fixture.origin, { apiKey }));
+  const withFees = sameOriginFetch(testMarketRoutes(fixture.origin, {
+    apiKey,
+    fetch: (input, init) => {
+      const url = new URL(String(input));
+      url.searchParams.set("trade_fees", "true");
+      return fetch(url, init);
+    },
+  }));
+  return browserMarketDependencies(null, (input, init) => {
+    const url = new URL(String(input), TEST_APP_ORIGIN);
+    if (!url.searchParams.has("trade_fees")) return live(input, init);
+    url.searchParams.delete("trade_fees");
+    return withFees(url, init);
+  });
+}
 
 test("the browser reads the classified activity page by page through the app's routes, which relay blast-infra's /v1", async () => {
   Object.assign(fixture.state, { indexed: "live", infra: "ok" });
@@ -56,6 +74,15 @@ test("after migration the classified page holds the venue pool's swaps with the 
   const kinds = page.rows.map((row) => row.kind);
   assert.ok(kinds.indexOf("protocol_fees_claimed") > kinds.indexOf("venue_buy"));
   assert.ok(kinds.indexOf("migration") > kinds.indexOf("creator_fees_claimed"));
+});
+
+test("today's live routes refuse the fee flag, and the page keeps every other fact", async () => {
+  Object.assign(fixture.state, { indexed: "migrated", infra: "ok", venue: "ok" });
+  const live = browserMarketDependencies(null, sameOriginFetch(testMarketRoutes(fixture.origin)));
+  const page = await createActivityReader(COIN_FIXTURE.launchId)(null, live);
+  assert.ok(page.kind === "rows" && page.rows[0]?.volumeUsd && page.rows[0].labelReasons);
+  assert.equal(page.rows[0].fees, undefined);
+  assert.equal(page.relay?.facts, 1);
 });
 
 test("classified activity survives a relay that has yet to allow the fee flag", async () => {

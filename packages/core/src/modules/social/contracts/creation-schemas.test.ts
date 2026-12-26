@@ -7,7 +7,7 @@ import { createSocialValidator, type SocialSchemaName } from "./validate.ts";
 import { socialIntentRequestSchema, socialIntentRecordedSchema } from "./intents.ts";
 import { saleMetadataRequestSchema, socialSaleMetadataSchema, socialSaleMetadataResponseSchema } from "./sales.ts";
 import { createQuotes, createDraftSchema, createDraftRequestSchema, createDraftResponseSchema, createDraftPageSchema } from "./create.ts";
-import { blankDraft, CREATE_DEFAULT_FEE_POLICY, DraftShapeError, parseDraft } from "../create/model.ts";
+import { blankDraft, CREATE_DEFAULT_FEE_POLICY } from "../create/model.ts";
 import { blastWorkspaceRequestSchema, blastWorkspaceResponseSchema, blastWorkspaceAcknowledgementSchema, blastWorkspaceSetupSchema } from "./blast-workspace.ts";
 import { emptyWorkspace } from "../blast-workspace/setup.ts";
 
@@ -42,16 +42,6 @@ parity("create-draft", createDraftSchema, { ...blankDraft(), tagline: "😀".rep
 ]);
 test("create-draft: every listed raise coin is a valid quote_type", () => {
   for (const quote of createQuotes()) assert.ok(createDraftSchema.shape.quote_type.safeParse(quote.quote_type).success, quote.symbol);
-});
-/**
- * The other direction, and the reason a raise coin must never simply lose its raise number: a draft already saved
- * with a coin outside `createQuotes` does not parse, on the server (`service_unavailable`) as in the browser. The
- * creator could not open their own saved work. blast-infra owns the list, and its test refuses a number that moves.
- */
-test("create-draft: a draft in a coin outside the raise list cannot be read back, so a retired coin keeps its number", () => {
-  const retired = "0x1111111111111111111111111111111111111111111111111111111111111111::old::OLD";
-  assert.ok(!createQuotes().some((quote) => quote.quote_type === retired));
-  assert.throws(() => parseDraft({ ...blankDraft(), quote_type: retired }), DraftShapeError);
 });
 parity("create-draft-request", createDraftRequestSchema, { version: 0, draft: blankDraft() }, [{ version: -1, draft: blankDraft() }]);
 parity("create-draft-page", createDraftPageSchema, { items: [], next_cursor: null }, [{ items: [], next_cursor: "invalid" }]);

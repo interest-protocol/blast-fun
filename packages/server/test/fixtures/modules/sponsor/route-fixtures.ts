@@ -37,6 +37,7 @@ import {
   sdkRewardClaim,
   sdkSettle,
 } from "../../../../../core/test/fixtures/modules/sponsor/fixtures.ts";
+import { recordsBudgetAttempt } from "../../../../../core/src/modules/sponsor/intents.ts";
 import { parseSwapTargets, type SponsorTransactionKind } from "../../../../../core/src/modules/sponsor/policy.ts";
 import {
   MAX_OPEN_SPONSOR_RESERVATIONS,
@@ -46,6 +47,7 @@ import {
   type SponsorReservationState,
   type SponsorReservationStore,
 } from "@blast/server/modules/sponsor/reservations.ts";
+import { PAYMENT_SETTLES_WITHIN_MS, type UnansweredBuy } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { createPresaleSponsorRoute, type SponsorConfig, type PresaleSponsorDependencies } from "@blast/server/modules/sponsor/service.ts";
 
 export const ORIGIN = "https://blast.fun";
@@ -141,6 +143,14 @@ function nextChange(open: readonly { state: string; poolDeadline: Date; expiresA
   return times.length ? new Date(Math.min(...times)) : null;
 }
 
+type SentBuy = Readonly<{ sender: string; presaleId: string | null; intent: string; state: string; expiresAt: Date; digest?: string }>;
+
+/** `readUnansweredBuys` over rows in memory. */
+export const unansweredBuysOf = (rows: readonly SentBuy[], sender: string, presaleId: string, now: Date): UnansweredBuy[] => rows
+  .filter((row) => row.sender === sender && row.presaleId === presaleId && row.intent === "commit"
+    && (row.state === "submitted" || row.state === "unconfirmed") && row.expiresAt.getTime() > now.getTime() - PAYMENT_SETTLES_WITHIN_MS)
+  .map((row) => ({ digest: row.digest!, expiresAt: row.expiresAt }));
+
 /** In-memory reservations with the store's contract: at most two open per DID, `reserving` rows included. */
 export function memoryReservations() {
   type Row = SponsorReservationClaim & Partial<SponsorReservationCompletion> & { id: string; state: SponsorReservationState };
@@ -167,6 +177,7 @@ export function memoryReservations() {
         row.privyDid === privyDid && OPEN_SPONSOR_RESERVATION_STATES.includes(row.state as never) && row.expiresAt > now);
       return { count: open.length, nextExpiry: nextChange(open, now) };
     },
+    unansweredBuys: async (...asked) => unansweredBuysOf(rows, ...asked),
     async claim(claim, now) {
       // No await between the count and the insert: one turn of the event loop is the Postgres lock.
       const open = rows.filter((row) =>
@@ -177,7 +188,7 @@ export function memoryReservations() {
       const id = claim.id ?? `00000000-0000-4000-8000-${String(rows.length + 1).padStart(12, "0")}`;
       if (rows.some((row) => row.id === id)) return { status: "busy" };
       rows.push({ ...claim, ...claim.completion, id, state: claim.completion ? "reserved" : "reserving" });
-      if (claim.id && claim.completion) budgetAttempts.set(id, { state: "completed", refusalReason: null });
+      if (claim.id && claim.completion && recordsBudgetAttempt(claim.intent)) budgetAttempts.set(id, { state: "completed", refusalReason: null });
       return { status: "claimed", id };
     },
     async complete(id, completion, now) {

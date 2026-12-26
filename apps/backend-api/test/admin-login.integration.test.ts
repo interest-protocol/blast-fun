@@ -6,7 +6,10 @@ import { createRedisConnection } from "@blast/core/lib/redis.ts";
 import { DEFAULT_RATE_POLICIES } from "@blast/core/lib/web-security/rate-limits.ts";
 import { RedisRateLimitEnforcer } from "@blast/core/lib/web-security/redis-rate-limits.ts";
 import { createOperatorRoutes } from "@blast/server/operators/routes.ts";
-import { createAdminLoginAdmissionRoute } from "@blast/server/operators/login-admission.ts";
+import {
+  createAdminLoginAdmissionRoute,
+  loginAdmissionGuard,
+} from "@blast/server/operators/login-admission.ts";
 import { createBackendServer } from "../src/app/server.ts";
 
 const secret = "synthetic-local-admission-secret-0123456789";
@@ -47,6 +50,8 @@ test(
         presales: operator,
         "bonding-feature": operator,
         "verified-mark": operator,
+        "quantum-mark": operator,
+        prices: operator,
         feedback: operator,
         "reward-coins": operator,
         "reward-blacklist": operator,
@@ -60,6 +65,7 @@ test(
         gatewaySecret: "synthetic-gateway-secret-01234567890123456789",
         ready: async () => true,
         adminToken: operatorSecret,
+        authorizeLoginAdmission: loginAdmissionGuard(secret),
         handle: async (request) => (await routes(request)) ?? new Response(null, { status: 404 }),
       });
       t.after(() => server.drain());

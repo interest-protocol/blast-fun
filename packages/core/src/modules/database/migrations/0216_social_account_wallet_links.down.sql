@@ -1,0 +1,13 @@
+SET LOCAL lock_timeout = '3s';
+
+DROP TRIGGER social_account_wallet_links_bump ON social_account_wallets;
+DROP TRIGGER social_account_wallet_links_bump ON mission_control_account_wallets;
+DROP TRIGGER social_account_wallet_links_bump ON presale_embedded_wallets;
+DROP TRIGGER social_account_wallet_links_bump ON mission_control_account_identities;
+DROP TRIGGER social_account_wallet_links_bump ON social_accounts;
+DROP TRIGGER social_account_wallet_links_bump_update ON social_accounts;
+DROP TRIGGER social_account_wallet_links_bump ON mission_control_profiles;
+DROP FUNCTION social_account_wallet_links_bump();
+DROP VIEW social_account_wallet_links_revision;
+DROP SEQUENCE social_account_wallet_links_revision_seq;
+DROP VIEW social_account_wallet_links;

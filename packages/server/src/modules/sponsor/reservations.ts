@@ -6,10 +6,12 @@ import {
   withTransaction,
   type ModuleTransaction,
 } from "@blast/core/modules/database/transaction.ts";
-import type {
-  ReplaceableSponsorIntent,
-  SponsorIntent,
+import {
+  recordsBudgetAttempt,
+  type ReplaceableSponsorIntent,
+  type SponsorIntent,
 } from "@blast/core/modules/sponsor/intents.ts";
+import { readUnansweredBuys, type UnansweredBuy, type UnansweredBuysStore } from "./unanswered-buys.ts";
 
 /** Unexpired, unexecuted reservations one Privy account may hold at once. */
 export const MAX_OPEN_SPONSOR_RESERVATIONS = 2;
@@ -148,9 +150,10 @@ async function expireUnsubmittedReservation(
      WHERE id = $1::uuid AND privy_did = $2 AND sender = $3 AND presale_id IS NULL AND intent = $4 FOR UPDATE`,
     [request.reservationId, request.privyDid, request.sender, intent]);
   const row = result.rows[0];
-  if (!row || row.submitted_at !== null || (at !== null && row.expires_at > at)) return false;
+  if (!row || row.submitted_at !== null) return false;
+  // Already revoked or expired: it is expired whatever its stored window says.
   if (row.state === "expired") return true;
-  if (row.state !== "reserved") return false;
+  if (row.state !== "reserved" || (at !== null && row.expires_at > at)) return false;
   const expired = await sponsor.write("presale_sponsor_reservations",
     `UPDATE presale_sponsor_reservations SET state = 'expired', updated_at = now()
      WHERE id = $1::uuid AND state = 'reserved' AND submitted_at IS NULL${at === null ? "" : " AND expires_at <= $2"}`,
@@ -163,7 +166,7 @@ export function expireUnsubmittedCreation(sponsor: ModuleTransaction<"presale-sp
   return expireUnsubmittedReservation(sponsor, request, at, "create");
 }
 
-export type SponsorReservationStore = Readonly<{
+export type SponsorReservationStore = UnansweredBuysStore & Readonly<{
   /** Exact retained bytes, including after expiry/execution, for a server-owned idempotency key. */
   completed?(id: string): Promise<CompletedSponsorReservation | null>;
   /** Durable once-only permission to attempt shared budget consumption. Never automatically reset. */
@@ -296,6 +299,10 @@ export class PostgresSponsorReservations implements SponsorReservationStore {
     return { count: row?.count ?? 0, nextExpiry: row?.next_expiry ?? null };
   }
 
+  unansweredBuys(sender: string, presaleId: string, now: Date): Promise<readonly UnansweredBuy[]> {
+    return readUnansweredBuys(this.#pool, sender, presaleId, now);
+  }
+
   async claim(
     claim: SponsorReservationClaim,
     now: Date,
@@ -344,7 +351,7 @@ export class PostgresSponsorReservations implements SponsorReservationStore {
                 claim.deploymentFingerprint ?? null,
               ],
             );
-          if (inserted.rows[0] && claim.id && claim.completion) {
+          if (inserted.rows[0] && claim.id && claim.completion && recordsBudgetAttempt(claim.intent)) {
             const completed = await transaction.forModule(MODULE).write("presale_sponsor_budget_attempts",
               `UPDATE presale_sponsor_budget_attempts SET state = 'completed', completed_at = $2
                WHERE reservation_id = $1::uuid AND state = 'started'`, [claim.id, now]);

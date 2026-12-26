@@ -26,6 +26,7 @@ import type { SocialSettingsResponse } from "@blast/core/web/contracts/settings.
 
 import { fetchCreatorCommitment } from "./claim/creator-caps-client";
 import { fetchAllowlistLeaf } from "./commit/commit-client";
+import { withLandedBuys } from "./landed-buys.ts";
 import { fetchWallet, fetchWalletIdentity } from "./coins/coins-client";
 import { fetchUnreadCount } from "./notifications/notifications-client";
 import { fetchPortfolio, fetchPortfolioCoins, fetchPortfolioPosition } from "./portfolio-client";
@@ -376,11 +377,11 @@ export function presaleViewerRequestQuery(getAccessToken: Token, request: Social
       : ([...queryKeys.me.presaleViewerAll, "mine" in body ? "mine" : `status:${body.status}`] as const);
   return queryOptions({
     queryKey,
-    queryFn: async () => unwrapApiResult(await callSocialApi({ getAccessToken }, SOCIAL_PRESALE_VIEWER_PATH, {
+    queryFn: async ({ client }) => withLandedBuys(client, unwrapApiResult(await callSocialApi({ getAccessToken }, SOCIAL_PRESALE_VIEWER_PATH, {
       method: "POST",
       body,
       ...("presale_ids" in body ? { headers: { [PRESALE_COMMIT_FIELDS_HEADER]: "1" } } : {}),
-    }, socialPresaleViewerResponseSchema)),
+    }, socialPresaleViewerResponseSchema))),
     staleTime: VIEWER_STALE_MS,
   });
 }

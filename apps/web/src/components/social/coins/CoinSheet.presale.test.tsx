@@ -58,7 +58,7 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   await click($('[aria-label="Pay with USDC"]'));
   await click([...container.querySelectorAll('[aria-label="Quick choices"] button')].find(button => button.textContent === "SUI") ?? null);
   await type($('input[inputmode="decimal"]'), "25");
-  await click($("details:last-of-type summary"));
+  await click([...container.querySelectorAll("button")].find(button => button.textContent?.startsWith("Thesis")) ?? null);
   await type($("textarea"), "Long-term conviction");
   assert.doesNotMatch(container.textContent!, /enter a new amount/);
   await click($('[aria-label="Change receiving coin"]'));
@@ -75,7 +75,7 @@ test("presale navigation preserves separate trade and purchase drafts and restor
   await click($('[aria-label="Change receive token (SUI)"]'));
   await click([...container.querySelectorAll('[role="option"]')].find(option => option.textContent?.includes('alon')) ?? null);
   assert.equal(($('input[inputmode="decimal"]') as HTMLInputElement).value, "25");
-  await click($('[data-kind="commit"] .k-btn.pri'));
+  await click($('[data-kind="commit"] [id^="go-"]'));
   assert.equal(($('[aria-label="Back"]') as HTMLButtonElement).disabled, true);
   assert.equal(($('[aria-label="Change receiving coin"]') as HTMLButtonElement).disabled, true, "pending purchases cannot be remounted and submitted twice");
   await act(async () => client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...detail, presale: { ...detail.presale, phase: "trading" } }));
@@ -104,15 +104,27 @@ test("a coin selected during presale becomes a swap as soon as fresh wallet meta
   await act(async () => root.render(render(false))); await settle();
   await click(container.querySelector('[aria-label="Change receive token (SUI)"]'));
   await click([...container.querySelectorAll('[role="option"]')].find(option => option.textContent?.includes('alon')) ?? null);
-  assert.match(container.textContent!, /Presale purchases are unavailable/);
+  assert.match(container.textContent!, /Open the presale page/, "with nothing to buy through here, the presale's page is the way on");
   await act(async () => client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...alonRead, presale: { ...alonRead.presale, phase: "trading", sale_decimals: alon.decimals, price_usd: null } })); await settle();
   assert.ok(container.querySelector("[data-coin-focus]"), "public migration also updates a coin the wallet does not hold yet");
   await act(async () => root.render(render(true))); await settle();
   assert.ok(container.querySelector('[data-coin-focus]'), "the swap amount field appears without closing or refreshing");
   assert.match(container.textContent!, /You pay/);
-  assert.doesNotMatch(container.textContent!, /Presale purchases are unavailable/);
+  assert.doesNotMatch(container.textContent!, /Open the presale page/);
 });
 
+test("the amount a presale's window was opened with never stands in the swap the launch puts there", async t => {
+  const client = createTestQueryClient();
+  client.setQueryData(queryKeys.presales.detail(ALON_ID), alonRead);
+  const container = document.createElement("div"); container.setAttribute("data-blast-ui", ""); document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  await act(async () => root.render(withQueryClient(client, <SocialViewerProvider signedIn callsign="kai"><CoinSheet open session={1} first={{ kind: "trade", key: "sui", out: ALON_ID, amount: "10" }} wallet={{ status: "ready", address: WALLET, fee: "sponsored", coins: walletCoins }} extraCoins={[alon]} trading={{ signedIn: true, onSignIn: () => {}, requestQuote: async () => assert.fail("nothing is priced before the trader types"), listCoins: async () => [alon], trade: async () => assert.fail("nothing is bought") }} onClose={() => {}} onCopy={() => {}} onRetry={() => {}} onWithdraw={async () => false} /></SocialViewerProvider>)));
+  await settle();
+  assert.equal(container.querySelector("[data-coin-focus]"), null, "the presale's own form stands first");
+  await act(async () => client.setQueryData(queryKeys.presales.detail(ALON_ID), { ...alonRead, presale: { ...alonRead.presale, phase: "trading", sale_decimals: alon.decimals, price_usd: null } })); await settle();
+  assert.equal(container.querySelector<HTMLInputElement>("[data-coin-focus]")?.value, "");
+});
 
 test("standalone Buy restores its pair and amount after OAuth without a presale identity", async t => {
   const { SIGN_IN_DRAFT_EVENT } = await import("../sign-in-draft");
@@ -135,7 +147,7 @@ test("standalone Buy restores its pair and amount after OAuth without a presale 
   await act(async () => root.render(render(true, true))); await settle();
   assert.equal(container.querySelector<HTMLInputElement>("[data-coin-focus]")?.value, "12.5");
   assert.ok(container.querySelector('[aria-label="Change receive token (NATIVE)"]'));
-  assert.doesNotMatch(container.textContent!, /Presale purchases are unavailable/);
+  assert.doesNotMatch(container.textContent!, /Open the presale page/);
 });
 
 test("a Buy of USDC keeps its pair and amount across sign-in", async t => {

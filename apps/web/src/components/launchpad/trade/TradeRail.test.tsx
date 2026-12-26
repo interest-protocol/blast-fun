@@ -114,10 +114,10 @@ test("choosing a signer stays explicit and an ambiguous buy prevents selling", (
   assert.equal(choosing.bridges, 0);
   const state = { phase: "ambiguous", input, attempt: 1, digest: "fixture-digest", reason: "submission-unknown", message: "Check the submitted transaction." } as ActionState<CurveTradeInput>;
   const ambiguous = render(state);
-  assert.match(ambiguous.text, /Check transaction/);
+  assert.deepEqual(main(ambiguous.html), { words: "Checking your last buy", off: true, busy: true });
   assert.doesNotMatch(ambiguous.text, /Review buy|Buy and sign/);
   const sell = render(state, { direction: "sell" });
-  assert.equal(main(sell.html).words, "Check your buy first");
+  assert.deepEqual(main(sell.html), { words: "Checking your last buy", off: true, busy: true });
 });
 
 

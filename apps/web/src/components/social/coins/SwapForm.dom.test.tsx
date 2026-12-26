@@ -389,7 +389,7 @@ test("a rejected trade releases the busy controls and asks the person to check t
   }
 });
 
-test("a declined signature keeps its line and lets the same amount be pressed again", async () => {
+for (const [code, message] of [["rejected", "You didn’t confirm it. Nothing was sent."], ["not_sent", "Another trade is still open in your wallet. Nothing was sent."]] as const) test(`${code}: the line stays and the same amount can be pressed again`, async () => {
   const inCoin = FIXTURE_COINS[1]!;
   const outCoin = FIXTURE_COINS[0]!;
   const quote = fixtureQuote({ in_coin: inCoin.coinType, out_coin: outCoin.coinType, side: "sell", amount_in: "100000000000" }, FIXTURE_COINS, DEFAULT_SWAP_MODE, Date.now());
@@ -405,15 +405,15 @@ test("a declined signature keeps its line and lets the same amount be pressed ag
         inCoin={inCoin} outCoin={outCoin} field={typedAmount("100", inCoin.decimals)}
         onField={() => undefined} detail={false} onDetail={() => undefined}
         onFlip={() => undefined} onPick={() => undefined} hidden={false} walletFee="sponsored"
-        trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { calls += 1; return { status: "failed", code: "rejected", message: "You didn’t confirm it. Nothing was sent." }; } }}
+        trading={{ signedIn: true, onSignIn: () => undefined, listCoins: async () => [], requestQuote: async () => ({ status: "ok", body: quote, httpStatus: 200 }), trade: async () => { calls += 1; return { status: "failed", code, message }; } }}
       />,
     )));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
     await pressTrade(button, client);
     assert.equal(calls, 1);
-    assert.match(container.querySelector('section [role="status"]')!.textContent!, /You didn’t confirm it/);
-    assert.equal(container.querySelector('[role="alert"]'), null, "a no in the wallet is a calm status, not an alert");
+    assert.ok(container.querySelector(code === "rejected" ? 'section [role="status"]' : '[role="alert"]')?.textContent?.includes(message));
+    if (code === "rejected") assert.equal(container.querySelector('[role="alert"]'), null, "a no in the wallet is a calm status, not an alert");
     assert.equal(isOff(button), false, "nothing was sent, so the button stays on");
     await pressTrade(button, client);
     assert.equal(calls, 2, "a second press asks the wallet again");

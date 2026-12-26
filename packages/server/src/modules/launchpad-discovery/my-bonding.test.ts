@@ -104,7 +104,7 @@ test("account discovery derives commitment server-side, validates linked wallet,
       (path) =>
         path.includes(`creator=${wallet}`) &&
         path.includes(`account_commitment=${"07".repeat(32)}`) &&
-        !path.includes("exclude_quote="),
+        path.includes("exclude_quote="),
     ),
   );
   const body = await answer.text();

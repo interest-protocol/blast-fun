@@ -54,6 +54,28 @@ test("a new device verifies the owning draft’s creation digest without prepari
   assert.deepEqual(await launchReceipt(checkpoint({ ...saved, digest: "invalid" }), progress), { launchId });
 });
 
+test("a launch signed here that landed is found after another device replaced it", async () => {
+  const pkg = `0x${"a1".repeat(32)}`;
+  const launchId = `0x${"b1".repeat(32)}`;
+  const bytes = Uint8Array.of(1, 2, 3);
+  const digest = TransactionDataBuilder.getDigestFromBytes(bytes);
+  const replacement = TransactionDataBuilder.getDigestFromBytes(Uint8Array.of(4, 5, 6));
+  const client = { core: { async getTransaction({ digest: asked }: { digest: string }) {
+    if (asked !== digest) throw new TransactionError("notFound", asked);
+    return { $kind: "Transaction", Transaction: {
+      digest,
+      effects: { status: { success: true }, changedObjects: [{
+        idOperation: "Created", objectId: launchId, outputOwner: { $kind: "Shared", Shared: { initialSharedVersion: "21" } },
+      }] },
+      objectTypes: { [launchId]: `${pkg}::launch::Launch<${pkg}::coin::COIN,0x2::sui::SUI>` },
+    } };
+  } } } as unknown as ClientWithCoreApi;
+  const saved = JSON.stringify({ version: 1, transactions: { create_launch: { digest, package: pkg, bytes: toBase64(bytes) } } });
+  const storage = { getItem: () => saved, setItem: () => assert.fail(), removeItem: () => assert.fail() };
+  const input = { creator: CREATOR, draftId: "draft", version: 1, storage, client };
+  assert.deepEqual(await launchReceipt(input, { creator: CREATOR, create_launch: { digest: replacement, package: pkg } }), { launchId });
+});
+
 /** A transaction already resolved by the server: only its gas budget matters here. */
 function planned(budget: bigint | null): Transaction {
   const transaction = new Transaction();
@@ -111,6 +133,8 @@ test("a refused launch step says what happened and what to do, and never credits
   assert.equal(refusalMessage("dry_run_failed", {}), "Sui would reject this launch, so nothing was signed. Check your first buy and amounts, then retry.");
   assert.equal(refusalMessage("rate_limited", { reason: "daily_limit" }), "You’ve reached today’s launch limit. Try again after 00:00 UTC.");
   assert.equal(refusalMessage("budget_exceeded", {}), "Launching is limited right now. Try again shortly.");
+  // The coin exists and only its next step has to wait: that is not a failure.
+  assert.equal(refusalMessage("service_unavailable", { reason: "step_saved" }), "This step is taking longer than usual. Resume to go on.");
   // The creator pays launch gas (owner ruling 2026-12-05), so no launch copy offers a Blast-paid fee.
   for (const code of ["insufficient_gas", "dry_run_failed", "rate_limited", "budget_exceeded", "service_unavailable", "anything_else"]) {
     assert.doesNotMatch(refusalMessage(code, {}), /Blast-paid|Blast pays|we pay/i);

@@ -12,6 +12,8 @@ export interface PoolSettings extends TransactionTimeouts {
   readonly queryTimeoutMs?: number;
   readonly idleTimeoutMs: number;
   readonly max: number;
+  /** Every transaction on the pool is read-only unless it says otherwise. */
+  readonly readOnly?: boolean;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;

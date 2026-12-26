@@ -81,7 +81,7 @@ export function VestingCarousel({ rows, now }: Readonly<{
           aria-label={`${amount} ${symbol} locked · ${role ? role + " · " : ""}Schedule ${shortAddress(coin.schedule_id, 6, 4)}`}
           href={vestingPath(coin.schedule_id)}>
           <span className={styles.name}>
-            <CoinMark showInitial coin={{ key: coin.coin_type, symbol, iconUrl: coin.coin_icon_url }} size={32} />
+            <CoinMark coin={{ key: coin.coin_type, symbol, iconUrl: coin.coin_icon_url }} size={32} />
             <b>{symbol}</b><ScheduleIcon name="open" />
           </span>
           <span className={styles.caption}><LockIcon />Locked

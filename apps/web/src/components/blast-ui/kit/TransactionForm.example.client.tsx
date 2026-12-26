@@ -98,8 +98,9 @@ const STORIES = {
   },
   presale: {
     "aria-label": "Buy allocation", action: { verb: "Buy allocation · 50 SUI", onPress: act },
-    inputs: <Pay initialAmount="50" balance="140.1 SUI" id="tf-presale" usd="≈ $160.00" />,
-    facts: [{ label: "If it closed now", value: "≈ 1.2M STONE" }, { label: "Locked until it closes", value: "28 Dec, 18:00" }, { label: "SUI not used", value: "Refunded" }, { label: "If it misses the target", value: "Full refund" }, { label: "Tokens unlock", value: "At launch" }],
+    inputs: <Pair><Pay initialAmount="50" balance="140.1 SUI" id="tf-presale" usd="≈ $160.00" /><Get amount="≈ 1.2M" coin="STONE" usd="If it closed now" /></Pair>,
+    facts: [{ label: "Filled now", value: "80%, rest refunded", tone: "warn" }, { label: "Locked", value: "Until close, 3d 4h" }, { label: "Tokens unlock", value: "At launch" }, { label: "If target missed", value: "Full refund" }, BLAST_PAYS],
+    details: [{ label: "Minimum", value: "1 SUI" }, { label: "Wallet limit", value: "500 SUI" }, { label: "Entry MCap", value: "$1.2M" }, { label: "Launch MCap", value: "$1.8M" }],
   },
   boost: {
     "aria-label": "Boost X69", action: { verb: "Pay 25 SUI", onPress: act },

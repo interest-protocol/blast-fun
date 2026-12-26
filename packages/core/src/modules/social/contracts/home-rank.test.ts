@@ -9,12 +9,14 @@ const row: HomeRankSnapshot["rows"][number] = {
   trade_scope: "cetus_bluefin", trades: 0, traders: 0,
 };
 const snapshot: HomeRankSnapshot = {
-  kind: "home_trending_1h", revision: 1, clock_ms: 0, dex_clock_ms: null, market_checkpoint: 0, presale_checkpoint: 0, total: 1, rows: [row],
+  kind: "home_discover_24h", revision: 1, clock_ms: 0, dex_clock_ms: null, market_checkpoint: 0, presale_checkpoint: 0, total: 1, rows: [row],
 };
 
 test("the bounded snapshot distinguishes physical trades, unavailable traders and activity", () => {
   assert.ok(homeRankSnapshotSchema.safeParse(snapshot).success);
-  for (const patch of [{ trade_scope: null }, { trades: 3, traders: 0 }, { trades: null, traders: 0 }, { volume_usd: null }]) {
+  assert.ok(homeRankSnapshotSchema.safeParse({ ...snapshot, rows: [{ ...row, trades: 3, traders: null, trade_sides: { buys: 1, sells: 2 } }] }).success);
+  for (const patch of [{ trade_scope: null }, { trades: 3, traders: 0 }, { trades: null, traders: 0 }, { volume_usd: null },
+    { trade_sides: { buys: 1, sells: 0 } }, { trades: null, trade_scope: null, traders: null, trade_sides: { buys: 0, sells: 0 } }]) {
     assert.equal(homeRankSnapshotSchema.safeParse({ ...snapshot, rows: [{ ...row, ...patch }] }).success, false);
   }
   assert.equal(homeRankSnapshotSchema.safeParse({ ...snapshot, revision: Number.MAX_SAFE_INTEGER + 1 }).success, false);

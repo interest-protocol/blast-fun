@@ -57,12 +57,7 @@ try {
       NODE_ENV: "development",
       PORT: String(port),
       ANALYTICS_DASHBOARD_ORIGIN: `http://127.0.0.1:${port}`,
-      ANALYTICS_SESSION_KEY: Buffer.alloc(32, 7).toString("base64url"),
-      ANALYTICS_API_URL: "http://127.0.0.1:1",
       ANALYTICS_OVERVIEW_TOKEN: "artifact-fixture-token-32-characters",
-      ANALYTICS_API_TOKEN: "artifact-fixture-token-32-characters",
-      ANALYTICS_ACCESS_DATABASE_URL:
-        "postgres://disposable@127.0.0.1:1/no_database",
     },
   });
   const deadline = Date.now() + 5000;
@@ -76,29 +71,25 @@ try {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
-  const signIn = await fetch(`http://127.0.0.1:${port}/`);
-  if (signIn.status !== 200)
-    throw new Error("Standalone sign-in must return 200");
-  assert.match(await signIn.text(), /One-time password/);
+  const origin = `http://127.0.0.1:${port}`;
+  const page = await fetch(origin);
+  if (!page.ok) throw new Error(`Dashboard returned HTTP ${page.status}`);
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("set-cookie"), null);
+  assert.match(await page.text(), /Total trading volume/);
+  assert.equal((await fetch(origin + "/api/summary")).status, 404);
+  assert.equal((await fetch(origin + "/sign-in.html")).status, 404);
   assert.equal(
-    (await fetch(`http://127.0.0.1:${port}/api/summary`)).status,
-    401,
+    (await fetch(origin + "/generated/aggregate-contract.ts")).status,
+    404,
   );
+  assert.equal((await fetch(origin + "/fonts/geist.woff2")).status, 200);
   assert.equal(
-    (await fetch(`http://127.0.0.1:${port}/api/overview`)).status,
-    401,
-  );
-  assert.equal(
-    (await fetch(`http://127.0.0.1:${port}/generated/aggregate-contract.ts`))
-      .status,
-    401,
-  );
-  assert.equal(
-    (await fetch(`http://127.0.0.1:${port}/fonts/geist.woff2`)).status,
-    200,
+    (await fetch(origin + "/auth/login", { method: "POST" })).status,
+    405,
   );
   console.log(
-    "PASS: isolated prepared artifact starts and gates private content without workspace paths or a database",
+    "PASS: isolated public dashboard works without credentials or a database and serves only its declared routes",
   );
 } finally {
   if (child && child.exitCode === null) {

@@ -6,16 +6,15 @@ import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
-import { CurrentMap } from "./CurrentMap.tsx";
+import { CurrentMap, useCountingHolders } from "./CurrentMap.tsx";
 import { useCoinLinks, useInView } from "./coin-linked-holders.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
-import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
+import { NO_VALUE } from "@blast/core/web/format.ts";
 import { HoldersShortcut } from "#web/components/blast-ui/blocks/coin/HoldersShortcut.tsx";
 import { CurveSplit } from "./CurveSplit.tsx";
 import { RecipientAddress } from "./RecipientAddress.tsx";
 import { LiveFigureCue } from "#web/components/blast-ui/LiveFigureCue.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { saveListContent, useListContent, type ListVisit } from "#web/components/blast-ui/list-restoration.ts";
 import { TradeListRequested } from "#web/components/launchpad/activity/trade-list-requested.ts";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
@@ -24,6 +23,7 @@ import { numberTiming, type NumberTiming } from "./number-timing.ts";
 export { ChartCard } from "#web/components/blast-ui/blocks/coin/CoinTerminal.tsx";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { checkLabel, checkNote, judgedChecks, type CheckStats } from "./coin-risk.ts";
+import { rowFacts } from "./coin-market-facts.ts";
 import { SERVICES_RULE, STAT_WORD, TOP10_NOTE, TOP10_SERVICES_WORD, type CoinStat } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import { SupplyBar } from "#web/components/blast-ui/blocks/coin/SupplyBar.tsx";
 import { HoldersMapSwitch, LinkedCheckRow, type HoldersView } from "#web/components/blast-ui/blocks/coin/LinkedWallets.tsx";
@@ -62,7 +62,7 @@ export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: Nu
 export const ABSENT = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
 
 export function MarketOverview({
-  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing, facts: given,
+  fdv, fdvFigure, fdvTiming, holders, holdersFigure, volume, volumeFigure, supply, venue, tradeId = null, timing, facts: given, inHeader = false,
 }: Readonly<{
   fdv?: string | null; fdvFigure?: ReactNode; fdvTiming?: NumberTiming;
   holders?: number | null; holdersFigure?: ReactNode;
@@ -76,6 +76,8 @@ export function MarketOverview({
    * the two screens cannot drift apart in how a figure is drawn -- only in which figures they show.
    */
   facts?: readonly MarketFact[];
+  /** The desktop header shows some of `facts` (`HEADER_FACT_LABELS`), so they leave the row. */
+  inHeader?: boolean;
 }>) {
   const fdvLabel = fdv == null ? null : readableUsd(fdv);
   const fdvValue = fdvLabel === null ? fdvFigure : <LiveFigureCue tradeId={tradeId} value={fdvLabel}>{fdvFigure ?? fdvLabel}</LiveFigureCue>;
@@ -93,11 +95,11 @@ export function MarketOverview({
   // read lands and the chart under it never moves. Only a cell this coin can never fill (`null`)
   // goes. The default row keeps dropping both, which is what a sale's row has always done with a
   // DEX it has no venue for, and what the screens built on it are written against.
-  const available = given ? given.filter(({ value }) => value !== null) : facts.filter(({ value }) => value != null);
-  if (available.length === 0) return null;
+  const { cells, moved } = rowFacts(given ?? facts.filter(({ value }) => value != null), inHeader);
+  if (cells.length === 0) return null;
   return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
-    <dl className={styles.stats}>
-      {available.map(({ label, value, timing: factTiming, note }) => <Fact key={label} label={label} note={note} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
+    <dl className={styles.stats} data-moved-facts={moved}>
+      {cells.map(({ label, value, timing: factTiming, note }) => <Fact key={label} label={label} note={note} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }
@@ -130,7 +132,6 @@ function netText(pressure: Pressure): string {
 }
 
 export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }>) {
-  const { amountsHidden } = useShellPrefs();
   // Reserved by building the same band, not by a height typed in: an empty track (no fill, so it
   // cannot read as "balanced") and a blank row of the same shape, so the two states measure alike
   // whatever the font does.
@@ -167,14 +168,14 @@ export function PressureBar({ pressure }: Readonly<{ pressure: Pressure | null }
     </svg>
     <p className={styles.pressureRow}>
       <span className={styles.pressureBuySide}>
-        Buying <b>{amountsHidden ? HIDDEN_AMOUNT : readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
+        Buying <b>{readableUsd(String(pressure.bought))}</b><span className={styles.pressureWallets}>{pressure.buyers.toLocaleString("en-US")} {pressure.buyers === 1 ? "wallet" : "wallets"}</span>
       </span>
       {/* The board's middle figure: which way the window leaned, in dollars, and which window it is.
           The amounts either side say how the window split; this says how much it was, and a
           window named here cannot be mistaken for the range the chart happens to be showing. */}
-      <span className={styles.pressureNet}>{amountsHidden ? HIDDEN_AMOUNT : netText(pressure)} · {pressure.window}</span>
+      <span className={styles.pressureNet}>{netText(pressure)} · {pressure.window}</span>
       <span className={styles.pressureSellSide}>
-        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{amountsHidden ? HIDDEN_AMOUNT : readableUsd(String(pressure.sold))}</b> Selling
+        <span className={styles.pressureWallets}>{pressure.sellers.toLocaleString("en-US")} {pressure.sellers === 1 ? "wallet" : "wallets"}</span><b>{readableUsd(String(pressure.sold))}</b> Selling
       </span>
     </p>
     {/* A trade the read could not price is left out of the split rather than counted as nothing, and
@@ -332,6 +333,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
   const view = own ?? (arrival.view ? "map" : "list");
   const shown = active && view === "map";
   const read = useCoinLinks(coinType, expected, shown, dev, shown);
+  const counting = useCountingHolders(coinType, shown && !read.links && (!read.pending || read.retrying === true));
   // A shared map sits under the chart, so its link goes to it once. After List or Map is pressed the page is the reader's.
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => { if (arrival.view && arrival.link) top.current?.scrollIntoView({ block: "start" }); }, [arrival]);
@@ -339,7 +341,7 @@ function HoldersWithMap({ coinType, expected, units, dev, active, location: { ar
     setChosen({ visit: arrival.id, view: next });
     show(next === "map" ? WHOLE_MAP : null);
   }
-  return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
+  return <HoldersMapSwitch ref={top} view={view} onView={choose} read={read} units={units} counting={counting} arrival={own ? { id: arrival.id, view: null } : arrival} onShown={show}
     activity={shown && expected && read.links?.coin === coinType && read.links.balanceHistory !== "snapshot" && !read.failed
       ? <GroupVisits links={read.links} expected={expected} units={units} /> : null}
     balances={shown ? <CurrentMap key={coinType} coinType={coinType} units={units} /> : null}>{children}</HoldersMapSwitch>;
@@ -407,7 +409,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
     if (tabs.some(([key]) => key === saved)) activate(saved);
   }, { visit });
   return <section className={styles.card} aria-label="Trading activity" data-coin-surface={coin ? "" : undefined}>
-    <UnderlineTabs<ActivityTab> label="Trading activity" className={vestings ? styles.vestingTabs : undefined} instant panelGroup={id}
+    <UnderlineTabs<ActivityTab> label="Trading activity" className={clsx(styles.activityTabs, vestings && styles.vestingTabs)} instant panelGroup={id}
       tabs={tabs.map(([key]) => key)} names={ACTIVITY_NAMES}
       shortNames={{ top: "Traders" }} tab={tab} onTab={select} />
     {tabs.map(([key]) => <div className={styles.activityPanel} tabIndex={0} data-activity-panel={key} key={key} hidden={tab !== key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}>

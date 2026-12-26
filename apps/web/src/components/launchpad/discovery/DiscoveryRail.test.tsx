@@ -104,7 +104,7 @@ test("the rail offers exactly New, Near graduation and Graduated, explains the o
   const views = [...html.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]+)<\/button>/g)].map((match) => [match[2], match[1]]);
   assert.deepEqual(views, [["New", "true"], ["Near graduation", "false"], ["Graduated", "false"]]);
   assert.doesNotMatch(text(html), /\bHot\b|Trending/i);
-  assert.match(text(html), /Newest launch first, by creation checkpoint\./);
+  assert.match(text(html), /Newest launch first\./);
   assert.match(text(html), /Loading launches/);
 });
 

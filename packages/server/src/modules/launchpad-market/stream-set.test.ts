@@ -47,7 +47,7 @@ function harness(options: { maxClients?: number; prices?: DisplayPriceReader } =
     sockets.push(new Socket());
     return sockets.at(-1)!;
   }, { network: "mainnet", deployment: fingerprint }, options.prices, options.maxClients);
-  const join = (query: string, wideSets = false) => {
+  const join = (query: string) => {
     const events: Event[] = [];
     const sink = { full: false };
     const result = relay.subscribe(new Request(`https://frontend.test/api/launchpad/market/stream?${query}`), {
@@ -58,7 +58,7 @@ function harness(options: { maxClients?: number; prices?: DisplayPriceReader } =
         return true;
       },
       close: () => {},
-    }, { wideSets });
+    });
     assert.ok(!(result instanceof Response), "admitted");
     /** The browser stops reading: the next send is refused and the relay drops the client. */
     const fill = () => { sink.full = true; };
@@ -156,6 +156,50 @@ test("fits() has no client term and judges the shared tables after removals", ()
   for (const client of clients) client.sub.stop();
 });
 
+test("a reader that names a higher topic limit lets one gateway hold that many pools, less eight, and an older one 192", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const { relay, sockets, join, ops } = harness();
+  for (let tab = 0; tab < 192; tab++) join(`pool=${key(100 + tab)}`);
+  assert.equal(relay.fits([A], []), false, "192 until the reader says more");
+  sockets[0]!.receive({ type: "hello", protocol: 1, provenance: provenance(1), max_topics: 300 });
+  sockets[0]!.receive({ type: "pong" });
+  const newer = Array.from({ length: 100 }, (_, index) => {
+    assert.equal(relay.admits([key(292 + index)], []), true, `pool ${index + 193}`);
+    return join(`pool=${key(292 + index)}`);
+  });
+  for (let pool = 0; pool < 292; pool++) sockets[0]!.receive(snapshot(key(100 + pool), 10));
+  assert.equal(relay.admits([A], []), false, "a 293rd pool");
+  assert.equal(relay.admits([key(100)], []), true, "a pool it holds already");
+  sockets[0]!.drop();
+  t.mock.timers.tick(400);
+  sockets[1]!.receive({ type: "hello", protocol: 1, provenance: provenance(1) });
+  // An older reader takes 200: it is asked for the 192 pools of the oldest tabs, and the other tabs reconnect.
+  assert.deepEqual(ops(sockets[1]!).flatMap(({ topics }) => topics), [...Array.from({ length: 192 }, (_, pool) => `pool:${key(100 + pool)}`), "activity"]);
+  assert.ok(newer.every(({ events }) => events.at(-1)?.event === "resync"));
+  assert.equal(relay.admits([key(100)], []), true, "a pool it still holds");
+  assert.equal(relay.admits([A], []), false);
+});
+
+test("a reader that names a low topic limit is not sent more, and one with no room at all keeps nobody out once it has some", (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
+  const low = harness();
+  low.join(`pool=${A}`);
+  low.sockets[0]!.receive({ type: "hello", protocol: 1, provenance: provenance(1), max_topics: 20 });
+  const pools = Array.from({ length: 12 }, (_, index) => key(100 + index));
+  assert.equal(low.relay.fits(pools.slice(1), []), true);
+  assert.equal(low.relay.fits(pools, []), false, "20 less eight");
+
+  const none = harness();
+  const browser = none.join(`pool=${A}`);
+  none.sockets[0]!.receive({ type: "hello", protocol: 1, provenance: provenance(1), max_topics: 4 });
+  assert.equal(browser.events.at(-1)?.event, "resync");
+  assert.equal(none.relay.admits([A], []), true, "only a new hello can tell");
+  const back = none.join(`pool=${A}`);
+  none.hello(none.sockets[1]!);
+  none.sockets[1]!.receive(snapshot(A, 10));
+  assert.equal(back.events.at(-1)?.data.state, "live");
+});
+
 test("a pool added while the upstream reconnects is subscribed on the next hello and fences", (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"] });
   const { sockets, join, hello, seen, ops } = harness();
@@ -192,40 +236,6 @@ test("presale P1 -> P2 -> none moves the client and pongs the new presale", () =
   sockets[0]!.receive(swap(P2, 23));
   assert.deepEqual(presales(), [P1, P2]);
   assert.equal(pongs().length, before + 1, "no pong for a removal");
-  client.sub.stop();
-});
-
-test("only scoped sockets see wide sets before and after the reader comes online", () => {
-  const { sockets, join, hello } = harness();
-  const pair = () => [join("activity=true"), join("activity=true", true)];
-  const early = pair();
-  hello(sockets[0]!);
-  for (const clients of [early, pair()]) {
-    const flags = clients.map(({ events }) => events.find(({ data }) => data.type === "hello")?.data.wide_sets);
-    assert.deepEqual(flags, [undefined, true]);
-    for (const client of clients) client.sub.stop();
-  }
-});
-
-test("a full grid receives every visible price in bounded frames from one read", async (t) => {
-  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
-  const priceCoins = Array.from({ length: 52 }, (_, i) => `0x${i.toString(16).padStart(64, "0")}::coin::COIN`);
-  const prices = priceCoins.map((coin_type) => ({ coin_type, usd_price: "0.05", as_of_ms: 10_000 }));
-  let reads = 0;
-  const { sockets, join, hello } = harness({ prices: async () => ({ checkpoint: ++reads, prices }) });
-  const client = join("activity=true", true);
-  hello(sockets[0]!);
-  client.sub.set({ pools: [], priceCoins, presale: null });
-  t.mock.timers.tick(1);
-  await new Promise((resolve) => setImmediate(resolve));
-  const batches = client.events.filter(({ event }) => event === "prices").map(({ data }) => data.prices as typeof prices);
-  assert.equal(reads, 1);
-  assert.deepEqual(batches.map((batch) => batch.length), [20, 20, 12]);
-  assert.deepEqual(batches.flat(), prices);
-  const absent = prices.pop()!;
-  t.mock.timers.tick(1_001);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(client.events.filter(({ event }) => event === "price_status").at(-1)?.data, { missing: [absent.coin_type] });
   client.sub.stop();
 });
 
@@ -328,4 +338,28 @@ test("a full price table still admits a pool with Create's quote coin, and refus
   assert.equal(relay.admits([A], [coin("9")]), false, "the table is full for any other coin");
   assert.equal(relay.admits([A], [SUI_COIN_TYPE, USDC_COIN_TYPE]), true, "a coin page's pool and quote coins open");
   for (const client of clients) client.sub.stop();
+});
+
+test("a heartbeat tells price tabs our data's time while prices are quiet, and others stay empty", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: 50_000 });
+  const price = { coin_type: coin("5"), usd_price: "2", as_of_ms: 40_000 };
+  const { sockets, join, hello } = harness({ prices: async () => ({ checkpoint: 9, checkpoint_ms: 49_000, prices: [price] }) });
+  const priced = join(`activity=true&price_coin=${price.coin_type}`);
+  const plain = join("activity=true");
+  hello(sockets[0]!);
+  const beat = async () => {
+    for (let tick = 0; tick < 4; tick += 1) {
+      t.mock.timers.tick(1_000);
+      await new Promise(setImmediate);
+    }
+    sockets[0]!.receive({ type: "pong", activity_checkpoint: 4 });
+    return [priced, plain].map(({ events }) => events.filter(({ event }) => event === "heartbeat").at(-1)?.data);
+  };
+  await beat();
+  const [withTime, without] = await beat();
+  assert.deepEqual(withTime, { prices: { checkpoint: 9, checkpoint_ms: 49_000, sent_ms: 58_000 } });
+  assert.deepEqual(without, {});
+  assert.equal(priced.events.filter(({ event }) => event === "prices").length, 1, "the price itself was sent once");
+  priced.sub.stop();
+  plain.sub.stop();
 });

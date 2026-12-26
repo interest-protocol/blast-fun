@@ -38,6 +38,6 @@ export function CoinPromotionsExample({ symbol = "X69", boost = {}, name = {}, o
     ({ price, open: open === kind, onOpenChange: (next) => setOpen(next ? kind : null), children: open === kind ? form : null });
   const until = isCase(boost) && boost.until ? "24 Dec, 17:20" : null;
   return <CoinPromotions symbol={symbol}
-    boost={isCase(boost) ? boostStatus(boost, sale("boost", SUI_PRICE, <BoostFormExample until={until} onDone={() => setOpen(null)} />)) : boost}
+    boost={isCase(boost) ? boostStatus(boost, sale("boost", SUI_PRICE, <BoostFormExample until={until} />)) : boost}
     name={isCase(name) ? nameStatus(name, sale("name", NAME_PRICE, <CoinNameExample />)) : name} />;
 }

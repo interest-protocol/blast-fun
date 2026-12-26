@@ -3,11 +3,12 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { Params } from "@blast/core/modules/social/presales/sql.ts";
 import { SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { namedWalletsOfSql, namedWalletsSql } from "@blast/core/modules/social/read-model/naming.ts";
+import { identitySql, namedWalletsOfSql, namedWalletsSql } from "@blast/core/modules/social/read-model/naming.ts";
 import { tinyTradeSql, tradeUnderUsdSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
-import { appNewCurveSources, homeDiscoverCoinSources, homeListCoinSources, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources } from "@blast/server/modules/social/home/sources.ts";
+import { UNSOLD_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
+import { homeDiscoverCoinSources, homeExactCoinSources, HOME_FILLING_CURVE_SOURCES, HOME_LANE_CURVE_SOURCES, homeListCoinSources, homeClosestCurveSources, homeNewCoinSources, homeTrendingCoinSources, priceOnlyCoinSource } from "@blast/server/modules/social/home/sources.ts";
 
 import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 
@@ -18,7 +19,8 @@ import { HOME_KINDS, HOME_WINDOW_MS, type HomeTrendingWindow } from "@blast/core
  *    every scan (trades by the market pipeline's checkpoint, presale kinds by
  *    the presale pipeline's) and set the chain clock the windows end at.
  * 2. `win`: the window's activity rows, a range of blast-infra's
- *    `(timestamp_ms DESC)` index, kept to the kinds asked for.
+ *    `(timestamp_ms DESC)` index, kept to the kinds asked for, without what a
+ *    swap's route kept or sent on (`UNSOLD_LEFTOVER`): it is no trade.
  * 3. `rows`: those rows attributed to a sale (`sale`): a row with a
  *    `presale_id` by it, a trade without one by its coin, through the shown coin sources so a hidden sale’s rows never count
  *    (T-043). Discover also includes standalone vault coin identities.
@@ -43,7 +45,12 @@ type BoundsRow = {
   has_tracked_dex_volume: boolean;
   has_coin_dex_volume: boolean;
   has_dex_trade_sides: boolean;
+  has_pool_sides: boolean;
+  has_wallet_services: boolean;
 };
+
+/** Whether this reader may read blast-infra's wallet services list yet (`HomeBounds.hasWalletServices`). */
+export const HAS_WALLET_SERVICES_SQL = "coalesce(has_table_privilege(to_regclass('chain_read_v1.wallet_services'), 'SELECT'), false)";
 
 const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_checkpoint, presale_timestamp_ms,
   to_regclass('chain_read_v1.dex_swap_volume') IS NOT NULL
@@ -52,7 +59,9 @@ const BOUNDS_SQL = `SELECT market_checkpoint, market_timestamp_ms, presale_check
   to_regclass('chain_read_v1.dex_swap_volume_coin_coverage') IS NOT NULL AS has_coin_dex_volume,
   EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
     WHERE attrelid = to_regclass('chain_read_v1.dex_swap_volume')
-      AND attname = 'trade_side' AND attnum > 0 AND NOT attisdropped) AS has_dex_trade_sides
+      AND attname = 'trade_side' AND attnum > 0 AND NOT attisdropped) AS has_dex_trade_sides,
+  coalesce(has_table_privilege(to_regclass('chain_read_v1.pool_activity_sides'), 'SELECT'), false) AS has_pool_sides,
+  ${HAS_WALLET_SERVICES_SQL} AS has_wallet_services
 FROM chain_read_v1.watermark`;
 assertChainReadThroughViews(BOUNDS_SQL);
 
@@ -63,13 +72,25 @@ export type HomeBounds = Readonly<{
   clockMs: number;
   /** The market pipeline's time, never past the server's clock: trades are read up to it. */
   marketClockMs?: number;
-  /** The presale pipeline's time, never past the server's clock. */
   presaleClockMs?: number;
   /** DEX volume ends at the market pipeline's time once its projection exists on the replica. */
   dexClockMs?: number;
   hasTrackedDexVolume?: boolean;
   hasCoinDexVolume?: boolean;
+  /** The swap view carries each swap's direction (`trade_side`), so a count can carry its buy/sell split. */
   hasDexTradeSides?: boolean;
+  /**
+   * This reader may read blast-infra's per-pool minute sides (`chain_read_v1.pool_activity_sides`), so a trading
+   * coin's net comes from them. A rollback of that view (blast-infra docs/deploy.md) turns it off.
+   */
+  hasPoolSides?: boolean;
+  /**
+   * This reader may read blast-infra's wallet services list (`chain_read_v1.wallet_services`: Blast's own wallets,
+   * burn addresses, routers, exchanges), so the Top 10 figure leaves those wallets out (`holderBalanceSql`) and
+   * holder lists tag them.
+   * Until blast-infra publishes the view, or after it revokes the reader's SELECT, they count as before.
+   */
+  hasWalletServices?: boolean;
 }>;
 
 /** The watermark's bounds, or `service_unavailable` when a pipeline has committed nothing readable. */
@@ -86,6 +107,8 @@ export async function readHomeBounds(db: ReadableDatabase, nowMs: number): Promi
     clockMs: Math.min(nowMs, Math.max(presaleMs, marketMs)),
     marketClockMs: Math.min(nowMs, marketMs),
     presaleClockMs: Math.min(nowMs, presaleMs),
+    ...(row.has_pool_sides && row.market_timestamp_ms !== null && { hasPoolSides: true }),
+    ...(row.has_wallet_services && { hasWalletServices: true }),
     ...(row.has_dex_volume && row.market_timestamp_ms !== null ? {
       dexClockMs: Math.min(nowMs, marketMs),
       hasTrackedDexVolume: row.has_tracked_dex_volume,
@@ -105,7 +128,7 @@ export function homeSpan(window: HomeTrendingWindow, bounds: HomeBounds): HomeSp
 /**
  * Which markets a read attributes: public Discover (`almost`: only its
  * Graduating curves, `homeClosestCurveSources`, the ones traded
- * in its span first; `progress`: the app Home's Graduating curves; `launched`: only the coins launched after `fromMs`,
+ * in its span first; `filling`: the app Home's curves, the fullest of each lane or, for a filtered one, every curve still filling; `launched`: only the coins launched after `fromMs`,
  * `homeNewCoinSources`), all shown sales, or
  * specific markets. `includeStandalone` widens `all` and `ids` from shown
  * presales to every listed coin (`homeListCoinSources`: presales, launch
@@ -128,20 +151,14 @@ type SelectedSale = Readonly<{
   lifecycle: string;
 }>;
 
-/** The presales not trading yet that a Discover read lists: Trending's (`presaleScopeSql`), or only the ones `raising` now (`raisingPresaleSql`). */
-type ScopedPresales = Readonly<{ clockMs: number; fromMs: number; raising: boolean }>;
-
 export type SaleScope =
-  | Readonly<{ kind: "discover"; almost?: TradedCurves; progress?: CurveProgress; appNew?: { filtered: boolean }; launched?: Readonly<{ fromMs: number; allRecent?: boolean }>; presales?: ScopedPresales; curves?: TradedCurves }>
+  | Readonly<{ kind: "discover"; almost?: TradedCurves; filling?: "lanes" | "all"; launched?: Readonly<{ fromMs: number }>; presales?: Readonly<{ clockMs: number; fromMs: number }>; curves?: TradedCurves }>
   | Readonly<{ kind: "selected"; coins: readonly SelectedSale[]; restrictActivity: boolean }>
   | Readonly<{ kind: "all"; includeStandalone?: boolean }>
-  | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean }>;
-
-/** The app Home's Bonding candidates, ordered by curve fill before the optional limit. */
-export type CurveProgress = Readonly<{ limit: number | null }>;
+  | Readonly<{ kind: "ids"; presaleIds: readonly string[]; includeStandalone?: boolean; exact?: boolean; priceOnly?: boolean }>;
 
 /** Specific markets keyed by presale id or coin type (a key with `::`); any coin type widens the source to every listed coin. */
-export const idsScope = (keys: readonly string[]): SaleScope => ({ kind: "ids", presaleIds: keys, includeStandalone: keys.some((key) => key.includes("::")) });
+export const idsScope = (keys: readonly string[], exact = false): Extract<SaleScope, { kind: "ids" }> => ({ kind: "ids", exact: exact && keys.length === 1, presaleIds: keys, includeStandalone: keys.some((key) => key.includes("::")) });
 
 /** Whose rows a read keeps: everyone, or the wallets the naming rule names for a set of accounts (a viewer's follows). */
 export type ActorScope =
@@ -176,23 +193,13 @@ export const PRESALE_SAVERS = "social_presale_savers";
  * saved it, since creating a sale is free; a live one; and one that ended or
  * was funded inside the window, whose last commits are still traction.
  */
-function presaleScopeSql(alias: string, presales: ScopedPresales, params: Params): string {
+function presaleScopeSql(alias: string, presales: Readonly<{ clockMs: number; fromMs: number }>, params: Params): string {
   const now = `${params.add(presales.clockMs)}::bigint`;
   const from = `${params.add(presales.fromMs)}::bigint`;
   return `(${alias}.presale_id IS NOT NULL AND (
         (${alias}.lifecycle = 'open' AND ${alias}.start_ms > ${now} AND ${alias}.start_ms <= ${now} + ${HOME_UPCOMING_SALE_MS})
         OR (${alias}.lifecycle = 'pending' AND EXISTS (SELECT 1 FROM ${PRESALE_SAVERS} sv WHERE sv.presale_id = ${alias}.presale_id))
         OR (${alias}.lifecycle IN ('open', 'funded') AND ${alias}.start_ms <= ${now} AND ${alias}.end_ms > ${from})))`;
-}
-
-/**
- * The presales on Launches: open and started, or waiting for their pool once the target is reached. How long ago
- * one ended does not matter: until it trades, the lanes are where its backers find it.
- */
-function raisingPresaleSql(alias: string, clockMs: number, params: Params): string {
-  const now = `${params.add(clockMs)}::bigint`;
-  return `(${alias}.presale_id IS NOT NULL AND ${alias}.start_ms <= ${now} AND (${alias}.lifecycle = 'funded'
-        OR (${alias}.lifecycle = 'open' AND (${alias}.end_ms > ${now} OR ${alias}.total_commitments >= ${alias}.raise_target))))`;
 }
 
 /**
@@ -213,17 +220,15 @@ function tradedCurveSql(curves: TradedCurves, params: Params): string {
 }
 
 function discoverSourcesSql(scope: Extract<SaleScope, { kind: "discover" }>, params: Params): string {
-  if (scope.appNew) return appNewCurveSources(`${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`, scope.appNew.filtered);
-  if (scope.progress) return homeClosestCurveSources("FALSE", `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`, scope.progress);
   if (scope.almost) return homeClosestCurveSources(tradedCurveSql(scope.almost, params), `${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text`);
-  if (scope.launched) return homeNewCoinSources(`${params.add(scope.launched.fromMs)}::bigint`, scope.launched.allRecent);
+  if (scope.filling) return scope.filling === "lanes" ? HOME_LANE_CURVE_SOURCES : HOME_FILLING_CURVE_SOURCES;
+  if (scope.launched) return homeNewCoinSources(`${params.add(scope.launched.fromMs)}::bigint`);
   return scope.curves ? homeTrendingCoinSources(tradedCurveSql(scope.curves, params)) : homeDiscoverCoinSources();
 }
 
 export function scopedHomeCoinsSql(scope: SaleScope, params: Params): string {
   if (scope.kind === "discover") {
-    const presales = scope.presales && (scope.presales.raising ? raisingPresaleSql("p", scope.presales.clockMs, params) : presaleScopeSql("p", scope.presales, params));
-    const listed = presales ? `(p.lifecycle = 'migrated' OR ${presales})` : "p.lifecycle = 'migrated'";
+    const listed = scope.presales ? `(p.lifecycle = 'migrated' OR ${presaleScopeSql("p", scope.presales, params)})` : "p.lifecycle = 'migrated'";
     return `(SELECT p.* FROM ${discoverSourcesSql(scope, params)} p
       WHERE ${listed} AND p.quote_type IS DISTINCT FROM ${params.add(CREATE_TEST_SUI_QUOTE_TYPE)}::text)`;
   }
@@ -235,8 +240,11 @@ export function scopedHomeCoinsSql(scope: SaleScope, params: Params): string {
   }
   const sales = `(SELECT p.presale_id AS source_id,p.*,FALSE AS tracked_pool_only FROM ${SHOWN_PRESALES} p)`;
   if (scope.kind === "all") return scope.includeStandalone ? homeListCoinSources() : sales;
-  const source = scope.includeStandalone ? homeListCoinSources() : sales;
-  return `(SELECT p.* FROM ${source} p WHERE p.source_id = ANY(${params.add([...new Set(scope.presaleIds)])}::text[]))`;
+  const standalone = scope.exact ? homeExactCoinSources() : homeListCoinSources();
+  const source = scope.includeStandalone ? standalone : sales;
+  const priceOnly = scope.priceOnly ? priceOnlyCoinSource(scope.presaleIds) : null;
+  return `(SELECT p.* FROM ${source} p WHERE p.source_id = ANY(${params.add([...new Set(scope.presaleIds)])}::text[])${priceOnly ? `
+    UNION ALL ${priceOnly}` : ""})`;
 }
 
 /**
@@ -268,7 +276,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
   const source = scopedHomeCoinsSql(sales, params);
   // A few coins: their own rows through the coin and sale indexes, not the whole window
   // (Graduating: at most `HOME_CLOSEST_CURVES` curves, all without a sale).
-  const fewCoins = (sales.kind === "discover" && (sales.almost || sales.progress || sales.appNew))
+  const fewCoins = (sales.kind === "discover" && (sales.almost || sales.filling))
     ? "AND a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)"
     : ((sales.kind === "discover" && sales.launched) || (sales.kind === "selected" && sales.restrictActivity))
       ? `AND (a.coin_type IN (SELECT hs.coin_type FROM home_sales hs)
@@ -284,7 +292,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
   ${followed}
   home_window AS (
     SELECT a.activity_id, a.checkpoint, a.tx_slot, a.event_slot, a.part, a.kind, a.timestamp_ms, a.digest, a.actor,
-      a.presale_id, a.coin_type, a.quote_type, a.quote_amount, a.coin_amount, a.quote_refund, a.usd_value, a.market_cap_usd,
+      a.presale_id, a.coin_type, a.quote_type, a.quote_amount, a.coin_amount, a.quote_refund, a.usd_value, a.market_cap_usd, a.venue,
       ${tinyTradeSql("a")} AS tiny
     FROM chain_read_v1.activity a
     ${winJoin}
@@ -292,6 +300,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
       AND a.kind = ANY(${kindList}::text[])
       AND a.checkpoint <= CASE WHEN a.kind IN ('presale_commit', 'presale_claim') THEN ${presaleCp}::bigint ELSE ${marketCp}::bigint END
       ${fewCoins}
+      AND NOT ${UNSOLD_LEFTOVER}
       ${tradeFloor}
       ${tinyFloor}
   ),
@@ -306,7 +315,7 @@ export function rowsWithSql(request: RowsRequest, params: Params): string {
   ${namedAfter}
   home_who AS (
     SELECT r.*, n.account_id,
-      CASE WHEN n.account_id IS NULL THEN 'w:' || r.actor ELSE 'a:' || n.account_id::text END AS who
+      ${identitySql("n.account_id", "r.actor")} AS who
     FROM home_rows r
     LEFT JOIN home_named n ON n.address = r.actor AND n.named_from_ms <= r.timestamp_ms
   )`;
@@ -345,6 +354,8 @@ export type SideRow = Readonly<{
   sale_quote_symbol: string;
   sale_quote_decimals: number;
   n: string;
+  /** The trades on the coin's Blast curve, tiny ones too, as the live tape counts. Absent on rows an older server cached. */
+  curve_n?: string;
   atoms: string;
   usd: string | null;
   unpriced: string;
@@ -355,10 +366,10 @@ export type SideRow = Readonly<{
 
 /**
  * Per (sale, who, kind, quote asset): count, exact atoms, priced USD, unpriced rows, tokens and the latest time.
- * Over `keepTiny` rows the count and time skip tiny trades while the sums keep them (volume counts them).
+ * Over `keepTiny` rows the count `n` and the time skip tiny trades; `curve_n` and the sums keep them (volume counts them).
  */
 export const sidesSelect = (extraColumns = "") => `SELECT w.sale, w.who, w.kind, w.quote_type, w.sale_quote, w.sale_quote_symbol, w.sale_quote_decimals,
-      count(*) FILTER (WHERE NOT w.tiny)::text AS n, coalesce(sum(w.quote_amount), 0)::text AS atoms, sum(w.usd_value)::text AS usd,
+      count(*) FILTER (WHERE NOT w.tiny)::text AS n, count(*) FILTER (WHERE w.venue = 'blast_curve')::text AS curve_n, coalesce(sum(w.quote_amount), 0)::text AS atoms, sum(w.usd_value)::text AS usd,
       count(*) FILTER (WHERE w.usd_value IS NULL)::text AS unpriced,
       sum(w.coin_amount)::text AS tokens,
       coalesce(max(w.timestamp_ms) FILTER (WHERE NOT w.tiny), max(w.timestamp_ms))::text AS latest_ms${extraColumns}

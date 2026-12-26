@@ -8,6 +8,7 @@ import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
 import type { CoinsFullnode } from "@blast/server/modules/social/coins/wallet.ts";
+import { publicReplayReader } from "./public-replay.ts";
 import { createSocialWalletPageRoute } from "./wallet-page-route.ts";
 
 const ORIGIN = "https://blast.fun";
@@ -63,6 +64,7 @@ function route(callsign: string | null, node: CoinsFullnode, reads: string[] = [
       : sql.includes("chain_read_v1.watermark") ? [{ first_checkpoint: "1", market_checkpoint: null, presale_checkpoint: null }]
       : []),
     fullnode: () => node,
+    replay: publicReplayReader("wallet", unused),
     now: () => NOW,
   });
 }

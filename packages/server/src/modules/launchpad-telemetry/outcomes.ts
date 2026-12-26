@@ -1,3 +1,25 @@
+/**
+ * Verified launch and Buy outcomes: `POST /api/launchpad/outcomes` and its digest commitments.
+ * Metrics and alerts to watch: docs/launchpad/telemetry.md.
+ *
+ * An outcome is a completed chain event, never a click, a signature or a submitted digest: the
+ * browser sends only `{ kind, launchId, txDigest }`, and the server reads the transaction from its
+ * own node and takes the sender, checkpoint, time and event position from the chain. So the
+ * outcome belongs to the event's sender whoever reports it, and a duplicate or competing report
+ * can never change who or when.
+ *
+ * A visitor is tied to that wallet only by the user's own evidence: a verified Privy session whose
+ * embedded Sui wallet is the sender, or exactly one commitment of the digest that this server
+ * received before the transaction's checkpoint. Nobody can claim another wallet's outcome by
+ * reporting it first or by knowing its digest. Without such evidence the outcome stays
+ * wallet-only, and no answer says whether, or to whom, it was linked.
+ *
+ * Reporting never blocks the product: node reads share a short budget and a small in-flight cap
+ * and refuse rather than queue, Privy is asked only alongside the node read and never refuses a
+ * report, and the browser retries a 503 once. Outcome counts are therefore a lower bound.
+ * The commitment rule compares server receipt time with chain time, so it assumes an
+ * NTP-synchronized server clock; late commitments are counted as a metric.
+ */
 import { safeRouteHandler } from "@blast/core/lib/http-errors.ts";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { defineBlastDeployment } from "@interest-protocol/blast-sdk/deployments";

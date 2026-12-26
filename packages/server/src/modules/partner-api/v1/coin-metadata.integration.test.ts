@@ -36,7 +36,7 @@ test("coin metadata uses the reader and includes confirmed launch details before
       coin_type: external, name: "Coin", symbol: "COIN", icon_url: null, decimals: 9,
       description: 'Coin||{"website":"https://chain.example","twitter":"https://x.com/chaincoin"}',
     }],
-    presales: [sale, { ...sale, presale_id: objectId("1"), quote_type: CREATE_TEST_SUI_QUOTE_TYPE }],
+    presales: [sale, { ...sale, sale_token: coinType("e"), presale_id: objectId("1"), quote_type: CREATE_TEST_SUI_QUOTE_TYPE }],
   });
   await admin.query(`
     INSERT INTO social_sale_metadata (presale_id, site, updated_by_operator, updated_at_ms)
@@ -78,6 +78,7 @@ test("coin metadata uses the reader and includes confirmed launch details before
   assert.equal(saleMetadata?.decimals, sale.sale_decimals);
   assert.equal(saleMetadata?.icon_url, sale.sale_icon_url);
   assert.equal(saleMetadata?.links.website, "https://sale.example");
+  assert.equal(await read(coinType("e")), null);
   assert.equal(await read(coinType("f")), null);
   assert.deepEqual(launchReads, [launchId]);
 });

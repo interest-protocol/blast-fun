@@ -1,3 +1,4 @@
+import { liveOriginSql, liveCoinSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { socialParameter, socialSingle } from "@blast/server/modules/social/route-kit/validation.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { addExact, exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/lib/exact-amount.ts";
@@ -98,7 +99,8 @@ const REWARD_SOURCES_SQL = `
   FROM chain_read_v1.vaults v
   JOIN chain_read_v1.coin_metadata m ON m.coin_type=v.meme_type
   JOIN chain_read_v1.coin_metadata q ON q.coin_type=v.quote_type
-  WHERE m.decimals IS NOT NULL AND q.decimals IS NOT NULL`;
+  WHERE m.decimals IS NOT NULL AND q.decimals IS NOT NULL
+    AND ${liveOriginSql("v.meme_type", "v.quote_type")} AND ${liveCoinSql("v.meme_type")}`;
 
 /**
  * Wallet payouts in reverse chain order. `$2` filters by presale, `$7` by vault,

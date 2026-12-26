@@ -11,6 +11,8 @@ const SERVERS = [
   'apps/backend-api/src/app/api/start.ts',
   'apps/backend-api/src/app/hints/start.ts',
   'apps/workers/src/modules/social/worker/main.ts',
+  'scripts/telegram-bot.ts',
+  'scripts/telegram-owner.ts',
 ];
 /** Every website file that names a module with coins in it. What these import loads with them. */
 const WEBSITE = globSync('apps/web/src/**/*.{ts,tsx}', { cwd: ROOT })
@@ -32,7 +34,7 @@ async function loads(hooks, files) {
   assert.equal(status, 0, errors.slice(-2_000));
 }
 
-test('the API, live prices and the social worker load before there is a coin list', () =>
+test('the API, live prices, the social worker and the bots load before there is a coin list', () =>
   loads('scripts/register-runtime-types.mjs', SERVERS));
 
 test('the website loads before there is a coin list', () => {

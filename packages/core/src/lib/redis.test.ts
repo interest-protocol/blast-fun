@@ -4,6 +4,7 @@ import net, { createServer, type Socket } from "node:net";
 import { once } from "node:events";
 import { Duplex } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
+import { ClientClosedError, RedisClient } from "@redis/client";
 
 import { configuredRedis, createRedisConnection, RedisNotReady, redisNamespace, verifyQuotaStorage } from "./redis.ts";
 import { OperationalRateLimited, RedisRateLimitEnforcer } from "./web-security/redis-rate-limits.ts";
@@ -214,6 +215,55 @@ test("quota commands recover when a socket connects after its deadline", { timeo
   assert.equal(sockets.length, 2);
 });
 
+test("a client that reports ready but refuses every command is replaced by the next command", { timeout: 8_000 }, async (t) => {
+  const sockets: Duplex[] = [];
+  const memoryInfo = "maxmemory_policy:noeviction\r\n";
+  t.mock.method(net, "createConnection", () => {
+    const socket = new Duplex({
+      read() {},
+      writev(chunks, callback) {
+        const batch = Buffer.concat(chunks.map(({ chunk }) => chunk)).toString();
+        for (const command of batch.split(/\*(?=\d+\r\n)/).slice(1)) {
+          const [, , name] = command.split("\r\n");
+          const reply = name === "INFO" ? `$${Buffer.byteLength(memoryInfo)}\r\n${memoryInfo}\r\n`
+            : name === "PING" ? "+PONG\r\n" : "+OK\r\n";
+          setImmediate(() => socket.push(reply));
+        }
+        callback();
+      },
+    });
+    sockets.push(socket);
+    queueMicrotask(() => socket.emit("connect"));
+    return Object.assign(socket, { setTimeout: () => socket });
+  });
+  const clients: object[] = [];
+  const connect = RedisClient.prototype.connect;
+  t.mock.method(RedisClient.prototype, "connect", function (this: RedisClient<never, never, never, 3, never>) {
+    clients.push(this);
+    return connect.call(this);
+  });
+
+  const replay = createRedisConnection("redis://127.0.0.1:1", "private-replay");
+  t.after(() => { replay.close(); for (const socket of sockets) socket.destroy(); });
+  assert.equal(await replay.execute(["PING"]), "PONG");
+
+  // The hints copy restarted by Render on 2026-11-27 and 2026-11-28 kept a client that
+  // still reported ready but refused every command at once, with no error event.
+  const [stuck] = clients;
+  assert.ok(stuck);
+  Object.defineProperty(stuck, "isOpen", { get: () => false });
+  Object.defineProperty(stuck, "sendCommand", { value: () => Promise.reject(new ClientClosedError()) });
+  const metrics: Array<Record<string, unknown>> = [];
+  const info = t.mock.method(console, "info", (line: string) => { metrics.push(JSON.parse(line)); });
+  await assert.rejects(replay.execute(["PING"]), /Redis operation unavailable/);
+  info.mock.restore();
+  assert.ok(metrics.some((metric) => metric.outcome === "unavailable" && metric.errorClass === "ClientClosedError"));
+
+  assert.equal(await replay.execute(["PING"]), "PONG");
+  assert.equal(clients.length, 2);
+});
+
+
 test("private replay has a distinct durable connection using the existing quota URL", (t) => {
   const purposes = ["quota", "private-replay"] as const;
   const slots = purposes.map((purpose) => Symbol.for(`blast.redis.${purpose}`));
@@ -238,6 +288,21 @@ test("private replay has a distinct durable connection using the existing quota 
 });
 
 
+test("operational quota refusal preserves Redis retry and leaves commercial denial distinct", async () => {
+  const limiter = (reply: number[]) => new RedisRateLimitEnforcer({
+    redis: { execute: async () => reply }, namespace: "test", subjectPepper: "p".repeat(32),
+  });
+  await assert.rejects(limiter([0, 37, 2]).consumeAllWithOperational(["partner_read"], { apiKeyId: "synthetic" }, {
+    key: "test:{partner-quota}:recognition-admission:tenant:" + "a".repeat(64), limit: 1,
+  }), (error) => error instanceof OperationalRateLimited && error.retryAfterSeconds === 37);
+  const commercial = await limiter([0, 37, 1]).consumeAllWithOperational(["partner_read"], { apiKeyId: "synthetic" }, {
+    key: "test:{partner-quota}:recognition-admission:tenant:" + "a".repeat(64), limit: 1,
+  });
+  assert.equal(commercial?.allowed, false);
+  assert.equal(commercial?.bucket, "partner_read");
+  assert.equal(commercial?.retryAfterSeconds, 37);
+});
+
 test("ephemeral hosted quotas are restricted to standalone Dev", (t) => {
   const env = {
     BLAST_DEV_EPHEMERAL_QUOTA: "1",
@@ -261,19 +326,4 @@ test("ephemeral hosted quotas are restricted to standalone Dev", (t) => {
   process.env.VERCEL_ENV = "preview";
   process.env.VERCEL_TARGET_ENV = "dev";
   assert.throws(() => configuredRedis("private-replay"), /requires a standalone Dev backend/);
-});
-
-test("operational quota refusal preserves Redis retry and leaves commercial denial distinct", async () => {
-  const limiter = (reply: number[]) => new RedisRateLimitEnforcer({
-    redis: { execute: async () => reply }, namespace: "test", subjectPepper: "p".repeat(32),
-  });
-  await assert.rejects(limiter([0, 37, 2]).consumeAllWithOperational(["partner_read"], { apiKeyId: "synthetic" }, {
-    key: "test:{partner-quota}:recognition-admission:tenant:" + "a".repeat(64), limit: 1,
-  }), (error) => error instanceof OperationalRateLimited && error.retryAfterSeconds === 37);
-  const commercial = await limiter([0, 37, 1]).consumeAllWithOperational(["partner_read"], { apiKeyId: "synthetic" }, {
-    key: "test:{partner-quota}:recognition-admission:tenant:" + "a".repeat(64), limit: 1,
-  });
-  assert.equal(commercial?.allowed, false);
-  assert.equal(commercial?.bucket, "partner_read");
-  assert.equal(commercial?.retryAfterSeconds, 37);
 });

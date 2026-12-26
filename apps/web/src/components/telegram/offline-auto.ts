@@ -3,6 +3,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import type { useUpdateWallet } from "@privy-io/react-auth";
 import type { PrivyRuntime } from "#web/components/auth/privy-session.ts";
 import { linkedAIAccount, type LinkStatus, telegramClient } from "./client.ts";
+import { loadPrivyKey, type PrivyKey } from "#web/components/social/coins/load-privy-key.ts";
 import { linkedAiWallet } from "./sign-ai-buy.ts";
 
 export function autoOffer(status?: LinkStatus) {
@@ -47,8 +48,8 @@ function sameOffer(previous: Offer, next: Offer | undefined): next is Offer {
     next.terms?.gasBudgetMist === previous.terms?.gasBudgetMist;
 }
 
-function verifyWallets(user: PrivyRuntime["user"], userId: string, mainAddress: string, offer: Offer) {
-  const wallet = linkedAiWallet(user, { userId, mainAddress, address: offer.address });
+function verifyWallets(key: PrivyKey, user: PrivyRuntime["user"], userId: string, mainAddress: string, offer: Offer) {
+  const wallet = linkedAiWallet(key, user, { userId, mainAddress, address: offer.address });
   const primary = user?.linkedAccounts.filter((item) => item.type === "wallet" && item.address === mainAddress);
   const main = primary?.[0];
   if (primary?.length !== 1 || main?.type !== "wallet" || !main.id || main.id === wallet.id ||
@@ -64,8 +65,8 @@ export async function changeSigner(status: LinkStatus, signal: AbortSignal, sdk:
   const offer = autoOffer(status);
   const userId = sdk.user()?.id;
   if (!offer || !userId) throw Error("Session unavailable");
-  const user = await sdk.refreshUser();
-  const primaryId = verifyWallets(user, userId, status.address, offer);
+  const [key, user] = await Promise.all([loadPrivyKey(), sdk.refreshUser()]);
+  const primaryId = verifyWallets(key, user, userId, status.address, offer);
   const api = telegramClient(sdk.getAccessToken, signal);
 
   // Privy replaces the entire signer list. This owner-only GET proves either
@@ -74,7 +75,7 @@ export async function changeSigner(status: LinkStatus, signal: AbortSignal, sdk:
   const fresh = autoOffer(before);
   signal.throwIfAborted();
   if (!fresh || signerApproval(status) !== signerApproval(before) ||
-      verifyWallets(sdk.user(), userId, before.address, fresh) !== primaryId ||
+      verifyWallets(key, sdk.user(), userId, before.address, fresh) !== primaryId ||
       (!fresh.enabled && fresh.expiresAtMs !== null && Date.now() >= fresh.expiresAtMs)) throw Error("Approval changed");
 
   if (!fresh.enabled && fresh.supervised && window.location.origin !== "https://dev.blast.fun") {

@@ -119,7 +119,7 @@ function InvalidAllowlist({ parsed, errors, fileName, symbol, uploadError, focus
       {issueCount > 5 ? <ul aria-label="Issue categories" className={cx("cr-csv-categories")}>
         {counts.map(([category, count]) => <li key={category}>{count} {CATEGORY_LABELS[category as AllowlistErrorCategory]}</li>)}
       </ul> : null}
-      <p className={cx("cr-csv-rules")}>Addresses: 0x followed by 1–64 hex characters. Amounts in {symbol}: positive plain numbers, no thousands separators, at most {parsed.decimals} decimal places. Amounts are never rounded.</p>
+      <p className={cx("cr-csv-rules")}>Addresses: the full Sui address, 0x and 64 characters. Amounts in {symbol}: positive plain numbers, no thousands separators, at most {parsed.decimals} decimal places. Amounts are never rounded.</p>
       {uploadError ? <p className={cx("cr-csv-rules")}>{uploadError}</p> : null}
     </header>
     <div aria-label="CSV diagnostics" className={cx("cr-csv-diagnostics")} role="region" tabIndex={0}>

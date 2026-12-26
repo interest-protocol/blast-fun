@@ -2,12 +2,11 @@ import type { SigningChainConfig } from "@blast/core/modules/launchpad-coin/sign
 import { pollInterval } from "#web/lib/query/polling.ts";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import type { PageOutcome } from "#web/components/launchpad/activity/activity-model.ts";
-import { pricedPosition, publicWalletPositions, currentWalletRead, indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
-import { useState, useSyncExternalStore } from "react";
+import { pricedPosition, publicWalletPositions, indexedDevBalance, newestDevBalance, devPosition } from "./holder-pages.ts";
+import { useState } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { exactAtoms, exactDecimal, exactText, multiplyExact } from "@blast/core/web/exact-amount.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
-import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/web/contracts/portfolio.ts";
 import type { HomeHolderPosition, HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import { readHoldersSnapshot, type HolderFacts } from "#web/modules/launchpad-contract/browser-holders.ts";
@@ -15,6 +14,7 @@ import { browserMarketDependencies } from "#web/components/launchpad/blast-infra
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { marketPoll } from "#web/components/presale-pages/sale-market-poll.ts";
+import { useWalletReadFresh } from "./use-wallet-read-fresh.ts";
 
 /** A wallet Holders names above the list, whatever its rank. */
 type NamedWallet = Readonly<{ address: string; symbol: string; node?: Pick<SigningChainConfig, "network" | "baseUrl"> | null }>;
@@ -97,17 +97,6 @@ async function walletPage(source: WalletSource, coin: string, cursor: string | n
   if (!facts || snapshot.state !== "complete" || (cursor && facts.nextCursor === cursor)) throw new Error("Incomplete holder snapshot");
   const as_of = { checkpoint: snapshot.checkpoint, timestamp_ms: snapshot.timestampMs, lag_ms: result.provenance.lagMs };
   return { ...facts, checkpoint: snapshot.checkpoint, as_of };
-}
-
-// Only expiry needs a render. A ticking wall clock would redraw every loaded row each second.
-export function useWalletReadFresh(asOf: number | null | undefined) {
-  const expiry = asOf == null ? 0 : asOf + PORTFOLIO_PRICE_MAX_AGE_MS;
-  return useSyncExternalStore(notify => {
-    const delay = expiry - Date.now();
-    if (delay <= 0 || delay > PORTFOLIO_PRICE_MAX_AGE_MS) return () => {};
-    const timer = window.setTimeout(notify, delay + 1);
-    return () => window.clearTimeout(timer);
-  }, () => currentWalletRead(asOf, Date.now(), PORTFOLIO_PRICE_MAX_AGE_MS), () => false);
 }
 
 // A social row can aggregate several wallets. Never attach identities by matching ranks or balances.

@@ -3,8 +3,10 @@
 import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 
 import clsx from "clsx";
+import { coinHue, coinInitial } from "../coin-artwork-identity.ts";
 import { coinBrand } from "../coin-brand.ts";
 import { coinLogoUrl, settledImage, useCoinImages } from "../coin-images.ts";
+import { goldRing } from "./gold-ring.ts";
 import { ringPath } from "./ring-geometry.ts";
 import styles from "./Tile.module.css";
 
@@ -16,8 +18,8 @@ const TONES: readonly TileTone[] = ["violet", "cyan", "warn", "neutral"];
 export type TileSize = "xs" | "sm" | "default" | "lg" | "xl";
 
 /**
- * A coin's tint, the board's way for a coin it did not hand-pick: the key's 31-hash, mixed once,
- * modulo the four tints. The same key always gets the same tint.
+ * The key's tint, the board's way for one it did not hand-pick: its 31-hash, mixed once, modulo
+ * the four tints. The same key always gets the same tint.
  */
 export function tileTone(key: string): TileTone {
   let hash = 7;
@@ -26,14 +28,18 @@ export function tileTone(key: string): TileTone {
 }
 
 /**
- * The desktop board's generated art for a coin with no logo: the key's hue (its 2654435761-hash
- * from 17, one UTF-16 unit at a time, modulo 360) on the board's gradient. Spread it on any
- * element drawn as that art (a tile, a grid card's picture, a post's art).
+ * The picture of a coin with no logo: its hue (`coinHue` of the coin type) on the board's
+ * gradient, the one `CoinFace` draws in an SVG. Spread it on any element drawn as that art (a
+ * tile, a grid card's picture, a post's art), with `coinInitial` on it.
  */
 export function tileFace(key: string) {
-  let hash = 17;
-  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 2654435761) >>> 0;
-  return { className: styles.face, "data-face": hash % 360 };
+  return { className: styles.face, "data-face": coinHue(key, key) };
+}
+
+/** What is under a tile's logo or letter: the coin's generated art, or a tint. */
+function tilePaint(key: string, { face, tone, url }: Pick<TileProps, "face" | "tone"> & Readonly<{ url: string | null | undefined }>): Readonly<{ className?: string; "data-face"?: number; "data-tone"?: TileTone }> {
+  if (face || (!url && !tone)) return tileFace(key);
+  return { "data-tone": tone ?? tileTone(key) };
 }
 
 export type TileProps = Readonly<{
@@ -41,11 +47,11 @@ export type TileProps = Readonly<{
   symbol: string;
   /** The coin's own logo, when it has one. */
   src?: string | null;
-  /** Picks the tint; defaults to the symbol. Pass the coin type so two coins with one ticker can differ, and so a curated coin draws our own mark. */
+  /** Picks the colour; defaults to the symbol. Pass the coin type so the coin has one picture everywhere, and so a curated coin draws our own mark. */
   toneKey?: string;
   /** A fixed tint, overriding `toneKey`. */
   tone?: TileTone;
-  /** Draws the generated art (`tileFace` of `toneKey` or the symbol) under the letter instead of a tint. */
+  /** Keeps the generated art behind a logo too, instead of a tint. A coin without a logo always has it. */
   face?: boolean;
   /** Keep loaded market artwork on the surrounding surface. */
   unframed?: boolean;
@@ -94,17 +100,17 @@ function settleTileImage(image: HTMLImageElement | null, url: string, fail: (url
 
 /**
  * The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the
- * square, or else the ticker's first letter on one of four tints. The logo goes through the
+ * square, or else the ticker's first letter on the coin's generated art. The logo goes through the
  * site's image policy (`coinLogoUrl`), stays transparent until it decodes and falls back to the
  * letter after a failure.
  */
 export function Tile({ symbol, src, toneKey, tone, face, unframed, loading, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
   const { url, brandShape } = tileArtwork({ toneKey, src }, images.failed);
-  const art = face ? tileFace(toneKey ?? symbol) : null;
-  const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile, art?.className ?? ""].filter(Boolean).join(" ");
+  const { className: art = "", ...paint } = tilePaint(toneKey ?? symbol, { face, tone, url });
+  const classes = ["k-tile", size === "default" ? "" : size, cut ? "cut" : "", className ?? "", styles.tile, art].filter(Boolean).join(" ");
   return (
-    <span aria-hidden={decorative || undefined} className={classes} data-brand-shape={brandShape} data-unframed={unframed || undefined} data-face={art?.["data-face"]} data-tone={art ? undefined : (tone ?? tileTone(toneKey ?? symbol))}>
+    <span aria-hidden={decorative || undefined} className={classes} data-brand-shape={brandShape} data-unframed={unframed || undefined} {...paint}>
       {url ? (
         // Public metadata can use any HTTPS host; the tile reserves the size.
         <CoinMedia alt="" data-coin-img="" data-coin-brand={brandShape} decoding="async" loading={loading} key={`${brandShape ?? "artwork"}:${url}`} referrerPolicy="no-referrer" src={url}
@@ -113,7 +119,7 @@ export function Tile({ symbol, src, toneKey, tone, face, unframed, loading, size
           ref={(image) => settleTileImage(image, url, images.fail)} />
       ) : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
-        <span>{[...symbol][0] ?? ""}</span>
+        <span>{coinInitial(symbol)}</span>
       )}
     </span>
   );
@@ -199,7 +205,7 @@ export function TileRing({ form, progress, progressWord = "Bonding", ...tile }: 
     <span aria-hidden={line || undefined} className={ring.wrap}>
       <Tile loading="lazy" {...tile} decorative={!line} face={tile.face ?? form === "desktop"} size={line ? "sm" : "default"} unframed={fill === null} />
       {fill !== null ? (
-        <svg {...label} {...ringColor(fill)} className={clsx("lr-rsvg", ringColor(fill).className)} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
+        <svg ref={ringTier(fill) === "4" ? goldRing : undefined} {...label} {...ringColor(fill)} className={clsx("lr-rsvg", ringColor(fill).className)} data-t={ringTier(fill)} height={ring.box} viewBox={view} width={ring.box}>
           <path className="tr" d={ring.d} pathLength={100} />
           {fill > 0 ? <path className="fl" d={ring.d} pathLength={100} strokeDasharray={`${fill} 100`} /> : null}
         </svg>

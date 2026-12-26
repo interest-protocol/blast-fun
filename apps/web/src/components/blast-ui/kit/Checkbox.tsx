@@ -7,6 +7,8 @@ export { CheckboxInput };
 import clsx from "clsx";
 import type { ChangeEvent, ReactNode } from "react";
 
+import styles from "./Checkbox.module.css";
+
 type CheckboxBase = Readonly<{
   checked?: boolean;
   defaultChecked?: boolean;
@@ -24,9 +26,10 @@ export type CheckboxProps = CheckboxBase &
     /**
      * `box` (the default): the phone sheet's row (`button.flt-ck`), a 22 px rounded box that
      * fills pink with a white check. `native`: the desktop popover's row (`label.lane-ck`), the
-     * platform checkbox tinted pink.
+     * platform checkbox tinted pink. `row`: a line of a list to pick from, ticked with a press
+     * anywhere on it; the tick is ink, so the pink button stays the only pink.
      */
-    look?: "box" | "native";
+    look?: "box" | "native" | "row";
   }>;
 
 /**
@@ -53,7 +56,7 @@ export function Checkbox({ look = "box", checked, defaultChecked, onCheckedChang
   return (
     <BaseCheckbox.Root
       checked={checked}
-      className={clsx("flt-ck", className)}
+      className={clsx(look === "row" ? styles.row : "flt-ck", className)}
       defaultChecked={defaultChecked}
       disabled={disabled}
       name={name}

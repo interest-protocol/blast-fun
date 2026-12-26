@@ -15,8 +15,15 @@
  * - every sale's `metadata.cover` (each summary's, the detail's `presale`): `source` (the size of
  *   the uploaded image);
  * - each USD price history: `price_as_of_ms` (the Swap freshness check);
- * - the Graduated discovery catalog: `legacyMarket` and `legacyFdvUsd` (the website’s V1 pool figures);
- * - each discovery, pool and coin market summary: `fdv_usd` (the website's total-supply valuation).
+ * - discovery and a wallet's launches (the same envelope): `legacyMarket` and `legacyFdvUsd` (the
+ *   Graduated catalog's V1 pool figures), `openingRounds` (the opening-round cards' pot and end),
+ *   `verifiedTeam` (the Known deployer badge) and `featured` (the Home carousel's pick);
+ * - each market summary, in discovery and wallet-launch metrics, the pool and coin reads and each
+ *   market wallet-launch row: `fdv_usd` (the website's total-supply valuation).
+ *
+ * The detail's `creator.account` keeps its v1 meaning: the account that named the wallet when the sale was
+ * created. The website names a creator who linked the wallet later too (`creator.named_at_creation` is false,
+ * and v1 does not publish that field), so v1 answers null for that one.
  *
  * One published field also keeps its v1 form: each detail activity row's `amounts.usd` is rounded
  * to cents (`FeedItemUsd`), while the first-party feed carries it unrounded so dust prices stay real.
@@ -37,9 +44,10 @@ export const V1_UNPUBLISHED = Object.freeze({
   activity: Object.freeze(["coin_type", "verified_team"]),
   terms: Object.freeze(["launch_fdv_quote", "trading_fee_ppm", "public_buy", "eligible_uncapped_from_ms"]),
   cover: Object.freeze(["source"]),
-  price: Object.freeze(["price_as_of_ms"]),
+  creator: Object.freeze(["named_at_creation"]),
+  price: Object.freeze(["price_as_of_ms", "opens"]),
   market: Object.freeze(["fdv_usd"]),
-  discovery: Object.freeze(["legacyMarket", "legacyFdvUsd"]),
+  discovery: Object.freeze(["legacyMarket", "legacyFdvUsd", "openingRounds", "verifiedTeam", "featured"]),
 });
 
 type Json = Record<string, unknown>;
@@ -80,12 +88,19 @@ function v1Activity(item: unknown): unknown {
   return { ...item, ...presale, ...amounts };
 }
 
-/** The detail: its sale, its terms and its activity less what v1 does not publish. */
+/** The creator as v1 promises it: named only when the account already named the wallet at the sale's creation. */
+function v1Creator(creator: unknown): unknown {
+  if (!isObject(creator)) return creator;
+  const published = without(creator, V1_UNPUBLISHED.creator) as Json;
+  return creator.named_at_creation === false ? { ...published, account: null } : published;
+}
+
+/** The detail: its sale, its creator, its terms and its activity less what v1 does not publish. */
 export function v1PresaleDetail(body: unknown): unknown {
   if (!isObject(body)) return body;
   const terms = isObject(body.terms) ? without(body.terms, V1_UNPUBLISHED.terms) : body.terms;
   const activity = Array.isArray(body.activity) ? body.activity.map(v1Activity) : null;
-  return { ...body, presale: v1Sale(without(body.presale, V1_UNPUBLISHED.identity)), terms, ...(activity ? { activity } : {}) };
+  return { ...body, presale: v1Sale(without(body.presale, V1_UNPUBLISHED.identity)), terms, ...("creator" in body ? { creator: v1Creator(body.creator) } : {}), ...(activity ? { activity } : {}) };
 }
 
 /** Keep the published v1 price history shape. OHLCV answers pass through. */
@@ -99,6 +114,7 @@ function v1MarketSummary(body: unknown): unknown {
   return { ...body, market: without(body.market, V1_UNPUBLISHED.market) };
 }
 
+/** Discovery or a wallet's launches: the envelope less what v1 does not publish, each metric's market too. */
 function v1Discovery(body: unknown): unknown {
   if (!isObject(body)) return body;
   const published = without(body, V1_UNPUBLISHED.discovery) as Json;
@@ -112,6 +128,12 @@ function v1Discovery(body: unknown): unknown {
 function v1Pool(body: unknown): unknown {
   if (!isObject(body) || !("pool" in body)) return body;
   return { ...body, pool: v1MarketSummary(body.pool) };
+}
+
+/** A wallet's launches from the market read: each row is a pool summary, its market less `fdv_usd`. */
+function v1MarketWalletLaunches(body: unknown): unknown {
+  if (!isObject(body) || !Array.isArray(body.launches)) return body;
+  return { ...body, launches: body.launches.map(v1MarketSummary) };
 }
 
 /** `response` with its JSON body projected by `project` when it is a 200, else as it is. */
@@ -128,11 +150,12 @@ export function v1Projection(name: PartnerV1Read, path: string): ((body: unknown
   if (name === "presales" || name === "featured") return v1PresaleSummaries;
   if (name === "presale") return v1PresaleDetail;
   if (name === "prices") return v1Prices;
-  if (name === "discovery") return v1Discovery;
+  if (name === "discovery" || name === "wallet_launches") return v1Discovery;
   if (name === "market") {
     switch (partnerEndpointBucket(path)) {
       case "launchpad_market_coin": return v1MarketSummary;
       case "launchpad_market_pool": return v1Pool;
+      case "launchpad_market_wallet_launches": return v1MarketWalletLaunches;
     }
   }
   return null;

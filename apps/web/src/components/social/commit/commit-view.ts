@@ -2,8 +2,7 @@ import type { AllowlistProof } from "@interest-protocol/blast-sdk/presale";
 
 import type { CommitFacts } from "./commit-kit";
 import { exactDecimal } from "@blast/core/web/exact-amount.ts";
-import { atomsValue, qm, qs, qty, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
-import { vestingDurationText } from "@blast/core/web/contracts/vesting.ts";
+import { atomsValue, qm, qs, quoteOf, readsInCoin, timeLeft, venueName, personName } from "@blast/core/web/format.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
@@ -195,12 +194,27 @@ function refreshCommitQuote(facts: CommitFacts, nowMs: number): CommitFacts {
   };
 }
 
-/** Re-evaluate the cached price and eligibility as the hold or public window progresses. */
-export function commitFactsAt(facts: CommitFacts, nowMs: number): CommitFacts;
-export function commitFactsAt(facts: CommitFacts | null, nowMs: number): CommitFacts | null;
-export function commitFactsAt(facts: CommitFacts | null, nowMs: number): CommitFacts | null {
+/** Whether one read of a sale is older than another. Nothing leaves an open sale, so the smaller raise is the older one. */
+export function isOlderRead(read: CommitSaleRead, other: CommitSaleRead): boolean {
+  const raised = ({ presale }: CommitSaleRead) => atomsValue(presale.raised_atoms, presale.quote_decimals) ?? 0;
+  return raised(read) < raised(other);
+}
+
+/** A sale's read with the raise of a newer read of it. */
+export function withRaise(detail: CommitSaleRead, newer: CommitSaleRead | undefined): CommitSaleRead {
+  if (!newer || !isOlderRead(detail, newer)) return detail;
+  const { raised_atoms, raised_usd, fill_bps, participants } = newer.presale;
+  return { ...detail, presale: { ...detail.presale, raised_atoms, raised_usd, fill_bps, participants } };
+}
+
+/** The cached facts now: their price and eligibility as the hold or public window progresses, and the raise of `newer`, a later read of the sale. */
+export function commitFactsAt(facts: CommitFacts, nowMs: number, newer?: CommitSaleRead): CommitFacts;
+export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: CommitSaleRead): CommitFacts | null;
+export function commitFactsAt(facts: CommitFacts | null, nowMs: number, newer?: CommitSaleRead): CommitFacts | null {
   if (!facts) return null;
   facts = refreshCommitQuote(facts, nowMs);
+  const detail = withRaise(facts.detail, newer);
+  if (detail !== facts.detail) facts = { ...facts, detail, sale: commitSaleOf(detail, { suiUsd: facts.viewer.suiUsd }, nowMs) };
   if (!facts.sale || !publicBuyActive(facts.detail, nowMs)) return facts;
   const hardCapFrom = facts.detail.terms?.public_buy?.hard_cap_from_ms;
   const hardCapped = hardCapFrom != null && hardCapFrom <= nowMs;
@@ -238,9 +252,6 @@ export function commitViewerOf(input: Readonly<{
   const sui = walletCoin(input.wallet, SUI_COIN_TYPE);
   const sale = input.sale;
   const quote = sale?.quoteType ? walletCoin(input.wallet, sale.quoteType) : null;
-  // R3-41: what the wallet already holds in the sale, in the sale's own coin from its atoms (no price needed).
-  const atoms = input.entry?.mine?.claim_wallet_commitment_atoms;
-  const committed = input.sale === null ? null : atomsValue(atoms, input.sale.quoteDecimals ?? COMMIT_COIN_DECIMALS[input.sale.quoteCoin]);
   return {
     usdc: usdc.amount,
     sui: sui.amount,
@@ -250,8 +261,20 @@ export function commitViewerOf(input: Readonly<{
       quoteBalance: quote.amount,
       quoteUsd: commitQuoteUsd(sale, { quoteCoin: sale.quoteCoin, quoteUsd: quote.usdPrice, suiUsd: sui.usdPrice }),
     } : {}),
-    committed: committed ?? 0,
+    committed: sale ? ownCommitment(sale, input.entry).wallet : 0,
     allowlist: input.allowlist,
+  };
+}
+
+/**
+ * R3-41: what the viewer has in the sale, in its own coin from its atoms (no price needed). `wallet`: from the wallet
+ * they pay with, which its limit and minimum count. `total`: from all their linked wallets, as the presale's page says it.
+ */
+export function ownCommitment(sale: CommitSale, entry: SocialPresaleViewerEntry | null | undefined): Readonly<{ wallet: number; total: number }> {
+  const decimals = sale.quoteDecimals ?? COMMIT_COIN_DECIMALS[sale.quoteCoin];
+  return {
+    wallet: atomsValue(entry?.mine?.claim_wallet_commitment_atoms, decimals) ?? 0,
+    total: atomsValue(entry?.mine?.commitment_atoms, decimals) ?? 0,
   };
 }
 
@@ -287,28 +310,12 @@ export function sourceThroughName(item: FeedItem | null, viewerCallsign: string 
   return personName(actor).split(" ")[0] ?? actor.callsign;
 }
 
-export type SaleFact = Readonly<{ label: string; value: string; note: string | null }>;
-
-function buyerVestingFact(buyer: NonNullable<CommitSaleRead["terms"]>["buyer_vesting"]): SaleFact {
-  if (buyer === undefined) return { label: "Buyer vesting", value: "Unavailable", note: "check the presale page" };
-  if (buyer === null) return { label: "Buyer vesting", value: "None", note: "full allocation at claim" };
-  return { label: "Buyer vesting", value: `Over ${vestingDurationText(Number(buyer.duration_ms))}`, note: `From your claim${buyer.cliff_ms !== "0" ? ` · ${vestingDurationText(Number(buyer.cliff_ms))} cliff` : ""}` };
-}
-
-/**
- * The three fact tiles of §11: backers' entry market cap, the launch market
- * cap, then buyer vesting. Market caps, never per-token prices (owner ruling,
- * 2026-12-17: those numbers are too small to grasp).
- */
-export function saleFacts(detail: CommitSaleRead): readonly SaleFact[] {
-  const supply = atomsValue(detail.terms?.supply.total ?? null, detail.presale.sale_decimals);
-  const entry = saleMcap(detail, detail.terms?.presale_price_usd ?? null, detail.terms?.presale_price_quote ?? null);
-  const launch = saleMcap(detail, detail.terms?.launch_price_usd ?? null, detail.terms?.launch_price_quote ?? null);
-  return [
-    { label: "Backers’ entry MCap", value: entry ?? "—", note: supply === null ? null : `${qty(supply)} supply` },
-    { label: "Launch MCap", value: launch ?? "—", note: "at the pool’s opening price" },
-    buyerVestingFact(detail.terms?.buyer_vesting),
-  ];
+/** What the whole coin is worth at the backers' price, and at the price its pool opens with. */
+export function saleMcaps(detail: CommitSaleRead): Readonly<{ entry: string | null; launch: string | null }> {
+  return {
+    entry: saleMcap(detail, detail.terms?.presale_price_usd ?? null, detail.terms?.presale_price_quote ?? null),
+    launch: saleMcap(detail, detail.terms?.launch_price_usd ?? null, detail.terms?.launch_price_quote ?? null),
+  };
 }
 
 /** A per-token price times the total supply, compact: in dollars for a USDC sale, in the coin for any other (R3-40, `qs`), exact from the atoms. */

@@ -1,3 +1,4 @@
+import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { CRON_ROUTES } from "@blast/core/modules/backend-api/cron-routes.ts";
@@ -32,6 +33,7 @@ function fixture(secrets: Secrets) {
     },
     ready: async () => true,
     ...secrets,
+    authorizeLoginAdmission: loginAdmissionGuard(LOGIN_ADMISSION_TOKEN),
     handle: async (request) => {
       reached.push(new URL(request.url).pathname);
       return new Response(null, { status: 204 });
@@ -76,7 +78,9 @@ test("only login admission skips the operator bearer, and every admin console pa
       "/api/admin/gas-pool/health",
       "/api/admin/partner-keys",
       "/api/admin/presales",
+      "/api/admin/prices",
       "/api/admin/promotions",
+      "/api/admin/quantum-mark",
       "/api/admin/reward-coins",
       "/api/admin/verified-mark",
     ],
@@ -132,7 +136,12 @@ test("every operator and cron route refuses before its owner unless the request 
       reached.length = 0;
     }
     for (const call of operatorCalls.filter((entry) => entry.auth === "login-admission")) {
-      assert.equal(await send(http, call, {}), 204, "login admission checks its own credential");
+      assert.equal(await send(http, call, {}), 401);
+      assert.deepEqual(reached, []);
+      assert.equal(
+        await send(http, call, { authorization: `Bearer ${LOGIN_ADMISSION_TOKEN}` }),
+        204,
+      );
     }
     reached.length = 0;
     const operator = { authorization: `Bearer ${ADMIN_TOKEN}` };
@@ -200,6 +209,7 @@ test("Effect dispatch preserves native operator methods, raw coin targets and re
     gatewaySecret: "synthetic-gateway-secret-0123456789",
     namespace: "operator-effect-parity",
     adminToken: ADMIN_TOKEN,
+    authorizeLoginAdmission: loginAdmissionGuard(LOGIN_ADMISSION_TOKEN),
     redis: { execute: async () => assert.fail("Operator fixture must not use Redis.") },
     ready: async () => true,
     handle: http,
@@ -219,7 +229,7 @@ test("Effect dispatch preserves native operator methods, raw coin targets and re
         const init = {
           method,
           headers: {
-            Authorization: `Bearer ${ADMIN_TOKEN}`,
+            Authorization: `Bearer ${path === "/api/admin/login-admission" ? LOGIN_ADMISSION_TOKEN : ADMIN_TOKEN}`,
             "Content-Type": "application/octet-stream",
           },
           body: method === "GET" ? undefined : new Uint8Array([0x00, 0xff, 0x41]),

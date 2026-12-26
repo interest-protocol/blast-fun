@@ -50,6 +50,7 @@ export function browserMarketDependencies(
     fetch: ((input: RequestInfo | URL, init?: RequestInit) => fetcher(marketRoute(input), init)) as typeof fetch,
     now,
     timeoutMs: 3_000,
+    statusTimeoutMs: 3_000,
     statusCacheMs: 1_000,
     expected,
   };

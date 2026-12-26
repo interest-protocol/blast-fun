@@ -15,9 +15,10 @@
 /*
  * `inline`: an address that reads as part of a sentence or a field's sub-line: the text around it sets
  * its face, and its fill shows on hover only. The row it sits in may set how far that fill reaches past
- * the text (`--address-inset`) and past the slot (`--address-outset`).
+ * the text (`--address-inset`) and past the slot (`--address-outset`). The class is doubled because the kit's
+ * small button weighs the same, and the order of the two sheets would then pick the inset.
  */
-[data-blast-ui] .control.inline {
+[data-blast-ui] .control.control.inline {
   --px: var(--address-inset, var(--row-inset));
   gap: 0.25rem;
   font: inherit;

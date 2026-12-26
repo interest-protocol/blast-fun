@@ -26,7 +26,7 @@ const config = { network: "mainnet" as const, mode: "production" as const, baseU
 const connection = { nonce: "", privyAppId: null, migrationPosition: null };
 const page = (availability: CoinPage["availability"]) => ({ launchId: "0x1", fresh: { status: "unavailable", reason: "Fixture read" }, curve: { state: "unavailable", reason: "Fixture read" }, coin: { state: "unavailable", reason: "Fixture read" }, availability }) as CoinPage;
 
-test("a degraded refresh and a lifecycle change preserve an ambiguous digest and block replacement sessions", async () => {
+test("a degraded refresh and a lifecycle change keep the form that looks for a lost buy, and block replacement sessions", async () => {
   const container = dom.document.createElement("div");
   dom.document.body.appendChild(container);
   const root = createRoot(container);
@@ -40,18 +40,16 @@ test("a degraded refresh and a lifecycle change preserve an ambiguous digest and
     await render({ kind: "curve" });
     const first = sessions[0]!;
     await act(async () => first.buy.ambiguous());
-    assert.match(container.textContent!, /retained-fixture-digest/);
+    assert.match(container.textContent!, /Checking your last buy/);
     await render({ kind: "unverified", reason: "Node did not answer" });
-    assert.match(container.textContent!, /retained-fixture-digest/);
+    assert.match(container.textContent!, /Checking your last buy/);
     await render({ kind: "curve" });
     assert.equal(sessions.length, 1, "recovery uses the original controllers");
-    assert.match(container.textContent!, /retained-fixture-digest/);
+    assert.match(container.textContent!, /Checking your last buy/);
     await render({ kind: "venue", poolKey: "bluefin:0x2", route: { venue: "bluefin", tickSpacing: 60, feeRate: 3000n, supported: true, reason: null } });
-    assert.match(container.textContent!, /retained-fixture-digest/);
+    assert.match(container.textContent!, /Checking your last buy/);
     assert.equal(container.querySelectorAll("[data-coin-trade]").length, 1, "one reconciliation rail survives migration");
-    const recheck = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Check transaction")!;
-    await act(async () => recheck.click());
-    assert.deepEqual(first.buy.counts(), { rechecks: 1, submissions: 0 });
+    assert.equal(first.buy.counts().submissions, 0);
     assert.equal(sessions.length, 1);
   } finally {
     await act(async () => root.unmount());

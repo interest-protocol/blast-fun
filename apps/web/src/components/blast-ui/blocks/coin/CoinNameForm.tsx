@@ -5,7 +5,6 @@ import { COIN_ADDRESS } from "#web/lib/coin-link.ts";
 import { FieldGroup, TextField } from "../../kit/FormFields.tsx";
 import type { ActionBlock } from "../../kit/MainAction.tsx";
 import { CoinMark } from "../../CoinMark.tsx";
-import { TransactionButton } from "../../TransactionLink.tsx";
 import { Disclosure } from "../../Disclosure.tsx";
 import { CoinPrice, type CoinPriceValue } from "./CoinPrice.tsx";
 import { PurchaseAction, type PurchasePress } from "./PurchaseAction.tsx";
@@ -21,12 +20,12 @@ export type CoinNameAvailability = "checking" | "available" | "taken" | "uncheck
  * beside the coin's logo; then whether it can be had; then the price and one
  * full-width pink action that carries the price, says what is happening (the
  * wallet step), and says why while this name can't be bought, where a press goes
- * back to the field; the rules fold under it. Paying and the bought state keep the same layout: the field
- * turns read-only (still selectable) and the action becomes Copy link. The
- * host owns the reads and the payment; this block only shows them. A name to
- * fix is amber (it needs the buyer), so the field carries no red invalid edge.
+ * back to the field; the rules fold under it. Paying keeps the same layout: the
+ * field turns read-only (still selectable). The host owns the reads and the
+ * payment, and closes the window once it is confirmed. A name to fix is amber
+ * (it needs the buyer), so the field carries no red invalid edge.
  */
-export function CoinNameForm({ coin, name, onName, problem, availability, price, days, signedIn, step, press, block, error, onPay, bought = null }: Readonly<{
+export function CoinNameForm({ coin, name, onName, problem, availability, price, days, signedIn, step, press, block, error, onPay }: Readonly<{
   coin: Readonly<{ key: string; symbol: string; iconUrl: string | null; coinType?: string }>;
   name: string;
   onName: (name: string) => void;
@@ -45,8 +44,6 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   /** Why the last press failed, ending in its code. */
   error: string;
   onPay: () => void;
-  /** Set once the chain confirms: until when the name is the buyer's, the payment's transaction, and the copy action. */
-  bought?: Readonly<{ until: string; digest: string | null; onCopy: () => void }> | null;
 }>) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
@@ -54,26 +51,25 @@ export function CoinNameForm({ coin, name, onName, problem, availability, price,
   const checking = press === "check";
   // What the server said about this purchase comes before what the field says about the name.
   const toFix = checking || block ? null : nameToFix(problem, availability);
-  const status = statusOf({ name, toFix, availability, error, bought });
+  const status = statusOf({ name, toFix, availability, error });
   const editName = () => field.current?.focus();
   return <form className={styles.form} aria-label={`Name for $${coin.symbol}`} onSubmit={(event) => event.preventDefault()}>
     <FieldGroup variant="amount" className={styles.name}>
       <label htmlFor={input} className={styles.prefix}>{COIN_ADDRESS}</label>
       <span className={styles.line}>
-        <CoinMark coin={{ ...coin, round: false }} size={32} showInitial />
-        <TextField ref={field} id={input} variant="display" value={name} maxLength={20} readOnly={step !== "" || checking || bought !== null} autoCapitalize="none" autoComplete="off" spellCheck={false}
+        <CoinMark coin={{ ...coin, round: false }} size={32} />
+        <TextField ref={field} id={input} variant="display" value={name} maxLength={20} readOnly={step !== "" || checking} autoCapitalize="none" autoComplete="off" spellCheck={false}
           aria-describedby={`${id}-status`}
           onChange={(event) => onName(event.currentTarget.value.toLowerCase().replace(/[^a-z0-9]/g, ""))} />
       </span>
     </FieldGroup>
     <PurchaseStatus id={`${id}-status`} input={input} status={status} />
-    <p className={styles.money}>{bought ? "Free for anyone to buy after it ends." : <Terms price={price} days={days} />}</p>
+    <p className={styles.money}><CoinPrice price={price} /> for {days === 365 ? "one year" : `${days} days`}. Blast pays the network fee.</p>
     <div className={styles.actions}>
-      <TransactionButton digest={bought?.digest ?? null} />
-      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step} after={bought ? "Copy link" : null}
+      <PurchaseAction price={price} signedIn={signedIn} press={press} step={step}
         block={toFix ? { reason: toFix.reason, tone: name === "" ? "fill" : "wrong", goTo: editName } : block && { goTo: editName, ...block }}
         waiting={!checking && (availability === "checking" || availability === null)}
-        onPress={bought ? bought.onCopy : onPay} aria-describedby={`${id}-status`} />
+        onPress={onPay} aria-describedby={`${id}-status`} />
     </div>
     <div className={styles.rules}>
       <Disclosure title="Rules" size="md">
@@ -87,14 +83,9 @@ function nameToFix(problem: CoinNameProblem | null, availability: CoinNameAvaila
   return problem ?? (availability === "taken" ? NAME_TAKEN : null);
 }
 
-function Terms({ price, days }: Readonly<{ price: CoinPriceValue; days: number }>) {
-  return <><CoinPrice price={price} /> for {days === 365 ? "one year" : `${days} days`}. Blast pays the network fee.</>;
-}
-
-function statusOf({ name, toFix, availability, error, bought }: Readonly<{
-  name: string; toFix: CoinNameProblem | null; availability: CoinNameAvailability; error: string; bought: Readonly<{ until: string }> | null;
+function statusOf({ name, toFix, availability, error }: Readonly<{
+  name: string; toFix: CoinNameProblem | null; availability: CoinNameAvailability; error: string;
 }>): PurchaseStatusLine | null {
-  if (bought) return { tone: "up", text: `Yours until ${bought.until}.` };
   if (toFix) return { tone: "warn", text: toFix.todo };
   if (error) return { tone: "down", text: error };
   switch (availability) {

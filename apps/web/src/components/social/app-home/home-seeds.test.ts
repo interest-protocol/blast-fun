@@ -7,7 +7,7 @@ import { isLiveTrendingSeed } from "@blast/core/modules/social/contracts/home-tr
 import type { SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/web/contracts/create.ts";
 
-import { discoverQuery } from "../coin-home/home-client.ts";
+import { coinsByIdsQuery, discoverQuery } from "../coin-home/home-client.ts";
 import { HOME_FEED_ENDPOINT } from "../feed-client.ts";
 import { feedQuery } from "../feed-query.ts";
 import { shownRows } from "./desktop/desktop-home-model.ts";
@@ -94,6 +94,13 @@ test("the 24h trade opt-in has separate phone, desktop and legacy cache entries"
   for (const sort of ["marketCap", "newest"]) assert.deepEqual(trendingQuery("24h", sort, 12), trendingQuery("24h", sort, 12, false));
   assert.deepEqual(trendingQuery("1h", "trending", 12), trendingQuery("1h", "trending", 12, false));
   client.clear();
+});
+
+test("Trending asks for the last five minutes' volume in every window, and a coin's own read does not", () => {
+  for (const window of ["1m", "5m", "1h", "6h", "24h"] as const) {
+    assert.match(discoverQuery(trendingQuery(window, "trending", 12), true).queryKey[4], /[?&]recent_volume=1(?:&|$)/, window);
+  }
+  assert.doesNotMatch(JSON.stringify(coinsByIdsQuery(["0x1::c::C"], "24h", undefined, "row").queryKey), /recent_volume/);
 });
 
 test("each tree drops test coins and slurs from its own rows, as its browser read does", () => {

@@ -6,7 +6,7 @@ import { cleanTrending } from "#web/lib/clean-coins.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 
 import { discoverQuery } from "../coin-home/home-client";
-import { marketReadCoolingDown } from "../coin-home/market-refresh";
+import { marketReadCoolingDown, marketRetryAfterAt, retryMarketRead } from "../coin-home/market-refresh";
 import { feedFirstPage, HOME_FEED_ENDPOINT } from "../feed-client";
 import { SHOW_MORE } from "./desktop/desktop-home-model";
 import type { AppHomePrefs, TrendingWindow } from "./app-home-model";
@@ -70,8 +70,41 @@ export function reopenedTrendingQuery(prefs: ListPrefs, tree: HomeTree) {
 export function reopenedListKey(prefs: ListPrefs, tree: HomeTree): QueryKey | null {
   if (prefs.tab === "posts") return queryKeys.feed.list(HOME_FEED_ENDPOINT);
   if (prefs.tab !== "trending") return null;
+  return discoverKey(firstTrendingQuery(prefs, tree));
+}
+
+/** What the Trending tab reads first in `tree`, for the timeframe and order saved on this device. */
+function firstTrendingQuery(prefs: ListPrefs, tree: HomeTree): HomeQuery {
   const limit = tree === "phone" ? HOME_PAGE_DEFAULT : SHOW_MORE.trending.first;
-  return discoverKey({ ...reopenedTrendingQuery(prefs, tree), limit });
+  return { ...reopenedTrendingQuery(prefs, tree), limit };
+}
+
+/** The longest page held for this window and order, up to `query.limit` rows: a list shows it while its own page loads. */
+export function heldTrendingPage(client: QueryClient, query: HomeQuery): HomeCoinsPage | undefined {
+  for (let { limit } = query; limit >= HOME_PAGE_DEFAULT; limit--) {
+    const page = client.getQueryData<HomeCoinsPage>(discoverKey({ ...query, limit }));
+    if (page) return page;
+  }
+  return undefined;
+}
+
+/**
+ * Reads the first page a press on Trending would ask for, into that list's own cache entry, so a press during
+ * the read joins it. Nothing when the list already has rows to open with, or while a failed read must wait.
+ * With no list on screen a failure is neither tried again nor kept, so the press starts as if nothing was read;
+ * only a wait the server asked for stays.
+ */
+export function readTrendingAhead(client: QueryClient, prefs: ListPrefs, tree: HomeTree): void {
+  const query = firstTrendingQuery(prefs, tree);
+  const options = trendingReadOptions(query, true);
+  const exactly = { queryKey: options.queryKey, exact: true };
+  const entry = () => client.getQueryCache().find(exactly);
+  if (heldTrendingPage(client, query) || marketReadCoolingDown(entry(), Date.now())) return;
+  const onScreen = () => entry()?.isActive() === true;
+  const retry = (attempt: number, error: Error) => onScreen() && retryMarketRead(attempt, error);
+  client.fetchQuery({ ...options, retry }).catch(() => {
+    if (!onScreen() && marketRetryAfterAt(entry()) === 0) client.removeQueries(exactly);
+  });
 }
 
 /**

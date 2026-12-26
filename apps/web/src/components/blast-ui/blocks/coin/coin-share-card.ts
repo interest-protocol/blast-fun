@@ -17,7 +17,9 @@ export type CoinShareModel = Readonly<{
   stage: "bonding" | "graduating" | "graduated" | "trading";
   /** Market caps: now, at the first trade, and when the curve fills. */
   cap: string | null;
-  /** The page's headline still waits for its price, so an opened card holds the market cap's place for it. */
+  /** The coin's own price in dollars: what the card leads with where no supply is tracked, so there is no market cap. */
+  price?: string | null;
+  /** The page's headline still waits for its price, so an opened card holds the leading figure's place for it. */
   capPending?: boolean;
   /** The checkpoint of the viewer's own latest trade: a new one makes an open card take the figures again. */
   ownTrade?: number | null;
@@ -119,8 +121,9 @@ export function barPaint(stage: CoinShareModel["stage"], percent: number | null)
 function progressText(model: CoinShareModel) {
   const { stage, progress, start, end } = model;
   const done = stage === "graduated" || stage === "graduating";
+  // A listed coin or a graduated presale has no curve to draw.
+  if (progress === null && !start && !end) return null;
   const percent = done ? 100 : progress;
-  if (percent === null && !start && !end) return null;
   const fill = barPaint(stage, percent);
   return {
     title: done ? "Bonding curve" : "Bonding progress",
@@ -140,15 +143,18 @@ export function cardText(model: CoinShareModel, note: string) {
   const stage = STAGE[model.stage];
   const ticker = model.symbol.length <= 16 ? "$" + model.symbol : "$" + model.symbol.slice(0, 14) + "…";
   const name = model.name && model.name !== model.symbol ? model.name : "";
-  const cap = (model.capPending ? null : model.cap) ?? "—";
+  const byPrice = model.cap === null && model.price != null;
+  const capLabel = byPrice ? "Price" : "Market cap";
+  const lead = byPrice ? model.price : model.cap;
+  const cap = (model.capPending ? null : lead) ?? "—";
   const burn = model.sellBurnBps ? burnText(model.sellBurnBps) : null;
   const progress = progressText(model);
   const lines = wrapNote(note, NOTE_WIDTH, NOTE_SIZE).map((text, i) => ({ id: i ? "second" : "first", text, squeeze: textWidth(text, NOTE_SIZE) > NOTE_WIDTH }));
-  const label = ["Blast", ticker, model.quote ? "paired with " + model.quote : "", stage.label, "Market cap " + cap,
+  const label = ["Blast", ticker, model.quote ? "paired with " + model.quote : "", stage.label, capLabel + " " + cap,
     progress?.figure ? progress.title + " " + progress.figure : "", progress?.left ?? "", progress?.right ?? "", burn ?? "", note]
     .filter(Boolean).join(", ");
   return {
-    stage, ticker, name, cap, burn, progress, lines, label, chips: chips(stage.label, burn),
+    stage, ticker, name, cap, capLabel, burn, progress, lines, label, chips: chips(stage.label, burn),
     tickerSize: Math.min(44, 560 / (ticker.length + (model.quote ? model.quote.length + 3 : 0))),
     nameSize: Math.min(28, 900 / Math.max(1, name.length)),
     capSize: Math.min(128, 1300 / cap.length),

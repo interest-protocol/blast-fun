@@ -273,7 +273,7 @@ async function checkPriceRow(page) {
   const cap = page.locator(PRICE_ROW.quote + ' strong:not([aria-hidden])');
   const held = page.locator(PRICE_ROW.price + ' strong[aria-hidden="true"]');
   const trade = page.locator('[data-solid-activity="buy"]');
-  // Two frames on, so a move the step causes has been laid out.
+  // Two frames on, so a move the step causes has been laid out. The cap's row has no box of its own on a phone: its figure is measured.
   const measure = () => page.evaluate(async selectors => {
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     const boxes = Object.entries(selectors).map(([name, selector]) => {
@@ -281,7 +281,7 @@ async function checkPriceRow(page) {
       return [name, [Math.round(top + scrollY), Math.round(height)]];
     });
     return { ...Object.fromEntries(boxes), scroll: Math.round(scrollY) };
-  }, PRICE_ROW);
+  }, { ...PRICE_ROW, quote: PRICE_ROW.quote + ' strong' });
   const checkAt = async (width, step, figure, capFigure) => {
     const at = width + 'px, ' + step;
     await page.setViewportSize({ width, height: 800 });

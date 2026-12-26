@@ -48,6 +48,21 @@ export function canTrade(coin: Pick<WalletCoinView, "presale" | "metadataAvailab
   return coin.metadataAvailable !== false && (coin.presale === null || coin.presale.trading);
 }
 
+export type OpenPresale = NonNullable<WalletCoinView["presale"]>;
+
+/**
+ * The presale that stands where a coin's market will be: open, not open yet, or over without a pool so far. Nothing
+ * quotes such a coin: buying it is that presale's own form (`PresaleForm`), which also says why it cannot be bought.
+ */
+export function presaleOf(coin: Pick<WalletCoinView, "presale"> | null): OpenPresale | null {
+  return coin?.presale && !coin.presale.trading ? coin.presale : null;
+}
+
+/** The presale a coin can be bought in now. */
+export function openPresaleOf(coin: Pick<WalletCoinView, "presale"> | null): OpenPresale | null {
+  return coin?.presale?.inPresale ? coin.presale : null;
+}
+
 /**
  * What routing may take of a coin. SUI keeps the gas reserve, even while Blast pays the fee, and
  * `spentSui` (SUI the same transaction already pays directly, e.g. a launch fee) comes off first.

@@ -15,5 +15,5 @@ import { quoteDisplaySymbol } from "./quote-coins";
 export function QuoteMark({ symbol, size = 24 }: Readonly<{ symbol: string; size?: 18 | 24 | 28 | 34 }>) {
   const coin = createQuotes().find(quote => quote.symbol === symbol || quoteDisplaySymbol(quote.symbol) === symbol);
   const brand = coinBrand(coin?.quote_type);
-  return <span aria-hidden="true" className={cx("cr-qmark")} data-brand-shape={brand?.shape} data-size={size}><CoinArtwork coinType={coin?.quote_type} fallbackId="unknown-quote" src={null} size={size} /></span>;
+  return <span aria-hidden="true" className={cx("cr-qmark")} data-brand-shape={brand?.shape} data-size={size}><CoinArtwork coinType={coin?.quote_type} fallbackId="unknown-quote" symbol={symbol} src={null} size={size} /></span>;
 }

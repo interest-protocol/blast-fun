@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { appHomeCoinSchema } from "@blast/core/modules/social/contracts/app-home.ts";
-import { creatorOf } from "@blast/server/modules/social/home/creator-facts.ts";
+import { creatorLineOf, creatorOf } from "@blast/server/modules/social/home/creator-facts.ts";
 import { noteLeaderboard, PRO_SET_FRESH_MS, PRO_SET_MAX_AGE_MS, PRO_SET_RECHECK_MS, type ProSet, readProTraders, resetProTraders } from "@blast/server/modules/social/home/pro-traders.ts";
 import { createXFollowerCache, X_FOLLOWERS_FRESH_MS, X_FOLLOWERS_MAX_ENTRIES, X_FOLLOWERS_MAX_QUEUED, X_FOLLOWERS_RETRY_MS, X_USERS_PER_REQUEST } from "@blast/server/modules/social/home/x-followers.ts";
 
@@ -19,6 +19,12 @@ test("a creator keeps what the schema accepts and drops the rest, never the row"
   const shape = appHomeCoinSchema.shape;
   assert.ok(shape.creator.safeParse(creator).success && shape.creator.safeParse(undefined).success && shape.creator.safeParse(null).success);
   assert.ok(shape.pro_traders.safeParse(7).success && !shape.pro_traders.safeParse(-1).success);
+});
+
+test("a coin made for an X account names that account, also while nobody knows who owns its fee cap", () => {
+  const account = { x_handle: "frogdad", x_followers: null, launches: 0, graduated: 0 };
+  const line = creatorLineOf("0x1::a::A", { creators: new Map(), unclaimed: new Set() }, new Map([["0x1::a::A", account]]));
+  assert.deepEqual(line, { creator: null, made_for: account });
 });
 
 /** The ids a SocialData users-by-ids call asked for, and its answer. */
@@ -191,6 +197,10 @@ test("pro traders count accounts holding each coin from the fleet's daily set", 
   resetProTraders(store);
   await noteLeaderboard([acct(9)], PRO_SET_FRESH_MS - 1);
   assert.deepEqual(shared!.accountIds, [acct(1), acct(2)], "a fresh set is not replaced");
+  // The stored ranking's reader runs only when the set is due, not on every serve.
+  let rankingReads = 0;
+  await noteLeaderboard(async () => { rankingReads += 1; return [acct(9)]; }, 1);
+  assert.equal(rankingReads, 0, "a fresh set skips the ranking read");
   walletsFail = true;
   await assert.rejects(readProTraders(db, ["A"], 1));
   walletsFail = false;

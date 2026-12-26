@@ -6,7 +6,7 @@
 // pool-creation fee, a launch's partner, and the presale and vault objects the
 // keeper actions take.
 
-import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
+import { COIN_REGISTRY_ID } from "@interest-protocol/blast-core/effects";
 import {
   BluefinPoolCreationFeeError,
   getBluefinPoolCreationFee,
@@ -19,6 +19,7 @@ import { decodePresaleObject, type PresaleState } from "@interest-protocol/blast
 import { decodeVaultObject, type VaultState } from "@interest-protocol/blast-vault-sdk/state";
 import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
 import {
+  deriveObjectID,
   isValidSuiAddress,
   normalizeStructTag,
   normalizeSuiObjectId,
@@ -181,6 +182,15 @@ export async function readBluefinFee(
       throw error;
     }
   });
+}
+
+/** The address of `coinType`'s shared `Currency` in the Coin Registry (`0xc`), registered or not. */
+export function sharedCurrencyId(coinType: string): string {
+  return deriveObjectID(
+    COIN_REGISTRY_ID,
+    `0x2::coin_registry::CurrencyKey<${normalizeStructTag(coinType)}>`,
+    new Uint8Array([0]),
+  );
 }
 
 /** Validated shared Partner identities for permissionless fee payouts. */

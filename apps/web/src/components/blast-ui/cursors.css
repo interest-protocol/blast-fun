@@ -5,9 +5,11 @@
   }
 
   /* Cursor inherits. Override a child's own cursor only under the pointer.
-     :where keeps the priority of the old universal descendant selector. */
+     :where keeps the priority of the old universal descendant selector.
+     A checkbox's label only passes its cursor on: `label:has(…) :where(:hover)` would make the browser restyle
+     whole rows of Home whenever anything in them changes (`outer-has-rules.test.ts`). */
   [data-blast-ui] :where(button, a[href], select, summary, label[for], label:has(:is([type="checkbox"], [type="radio"], [type="file"])), [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]),
-  [data-blast-ui] :where(button, a[href], select, summary, label[for], label:has(:is([type="checkbox"], [type="radio"], [type="file"])), [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]) :where(:hover) {
+  [data-blast-ui] :where(button, a[href], select, summary, label[for], [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="radio"], [role="switch"], [role="option"], [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="range"], input[type="color"], input[type="file"]) :where(:hover) {
     cursor: var(--blast-cursor-hand, pointer) !important;
   }
 
@@ -40,7 +42,7 @@
   }
 
   [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]:not(:where([data-wallet-pending])), :where(label:has(:is([type="checkbox"], [type="radio"], [type="file"]):disabled))),
-  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]:not(:where([data-wallet-pending])), :where(label:has(:is([type="checkbox"], [type="radio"], [type="file"]):disabled))) :where(:hover) {
+  [data-blast-ui] :is(:disabled, [aria-disabled="true"], :where(button)[data-unavailable="true"]:not(:where([data-wallet-pending]))) :where(:hover) {
     cursor: var(--blast-cursor-blocked, not-allowed) !important;
   }
 

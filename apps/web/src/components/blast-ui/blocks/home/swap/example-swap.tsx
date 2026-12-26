@@ -24,7 +24,7 @@ export const SWAP_COINS = {
   VELA: coin("VELA", "Vela", "cyan", true),
   SUN: coin("SUN", "Sun", "warn"),
   DRIFT: coin("DRIFT", "Drift", "neutral"),
-  CLOUD: coin("CLOUD", "Cloudline", "warn"),
+  CLOUD: { ...coin("CLOUD", "Cloudline", "warn"), warning: "This is not the CLOUD listed on Blast" },
   PRISM: coin("PRISM", "Prism"),
   MOON: coin("MOON", "Paper Moon"),
   MINT: coin("MINT", "Mint"),
@@ -67,8 +67,8 @@ function row(symbol: Symbol, current: Symbol | null): SwapPickRow {
   const held = HELD[symbol];
   const market = MARKET[symbol] ?? ["", ""];
   return held
-    ? { coin: c, top: held[0], sub: held[1], dir: "flat", label: `${c.name}, ${symbol}, you hold ${held[0]}`, current: symbol === current }
-    : { coin: c, top: market[0], sub: market[1], dir: "up", label: `${c.name}, ${symbol}, market cap ${market[0]}`, current: symbol === current };
+    ? { coin: c, top: held[0], sub: held[1], dir: "flat", label: `${symbol}, ${c.name}, you hold ${held[0]}`, current: symbol === current }
+    : { coin: c, top: market[0], sub: market[1], dir: "up", label: `${symbol}, ${c.name}, market cap ${market[0]}`, current: symbol === current };
 }
 
 /** A line that rises or falls, so the Hot cards show both colours. */

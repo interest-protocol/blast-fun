@@ -34,11 +34,6 @@
 }
 
 /* The button is a child of the card, not of this section, so a phone can pin it while the terms scroll. */
-.publishing { display: contents; }
-.finish { overflow-anchor: none; display: grid; min-width: 0; margin-block-start: var(--blast-space-6); padding-block-start: var(--blast-space-6); border-top: 1px solid var(--hair); }
-.gas { margin: .375rem 0 0; color: var(--muted); font-size: .8125rem; line-height: 1.25rem; }
-@media (prefers-contrast: more) { .finish { border-top-color: var(--ink-2); } }
-.action { display: grid; gap: var(--blast-space-2); min-width: 0; margin-block-start: var(--blast-space-2); }
 @container (max-width: 32rem) {
   .panel :global(.cr-fold-label) { gap: var(--blast-space-2); }
 }

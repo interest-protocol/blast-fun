@@ -60,7 +60,7 @@ function row(coinType: string, over: Partial<HomeCoin> = {}): HomeCoin {
 }
 
 function screen(page: CoinPage) {
-  return <BondingCoinScreen page={page} verified={false} details={{ tagline: "A permanent coin", iconUrl: undefined, cover: null, links: [] }} slots={{
+  return <BondingCoinScreen page={page} details={{ tagline: "A permanent coin", iconUrl: undefined, cover: null, links: [] }} slots={{
     chart: <CoinReturnStrip active="all" onRange={() => {}} />, execution: <CoinExecution page={page} />,
     activity: <p>Trades fixture</p>, holders: <p>Holders fixture</p>,
     theses: <p>Theses fixture</p>, market: null, overview: null, discovery: null,
@@ -125,9 +125,7 @@ test("price returns run from one hour to launch and keep zero distinct from miss
   assert.equal(doc.querySelector("[data-coin-chart-header] [class*='priceChange']"), null);
 });
 
-test("the dev's picture opens their profile wherever the page names them; a dev with no profile has none", (t) => {
-  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
-  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
+test("the dev's picture opens their profile wherever the page names them; a dev with no profile has none", () => {
   const avatarUrl = "https://images.example/nova.png";
   const bylines = [...paint({}, "migrated", undefined, { author: { callsign: "nova", avatarUrl } }).querySelectorAll('[class*="creator"]')]
     .filter((one) => one.textContent?.startsWith("Dev"));
@@ -217,11 +215,11 @@ test("a coin still on its curve draws the progress block, not the market row", (
 });
 
 // The facts, pinned whole and in order: a fact that moves, changes name or quietly leaves shows up here.
-// On desktop the header carries liquidity, volume and holders beside the cap; the row keeps the rest, so none repeats.
-test("the header reads liquidity, volume and holders, and the row the rest, each figure against its own label", () => {
+// On desktop the header carries volume and holders beside the cap and the price; the row keeps the rest, so none repeats.
+test("the header reads volume and holders, and the row the rest, each figure against its own label", () => {
   const doc = paint();
-  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "Liquidity$11K24h volume$1KHolders212USD high00.0K", "The high keeps its place while the trade history is read");
-  assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Buyers3Top 1012%FDV$53.9K");
+  assert.equal(doc.querySelector("[data-header-facts]")?.textContent, "24h volume$1KHolders212USD high00.0K", "The high keeps its place while the trade history is read");
+  assert.equal(doc.querySelector('[aria-label="Market overview"]')?.textContent, "Liquidity$11KBuyers3Top 1012%FDV$53.9K");
 });
 
 // Breakages 1 and 5: the bar drawn the wrong way round, and the wallet counts swapped between its

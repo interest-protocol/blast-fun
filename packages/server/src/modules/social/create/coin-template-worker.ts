@@ -11,5 +11,5 @@ const coinModule = await buildPresaleCoinPackageBytecode({
 }, deployment);
 const result = { modules: [toBase64(coinModule)], dependencies: presaleCoinDependencies(deployment) };
 // Bound before structured clone as well as in the parent; no large reply crosses threads.
-if (Buffer.byteLength(JSON.stringify(result)) > 1024 * 1024) throw new Error("Coin bytecode exceeds the build envelope");
+if (Buffer.byteLength(JSON.stringify(result)) > 1024 * 1024) throw Object.assign(new Error("Coin bytecode exceeds the build envelope"), { name: "CoinBytecodeTooLarge" });
 parentPort!.postMessage(result);

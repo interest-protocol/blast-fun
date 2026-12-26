@@ -122,7 +122,7 @@ export function useBoostPayment(coinKey: string | null) {
     checking: settle.isFetching,
     /** What the server says now; null when it gives no answer. */
     check: async () => ask && queries.fetchQuery({ queryKey, queryFn: ask, staleTime: 0, retry: false }).catch(() => null),
-    /** The buyer has seen what they paid for. False when another card or tab already said so. */
+    /** The buyer is told what they paid for. False when another card or tab already said so. */
     seen: () => {
       if (!address || !coinKey || !sent || readSentBoost(address, coinKey)?.id !== sent.id) return false;
       dropSentBoost(address, coinKey, sent.id);
@@ -168,18 +168,10 @@ type Purchase = Readonly<{
   sale: ReturnType<typeof usePromotion>;
   payment: BoostPayment;
   attempt: ReturnType<typeof useBoostAttempt>;
-  onDone: () => void;
 }>;
 
-/** The paid boost, kept while the form is open: another card or tab may confirm the same payment and forget it. */
-function useReceipt({ paidUntil, digest }: BoostPayment): Readonly<{ until: number; digest: string | null }> | null {
-  const [receipt, setReceipt] = useState<ReturnType<typeof useReceipt>>(null);
-  if (paidUntil !== null && paidUntil !== receipt?.until) setReceipt({ until: paidUntil, digest });
-  return receipt;
-}
-
-/** The boost form's props through signing in, paying and the paid state. The money path is `buyPromotion`. */
-export function usePromotionPurchase({ coin, offer, sale, payment, attempt, onDone }: Purchase): Readonly<{
+/** The boost form's props through signing in and paying. The money path is `buyPromotion`; the card closes the form once it is paid. */
+export function usePromotionPurchase({ coin, offer, sale, payment, attempt }: Purchase): Readonly<{
   bridge: ReturnType<typeof useServerPayer>["bridge"];
   form: ComponentProps<typeof BoostForm>;
 }> {
@@ -190,8 +182,7 @@ export function usePromotionPurchase({ coin, offer, sale, payment, attempt, onDo
   const { step, failure } = attempt;
   const { open } = payment;
   const terms = shownTerms({ offer, sale, payment, attempt });
-  const receipt = useReceipt(payment);
-  const closed = step || open || receipt ? null : closedSale(sale);
+  const closed = step || open ? null : closedSale(sale);
   return {
     bridge,
     form: {
@@ -200,8 +191,6 @@ export function usePromotionPurchase({ coin, offer, sale, payment, attempt, onDo
       hours: terms.hours,
       places: PROMOTION_PLACES,
       until: endShown({ until: open ? open.until : sale.until, added: closed ? 0 : terms.hours, now: sale.now }),
-      bought: receipt && promotionTime(receipt.until, sale.now),
-      digest: receipt && receipt.digest,
       signedIn: account,
       step: step || (open && payment.checking ? "Confirming" : ""),
       ...(open ? CHECK_PAYMENT : payButton(closed, failedButton(failure, () => void recheck()))),
@@ -211,13 +200,12 @@ export function usePromotionPurchase({ coin, offer, sale, payment, attempt, onDo
         if (!account) openSignIn();
         else void (open ? payment.check() : pay());
       },
-      onDone,
     },
   };
 }
 
 /** The price and hours on the form: of the payment under way, then of the one that was sent, then today's. */
-function shownTerms({ offer, sale, payment, attempt }: Omit<Purchase, "coin" | "onDone">): Pick<PromotionOffer, "price_mist" | "hours"> {
+function shownTerms({ offer, sale, payment, attempt }: Omit<Purchase, "coin">): Pick<PromotionOffer, "price_mist" | "hours"> {
   return attempt.paying ?? payment.open?.terms ?? sale.offer ?? offer;
 }
 
@@ -237,7 +225,7 @@ function payButton(closed: ReturnType<typeof closedSale>, { press, block }: Purc
 }
 
 /** One press of Pay: the order, the wallet, the payment. What became of it is `useBoostPayment`'s. */
-function usePayBoost({ coin, offer, sale, payment, attempt }: Omit<Purchase, "onDone">) {
+function usePayBoost({ coin, offer, sale, payment, attempt }: Purchase) {
   const queries = useAppQueryClient();
   const { bridge, payer } = useServerPayer();
   const holds = useBalanceCheck();

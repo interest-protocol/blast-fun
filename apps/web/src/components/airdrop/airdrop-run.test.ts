@@ -5,6 +5,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
 
 import { AirdropStopped, newRun, runAirdrop, runDone, runList, type AirdropDeps, type AirdropRun, type ChainStatus } from "./airdrop-run.ts";
+import { shortfallText } from "./airdrop-text.ts";
 
 const SENDER = `0x${"5".repeat(64)}`;
 const PIP = `0x${"7".repeat(64)}::pip::PIP`;
@@ -156,4 +157,10 @@ test("a kept airdrop shows the wallets and exact amounts Resume pays", () => {
   const { rows, parsed } = runList(newRun({ sender: SENDER, coinType: PIP, symbol: "PIP", unit: "PIP", decimals: 9, recipients, batchSize: 500 }));
   assert.deepEqual(rows.map(({ address, amount }) => [address, amount]), [[SENDER, "1.500000001"], [PIP.slice(0, 66), "0.00000002"]]);
   assert.deepEqual(parsed.recipients, recipients);
+});
+
+test("a short balance is said with its figures, and without any while amounts are hidden", () => {
+  assert.equal(shortfallText(40n, 50n, 0, "PIP", false), "You have 40\u00a0PIP, 10 short");
+  assert.equal(shortfallText(40n, 50n, 0, "PIP", true), "Not enough PIP in your wallet");
+  assert.equal(shortfallText(50n, 50n, 0, "PIP", true), null);
 });

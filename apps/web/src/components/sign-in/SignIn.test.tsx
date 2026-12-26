@@ -115,10 +115,10 @@ test("UI-08: pressing a method disables all methods and shows a spinner with Wai
 
 test("UI-08: a cancel is a polite status; a failure is an alert; the methods work again", () => {
   const cancelled = render(<SignInContent state={{ status: "cancelled", method: "x" }} suiWallets={wallets} walletAvailable />);
-  assert.match(cancelled, /<p class="message" role="status">Sign-in was cancelled\. You are still signed out\. Code: request_cancelled\.<\/p>/);
+  assert.match(cancelled, /<p class="message" role="status">Sign-in was cancelled\. You are still signed out\.<\/p>/);
   assert.ok(buttons(cancelled).every((button) => !/disabled/.test(button)));
   const failed = render(<SignInContent state={{ status: "failed", method: okx }} suiWallets={wallets} walletAvailable />);
-  assert.match(failed, /role="alert">Sign-in did not finish\. You are still signed out\. Try again\. Code: authentication_unavailable\.<\/p>/);
+  assert.match(failed, /role="alert">Sign-in did not finish\. You are still signed out\. Try again\.<span class=\"err-code\"> Code: authentication_unavailable\.<\/span><\/p>/);
 });
 
 test("UI-08: as a sheet it is a labelled modal dialog with a Close button", () => {
@@ -146,4 +146,14 @@ test("UI-08: /sign-in without a Privy session shows the card, says sign-in is un
 test("a browser without an extension can sign in with Slush Web", () => {
   const html = render(<SignInContent state={SIGN_IN_IDLE} suiWallets={[slush]} walletAvailable />);
   assert.deepEqual(buttons(html).map(text), ["Continue with X", "Continue with Google", "Slush", "Ethereum &amp; Solana wallets"]);
+});
+
+test("a wallet that shares several addresses asks which one signs in", () => {
+  const addresses = ["ab", "cd"].map((byte) => `0x${byte.repeat(32)}`);
+  const html = render(<SignInContent state={{ status: "choose-address", method: slush, addresses }} walletAvailable />);
+  const document = new JSDOM(html).window.document;
+  const short = addresses.map((address) => `${address.slice(0, 10)}\u2026${address.slice(-8)}`);
+  assert.equal(document.querySelector("h2")?.textContent, "Choose a wallet address");
+  assert.deepEqual([...document.querySelectorAll("button")].map((button) => button.textContent), [...short, "Reconnect wallet"]);
+  assert.deepEqual([...document.querySelectorAll("button[title]")].map((button) => button.getAttribute("title")), addresses);
 });

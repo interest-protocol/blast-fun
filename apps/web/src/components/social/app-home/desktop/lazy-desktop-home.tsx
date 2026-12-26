@@ -1,4 +1,4 @@
-import { lazy } from "react";
+import dynamic from "next/dynamic";
 
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -22,9 +22,9 @@ function DesktopUnavailable() {
     action={<KitButton size="sm" onClick={() => window.location.reload()}>Reload</KitButton>} />;
 }
 
-// For requests without a phone hint, render both layouts. During hydration the phone can drop
-// the desktop Activity before React requests its JavaScript.
-export const DesktopHome = lazy(() => import("./DesktopHome").then(
-  module => ({ default: module.DesktopHome }),
-  () => ({ default: DesktopUnavailable }),
+// Requests without a phone hint get both layouts. The server names this one's scripts in the page, so
+// they load beside React's: asked for only once React runs, its Buy buttons are drawn but dead until then.
+export const DesktopHome = dynamic(() => import("./DesktopHome").then(
+  module => module.DesktopHome,
+  () => DesktopUnavailable,
 ));

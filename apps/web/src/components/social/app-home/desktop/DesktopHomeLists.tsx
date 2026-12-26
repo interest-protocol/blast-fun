@@ -7,7 +7,7 @@ import { PaidPlaces, PaidTrending } from "#web/components/blast-ui/blocks/home/P
  * its Following chip). Each reads what the phone's tab reads; only the layout is the desktop board's.
  */
 import clsx from "clsx";
-import { useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 import { APP_HOME_COLUMNS, type AppHomeCoin, type AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
@@ -26,7 +26,8 @@ import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#
 import { trendingShape, type TrendingWait } from "#web/components/blast-ui/blocks/home/desktop/trending-shape.ts";
 import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import type { DesktopView } from "#web/components/blast-ui/blocks/home/desktop/DesktopTabs.tsx";
-import { useRankHold } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
+import { HeldNews } from "#web/components/blast-ui/blocks/home/HeldNews.tsx";
+import { useRankHold, type RankRead } from "#web/components/blast-ui/blocks/home/use-rank-hold.ts";
 import { coinBrand } from "#web/components/blast-ui/coin-brand.ts";
 
 import type { BuyModeCoin } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
@@ -41,7 +42,7 @@ import { canRetryLaunches, HomeRetry, LaunchesFilterFailure } from "../HomeRetry
 import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { ListEnd, type ListEndProps } from "../ListEnd.tsx";
 import { FOLLOWING_UNAVAILABLE, followingWindow, LANE_WORD, TRENDING_WINDOWS, type LiveFigures, type QuickPay, type TabFilter, type TrendingWindow } from "../app-home-model";
-import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, SPOKEN_WINDOW } from "../home-coin-view";
+import { homeCoinView, marketCapOf, rankedHomeCoinView, rankedHomeColumn, laneStandouts, listStandouts, sameWrittenRow, SPOKEN_WINDOW } from "../home-coin-view";
 import { rowBuy, shownTrendingSort, trendingRows, viewSort, type RowBuy } from "../phone-home-model";
 import { usePaidLanes, usePaidMarks } from "../use-paid-lanes";
 import { usePersonalLanes } from "../use-personal-lanes";
@@ -81,6 +82,9 @@ export type DesktopListContext = Readonly<{
   blank?: boolean;
 }>;
 
+/** What one coin needs of Home's choices: a new tab or filter is no news to it. */
+type CoinHome = Pick<HomeController, "quick" | "quickBuys">;
+
 type CoinContext = DesktopListContext & Readonly<{
   column: AppHomeColumn;
   figures: LiveFigures;
@@ -101,15 +105,32 @@ function sellable(buy: RowBuy | null): boolean {
 }
 
 /** One coin as a desktop row or card, from the read and its live figures. */
-function coinNode(row: AppHomeCoin, view: DesktopView, context: CoinContext): ReactNode {
-  return <DesktopBuyCoin key={homeCoinKey(row)} {...context} row={row} view={view} />;
+function coinNode(row: AppHomeCoin, view: DesktopView, { home: { quick, quickBuys }, quickSell, ...context }: CoinContext): ReactNode {
+  return <DesktopBuyCoin key={homeCoinKey(row)} {...context} home={{ quick, quickBuys }} quickSell={quickSell(row)} row={row} view={view} />;
 }
 
-function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickSell, buyMode, blank, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: CoinContext & Readonly<{ row: AppHomeCoin; view: DesktopView }>): ReactNode {
+type BuyCoinProps = Omit<CoinContext, "home" | "quickSell"> & Readonly<{ home: CoinHome; quickSell: QuickSellControl; row: AppHomeCoin; view: DesktopView }>;
+
+/** The list's rows as last read. A kept row holds older data, and its open preview weighs readings by their dates. */
+const NewestRows = createContext<Readonly<{ rows: readonly AppHomeCoin[]; figuresOf: (row: AppHomeCoin) => LiveFigures }> | null>(null);
+
+function RowRisk({ coin, row, figures }: Readonly<{ coin: DesktopCoin; row: AppHomeCoin; figures: LiveFigures }>) {
+  const newest = useContext(NewestRows);
+  const read = newest?.rows.find((one) => homeCoinKey(one) === coin.key);
+  const live = newest && read ? newest.figuresOf(read) : figures;
+  return <PreviewRisk key={coin.address} coin={coin} row={read ?? row} health={live.health} live={live} />;
+}
+
+/** The row's own ⚡ stands for its Buy mode too: the same route and coin, with other amounts. */
+function rowWithBuy(props: BuyCoinProps) {
+  return { ...props, hot: props.hot ?? false, buy: rowBuy(props.row, props.home.quick, props.nowMs, props.trading, props.balances) };
+}
+
+const DesktopBuyCoin = memo(function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickSell, buyMode, blank, column, figures, hot = false, trail, pop = null, arrival, inactive = false, pinned, observe, standout, inLane = false }: BuyCoinProps): ReactNode {
   const { busy } = useCoinBuy(home.quickBuys, homeCoinKey(row));
-  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout, ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+  const coin: DesktopCoin = homeCoinView(row, figures, { column, hot, nowMs, trail, standout });
   const buy = rowBuy(row, home.quick, nowMs, trading, balances);
-  const sell = sellable(buy) ? quickSell(row) : undefined;
+  const sell = sellable(buy) ? quickSell : undefined;
   const shared = {
     busy,
     coin,
@@ -117,19 +138,19 @@ function DesktopBuyCoin({ row, view, home, nowMs, trading, balances, tap, quickS
     // A held place is inert but keeps its look, as on the phone.
     quickSell: inactive && sell ? { ...sell, onSell: () => {} } : sell,
     onQuickBuy: (picked: DesktopCoin, dialog: boolean) => { if (buy && !inactive) tap(buy, picked, dialog); },
-    buyMode: buyModeOf({ home, nowMs, trading, balances, quickSell, buyMode, blank }, { inactive, key: coin.key, coinType: coin.address, symbol: coin.symbol, logo: coin.logo, href: coin.href, row, buying: busy, tap: (picked) => tap(picked, coin, false) }),
+    buyMode: buyModeOf({ home, nowMs, trading, balances, quickSell: () => quickSell, buyMode, blank }, { inactive, key: coin.key, coinType: coin.address, symbol: coin.symbol, logo: coin.logo, href: coin.href, row, buying: busy, tap: (picked) => tap(picked, { ...coin, again: true }, false) }),
   };
   return view === "grid"
     ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
       watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared}
-      holderRisk={<PreviewRisk key={coin.address} coin={coin} row={row} health={figures.health} live={figures} />} />;
-}
+      holderRisk={<RowRisk coin={coin} row={row} figures={figures} />} />;
+}, (before, after) => sameWrittenRow(rowWithBuy(before), rowWithBuy(after)));
 
 type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "coinType" | "symbol" | "logo" | "href" | "row" | "buying" | "tap"> & Readonly<{ inactive?: boolean }>;
 
 /** What a press on this coin does while Buy mode is on. A held place whose coin left keeps its face, which trades nothing. */
-function buyModeOf({ buyMode, blank, home, nowMs, trading, balances, quickSell }: Omit<DesktopListContext, "tap">, { inactive, row, ...coin }: BuyModeRow): BuyModeCoin | undefined {
+function buyModeOf({ buyMode, blank, home, nowMs, trading, balances, quickSell }: Omit<DesktopListContext, "home" | "tap"> & Readonly<{ home: CoinHome }>, { inactive, row, ...coin }: BuyModeRow): BuyModeCoin | undefined {
   if (buyMode === null) return undefined;
   const quick = blank ? { ...home.quick, amount: "" } : home.quick;
   // What the wallet holds is asked for every coin, one that cannot be traded yet too: it is gray like the others.
@@ -145,7 +166,7 @@ function shownOnly(context: DesktopListContext, { key, address, symbol, logo, hr
 export function CoinTrade({ ctx, row, inactive }: Readonly<{ ctx: DesktopListContext; row: AppHomeCoin; inactive: boolean }>) {
   const coin = { key: homeCoinKey(row), symbol: row.symbol, href: homeCoinHref(row) ?? coinPagePath(row.coin_type) };
   const { busy } = useCoinBuy(ctx.home.quickBuys, coin.key);
-  return <BuyModeFace coin={buyModeOf(ctx, { ...coin, coinType: row.coin_type, logo: coinBrand(row.coin_type)?.src ?? row.icon_url, inactive, row, buying: busy, tap: (picked) => ctx.tap(picked, coin, false) })} />;
+  return <BuyModeFace coin={buyModeOf(ctx, { ...coin, coinType: row.coin_type, logo: coinBrand(row.coin_type)?.src ?? row.icon_url, inactive, row, buying: busy, tap: (picked) => ctx.tap(picked, { ...coin, again: true }, false) })} />;
 }
 
 type Board = ReturnType<typeof useHomeBoard>;
@@ -245,11 +266,11 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
   const [filtersOpen, setFiltersOpen] = useState<AppHomeColumn | null>(null);
   const filtered = useFilteredLaunches({ board, live, read, stats }, choices, selection.key, ctx.nowMs);
   const { personal, lanes: earned, figuresOf, pops, observe } = usePersonalLanes(selection, filtered, { figuresOf: boardFigures, pops: boardPops, observe: observeBoard }, { nowMs: ctx.nowMs, tradeHistory });
-  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status);
+  const { lanes, seated } = usePaidLanes(earned, paid, selection, filtered.status, stats, ctx.nowMs);
   const limit = shownRows("launches", presses);
   const { shown, ranks } = useLaneHold(lanes, view + lane, filtered.rankKey);
   const paidKeys = usePaidMarks(seated, shown);
-  useVisibleArrivals(live.arrivals, shown);
+  useVisibleArrivals(live.arrivals, shown, ranks);
   const visible = (column: AppHomeColumn) => (shown[column] ?? []).slice(0, limit);
   const hasMore = (column: AppHomeColumn) => (shown[column]?.length ?? 0) > limit;
   const hasLane = (column: AppHomeColumn) => visible(column).length > 0 || hasCurrentHomeLane(read, live, column);
@@ -292,6 +313,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
       <LaunchesFilterFailure failed={status.active && status.failed} fetching={status.fetching}
         hasRows={state === "rows"} lane={LANE_WORD[lane]} onRetry={status.retry} stale={status.stale} />
       {state === "rows" ? <PaidPlaces keys={paidKeys}>
+        <HeldNews news={ranks[lane].news} />
         <DesktopCoinGrid label={LANE_WORD[lane]} ranking={{ ...rank(lane, rows), controls: ranks[lane].controls }}>{cards}</DesktopCoinGrid>
       </PaidPlaces> : null}
       {state === "empty" || state === "failed" ? <LaneEmpty column={lane} home={home} personal={personal} status={status} /> : null}
@@ -307,7 +329,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
     onFocus={(event) => revealBelowPinnedBar(event.currentTarget, event.target)} ref={lanePanel} role="tabpanel">
     <div className={clsx(styles.laneSwitch, styles.compactSwitch)}>{laneSelector}</div>
     {personal.notice}
-    <PaidPlaces keys={paidKeys}><div className={styles.lanes}>
+    <PaidPlaces keys={paidKeys}><NewestRows value={{ rows: APP_HOME_COLUMNS.flatMap(visible), figuresOf }}><div className={styles.lanes}>
       {APP_HOME_COLUMNS.map((column) => {
         const rows = visible(column);
         const status = filtered.status(column);
@@ -330,7 +352,7 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
               }}
               title={LANE_WORD[column]}
             >
-              {rows.length ? <RankMotion {...rank(column, rows)} {...ranks[column].controls}>
+              {rows.length ? <><HeldNews news={ranks[column].news} /><RankMotion {...rank(column, rows)} {...ranks[column].controls}>
                 {rowsOf(column, "list", rows).map((node, index) => {
                   const row = rows[index]!;
                   const key = homeCoinKey(row);
@@ -338,12 +360,12 @@ export function LaunchesPanel({ personal: selection, read, board, live, stats, s
                   const inactive = ranks[column].inactive.has(key);
                   return <div data-list-row={key} data-list-lane={column} data-stat={stat} inert={inactive} key={key} ref={inactive ? undefined : observe}>{node}</div>;
                 })}
-              </RankMotion> : null}
+              </RankMotion></> : null}
             </DesktopLane>
           </div>
         );
       })}
-    </div></PaidPlaces>
+    </div></NewestRows></PaidPlaces>
     {boardEmpty ? <LaunchEmpty column={lane} filtered={false} home={home} personal={personal} /> : null}
     <LaunchesEnd className={styles.wideEnd} marginPx={LANE_LOOKAHEAD_PX} more={APP_HOME_COLUMNS.some(hasMore)} onMore={onMore} shown={limit} />
     <LaunchesEnd className={styles.compactEnd} key={lane} marginPx={LANE_LOOKAHEAD_PX} more={hasMore(lane)} onMore={onMore} shown={limit} />
@@ -356,7 +378,7 @@ function Retry(props: ComponentProps<typeof HomeRetry>) {
 }
 
 /** A list of Home rows outside the lanes (Trending): rows in one column, or cards. */
-function CoinList({ label, rows, observe, view, figuresOf, changeOf, pops, ctx, loading, empty, rankGroup, motionVersion }: Readonly<{
+function CoinList({ label, rows, observe, view, figuresOf, changeOf, pops, ctx, loading, empty, rankGroup, read, motionVersion }: Readonly<{
   label: string;
   observe?: Board["observe"];
   rows: readonly TrendingCoin[];
@@ -369,9 +391,10 @@ function CoinList({ label, rows, observe, view, figuresOf, changeOf, pops, ctx, 
   loading: boolean;
   empty: ReactNode;
   rankGroup: string;
+  read: RankRead;
   motionVersion: number;
 }>) {
-  const held = useRankHold(rows, homeCoinKey, view + rankGroup);
+  const held = useRankHold(rows, homeCoinKey, view + rankGroup, { read });
   const rankedGrid = view === "grid";
   const shown = rankedGrid ? held.rows : rows;
   const standouts = listStandouts(rows, figuresOf, changeOf);
@@ -389,11 +412,12 @@ function CoinList({ label, rows, observe, view, figuresOf, changeOf, pops, ctx, 
   if (shown.length === 0) {
     return loading ? <SkeletonRows label={`Loading ${label}`} /> : empty;
   }
-  return view === "grid"
+  const list = view === "grid"
     ? <DesktopCoinGrid label={label} ranking={{
       group: `${rankGroup}:${motionVersion}`, order: JSON.stringify(shown.map(homeCoinKey)), anchor: held.anchor, controls: held.controls,
     }}>{nodes}</DesktopCoinGrid>
     : <div aria-label={label} className={styles.list} role="list">{nodes.map((node, index) => <div key={rows[index] ? homeCoinKey(rows[index]) : index} role="listitem">{node}</div>)}</div>;
+  return <NewestRows value={{ rows: rows.filter((row) => "activity" in row), figuresOf }}>{rankedGrid ? <HeldNews news={held.news} /> : null}{list}</NewestRows>;
 }
 
 /** The headers that pick a sort, in the table's terms. */
@@ -469,7 +493,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
         page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending did not load" />
           : <TrendingEmpty filtered={entries.length > 0} home={ctx.home} />} figuresOf={figuresOf}
         label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
-        rankGroup={JSON.stringify([window, sort, filter])} sort={columnSort(shownSort, window === "24h")} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
+        rankGroup={JSON.stringify([window, sort, filter])} read={page.listRead} sort={columnSort(shownSort, window === "24h")} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
     </PaidTrending>
     <ListEnd key={JSON.stringify([window, sort, filter])} label="Loading more coins" more={page.more} onMore={onMore} pending={page.pending}
       retry={page.retry} shown={limit} waiting={page.waiting} />
@@ -498,20 +522,20 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
   const ordered = followedOrder(kept, shownSort, figure);
   const empty = read.state === "none" || read.state === "quiet" ? read.state : null;
   return <>
-    <PersonalListNotice key={read.callsign} missing={read.missing} gap={read.gap} />
+    <PersonalListNotice key={`notice:${read.callsign}`} missing={read.missing} gap={read.gap} />
     {empty ? <PersonalListEmpty mine={mine} missing={read.missing} onAll={onAll} why={empty} />
       : <TrendingList board={board} ctx={ctx} observe={observe} empty={read.state === "failed"
         ? <EmptyState compact role="alert" title={mine ? "My coins didn’t load" : <FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
         label={mine ? name : `Coins you follow, and coins people you follow bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
-        rankGroup={JSON.stringify([name, read.callsign, window, sort, filter])} sort={columnSort(shownSort, false)} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
+        rankGroup={JSON.stringify([name, read.callsign, window, sort, filter])} read={{ whole: !read.pending, size: want }} sort={columnSort(shownSort, false)} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}
       pending={read.pending} retry={read.retryMore} shown={want} />
-    <Retry key={read.callsign} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
+    <Retry key={`retry:${read.callsign}`} failed={read.failed} fetching={read.fetching} name={name} onRetry={read.refetch} />
   </>;
 }
 
 /** Trending's rows as the board's table (List) or cards (Grid), the same for every coin and for the followed ones. */
-function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, ctx, label, loading, empty, rankGroup, sort, sortable, motionVersion = 0 }: Readonly<{
+function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, ctx, label, loading, empty, rankGroup, read, sort, sortable, motionVersion = 0 }: Readonly<{
   ordered: readonly TrendingCoin[];
   observe?: Board["observe"];
   board: Board["board"];
@@ -525,6 +549,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
   loading: boolean;
   empty: ReactNode;
   rankGroup: string;
+  read: RankRead;
   /** The order the rows are in, after falling back to Trending when no row has the picked figure. */
   sort: string;
   sortable: ReadonlySet<TrendingColumn>;
@@ -551,7 +576,7 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
       return { ...ranked, buyMode: shownOnly(ctx, ranked.coin) };
     }
     const figures = figuresOf(row);
-    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, standout: standouts?.get(homeCoinKey(row)), ...(figures.asOfMs === null ? {} : { tick: figures.asOfMs }) });
+    const coin = homeCoinView(row, figures, { column: followingColumn(row), hot: false, nowMs: ctx.nowMs, standout: standouts?.get(homeCoinKey(row)) });
     const buy = rowBuy(row, ctx.home.quick, ctx.nowMs, ctx.trading, ctx.balances);
     if (buy) buys.set(coin.key, buy);
     const busy = activity.busy.has(homeCoinKey(row));
@@ -563,17 +588,25 @@ function TrendingList({ ordered, board, observe, view, window, figuresOf, pops, 
         quickBuy: buy?.pill ?? null, busy, pop: pops.get(homeCoinKey(row)), nowMs: ctx.nowMs,
       }),
       quickSell,
-      buyMode: buyModeOf(ctx, { key: coin.key, coinType: coin.address, symbol: coin.symbol, logo: coin.logo, href: coin.href, row, buying: busy, tap: (picked) => ctx.tap(picked, coin, false) }),
+      buyMode: buyModeOf(ctx, { key: coin.key, coinType: coin.address, symbol: coin.symbol, logo: coin.logo, href: coin.href, row, buying: busy, tap: (picked) => ctx.tap(picked, { ...coin, again: true }, false) }),
     };
   });
+  // A row that did not change keeps its press, which buys with what its coin costs and the wallet holds now.
+  const newestBuys = useRef(buys);
+  useLayoutEffect(() => { newestBuys.current = buys; });
+  const { tap } = ctx;
+  const onQuickBuy = useCallback((coin: DesktopCoin, dialog: boolean) => {
+    const buy = newestBuys.current.get(coin.key);
+    if (buy) tap(buy, coin, dialog);
+  }, [tap]);
   const { wait, onBodyHeight } = useTrendingWait(tableRows, view === "list" && loading);
   if (tableRows.length > 0 || wait) {
-    return <DesktopTrending rankGroup={rankGroup} label={label} liquidity motionVersion={motionVersion} other={other} rows={tableRows}
+    return <DesktopTrending rankGroup={rankGroup} read={read} label={label} liquidity motionVersion={motionVersion} other={other} rows={tableRows}
       sort={sortedHeader ? { key: sortedHeader, asc: false } : null} sortable={sortable} timeframe={window} wait={wait} onBodyHeight={onBodyHeight}
-      onQuickBuy={(coin, dialog) => { const buy = buys.get(coin.key); if (buy) ctx.tap(buy, coin, dialog); }}
+      onQuickBuy={onQuickBuy}
       onSort={(key) => { if (sortable.has(key)) ctx.home.setHeaderSort(headerPress(ctx.home.sort, ctx.home.headerSort, key as HeaderSortColumn)); }} />;
   }
-  return <CoinList observe={observe} motionVersion={motionVersion} changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup}
+  return <CoinList observe={observe} motionVersion={motionVersion} changeOf={changeOf} ctx={ctx} empty={empty} figuresOf={figuresOf} label={label} loading={loading} pops={pops} rankGroup={rankGroup} read={read}
     rows={cards} view={view} />;
 }
 

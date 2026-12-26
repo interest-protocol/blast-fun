@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import postcss from "postcss";
 import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import type { UseSocialAccount } from "../use-social-account.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
@@ -16,6 +18,7 @@ const { coinsByIdsQuery } = await import("../coin-home/home-client.ts");
 const { SocialAccountContext } = await import("../use-social-account.ts");
 const { RecentCoins } = await import("./RecentCoins.tsx");
 const { dayMove } = await import("./use-recent-moves.ts");
+const { previousPage } = await import("#web/components/blast-ui/previous-page.ts");
 
 const first = recentCoin({ coinType: "0x1::one::ONE", symbol: "ONE", iconUrl: null, presaleId: "0x" + "a".repeat(64) })!;
 const second = recentCoin({ coinType: "0x2::two::TWO", symbol: "INTERSTELLAR", iconUrl: null })!;
@@ -53,7 +56,7 @@ test("the minute boundary stops repricing without blanking a fresh server percen
   assert.equal(dayMove({ ...market, retainedMarketAsOf: now - 1000 } as HomeCoin, tick, now - 1000, now), null);
 });
 
-test("the row reserves its slot, updates from the terminal, pins, removes and switches accounts", async (t) => {
+test("the row names the coin from its first visit, updates from the terminal, pins, removes and switches accounts", async (t) => {
   const client = createTestQueryClient({ queries: { gcTime: 60_000 } });
   const host = document.createElement("div");
   document.body.append(host);
@@ -69,15 +72,17 @@ test("the row reserves its slot, updates from the terminal, pins, removes and sw
     window.localStorage.removeItem(key);
     window.localStorage.removeItem(historyKey(secondUser)!);
   });
-  const page = (coin: typeof first, user = firstUser, move = 840, tabs = false) => <StrictMode>
+  const page = (coin: typeof first, user = firstUser, move = 840) => <StrictMode>
     <QueryProvider client={client}><SocialAccountContext value={user}>
-      <CoinPageRanges value={{ "24h": move }}><RecentCoins {...coin} tabs={tabs} /></CoinPageRanges>
+      <CoinPageRanges value={{ "24h": move }}><RecentCoins {...coin} /></CoinPageRanges>
     </SocialAccountContext></QueryProvider>
   </StrictMode>;
   assert.match(renderToString(page(first)), /data-recent-coins/);
   assert.equal(window.localStorage.getItem(key), null);
+  // The coin being viewed is there from the first visit.
   await act(async () => root.render(page(first)));
-  assert.equal(host.querySelector("nav"), null);
+  assert.equal(host.querySelector('nav a[aria-current="page"]')?.getAttribute("href"), "/presale/" + first.presaleId);
+  assert.equal(host.querySelectorAll("nav li").length, 1);
   assert.equal(parseRecents(window.localStorage.getItem(key)).coins.length, 1);
   const query = coinsByIdsQuery([first.presaleId!], "24h", 1, "market");
   const original: HomeCoin = { ...row, lifecycle: "open" };
@@ -106,14 +111,10 @@ test("the row reserves its slot, updates from the terminal, pins, removes and sw
   await waitFor(() => host.querySelector('[aria-current="page"]')?.getAttribute("aria-label")?.includes("Since first price −3.2%"),
     "the current chip labels the shorter return");
   await act(async () => button("Remove ONE").click());
-  assert.equal(host.querySelector("nav"), null);
-  await act(async () => root.render(page(first, secondUser)));
-  assert.equal(host.querySelector("nav"), null);
-  assert.deepEqual(parseRecents(window.localStorage.getItem(key)).coins, [second]);
-  // The terminal keeps a direct destination visible from the first visit.
-  await act(async () => root.render(page(first, secondUser, 840, true)));
-  assert.equal(host.querySelector('nav a[aria-current="page"]')?.getAttribute("href"), "/presale/" + first.presaleId);
   assert.equal(host.querySelectorAll("nav li").length, 1);
+  await act(async () => root.render(page(first, secondUser)));
+  assert.deepEqual([...host.querySelectorAll("nav a")].map((link) => link.getAttribute("href")), ["/presale/" + first.presaleId], "another account starts its own row");
+  assert.deepEqual(parseRecents(window.localStorage.getItem(key)).coins, [second]);
   await act(async () => button("Remove ONE").click());
   assert.equal(host.querySelector("nav"), null);
   assert.equal(fetch.mock.callCount(), 0);
@@ -126,9 +127,37 @@ test("a browser that blocks storage still shows the coin being viewed", async (t
   t.mock.method(window.Storage.prototype, "setItem", () => { throw new Error("Storage is blocked"); });
   t.mock.method(globalThis, "fetch", async () => { throw new Error("Unseeded read"); });
   await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={session("blocked")}>
-    <CoinPageRanges value={{ "24h": 840 }}><RecentCoins {...first} tabs /></CoinPageRanges>
+    <CoinPageRanges value={{ "24h": 840 }}><RecentCoins {...first} /></CoinPageRanges>
   </SocialAccountContext></QueryProvider>));
   assert.equal(document.querySelector('nav[aria-label="Recent coins"] li a')?.textContent?.includes("ONE"), true);
+});
+
+test("the way back names the coin whose page was left, a presale's as well, and falls back to the kind of page", async (t) => {
+  const client = createTestQueryClient();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const original = window.location.href;
+  const from = window.location.origin;
+  t.after(async () => {
+    await act(async () => root.unmount());
+    client.clear();
+    window.history.replaceState(null, "", original);
+  });
+  t.mock.method(globalThis, "fetch", async () => { throw new Error("Unseeded read"); });
+  const visit = async (path: string, coin: typeof first) => {
+    window.history.replaceState(null, "", path);
+    await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={session("back")}>
+      <CoinPageRanges value={{}}><RecentCoins {...coin} /></CoinPageRanges>
+    </SocialAccountContext></QueryProvider>));
+  };
+  await visit("/presale/0xone", first);
+  await visit("/coin/two", second);
+  // Another coin with the same name is another page.
+  await visit("/coin/twin", { ...second, coinType: "0x9::two::TWO" });
+  window.history.replaceState(null, "", "/coin/three");
+  for (const [path, label] of [
+    ["/presale/0xone", "ONE"], ["/coin/two?interval=1d", "INTERSTELLAR"], ["/coin/twin", "INTERSTELLAR"],
+    ["/coin/unseen", "Coin"], ["/presale/0xunseen", "Presale"],
+  ] as const) assert.equal(previousPage(from + path)?.label, label, path);
 });
 
 test("switching coins keeps fresh moves while a different batch loads, then trusts its answer", async (t) => {
@@ -157,7 +186,7 @@ test("switching coins keeps fresh moves while a different batch loads, then trus
   const read = client.fetchQuery({ ...batch, queryFn: () => answer.promise });
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected request"); });
   await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={user}>
-    <CoinPageRanges value={{ "24h": 0 }}><RecentCoins {...second} tabs /></CoinPageRanges>
+    <CoinPageRanges value={{ "24h": 0 }}><RecentCoins {...second} /></CoinPageRanges>
   </SocialAccountContext></QueryProvider>));
   const links = host.querySelectorAll("nav a");
   assert.match(links[0]!.textContent ?? "", /0%/);
@@ -201,7 +230,7 @@ test("a confirmed test presale and pinned curve leave storage together, a quiet 
     as_of: { checkpoint: 3, timestamp_ms: Date.now(), lag_ms: 0 },
   });
   await act(async () => root.render(<QueryProvider client={client}><SocialAccountContext value={user}>
-    <RecentCoins {...second} tabs />
+    <RecentCoins {...second} />
   </SocialAccountContext></QueryProvider>));
   await waitFor(() => host.querySelector("nav li:last-child a")?.getAttribute("title")?.includes("FOUR"), "quiet market stays");
   assert.deepEqual(parseRecents(window.localStorage.getItem(scope)), { coins: [second, quiet], pin: null });
@@ -348,4 +377,19 @@ test("guest cleanup respects queued visits, clears and ordinary missing markets"
   assert.deepEqual((await read()).map(row => row.visit.key), [second.coinType]);
   await Promise.all([clear(), pruneGuestVisits(blocked)]);
   assert.deepEqual(await read(), []);
+});
+
+// Fails if a rule cuts a tab's name under 8 characters again, resting or while editing (jsdom lays nothing out).
+test("an 8-letter name has room in a coin tab, resting and while editing", () => {
+  const limits = new Map<string, string[]>();
+  postcss.parse(readFileSync(new URL("./RecentCoins.module.css", import.meta.url), "utf8")).walkDecls(/^(max-inline-size|grid-template-columns)$/, ({ prop, value, parent }) => {
+    const { selector } = parent as postcss.Rule;
+    if (/\.chip (a|b)$/.test(selector)) limits.set(`${prop} ${selector}`, [...limits.get(`${prop} ${selector}`) ?? [], value]);
+  });
+  assert.deepEqual(Object.fromEntries(limits), {
+    "max-inline-size .chip b": ["8ch"],
+    "grid-template-columns .chip a": ["1.125rem minmax(7ch, auto)"],
+    "grid-template-columns .recent [data-browsing] .chip a": ["1.125rem minmax(0, 1fr)"],
+    "max-inline-size .recent [data-browsing] .chip b": ["100%"],
+  });
 });

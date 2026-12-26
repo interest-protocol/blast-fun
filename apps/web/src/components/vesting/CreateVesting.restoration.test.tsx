@@ -14,6 +14,7 @@ const { CreateVesting } = await import("#web/app/(app)/vesting/new/CreateVesting
 hooks.deregister();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { SuiGrpcClient } = await import("@mysten/sui/grpc");
 const { QueryProvider } = await import("#web/lib/query/provider.tsx");
 const { QueryClient } = await import("@tanstack/react-query");
 
@@ -95,6 +96,14 @@ test("the main button names the first thing to fill in or fix, and a press goes 
   assert.equal(button().textContent, "Add a recipient");
   await type("beneficiary", "0x12");
   assert.equal(button().textContent, "Use a 0x address or name.sui");
+  const lookup = t.mock.method(SuiGrpcClient.prototype, "resolveNameServiceAddress", async () => ({ address: "0x" + "c".repeat(64) }));
+  const beneficiary = container.querySelector<HTMLInputElement>("#vesting-beneficiary")!;
+  await act(async () => beneficiary.focus());
+  await type("beneficiary", "@alice");
+  await act(async () => beneficiary.blur());
+  assert.deepEqual([beneficiary.value, button().textContent, container.querySelector("#vesting-beneficiary-error")?.textContent],
+    ["@alice", "Use a 0x address or name.sui", "Use a 0x address or name.sui"]);
+  assert.equal(lookup.mock.callCount(), 0, "on Blast @alice is a trader, and alice.sui can be somebody else");
   await type("beneficiary", "0x" + "b".repeat(64));
   assert.equal(button().textContent, "Choose a start date");
 

@@ -22,7 +22,7 @@ launch.
 
 | Piece | Where | Use |
 | --- | --- | --- |
-| `POST /api/launchpad/theses` | `apps/web/src/app/api/launchpad/theses/route.ts` | the write: `postHandler(postMutationDependencies(), launchpadRuntime)` |
+| `POST /api/launchpad/theses` | the backend relay `apps/web/src/app/api/[...path]/route.ts`, served from `packages/server/src/modules/launchpad-social/` | the write: `postHandler(postMutationDependencies(), launchpadRuntime)` |
 | `GET /api/launchpad/theses?launchId=&cursor=&limit=` | same route, `list-resource.ts` | one page of a launch's public posts (below) |
 | `postMutation(dependencies)`, `postHandler(dependencies, runtime)` | `mutation.ts` | the protected `social_post` write (T-005 mutation guard) |
 | `postMutationDependencies()` | `runtime.ts` (server-only) | production wiring: limits, expected deployment, holder proof over blast-infra |

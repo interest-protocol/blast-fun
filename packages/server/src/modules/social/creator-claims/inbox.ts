@@ -1,3 +1,4 @@
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
@@ -20,13 +21,13 @@ const MATCHING = `WITH viewer AS (
     FROM viewer v JOIN social_launch_drafts d ON d.creator_x_subject = v.subject
     JOIN chain_read_v1.coins c ON c.coin_type = d.coin_type
     JOIN chain_read_v1.pools curve ON curve.pool_key = 'blast_curve:' || d.published_launch_id AND curve.coin_type = c.coin_type
-    WHERE d.published_launch_id IS NOT NULL AND d.creator_x_subject IS NOT NULL AND c.creator IS NULL
+    WHERE ${liveOriginSql("curve.coin_type", "curve.quote_type")} AND d.published_launch_id IS NOT NULL AND d.creator_x_subject IS NOT NULL AND c.creator IS NULL
     UNION ALL
     SELECT d.draft_id, split_part(curve.pool_key, ':', 2)
     FROM viewer v JOIN social_launch_drafts d ON d.creator_x_subject = v.subject
     JOIN chain_read_v1.coins c ON c.coin_type = d.coin_type
     JOIN chain_read_v1.pools curve ON curve.coin_type = c.coin_type AND curve.venue = 'blast_curve'
-    WHERE d.published_launch_id IS NULL AND d.creator_x_commitment IS NOT NULL
+    WHERE ${liveOriginSql("curve.coin_type", "curve.quote_type")} AND d.published_launch_id IS NULL AND d.creator_x_commitment IS NOT NULL
       AND c.creator IS NULL AND curve.pool_key ~ '^blast_curve:0x[0-9a-f]{64}$'
       AND d.publication #>> '{steps,create_launch,digest}' IS NOT NULL
   )`;

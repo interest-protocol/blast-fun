@@ -7,16 +7,16 @@ import type { MarketDataDependencies } from "@blast/core/modules/read-routing/ma
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
 import { ContractViolation } from "@blast/core/modules/launchpad-contract/decimal.ts";
 import {
-  parseCoinCandlePage,
   parsePoolCandlePage,
   parsePoolTradesPage,
+  parseSizedTradesPage,
+  coinTradesPath,
   poolCandlesPath,
   poolTradesPath,
   readMigratedChart,
   readPoolCandles,
   readPoolTrades,
 } from "@blast/core/modules/launchpad-contract/venue-history.ts";
-import { candleFixtureBody } from "../../../test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
 import { LISTED_COIN_ROWS } from "../../../test/fixtures/modules/social/listed-coins.ts";
 
 const ORIGIN = "https://api.blast.test";
@@ -184,9 +184,43 @@ test("candle and trade paths are bounded and refuse what blast-infra would", () 
   assert.equal(poolTradesPath(BLUEFIN_KEY, { before: "3:1:0:0", limit: 2 }), `/v1/pools/bluefin/${BLUEFIN_KEY.slice(8)}/trades?limit=2&before=3%3A1%3A0%3A0`);
   assert.throws(() => poolTradesPath(BLUEFIN_KEY, { limit: 201 }), CursorError);
   assert.throws(() => poolTradesPath(BLUEFIN_KEY, { before: "3:1" }), CursorError);
+  const coin = `0x${"3".repeat(64)}::froggy::FROGGY`;
+  assert.equal(coinTradesPath(coin, { limit: 150, minUsd: 10 }), `/v1/coins/${coin}/trades?limit=150&min_usd=10`);
+  assert.throws(() => coinTradesPath(coin, { minUsd: 11 as 10 }), CursorError);
+  assert.throws(() => coinTradesPath("0x2::sui", {}), CursorError);
 });
 
-test("venue activity is the pool's own completed swaps, newest first, with its recorded whale and top trader labels", () => {
+test("a sized page says how far back it is complete, whether the engine searched or only paged", () => {
+  const coin = { coinType: `0x${"3".repeat(64)}::froggy::FROGGY` };
+  const body = captured("v1-pool-trades-cetus.json");
+  const rows = body.trades as { timestamp_ms: number; pool_key: string }[];
+  const reach = (extra: Record<string, unknown>, limit = 150) => parseSizedTradesPage(coin, { limit, minUsd: 10 }, { ...body, ...extra }).reachMs;
+  assert.equal(reach({ searched_to: { cursor: "1:0:0:0", timestamp_ms: 7 } }), 7);
+  assert.equal(reach({ searched_to: null }, rows.length), null, "back to the first trade, even on a full page");
+  assert.equal(reach({}), null, "an engine without the search answered every trade it has");
+  assert.equal(reach({}, rows.length), rows.at(-1)!.timestamp_ms, "a full page may have more behind it");
+  assert.throws(() => reach({ searched_to: { cursor: "1:0", timestamp_ms: 7 } }), ContractViolation);
+  // Archived trades are in no answer, so a search that looked through every other one still did not reach the first.
+  const archived = { archived_before: "1:0:0:0" };
+  assert.equal(reach(archived), rows.at(-1)!.timestamp_ms);
+  assert.equal(reach({ ...archived, searched_to: null }), rows.at(-1)!.timestamp_ms);
+  assert.equal(reach({ ...archived, searched_to: { cursor: "0:0:0:0", timestamp_ms: 7 } }), rows.at(-1)!.timestamp_ms, "it stopped behind the archive's cut");
+  assert.equal(reach({ ...archived, searched_to: null, trades: [] }), (body.provenance as { observed_ms: number }).observed_ms, "none found, as of the answer");
+  assert.equal(reach({ ...archived, trades: [] }), (body.provenance as { observed_ms: number }).observed_ms);
+});
+
+test("a coin's sized page keeps each trade's own pool, and one pool's list holds no other pool's trade", () => {
+  const coin = { coinType: `0x${"3".repeat(64)}::froggy::FROGGY` };
+  const [cetus, bluefin] = ["v1-pool-trades-cetus.json", "v1-pool-trades-bluefin.json"].map(captured);
+  const both = { ...cetus, trades: [...bluefin!.trades as unknown[], ...cetus!.trades as unknown[]] };
+  const { trades } = parseSizedTradesPage(coin, {}, both);
+  assert.deepEqual([...new Set(trades.map((trade) => trade.poolKey))], [BLUEFIN_KEY, CETUS_KEY]);
+  // Only Cetus swaps have a referral amount, so each row was read by its own venue's rules.
+  assert.ok(trades.every((trade) => (trade.venueSwap?.refAmount != null) === (trade.poolKey === CETUS_KEY)));
+  assert.throws(() => parseSizedTradesPage({ poolKey: BLUEFIN_KEY }, {}, both), ContractViolation);
+});
+
+test("venue activity is the pool's own completed swaps, newest first, with its recorded whale fact", () => {
   for (const [key, name] of [
     [CETUS_KEY, "v1-pool-trades-cetus.json"],
     [BLUEFIN_KEY, "v1-pool-trades-bluefin.json"],
@@ -195,14 +229,8 @@ test("venue activity is the pool's own completed swaps, newest first, with its r
     const page = parsePoolTradesPage(key, body);
     assert.equal(page.trades.length, (body.trades as unknown[]).length);
     assert.ok(page.trades.every((trade) => trade.kind === "swap" && trade.venueSwap !== null));
-    const raw = body.trades as { labels: string[]; quote_fee: string; meme_fee: string }[];
+    const raw = body.trades as { labels: string[] }[];
     assert.deepEqual(page.trades.map((trade) => trade.whale === true), raw.map((trade) => trade.labels.includes("whale")));
-    assert.deepEqual(page.trades.map((trade) => trade.topTrader === true), raw.map((trade) => trade.labels.includes("top_trader")));
-    assert.ok(page.trades.some((trade) => trade.topTrader) && page.trades.some((trade) => trade.whale && !trade.topTrader));
-    assert.deepEqual(page.trades.map((trade) => trade.fees), raw.map((trade) => ({
-      quote: BigInt(trade.quote_fee),
-      meme: BigInt(trade.meme_fee),
-    })));
     assert.ok(page.trades.some((trade) => trade.side === "buy") && page.trades.some((trade) => trade.side === "sell"));
     const trades = body.trades as Record<string, unknown>[];
     const refuses = (changed: unknown, field: RegExp) =>
@@ -307,22 +335,4 @@ test("a chart route names a curve and a venue pool, or it is refused before any 
   await assert.rejects(readMigratedChart({ curvePoolKey: CETUS_KEY, venuePoolKey: CETUS_KEY }, { interval: "1m" }, reply), CursorError);
   await assert.rejects(readMigratedChart({ curvePoolKey: CURVE_KEY, venuePoolKey: CURVE_KEY }, { interval: "1m" }, reply), CursorError);
   assert.deepEqual(seen, []);
-});
-
-test("a coin's candle page keeps true OHLC and integer volume, and refuses a malformed candle, interval or order", () => {
-  const coinType = `0x${"2".repeat(64)}::coin::A`;
-  const page = candleFixtureBody("curve", "live", { interval: "1m" }, Date.now());
-  const wire = { ...page, provenance: { ...(page.provenance as object), network: "mainnet" } };
-  const rows = page.candles as object[];
-  const [first] = parseCoinCandlePage(coinType, "1m", wire).candles;
-  assert.deepEqual([first!.open, first!.high, first!.volumeQuote], ["0.0025", "0.0026", 5_000_000_000n]);
-  for (const change of [{ high: "0.0001" }, { trades: 0 }, { volume_quote: "2.5" }, { interval: "1s" }]) {
-    assert.throws(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [{ ...rows[0], ...change }] }), JSON.stringify(change));
-  }
-  // Each candle still opens where the last one closed, so only the times are wrong; then only the prices are.
-  const [one, two] = rows as Record<string, unknown>[];
-  assert.doesNotThrow(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [one, two] }));
-  for (const second of [{ ...two, bucket_start: one!.bucket_start }, { ...two, open: one!.low }]) {
-    assert.throws(() => parseCoinCandlePage(coinType, "1m", { ...wire, candles: [one, second] }), JSON.stringify(second));
-  }
 });

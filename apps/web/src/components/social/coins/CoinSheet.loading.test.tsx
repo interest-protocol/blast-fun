@@ -117,7 +117,7 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
   const stale = Promise.withResolvers<{ address: string }>();
   const recipient = `0x${"a3".repeat(32)}`;
   const typedAddress = `0x${"b4".repeat(32)}`;
-  t.mock.method(SuiGrpcClient.prototype, "resolveNameServiceAddress", async ({ name }: { name: string }) =>
+  const lookup = t.mock.method(SuiGrpcClient.prototype, "resolveNameServiceAddress", async ({ name }: { name: string }) =>
     name === "first.sui" ? stale.promise : { address: name === "kotaro.sui" ? recipient : null }
   );
   const container = document.createElement("div");
@@ -159,6 +159,16 @@ test("a withdrawal uses the current SuiNS destination and ignores a late result 
     stale.resolve({ address: `0x${"c5".repeat(32)}` });
   });
   assert.equal(to.value, typedAddress);
+
+  // On Blast @kotaro is a trader, and kotaro.sui can belong to somebody else.
+  await act(async () => {
+    to.focus();
+    edit(to, "@kotaro");
+    to.blur();
+  });
+  assert.deepEqual([to.value, to.getAttribute("aria-invalid"), withdrawButton()], ["@kotaro", "true", undefined]);
+  assert.match(container.textContent!, /Use a 0x address or name\.sui/);
+  assert.equal(lookup.mock.callCount(), 1, "only first.sui was looked up");
 
   // `onBlur` is the only thing that starts a SuiNS lookup (`CoinSheet.tsx`), so this step owns the
   // focus it blurs, as the two steps above do. It used to rely on the focus the previous step left,
@@ -261,7 +271,7 @@ test("picker keeps resolved coins, search, chips and known balances when a refre
   assert.match(container.querySelector('[aria-label="Coins"]')!.textContent!, /USDC/);
 });
 
-test("a presale Buy replaces its form with a receipt that survives failed quote and wallet refreshes", async (t) => {
+test("a confirmed presale buy closes the coin window, and a failed read behind it says nothing on the way out", async (t) => {
   const { ALON_ID, ALON_NOW, ALON_READ, TSUI } = await import("../../../../test/fixtures/social/commit/alon.ts");
   t.mock.method(Date, "now", () => ALON_NOW);
   const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -269,7 +279,6 @@ test("a presale Buy replaces its form with a receipt that survives failed quote 
   const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge");
   const { createCommitQuotes } = await import("../commit/commit-quote");
   const { commitSaleOf, commitViewerOf } = await import("../commit/commit-view");
-  const { contributionReceipt } = await import("../commit/commit-receipt");
   const wallet = installWalletReads([TSUI], FIXTURE_WALLET_ADDRESS);
   const client = createTestQueryClient();
   const sale = commitSaleOf(ALON_READ, { suiUsd: null })!;
@@ -279,7 +288,9 @@ test("a presale Buy replaces its form with a receipt that survives failed quote 
   const kit: import("../commit/commit-kit").CommitKit = { signedIn: true, quotes, quotePayment: async () => assert.fail("unexpected swap quote"), signIn: noop, deposit: noop,
     send: async (_facts, input, options) => {
       refreshFailed = true;
-      assert.equal(options?.onConfirmed?.(contributionReceipt(sale, input.quoteAtoms!, "mock", "https://suiscan.xyz/mainnet/tx/mock")), true);
+      assert.equal(input.quoteAtoms, "10000000001");
+      assert.ok(options?.onConfirmed);
+      options.onConfirmed();
       return { status: "sent", digest: "mock" };
     } };
   const coin: import("./coin-model").WalletCoinView = { ...TSUI, key: ALON_ID, coinType: ALON_READ.presale.sale_token, name: "alon", symbol: "ALON", atoms: 0n, amount: 0,
@@ -288,10 +299,10 @@ test("a presale Buy replaces its form with a receipt that survives failed quote 
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); quotes.dispose(); client.clear(); });
   let dismissed = 0;
-  const render = (wallet: Parameters<typeof CoinSheet>[0]["wallet"]) => withQueryClient(client,
+  const render = (wallet: Parameters<typeof CoinSheet>[0]["wallet"], open = true) => withQueryClient(client,
     <SocialViewerProvider signedIn callsign="kai" getAccessToken={ACCESS_TOKEN}><FeedOverlaysProvider value={{ commitKit: kit }}>
       <CoinSheet first={{ kind: "trade", key: TSUI.key, out: ALON_ID, focus: "buy" }} extraCoins={[TSUI, coin]} onClose={() => { dismissed++; }}
-        onCopy={noop} onRetry={noop} onWithdraw={async () => false} open session={1} trading={trading} wallet={wallet} />
+        onCopy={noop} onRetry={noop} onWithdraw={async () => false} open={open} session={1} trading={trading} wallet={wallet} />
     </FeedOverlaysProvider></SocialViewerProvider>);
   await act(async () => root.render(render({ status: "ready", address: FIXTURE_WALLET_ADDRESS, fee: "wallet", coins: [TSUI] })));
   const amount = container.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
@@ -300,15 +311,11 @@ test("a presale Buy replaces its form with a receipt that survives failed quote 
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!.call(amount, "10.000000001");
     amount.dispatchEvent(new window.Event("input", { bubbles: true }));
   });
-  await act(async () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] .k-btn.pri')!.click());
-  assert.equal(dismissed, 0, "confirmed Buy stays open");
-  await act(async () => root.render(render({ status: "error" })));
-  assert.match(container.textContent!, /You’re in!.*10.000000001 TSUI.*ALON.*confirmed/s);
-  assert.equal(container.querySelector('input[inputmode="decimal"]'), null);
-  assert.doesNotMatch(container.textContent!, /could not load|could not be confirmed|Choose another coin/);
-  const done = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Done")!;
-  await act(async () => done.click());
-  assert.equal(dismissed, 1);
+  await act(async () => container.querySelector<HTMLButtonElement>('[data-kind="commit"] [id^="go-"]')!.click());
+  assert.equal(dismissed, 1, "a confirmed buy closes its window");
+  await act(async () => root.render(render({ status: "error" }, false)));
+  assert.equal(container.querySelector('[role="alert"]')?.textContent, undefined);
+  assert.doesNotMatch(container.textContent!, /could not load|could not be confirmed|didn’t load|Not enough|Choose another coin/);
 });
 
 test("a searched holding outside the initial wallet page opens its withdrawal form", async (t) => {

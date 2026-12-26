@@ -51,6 +51,7 @@ export type ExecuteResponse = {
  */
 export type { AllowlistCreateRequest } from "./allowlist-request.ts";
 
+/** `normalized_address` is on lists stored before 2026-12-24 only: a short address was filled up with zeros then. */
 export type AllowlistWarning = {
   code: "quote_not_allowed" | "normalized_address";
   message: string;

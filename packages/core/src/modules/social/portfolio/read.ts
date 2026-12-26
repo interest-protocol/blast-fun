@@ -26,13 +26,7 @@ export type PortfolioPrice = Readonly<{ usd_price: string; as_of_ms: number }>;
 
 type PriceRow = { coin_type: string; usd_price: string; as_of_ms: string };
 
-/** The latest `chain_read_v1.prices` row of each balance coin that has one. */
-export async function readPortfolioPrices(db: ReadableDatabase): Promise<Partial<Record<PortfolioBalanceCoin, PortfolioPrice>>> {
-  const types = Object.values(PORTFOLIO_COIN_TYPES);
-  const { rows } = await db.read<PriceRow>(
-    `SELECT coin_type, usd_price::text AS usd_price, as_of_ms::text AS as_of_ms FROM ${displayPricesIn("$1::text[]")} dp`,
-    [types],
-  );
+function pricesOf(rows: readonly PriceRow[]): Partial<Record<PortfolioBalanceCoin, PortfolioPrice>> {
   const prices: Partial<Record<PortfolioBalanceCoin, PortfolioPrice>> = {};
   for (const coin of Object.keys(PORTFOLIO_COIN_TYPES) as PortfolioBalanceCoin[]) {
     const row = rows.find((candidate) => candidate.coin_type === PORTFOLIO_COIN_TYPES[coin]);
@@ -157,7 +151,7 @@ const POSITIONS_SQL = `
   JOIN LATERAL (SELECT * FROM ${SHOWN_PRESALES} WHERE presale_id = pp.presale_id OFFSET 0) p ON TRUE
   LEFT JOIN ${displayPriceOf("p.sale_token")} pr ON TRUE
   LEFT JOIN ${chainPriceOf("p.quote_type")} qr ON TRUE
-  WHERE pp.wallet = ANY((SELECT $1::text[])::text[])
+  WHERE pp.wallet = ANY((SELECT $3::text[])::text[])
   GROUP BY pp.presale_id, p.sale_symbol, p.lifecycle, p.start_ms, p.end_ms, p.quote_symbol, p.quote_type, p.quote_decimals, p.sale_decimals,
     pr.usd_price, pr.as_of_ms, qr.usd_price, qr.as_of_ms
   ORDER BY max(pp.last_commit_ms) DESC NULLS LAST, pp.presale_id DESC`;
@@ -185,13 +179,7 @@ export type PortfolioPositionRow = Omit<PortfolioPosition, keyof CostBasisFigure
   }>;
 }>;
 
-export async function readPortfolioPositions(
-  db: ReadableDatabase,
-  wallets: readonly string[],
-  nowMs: number,
-): Promise<PortfolioPositionRow[]> {
-  if (wallets.length === 0) return [];
-  const { rows } = await db.read<PositionRow>(POSITIONS_SQL, [wallets]);
+function positionsOf(rows: readonly PositionRow[], nowMs: number): PortfolioPositionRow[] {
   return rows.map((row) => ({
     presale_id: row.presale_id,
     symbol: row.symbol,
@@ -216,19 +204,42 @@ export async function readPortfolioPositions(
   }));
 }
 
-type TotalsRow = { people: number; volume: string };
+type PortfolioRow = {
+  people: number;
+  volume: string;
+  prices: PriceRow[] | null;
+  positions: PositionRow[] | null;
+};
 
-/**
- * Across all of the owner's items: the distinct accounts with a non-voided
- * attribution to them, and the sum of those attributions' known USD values.
- */
-export async function readPortfolioTotals(db: ReadableDatabase, accountId: string): Promise<PortfolioTotals> {
-  const { rows } = await db.read<TotalsRow>(
-    `SELECT count(DISTINCT actor_account_id)::int AS people, COALESCE(sum(usd_value), 0)::text AS volume
-     FROM social_attributions
-     WHERE author_account_id = $1 AND voided_at IS NULL`,
-    [accountId],
-  );
+// One primary checkout and snapshot for the three required reads. Keep the two
+// lists independent so position count cannot multiply prices or attribution
+// totals. All monetary values enter JSON as text, including large atom counts.
+function snapshotSql(withPositions: boolean): string {
+  const positions = withPositions ? `(SELECT json_agg(position_row) FROM (${POSITIONS_SQL}) position_row)` : "NULL::json";
+  return `SELECT count(DISTINCT actor_account_id)::int AS people,
+      COALESCE(sum(usd_value), 0)::text AS volume,
+      (SELECT json_agg(price) FROM (
+        SELECT coin_type, usd_price::text AS usd_price, as_of_ms::text AS as_of_ms
+        FROM ${displayPricesIn("$2::text[]")} dp
+      ) price) AS prices,
+      ${positions} AS positions
+    FROM social_attributions WHERE author_account_id = $1 AND voided_at IS NULL`;
+}
+
+const WITH_POSITIONS = snapshotSql(true);
+const WITHOUT_POSITIONS = snapshotSql(false);
+
+export async function readPortfolioSnapshot(
+  db: ReadableDatabase,
+  accountId: string,
+  wallets: readonly string[],
+  nowMs: number,
+) {
+  const values = [accountId, Object.values(PORTFOLIO_COIN_TYPES)];
+  const { rows } = wallets.length
+    ? await db.read<PortfolioRow>(WITH_POSITIONS, [...values, wallets])
+    : await db.read<PortfolioRow>(WITHOUT_POSITIONS, values);
   const row = rows[0];
-  return { people: row?.people ?? 0, volume_usd: toUsd(row?.volume ?? "0") };
+  const totals: PortfolioTotals = { people: row?.people ?? 0, volume_usd: toUsd(row?.volume ?? "0") };
+  return { totals, prices: pricesOf(row?.prices ?? []), positions: positionsOf(row?.positions ?? [], nowMs) };
 }

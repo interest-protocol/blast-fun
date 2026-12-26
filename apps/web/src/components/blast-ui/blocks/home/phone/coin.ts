@@ -59,8 +59,6 @@ export type PhoneCoin = Readonly<{
   sparkTrend?: "up" | "down" | "flat";
   /** Who launched it, as a handle, callsign, or short wallet address. */
   creator?: CoinCreator;
-  /** Counts live updates; each new value rolls the digits that changed. */
-  tick?: number;
   activity?: CoinActivityView;
   /** Trader stats supplied by the Home feed. */
   stats?: CoinStats;
@@ -68,7 +66,7 @@ export type PhoneCoin = Readonly<{
   statsPending?: boolean;
   /** The figures at the top of the coin's lane (`laneStandouts`), drawn in bold. */
   standout?: Standouts | undefined;
-  /** A tint the screen picked for the letter tile; otherwise the key picks one. */
+  /** A tint the screen picked for the letter tile; otherwise it draws the coin's generated art. */
   tone?: TileTone;
 }>;
 

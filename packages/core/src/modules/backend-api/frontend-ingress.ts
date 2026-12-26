@@ -22,7 +22,8 @@ export const CLIENT_ADDRESS_HEADERS: readonly string[] = [
 ];
 
 /**
- * The address a shared page copy's render signs (docs/security/page-cache.md).
+ * The address a shared page copy's render signs (see the header of
+ * apps/web/src/lib/web-security/page-cache.ts).
  * No visitor is behind that render: Vercel runs it at build or on a rebuild,
  * with no request headers. All such renders share this one backend rate bucket.
  * Only server code that builds a stored copy uses it; no request can select it.

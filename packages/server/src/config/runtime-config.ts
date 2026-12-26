@@ -1,7 +1,9 @@
+import { exactPoolRegistration, previewMarkets } from "./exact-pool-registration.ts";
 import {
   createRevocationClient,
   type RevocationClient,
 } from "@blast/server/modules/social/telegram/agent-client.ts";
+import { autoConfig, type AutoConfig } from "@blast/server/modules/social/telegram/auto-config.ts";
 import { telegramConfig } from "@blast/server/modules/social/telegram/config.ts";
 import { trialInvites } from "@blast/server/modules/social/telegram/trial-store.ts";
 import { z } from "zod";
@@ -15,12 +17,7 @@ import {
   PROMOTION_PRICE_VERSION,
   PROMOTION_SPOTS,
 } from "@blast/core/modules/social/contracts/promotions.ts";
-import {
-  COIN_NAME_DEFAULT_DAYS,
-  COIN_NAME_DEFAULT_PRICE_UNITS,
-  COIN_NAME_PRICE_VERSION,
-  COIN_NAME_USDC_DECIMALS,
-} from "@blast/core/modules/social/contracts/coin-names.ts";
+import { COIN_NAME_DEFAULT_DAYS } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { isValidSuiAddress, normalizeSuiAddress } from "@mysten/sui/utils";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import {
@@ -34,6 +31,7 @@ import {
   type RatePolicyRegistryOptions,
 } from "@blast/core/lib/web-security/rate-limits.ts";
 import { assertPublishedProfile, parseProfile } from "@blast/core/modules/defillama/contracts.ts";
+import { reportingConnectionUrl } from "@blast/core/modules/database/topology.ts";
 import type { DefillamaSettings } from "@blast/core/modules/defillama/runtime.ts";
 import { expectedDeployment, type ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { AccountSettings } from "@blast/core/modules/presale/contracts/account-settings.ts";
@@ -65,11 +63,13 @@ import {
 import { publicReadNamespace, type PublicReadScope } from "@blast/server/modules/public-reads/namespace.ts";
 import { configuredFeePolicy } from "@blast/server/modules/social/create/chain.ts";
 import { DEFAULT_PRESALE_FOLLOW_LIMITS, type PresaleFollowLimits } from "@blast/server/modules/social/presales/follow-reader.ts";
+import { POOL_SIDES_READS_DEFAULT } from "@blast/server/modules/social/home/pool-side-limits.ts";
 import { HOLDER_HEALTH_READS_DEFAULT } from "@blast/server/modules/social/home/trader-stats.ts";
 import {
   creatorClaimSignerFromEnvironment,
   type CreatorClaimSigner,
 } from "@blast/server/modules/social/creator-claims/signer.ts";
+import { postQuantumSignerFromEnvironment } from "@blast/server/modules/social/launch/post-quantum.ts";
 import { parseTradeProviders } from "@blast/server/modules/social/trades/aggregator.ts";
 import {
   accountActivityConfig,
@@ -88,6 +88,8 @@ export type RuntimeConfig = Readonly<{
   telegram: ReturnType<typeof telegramConfig>;
   telegramAiWallet?: Readonly<{
     enabled: boolean;
+    auto?: AutoConfig | null;
+    refreshEnabled: boolean;
     depositEnabled: boolean;
     invites: ReadonlySet<string>;
   }>;
@@ -115,8 +117,8 @@ export type RuntimeConfig = Readonly<{
   suiNodeUrl: string;
   /** `BLAST_COIN_SUINS_MAX_CONCURRENCY`, else eight concurrent lookups. */
   coinSuinsMaxConcurrency: number;
-  /** `BLAST_SOCIAL_HOME_TERMS_MAX_CONCURRENCY`, else eight concurrent lookups. */
-  socialHomeTermsMaxConcurrency: number;
+  /** `BLAST_TRADE_BATCH_CONCURRENCY`, else twelve trades priced at once across every batch in this process. */
+  tradeBatchConcurrency: number;
   /** `BLAST_INFRA_ORIGIN` and `BLAST_INFRA_API_KEY` (required), `BLAST_INFRA_READ_MODE`/`_ORIGIN` (optional). */
   infra: BlastInfraSettings & Readonly<{ apiKey: string }>;
   /** `BLAST_MAYAN_BRIDGE_OUT_DEV=1` permits reverse Bridge on dev's verified relay. */
@@ -133,6 +135,10 @@ export type RuntimeConfig = Readonly<{
   social: Readonly<{
     createDraftLimit: number;
     createFeePolicy: CreateFeePolicy;
+    /** `BLAST_PRESALE_FEE_TREASURY`: the Sui address the presale fee is sent to. Null while unset, and then a presale that asks to pay it cannot be published. */
+    presaleFeeTreasury: string | null;
+    /** `BLAST_LAUNCH_FEE_TREASURY`: the Sui address launch fees are sent to. Null while unset: launching a coin is free, and a post-quantum fee stays with its worker. */
+    launchFeeTreasury: string | null;
     /** Undefined keeps the route kit's default share. */
     routeMetricSampleRate: number | undefined;
   }>;
@@ -142,18 +148,38 @@ export type RuntimeConfig = Readonly<{
   /** Existing SocialData key, usable for new fee assignments only when explicitly enabled. */
   launchCreatorXSocialDataKey: string | null;
   launchCreatorXLookupConcurrency: number;
+  launchPostQuantum: ReturnType<typeof postQuantumSignerFromEnvironment>;
   /** `SOCIAL_DATA_API_KEY`: SocialData key for Home creators' X follower counts; null keeps them off. */
   homeSocialDataKey: string | null;
   /** `BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS`, else 5,000: X profiles this process may read through SocialData per UTC day ($0.0002 each). */
   homeXFollowerDailyLookups: number;
   /** `BLAST_HOME_HOLDER_HEALTH_READS`, else `HOLDER_HEALTH_READS_DEFAULT` (2): holder health reads one process runs at once for Trending. */
   homeHolderHealthReads: number;
+  /** `BLAST_HOME_POOL_SIDES_READS`, else 2: outstanding pool-sides replica reads per process. */
+  homePoolSidesReads: number;
   /** `BLAST_HOME_TRADER_CANDIDATES`, else 100 (1–1,000): the most recently active accounts the Home traders leaderboard prices per window (`readHomeTraders`). */
   homeTraderCandidates: number;
   routedTradeLimit: number;
   walletMapLimit: number;
+  /**
+   * `BLAST_HOME_NET_FROM_SIDES`, on unless `0` or `false`: Home's net from blast-infra's per-pool buy/sell sides.
+   * Turn it off while blast-infra's writer runs below 4b54d4b (its buy side goes stale on reused slots); Home then
+   * counts the net from its per-trade reads. Revoking SELECT on `chain_read_v1.pool_activity_sides` from the reader
+   * role does the same without a deploy here.
+   */
+  homeNetFromSides: boolean;
+  /**
+   * `BLAST_HOME_TRADERS_INFRA_RANK`, off unless `1` or `true`: the Home PnL board (and Home's pro traders) rank
+   * from blast-infra's `chain_read_v1.account_pnl_rank`. While the view is missing, empty, failing or
+   * without accounts the stored ranking (`social_trader_pnl`) has, the board keeps that one.
+   */
+  homeTradersInfraRank: boolean;
   /** `BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR`, else 60 (1–10,000): active theses one listed coin takes per hour, counted at insert. */
   coinThesesPerCoinHour: number;
+  /** Concurrent uncached App Home threshold builds in this API process. */
+  homeFilteredBuilds: number;
+  /** `BLAST_HOME_BUILD_READS`, else 4 (1–50): replica reads the app Home's builds send at once in this API process. Keep it below `DATABASE_REPLICA_POOL_MAX`. */
+  homeBuildReads: number;
   /** `LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN`; null keeps launch asset uploads off. */
   launchAssetBlobToken: string | null;
   cardImages: CardImageSettings;
@@ -184,7 +210,6 @@ export type RuntimeConfig = Readonly<{
   quotaNamespace: string;
 }>;
 
-/** The process's runtime config, parsed from `process.env` on first use. */
 /**
  * Whether this service may read Trending's paid spots. Read straight from the
  * environment rather than through `runtimeConfig()`, because Home asks it on
@@ -197,6 +222,13 @@ export function promotedSpotsRead(environment: Environment = process.env): boole
   return environment.BLAST_PROMOTED_SPOTS_READ === "1";
 }
 
+/** Home SQL and the cached pool reader share one validated registration at startup. */
+export function poolRegistrationsFromEnvironment(environment: Environment = process.env) {
+  const exactPool = exactPoolRegistration(environment.BLAST_EXACT_POOL_JSON);
+  return { exactPool, previews: previewMarkets(environment.BLAST_PREVIEW_MARKETS_JSON, exactPool) };
+}
+
+/** The process's runtime config, parsed from `process.env` on first use. */
 export function runtimeConfig(): RuntimeConfig {
   return processSingleton("runtimeConfig", () => parseRuntimeConfig(process.env));
 }
@@ -222,6 +254,8 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     telegramAiWallet: telegram
       ? {
           enabled: environment.BLAST_TELEGRAM_AI_WALLET === "true",
+          auto: autoConfig(environment),
+          refreshEnabled: environment.BLAST_TELEGRAM_WALLET_REFRESH === "true",
           depositEnabled: environment.BLAST_TELEGRAM_AI_DEPOSITS === "true",
           invites: trialInvites(environment.BLAST_TELEGRAM_TRIAL_IDS),
         }
@@ -248,7 +282,7 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     presaleDeployment,
     suiNodeUrl: suiNodeUrl(environment),
     coinSuinsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_COIN_SUINS_MAX_CONCURRENCY", 8, 32),
-    socialHomeTermsMaxConcurrency: concurrencyFromEnvironment(environment, "BLAST_SOCIAL_HOME_TERMS_MAX_CONCURRENCY", 8, 64),
+    tradeBatchConcurrency: concurrencyFromEnvironment(environment, "BLAST_TRADE_BATCH_CONCURRENCY", 12, 64),
     infra: infraSettings(environment),
     mayanBridgeOutDev: environment.BLAST_MAYAN_BRIDGE_OUT_DEV === "1",
     tradeFee,
@@ -262,6 +296,8 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     social: {
       createDraftLimit: boundedInteger(environment, "SOCIAL_CREATE_DRAFT_LIMIT", 25, 1, 100),
       createFeePolicy: configuredFeePolicy(environment.SOCIAL_CREATE_FEE_POLICY),
+      presaleFeeTreasury: feeTreasury(environment, "BLAST_PRESALE_FEE_TREASURY"),
+      launchFeeTreasury: feeTreasury(environment, "BLAST_LAUNCH_FEE_TREASURY"),
       routeMetricSampleRate: routeMetricSampleRate(environment),
     },
     presaleSettingsDefaults: presaleSettingsDefaults(environment),
@@ -270,12 +306,18 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
       ? environment.SOCIAL_DATA_API_KEY?.trim() || null
       : null,
     launchCreatorXLookupConcurrency: concurrencyFromEnvironment(environment, "LAUNCH_CREATOR_X_LOOKUP_CONCURRENCY", 4, 16),
+    launchPostQuantum: postQuantumSignerFromEnvironment(environment),
     homeSocialDataKey: environment.SOCIAL_DATA_API_KEY?.trim() || null,
     homeXFollowerDailyLookups: boundedInteger(environment, "BLAST_HOME_X_FOLLOWER_DAILY_LOOKUPS", 5_000, 0, 50_000),
     homeHolderHealthReads: concurrencyFromEnvironment(environment, "BLAST_HOME_HOLDER_HEALTH_READS", HOLDER_HEALTH_READS_DEFAULT, 16),
+    homePoolSidesReads: concurrencyFromEnvironment(environment, "BLAST_HOME_POOL_SIDES_READS", POOL_SIDES_READS_DEFAULT, 16),
     homeTraderCandidates: boundedInteger(environment, "BLAST_HOME_TRADER_CANDIDATES", 100, 1, 1_000),
     walletMapLimit: boundedInteger(environment, "BLAST_WALLET_MAP_LIMIT", 12, 1, 50),
     routedTradeLimit: boundedInteger(environment, "BLAST_ROUTED_TRADE_LIMIT", 2, 1, 8),
+    homeFilteredBuilds: concurrencyFromEnvironment(environment, "BLAST_HOME_FILTERED_BUILDS", 1, 4),
+    homeBuildReads: concurrencyFromEnvironment(environment, "BLAST_HOME_BUILD_READS", 4, 50),
+    homeNetFromSides: switchFromEnvironment(environment, "BLAST_HOME_NET_FROM_SIDES", true),
+    homeTradersInfraRank: switchFromEnvironment(environment, "BLAST_HOME_TRADERS_INFRA_RANK", false),
     coinThesesPerCoinHour: boundedInteger(environment, "BLAST_BACKEND_COIN_THESES_PER_COIN_HOUR", 60, 1, 10_000),
     launchAssetBlobToken: environment.LAUNCH_ASSET_BLOB_READ_WRITE_TOKEN?.trim() || null,
     cardImages: cardImageSettingsFromEnvironment(environment),
@@ -291,6 +333,15 @@ export function parseRuntimeConfig(environment: Environment): RuntimeConfig {
     coinNamesRead: coinNamesRead(environment),
     quotaNamespace: quotaNamespace(environment.BLAST_REDIS_NAMESPACE, deploymentIdentity(environment)),
   };
+}
+
+/** An on/off setting: `1` or `true` on, `0` or `false` off, unset or empty its default; anything else fails boot. */
+export function switchFromEnvironment(environment: Environment, name: string, fallback: boolean): boolean {
+  const value = environment[name]?.trim().toLowerCase();
+  if (value === undefined || value === "") return fallback;
+  if (value === "1" || value === "true") return true;
+  if (value === "0" || value === "false") return false;
+  throw new Error(`${name} must be 1, true, 0 or false.`);
 }
 
 /**
@@ -324,6 +375,13 @@ export type PromotionSettings = Readonly<{
 
 const ZERO_ADDRESS = `0x${"0".repeat(64)}`;
 
+function feeTreasury(environment: Environment, name: "BLAST_PRESALE_FEE_TREASURY" | "BLAST_LAUNCH_FEE_TREASURY"): string | null {
+  const treasury = environment[name]?.trim();
+  if (!treasury) return null;
+  checkTreasury(treasury, name);
+  return normalizeSuiAddress(treasury);
+}
+
 /** Throws unless `treasury` is a full 32-byte Sui address that is not the zero address. */
 function checkTreasury(treasury: string, key: string): void {
   // The raw value, not the normalized one: `normalizeSuiAddress` zero-pads, so
@@ -349,36 +407,25 @@ function checkTreasury(treasury: string, key: string): void {
 }
 
 /**
- * What a coin name costs and where the money goes (`contracts/coin-names.ts`).
+ * Where a coin name's money goes and how long a name lasts
+ * (`contracts/coin-names.ts`). What it costs is only on the admin website
+ * (`sale-prices/prices.ts`).
  *
- * - `BLAST_COIN_NAME_TREASURY`: the Sui address every USDC payment is sent to.
- *   Unset keeps names closed.
+ * - `BLAST_COIN_NAME_TREASURY`: the Sui address every payment is sent to. Unset
+ *   keeps names closed.
  * - `BLAST_COIN_NAMES_PAUSED=1`: stops selling. Names already paid for keep
  *   running; an operator revokes one with a reason.
- * - `BLAST_COIN_NAME_PRICE_USDC`, `BLAST_COIN_NAME_DAYS`: the price in whole
- *   USDC and how long a name lasts.
+ * - `BLAST_COIN_NAME_DAYS`: how long a name lasts.
  */
-export type CoinNameSettings = Readonly<{
-  treasury: string;
-  priceUnits: bigint;
-  days: number;
-  priceVersion: string;
-}>;
+export type CoinNameSettings = Readonly<{ treasury: string; days: number }>;
 
 function coinNameSettings(environment: Environment): CoinNameSettings | null {
   const treasury = environment.BLAST_COIN_NAME_TREASURY?.trim();
   if (!treasury || environment.BLAST_COIN_NAMES_PAUSED === "1") return null;
   checkTreasury(treasury, "BLAST_COIN_NAME_TREASURY");
-  const usdc = environment.BLAST_COIN_NAME_PRICE_USDC?.trim();
-  const priceUnits = usdc === undefined || usdc === ""
-    ? COIN_NAME_DEFAULT_PRICE_UNITS
-    : parsed("BLAST_COIN_NAME_PRICE_USDC must be a whole number of USDC from 1 to 100000.", () =>
-      BigInt(z.coerce.number().int().min(1).max(100_000).parse(usdc)) * 10n ** BigInt(COIN_NAME_USDC_DECIMALS));
   return {
     treasury: normalizeSuiAddress(treasury),
-    priceUnits,
     days: boundedInteger(environment, "BLAST_COIN_NAME_DAYS", COIN_NAME_DEFAULT_DAYS, 1, 3660),
-    priceVersion: COIN_NAME_PRICE_VERSION,
   };
 }
 
@@ -493,7 +540,7 @@ function defillamaSettings(environment: Environment, deployment: ExpectedDeploym
     assertPublishedProfile(value, deployment);
     return value;
   });
-  return { url, profile };
+  return { url: reportingConnectionUrl(url, "DEFILLAMA_READ_DATABASE_URL", environment), profile };
 }
 
 /**

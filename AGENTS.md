@@ -47,6 +47,31 @@ for details and [web checks](apps/web/AGENTS.md) for verification.
   transport. Read `node_modules/effect/AGENTS.md` before changing Effect code.
   Follow the [backend layout](apps/backend-api/README.md#source-organization)
   for contracts, handlers and Layer wiring. Import Effect modules directly.
+  Give runtime errors a stable name, tag or code ([errors](docs/errors.md#backend-convention)).
+
+## Frontend design
+
+**Design for a one-second read.** This is the first rule for every Blast
+frontend change and review.
+
+- Decide what the user should understand first, second, and third. Use size,
+  weight, spacing, and contrast to guide the eye in that order.
+- Match the homepage’s matte surfaces. Give each color a consistent meaning
+  across screens.
+- Keep comparable values in the same columns. Reserve space so missing data
+  or an optional badge never shifts neighboring values or actions.
+- Put secondary facts behind a tap. Use a tappable badge with a tooltip for
+  a short detail or a separate tab for more information. Keep the primary
+  action, costs, and blockers visible.
+
+Check the result at a glance on mobile and desktop. Compare rows with and
+without data and badges side by side.
+
+## Customer-facing interaction quality
+
+Every change a customer sees represents Blast. Design the moments between states alongside the screens themselves. Use the shared typography, spacing and motion tokens so the next action feels like part of the same product. Give immediate feedback, keep a stable point of reference, and use brief movement to explain what changed. A retry or dismissal must respond even midway through an animation. Follow [Apple’s motion guidance](https://developer.apple.com/design/human-interface-guidelines/motion).
+
+Before shipping a changed interaction, try it at normal speed on desktop and a phone-sized viewport. Watch loading, success and recovery with real components. Check for jumps, clipped content and moving tap targets. Repeat with a keyboard and Reduce Motion, and verify that focus, meaning and the next action are preserved. Record what you actually exercised.
 
 ## Before changing behavior
 
@@ -81,15 +106,19 @@ for details and [web checks](apps/web/AGENTS.md) for verification.
   Check each affected variant before marking the change done.
 - **Database.** Before opening a code PR, run the
   [local migration rehearsal](README.md#rehearse-database-migrations) and record
-  the local target and result in the PR.
+  the local target and result in the PR. The `public` schema -- accounts,
+  follows, notifications, presale allowlists and the Season Zero cards -- has no
+  replay path and is backed up nightly to R2 by
+  [the db-backup job](apps/db-backup/README.md). Read it before a restore, and
+  before changing what that schema holds: the job's size floor and its three
+  named tables are tied to the current shape.
 
-Target `dev` with feature work; `dev` reaches `main` only through the release PR
-([branches](README.md#branches-and-checks)). Use the
+Target `dev` for anything a trader can see, and `main` only for work that cannot
+change the UI: backend API routes that add rather than alter, blast-infra, and docs.
+Jose, 2026-12-11: "Anything that impacts UI goes into dev", and `dev` reaches `main`
+through the release PR, not through a feature branch. Dev web reads main's backend, so
+an additive route on `main` already serves dev. Use the
 [contributor checks](README.md#check-a-change) to verify the affected workspace.
-CI runs only some database integration suites, so run the affected workspace's
-`npm run test:integration` locally when a change touches the rest; the real
-Rust reader, populated-reader and analytics warehouse suites have their own
-commands ([branches and checks](README.md#branches-and-checks)).
 
 ## PR reviews
 

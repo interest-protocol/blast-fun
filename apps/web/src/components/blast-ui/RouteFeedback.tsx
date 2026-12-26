@@ -81,10 +81,14 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
     };
   }, [clear]);
 
-  if (pending && pending.from !== pathname) {
-    setPending(null);
+  const arrived = pending !== null && pending.from !== pathname;
+  // Settled once the page is on screen, never while it is drawn: React keeps what a drawing wrote even when Back gives
+  // that drawing up, takes Back's own `null` for no change, and the coin's frame stays over Home.
+  useLayoutEffect(() => {
+    if (!arrived) return;
+    setPending(null); // eslint-disable-line react-hooks/set-state-in-effect -- Only a page on screen ends its press.
     setOpened(pending);
-  }
+  }, [arrived, pending]);
 
   const begin = useCallback((href: string, coin?: OpeningCoin) => {
     const destination = new URL(href, window.location.href);
@@ -99,13 +103,13 @@ export function RouteFeedback({ children, onBegin, onCoinIntent }: Readonly<{
     timer.current = window.setTimeout(() => setPending((now) => now && { ...now, late: true }), ABANDONED_NAVIGATION_MS);
   }, [clear]);
 
-  const waiting = pending !== null && !pending.late;
-  const opening = waiting && pending.from === pathname ? pending : null;
+  const opening = arrived || pending?.late ? null : pending;
   const openingCoin = opening && opensMarket(opening.to, opening.coin) ? opening.coin : null;
-  const openedCoin = opened?.to === pathname ? opened.coin : null;
+  const landed = arrived ? pending : opened;
+  const openedCoin = landed?.to === pathname ? landed.coin : null;
   return (
     <RouteFeedbackContext value={begin}>
-      <NavigationPending value={waiting}>
+      <NavigationPending value={opening !== null}>
         <CoinIntentContext value={onCoinIntent}>
           <OpeningCoinContext value={openingCoin ?? null}>
             <OpenedCoinContext value={openedCoin ?? null}>{children}</OpenedCoinContext>
@@ -132,8 +136,8 @@ export function useRoutePush() {
   const router = useRouter();
   const begin = useRouteFeedback();
 
-  return useCallback((href: string) => {
-    begin?.(href);
+  return useCallback((href: string, coin?: OpeningCoin) => {
+    begin?.(href, coin);
     router.push(href);
   }, [begin, router]);
 }

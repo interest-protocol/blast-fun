@@ -1,8 +1,8 @@
-import pg from "pg";
-import { fromCatalog, type ListedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { liveCoinSql, liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
+import { ecosystemListCoins, fromCatalog, trackedPoolCoins, usdcPoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { exactPools, isExactPoolCoin, poolDetails, type MarketPool } from "@blast/server/config/exact-pool.ts";
 import { PUBLIC_PRESALES, SHOWN_PRESALES } from "@blast/core/modules/social/read-model/chain-presales.ts";
-import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
-import { APP_HOME_BONDING_MIN_BPS } from "@blast/core/modules/social/contracts/app-home.ts";
+import { APP_HOME_BONDING_MIN_BPS, APP_HOME_COLUMN_ROWS } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_LIMIT, HOME_PAGE_MAX } from "@blast/core/modules/social/contracts/home.ts";
 import { chainPriceOf } from "@blast/core/modules/social/prices/keyed.ts";
 import { HOME_DUST_USD } from "@blast/server/modules/social/home/rank.ts";
@@ -16,7 +16,9 @@ function listText(text: string): string {
   return `U&'${Array.from(text, (character) => `\\+${character.codePointAt(0)!.toString(16).padStart(6, "0")}`).join("")}'`;
 }
 
-function trackedPoolValue(coin: ListedPoolCoin): string {
+type NamedPool = Extract<MarketPool, { symbol: string }>;
+
+function trackedPoolValue(coin: NamedPool) {
   const separator = coin.poolKey.indexOf(":");
   const venue = coin.poolKey.slice(0, separator);
   const poolId = coin.poolKey.slice(separator + 1);
@@ -24,10 +26,14 @@ function trackedPoolValue(coin: ListedPoolCoin): string {
   return `(${fields.map(listText).join(",")},${coin.decimals},${coin.quote.decimals})`;
 }
 
-const trackedPoolSource = fromCatalog(({ tracked }) => !tracked.length ? "" : `UNION ALL
+function trackedPoolSource(coins: readonly NamedPool[]) {
+  if (!coins.length) return "";
+  return `UNION ALL
     SELECT t.sale_token,t.sale_symbol,t.sale_name,t.sale_icon_url,t.sale_decimals,t.venue,t.pool_id,
       t.quote_type,t.quote_symbol,t.quote_decimals,TRUE,NULL,NULL,NULL,NULL
-    FROM (VALUES ${tracked.map(trackedPoolValue).join(",\n")}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,quote_type,quote_symbol,sale_decimals,quote_decimals)`);
+    FROM (VALUES ${coins.map(trackedPoolValue).join(",\n")}) t(sale_token,sale_symbol,sale_name,sale_icon_url,venue,pool_id,quote_type,quote_symbol,sale_decimals,quote_decimals)`;
+}
+const listedPoolSource = fromCatalog(() => trackedPoolSource(trackedPoolCoins()));
 
 /**
  * Bonding curves still filling (`live`, `migration_ready`): blast-infra
@@ -45,7 +51,7 @@ const liveCurves = (where = "", columns = "") => `SELECT lp.coin_type AS sale_to
     FROM chain_read_v1.pools lp
     JOIN chain_read_v1.coin_metadata m ON m.coin_type=lp.coin_type
     JOIN chain_read_v1.coin_metadata q ON q.coin_type=lp.quote_type
-    WHERE lp.venue='blast_curve' AND lp.lifecycle IN ('live','migration_ready')
+    WHERE lp.venue='blast_curve' AND ${liveOriginSql("lp.coin_type", "lp.quote_type")} AND lp.lifecycle IN ('live','migration_ready')
       AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type=lp.coin_type AND v.origin_kind='launch')${where}`;
 
@@ -67,10 +73,11 @@ function homeCoinSources(extraSources: string): string {
     FROM chain_read_v1.vaults v
     JOIN chain_read_v1.coin_metadata m ON m.coin_type=v.meme_type
     JOIN chain_read_v1.coin_metadata q ON q.coin_type=v.quote_type
-    WHERE v.origin_kind='launch' AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
+    WHERE v.origin_kind='launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")} AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
     ${extraSources}
   ) c
-  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
+  WHERE ${liveCoinSql("c.sale_token")}
+    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
   ORDER BY c.sale_token,c.tracked_pool_only,c.created_checkpoint,c.created_tx_slot,c.created_event_slot,c.vault_id))`;
 }
 
@@ -84,18 +91,60 @@ export const HOME_MARKET_COIN_SOURCES = homeCoinSources(`UNION ALL ${liveCurves(
  * partial market coverage. Live curves stay out: there are about a thousand,
  * mostly dust, and the facts and window reads cost per coin (#71 timed out).
  */
-export const homeDiscoverCoinSources = fromCatalog(() => homeCoinSources(trackedPoolSource()));
+export const homeDiscoverCoinSources = fromCatalog(() => homeCoinSources(listedPoolSource()));
 /**
- * Home's Trending list (`sort=trending`, or the legacy `relevant`, with `presales=1`): Discover's whole
+ * Home's Trending list (a Trending order, `isTrendingSort`, with `presales=1`): Discover's whole
  * list plus the live curves someone traded in the window. `tradedIn` is that
  * test on the curve's coin (`lp.coin_type`), one probe of the activity
  * coin index per live curve, so the per-coin reads see only the few traded
  * curves, never the idle thousand.
  */
 export const homeTrendingCoinSources = (tradedIn: string) =>
-  homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`)}\n    ${trackedPoolSource()}`);
+  homeCoinSources(`UNION ALL ${liveCurves(`\n      AND ${tradedIn}`)}\n    ${listedPoolSource()}`);
 /** Reads by id (saved coins, a page's coins) also find a live curve; the id filter reaches every branch. */
-export const homeListCoinSources = fromCatalog(() => homeCoinSources(`UNION ALL ${liveCurves()}\n    ${trackedPoolSource()}`));
+export const homeListCoinSources = fromCatalog(() => homeCoinSources(`UNION ALL ${liveCurves()}\n    ${listedPoolSource()}`));
+
+/** A single market or holder page. Preserve the same hidden-presale and vault precedence as lists. */
+export const homeExactCoinSources = fromCatalog(() => (exactPools().length
+  ? homeCoinSources(`UNION ALL ${liveCurves()}\n    ${trackedPoolSource(poolDetails())}`)
+  : homeListCoinSources()));
+
+/**
+ * The curated coins among `keys` with a kept price and no market of their own here (SUI and the other coins
+ * in `ecosystemListCoins`), in the columns of `homeCoinSources`; null when none is asked for. No venue and no
+ * pool, so such a row carries no volume, holders or market cap and cannot be traded from it. Only the facts of
+ * coins read by id add these rows (`priceOnly` on an `ids` scope), so no list, rank, trade tape or promotion
+ * ever sees one, and only when nothing else here lists the coin (`priceOnlySql`).
+ */
+export function priceOnlyCoinSource(keys: readonly string[]): string | null {
+  const coins = priceOnlyCoins().filter((coin) => keys.includes(coin.coinType));
+  if (coins.length === 0) return null;
+  const usdc = usdcPoolQuote();
+  const quote = `${listText(usdc.coinType)}::text,${listText(usdc.symbol)}::text,${usdc.decimals}`;
+  return coins.map((coin) => {
+    const [coinType, symbol, name, icon] = [coin.coinType, coin.symbol, coin.name, coin.logoUrl].map((value) => `${listText(value)}::text`);
+    return `SELECT ${coinType},NULL::text,${coinType},${symbol},${name},${icon},${coin.decimals},'migrated'::text,''::text,NULL::text,${quote},
+      NULL::bigint,NULL::bigint,NULL::numeric,NULL::numeric,NULL::bigint,TRUE
+      WHERE ${priceOnlySql(coinType!)}`;
+  }).join("\n    UNION ALL ");
+}
+
+/** Curated coins no tracked pool covers. A pool registered from the environment is a market too. */
+const priceOnlyCoins = fromCatalog(() => ecosystemListCoins().filter((coin) => !isExactPoolCoin(coin.coinType)));
+export const isPriceOnlyCoin = (coinType: string): boolean => priceOnlyCoins().some((coin) => coin.coinType === coinType);
+
+/**
+ * The indexer keeps a price for `coin` (a literal or a parameter, never a join key), from any source and of any age,
+ * and the coin has no presale, launch vault or curve of its own (test launches included): those answer for it instead.
+ */
+export const priceOnlySql = (coin: string): string => `(EXISTS (SELECT 1 FROM chain_read_v1.prices kept WHERE kept.coin_type = ${coin})
+      AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales sold WHERE sold.sale_token = ${coin})
+      AND NOT EXISTS (SELECT 1 FROM chain_read_v1.vaults v WHERE v.meme_type = ${coin} AND v.origin_kind = 'launch')
+      AND NOT EXISTS (SELECT 1 FROM chain_read_v1.pools curve WHERE curve.coin_type = ${coin} AND curve.venue = 'blast_curve'))`;
+
+/** A curve's (`lp`, quote `q`) target is dust at its quote's price; a quote with no price is not (unknown is not small). */
+const dustTargetSql = `EXISTS (SELECT 1 FROM ${chainPriceOf("lp.quote_type")} qp
+        WHERE lp.graduation_target / 10::numeric ^ q.decimals * qp.usd_price < ${HOME_DUST_USD})`;
 
 /** How many curves Graduating lists at most: two pages of the largest page size. */
 export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
@@ -116,13 +165,8 @@ export const HOME_CLOSEST_CURVES = 2 * HOME_PAGE_MAX;
  * stays, unknown is not small). The dust test on market cap still runs
  * after the facts read, so the list can end a few short of the limit. Same
  * columns as `homeCoinSources`, plus `recently_traded`.
- *
- * App Home's Bonding call sets `tradedIn` to false and ranks all eligible
- * curves at or above the Bonding threshold by fill. The default board reads twice its 20 rows to allow for
- * the market-cap dust check after the facts read. Coin type breaks ties at the
- * cutoff and in the board's final order.
  */
-export const homeClosestCurveSources = (tradedIn: string, testQuote: string, progress?: Readonly<{ limit: number | null }>) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
+export const homeClosestCurveSources = (tradedIn: string, testQuote: string) => `(SELECT c.source_id,c.presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
   c.sale_decimals,c.lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
   c.start_ms,c.end_ms,c.raise_target,c.total_commitments,c.participants,c.tracked_pool_only,c.recently_traded
   FROM (SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
@@ -132,31 +176,48 @@ export const homeClosestCurveSources = (tradedIn: string, testQuote: string, pro
     FROM (${liveCurves(`
       AND lp.quote_type IS DISTINCT FROM ${testQuote}
       AND (lp.lifecycle='migration_ready' OR lp.graduation_target > 0)
-      AND NOT EXISTS (SELECT 1 FROM ${chainPriceOf("lp.quote_type")} qp
-        WHERE lp.graduation_target / 10::numeric ^ q.decimals * qp.usd_price < ${HOME_DUST_USD})`, `,
+      AND NOT ${dustTargetSql}`, `,
       ${tradedIn} AS recently_traded,
       CASE WHEN lp.lifecycle='migration_ready' THEN 1 ELSE lp.quote_reserve / nullif(lp.graduation_target, 0) END AS filled`)}) c
     WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
     ORDER BY c.sale_token,c.created_checkpoint,c.pool_id) c
-  ${progress ? `WHERE floor(c.filled * 10000) >= ${APP_HOME_BONDING_MIN_BPS}
-  ORDER BY least(10000, floor(c.filled * 10000)) DESC,c.sale_token COLLATE "C"
-  ${progress.limit === null ? "" : `LIMIT ${Math.trunc(progress.limit)}`}`
-    : `ORDER BY c.recently_traded DESC,c.filled DESC NULLS LAST,c.sale_token LIMIT ${HOME_CLOSEST_CURVES}`})`;
+  ORDER BY c.recently_traded DESC,c.filled DESC NULLS LAST,c.sale_token
+  LIMIT ${HOME_CLOSEST_CURVES})`;
 
-/** Launches New has no age cutoff. Select the stage before limiting the expensive per-coin reads. */
-export const appNewCurveSources = (testQuote: string, filtered: boolean) => `(SELECT n.* FROM (
-  SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
-    c.sale_decimals,'migrated'::text AS lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
-    NULL::bigint AS start_ms,NULL::bigint AS end_ms,NULL::numeric AS raise_target,NULL::numeric AS total_commitments,NULL::bigint AS participants,
-    c.tracked_pool_only,c.launched_ms,c.progress_bps
+const fillingCurves = (extra = "", columns = "") => `(SELECT DISTINCT ON (c.sale_token) c.sale_token AS source_id,NULL::text AS presale_id,c.sale_token,c.sale_symbol,c.sale_name,c.sale_icon_url,
+  c.sale_decimals,'migrated'::text AS lifecycle,c.venue,c.pool_id,c.quote_type,c.quote_symbol,c.quote_decimals,
+  NULL::bigint AS start_ms,NULL::bigint AS end_ms,NULL::numeric AS raise_target,NULL::numeric AS total_commitments,NULL::bigint AS participants,c.tracked_pool_only${extra}
   FROM (${liveCurves(`
-      AND lp.lifecycle='live' AND lp.quote_type IS DISTINCT FROM ${testQuote}
-      AND lp.graduation_target > 0 AND lp.quote_reserve * 10000 < lp.graduation_target * ${APP_HOME_BONDING_MIN_BPS}`,
-    ",lp.created_at_ms AS launched_ms,div(lp.quote_reserve * 10000, nullif(lp.graduation_target, 0)) AS progress_bps")}) c
-  WHERE NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
-  ORDER BY c.sale_token,c.created_checkpoint,c.pool_id) n
-  ORDER BY n.progress_bps DESC,n.launched_ms DESC NULLS LAST,n.source_id COLLATE "C"
-  ${filtered ? "" : `LIMIT ${HOME_NEW_LIMIT}`})`;
+      AND (lp.lifecycle='migration_ready' OR lp.graduation_target > 0)`, columns)}) c
+  WHERE ${liveCoinSql("c.sale_token")}
+    AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
+  ORDER BY c.sale_token,c.created_checkpoint,c.pool_id)`;
+
+/**
+ * Every bonding curve still filling, whatever its age: what a filtered app Home picks New and Bonding
+ * from, so a filter reaches every coin of the lane (about a thousand on 2026-12-23, 40 new ones in two
+ * weeks). A curve with no target has no progress and is in neither lane. Same columns as `homeCoinSources`.
+ */
+export const HOME_FILLING_CURVE_SOURCES = fillingCurves();
+
+/** How many curves each side of the line keeps: twice a lane's rows, so the market-cap dust test can drop some and still leave 20. */
+const LANE_CURVES = 2 * APP_HOME_COLUMN_ROWS;
+/**
+ * The first `LANE_CURVES` of those curves on each side of `APP_HOME_BONDING_MIN_BPS`, in the lanes' own orders
+ * (`compareNewProgress`, `compareBondingProgress`): what the app Home reads without a filter, so the per-coin reads see
+ * at most 80 curves however many exist. A curve whose target is dust takes no place in Bonding, where the lane drops it.
+ */
+export const HOME_LANE_CURVE_SOURCES = `(SELECT f.source_id,f.presale_id,f.sale_token,f.sale_symbol,f.sale_name,f.sale_icon_url,
+  f.sale_decimals,f.lifecycle,f.venue,f.pool_id,f.quote_type,f.quote_symbol,f.quote_decimals,
+  f.start_ms,f.end_ms,f.raise_target,f.total_commitments,f.participants,f.tracked_pool_only
+  FROM (
+    SELECT c.*,row_number() OVER (PARTITION BY c.progress_bps >= ${APP_HOME_BONDING_MIN_BPS}
+      ORDER BY c.progress_bps DESC,CASE WHEN c.progress_bps < ${APP_HOME_BONDING_MIN_BPS} THEN c.launched_ms END DESC NULLS LAST,c.source_id COLLATE "C") AS place
+    FROM ${fillingCurves(",c.launched_ms,c.progress_bps,c.dust_target", `,lp.created_at_ms AS launched_ms,${dustTargetSql} AS dust_target,
+      CASE WHEN lp.lifecycle='migration_ready' THEN 10000 ELSE div(lp.quote_reserve * 10000, nullif(lp.graduation_target, 0)) END AS progress_bps`)} c
+    WHERE c.progress_bps < ${APP_HOME_BONDING_MIN_BPS} OR NOT c.dust_target
+  ) f
+  WHERE f.place <= ${LANE_CURVES})`;
 
 /**
  * Discover's New list (`stage=new`): the coins launched after `from` (a
@@ -167,7 +228,7 @@ export const appNewCurveSources = (testQuote: string, filtered: boolean) => `(SE
  * Test-SUI markets are cut before the limit, so they never take a place.
  * Same columns as `homeCoinSources`; the per-coin reads see only these.
  */
-export const homeNewCoinSources = (from: string, allRecent = false) => `(SELECT n.source_id,n.presale_id,n.sale_token,n.sale_symbol,n.sale_name,n.sale_icon_url,
+export const homeNewCoinSources = (from: string) => `(SELECT n.source_id,n.presale_id,n.sale_token,n.sale_symbol,n.sale_name,n.sale_icon_url,
   n.sale_decimals,n.lifecycle,n.venue,n.pool_id,n.quote_type,n.quote_symbol,n.quote_decimals,
   n.start_ms,n.end_ms,n.raise_target,n.total_commitments,n.participants,n.tracked_pool_only
   FROM (
@@ -192,13 +253,13 @@ export const homeNewCoinSources = (from: string, allRecent = false) => `(SELECT 
     JOIN chain_read_v1.pools lp ON lp.coin_type=v.meme_type AND lp.venue='blast_curve' AND lp.created_at_ms > ${from}
     JOIN chain_read_v1.coin_metadata m ON m.coin_type=v.meme_type
     JOIN chain_read_v1.coin_metadata q ON q.coin_type=v.quote_type
-    WHERE v.origin_kind='launch' AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
+    WHERE v.origin_kind='launch' AND ${liveOriginSql("v.meme_type", "v.quote_type")} AND m.decimals IS NOT NULL AND q.decimals IS NOT NULL AND q.symbol IS NOT NULL
     UNION ALL ${liveCurves(`
       AND lp.created_at_ms > ${from}`, ",lp.created_at_ms AS launched_ms")}
   ) c
-  WHERE c.quote_type IS DISTINCT FROM ${pg.escapeLiteral(CREATE_TEST_SUI_QUOTE_TYPE)}
+  WHERE ${liveCoinSql("c.sale_token")}
     AND NOT EXISTS (SELECT 1 FROM chain_read_v1.presales p WHERE p.sale_token=c.sale_token)
   ORDER BY c.sale_token,c.created_checkpoint,c.created_tx_slot,c.created_event_slot,c.vault_id)
   ) n
   ORDER BY n.launched_ms DESC,n.source_id
-  ${allRecent ? "" : `LIMIT ${HOME_NEW_LIMIT}`})`;
+  LIMIT ${HOME_NEW_LIMIT})`;

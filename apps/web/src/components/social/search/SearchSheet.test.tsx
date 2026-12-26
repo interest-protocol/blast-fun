@@ -16,6 +16,7 @@ import type { SearchClient } from "./search-client";
 
 
 const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
+import { withoutCoinPictures } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 const { document, window } = installTestDom();
 Object.assign(document, { oninput: null });
@@ -64,7 +65,7 @@ const render = async (setup: SearchSetup, callsign: string | null = "kaimoreno",
   }
   return document.querySelector("[role=dialog]")?.outerHTML ?? "";
 };
-const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+const text = (html: string) => withoutCoinPictures(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
 const AS_OF = { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 };
 const hex = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 
@@ -247,7 +248,7 @@ test("typing Joey or pasting its full coin type links to the same launch page", 
     await typeSearch(coinType);
     await act(async () => new Promise((resolve) => setTimeout(resolve, 120)));
     const options = [...document.querySelectorAll('[role="option"]')];
-    assert.deepEqual(options.map((option) => option.textContent), ["JoeyJOEY"]);
+    assert.deepEqual(options.map((option) => text(option.innerHTML)), ["Joey JOEY"]);
     assert.equal(options[0]?.getAttribute("href"), `/coin/${encodeURIComponent(coinType)}`);
     assert.equal(document.querySelector('[role="dialog"] [role="alert"]'), null);
     assert.deepEqual(searchReads, ["/api/social/trades/coins"]);

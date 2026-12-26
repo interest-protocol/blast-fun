@@ -1,5 +1,5 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { testClient } from "../../../../../core/test/fixtures/lib/web-security/client-address.ts";
-import { frozenClock } from "../../../../../core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -105,7 +105,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
       verifyAccessToken: createPrivyTokenVerifier({ appId: APP_ID, verificationKey }),
-      limiter: new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER }),
+      limiter: new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER }),
       accounts: new PostgresSocialAccounts(() => web),
       primary: () => web,
     });
@@ -167,7 +167,7 @@ async function viewerBody(response: Response): Promise<SocialViewerStateResponse
 }
 
 test("T-009-AC-1 (AC-033): PUT twice then DELETE twice on both kinds is 204 each time; one row, then none", { skip }, () =>
-  withDatabase(async ({ admin, send }) => {
+  withDatabase(async ({ admin, send, viewerState }) => {
     const { kai, nova } = ACCOUNTS;
     for (const [kind, path, targetId] of [
       ["account", accountPath(nova.callsign), nova.id],
@@ -181,6 +181,12 @@ test("T-009-AC-1 (AC-033): PUT twice then DELETE twice on both kinds is 204 each
       await noContent(await send("DELETE", path, kai.did), `${kind} DELETE 2`);
       assert.deepEqual(await followsOf(admin, kai.id), []);
     }
+    // The older button lets go of a sale the icon followed too.
+    await admin.query("INSERT INTO social_watchlist (account_id, presale_id) VALUES ($1, $2)", [kai.id, FIXTURE_PRESALE_ID]);
+    const seen = await viewerBody(await viewerState.POST(stateRequest(kai.did, { presale_ids: [FIXTURE_PRESALE_ID] }), testClient()));
+    assert.deepEqual(seen.follows.presales, { [FIXTURE_PRESALE_ID]: true });
+    await noContent(await send("DELETE", presalePath(FIXTURE_PRESALE_ID), kai.did), "DELETE of an icon follow");
+    assert.equal((await admin.query("SELECT 1 FROM social_watchlist WHERE account_id = $1", [kai.id])).rowCount, 0);
     // Ten concurrent PUTs of one target still store one row.
     const racers = await Promise.all(Array.from({ length: 10 }, () => send("PUT", presalePath(FIXTURE_PRESALE_ID), kai.did)));
     for (const [n, response] of racers.entries()) await noContent(response, `racer ${n}`);
@@ -283,6 +289,11 @@ test("T-009-AC-3 (AC-035): with 5,000 follows the next new PUT is follow_limit, 
     assert.deepEqual(statuses, [204, 422, 422, 422, 422]);
     for (const response of responses.filter((r) => r.status === 422)) await refusal(response, 422, "follow_limit");
     assert.equal(await count(), SOCIAL_FOLLOW_LIMIT);
+    await noContent(await send("DELETE", presalePath(hex("2")), kai.did), "make room for a sale");
+    await noContent(await send("PUT", presalePath(FIXTURE_PRESALE_ID), kai.did), "follow the sale");
+    await admin.query("UPDATE blast_infra_fixture.presales SET quote_type = $1 WHERE presale_id = $2",
+      [TEST_SUI_COIN_TYPES[0], FIXTURE_PRESALE_ID]);
+    await noContent(await send("PUT", accountPath("busy"), kai.did), "a hidden follow no longer takes a slot");
   }));
 
 test("T-009-AC-4 (AC-125, AC-124, AC-165): viewer-state is bounded, private, no-store and shows own follows at once", { skip }, () =>

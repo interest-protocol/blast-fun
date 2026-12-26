@@ -61,20 +61,20 @@ export type SignalsViewProps = Readonly<{
   onShow: () => void;
   /** Whether older weeks can be read. */
   hasOlder: boolean;
-  /** The opened group's older rows. */
-  older: Readonly<{ more: () => unknown; reading: "idle" | "busy" | "failed" }> | null;
+  /** What brings more rows of the opened group, and what the last press looked for in vain. Null when that was all; `opening` while the page finds out. */
+  older: Readonly<{ more?: () => unknown; reading?: "idle" | "busy" | "failed"; note?: string }> | "opening" | null;
   message?: string;
   onRetry: () => unknown;
   signIn?: ReactNode;
 }>;
 
-/** The one word that does it. White for money that is already the reader's, pink for the page's one buy. */
-export function DoButton({ label, name, buy = false, busy = false, done = false, onPress, onIntent, href }: Readonly<{
-  label: string; /** The whole action, for assistive tech. */ name: string; buy?: boolean; busy?: boolean; done?: boolean; onPress?: () => void; onIntent?: () => void; href?: string;
+/** The one word that does it. A row's own size (36px, as Sell on a position); pink when it brings money in or buys. */
+export function DoButton({ label, name, buy = false, claim = false, busy = false, done = false, onPress, onIntent, href }: Readonly<{
+  label: string; /** The whole action, for assistive tech. */ name: string; buy?: boolean; /** Money to collect. */ claim?: boolean; busy?: boolean; done?: boolean; onPress?: () => void; onIntent?: () => void; href?: string;
 }>) {
-  if (href) return <KitButtonLink aria-label={name} className={styles.do} href={href} size="lg" variant="ink">{label}</KitButtonLink>;
+  if (href) return <KitButtonLink aria-label={name} className={styles.do} href={href} size="sm">{label}</KitButtonLink>;
   return <KitButton aria-disabled={busy || done || undefined} aria-label={name} className={styles.do} icon={buy ? <BoltIcon /> : undefined} loading={busy} loadingLabel={name}
-    onClick={busy || done ? undefined : onPress} onPointerEnter={onIntent} size="lg" variant={done ? "default" : buy ? "primary" : "ink"}>{label}</KitButton>;
+    onClick={busy || done ? undefined : onPress} onPointerEnter={onIntent} size="sm" variant={!done && (buy || claim) ? "primary" : "default"}>{label}</KitButton>;
 }
 
 /** One press buys the reader's preset amount. */
@@ -174,6 +174,14 @@ function Group({ section, buy, onOpen, older = false, pending = false, kept, mis
   </div>;
 }
 
+/** A press that found nothing says so in the button's place, or under it while there is more to look through. */
+function Older({ more, reading, note }: Exclude<SignalsViewProps["older"], "opening" | null>) {
+  return <div className={styles.older}>
+    {more ? <MoreButton failed={reading === "failed"} loading={reading === "busy"} onMore={more} /> : null}
+    {note ? <p role="status">{note}</p> : null}
+  </div>;
+}
+
 /** One group, all of it, with its days. */
 function Opened({ section, now, buy, older, empty, pending, missing }: Readonly<{ section: SignalsSection; now: number; buy: SignalsViewProps["buy"]; older: SignalsViewProps["older"]; empty: ReactNode; pending: boolean; missing: ReactNode }>) {
   const { group, rows } = section;
@@ -184,8 +192,9 @@ function Opened({ section, now, buy, older, empty, pending, missing }: Readonly<
     if (!days.has(day)) days.set(day, key);
   }
   const rest = rows.length ? missing : null;
+  const next = older === "opening" ? null : older;
   return <DataList action={BUYABLE.has(group)} columns={COLUMNS[group]} empty={empty} itemKey={keyOf} items={rows} label={SIGNAL_GROUPS[group]} pending={pending}
-    end={rest || older ? <>{rest}{older ? <MoreButton failed={older.reading === "failed"} loading={older.reading === "busy"} onMore={older.more} /> : null}</> : undefined}
+    end={rest || next ? <>{rest}{next ? <Older {...next} /> : null}</> : undefined}
     row={row => <>{days.get(dayOf(row.at, now)) === row.key ? <ListDay>{dayOf(row.at, now)}</ListDay> : null}<Row buy={buy} group={group} row={row} /></>} />;
 }
 
@@ -259,7 +268,7 @@ function OneKind({ group, sections, todo, search, now, buy, act, older, toClaim,
   return <>
     {doing ? <div className={styles.opened}><DoNow act={act} allClaims={allClaims} toClaim={toClaim} todo={todo} /></div> : null}
     {group === "moves" ? <Heading title={SIGNAL_GROUPS.moves} /> : null}
-    {doing && searching && !section.rows.length ? null : <Opened buy={buy} empty={empty} missing={group === "you" ? missingOf(you, onRetryYou) : null} now={now} older={older} pending={group === "you" && you === "loading"} section={section} />}
+    {doing && searching && !section.rows.length ? null : <Opened buy={buy} empty={empty} missing={group === "you" ? missingOf(you, onRetryYou) : null} now={now} older={older} pending={(group === "you" && you === "loading") || (older === "opening" && !section.rows.length)} section={section} />}
   </>;
 }
 

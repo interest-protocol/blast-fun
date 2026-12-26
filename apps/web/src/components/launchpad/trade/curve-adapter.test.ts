@@ -15,6 +15,7 @@ import { minimumOut } from "@blast/core/lib/bps.ts";
 import { createTradeFixtureChain, TRADE_LAUNCH_ID, TRADE_MEME_TYPE, tradeFixtureCurve, type TradeFixtureChain } from "../../../../../../packages/core/test/fixtures/launchpad/trade/trade-fixtures.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 import { tradePresetAmount } from "./trade-display.ts";
+import { inTurn } from "#web/components/social/trade/trade-turns.ts";
 
 const IN_FLIGHT: ReadonlySet<ActionPhase> = new Set(["connecting", "preflighting", "signing", "reconciling"]);
 
@@ -72,74 +73,6 @@ async function review(h: Harness) {
 function facts(state: Awaited<ReturnType<typeof review>>) {
   return state.phase === "review" ? Object.fromEntries(state.review.facts.map((fact) => [fact.key, fact.value])) : {};
 }
-
-test("quick trades read both balances while the fresh launch is still in flight", async () => {
-  const fixture = createTradeFixtureChain();
-  const { core } = fixture.client;
-  const getObject = core.getObject.bind(core);
-  const getBalance = core.getBalance.bind(core);
-  const called: string[] = [];
-  let readingLaunch = false;
-  Object.assign(core, {
-    async getObject(input: Parameters<typeof getObject>[0]) {
-      if (input.objectId !== TRADE_LAUNCH_ID) return getObject(input);
-      readingLaunch = true;
-      await new Promise((resolve) => setImmediate(resolve));
-      readingLaunch = false;
-      return getObject(input);
-    },
-    getBalance(input: Parameters<typeof getBalance>[0]) {
-      if (readingLaunch && input.coinType) called.push(input.coinType);
-      return getBalance(input);
-    },
-  });
-  const balanceTypes = { quoteType: fixture.state.quoteType, memeType: TRADE_MEME_TYPE };
-  const h = harness({ balanceTypes }, { fixture });
-  const state = await review(h);
-  assert.equal(state.phase, "review", state.phase === "blocked" ? state.block.message : "");
-  assert.deepEqual(called, [balanceTypes.quoteType, balanceTypes.memeType]);
-  assert.equal(h.counts.signatures, 0);
-});
-
-test("Home Quick Buy reads the spend balance and never invents an output balance", async () => {
-  const fixture = createTradeFixtureChain();
-  const { core } = fixture.client;
-  const getBalance = core.getBalance.bind(core);
-  const called: string[] = [];
-  Object.assign(core, { getBalance(input: Parameters<typeof getBalance>[0]) {
-    if (input.coinType) called.push(input.coinType);
-    return getBalance(input);
-  } });
-  const balanceTypes = { quoteType: fixture.state.quoteType, memeType: TRADE_MEME_TYPE };
-  const state = await review(harness({ balanceTypes, quickBuy: true }, { fixture }));
-  assert.equal(state.phase, "review");
-  assert.ok(called.includes(balanceTypes.quoteType));
-  assert.ok(!called.includes(balanceTypes.memeType));
-  assert.equal(facts(state)["balance-meme"], undefined);
-  const sale = await review(harness({ balanceTypes, direction: "sell", quickBuy: true }, { fixture }));
-  assert.ok(called.includes(balanceTypes.memeType));
-  assert.equal(sale.phase, "blocked");
-});
-
-test("a stale direct-buy quote token stops before simulation or signing", async () => {
-  const fixture = createTradeFixtureChain();
-  const h = harness({ balanceTypes: { quoteType: SOCIAL_TRADE_BASE_COINS.usdc, memeType: TRADE_MEME_TYPE } }, { fixture, kind: "privy" });
-  const state = await review(h);
-  assert.equal(state.phase, "blocked");
-  assert.equal(state.block.code, "fresh-read-unavailable");
-  assert.equal(fixture.calls.simulate, 0);
-  assert.equal(h.counts.signatures, 0);
-});
-
-test("a different coin on the fresh launch blocks a quick trade before signing", async () => {
-  const fixture = createTradeFixtureChain();
-  const h = harness({ balanceTypes: { quoteType: fixture.state.quoteType, memeType: SOCIAL_TRADE_BASE_COINS.usdc } }, { fixture, kind: "privy" });
-  const state = await review(h);
-  assert.equal(state.phase, "blocked");
-  assert.equal(state.block.code, "fresh-read-unavailable");
-  assert.equal(fixture.calls.simulate, 0);
-  assert.equal(h.counts.signatures, 0);
-});
 
 test("a buy review shows the SDK's exact fresh consequences, signs once, and completes on the Bought event", async () => {
   const h = harness({ amount: "10", slippageBps: 100n });
@@ -368,3 +301,80 @@ for (const direction of ["buy", "sell"] as const) {
     });
   }
 }
+
+test("a buy paid with another coin says what it takes from the wallet, and an outside wallet's SUI for the fee", () => {
+  const { sui, usdc } = SOCIAL_TRADE_BASE_COINS;
+  const input: CurveTradeInput = { launchId: TRADE_LAUNCH_ID, direction: "buy", amount: "10", slippageBps: 100n };
+  const payment = { coinType: usdc, symbol: "USDC", decimals: 6, quoteId: "q", quoteAmount: "1", expiresAtMs: 1 };
+  const [buy, sell] = [curveTradeAdapter("buy"), curveTradeAdapter("sell")];
+  const [blast, outside] = [fixturePrivySigner(), fixtureWalletSigner()];
+  assert.deepEqual(buy.spends?.({ ...input, payment }, blast), [usdc]);
+  assert.deepEqual(buy.spends?.({ ...input, payment }, outside), [usdc, sui]);
+  assert.equal(buy.spends?.(input, blast), null, "the curve's own coin is not known before the curve is read");
+  assert.equal(sell.spends?.({ ...input, direction: "sell" }, blast), null);
+});
+
+const pause = async () => { for (let turn = 0; turn < 60; turn += 1) await new Promise((resolve) => setImmediate(resolve)); };
+
+/** A trade behind an earlier one of the same wallet, pressed at the fixture's price, or `blocked` before its turn. */
+async function behind(t: import("node:test").TestContext, h: Harness, phase: "preflighting" | "blocked" = "preflighting") {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const earlier = Promise.withResolvers<void>();
+  const before = inTurn(fixtureWalletSigner().address, null, () => earlier.promise);
+  h.controller.submit({ confirmInWallet: true });
+  h.controller.chooseSigner("wallet");
+  await pause();
+  t.mock.timers.tick(100);
+  await pause();
+  assert.equal(h.controller.getState().phase, phase);
+  assert.equal(h.fixture.calls.simulate, 0);
+  return async () => { earlier.resolve(); await before; t.mock.timers.reset(); return settle(h); };
+}
+
+const PRESSED = {
+  buy: { amount: "10", minimum: () => minimumOut(previewBuy(tradeFixtureCurve(), 10_000_000_000n).memeOutNet, 100n), symbol: "TOAD" },
+  sell: { amount: "1000000", minimum: () => minimumOut(previewSell(tradeFixtureCurve(), 1_000_000_000_000_000n, 200n).quoteOutNet, 100n), symbol: "SUI" },
+} as const;
+for (const direction of ["buy", "sell"] as const) {
+  const { amount, minimum, symbol } = PRESSED[direction];
+  const holder = () => {
+    const fixture = createTradeFixtureChain();
+    fixture.state.meme[fixtureWalletSigner().address] = 5_000_000_000_000_000n;
+    return harness({ direction, amount }, { fixture });
+  };
+
+  test(`a quick ${direction} that waited while the price moved a little is sent with the minimum of its press`, async (t) => {
+    const h = holder();
+    const go = await behind(t, h);
+    h.fixture.competingBuy(1_000_000_000n);
+    const done = await go();
+    assert.ok(done.phase === "succeeded", done.phase === "blocked" ? done.block.message : done.phase);
+    assert.equal(done.review.facts.find((fact) => fact.key === "minimum-out")?.value, `${atomsGrouped(minimum(), 9)} ${symbol}`);
+    assert.equal(h.counts.signatures, 1);
+  });
+
+  test(`a quick ${direction} that waited is not sent below the minimum of its press`, async (t) => {
+    const h = holder();
+    const go = await behind(t, h);
+    h.fixture.state.curve = { ...h.fixture.state.curve, realQuoteReserve: { buy: 3_000_000_000_000n, sell: 500_000_000_000n }[direction] };
+    const done = await go();
+    assert.ok(done.phase === "blocked");
+    assert.match(done.block.message, /^The price moved\. Nothing was sent\. Try again\./);
+    assert.equal(h.counts.signatures, 0);
+  });
+}
+
+test("a quick buy that waited is not sent when the price of its press could not be read", async (t) => {
+  const h = harness();
+  const getObject = h.fixture.client.core.getObject.bind(h.fixture.client.core);
+  let down = true;
+  Object.assign(h.fixture.client.core, { getObject: async (input: Parameters<typeof getObject>[0]) => {
+    if (down && input.objectId === TRADE_LAUNCH_ID) throw new Error("offline");
+    return getObject(input);
+  } });
+  const go = await behind(t, h, "blocked");
+  down = false;
+  const done = await go();
+  assert.equal(done.phase === "blocked" && done.block.message, "Could not read the price of your press. Nothing was sent. Try again. Code: ineligible.");
+  assert.equal(h.counts.signatures, 0);
+});

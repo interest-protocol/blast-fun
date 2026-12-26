@@ -230,6 +230,9 @@ items 8–10.
   names count as blocked space for labels; dev pins lift or skip when they meet a candle; a
   "+N" count with a small dev dot replaces "Dev+"; one-tap interval buttons on the phone toolbar;
   rename "Wallet bubbles" to "Traders per candle"; delete unused `compressedCloses`.
+- **Later (jose, 2026-12-26):** "only have relevant overlay options". "Average entry & exit" and
+  "Trade markers" are gone, "Traders per candle" is "All traders", and "Following" marks trades by
+  people the viewer follows.
 - **Check:** ATH on presale pool charts (enabled only with `curvePoolKey` today).
 - **Tests:** `ChartView.dom.test.tsx`, `TradeLevels.test.tsx`, `people-bubbles.test.ts`,
   `chart-preferences.test.tsx`.

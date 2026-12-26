@@ -426,6 +426,14 @@ The presale detail `quote_price` description now reflects the existing lookup
 by exact quote type. Only the JSON Schema description changed. V1 keeps the
 same response fields, USD units, observation time, and null handling.
 
+Creator compatibility review (2026-12-23): the shared presale detail now names a
+sale's creator by the account linked to the wallet today, also when it was linked
+after the creation. V1 keeps its published meaning, the account that named the
+wallet at the creation: the adapter answers `creator.account: null` when the shared
+`creator.named_at_creation` is false, and does not publish that field. The published
+v1 schema and its pin are unchanged. The review asked for this adapter before the
+fingerprint update.
+
 ## Automated release gate
 
 The merge queue runs `test:partner-live`. Vercel's build command builds the
@@ -538,7 +546,9 @@ existing connection require a consumer reconnect to be checked. Lua checks every
 clock and TTLs align to fixed UTC windows. Counter keys use HMAC subjects and
 omit cap values, preserving usage when policies change. A configured connection
 failure, timeout, OOM or invalid decision refuses with 503, without PostgreSQL
-fallback or automatic replay of uncertain commands. Connections and command
+fallback. Uncertain commands are not replayed, with one exception: a quota count
+without a gateway nonce whose working connection was reset is sent once more on a
+new connection, since counting a request twice is the strict side. Connections and command
 queues are bounded; in-flight deadlines close stalled sockets. Successful command
 latencies are sampled at 2%; failures retain fixed outcome labels. Cold warmup
 uses one coalesced promise retained by the originating request with waitUntil;
@@ -553,7 +563,11 @@ window in the admission's bucket order. `reply_error` reports other command
 refusals, while benign script-cache misses use `script_missing` and optional
 cache warm-up/backoff events are sampled at 2% in both Redis and public-cache metrics.
 `replica_or_down` reports `READONLY`/`MASTERDOWN`: the refused command is not
-replayed, and the socket reconnects after the same bounded one-second backoff.
+replayed, and the socket reconnects after the bounded one-second backoff. That
+backoff also follows a deadline, a failed connection attempt and a connection lost
+before it answered a command. A connection that was working and is reset, which
+[Render does when it changes its network](https://render.com/docs/outbound-connection-resets),
+is replaced by the next command without a pause, at most once a second.
 No subject identifiers or Redis
 error messages enter these logs. `redis.command.latency` is a separate duration series.
 An authorized operator should investigate unexpected writers, preserve the

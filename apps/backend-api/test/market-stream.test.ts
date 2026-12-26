@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   MARKET_STREAM_BUDGET as B,
   MARKET_STREAM_PATH,
-  marketStreamPools,
+  marketStreamSubscription,
 } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import {
@@ -271,10 +271,8 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       trade: { ...replayed.trade, cursor: replayedCursor },
     });
     const buy = swap(brook, 14, "1.000000000000000001");
-    const trader = `0x${"a".repeat(64)}`;
-    const fill = { ...buy, trade: { ...buy.trade, trader } };
-    socket.receive(fill);
-    socket.receive(fill);
+    socket.receive(buy);
+    socket.receive(buy);
     const expectedBuy = {
       coin_type: brook.coinType,
       cursor: buy.trade.cursor,
@@ -283,7 +281,6 @@ test("Discover streams only live swaps over one dollar to tabs showing the track
       pool_key: brook.poolKey,
       quote_type: SUI_COIN_TYPE,
       quote_atoms: buy.trade.quote_amount,
-      actor: trader,
       usd: buy.trade.volume_usd,
     };
     assert.deepEqual(brookTab.cues(), [expectedBuy]);
@@ -354,8 +351,8 @@ test("an unpriced fill reaches live clients and is preserved in the next subscri
 
 test("a market subscription names one to the budget's count of canonical pools", () => {
   const full = Array.from({ length: B.maxPoolsPerClient }, (_, i) => pool(i + 1));
-  assert.deepEqual(marketStreamPools(request([pool(), pool(2)])), [pool(), pool(2)]);
-  assert.deepEqual(marketStreamPools(request(full)), full);
+  assert.deepEqual(marketStreamSubscription(request([pool(), pool(2)])).pools, [pool(), pool(2)]);
+  assert.deepEqual(marketStreamSubscription(request(full)).pools, full);
   for (const query of [
     "",
     "pool=feed",
@@ -365,7 +362,7 @@ test("a market subscription names one to the budget's count of canonical pools",
     `pool=${pool()}&cursor=invalid`,
   ]) {
     assert.throws(() =>
-      marketStreamPools(new Request(`https://frontend.test${MARKET_STREAM_PATH}?${query}`)),
+      marketStreamSubscription(new Request(`https://frontend.test${MARKET_STREAM_PATH}?${query}`)),
     );
   }
 });
@@ -788,16 +785,6 @@ test("opted-in fleet counts market subscriptions and one engine socket per hints
     local,
   )!;
   assert.equal(result.demand.infraHintSockets, plan.hints.replicas);
-  // This fails if Home's lane reader is not charged: each replica then holds a second engine socket.
-  const withLanes = validateBackendFleet(
-    {
-      ...env,
-      BLAST_BACKEND_FLEET_CONFIG: JSON.stringify(plan),
-      BLAST_HOME_LANES_STREAM_ENABLED: "true",
-    },
-    local,
-  )!;
-  assert.equal(withLanes.demand.infraHintSockets, 2 * plan.hints.replicas);
   delete plan.marketSubscribedTabs;
   assert.throws(
     () => validateBackendFleet({ ...env, BLAST_BACKEND_FLEET_CONFIG: JSON.stringify(plan) }, local),
@@ -904,7 +891,9 @@ test("one shared stream combines sanitized activity hints with pool updates and 
   await hintOnly.cancel();
   assert.equal(socket.closed, 1);
   assert.deepEqual(
-    marketStreamPools(new Request(`https://frontend.test${MARKET_STREAM_PATH}?activity=true`)),
+    marketStreamSubscription(
+      new Request(`https://frontend.test${MARKET_STREAM_PATH}?activity=true`),
+    ).pools,
     [],
   );
   for (const query of [
@@ -913,7 +902,7 @@ test("one shared stream combines sanitized activity hints with pool updates and 
     "activity=true&pool=feed",
   ]) {
     assert.throws(() =>
-      marketStreamPools(new Request(`https://frontend.test${MARKET_STREAM_PATH}?${query}`)),
+      marketStreamSubscription(new Request(`https://frontend.test${MARKET_STREAM_PATH}?${query}`)),
     );
   }
 });

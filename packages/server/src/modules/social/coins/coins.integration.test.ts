@@ -386,12 +386,15 @@ test("Swap wallet listing hides TSUI, its presales, and its curves before search
     const read = async (query: string) => answer<SocialWallet>(await wallet(headers, query), 200, "wallet-coins-response");
     const regular = await read(`?page=1&key=${encodeURIComponent(curve)}`);
     const swap = await read(`?page=1&hide_test_markets=true&key=${encodeURIComponent(curve)}`);
-    assert.equal(regular.coins?.filter(coin => [MIGR, curve, CREATE_TEST_SUI_QUOTE_TYPE].includes(coin.coin_type)).length, 3);
+    assert.equal(regular.coins?.filter(coin => [MIGR, curve, CREATE_TEST_SUI_QUOTE_TYPE].includes(coin.coin_type)).length, 0);
     assert.deepEqual(swap.coins?.map(coin => coin.coin_type).sort(), [SUI, USDC, SPAM, listedType("BUCK")].sort());
     assert.equal(swap.listing?.total, 4);
     assert.equal(swap.listing?.extra_coins.some(coin => coin.coin_type === curve), false);
     const exact = await read(`?page=1&hide_test_markets=true&q=${encodeURIComponent(MIGR)}`);
     assert.deepEqual(exact.coins, []);
+    for (const type of [MIGR, curve, CREATE_TEST_SUI_QUOTE_TYPE]) {
+      assert.equal((await wallet(headers, `?balance_coin=${encodeURIComponent(type)}`)).status, 404);
+    }
   });
 });
 

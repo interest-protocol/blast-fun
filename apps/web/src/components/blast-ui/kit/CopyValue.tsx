@@ -2,11 +2,8 @@
 
 import type { ReactNode } from "react";
 import { HoverTip } from "./HoverTip.tsx";
-import { useToast } from "../Toasts";
+import { COPY_TOAST, useToast } from "../Toasts";
 import styles from "./CopyValue.module.css";
-
-/** One copy toast at a time: a second copy replaces the first. */
-const COPY_TOAST = "copy-value";
 
 /** A short figure that shows its full value on hover and copies it in one press; the toast repeats the full value. */
 export function CopyValue({

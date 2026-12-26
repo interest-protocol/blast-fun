@@ -31,7 +31,7 @@ const WORKER_CHECKS = ["indexer-coverage", "service-isolation", "gas-pool-rehear
 const RELEASE_GATE_CHECKS = Object.freeze({
   "blast-keeper": WORKER_CHECKS,
   "vault-rewards": [...WORKER_CHECKS, "core-role"],
-  // docs/launchpad/runbooks/buyback-key.md: a dedicated, gas-only key; an AdminCap holding
+  // docs/deploy/workers.md#release-gates: a dedicated, gas-only key; an AdminCap holding
   // BuybackAdmin alone; BLAST_BUYBACK_ALERT_WEBHOOK_URL reaches the operators.
   "vault-buyback": ["buyback-key", "buyback-admin-grant", "buyback-alerts"],
 } as const satisfies Record<string, readonly string[]>);

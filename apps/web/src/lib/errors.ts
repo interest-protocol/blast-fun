@@ -5,6 +5,8 @@ import { PRESALE_ERROR_MESSAGES } from "@blast/core/modules/presale/contracts/er
 export type ErrorDiagnostic = Readonly<{ code?: string | null; requestId?: string; httpStatus?: number | null; retryAfterSeconds?: number | null; reason?: unknown }>;
 
 const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
+  balance_unavailable: "Your balance could not be checked. Refresh your wallet and try again.",
+  not_sent: "Nothing was sent. Try again.",
   account_unavailable: "Your account is unavailable. Try again.",
   account_switch_failed: "Could not switch accounts. Try again.",
   bridge_amount_invalid: "Enter a positive number like 0.01.",
@@ -65,7 +67,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   network_unavailable: "Blast could not be reached. Check your connection and try again.",
   authentication_unavailable: "Sign-in could not be checked. Sign in again and retry.",
   request_cancelled: "The request was cancelled.",
-  invalid_response: "Blast returned an unreadable response. Try again.",
+  invalid_response: "Something went wrong on our side.",
   page_unavailable: "This page could not load. Try again.",
   publish_failed: "Publishing could not finish.",
   publish_in_progress: "This draft is publishing in another tab. Finish there first.",
@@ -166,6 +168,8 @@ export function diagnosticMessage(message: string, diagnostic: ErrorDiagnostic =
   return `${message} Code: ${code}${reason}.${reference}`;
 }
 
+/** Outcomes the sentence already says in full. Their code tells nobody more, unless it comes with a server's reference. */
+const SAID_IN_FULL = /^Code: (?:rejected|wallet_rejected|request_cancelled|execution_unconfirmed|insufficient[_-]balance)\.$/;
 const DIAGNOSTIC = / Code: [\w/:-]+\.(?: Reference: [\w-]+\.)?/g;
 
 /** Keep recovery details that can follow a diagnostic, including a pending withdrawal's digest. */
@@ -174,13 +178,14 @@ export function withoutDiagnostic(message: string): string {
 }
 
 /**
- * A diagnostic message split for display (docs/errors.md keeps the code and
- * reference visible): the plain sentence, and the "Code: …" tail for a muted
- * second line. Detail is null when the message carries no code.
+ * A diagnostic message split for display: the plain sentence, and the "Code: …" tail
+ * that stays in the page for support, off screen (docs/errors.md). Detail is null when the message carries no code, or one that repeats the sentence.
  */
 export function splitDiagnostic(message: string): Readonly<{ text: string; detail: string | null }> {
   const at = message.search(DIAGNOSTIC);
-  return at < 0 ? { text: message, detail: null } : { text: message.slice(0, at), detail: message.slice(at + 1) };
+  if (at < 0) return { text: message, detail: null };
+  const detail = message.slice(at + 1);
+  return { text: message.slice(0, at), detail: SAID_IN_FULL.test(detail) ? null : detail };
 }
 
 /** Marks fixed local text as safe to show after an async flow throws. */

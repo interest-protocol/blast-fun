@@ -406,6 +406,30 @@ test("connected activity stream capacity is explicit and bounded by the relay bu
   }
 });
 
+test("the API can configure Launch image cleanup capacity", () => {
+  const environment = {
+    ...base,
+    BLAST_BACKEND_EXPECTED_QUOTA_NAMESPACE: quotaNamespace(
+      base.BLAST_REDIS_NAMESPACE,
+      deploymentIdentity(base),
+    ),
+  };
+  assert.equal(backendConfig(environment).maxLaunchMediaJobs, undefined);
+  for (const limit of ["1", "4"]) {
+    assert.equal(
+      backendConfig({ ...environment, BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS: limit })
+        .maxLaunchMediaJobs,
+      Number(limit),
+    );
+  }
+  for (const limit of ["0", "", "2.5", "5", "NaN"]) {
+    assert.throws(
+      () => backendConfig({ ...environment, BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS: limit }),
+      /BLAST_BACKEND_MAX_LAUNCH_MEDIA_JOBS/,
+    );
+  }
+});
+
 test("any identity can cap long private work; production keeps its default off Render", () => {
   const production = {
     ...base,
@@ -556,12 +580,11 @@ const devPublisherEnvironment = {
   BLAST_DEV_HOME_PUBLISHER_DATABASE_URL: devPublisherSource,
 };
 
-test("the optional publisher source opens only in Dev and requires a read-only session", () => {
+test("the optional publisher source opens only in Dev, with its URL unchanged", () => {
   assert.equal(devHomePublisherUrl({}), undefined);
   const url = devHomePublisherUrl(devPublisherEnvironment);
   assert.equal(url?.username, "blast_reader");
-  assert.equal(url?.searchParams.get("sslmode"), "verify-full");
-  assert.equal(url?.searchParams.get("options"), "-c default_transaction_read_only=on");
+  assert.equal(url?.href, devPublisherSource);
   assert.throws(
     () =>
       devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEPLOYMENT_TARGET: "production" }),

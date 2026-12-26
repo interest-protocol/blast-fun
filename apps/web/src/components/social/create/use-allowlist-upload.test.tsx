@@ -37,7 +37,7 @@ test("a confirmed upload closes review and retains the filename while saved deta
   createStore.reset({ phase: "ready", draftId: "draft", draft });
   try {
     await act(async () => root.render(<Harness />));
-    await act(async () => upload.onList(new File(["address,amount\n0x1,1.000001"], fileName)));
+    await act(async () => upload.onList(new File([`address,amount\n0x${"1".repeat(64)},1.000001`], fileName)));
     assert.ok(upload.listReview);
     await act(async () => upload.acceptList());
     assert.equal(createStore.get().draft.allowlist_id, null);

@@ -26,10 +26,12 @@ type HandlerOptions = Readonly<{
   balance: (address: string) => Promise<TelegramBalance>;
   send: (telegramId: string, text: string, buttons?: BotReply["buttons"]) => Promise<void>;
   manual?: (request: ManualRequest) => Promise<BotReply | null>;
+  receipts?: (link: TelegramLink) => Promise<BotReply>;
   botId?: string;
   answerCallbackQuery?: (queryId: string, text?: string) => Promise<void>;
   sendMessageDraft?: SendMessageDraft;
   onDeliveryError?: () => void;
+  disconnectedText?: string;
 }>;
 
 export { telegramTransport } from "./bot-transport.ts";
@@ -40,6 +42,10 @@ type Input = {
   text: string;
   messageId?: number;
   date: number;
+  // When this bot last drew the tapped buttons: the send date, or the last
+  // edit of that message. Button age counts from here, so a message the bot
+  // keeps editing (a live dashboard) keeps working buttons.
+  drawnAt?: number;
   queryId?: string;
 };
 
@@ -86,6 +92,7 @@ function parseInput(update: unknown, options: HandlerOptions): Input | null {
     text: query.data,
     messageId: origin.message_id,
     date: origin.date,
+    drawnAt: Math.max(origin.date, origin.edit_date ?? 0),
     queryId: query.id,
   };
 }
@@ -145,7 +152,7 @@ async function current(
   );
 }
 
-async function disconnect(store: HandlerOptions["store"], sender: string, date: number) {
+async function disconnect({ store, disconnectedText }: HandlerOptions, sender: string, date: number) {
   // A stale wallet binding must stop reads without disabling revocation.
   const link = await store.bySenderForRevocation(sender);
   if (!link) {
@@ -154,7 +161,7 @@ async function disconnect(store: HandlerOptions["store"], sender: string, date: 
   if (date < Math.floor(link.linkedAtMs / 1000)) {
     return null;
   }
-  return (await store.revoke(link.grantId)) ? "Disconnected. Connect again on Blast." : reconnect;
+  return (await store.revoke(link.grantId)) ? (disconnectedText ?? "Disconnected. Connect again on Blast.") : reconnect;
 }
 
 async function manualReply(options: HandlerOptions, input: Input): Promise<BotReply | null> {
@@ -165,13 +172,18 @@ async function manualReply(options: HandlerOptions, input: Input): Promise<BotRe
   if (!messageId) {
     return null;
   }
-  const age = Date.now() - date * 1000;
+  const age = Date.now() - (input.drawnAt ?? date) * 1000;
   if (age < -30_000 || age > (queryId ? 300_000 : 120_000)) {
     return null;
   }
   const link = await options.store.bySender(sender);
   if (link && (link.telegramId !== sender || date < Math.floor(link.linkedAtMs / 1000))) {
     return null;
+  }
+  // Resolve the original wallet activation only after the final grant check.
+  // Re-enabling a wallet can replace that activation without changing the link.
+  if (link && options.receipts && !queryId && text.trim() === "/receipts") {
+    return (await current(options, sender, link)) ? options.receipts(link) : null;
   }
   const stream =
     link && options.sendMessageDraft
@@ -202,7 +214,7 @@ async function replyFor(options: HandlerOptions, input: Input): Promise<BotReply
     return { text: await pairingCode(options.store, sender, text.slice(7), date) };
   }
   if (text === "/disconnect") {
-    const result = await disconnect(options.store, sender, date);
+    const result = await disconnect(options, sender, date);
     return result ? { text: result } : null;
   }
   if (options.manual || text !== "/balance") {
@@ -224,7 +236,7 @@ async function replyFor(options: HandlerOptions, input: Input): Promise<BotReply
 }
 
 function expiredButton(input: Input) {
-  return Date.now() - input.date * 1000 >= 300_000;
+  return Date.now() - (input.drawnAt ?? input.date) * 1000 >= 300_000;
 }
 
 function admission(input: Input | null): Admission | null {

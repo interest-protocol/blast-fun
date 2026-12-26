@@ -1,11 +1,11 @@
 import { redact } from "@blast/core/lib/logging.ts";
-import { ALERT_KEY, postAlertWebhook, WORKER_ALERT_REPEAT_MS, type AlertDetails } from "#workers/modules/worker-runtime/alerts.ts";
+import { ALERT_KEY, postAlertWebhook, workerAlertBody, WORKER_ALERT_REPEAT_MS, type AlertDetails } from "#workers/modules/worker-runtime/alerts.ts";
 import type { WorkerLog } from "#workers/modules/worker-runtime/log.ts";
 
 /**
  * The social worker's alerts, on the presale workers' alert path: a JSON
  * webhook (`SOCIAL_ALERT_WEBHOOK_URL`, else `PRESALE_ALERT_WEBHOOK_URL`) with
- * the same body shape (`text`, `alert`, `role`, `details`, `since`, `at`),
+ * native Discord cards for Discord destinations, or the legacy body shape (`text`, `alert`, `role`, `details`, `since`, `at`),
  * and one `social.alert` log line per outcome. Without a webhook the log
  * line is the alert (`outcome: "logged"`), so a log-based monitor still sees
  * it.
@@ -46,6 +46,15 @@ export function createSocialAlerts({
 
   async function post(key: string, details: AlertDetails, since: number, at: number): Promise<boolean> {
     if (!webhookUrl) return true;
+    const destination = URL.parse(webhookUrl);
+    if (destination && /^(?:(?:canary|ptb)\.)?discord(?:app)?\.com$/.test(destination.hostname)) {
+      destination.pathname = destination.pathname.replace(/\/slack\/?$/, "");
+      destination.searchParams.set("wait", "true");
+      // Account identifiers and arbitrary step data belong in the role's logs.
+      const kind = key.split(":")[0] ?? key;
+      const body = workerAlertBody(kind, {}, new Date(since), new Date(at), "social-worker", "mainnet", secrets);
+      return postAlertWebhook(fetcher, destination.href, body, timeoutMs);
+    }
     const body = JSON.stringify({
       text: `[social-worker] ${key}`,
       alert: key,

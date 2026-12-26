@@ -86,6 +86,8 @@ export async function checkModalFocus(page, id) {
   assert.equal(await page.locator('[data-home-live-trade]').isVisible(), false);
   assert.match(await page.locator('.k-scrim').evaluate(el => getComputedStyle(el).backdropFilter), /saturate/);
   const state = await page.evaluate(() => {
+    // The shine as it runs with a gold ring on screen.
+    document.querySelector('#lr-gold').setAttribute('data-shining', '');
     const pageLoop = document.querySelector('#lr-gold stop');
     const panel = document.querySelector('#pf-sheet');
     return [getComputedStyle(pageLoop).animationPlayState, getComputedStyle(panel).animationPlayState];

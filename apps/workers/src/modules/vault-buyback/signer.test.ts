@@ -11,7 +11,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { normalizeSuiAddress } from "@mysten/sui/utils";
 
 import { NON_PRODUCTION_MANIFEST } from "../../../test/fixtures/final-stack/non-production-deployment.ts";
-import { sharedCurrencyId } from "@blast/core/lib/sui/currency-id.ts";
+import { sharedCurrencyId } from "#workers/modules/blast-keeper/chain.ts";
 import { SignerRefusal } from "#workers/modules/worker-runtime/signer.ts";
 import { assertBuybackOnly, loadBuybackSigner, parseBuybackIntent, type BuybackIntent } from "./signer.ts";
 import { addressBalanceGas } from "../../../test/fixtures/modules/worker-runtime/address-balance-gas.ts";

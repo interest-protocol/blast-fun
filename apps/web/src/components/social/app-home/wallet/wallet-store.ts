@@ -7,9 +7,12 @@
 import { useSyncExternalStore } from "react";
 
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
+import type { WalletPage } from "#web/components/blast-ui/blocks/home/wallet/wallet-tab.ts";
 
 /** `wallet`: the phone wallet sheet (the desktop opens Deposit instead); a tab: that tab or flow sheet. */
-export type WalletView = "wallet" | WalletTab | null;
+export type MoneyView = "wallet" | WalletTab | null;
+/** Sell all opens from your balance too, and goes back there. */
+export type WalletView = MoneyView | WalletPage;
 
 /** Where the open wallet shows: its own sheet or dialog, or (desktop) as a page inside the portfolio drawer. */
 export type WalletPlace = "sheet" | "drawer";
@@ -35,11 +38,11 @@ const CLOSED: WalletState = { view: null, place: "sheet" };
 const readServer = (): WalletState => CLOSED;
 
 /**
- * Opens the wallet on `tab`, or the phone wallet sheet (the desktop's Deposit) when left out, in its own
+ * Opens the wallet on `page`, or the phone wallet sheet (the desktop's Deposit) when left out, in its own
  * sheet or, with `place` "drawer", as a page inside the portfolio drawer. Signed out, it opens sign-in.
  */
-export function openWallet(tab?: WalletTab, place: WalletPlace = "sheet"): void {
-  set({ view: tab ?? "wallet", place });
+export function openWallet(page?: WalletPage, place: WalletPlace = "sheet"): void {
+  set({ view: page ?? "wallet", place });
 }
 
 /** Shows another part of the open wallet, where it already is, or closes it (`null`). */

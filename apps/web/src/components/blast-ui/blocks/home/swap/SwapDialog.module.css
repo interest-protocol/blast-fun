@@ -38,6 +38,15 @@
     --sheet-px: 0.75rem;
   }
 
+  /* Held at its top, where its usual height puts it in the middle: a message or an open row grows it downward, and the
+     button stays under the pointer. `translate` takes back the kit's own centering. Named three times to outrank the sheet's height. */
+  [data-blast-ui] .dialog.dialog.dialog {
+    --dialog-top: max(var(--blast-space-4), 50% - 17.75rem);
+    top: var(--dialog-top);
+    translate: 0 50%;
+    max-height: calc(100% - var(--dialog-top) - var(--blast-space-4));
+  }
+
   [data-blast-ui] .dialog > :global(.k-head) { padding: 0 0.5rem; }
 
   /* Keep the receive panel still while the 28px shortcuts finish loading. */
@@ -46,17 +55,7 @@
   }
 }
 
-/* The button stays in view while the form scrolls behind it on a short window. */
-.form { flex: none; }
-.dock {
-  position: sticky;
-  z-index: 2;
-  /* Down through the window's own bottom padding, or the form shows under it. */
-  inset-block-end: calc(-1 * var(--sheet-px));
-  margin: 0 calc(-1 * var(--sheet-px)) calc(-1 * var(--sheet-px));
-  padding: 0.5rem var(--sheet-px) var(--sheet-px);
-  background: var(--card);
-}
+.form { flex: none; outline: none; }
 
 [data-blast-ui] .dialog.picking {
   /* The window's own ceiling still holds with the keyboard open. */
@@ -122,6 +121,11 @@
   padding: 0.25rem 0.25rem 0.5rem;
   scroll-padding-block: 0.25rem 0.5rem;
 }
+
+[data-blast-ui] .dialog .pickRow[data-current] { background-color: var(--board-fill-high); }
+/* The name gives way to a long figure first, down to its least width, and then the figure ends in dots. */
+[data-blast-ui] .dialog .pickRow > :global(.sw-rv) { flex-shrink: 1; min-width: 0; font-size: 0.875rem; white-space: nowrap; }
+[data-blast-ui] .dialog .pickRow > :global(.sw-rv) > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
 .pickList:focus-visible {
   outline: 2px solid var(--focus-color);
@@ -240,19 +244,6 @@
     text-align: start;
   }
 
-  [data-blast-ui] .dialog :global(.sw-row .sw-ci) {
-    flex: none;
-    inline-size: 2rem;
-    block-size: 2rem;
-    border-radius: 50%;
-    object-fit: contain;
-  }
-
-  [data-blast-ui] .dialog :global(.sw-row .k-tile) {
-    --k-s: 2rem;
-    --k-r: 50%;
-  }
-
   [data-blast-ui] .dialog :global(.sw-rv) {
     display: flex;
     flex-direction: column;
@@ -272,9 +263,5 @@
     margin: 1rem 0;
     text-align: center;
     color: var(--muted);
-  }
-
-  [data-blast-ui] .dialog :global(.sw-row[aria-current="true"]) {
-    background-color: var(--board-fill-high);
   }
 }

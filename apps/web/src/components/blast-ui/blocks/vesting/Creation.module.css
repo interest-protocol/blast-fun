@@ -142,12 +142,6 @@
   align-items: center;
   justify-content: space-between;
 }
-.cancellationRow > div {
-  min-width: 0;
-}
-.page .cancellationRow p {
-  margin-top: 0.25rem;
-}
 .fieldError,
 .page p.fieldError {
   color: var(--down);
@@ -194,6 +188,11 @@
 }
 .summary dl dd {
   font-size: 0.75rem;
+}
+/* Its gap is inside it, so it opens and closes with the rows. Doubled to outrank `.summary dl`. */
+.cancellationFacts.cancellationFacts {
+  margin-top: 0;
+  padding-top: 1rem;
 }
 .scheduleNote {
   padding-top: 0.5rem;
@@ -331,16 +330,9 @@
   }
 }
 
+/* Room for a focus ring inside the panel, which clips; the panel takes it back at the sides, so the fields stay in line. */
+.conditional { margin-inline: -0.25rem; }
 .conditionalFields { display: grid; gap: 1rem; padding: 0.25rem; }
-.cancellationReveal { transition: height 180ms var(--ease-std), opacity 180ms var(--ease-std), transform 180ms var(--ease-std); }
-.cancellationReveal[data-starting-style] { transform: translateY(0.25rem); }
-.cancellationReveal[data-ending-style] { transition-duration: var(--t1); }
-@media (prefers-reduced-motion: reduce) {
-  .cancellationReveal { transition: none; }
-  .cancellationReveal[data-starting-style] { transform: none; }
-}
-:global(html[data-blast-input="keyboard"]) .cancellationReveal { transition: none; }
-:global(html[data-blast-input="keyboard"]) .cancellationReveal[data-starting-style] { transform: none; }
 
 @media (max-width: 760px) {
   .summary.summary { display: contents; }

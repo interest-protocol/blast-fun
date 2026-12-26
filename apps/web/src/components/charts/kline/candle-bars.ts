@@ -1,11 +1,18 @@
-import { candleBucketStart, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { isActivityTrade, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import { candleBucketStart, candleIntervalMs, type CandleInterval } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import type { ChartCandle } from "#web/components/launchpad/chart/chart-model.ts";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
 import { poolPrices } from "../candle-data.ts";
 
-/** One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a dollar price, its `tradedRate` and their count. */
-export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; rate?: number; trades?: number }>;
+const HOUR_MS = 3_600_000;
+
+/**
+ * One KLineCharts bar: a bucket's start (ms), its prices in the shown unit, its quote volume and, when its trades had a
+ * dollar price, its `tradedRate` and their count. `closing` is the rate its last trade paid, when known. `inherited`
+ * marks a dollar bar whose open is the close before it.
+ */
+export type Bar = Readonly<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number; rate?: number; trades?: number; closing?: number; inherited?: true }>;
 
 function displayBucket(start: number, source: CandleInterval, interval?: CandleInterval) {
   return interval && interval !== source ? candleBucketStart(interval, start) : start;
@@ -19,8 +26,9 @@ export function barReader(memeDecimals: number | null, quoteDecimals: number | n
   function convert(candle: ChartCandle, source: CandleInterval) {
     const saved = cache.get(candle);
     if (saved) return saved;
-    const volume = Number(shiftDecimal(candle.volumeQuote.toString(), -(quoteDecimals ?? 0)));
+    const volume = quoteCoins(candle.volumeQuote, quoteDecimals);
     const rate = tradedRate(candle.volumeUsd, volume);
+    const closing = candle.lastTrade && tradedRate(candle.lastTrade.volumeUsd, quoteCoins(candle.lastTrade.quoteAmount, quoteDecimals));
     const bar = {
       // Merge consecutive buckets in source order. Curve precedes venue in the migration bucket.
       timestamp: displayBucket(candle.bucketStart, source, interval),
@@ -30,6 +38,7 @@ export function barReader(memeDecimals: number | null, quoteDecimals: number | n
       close: Number(price(candle.close)),
       volume,
       ...(rate && { rate, trades: candle.trades }),
+      ...(closing && { closing }),
     };
     cache.set(candle, bar);
     return bar;
@@ -71,12 +80,60 @@ export function joinBars(earlier: Bar, later: Bar): Bar {
     close: later.close,
     volume,
     ...(rate && { rate, trades: (earlier.trades ?? 0) + (later.trades ?? 0) }),
+    ...(later.closing && { closing: later.closing }),
   };
 }
 
-/** USD per whole quote coin as a candle traded: its dollar volume over its quote volume. Undefined when no trade had a dollar price. */
+function quoteCoins(atoms: bigint, quoteDecimals: number | null): number {
+  return Number(shiftDecimal(atoms.toString(), -(quoteDecimals ?? 0)));
+}
+
+/** USD per whole quote coin as a candle or one trade paid: its dollars over its quote volume. Undefined when no trade had a dollar price. */
 function tradedRate(volumeUsd: string | null | undefined, volume: number): number | undefined {
   return volumeUsd && volume ? Number(volumeUsd) / volume || undefined : undefined;
+}
+
+/** The rate each bar was drawn closing at in this visit, by its start, and the close in the quote coin it was for. */
+export type KeptClosings = ReadonlyMap<number, Readonly<{ close: number; closing: number }>>;
+
+type NewestTrade = Readonly<{ trades: readonly ActivityRow[]; interval: CandleInterval; quoteDecimals: number | null; now: number; running: number }>;
+
+/**
+ * The rate the newest bar closes at: that of its last trade in the page's list, newest first. A bar without any dollars
+ * in the bucket that started at `running` was just traded, so it takes the rate `now`.
+ */
+function newestClosing(bar: Bar, { trades, interval, quoteDecimals, now, running }: NewestTrade): number | undefined {
+  for (const trade of trades) {
+    if (!isActivityTrade(trade) || candleBucketStart(interval, trade.timestampMs) !== bar.timestamp) continue;
+    const closing = tradedRate(trade.volumeUsd, quoteCoins(trade.amounts.quote ?? 0n, quoteDecimals));
+    if (closing) return closing;
+  }
+  return !bar.rate && bar.timestamp >= running ? now : undefined;
+}
+
+/**
+ * The bars with the rate each closes at, where it is known. A trade that came live says it, also one at the same close
+ * as the trade before it. A bar that does not say keeps the rate it was `kept` at while its close is the same: when its
+ * bucket ends, the server's own candle takes its place or the next bar comes, nobody has traded in it, so it does not move.
+ */
+export function withClosings(bars: readonly Bar[], kept: KeptClosings, newestTrade: NewestTrade): readonly Bar[] {
+  const newest = bars.findLast((bar) => bar.volume > 0);
+  return bars.map((bar) => {
+    if (bar.volume === 0) return bar;
+    const held = kept.get(bar.timestamp);
+    let closing = bar.closing ?? (held?.close === bar.close ? held.closing : undefined);
+    if (bar === newest) closing ??= newestClosing(bar, newestTrade);
+    return closing && closing !== bar.closing ? { ...bar, closing } : bar;
+  });
+}
+
+/** `kept` with the rate of every bar that has one, without those that left the plot. The same map when nothing is new. */
+export function keepClosings(kept: KeptClosings, bars: readonly Bar[]): KeptClosings {
+  const moved = bars.flatMap(({ timestamp, close, closing }) => {
+    const held = kept.get(timestamp);
+    return closing && (held?.close !== close || held.closing !== closing) ? [[timestamp, { close, closing }] as const] : [];
+  });
+  return moved.length ? new Map([...kept, ...moved].filter(([start]) => start >= bars[0]!.timestamp)) : kept;
 }
 
 /** A bar whose rate is under this share of its neighbours' missed the dollars of some trades. A smaller gap can be a real move. */
@@ -90,12 +147,15 @@ function under(rate: number, other: number | undefined): boolean {
 /**
  * Each bar's own USD per quote coin. The dollars of a trade can be missing, which makes its bar's rate too low, so a bar
  * of several trades well under both its neighbours is left out, as is one beside a bar without any dollars and well under
- * either. Those, and bars without trades, hold the last rate known, so a closed bar keeps its value while the quote coin
- * ticks; bars before the first take the first. Empty when none is known. The newest bar has no bar after it, so the
- * rate `now` stands in for one.
+ * either. Those, and bars without trades, hold the last rate known, so a bar keeps its value while the quote coin
+ * ticks; bars before the first take the first. Empty when none is known. The newest bar has no bar after it: the rate
+ * its last trade paid stands in for one, and for its own when that is left out. The rate `now` is second best there,
+ * and says nothing when no bar came before either: the quote coin can have moved since.
  */
 function barRates(bars: readonly Bar[], now?: number): readonly number[] {
   const traded = bars.flatMap(({ volume, rate, trades }, index) => volume > 0 ? [{ index, rate, trades }] : []);
+  const newest = traded.at(-1)?.index ?? -1;
+  const closing = bars[newest]?.closing;
   const priced = traded.flatMap(({ index, rate, trades }, place) => rate ? [{ index, rate, trades, place }] : []);
   const rates = new Map<number, number>();
   priced.forEach(({ index, rate, trades, place }, at) => {
@@ -106,48 +166,61 @@ function barRates(bars: readonly Bar[], now?: number): readonly number[] {
     const besideUnpriced = place > (before?.place ?? -1) + 1 || (after !== undefined && after.place > place + 1);
     let short = underBefore && underAfter;
     if (besideUnpriced) short = underBefore || underAfter;
-    else if (place === traded.length - 1) short = under(rate, now) && (underBefore || !before);
+    else if (index === newest) short = before ? underBefore && under(rate, closing ?? now) : under(rate, closing);
     if (trades === 1 || !short) rates.set(index, rate);
   });
-  let held = rates.values().next().value;
-  return held === undefined ? [] : bars.map((_, index) => held = rates.get(index) ?? held!);
+  const own = bars.map(({ closing }, index) => rates.get(index) ?? closing);
+  let held = own.find(Boolean);
+  return held === undefined ? [] : own.map((rate) => held = rate ?? held!);
 }
 
-/** Bars in the quote coin at what one quote coin was `worth` as each traded, and what it is worth `closing` each. */
-function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonly number[]): readonly Bar[] {
+/** Rates divided out of volumes differ in their last digits. That is not a move. */
+function sameDollars(a: number, b: number): boolean {
+  return Math.abs(a - b) <= b * 1e-9;
+}
+
+/**
+ * Bars in the quote coin at what one quote coin was `worth` as each traded, and `closing` each. A bar at most `step` ms
+ * after one that traded opens at that one's close.
+ */
+function barsAt(bars: readonly Bar[], worth: readonly number[], closing: readonly number[], step: number): readonly Bar[] {
   const drawn: Bar[] = [];
   for (const [index, bar] of bars.entries()) {
     const { timestamp, volume } = bar;
+    const before = bars[index - 1];
     const value = bar.close * closing[index]!;
     if (volume === 0) {
-      drawn.push(flatBar(timestamp, value));
+      drawn.push(flatBar(timestamp, before?.close === bar.close ? drawn[index - 1]!.close : value));
       continue;
     }
-    // A carried open is no trade of this bar. A high or low that only the open reached is worth what the open is.
-    const carried = index > 0 && bar.open === bars[index - 1]!.close ? drawn[index - 1]!.close : null;
+    // An inherited open is no trade of this bar. A high or low that only the open reached is worth what the open is.
+    const inherited = before !== undefined && bar.open === before.close;
+    const carried = inherited && before.volume > 0 && timestamp - before.timestamp <= step ? drawn[index - 1]!.close : null;
     const priced = (price: number) => carried !== null && price === bar.open ? carried : price * worth[index]!;
     const open = priced(bar.open);
-    // Rates divided out of volumes differ in their last digits. That is not a move.
-    const close = Math.abs(value - open) < open * 1e-9 ? open : value;
-    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume });
+    const close = sameDollars(value, open) ? open : value;
+    drawn.push({ timestamp, open, high: Math.max(priced(bar.high), open, close), low: Math.min(priced(bar.low), open, close), close, volume, ...(inherited && { inherited }) });
   }
   return drawn;
 }
 
 /**
- * Bars in the quote coin, drawn in dollars. Each uses the quote coin's price of its own time, so an old bar keeps the
+ * Bars in the quote coin, drawn in dollars. Each uses the quote coin's price of its own time, so a finished bar keeps the
  * value it traded at and a day the quote coin moved shows in the coin's dollar price.
  *
- * `now` is what one quote coin is worth on this scale today: its USD price, times `coins` when the scale is a market
- * cap. The last bar that traded closes at it, as does every quiet one after, so the chart ends on the page's own figure
- * while a high keeps the value it traded at. A bar that opened at the last close opens at that close's dollar value, so
- * its colour is the dollar move.
+ * A bar moves only when somebody trades. It closes at the dollars of its last trade where they are known
+ * (`withClosings`), so it agrees with the price tag as the coin trades. What a coin is worth since is on the tag alone:
+ * `now`, what one quote coin is worth on this scale today (its USD price, times `coins` when the scale is a market cap),
+ * is drawn only when no bar's own price is known.
+ *
+ * A bar right after another opens at its close in dollars, so its colour is the dollar move. After quiet time it opens
+ * at its own time's price: what the quote coin did meanwhile is a gap, not a move of the coin.
  */
-export function dollarBars(bars: readonly Bar[], now: number, coins: number | null): readonly Bar[] {
+export function dollarBars(bars: readonly Bar[], now: number, coins: number | null, interval: CandleInterval): readonly Bar[] {
   const rates = coins ? barRates(bars, now / coins) : [];
-  const last = bars.findLastIndex((bar) => bar.volume > 0);
   const worth = bars.map((_, index) => coins && rates.length ? rates[index]! * coins : now);
-  return barsAt(bars, worth, worth.map((value, index) => index < last ? value : now));
+  const closing = bars.map((bar, index) => coins && bar.closing ? bar.closing * coins : worth[index]!);
+  return barsAt(bars, worth, closing, candleIntervalMs(interval));
 }
 
 /** Whether the first bar opens at a trade. Live's does, as it builds its bars from trades, unless a close is carried into its window. */
@@ -156,16 +229,39 @@ export function opensAtTrade(sources: readonly DrawnSeries[]): boolean {
 }
 
 /**
+ * Whether a bar's high times its rate is a dollar price somebody paid. A bar has one rate, the average of its trades, and
+ * within a longer bar the quote coin moves away from it: a day's high can be over the dollars of its best trade.
+ */
+export function preciseDollars(interval: CandleInterval): boolean {
+  return candleIntervalMs(interval) <= HOUR_MS;
+}
+
+/** What each bar traded up to, 0 for a quiet one: see `tradedHigh`. */
+function tradedHighs(bars: readonly Bar[], openTraded: boolean): readonly number[] {
+  return bars.map(({ open, high, close, volume, inherited }, index) => {
+    if (volume === 0) return 0;
+    const carried = index > 0 ? inherited ?? open === bars[index - 1]!.close : !openTraded;
+    return carried && high === open ? close : high;
+  });
+}
+
+const highestOf = (highs: readonly number[]) => highs.reduce((highest, high) => Math.max(highest, high), 0);
+
+/**
  * The highest the bars traded at, 0 when none traded. An open can be the close before it, carried in from a time when
  * the quote coin had another rate, so a high that is only such an open does not count. Nor does a quiet bar.
  * `openTraded` says the first bar opens at a trade, not at a close from before the range: see `opensAtTrade`.
  */
 export function tradedHigh(bars: readonly Bar[], openTraded: boolean): number {
-  return bars.reduce((highest, { open, high, close, volume }, index) => {
-    if (volume === 0) return highest;
-    const carried = index > 0 ? open === bars[index - 1]!.close : !openTraded;
-    return Math.max(highest, carried && high === open ? close : high);
-  }, 0);
+  return highestOf(tradedHighs(bars, openTraded));
+}
+
+/**
+ * The highest a chart proves, for the high's line: the price `now` and its bars' own highs, unless they are too long to
+ * say it (`preciseDollars`). The line itself starts from a nearer read.
+ */
+export function provenHigh(bars: readonly Bar[], openTraded: boolean, precise: boolean, now: number | null): number {
+  return Math.max(now ?? 0, precise ? tradedHigh(bars, openTraded) : 0);
 }
 
 /**
@@ -182,8 +278,40 @@ export function dollarOpen(bars: readonly Bar[]): number | null {
   return bars[0] && rate ? bars[0].open * rate : null;
 }
 
-/** The highest the bars traded at in dollars, each at its own time's price. Null when none has a dollar price. */
-export function dollarHigh(bars: readonly Bar[], openTraded: boolean): number | null {
+/** What each bar traded up to in dollars, at its own time's price. Empty when none has a dollar price. */
+export function dollarHighs(bars: readonly Bar[], openTraded: boolean): readonly number[] {
   const rates = barRates(bars);
-  return rates.length ? tradedHigh(barsAt(bars, rates, rates), openTraded) : null;
+  return rates.length ? tradedHighs(barsAt(bars, rates, rates, 0), openTraded) : [];
+}
+
+/** A coin's dollar high and the hour it was reached, when a read said it that nearly. */
+export type DollarPeak = Readonly<{ usd: number; at?: number }>;
+
+/** The highest the bars traded at in dollars, each at its own time's price, and the bar that did. Null when none has a dollar price. */
+export function dollarPeak(bars: readonly Bar[], openTraded: boolean): Required<DollarPeak> | null {
+  const highs = dollarHighs(bars, openTraded);
+  if (!highs.length) return null;
+  const usd = highestOf(highs);
+  return { usd, at: bars[highs.indexOf(usd)]!.timestamp };
+}
+
+/**
+ * Dollar bars that agree with the high's line. Bars longer than an hour count their high at an average rate
+ * (`preciseDollars`), so the one the high was in could end under the line, and another over it. That one takes the high,
+ * and no other stands above it. A bar always reaches its own open and close.
+ *
+ * `peaks` is each high the visit saw, oldest first: the line is at the last one. A bar goes by the last peak up to its
+ * own time, or by the first, so one that ended before the high was raised stays as it was drawn.
+ */
+export function atPeaks(bars: readonly Bar[], interval: CandleInterval, peaks: readonly DollarPeak[]): readonly Bar[] {
+  if (!peaks.length || preciseDollars(interval)) return bars;
+  const reached = peaks.map(({ at }) => at === undefined ? -Infinity : candleBucketStart(interval, at));
+  return bars.map((bar) => {
+    const last = Math.max(0, reached.findLastIndex((start) => start <= bar.timestamp));
+    const { usd } = peaks[last]!;
+    const traded = reached[last] === bar.timestamp ? usd : Math.min(bar.high, usd);
+    const high = Math.max(traded, bar.open, bar.close);
+    // The same bar where nothing moved: an older bar that changes reloads the whole chart.
+    return sameDollars(high, bar.high) ? bar : { ...bar, high };
+  });
 }

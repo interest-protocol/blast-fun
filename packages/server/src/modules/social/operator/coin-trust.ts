@@ -3,6 +3,7 @@ import { z } from "zod";
 import { COIN_TYPE_WITH_GENERICS } from "@blast/core/lib/sui/ids.ts";
 import type { ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import { OperatorError } from "@blast/server/modules/mission-control/operator/errors.ts";
+import { normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 import { BLAST_LAUNCH_COINS } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
 import { socialOperatorCommand } from "./framework.ts";
 import { TRUST_LIST_MAX_LIMIT, UUID, limitOf, options } from "./trust.ts";
@@ -103,6 +104,46 @@ export const coinTrustClear = socialOperatorCommand<{ coinType: string }>({
   reasonRequired: true,
   parse: parseCoinTrustChange,
   run: ({ coinType }, { operator, transaction, reason }) => change(coinType, false, { transaction, operatorId: operator.operatorId, reason }),
+});
+
+/** An X handle from a handle, `@handle` or x.com link: the bare handle, null for a blank (clears), or undefined when it is not one. */
+export function officialXOf(raw: string | null): string | null | undefined {
+  const handle = normalizeXHandle(raw ?? "");
+  return handle.ok ? handle.value : undefined;
+}
+
+type OfficialX = Readonly<{ official_x: string | null }>;
+
+/**
+ * The team's official X handle for a verified coin (`social_coin_trust.official_x`, 0208), set and cleared by the
+ * admin website's route like the mark itself. The coin must already be marked: its row is what holds the handle.
+ */
+async function changeOfficialX(
+  coinType: string,
+  handle: string | null,
+  { transaction }: Readonly<{ transaction: ModuleTransaction<"social"> }>,
+) {
+  await transaction.read("SELECT pg_advisory_xact_lock(hashtext('social_coin_trust:' || $1))", [coinType]);
+  const current = (await transaction.read<OfficialX>("SELECT official_x FROM social_coin_trust WHERE coin_type = $1", [coinType])).rows[0];
+  if (!current) throw new OperatorError("OPERATOR_TARGET_NOT_FOUND");
+  if (current.official_x !== handle) {
+    await transaction.write("social_coin_trust", "UPDATE social_coin_trust SET official_x = $2 WHERE coin_type = $1", [coinType, handle]);
+  }
+  const before: OfficialX = { official_x: current.official_x };
+  const after: OfficialX = { official_x: handle };
+  return {
+    result: { coin_type: coinType, before, after, changed: current.official_x !== handle },
+    log: { action: handle ? "coin.x.set" : "coin.x.clear", target: coinType, before, after },
+  };
+}
+
+/** Run only by the admin website's route; there is no CLI word for it, so `parse` refuses every argument list. */
+export const coinOfficialXSet = socialOperatorCommand<{ coinType: string; handle: string | null }>({
+  path: ["coin", "x", "set"],
+  usage: "coin x set   (admin website only)",
+  reasonRequired: true,
+  parse: () => null,
+  run: ({ coinType, handle }, { transaction }) => changeOfficialX(coinType, handle, { transaction }),
 });
 
 /** `list`'s page: keyset on the primary key. `$1` the last coin shown (or null), `$2` the limit + 1. */

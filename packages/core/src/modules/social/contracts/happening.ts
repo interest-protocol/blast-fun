@@ -54,6 +54,12 @@ export const HAPPENING_CURVE_MAX = 20;
 export const HAPPENING_TODAY_MAX = 8;
 /** "In the last hour". */
 export const HAPPENING_LAST_HOUR_MS = 3_600_000;
+/** Top coins counts a buyer by its net buys and its holding, and a holder by its holding, each at least this many dollars. */
+export const TOP_COIN_MIN_USD = 50;
+/** Trending's score is buyers over holders plus this many, so a few holders alone never top the list. */
+export const TRENDING_HOLDERS_OFFSET = 100;
+/** Under this many buyers a coin's Trending score is 0. */
+export const TRENDING_MIN_BUYERS = 5;
 /** The activity kinds the tape shows; the trade kinds join them only while trading is visible (OA-7). */
 export const HAPPENING_TAPE_KINDS = [
   "presale_commit",

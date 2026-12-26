@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import test from "node:test";
 
+import { VISITOR_COOKIE_NAME } from "@blast/server/modules/launchpad-telemetry/http.ts";
+
 import {
   anonymousRequestHeaders,
   isAnonymousPageRequest,
@@ -64,6 +66,8 @@ test("a page request is anonymous only with no query, no credential and only all
   assert.ok(isAnonymousPageRequest(request({}, "HEAD")));
   assert.ok(isAnonymousPageRequest(request({ cookie: "__Host-blast_gate=a; __Host-blast_referral=kai" })));
   assert.ok(isAnonymousPageRequest(request({ cookie: "blast_gate=a" })));
+  // Every visitor gets this one on the first page; without it here a second visit loses the ready copy.
+  assert.ok(isAnonymousPageRequest(request({ cookie: `__Host-blast_gate=a; ${VISITOR_COOKIE_NAME}=7d1c` })));
   assert.ok(!isAnonymousPageRequest(request({}, "POST")));
   assert.ok(!isAnonymousPageRequest(request({}, "GET", "?ref=kai")));
   assert.ok(isAnonymousPageRequest(request({ "sec-fetch-dest": "document" })));

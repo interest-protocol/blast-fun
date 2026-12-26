@@ -214,6 +214,8 @@ export function useHomeWalletPortfolio(enabled = true, demandHoldings = false) {
     walletCount,
     portfolio: address ? scoped.data ?? null : null,
     shellState: failed ? PORTFOLIO_UNAVAILABLE : null,
+    /** The wallet was read before, and the last try to read it again failed. */
+    outdated: Boolean(address) && scoped.isError && Boolean(scoped.data),
     summaryUpdatedAt: address ? scoped.dataUpdatedAt : 0,
     holdingsMessage: address && scoped.isError ? publicErrorMessage(scoped.error, "Portfolio unavailable.") : undefined,
     retryHoldings: () => {
@@ -226,6 +228,11 @@ export function useHomeWalletPortfolio(enabled = true, demandHoldings = false) {
 
 /** Trading controls stay unavailable until the signing wallet's indexed balances are ready. */
 export function useHomeTradingPortfolio(enabled = true) {
-  const { portfolio } = useHomeWalletPortfolio(enabled);
-  return portfolio?.wallet_sync?.status === "ready" ? portfolio : null;
+  return useHomeTradingWallet(enabled).portfolio;
+}
+
+/** The account, its signing wallet and that wallet's balances once they are ready. The address changes at once with the wallet. */
+export function useHomeTradingWallet(enabled = true) {
+  const { accountId, address, portfolio } = useHomeWalletPortfolio(enabled);
+  return { accountId, address, portfolio: portfolio?.wallet_sync?.status === "ready" ? portfolio : null };
 }

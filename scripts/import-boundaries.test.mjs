@@ -10,6 +10,7 @@ const forms = [
   (path) => `import type { Probe as ImportedProbe } from ${JSON.stringify(path)};`,
   (path) => `export * from ${JSON.stringify(path)};`,
   (path) => `export const load = () => import(${JSON.stringify(path)});`,
+  (path) => `export const load = () => import(\`${path}\`);`,
   (path) => `export const load = () => require(${JSON.stringify(path)});`,
 ];
 
@@ -113,8 +114,8 @@ test("type-only imports retain aliases without loading modules", async () => {
 
 test("package boundaries reject static, dynamic and CommonJS imports", async () => {
   for (const [filePath, forbidden] of [
-    ["packages/core/src/probe.ts", ["hono", "next/server", "react", "server-only", "@/lib/site", "#web/lib/site.ts", "#web/scripts/codemods/clsx-core.ts", "#workers/job.ts", "@blast/web/site", "../../../apps/web/src/site.ts"]],
-    ["apps/workers/src/probe.ts", ["hono", "effect", "@/lib/site", "#web/lib/site.ts", "#web/scripts/codemods/clsx-core.ts", "@blast/web/site", "../../web/src/site.ts"]],
+    ["packages/core/src/probe.ts", ["hono", "next/server", "react", "server-only", "@/lib/site", "#web/lib/site.ts", "#web/scripts/codemods/clsx-core.ts", "#workers/job.ts", "@blast/web/site", "../../../apps/web/src/site.ts", "@blast/server/config/runtime-config.ts", "../../../server/src/config/runtime-config.ts"]],
+    ["apps/workers/src/probe.ts", ["hono", "effect", "@/lib/site", "#web/lib/site.ts", "#web/scripts/codemods/clsx-core.ts", "@blast/web/site", "../../web/src/site.ts", "@blast/server/modules/social/feed/for-you.ts", "../../../packages/server/src/config/runtime-config.ts"]],
     ["apps/web/src/probe.ts", ["hono/tiny", "zod", "#workers/job.ts", "@blast/workers/job", "../../workers/src/job.ts"]],
     ["apps/web/src/probe.test.tsx", ["hono", "zod"]],
     ["packages/server/src/modules/analytics/activity.integration.test.ts", ["hono"]],
@@ -125,6 +126,21 @@ test("package boundaries reject static, dynamic and CommonJS imports", async () 
       assert.ok(result.messages.some(({ ruleId }) => boundaryRules.has(ruleId)), `${filePath}: ${form(path)}`);
     }
   }
+});
+
+test("transaction screens read the active wallet through the session instead of selecting a linked signer", async () => {
+  const filePath = "apps/web/src/components/social/launch/LaunchScreen.tsx";
+  const lint = async (code) => {
+    const [result] = await eslint.lintText(code, { filePath });
+    return result.messages.filter(({ ruleId }) => boundaryRules.has(ruleId));
+  };
+  assert.equal((await lint("const linked = account?.wallets ?? [];")).length, 1);
+  assert.equal((await lint("const { wallets } = account;")).length, 1);
+  for (const form of forms) {
+    assert.ok((await lint(form("#web/components/mission-control/privy-sui-wallet.ts"))).length);
+    assert.ok((await lint(form("#web/components/auth/privy-session.ts"))).length);
+  }
+  assert.deepEqual(await lint('import { useActiveWallet } from "../use-active-wallet";'), []);
 });
 
 test("Effect backend imports point toward owned contracts and direct Effect modules", async () => {

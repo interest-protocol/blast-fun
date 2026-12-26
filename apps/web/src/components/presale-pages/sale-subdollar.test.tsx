@@ -101,7 +101,7 @@ test("a trading sale's holding worth under a dollar reads in cents in the side b
   assert.match(text(html), /Allocation 600K KSTL Current value \$0\.06/);
 });
 
-// Fails if a chart marker's tooltip says $0 for a real commit, or names a figure for an unpriced or hidden one.
+// Fails if a chart marker's tooltip says $0 for a real commit, or names a figure for an unpriced one or for the viewer's own while they hide it.
 test("a chart marker's tooltip keeps a tiny commit and leaves an unknown one out", () => {
   const base = fixtureDetail("mrdn");
   const mark = (commit_usd: string | null) => saleChartMarks({

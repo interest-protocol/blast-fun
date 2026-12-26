@@ -5,6 +5,7 @@ import { attachDatabasePool } from "@vercel/functions";
 import { Pool, type PoolConfig } from "pg";
 
 import { errorLabel, recordMetric } from "@blast/core/lib/metrics.ts";
+import { nameDriverError } from "./availability.ts";
 import { processSingleton, takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
 import { databaseConnectionUrl, primaryPooledUrl, replicaPooledUrl, partnerVerifierPooledUrl } from "./topology.ts";
 
@@ -125,6 +126,8 @@ export function createRuntimePool(
     // Neon's pooler has no free server connection it queues the query first,
     // so a client-side limit keeps a queued request from hanging for minutes.
     query_timeout: settings.queryTimeoutMs ?? settings.statementTimeoutMs + 2_000,
+    // Applied as the connection starts, before any work. Not in the URL: a Render URL may only carry `sslmode`.
+    ...(settings.readOnly && { options: "-c default_transaction_read_only=on" }),
   });
   transactionTimeouts.set(pool, {
     idleInTransactionMs: settings.idleInTransactionMs,
@@ -143,6 +146,7 @@ export function createRuntimePool(
   // An idle client can lose its socket (Neon scale-to-zero, network resets).
   // pg emits that on the pool; without a listener it would crash the instance.
   pool.on("error", (error) => {
+    nameDriverError(error);
     recordMetric("db.idle_client_error", { pool: applicationName, error: errorLabel(error) });
   });
   return pool;

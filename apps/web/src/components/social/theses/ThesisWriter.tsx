@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useId, useState, type MouseEvent, type ReactNode } from "react";
+import { useContext, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { localTime } from "@blast/core/web/format.ts";
 import type { CoinThesisEligibility, CoinThesisRefusal, CoinThesisStamp } from "@blast/core/web/contracts/coin-theses.ts";
@@ -12,6 +12,7 @@ import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { mainActionForm } from "#web/components/blast-ui/kit/main-action-form.ts";
 import { VerifiedMark } from "#web/components/blast-ui/kit/Tag.tsx";
+import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { checkThesis, postLabel } from "#web/components/social/post/thesis-check.ts";
 import { ThesisCard, ThesisCardTitle, ThesisField } from "#web/components/social/post/ThesisBox.tsx";
 import { QueryRefusal, healsByItself, recheckFailed } from "#web/lib/query/client.ts";
@@ -21,13 +22,17 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
 import { SocialAccountContext } from "../use-social-account.ts";
 import { postFailureMessage, refusalCopy } from "./post-failure.ts";
-import { fetchThesisEligibility } from "./thesis-client.ts";
+import { fetchThesisEligibility, postBoughtThesis } from "./thesis-client.ts";
+import { useThesisDraft } from "./thesis-window.ts";
 import { VIEWER_LEFT, useThesisPost, useThesisTurn } from "./use-theses.ts";
 import styles from "./ThesisWriter.module.css";
 
 const signedOut = async () => null;
 /** How long the position a thesis would carry stays fresh, and how often wallets still syncing are asked again. */
 const ELIGIBILITY_MS = 30_000;
+/** How often it is asked right after a buy, until the server has seen it, and how many answers it is given for that. */
+const BOUGHT_MS = 3_000;
+const BOUGHT_ANSWERS = 10;
 
 type Props = Readonly<{ coinType: string; symbol: string }>;
 
@@ -44,20 +49,35 @@ export function ThesisWriter(props: Props) {
   return <SignedInBox key={viewer.sessionIdentity} {...props} />;
 }
 
-function SignedInBox({ coinType, symbol }: Props) {
+/** Whether the viewer may write on the coin, and the position a thesis would carry. */
+function useEligibility(coinType: string, bought = false) {
   const viewer = useSocialViewer();
-  const client = useAppQueryClient();
   const getAccessToken = viewer.getAccessToken ?? signedOut;
-  // Kept here, so a draft outlives a reading that says the wallets are syncing.
-  const [text, setText] = useState("");
-  const turn = useThesisTurn();
-  const eligibility = useQuery({
+  return useQuery({
     queryKey: queryKeys.me.thesisEligibility(viewer.sessionIdentity ?? viewer.callsign ?? "", coinType),
     queryFn: ({ signal }) => fetchThesisEligibility(getAccessToken, coinType, signal),
-    staleTime: ELIGIBILITY_MS,
+    staleTime: bought ? 0 : ELIGIBILITY_MS,
     retryOnMount: (query) => healsByItself(query.state.error),
-    refetchInterval: (query) => query.state.data?.reason === "syncing" ? pollInterval(ELIGIBILITY_MS, query) : recheckFailed(query),
-  }, client);
+    refetchInterval: (query) => {
+      const { data, dataUpdateCount } = query.state;
+      if (bought && data && !data.stamp && dataUpdateCount < BOUGHT_ANSWERS) return pollInterval(BOUGHT_MS, query);
+      return data?.reason === "syncing" ? pollInterval(ELIGIBILITY_MS, query) : recheckFailed(query);
+    },
+  }, useAppQueryClient());
+}
+
+/**
+ * The same box in its window, on a coin the viewer holds. Right after a buy (`bought`) the server may not have seen it
+ * yet, so nothing it says stops the words: they can be written at once, and Post asks it again.
+ */
+export function WindowThesisWriter({ coinType, symbol, bought, onPosted }: Props & Readonly<{ bought: boolean; onPosted: () => void }>) {
+  const stamp = useEligibility(coinType, bought).data?.stamp;
+  return <Composer coinType={coinType} onPosted={onPosted} request={bought ? postBoughtThesis : undefined} shows={stamp ? showsOf(stamp) : ""} symbol={symbol} tall />;
+}
+
+function SignedInBox({ coinType, symbol }: Props) {
+  const turn = useThesisTurn();
+  const eligibility = useEligibility(coinType);
   // Once its retries ran out the box waits empty, through each recheck, rather than shimmer on.
   if (eligibility.isPending) return eligibility.isFetchedAfterMount ? <EmptyBox /> : <BoxSkeleton />;
   if (turn === undefined) return <BoxSkeleton />;
@@ -66,7 +86,7 @@ function SignedInBox({ coinType, symbol }: Props) {
   // An outage keeps the box's place while the read is asked again; a definite answer leaves the theses without one.
   if (!eligibility.data?.stamp) return healsByItself(eligibility.error) ? <EmptyBox /> : null;
   if (turn && !turn.open) return <ClosedBox symbol={symbol}><p className={styles.note} role="status">{`Your next thesis opens at ${localTime(turn.nextAtMs)}`}</p></ClosedBox>;
-  return <Composer coinType={coinType} shows={showsOf(eligibility.data.stamp)} symbol={symbol} text={text} onText={setText} />;
+  return <Composer coinType={coinType} shows={showsOf(eligibility.data.stamp)} symbol={symbol} />;
 }
 
 /** What stops the viewer, or null when they may post or it could not be read. An account still to be set up has no callsign. */
@@ -97,26 +117,47 @@ function Refusal({ reason, symbol }: Readonly<{ reason: CoinThesisRefusal; symbo
  * The thesis as it will be posted: who writes it and what it shows of them, over the words. What stops the words is on
  * Post; what stopped the post is on the line kept under them.
  */
-function Composer({ coinType, shows, symbol, text, onText }: Props & Readonly<{ shows: string; text: string; onText: (text: string) => void }>) {
+function Composer({ coinType, shows, symbol, tall = false, request, onPosted }: Props & Readonly<{
+  shows: string;
+  /** In a window of its own. */
+  tall?: boolean;
+  request?: typeof postBoughtThesis;
+  /** The box closes after a post: until it is gone it keeps the words. */
+  onPosted?: () => void;
+}>) {
+  const form = useRef<HTMLFormElement>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const write = useThesisPost(coinType);
+  const toast = useToast();
+  const { text, setText, clear } = useThesisDraft(coinType);
+  const { post, posting, sent } = useThesisPost(coinType, request);
   const position = useId();
   const checked = checkThesis(text);
+  const posted = onPosted && sent;
+  const settled = posting || posted !== undefined;
 
   async function submit() {
-    if (!checked.text || write.isPending) return;
+    if (!checked.text || settled) return;
     setFailure(null);
-    const result = await write.mutateAsync(checked.text);
-    if (result.status === "ok") onText("");
-    else if (result.status !== "error" || result.code !== VIEWER_LEFT) setFailure(postFailureMessage(result));
+    const result = await post(checked.text);
+    if (result.status === "ok") {
+      clear(text);
+      onPosted?.();
+    } else if (result.status !== "error" || result.code !== VIEWER_LEFT) {
+      const message = postFailureMessage(result, request !== undefined);
+      // The writer closed the box or left the page meanwhile, or their turn is over and the window goes with it: the
+      // words are kept, and this says they did not go out.
+      const closes = onPosted !== undefined && result.code === "thesis_limit";
+      if (form.current && !closes) setFailure(message);
+      else toast(`Thesis not posted. ${message}`, { tone: "error", id: "thesis-post" });
+    }
   }
 
   return (
-    <form className={styles.box} aria-label="Post a thesis" {...mainActionForm}>
+    <form className={tall ? undefined : styles.box} aria-label="Post a thesis" ref={form} {...mainActionForm}>
       <ThesisCard open head={<><Me /><span className={styles.shows} id={position}>{shows}</span></>}>
-        <ThesisField text={text} onText={(next) => { onText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
-          describedBy={position} disabled={write.isPending} failure={failure} onSubmit={() => void submit()}
-          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={write.isPending ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
+        <ThesisField tall={tall} text={posted ?? text} onText={(next) => { setText(next); setFailure(null); }} label="Your thesis" placeholder={whyThis(symbol)}
+          describedBy={position} disabled={settled} failure={failure} onSubmit={() => void submit()}
+          action={<KitButton type="submit" size="lg" variant="primary" disabled={!checked.text} onClick={() => void submit()} status={posting ? "busy" : "idle"}>{postLabel(checked.problem)}</KitButton>} />
       </ThesisCard>
     </form>
   );

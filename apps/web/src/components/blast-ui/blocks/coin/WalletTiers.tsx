@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import type { HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { SUI } from "./wallet-activity.ts";
 import { PAY_COIN_ICON } from "../../coin-brand.ts";
@@ -159,6 +159,12 @@ const GROUP_TONES = SERIES.map(name => [name, seriesTone] as const);
 /** One lane of dots per direction, so a payment back runs the other way beside the first. */
 const LANES = { one: [{ shift: 0, back: false }], both: [{ shift: -5, back: false }, { shift: 5, back: true }] } as const;
 
+/** The same list for as long as every bubble has its place: a pull belongs to the list it began on, so a render alone must not end it. */
+function usePlaced(points: readonly Point[]) {
+  const places = JSON.stringify(points);
+  return useMemo(() => JSON.parse(places) as readonly Point[], [places]);
+}
+
 /** Keep the diagram legible at phone width. The list retains every address, including the collapsed tails. */
 export function WalletTiers({ view, roles, selected, select, amount, size, previous, group, series }: Props) {
   const id = useId().replace(/[^a-z0-9]/gi, "");
@@ -167,7 +173,7 @@ export function WalletTiers({ view, roles, selected, select, amount, size, previ
   const more = (tier: Tier) => setOffsets({ ...offsets, [tier]: (offsets[tier] ?? 0) + 2 });
   const edges = connections(view, points);
   const keys = [...points.keys()];
-  const { bubbles, grip, onPointerDownCapture } = useBubbleDrag([...points.values()], 360, height);
+  const { bubbles, grip, onPointerDownCapture } = useBubbleDrag(usePlaced([...points.values()]), 360, height);
   const at = (point: Point) => bubbles[keys.indexOf(point.address)] ?? point;
   const headroom = edges.some(({ a, b }) => crossesMiddle(a, b) && a.y < 100) ? 64 : 0;
 

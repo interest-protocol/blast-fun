@@ -24,26 +24,53 @@ import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
-import { clearWithdrawReceipt, saveWithdrawReceipt, withdrawAttempt, type WithdrawAttempt } from "../../coins/withdraw-attempt.ts";
+import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
+import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
 import { homeWallet, useHomeWallet } from "../use-trading-portfolio";
 import { blastWalletSigner } from "../../commit/commit-signers.ts";
 import { settingsQuery, walletIdentityScope, walletQuery } from "../../queries.ts";
 import { useSocialViewer } from "../../SignInGate.tsx";
 import { useSocialAccount } from "../../use-social-account.ts";
-import { useWalletWithdraw, type WithdrawalPreference, type WithdrawSendResult, type WithdrawSent } from "./use-wallet-withdraw.ts";
+import { useWalletWithdraw, type SentAttempt, type WithdrawalPreference, type WithdrawSendResult } from "./use-wallet-withdraw.ts";
 import { qrPath } from "./wallet-model.ts";
 import { WalletFrame } from "./WalletFrame.tsx";
 import type { WalletHostProps } from "./WalletHost.tsx";
-import { closeWallet, showWallet, type WalletPlace, type WalletView } from "./wallet-store.ts";
+import { closeWallet, showWallet, type MoneyView, type WalletPlace } from "./wallet-store.ts";
 
 const WALLET_NOT_READY = "Your Blast wallet is not ready. Reload and try again.";
 const PENDING = "Still confirming. Press again to check; it won’t send twice.";
+const EARLIER_PENDING = "Your earlier withdrawal is still confirming, so nothing new was sent. Press again to check it.";
 
 // Opening Withdraw warms the transaction code during amount entry.
 // A failed warmup must not prevent a fresh attempt at send time.
 const loadWithdrawal = () => Promise.all([import("../../coins/withdraw-flow.ts"), import("../../sponsored-transaction.ts")]);
 
 const noToken = async () => null;
+
+function unconfirmed(attempt: SentAttempt): WithdrawSendResult {
+  return { status: "pending", message: diagnosticMessage(attempt.earlier ? EARLIER_PENDING : PENDING, { code: "execution_unconfirmed" }), attempt };
+}
+
+const withdrawToastId = (digest: string) => `withdraw:${digest}`;
+
+/** One toast per withdrawal, by its digest: on its way, then sent or failed. What never left the browser is said on the form alone while that is `seen`. */
+function withdrawToast(result: WithdrawSendResult, amountText: string, seen: boolean): void {
+  if (result.status === "sent") {
+    const { digest } = result;
+    showToast(result.earlier ? `Your earlier ${amountText} was sent` : `Sent ${amountText}`, { id: withdrawToastId(digest), transaction: { digest, status: "confirmed" } });
+    return;
+  }
+  if (result.status === "pending" && result.attempt) {
+    const { digest } = result.attempt;
+    // Where nobody looks at the form it stays until it is read.
+    showToast(`Sending ${amountText}`, { id: withdrawToastId(digest), sub: "Not confirmed yet. Open it to see if it landed.", transaction: { digest, status: "pending" }, life: seen ? undefined : Infinity });
+    return;
+  }
+  const failed = result.status === "failed" ? result : null;
+  const digest = failed?.digest ?? failed?.neverSent;
+  if (failed?.cancelled || (seen && !digest)) return;
+  showToast(result.message, { id: digest && withdrawToastId(digest), tone: "error", transaction: failed?.digest ? { digest: failed.digest, status: "confirmed" } : undefined });
+}
 
 type WalletCreation = "idle" | "created" | "failed";
 type RefreshWallet = () => Promise<Readonly<{ isSuccess: boolean }>>;
@@ -130,12 +157,12 @@ function DepositPanel({ address, problem }: Readonly<{ address: string | null; p
 }
 
 /** Bridge names the wallet from the header's own read; the others read it here. */
-function needsWalletAddress(view: WalletView, frame: WalletHostProps["frame"]) {
+function needsWalletAddress(view: MoneyView, frame: WalletHostProps["frame"]) {
   return view === "deposit" || view === "withdraw" || (frame === "desktop" && view === "wallet");
 }
 
 /** One opening of the wallet. Its code is loaded apart from the shell (`WalletHost`), on first use. */
-export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: WalletView }>): ReactNode {
+export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: MoneyView }>): ReactNode {
   const viewer = useSocialViewer();
   const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
@@ -172,57 +199,53 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     if (active && view === "withdraw") void loadWithdrawal().catch(() => undefined);
   }, [active, view]);
 
-  const send = async (coin: WalletCoinView, atoms: bigint, recipient: string): Promise<WithdrawSendResult> => {
-    const signer = blastWalletSigner(wallet, (address) => privy?.signer(address) ?? null, walletSessionSigner);
-    if (wallet === null || signer === null || signer.address !== wallet.address) {
-      return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
-    }
-    const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${coin.coinType}|${atoms}|${recipient}`;
-    const current = withdrawAttempt(key, attempt.current);
-    attempt.current = current;
-    const rememberDigest = (digest: string) => {
-      current.digest = digest;
-      saveWithdrawReceipt(key, { requestId: current.requestId, digest });
-    };
-    const release = () => {
-      clearWithdrawReceipt(key);
-      if (attempt.current === current) attempt.current = null;
-    };
-    const signal = accountSwitchSignal;
-    const modules = await loadWithdrawal().catch(() => null);
-    if (!modules) {
-      return { status: "failed", message: diagnosticMessage("Withdraw couldn’t load. Try again.", { code: "service_unavailable" }) };
-    }
-    if (signal.aborted || accountSwitchPending()) {
-      return { status: "failed", message: diagnosticMessage(WALLET_NOT_READY, { code: "blast_wallet_missing" }) };
-    }
-    const [{ runWithdraw }, { createMainnetClient }] = modules;
-    if (!client.current) client.current = createMainnetClient();
-    const result = await runWithdraw(
-      { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: current.digest, onDigest: rememberDigest },
-      { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
-    );
+  /** Keeps the receipt of a withdrawal that is not confirmed yet, and lets go of one that has ended: the next press is a new one. */
+  const finishWithdrawal = (result: WithdrawResult, current: WithdrawAttempt, { signer, coinType, earlier }: Readonly<{ signer: string; coinType: string; earlier: boolean }>): WithdrawSendResult => {
     if (result.status === "pending") {
-      rememberDigest(result.digest);
+      rememberWithdrawDigest(current, result.digest);
       balances.changed();
-      return { status: "pending", message: diagnosticMessage(PENDING, { code: "execution_unconfirmed" }) };
+      return unconfirmed({ ...current, digest: result.digest, earlier });
     }
-    if (result.status === "failed") {
-      if (result.digest) {
-        balances.changed();
-        release();
-      } else if (result.balanceChanged) {
-        void refreshWalletCoinBalance(queries, signer.address, coin.coinType);
-      }
-      return result.cancelled ? { status: "failed", message: result.message, cancelled: true } : { status: "failed", message: result.message };
+    if (result.status === "failed" && result.digest === null && !result.neverSent) {
+      if (result.balanceChanged) void refreshWalletCoinBalance(queries, signer, coinType);
+      return { status: "failed", message: result.message, digest: null, ...(result.cancelled && { cancelled: true }) };
     }
-    release();
+    clearWithdrawReceipt(current.key);
+    if (attempt.current === current) attempt.current = null;
     balances.changed();
-    return { status: "sent", digest: result.digest };
+    if (result.status === "sent") return { status: "sent", digest: result.digest, earlier };
+    return { status: "failed", message: result.message, digest: result.digest, ...(result.neverSent && current.digest && { neverSent: current.digest }) };
   };
 
-  const onSent = (sent: WithdrawSent) => {
-    showToast(`Sent ${sent.amountText}`, { transaction: { digest: sent.digest, status: "confirmed" } });
+  const send = async (coin: WalletCoinView, atoms: bigint, recipient: string, check?: SentAttempt): Promise<WithdrawSendResult> => {
+    // A check that cannot run leaves the withdrawal as it is: sent, and not confirmed yet.
+    const stopped = (message: string, code: string): WithdrawSendResult => check ? unconfirmed(check) : { status: "failed", message: diagnosticMessage(message, { code }), digest: null };
+    const signer = blastWalletSigner(wallet, (address) => privy?.signer(address) ?? null, walletSessionSigner);
+    if (wallet === null || signer === null || signer.address !== wallet.address) return stopped(WALLET_NOT_READY, "blast_wallet_missing");
+    const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${coin.coinType}|${atoms}|${recipient}`;
+    // Only the account and wallet that sent it can ask after it.
+    if (check && check.key !== key) return unconfirmed(check);
+    const current: WithdrawAttempt = check ? { ...check } : withdrawAttempt(key, attempt.current);
+    const result = await sendOnce(current, async (): Promise<WithdrawSendResult> => {
+      attempt.current = current;
+      const signal = accountSwitchSignal;
+      const modules = await loadWithdrawal().catch(() => null);
+      if (!modules) return stopped("Withdraw couldn’t load. Try again.", "service_unavailable");
+      if (signal.aborted || accountSwitchPending()) return stopped(WALLET_NOT_READY, "blast_wallet_missing");
+      const [{ runWithdraw }, { createMainnetClient }] = modules;
+      if (!client.current) client.current = createMainnetClient();
+      // With a digest it only settles that one. Without `check` such a digest is an earlier press's, for the same coin, amount and address.
+      const known = current.digest;
+      const result = await runWithdraw(
+        { api: { getAccessToken, signal }, client: client.current, signer, knownDigest: known, reservation: current.reservation, onDigest: (digest, reservation) => rememberWithdrawDigest(current, digest, reservation) },
+        { requestId: current.requestId, coinType: coin.coinType, atoms, recipient },
+      ).catch((error: unknown): WithdrawResult => {
+        if (current.digest === null) throw error;
+        return { status: "pending", digest: current.digest, transfer: null };
+      });
+      return finishWithdrawal(result, current, { signer: signer.address, coinType: coin.coinType, earlier: check ? check.earlier : known !== null });
+    });
+    return result ?? { status: "failed", message: STILL_SENDING, digest: null };
   };
 
   const withdrawing = active && view === "withdraw";
@@ -240,7 +263,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     return { status: "ready", undoAccount: transactionDelayEnabled(settings.data) ? account.account_id : undefined };
   };
   const withdraw = useWalletWithdraw({
-    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onSent, onDone: () => closeWallet(place),
+    active: withdrawing, coins, fee: wallet?.fee ?? "sponsored", own: address ?? "", send, onResult: withdrawToast, onDone: () => closeWallet(place),
     preference: withdrawalPreference(),
   });
 

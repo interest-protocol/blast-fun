@@ -90,6 +90,18 @@ export function executeSponsored(options: SocialApiOptions, reservationId: strin
   );
 }
 
+/** Canonical base64, as the route asks, but no signature: the server can never send with it. */
+const NO_SIGNATURE = "AAAA";
+
+/**
+ * Whether this reservation ended before anything was submitted with it, so it never will be. One the gas
+ * pool may still hold answers `execution_unconfirmed`, which is a no here, like any answer but the refusal.
+ */
+export async function reservationEndedUnused(options: SocialApiOptions, reservationId: string): Promise<boolean> {
+  const answer = await executeSponsored(options, reservationId, NO_SIGNATURE);
+  return answer.status === "refused" && answer.code === "reservation_expired";
+}
+
 /** Why nothing was signed; `error` is what the build or the signer threw. */
 export type Unsigned = Readonly<{ status: "unsigned"; reason: "mismatch" | "rejected" | "sign_failed"; error?: unknown }>;
 

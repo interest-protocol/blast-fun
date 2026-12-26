@@ -1,4 +1,5 @@
-import { createHmac } from "node:crypto";
+import type { DeploymentIdentity } from "../config/deployment-identity.ts";
+import { createHash, createHmac } from "node:crypto";
 import { MINIMUM_SECRET_LENGTH } from "@blast/core/lib/config/secret.ts";
 
 import { z } from "zod";
@@ -51,7 +52,15 @@ const REDIS_RATE_BUCKETS: ReadonlySet<RateBucket> = new Set([
   ...FIRST_PARTY_READ_BUCKETS,
 ]);
 
-export { quotaNamespace } from "../redis-namespace.ts";
+/** Keep existing counters stable while isolating preview branches from production. */
+export function quotaNamespace(
+  base: string | undefined,
+  identity: Pick<DeploymentIdentity, "target" | "branch">,
+): string {
+  return createHash("sha256")
+    .update(JSON.stringify([redisNamespace(base), identity.target, identity.branch]))
+    .digest("hex");
+}
 
 // Redis owns the clock. Check every window before writing any: rejected calls
 // never spend a daily allowance. Counter keys exclude caps so policy changes
@@ -289,7 +298,10 @@ export class RedisRateLimitEnforcer implements RateLimitPort {
         String(buckets.length + 1),
       );
     }
-    const raw = await consumeScript(redis ?? this.#redis, keys, arguments_);
+    const raw = await consumeScript(redis ?? this.#redis, keys, arguments_, {
+      // Counting one request twice is the strict side; a nonce sent twice would refuse its own request as a replay.
+      repeatable: nonce === undefined,
+    });
     if (nonce !== undefined && isReplayReply(raw))
       throw new GatewayReplayError();
     const reply = quotaDecisionReply(

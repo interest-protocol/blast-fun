@@ -1,24 +1,21 @@
 import { z } from "zod";
-
-import {
-  feedItemDefinitions,
-  socialAsOfSchema,
-  socialFeedItemSchema,
-} from "./items.ts";
+import { feedItemDefinitions, socialAsOfSchema, socialFeedItemSchema } from "./items.ts";
 import {
   portfolioBasisUsdSchema,
+  portfolioReceivedAtomsSchema,
   portfolioBasisCompleteSchema,
   portfolioPnlUsdSchema,
   portfolioPnlMultipleSchema,
 } from "./portfolio.ts";
 import { socialSaleMetadataSchema } from "./sales.ts";
-import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
 import { MIGRATOR_POOL_KEY, POOL_KEY } from "../../launchpad-contract/venues.ts";
+import { EVENT_CURSOR } from "../../launchpad-contract/cursor.ts";
 import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { TOP_COIN_MIN_USD } from "./happening.ts";
 import { HOME_TRENDING_WINDOWS, HOME_V1_WINDOWS } from "./home.ts";
 
-const homeIntegerSchema = z
+export const homeIntegerSchema = z
   .number()
   .refine(Number.isInteger)
   .meta({ type: "integer" });
@@ -147,16 +144,16 @@ const homeDexVolumeAmountSchema = z.strictObject({
   usd_complete: z.boolean(),
 });
 
-const homeDexVolumeSchema = homeDexVolumeAmountSchema.extend({
-  venues: z.strictObject({ cetus: homeDexVolumeAmountSchema, bluefin: homeDexVolumeAmountSchema }),
-});
-
 export const homeRecentVolumeSchema = homeDexVolumeAmountSchema.extend({
   usd: homeDexVolumeAmountSchema.shape.usd.unwrap().max(80).nullable(),
   market_checkpoint: homeIntegerSchema.nonnegative(),
   as_of_ms: feedItemDefinitions.millis,
 }).refine((value) => !value.usd_complete || value.usd !== null);
 export type HomeRecentVolume = Readonly<z.infer<typeof homeRecentVolumeSchema>>;
+
+const homeDexVolumeSchema = homeDexVolumeAmountSchema.extend({
+  venues: z.strictObject({ cetus: homeDexVolumeAmountSchema, bluefin: homeDexVolumeAmountSchema }),
+});
 
 const homeDexSwapsSchema = z.strictObject({
   scope: z.literal("cetus_bluefin"),
@@ -169,18 +166,8 @@ const homeDexSwapsSchema = z.strictObject({
 /**
  * A coin's trader stats as of the read (`trader_stats=1`): the last-known values of the live
  * `coin_stats.health` frame's shares, and the window's net flow, so a row shows them before the coin's
- * next frame. Shares are floored basis points of the coin's live supply, from the balances as the
- * read finds them (the dev-sold flag is capped at the market checkpoint), so they can run a
- * checkpoint ahead.
- *
- * Live supply is the denominator, and the curve sits in it. The indexer counts only balances an
- * address owns, so the bonding curve, the venue pools, the sale and the vaults are never *holders* --
- * they are shared objects, not wallets -- but their coins are still part of the supply being divided
- * by (`top10_share_bps = top ten wallets / live_supply`, `holders/mod.rs`). On a coin still filling
- * its curve, most of the supply is the curve's, so `top10_bps` is the ten largest wallets' share of
- * everything rather than of what wallets hold, and it reads low where the wallets that do hold are
- * concentrated. The live `coin_stats` frame answers `reserves[curve].bps` for exactly this, which
- * this read does not carry: a share here is not comparable across the curve boundary without it.
+ * next frame. Shares are floored basis points of the coin's live supply, from the balances as the read
+ * finds them (the dev-sold flag is capped at the market checkpoint), so they can run a checkpoint ahead.
  */
 export const homeTraderStatsSchema = z.strictObject({
   top10_bps: homeIntegerSchema.min(0).max(10_000).nullable()
@@ -199,7 +186,7 @@ export const homeTraderStatsSchema = z.strictObject({
   }).optional()
     .describe("Only with launcher=1, and only when the wallet that launched the coin is not its Dev now. Absent while they are one wallet: dev has its figures."),
   net_usd: z.xor([z.null(), z.string().regex(/^-?(0|[1-9][0-9]*)\.[0-9]{2}$/)])
-    .describe("Dollars bought minus dollars sold in the window. A filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."),
+    .describe("Dollars bought minus dollars sold in the window. Where the indexer has written a pool of the coin: the quote bought less sold across every pool the indexer registered for it (its curve and DEX pools), at the quote's price; on a missed read, the coin's last net in the past 30 s, else null; null when a quote that moved is unpriced. Otherwise a filling curve: its own trades. Past the curve: curve trades plus Cetus and Bluefin swaps by trade side when the swaps carry one, else the coin's classified trades. Null when a trade in the window is unpriced or unsided, the DEX coverage does not reach the window start, the swaps carry a trade side but the DEX read failed, or no trade was classified while the DEX read counted swaps or did not answer."),
   net_as_of_ms: homeIntegerSchema.min(0).nullable().optional()
     .describe("When net_usd was counted to: the DEX clock for a swap-sided net, the market pipeline's time (at most the activity window's end) otherwise; null with no net; absent from a server older than the field. A live figure counted before this is older."),
   top10_excludes_services: z.literal(true).optional()
@@ -332,6 +319,7 @@ export const homeCoinSchema = z.strictObject({
   dex_swaps: homeDexSwapsSchema.optional().describe("Every trade over the selected duration, from its first whole minute through to_ms: the coin's Blast curve trades plus its physical Cetus and Bluefin swaps. `scope` names the DEX coverage the count rests on. The count includes unpriced trades and is null with incomplete DEX coverage. App Home and Discover return it with dex_swaps=1 when the DEX projection is available."),
   trader_stats: homeTraderStatsSchema.optional().describe("Last-known holder health and the window's net flow, as of the read's market checkpoint, so Trending shows Net, Top 10 and Dev before the coin's next live frame. Only a Discover read that asks with trader_stats=1 returns it; live `coin_stats` frames replace it."),
   dex_swaps_1h: homeDexSwapsSchema.optional().describe("The same count over the last hour, only on a 24h Discover read (`/api/social/home`) that asks with dex_swaps=1&dex_hour=1; App Home never sends it. Trending shows the hour beside the day, and this tells a traded hour from a quiet one. The count starts at the first whole minute at or after to_ms − 1 h, so a zero can miss a trade in the hour's first seconds: it proves a quiet hour only when that minute covers the hour's start."),
+  volume_5m: homeRecentVolumeSchema.optional().describe("Trading volume from the first whole minute in the last five minutes through the committed market checkpoint, in any window. Only a Discover or by-ids read that asks with recent_volume=1 returns it. Check usd_complete before treating a partial sum as a total."),
   discussion: z.strictObject({
     posts: homeIntegerSchema.min(0),
   }),
@@ -361,14 +349,14 @@ export const homeCoinSchema = z.strictObject({
 
 /** Older documents retain this unused definition; live coins include market spark and holders. */
 export const homePublishedCoinSchema = homeCoinSchema
-  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true, trader_stats: true, past_line: true })
+  .omit({ spark: true, top_holders: true, launch_id: true, live_inputs: true, dex_volume: true, dex_swaps: true, dex_swaps_1h: true, volume_5m: true, trader_stats: true, past_line: true })
   .extend({
     presale_id: homeCoinSchema.shape.presale_id.unwrap(),
     sale: homeCoinSchema.shape.sale.unwrap(),
   });
 
 /** The published Following contract names every listed coin (a presale's or one without, as Discover does) and caps its holder preview at ten. */
-export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, holder_baseline_5m: true, pool_key: true, trader_stats: true, past_line: true }).extend({
+export const homeFollowingCoinSchema = homeCoinSchema.omit({ dex_swaps: true, dex_swaps_1h: true, volume_5m: true, trader_stats: true, past_line: true }).extend({
   top_holders: homeCoinSchema.shape.top_holders.extend({
     holders: z.array(homeHolderSchema).max(10),
   }),
@@ -461,21 +449,23 @@ export const homePositionHolderSchema = z.strictObject({
     .describe(
       "A named holder's latest active why on its own post about the coin; null without one or for an unnamed wallet.",
     ),
-  basis_usd: portfolioBasisUsdSchema,
-  basis_complete: portfolioBasisCompleteSchema,
-  pnl_usd: portfolioPnlUsdSchema,
-  pnl_multiple: portfolioPnlMultipleSchema,
+  /*
+   * The three below answer the why above: which post it is, when it was written and how many
+   * rockets it has, so the holder's thesis can be opened and reacted to from the holders list.
+   * Optional because they are opt-in (`why=1`): absent, not null, for a caller that did not ask,
+   * since this object is strict and an older tab would refuse the whole page over an unknown key.
+   */
   why_entry_id: z
     .xor([z.null(), z.string().min(1).max(128)])
-    .describe("With why=1: the post the why is on, so a reader can open it or rocket it; null exactly when why is.")
+    .describe("The activity entry the why was written on; null without a why.")
     .optional(),
   why_at_ms: z
     .xor([z.null(), homeIntegerSchema.min(0)])
-    .describe("With why=1: when the why was written; null exactly when why is.")
+    .describe("When the why was written, in milliseconds; null without a why.")
     .optional(),
   why_rockets: z
     .xor([z.null(), homeIntegerSchema.min(0)])
-    .describe("With why=1: rockets on that post; null exactly when why is.")
+    .describe("Rockets on the why's post; null without a why.")
     .optional(),
   sold_atoms: z
     .xor([z.null(), z.string().regex(/^(0|[1-9][0-9]*)$/)])
@@ -493,6 +483,11 @@ export const homePositionHolderSchema = z.strictObject({
     .xor([z.null(), homeIntegerSchema.min(0)])
     .describe("With buys=1: when the holder first bought or claimed the coin, in milliseconds; null when it never did or bought_usd is null.")
     .optional(),
+  received_atoms: portfolioReceivedAtomsSchema.optional(),
+  basis_usd: portfolioBasisUsdSchema,
+  basis_complete: portfolioBasisCompleteSchema,
+  pnl_usd: portfolioPnlUsdSchema,
+  pnl_multiple: portfolioPnlMultipleSchema,
 });
 
 export const homeChartTradeSchema = z.strictObject({
@@ -578,8 +573,16 @@ export const happeningTopCoinSchema = z.strictObject({
       .optional(),
   price_usd: z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]+)?$/),
   change_24h_bps: z.xor([z.null(), homeIntegerSchema]),
-  buyers_24h: z.xor([z.null(), homeIntegerSchema.min(0)]),
-  holders: z.xor([z.null(), homeIntegerSchema.min(0)]),
+  buyers_24h: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe(
+      `Holders, as \`holders\` counts them, whose buys of the coin in the last 24 hours less their sells come to at least $${TOP_COIN_MIN_USD}. Buys under $0.01 are left out; every sell counts, one without a dollar value at the price \`holders\` uses. Counted with \`holders\`. Null for SUI and for a coin not counted yet.`,
+    ),
+  holders: z
+    .xor([z.null(), homeIntegerSchema.min(0)])
+    .describe(
+      `Holders with at least $${TOP_COIN_MIN_USD} of the coin at its price when counted, about once a minute and never over ten minutes ago: a publicly named account's wallets together, any other wallet on its own. Null for SUI and for a coin not counted yet.`,
+    ),
 });
 
 export const homeTraderSchema = homeParticipantSchema.extend({
@@ -655,13 +658,37 @@ export const homeTraderSchema = homeParticipantSchema.extend({
     .optional(),
 });
 
+export const poolLiquiditySchema = z.strictObject({
+  chain: z.literal("sui"),
+  pool_key: z.string().regex(MIGRATOR_POOL_KEY),
+  usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+  reserves_as_of_ms: feedItemDefinitions.millis,
+}).optional().describe("USD value of both indexed reserves of this DEX pool. Absent when a reserve or USD price is unavailable.");
+
+const homePageCoinSchema = homeCoinSchema.extend({
+  pool_liquidity: poolLiquiditySchema,
+  curve_liquidity: z.strictObject({ usd: z.string().regex(/^(0|[1-9][0-9]*)\.[0-9]{2}$/) }).optional()
+    .describe("Real quote coin held by a filling bonding curve, in USD. The curve's virtual reserve is never counted. Discover and by-ids reads return it with mobile_market=1, live_metrics=1 and curve_liquidity=1; absent off a curve or without a quote price."),
+  recorded_high: z.strictObject({
+    usd: z.string().regex(/^(0|[1-9][0-9]*)(?:\.[0-9]+)?$/),
+    at_ms: feedItemDefinitions.millis,
+    all_stamped: z.boolean(),
+  }).optional().describe("Highest recorded post-trade USD market cap. all_stamped covers only indexed trades. Omitted on truncated reads or without USD observations."),
+});
+
 export const homeCoinsPageContractSchema = z
   .strictObject({
-    coins: z.array(homeCoinSchema).max(50),
+    coins: z.array(homePageCoinSchema).max(50),
     missing: z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).optional(),
     next_cursor: z.xor([z.null(), z.string().min(1).max(600)]).optional(),
     window: z.enum(HOME_TRENDING_WINDOWS),
     clock_ms: feedItemDefinitions.millis,
+    excluded: z.array(z.union([z.string().regex(SUI_OBJECT_ID_PATTERN), z.string().regex(COIN_TYPE)])).max(50).optional()
+      .describe("Only with by_coin=1 and visibility=1. Requested missing keys confirmed as test markets."),
+    row_clocks: z.record(z.string(), z.strictObject({
+      as_of: socialAsOfSchema,
+      clock_ms: feedItemDefinitions.millis,
+    })).optional().describe("Only on by_coin=1 list reads. Each requested key's own source clock. The page carries the oldest observation."),
     as_of: socialAsOfSchema,
     page: homeIntegerSchema.min(1).optional(),
     pages: homeIntegerSchema.min(1).optional(),
@@ -794,7 +821,7 @@ export const homeTradersPageSchema = z
     global_total: homeIntegerSchema.min(0),
   })
   .describe(
-    "All public accounts with complete all-time USD P&L, globally ranked before identity/wallet search and pagination. Activity only scopes row details.",
+    "Every listed account (live, with a callsign) ranked by its last complete all-time USD P&L (realized plus unrealized across linked wallets), ties sharing a rank, before identity/wallet search and pagination. The window only scopes row details (coins and sides).",
   )
   .meta({
     $id: "https://blast-v2.invalid/social/contracts/home-traders-page.schema.json",
@@ -967,7 +994,7 @@ export const homeChartTradesPageSchema = z
     as_of: socialAsOfSchema,
   })
   .describe(
-    "Redesign gap 7 (contracts/coin-market.ts HomeChartTradesPage): the chart's big trades (GET /api/social/home/trades), the coin creator's (the same with creator=1) or the viewer's own (GET /api/social/me/home/trades), newest first.",
+    "Redesign gap 7 (contracts/coin-market.ts HomeChartTradesPage): the chart's big trades (GET /api/social/home/trades) or the viewer's own (GET /api/social/me/home/trades), newest first.",
   )
   .meta({
     $id: "https://blast-v2.invalid/social/contracts/home-chart-trades-page.schema.json",
@@ -1048,7 +1075,7 @@ export const homePublishedContracts = {
       event: homeEventSchema,
       participant: homeParticipantSchema,
       activity: homeActivitySchema,
-      coin: homeCoinSchema,
+      coin: homePageCoinSchema,
       totals: homeTotalsSchema,
       holder: homeHolderSchema,
     },

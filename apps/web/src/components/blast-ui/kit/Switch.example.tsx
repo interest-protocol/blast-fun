@@ -66,6 +66,20 @@ const examples: KitExample[] = [
     ),
   },
   {
+    id: "switch-menu-xs",
+    title: "Extra small, on (chart Overlays)",
+    frame: "both",
+    height: 100,
+    render: () => (
+      <div className={clsx("k-glass-thick is-solid", styles.panel)}>
+        <div className={styles.row}>
+          <span id="switch-menu-l">Dev</span>
+          <Switch aria-labelledby="switch-menu-l" defaultChecked size="xs" />
+        </div>
+      </div>
+    ),
+  },
+  {
     id: "switch-busy",
     title: "Saving",
     frame: "both",

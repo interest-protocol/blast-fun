@@ -1,16 +1,14 @@
 "use client";
 
 import type { HomeTradersPage } from "@blast/core/modules/social/contracts/home.ts";
-import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
 import { SaleStoryContext, TradeOwnerContext } from "./card-session.ts";
 import {
   mira,
-  sample,
   sale,
   winner,
   board,
   accountSale,
-  accountSample,
+  accountResults,
 } from "./example-board.ts";
 import { saleExamples } from "./example-story.ts";
 import type { BoardQuery } from "./feed.ts";
@@ -66,16 +64,8 @@ const loaders = {
   },
 };
 
-// Mira's closed trades open with her first page of wins; the other accounts
-// share no wallet, so they show their holdings.
-async function accountTrades(callsign: string): Promise<SmartMoneyPage> {
-  return callsign === "mira"
-    ? accountSample("mira")
-    : { ...sample, wallets: [], trades: [] };
-}
-
 export function ExampleBoard({ state }: { state: keyof typeof loaders }) {
-  return <Leaderboard load={loaders[state]} loadAccount={accountTrades} />;
+  return <Leaderboard load={loaders[state]} loadAccount={async (callsign) => accountResults(callsign)} />;
 }
 
 const viewers = {

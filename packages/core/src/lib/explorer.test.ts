@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { SOCIAL_EXPLORERS } from "../modules/social/contracts/settings.ts";
 import { explorerUrl } from "./explorer.ts";
 
 const DIGEST = "BMwg3HvPTPQaKr9Lnk5jjNkw1bseCftzVgdaGksass4W";
@@ -27,7 +28,6 @@ test("each explorer opens the right page for a transaction, account, object and 
 
 test("a malformed value never becomes a link", () => {
   for (const [page, value] of [["tx", "../x"], ["account", "0xzz"], ["object", ""], ["coin", "0x2::sui"], ["coin", `${COIN}<x>`]] as const) {
-    assert.equal(explorerUrl("tide", page, value), null, `${page} ${value}`);
-    assert.equal(explorerUrl("devxplorer", page, value), null, `${page} ${value}`);
+    for (const explorer of SOCIAL_EXPLORERS) assert.equal(explorerUrl(explorer, page, value), null, `${explorer} ${page} ${value}`);
   }
 });

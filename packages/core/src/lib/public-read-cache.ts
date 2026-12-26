@@ -54,16 +54,23 @@ function verifiedPayloads() {
 
 /**
  * `waitMs` bounds how long a miss waits for another process's load of the key
- * before running its own; set it above the source's usual load time. With
+ * before running its own; set it above the source's usual load time. A function
+ * answers by key, undefined for the default second. With
  * `expireFromReadStart`, an answer expires `ttlMs` after its source read
  * began rather than after it was stored, so no reader gets one older than
  * `ttlMs`; a read slower than `ttlMs` is then not shared.
  */
-export type PublicReadCacheOptions = Readonly<{ waitMs?: number; expireFromReadStart?: boolean }>;
+export type PublicReadCacheOptions = Readonly<{
+  waitMs?: number | ((key: string) => number | undefined);
+  expireFromReadStart?: boolean;
+  /** Only immutable, content-addressed snapshots under this prefix may outlive the ten-second freshness limit. */
+  snapshotPrefix?: string;
+}>;
 
 /** Public JSON only. Authorization, quotas and feature gates run before calling this. */
 export function createPublicReadCache(redis: RedisCommands, namespace: string, signingKey: string, options: PublicReadCacheOptions = {}) {
-  const waitMs = options.waitMs ?? 1_000;
+  const { waitMs } = options;
+  const waitFor = (inputKey: string) => (typeof waitMs === "function" ? waitMs(inputKey) : waitMs) ?? 1_000;
   if (!z.string().min(32).safeParse(signingKey).success) throw new Error("Public cache signing requires at least 32 characters.");
   const macKey = createHmac("sha256", signingKey).update("blast.public-cache").digest();
   const signature = (key: string, payload: string, expiresAt: number) => createHmac("sha256", macKey)
@@ -126,8 +133,8 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
   }
 
   /** Cross-instance miss coalescing never waits indefinitely for a stuck writer. */
-  async function waitForWriter<T>(key: string, lock: string, token: string) {
-    const until = performance.now() + waitMs;
+  async function waitForWriter<T>(key: string, lock: string, token: string, forMs: number) {
+    const until = performance.now() + forMs;
     let pauseMs = 50;
     while (performance.now() < until) {
       await setTimeout(Math.min(pauseMs, Math.max(0, until - performance.now())));
@@ -144,10 +151,15 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
     return { hit: null, ownsLock: false };
   }
 
+  function maxTtlMs(inputKey: string): number {
+    return options.snapshotPrefix && inputKey.startsWith(options.snapshotPrefix) ? 300_000 : 10_000;
+  }
+
   async function read<T>(inputKey: string, load: () => Promise<T>, ttlMs: number, valueReadAt?: (value: T) => number): Promise<T> {
     if (ttlMs === 0) return load();
-    if (!z.number().int().min(1).max(10_000).safeParse(ttlMs).success) {
-      throw new TypeError("Public cache TTL must be at most ten seconds.");
+    const maxMs = maxTtlMs(inputKey);
+    if (!z.number().int().min(1).max(maxMs).safeParse(ttlMs).success) {
+      throw new TypeError(`Public cache TTL must be at most ${maxMs} ms.`);
     }
     const digest = createHash("sha256").update(inputKey).digest("hex");
     const key = `${namespace}:public:v2:{${digest}}`;
@@ -159,11 +171,11 @@ export function createPublicReadCache(redis: RedisCommands, namespace: string, s
       if (hit) {
         return hit.data;
       }
-      // Cover the bounded replica query and subsequent 3s infra fetch. Waiters
-      // still fall back after `waitMs`, independently of this writer lease.
+      // Cover the bounded replica query and subsequent infra fetch (at most 7s). Waiters
+      // still fall back after their own wait, independently of this writer lease.
       ownsLock = await redis.execute(["SET", lock, token, "NX", "PX", "10000"]) === "OK";
       if (!ownsLock) {
-        const waited = await waitForWriter<T>(key, lock, token);
+        const waited = await waitForWriter<T>(key, lock, token, waitFor(inputKey));
         ownsLock = waited.ownsLock;
         if (waited.hit) return waited.hit.data;
       }

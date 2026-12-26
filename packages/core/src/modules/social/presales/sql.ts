@@ -69,12 +69,12 @@ export function firstCommitSql(wallet: string, presale: string): string {
 
 /** A person's public identity columns from `social_account_identities` aliased `i`. */
 export const PERSON_COLUMNS = `i.callsign AS person_callsign, i.display_name AS person_display_name,
-  i.avatar_url AS person_avatar_url, (i.x_handle IS NOT NULL) AS person_verified`;
+  i.avatar_url AS person_avatar_url, coalesce(i.verified, false) AS person_verified`;
 
 /** `social_account_identities` aliased `i` for the account `account` (an index lookup per row, never a scan of the view). */
 export function identityJoinSql(account: string): string {
   return `LEFT JOIN LATERAL (
-    SELECT ii.callsign, ii.display_name, ii.avatar_url, ii.x_handle FROM social_account_identities ii WHERE ii.account_id = ${account}
+    SELECT ii.callsign, ii.display_name, ii.avatar_url, ii.verified FROM social_account_identities ii WHERE ii.account_id = ${account}
   ) i ON TRUE`;
 }
 

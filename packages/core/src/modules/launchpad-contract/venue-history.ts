@@ -3,15 +3,28 @@ import { compareExact, exactDecimal } from "@blast/core/lib/exact-amount.ts";
 import { fdvInQuote } from "@blast/core/modules/social/prices/valuation.ts";
 import { installedCoinCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { marketCapUsd, quoteValueUsd } from "./market-cap-usd.ts";
-import { matchesSchema, listSchema, contractObject, contractValue, recordSchema, ContractViolation, parseAtomic, parseCount, parsePriceString, parseUsdString } from "@blast/core/modules/launchpad-contract/decimal.ts";
+import {
+  matchesSchema,
+  listSchema,
+  contractObject,
+  contractValue,
+  recordSchema,
+  ContractViolation,
+  parseAtomic,
+  parseCount,
+  parsePriceString,
+  parseUsdString,
+} from "@blast/core/modules/launchpad-contract/decimal.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
 import { CursorError, EVENT_CURSOR, compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
+import { parseInfraProvenance } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { RoutedRead } from "@blast/core/modules/launchpad-contract/read.ts";
 import { sectionFromRead, type Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import { readV1, type V1Answer } from "@blast/core/modules/launchpad-contract/v1.ts";
 import { COIN_TYPE, SUI_OBJECT_ID_PATTERN, SUI_OBJECT_ID_SOURCE } from "@blast/core/lib/sui/ids.ts";
 import { MIGRATOR_POOL_KEY, POOL_KEY, type Venue } from "./venues.ts";
 import type { TradeFees } from "./activity.ts";
+import { TRADE_MIN_USD, type TradeMinUsd } from "./trade-sizes.ts";
 
 /**
  * A migrated launch's durable market history from blast-infra's `/v1` (its
@@ -34,9 +47,8 @@ import type { TradeFees } from "./activity.ts";
  *   has its own native swap history and carries no V2 migration marker;
  *   `readMigratedChart` refuses a curve's venue page that lacks the curve's.
  * - Venue activity is the venue pool's own completed swaps, newest first.
- *   A trade carries its recorded fees in the asset charged and its immutable
- *   indexer labels: whale (a $10,000+ trade or a 3%+ holder) and top trader
- *   (one of the top 10 traders by all-time rank).
+ *   A trade carries its recorded fees in the asset charged and the
+ *   indexer's whale label.
  *
  * `readMigratedChart` reads both sources independently: a venue that is
  * unavailable (an outage, a refusal, a contract violation or an answer about
@@ -116,7 +128,6 @@ export type PoolTrade = Readonly<{
   digest: string;
   trader: string | null;
   whale?: true;
-  topTrader?: true;
   coinSwapAlternate?: true;
   side: "buy" | "sell";
   kind: string;
@@ -143,12 +154,22 @@ export type CoinCandlePage = Readonly<{ coinType: string; interval: CandleInterv
 
 export type PoolTradesPage = Readonly<{ poolKey: string; trades: readonly PoolTrade[] }>;
 
+/** Where a chart reads its trades: every pool of a coin, or one pool of a coin the indexer keeps no merged list for. */
+export type TradeSource = Readonly<{ coinType: string } | { poolKey: string }>;
+
+/**
+ * A source's newest trades of at least the size asked for, and how far back that list is complete: no such trade since
+ * `reachMs` is missing. Null when it goes back to the source's first trade.
+ */
+export type SizedTradesPage = Readonly<{ trades: readonly (PoolTrade & Readonly<{ poolKey: string }>)[]; reachMs: number | null }>;
+
 export type CandleRequest = Readonly<{ interval: CandleInterval; from?: number; to?: number; limit?: number }>;
-export type TradeRequest = Readonly<{ before?: string; limit?: number }>;
+export type TradeRequest = Readonly<{ before?: string; limit?: number; minUsd?: TradeMinUsd }>;
 
 const cursorSchema = z.string().regex(EVENT_CURSOR);
 const curveKeySchema = z.string().regex(CURVE_KEY);
 const venueKeySchema = z.string().regex(MIGRATOR_POOL_KEY);
+const poolKeySchema = z.string().regex(POOL_KEY);
 const digestSchema = z.string().regex(DIGEST);
 const traderSchema = z.string().regex(SUI_OBJECT_ID_PATTERN).nullable();
 
@@ -238,14 +259,28 @@ export function readCoinCandles(coinType: string, request: CandleRequest, depend
   return readV1("market", coinCandlesPath(coinType, request), (body) => parseCoinCandlePage(coinType, request.interval, body), dependencies);
 }
 
-/** The path of one page of a pool's trades, newest first, strictly before `before`. */
-export function poolTradesPath(poolKey: string, request: TradeRequest): string {
+function tradeQuery(request: TradeRequest): string {
   const params = new URLSearchParams({ limit: String(boundedLimit(request.limit, TRADE_PAGE)) });
   if (request.before !== undefined) {
     if (!matchesSchema(z.string().regex(EVENT_CURSOR), request.before)) throw new CursorError("before must be a trade cursor");
     params.set("before", request.before);
   }
-  return `${poolPath(poolKey)}/trades?${params.toString()}`;
+  if (request.minUsd !== undefined) {
+    if (!matchesSchema(z.literal(TRADE_MIN_USD), request.minUsd)) throw new CursorError(`min_usd must be one of ${TRADE_MIN_USD.join(", ")}`);
+    params.set("min_usd", String(request.minUsd));
+  }
+  return params.toString();
+}
+
+/** The path of one page of a pool's trades, newest first, strictly before `before`. */
+export function poolTradesPath(poolKey: string, request: TradeRequest): string {
+  return `${poolPath(poolKey)}/trades?${tradeQuery(request)}`;
+}
+
+/** The path of one page of a coin's trades on every pool, newest first. */
+export function coinTradesPath(coinType: string, request: TradeRequest): string {
+  if (!COIN_TYPE.test(coinType)) throw new CursorError("coin must be a canonical coin type");
+  return `/v1/coins/${coinType}/trades?${tradeQuery(request)}`;
 }
 
 function parseMarker(value: unknown, field: string): MigrationMarker | null {
@@ -376,10 +411,9 @@ function parseTradeIdentity(trade: Record<string, unknown>, poolKey: string, ven
   return { cursor: trade.cursor, digest: trade.digest };
 }
 
-/** The indexer labels this repo reads off a trade; other labels are ignored. */
+/** The one indexer label this repo reads off a trade. Smart Money is the site's own list of wallets, not a label. */
 function labelFlags(labels: unknown) {
-  const has = (label: string) => Array.isArray(labels) && labels.includes(label);
-  return { ...(has("whale") && { whale: true as const }), ...(has("top_trader") && { topTrader: true as const }) };
+  return Array.isArray(labels) && labels.includes("whale") ? { whale: true as const } : {};
 }
 
 function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string): PoolTrade {
@@ -423,20 +457,56 @@ function parseTrade(value: unknown, poolKey: string, venue: Venue, field: string
   };
 }
 
-/** A validated page of `poolKey`'s trades: its own, newest first. */
-export function parsePoolTradesPage(poolKey: string, body: unknown): PoolTradesPage {
-  const [venue] = splitKey(poolKey);
-  const answer = record(body, "body");
-  exactKeys(answer, ["trades"], "body", ["provenance", "archived_before"]);
-  const rows = answer.trades;
+/** A trades answer's rows, each read by `parse`, newest first. */
+function parseTradeRows<T extends PoolTrade>(rows: unknown, parse: (row: unknown, field: string) => T): readonly T[] {
   if (!matchesSchema(listSchema.max(TRADE_PAGE.max), rows)) throw new ContractViolation("trades", `must be a list of at most ${TRADE_PAGE.max}`);
-  const trades = rows.map((row, index) => parseTrade(row, poolKey, venue, `trades[${index}]`));
+  const trades = rows.map((row, index) => parse(row, `trades[${index}]`));
   trades.slice(1).forEach((trade, index) => {
     if (compareEventCursors(trade.cursor, trades[index].cursor) >= 0) {
       throw new ContractViolation(`trades[${index + 1}].cursor`, "trades run newest first");
     }
   });
-  return { poolKey, trades };
+  return trades;
+}
+
+/** A validated page of `poolKey`'s trades: its own, newest first. */
+export function parsePoolTradesPage(poolKey: string, body: unknown): PoolTradesPage {
+  const [venue] = splitKey(poolKey);
+  const answer = record(body, "body");
+  exactKeys(answer, ["trades"], "body", ["provenance", "archived_before"]);
+  return { poolKey, trades: parseTradeRows(answer.trades, (row, field) => parseTrade(row, poolKey, venue, field)) };
+}
+
+/** The time a read with a smallest size looked back to; null when it looked through every trade the engine serves, undefined from an engine that ignores the size. */
+function parseSearchedTo(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return value;
+  const place = record(value, "searched_to");
+  exactKeys(place, ["cursor", "timestamp_ms"], "searched_to");
+  if (!matchesSchema(cursorSchema, place.cursor)) throw new ContractViolation("searched_to.cursor", "must be a cursor");
+  return parseCount(place.timestamp_ms, "searched_to.timestamp_ms");
+}
+
+/** Since when `trades` is complete; null when it goes back to the source's first trade. */
+function tradesReach(answer: Record<string, unknown>, trades: readonly PoolTrade[], limit: number): number | null {
+  const searchedTo = parseSearchedTo(answer.searched_to);
+  const oldest = trades.at(-1)?.timestampMs;
+  // The read passed the archive's cut: trades before it are missing, also from a search that looked through all the rest.
+  if (answer.archived_before !== undefined) return oldest ?? parseInfraProvenance(answer.provenance).observedAt;
+  if (searchedTo !== undefined) return searchedTo;
+  // Without a search there is no gap between the rows: a page with more behind it is complete down to its oldest one.
+  return trades.length === limit ? oldest ?? null : null;
+}
+
+/** A validated page of `source`'s trades of at least the requested size, each with its pool. */
+export function parseSizedTradesPage(source: TradeSource, request: TradeRequest, body: unknown): SizedTradesPage {
+  const answer = record(body, "body");
+  exactKeys(answer, ["trades"], "body", ["provenance", "archived_before", "searched_to"]);
+  const trades = parseTradeRows(answer.trades, (row, field) => {
+    const named = contractValue(poolKeySchema, record(row, field).pool_key, `${field}.pool_key`, "must be a pool key");
+    const poolKey = "poolKey" in source ? source.poolKey : named;
+    return { ...parseTrade(row, poolKey, splitKey(poolKey)[0], field), poolKey };
+  });
+  return { trades, reachMs: tradesReach(answer, trades, boundedLimit(request.limit, TRADE_PAGE)) };
 }
 
 /** Reads one page of a pool's candles from blast-infra, validated, with its provenance. */
@@ -455,6 +525,16 @@ export function readPoolTrades(
   dependencies: MarketDataDependencies,
 ): Promise<RoutedRead<V1Answer<PoolTradesPage>>> {
   return readV1("market", poolTradesPath(poolKey, request), (body) => parsePoolTradesPage(poolKey, body), dependencies);
+}
+
+/** Reads `source`'s newest trades of at least `request.minUsd`, validated. */
+export function readSizedTrades(
+  source: TradeSource,
+  request: TradeRequest,
+  dependencies: MarketDataDependencies,
+): Promise<RoutedRead<V1Answer<SizedTradesPage>>> {
+  const path = "coinType" in source ? coinTradesPath(source.coinType, request) : poolTradesPath(source.poolKey, request);
+  return readV1("market", path, (body) => parseSizedTradesPage(source, request, body), dependencies);
 }
 
 /** A launch's recorded route: its curve, and the venue pool its migration recorded (null before). */

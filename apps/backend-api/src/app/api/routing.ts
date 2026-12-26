@@ -58,12 +58,12 @@ export function createBackendApi(dependencies: BackendApiDependencies) {
       );
     }
     if (path.startsWith(INTERNAL_READ_PREFIX + "/")) {
-      const outcome = await admission.admit(request, {
-        kind: "first-party",
+      const outcome = await admission.admitFirstParty(
+        request,
         client,
         gatewayAuthenticated,
         gateway,
-      });
+      );
       return outcome.kind === "admitted" ? reads.readFirstParty(outcome) : outcome.response;
     }
     return admission.claimUnspentProof(await refusePartnerRoute(request), gateway);
@@ -77,7 +77,7 @@ export function createBackendApi(dependencies: BackendApiDependencies) {
     if (!admission.recognizesPartners || !new URL(request.url).pathname.startsWith("/api/v1/")) {
       return null;
     }
-    const granted = await admission.admit(request, { kind: "partner", client, gateway });
+    const granted = await admission.grantPartner(request, client, gateway);
     if (granted.kind === "answered") {
       return { response: granted.response };
     }

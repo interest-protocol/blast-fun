@@ -1,12 +1,9 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
-import {
-  coinPriority,
-  coreCoin,
-  preferredCoins,
-} from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinPriority, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 
@@ -14,31 +11,34 @@ import { Combobox } from "#web/components/blast-ui/ComboboxParts.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { SEARCH_KEYBOARD } from "#web/components/blast-ui/kit/search-keyboard.ts";
 import clsx from "clsx";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CoinRowsLoading } from "./CoinRowsLoading";
 import { ClientOnly } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import { formatVestingAmount } from "@blast/core/modules/vesting/model.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
+import { CoinLine, useCopiedCoin } from "#web/components/blast-ui/CoinLine.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
-import { CoinTypeTag } from "#web/components/blast-ui/CoinTypeTag.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
-import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { isSmallBalance } from "@blast/core/modules/social/portfolio/small-balance.ts";
 import type { CoinSheetTrading } from "./SwapForm";
 import type { HoldingsLoader, HoldingsPage } from "./CoinBrowser";
 import {
+  rowMarks,
   withPreferredCoins,
   type WalletCoinCatalogPage,
   type WalletCoinView,
 } from "./coin-model";
 import styles from "./coins.module.css";
 import { CheckIcon, CloseIcon, SearchIcon } from "#web/components/blast-ui/Icons.tsx";
+import { presaleOf } from "./pay-route";
 import {
   canTrade,
+  fullName,
   noMatchText,
   pickerFigures,
   pickerGroups,
@@ -71,11 +71,14 @@ function mergeCoins(
 }
 
 // Move module and struct names are case-sensitive; only text searches can be folded.
-function coinSearchTerm(query: string, purpose: "swap" | "vesting"): string {
-  return purpose === "vesting" && query.includes("::")
+function coinSearchTerm(query: string, purpose: PickerPurpose): string {
+  return purpose !== "swap" && query.includes("::")
     ? query.trim()
     : pickerQuery(query);
 }
+
+/** `vesting` accepts every coin, whether or not it trades. `holders` lists only what `listCoins` answers, each with how many hold it. */
+type PickerPurpose = "swap" | "vesting" | "holders";
 
 type Group = Readonly<{ value: string; items: readonly WalletCoinView[] }>;
 
@@ -85,21 +88,22 @@ function eligible(
   purpose = "swap",
 ): boolean {
   return (
-    purpose === "vesting" ||
+    purpose !== "swap" ||
     (coin.metadataAvailable !== false &&
-      (canTrade(coin) || (allowPresales && coin.presale?.inPresale === true)))
+      (canTrade(coin) || (allowPresales && presaleOf(coin) !== null)))
   );
 }
 
-function pickerCopy(coin: WalletCoinView, allowPresales: boolean): string {
+/** What stands between the trader and this coin, before its name; the Presale badge already says that much. */
+function pickerNote(coin: WalletCoinView, allowPresales: boolean): string | null {
   if (coin.metadataAvailable === false) return "Metadata unavailable";
   if (coin.presale?.inPresale) {
-    if (!allowPresales) return "In presale · Selling unavailable";
+    if (!allowPresales) return "Selling unavailable";
     return coin.presale.quoteSymbol && coin.presale.quoteType
-      ? `In presale · Pay with ${coin.presale.quoteSymbol}`
-      : "In presale · View accepted payment coin";
+      ? `Pay with ${coin.presale.quoteSymbol}`
+      : "View accepted payment coin";
   }
-  return coin.presale?.trading === false ? "Not trading yet" : coin.symbol;
+  return coin.presale?.trading === false ? "Not trading" : null;
 }
 
 type TokenPickerProps = Readonly<{
@@ -112,23 +116,21 @@ type TokenPickerProps = Readonly<{
   listHoldings?: HoldingsLoader;
   onPick: (coin: WalletCoinView) => void;
   allowPresales?: boolean;
-  /** Vesting accepts every coin, independently of trading eligibility. */
-  purpose?: "swap" | "vesting";
+  purpose?: PickerPurpose;
   balancesKnown?: boolean;
   /** The wallet's balances are still being read (a failed read is not pending). */
   balancesPending?: boolean;
   /** Additional context-specific shortcuts, including a presale’s accepted asset. */
   quickChoices?: readonly WalletCoinView[];
   catalogCoins?: readonly WalletCoinView[];
-  /** Temporary live-event choices; retain normal eligibility and canonical-type deduplication. */
-  featuredCoins?: readonly WalletCoinView[];
-  children?: ReactNode;
 }>;
 
 function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string, cursor: string | null, revision: number) {
   const [remote, setRemote] = useState<Readonly<{
     term: string;
     coins: readonly WalletCoinView[];
+    /** The coins of every answer so far, the latest word on each. */
+    seen: readonly WalletCoinView[];
     failed: boolean;
     revision: number;
     cursor?: string | null;
@@ -156,6 +158,7 @@ function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string
                   cursor && current?.term === term
                     ? mergeCoins(current.coins, page?.coins ?? [])
                     : (page?.coins ?? []),
+                seen: mergeCoins(current?.seen ?? [], page?.coins ?? []),
                 failed: page === null,
                 cursor,
                 nextCursor: page?.nextCursor,
@@ -167,6 +170,7 @@ function usePickerCatalog(listCoins: TokenPickerProps["listCoins"], term: string
                 term,
                 revision,
                 coins: current?.term === term ? current.coins : [],
+                seen: current?.seen ?? [],
                 failed: true,
                 cursor,
                 message: publicErrorMessage(
@@ -209,10 +213,9 @@ export function TokenPicker(props: TokenPickerProps) {
   );
 }
 
-function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, purpose, quickChoices, wallet }: Readonly<{
+function PickerQuickChoices({ allowPresales, current, onPick, purpose, quickChoices, wallet }: Readonly<{
   allowPresales: boolean;
   current: TokenPickerProps["current"];
-  featuredCoins: readonly WalletCoinView[];
   onPick: TokenPickerProps["onPick"];
   purpose: NonNullable<TokenPickerProps["purpose"]>;
   quickChoices: readonly WalletCoinView[];
@@ -221,18 +224,12 @@ function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, pur
   const preferred = withPreferredCoins(wallet).filter(
     (coin) => coinPriority(coin.coinType) < preferredCoins().length,
   );
-  const featuredTypes = new Set(featuredCoins.map((coin) => coin.coinType));
-  const featuredOrder = new Map([...featuredTypes].map((type, index) => [type, index]));
-  const chips = mergeCoins(mergeCoins(preferred, quickChoices), featuredCoins)
-    .filter((coin) => (purpose === "vesting" || visibleInSwapPicker(coin)) && eligible(coin, allowPresales, purpose))
-    .sort((a, b) =>
-      (featuredOrder.get(a.coinType) ?? featuredOrder.size) -
-        (featuredOrder.get(b.coinType) ?? featuredOrder.size) ||
-      coinPriority(a.coinType) - coinPriority(b.coinType),
-    );
+  const chips = mergeCoins(preferred, quickChoices)
+    .filter((coin) => (purpose !== "swap" || visibleInSwapPicker(coin)) && eligible(coin, allowPresales, purpose))
+    .sort((a, b) => coinPriority(a.coinType) - coinPriority(b.coinType));
   if (
     current &&
-    (purpose === "vesting" || visibleInSwapPicker(current)) &&
+    (purpose !== "swap" || visibleInSwapPicker(current)) &&
     eligible(current, allowPresales, purpose) &&
     !chips.some((coin) => coin.coinType === current?.coinType)
   )
@@ -249,7 +246,6 @@ function PickerQuickChoices({ allowPresales, current, featuredCoins, onPick, pur
             coin.coinType === current?.coinType && styles.on,
           )}
           key={coin.key}
-          data-competition={featuredTypes.has(coin.coinType) || undefined}
           onClick={() => onPick(coin)}
         >
           <CoinMark coin={coin} size={18} />
@@ -281,9 +277,7 @@ export function TokenPickerBody({
   balancesKnown = false,
   balancesPending = false,
   quickChoices = [],
-  featuredCoins = [],
   catalogCoins = [],
-  children,
 }: TokenPickerProps) {
   const { hideSmallBalances } = useShellPrefs();
   const [query, setQuery] = useState("");
@@ -368,7 +362,7 @@ export function TokenPickerBody({
     : wallet;
   const listedWallet = holdings.filter(
     (coin) =>
-      purpose === "vesting" || (visibleInSwapPicker(coin) &&
+      purpose !== "swap" || (visibleInSwapPicker(coin) &&
         (coin.coinType === current?.coinType || !hideSmallBalances ||
           !isSmallBalance(coin.atoms, coin.metadataAvailable === false ? null : coin.decimals, coin.coinType))),
   );
@@ -376,7 +370,8 @@ export function TokenPickerBody({
     const more = remote?.term === term ? [...remote.coins, ...catalogCoins] : catalogCoins;
     return pickerGroups({
       wallet: listedWallet,
-      more: purpose === "vesting" ? more : more.filter(visibleInSwapPicker),
+      more: purpose !== "swap" ? more : more.filter(visibleInSwapPicker),
+      seen: remote?.seen,
       pins,
       query,
     });
@@ -418,9 +413,10 @@ export function TokenPickerBody({
             <SearchIcon />
           </span>
           <Combobox.Input
+            {...SEARCH_KEYBOARD}
             aria-label="Search coins"
             autoComplete="off"
-            maxLength={purpose === "vesting" ? 512 : 200}
+            maxLength={purpose !== "swap" ? 512 : 200}
             placeholder="Search name, ticker or coin type"
             ref={inputRef}
             render={<TextField />}
@@ -430,16 +426,14 @@ export function TokenPickerBody({
           {copyType.hint}
           {query ? <Combobox.Clear keepMounted render={<IconButton size="xs" aria-label="Clear coin search" title="Clear coin search"><CloseIcon /></IconButton>} tabIndex={0} /> : null}
         </FieldGroup>
-        <PickerQuickChoices
+        {purpose === "holders" ? null : <PickerQuickChoices
           allowPresales={allowPresales}
           current={current}
-          featuredCoins={featuredCoins}
           onPick={onPick}
           purpose={purpose}
           quickChoices={quickChoices}
           wallet={wallet}
-        />
-        {children}
+        />}
         <div className={styles.tpResults} ref={results}>
           <Combobox.List
             aria-label="Coins"
@@ -475,10 +469,8 @@ export function TokenPickerBody({
             loading={loading}
             failed={failed}
             message={remote?.message}
-            typeLine
           />
           <PickerMore
-            typeLine
             listHoldings={listHoldings}
             ownedReady={ownedReady}
             owned={owned}
@@ -504,6 +496,7 @@ export function TokenPickerBody({
             holdingsPending={Boolean(listHoldings) && !ownedReady}
             holdingsFailed={Boolean(listHoldings && ownedFailed)}
             query={query}
+            purpose={purpose}
             term={term}
           />
         </div>
@@ -512,18 +505,19 @@ export function TokenPickerBody({
   );
 }
 
-function PickerEmpty({ catalogPending, catalogFailed, hasMore, holdingsPending, holdingsFailed, query, term }: Readonly<{
+function PickerEmpty({ catalogPending, catalogFailed, hasMore, holdingsPending, holdingsFailed, purpose, query, term }: Readonly<{
   catalogPending: boolean;
   catalogFailed: boolean;
   hasMore: boolean;
   holdingsPending: boolean;
   holdingsFailed: boolean;
+  purpose: PickerPurpose;
   query: string;
   term: string;
 }>) {
   const settled = !catalogPending && !catalogFailed && !hasMore && !holdingsPending && !holdingsFailed;
   return <Combobox.Empty>
-    {settled && term !== "" ? <p className={styles.tpEmpty}>{noMatchText(query)}</p> : null}
+    {settled && term !== "" ? <p className={styles.tpEmpty}>{purpose === "holders" ? holdersMissing(term, query) : noMatchText(query)}</p> : null}
   </Combobox.Empty>;
 }
 
@@ -531,10 +525,9 @@ function PickerStatus({
   loading,
   failed,
   message,
-  typeLine,
-}: Readonly<{ loading: boolean; failed: boolean; message?: string; typeLine: boolean }>) {
+}: Readonly<{ loading: boolean; failed: boolean; message?: string }>) {
   return loading ? (
-    <CoinRowsLoading label="Loading more coins" typeLine={typeLine} />
+    <CoinRowsLoading label="Loading more coins" />
   ) : failed ? (
     <p className={styles.tpEmpty} role="status">
       {message ??
@@ -559,14 +552,11 @@ function PickerCoin({
   current: WalletCoinView | null;
   hidden: boolean;
   allowPresales: boolean;
-  purpose: "swap" | "vesting";
+  purpose: PickerPurpose;
   balanceKnown: boolean;
   balancePending: boolean;
   onPick: (coin: WalletCoinView) => void;
 }>) {
-  const figures = pickerFigures(coin, hidden);
-  // Vesting rows read like Swap's: core coins by name, every other coin with its address to tell twins apart.
-  const typed = !coreCoin(coin.coinType);
   return (
     <Combobox.Item
       disabled={!eligible(coin, allowPresales, purpose)}
@@ -575,7 +565,6 @@ function PickerCoin({
           styles.lrow,
           styles.coinRow,
           styles.tpRow,
-          typed && styles.typed,
           state.selected && styles.on,
           state.highlighted && styles.kb,
         )
@@ -585,32 +574,30 @@ function PickerCoin({
       }}
       value={coin}
     >
-      <span className={styles.pickerIdentity}>
-        <CoinIdentity coin={coin}>
-          {coin.presale?.inPresale ? (
-            <em className={styles.presaleBadge}>Presale</em>
-          ) : null}
-        </CoinIdentity>
-        {coreCoin(coin.coinType) ? (
-          <span>{coreCoin(coin.coinType)!.category}</span>
-        ) : null}
-        {purpose !== "vesting" &&
-        pickerCopy(coin, allowPresales) !== coin.symbol ? (
-          <span>{pickerCopy(coin, allowPresales)}</span>
-        ) : null}
-      </span>
+      <CoinLine coin={{ ...coin, name: fullName(coin) }} marks={rowMarks(coin)} note={purpose !== "swap" ? null : pickerNote(coin, allowPresales)} presale={coin.presale?.inPresale} />
       <span className={styles.v}>
-        {purpose === "vesting" ? <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} /> : <>
-          {figures.value === null ? null : <b className="num">{figures.value}</b>}
-          {figures.amount === null ? null : <span className="num">{figures.amount}</span>}
-        </>}
+        <PickerFigures balanceKnown={balanceKnown} balancePending={balancePending} coin={coin} hidden={hidden} purpose={purpose} />
       </span>
       <span className={styles.qtick}>
         {coin.coinType === current?.coinType ? <CheckIcon strokeWidth={2.6} /> : null}
       </span>
-      {/* Its own line across the row, under the name: on a phone the name column is too narrow for it. */}
-      {typed ? <CoinTypeLine coinType={coin.coinType} /> : null}
     </Combobox.Item>
+  );
+}
+
+function holdersMissing(term: string, query: string): string {
+  return term.startsWith("0x") ? "We don’t have this coin’s holders." : `No coin with a holder list matches “${query.trim()}”.`;
+}
+
+function PickerFigures({ balanceKnown, balancePending, coin, hidden, purpose }: Readonly<{ balanceKnown: boolean; balancePending: boolean; coin: WalletCoinView; hidden: boolean; purpose: PickerPurpose }>) {
+  if (purpose === "vesting") return <VestingBalance coin={coin} hidden={hidden} known={balanceKnown} pending={balancePending} />;
+  if (purpose === "holders") return <><b className="num">{(coin.holders ?? 0).toLocaleString("en-US")}</b><span>{coin.holders === 1 ? "holder" : "holders"}</span></>;
+  const figures = pickerFigures(coin, hidden);
+  return (
+    <>
+      {figures.value === null ? null : <b className="num">{figures.value}</b>}
+      {figures.amount === null ? null : <span className="num">{figures.amount}</span>}
+    </>
   );
 }
 
@@ -622,6 +609,7 @@ function PickerCoin({
 function useCopyHighlightedType() {
   const highlighted = useRef<WalletCoinView | null>(null);
   const toast = useToast();
+  const copied = useCopiedCoin();
   const hintId = useId();
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     const coin = highlighted.current;
@@ -634,7 +622,7 @@ function useCopyHighlightedType() {
     event.preventDefault();
     const failed = () => toast("Couldn’t copy the address.", { tone: "error" });
     try {
-      navigator.clipboard.writeText(coin.coinType).then(() => toast(`Copied ${coin.symbol} address`), failed);
+      navigator.clipboard.writeText(coin.coinType).then(() => copied(coin), failed);
     } catch {
       failed();
     }
@@ -644,19 +632,6 @@ function useCopyHighlightedType() {
     inputProps: { "aria-describedby": hintId, "aria-keyshortcuts": "Control+C Meta+C", onKeyDown },
     hint: <span className="sr-only" id={hintId}>Control or Command C copies the highlighted coin’s full address.</span>,
   };
-}
-
-/**
- * The coin's address, shortened, as the shared coin-type tag shows it everywhere, and a tap copies the
- * full coin type (a phone has no hover title). The tag sits inside a listbox option, so its press must not
- * also pick the coin: Base UI's item picks on click and, on iOS, on mouseup. Focus stays in the search input.
- */
-function CoinTypeLine({ coinType }: Readonly<{ coinType: string }>) {
-  return (
-    <span className={styles.pickerType}>
-      <CoinTypeTag coinType={coinType} tabIndex={-1} stopPropagation />
-    </span>
-  );
 }
 
 function VestingBalance({ coin, hidden, known, pending }: Readonly<{ coin: WalletCoinView; hidden: boolean; known: boolean; pending: boolean }>) {
@@ -670,7 +645,7 @@ function VestingBalance({ coin, hidden, known, pending }: Readonly<{ coin: Walle
 
 function usePickerHoldings(
   listHoldings: HoldingsLoader | undefined,
-  purpose: "swap" | "vesting",
+  purpose: PickerPurpose,
   ownedPage: number,
   term: string,
   hideSmallBalances: boolean,
@@ -740,7 +715,6 @@ function usePickerHoldings(
 }
 
 function PickerMore({
-  typeLine,
   listHoldings,
   ownedReady,
   owned,
@@ -754,8 +728,6 @@ function PickerMore({
   remote,
   setCursor,
 }: Readonly<{
-  /** The loaded rows can show a coin type line: the loading rows hold it. */
-  typeLine: boolean;
   listHoldings?: HoldingsLoader;
   ownedReady: boolean;
   owned: ReturnType<typeof usePickerHoldings>;
@@ -775,10 +747,10 @@ function PickerMore({
   return (
     <>
       {listHoldings && !ownedReady ? (
-        <CoinRowsLoading label="Loading your coins" typeLine={typeLine} />
+        <CoinRowsLoading label="Loading your coins" />
       ) : null}
       {ownedReady && owned?.error ? (
-        <p className={styles.tpEmpty} role="alert">{owned.error}</p>
+        <p className={styles.tpEmpty} role="alert"><DiagnosticText message={owned.error} /></p>
       ) : null}
       {ownedReady &&
       owned?.data &&
@@ -831,7 +803,7 @@ function availableGroups(
   listed: ReturnType<typeof pickerGroups>,
   allowPresales: boolean,
   limit: number,
-  purpose: "swap" | "vesting",
+  purpose: PickerPurpose,
 ): readonly Group[] {
   const available = listed
     .map((group) => ({

@@ -82,7 +82,12 @@ export function valueCommitments(
   positions: readonly ValuedPosition[],
   prices: Partial<Record<PortfolioBalanceCoin, PortfolioPrice>>,
   nowMs: number,
-): Readonly<{ commitments: PortfolioCommitments; pricesAsOfMs: number | null }> {
+): Readonly<{
+  commitments: PortfolioCommitments;
+  pricesAsOfMs: number | null;
+  exact: Readonly<{ committed: Exact; claimable: Exact }>;
+  complete: Readonly<{ committed: boolean; claimable: boolean }>;
+}> {
   let pricesAsOfMs: number | null = null;
   let hasPricedHoldings = false;
   const sums = { committed: ZERO, claimable: ZERO };
@@ -102,6 +107,12 @@ export function valueCommitments(
   const committedSubcent = subcent(sums.committed, committed);
   const claimableSubcent = subcent(sums.claimable, claimable);
   return {
+    // The unrounded sums and each category's completeness, for a caller comparing two valuations of
+    // the same positions: reading the cents on both sides of a ratio leaves the rounding inside the
+    // comparison, which reported 100.1% for a $20.005 commitment that exactly doubled, and -60%
+    // where sub-cent sides had moved -33%.
+    exact: { committed: sums.committed, claimable: sums.claimable },
+    complete: { committed: complete.committed, claimable: complete.claimable },
     commitments: {
       ...(hasPricedHoldings && committed === "0.00" && claimable === "0.00" ? { has_priced_holdings: true } : {}),
       committed_usd: complete.committed ? committed : null,

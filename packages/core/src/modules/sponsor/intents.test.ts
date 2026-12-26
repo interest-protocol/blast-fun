@@ -6,6 +6,7 @@ import {
   hasDailySponsorshipLimit,
   namesPresale,
   PUBLIC_SPONSOR_INTENTS,
+  recordsBudgetAttempt,
   recordsCommit,
   recoversByKey,
   signingCheck,
@@ -15,22 +16,22 @@ import {
 } from "./intents.ts";
 
 // Today's behaviour, one row per intent: public route, policy, names a presale, storage cap,
-// daily sponsorship limits, signing check, keyed recovery, commit record after success.
+// daily sponsorship limits, signing check, keyed recovery, recorded budget attempt, commit record after success.
 const EXPECTED: Record<SponsorIntent, readonly unknown[]> = {
-  commit: [true, "presale", true, true, true, { identity: true, pauseBit: "Commit" }, false, true],
-  claim: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false],
-  settle: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false],
-  cancel: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false],
-  reward_claim: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false],
-  withdraw: [true, "withdraw", false, true, false, { identity: false }, false, false],
-  trade: [false, "trusted", false, false, false, { identity: true, pauseBit: null }, false, false],
-  bridge_out: [false, "bridge_out", false, true, false, { identity: false }, true, false],
-  create: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
-  vesting: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
-  creator_caps: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
-  launch_claim: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false],
-  promote: [false, "withdraw", false, true, false, { identity: false }, true, false],
-  coin_name: [false, "withdraw", false, true, false, { identity: false }, true, false],
+  commit: [true, "presale", true, true, true, { identity: true, pauseBit: "Commit" }, false, false, true],
+  claim: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false, false],
+  settle: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false, false],
+  cancel: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false, false],
+  reward_claim: [true, "presale", true, true, true, { identity: true, pauseBit: null }, false, false, false],
+  withdraw: [true, "withdraw", false, true, false, { identity: false }, false, false, false],
+  trade: [false, "trusted", false, false, false, { identity: true, pauseBit: null }, false, false, false],
+  bridge_out: [false, "bridge_out", false, true, false, { identity: false }, true, true, false],
+  create: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false, false],
+  vesting: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false, false],
+  creator_caps: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false, false],
+  launch_claim: [false, "trusted", false, false, true, { identity: true, pauseBit: null }, false, false, false],
+  promote: [false, "withdraw", false, true, false, { identity: false }, true, false, false],
+  coin_name: [false, "withdraw", false, true, false, { identity: false }, true, false, false],
 };
 
 test("each intent uses its configured sponsorship policy", () => {
@@ -45,6 +46,7 @@ test("each intent uses its configured sponsorship policy", () => {
         hasDailySponsorshipLimit(intent),
         signingCheck(intent),
         recoversByKey(intent),
+        recordsBudgetAttempt(intent),
         recordsCommit(intent),
       ],
       EXPECTED[intent],

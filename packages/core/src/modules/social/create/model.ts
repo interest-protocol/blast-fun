@@ -1,8 +1,9 @@
 import { z } from "zod";
 
 import { exactDecimal, groupedExact, numShortExact } from "@blast/core/lib/exact-amount.ts";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { short } from "@blast/core/lib/compact-dollars.ts";
+import { pctText } from "@blast/core/lib/format.ts";
 import { MAX_VESTING_DURATION_MS } from "@interest-protocol/blast-sdk";
 import { VESTING_UNITS, vestingDurationMs } from "@blast/core/modules/social/contracts/vesting.ts";
 import {
@@ -48,7 +49,7 @@ import {
   type CreateVenue,
 } from "@blast/core/modules/social/contracts/create.ts";
 import { bareTelegram, bareXHandle, normalizeSaleLink, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
-import { isReservedCoinIdentity } from "@blast/core/modules/social/create/reserved-coins.ts";
+import { COIN_PACKAGE_WORD_ISSUE, isCoinPackageWord, isReservedCoinIdentity } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 
 /**
@@ -154,15 +155,7 @@ export function nearestTierFee(venue: CreateVenue, fee: number): number {
 
 // ---- formats the messages use ----
 
-/** BPS as the design's percent: `19%`, `0.5%`, `12.35%`. */
-export function pctText(bps: number): string {
-  return `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
-}
-
 const count = (value: number) => value.toLocaleString("en-US");
-
-
-const ZERO_ADDRESS = /^0x0{64}$/i;
 
 export const sumBps = (shares: readonly { bps: number }[]): number => shares.reduce((sum, share) => sum + (share.bps || 0), 0);
 
@@ -186,6 +179,7 @@ export function draftShort(draft: Pick<CreateDraft, "quote_type">, amount: numbe
   const digits = amount < 1 ? 4 : 2;
   const value = exactDecimal(Math.max(0, amount).toFixed(digits));
   if (value === null) return `0 ${quote.symbol}`;
+  if (value.n === 0n && amount > 0) return `<0.0001 ${quote.symbol}`;
   return `${amount < 100 ? groupedExact(value, digits) : numShortExact(value)} ${quote.symbol}`;
 }
 
@@ -199,10 +193,17 @@ function ratioOf(text: string): Ratio | null {
   return { n: BigInt(match[1] + fraction), d: 10n ** BigInt(fraction.length) };
 }
 
-/** Whether `wallets` at `each` reach `target`, exactly: 333.4 × 3 is 1,000.2, not the float's 1,000.1999…. */
-function reaches(each: number, wallets: number, target: number): boolean {
+/** What `wallets` at `each` raise against `target`, exactly: 333.4 × 3 is 1,000.2, not the float's 1,000.1999…. Below 0 falls short, above 0 goes over. */
+export function capacityAgainst(each: number, wallets: number, target: number): number {
   const [cap, goal] = [ratioOf(String(each)), ratioOf(String(target))];
-  return cap !== null && goal !== null && cap.n * BigInt(Math.trunc(wallets)) * goal.d >= goal.n * cap.d;
+  if (cap === null || goal === null) return -1;
+  const difference = cap.n * BigInt(Math.trunc(wallets)) * goal.d - goal.n * cap.d;
+  if (difference === 0n) return 0;
+  return difference > 0n ? 1 : -1;
+}
+
+function reaches(each: number, wallets: number, target: number): boolean {
+  return capacityAgainst(each, wallets, target) >= 0;
 }
 
 /** `ratio` rounded half up to a whole number. */
@@ -329,7 +330,19 @@ export type IssueContext = Readonly<{
 }>;
 
 /**
- * The design's `crIssues`, in its order and words, plus the contract's own
+ * A list that cannot reach the target, when nobody else can join later: it can only end in refunds. Create asks this
+ * before the first signature, so a coin that is already published can always finish. The servers cut a cap to the cent,
+ * so one more cent is counted for each wallet.
+ */
+export function allowlistReachIssue(draft: CreateDraft, allowlist: CreateAllowlistSummary | null): CreateIssue | null {
+  if (draft.eligibility !== "allowlist" || draft.lift || !(draft.target > 0) || !allowlist || !allowlistFitsQuote(allowlist.quote_type, draft.quote_type)) return null;
+  if (reaches(Number((allowlist.max_cap + 0.01).toFixed(2)), allowlist.leaf_count, draft.target)) return null;
+  return { section: "join", path: "allowlist", message: `The list only raises ${draftShort(draft, allowlist.max_cap * allowlist.leaf_count)}` };
+}
+
+/**
+ * Every message fits one line under its field on the narrowest phone, because the line it takes is kept for it.
+ * The design's `crIssues`, in its order, plus the contract's own
  * limits the design leaves to the chain: a supply whose atoms fit in a u64,
  * a dollar bound, no zero address, a vesting bound, and a pool tier the venue
  * offers. An empty list means the form is complete.
@@ -363,10 +376,13 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
 
   function tokenIdentity() {
     if (!draft.name.trim()) add("token", "name", "Add a name");
-    else if (isReservedCoinIdentity(draft.name)) add("token", "name", "This name is reserved for an existing coin. Choose another name.");
+    else if (isReservedCoinIdentity(draft.name)) add("token", "name", "This name belongs to another coin");
     if (!draft.symbol) add("token", "symbol", "Add a ticker");
-    else if (isReservedCoinIdentity(draft.symbol)) add("token", "symbol", "This ticker is reserved for an existing coin. Choose another ticker.");
+    else if (isReservedCoinIdentity(draft.symbol)) add("token", "symbol", "This ticker belongs to another coin");
     else if (!/^[A-Z0-9]{2,10}$/.test(draft.symbol)) add("token", "symbol", "Use 2 to 10 letters or digits");
+    // The coin's Move module is named after the ticker, and a Move name starts with a letter.
+    else if (/^[0-9]/.test(draft.symbol)) add("token", "symbol", "Start with a letter");
+    else if (isCoinPackageWord("presale", draft.symbol)) add("token", "symbol", COIN_PACKAGE_WORD_ISSUE);
   }
 
   function tokenAndLinks() {
@@ -377,8 +393,8 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
 
     // R3-25: every link is optional; a wrong one is named in its own section.
     for (const [key, message] of LINK_CHECKS) if (!normalizeSaleLink(draft[key]).ok) add("links", key, message);
-    if (!normalizeXHandle(draft.x_handle).ok) add("links", "x_handle", "X handles are up to 15 letters, digits or _");
-    if (!normalizeTelegram(draft.telegram).ok) add("links", "telegram", "Telegram names are 5 to 32 letters, digits or _");
+    if (!normalizeXHandle(draft.x_handle).ok) add("links", "x_handle", "X: up to 15 letters, digits or _");
+    if (!normalizeTelegram(draft.telegram).ok) add("links", "telegram", "Telegram: 5 to 32 letters, digits or _");
     if (!(draft.target > 0)) add("raise", "target", "Set a target");
     else if (draft.target > presaleMaxTarget(draft.quote_type)) {
       const quote = draftQuote(draft);
@@ -399,18 +415,14 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
     if (draft.eligibility === "open") {
       if (!(draft.wallet_cap > 0)) add("join", "wallet_cap", "Set a limit per wallet");
       if (!(draft.min_commitment > 0)) add("join", "min_commitment", "Set a minimum");
-      else if (draft.min_commitment > draft.wallet_cap) add("join", "min_commitment", "The minimum is above the limit per wallet");
+      else if (draft.min_commitment > draft.wallet_cap) add("join", "min_commitment", "The minimum is above the maximum");
       if (!(draft.max_wallets >= 1 && draft.max_wallets <= CREATE_MAX_WALLETS)) add("join", "max_wallets", `Allow 1 to ${count(CREATE_MAX_WALLETS)} wallets`);
       else if (draft.min_commitment > 0 && draft.target > 0 && !reaches(draft.min_commitment, draft.max_wallets, draft.target)) {
-        add("join", "reach", `At the minimum, ${count(draft.max_wallets)} wallets raise only ${draftShort(draft, draft.min_commitment * draft.max_wallets)}`);
+        add("join", "reach", `These wallets can only raise ${draftShort(draft, draft.min_commitment * draft.max_wallets)}`);
       }
     } else if (!draft.allowlist_id || !allowlist) add("join", "allowlist", "Upload the allowlist");
     // R3-42: a list's caps are in the coin it was uploaded for; a draft that now raises another coin needs a new one.
     else if (!allowlistFitsQuote(allowlist.quote_type, draft.quote_type)) add("join", "allowlist", `Upload the allowlist again, in ${draftQuote(draft).symbol}`);
-    // Nobody else can join later, so a list this small can only end in refunds.
-    else if (!draft.lift && draft.target > 0 && !reaches(allowlist.max_cap, allowlist.leaf_count, draft.target)) {
-      add("join", "allowlist", `At the most, ${count(allowlist.leaf_count)} wallets raise only ${draftShort(draft, allowlist.max_cap * allowlist.leaf_count)}`);
-    }
 
   }
 
@@ -419,20 +431,21 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
       const { bound, slots } = liftSlots(draft, allowlist);
       const least = Math.max(1, bound);
       if (!(draft.lift_max_wallets >= least && draft.lift_max_wallets <= CREATE_MAX_WALLETS)) {
-        add("join", "lift_max_wallets", draft.lift_max_wallets > CREATE_MAX_WALLETS ? `Allow at most ${count(CREATE_MAX_WALLETS)} wallets` : `Allow at least ${count(least)} wallets, as many as before`);
+        add("join", "lift_max_wallets", draft.lift_max_wallets > CREATE_MAX_WALLETS ? `Allow at most ${count(CREATE_MAX_WALLETS)} wallets` : `Allow at least ${count(least)} wallets`);
       } else if (!(draft.lift_min > 0)) add("join", "lift_min", "Set a minimum");
       else if (draft.target > 0 && !reaches(draft.lift_min, slots, draft.target)) {
-        add("join", "lift_reach", `At the minimum, the open slots raise only ${draftShort(draft, draft.lift_min * slots)}`);
+        add("join", "lift_reach", `These wallets can only raise ${draftShort(draft, draft.lift_min * slots)}`);
       }
     }
 
   }
 
-  function recipientAddressIssue(address: string, label: string, name: string, whose: string, seen: ReadonlySet<string>): string | null {
-    if (!isWholeSuiAddressInput(address)) return address ? `${whose} address isn't a Sui address` : `Add ${label ? whose : "a"} Sui address`;
-    else if (ZERO_ADDRESS.test(address)) return `${whose} address can't be zero`;
-    else if (seen.has(address)) return `${name} repeats another address`;
-    return null;
+  function recipientAddressIssue(address: string, label: string, seen: ReadonlySet<string>): string | null {
+    const whose = label ? `: ${label}` : "";
+    if (!address) return `Add ${label ? `${label}'s` : "a"} Sui address`;
+    const problem = payeeProblem(address);
+    if (problem) return `${problem}${whose}`;
+    return seen.has(address) ? `Wallet used twice${whose}` : null;
   }
 
   function validateVesting(row: CreateDraft["buyer_vesting"], path: string, section: CreateSection) {
@@ -441,7 +454,7 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
       else if (!Number.isSafeInteger(row.duration) || !(row.duration > 0)) add(section, path, "Set how long it vests");
       else if (!Number.isSafeInteger(row.cliff) || row.cliff < 0) add(section, path, "Set a cliff of zero or more");
       else if (vestingDurationMs(row.cliff, row.cliff_unit) > vestingDurationMs(row.duration, row.duration_unit)) add(section, path, "The cliff is longer than the vesting");
-      else if (vestingDurationMs(row.duration, row.duration_unit) > MAX_VESTING_DURATION_MS) add(section, path, "The vesting duration exceeds the contract's limit");
+      else if (vestingDurationMs(row.duration, row.duration_unit) > MAX_VESTING_DURATION_MS) add(section, path, "The vesting is longer than the limit");
     }
   }
 
@@ -452,13 +465,11 @@ export function draftIssues(draft: CreateDraft, context: IssueContext): CreateIs
       // OA-14: the creator's own fee row cannot be removed, so a 0% share means "nothing for me", not an error.
       if (self) return;
       const label = row.label.trim();
-      const name = label || "Each recipient";
       const address = row.address.trim().toLowerCase();
-      const whose = `${name}'s`;
-      const addressIssue = recipientAddressIssue(address, label, name, whose, seen);
+      const addressIssue = recipientAddressIssue(address, label, seen);
       if (addressIssue !== null) add(section, `${key}.${index}.address`, addressIssue);
       seen.add(address);
-      if (!(row.bps > 0)) add(section, `${key}.${index}.bps`, `Give ${label || "it"} a share, or remove it`);
+      if (!(row.bps > 0)) add(section, `${key}.${index}.bps`, label ? `Add a share for ${label}` : "Add a share");
       if ("vest" in row) validateVesting(row, `${key}.${index}.vest`, section);
     });
   }
@@ -647,4 +658,3 @@ export function parseDraft(value: unknown): CreateDraft {
 export function sameDraft(a: CreateDraft, b: CreateDraft): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
-

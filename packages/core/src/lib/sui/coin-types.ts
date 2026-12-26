@@ -3,6 +3,14 @@ import { normalizeStructTag, SUI_TYPE_ARG } from "@mysten/sui/utils";
 /** SUI's coin type, normalized (`0x0…02::sui::SUI`). */
 export const SUI_COIN_TYPE = normalizeStructTag(SUI_TYPE_ARG);
 
+/**
+ * SUI a wallet keeps back for network fees when it spends its SUI (0.02 SUI;
+ * a transfer costs about a tenth of it). The server never routes a wallet's
+ * SUI below it, even when Blast pays the step's gas (`launch/route.ts`).
+ * The web's withdraw sheet still keeps its own copy (`coins/coin-model.ts`).
+ */
+export const SUI_FEE_RESERVE_ATOMS = 20_000_000n;
+
 /** Mainnet native USDC's coin type, normalized. */
 export const USDC_COIN_TYPE = "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC";
 

@@ -18,7 +18,7 @@ function breakable(preview: string): ReactNode {
   })];
 }
 
-export function CopyAddress({ value, label, copyLabel, name, className, inline, title, fullValueTip, tabIndex, stopPropagation }: Readonly<{
+export function CopyAddress({ value, label, copyLabel, name, className, inline, title, fullValueTip }: Readonly<{
   value: string;
   label?: string;
   copyLabel: string;
@@ -30,8 +30,6 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
   title?: boolean;
   /** Reveal the exact clipboard value on hover and keyboard focus without expanding the label. */
   fullValueTip?: boolean;
-  tabIndex?: number;
-  stopPropagation?: boolean;
 }>) {
   // A wallet reads as its short address; a coin type adds the part that tells it from other coins in its package.
   const preview = shortCoinType(value);
@@ -46,8 +44,6 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
       className={clsx(styles.control, inline && styles.inline, inline && title && styles.title, className)}
       failureMessage="Couldn’t copy the address."
       label={`${prefix}${name ?? preview}. ${copyLabel}`}
-      tabIndex={tabIndex}
-      stopPropagation={stopPropagation}
       title={inline ? value : copyLabel}
       tip={fullValueTip ? value : undefined}
       onCopy={async () => {

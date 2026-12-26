@@ -106,15 +106,15 @@ export function commitAvailabilityOf(
  */
 export function commitOffLine(reasons: readonly CommitBlocker[]): string {
   if (reasons.includes("presale_not_deployed")) {
-    return "Blasting opens once the sale contract is live on Sui mainnet. Nothing is sent until then.";
+    return "Buying opens once the sale contract is live on Sui mainnet. Nothing is sent until then.";
   }
   if (reasons.includes("wallet_missing"))
     return "Your Blast wallet is still being set up. Try again in a moment.";
   if (reasons.includes("allowlist_unavailable"))
-    return "This sale’s allowlist could not be read, so blasting is off for a moment.";
+    return "This sale’s allowlist could not be read, so buying is off for a moment.";
   if (reasons.includes("swap_unavailable"))
     return "A swap into this sale’s coin is unavailable or the quote changed. Refresh the quote or pay with the coin it raises in.";
-  return "Blasting isn’t available for this sale yet.";
+  return "Buying isn’t available for this sale yet.";
 }
 
 /**

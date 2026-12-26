@@ -7,8 +7,8 @@ import { encodeCoinWire } from "@blast/core/modules/launchpad-coin/wire.ts";
 import { parseCoinPageKey } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { readCoinTypeIdentity, readPresalePageAlias } from "@blast/server/modules/launchpad-coin/resolve.ts";
 import { settledAll } from "@blast/server/lib/settled-all.ts";
-import { readLaunchDetails } from "@blast/server/modules/social/launch/details.ts";
-import { readLaunchVerifiedTeam } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { readLaunchDetails, withOfficialX } from "@blast/server/modules/social/launch/details.ts";
+import { readLaunchCoinTrust } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { readCoinPage } from "@blast/server/modules/launchpad-coin/read.ts";
 import { coinCreatorName, coinPageDependencies, coinPageExplorer } from "@blast/server/modules/launchpad-coin/runtime.ts";
 import type { PrivateHandlers } from "./handler.ts";
@@ -20,7 +20,7 @@ export function coinPageReadHandler(dependencies: {
   configured: typeof coinPageDependencies;
   explorer: typeof coinPageExplorer;
   details?: typeof readLaunchDetails;
-  verified?: typeof readLaunchVerifiedTeam;
+  trust?: typeof readLaunchCoinTrust;
   creatorName?: typeof coinCreatorName;
 } = {
   read: readCoinPage,
@@ -28,7 +28,7 @@ export function coinPageReadHandler(dependencies: {
   configured: coinPageDependencies,
   explorer: coinPageExplorer,
   details: readLaunchDetails,
-  verified: readLaunchVerifiedTeam,
+  trust: readLaunchCoinTrust,
   creatorName: coinCreatorName,
 }) {
   async function launch(launchId: string): Promise<CoinPageTransfer> {
@@ -39,14 +39,15 @@ export function coinPageReadHandler(dependencies: {
       const creatorName = creator ? await dependencies.creatorName?.(creator).catch(() => null) : null;
       return creatorName ? { ...read, page: { ...read.page, creatorName } } : read;
     });
-    const [read, explorer, details, verified] = await settledAll([
+    const [read, explorer, launchDetails, trust] = await settledAll([
       readWithCreator, dependencies.explorer(),
       dependencies.details?.(launchId).catch(() => null) ?? Promise.resolve(null),
-      // The mark is extra: a failed probe shows the page without it.
-      dependencies.verified?.(launchId).catch(() => false) ?? Promise.resolve(false),
+      // The mark and the official X link are extra: a failed probe shows the page without them.
+      dependencies.trust?.(launchId).catch(() => null) ?? Promise.resolve(null),
     ]);
     return {
-      read, explorer, details, ...(verified ? { verifiedTeam: true as const } : {}),
+      read, explorer, details: withOfficialX(launchDetails, trust?.officialX ?? null),
+      ...(trust?.verified ? { verifiedTeam: true as const } : {}),
       browserMarket: configured.market ? { expected: configured.market.expected } : null,
     };
   }

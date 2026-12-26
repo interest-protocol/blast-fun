@@ -9,7 +9,7 @@ export type ProvenanceRecord = Readonly<{
   network: string | null;
   /** Package ID or deployment fingerprint the facts were read from. */
   deployment: string | null;
-  /** Last checkpoint the source had processed. */
+  /** Last checkpoint the source had processed. Data only: never shown on screen. */
   checkpoint: string | null;
   /** ISO 8601 time the source observed the facts. */
   observedAt: string | null;
@@ -28,7 +28,7 @@ export function provenanceRecord(provenance: Provenance): ProvenanceRecord {
 }
 
 export type ProvenanceItem = Readonly<{
-  term: "Network" | "Deployment" | "Checkpoint" | "Observed" | "Lag";
+  term: "Network" | "Deployment" | "Observed" | "Lag";
   value: string;
   /** The whole value when `value` abbreviates it. */
   full?: string;
@@ -61,11 +61,6 @@ function describeDeployment(deployment: string | null): ProvenanceItem {
   };
 }
 
-function describeCheckpoint(checkpoint: string | null): ProvenanceItem {
-  if (!checkpoint || !/^\d+$/.test(checkpoint)) return { term: "Checkpoint", value: UNKNOWN };
-  return { term: "Checkpoint", value: BigInt(checkpoint).toLocaleString("en-US") };
-}
-
 function describeObserved(observedAt: string | null): ProvenanceItem {
   const time = Date.parse(observedAt ?? "");
   if (!Number.isFinite(time)) return { term: "Observed", value: UNKNOWN };
@@ -81,7 +76,6 @@ export function describeProvenance(record: ProvenanceRecord): ProvenanceItem[] {
   return [
     { term: "Network", value: record.network ? `Sui ${record.network}` : UNKNOWN },
     describeDeployment(record.deployment),
-    describeCheckpoint(record.checkpoint),
     describeObserved(record.observedAt),
     { term: "Lag", value: formatLag(record.lagMs) },
   ];

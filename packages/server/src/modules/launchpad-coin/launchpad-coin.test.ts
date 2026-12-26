@@ -1,3 +1,4 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -132,6 +133,18 @@ const ROUTE: RecordedRoute = { venue: "bluefin", tickSpacing: 60, feeRate: 3000n
 function freshAt(lifecycle: LaunchLifecycle, route: RecordedRoute = ROUTE): FreshLaunch {
   return { status: "read", launch: decodeLaunchObject(launchObjectFixture(lifecycle)), route, readAtMs: NOW };
 }
+
+test("test launch IDs stay hidden with only the index or only the node available", async () => {
+  const fresh = freshAt("live");
+  assert.equal(fresh.status, "read");
+  for (const quoteType of TEST_SUI_COIN_TYPES) {
+    const body = curvePoolBody("live", NOW);
+    Object.assign(body.pool as object, { quote: quoteType });
+    const read = (deps: ReturnType<typeof dependencies>) => readCoinPage(COIN_FIXTURE.launchId, deps);
+    assert.deepEqual(await read(dependencies({ [CURVE_PATH]: { status: 200, body } })), { kind: "not-found" });
+    assert.deepEqual(await read(dependencies({}, { ...fresh, launch: { ...fresh.launch, quoteType } })), { kind: "not-found" });
+  }
+});
 
 test("a launch the node shows but blast-infra has not indexed yet keeps its page", async () => {
   const read = await readCoinPage(COIN_FIXTURE.launchId, dependencies({}, freshAt("live")));

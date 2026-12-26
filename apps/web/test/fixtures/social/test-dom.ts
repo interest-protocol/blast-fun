@@ -277,6 +277,17 @@ export function installTestDom(url = "http://127.0.0.1/"): TestDom {
   return { window, document: window.document } as TestDom;
 }
 
+/** What holds the page behind still: an open sheet's mark (`sheet-layers.ts`), a kit window's own style, or both. */
+export function pageHolds(): Readonly<{ sheet: boolean; window: boolean }> {
+  const { body } = globalThis.document;
+  return { sheet: body.hasAttribute("data-sheet-open"), window: body.style.overflowY === "hidden" };
+}
+
+export function pageHeld(): boolean {
+  const { sheet, window } = pageHolds();
+  return sheet || window;
+}
+
 /** Whether a press on the main button would not run its action: it is off, or it says what is in the way. */
 export function isOff(button: Element | null): boolean {
   if (button === null) throw new Error("no button to read");

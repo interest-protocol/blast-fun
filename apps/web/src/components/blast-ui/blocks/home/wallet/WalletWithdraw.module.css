@@ -1,17 +1,3 @@
-/* The query, loading rows and empty message share a single reserved list area. */
-.results {
-  block-size: min(21.25rem, 45dvh);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-[data-blast-ui] .results :global(.ws-cl) {
-  max-block-size: none;
-  margin-inline: 0;
-  overflow: visible;
-}
-
 /* The sending wallet, on the amount's left edge. */
 .from { justify-self: start; align-self: start; }
 /*
@@ -20,9 +6,31 @@
  * Three names, to outrank the kit's own height whichever loads last.
  */
 .line.line.line { min-block-size: 5rem; }
+/*
+ * A phone's sheet stands on the screen's foot with the button last in it, so the sentence grows upward and the button
+ * stays under the thumb: there it takes room only once it has something to say.
+ */
+[data-blast-ui] :global(.k-sheet) .line.line.line { min-block-size: 0; }
+[data-blast-ui] :global(.k-sheet) .line:empty { margin-block-end: -.75rem; }
 .address { display: block; color: var(--ink); font-family: var(--mono); font-weight: 500; overflow-wrap: anywhere; }
 /* What leaves and that it can't be undone, always beside the button that sends it. */
 .send { display: flex; flex-direction: column; gap: .75rem; }
+/* A field in use stops above that button and its four lines, in whichever box the form scrolls. */
+[data-blast-ui] :is(:global(.k-sheet), :global(.k-dialog), :global(.ws-pn)):has(.send) { scroll-padding-block-end: 11rem; }
+/* Firefox before 121 has no :has(). */
+@supports not selector(:has(*)) { .to input { scroll-margin-block-end: 11rem; } }
+/*
+ * Over a keyboard or in a short window four empty lines would cover the address field, so they come with the address.
+ * Under this height the form scrolls even without them, so the button stands on the panel's foot either way: it never moves.
+ */
+@container (height < 22rem) {
+  .line.line.line { min-block-size: 0; }
+}
+
+/* A strip too low for the address, its warning, the button and a field at once: they scroll together, still side by side. */
+@container (height < 16rem) {
+  .send.send:has(.address) { position: static; }
+}
 
 /* Sent: Done keeps a full tap target beside View transaction, or takes its own row on a 320px phone. */
 .sent { flex-wrap: wrap; }

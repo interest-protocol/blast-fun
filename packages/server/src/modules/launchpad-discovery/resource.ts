@@ -2,7 +2,7 @@ import type { LegacyDiscoveryMarket } from "@blast/core/modules/launchpad-discov
 import { handleFeaturedRequest, type FeatureReader, type SharedRead } from "./featured.ts";
 import { handleBondingRequest, handleGraduatedMarketCapRequest } from "./bonding.ts";
 import { GRADUATED_MARKET_CAP_CATALOG } from "@blast/core/modules/launchpad-discovery/bonding.ts";
-import { verifiedTeamOf, type VerifiedReader } from "./verified.ts";
+import { coinMarksOf, type VerifiedReader } from "./verified.ts";
 import { z } from "zod";
 import { CREATE_TEST_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
@@ -192,6 +192,6 @@ export async function handleDiscoveryRequest(
       { holders: launch.holders ?? null, market: launch.market ?? null },
     ]),
   );
-  const body: DiscoveryResponse = { view, section, metrics, ...openingRoundsOf(answer.launches), ...(await verifiedTeamOf(data.rows, readVerified)) };
+  const body: DiscoveryResponse = { view, section, metrics, ...openingRoundsOf(answer.launches), ...(await coinMarksOf(data.rows, readVerified)) };
   return withCachePolicy(request, "chain-derived", publicJson(body));
 }

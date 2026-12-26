@@ -39,15 +39,18 @@ export function parseSearch(params: URLSearchParams): Search | null {
 }
 
 /** Only chain identities leave this read. No lookup of people, linked wallets or private account data. */
-export async function searchPage(db: ReadableDatabase, { by, value, after }: Search) {
+export async function searchPage(db: ReadableDatabase, { by, value, after }: Search, projection: "full" | "balances" = "full") {
+  // The scanner only reads public balances. Its reader cannot access private launch drafts.
+  const developer = projection === "full" ? DEVELOPER : "NULL::text";
+  const joins = projection === "full" ? DEVELOPER_JOINS : "";
   const ready = await db.read<{ ready: boolean }>(`SELECT ${VESTING_READY} AS ready`);
   if (!ready.rows[0]?.ready) throw new VestingReadError("index_unavailable");
   const args = by === "all" ? [] : by === "type" ? [value, value.replace(/^0x0+(?=[0-9a-f])/, "0x")] : [value];
   args.push(after);
   const { rows } = await db.read<Row>(
-    `SELECT ${COLUMNS}, ${DEVELOPER} AS developer
+    `SELECT ${COLUMNS}, ${developer} AS developer
      FROM chain_read_v1.utility_vesting_schedules s
-     ${DEVELOPER_JOINS}
+     ${joins}
      WHERE ${FILTERS[by]} AND s.schedule_id > $${args.length} AND ${COVERED}
      ORDER BY s.schedule_id LIMIT ${PAGE_SIZE + 1}`, args,
   );
@@ -56,11 +59,11 @@ export async function searchPage(db: ReadableDatabase, { by, value, after }: Sea
   if (by !== "type" || after || !next) return { schedules, next };
   // The coin page must not infer the developer's role or a total from just the first page.
   const aggregate = await db.read<{ made: boolean; receives: boolean; remaining: string }>(
-    `SELECT coalesce(bool_or(${DEVELOPER}=s.creator), false) AS made,
-            coalesce(bool_or(${DEVELOPER}=s.beneficiary), false) AS receives,
+    `SELECT coalesce(bool_or(${developer}=s.creator), false) AS made,
+            coalesce(bool_or(${developer}=s.beneficiary), false) AS receives,
             coalesce(sum(s.total-s.released),0)::text AS remaining
        FROM chain_read_v1.utility_vesting_schedules s
-       ${DEVELOPER_JOINS}
+       ${joins}
       WHERE ${FILTERS.type} AND s.status='active' AND s.released<s.total AND ${COVERED}`,
     args.slice(0, 2),
   );

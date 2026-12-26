@@ -6,7 +6,7 @@ import {
   HOLDER_HEALTH_STATEMENT_TIMEOUT_MS,
   knownTraderStatsOf,
   readHolderHealth,
-  type HolderHealthRow,
+  type HolderHealthSqlRow,
 } from "@blast/server/modules/social/home/trader-stats.ts";
 import {
   APP_HOME_LAUNCHES_WINDOW,
@@ -16,7 +16,11 @@ import {
   socialHomePath,
   withHomeDiscoverDetails,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import {
+  HOME_TRENDING_SEED_QUERY,
+  isLiveTrendingSeed,
+} from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import {
   onePassAtATime,
   PublisherBusyError,
@@ -184,12 +188,47 @@ test("the published board answers the exact live Launches read, from a server re
   // Trending's browser reads keep Dev's own read; only its server render takes the seed.
   assert.equal(servesDevHomeSnapshot("trending", trending, proof("ssr-read"), "dev"), true);
   assert.equal(servesDevHomeSnapshot("trending", trending, proof("browser"), "dev"), false);
+  // Each copy answers its own request, and no other filter takes either.
+  assert.equal(
+    isLiveTrendingSeed(trending, true),
+    true,
+    "the site asks for the five-minute volume",
+  );
+  assert.equal(isLiveTrendingSeed(trending), false);
+  const plain = new URL(trending);
+  plain.searchParams.delete("recent_volume");
+  assert.deepEqual([isLiveTrendingSeed(plain), isLiveTrendingSeed(plain, true)], [true, false]);
+  for (const base of [trending, plain]) {
+    for (const [name, value] of [
+      ["community_only", "1"],
+      ["sort", "trending"],
+      ["unknown", "1"],
+    ] as const) {
+      const other = new URL(base);
+      other.searchParams.append(name, value);
+      assert.equal(servesDevHomeSnapshot("trending", other, proof("ssr-read"), "dev"), false, name);
+    }
+  }
+});
+
+test("the publisher's real pools accept a Render URL and stay read-only", async () => {
+  const url = new URL(
+    "postgresql://blast_reader:fixture@dpg-test-a.virginia-postgres.render.com:5432/market?sslmode=verify-full",
+  );
+  const options: unknown[] = [];
+  const source = openDevHomePublisherSource(url, (...args) => {
+    const pool = createRuntimePool(...args);
+    options.push(pool.options.options);
+    return pool;
+  });
+  await source?.close();
+  assert.deepEqual(options, Array(2).fill("-c default_transaction_read_only=on"));
 });
 
 const publisherUrl = new URL("postgresql://publisher.invalid/published");
 const devUrl = new URL("postgresql://ordinary-dev.invalid/dev");
 
-function holderFixture(row?: HolderHealthRow, beforeRead = async () => {}) {
+function holderFixture(row?: HolderHealthSqlRow, beforeRead = async () => {}) {
   const calls = { reads: 0, closed: 0 };
   const client = Object.assign(new EventEmitter(), {
     release: () => {},
@@ -217,7 +256,8 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
   const coin = { coin_type: coinType, presale_id: null, pool_id: null, launch_id: null };
   const row = {
     coin_type: coinType,
-    top10: "300",
+    tracked: false,
+    top: ["300"],
     dev: null,
     dev_balance: null,
     dev_sold: false,
@@ -229,7 +269,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
       await release.promise;
     }
   });
-  const dev = holderFixture({ ...row, top10: null });
+  const dev = holderFixture({ ...row, top: null });
   const byReplica = new Map([
     [publisherUrl.href, published],
     [devUrl.href, dev],
@@ -252,7 +292,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
         (startBy) =>
           ctx.boundedRead(
             HOLDER_HEALTH_STATEMENT_TIMEOUT_MS,
-            (db) => readHolderHealth(db, coins, 1),
+            (db) => readHolderHealth(db, coins, { marketCheckpoint: 1 }),
             startBy,
           ),
         ms,
@@ -268,8 +308,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
       "the first frame asks for what the browser's path asks for",
     );
     const publisherRows = await read(context, [coin], 500);
-    const snapshot = { checkpoint: 1, startedAtMs: 1 };
-    const supply = context.holderHealth.supply(coinType, "1000", snapshot);
+    const supply = context.holderHealth.supply(coinType, "1000");
     assert.equal(
       knownTraderStatsOf(publisherRows?.get(coinType), supply, null, 1)?.top10_bps,
       3_000,
@@ -277,7 +316,7 @@ test("the Trending seed uses holder rows and held supply from the publisher repl
 
     paused = true;
     const stale = await read(context, [coin, { ...coin, coin_type: "0x2::new::NEW" }], 0);
-    const heldSupply = context.holderHealth.supply(coinType, null, snapshot);
+    const heldSupply = context.holderHealth.supply(coinType, null);
     assert.equal(knownTraderStatsOf(stale?.get(coinType), heldSupply, null, 1)?.top10_bps, 3_000);
     assert.equal(dev.calls.reads, 1);
   } finally {

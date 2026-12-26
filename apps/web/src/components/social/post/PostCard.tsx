@@ -148,7 +148,7 @@ function wellOf(post: PostView): ReactNode {
   return (
     <PositionWell compact href={presaleHref(presale.presale_id)} label={[`$${presale.symbol}`, presale.name].join(", ")}
       position={{
-        mark: <PresaleMark coinType={presale.coin_type} presaleId={presale.presale_id} size={34} src={presale.icon_url} />,
+        mark: <PresaleMark coinType={presale.coin_type} presaleId={presale.presale_id} symbol={presale.symbol} size={34} src={presale.icon_url} />,
         title: <span className="ticker">{`$${presale.symbol}`}</span>,
         sub: presale.name,
         stats,
@@ -168,7 +168,7 @@ function thesisIdentity(post: PostView, item: FeedItem, callsign?: string) {
   };
   const href = presaleHref(coin.presale_id);
   return {
-    avatar: <Link aria-label={coin.name} className={styles.lead} href={href}><PresaleMark coinType={coin.coin_type} presaleId={coin.presale_id} size={34} src={coin.icon_url} /></Link>,
+    avatar: <Link aria-label={coin.name} className={styles.lead} href={href}><PresaleMark coinType={coin.coin_type} presaleId={coin.presale_id} symbol={coin.symbol} size={34} src={coin.icon_url} /></Link>,
     author: <Link href={href}>{coin.name} · {"$"}{coin.symbol}</Link>,
     verified: coin.verified_team === true,
     well: profileStats(post),
@@ -195,7 +195,7 @@ function Lead({ post }: Readonly<{ post: PostView }>) {
   if (lead.kind === "presale") {
     return (
       <Link aria-label={lead.presale.name} className={styles.lead} href={presaleHref(lead.presale.presale_id)}>
-        <PresaleMark badge coinType={lead.presale.coin_type} presaleId={lead.presale.presale_id} size={34} src={lead.presale.icon_url} />
+        <PresaleMark badge coinType={lead.presale.coin_type} presaleId={lead.presale.presale_id} symbol={lead.presale.symbol} size={34} src={lead.presale.icon_url} />
       </Link>
     );
   }

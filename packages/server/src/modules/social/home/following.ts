@@ -6,7 +6,7 @@ import { assertChainReadThroughViews } from "@blast/core/modules/database/module
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { toUsd } from "@blast/core/modules/social/items/decimal.ts";
-import { verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
+import { postQuantumCoinSql, verifiedTeamSql } from "@blast/server/modules/social/read-model/verified-team.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
 
 import {
@@ -201,7 +201,7 @@ async function readFollowingPreview(
   return { mode: "preview", window: request.window, clock_ms: bounds.clockMs, previews, as_of: asOf };
 }
 
-type TapeRow = EventRow & Readonly<{ market_cap_usd: string | null; account_id: string | null; actor: string; presale_id: string | null; sale_token: string; sale_symbol: string; sale_name: string; sale_icon_url: string | null; lifecycle: string; verified_team: boolean }>;
+type TapeRow = EventRow & Readonly<{ market_cap_usd: string | null; account_id: string | null; actor: string; presale_id: string | null; sale_token: string; sale_symbol: string; sale_name: string; sale_icon_url: string | null; lifecycle: string; verified_team: boolean; post_quantum?: string | null }>;
 
 /**
  * The tape: the newest `HOME_TAPE_LIMIT` events by the people the viewer
@@ -223,7 +223,7 @@ async function readFollowingTape(
     w.market_cap_usd::text AS market_cap_usd,
     EXISTS (SELECT 1 FROM social_whys wy WHERE wy.entry_id = 'a:' || w.activity_id AND wy.state = 'active') AS has_why,
     s.presale_id, s.coin_type AS sale_token, s.sale_symbol, s.sale_name, s.sale_icon_url, s.lifecycle,
-    ${verifiedTeamSql("s.presale_id", "s.coin_type")} AS verified_team
+    ${verifiedTeamSql("s.presale_id", "s.coin_type")} AS verified_team, ${postQuantumCoinSql("s.coin_type")} AS post_quantum
   FROM home_who w JOIN home_sales s ON s.source_id = w.sale
   WHERE w.account_id IS NOT NULL
   ORDER BY ${ROW_ORDER("w")}
@@ -235,7 +235,7 @@ async function readFollowingTape(
     const event = eventOf(row);
     const actor = actorOf({ account_id: row.account_id, wallet: row.actor }, people.identities);
     if (!event || actor.type !== "account") return [];
-    return [{ ...event, actor, coin: { presale_id: row.presale_id, coin_type: row.sale_token, ...coinLabel({ coinType: row.sale_token, symbol: row.sale_symbol, name: row.sale_name }), icon_url: row.sale_icon_url || null, ...(row.verified_team ? { verified_team: true } : {}), lifecycle: row.lifecycle }, market_cap_usd: row.market_cap_usd === null ? null : toUsd(row.market_cap_usd) }];
+    return [{ ...event, actor, coin: { presale_id: row.presale_id, coin_type: row.sale_token, ...coinLabel({ coinType: row.sale_token, symbol: row.sale_symbol, name: row.sale_name }), icon_url: row.sale_icon_url || null, ...(row.verified_team ? { verified_team: true } : {}), ...(row.post_quantum ? { post_quantum: row.post_quantum } : {}), lifecycle: row.lifecycle }, market_cap_usd: row.market_cap_usd === null ? null : toUsd(row.market_cap_usd) }];
   });
   return { mode: "tape", window: request.window, clock_ms: bounds.clockMs, events, as_of: asOf };
 }

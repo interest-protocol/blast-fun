@@ -7,8 +7,8 @@ import { MemoryRateLimiter } from "@blast/core/modules/web-security/route-limits
 import { SOCIAL_WALLET_PATH, socialWalletCoinSchema } from "@blast/core/modules/social/contracts/coins.ts";
 import { coinLabel } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { socialTradeCoinSchema } from "@blast/core/modules/social/contracts/trades.ts";
-import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
-import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
+import { installCoinCatalog, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { LISTED_COIN_ROWS, listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialCoinsRoutes } from "@blast/server/modules/social/coins/route.ts";
 import { transferVerdict, type TransferRow } from "@blast/server/modules/social/coins/transfers.ts";
@@ -24,31 +24,39 @@ const USDC = PORTFOLIO_COIN_TYPES.usdc;
 const QUOTE = `0x${"0".repeat(63)}3::usd::USD`;
 const ROW: Pick<TransferRow, "sender" | "recipient" | "coin_type" | "amount"> = { sender: SENDER, recipient: RECIPIENT, coin_type: USDC, amount: "100000000" };
 
+const origin = "https://blast.fun";
+const now = 1_790_000_000_000;
+const down = () => { throw new Error("Unavailable"); };
+
+/** A route kit whose every bearer token is one signed-in account. */
+const signedInKit = () => createSocialRouteKit({
+  expectedOrigin: origin,
+  verifyAccessToken: async () => ({ appId: "test", expiration: now + 1000, issuedAt: now, issuer: "privy.io", sessionId: "test", userId: "did:privy:wallet-test" }),
+  accounts: {
+    resolve: async () => ({ account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "wallet_test", display_name: null, avatar_url: null, x_handle: null, verified: false, onboarding: { shown: false, completed: false }, privacy: "public", sharing_since_ms: null }),
+    resolveWallet: async () => null,
+  },
+  limiter: new MemoryRateLimiter(),
+  tradingVisible: () => true,
+  primary: down,
+  metricSampleRate: 0,
+});
+
 test("the authenticated exact wallet route distinguishes balance, zero and read failure without a wallet listing", async () => {
-  const origin = "https://blast.fun";
-  const now = 1_790_000_000_000;
   let address: string | null = SENDER;
   let value = "95240600";
   let exactReads = 0;
   let listingReads = 0;
-  let metadataReads = 0;
+  let eligibilityReads = 0;
   const started = Promise.withResolvers<void>();
-  const down = () => { throw new Error("Unavailable"); };
   const routes = createSocialCoinsRoutes({
-    kit: createSocialRouteKit({
-      expectedOrigin: origin,
-      verifyAccessToken: async () => ({ appId: "test", expiration: now + 1000, issuedAt: now, issuer: "privy.io", sessionId: "test", userId: "did:privy:wallet-test" }),
-      accounts: {
-        resolve: async () => ({ account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "wallet_test", display_name: null, avatar_url: null, x_handle: null, verified: false, onboarding: { shown: false, completed: false }, privacy: "public", sharing_since_ms: null }),
-        resolveWallet: async () => null,
-      },
-      limiter: new MemoryRateLimiter(),
-      tradingVisible: () => true,
-      primary: down,
-      metricSampleRate: 0,
-    }),
+    kit: signedInKit(),
     blastWallet: async () => address,
-    database: () => { metadataReads += 1; return down(); },
+    database: () => ({ read: async <Row extends import("pg").QueryResultRow>(sql: string) => {
+      eligibilityReads += 1;
+      assert.match(sql, /SELECT 1 WHERE/);
+      return { rows: [{} as Row], rowCount: 1, command: "SELECT", oid: 0, fields: [] };
+    } }),
     fullnode: () => ({
       async listBalances() { listingReads += 1; return down(); },
       async getBalance(input) {
@@ -105,7 +113,35 @@ test("the authenticated exact wallet route distinguishes balance, zero and read 
   assert.equal((await missing.json()).error.code, "blast_wallet_missing");
   assert.equal(exactReads, 5);
   assert.equal(listingReads, 0);
-  assert.equal(metadataReads, 0);
+  assert.equal(eligibilityReads, 5);
+});
+
+test("the wallet route sends the check only to a list read that asks for it", async () => {
+  const joey = `0x${"70".repeat(32)}::joey::JOEY`;
+  const routes = createSocialCoinsRoutes({
+    kit: signedInKit(),
+    blastWallet: async () => SENDER,
+    database: () => ({
+      read: async (sql: string) => ({ rows: sql.includes("social_coin_trust") ? [{ presale_id: null, sale_token: joey, verified: true }] : [] }),
+    } as unknown as ReadableDatabase),
+    fullnode: () => ({
+      listBalances: async () => ({ balances: [{ coinType: joey, balance: "5" }], hasNextPage: false, cursor: null }),
+      getBalance: async () => ({ balance: { balance: "0" } }),
+    }),
+    transactions: down,
+    now: () => now,
+  });
+  const read = (query: string) => routes.wallet(new Request(`${origin}${SOCIAL_WALLET_PATH}${query}`, { headers: { Authorization: "Bearer test" } }), testClient());
+  const checked = async (query: string) => {
+    const { coins } = await (await read(query)).json() as { coins: readonly { coin_type: string; verified_team?: boolean }[] };
+    const held = coins.find((coin) => coin.coin_type === joey);
+    assert.ok(held, query);
+    return held.verified_team;
+  };
+  assert.equal(await checked("?marks=1"), true);
+  assert.equal(await checked("?marks=1&page=1"), true);
+  assert.equal(await checked("?page=1"), undefined);
+  assert.equal((await read("?identity=1&marks=1")).status, 400);
 });
 
 test("a withdrawal is confirmed only when the Blast wallet sent exactly the amount of the coin to the recipient", () => {
@@ -234,6 +270,25 @@ test("any coin metadata keeps the wallet readable: long logos dropped, text cut 
   assert.equal(coins.find((coin) => coin.coin_type === brook)?.icon_url, "https://i.blast.test/brook.png");
   // A curated coin falls back to its curated logo.
   assert.equal(coins.find((coin) => coin.coin_type === buck.coinType)?.icon_url, buck.logoUrl);
+});
+
+test("the wallet marks a coin our list or the admin website verified, only for a page that asks, and never a coin launched as SUI", async () => {
+  const launchedSui = `0x${"5a".repeat(32)}::sui::SUI`;
+  const joey = `0x${"70".repeat(32)}::joey::JOEY`;
+  const db = {
+    read: async (sql: string) => ({ rows: sql.includes("social_coin_trust") ? [{ presale_id: null, sale_token: joey, verified: true }] : [] }),
+  } as unknown as ReadableDatabase;
+  const held = new Map([[PORTFOLIO_COIN_TYPES.sui, 1n], [launchedSui, 1n], [joey, 1n]]);
+  try {
+    installCoinCatalog(LISTED_COIN_ROWS.map((row) => (row.symbol === "SUI" ? { ...row, verified_team: true } : row)));
+    const coins = await walletCoins(db, held, 0, { marks: true });
+    assert.deepEqual(coins.filter((coin) => coin.verified_team).map((coin) => coin.coin_type), [PORTFOLIO_COIN_TYPES.sui, joey]);
+    assert.ok(coins.some((coin) => coin.coin_type === launchedSui));
+    // An open page from before the field refuses the whole wallet over a key it does not know.
+    assert.equal((await walletCoins(db, held, 0)).some((coin) => "verified_team" in coin), false);
+  } finally {
+    installCoinCatalog(LISTED_COIN_ROWS);
+  }
 });
 
 test("a held coin type the wire cannot carry is left out instead of failing the wallet read", async () => {

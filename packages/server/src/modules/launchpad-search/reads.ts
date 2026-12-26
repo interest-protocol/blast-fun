@@ -1,4 +1,4 @@
-import { TEST_SUI_COIN_TYPES_SQL } from "@blast/server/modules/social/read-model/blast-launch-coins.ts";
+import { liveOriginSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 
@@ -34,7 +34,7 @@ const TIERS: Readonly<Record<LaunchGroup, readonly LaunchMatchKind[]>> = {
 
 const IDENTITY = `p.pool_id AS launch_id, ${LAUNCH_IDENTITY_COLUMNS}`;
 const LAUNCH_OF_COIN = `JOIN chain_read_v1.pools p ON p.coin_type = c.coin_type AND p.venue = 'blast_curve'`;
-const PUBLIC_LAUNCH = `c.coin_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}) AND coalesce(p.quote_type NOT IN (${TEST_SUI_COIN_TYPES_SQL}), true)`;
+const PUBLIC_LAUNCH = liveOriginSql("c.coin_type", "p.quote_type");
 
 /** Text in the query's search form, in SQL: NFKC, lower case, single spaces, trimmed. */
 function searchForm(expression: string): string {

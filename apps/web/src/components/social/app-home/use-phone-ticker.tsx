@@ -1,12 +1,17 @@
 "use client";
 
+import { useContext } from "react";
+
+import { ownKeys } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import { PaidTrending } from "#web/components/blast-ui/blocks/home/PaidMark.tsx";
 import { PhoneTicker, type PhoneTickerLeader } from "#web/components/blast-ui/blocks/home/phone/PhoneTicker.tsx";
 import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
+import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 
 import { useTapeNames } from "../buy-alerts/tape-names";
 import { NEW_POSTS_POLL_MS } from "../home/feed-freshness";
+import { SocialAccountContext } from "../use-social-account";
 import { followingColumn } from "./app-home-following";
 import { liveFigures } from "./app-home-model.ts";
 import { homeCoinView } from "./home-coin-view";
@@ -23,6 +28,13 @@ function leaderOf(coin: AppHomeCoin, rank: number, nowMs: number): PhoneTickerLe
   return { key, rank, symbol, name, href, logo, toneKey: coin.coin_type, change: topTenMove(coin, figures, nowMs), opening: view };
 }
 
+/** The tape drops the viewer's own trades by their wallets. Until those are read, any trade may be theirs, so none shows while balances hide. */
+function useTradesHeld(): boolean {
+  const { amountsHidden } = useShellPrefs();
+  const own = ownKeys(useContext(SocialAccountContext));
+  return amountsHidden && own === null;
+}
+
 /** The strip under the phone's header on every screen: the newest trade or market event, else Home's Top 10. */
 export function usePhoneTicker({ nowMs, live }: Readonly<{ nowMs: number; live: boolean }>) {
   // The kept trade is held here, above the tabs; every board updates it through the history it hands back.
@@ -30,7 +42,7 @@ export function usePhoneTicker({ nowMs, live }: Readonly<{ nowMs: number; live: 
   useHomeMarketTicker(tradeHistory, live);
   // A trade by any public Blast account carries their callsign on the ticker.
   const tapeNames = useTapeNames();
-  const trade = tickerTrade(keptTrade, tapeNames);
+  const trade = useTradesHeld() ? null : tickerTrade(keptTrade, tapeNames);
   // A market event the lane feed found (a coin bonding, a buy rush...) holds the pill for its moment.
   const hint = useTickerHint();
   // Read even while a trade holds the slot: when its timer runs out the Top 10 is there, and Trending's own read

@@ -164,7 +164,7 @@ function event(name: "Bought" | "Sold" | "OpeningRoundJoined" | "OpeningRoundSet
 }
 
 /** The `Bought` a curve purchase emits. */
-function boughtEvent(sender: string, preview: ReturnType<typeof previewBuy>): SuiClientTypes.Event {
+export function boughtEvent(sender: string, preview: ReturnType<typeof previewBuy>): SuiClientTypes.Event {
   const payload = launchpadEventBcs.Bought.serialize({
     launch_id: TRADE_LAUNCH_ID,
     quote_in: preview.quoteInGross,
@@ -179,6 +179,23 @@ function boughtEvent(sender: string, preview: ReturnType<typeof previewBuy>): Su
     real_quote_reserve: preview.realQuoteReserveAfter,
   });
   return event("Bought", sender, payload.toBytes());
+}
+
+/** The `Sold` a curve sale emits. */
+export function soldEvent(sender: string, preview: ReturnType<typeof previewSell>): SuiClientTypes.Event {
+  const payload = launchpadEventBcs.Sold.serialize({
+    launch_id: TRADE_LAUNCH_ID,
+    meme_in_gross: preview.memeInGross,
+    pending_burn: preview.pendingBurnDelta,
+    quote_out_gross: preview.quoteOutGross,
+    protocol_meme_fee: preview.memeFee,
+    creator_meme_fee: 0n,
+    protocol_quote_fee: preview.quoteFee,
+    creator_quote_fee: 0n,
+    meme_reserve: preview.memeReserveAfter,
+    real_quote_reserve: preview.realQuoteReserveAfter,
+  });
+  return event("Sold", sender, payload.toBytes());
 }
 
 /** The pure `u64` an argument names, when it names one. */
@@ -476,19 +493,7 @@ export function createTradeFixtureChain(overrides: Partial<TradeFixtureState> = 
       state.sui[owner] = suiOf(owner) + preview.quoteOutNet;
       state.version += 1;
     }
-    const payload = launchpadEventBcs.Sold.serialize({
-      launch_id: TRADE_LAUNCH_ID,
-      meme_in_gross: preview.memeInGross,
-      pending_burn: preview.pendingBurnDelta,
-      quote_out_gross: preview.quoteOutGross,
-      protocol_meme_fee: preview.memeFee,
-      creator_meme_fee: 0n,
-      protocol_quote_fee: preview.quoteFee,
-      creator_quote_fee: 0n,
-      meme_reserve: preview.memeReserveAfter,
-      real_quote_reserve: preview.realQuoteReserveAfter,
-    });
-    return { status: { success: true, error: null }, events: [event("Sold", owner, payload.toBytes())] };
+    return { status: { success: true, error: null }, events: [soldEvent(owner, preview)] };
   }
 
   function executeTrade(data: TransactionData, sender: string): Landed {
