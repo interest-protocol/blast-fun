@@ -7,6 +7,7 @@ import { useContext, useLayoutEffect, useRef, type ReactNode } from "react";
 import { CopyAddress } from "../../../CopyAddress.tsx";
 import type { HomeWallet } from "../../../portfolio.ts";
 import { useHeightSettle } from "../../../feedback-motion.ts";
+import { noReturn } from "../../../kit/dialog-parts.ts";
 import { KitDialog, KitDialogHeader, KitDialogPopup, KitDialogTitle } from "../../../kit/KitDialog.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
 import type { WalletTab } from "./wallet-icons.tsx";
@@ -32,6 +33,8 @@ export type WalletDialogProps = Readonly<{
   onTab: (tab: WalletTab) => void;
   /** Named above the panel. Null while it is read: its line keeps its place. */
   activeWallet?: HomeWallet | null;
+  /** Where the focus goes on closing ({@link useWalletReturnFocus}). */
+  finalFocus?: WalletReturnFocus;
   /** The picked tab's panel: {@link WalletDeposit}, {@link WalletWithdraw} or the Bridge panel. */
   children: ReactNode;
 }>;
@@ -40,13 +43,12 @@ export type WalletDialogProps = Readonly<{
  * The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdraw and Bridge
  * tabs, opened from the footer's funds buttons. The panel under the tabs is the picked tab's.
  */
-export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, children }: WalletDialogProps) {
+export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, finalFocus, children }: WalletDialogProps) {
   const panel = useHeightSettle<HTMLDivElement>(tab, { pick: dialogOf });
-  const finalFocus = useReturnFocus(open);
   const offered = useContext(WalletTabs);
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
-      <KitDialogPopup className={clsx(kitSlots.walletDialog, styles.dialog, tab === "bridge" && styles.bridge)} finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
+      <KitDialogPopup className={clsx(kitSlots.walletDialog, styles.dialog, tab === "bridge" && styles.bridge)} finalFocus={open ? noReturn : finalFocus} id="wal-sheet" initialFocus={focusTab}>
         <KitDialogTitle hidden>{WALLET_TAB_LABEL[tab]}</KitDialogTitle>
         <KitDialogHeader className={kitSlots.walletHeader}>
           <SegTabs aria-label="Wallet" className={kitSlots.walletTabs} items={TABS.filter(({ value }) => offered.includes(value))} onValueChange={onTab} value={tab} />
@@ -69,11 +71,13 @@ export function ActiveWalletLine({ wallet }: Readonly<{ wallet: HomeWallet | nul
   );
 }
 
+export type WalletReturnFocus = () => HTMLElement | true;
+
 /**
  * Where focus goes when the wallet closes: back to what opened it while that is still on the page, else
- * the header balance pill, never the page body.
+ * the header balance pill, never the page body. The host asks: its loading window and the real one are one opening.
  */
-function useReturnFocus(open: boolean): () => HTMLElement | true {
+export function useWalletReturnFocus(open: boolean): WalletReturnFocus {
   const opener = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!open) return;

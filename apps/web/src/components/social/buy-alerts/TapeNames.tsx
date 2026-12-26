@@ -1,16 +1,13 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
-import { SOCIAL_FOLLOWING_WALLETS_PATH, socialFollowingWalletsSchema } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 import { useDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
-import { queryKeys } from "#web/lib/query/keys.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
 import { useViewerStateStore } from "../ViewerState";
-import { callSocialApi, type TokenSource } from "../social-api";
-import { EXPIRE_EVERY_MS, FOLLOWING_WALLETS_STALE_MS, LOOKUP_SPREAD_MS, LOOKUP_SWEEP_MS, LOOKUP_TIMEOUT_MS, LOOKUP_WAIT_MS, nameReadWait } from "./tape-name-pacing.ts";
+import type { TokenSource } from "../social-api";
+import { useFollowingWallets } from "./following-wallets.ts";
+import { EXPIRE_EVERY_MS, LOOKUP_SPREAD_MS, LOOKUP_SWEEP_MS, LOOKUP_TIMEOUT_MS, LOOKUP_WAIT_MS, nameReadWait } from "./tape-name-pacing.ts";
 import { loadTraderName, TraderNameMissing, TraderNameRefused } from "./trader-name-read.ts";
 import { expireTapeNames, failTapeName, forgetFollowedName, forgetFollowedNames, learnTapeName, missTapeName, refuseTapeName, setFollowedNames, setTapeNamesEnabled, subscribeTapeNameWants, tapeNamesWanted, wantsSellReturn } from "./tape-names";
 
@@ -75,23 +72,10 @@ export function TapeNames({ account, read: readName = loadTraderName }: Readonly
   read?: typeof loadTraderName;
 }>) {
   const { buyAlerts } = useDevicePrefs();
-  const client = useAppQueryClient();
   const viewer = useViewerStateStore();
   const accountId = account?.accountId ?? null;
   const getAccessToken = account?.getAccessToken;
-  const read = useQuery({
-    queryKey: queryKeys.me.followingWallets(accountId ?? undefined),
-    queryFn: async ({ signal }) => {
-      const result = await callSocialApi({ getAccessToken: getAccessToken!, signal }, SOCIAL_FOLLOWING_WALLETS_PATH, { method: "GET" }, socialFollowingWalletsSchema);
-      if (result.status !== "ok") throw new Error(result.code ?? "following_wallets_unavailable");
-      return result.body;
-    },
-    enabled: buyAlerts && getAccessToken !== undefined,
-    staleTime: FOLLOWING_WALLETS_STALE_MS,
-    // Another tab or device may follow or unfollow; this tab catches up within the same window.
-    refetchInterval: FOLLOWING_WALLETS_STALE_MS,
-    refetchOnWindowFocus: false,
-  }, client);
+  const read = useFollowingWallets(accountId, getAccessToken, buyAlerts);
 
   // Before the reads below, so a switch turned off collects no wallets in the meantime.
   useEffect(() => {

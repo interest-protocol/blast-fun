@@ -28,7 +28,7 @@ const wallet = (digit: string) => "0x" + digit.repeat(64);
 const total = (total_usd: string) => ({ ...PROFILE_PNL, assets: [], totals: { total_usd, realized_usd: total_usd, unrealized_usd: "0.00" } });
 
 /** Mounts `/@kai` for a visitor; each wallet made what `made` says. */
-async function visit(t: TestContext, made: Record<string, string>, { shares = true, before, broken = false }: { shares?: boolean; before?: readonly string[]; broken?: boolean } = {}) {
+async function visit(t: TestContext, made: Record<string, string>, { shares = true, before, broken = false, wallet: asked }: { wallet?: string; shares?: boolean; before?: readonly string[]; broken?: boolean } = {}) {
   const client = createTestQueryClient({ queries: { gcTime: Infinity } });
   const reads: URL[] = [];
   const linked = new Set(Object.keys(made));
@@ -62,7 +62,7 @@ async function visit(t: TestContext, made: Record<string, string>, { shares = tr
   const record = () => host.querySelector('[aria-label="Trading record"]')?.textContent ?? "";
   const profile = { callsign: "kai", display_name: "Kai", avatar_url: null, x_handle: null, verified: false, private: false, portfolio_public: shares };
   await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value="/@kai"><QueryProvider client={client}>
-    <HeaderExtrasProvider><Profiler id="page" onRender={() => drawn.push(record())}><ProfileView nowMs={1} profile={profile} /></Profiler></HeaderExtrasProvider>
+    <HeaderExtrasProvider><Profiler id="page" onRender={() => drawn.push(record())}><ProfileView nowMs={1} profile={profile} wallet={asked} /></Profiler></HeaderExtrasProvider>
   </QueryProvider></PathnameContext></AppRouterContext>));
   const settle = () => act(async () => settleQueries(client));
   await settle();
@@ -97,6 +97,17 @@ test("several wallets open together, each with what it made; choosing one turns 
   assert.equal(host.querySelector('[aria-label="Wallets"]'), null, "one wallet has nothing to switch");
   assert.match(host.querySelector('[aria-label="Wallet"]')!.textContent!, /0xbbbb/);
   assert.doesNotMatch(host.textContent!, /0xaaaa/);
+});
+
+test("a wallet's link opens the profile on that wallet, never first on the total; another's wallet chooses nothing", async (t) => {
+  const [a, b] = [wallet("a"), wallet("b")];
+  const chosen = await visit(t, { [a]: "80.00", [b]: "-250.00" }, { wallet: b });
+  assert.match(chosen.record(), /−\$250\.00/);
+  assert.equal(chosen.host.querySelector('[aria-label="Wallets"] [aria-pressed="true"]')?.textContent, "0xbbbb…bbbb");
+  assert.equal(chosen.drawn.some(text => text.includes("170")), false, "not even for a moment");
+  const stranger = await visit(t, { [a]: "80.00", [b]: "-250.00" }, { wallet: wallet("c") });
+  assert.match(stranger.record(), /−\$170\.00/);
+  assert.equal(stranger.reads.some(url => url.pathname.includes(wallet("c"))), false);
 });
 
 test("coming back after a wallet was unlinked never shows the total it was part of", async (t) => {

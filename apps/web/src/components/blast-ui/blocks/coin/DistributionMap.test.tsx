@@ -52,7 +52,7 @@ test("the selected recipient omits checkpoint metadata", () => {
   const doc = render(sample);
   assert.match(doc.body.textContent!, /3% held by 6 recipients/);
   assert.doesNotMatch(doc.body.textContent!, /Checkpoint|slot 2/);
-  assert.match(doc.body.textContent!, /Excluded 0.3%/);
+  assert.match(doc.body.textContent!, /0.3% more to reserved addresses/);
   assert.equal(doc.querySelectorAll('select[aria-label="Recipient"] option').length, 7);
   assert.equal(doc.querySelectorAll("svg g[data-empty]").length, 1);
 });
@@ -61,7 +61,7 @@ test("presales with missing history and bounded samples with no hits are distinc
   const empty = { ...sample, sources: [], positions: [] };
   assert.match(render(empty).body.textContent!, /No distributions in the sampled history/);
   const uncovered = { ...empty, coverage: { ...sample.coverage, status: "unavailable" as const } };
-  assert.match(render(uncovered).body.textContent!, /unavailable/);
+  assert.match(render(uncovered).body.textContent!, /No distribution history/);
   assert.doesNotMatch(render(uncovered).body.textContent!, /0%/);
   assert.match(render({ ...sample, coverage: { ...sample.coverage, status: "partial" } }).body.textContent!, /Partial history/);
 });
@@ -163,7 +163,7 @@ test("balance bubbles separate grouped profiles from addresses without invented 
     const doc = new JSDOM(renderToStaticMarkup(<CurrentHolderMap units={units} holders={rows as Parameters<typeof CurrentHolderMap>[0]["holders"]} />)).window.document;
     assert.equal(doc.querySelectorAll("select option").length, 1);
     assert.doesNotMatch(doc.body.textContent!, /Router|Received|Open receipt|linked wallets/i);
-    assert.match(doc.body.textContent!, /history is unavailable/);
+    assert.match(doc.body.textContent!, /Links between wallets aren’t known/);
     return doc;
   }
   const profile = inspect([router, person]);

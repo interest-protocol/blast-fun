@@ -27,7 +27,6 @@ export function CoinLinksForm({ fields, values, errors, onChange, onSave, saving
   const id = useId();
   const block = fieldBlock(fields, errors, (key) => `${id}-${key}`);
   return <form className={styles.form} {...mainActionForm}>
-    <p className={styles.note}>Leave a field empty to remove that link.</p>
     <fieldset disabled={saving}>
       {fields.map((field) => {
         const error = errors[field.key] ?? "";

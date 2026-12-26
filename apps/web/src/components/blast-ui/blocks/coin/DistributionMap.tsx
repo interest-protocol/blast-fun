@@ -192,7 +192,7 @@ function DistributionDetails({ view, snapshot, units, dev, namesActive }: Props 
 export function DistributionMap({ snapshot, units, dev, namesActive = true }: Props) {
   const [active, setSource] = useState("");
   const view = useMemo(() => distributionView(snapshot, active), [snapshot, active]);
-  if (snapshot.coverage.status === "unavailable") return <p>Distribution history is unavailable for this coin.</p>;
+  if (snapshot.coverage.status === "unavailable") return <EmptyState title="No distribution history for this coin" />;
   if (active && !view.sources.length) return <div role="status">
     This source is missing from the new sample. <KitButton onClick={() => setSource("")}>Show all sources</KitButton>
   </div>;
@@ -203,9 +203,8 @@ export function DistributionMap({ snapshot, units, dev, namesActive = true }: Pr
   return <div className={styles.view}>
     <div className={styles.heading}>
       <p><b>{share(view.held, whole)}</b> held by {countWords(view.holders, "recipient", "recipients")}</p>
-      <p className={styles.muted}>{share(view.received, whole)} of launch supply sent to {view.recipients.length} wallets · {countWords(view.repeat, "repeat recipient", "repeat recipients")}</p>
+      <p className={styles.muted}>{share(view.received, whole)} of launch supply sent to {view.recipients.length} wallets{view.zero > ZERO && ` · ${share(view.zero, whole)} more to reserved addresses`}</p>
       <p className={styles.muted}>{snapshot.coverage.status === "partial" ? "Partial history" : "Sampled history"} · {localDay(snapshot.timestampMs)}</p>
-      {view.zero > ZERO && <p className={styles.muted}>Excluded {share(view.zero, whole)} sent to reserved addresses</p>}
     </div>
     {snapshot.sources.length > 1 && <SelectField aria-label="Distribution source" value={active} onChange={e => setSource(e.target.value)}>
       <option value="">All {snapshot.sources.length} sources · unique wallets</option>
@@ -232,8 +231,7 @@ export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonl
     <div className={styles.view}>
       <div className={styles.heading}>
         <b>Top holders</b>
-        <p>Bubble size shows current holdings. Link and transfer history is unavailable.</p>
-        <p className={styles.muted}>{countWords(rows.length, "holder", "holders")} shown from the top {holders.length}. Labeled services are excluded. Accounts can include several wallets.</p>
+        <p className={styles.muted}>Links between wallets aren’t known</p>
       </div>
       <div className={styles.split}>
         <div className={styles.plot}>
@@ -242,7 +240,7 @@ export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonl
               const row = data.row!;
               return <g {...bind(index)} key={row.key} transform={`translate(${x} ${y})`}
                 className={styles.bubble} data-active={row.key === chosen?.key || undefined} onClick={() => pick(row.key)}>
-                <title>{row.name + " · " + (row.share ?? quantity(row.balance, units) ?? "Share unavailable")}</title>
+                <title>{row.name + " · " + (row.share ?? quantity(row.balance, units) ?? "Share not known")}</title>
                 <circle fill="transparent" r={r + 1} />
                 <circle className={styles.dot} r={r} />
                 {row.key === chosen?.key && <circle className={styles.ring} r={r + 1} />}

@@ -21,6 +21,9 @@ import { socialAddressSchema, socialCallsignSchema } from "./primitives.ts";
  *   with Blast's metadata and prices; null when the fullnode did not answer in time. With
  *   `research=page&received=1` each coin also has its cost and `received_atoms`, as the portfolio's do.
  *
+ * `research=owner` alone answers only `address` and `callsign`, without waiting for the figures: the
+ * web sends a wallet of a public account to that account's profile.
+ *
  * Ownership is read on the primary, figures on the replica. A malformed address is
  * `400 invalid_parameter`. Edge-cached for 10 s and never served stale.
  */
@@ -36,10 +39,17 @@ export function publicWalletPagePath(address: string): string {
   return `${socialWalletPagePath(address)}?research=page&${PORTFOLIO_RECEIVED_PARAM}=1`;
 }
 
+/** Only whose wallet this is (`socialWalletOwnerSchema`). */
+export function walletOwnerPath(address: string): string {
+  return `${socialWalletPagePath(address)}?research=owner`;
+}
+
 /** The web page for a wallet: `/wallet/{address}`. */
 export function walletPagePath(address: string): string {
   return `${SOCIAL_PAGE_PATHS.wallet}/${encodeURIComponent(address)}`;
 }
+
+export const socialWalletOwnerSchema = z.strictObject({ address: socialAddressSchema, callsign: socialCallsignSchema.nullable() });
 
 export const socialWalletPageSchema = z.strictObject({
   address: socialAddressSchema,

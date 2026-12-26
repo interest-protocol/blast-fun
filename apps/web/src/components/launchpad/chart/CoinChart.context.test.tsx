@@ -44,7 +44,7 @@ const cases = [
 function markerTrades(scenario: typeof cases[number]["scenario"]) {
   if (scenario !== "marker" && scenario !== "crowded") return null;
   return Array.from({ length: scenario === "crowded" ? 22 : 1 }, (_, index) => ({
-    address: "0x" + (1234 + index), id: `15:0:${index + 1}:0`, timestampMs: now - hour / 2 + index, side: "sell" as const, usd: 20, labels: [],
+    address: "0x" + (1234 + index), id: `15:0:${index + 1}:0`, timestampMs: now - hour / 2 + index, side: "sell" as const, usd: 120, labels: [],
   }));
 }
 
@@ -57,11 +57,11 @@ async function openTraderCard(container: HTMLElement, crowded: boolean) {
   const trigger = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[aria-label="Overlays, all venues"]');
   assert.ok(trigger);
   await act(async () => trigger.click());
-  const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Traders per candle"]'), "trader bubbles");
+  const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="All traders"]'), "trader bubbles");
   if (toggle?.getAttribute("aria-checked") === "false") await act(async () => toggle.click());
   await act(async () => trigger.click());
   await waitFor(() => !document.querySelector('[role="dialog"]') || null, "trader controls closed");
-  const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? 'button[aria-label^="+"]' : "[data-anonymous]"), "trader marker", 3_000);
+  const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? '[data-traders="22"]' : "[data-anonymous]"), "trader marker", 3_000);
   await act(async () => { marker.focus(); marker.click(); });
   const card = await waitFor(() => document.querySelector('[role="dialog"]'), "open trader card", 2_000);
   assert.equal(card.querySelector('[data-result="gain"]')?.textContent, "Return on tokens sold 3×");

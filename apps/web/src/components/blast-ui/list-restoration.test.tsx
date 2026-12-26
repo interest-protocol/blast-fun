@@ -155,6 +155,28 @@ test("a router refresh keeps the list origin without giving it to another entry 
   assert.equal(container.textContent, "Browse");
 });
 
+test("a wallet link that was sent on to its owner's profile keeps the way back", async (t) => {
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    window.sessionStorage.clear();
+    window.history.replaceState(null, "", "/");
+  });
+  const wallet = "0x" + "a".repeat(64);
+  const Profile = () => <span>{useListOrigin("/@kai") ?? "none"}</span>;
+  const from = new URL("/coin/example", window.location.href).href;
+  const land = async (key: string, to: string) => {
+    window.sessionStorage.setItem("blast:list-origin", JSON.stringify({ from, to: new URL("/wallet/" + wallet, from).href, at: Date.now() }));
+    window.history.replaceState({}, "", to);
+    await act(async () => root.render(<Profile key={key} />));
+    return container.textContent;
+  };
+  assert.equal(await land("other", "/@kai?wallet=0x" + "b".repeat(64)), "none");
+  assert.equal(await land("same", "/@kai?wallet=" + wallet), from);
+});
+
 test("a list can restore the browser's back entry after the router replaces its state", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
