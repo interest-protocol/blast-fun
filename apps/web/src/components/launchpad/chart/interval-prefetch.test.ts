@@ -50,6 +50,8 @@ test("a stream waits for a shorter page on its way, but never on Live or for a p
   const gate = Promise.withResolvers<ChartPoolRead>();
   prefetch.warm(minute, ["curve"], () => gate.promise, Date.now(), (pool, answer) => history.keep(pool, minute, answer.section, Date.now()));
   assert.equal(await prefetch.first({ range: "live", interval: "1s" }, "curve", null, async () => own, history), own, "Live reads its own tape at once");
+  prefetch.warm({ range: "all", interval: "15m" }, ["slow"], () => new Promise(() => {}), Date.now(), () => {});
+  assert.equal(await prefetch.first({ range: "all", interval: "5m" }, "slow", null, async () => own, history), own, "longer candles cannot answer it");
   const waiting = prefetch.first(hour, "curve", 5, async () => own, history);
   gate.resolve(finest);
   assert.equal((await waiting).page?.interval, "1h", "joined from the shorter page");

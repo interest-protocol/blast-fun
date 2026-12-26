@@ -5,7 +5,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
-import { chartPriceRead, subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
+import { chartPriceRead, priceCoversHeader, subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
 import { subscribeChartRound, type ChartRoundUpdate } from "./chart-live-round.ts";
 import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
@@ -1371,6 +1371,8 @@ test("a chart drawn from a page the stream added to reads it again, so no trade 
   // The page holds the first trade of checkpoint 10; the second came while the candle size changed.
   s.client.start([[CURVE, { ...answer(10), unsettled: true }]]);
   assert.equal(s.sections.at(-1)?.section.state, "available", "drawn at once");
+  const price = chartPriceRead(CURVE);
+  assert.ok(price?.price && !priceCoversHeader(price, 10) && priceCoversHeader(price, 9), "its close does not stand for the whole checkpoint");
   s.source().ready(10);
   assert.equal(s.loads.length, 1);
   s.source().emit("market", trade(11));

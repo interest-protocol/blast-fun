@@ -61,7 +61,7 @@ function fitsPage(candles: readonly Candle[], interval: ChartInterval, now: numb
 const rank = ({ section, settled }: Held) => (section.provenance.checkpoint ?? -1) + (settled ? .5 : 0);
 
 /** Whether every candle of `interval` splits into whole candles of `finer`. */
-const splitsInto = (interval: ChartInterval, finer: ChartInterval) => candleIntervalMs(interval) % candleIntervalMs(finer) === 0;
+export const splitsInto = (interval: ChartInterval, finer: ChartInterval) => candleIntervalMs(interval) % candleIntervalMs(finer) === 0;
 
 /**
  * The candle pages this chart has read, kept current by its stream, so a change of candle size or range draws from

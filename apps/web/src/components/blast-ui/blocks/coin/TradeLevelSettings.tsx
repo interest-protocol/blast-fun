@@ -70,6 +70,8 @@ type LevelStatus = LevelReach & Readonly<{ group: AveragedGroup; levels: readonl
 
 const NO_RECENT = { "Smart Money": "No recent Smart Money", Whale: "No recent whale trades" } as const;
 
+const UNAVAILABLE = "Unavailable";
+
 function recentReach(group: AveragedGroup, sample: number | undefined): LevelReach {
   return { ready: sample !== undefined, reach: "From the last 100 trades", none: NO_RECENT[group], noneShort: "None recent", sample };
 }
@@ -132,7 +134,12 @@ function emptyNote({ levels, loading, noneShort }: LevelStatus) {
   return loading || levels.length ? null : noneShort;
 }
 
-/** A group that is on and could not be read has nothing to offer, so its row is left out until a later read brings it. One that is off was never read. */
+/** A failed read never says "none": nobody looked. */
+function withFailure(status: LevelStatus): LevelStatus {
+  return status.loading || status.ready ? status : { ...status, none: UNAVAILABLE, noneShort: UNAVAILABLE, sample: undefined };
+}
+
+/** A group that is on and could not be read has nothing to offer, so the menu opens without its row. One that is off was never read. */
 function readable(on: boolean, { loading, ready }: LevelStatus) {
   return !on || loading || ready;
 }
@@ -176,6 +183,17 @@ function SummaryRow(status: LevelStatus) {
   </div>;
 }
 
+/** One averaged group's row. A read that fails while the menu is open keeps it until the next opening: the switch just pressed never leaves the finger or the keyboard. */
+function GroupChoice({ status, ...choice }: Parameters<typeof Choice>[0] & { status: LevelStatus }) {
+  const canRead = readable(choice.setting.on, status);
+  const [opened] = useState(canRead);
+  if (!canRead && !opened) return null;
+  return <>
+    <Choice {...choice} status={status} />
+    {choice.info && choice.setting.on && <SummaryRow {...status} />}
+  </>;
+}
+
 type Levels = Toggle & Readonly<{ result: Summary | null; pending: boolean; groups?: Groups | null; place?: TradePlace }>;
 
 /** One spoken wait for both groups, then how many trades the averages of the newest ones cover. */
@@ -187,19 +205,13 @@ function AveragesNote({ pending, sample }: { pending: boolean; sample?: number }
 /** The trader groups in the Overlays popover and phone sheet: whose trades the chart marks. The guide adds what they paid on average. */
 export function TradeLevelSettings({ on, toggle, result, pending, groups, place, info = false }: Levels & { info?: boolean }) {
   const { list, rule } = groups?.smart ?? {};
-  const smartStatus = { ...foundLevels(result, "Smart Money"), ...smartReach(result, list), loading: pending || list === "loading" };
-  const whaleStatus = { ...foundLevels(result, "Whale"), ...whaleReach(result, on && !pending), loading: pending };
-  const sample = groups?.smart.on ? result?.sample : whaleStatus.sample;
-  const whale = { on, toggle };
+  const smartStatus = withFailure({ ...foundLevels(result, "Smart Money"), ...smartReach(result, list), loading: pending || list === "loading" });
+  const whaleStatus = withFailure({ ...foundLevels(result, "Whale"), ...whaleReach(result, on && !pending), loading: pending });
+  // A group that could not be read averages nothing, so it counts no trades.
+  const sample = (groups?.smart.on ? smartStatus.sample : undefined) ?? (on ? whaleStatus.sample : undefined);
   return <div className={styles.tradeLevels}>
-    {groups && readable(groups.smart.on, smartStatus) && <>
-      <Choice info={info} title="Smart Money" setting={groups.smart} status={smartStatus} hint={signalDetail("Smart Money", place, rule)} />
-      {info && groups.smart.on && <SummaryRow {...smartStatus} />}
-    </>}
-    {readable(on, whaleStatus) && <>
-      <Choice info={info} title="Whale" status={whaleStatus} setting={whale} hint={signalDetail("Whale", place)} />
-      {info && on && <SummaryRow {...whaleStatus} />}
-    </>}
+    {groups && <GroupChoice info={info} title="Smart Money" setting={groups.smart} status={smartStatus} hint={signalDetail("Smart Money", place, rule)} />}
+    <GroupChoice info={info} title="Whale" setting={{ on, toggle }} status={whaleStatus} hint={signalDetail("Whale", place)} />
     {info && (on || groups?.smart.on) && <AveragesNote pending={pending} sample={sample} />}
   </div>;
 }

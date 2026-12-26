@@ -512,7 +512,7 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
     assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 8, "four choices show their buy and sell key");
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 8, "four choices show their buy and sell key; the unread one says so");
   }
 }
 
@@ -583,8 +583,9 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     for (const name of ["Smart Money", "Whale"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Whale" ? "false" : "true", name);
     }
-    // The read has no server here: its row waits for the answer, then leaves the menu.
-    await waitFor(() => !panel.querySelector('[aria-label="Smart Money"]') || null, "a group that can't be read is not offered");
+    // The read has no server here. An open menu keeps the row; the next opening leaves it out.
+    const smart = () => panel.querySelector('[role="switch"][aria-label="Smart Money"]')?.closest("[data-ui-row]");
+    await waitFor(() => /Unavailable/.test(smart()?.textContent ?? "") || null, "the read to fail");
     await checkTraderHelp(panel, phone);
     assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
@@ -601,8 +602,15 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     await act(async () => reopened.click());
     panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
     assert.ok(!enabled("Dev"), "each choice survives a reload");
+    await waitFor(() => !smart() || /Unavailable/.test(smart()!.textContent ?? "") || null, "the read to fail again");
+    const close = () => [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
+    await act(async () => close().click());
+    await waitFor(() => !panel.isConnected || null, "the menu to close");
+    await act(async () => reopened.click());
+    panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "the menu opened once more");
+    assert.ok(!smart(), "a group that can't be read is not offered");
     assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "on");
-    const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
+    const done = close();
     await act(async () => done.click());
     assert.equal(reopened.getAttribute("aria-expanded"), "false");
   } finally {

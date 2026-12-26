@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type DOMAttributes } from "react";
 import type { ChartPoolRead } from "./chart-client";
-import type { ChartHistory } from "./chart-history.ts";
+import { splitsInto, type ChartHistory } from "./chart-history.ts";
 import { CHART_INTERVALS, chartKey, rangeIntervals, type ChartControls, type ChartInterval } from "./chart-model";
 
 /** How long an early read may stand in for the one a press would start. The stream's fence still reloads it when trades landed since. */
@@ -23,7 +23,7 @@ export function neighbourControls(controls: ChartControls): ChartControls[] {
 export class IntervalPrefetch {
   private readonly reads = new Map<string, { at: number; read: Promise<ChartPoolRead | null> }>();
   /** Each pool's read of its whole history while it is on its way. */
-  private readonly landing = new Map<string, Promise<unknown>>();
+  private readonly landing = new Map<string, Readonly<{ controls: ChartControls; read: Promise<unknown> }>>();
 
   warm(controls: ChartControls, pools: readonly string[], read: (pool: string) => Promise<ChartPoolRead>, now: number, landed?: (pool: string, read: ChartPoolRead) => void) {
     for (const [key, entry] of this.reads) if (now - entry.at >= PREFETCH_FRESH_MS) this.reads.delete(key);
@@ -38,8 +38,8 @@ export class IntervalPrefetch {
       }, () => null);
       this.reads.set(key, { at: now, read: landing });
       if (landed) {
-        this.landing.set(pool, landing);
-        void landing.then(() => { if (this.landing.get(pool) === landing) this.landing.delete(pool); });
+        this.landing.set(pool, { controls, read: landing });
+        void landing.then(() => { if (this.landing.get(pool)?.read === landing) this.landing.delete(pool); });
       }
     }
   }
@@ -52,10 +52,10 @@ export class IntervalPrefetch {
     const reaches = (answer: ChartPoolRead | null | undefined) => answer && (checkpoint === null || (answer.section.provenance?.checkpoint ?? -1) >= checkpoint) ? answer : null;
     const early = reaches(await this.take(controls, pool, Date.now()));
     if (early) return early;
-    // Live is drawn from its own tape: no candles answer it.
+    // Live is drawn from its own tape: no candles answer it. Nor do longer candles answer shorter ones.
     const landing = controls.range === "live" ? undefined : this.landing.get(pool);
-    if (landing && history) {
-      await landing;
+    if (landing && history && splitsInto(controls.interval, landing.controls.interval)) {
+      await landing.read;
       const joined = reaches(history.snapshot(controls, [pool], Date.now())?.pools[0]?.[1]);
       if (joined && !joined.unsettled) return joined;
     }
@@ -71,10 +71,7 @@ export class IntervalPrefetch {
   }
 }
 
-/** The controls that change the candle size. Reaching for anything else on the chart reads nothing. */
-const INTERVAL_CONTROLS = "[data-interval-choices], [data-interval-menu]";
-
-/** What the pointer is about to pick: the interval under it, or the likeliest two when it opens an interval menu. */
+/** What the pointer is about to pick: the interval under it, or the likeliest two when it opens an interval menu. Nothing anywhere else on the chart. */
 function intended(target: EventTarget, controls: ChartControls, pressed: boolean): ChartControls[] {
   if (!(target instanceof Element)) return [];
   if (pressed && target.closest("[data-interval-menu]")) return neighbourControls(controls);
@@ -104,12 +101,13 @@ export function useIntervalPrefetch({ controls, pools, read, history }: Readonly
   const load = (next: ChartControls, now: number) => prefetch.warm(next, pools(next, now), (pool) => read(pool, next), now,
     (pool, answer) => history.keep(pool, next, answer.section, now));
   const warm = (target: EventTarget, pressed: boolean) => {
-    if (!(target instanceof Element) || !target.closest(INTERVAL_CONTROLS)) return;
+    const next = intended(target, controls, pressed);
+    if (!next.length) return;
     const now = Date.now();
     const finest = history.finest(pools({ range: "all", interval: controls.interval }, now), now);
     if (finest) return load(finest, now);
-    for (const next of intended(target, controls, pressed)) {
-      if (!history.snapshot(next, pools(next, now), now)) load(next, now);
+    for (const one of next) {
+      if (!history.snapshot(one, pools(one, now), now)) load(one, now);
     }
   };
   const reach: DOMAttributes<HTMLDivElement> = {

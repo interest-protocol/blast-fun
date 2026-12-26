@@ -31,7 +31,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
 import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
-import { followedAsks, followedTrader, useAskFollowed, useFollowedTraders } from "./followed-traders.ts";
+import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
 import { drawnNameBoxes, type KeyName } from "./level-study.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
@@ -94,7 +94,8 @@ function useCreatorHistory(coin: string | null) {
 }
 
 /** Tells whether someone the viewer follows made a trade, by the names answered so far, and asks for the ones still missing. */
-function useFollowedTrades(following: boolean, followed: ReturnType<typeof useFollowedTraders>, recent: readonly PersonTrade[]) {
+function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFollowedTraders>, recent: readonly PersonTrade[]) {
+  const followed = useFollowedNames(wallets, recent, following);
   const seen = useSeenTraderProfiles(following);
   const asks = useMemo(() => following ? followedAsks(recent, followed, seen) : [], [following, recent, followed, seen]);
   useAskFollowed(asks);
@@ -491,8 +492,8 @@ function overflowLabel(people: readonly Person[]) {
 /** The people one column has no room for: the first one's face, with how many more stand behind it. Lists them all on hover or tap. */
 function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null }>) {
   const { positioner, onOpenChange } = useCardPosition();
-  // Keep the wallet under the pointer stable while live trades change the group.
-  const [rows, setRows] = useState<readonly { person: Person; who: ReturnType<typeof personIdentity> }[] | null>(null);
+  // Keep the wallet under the pointer stable while live trades change the group. Its name is read as it is drawn, so one taken back goes at once.
+  const [rows, setRows] = useState<readonly Person[] | null>(null);
   const total = people.length;
   const lead = people[0]!;
   const who = personIdentity(lead.address, profile(lead));
@@ -503,7 +504,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
   const others = Math.min(total - 1, 99);
   return <Popover.Root onOpenChange={(open) => {
     onOpenChange(open);
-    setRows(open ? people.map((person) => ({ person, who: personIdentity(person.address, profile(person)) })) : null);
+    setRows(open ? people : null);
   }}>
     <Popover.Trigger
       openOnHover
@@ -519,9 +520,10 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       {lead.labels.includes("deployer") && <ConceptCorner concepts={["deployer"]} />}
     </Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
-      <Popover.Title className={styles.cardName}>{overflowLabel(rows ? rows.map(row => row.person) : people)}</Popover.Title>
+      <Popover.Title className={styles.cardName}>{overflowLabel(rows ?? people)}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">
-        {rows?.map(({ person, who }) => {
+        {rows?.map((person) => {
+          const who = personIdentity(person.address, profile(person));
           const count = person.buys + person.sells;
           const spent = person.side === "buy" ? person.bought : person.sold;
           return <li key={personKey(person)}>

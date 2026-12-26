@@ -116,6 +116,18 @@ function latestClose(page: PoolCandlePage) {
 }
 
 /**
+ * The price a history page proves. One that may lack trades of its checkpoint is not `whole`: its price carries a
+ * cursor, as a trade's does, so it does not stand for the whole checkpoint (`priceCoversHeader`).
+ */
+function historyPrice(poolKey: string, section: Section<PoolCandlePage>, close: string | undefined, { checkpoint, follow, whole }: Readonly<{ checkpoint: number; follow: boolean; whole: boolean }>, moved: boolean): ChartPriceRead | null {
+  if (section.state === "available" && close !== undefined) {
+    return { price: close, poolKey, cursor: whole ? null : `${checkpoint}:0:0:0`, provenance: section.provenance, ...(!follow && { behindFence: true }) };
+  }
+  // Both the history tail and live tape read up to the newest trade without a lower time bound.
+  return follow && section.state === "empty" && !moved ? { price: null, provenance: section.provenance } : null;
+}
+
+/**
  * One chart's history and live candles. Frames come from the tab's market stream hub; each pool's
  * REST history is fenced independently against the hub's subscription fence.
  */
@@ -558,11 +570,7 @@ export class ChartStream {
     pool.section = this.historySection(section, close, mode === "opening");
     pool.untouched = untouched;
     this.pending.add(key);
-    // Both the history tail and live tape read up to the newest trade without a lower time bound.
-    const empty = follow && section.state === "empty" && !(page.source === "curve" && page.migration);
-    const price: ChartPriceRead | null = section.state === "available" && close !== undefined
-      ? { price: close, poolKey: key, cursor: null, provenance: section.provenance, ...(!follow && { behindFence: true }) }
-      : empty ? { price: null, provenance: section.provenance } : null;
+    const price = historyPrice(key, section, close, { checkpoint, follow, whole: untouched !== null }, page.source === "curve" && !!page.migration);
     if (!this.outlasts(pool, price)) this.pendingPrices.set(key, price);
     if (follow) {
       pool.cutoff = checkpoint;
