@@ -7,7 +7,7 @@ import { homeCoinsPageReadSchema } from "@blast/core/web/contracts/home-read-sch
 import { socialFeedPageSchema, type SocialFeedPage } from "@blast/core/web/contracts/feed.ts";
 import { HOME_FEED_ENDPOINT } from "#web/components/social/feed-client.ts";
 import { withoutTestPosts } from "#web/lib/test-launches.ts";
-import { publicWalletPagePath, socialWalletPagePath, socialWalletPageSchema } from "@blast/core/web/contracts/wallet-page.ts";
+import { publicWalletPagePath, socialWalletOwnerSchema, socialWalletPagePath, socialWalletPageSchema, walletOwnerPath } from "@blast/core/web/contracts/wallet-page.ts";
 import { parseWalletSnapshot } from "#web/components/social/profile/wallet-snapshot.ts";
 import type { WalletPageAnswer } from "#web/components/social/profile/wallet-page-client.ts";
 import { readPrivateBackendPage, type BackendPageReadDependencies } from "./private-page-read.ts";
@@ -32,6 +32,12 @@ export function readProfileFromBackend(callsign: string): Promise<SocialProfile 
 export async function readWalletPageFromBackend(address: string, signal?: AbortSignal): Promise<WalletPageAnswer | null> {
   const parsed = socialWalletPageSchema.safeParse(await socialRead<unknown>(publicWalletPagePath(address), signal));
   return parsed.success && parsed.data.address === address ? parsed.data : null;
+}
+
+/** The public account a wallet belongs to, or null for a wallet nobody public holds. */
+export async function readWalletOwnerFromBackend(address: string, signal: AbortSignal): Promise<string | null> {
+  const parsed = socialWalletOwnerSchema.safeParse(await socialRead<unknown>(walletOwnerPath(address), signal));
+  return parsed.success && parsed.data.address === address ? parsed.data.callsign : null;
 }
 
 export async function readWalletSnapshotFromBackend(address: string, signal: AbortSignal) {

@@ -4,10 +4,11 @@ import { connection } from "next/server";
 
 import { isSuiAddress, isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
+import { profileWalletPath } from "@blast/core/modules/social/contracts/profiles.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { requestNow } from "#web/app/(app)/(social)/crew/[callsign]/profile-reads.ts";
 import { WalletView } from "#web/app/(app)/(social)/crew/_profile/WalletView.tsx";
-import { readWalletSnapshotFromBackend, readWalletPageFromBackend } from "#web/lib/backend-api/social-reads.ts";
+import { readWalletOwnerFromBackend, readWalletPageFromBackend, readWalletSnapshotFromBackend } from "#web/lib/backend-api/social-reads.ts";
 
 type Params = Promise<{ address: string }>;
 
@@ -27,8 +28,8 @@ export async function generateMetadata({ params }: Readonly<{ params: Params }>)
 const SERVER_READ_MS = 3_000;
 
 /**
- * Keep this page scoped to the requested address. A public account is linked
- * in the byline so its other wallets never change the meaning of this history.
+ * A public account's wallet opens that account's profile with the wallet chosen, so its figures stay
+ * the wallet's own. Every other wallet has this page.
  */
 export default async function WalletPage({ params }: Readonly<{ params: Params }>) {
   const { address: raw } = await params;
@@ -41,6 +42,10 @@ export default async function WalletPage({ params }: Readonly<{ params: Params }
   // Holdings need a fullnode. Stream that answer independently so only the
   // month sets the earliest point at which the browser can read receipts.
   const initial = readWalletPageFromBackend(address, signal).catch(() => null);
-  const snapshot = await readWalletSnapshotFromBackend(address, signal).catch(() => undefined);
+  const [owner, snapshot] = await Promise.all([
+    readWalletOwnerFromBackend(address, signal).catch(() => null),
+    readWalletSnapshotFromBackend(address, signal).catch(() => undefined),
+  ]);
+  if (owner) redirect(profileWalletPath(owner, address));
   return <WalletView address={address} initial={initial} {...snapshot} nowMs={nowMs} />;
 }

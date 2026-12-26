@@ -6,6 +6,8 @@ import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/p
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
 import styles from "#web/components/blast-ui/blocks/profile/Profile.module.css";
 import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { PageBack } from "#web/components/blast-ui/PageBack.tsx";
 import { PendingStatus, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 
@@ -19,11 +21,12 @@ export default function WalletLoading() {
     <ProfileBoard busy label="Wallet" identity={<ProfileIdentity
       avatar={<AvatarBall decorative tone="neutral" name="" size="xl" />}
       name={<SkeletonText>0x0000…0000</SkeletonText>}
-      byline={<span className={styles.pendingByline}><SkeletonText>Copy address</SkeletonText></span>}
+      byline="Sui wallet"
+      actions={["Copy", "Suiscan"].map(label => <KitButton className={toolbar.action} disabled key={label} size="lg" variant="line">{label}</KitButton>)}
     />}>
       <div className={styles.overview}>
         <ProfileRecordCard hidden={false} period={month} pnl={loading} />
-        <ActivityTabs section="trades" select={() => {}}><TradesFrame pending /></ActivityTabs>
+        <ActivityTabs wallet section="trades" select={() => {}}><TradesFrame pending /></ActivityTabs>
       </div>
     </ProfileBoard>
   </>;
