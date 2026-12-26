@@ -101,7 +101,8 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
 }>) {
   const purchase = purchaseState !== undefined;
   const { initialPayCoin, initialPaymentCoin, draft, onDraftChange,
-    onDeposit = kit.deposit, onDetails, coin, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
+    onDeposit: ownDeposit, onDetails, coin, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
+  const onDeposit = ownDeposit ?? kit.deposit;
   const place = placeOf(purchaseState);
   const frame = place === "window" ? styles.windowRead : undefined;
   const surface = useRef<HTMLDivElement>(null);
