@@ -605,7 +605,7 @@ body[data-sheet-open] { overflow: hidden; }
   /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
   html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
   /* Home's guide stands right above the tab bar (home-guide.ts), up to 14rem tall: the toast goes over it, clear of Skip and Next. */
-  html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])):has([data-home-spotlight]) { --toast-foot: 21.5rem; }
+  html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])):has([data-home-spotlight]) { --toast-foot: 22rem; }
   /* A coin opening over the page (CoinOpening.tsx): that bar floats above every page layer, and the coin has Buy and Sell in its place. */
   #main[data-covered] [data-second-bar] { visibility: hidden; }
 }
