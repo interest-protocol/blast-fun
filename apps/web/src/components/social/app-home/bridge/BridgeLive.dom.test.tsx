@@ -812,6 +812,26 @@ test("reopening a pending history row measures the completed transfer using Maya
   assert.match(panel.q(".ws-st")?.textContent ?? "", /Took0:09/);
 });
 
+test("an open bridge whose status read fails once is asked again at once, and never says it could not be checked", async (t) => {
+  const first = Promise.withResolvers<object>();
+  let checks = 0;
+  await mayan(t, quoted, (url) => {
+    if (!url.pathname.includes("/swap/trx/")) return { data: [{
+      sourceTxHash: "0xabc", initiatedAt: new Date().toISOString(), sourceChain: "30", destChain: "21", destAddress: BLAST,
+      fromAmount: "20", fromTokenSymbol: "USDC", toTokenSymbol: "SUI", clientStatus: "INPROGRESS",
+    }] };
+    return ++checks === 1 ? first.promise : { sourceTxHash: "0xabc", clientStatus: "COMPLETED", toAmount: "33.75" };
+  });
+  const panel = await mount({ signedIn: true });
+  t.after(panel.unmount);
+  await waitFor(() => checks === 1, "its status is asked for");
+  await panel.click(panel.rows("Recent bridges")[0] ?? null);
+  await act(async () => first.reject(new Error("the explorer is down")));
+  await waitFor(() => /33\.75|Couldn’t check/.test(panel.text()), "an answer");
+  assert.match(panel.q(".ws-st")?.textContent ?? "", /33\.75/);
+  assert.equal(checks, 2);
+});
+
 test("the amount prompt appears once and leaving the field shortens only the display", async (t) => {
   await mayan(t);
   const panel = await mount({ signedIn: true, evm: [evmWallet("Nightly", SOURCE)] });

@@ -41,6 +41,8 @@ export function shownTrendingPage(
     more: data !== undefined && limit < HOME_PAGE_MAX && data.total > limit,
     pending,
     waiting,
+    /** For a list that holds its rows still (`useRankHold`). */
+    listRead: { whole: read.data !== undefined || needsRetry, size: read.data !== undefined ? limit : 0 },
     retry: needsRetry ? policy.retry : undefined,
   };
 }

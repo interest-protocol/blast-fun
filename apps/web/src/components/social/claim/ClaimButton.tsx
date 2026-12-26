@@ -1,5 +1,6 @@
 "use client";
 
+import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useCallback, useRef, type ReactNode } from "react";
 
@@ -92,9 +93,9 @@ function ClaimAction(props: ClaimActionProps) {
 function ClaimFeedback({ view }: Readonly<{ view: ClaimView }>) {
   if (view.state !== "failed") return null;
   return view.code === "rejected" ? (
-    <p className={styles.cancelled} data-claim-refusal={view.code} key="cancelled" role="status">{view.message}</p>
+    <p className={styles.cancelled} data-claim-refusal={view.code} key="cancelled" role="status"><DiagnosticText message={view.message} /></p>
   ) : (
-    <p className={styles.refusal} data-claim-refusal={view.code} key="refusal" role="alert">{view.message}</p>
+    <p className={styles.refusal} data-claim-refusal={view.code} key="refusal" role="alert"><DiagnosticText message={view.message} /></p>
   );
 }
 

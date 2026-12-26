@@ -14,7 +14,7 @@ import { USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
 import { page as homePage, POPULATED } from "../../test/fixtures/workspace/home-tabs-fixtures.ts";
 import { assertLaunchRowLayout } from "../../test/fixtures/phone-coin-row.ts";
-import { openHome, stub } from "../lib/home.ts";
+import { eventually, openHome, stub } from "../lib/home.ts";
 import { COINS, launchIdOf } from "../stub/board.ts";
 
 const lanePill = (page: Page) => page.getByRole("radiogroup", { name: "Launch stage" });
@@ -519,6 +519,22 @@ test("phone: returning from Trending keeps the last buy still and rolls only on 
   await home.row("HALO").locator('[data-side="buy"][data-tier]').waitFor();
   assert.equal(await home.row("MOON").locator('[data-side="buy"][data-tier]').count(), 0, "redelivery does not pop again");
   assert.equal(await next.count(), 1, "older activity does not replace the most recent buy");
+});
+
+test("phone: Trending by gainers takes a new timeframe's whole read, with no coin behind the pill", async (t) => {
+  const { page } = await openHome(t, { frame: "phone" });
+  await page.getByRole("tab", { name: "Trending" }).click();
+  await page.getByRole("button", { name: "Filters" }).click();
+  const sheet = page.getByRole("dialog", { name: "Filters" }).filter({ visible: true });
+  await sheet.getByRole("radiogroup", { name: "Sort by" }).getByRole("radio", { name: "Gainers" }).click();
+  await sheet.getByRole("button", { name: "Apply" }).click();
+  await sheet.waitFor({ state: "hidden" });
+  const rows = page.getByRole("tabpanel", { name: "Trending", exact: true }).locator("[data-list-row]");
+  // The first ten end near the bottom of the screen, so the list reads on by itself and sorts the longer read in.
+  const whole = async () => (await rows.count()) > 10 && (await page.getByRole("button", { name: /^(?:\d+ new coins?|New order)$/ }).count()) === 0;
+  await eventually(whole, "24 hours: the longer read is listed");
+  await timeframeTo(page, "1 hour");
+  await eventually(whole, "1 hour: the longer read is listed");
 });
 
 test("phone: Trending's timeframe asks the Home read for that window", async (t) => {
