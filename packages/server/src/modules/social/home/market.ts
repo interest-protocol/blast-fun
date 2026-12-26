@@ -116,18 +116,18 @@ function marketCoinSql({ returns, poolPrice }: Readonly<{ returns: boolean; pool
     ${outstandingSaleTokensSql("c.presale_id")}
   ) escrow ON c.presale_id IS NOT NULL
   LEFT JOIN LATERAL (
-    SELECT r.pool_id, r.venue, r.coin_reserve::text AS coin_reserve, r.quote_reserve::text AS quote_reserve,
+    SELECT r.pool_id, r.presale_id, r.venue, r.coin_reserve::text AS coin_reserve, r.quote_reserve::text AS quote_reserve,
       r.timestamp_ms::text AS reserves_as_of_ms
     FROM chain_read_v1.pool_reserves r
     WHERE r.coin_type = c.sale_token AND r.quote_type = c.quote_type
     LIMIT 1
   ) reserves ON TRUE
-  ${poolPrice ? "LEFT JOIN chain_read_v1.presale_pool_prices pool_price ON pool_price.presale_id = c.presale_id AND pool_price.coin_type = c.sale_token AND pool_price.quote_type = c.quote_type" : ""}
+  ${poolPrice ? "LEFT JOIN chain_read_v1.presale_pool_prices pool_price ON pool_price.presale_id = reserves.presale_id AND pool_price.coin_type = c.sale_token AND pool_price.quote_type = c.quote_type" : ""}
   WHERE c.sale_token = $1
   LIMIT 1`;
 }
 export const MARKET_COIN_SQL = marketCoinSql({ returns: false, poolPrice: false });
-const POOL_PRICE_MARKET_COIN_SQL = marketCoinSql({ returns: false, poolPrice: true });
+export const POOL_PRICE_MARKET_COIN_SQL = marketCoinSql({ returns: false, poolPrice: true });
 const RETURNS_MARKET_COIN_SQL = marketCoinSql({ returns: true, poolPrice: false });
 const RETURNS_POOL_PRICE_MARKET_COIN_SQL = marketCoinSql({ returns: true, poolPrice: true });
 for (const sql of [MARKET_COIN_SQL, POOL_PRICE_MARKET_COIN_SQL, RETURNS_MARKET_COIN_SQL, RETURNS_POOL_PRICE_MARKET_COIN_SQL]) assertChainReadThroughViews(sql);
