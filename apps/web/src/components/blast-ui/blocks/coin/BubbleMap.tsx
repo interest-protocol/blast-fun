@@ -6,7 +6,7 @@ import type { ZoomTransform } from "d3-zoom";
 import type { CoinLinks, HolderLink, LinkedHolder, MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
 import { atomsValue } from "@blast/core/web/format.ts";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import { frameOf, layoutBubbles, type Bubble, type BubbleLayout, type Frame, type Shape } from "./bubble-layout.ts";
+import { frameOf, HEIGHT, layoutBubbles, type Bubble, type BubbleLayout, type Frame, type Shape } from "./bubble-layout.ts";
 import { holderAddress } from "./holder-address.ts";
 import { heldText, keptShare, linkedHeadline, mediumKey, type LinkedUnits } from "./linked-holders.ts";
 import { Back, Bodies, Ring } from "./MapRing.tsx";
@@ -103,24 +103,35 @@ function flowPath({ source, target, paidBack }: Edge) {
 /** From 5% of the supply one wallet alone moves the price, so it reads as loud as a group. */
 const LARGE_BPS = 500n;
 
-/** Where each coloured group's share sits: over its topmost wallet, or under its lowest one near the top edge. */
+/** Where each coloured group's share sits: over its topmost wallet or under its lowest one, whichever covers less. */
 type GroupLabel = Readonly<{ anchor: string; cluster: number; share: string; x: number; y: number; below: boolean }>;
-const LABEL_ROOM = 9;
+/** About how much of the map the tag takes on a phone, where it takes the most. */
+const TAG = { width: 13, height: 6 };
+
+/** What a tag centred on `x`, from `top` down, would cover: wallets, or worse, another group's tag. */
+function covered(nodes: readonly MapNode[], tags: readonly GroupLabel[], x: number, top: number) {
+  if (top < 0 || top + TAG.height > HEIGHT) return Infinity;
+  const wallets = nodes.filter(node => Math.hypot(Math.max(0, Math.abs(node.x - x) - TAG.width / 2), Math.max(0, top - node.y, node.y - top - TAG.height)) < node.r).length;
+  const others = tags.filter(tag => Math.abs(tag.x - x) < TAG.width && Math.abs((tag.below ? tag.y + 1 : tag.y - 1 - TAG.height) - top) < TAG.height).length;
+  return wallets + 10 * others;
+}
 
 /** One wallet of a group already says its own share. A group's is worth a label when it is more than that. */
 function groupLabels(links: CoinLinks, units: LinkedUnits, nodes: readonly MapNode[], series: ReadonlyMap<number, string>): GroupLabel[] {
   const byAddress = new Map(nodes.map((node) => [node.address, node]));
-  return links.clusters.flatMap((cluster) => {
+  const tags: GroupLabel[] = [];
+  for (const cluster of links.clusters) {
     const hue = series.get(cluster.id);
-    if (hue === undefined || hue === "rest") return [];
+    if (hue === undefined || hue === "rest") continue;
     const members = cluster.members.flatMap((address) => byAddress.get(address) ?? []);
-    if (!members.length) return [];
+    if (!members.length) continue;
     const top = members.reduce((high, node) => (node.y - node.r < high.y - high.r ? node : high));
     const low = members.reduce((deep, node) => (node.y + node.r > deep.y + deep.r ? node : deep));
-    const below = top.y - top.r < LABEL_ROOM;
+    const below = covered(nodes, tags, low.x, low.y + low.r + 1) < covered(nodes, tags, top.x, top.y - top.r - 1 - TAG.height);
     const at = below ? low : top;
-    return [{ anchor: cluster.members[0]!, cluster: cluster.id, share: heldText(cluster.balance, links, units), x: at.x, y: at.y + (below ? at.r : -at.r), below }];
-  });
+    tags.push({ anchor: cluster.members[0]!, cluster: cluster.id, share: heldText(cluster.balance, links, units), x: at.x, y: at.y + (below ? at.r : -at.r), below });
+  }
+  return tags;
 }
 
 const middle = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;

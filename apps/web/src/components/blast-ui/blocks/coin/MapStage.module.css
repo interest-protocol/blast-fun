@@ -9,7 +9,7 @@
 }
 
 /* The shapes of `bubble-layout.ts`. */
-.well[data-shape="0.9"] { aspect-ratio: .9; }
+.well[data-shape="0.8"] { aspect-ratio: .8; }
 .well[data-shape="1"] { aspect-ratio: 1; }
 .well[data-shape="1.15"] { aspect-ratio: 1.15; }
 .well[data-shape="1.3"] { aspect-ratio: 1.3; }

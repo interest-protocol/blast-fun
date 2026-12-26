@@ -14,13 +14,13 @@ function overlap(layout: BubbleLayout) {
   return Math.max(...rows.flatMap((a, i) => rows.slice(0, i).map(b => a.r + b.r - Math.hypot(a.x - b.x, a.y - b.y))));
 }
 
-test("no bubble touches another or leaves the frame, in every shape and for few and many holders", () => {
+test("no bubble touches another or leans on the edge, in every shape and for few and many holders", () => {
   for (const shape of SHAPES) for (const count of [1, 5, 40, 200]) {
     const frame = frameOf(shape);
     const layout = layoutBubbles(crowd(count), frame);
     assert.equal(layout.bubbles.size, count);
     if (count > 1) assert.ok(overlap(layout) < .1, `${count} holders at ${shape} overlap by ${overlap(layout)}`);
-    for (const { x, y, r } of all(layout)) assert.ok(x - r > -.1 && y - r > -.1 && x + r < frame.width + .1 && y + r < frame.height + .1);
+    for (const { x, y, r } of all(layout)) assert.ok(x - r > 1.9 && y - r > 1.9 && x + r < frame.width - 1.9 && y + r < frame.height - 1.9);
   }
 });
 
@@ -58,6 +58,6 @@ test("empty balances still draw, and no holders draw nothing", () => {
 });
 
 test("the shape shows the whole map at once: tall on a phone, wide in a short window", () => {
-  assert.equal(shapeFor(358, 844), .9);
+  assert.equal(shapeFor(358, 844), .8);
   assert.ok(shapeFor(850, 700) > shapeFor(850, 1000));
 });

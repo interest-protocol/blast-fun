@@ -11,7 +11,7 @@ import { packEnclose, packSiblings } from "d3-hierarchy";
  */
 
 /** The frame shapes a map can take, as width over height. A few fixed ones, so a small resize moves nothing. */
-export const SHAPES = [.9, 1, 1.15, 1.3, 1.5, 1.75] as const;
+export const SHAPES = [.8, 1, 1.15, 1.3, 1.5, 1.75] as const;
 export type Shape = (typeof SHAPES)[number];
 
 /** The frame's units. The height is always `HEIGHT`, so a radius means the same on every screen. */
@@ -37,18 +37,20 @@ export type BubbleLayout = Readonly<{
 }>;
 
 /** The part of the frame the bubbles cover, with the room around them. */
-const COVER = .66;
+const COVER = .7;
 /** One holder of most of the supply still leaves the others room. */
 const LARGEST = .34;
 const LEAST = .55;
 const LEAST_TIED = 1.35;
 /** Between two bubbles, between two wallets of a group (the line and its arrow need it), and around a group. */
-const GAP = .55;
-const LINE = 4.2;
+const GAP = .7;
+const LINE = 3.4;
 const MARGIN = 1.6;
-const TICKS = 50;
+/** Clear space inside the frame, so no bubble leans on its edge. */
+const EDGE = 2;
+const TICKS = 30;
 /** Then, for as long as any two bubbles touch, only pushing them apart. */
-const REST = 32;
+const REST = 48;
 const TOUCHING = .05;
 /** A frame too tight for them all is tried again with every bubble this much smaller, a few times at most. */
 const TIGHTER = .96;
@@ -58,9 +60,12 @@ const STEADY = .08;
 
 /** The zoom buttons' corner, as discs nothing settles on: how far in from the right and from the foot, and how large. */
 const BUTTONS = [[5, 5, 6], [14, 5, 6], [20, 4, 4.5]] as const;
+/** The same buttons at the same size take more of a phone's narrower frame. */
+const BUTTONS_NARROW = [[6, 6, 8], [17, 6, 8], [25, 5, 6.5]] as const;
 
 /** What they take of the frame. */
-const CORNER = 260;
+const CORNER = { wide: 260, narrow: 440 };
+const narrow = (frame: Frame) => frame.width < frame.height;
 
 type Body = SimulationNodeDatum & { r: number; members: { id: string; r: number; dx: number; dy: number }[] };
 
@@ -106,7 +111,7 @@ const area = (rows: readonly Body[]) => rows.reduce((sum, { r }) => sum + Math.P
 function fittingScale(items: readonly BubbleInput[], frame: Frame): number {
   const total = items.reduce((sum, { size }) => sum + Math.max(size, 0), 0);
   if (total === 0) return 0;
-  const room = COVER * (frame.width * frame.height - CORNER);
+  const room = COVER * ((frame.width - 2 * EDGE) * (frame.height - 2 * EDGE) - CORNER[narrow(frame) ? "narrow" : "wide"]);
   let low = 0;
   let high = Math.sqrt(room / (Math.PI * total));
   for (let step = 0; step < 10; step += 1) {
@@ -144,12 +149,12 @@ const touching = (rows: readonly Body[], fixed: readonly Body[]) => rows.some((a
 function settle(rows: Body[], frame: Frame): boolean {
   const walls = () => {
     for (const row of rows) {
-      row.x = clamp(row.x!, row.r + .4, frame.width - row.r - .4);
-      row.y = clamp(row.y!, row.r + .4, frame.height - row.r - .4);
+      row.x = clamp(row.x!, row.r + EDGE, frame.width - row.r - EDGE);
+      row.y = clamp(row.y!, row.r + EDGE, frame.height - row.r - EDGE);
     }
   };
   const wide = frame.width / frame.height;
-  const buttons = BUTTONS.map(([right, foot, r]): Body => ({ r, members: [], fx: frame.width - right, fy: frame.height - foot }));
+  const buttons = (narrow(frame) ? BUTTONS_NARROW : BUTTONS).map(([right, foot, r]): Body => ({ r, members: [], fx: frame.width - right, fy: frame.height - foot }));
   const apart = forceCollide<Body>((row) => row.r);
   const simulation = forceSimulation([...rows, ...buttons]).alphaDecay(1 - .02 ** (1 / TICKS)).velocityDecay(.45)
     .force("x", forceX<Body>(frame.width / 2).strength((row) => (row.members.length > 1 ? .12 : .035) / wide ** 2))
