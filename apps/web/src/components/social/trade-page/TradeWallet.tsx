@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 import { withTotal } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
@@ -92,12 +93,14 @@ function Cash({ portfolio: { state, hidden }, picked, onPick }: Pick<WalletProps
 
 type Shown = Readonly<{ /** The list is on screen. Until it first is, the trading record is not asked for. */ shown: boolean }>;
 
+type WalletRecord = Readonly<{ state: ReturnType<typeof recordState>; assets: ReadonlyMap<string, PnlAsset>; retry: () => void }>;
+
 /** What each coin made in this wallet, sold and held, as on the profile. */
-function useWalletRecord(address: string | undefined, shown: boolean, hidden: boolean) {
+function useWalletRecord(address: string | undefined, shown: boolean, hidden: boolean): WalletRecord {
   const [seen, setSeen] = useState(shown);
   if (shown && !seen) setSeen(true);
   const pnl = useWalletPnl(seen && !hidden ? address : undefined);
-  const state: ReturnType<typeof recordState> = seen || hidden ? recordState(pnl, hidden) : "loading";
+  const state = seen || hidden ? recordState(pnl, hidden) : "loading";
   const assets = new Map(state === "ready" && pnl.status === "ready" ? pnl.value.assets.map((asset) => [asset.coin_type, asset]) : []);
   return { state, assets, retry: pnl.retry };
 }
