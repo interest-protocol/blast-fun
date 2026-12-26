@@ -71,6 +71,7 @@ test('a variant leaves the catalog once its component stops offering it, and not
   assert.deepEqual(issues('type Tone = "down" | "flat"; type Look = Readonly<{ tone?: Tone }>; export function Badge({ tone }: Look & { id: string }) { return <span/>; }'), []);
   assert.match(issues('type Row = { tone: "quiet" }; ' + src)[0], /Badge tone=up/);
   assert.match(issues('type Row = { tone: "quiet" }; export function Badge(props: BadgeProps) { return <span/>; }')[0], /Badge tone=up/);
+  assert.deepEqual(issues('export function Badge() { return <span/>; }'), []);
   // A native element or a Base UI part takes no tone of ours; another component's props might.
   assert.deepEqual(issues('export function Badge(props: Omit<ComponentPropsWithRef<"span">, "style">) { return <span/>; }'), []);
   assert.deepEqual(issues('import { Switch as Base } from "@base-ui/react/switch"; type Props = Omit<Base.Root.Props, "style"> & { ref?: string }; export function Badge(props: Props) { return <span/>; }'), []);

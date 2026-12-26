@@ -4,7 +4,7 @@ import { exportedArray, literalProperty, unwrap } from '../apps/web/scripts/cata
 
 const ui = 'apps/web/src/components/blast-ui/';
 const parse = (file, code) => ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const signature = new Set(['variant', 'size', 'tone', 'surface', 'status', 'state', 'look', 'mode', 'kind', 'form']);
+const signature = new Set(['variant', 'size', 'tone', 'surface', 'status', 'state', 'look', 'mode', 'kind', 'form', 'weight']);
 
 function callable(init) {
   if (!init) return false;
@@ -124,13 +124,13 @@ function shownByItsOwn(file, source, pair, read) {
   });
 }
 
-// The props type a component exported from this file declares, or null when it is written another way.
+// The props type a component exported from this file declares, false when it takes none, or null when it is written another way.
 function propsOf(tree, name) {
   for (const statement of tree.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement.parameters[0]?.type ?? null;
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement.parameters.length > 0 && (statement.parameters[0].type ?? null);
     if (!ts.isVariableStatement(statement)) continue;
     const declared = statement.declarationList.declarations.find(item => item.name.getText() === name)?.initializer;
-    if (declared && (ts.isArrowFunction(declared) || ts.isFunctionExpression(declared))) return declared.parameters[0]?.type ?? null;
+    if (declared && (ts.isArrowFunction(declared) || ts.isFunctionExpression(declared))) return declared.parameters.length > 0 && (declared.parameters[0].type ?? null);
   }
   return null;
 }
@@ -210,6 +210,7 @@ function retired(file, source, pair, read) {
   if (componentGone(file, source, tag, read)) return true;
   const tree = parse(component.path, read(component.path));
   const props = propsOf(tree, component.name);
+  if (props === false) return true;
   const values = props && allowed(props, field, tree);
   return values === undefined || Boolean(values) && !values.includes(value);
 }
