@@ -1,0 +1,7 @@
+/* The first row of a card with a 1rem inset: it reaches the card's edges, so the whole row is the press. */
+[data-blast-ui] .card.card.card {
+  width: calc(100% + 2rem); max-width: none; margin-inline: -1rem;
+  --control-height: 3.25rem; --control-coarse-height: 3.25rem; --control-pad-start: 1rem; --control-pad-end: 1rem;
+  border-radius: inherit; color: var(--ink); font-size: .9375rem;
+}
+.card.card > * { color: var(--ink); }

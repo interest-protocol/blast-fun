@@ -650,6 +650,7 @@ Popup/collapsible adapters supply aria-expanded; the shared control owns its che
 | `disclosure-field` | Pick a coin in a form | both |
 | `disclosure-field-invalid` | No coin picked yet | both |
 | `disclosure-native` | Opens a details element | both |
+| `disclosure-card` | First row of a card | both |
 
 ### Field
 

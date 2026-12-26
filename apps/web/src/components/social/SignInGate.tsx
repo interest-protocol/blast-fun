@@ -1,7 +1,6 @@
 "use client";
 
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
-import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";

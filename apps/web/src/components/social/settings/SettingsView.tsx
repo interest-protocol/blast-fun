@@ -123,7 +123,7 @@ function Group({ id, title, children, busy, className }: Readonly<{ id: string; 
             }
           }}
         >
-          <DisclosureSummary>{title}</DisclosureSummary>
+          <DisclosureSummary card>{title}</DisclosureSummary>
           {content}
         </details>
       ) : (

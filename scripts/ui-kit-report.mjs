@@ -7,6 +7,8 @@ import { filesByPage, webSources } from './unreachable-ui.mjs';
 
 const WEB = 'apps/web/';
 const CHECKED = /^src\/.*\.(?:css|tsx?)$/;
+/** The parts that stand beside `kit/` and wrap a library themselves: they are what a page should use. */
+const PARTS = new Set(['BlastMenu.tsx', 'Collapse.tsx', 'Disclosure.tsx'].map(name => 'src/components/blast-ui/' + name).concat('src/components/ui-libraries/LibraryProviders.tsx'));
 const NOT_A_PAGE = /\.(?:test|spec|testing|dev|generated|gen)\.|\.example[.-]|\/example-|^src\/app\/dev\//;
 
 /** `gaps`: file → its places. `pages`: address → places only that page and a few others draw. `shared`: places most pages draw. */
@@ -14,7 +16,7 @@ export function kitReport(sources) {
   const tokens = themeProperties(themeFiles.map(file => sources.get(file.slice(WEB.length))));
   const gaps = new Map();
   for (const [file, code] of sources) {
-    if (!CHECKED.test(file) || NOT_A_PAGE.test(file)) continue;
+    if (!CHECKED.test(file) || NOT_A_PAGE.test(file) || PARTS.has(file)) continue;
     const found = kitGaps(WEB + file, code, tokens);
     if (found.length) gaps.set(file, found);
   }
