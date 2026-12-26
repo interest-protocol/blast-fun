@@ -8,9 +8,7 @@ import { presalePreviewUrl } from "#web/modules/presale/share/metadata.ts";
 import { fixtureDetail } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { useSaleLink } from "./use-sale-link.ts";
 
-test("a presale is shared by the name bought for it, and by its own page without one", (t) => {
-  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
-  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
+test("a presale is shared by the name bought for it, and by its own page without one", () => {
   const sale = fixtureDetail("mrdn").presale;
   const client = createTestQueryClient();
   let link = "";
