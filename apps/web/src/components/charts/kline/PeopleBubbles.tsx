@@ -98,7 +98,13 @@ function useFollowedTrades(following: boolean, followed: ReturnType<typeof useFo
   const seen = useSeenTraderProfiles(following);
   const asks = useMemo(() => following ? followedAsks(recent, followed, seen) : [], [following, recent, followed, seen]);
   useAskFollowed(asks);
-  return useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, seen), [following, followed, seen]);
+  return useCallback((trade: PersonTrade) => following ? followedTrader(trade, followed, seen) : null, [following, followed, seen]);
+}
+
+/** Whether the layer a trade belongs to is on: the viewer's own first, then people they follow, the dev, and everyone. */
+function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Readonly<{ own: boolean; dev: boolean; all: boolean }>) {
+  if (mine) return on.own;
+  return followed || (trade.labels.includes("deployer") ? on.dev : on.all);
 }
 
 /**
@@ -120,7 +126,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const mine = showOwn && own.size > 0;
   const followed = useFollowedTraders();
   const following = useContext(ShowFollowedTrades) && followed.size > 0;
-  const any = enabled || mine || following || (showDev && !!launch);
+  const any = [enabled, mine, following, showDev && !!launch].some(Boolean);
   const tape = useMemo(() => any && coinTrades === null
     ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
   const { trades: wide, sinceMs } = useWiderTrades(coinTrades ?? tape, min, enabled || following, { decimals: quoteDecimals, usd: quoteUsd });
@@ -130,11 +136,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const sized = useMemo(() => {
     if (!any) return null;
     const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept);
-    const layers = merged.filter(trade => {
-      if (isOwnTrade(trade, own, callsign)) return showOwn;
-      if (isFollowed(trade)) return true;
-      return trade.labels.includes("deployer") ? showDev : enabled;
-    });
+    const layers = merged.filter(trade => layerShown(trade, isOwnTrade(trade, own, callsign), isFollowed(trade) !== null, { own: showOwn, dev: showDev, all: enabled }));
     return filterPersonTrades(layers, min, own, callsign);
   }, [any, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, kept, min, own, callsign]);
   const signals = showDev && launch ? history?.signals ?? NO_EVENTS : NO_EVENTS;
