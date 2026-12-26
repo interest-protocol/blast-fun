@@ -13,7 +13,6 @@ import {
   px,
   qty,
   venueName,
-  walletHue,
 } from "./post-format";
 
 /**
@@ -27,7 +26,7 @@ import {
 export type PostLead =
   | Readonly<{ kind: "account"; callsign: string; name: string; avatarUrl: string | null; path: string }>
   | Readonly<{ kind: "presale"; presale: FeedItemPresale }>
-  | Readonly<{ kind: "wallet"; short: string; hue: number }>;
+  | Readonly<{ kind: "wallet"; short: string; address: string }>;
 
 export type PostHeader =
   | Readonly<{ kind: "account"; name: string; callsign: string; verified: boolean; path: string; own: boolean }>
@@ -349,7 +348,7 @@ function postIdentity(actor: FeedItem["actor"], presale: FeedItem["presale"], vi
     lead = { kind: "account", callsign: actor.callsign, name, avatarUrl: actor.avatar_url, path: actor.path };
     header = { kind: "account", name, callsign: actor.callsign, verified: actor.verified, path: actor.path, own: actor.callsign === viewerCallsign };
   } else if (actor?.type === "address") {
-    lead = { kind: "wallet", short: actor.short, hue: walletHue(actor.short) };
+    lead = { kind: "wallet", short: actor.short, address: actor.address };
     header = { kind: "wallet", short: actor.short, address: actor.address };
   } else {
     lead = { kind: "presale", presale: presale! };

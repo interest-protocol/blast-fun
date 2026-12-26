@@ -52,13 +52,3 @@ export function decimal(value: string | null | undefined): number | null {
 export function transactionDigest(digest: string | null | undefined): string | null {
   return digest && SUI_TRANSACTION_DIGEST_PATTERN.test(digest) ? digest : null;
 }
-
-/**
- * The hue of an anonymous wallet's gradient avatar (`.wav`): the sum of the
- * short address's character codes mod 360, as the prototype derives it.
- */
-export function walletHue(short: string): number {
-  let hue = 0;
-  for (const character of short) hue += character.charCodeAt(0);
-  return hue % 360;
-}

@@ -14,7 +14,7 @@ import type { ReactElement } from "react";
 import type { ToastT } from "sonner";
 
 import { answers, DIGEST, early, presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
-import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, isOff, pressAndType, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("https://dev.blast.fun/");
 const { act } = await import("react");
@@ -43,7 +43,7 @@ type Page = "bridge" | "deposit";
 type Server = { made: boolean; coins: readonly unknown[]; reads: number; hangs: "wallet" | "privy" | null };
 
 /** A signed-in account without a wallet. `create` is Privy's answer; `made` is whether the server finds a wallet now. */
-async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs: Server["hangs"] = null, bridge = true) {
+async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs: Server["hangs"] = null, bridge = true, frame: "desktop" | "phone" = "desktop") {
   const server: Server = { made: false, coins: [], reads: 0, hangs };
   const native = globalThis.setTimeout;
   const timers = new Map<number | undefined, () => void>();
@@ -77,7 +77,7 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
           <PrivySourceWalletsContext value={store}>
             <SocialViewerProvider getAccessToken={runtime.getAccessToken} sessionIdentity={user.id} signedIn>
               <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
-                <BalancesProvider value={{ version: 0, changed: moved }}><BridgeProvider enabled={bridge}><WalletHost frame="desktop" /></BridgeProvider></BalancesProvider>
+                <BalancesProvider value={{ version: 0, changed: moved }}><BridgeProvider enabled={bridge}><WalletHost frame={frame} /></BridgeProvider></BalancesProvider>
               </SocialAccountContext>
             </SocialViewerProvider>
           </PrivySourceWalletsContext>
@@ -248,19 +248,19 @@ test("Deposit looks for new money while it is open, and every balance moves once
 });
 
 /** An account that holds 5 SUI, with Withdraw open and "1 SUI to a friend" typed. */
-async function withdrawal(t: TestContext) {
+async function withdrawal(t: TestContext, frame: "desktop" | "phone" = "desktop") {
   t.after(() => { sonner.dismiss(); });
   const sui = suiHeld("5000000000");
-  const wallet = await newAccount(t, "deposit", async () => undefined);
+  const wallet = await newAccount(t, "deposit", async () => undefined, null, true, frame);
   await waitFor(wallet.retry, "the way to read the wallet again");
   t.mock.method(globalThis, "fetch", async () => Response.json({ address: ADDRESS, signer: "wallet", fee: "sponsored", coins: [sui], as_of_ms: 1 }));
   await act(async () => wallet.retry()?.click());
   await waitFor(wallet.ready, "the page with its wallet");
   // The window focuses its picked tab a frame after it opens, and a focused tab is picked: before that, Deposit would come back.
-  await waitFor(() => document.activeElement?.id === "ws-tab-deposit", "the window's first focus");
+  if (frame === "desktop") await waitFor(() => document.activeElement?.id === "ws-tab-deposit", "the window's first focus");
+  const row = () => document.querySelector<HTMLButtonElement>('ul[aria-label="Your coins"] button');
   const fill = async () => {
     await act(async () => openWallet("withdraw"));
-    const row = () => document.querySelector<HTMLButtonElement>('ul[aria-label="Your coins"] button');
     await waitFor(row, "the coin");
     await act(async () => row()!.click());
     for (const [id, text] of [["ws-wd-amt", "1"], ["ws-wd-to", `0x${"b".repeat(64)}`]] as const) {
@@ -278,12 +278,24 @@ async function withdrawal(t: TestContext) {
     await waitFor(() => presses.length === before + 1, "the press");
     return presses.at(-1)!;
   };
-  return { ...wallet, button, fill, press };
+  return { ...wallet, button, fill, press, row };
 }
 
 const toasts = () => sonner.getToasts() as ToastT[];
 const pending = (): WithdrawResult => ({ status: "pending", digest: DIGEST, transfer: null });
 const sent = (): WithdrawResult => ({ status: "sent", digest: DIGEST, transfer: null });
+
+for (const frame of ["desktop", "phone"] as const) {
+  test(`${frame}: what is typed right after the coin is changed, and after one is picked, goes into the new step`, async (t) => {
+    const { close, row } = await withdrawal(t, frame);
+    const value = (id: string) => document.querySelector<HTMLInputElement>(`#${id}`)?.value;
+    await pressAndType(document.querySelector<HTMLElement>('[aria-label="SUI. Change coin"]')!, "su");
+    assert.equal(value("ws-wd-q"), "su");
+    await pressAndType(row()!, "2");
+    assert.equal(value("ws-wd-amt"), "2");
+    await close();
+  });
+}
 
 test("a withdrawal that was never sent is let go, so the next press is a new one", async (t) => {
   const { close, press } = await withdrawal(t);

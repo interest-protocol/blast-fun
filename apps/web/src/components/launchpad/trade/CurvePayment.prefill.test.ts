@@ -38,7 +38,7 @@ test("the prefill's notice: a failed read of the named coin with Try again, else
   assert.equal(prefillReadFailed({ payKey: "deep", seq: 1 }, { status: "ready" }), false);
   assert.equal(prefillReadFailed(undefined, { status: "error" }), false);
   assert.deepEqual(prefillNotice(true, { message: "Offline", retry }, null), { text: "Offline", retry });
-  assert.deepEqual(prefillNotice(true, { retry }, { text: "gone", armed: false }), { text: "Your wallet could not load. Nothing changed.", retry });
+  assert.deepEqual(prefillNotice(true, { retry }, { text: "gone", armed: false }), { text: "Your wallet couldn’t load. Nothing changed.", retry });
   assert.deepEqual(prefillNotice(false, { message: "Offline", retry }, { text: "gone", armed: true }), { text: "gone" });
   assert.equal(prefillNotice(false, { retry }, null), null);
 });

@@ -41,11 +41,14 @@ export type SwapMarket = CoinFigures & Readonly<{
   sparkTrend?: SwapDir;
 }>;
 
-/** The two sides: what you pay, and what you get (none yet when opened from Swap). */
-export type SwapPair = Readonly<{ pay: WalletCoinView; get: WalletCoinView | null }>;
+/**
+ * The two sides: what you pay, and what you get (none yet when opened from Swap). `onCurve`: the coin whose curve takes
+ * the other one, once that is read, where the other is neither SUI nor USDC. The pair is about that coin.
+ */
+export type SwapPair = Readonly<{ pay: WalletCoinView; get: WalletCoinView | null; onCurve?: string }>;
 
-/** What opens the dialog: a coin to buy (`to`), a coin to sell (`from`), or neither (Swap). */
-export type SwapOpen = Readonly<{ from?: SocialTradeCoin; to?: SocialTradeCoin; side?: SwapSide }>;
+/** What opens the dialog: a coin to buy (`to`), a coin to sell (`from`), or neither (Swap). `pair`: the sides an earlier form was left on. */
+export type SwapOpen = Readonly<{ from?: SocialTradeCoin; to?: SocialTradeCoin; side?: SwapSide; pair?: SwapPair }>;
 
 /** Every list has these two. */
 export const suiCoin = fromCatalog(({ byType }) => emptyCoinView(byType.get(SUI_COIN_TYPE)!));
@@ -82,8 +85,9 @@ export const SWAP_WORDS: Readonly<Record<SwapKind, readonly [string, string, str
 };
 
 /** Getting a coin that is not SUI or USDC buys it; paying with one sells it; else it is a swap. */
-export function swapKind({ pay, get }: SwapPair): SwapKind {
+export function swapKind({ pay, get, onCurve }: SwapPair): SwapKind {
   if (get === null) return "swap";
+  if (pay.coinType === onCurve) return "sell";
   if (!isBaseCoin(get.coinType)) return "buy";
   return isBaseCoin(pay.coinType) ? "swap" : "sell";
 }
@@ -92,6 +96,14 @@ export function swapKind({ pay, get }: SwapPair): SwapKind {
 export function focusKey(pair: SwapPair): string | null {
   const kind = swapKind(pair);
   return kind === "buy" ? pair.get!.key : kind === "sell" ? pair.pay.key : null;
+}
+
+/** The coin a pair is about, and whether it is bought or sold. SUI against USDC is about SUI. */
+export function tradedCoin(pair: SwapPair): Readonly<{ coin: WalletCoinView; side: "buy" | "sell" }> {
+  const { pay, get } = pair;
+  const kind = swapKind(pair);
+  const buys = get !== null && (kind === "buy" || (kind === "swap" && get.coinType === SUI_COIN_TYPE));
+  return buys ? { coin: get, side: "buy" } : { coin: pay, side: "sell" };
 }
 
 export function swapTitle(pair: SwapPair, picking: SwapSide | null): string {
@@ -104,13 +116,18 @@ export function swapTitle(pair: SwapPair, picking: SwapSide | null): string {
 
 /** The sides a dialog opens on: Swap pays SUI for a coin not picked yet; Buy pays SUI; Sell gets SUI. */
 export function openingPair(open: SwapOpen, held: readonly WalletCoinView[]): SwapPair {
-  const own = (coin: SocialTradeCoin) => held.find((each) => each.coinType === coin.coin_type) ?? tradableCoinView(coin);
+  const mine = (coinType: string) => held.find((each) => each.coinType === coinType);
+  if (open.pair) {
+    const { pay, get } = open.pair;
+    return { ...open.pair, pay: mine(pay.coinType) ?? pay, get: get && (mine(get.coinType) ?? get) };
+  }
+  const own = (coin: SocialTradeCoin) => mine(coin.coin_type) ?? tradableCoinView(coin);
   if (open.from) {
     const pay = own(open.from);
     const get = open.to ? own(open.to) : pay.coinType === SUI_COIN_TYPE ? usdcCoin() : suiCoin();
     return { pay, get: get.coinType === pay.coinType ? null : get };
   }
-  const pay = held.find((each) => each.coinType === SUI_COIN_TYPE) ?? suiCoin();
+  const pay = mine(SUI_COIN_TYPE) ?? suiCoin();
   return { pay, get: open.to ? (open.to.coin_type === SUI_COIN_TYPE ? usdcCoin() : own(open.to)) : null };
 }
 
@@ -123,11 +140,11 @@ export function choosePair(pair: SwapPair, side: SwapSide, coin: WalletCoinView)
   if (side === "pay") {
     if (coin.coinType === pair.pay.coinType) return { pair, clear: false };
     const swapped = pair.get !== null && coin.coinType === pair.get.coinType;
-    return { pair: { pay: coin, get: swapped ? pair.pay : pair.get }, clear: true };
+    return { pair: { ...pair, pay: coin, get: swapped ? pair.pay : pair.get }, clear: true };
   }
-  if (coin.coinType !== pair.pay.coinType) return { pair: { pay: pair.pay, get: coin }, clear: false };
+  if (coin.coinType !== pair.pay.coinType) return { pair: { ...pair, get: coin }, clear: false };
   const pay = pair.get ?? (coin.coinType === SUI_COIN_TYPE ? usdcCoin() : suiCoin());
-  return { pair: { pay, get: coin }, clear: true };
+  return { pair: { ...pair, pay, get: coin }, clear: true };
 }
 
 /** The coin alone, without what a wallet held of it: another wallet can be here when it is used again. */
