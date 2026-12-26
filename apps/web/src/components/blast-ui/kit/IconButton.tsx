@@ -57,7 +57,7 @@ function Inside({
         <KeyChip placement={hotkey.placement ?? "above"}>{hotkey.key}</KeyChip>
       ) : null}
       {children}
-      {busy ? <Spinner weight="thin" /> : null}
+      {busy ? <Spinner /> : null}
       {dot ? <span aria-hidden="true" className="hm-flt-dot" /> : null}
     </>
   );

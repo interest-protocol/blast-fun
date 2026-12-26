@@ -57,7 +57,7 @@ if [[ $mode == quick ]]; then
   backend=false
   while IFS= read -r -d '' path; do
     case "$path" in
-      apps/web/*|scripts/react-doctor-gate.mjs|scripts/react-doctor-complexity-legacy.json|scripts/lint-ui-kit.mjs) ui=true ;;
+      apps/web/*|scripts/react-doctor-gate.mjs|scripts/react-doctor-complexity-legacy.json|scripts/lint-ui-kit.mjs|scripts/ui-kit-*.mjs|scripts/unreachable-ui.mjs) ui=true ;;
     esac
     case "$path" in
       apps/backend-api/src/*|apps/backend-api/test/*) backend=true ;;

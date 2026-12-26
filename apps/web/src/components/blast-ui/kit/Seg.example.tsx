@@ -95,7 +95,7 @@ const examples: KitExample[] = [
     height: 80,
     render: () => (
       <div className={styles.header}>
-        <Seg aria-label="Lane" fit size="sm" items={[
+        <Seg aria-label="Lane" fit items={[
           { value: "new", label: "New" },
           { value: "graduating", label: "Bonding" },
           { value: "graduated", label: "Graduated" },
@@ -110,7 +110,7 @@ const examples: KitExample[] = [
     height: 80,
     render: () => (
       <div className={styles.header}>
-        <Seg aria-label="Candle interval" size="lg" tight defaultValue="5m"
+        <Seg aria-label="Candle interval" tight defaultValue="5m"
           items={["1m", "5m", "15m", "1h", "4h", "1d", "1w"].map(value => ({ value, label: value }))} />
       </div>
     ),
@@ -122,7 +122,7 @@ const examples: KitExample[] = [
     height: 80,
     render: () => (
       <div className={styles.header}>
-        <Seg aria-label="Candle interval" size="sm" tight defaultValue="1m"
+        <Seg aria-label="Candle interval" tight defaultValue="1m"
           items={["1m", "5m", "15m", "1h", "4h", "1d", "1w"].map((value, index) => ({ value, label: value, disabled: index > 1 }))} />
       </div>
     ),

@@ -13,9 +13,9 @@ import type { TickerHintView } from "../ticker-hint.ts";
 import { TrendingBar, type TrendingScope, type TrendingTimeframe } from "./TrendingBar.tsx";
 
 const BUYS: readonly PhoneTickerBuy[] = [
-  { id: "b1", who: { name: "Nova", avatar: null, tone: "violet" }, verb: "bought", amount: 12.4, pay: "SUI", big: false, coin: { symbol: "MOON", name: "Paper Moon", href: "#moon", logo: null, tone: "neutral" } },
-  { id: "b2", who: { name: "Reed", avatar: null, tone: "cyan" }, verb: "bought", amount: 420, pay: "SUI", big: true, coin: { symbol: "RAD", name: "Radial", href: "#rad", logo: null, tone: "cyan" } },
-  { id: "b3", who: { name: "Ivy", avatar: null, tone: "warn" }, verb: "bought", amount: 64, pay: "USDC", big: false, coin: { symbol: "PICO", name: "Pico", href: "#pico", logo: null, tone: "warn" } },
+  { id: "b1", who: { name: "Nova", avatar: null, tone: "buyer-violet" }, verb: "bought", amount: 12.4, pay: "SUI", big: false, coin: { symbol: "MOON", name: "Paper Moon", href: "#moon", logo: null, tone: "neutral" } },
+  { id: "b2", who: { name: "Reed", avatar: null, tone: "buyer-cyan" }, verb: "bought", amount: 420, pay: "SUI", big: true, coin: { symbol: "RAD", name: "Radial", href: "#rad", logo: null, tone: "cyan" } },
+  { id: "b3", who: { name: "Ivy", avatar: null, tone: "buyer-gold" }, verb: "bought", amount: 64, pay: "USDC", big: false, coin: { symbol: "PICO", name: "Pico", href: "#pico", logo: null, tone: "warn" } },
 ];
 
 /** The ticker taking a sample buy every two seconds: the slide, the green flash, gold for a big one. */

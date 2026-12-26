@@ -10,7 +10,7 @@ const WIDTHS = {
   desktop: [768, 834, 1024, 1194, 1280, 1440, 1728, 1920, 2560, 3440],
 } as const;
 
-/** The widest a page's column gets: a reading page stops at 67.5rem, Home and a coin at the whole workspace, 160rem. */
+/** The widest a page's column gets: a reading page stops at 67.5rem; a list, Home and a coin at the whole workspace, 160rem. */
 const WIDEST = { reading: 1080, board: 2560 } as const;
 
 /** Name, address, measure, and something that is there only once the page itself has loaded. The stub has no rankings
@@ -20,14 +20,14 @@ const PAGES = [
   ["Coin", `/coin/${encodeURIComponent(COINS.AUG!.coinType)}`, "board", "[data-coin-identity]"],
   ["Launch", "/launch", "reading", "button[aria-label^='Trading pair']"],
   ["Leaderboard", "/leaderboard", "reading", "h1:has-text('PnL Leaderboard')"],
-  ["Claims", "/claims", "reading", "[aria-label='Creator rights'], [role=alert]:has-text('Your claims')"],
+  ["Claims", "/claims", "board", "[aria-label='Creator rights'], [role=alert]:has-text('Your claims')"],
   ["Settings", "/settings", "reading", "text=Appearance"],
-  ["Signals", "/notifications", "reading", "[aria-label=Bonding] [data-item-index]"],
-  ["Invites", "/invites", "reading", "text=People you invited"],
+  ["Signals", "/notifications", "board", "[aria-label=Bonding] [data-item-index]"],
+  ["Invites", "/invites", "board", "text=People you invited"],
   ["Airdrop", "/airdrop", "reading", "text=Same amount"],
-  ["Vestings", "/vesting", "reading", "h1:has-text('Vestings')"],
+  ["Vestings", "/vesting", "board", "h1:has-text('Vestings')"],
   ["Create vesting", "/vesting/new", "reading", "text=Amount to lock"],
-  ["Profile", `/@${VIEWER.callsign}`, "reading", `h1:has-text('${VIEWER.displayName}')`],
+  ["Profile", `/@${VIEWER.callsign}`, "board", `h1:has-text('${VIEWER.displayName}')`],
 ] as const;
 
 /**

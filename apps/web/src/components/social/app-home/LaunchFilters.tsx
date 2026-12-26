@@ -38,7 +38,7 @@ function filterNotice(error: string | null, waiting: boolean, clear: () => void,
   if (error) {
     const positions = error === "Positions couldn’t load";
     const code = positions ? "positions_unavailable" : "following_unavailable";
-    return <EmptyState compact role="alert" title={error} action={<div className={styles.actions}>
+    return <EmptyState role="alert" title={error} action={<div className={styles.actions}>
       {!positions && followingRetry(follows)}
       <KitButton size="sm" onClick={clear}>Clear filters</KitButton>
     </div>}>

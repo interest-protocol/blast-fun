@@ -75,7 +75,7 @@ const sheet = () => document.querySelector<HTMLElement>('[role="dialog"]') as Te
 const buttonNamed = (name: string) => [...sheet().querySelectorAll("button")].find((b) => b.textContent.trim() === name) ?? null;
 const save = () => buttonNamed("Save");
 /** The sheet's main button, whatever it says. */
-const main = () => sheet().querySelector<HTMLButtonElement>(".k-btn.xl.block")!;
+const main = () => sheet().querySelector<HTMLButtonElement>(".k-btn.lg.block")!;
 /** It says why the draft cannot be saved, in place of "Save". */
 const blockedBy = (reason: string) => {
   assert.equal(main().textContent, reason);
@@ -265,7 +265,7 @@ test("OA-13 kept by OA-44: Remove photo stages the generated avatar and saves it
   const calls = await mount(t);
   assert.ok(buttonNamed("Use X photo"), "an uploaded picture can switch back to the X photo");
   assert.ok(buttonNamed("Remove photo"));
-  assert.equal(buttonNamed("Remove photo")!.className, "k-btn txt xs", "the kit’s compact text action");
+  assert.equal(buttonNamed("Remove photo")!.className, "k-btn txt", "the kit’s compact text action");
 
   await click(buttonNamed("Remove photo"));
   assert.equal(buttonNamed("Remove photo"), null, "nothing left to remove");

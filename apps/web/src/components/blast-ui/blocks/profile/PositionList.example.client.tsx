@@ -16,7 +16,7 @@ export function ExamplePositions({ coins, sold, opens = false }: Readonly<{ coin
     <PositionList
       sold={sold}
       coins={coins}
-      action={opens ? () => <KitButton size="sm" variant="line">Sell</KitButton> : undefined}
+      action={opens ? () => <KitButton size="sm">Sell</KitButton> : undefined}
       card={key => known.has(key) ? <PnlCardButton row snapshot={() => ({ callsign: "kai", figures: pnl.totals, period: "Since launch" })} /> : null}
       onOpen={opens ? () => undefined : undefined}
       empty={<EmptyActivity title="No positions" />}

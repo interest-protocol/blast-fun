@@ -246,7 +246,7 @@ function LaneEmpty({ column, home, personal, shared, status }: Readonly<{
   status: ReturnType<ReturnType<typeof useFilteredLaunches>["status"]>;
 }>) {
   if (shared) return null;
-  if (status.failed) return <EmptyState compact role="alert" title={status.active ? "Filters couldn’t load" : "Home couldn’t load"} />;
+  if (status.failed) return <EmptyState role="alert" title={status.active ? "Filters couldn’t load" : "Home couldn’t load"} />;
   return <LaunchEmpty column={column} filtered={status.active} home={home} personal={personal} />;
 }
 
@@ -496,7 +496,7 @@ function AllTrending({ board, view, window, tradeHistory, filter, presses, onMor
   return <>
     <PaidTrending until={page.promoted} sourceRanks={page.sourceRanks} nowMs={Math.max(ctx.nowMs, page.promotionClock)}>
       <TrendingList board={board} ctx={ctx} observe={observe} empty={
-        page.failed && !page.shownRank ? <EmptyState compact role="alert" title="Trending couldn’t load" />
+        page.failed && !page.shownRank ? <EmptyState role="alert" title="Trending couldn’t load" />
           : <TrendingEmpty filtered={entries.length > 0} home={ctx.home} />} figuresOf={figuresOf}
         label={`Trending coins, ${SPOKEN_WINDOW[window]}`} loading={page.loading} motionVersion={page.motionVersion} ordered={ordered} pops={pops}
         rankGroup={JSON.stringify([window, sort, filter])} read={page.listRead} sort={columnSort(shownSort, window === "24h")} sortable={sortableHeaders(kept, figure)} view={view} window={window} />
@@ -531,7 +531,7 @@ function FollowedCoins({ board, view, window, tradeHistory, filter, presses, onM
     <PersonalListNotice key={`notice:${read.callsign}`} missing={read.missing} gap={read.gap} />
     {empty ? <PersonalListEmpty mine={mine} missing={read.missing} onAll={onAll} why={empty} />
       : <TrendingList board={board} ctx={ctx} observe={observe} empty={read.state === "failed"
-        ? <EmptyState compact role="alert" title={mine ? "My coins didn’t load" : <FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
+        ? <EmptyState role="alert" title={mine ? "My coins didn’t load" : <FollowingFailed error={read.error} />} /> : <TrendingEmpty filtered home={ctx.home} />} figuresOf={figuresOf}
         label={mine ? name : `Coins you follow, and coins people you follow bought, ${SPOKEN_WINDOW[window]}`} loading={read.state === "loading"} ordered={ordered.slice(0, want)} pops={pops}
         rankGroup={JSON.stringify([name, read.callsign, window, sort, filter])} read={{ whole: !read.pending, size: want }} sort={columnSort(shownSort, false)} sortable={sortableHeaders(kept, figure)} view={view} window={window} />}
     <ListEnd key={JSON.stringify([window, sort, filter, "following"])} label="Loading more coins" more={kept.length > want || read.unread} onMore={onMore}

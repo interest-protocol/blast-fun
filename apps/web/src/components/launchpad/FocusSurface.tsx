@@ -1,7 +1,7 @@
 "use client";
 
 import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 
 import { captureFocusReturn } from "./focus-return";
@@ -67,9 +67,9 @@ export function FocusSurface({
     >
       <div className={styles.surfaceHeader}>
         <h2 className={styles.surfaceTitle} id={titleId}>{title}</h2>
-        <ButtonBase className={styles.surfaceClose} onClick={onClose}>
+        <KitButton size="sm" onClick={onClose}>
           Close
-        </ButtonBase>
+        </KitButton>
       </div>
       <div className={styles.surfaceBody}>{children}</div>
     </dialog>

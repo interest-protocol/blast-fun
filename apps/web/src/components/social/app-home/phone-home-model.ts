@@ -3,7 +3,7 @@
  * read and the filter button's name. The phone and desktop trees share the coin mapper
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
-import { buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { personTone } from "#web/components/blast-ui/kit/person-tone.ts";
 import type { TapeNames } from "../buy-alerts/tape-names";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";
@@ -69,7 +69,7 @@ export function tickerTrade(trade: HomeTickerTrade | null, names: TapeNames): Ph
     // Their callsign, face and tint, or the short wallet address for anybody no account names.
     who: person
       ? { name: person.callsign, avatar: person.avatar, tone: person.tone }
-      : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null, tone: buyerTone(actor ?? "a trader") },
+      : { name: actor ? shortAddress(actor, 4, 4) : "A trader", avatar: null, tone: personTone(actor ?? "a trader") },
     verb: side === "sell" ? "sold" : "bought",
     amount,
     pay,

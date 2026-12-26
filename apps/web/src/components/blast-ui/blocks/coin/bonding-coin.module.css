@@ -97,12 +97,12 @@
    column before Buy and Sell so a changing level never moves them. */
 .dockVerdict {
   display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-  min-block-size: 2.75rem; padding-inline: .5rem; border: 0; line-height: 1rem;
+  min-block-size: 3rem; padding-inline: .5rem; border: 0; line-height: 1rem;
   font-family: inherit; font-size: .8125rem; cursor: pointer;
 }
 .dockLabel { font-size: .75rem; font-weight: 500; color: var(--muted); }
 .dockVerdict[aria-hidden="true"] { cursor: default; padding-inline: 0; }
-.dockVerdict > .dockSkeleton { inline-size: 100%; block-size: 2.75rem; border-radius: var(--rd-m); }
+.dockVerdict > .dockSkeleton { inline-size: 100%; block-size: 3rem; border-radius: var(--rd-m); }
 .dockVerdict:focus-visible { outline: .125rem solid var(--focus-color); outline-offset: .125rem; }
 .tradeDock:has(> .dockVerdict) { grid-template-columns: 5.5rem repeat(2, minmax(0, 1fr)); }
 .tradeDock > .dockVerdict { width: 100%; }
@@ -437,7 +437,7 @@
 /* A wide stacked ticket leaves the price status and return strip above the trade buttons. */
 @media (1024px < width < 80rem) {
   .marketChart {
-    --coin-plot-estimate: clamp(11.5rem, 100svh - var(--coin-plot-top) - 6.75rem - var(--shell-dock-clearance, 0px), 26.75rem);
+    --coin-plot-estimate: clamp(11.5rem, 100svh - var(--coin-plot-top) - 7rem - var(--shell-dock-clearance, 0px), 26.75rem);
   }
 }
 
@@ -1389,7 +1389,7 @@
   .marketChart {
     --coin-heading-height: 4rem;
     --coin-plot-top: calc(var(--shell-header-height, 3rem) + var(--phone-history-height, 0px) + var(--coin-heading-height) + env(safe-area-inset-top, 0px));
-    --coin-plot-estimate: calc(var(--coin-plot-top) + 3.25rem + var(--shell-phone-nav-height, 4.5rem));
+    --coin-plot-estimate: calc(var(--coin-plot-top) + 3.5rem + var(--shell-phone-nav-height, 4.5rem));
   }
   .marketChart:has(.terminalHeader > [data-recent-coins]:not(:empty)) {
     --phone-history-height: 44px;
@@ -2181,7 +2181,7 @@
 @media (761px <= width <= 1024px) {
   /* Identity, price status, returns, disclosures, the trade buttons and their clearance above the shell dock. */
   .marketChart {
-    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 13.25rem - var(--coin-history-height, 0px) - var(--shell-dock-clearance, 0px));
+    --coin-plot-estimate: max(13.75rem, 100svh - var(--shell-header-height, 4rem) - 13.5rem - var(--coin-history-height, 0px) - var(--shell-dock-clearance, 0px));
   }
   .page[data-coin-page] .terminalHeader {
     grid-template-columns: 2.5rem minmax(0, 1fr) auto;

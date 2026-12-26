@@ -32,7 +32,7 @@ export function ExampleList({ rows, pending = false, missing = false }: Readonly
   return <DataList action label="Trades" columns={["Coin", "Amount · PnL"]} items={shown} itemKey={row => row.id} pending={pending}
     search={{ placeholder: "Search trades", value: query, onChange: pending ? undefined : setQuery }}
     filter={<ListSwitch aria-label="Trades shown" items={VIEWS} value={view} onValueChange={setView} />}
-    empty={rows.length ? <NoMatches what="trades" onClear={query ? () => setQuery("") : undefined} /> : <EmptyState compact title="No trades yet" />}
+    empty={rows.length ? <NoMatches what="trades" onClear={query ? () => setQuery("") : undefined} /> : <EmptyState title="No trades yet" />}
     end={missing ? <MissingRows retry={() => {}} /> : undefined}
     row={({ id, gain, minutesAgo, ...row }) => <DataRow {...row} sub={<RowTime at={NOW - minutesAgo * 60_000} now={NOW} />} note={gain ? <RowGain {...gain} /> : row.note} action={<IconButton aria-label={"PnL card for " + row.name} hit size="sm"><ShareIcon /></IconButton>}
       copy={{ value: "0x" + id.repeat(32) + "::coin::" + row.name, label: "Copy the " + row.name + " coin address" }}

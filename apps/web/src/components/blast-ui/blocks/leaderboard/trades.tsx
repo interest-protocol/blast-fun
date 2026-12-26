@@ -420,7 +420,6 @@ export function CantLoad({ again }: { again: () => void }) {
     <EmptyState
       role="alert"
       title="Trades couldn’t load"
-      compact
       action={<KitButton size="sm" onClick={again}>Try again</KitButton>}
     />
   );
@@ -562,7 +561,7 @@ export function History({
       <div className={styles.tradeTools} ref={tabs}>
         <h2>{TITLE[list]}</h2>
         <SegTabs
-          size="lg"
+         
           fit
           className={clsx(toolbar.control, styles.outcomes)}
           aria-label="Results"
@@ -589,7 +588,7 @@ export function History({
           <Lines key={list} lines={lines} total={total} unit="coins" onLess={() => tabs.current?.scrollIntoView({ block: "nearest" })} />
         ) : (
           <div className={styles.none}>
-            <EmptyState compact title={NONE[list]} />
+            <EmptyState title={NONE[list]} />
           </div>
         )}
       </div>

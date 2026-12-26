@@ -10,7 +10,7 @@ import { tickerAmount } from "#web/lib/market-format.ts";
 
 import type { OpeningCoin } from "../../../opening-coin.ts";
 import { SkeletonBox } from "../../../Skeleton.tsx";
-import type { AvatarTone } from "../../../kit/AvatarBall.tsx";
+import type { PersonTone } from "../../../kit/person-tone.ts";
 import { kitSlots } from "../../../kit/board-slots.ts";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -34,7 +34,7 @@ export type PhoneTickerBuy = Readonly<{
   expiresAt?: number;
   /** When the trade happened: a kept trade's label reads its age. */
   atMs?: number;
-  who: Readonly<{ name: string; avatar: string | null; tone?: AvatarTone }>;
+  who: Readonly<{ name: string; avatar: string | null; tone?: PersonTone }>;
   verb: "bought" | "sold" | "backed";
   /** The trade's quote, in `pay` units. */
   amount: number;

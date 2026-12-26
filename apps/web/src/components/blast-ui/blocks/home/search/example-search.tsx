@@ -16,8 +16,8 @@ const coin = (name: string, symbol: string, tone: "violet" | "cyan" | "warn" | "
   label: `${name}, ${symbol}, market cap ${value}, ${change}`,
   figures: { value, change: { text: change, dir: change.startsWith("+") ? "up" : "down" } as const },
 });
-const person = (name: string, sub: string, tone: "cyan" | "warn" | "neutral") => ({
-  key: `p:${name}`, href: `#${name}`, face: { kind: "person", name, tone } as const, name, sub, label: `${name}, ${sub}`,
+const person = (name: string, sub: string) => ({
+  key: `p:${name}`, href: `#${name}`, face: { kind: "person", name } as const, name, sub, label: `${name}, ${sub}`,
 });
 const post = (who: string, title: string, text: string, ago: string, face: SearchPanelGroup["rows"][number]["face"]) => ({
   key: `q:${who}:${ago}`, href: "#post", face, name: who, sub: title, text, ago, label: `Thesis by ${who}, ${title}: ${text}, ${ago}`,
@@ -30,11 +30,11 @@ const AUG = coin("August", "AUG", "warn", "$148K", "+3.8%");
 export const BOARD_GROUPS: readonly SearchPanelGroup[] = [
   { id: "recent", title: "Recent", rows: [SNOW, AUG] },
   { id: "coins", title: "Trending", rows: [SNOW, coin("Stone Cut", "STONE", "cyan", "$48.2K", "+12.4%"), AUG, coin("Paper Moon", "MOON", "neutral", "$9.4K", "−2.6%")] },
-  { id: "people", title: "People", rows: [person("Stonecutter", "Bought $STONE", "cyan"), person("Kai", "Called $AUG 3.2×", "warn"), person("Juno", "Called $SNOW 4.3×", "neutral")] },
+  { id: "people", title: "People", rows: [person("Stonecutter", "Bought $STONE"), person("Kai", "Called $AUG 3.2×"), person("Juno", "Called $SNOW 4.3×")] },
   { id: "posts", title: "Theses", rows: [
-    post("Stonecutter", "Bought 12M $STONE", "Curve is nearly full and the maker has not sold one coin. Holding through graduation.", "2m", { kind: "person", name: "Stonecutter", tone: "cyan" }),
-    post("Juno", "Sold 4M $STONE", "Took my stake out, the rest rides.", "12m", { kind: "person", name: "Juno", tone: "neutral" }),
-    post("Kai", "Called $AUG", "August graduated clean. Holding for the next leg.", "18m", { kind: "person", name: "Kai", tone: "warn" }),
+    post("Stonecutter", "Bought 12M $STONE", "Curve is nearly full and the maker has not sold one coin. Holding through graduation.", "2m", { kind: "person", name: "Stonecutter" }),
+    post("Juno", "Sold 4M $STONE", "Took my stake out, the rest rides.", "12m", { kind: "person", name: "Juno" }),
+    post("Kai", "Called $AUG", "August graduated clean. Holding for the next leg.", "18m", { kind: "person", name: "Kai" }),
   ] },
 ];
 

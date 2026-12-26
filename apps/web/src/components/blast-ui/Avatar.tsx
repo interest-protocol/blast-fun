@@ -1,8 +1,10 @@
 "use client";
 
+import clsx from "clsx";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
-import { IdentityGradient } from "./IdentityGradient";
+import balls from "./kit/AvatarBall.module.css";
+import { personTone } from "./kit/person-tone.ts";
 import { SkeletonBox } from "./Skeleton";
 
 import styles from "./Avatar.module.css";
@@ -43,12 +45,16 @@ export function AvatarPhoto({ src, onFailed, placeholder, relaxedCrop, ...imageP
 
 export type AvatarProps = Readonly<{ accountId: string; avatarUrl: string | null; size?: number }>;
 
+/** A callsign's first letter. An account known only by its id has no letter to show. */
+function initial(seed: string): string {
+  return /^(?:did:|[0-9a-f]{8}-)/.test(seed) ? "" : [...seed.replace(/^@/, "")][0] ?? "";
+}
+
 /**
  * A Blast Account's avatar, `size` CSS pixels wide. An `https` avatar renders
  * as given (an X photo tries its original, then its 400 px size);
- * an account without one (or with an unusable or failing one) gets a generated default:
- * a colorful gradient derived from its account id, so the same
- * account always looks the same. Decorative: the name next to it says who.
+ * an account without one (or with an unusable or failing one) gets the same letter on a tint as `AvatarBall`,
+ * picked from its callsign, so the same account always looks the same. Decorative: the name next to it says who.
  */
 export function Avatar({
   accountId,
@@ -74,13 +80,15 @@ export function Avatar({
     ) : (
     <svg
       aria-hidden="true"
-      className={styles.avatar}
+      className={clsx(styles.avatar, balls.ball)}
       data-avatar="generated"
+      data-tone={personTone(accountId)}
       height={size}
-      viewBox="0 0 1 1"
+      viewBox="0 0 40 40"
       width={size}
     >
-      <IdentityGradient identity={accountId} />
+      <rect className={styles.tint} height="40" width="40" />
+      <text className={styles.letter} fontSize="15" dominantBaseline="central" textAnchor="middle" x="20" y="20">{initial(accountId)}</text>
     </svg>
   );
   return ring ? (

@@ -25,7 +25,8 @@ test("buttons keep native refs, handlers and safe form defaults; disabled and bu
   await act(async () => ref.current!.click());
   assert.equal(clicks, 1); assert.equal(captures, 1); assert.equal(submits, 0);
   await render(true);
-  assert.equal(ref.current?.disabled, true);
+  assert.equal(ref.current?.disabled, false, "the keyboard keeps its place");
+  assert.equal(ref.current?.getAttribute("aria-disabled"), "true");
   assert.equal(ref.current?.getAttribute("aria-busy"), "true");
   assert.equal(container.querySelector('[role="status"]')?.getAttribute("aria-label"), "Saving preferences");
   assert.match(container.textContent!, /Save preferences/);
@@ -265,8 +266,8 @@ test("kit actions block repeat clicks and allow a focused explanation only when 
   const click = () => { actions++; };
   const explain = () => { hints++; };
   await act(async () => root.render(<>
-    <KitButton status="busy" onClick={click} onUnavailablePress={explain}>Save</KitButton>
-    <KitButton status="done" onClick={click}>Sent</KitButton>
+    <KitButton loading onClick={click} onUnavailablePress={explain}>Save</KitButton>
+    <KitButton done onClick={click}>Sent</KitButton>
     <KitIcon aria-label="Refresh" busy onClick={click}><svg /></KitIcon>
     <KitButton aria-disabled onClick={click} onUnavailablePress={explain}>Check form</KitButton>
   </>));

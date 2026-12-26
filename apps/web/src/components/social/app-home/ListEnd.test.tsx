@@ -44,7 +44,7 @@ test("the foot of a list: the ring while more is coming, a button only when the 
   assert.equal(document.activeElement, button, "do not replace the retry while the read is pending");
   assert.equal(button!.getAttribute("aria-busy"), "true", "announce the retry without waiting for the visual ring");
   assert.equal(button!.getAttribute("aria-disabled"), "true");
-  assert.match(button!.className, /delayedSpinner/, "apply the visual delay to the same focused action");
+  assert.match(button!.className, /loading/, "the ring takes the words' place on the same focused action");
   await act(async () => { button!.click(); });
   assert.equal(asked, 1, "a repeat activation while pending does not retry again");
   await act(async () => renderRetry());
@@ -53,10 +53,9 @@ test("the foot of a list: the ring while more is coming, a button only when the 
   assert.equal(asked, 2);
 });
 
-test("the Home retry ring is invisible for 300 ms", () => {
+test("a working button waits 300 ms before its ring takes the words' place", () => {
   const tokens = readFileSync(new URL("../../blast-ui/blast-ui.css", import.meta.url), "utf8");
-  const styles = readFileSync(new URL("../../blast-ui/blocks/home/HomeRetry.module.css", import.meta.url), "utf8");
-  assert.match(tokens, /--t4:\s*\.3s;\s*--loading-delay:\s*var\(--t4\)/);
-  assert.equal((styles.match(/showRetrySpinner var\(--loading-delay\) step-end/g) ?? []).length, 2, "both motion preferences use the same delay");
-  assert.match(styles, /@keyframes showRetrySpinner\s*\{\s*from\s*\{\s*opacity:\s*0;/);
+  const styles = readFileSync(new URL("../../blast-ui/kit/KitButton.module.css", import.meta.url), "utf8");
+  assert.match(tokens, /--t4:\s*\.3s;/);
+  for (const wait of ["words-hold", "parts-hold", "ring-wait"]) assert.match(styles, new RegExp(`animation: ${wait} var\\(--t4\\) step-end !important`), wait);
 });

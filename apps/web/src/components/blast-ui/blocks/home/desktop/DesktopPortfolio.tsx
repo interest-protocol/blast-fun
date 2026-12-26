@@ -183,7 +183,7 @@ export function DesktopBalance({ portfolio, header, tokens, loading = false, onW
     if (loading) return <span aria-hidden="true" className={clsx("k-sk k-sk-visual", styles.pillSkeleton)} data-header-balance="loading" />;
     return (
       <HoverTip say={UNAVAILABLE_NOTE}>
-        <KitButton aria-label={`${UNAVAILABLE_NOTE} ${holdingsLabel(header, tokens)} Open wallet.`} className={clsx(styles.pill, toolbar.action)} data-header-balance="unavailable" onClick={onWallet} size="sm" variant="line">
+        <KitButton aria-label={`${UNAVAILABLE_NOTE} ${holdingsLabel(header, tokens)} Open wallet.`} className={clsx(styles.pill, toolbar.action)} data-header-balance="unavailable" onClick={onWallet} size="sm">
           <BalanceFace header={header} tokens={tokens} />
         </KitButton>
       </HoverTip>
@@ -437,7 +437,7 @@ function DrawerCoins({ portfolio, onPage, onSwap }: Readonly<{ portfolio: Deskto
         {portfolio.presaleFunds ? <p className={clsx("k-row-sub", styles.note)}>{portfolio.presaleFunds}</p> : null}
         <div className={styles.io}>
           {offered.map((tab) => (
-            <KitButton data-pf-io={tab} icon={<ActionGlyph tab={tab} />} key={tab} onClick={() => onPage(tab)} size="md" variant={tab === "deposit" && coins?.length === 0 ? "primary" : "line"}>{WALLET_TAB_LABEL[tab]}</KitButton>
+            <KitButton data-pf-io={tab} icon={<ActionGlyph tab={tab} />} key={tab} onClick={() => onPage(tab)} size="md" variant={tab === "deposit" && coins?.length === 0 ? "primary" : undefined}>{WALLET_TAB_LABEL[tab]}</KitButton>
           ))}
         </div>
         {portfolio.orders && <div className={styles.orderInset}>{portfolio.orders}</div>}
@@ -454,7 +454,7 @@ function CoinList({ coins, firstHeld, onSellAll, onSwap, portfolio }: Readonly<{
   const list = useRankMotion<HTMLUListElement>("coins", { group: coins === null ? "loading" : "coins", order: coins?.map((coin) => coin.key).join() });
   let body: ReactNode;
   if (coins === null) body = <SkeletonCoins />;
-  else if (coins.length === 0) body = <li><EmptyState compact icon={<PieIcon />} title="No coins yet" /></li>;
+  else if (coins.length === 0) body = <li><EmptyState icon={<PieIcon />} title="No coins yet" /></li>;
   else body = coins.map((coin, index) => <Fragment key={coin.key}>
     {portfolio.sellAll && index === firstHeld ? <li className={styles.sellAll}><SellAllButton {...portfolio.sellAll} onOpen={onSellAll} /></li> : null}
     <Row coin={coin} gap={index > 0 && index === firstHeld && !portfolio.sellAll} onSwap={onSwap} portfolio={portfolio} />
@@ -561,7 +561,7 @@ function Actions({ coin, portfolio, onSwap }: Readonly<{ coin: DesktopPortfolioC
   if (!buy) {
     return (
       <span className={clsx("pf-a", tradeStyles.portfolio)}>
-        {onSwap ? <KitButton aria-haspopup="dialog" aria-label={`Swap ${coin.symbol}`} icon={<SwapIcon />} onClick={() => onSwap(coin.key)} size="xs" variant="line">Swap</KitButton> : null}
+        {onSwap ? <KitButton aria-haspopup="dialog" aria-label={`Swap ${coin.symbol}`} icon={<SwapIcon />} onClick={() => onSwap(coin.key)} size="xs">Swap</KitButton> : null}
       </span>
     );
   }

@@ -4,7 +4,7 @@ import { exportedArray, literalProperty, unwrap } from '../apps/web/scripts/cata
 
 const ui = 'apps/web/src/components/blast-ui/';
 const parse = (file, code) => ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const signature = new Set(['variant', 'size', 'tone', 'surface', 'status', 'state', 'look', 'mode', 'kind', 'form']);
+const signature = new Set(['variant', 'size', 'tone', 'surface', 'status', 'state', 'look', 'mode', 'kind', 'form', 'weight']);
 
 function callable(init) {
   if (!init) return false;
@@ -124,13 +124,13 @@ function shownByItsOwn(file, source, pair, read) {
   });
 }
 
-// The props type a component exported from this file declares, or null when it is written another way.
+// The props type a component exported from this file declares, false when it takes none, or null when it is written another way.
 function propsOf(tree, name) {
   for (const statement of tree.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement.parameters[0]?.type ?? null;
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === name) return statement.parameters.length > 0 && (statement.parameters[0].type ?? null);
     if (!ts.isVariableStatement(statement)) continue;
     const declared = statement.declarationList.declarations.find(item => item.name.getText() === name)?.initializer;
-    if (declared && (ts.isArrowFunction(declared) || ts.isFunctionExpression(declared))) return declared.parameters[0]?.type ?? null;
+    if (declared && (ts.isArrowFunction(declared) || ts.isFunctionExpression(declared))) return declared.parameters.length > 0 && (declared.parameters[0].type ?? null);
   }
   return null;
 }
@@ -148,6 +148,19 @@ function strings(type, tree) {
   }
   const alias = ts.isTypeReferenceNode(type) && !type.typeArguments && localType(tree, type.typeName.getText());
   return alias && ts.isTypeAliasDeclaration(alias) ? strings(alias.type, tree) : null;
+}
+
+// Our words for a look: neither an HTML element nor a Base UI part takes one of these.
+const ownWords = new Set(['variant', 'tone', 'surface', 'look']);
+
+// The props of a native element or of a Base UI part, taken over whole or without a few.
+function borrowedProps(type, tree) {
+  const name = type.typeName.getText();
+  const [first] = type.typeArguments ?? [];
+  if (name === 'Omit') return ts.isTypeReferenceNode(first) && borrowedProps(first, tree);
+  if (/^(?:React\.)?ComponentProps(?:WithRef|WithoutRef)?$/.test(name)) return Boolean(first) && ts.isLiteralTypeNode(first);
+  return tree.statements.some(item => ts.isImportDeclaration(item) && item.moduleSpecifier.text.startsWith('@base-ui/react') &&
+    item.importClause?.namedBindings?.elements?.some(element => element.name.text === name.split('.')[0]));
 }
 
 const SAME_FIELDS = new Set(['Readonly', 'Partial', 'Required']);
@@ -171,6 +184,7 @@ function allowed(type, field, tree) {
   if (!type) return null;
   if (ts.isParenthesizedTypeNode(type)) return allowed(type.type, field, tree);
   if (ts.isTypeLiteralNode(type) || ts.isInterfaceDeclaration(type)) return memberStrings(type, field, tree);
+  if (ts.isTypeReferenceNode(type) && ownWords.has(field) && borrowedProps(type, tree)) return undefined;
   if (ts.isTypeReferenceNode(type)) return allowed(referred(type, tree), field, tree);
   if (!ts.isIntersectionTypeNode(type) && !ts.isUnionTypeNode(type)) return null;
   const parts = type.types.map(part => allowed(part, field, tree)).filter(part => part !== undefined);
@@ -180,15 +194,33 @@ function allowed(type, field, tree) {
   return parts.includes(null) ? null : parts.flat();
 }
 
-// Whether the component's own props list their values and no longer list this one, so nothing can draw it.
+// Whether a component a story imported is gone from its file. A file that cannot be read proves nothing.
+function componentGone(file, source, tag, read) {
+  const component = importOf(file, source, tag);
+  if (!component?.path.startsWith(ui)) return false;
+  const code = read(component.path);
+  return Boolean(code) && !components(parse(component.path, code)).has(component.name);
+}
+
+// Whether the component is gone, dropped the prop, or lists its values and no longer lists this one, so nothing can draw it.
 function retired(file, source, pair, read) {
   const [tag, field, value] = pair.split(/[ =]/);
   const component = importOf(file, source, tag);
   if (!component) return false;
+  if (componentGone(file, source, tag, read)) return true;
   const tree = parse(component.path, read(component.path));
   const props = propsOf(tree, component.name);
+  if (props === false) return true;
   const values = props && allowed(props, field, tree);
-  return Boolean(values) && !values.includes(value);
+  return values === undefined || Boolean(values) && !values.includes(value);
+}
+
+// Whether a state drew a component or a variant that no longer exists, so the state goes with it.
+function stateRetired(file, source, id, read) {
+  const item = exportedArray(source).elements.map(unwrap).find(object =>
+    ts.isObjectLiteralExpression(object) && literalProperty(object, 'id') === id);
+  const { tags, values } = exampleUsage(item);
+  return [...tags].some(tag => componentGone(file, source, tag, read)) || [...values].some(pair => retired(file, source, pair, read));
 }
 
 // A state may move between an example file and its `.client` sibling; both together are the coverage.
@@ -197,7 +229,7 @@ function retired(file, source, pair, read) {
 function removedStates(file, previous, current, read) {
   const sibling = read(siblingOf(file));
   const ids = exampleIds(current);
-  const issues = [...exampleIds(previous)].filter(id => !ids.has(id)).map(id =>
+  const issues = [...exampleIds(previous)].filter(id => !ids.has(id) && !stateRetired(file, previous, id, read)).map(id =>
     'Restore removed catalog state ' + id + ' or migrate its coverage explicitly.');
   const currentUsage = exampleUsage(sibling ? parse('sibling.tsx', current.getFullText() + '\n' + sibling) : current);
   for (const pair of exampleUsage(previous).values) {

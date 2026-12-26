@@ -1,12 +1,14 @@
 "use client";
 
 import clsx from "clsx";
+import type { ReactNode } from "react";
 import { ListFrame } from "#web/components/blast-ui/blocks/profile/tool-frames.tsx";
 import { INVITE_COLUMNS, INVITE_LABELS, INVITE_NAMES, INVITE_TABS } from "#web/components/blast-ui/blocks/profile/tool-tabs.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
+import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { PageTabs } from "#web/components/blast-ui/PageTabs.tsx";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "./InvitesPage.module.css";
@@ -29,10 +31,17 @@ export function LinkControls({ url, onCopy = noCopy, onShare }: Readonly<{ url: 
   );
 }
 
-/** Invites before its code or its account arrives. */
+/** The title with the link to share. The link is a skeleton until the account's own arrives. */
+export function InvitesTop({ children }: Readonly<{ children?: ReactNode }>) {
+  return <div className={styles.top}>
+    <PageHeader title="Invites" titleId="invites-title" />
+    {children === undefined ? <LinkControls url={null} /> : children}
+  </div>;
+}
+
+/** The list of invites before its account arrives. */
 export function InvitesFrame() {
-  return <div aria-busy="true" className={styles.page}>
-    <LinkControls url={null} />
+  return <div aria-busy="true">
     <PageTabs group="invites" label="Your invites" names={INVITE_NAMES} tab="people" tabs={INVITE_TABS}>
       <ListFrame action columns={INVITE_COLUMNS.people} label={INVITE_LABELS.people} />
     </PageTabs>

@@ -11,7 +11,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import { useExplorerUrl } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "#web/components/social/coins/signers.tsx";
 import { blastWalletSigner } from "#web/components/social/commit/commit-signers.ts";
@@ -68,7 +68,7 @@ export function AgentSign() {
   useEffect(() => {
     if (hash && fragmentBytes(hash)) store(hash);
   }, [hash]);
-  if (hash === null) return <PendingPanel label="Reading the link" />;
+  if (hash === null) return <SkeletonRows count={3} label="Reading the link" />;
   const bytes = fragmentBytes(hash);
   const checked = bytes ? checkOwnerAction(bytes) : null;
   if (!bytes || !checked) {

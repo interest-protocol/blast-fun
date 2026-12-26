@@ -78,7 +78,7 @@ function RecipientPlot({ rows, selected, onChange, supply }: Choice & Readonly<{
     hue: row.receipts.length > 1 ? "2" : "1", empty: row[basis] === ZERO,
   })), [rows, basis, supply]);
   return <div className={styles.plot}>
-    <Seg aria-label="Bubble size" size="sm" value={basis} onValueChange={setBasis}
+    <Seg aria-label="Bubble size" value={basis} onValueChange={setBasis}
       items={[{ value: "balance", label: "Held" }, { value: "received", label: "Received" }]} />
     <BubblePlot bubbles={bubbles} selected={selected} onChange={onChange} label="Recipients by share of launch supply" />
     <p className={styles.key}><span>One transfer</span><span>Repeat</span>{basis === "balance" && rows.some(r => !r.balance) && <span>Empty</span>}</p>
@@ -224,8 +224,8 @@ export function CurrentHolderMap({ holders, units }: Readonly<{ holders: readonl
               <div><dt>Held</dt><dd>{quantity(chosen.balance, units) ?? "—"}</dd></div>
               <div><dt>Supply share</dt><dd>{chosen.share ?? "—"}</dd></div>
             </dl>
-            {chosen.path ? <KitButtonLink href={chosen.path} variant="line">Open profile</KitButtonLink>
-              : chosen.address && <KitButtonLink href={walletPagePath(chosen.address)} variant="line">Open wallet</KitButtonLink>}
+            {chosen.path ? <KitButtonLink href={chosen.path}>Open profile</KitButtonLink>
+              : chosen.address && <KitButtonLink href={walletPagePath(chosen.address)}>Open wallet</KitButtonLink>}
           </> : <p>The selected holder is no longer in this group.</p>}
         </div>
       </div>

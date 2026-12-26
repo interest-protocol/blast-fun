@@ -138,7 +138,7 @@ export function PhoneListCard({ heading, view, pages, page = 0, onPage, onSwipe,
     <>
       <h2 className="vh">{heading}</h2>
       <div className={clsx(view === "grid" ? "lg-list" : styles.rows, flush ? styles.flush : styles.list, swipeable && styles.fill)}>
-      {empty && !loading ? <EmptyState compact role="alert" title={empty} /> : null}
+      {empty && !loading ? <EmptyState role="alert" title={empty} /> : null}
       {swipeable ? (
         <div className={clsx("ln-pg nosb", styles.pager)} data-start={start > 0 ? start : undefined} onPointerDown={takeOver} onScroll={onScroll} onWheel={takeOver} ref={pager}>
           {panels}

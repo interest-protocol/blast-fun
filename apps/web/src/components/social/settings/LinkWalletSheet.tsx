@@ -84,7 +84,6 @@ export function WalletChoices({
     return (
       <EmptyState
         action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>}
-        compact
         role="alert"
         title={WALLETS_UNAVAILABLE}
       >
@@ -96,7 +95,7 @@ export function WalletChoices({
     );
   }
   if (wallets.length === 0) {
-    return <EmptyState action={<KitButtonLink href="https://slush.app" rel="noopener noreferrer" size="xs" target="_blank">Get Slush</KitButtonLink>} compact role="status" title={emptyTitle} />;
+    return <EmptyState action={<KitButtonLink href="https://slush.app" rel="noopener noreferrer" size="xs" target="_blank">Get Slush</KitButtonLink>} role="status" title={emptyTitle} />;
   }
   return (
     <div className={styles.wallets}>

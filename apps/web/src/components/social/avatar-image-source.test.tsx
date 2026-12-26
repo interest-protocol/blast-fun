@@ -90,12 +90,13 @@ test("the standalone shell avatar renders without account data", () => {
   assert.doesNotMatch(html, /data-card-edition/);
 });
 
-test("generated defaults use stable colorful gradients across the profile and feed", () => {
+test("generated defaults are the same letter on the same tint across the profile and feed", () => {
   const account = renderToStaticMarkup(<AccountAvatar accountId="kai" avatarUrl={null} />);
   const feed = renderToStaticMarkup(<PostAvatar callsign="kai" src={null} />);
-  const colors = (html: string) => [...html.matchAll(/stop-color="([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(colors(account).length, 2);
-  assert.deepEqual(colors(account), colors(feed));
-  assert.notDeepEqual(colors(account), colors(renderToStaticMarkup(<AccountAvatar accountId="luca" avatarUrl={null} />)));
-  assert.doesNotMatch(account, /crispEdges|<img/);
+  const look = (html: string) => [html.match(/data-tone="([^"]+)"/)?.[1], html.match(/<text[^>]*>([^<]*)</)?.[1]];
+  assert.ok(look(account)[0]);
+  assert.equal(look(account)[1], "k");
+  assert.deepEqual(look(account), look(feed));
+  assert.notDeepEqual(look(account), look(renderToStaticMarkup(<AccountAvatar accountId="luca" avatarUrl={null} />)));
+  assert.doesNotMatch(account, /<img/);
 });

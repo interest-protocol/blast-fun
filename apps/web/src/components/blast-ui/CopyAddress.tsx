@@ -18,7 +18,7 @@ function breakable(preview: string): ReactNode {
   })];
 }
 
-export function CopyAddress({ value, label, copyLabel, name, className, inline, title, fullValueTip }: Readonly<{
+export function CopyAddress({ value, label, copyLabel, name, className, inline, title, asName, fullValueTip }: Readonly<{
   value: string;
   label?: string;
   copyLabel: string;
@@ -28,6 +28,8 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
   inline?: boolean;
   /** With `inline`: the address is what its card is about, so it reads in ink at the size around it. */
   title?: boolean;
+  /** With `inline`: it stands where a person's name would, so it keeps the font, the edge and the height of a name. */
+  asName?: boolean;
   /** Reveal the exact clipboard value on hover and keyboard focus without expanding the label. */
   fullValueTip?: boolean;
 }>) {
@@ -41,7 +43,7 @@ export function CopyAddress({ value, label, copyLabel, name, className, inline, 
 
   return (
     <CopyButton
-      className={clsx(styles.control, inline && styles.inline, inline && title && styles.title, className)}
+      className={clsx(styles.control, inline && styles.inline, inline && title && styles.title, inline && asName && styles.asName, className)}
       failureMessage="Couldn’t copy the address."
       label={`${prefix}${name ?? preview}. ${copyLabel}`}
       title={inline ? value : copyLabel}

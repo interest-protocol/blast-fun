@@ -3,7 +3,8 @@
 import toolbar from "#web/components/blast-ui/kit/Toolbar.module.css";
 import { useState, type ReactNode } from "react";
 import { AlertCircleIcon, BookIcon, DocIcon, ExternalIcon, GlobeIcon, LinkIcon, PlusIcon, ShareIcon, TelegramIcon, XLogo } from "../../Icons.tsx";
-import { CopyButton, CopyGlyph } from "../../CopyButton.tsx";
+import { CopyButton } from "../../CopyButton.tsx";
+import { CopyGlyph } from "../../kit/CopySign.tsx";
 import { IconButton, IconButtonLink } from "../../kit/IconButton.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import { KitSheet, KitSheetHeader, KitSheetPopup, KitSheetTrigger } from "../../kit/KitSheet.tsx";

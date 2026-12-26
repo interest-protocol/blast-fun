@@ -32,7 +32,7 @@ export function ProfileCoverEditor({ url, canUpload, disabled, choose, remove }:
         <div className={styles.label}><b>Cover</b><span>Public · 1200 × 240</span></div>
         {canUpload ? <>
           <FileField ref={picker} accept="image/png,image/jpeg,image/webp" disabled={disabled} hidden onChange={(event) => choose(event.currentTarget)} />
-          <KitButton variant="line" size="sm" disabled={disabled} onClick={() => picker.current?.click()}>{url ? "Replace cover" : "Add cover"}</KitButton>
+          <KitButton size="sm" disabled={disabled} onClick={() => picker.current?.click()}>{url ? "Replace cover" : "Add cover"}</KitButton>
         </> : null}
         {url ? <KitButton variant="text" size="sm" disabled={disabled} aria-label="Remove cover" onClick={remove}>Remove</KitButton> : null}
       </div>

@@ -6,7 +6,8 @@ import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
 import { AlertCircleIcon, CheckIcon, CloseIcon, ExternalIcon, InfoIcon } from "./Icons";
 import { BoardAction } from "./kit/BoardAction.tsx";
-import { LoadingIndicator, Spinner } from "./LoadingIndicator";
+import { LoadingIndicator } from "./LoadingIndicator";
+import { Spinner } from "./kit/Spinner.tsx";
 import { RouteLink as Link } from "./NavigationLink.tsx";
 import { showToast } from "./show-toast.tsx";
 import styles from "./Toasts.module.css";

@@ -11,7 +11,7 @@ import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
-import { TextField } from "#web/components/blast-ui/TextField.tsx";
+import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 import { useDebouncedValue } from "#web/lib/use-debounced-value.ts";
 
@@ -123,7 +123,7 @@ export function SourceTokenPicker({ chain, token, disabled, sdk, onChange }: Pro
         {catalog.isError && !catalog.isFetching ? (
           <EmptyState action={<KitButton size="sm" onClick={() => { void catalog.refetch(); }}>Try again</KitButton>} compact role="alert" title={<DiagnosticText message={TOKENS_FAILED_TEXT} />} />
         ) : null}
-        {catalog.isSuccess && !catalog.isFetching && options.length === 0 ? <EmptyState compact icon={<SearchIcon />} role="status" title="No tokens found"
+        {catalog.isSuccess && !catalog.isFetching && options.length === 0 ? <EmptyState icon={<SearchIcon />} role="status" title="No tokens found"
           action={search.trim() && <KitButton onClick={() => { setSearch(""); input.current?.focus(); }}>Clear search</KitButton>}>
           Try another network or search by token address.
         </EmptyState> : null}

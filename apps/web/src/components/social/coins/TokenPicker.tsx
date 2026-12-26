@@ -1,7 +1,7 @@
 "use client";
 
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { coinPriority, preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
@@ -10,7 +10,7 @@ import { diagnosticMessage, publicErrorMessage } from "#web/lib/errors.ts";
 import { Combobox } from "#web/components/blast-ui/ComboboxParts.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { SEARCH_KEYBOARD } from "#web/components/blast-ui/kit/search-keyboard.ts";
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -239,7 +239,7 @@ function PickerQuickChoices({ allowPresales, current, onPick, purpose, quickChoi
   return (
     <div aria-label="Quick choices" className={styles.tpChips} role="group">
       {chips.map((coin) => (
-        <ButtonBase
+        <BoardAction surface="plain"
           aria-pressed={coin.coinType === current?.coinType}
           className={clsx(
             styles.tokChip,
@@ -251,7 +251,7 @@ function PickerQuickChoices({ allowPresales, current, onPick, purpose, quickChoi
         >
           <CoinMark coin={coin} size={18} />
           {coin.symbol}
-        </ButtonBase>
+        </BoardAction>
       ))}
     </div>
   );

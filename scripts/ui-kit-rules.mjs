@@ -346,3 +346,15 @@ export function newIssues(file, before, after, tokens) {
   });
   return issues;
 }
+
+/** The messages about a part a page builds itself, or takes from beside the kit. The rest are about colours, corners and type. */
+const partMessages = new Set([control, variant, fieldMessage, mainMessage]);
+
+/**
+ * Every place in a file that does not use the kit's part, new or old. One part counts once: not again for its import, and a
+ * Base UI part (`Popover.Root`, `.Trigger`, `.Popup`) only for its root.
+ */
+export function kitGaps(file, code, tokens) {
+  return newIssues(file, '', code, tokens).filter(({ message, value }) => partMessages.has(message) &&
+    !/^(?:#web|@base-ui|\.{1,2})\//.test(value) && !/^<\w+\.(?!Root>)/.test(value) && !/^<\w+Surface>$/.test(value));
+}

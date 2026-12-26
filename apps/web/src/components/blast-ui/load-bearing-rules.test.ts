@@ -101,7 +101,7 @@ const CASES: readonly Case[] = [
   },
   {
     what: "the Sell beside it, at the same height rather than its own size's",
-    classes: ["k-btn", "xs"],
+    classes: ["k-btn"],
     within: ["pair", "gc-qb"],
     property: "height",
     wins: ":is(.dock > :global(.k-qbo), .pair) > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn))",

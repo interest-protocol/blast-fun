@@ -69,7 +69,6 @@ test("rewards and expanded payout reads use layout skeletons without visible loa
   const skeleton = container.querySelector('[role="status"][aria-label="Loading rewards"]')!;
   assert.equal(skeleton.getAttribute("aria-busy"), "true");
   assert.equal(skeleton.querySelector(".fig, .coin, button, a"), null);
-  assert.equal(skeleton.querySelector(".sr-only")?.textContent, "Loading rewards");
   const visible = container.cloneNode(true) as HTMLElement;
   visible.querySelectorAll('.sr-only, [aria-hidden="true"]').forEach((node) => node.remove());
   assert.doesNotMatch(visible.textContent!, /Loading|See what’s trending/);

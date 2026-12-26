@@ -1,7 +1,7 @@
 "use client";
 
 import type { ThesisCard, ThesisFeed } from "@blast/core/web/contracts/coin-theses.ts";
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { ThesisList } from "#web/components/blast-ui/blocks/coin/ThesisPost.tsx";
 import { EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -27,7 +27,7 @@ import styles from "./theses.module.css";
 /** What one person wrote over every coin, newest first, under how it did: the ones they deleted count too. */
 export default function AuthorTheses({ callsign }: Readonly<{ callsign: string }>) {
   const { read, theses, record } = useThesisFeed("new", { author: callsign });
-  if (!theses) return hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
+  if (!theses) return hasFailed(read) ? <ThesesUnavailable read={read} /> : <SkeletonRows count={3} label="Loading theses" />;
   return (
     <div className={styles.group}>
       {record?.theses ? <Record {...record} /> : null}

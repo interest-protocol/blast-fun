@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 
 import { useDevProfile } from "../bonding/use-dev-profile.ts";
@@ -29,7 +29,7 @@ export function TradingCoinTheses({ coinType, symbol, dev = null, hasOlder, olde
   const { read, theses } = useThesisFeed("new", { coin: coinType });
   const author = useDevProfile(dev);
   if (!theses) {
-    if (!hasFailed(read)) return <PendingPanel label="Loading theses" />;
+    if (!hasFailed(read)) return <SkeletonRows count={3} label="Loading theses" />;
     return hasOlder ? older() : <ThesesUnavailable read={read} />;
   }
   return <>

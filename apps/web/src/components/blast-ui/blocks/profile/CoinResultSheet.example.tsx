@@ -5,7 +5,7 @@ import { SheetNote, SheetResult } from "./CoinResultSheet.tsx";
 import { ExampleCoinResultSheet } from "./CoinResultSheet.example.client.tsx";
 
 const mark = <Tile decorative size="xl" symbol="KITE" toneKey="kite" />;
-const actions = <><KitButton block variant="line">Transaction</KitButton><KitButton block variant="primary">Trade</KitButton></>;
+const actions = <><KitButton block>Transaction</KitButton><KitButton block variant="primary">Trade</KitButton></>;
 
 const examples: KitExample[] = [
   { id: "coin-sheet-result", title: "A sale, its result and its record", frame: "both", height: 560, render: () => <ExampleCoinResultSheet actions={actions} label="Sold 18m ago" mark={mark} title="KITE" value="$1,240.10"

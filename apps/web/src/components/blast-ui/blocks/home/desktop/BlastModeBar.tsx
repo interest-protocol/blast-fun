@@ -138,7 +138,7 @@ function Amount({ amount, pay, holds, draft, onDraft, onAmount, presetTrigger, p
 
 /** The coin a buy pays with, and a sale pays out in. Both balances are there: a press on the other one changes it. */
 function PaySwitch({ pay, balances, onPay }: Pick<BlastModeBarProps, "pay" | "balances" | "onPay">) {
-  return <Seg aria-label="Buy with, sell to" className={styles.pays} fit onValueChange={onPay} size="sm" value={pay}
+  return <Seg aria-label="Buy with, sell to" className={styles.pays} fit onValueChange={onPay} value={pay}
     items={PAY_COINS.map((coin) => ({
       value: coin,
       "aria-label": `Pay with ${coin}. You have ${balances[coin]}`,

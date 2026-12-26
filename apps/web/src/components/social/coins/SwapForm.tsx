@@ -6,7 +6,7 @@ import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { FieldBoxInput } from "#web/components/blast-ui/kit/Field.tsx";
 import { TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { CoinTradeCard, SlippageChoices, TradeBalance, TradeDock, TradePair, TradePanel } from "#web/components/blast-ui/blocks/coin/CoinTradeCard.tsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { focusAfterDelay } from "#web/lib/deferred-focus.ts";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { exactText, groupDigits } from "@blast/core/web/exact-amount.ts";
@@ -841,10 +841,10 @@ function SwapPair({ balancePending, inBalanceShown, outReading, payLabel, flipWo
           </div>
         </div>
         <div className={styles.flipSlot}>
-          <ButtonBase aria-label={flipLabel(flipWord, inCoin.symbol, outCoin.symbol)} className={styles.swapFlip} data-flip="" data-worded={flipWord ? "" : undefined} disabled={locked} onClick={flip} title="Flip">
+          <BoardAction surface="plain" aria-label={flipLabel(flipWord, inCoin.symbol, outCoin.symbol)} className={styles.swapFlip} data-flip="" data-worded={flipWord ? "" : undefined} disabled={locked} onClick={flip} title="Flip">
             <span className={styles.swapFlipIcon} data-flip-icon=""><FlipIcon /></span>
             {flipWord ? <span aria-hidden="true">{flipWord}</span> : null}
-          </ButtonBase>
+          </BoardAction>
         </div>
         <div aria-live="polite" className={styles.amt} data-panel="">
           <div className={styles.amtTop}>

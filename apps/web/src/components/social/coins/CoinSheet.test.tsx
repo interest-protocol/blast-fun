@@ -51,7 +51,7 @@ test("Deposit shows the full Sui address and the desktop QR code", () => {
   assert.ok(text(deposit).includes(FIXTURE_WALLET_ADDRESS));
   assert.match(text(deposit), /Sui network/);
   assert.match(deposit, /viewBox="0 0 37 37"/);
-  assert.match(deposit, /<button(?=[^>]*aria-label="Copy address")[^>]*class="k-ib/);
+  assert.match(deposit, /<button(?=[^>]*aria-label="Copy address")[^>]*class="lr2-cp/);
   assert.doesNotMatch(deposit, /aria-label="Search your coins"/);
 });
 
@@ -73,7 +73,7 @@ test("R3-33 (Swap board): the trade screen is the universal swap — You sell, i
   assert.doesNotMatch(html, /role="tablist"|Buy or sell|Trading opens soon/);
   assert.match(html, /aria-label="Change sell token \(SUI\)"/);
   assert.match(html, /aria-label="Change receive token \(USDC\)"/);
-  assert.match(html, /aria-label="Flip: sell USDC for SUI instead" class="swapFlip" data-flip="" title="Flip"/);
+  assert.match(html, /aria-label="Flip: sell USDC for SUI instead" data-flip="" title="Flip" class="plain swapFlip"/);
   assert.match(html, /<button(?=[^>]* data-trade="")[^>]*><span[^>]*>Enter an amount<\/span><\/button>/, "the off button says why itself");
   // USDC is selectable on the sell side too (R3-33-AC-10).
   assert.match(render([{ kind: "trade", key: "usdc" }]), /aria-label="Change sell token \(USDC\)"/);

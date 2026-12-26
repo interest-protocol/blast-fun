@@ -730,7 +730,7 @@ function CheckpointGenerator({ form }: Readonly<{ form: CreationForm }>) {
         </div>
         <KitButton
           type="button"
-          variant="line" size="sm"
+          size="sm"
           onClick={generate}
         >
           Replace releases
@@ -818,7 +818,7 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
       </LazyMotion>
       <div className={createStyles.rowActions}>
         <KitButton
-          variant="line" size="sm"
+          size="sm"
           disabled={draft.releases.length >= 256}
           onClick={() =>
             update({
@@ -955,7 +955,7 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
           focusOnClose={() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Allow cancellation"]')}>
           <div className={createStyles.conditionalFields}>
             <KitButton
-              className={createStyles.bothWallets} variant="line" size="sm"
+              className={createStyles.bothWallets} size="sm"
               disabled={!form.wallet.wallet}
               type="button"
               onClick={() =>

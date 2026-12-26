@@ -5,6 +5,9 @@
   color: var(--address-ink, var(--muted));
 }
 
+/* The copy sign stands after the address, small and quiet, as it does after a coin's name. */
+.control > span[aria-hidden]:first-child { order: 1; inline-size: .875rem; block-size: .875rem; }
+
 .preview { display: var(--address-preview, inline); }
 .addressStart { display: var(--address-start-display, inline); }
 
@@ -38,4 +41,10 @@
 @media (pointer: coarse), (max-width: 760px) {
   /* A finger gets a real 44px box: a hit area out of flow would cover the buttons above and below the line. */
   [data-blast-ui] .control.control.inline { --h: 2.75rem; }
+}
+
+/* A name's own line: no box, and the finger's target reaches out of flow, so the line stays as tall as a plain name's. */
+[data-blast-ui] .control.control.inline.asName { --px: 0; block-size: auto; min-inline-size: 0; margin-inline: 0; color: inherit; }
+@media (pointer: coarse), (max-width: 760px) {
+  [data-blast-ui] .control.control.inline.asName::after { content: ""; position: absolute; inset: -.75rem -.25rem; }
 }

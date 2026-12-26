@@ -20,7 +20,7 @@ export function Face({ name, callsign, avatarUrl }: FaceIdentity) {
           size="sm"
           name={name.replace(/^@/, "")}
           src={avatarUrl}
-          tone="neutral"
+          toneKey={callsign ?? undefined}
         />
       ) : (
         <WalletIcon />

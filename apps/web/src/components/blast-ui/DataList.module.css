@@ -9,9 +9,26 @@
 /* With nothing to search the toolbar goes, and the frame takes its place, so nothing under the list moves. */
 [data-blast-ui] .frame.frame[data-bare]:not([data-short]) { min-block-size: calc(5.75rem + 5 * var(--list-row) + .25rem); }
 .head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2.5rem; padding-inline: var(--list-edge); font-size: .8125rem; line-height: 1.25rem; font-weight: 500; color: var(--muted); }
-[data-action] > .head { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
+.heads > .head ~ .head { display: none; }
+[data-action] > .heads > .head { padding-inline-end: calc(.5rem + var(--list-action) + .5rem); }
 
-.rows { margin: 0; padding: 0; list-style: none; }
+.rows, .lines { margin: 0; padding: 0; list-style: none; }
+/*
+ * Room for more records, never for longer rows: a name and its figure stay close enough to read as one line. The next
+ * record stands beside the last, then under it. A day starts a new line. The names stand over a column only when it has a
+ * row, and over the whole frame when there is none. The third
+ * column waits for a list long enough to fill it (`data-many`). A virtual list draws the same lines itself (`.line`).
+ */
+@container data-list (width >= 72rem) {
+  .list:not([data-one-column]) > .frame { --list-columns: 2; }
+  .list:not([data-one-column]) :is(.frame:has(.rows, .lines) > .heads, .rows, .line) { display: grid; grid-template-columns: repeat(var(--list-columns), minmax(0, 1fr)); column-gap: 1.5rem; align-items: end; }
+  .frame:has(.rows > :nth-child(2), .line > :nth-child(2)) > .heads > .head:nth-child(2) { display: flex; }
+  .rows > li:has(> .day) { grid-column-start: 1; }
+}
+@container data-list (width >= 108rem) {
+  .list:not([data-one-column]) > .frame[data-many] { --list-columns: 3; }
+  .frame[data-many]:has(.rows > :nth-child(3), .line > :nth-child(3)) > .heads > .head:nth-child(3) { display: flex; }
+}
 .row { --list-mark: 2.5rem; position: relative; display: flex; align-items: center; gap: .75rem; block-size: var(--list-row); padding-inline: var(--list-edge); border-radius: var(--rd-m); }
 /* A coin, a face or a pending mark: one square on every row. */
 [data-blast-ui] .row > :first-child:not(.main) { flex: none; inline-size: var(--list-mark); block-size: var(--list-mark); }
@@ -84,7 +101,7 @@
 [data-blast-ui] .frame.frame[data-short] { min-block-size: 0; }
 /* Rows that came after the page opened stand in the place it kept for them. */
 [data-blast-ui] .frame.frame[data-short="kept"] { min-block-size: calc(3 * var(--list-row) + .5rem); }
-[data-blast-ui] .frame.frame[data-short]:not(:has(> .head)) { padding-block-start: .25rem; }
+[data-blast-ui] .frame.frame[data-short]:not(:has(> .heads)) { padding-block-start: .25rem; }
 
 /* In a panel, rows stand on the panel's own edges and their fill reaches past them. */
 .inset { margin-inline: -.75rem; }

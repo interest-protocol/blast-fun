@@ -68,7 +68,7 @@ const Row = memo(function Row({ id, locked, onPick, ...rest }: RowProps) {
     <li>
       {rest.picked === null
         ? <div className={styles.stuck}>{coin}</div>
-        : <Checkbox checked={rest.picked} disabled={locked} look="row" onCheckedChange={(picked) => onPick(id, picked)}>{coin}</Checkbox>}
+        : <Checkbox checked={rest.picked} disabled={locked} onCheckedChange={(picked) => onPick(id, picked)}>{coin}</Checkbox>}
     </li>
   );
 });

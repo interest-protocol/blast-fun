@@ -1,6 +1,6 @@
 import type { PayCoin } from "../../../kit/icons-coin.tsx";
 import type { QuickBuyTip } from "../../../kit/QuickBuy.tsx";
-import type { AvatarTone } from "../../../kit/AvatarBall.tsx";
+import type { TileTone } from "../../../kit/Tile.tsx";
 import type { Move } from "../../../kit/Delta.tsx";
 import type { OpeningCoin } from "../../../opening-coin.ts";
 import type { QuickSellControl } from "../portfolio/PortfolioSell.tsx";
@@ -12,9 +12,9 @@ import type { Standouts } from "../desktop/coin.ts";
  */
 export type PostAuthor =
   /** A person: their picture or initial on a round ball. */
-  | Readonly<{ kind: "person"; name: string; handle: string | null; verified: boolean; avatar: string | null; toneKey: string; tone?: AvatarTone }>
+  | Readonly<{ kind: "person"; name: string; handle: string | null; verified: boolean; avatar: string | null; /** The callsign, or a wallet's whole address: `personTone` of it is their one colour. */ toneKey: string }>
   /** A coin's team: the coin's art on a rounded square. */
-  | Readonly<{ kind: "team"; name: string; handle: string | null; verified: boolean; logo: string | null; symbol: string; toneKey: string; tone?: AvatarTone }>;
+  | Readonly<{ kind: "team"; name: string; handle: string | null; verified: boolean; logo: string | null; symbol: string; toneKey: string; tone?: TileTone }>;
 
 export type PostPerson = Extract<PostAuthor, { kind: "person" }>;
 
@@ -28,7 +28,7 @@ export type PostCoin = Readonly<{
   logo: string | null;
   /** Picks the art or tint; the coin type, so two coins with one ticker differ. */
   toneKey: string;
-  tone?: AvatarTone;
+  tone?: TileTone;
   href: string;
   /** The full coin type and where the coin is in its life, for its page's loading picture (`OpeningCoin`). */
   address?: string;
@@ -51,7 +51,7 @@ export type PostCoin = Readonly<{
 }>;
 
 /** A reply under an open post. */
-export type PostReply = Readonly<{ id: string; who: string; ago: string; text: string; toneKey: string; tone?: AvatarTone; avatar?: string | null }>;
+export type PostReply = Readonly<{ id: string; who: string; ago: string; text: string; toneKey: string; avatar?: string | null }>;
 
 /** The open post's replies: the newest few, the field and "See all". Null when replies are not available. */
 export type PostReplies = Readonly<{

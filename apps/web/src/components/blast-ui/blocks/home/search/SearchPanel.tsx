@@ -13,7 +13,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { COIN_POST_QUANTUM_LABEL, CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
 import { useCallback, type MouseEvent } from "react";
 
-import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
@@ -33,7 +33,7 @@ function rowCoin({ face, name, text, kind, verified, verifiedCommunity }: Search
 /** A row's picture: a coin tile (its logo, else its letter) or a person's ball. */
 export type SearchRowFace =
   | Readonly<{ kind: "coin"; symbol: string; src?: string | null; toneKey?: string; tone?: TileTone }>
-  | Readonly<{ kind: "person"; name: string; src?: string | null; toneKey?: string; tone?: AvatarTone }>;
+  | Readonly<{ kind: "person"; name: string; src?: string | null; toneKey?: string }>;
 
 /** One result as the board draws it (`.sr-r`): picture, name over a muted line, then a coin's figures or a post's age. */
 export type SearchPanelRow = Readonly<{
@@ -96,12 +96,12 @@ export type SearchPanelProps = Readonly<{
 }>;
 
 function SearchFeedback({ topic, typed, onClear, onRetry, error }: Pick<SearchPanelProps, "topic" | "typed" | "onClear" | "onRetry" | "error">) {
-  if (onRetry) return <EmptyState compact role="alert" title="Search couldn’t load"
+  if (onRetry) return <EmptyState role="alert" title="Search couldn’t load"
     action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>}>
     {error ? <DiagnosticCode generic="Search couldn’t load" message={error} /> : null}
   </EmptyState>;;
   const title = topic === "all" ? "No results found" : `No matching ${topic}`;
-  return <EmptyState compact icon={<SearchIcon />} role="status" title={typed ? title : "Start a search"}
+  return <EmptyState icon={<SearchIcon />} role="status" title={typed ? title : "Start a search"}
     action={typed && onClear ? <KitButton onClick={onClear} size="lg">Clear search</KitButton> : null}>
     {topic === "people" ? "Try a trader’s name or @handle." : topic === "posts" ? "Try a word from a thesis." : "Try a ticker or a name."}
   </EmptyState>;
@@ -133,7 +133,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
   let n = shownHot.length;
   return (
     <div className={styles.panel}>
-      <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} size="sm" value={topic} onValueChange={onTopic}
+      <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
       {hotRetry ? <EmptyState row role="alert" title="Trending couldn’t load"
         action={<KitButton size="sm" aria-disabled={hotRetry.waiting || undefined} onClick={hotRetry.run}>Try again</KitButton>} /> : null}
@@ -188,7 +188,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
 function Face({ face }: Readonly<{ face: SearchRowFace }>) {
   return face.kind === "coin"
     ? <Tile className={kitSlots.resultAvatar} decorative src={face.src} symbol={face.symbol} tone={face.tone} toneKey={face.toneKey} />
-    : <AvatarBall decorative name={face.name} place="search" src={face.src} tone={face.tone} toneKey={face.toneKey} />;
+    : <AvatarBall decorative name={face.name} place="search" src={face.src} toneKey={face.toneKey} />;
 }
 
 /** Three rows' worth of quiet bars while the first answer is read, so the panel does not jump when it lands. */

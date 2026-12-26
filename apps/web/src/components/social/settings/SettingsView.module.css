@@ -98,9 +98,7 @@ button.dangerRow:not([disabled]):active::before { background: var(--hair); }
   :global([data-profile-board]) .disclosure { scroll-margin-block-end: calc(var(--shell-phone-nav-height, 4.5rem) + 4.5rem); }
   /* Each section is one card: its name and arrow on the first row, its settings under it when it is open. */
   .group { gap: 0; padding-inline: 1rem; border-radius: var(--rd-l); background: var(--card); }
-  .group .disclosure.disclosure > summary[data-ui-button] { width: calc(100% + 2rem); max-width: none; --control-height: 3.25rem; --control-coarse-height: 3.25rem; margin-inline: -1rem; --control-pad-start: 1rem; --control-pad-end: 1rem; border-radius: inherit; color: var(--ink); font-size: 0.9375rem; }
   .group .disclosure > .box.box.box { --box-px: 0rem; padding: 0 0 .25rem; border-radius: 0; background: none; }
-  .group .disclosure > summary > * { color: var(--ink); }
   .explorer, .fieldSize.fieldSize { width: 8.75rem; }
   /* Segmented controls occupy the full row below the label. */
   .row:has([role="radiogroup"]) { flex-wrap: wrap; padding-block: 0.75rem; gap: 0.5rem; }

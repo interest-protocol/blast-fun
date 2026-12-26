@@ -2,13 +2,12 @@
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { HelmetMark } from "#web/components/blast-ui/Icons.tsx";
 import clsx from "clsx";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { shortAddress as shortId } from "@blast/core/lib/format.ts";
 import { CoinPostQuantumLink } from "#web/components/blast-ui/CoinPostQuantumLink.tsx";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import Link from "next/link";
 import { useId } from "react";
 
@@ -96,9 +95,9 @@ function EmptyActions({
   return (
     <span className={styles.emptyActions}>
       {view === "new" ? null : (
-        <ButtonBase className={styles.textButton} onClick={() => onShowView("new")}>
+        <KitButton size="sm" variant="text" onClick={() => onShowView("new")}>
           Show all launches
-        </ButtonBase>
+        </KitButton>
       )}
       <Link href="/launch">Launch a coin</Link>
     </span>
@@ -140,7 +139,7 @@ export function DiscoveryList({
       {(list) => (
         <>
           {list.rows.length === 0 ? (
-            <EmptyState compact icon={<HelmetMark />} title={info.empty} />
+            <EmptyState icon={<HelmetMark />} title={info.empty} />
           ) : (
             <ol className={styles.list} aria-label={`${info.label} launches`}>
               {list.rows.map((row) => (
@@ -155,14 +154,16 @@ export function DiscoveryList({
             </ol>
           )}
           {list.nextCursor ? (
-            <ButtonBase
+            <KitButton
               className={styles.more}
+              size="sm"
               onClick={onLoadMore}
               disabled={loadingMore}
-              aria-busy={loadingMore || undefined}
+              loading={loadingMore}
+              loadingLabel="Loading more launches"
             >
-              {loadingMore ? <LoadingIndicator label="Loading more launches">Load more launches</LoadingIndicator> : "Load more launches"}
-            </ButtonBase>
+              Load more launches
+            </KitButton>
           ) : null}
         </>
       )}

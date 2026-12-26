@@ -70,7 +70,7 @@ export function WalletRows({ rows, amounts, each = null, unit, notes, disabled =
   const lastPage = shownPage === pages - 1;
   const actions = (announced: boolean) => (
     <div className={styles.rowActions}>
-      <KitButton disabled={disabled || !appendable} icon={<PlusIcon />} onClick={add} size="sm" type="button" variant="line">Add wallet</KitButton>
+      <KitButton disabled={disabled || !appendable} icon={<PlusIcon />} onClick={add} size="sm" type="button">Add wallet</KitButton>
       {filled ? <KitButton disabled={disabled} onClick={handlers.onClear} size="sm" type="button" variant="text">Clear all</KitButton> : null}
       {undo && handlers.onUndo ? (
         <span className={styles.undo} role={announced ? "status" : undefined}>
@@ -209,7 +209,7 @@ function RowTools({ search, query, onQuery, amounts, fixCount, checkCount, view,
         </FieldGroup>
       ) : null}
       {actions}
-      {views.length > 1 ? <Seg aria-label="Order" className={styles.rowViews} items={views} size="sm" value={view} onValueChange={(next: string) => onView(next as RowsView)} /> : null}
+      {views.length > 1 ? <Seg aria-label="Order" className={styles.rowViews} items={views} value={view} onValueChange={(next: string) => onView(next as RowsView)} /> : null}
     </div>
   );
 }

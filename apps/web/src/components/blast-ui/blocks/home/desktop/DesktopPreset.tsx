@@ -9,7 +9,6 @@ import { useContext, useEffect, useEffectEvent, useId, useState } from "react";
 import { diagnosticMessage, publicErrorCopy } from "#web/lib/errors.ts";
 
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
-import { ChipGroup } from "../../../kit/Chip.tsx";
 import { FieldBox, FieldBoxInput } from "../../../kit/Field.tsx";
 import { PAY_COIN_ICON, PAY_COINS, type PayCoin } from "../../../kit/icons-coin.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
@@ -125,7 +124,7 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
         <KitPopoverTitle>Buy preset</KitPopoverTitle>
         <div className={styles.group}>
           <span className={styles.label} id={payId}>Buy with, sell to</span>
-          <Seg aria-keyshortcuts={payKey ? keyShortcuts(payKey) : undefined} aria-labelledby={payId} className={styles.paySegment} fit onValueChange={switchPay} size="sm" value={pay}
+          <Seg aria-keyshortcuts={payKey ? keyShortcuts(payKey) : undefined} aria-labelledby={payId} className={styles.paySegment} fit onValueChange={switchPay} value={pay}
             items={PAY_COINS.map((coin) => {
               const balance = balances?.[coin];
               return {
@@ -144,15 +143,15 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
             <BoltIcon className={styles.labelBolt} />
             Buy amount
           </span>
-          <ChipGroup aria-labelledby={amountId} className={styles.shares} num value={picked}
+          <Seg aria-labelledby={amountId} value={picked}
             onValueChange={(label) => {
               const preset = presets.find((each) => each.label === label)?.amount;
               if (!preset) return;
               onAmount(preset);
               setOpen(false);
             }}
-            options={presets.map((preset) => ({
-              value: preset.label, label: preset.label, disabled: preset.amount === null,
+            items={presets.map((preset) => ({
+              className: "num", value: preset.label, label: preset.label, disabled: preset.amount === null,
               "aria-label": presetSaid(preset, pay, amountsHidden),
             }))} />
           <FieldBox className={clsx(kitSlots.laneAmount, styles.amount)} element="div" num size="md">
@@ -173,8 +172,8 @@ export function DesktopPreset({ pay, onPay, payKey, balances, amount, presets, a
         </div>
         <div className="bb-sl">
           <span id={slipId}>Slippage</span>
-          <ChipGroup aria-labelledby={slipId} className={styles.inline} num onValueChange={onSlippage} value={slippage}
-            options={slippages.map((slip) => ({ value: slip, label: `${slip}%`, "aria-label": `Slippage ${slip}%` }))} />
+          <Seg aria-labelledby={slipId} fit tight onValueChange={onSlippage} value={slippage}
+            items={slippages.map((slip) => ({ className: "num", value: slip, label: `${slip}%`, "aria-label": `Slippage ${slip}%` }))} />
         </div>
         <div className={clsx("k-actions", styles.actions)}>
           <KitButton onClick={apply} variant="primary">Done</KitButton>

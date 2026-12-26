@@ -585,6 +585,22 @@ function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
   </div>;
 }
 
+/** What can be claimed now, or what was paid once the vesting is over. */
+function ClaimAmount({ view, over }: Readonly<{ view: DetailView; over: boolean }>) {
+  if (!view.amounts) return null;
+  const { releasable } = view.amounts;
+  return (
+    <div className={detailStyles.claimAmount} data-ready={(!over && releasable > BigInt(0)) || undefined}>
+      <DisplayAmount
+        view={view}
+        value={over ? BigInt(view.schedule.released) : releasable}
+        label={over ? "claimed amount" : "claimable amount"}
+        compact
+      />
+    </div>
+  );
+}
+
 /** The claim box: its amount, button and note follow the live amounts. */
 function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: DetailView }>) {
   const view = { ...page, amounts: useLiveAmounts(page) };
@@ -596,7 +612,7 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
   return (
     <div className={detailStyles.claim}>
       <h3>{over ? "Claimed" : <><ScheduleIcon name="ready" />Available to claim</>}</h3>
-      <ClaimAmount over={over} view={view} />
+      <ClaimAmount view={view} over={over} />
       {phone && view.bounds ? <NextUnlock view={view} /> : null}
       <WalletRoute view={view} />
       {over && !attempt ? null : <MainAction {...claimAction(view, signIn)} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />}
@@ -610,19 +626,6 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
       ) : null}
     </div>
   );
-}
-
-function ClaimAmount({ over, view }: Readonly<{ over: boolean; view: DetailView }>) {
-  const { amounts, schedule } = view;
-  if (!amounts) return null;
-  return <div className={detailStyles.claimAmount} data-ready={(!over && amounts.releasable > BigInt(0)) || undefined}>
-    <DisplayAmount
-      view={view}
-      value={over ? BigInt(schedule.released) : amounts.releasable}
-      label={over ? "claimed amount" : "claimable amount"}
-      compact
-    />
-  </div>;
 }
 
 function ClaimGas({ view: { amounts, wallet } }: Readonly<{ view: DetailView }>) {
@@ -765,7 +768,7 @@ function ManageVestingActions({ view }: Readonly<{ view: DetailView }>) {
       schedule.refund_recipient === null &&
       BigInt(schedule.released) === BigInt(schedule.total) ? (
         <KitButton
-          variant="line" size="lg"
+          size="lg"
           disabled={wallet.viewer.sessionPending || !wallet.viewer.signedIn || wallet.walletLoading || wallet.walletError || !wallet.wallet || preparing !== null || wallet.busy || view.attempt !== null}
           onClick={() => void prepare("close")}
         >
@@ -826,7 +829,7 @@ function CancelAction({ view }: Readonly<{ view: DetailView }>) {
     <>
       {cancellationVerified(view) ? (
         <KitButton
-          variant="line" size="lg" danger
+          size="lg" danger
           aria-describedby={eligibility.isFetching ? "vesting-cancel-explanation" : undefined}
           aria-busy={eligibility.isFetching}
           disabled={

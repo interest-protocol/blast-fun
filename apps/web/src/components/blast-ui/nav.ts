@@ -83,6 +83,16 @@ export function isHomePath(pathname: string | null): boolean {
   return pathname !== null && canonicalHomePath(pathname) === HOME_PATH;
 }
 
+/**
+ * Pages that are a list of records. On a big screen they get more room for more columns; every other page keeps the
+ * width of a form. The leaderboard too: a ranking is read down one column, and its podium has nothing to put beside it.
+ */
+export function isListPage(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return [CLAIMS_PATH, INVITES_PATH, HISTORY_PATH, NOTIFICATIONS_PATH, VESTING_PATH].includes(pathname)
+    || profileCallsignOf(pathname) !== null || /^\/wallet\/[^/]+\/?$/.test(pathname);
+}
+
 export const {
   home: HOME_PATH,
   feed: FEED_PATH,

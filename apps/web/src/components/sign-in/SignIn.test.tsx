@@ -46,8 +46,8 @@ test("the sheet places detected Sui wallets between social sign-in and Ethereum 
   assert.equal(sui!.querySelector('img[alt=""]')?.getAttribute("src"), okx.wallet.icon);
   const methods = [...document.querySelectorAll("button")];
   assert.deepEqual(methods.map((button) => button.textContent), ["Continue with X", "Continue with Google", "OKX Wallet", "Slush", "Ethereum & Solana wallets"]);
-  assert.ok(methods[0]?.classList.contains("ink"));
-  assert.ok(methods.slice(1).every((button) => button.classList.contains("k-btn") && !button.classList.contains("ink")));
+  assert.ok(methods[0]?.classList.contains("pri"));
+  assert.ok(methods.slice(1).every((button) => button.classList.contains("k-btn") && !button.classList.contains("pri")));
   assert.ok(methods.every((button) => !button.disabled));
   assert.equal(text(html.match(/<p class="fine">.*?<\/p>/)![0]), "By continuing you agree to the Terms and the Privacy Policy.");
   assert.match(html, /href="\/terms"/);

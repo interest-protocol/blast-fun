@@ -36,7 +36,7 @@ function useSection(callsign: string, own: boolean) {
 /** Your open orders. They belong to the wallet in the header, which is the one that can cancel them. */
 function Orders({ active, hidden, loading, selected }: Readonly<{ active?: string; hidden: boolean; loading: boolean; selected: string }>) {
   if (hidden) return <OrdersFrame empty={AMOUNTS_HIDDEN} />;
-  if (selected && selected !== active) return <OrdersFrame empty={<EmptyState compact title={`Switch to ${shortAddress(selected)} to see its orders`} />} />;
+  if (selected && selected !== active) return <OrdersFrame empty={<EmptyState title={`Switch to ${shortAddress(selected)} to see its orders`} />} />;
   return loading ? <OrdersFrame /> : <Suspense fallback={<OrdersFrame />}><ProfileOrders /></Suspense>;
 }
 

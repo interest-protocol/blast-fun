@@ -121,6 +121,7 @@
 }
 
 .mobileNavButton {
+  text-align: center;
   width: 100%;
   min-width: 0;
   min-height: var(--mobile-nav-height);
@@ -231,6 +232,7 @@
   }
 
   .tab {
+    text-align: center;
     min-width: 0;
     min-height: 44px;
     padding: 0;
@@ -365,17 +367,6 @@
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-}
-
-.surfaceClose {
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid var(--lp-line);
-  border-radius: var(--lp-radius);
-  background: var(--lp-surface);
-  font-family: var(--lp-font);
-  font-weight: 500;
 }
 
 .surfaceBody {

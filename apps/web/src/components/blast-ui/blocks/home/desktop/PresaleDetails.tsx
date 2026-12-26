@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-import { AvatarBall, buyerTone } from "../../../kit/AvatarBall.tsx";
+import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { CheckIcon, PeopleIcon, ScheduleIcon } from "../../../Icons.tsx";
 import { ProgressBar } from "../../../ProgressBar.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
@@ -95,7 +95,7 @@ function BackerLine({ backer }: Readonly<{ backer?: SaleBackerLine | null }>) {
   if (backer === null) return <div className={styles.backer} />;
   if (!backer) return <div className={styles.backer}><SkeletonText>0x1a2b…9f0e</SkeletonText><b><SkeletonText>$1.2K</SkeletonText></b></div>;
   return <div className={styles.backer}>
-    <AvatarBall decorative name={backer.name} src={backer.avatar} tone={buyerTone(backer.key)} size="xs" />
+    <AvatarBall decorative name={backer.name} src={backer.avatar} toneKey={backer.key} size="xs" />
     <span className={styles.backerName}>{backer.name}</span>
     {backer.followed && <><CheckIcon size={12} strokeWidth={2.6} /><span className="sr-only">You follow</span></>}
     <b>{backer.amount}</b>

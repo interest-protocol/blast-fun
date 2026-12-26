@@ -4,22 +4,7 @@ import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { WalletIcon } from "../Icons.tsx";
 import { useAvatarImage } from "../use-avatar-image.ts";
 import styles from "./AvatarBall.module.css";
-import { tileTone, type TileTone } from "./Tile.tsx";
-
-/** The desktop ticker's six buyer tints, stronger than the tile tints. */
-export type BuyerTone = "buyer-pink" | "buyer-green" | "buyer-cyan" | "buyer-violet" | "buyer-gold" | "buyer-rose";
-
-/** The coin tile's four tints, or one of the buyer tints. */
-export type AvatarTone = TileTone | BuyerTone;
-
-const BUYER_TONES: readonly BuyerTone[] = ["buyer-pink", "buyer-green", "buyer-cyan", "buyer-violet", "buyer-gold", "buyer-rose"];
-
-/** A buyer tint for a person (an address or a name): the tile's hash, modulo the six. The same key always gets the same tint. */
-export function buyerTone(key: string): BuyerTone {
-  let hash = 7;
-  for (const char of key) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
-  return BUYER_TONES[(Math.imul(hash, 2654435761) >>> 0) % BUYER_TONES.length]!;
-}
+import { personTone, type PersonTone } from "./person-tone.ts";
 
 /** An address, whole or shortened. */
 const ADDRESS_TEXT = /^(0x[0-9a-f]+)(?:…([0-9a-f]+))?$/;
@@ -40,13 +25,13 @@ function bareWallet(name: string, toneKey = name): string | null {
 export type AvatarSize = "p" | "xs" | "sm" | "default" | "xl";
 
 export type AvatarBallProps = Readonly<{
-  /** The person's name or handle; its first character is the letter when there is no picture. An address shows the wallet sign. */
+  /** The person's name or handle; its first character after "@" is the letter when there is no picture. An address shows the wallet sign. */
   name: string;
   /** Their picture: an `https` URL (an X photo tries its original, then its 400 px size) or an inline raster. */
   src?: string | null;
-  /** The tint behind the letter; defaults to a tile tint picked from `toneKey` or the name. */
-  tone?: AvatarTone;
-  /** Picks the default tint; pass the address so two people with one name can differ. */
+  /** Only where the key is not at hand (the ticker), and it is still `personTone` of it; `neutral` while nobody is known yet. */
+  tone?: PersonTone | "neutral";
+  /** Whose tint it is: the callsign, or a wallet's whole address. Pass it whenever `name` is a display name, so one person has one colour everywhere. */
   toneKey?: string;
   size?: AvatarSize;
   /** No one yet (an empty seat): the plain grey ball, no tint. */
@@ -72,7 +57,7 @@ export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, 
   const { image, onFailed: failed } = useAvatarImage(src);
   const wallet = bareWallet(name, toneKey);
   // The ticker knows a wallet by its short name alone, and hands over the tint of its whole address.
-  const tint = wallet && (isSuiAddress(wallet) || !tone) ? buyerTone(wallet) : tone ?? tileTone(toneKey ?? name);
+  const tint = wallet && (isSuiAddress(wallet) || !tone) ? personTone(wallet) : tone ?? personTone(toneKey ?? name);
   const classes = ["k-av", size === "default" ? "" : size, place ? PLACE[place] : "", empty ? "empty" : "", styles.ball].filter(Boolean).join(" ");
   return (
     <span aria-hidden={decorative || undefined} className={classes} data-tone={empty ? undefined : tint}>
@@ -83,7 +68,7 @@ export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, 
           ref={(element) => { if (element?.complete && element.naturalWidth === 0) failed(); }} />
       ) : wallet ? <WalletIcon /> : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
-        <span>{[...name][0] ?? ""}</span>
+        <span>{[...name.replace(/^@/, "")][0] ?? ""}</span>
       )}
     </span>
   );

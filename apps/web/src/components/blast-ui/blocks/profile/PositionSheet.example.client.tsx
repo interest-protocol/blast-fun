@@ -8,7 +8,7 @@ import { PositionSheet } from "./PositionSheet.tsx";
 export function ExamplePositionSheet(props: Omit<ComponentProps<typeof PositionSheet>, "open" | "onClose">) {
   const [open, setOpen] = useState(true);
   return <>
-    <KitButton onClick={() => setOpen(true)} size="sm" variant="line">Open position</KitButton>
+    <KitButton onClick={() => setOpen(true)} size="sm">Open position</KitButton>
     <PositionSheet {...props} open={open} onClose={() => setOpen(false)} />
   </>;
 }

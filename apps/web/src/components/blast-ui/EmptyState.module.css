@@ -2,42 +2,35 @@
 .icon {
   display: grid;
   place-items: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
-  margin-block-end: 0.25rem;
-  color: var(--pink-text);
+  inline-size: 2rem;
+  block-size: 2rem;
+  color: var(--muted);
   border-radius: 50%;
   background: color-mix(in srgb, currentColor 10%, transparent);
 }
-.icon svg { width: 1.375rem; height: 1.375rem; }
+.icon svg { width: 1rem; height: 1rem; }
 .empty {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
-  padding: 2.5rem 1rem;
+  padding: 1.5rem 1rem;
   border-radius: var(--rd-f);
   background: transparent;
   min-width: 0;
   justify-content: center;
   text-align: center;
 }
-.title { max-width: 100%; margin: 0; color: var(--ink); font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.5rem; text-wrap: balance; overflow-wrap: anywhere; }
+.title { max-width: 100%; margin: 0; color: var(--ink); font-size: 0.9375rem; font-weight: 650; letter-spacing: -0.02em; line-height: 1.25rem; text-wrap: balance; overflow-wrap: anywhere; }
 .body { margin: 0; max-width: min(36ch, 100%); overflow-wrap: anywhere; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; text-wrap: pretty; }
 /* Only a hidden code (DiagnosticCode): no line, and no gap for one. */
 .body:has([hidden]:only-child) { display: none; }
 .action { max-width: 100%; margin-top: 0.5rem; }
-.compact .title, .row .title { font-size: 0.9375rem; line-height: 1.25rem; }
-.compact { padding: 0.75rem 1rem; }
-.compact .icon { inline-size: 2rem; block-size: 2rem; margin: 0; }
-.compact .icon svg { width: 1rem; height: 1rem; }
-
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: 0.75rem;
   padding: 0.75rem;
-  background: transparent;
   text-align: start;
 }
 .row .title, .row .body { grid-column: 1; }
@@ -48,7 +41,8 @@
   grid-row: 1 / span 2;
   margin: 0;
 }
-
+/* On its own card, with nothing around it, it needs room inside. */
+.empty:global(.card):not(.row) { padding: 2rem 1rem; }
 /*
  * `page`: the message IS the page — a 404, a load that failed — not a slot inside one. No tonal
  * box, figures a reader takes at page distance (28/16 against the box's 15/13), and an action row
@@ -85,8 +79,8 @@
   justify-content: center;
 }
 .page .action :is(a, button) {
-  --h: 2.75rem;
-  --px: 1.5rem;
+  --h: 3rem;
+  --px: 1rem;
   --fs: 0.9375rem;
 }
 

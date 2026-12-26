@@ -79,7 +79,7 @@ function recordState(pnl: Loadable<SocialPnl>, hidden: boolean, period?: RecordP
 
 /** The share button's own shape, filled as a skeleton, so the range switch never slides while a range loads. */
 function cardActionPlaceholder() {
-  return <KitButton aria-hidden="true" aria-haspopup="dialog" className={toolbar.action} disabled size="sm" tabIndex={-1} variant="line">
+  return <KitButton aria-hidden="true" aria-haspopup="dialog" className={toolbar.action} disabled size="sm" tabIndex={-1}>
     <SkeletonText>PnL card</SkeletonText>
   </KitButton>;
 }
@@ -201,7 +201,7 @@ function recordControls(share: ReactNode, period?: RecordPeriod) {
   if (!period) return share;
   return <>
     {share}
-    <Seg aria-label="PnL range" className={toolbar.control} fit tight touch items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} />
+    <Seg aria-label="PnL range" className={toolbar.control} fit tight items={PNL_PERIODS} value={period.range} onValueChange={period.setRange} />
   </>;
 }
 

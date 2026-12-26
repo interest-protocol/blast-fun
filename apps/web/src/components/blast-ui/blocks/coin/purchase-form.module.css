@@ -16,15 +16,11 @@
 .value { min-width: 0; font: 650 1.5rem/2rem var(--display); letter-spacing: -0.02em; color: var(--ink); }
 
 /* Room for a sentence of two lines, so one that wraps moves nothing. */
-.status {
-  display: flex; align-items: flex-start; gap: 0.5rem;
+[data-blast-ui] .status.status {
   min-block-size: 2.75rem; margin: -0.5rem 0 0;
-  font-size: 0.875rem; line-height: 1.25rem; color: var(--ink-2);
+  font-size: 0.875rem; line-height: 1.25rem;
 }
-.status > svg { flex: none; inline-size: 1rem; block-size: 1rem; margin-block-start: 0.125rem; }
-.status[data-tone="warn"] { color: var(--warn); cursor: pointer; }
-.status[data-tone="down"] { color: var(--down); }
-.status[data-tone="up"] { font-weight: 600; color: var(--up); }
+.status { color: var(--ink-2); }
 
 /* The row's words start on the form's left edge; its hover surface overhangs by its own padding. */
 .rules { inline-size: calc(100% + 1rem); max-inline-size: none; margin: -0.5rem -0.5rem 0; }

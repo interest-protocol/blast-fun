@@ -1,4 +1,3 @@
-import clsx from "clsx";
 import type { KitExample } from "./catalog/example.ts";
 import styles from "./Checkbox.example.module.css";
 import { Checkbox } from "./Checkbox.tsx";
@@ -19,7 +18,6 @@ function FilterSheet({ on }: Readonly<{ on: boolean }>) {
 
 const examples: KitExample[] = [
   {
-    // The phone New lane's filter sheet: Known dev, off.
     id: "checkbox-known-phone",
     title: "Off, phone filter sheet",
     frame: "phone",
@@ -34,16 +32,11 @@ const examples: KitExample[] = [
     render: () => <FilterSheet on />,
   },
   {
-    // The desktop New lane's filter popover: the platform checkbox, tinted pink.
-    id: "checkbox-known-desktop",
-    title: "Off, desktop lane popover",
-    frame: "desktop",
-    height: 120,
-    render: () => (
-      <div className={clsx("k-glass-thick", styles.pop)}>
-        <Checkbox look="native">Known dev</Checkbox>
-      </div>
-    ),
+    id: "checkbox-disabled",
+    title: "Off and can't change",
+    frame: "both",
+    height: 80,
+    render: () => <Checkbox disabled>Known dev</Checkbox>,
   },
 ];
 

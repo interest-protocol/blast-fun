@@ -22,7 +22,7 @@ const examples: KitExample[] = [
         <a aria-label="Rho bought 37.5 SUI of Stone Cut. Open STONE" className="tk-hit press" href="#stone">
           <span className="tk">
             <span aria-hidden="true" className="tk-in">
-              <AvatarBall name="Rho" size="xs" tone="warn" />
+              <AvatarBall name="Rho" size="xs" tone="buyer-gold" />
               <span className="tk-who">Rho</span>
               <span>bought</span>
               <b className="num tk-amt">+37.5 SUI</b>
@@ -44,7 +44,7 @@ const examples: KitExample[] = [
       <div className={styles.deskTicker}>
         <a aria-label="Mira bought 37.5 SUI of Stone Cut. Open STONE" className="tk press" data-fx="" href="#stone">
           <span aria-hidden="true" className="tk-in">
-            <AvatarBall name="Mira" place="ticker" tone="buyer-rose" />
+            <AvatarBall name="Mira" place="ticker" tone="buyer-pink" />
             <span className="tk-tx"><b className="tk-who"><span>Mira</span></b> <span>bought</span> <b className="num tk-amt"><span>37.5 SUI</span></b></span>
             <Tile className={kitSlots.tickerCoin} size="xs" symbol="STONE" tone="cyan" />
             <b className="tk-t"><span>STONE</span></b>
@@ -66,7 +66,7 @@ const examples: KitExample[] = [
         <AvatarBall name="Ivy" size="p" tone="buyer-cyan" />
         <AvatarBall name="Juno" size="xs" tone="buyer-violet" />
         <AvatarBall name="Kai" size="sm" tone="buyer-gold" />
-        <AvatarBall name="Sol" tone="violet" />
+        <AvatarBall name="Sol" />
         <AvatarBall name="Luca" size="xl" tone="neutral" />
         <AvatarBall name="Pixel" size="xl" src={FACE} />
         <AvatarBall empty name="?" size="sm" />

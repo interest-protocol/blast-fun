@@ -1,7 +1,7 @@
 "use client";
 
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { DISCOVERY_VIEW_NAMES, type DiscoveryViewName } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -88,7 +88,7 @@ export function DiscoveryRail({ selectedLaunchId }: Readonly<{ selectedLaunchId:
     <div className={styles.rail} ref={root}>
       <div className={styles.views} role="group" aria-label="Discovery views">
         {DISCOVERY_VIEW_NAMES.map((name) => (
-          <ButtonBase
+          <BoardAction surface="plain"
             key={name}
             className={styles.view}
             aria-pressed={name === view}
@@ -96,19 +96,21 @@ export function DiscoveryRail({ selectedLaunchId }: Readonly<{ selectedLaunchId:
             onClick={() => show(name)}
           >
             {VIEW_INFO[name].label}
-          </ButtonBase>
+          </BoardAction>
         ))}
       </div>
       <div className={styles.orderLine}>
         <p className={styles.order}>{VIEW_INFO[view].order}</p>
-        <ButtonBase
-          className={styles.textButton}
+        <KitButton
+          size="sm"
+          variant="text"
           onClick={() => load(view, "first")}
           disabled={busy !== undefined}
-          aria-busy={busy === "first" || undefined}
+          loading={busy === "first" && states[view].status !== "loading"}
+          loadingLabel="Refreshing launches"
         >
-          {busy === "first" && states[view].status !== "loading" ? <LoadingIndicator label="Refreshing launches">Refresh</LoadingIndicator> : "Refresh"}
-        </ButtonBase>
+          Refresh
+        </KitButton>
       </div>
       <div id={`${id}-list`} className={styles.listRegion}>
         <DiscoveryList

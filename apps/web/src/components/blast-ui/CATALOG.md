@@ -119,6 +119,7 @@ A {@link DataRow} about a coin.
 | --- | --- | --- |
 | `copy-wallet` | Wallet address | both |
 | `copy-token` | Coin type | both |
+| `copy-name` | A wallet as a name, beside a plain name | both |
 
 ### CopyButton
 
@@ -205,6 +206,7 @@ The one empty, not-found and read-failure message (System board): a short title,
 | `empty-framed` | Framed | both |
 | `empty-compact` | Compact | both |
 | `empty-failure` | Failure | both |
+| `empty-row` | One line beside rows | both |
 | `empty-home-reload` | Home reload | both |
 
 ### FeedbackSheet
@@ -560,13 +562,13 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 
 [kit/Checkbox.tsx](kit/Checkbox.tsx) · examples [kit/Checkbox.example.tsx](kit/Checkbox.example.tsx) · `/dev/ui#kit/Checkbox`
 
-The board's tick-to-include filter (Known dev).
+Tick to include: a line ticked with a press anywhere on it.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `checkbox-known-phone` | Off, phone filter sheet | phone |
 | `checkbox-known-phone-on` | On, phone filter sheet | phone |
-| `checkbox-known-desktop` | Off, desktop lane popover | desktop |
+| `checkbox-disabled` | Off and can't change | both |
 
 ### CheckboxInput
 
@@ -578,7 +580,6 @@ Keep native inputs usable without loading the interactive Base UI checkbox.
 | --- | --- | --- |
 | `input-check-off` | Off | both |
 | `input-check-on` | On | both |
-| `input-check-native` | Native | both |
 | `input-check-disabled` | Disabled | both |
 
 ### Chip
@@ -589,31 +590,28 @@ The board's pill chip (`.k-chip`): a small action or an on/off filter.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `chip-scope-desktop` | Chip group (coin scope) | desktop |
-| `chip-sort-phone` | Chip group that wraps (sort) | phone |
 | `chip-toggles` | Toggle chips (lane filter) | desktop |
 
 ### CopyControl
 
 [kit/CopyControl.tsx](kit/CopyControl.tsx) · examples [kit/CopyControl.example.tsx](kit/CopyControl.example.tsx) · `/dev/ui#kit/CopyControl`
 
-The board's small inline copy control (`button.lr2-cp`, 22 px, a 34 px hit area): copies `value`, turns into a green check for 1.4 s and announces success.
+Copies `value`.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `copy-adjacent` | Avatar and coin tile sizes | both |
 | `copy-control-row` | Idle, desktop rich row | desktop |
-| `copy-control-button` | Button, wallet deposit address | desktop |
 
-### CopyName
+### CopySign
 
-[kit/CopyName.tsx](kit/CopyName.tsx) · examples [kit/CopyName.example.tsx](kit/CopyName.example.tsx) · `/dev/ui#kit/CopyName`
+[kit/CopySign.tsx](kit/CopySign.tsx) · examples [kit/CopySign.example.tsx](kit/CopySign.example.tsx) · `/dev/ui#kit/CopySign`
 
-A name that is a wallet (a thesis author with no profile): the short address reads in the name's own font and on its edge, a small glyph after it says a tap copies, and one tap copies the whole address, the glyph turning to a check.
+The one copy sign: a small quiet glyph after a name or address, with a finger-sized press on touch.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `copy-name` | A wallet as a name, beside a plain name | both |
+| `copy-sign` | Copy sign: ready, copied and off | both |
 
 ### CopyValue
 
@@ -654,6 +652,7 @@ Popup/collapsible adapters supply aria-expanded; the shared control owns its che
 | `disclosure-field` | Pick a coin in a form | both |
 | `disclosure-field-invalid` | No coin picked yet | both |
 | `disclosure-native` | Opens a details element | both |
+| `disclosure-card` | First row of a card | both |
 
 ### Field
 
@@ -868,6 +867,18 @@ A selectable figure with a short label above it, for equal-width dashboard colum
 | `coin-metric` | Selected range | both |
 | `coin-metric-compact` | Slim row under a chart | both |
 
+### Notice
+
+[kit/Notice.tsx](kit/Notice.tsx) · examples [kit/Notice.example.tsx](kit/Notice.example.tsx) · `/dev/ui#kit/Notice`
+
+The one line that warns, says what failed or says it worked: the icon and the colour together, then one short sentence.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `notice-warn` | Warning | both |
+| `notice-down` | Failed | both |
+| `notice-up` | Worked | both |
+
 ### PasteChip
 
 [kit/PasteChip.tsx](kit/PasteChip.tsx) · examples [kit/PasteChip.example.tsx](kit/PasteChip.example.tsx) · `/dev/ui#kit/PasteChip`
@@ -971,12 +982,11 @@ A coin's small price line (`k-spark`): muted at rest, green or red as the change
 
 [kit/Spinner.tsx](kit/Spinner.tsx) · examples [kit/Spinner.example.tsx](kit/Spinner.example.tsx) · `/dev/ui#kit/Spinner`
 
-The board's pending ring (`.k-spin`): an 18 px quarter-open arc in the text colour, turning every 0.7 s.
+The one loading ring (`.k-spin`): 16 px, open on a quarter, in the text colour, turning every 0.7 s.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `spinner-default` | Ring | both |
-| `spinner-thin` | Ring inside a button (thin) | both |
 | `spinner-row` | Loading more, phone lane card | phone |
 | `spinner-row-feed` | Loading more posts, desktop feed | desktop |
 

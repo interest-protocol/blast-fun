@@ -53,7 +53,7 @@ const holds = (wallet: WalletHolding | undefined) => !!wallet?.balance;
 /** Wallets one by one, or put together by account. */
 function HolderModes({ mode }: Readonly<{ mode: NonNullable<HolderResultsProps["mode"]> }>) {
   return <div className={styles.holderModes}>
-    <Seg aria-label="Group holders by" size="md" className={clsx(styles.modePicker, toolbar.control)}
+    <Seg aria-label="Group holders by" className={clsx(styles.modePicker, toolbar.control)}
       items={[
         { value: "wallets", label: mode.count ? `Wallets · ${mode.count}` : "Wallets", icon: <CheckIcon /> },
         { value: "accounts", label: mode.accountCount ? `Accounts · ${mode.accountCount}` : "Accounts", icon: <CheckIcon /> },

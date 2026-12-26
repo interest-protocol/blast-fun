@@ -3,7 +3,7 @@ import { useContext } from "react";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 
 import { PAY_COIN_ICON } from "../../../kit/icons-coin.tsx";
-import { CopyControl } from "../../../kit/CopyControl.tsx";
+import { CopyButton } from "../../../CopyButton.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { SkeletonBox, SkeletonText } from "../../../Skeleton.tsx";
@@ -40,7 +40,8 @@ export function WalletDeposit({ address, qr, problem = null, onBridge }: WalletD
           <span className="ws-k">Your Sui address</span>
           <span className={clsx("num ws-av", styles.address)}>{address ?? (problem ? <span aria-hidden="true" className={styles.blank}>{ADDRESS_SHAPE}</span> : <SkeletonText>{ADDRESS_SHAPE}</SkeletonText>)}</span>
         </span>
-        <CopyControl aria-label="Copy your Sui address" disabled={address === null} value={address ?? ""} variant="button" />
+        <CopyButton label="Copy your Sui address" done="Address copied" disabled={address === null} failureMessage="Couldn’t copy the address." size="sm" variant="default"
+          onCopy={async () => { if (address === null) return false; await navigator.clipboard.writeText(address); return true; }}>Copy</CopyButton>
       </div>
       <p className="ws-note">
         Any coin, Sui network only.{useContext(WalletTabs).includes("bridge") && <> Other chain? <BoardAction surface="walletLink" className={styles.bridge} disabled={address === null} onClick={onBridge}>Bridge</BoardAction></>}

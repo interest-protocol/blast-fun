@@ -1,73 +1,16 @@
-/*
- * The copy glyph and the green check share one box, so the swap never changes the control's size.
- * A copy remounts `.icon` (its key is the copy count), which restarts these animations: the check
- * pops in, holds for 1.4 s as on the board, and hands back to the copy glyph. No timer in JS.
- */
-.icon {
-  display: grid;
-}
-
-.icon > svg {
-  grid-area: 1 / 1;
-}
-
-.ok {
-  opacity: 0;
-  color: var(--up);
-}
-
-.icon[data-copied] > .ok {
-  animation: ok 1.4s cubic-bezier(0.23, 1, 0.32, 1);
-}
-
-.icon[data-copied] > .glyph {
-  animation: off 1.4s step-end;
-}
-
-/* The check: pops in over 0.2 s (the board's `ok-in`), holds, then gives the glyph back. */
-@keyframes ok {
-  0% {
-    opacity: 0;
-    transform: scale(.86);
-  }
-  14%,
-  93% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-/* The copy glyph stays hidden while the check shows. */
-@keyframes off {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .icon[data-copied] > .ok {
-    animation: ok-still 1.4s step-end;
-  }
-}
-
-@keyframes ok-still {
-  0% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-:global(html[data-blast-motion="Off"]) .icon[data-copied] > .ok { animation: ok-still 1.4s step-end !important; }
-:global(html[data-blast-motion="Off"]) .icon[data-copied] > .glyph { animation: off 1.4s step-end !important; }
-
+.icon { display: grid; width: 1rem; height: 1rem; flex: none; }
+.icon > span { grid-area: 1 / 1; display: flex; opacity: 0; transform: scale(.85); filter: blur(0.125rem); transition: opacity 180ms var(--ease-std), transform 180ms var(--ease-std), filter 180ms var(--ease-std); }
+/* WebKit can give these flex items zero width when the SVGs are auto-sized. */
+.icon > span > svg { width: 100%; height: 100%; }
+.icon > [data-visible="true"] { opacity: 1; transform: scale(1); filter: blur(0); }
+:global(html[data-blast-input="keyboard"]) .icon > span { transition: none; transform: none; filter: none; }
+@media (prefers-reduced-motion: reduce) { .icon > span { transition: none; transform: none; filter: none; } }
+.sign > .icon { width: auto; height: auto; }
+.sign > .icon > span { justify-content: center; }
+/* Its own size, for a place whose styles give none. */
+.sign > .icon > span > svg { width: .875rem; height: .875rem; }
+.icon > [data-visible="true"]:last-child { color: var(--up); }
+.icon.plain > [data-visible="true"]:last-child { color: inherit; }
 /* Match the adjacent avatar or coin tile. The glyph stays centred on tap. */
 [data-blast-ui] button:is(.avatar, .tile) {
   width: 2.5rem;
@@ -87,7 +30,7 @@
 [data-blast-ui] button.row {
   position: relative;
   flex: none;
-  display: grid;
+  display: inline-grid;
   place-items: center;
   width: 1.5rem;
   height: 1.5rem;

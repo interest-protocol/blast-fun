@@ -118,8 +118,8 @@ function readUses(file, text) {
   return { uses, types, computed, runs: source.statements.some((statement) => !DECLARES_TYPES.includes(statement.kind)) };
 }
 
-function reachable(sources, readsOf, named) {
-  const live = new Set([...sources.keys()].filter(isEntry));
+function reachable(sources, readsOf, named, entries = [...sources.keys()].filter(isEntry)) {
+  const live = new Set(entries);
   for (const file of live) {
     for (const specifier of named(readsOf(file))) {
       // The Next config swaps in an end-to-end stub for one run; what only that stub opens, no trader can.
@@ -148,6 +148,21 @@ export function inspectUi(sources, kept = KEPT) {
     unreachable: [...sources.keys()].filter((file) => file.startsWith("src/") && !file.endsWith(".json")
       && !live(file) && !TEST.test(file) && !CATALOG.test(file) && !kept.has(file)).sort(),
   };
+}
+
+/**
+ * Each page a trader can open, by its address, with every file it draws from. A stored copy (`shared-page`) is the same
+ * page as its original. Layouts are left out: they belong to every page.
+ */
+export function filesByPage(sources) {
+  const read = new Map();
+  const readsOf = (file) => read.get(file) ?? read.set(file, readUses(file, sources.get(file))).get(file);
+  const pages = new Map();
+  for (const file of [...sources.keys()].filter((name) => isEntry(name) && /\/page\.tsx$/.test(name)).sort()) {
+    const address = file.slice("src/app".length, -"/page.tsx".length).replace(/\/(?:\([^/]*\)|@[^/]*|shared-page|\[layout\])(?=\/|$)/g, "") || "/";
+    pages.set(address, new Set([...pages.get(address) ?? [], ...reachable(sources, readsOf, ({ uses }) => uses, [file])]));
+  }
+  return pages;
 }
 
 export function webSources() {

@@ -86,7 +86,7 @@ export function ProfileCrewCard({ callsign, own }: Readonly<{ callsign: string; 
         {busy ? <CrewCardPreviewLoading /> : null}
         {image ? <RetryingCardImage alt={`Season Zero ${CARD_EDITION_NAMES[card.edition]} card for @${callsign}, crew ${card.crew}`} className={styles.crewCardImage} height={1500} onGiveUp={() => setStatus(diagnosticMessage("Card preview unavailable. Try again.", { code: "invalid_response" }))} src={image} unoptimized width={2100} /> : null}
         <p aria-live="polite" hidden={!status} role="status">{status}</p>
-        {own && image ? <KitButtonLink download={ownerCardFilename(callsign)} href={image} prefetch={false} variant="ink">Download PNG</KitButtonLink> : null}
+        {own && image ? <KitButtonLink download={ownerCardFilename(callsign)} href={image} prefetch={false}>Download PNG</KitButtonLink> : null}
         {!busy && status ? <KitButton size="sm" onClick={() => void viewCard()}>Try again</KitButton> : null}
       </Sheet>
     </>

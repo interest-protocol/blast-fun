@@ -48,7 +48,7 @@ export type MainActionProps = Pick<ComponentPropsWithRef<"button">, "id" | "ref"
 }>;
 
 /** The kit look of each state; a reason sits on the quiet fill. */
-const VARIANTS = { blocked: "default", wrong: "default", locked: "default", waiting: "default", fix: "ink", done: "primary" } as const;
+const VARIANTS = { blocked: "default", wrong: "default", locked: "default", waiting: "default", fix: "primary", done: "primary" } as const;
 
 /** A finger's click may come this long after it lifts. */
 const TAP_DELAY_MS = 500;
@@ -181,17 +181,18 @@ export function MainAction({ verb, block, waiting, working, done, onPress, buys 
       aria-busy={busy}
       aria-disabled={act === null}
       block
+      data-look={look}
       data-cursor={buys && act?.kind === "trade" ? "buy" : undefined}
       className={clsx(styles.main, look && VARIANTS[look] === "default" && styles.blocked, look === "locked" && styles.shut, look === "waiting" && styles.waiting, className)}
       size="xl"
-      status={look === "done" ? "done" : "idle"}
+      done={look === "done"}
       variant={look ? VARIANTS[look] : "primary"}
       wrap
     >
       <span className={clsx("num", styles.words)} ref={shown}>
         {look === "wrong" ? <AlertCircleIcon className={clsx(styles.mark, styles.wrong)} strokeWidth={2.2} /> : null}
         {look === "locked" ? <LockIcon className={clsx(styles.mark, styles.locked)} /> : null}
-        {busy ? <span className={styles.ring}><Spinner weight="thin" /></span> : null}
+        {busy ? <span className={styles.ring}><Spinner /></span> : null}
         {words}
       </span>
     </KitButton>

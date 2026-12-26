@@ -12,7 +12,7 @@ export function CoinDetailTabs<V extends string>({ tabs, value, onChange, scroll
   scrollable?: boolean;
 }>) {
   const id = useId();
-  const control = <SegTabs className={toolbar.control} aria-label="Coin details" size="lg" items={tabs.map(({ value, label }) => ({
+  const control = <SegTabs className={toolbar.control} aria-label="Coin details" items={tabs.map(({ value, label }) => ({
     value, label, id: id + value, "aria-controls": id + value + "-panel",
   }))} value={value} onValueChange={onChange} />;
   return <>

@@ -12,6 +12,6 @@ const ORDERS: readonly SegItem<ThesisOrder>[] = [
 ];
 
 /** Which theses Home lists: the best, the newest, or the ones by people you follow. */
-export function ThesisOrderSwitch({ home, touch, className }: Readonly<{ home: HomeController }> & Pick<SegProps<ThesisOrder>, "touch" | "className">) {
-  return <Seg aria-label="Theses" className={className} fit items={ORDERS} onValueChange={home.setTheses} touch={touch} value={home.theses} />;
+export function ThesisOrderSwitch({ home, className }: Readonly<{ home: HomeController }> & Pick<SegProps<ThesisOrder>, "className">) {
+  return <Seg aria-label="Theses" className={className} fit items={ORDERS} onValueChange={home.setTheses} value={home.theses} />;
 }

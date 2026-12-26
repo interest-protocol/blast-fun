@@ -342,7 +342,7 @@ function PickStep({ view, on }: Readonly<{ view: BridgePickStep; on: BridgeViewA
           </li>;
         })}
       </ul>
-      {view.none ? <EmptyState compact icon={<SearchIcon />} role="status" title={view.none}
+      {view.none ? <EmptyState icon={<SearchIcon />} role="status" title={view.none}
         action={view.search?.query.trim() && <KitButton onClick={() => { on.onQuery(""); focusBridgeField("query"); }} size="lg">Clear search</KitButton>} /> : null}
     </>
   );
@@ -358,7 +358,7 @@ function WalletsStep({ view, on }: Readonly<{ view: BridgeWalletsStep; on: Bridg
             <BoardAction surface="walletChoice" aria-busy={row.busy} onClick={() => on.onWallet(row.key)}>
               <span className="ws-ic"><BrandTile tile={row.tile} /></span>
               <span className="ws-crn"><b>{row.name}</b><span>{row.sub}</span></span>
-              <span className="ws-crv"><Spinner weight="thin" /></span>
+              <span className="ws-crv"><Spinner /></span>
             </BoardAction>
           </li>
         ))}
@@ -487,7 +487,7 @@ function StatusStep({ view, on }: Readonly<{ view: BridgeStatusStep; on: BridgeV
       <div className="ws-st" data-s={view.state}>
         <div className="ws-sth">
           {view.state === "done" ? <CheckIcon className="k-ok lg" strokeWidth={2} /> : null}
-          {view.state === "move" ? <span aria-hidden="true" className="ws-ring"><Spinner weight="thin" /></span> : null}
+          {view.state === "move" ? <span aria-hidden="true" className="ws-ring"><Spinner /></span> : null}
           {view.state === "refund" ? <span aria-hidden="true" className="ws-ring ref"><RefundIcon size={20} /></span> : null}
           {view.state === "unknown" ? <span aria-hidden="true" className="ws-ring ref"><AlertCircleIcon /></span> : null}
           <div>

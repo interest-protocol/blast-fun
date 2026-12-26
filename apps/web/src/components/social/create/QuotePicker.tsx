@@ -99,7 +99,7 @@ export function QuoteCoinList({ busy = false, checked, focusRef, label, onPick, 
         </FieldBox>
       ) : null}
       {listed.length === 0 ? <div className={cx("qp-list")} data-search={searchable ? "" : undefined}>
-        <EmptyState compact icon={<SearchIcon />} role="status" title={quoteNoMatch(query)}
+        <EmptyState icon={<SearchIcon />} role="status" title={quoteNoMatch(query)}
           action={query.trim() && <KitButton onClick={() => { setQuery(""); search.current?.focus(); }}>Clear search</KitButton>} />
       </div> : <div aria-label={label} className={cx("qp-list")} data-search={searchable ? "" : undefined} onKeyDown={onKeyDown} ref={list} role="radiogroup">
         {groups.map((group) => (

@@ -1,4 +1,3 @@
-import clsx from "clsx";
 import { useState } from "react";
 
 import { useServiceNotice } from "#web/components/blast-ui/service-notices.ts";
@@ -42,8 +41,8 @@ export function HomeRetry({ className, failed, fetching, name, onRetry, waiting 
   return <KitButton size="sm"
     aria-disabled={waiting || undefined}
     aria-label={waiting ? `Try again: ${name} (waiting)` : fetching ? `Try again: ${name} (loading)` : `Try again: ${name}`}
-    className={clsx(className, retryStyles.delayedSpinner)}
+    className={className}
     onClick={() => void onRetry()}
-    status={fetching && !waiting ? "busy" : "idle"}
+    loading={fetching && !waiting}
   >Try again</KitButton>;
 }

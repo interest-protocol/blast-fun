@@ -115,7 +115,7 @@ type ListProps = Readonly<{
 function End({ more, dust, folded, onFold, notice }: Readonly<{ more?: () => void; dust: number; folded: boolean; onFold: (hidden: boolean) => void; notice?: ReactNode }>) {
   return <>
     {notice}
-    {more ? <KitButton onClick={more} size="sm" variant="line">Show more</KitButton> : null}
+    {more ? <KitButton onClick={more} size="sm">Show more</KitButton> : null}
     {dust ? <KitButton onClick={() => onFold(!folded)} size="sm" variant="text">{folded ? "Show" : "Hide"} {dust} small</KitButton> : null}
   </>;
 }

@@ -100,11 +100,31 @@ to find existing patterns. Import the specific kit module directly.
 | Other overlays | `KitSheet`, `KitDialog`, `KitPopover`, `KitMenu`, `HoverTip` |
 | Quick buys | `QuickBuy` with the matching `form` for desktop, phone rows, cards or posts |
 
+### One part for each job
+
+There is one version of each part, and every page takes it from here (Jose, 2026-12-25). When none fits, change
+the part for everyone instead of making a second one. `node scripts/ui-kit-report.mjs` counts, page by page, what
+is not from the kit yet.
+
+| Part | It is for | Not for, and what to use there |
+| --- | --- | --- |
+| `KitButton` | One action in words. While it works, `loading` puts the ring where the words stood | Going to a page: `KitButtonLink`. The one main action of a form: `MainAction`, which keeps its words beside the ring because they say what is happening |
+| `BoardAction` with `surface="plain"` | A press on something that has its own look: a row, a card, a picture | Anything that should look like a button: `KitButton` |
+| `IconButton` | An action its icon says without words | Copying: `CopyControl` |
+| `Spinner` | A control that is working | A list or page still loading: `SkeletonRows`, or `pending` on a `DataList` |
+| `CopyControl` | The small copy sign after a name or address | A copy with a word on it: `CopyButton`. An address that is pressed itself: `CopyAddress` |
+| `Checkbox` | Ticking what to include. The whole line is pressed | Something that turns on at once: `Switch`. One out of a few: `Seg` |
+| `UnderlineTabs` | The sections of a page | A choice that changes what one list or form shows: `Seg` |
+| `EmptyState` | A read that worked and found nothing, or one that failed, with the next step. `row` is its one line beside other rows | While loading: `SkeletonRows`. A line on a page that has content: `Notice` |
+| `Notice` | Losing money, not being able to undo, getting stuck, or how that ended. One short sentence, always with its icon | An outcome that needs no place on the page: a toast. Detail: `KitPopover` |
+| `AvatarBall`, `Avatar` | A person. Without a picture, their first letter on a tint | A coin: `CoinMark` |
+| `KitWindow` | A window: a sheet on a phone, a dialog on a computer | A short note: `KitPopover`. A list of actions: `KitMenu` |
+
 A page supplies content, state and layout. Choose a named variant for the
 control's appearance. Add a missing variant inside the kit with a test covering
 keyboard access, disabled and pending states; only a new shared component needs an
-example ([catalog rules](UI-CATALOG.md)). Use `status="busy"`
-for an in-flight action or `loading` with a spoken `loadingLabel`. Leave an
+example ([catalog rules](UI-CATALOG.md)). Use `loading` with a spoken
+`loadingLabel` for an action in flight. Leave an
 incomplete form actionable when its press takes the user to the missing field.
 Use the shared decimal input readers for money amounts.
 
@@ -247,9 +267,14 @@ where it stands now.
   whitespace before extra borders or shadows. Dense terminal regions can stay
   unboxed. Reserve translucency for useful layering, avoid stacked weak glass,
   and provide solid/high-contrast alternatives.
-- A page is one of two widths, and the shell sets both (`--page-max` in `blast-ui.css`).
+- A page is one of two widths, and the shell sets them (`--page-max` in `blast-ui.css`).
   - Home, a coin's terminal and a presale use the whole workspace, up to 160rem. A presale's picture and name
     stand exactly where a coin's do, so going from one to the other moves nothing.
+  - A page that is a list of records (`isListPage` in `nav.ts`: profiles, wallets, Signals, Claims, History, Invites,
+    Vestings) uses the whole workspace too, so its edges are the header's and the dock's. The room goes to more records:
+    `DataList` puts them in two columns from 72rem, and in three from 108rem when there are more than 18, read left to right; one record alone takes the whole line.
+    A new day starts a new line. No part of a page leaves an empty column beside a list: a link or a short form stands on the
+    title's line. A ranking stays one column, so the leaderboard is a reading page.
   - Every other page is a reading page: one column of at most 67.5rem, centred beside the rail. A form
     with a single column can be narrower. `lint:ui` refuses a page that sets its own cap.
   - The header and the dock keep the workspace's edges on every page.

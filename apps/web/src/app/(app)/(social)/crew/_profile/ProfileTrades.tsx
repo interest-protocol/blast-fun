@@ -26,7 +26,7 @@ export function useTradeFilter(ready: boolean) {
   };
 }
 
-export const AMOUNTS_HIDDEN = <EmptyState compact title="Amounts hidden" />;
+export const AMOUNTS_HIDDEN = <EmptyState title="Amounts hidden" />;
 
 /** The list's own frame with no trade in it: still reading, or hidden on this device. */
 export function TradesFrame({ pending = false, empty }: Readonly<{ pending?: boolean; empty?: ReactNode }>) {

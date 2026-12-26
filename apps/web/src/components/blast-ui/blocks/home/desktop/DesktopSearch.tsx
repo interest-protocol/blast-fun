@@ -9,7 +9,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent,
 
 import { SOCIAL_TRADE_COINS_MAX_QUERY } from "@blast/core/web/contracts/trades.ts";
 
-import { ChipGroup } from "../../../kit/Chip.tsx";
+import { Seg } from "../../../kit/Seg.tsx";
 import { FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { IconButton } from "../../../kit/IconButton.tsx";
 import { SearchIcon, SlidersIcon, SortIcon } from "../../../Icons.tsx";
@@ -185,7 +185,7 @@ export function DesktopFilterPopover<V extends string>({ ranges, values, onRange
           {sort ? (
             <div className="flt-g">
               <span className={clsx("k-flabel", styles.soft)} id={`${id}-sort`}>Sort</span>
-              <ChipGroup aria-labelledby={`${id}-sort`} className={kitSlots.trendingSort} options={sort.options} value={sort.value} onValueChange={sort.onChange} />
+              <Seg aria-labelledby={`${id}-sort`} tight items={sort.options} value={sort.value} onValueChange={sort.onChange} />
             </div>
           ) : null}
           {ranges.map((range) => (
@@ -234,7 +234,7 @@ export function DesktopSortPopover<V extends string>({ options, value, onChange,
         } />
         <KitPopoverPopup>
           <KitPopoverTitle>Sort</KitPopoverTitle>
-          <ChipGroup aria-label="Sort by" className={kitSlots.trendingSort} options={options} value={value}
+          <Seg aria-label="Sort by" tight items={options} value={value}
             onValueChange={(next) => {
               onChange(next);
               onOpenChange?.(false);

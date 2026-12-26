@@ -109,8 +109,8 @@ export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType
 
   const coinList = coins === "following" ? <FollowedCoins guest={guest} nowMs={nowMs} onPick={pickFollowed} picked={null} />
     : <WalletCoins guest={guest} onPick={pickHolding} picked={null} portfolio={portfolio} shown={type === "swap"} switching={switching} />;
-  const lists = type === "swap" ? <Seg aria-label="Coins shown" className={styles.lists} items={COIN_LISTS} onValueChange={setCoins} touch value={coins} />
-    : <Seg aria-label={`${TRADE_NAMES[type]} orders shown`} className={styles.lists} onValueChange={(next) => setShowing({ ...showing, [type]: next })} touch
+  const lists = type === "swap" ? <Seg aria-label="Coins shown" className={styles.lists} items={COIN_LISTS} onValueChange={setCoins} value={coins} />
+    : <Seg aria-label={`${TRADE_NAMES[type]} orders shown`} className={styles.lists} onValueChange={(next) => setShowing({ ...showing, [type]: next })}
       items={[{ value: "open", label: <>Open{openCount(orders, type)}</> }, { value: "past", label: "Past" }]} value={showing[type]} />;
   const pages = TRADE_TYPES.map((id) => ({
     key: id,

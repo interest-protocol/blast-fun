@@ -28,7 +28,6 @@ export function EmptyState({
   icon,
   framed = false,
   page = false,
-  compact = false,
   row = false,
   role,
   heading,
@@ -46,10 +45,10 @@ export function EmptyState({
   framed?: boolean;
   /** The message is the whole screen (a 404, a failed load), not a slot inside one. */
   page?: boolean;
-  /** A settled empty result inside an already compact data slot. */
-  compact?: boolean;
-  /** An empty result in a sidebar or short list. */
+  /** One line beside other rows (a short list, a panel, a form): the words, then the action at the end. */
   row?: boolean;
+  /** @deprecated Every message has this size now. Leaves once the trade and presale pages stop passing it. */
+  compact?: boolean;
   /** `alert` for a failure the person did not ask about; `status` for a result they did. */
   role?: "alert" | "status";
   /** Render the title as this heading level when the message is the page's (or a section's) heading, e.g. a not-found page. */
@@ -62,7 +61,7 @@ export function EmptyState({
   const Title = heading ? (`h${heading}` as const) : "p";
   const cue = icon === undefined ? defaultIcon(role, timing, page, row) : icon;
   return (
-    <div className={clsx(styles.empty, compact && styles.compact, row && styles.row, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
+    <div className={clsx(styles.empty, row && styles.row, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
       {illustration ?? (cue ? <span aria-hidden="true" className={styles.icon}>{cue}</span> : null)}
       <Title className={styles.title}>{typeof title === "string" ? <DiagnosticText message={title} /> : title}</Title>
       {children ? <p className={styles.body}>{typeof children === "string" ? <DiagnosticText message={children} /> : children}</p> : null}

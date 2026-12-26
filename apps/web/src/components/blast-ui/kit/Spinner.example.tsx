@@ -4,7 +4,6 @@ import styles from "./Spinner.example.module.css";
 
 const examples: KitExample[] = [
   { id: "spinner-default", title: "Ring", frame: "both", height: 120, render: () => <Spinner /> },
-  { id: "spinner-thin", title: "Ring inside a button (thin)", frame: "both", height: 120, render: () => <Spinner weight="thin" /> },
   {
     // The phone board's Launches card, ending in the row while the next page loads.
     id: "spinner-row",

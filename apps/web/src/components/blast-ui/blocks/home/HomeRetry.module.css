@@ -1,13 +1,3 @@
-/* Reserve the ring's space on both sides, so a quick retry never moves the label and it stays centred. */
-:global([data-blast-ui]) .delayedSpinner:global(.k-btn) {
-  padding-inline: calc(var(--px, 1rem) + 1rem);
-}
-
-:global([data-blast-ui]) .delayedSpinner:global(.k-btn) > :global(.k-spin) {
-  position: absolute;
-  inset-inline-start: 0.5rem;
-}
-
 /* Above the coin cards: the one under the pointer keeps its place when this appears. */
 .filterNotice {
   position: relative; z-index: 2; pointer-events: none;
@@ -20,23 +10,4 @@
 
 @media (pointer: coarse) {
   .filterNotice button { min-height: 44px; }
-}
-
-/* The button is busy immediately. Only the decorative ring waits for a slow read. */
-:global([data-blast-ui]) .delayedSpinner:global(.k-btn)[aria-busy="true"] > :global(.k-spin) {
-  animation: rotateRetrySpinner .7s linear infinite, showRetrySpinner var(--loading-delay) step-end;
-}
-
-@keyframes rotateRetrySpinner {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes showRetrySpinner {
-  from { opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .delayedSpinner[aria-busy="true"] > :global(.k-spin) {
-    animation: showRetrySpinner var(--loading-delay) step-end !important;
-  }
 }

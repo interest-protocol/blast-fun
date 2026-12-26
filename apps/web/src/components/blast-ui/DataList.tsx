@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { agoText, localTime } from "@blast/core/web/format.ts";
 import { Virtuoso, type Components } from "react-virtuoso";
 
@@ -28,6 +28,9 @@ type Tone = "up" | "down" | "claim" | null;
 /** Rows in the server's HTML and in the frame before the browser measures its window. */
 const FIRST_ROWS = 12;
 
+/** This many rows or fewer never make a third column: three short columns leave the screen under them empty. */
+const MANY_ROWS = 18;
+
 const rows: Components<unknown, number, HTMLUListElement> = {
   List: function List({ children, style, ref }) {
     const hydrated = useHydrated();
@@ -40,8 +43,50 @@ const rows: Components<unknown, number, HTMLUListElement> = {
   },
 };
 
-function Rows<T>({ items, itemKey, row, virtual }: Pick<DataListProps<T>, "items" | "itemKey" | "row" | "virtual">) {
+/** On a wide screen a virtual list draws lines of two or three rows. The line is layout only: each record is still one item of the list. */
+const lines: Components<unknown, number, HTMLUListElement> = {
+  List: function Lined({ children, style, ref }) {
+    const hydrated = useHydrated();
+    return <ul className={styles.lines} style={hydrated ? style : undefined} ref={ref}>{children}</ul>;
+  },
+  Item: function Line({ children, style, "data-index": index, "data-known-size": size }) {
+    const hydrated = useHydrated();
+    return <li role="presentation" style={hydrated ? style : undefined} data-index={index} data-known-size={size}>{children}</li>;
+  },
+};
+
+/** How many rows stand side by side, as the stylesheet decides it (`--list-columns`). */
+function useColumns(list: RefObject<HTMLElement | null>, measure: boolean, length: "one" | "some" | "many"): number {
+  const [columns, setColumns] = useState(1);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!measure || !element || typeof ResizeObserver === "undefined") return;
+    const read = () => {
+      const frame = element.querySelector("[data-slot=data-list]");
+      setColumns(frame ? Number(getComputedStyle(frame).getPropertyValue("--list-columns")) || 1 : 1);
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [list, measure, length]);
+  return columns;
+}
+
+function Lines<T>({ items, itemKey, row, columns }: Pick<DataListProps<T>, "items" | "itemKey" | "row"> & { columns: number }) {
+  const starts = Array.from({ length: Math.ceil(items.length / columns) }, (_, line) => line * columns);
+  return <Virtuoso data={starts} useWindowScroll components={lines as Components<number, number>} context={items.length}
+    initialItemCount={Math.min(starts.length, FIRST_ROWS)} increaseViewportBy={480}
+    computeItemKey={(_, start) => itemKey(items[start]!)}
+    itemContent={(_, start) => <div className={styles.line} role="presentation">
+      {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- One long list: a line of its own `<ul>` would start a new list every two records. */}
+      {items.slice(start, start + columns).map((item, place) => <div aria-posinset={start + place + 1} aria-setsize={items.length} data-item-index={start + place} key={itemKey(item)} role="listitem">{row(item)}</div>)}
+    </div>} />;
+}
+
+function Rows<T>({ items, itemKey, row, virtual, columns }: Pick<DataListProps<T>, "items" | "itemKey" | "row" | "virtual"> & { columns: number }) {
   const hydrated = useHydrated();
+  if (virtual && hydrated && columns > 1) return <Lines columns={columns} itemKey={itemKey} items={items} row={row} />;
   if (virtual && hydrated && typeof ResizeObserver !== "undefined") {
     return <Virtuoso data={items} useWindowScroll components={rows as Components<T, number>} context={items.length}
       initialItemCount={Math.min(items.length, FIRST_ROWS)} increaseViewportBy={480}
@@ -120,7 +165,7 @@ export function ListDay({ children }: Readonly<{ children: ReactNode }>) {
 
 /** A search or a switch that leaves no row. */
 export function NoMatches({ what, onClear }: Readonly<{ what: string; onClear?: () => void }>) {
-  return <EmptyState compact icon={<SearchIcon />} role="status" title={"No matching " + what}
+  return <EmptyState icon={<SearchIcon />} role="status" title={"No matching " + what}
     action={onClear ? <KitButton size="sm" onClick={onClear}>Clear search</KitButton> : undefined} />;
 }
 
@@ -131,12 +176,23 @@ export function MissingRows({ text = "Some rows couldn’t load.", retry }: Read
 
 /** The one switch beside a list's search. */
 export function ListSwitch<V extends string>(props: Readonly<Pick<SegProps<V>, "items" | "value" | "onValueChange" | "disabled"> & { "aria-label": string }>) {
-  return <Seg className={toolbar.control} fit tight touch {...props} />;
+  return <Seg className={toolbar.control} fit tight {...props} />;
+}
+
+/** The two names, said again over each further column of rows on a wide screen. */
+function Head({ columns: [name, figure, narrow] }: Readonly<{ columns: NonNullable<DataListProps<never>["columns"]> }>) {
+  return <div className={styles.heads}>
+    {[0, 1, 2].map(column => <div aria-hidden={column > 0 || undefined} className={styles.head} key={column}>
+      <span>{name}</span>
+      <span className={narrow && styles.roomy}>{figure}</span>
+      {narrow ? <span className={styles.tight}>{narrow}</span> : null}
+    </div>)}
+  </div>;
 }
 
 function PendingRows({ label, count, figures, button }: Readonly<{ label: string; count: number; figures: boolean; button: boolean }>) {
   return <SkeletonRegion label={"Loading " + label.toLowerCase()}>
-    <div aria-hidden="true" className="k-sk-visual">
+    <div aria-hidden="true" className={clsx("k-sk-visual", styles.rows)}>
       {Array.from({ length: count }, (_, index) => <div className={styles.row} key={index}>
         <SkeletonBox />
         <span className={styles.main}>
@@ -153,13 +209,19 @@ function PendingRows({ label, count, figures, button }: Readonly<{ label: string
   </SkeletonRegion>;
 }
 
-function ListHead({ columns: [names, figures, narrow] }: Readonly<{ columns: NonNullable<DataListProps<never>["columns"]> }>) {
-  return <div className={styles.head}>
-    <span>{names}</span>
-    <span className={narrow && styles.roomy}>{figures}</span>
-    {narrow ? <span className={styles.tight}>{narrow}</span> : null}
-  </div>;
+/** The records, or the words that stand for none. */
+function Body<T>({ empty, ...rows }: Readonly<{ empty?: ReactNode }> & Parameters<typeof Rows<T>>[0]) {
+  return rows.items.length ? <Rows {...rows} /> : <div className={styles.empty}>{empty}</div>;
 }
+
+/** One record alone takes the whole line: half a card with nothing in it reads as a hole. */
+function howMany(rows: number) {
+  if (rows > MANY_ROWS) return "many";
+  return rows === 1 ? "one" : "some";
+}
+
+/** A list inside a card, or one record alone, never stands in columns. */
+const oneColumn = (inset: boolean, amount: ReturnType<typeof howMany>) => inset || amount === "one" || undefined;
 
 /** How many rows stand in while the first ones load. */
 const pendingCount = (short: number | undefined, inset: boolean) => short ?? (inset ? 1 : 5);
@@ -181,15 +243,17 @@ const shortness = (short: number | undefined, kept: boolean) => !short ? undefin
 export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false, nothing = !filter && !search?.value }: DataListProps<T>) {
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
-  const none = !pending && !items.length;
-  const bare = nothing && none;
-  return <section aria-label={label} className={styles.list}>
+  const blank = !pending && !items.length;
+  const bare = nothing && blank;
+  const list = useRef<HTMLElement>(null);
+  const amount = howMany(items.length);
+  const across = useColumns(list, Boolean(virtual) && !inset, amount);
+  return <section aria-label={label} className={styles.list} data-one-column={oneColumn(inset, amount)} ref={list}>
     {bare ? null : <Bar filter={filter} search={search} />}
-    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={bareFrame(bare, !!(search || filter))} data-short={shortness(short, kept)} data-slot="data-list">
-      {inset || !columns || none ? null : <ListHead columns={columns} />}
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={bareFrame(bare, !!(search || filter))} data-many={amount === "many" || undefined} data-short={shortness(short, kept)} data-slot="data-list">
+      {inset || !columns || blank ? null : <Head columns={columns} />}
       {pending ? <PendingRows button={typeof action === "string"} count={pendingCount(short, inset)} figures={columns?.[1] !== ""} label={label} />
-        : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
-        : <div className={styles.empty}>{empty}</div>}
+        : <Body empty={empty} items={items} itemKey={itemKey} row={row} virtual={virtual} columns={across} />}
       {end ? <RowKeys value={keys}><div className={styles.end}>{end}</div></RowKeys> : null}
     </div>
   </section>;

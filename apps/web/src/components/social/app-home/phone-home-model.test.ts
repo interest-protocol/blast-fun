@@ -102,14 +102,14 @@ test("ticker: a trade on its pool opens a graduated sale's coin at once", () => 
 
 test("ticker: a buy by a public Blast account carries their callsign and face", () => {
   const fill = { id: "t1", position: "150:2:3:1", expiresAt: 8_000, coin: coin(), atMs: Date.UTC(2026, 11, 7, 18), actor: "0x1234567890abcdef1234567890abcdef", amount: 12, pay: "SUI", big: false, side: "buy" } as const;
-  const maya = { callsign: "maya", avatar: "https://img/maya.png", tone: "violet" } as const;
+  const maya = { callsign: "maya", avatar: "https://img/maya.png", tone: "buyer-violet" } as const;
   /** What this fill's own read answered: the exact answer, for this trade at this trade's time. */
   const byTrade = { trades: new Map([[fill.position, maya]] as const), people: new Map(), naming: true };
   /** And what the viewer's follows say, which names a person on any fill of theirs. */
   const byFollow = { trades: new Map(), people: new Map([[fill.actor, maya]] as const), naming: true };
 
   for (const [names, how] of [[byTrade, "read for this fill"], [byFollow, "followed by the viewer"]] as const) {
-    assert.deepEqual(tickerTrade(fill, names)?.who, { name: "maya", avatar: "https://img/maya.png", tone: "violet" }, `the pill draws her face and her callsign (${how})`);
+    assert.deepEqual(tickerTrade(fill, names)?.who, { name: "maya", avatar: "https://img/maya.png", tone: "buyer-violet" }, `the pill draws her face and her callsign (${how})`);
   }
   const stranger = tickerTrade({ ...fill, position: "150:9:9:9", actor: "0xsomebody" }, byTrade)?.who;
   assert.equal(stranger?.name.startsWith("0xso"), true, "a stranger keeps the short address");

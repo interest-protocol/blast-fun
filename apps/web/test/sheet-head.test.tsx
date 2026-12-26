@@ -78,7 +78,7 @@ async function loadSheets() {
     Swap: <KitWindow open><KitWindowPopup className={swap.default.dialog} sub="$0.0042 +2.9%" title="Swap">Pay</KitWindowPopup></KitWindow>,
     Review: <KitWindow open><KitWindowPopup className={review.default.modal} sub="Nothing leaves yet" title="Review">Schedule</KitWindowPopup></KitWindow>,
     Overlays: <sheet.KitSheet open><sheet.KitSheetPopup>
-      <sheet.KitSheetHeader end={<button.KitButton size="lg" variant="text">Info</button.KitButton>} title="Overlays" />Rows
+      <sheet.KitSheetHeader end={<button.KitButton variant="text">Info</button.KitButton>} title="Overlays" />Rows
     </sheet.KitSheetPopup></sheet.KitSheet>,
     "Bridge coins": <flow.PhoneWalletFlowSheet activeWallet={null} onOpenChange={noop} open tab="bridge">
       <bridge.BridgeDemoExample frame="bare" start={{ pick: "ext" }} />

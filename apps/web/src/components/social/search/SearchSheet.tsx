@@ -1,7 +1,7 @@
 "use client";
 
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
@@ -11,7 +11,7 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { PasteChip, usePasteSupport } from "#web/components/blast-ui/kit/PasteChip.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { publicErrorMessage } from "#web/lib/errors.ts";
 import { useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
 
@@ -212,7 +212,7 @@ function SearchFeedback({ answer, groups, raw, peopleOnly, coinOnly, clear }: Re
   coinOnly: boolean;
   clear: () => void;
 }>) {
-  if (groups.length === 0 && !raw.trim()) return <EmptyState compact icon={<SearchIcon />} title={peopleOnly ? "Find a trader" : "What are you looking for?"}>
+  if (groups.length === 0 && !raw.trim()) return <EmptyState icon={<SearchIcon />} title={peopleOnly ? "Find a trader" : "What are you looking for?"}>
     {peopleOnly ? "Enter a name or @handle to open a profile." : "Search by ticker, coin type or @handle."}
   </EmptyState>;
   const title = peopleOnly ? groups.length === 0 && "No matching traders" : searchEmptyTitle(raw, answer, groups, coinOnly);
@@ -379,10 +379,10 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
     };
     if (row.kind === "recent") {
       return (
-        <ButtonBase key={row.key} {...common} onClick={() => fill(row.term)}>
+        <BoardAction surface="plain" focusableDisabled key={row.key} {...common} onClick={() => fill(row.term)}>
           <span className={styles.ico}><ClockIcon /></span>
           <span className={styles.t}><b>{row.term}</b></span>
-        </ButtonBase>
+        </BoardAction>
       );
     }
     if (row.kind === "coin") {

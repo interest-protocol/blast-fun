@@ -37,8 +37,8 @@ const FAILED = "Positions couldn’t load.";
 
 /** Why there is no row, in the list's own frame. */
 function emptyHoldings(holdings: Holdings, own: boolean) {
-  if (holdings.status === "none" && own) return <EmptyState compact title="Connect a wallet to see positions." />;
-  if (holdings.status === "syncing") return <EmptyState compact role="status" title="Syncing positions…" />;
+  if (holdings.status === "none" && own) return <EmptyState title="Connect a wallet to see positions." />;
+  if (holdings.status === "syncing") return <EmptyState role="status" title="Syncing positions…" />;
   if (holdings.status === "error") return <ActivityError title={FAILED} retry={holdings.retry}>
     <DiagnosticCode generic={FAILED} message={holdings.message ?? diagnosticMessage(FAILED)} />
   </ActivityError>;
@@ -58,7 +58,7 @@ function emptyPositions(read: PositionsRead, state: ReturnType<typeof recordStat
   const { holdings, pnl, retry } = read;
   if (holdings.status !== "ready") return emptyHoldings(holdings, own);
   if (state === "error") return <ActivityError title={FAILED} retry={retry} />;
-  if (state === "syncing") return <EmptyState compact role="status" title="Syncing positions…" />;
+  if (state === "syncing") return <EmptyState role="status" title="Syncing positions…" />;
   return <EmptyActivity title={pnl.status === "ready" && !pnl.value.history_complete ? "No positions found yet" : "No positions"} />;
 }
 

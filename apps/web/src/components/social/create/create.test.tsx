@@ -385,7 +385,7 @@ test("UI-20: the form stays visible for every session state but a failed load", 
   const loading = view(ready({ phase: "loading" }));
   assert.match(loading, /<fieldset[^>]*aria-busy="true"[^>]*disabled=""[^>]*inert=""/);
   assert.deepEqual([...loading.matchAll(/data-sec="([a-z]+)"/g)].map((match) => match[1]), ["token"]);
-  assert.match(loading, /<button aria-disabled="true"[^>]*aria-busy="true"><span aria-label="Loading your draft"[^>]*role="status">/);
+  assert.match(loading, /<button aria-disabled="true" aria-label="Loading your draft"[^>]*aria-busy="true">/);
   assert.doesNotMatch(view(ready()), /<fieldset[^>]*disabled/);
   const visitor = view(ready({ phase: "visitor", step: "raise" }));
   assert.ok(visitor.includes("data-sec="));
@@ -529,16 +529,13 @@ test("a recipient's wallet label gains \" wallet\" only when it doesn't already 
   assert.equal(walletLabel("Wallets"), "Wallets wallet");
 });
 
-test("disabled words, the current step and the switch's off edge stay readable", () => {
+test("disabled words and the current step stay readable", () => {
   const controls = readFileSync(new URL("../../blast-ui/Controls.module.css", import.meta.url), "utf8");
   const create = readFileSync(new URL("./create.module.css", import.meta.url), "utf8");
   // Muted on the track: 4.77:1 light, 5.85:1 dark; faint was 2.18:1 and 2.81:1.
   assert.match(controls, /\.button:disabled \{ background:var\(--track\); color:var\(--muted\);/);
   // The current step is ink with the page colour inside and no edge, never pink.
   assert.match(create, /\[data-active="true"\] \.cr-launch-step-icon \{ background: var\(--ink\); color: var\(--bg\); border-color: transparent; \}/);
-  // The off switch carries a muted edge against the card (5.62:1 light, 6.52:1 dark); on, the ink fill is enough.
-  assert.match(create, /\.switch \{[^}]*box-shadow: inset 0 0 0 1px var\(--muted\);/);
-  assert.match(create, /\.switch\[aria-checked="true"\] \{ background: var\(--ink\); box-shadow: none; \}/);
 });
 
 test("Review's last group lists the three signatures, with the ticker as Launch writes it", () => {
@@ -781,7 +778,7 @@ test("the blank form keeps its placeholders", () => {
   const raise = view(ready({ step: "raise" }));
   assert.match(raise, /Maximum participating wallets/);
   // A recipient's vesting is the same switch as the buyers'.
-  assert.match(raise, /aria-checked="false" aria-label="Token split: Vesting for [^"]+" class="[^"]*switch[^"]*" role="switch"/);
+  assert.match(raise, /<button(?=[^>]*aria-checked="false")(?=[^>]*role="switch")[^>]*aria-label="Token split: Vesting for [^"]+"/);
   assert.doesNotMatch(raise, /Vesting off|all slots must reach the target/);
 });
 
@@ -900,14 +897,14 @@ test("buyer vesting controls and review identify the claim-relative start", () =
   const draft = filledSample();
   const on = { ...draft, buyer_vesting: { ...draft.buyer_vesting, vest: true } };
   const html = view(ready({ draft: on, step: "raise" }));
-  assert.match(html, /aria-checked="true" aria-label="Presale buyers vesting"[^>]*role="switch"/);
-  assert.match(html, /data-f="buyer_vesting.vest"[^>]*aria-controls="([^"]+)"/);
+  assert.match(html, /<button(?=[^>]*aria-checked="true")(?=[^>]*role="switch")[^>]*aria-label="Presale buyers vesting"/);
+  assert.match(html, /<button(?=[^>]*data-f="buyer_vesting.vest")[^>]*aria-controls="([^"]+)"/);
   assert.match(html, /Vests 12 mo from each claim/);
   assert.doesNotMatch(html, /cr-vest-chart/, "the schedule is said by the row, the inputs and one sentence; no chart repeats it (TS-2)");
   const review = reviewGroup(ready({ draft: on }), "Token split").facts;
   assert.deepEqual([review["Buyers vest"], review["Vesting starts"]], ["12 mo", "At each buyer’s claim"]);
   const off = view(ready({ draft, step: "raise" }));
-  assert.match(off, /aria-checked="false" aria-label="Presale buyers vesting"[^>]*role="switch"/);
+  assert.match(off, /<button(?=[^>]*aria-checked="false")(?=[^>]*role="switch")[^>]*aria-label="Presale buyers vesting"/);
   // The team's schedule in one sentence, the cliff spelled as everywhere else.
   assert.match(off, /Vests 12 mo from launch, 3-mo cliff/);
 });

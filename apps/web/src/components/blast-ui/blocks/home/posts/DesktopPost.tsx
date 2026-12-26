@@ -24,7 +24,7 @@ export function DesktopPost({ post, handlers, onTrades }: Readonly<{ post: PostV
     <ThesisPost
       rowId={post.id} coin={post.coin?.symbol} fresh={post.fresh}
       avatar={author.kind === "team" ? <PostArt logo={author.logo} symbol={author.symbol} toneKey={author.toneKey} />
-        : <AvatarBall decorative name={author.name} src={author.avatar} tone={author.tone} toneKey={author.toneKey} />}
+        : <AvatarBall decorative name={author.name} src={author.avatar} toneKey={author.toneKey} />}
       author={author.name} verified={author.verified} time={time}
       action={action} body={post.text} press={press}
       well={post.coin ? <CoinWell coin={post.coin} frame="desktop" named={isCoinCard(post)} /> : null}

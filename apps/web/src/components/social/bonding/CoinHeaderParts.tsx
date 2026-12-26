@@ -171,7 +171,7 @@ function CurrencyControls({ coinHeader, currency, quoteSymbol }: Readonly<{
   const currencyHeld = !currency;
   return <div className={styles.priceControls} aria-hidden={currencyHeld || undefined}>
       {coinHeader && currency ? <PriceCurrencySelect /> : <Seg
-        aria-label="Price currency" fit size="sm"
+        aria-label="Price currency" fit
         items={[{ value: "usd", label: "USD", disabled: currency?.rate === null && !currency.reading }, { value: "quote", label: quoteSymbol }]}
         value={currency?.currency ?? "usd"} onValueChange={(choice) => currency?.setCurrency(choice)}
         disabled={currencyHeld}

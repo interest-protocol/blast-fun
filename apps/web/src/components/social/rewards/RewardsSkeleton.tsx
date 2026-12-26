@@ -1,4 +1,4 @@
-import { PendingPanel } from "#web/components/blast-ui/PendingPanel.tsx";
+import { SkeletonRows } from "#web/components/blast-ui/kit/KitSkeleton.tsx";
 import clsx from "clsx";
 import { SkeletonText as Text } from "#web/components/blast-ui/Skeleton.tsx";
 import styles from "./Rewards.module.css";
@@ -30,5 +30,5 @@ export function PayoutSkeleton() {
 }
 
 export function RewardsSkeleton() {
-  return <PendingPanel label="Loading rewards" />;
+  return <SkeletonRows count={3} label="Loading rewards" />;
 }

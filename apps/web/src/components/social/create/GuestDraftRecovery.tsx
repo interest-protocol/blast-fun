@@ -5,7 +5,7 @@ import { useId, useRef, type ChangeEvent, type RefObject } from "react";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { FileField } from "#web/components/blast-ui/TextField.tsx";
+import { FileField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import type { GuestDraftRestore, GuestDraftSnapshot } from "./guest-draft-storage.ts";
 import { cx } from "./cx";
@@ -74,7 +74,7 @@ export function GuestDraftRecovery({
           <FileField accept="application/json,.json" disabled={busy} id={inputId} onChange={importFile} />
           <label className={styles.fileLabel} htmlFor={inputId}>Open a draft file</label>
         </span> : null}
-        <KitButton disabled={busy} onClick={onRetry} size="xs">Check again</KitButton>
+        <KitButton disabled={busy} onClick={onRetry} size="sm">Check again</KitButton>
       </div>
     </section>
   );

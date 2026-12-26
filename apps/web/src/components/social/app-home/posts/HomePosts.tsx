@@ -20,7 +20,7 @@ const PostsFeed = dynamic(() => import("./PostsFeed.tsx").then((module) => modul
  */
 export function HomePosts(props: HomePostsProps) {
   // The desktop has both in the tabs row.
-  const order = props.frame === "phone" ? <div className={styles.bar}><ThesisOrderSwitch home={props.home} touch /><AddThesis /></div> : null;
+  const order = props.frame === "phone" ? <div className={styles.bar}><ThesisOrderSwitch home={props.home} /><AddThesis /></div> : null;
   return (
     <div className={styles.kit} data-kit="">
       <Suspense fallback={<PostsLoading frame={props.frame} order={order} view={props.view} />}><PostsFeed {...props} order={order} /></Suspense>

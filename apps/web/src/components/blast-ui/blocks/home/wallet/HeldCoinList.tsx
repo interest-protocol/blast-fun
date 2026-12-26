@@ -108,7 +108,7 @@ export function HeldCoinList({ query, onQuery, rows, onPick, note, emptyAction, 
             ))}
           </ul>
         )}
-        {note ? <EmptyState compact icon={searching ? <SearchIcon /> : <WalletIcon />} role="status" title={note}
+        {note ? <EmptyState icon={searching ? <SearchIcon /> : <WalletIcon />} role="status" title={note}
           action={searching ? <KitButton onClick={clear} size="lg">Clear search</KitButton> : emptyAction} /> : null}
       </div>
     </>

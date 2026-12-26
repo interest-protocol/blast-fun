@@ -1,4 +1,4 @@
-import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import Link from "next/link";
 import { ChartLineIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { tradeAge } from "./trade-age.ts";
@@ -79,7 +79,7 @@ function TraderAvatar({ profile, wallet, compact, tags }: Readonly<{ profile: Tr
   const corner = tags && <ConceptCorner concepts={tags} />;
   if (profile) {
     return <IconButtonLink size="lg" className={styles.traderFace} href={profilePagePath(profile.callsign)} aria-label={`View @${profile.callsign}’s Blast profile`}>
-      <span className={styles.faceTag}><AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size={compact ? "xs" : "sm"} decorative />{corner}</span>
+      <span className={styles.faceTag}><AvatarBall name={profile.callsign} src={profile.avatarUrl} size={compact ? "xs" : "sm"} decorative />{corner}</span>
     </IconButtonLink>;
   }
   if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><span className={styles.faceTag}>{wallet ? <AvatarBall name={wallet} size={compact ? "xs" : "sm"} decorative /> : <WalletIcon />}{corner}</span></span>;
@@ -290,7 +290,7 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   failure?: TradeReadFailure;
 }>) {
   if (state === "switching") return <SmallTradesPending>{failure ? tradeFailureCode(failure) : null}</SmallTradesPending>;
-  if (state === "failed") return <EmptyState compact role="alert" title={TRADES_UNAVAILABLE} action={<KitButton size="sm" onClick={() => {
+  if (state === "failed") return <EmptyState role="alert" title={TRADES_UNAVAILABLE} action={<KitButton size="sm" onClick={() => {
     // The button leaves as the read starts: focus moves to the switch first, as Show small trades does.
     filter.current?.focus();
     failure?.retry();
@@ -299,7 +299,7 @@ function NoVisibleTrades({ state, filter, onShow, failure, emptyTitle }: Readonl
   </EmptyState>;
   if (state === "onlySmall") return <OnlySmallTrades filter={filter} onShow={onShow} />;
   if (state === "hidden") return <SmallTradesHidden filter={filter} onShow={onShow} />;
-  return <EmptyState compact icon={<ChartLineIcon />} title={emptyTitle} />;
+  return <EmptyState icon={<ChartLineIcon />} title={emptyTitle} />;
 }
 
 function tradeFailureCode(failure: TradeReadFailure) {

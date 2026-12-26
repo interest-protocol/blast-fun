@@ -97,7 +97,7 @@ ol.toasts > li.toast.rich[data-sonner-toast] {
   line-height: 1.25rem;
 }
 
-.text b { font-size: var(--title-size, 0.875rem); font-weight: 600; }
+.text b { font-size: var(--text-toast-title, 0.875rem); font-weight: 600; }
 .text > span { font-size: 0.8125rem; opacity: .72; }
 /* A coin that opens with its logo would otherwise sit on the logo's foot, above the words around it. */
 .text b :global(.coin-amount) { vertical-align: bottom; }
@@ -245,7 +245,7 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.text > b:first-child + .link:l
 }
 
 /* The narrowest phones: a title and its one action still share a line. */
-@media (max-width: 374px) { .rich:has(.retry):has(.text > b:only-child) .text { --title-size: .8125rem; } }
+@media (max-width: 374px) { .rich:has(.retry):has(.text > b:only-child) .text { --text-toast-title: .8125rem; } }
 
 /* Keep accessible feedback in place under reduced motion; rapid dismissals retarget smoothly. */
 @media (prefers-reduced-motion: reduce) {

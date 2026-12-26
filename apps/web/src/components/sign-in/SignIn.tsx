@@ -11,6 +11,7 @@ import { shortAddress } from "@blast/core/lib/format.ts";
 
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { Spinner } from "#web/components/blast-ui/kit/Spinner.tsx";
 import { DiagnosticCode, DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { GoogleLogo, HelmetMark, WalletIcon, XLogo } from "#web/components/blast-ui/Icons.tsx";
@@ -135,10 +136,10 @@ export function SignInContent({
         key={id}
         onClick={() => onMethod?.(method)}
         size="xl"
-        status={isWaiting ? "busy" : "idle"}
-        variant={method === "x" ? "ink" : "default"}
+        aria-busy={isWaiting}
+        variant={method === "x" ? "primary" : "default"}
       >
-        {isWaiting ? null : icon}
+        {isWaiting ? <Spinner /> : icon}
         <span className={styles.methodLabel}>{label}</span>
       </KitButton>
     );
@@ -196,7 +197,6 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
       ) : wallets === "unavailable" ? (
         <EmptyState
           action={onRetry ? <KitButton size="sm" disabled={disabled} onClick={retry}>Try again</KitButton> : null}
-          compact
           role="alert"
           title={SUI_WALLETS_UNAVAILABLE}
         >
@@ -206,7 +206,7 @@ function SuiWalletOptions({ disabled, onRetry, renderMethod, wallets }: Readonly
           />
         </EmptyState>
       ) : wallets.length === 0 ? (
-        <EmptyState action={<KitButtonLink href="https://slush.app" rel="noopener noreferrer" size="xs" target="_blank">Get Slush</KitButtonLink>} compact role="status" title="Install a Sui wallet to sign in" />
+        <EmptyState action={<KitButtonLink href="https://slush.app" rel="noopener noreferrer" size="xs" target="_blank">Get Slush</KitButtonLink>} role="status" title="Install a Sui wallet to sign in" />
       ) : (
         <SuiWalletList disabled={disabled} renderMethod={renderMethod} wallets={wallets} />
       )}

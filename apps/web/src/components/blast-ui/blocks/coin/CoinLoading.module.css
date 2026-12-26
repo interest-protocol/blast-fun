@@ -23,7 +23,7 @@
 .ticket {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: 3rem 2.75rem 7.75rem 6rem 7.75rem 48px;
+  grid-template-rows: 2.25rem 2.75rem 7.75rem 6rem 7.75rem 48px;
   gap: .75rem 0;
 }
 .direction { margin-block: .25rem; }
@@ -33,7 +33,9 @@
 .pay, .receive, .submit { grid-column: 1 / -1; }
 .submit { composes: action from "./coin-trade-card.module.css"; grid-row: -2; }
 .button { block-size: 48px; border-radius: var(--rd-m); }
-.action { block-size: 2.75rem; }
+.action { block-size: 3rem; }
+/* A finger's Buy and Sell switch is taller (kit Seg). */
+@media (pointer: coarse) { .ticket { grid-template-rows: 2.75rem 2.75rem 7.75rem 6rem 7.75rem 48px; } }
 @media (width >= 80rem) {
   .phoneDock { display: none; }
 }

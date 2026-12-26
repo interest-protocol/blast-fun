@@ -1,4 +1,10 @@
 .list { container-type: inline-size; font-variant-numeric: tabular-nums; }
+.cell { container-type: inline-size; }
+/* A wide list page holds two schedules; one would only get longer. */
+@media (min-width: 1800px) {
+  .list[data-explore] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem 4.5rem; }
+  .list[data-pending] { display: block; inline-size: calc(50% - 2.25rem); }
+}
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1.36fr) minmax(0, 1.85fr) minmax(0, .61fr) 5rem;

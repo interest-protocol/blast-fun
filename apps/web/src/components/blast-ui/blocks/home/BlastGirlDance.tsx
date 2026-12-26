@@ -55,5 +55,5 @@ export function BlastGirlDance({ animate = true }: Readonly<{ animate?: boolean 
 }
 
 export function HomeEmpty({ title, action }: Readonly<{ title: string; action?: ReactNode }>) {
-  return <EmptyState action={action} compact icon={<HelmetMark />} role="status" title={title} />;
+  return <EmptyState action={action} icon={<HelmetMark />} role="status" title={title} />;
 }

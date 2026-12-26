@@ -270,9 +270,9 @@
 }
 
 @media not all and (max-width: 760px) {
-  /* A page reads at most 67.5rem wide, beside the shell's own gutters. A coin's terminal, a presale, which becomes one, and the Trade page take Home's whole workspace. */
+  /* A page reads at most 67.5rem wide, beside the shell's own gutters. A list, a coin's terminal, a presale, which becomes one, and the Trade page take Home's whole workspace: their edges are the header's. A list answers with more columns (DataList). */
   [data-blast-ui] [data-app-shell] { --page-max: calc(67.5rem + 2 * var(--page-gutter)); }
-  [data-blast-ui] [data-app-shell]:has([data-coin-page=""], [data-sale-page=""], [data-trade-page]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
+  [data-blast-ui] [data-app-shell][data-list-page], [data-blast-ui] [data-app-shell]:has([data-coin-page=""], [data-sale-page=""], [data-trade-page]), [data-blast-ui] [data-opening-coin] { --page-max: var(--home-measure); }
 }
 /* An opening coin's frame starts under the header, so its ticket sticks to the frame's own top. */
 [data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
@@ -510,7 +510,6 @@ body[data-sheet-open] { overflow: hidden; }
 
 [data-blast-ui] .av { width: max(44px, 2.75rem); height: max(44px, 2.75rem); border-radius: 62.4375rem; flex: none; overflow: hidden; display: block; background: var(--chip); }
 [data-blast-ui] .av :is(img, svg) { width: 100%; height: 100%; display: block; object-fit: cover; border: 0; background: none; }
-[data-blast-ui] .av svg[data-avatar="generated"] { fill: var(--ink-2); }
 /* The kit sizes every picture in an icon button as a glyph; a face fills its circle there too. */
 [data-blast-ui] .k-ib .av svg { width: 100%; height: 100%; }
 /* A switch's icon with no size of its own draws at 16px. */
@@ -695,7 +694,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --blast-light-faint: #a1a1a6;
   --blast-light-hair: #e8e8ed;
   --blast-color-surface: #f3ecdc;
-  --blast-color-ink: #171216;
   --blast-space-1: 0.25rem;
   --blast-space-2: 0.5rem;
   --row-inset: var(--blast-space-2);
@@ -798,7 +796,6 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --buyer-green-ink: light-dark(#0b6b3c, #7fe5b2);
   --buyer-pink-22: rgba(255,76,152, 0.22);
   --buyer-pink-ink: light-dark(#b01663, #ff80b8);
-  --buyer-rose-22: rgba(255,128,184, 0.22);
   --buyer-violet-22: rgba(201,190,255, 0.22);
   --creator-cyan: #164a55;
   --creator-cyan-ink: #9be5f7;

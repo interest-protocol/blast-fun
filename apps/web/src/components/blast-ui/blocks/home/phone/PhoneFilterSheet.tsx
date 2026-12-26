@@ -6,7 +6,7 @@ import { KitButton } from "../../../kit/KitButton.tsx";
 import { BoardAction } from "#web/components/blast-ui/kit/BoardAction.tsx";
 import { useId, useRef, useState } from "react";
 
-import { ChipGroup } from "../../../kit/Chip.tsx";
+import { Seg } from "../../../kit/Seg.tsx";
 import { type KitSheetHandle, KitSheet, KitSheetClose, KitSheetHeader, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { Switch } from "../../../kit/Switch.tsx";
 import { capRangeError, capNumber, exactRangeText } from "../dollar-text.ts";
@@ -103,7 +103,7 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
           {sort ? (
             <div className="flt-g">
               <span className={clsx("k-flabel", styles.label)} id={sortLabel}>Sort by</span>
-              <ChipGroup aria-labelledby={sortLabel} className={kitSlots.trendingSort} onValueChange={(value) => onSort?.(value)} options={chips(sort.options)} value={sort.value} />
+              <Seg aria-labelledby={sortLabel} onValueChange={(value) => onSort?.(value)} tight items={chips(sort.options)} value={sort.value} />
             </div>
           ) : null}
           {marketCap ? <MoneyRangeField error={error} maxRef={maxRef} bounds={{ min: laneCapText(caps?.mcMin), max: laneCapText(caps?.mcMax) }} range={MARKET_CAP_RANGE}
@@ -128,11 +128,11 @@ export function PhoneFilterSheet({ handle, open, onOpenChange, tabs, onTabs, sor
           {rows.filter((row) => !marketCap || (row.key !== "mcMin" && row.key !== "mcMax")).map((row) => (
             <div className="flt-g" key={row.key}>
               <span aria-hidden="true" className={clsx("k-flabel", styles.label)}><span>{row.label}</span></span>
-              <ChipGroup
+              <Seg
                 aria-label={row.label}
-                className={kitSlots.filterOptions}
                 onValueChange={(value) => onRow?.(row.key, value)}
-                options={chips(chipOptions(row, [opened.held[row.key] ?? ANY, row.value]))}
+                tight
+                items={chips(chipOptions(row, [opened.held[row.key] ?? ANY, row.value]))}
                 value={row.value}
               />
             </div>

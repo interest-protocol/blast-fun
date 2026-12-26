@@ -102,20 +102,10 @@
   gap: 0.5rem;
 }
 
-.pickerScopes {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-[data-blast-ui] .pickerScopes button {
-  min-block-size: 2rem;
-  padding-inline: 0.75rem;
-}
+.pickerScopes { flex: none; }
 
 @media (pointer: coarse) {
-  [data-blast-ui] :is(.pickerScopes, .baseCoins) button {
+  [data-blast-ui] .baseCoins button {
     min-block-size: 2.75rem;
   }
 }
@@ -243,10 +233,6 @@
   [data-blast-ui] .dialog :global(.sw-gh svg) {
     inline-size: 0.875rem;
     block-size: 0.875rem;
-  }
-
-  [data-blast-ui] .pickerScopes button {
-    padding-inline: 0.5rem;
   }
 
   [data-blast-ui] .dialog :global(.sw-row) {
