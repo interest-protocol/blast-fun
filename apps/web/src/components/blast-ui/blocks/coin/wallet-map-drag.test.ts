@@ -30,3 +30,8 @@ test("a map taller than it is wide lets a wallet reach its own bottom edge", () 
   assert.equal(held!.x, 90);
   assert.equal(held!.y, 290);
 });
+
+test("a wallet pulled exactly onto another pushes it away", () => {
+  const [held, pushed] = pullBubbles(wallets, 100, { index: 0, dx: 25, dy: 0 });
+  assert.ok(Math.hypot(pushed!.x - held!.x, pushed!.y - held!.y) > 5);
+});

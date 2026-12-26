@@ -57,11 +57,11 @@ async function openTraderCard(container: HTMLElement, crowded: boolean) {
   const trigger = container.querySelector<HTMLButtonElement>('[data-compact-chart] button[aria-label="Overlays, all venues"]');
   assert.ok(trigger);
   await act(async () => trigger.click());
-  const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Traders per candle"]'), "trader bubbles");
+  const toggle = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="All traders"]'), "trader bubbles");
   if (toggle?.getAttribute("aria-checked") === "false") await act(async () => toggle.click());
   await act(async () => trigger.click());
   await waitFor(() => !document.querySelector('[role="dialog"]') || null, "trader controls closed");
-  const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? 'button[aria-label^="+"]' : "[data-anonymous]"), "trader marker", 3_000);
+  const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? 'button[aria-label*=" traders"]' : "[data-anonymous]"), "trader marker", 3_000);
   await act(async () => { marker.focus(); marker.click(); });
   const card = await waitFor(() => document.querySelector('[role="dialog"]'), "open trader card", 2_000);
   assert.equal(card.querySelector('[data-result="gain"]')?.textContent, "Return on tokens sold 3×");
@@ -319,7 +319,11 @@ for (const stage of ["bonding", "graduated", "preSwap", "firstSwap", "retry"] as
   });
 }
 
-test("reaching for an interval reads it once, and the press plots that read", async t => {
+const reaches = [
+  { title: "one read on the way to the toolbar answers every candle size, drawn at the press", quiet: true },
+  { title: "on a coin with more trades than a page, reaching for shorter candles reads them once and longer ones need none", quiet: false },
+];
+for (const { title, quiet } of reaches) test(title, async t => {
   t.mock.method(Date, "now", () => now);
   const width = 1414;
   for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => width);
@@ -331,11 +335,26 @@ test("reaching for an interval reads it once, and the press plots that read", as
     const provenance = { ...sample.provenance, timestamp_ms: now, observed_ms: now, lag_ms: 0 };
     if (url.pathname.endsWith("/status")) return Response.json({ provenance });
     const interval = url.searchParams.get("interval")!;
-    asked.push(interval);
-    const candles = Array.from({ length: 24 }, (_, i) => ({ ...sample.candles[0], open: sample.candles[0].close, interval, bucket_start: now - (24 - i) * hour }));
+    if (interval) asked.push(interval);
+    // A busy coin's 24 candles spread over eight months, each with more trades than a page of short candles holds.
+    const spacing = quiet ? 1 : 240;
+    const candles = Array.from({ length: 24 }, (_, i) => ({
+      ...sample.candles[0], open: sample.candles[0].close, interval, bucket_start: Math.floor((now - (24 - i) * spacing * hour) / (24 * hour)) * 24 * hour + (quiet ? i * hour : 0),
+      ...(quiet ? {} : { trades: 5_000, buys: 5_000, sells: 0 }),
+    }));
     return Response.json({ provenance, candles: interval === "1d" ? [] : candles, interval, migration: null });
   } }));
-  t.mock.method(globalThis, "fetch", fetcher);
+  let answered = 0;
+  t.mock.method(globalThis, "fetch", async (...request: Parameters<typeof fetcher>) => {
+    const answer = await fetcher(...request);
+    // Counted once its reader has the candles.
+    return new Proxy(answer, { get(target, key) {
+      const value = Reflect.get(target, key);
+      if (typeof value !== "function") return value;
+      if (key !== "json" && key !== "text") return value.bind(target);
+      return async () => { const body = await value.call(target); answered++; return body; };
+    } });
+  });
   const seed = await readChartSnapshot(source, controls, browserMarketDependencies(null, fetcher), now);
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -347,16 +366,26 @@ test("reaching for an interval reads it once, and the press plots that read", as
   </AppRouterContext>));
   await waitFor(() => container.querySelector("[data-kline-plot]"), "opening chart", 2_000);
   const reads = (interval: string) => asked.filter(one => one === interval).length;
-  assert.equal(reads("1h") + reads("5m"), 0, "nothing is read before the trader reaches for it");
-  const button = [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Candle interval"] button')].find(one => one.textContent === "1h");
-  assert.ok(button);
-  await act(async () => button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
-  await waitFor(() => reads("1h") === 1, "the read starts before the press", 1_000);
-  await act(async () => {
-    button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
-    button.click();
-  });
-  await waitFor(() => container.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent === "1h"
-    && !container.querySelector("[data-interval-pending]"), "the 1h candles", 2_000);
-  assert.equal(reads("1h"), 1, "the press asks nothing more");
+  const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Candle interval"] button')].find(one => one.textContent === label)!;
+  const shown = () => container.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent;
+  const read = quiet ? "1m" : "5m";
+  const plot = container.querySelector("[data-kline-plot]")!;
+  await act(async () => plot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" })));
+  assert.equal(reads("1m") + reads("1h") + reads("5m"), 0, "nothing is read before the trader reaches for a candle size");
+  const before = answered;
+  await act(async () => button("5m").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
+  await waitFor(() => reads(read) === 1, "the read starts before the press", 1_000);
+  await waitFor(() => answered > before, "its candles", 1_000);
+  for (const label of ["5m", "1h", "4h"]) {
+    await act(async () => {
+      button(label).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+      button(label).click();
+    });
+    // The first press on the busy coin takes the read of its own size; every other one draws in the press itself.
+    if (label === "5m" && !quiet) await waitFor(() => !container.querySelector("[data-interval-pending]"), "the 5m candles", 2_000);
+    assert.equal(shown(), label);
+    assert.equal(container.querySelector("[data-interval-pending]"), null, `${label} waits for nothing`);
+    assert.ok(container.querySelector("[data-kline-plot]"), `${label} is drawn`);
+  }
+  assert.deepEqual(asked.filter(one => one !== "1d" && one !== "15m"), [read], "one read for all of them");
 });

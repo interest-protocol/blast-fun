@@ -22,7 +22,7 @@ export function editProblem({ before, after }: CoinEdit): CoinFieldProblem | nul
   if (after.name !== before.name && after.name.length > LAUNCH_NAME_MAX) return { field: "name", action: "Shorten the coin name" };
   if (after.description !== before.description && after.description.length > LAUNCH_DESCRIPTION_MAX) return { field: "description", action: "Shorten the description" };
   if (after.iconUrl === before.iconUrl) return null;
-  if (!after.iconUrl) return { field: "iconUrl", action: "Add a logo link" };
+  if (!after.iconUrl) return { field: "iconUrl", action: "Add a logo" };
   const wrong: CoinFieldProblem = { field: "iconUrl", action: "Check the logo link", detail: "Use an HTTPS image link without login details." };
   let url: URL;
   try {

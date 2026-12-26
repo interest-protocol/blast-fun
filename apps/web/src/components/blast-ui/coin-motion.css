@@ -26,6 +26,7 @@
 .blast-bolt { inset: -8px -6px; clip-path: polygon(57% 0, 6% 57%, 45% 57%, 31% 100%, 96% 39%, 57% 39%); }
 [data-blast-ui] .lr-rsvg .fl { transition: stroke-dasharray var(--t3) var(--ease-std); animation: none; }
 [data-blast-ui] .lr-rsvg[data-t] .fl, [data-blast-ui] [data-slot="bonding-ring"] svg * { animation: none !important; }
+[data-blast-ui] #lr-gold:not([data-shining]) stop { animation-play-state: paused; }
 [data-blast-ui] .num { font-variant-numeric: tabular-nums; }
 [data-blast-ui] .rl, [data-blast-ui] .rl > span { animation: none !important; }
 [data-blast-ui] [data-list-row] .k-tile { transition: translate var(--t1) var(--ease-std); }

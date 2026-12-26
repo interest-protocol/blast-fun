@@ -17,6 +17,7 @@ import { usePublishWalletTrades } from "#web/components/launchpad/activity/walle
 import { venueTradeRow, type VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
 import { LIVE_POLL_MS } from "#web/components/launchpad/use-market-poll.ts";
+import type { CoinTradeCue } from "#web/components/launchpad/chart/chart-trade-context.ts";
 import { cursorCheckpoint, tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { useLiveScreen } from "#web/components/launchpad/coin/LiveScreen.tsx";
 import { PublicError, publicErrorMessage } from "#web/lib/errors.ts";
@@ -288,12 +289,14 @@ function useTradeHistory(trades: ReturnType<typeof useIndexedPoolTradeView>) {
     [...older, ...window.rows]) : recent };
 }
 
-export function IndexedPoolTrades({ trades, units, entering }: Readonly<{
+export function IndexedPoolTrades({ trades, units, cue }: Readonly<{
   trades: ReturnType<typeof useIndexedPoolTradeView>;
   units: ActivityUnits;
-  entering: string | null;
+  /** The coin's newest trade: its row slides in when the trade arrived on this page. */
+  cue: CoinTradeCue | null;
 }>) {
   const { explorer } = useDevicePrefs();
+  const entering = cue !== null && cue.receivedAt !== null ? cue.trade.cursor : null;
   usePublishWalletTrades(trades.chartRows);
   const [held, setHeld] = useState<TradeView | null>(null);
   const { history, onReading, scanned, view: live } = useTradeHistory(trades);

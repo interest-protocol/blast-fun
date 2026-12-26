@@ -70,7 +70,7 @@ One image policy and deterministic fallback across every coin surface.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-artwork-logo` | Issuer artwork | both |
-| `coin-artwork-initial` | Export fallback | both |
+| `coin-artwork-initial` | No logo | both |
 
 ### CoinMark
 
@@ -480,6 +480,7 @@ A ticker in the one shared class (`.ticker` in blast-ui.css): whole when it fits
 | --- | --- | --- |
 | `toast-transaction` | Transaction toast | both |
 | `toast-transaction-after-buy` | Transaction toast of a buy, with a second link | both |
+| `toast-transaction-name` | Transaction toast of a coin's name | both |
 | `toast-transaction-pending` | Transaction toast, sent and not confirmed yet | both |
 | `toast-transaction-failed` | Transaction toast, failed on Sui | both |
 | `toast-transaction-long` | Transaction toast, long coin name | both |
@@ -544,7 +545,6 @@ The board's person ball (`k-av`): their picture filling the circle, or else thei
 | `board-wallet-details` | Wallet details | both |
 | `board-wallet-recent` | Wallet recent | both |
 | `board-swap-pick` | Swap pick | both |
-| `board-swap-row` | Swap row | both |
 | `board-search-shortcut` | Search shortcut | both |
 | `board-navigation` | Navigation | both |
 | `board-tab` | Tab | both |
@@ -704,6 +704,16 @@ Preserve the mounted panel, including canvas state and nested popup targets, in 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-fullscreen` | Expand and restore focus | both |
+
+### GoldGradient
+
+[kit/GoldGradient.tsx](kit/GoldGradient.tsx) · examples [kit/GoldGradient.example.tsx](kit/GoldGradient.example.tsx) · `/dev/ui#kit/GoldGradient`
+
+The gold of a tier-4 bonding ring.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `gold-gradient` | Gold of a ring from 90%, shining | both |
 
 ### HoverTip
 
@@ -968,6 +978,16 @@ The board's pending ring (`.k-spin`): an 18 px quarter-open arc in the text colo
 | `spinner-row` | Loading more, phone lane card | phone |
 | `spinner-row-feed` | Loading more posts, desktop feed | desktop |
 
+### SteadyForm
+
+[kit/SteadyForm.tsx](kit/SteadyForm.tsx) · examples [kit/SteadyForm.example.tsx](kit/SteadyForm.example.tsx) · `/dev/ui#kit/SteadyForm`
+
+The form of a window that closes once its payment is confirmed: the message in the corner tells the rest.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `steady-form` | A window's form, live and on its way out | both |
+
 ### Switch
 
 [kit/Switch.tsx](kit/Switch.tsx) · examples [kit/Switch.example.tsx](kit/Switch.example.tsx) · `/dev/ui#kit/Switch`
@@ -980,6 +1000,7 @@ The board's on/off control (`.k-sw`): a native `button` with `role="switch"` fro
 | `switch-on` | On | both |
 | `switch-settings` | Settings row (Sound mixer) | both |
 | `switch-sound-sm` | Small, on (Sound) | desktop |
+| `switch-menu-xs` | Extra small, on (chart Overlays) | both |
 | `switch-busy` | Saving | both |
 | `switch-disabled` | Unavailable | both |
 
@@ -1004,7 +1025,7 @@ The board's small pill (`k-tag`), 22 px tall: `default` is neutral, `live` is pi
 
 [kit/Tile.tsx](kit/Tile.tsx) · examples [kit/Tile.example.tsx](kit/Tile.example.tsx) · `/dev/ui#kit/Tile`
 
-The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the square, or else the ticker's first letter on one of four tints.
+The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the square, or else the ticker's first letter on the coin's generated art.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1052,6 +1073,8 @@ The one layout of every form that builds a transaction.
 | `form-boost` | Boost | both |
 | `form-launch` | Launch payment | both |
 | `form-rows` | The rows alone, in a receipt | both |
+| `payment-lines` | What a launch costs | both |
+| `payment-lines-presale` | What a presale costs, balance not read yet | both |
 | `form-setting` | One setting | both |
 | `form-section` | Groups of settings: one opens at a time, and a closed one says what is wrong in it | both |
 
@@ -1154,7 +1177,7 @@ The airdrop's wallets as rows of address and (with amounts per wallet) amount, 5
 | Example | Title | Frame |
 | --- | --- | --- |
 | `airdrop-wallet-rows-empty` | One empty row to paste into | both |
-| `airdrop-wallet-rows-same` | Same amount: a repeat and a row to fix | both |
+| `airdrop-wallet-rows-same` | Same amount: a repeat, a system address and a row to fix | both |
 | `airdrop-wallet-rows-amounts` | Amount per wallet: a long symbol and a missing amount | both |
 | `airdrop-wallet-rows-undo` | A removed wallet with Undo | both |
 | `airdrop-wallet-rows-largest` | Amount per wallet, 12 rows: search and Largest first | both |
@@ -1164,12 +1187,13 @@ The airdrop's wallets as rows of address and (with amounts per wallet) amount, 5
 
 [blocks/coin/AllocationDonut.tsx](blocks/coin/AllocationDonut.tsx) · examples [blocks/coin/AllocationDonut.example.tsx](blocks/coin/AllocationDonut.example.tsx) · `/dev/ui#blocks/coin/AllocationDonut`
 
-A coin's split as a ring beside its legend: one ring for a curve coin's supply, a presale's supply or its raise.
+How something is split, as a ring with its largest share in the middle: a coin's supply, a raise or its fees, on a coin's page, in a form as it is typed and on its review.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-allocation-curve` | Curve coin | both |
 | `coin-allocation-presale` | Graduated presale with team and wallets | both |
+| `allocation-typing` | While the shares are typed | both |
 
 ### AmountPresets
 
@@ -1221,7 +1245,25 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | `boost-form-unconfirmed` | Paid, but the answer never came: only checks, never pays again | both |
 | `boost-form-taken` | Other coins took every spot | both |
 | `boost-form-closed` | Someone else paid for the next day first | both |
-| `boost-form-paid` | Paid | both |
+
+### BubbleMap
+
+[blocks/coin/BubbleMap.tsx](blocks/coin/BubbleMap.tsx) · examples [blocks/coin/BubbleMap.example.tsx](blocks/coin/BubbleMap.example.tsx) · `/dev/ui#blocks/coin/BubbleMap`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `bubble-map` | Wallet map: groups, a developer, services and holders in no group | both |
+
+### CardActions
+
+[blocks/coin/CardActions.tsx](blocks/coin/CardActions.tsx) · examples [blocks/coin/CardActions.example.tsx](blocks/coin/CardActions.example.tsx) · `/dev/ui#blocks/coin/CardActions`
+
+Share, Copy image and Download for the PNG as drawn, with what happened said under them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `card-actions-drawing` | While the picture is drawn | both |
+| `card-actions-failed` | The picture could not be drawn: the link still copies | both |
 
 ### ChartIndicatorsMenu
 
@@ -1238,13 +1280,15 @@ The chart's Indicators menu, beside Overlays on the desktop toolbar: one switch 
 
 [blocks/coin/ChartLegend.tsx](blocks/coin/ChartLegend.tsx) · examples [blocks/coin/ChartLegend.example.tsx](blocks/coin/ChartLegend.example.tsx) · `/dev/ui#blocks/coin/ChartLegend`
 
-The chart's legend: the dev's vesting and transfers, and how many small trades the size filter left off.
+The chart's legend: the dev's vesting and transfers, and which trades the marks leave out.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-chart-legend` | Chart legend: dev vested and hidden small trades | both |
 | `coin-chart-legend-dev` | Chart legend: dev only | both |
 | `coin-chart-legend-hidden` | Chart legend: hidden small trades only | both |
+| `coin-chart-legend-since` | Chart legend: dev, and big trades from a day on | both |
+| `coin-chart-legend-all` | Chart legend: every size, from a time on | both |
 
 ### ChartPriceStatus
 
@@ -1303,6 +1347,8 @@ The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-edit` | Admin editing | both |
+| `coin-edit-logo-uploading` | Logo uploading | both |
+| `coin-edit-logo-refused` | Logo refused | both |
 | `coin-edit-busy` | Wallet approval | both |
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
@@ -1377,7 +1423,6 @@ Buying a coin's name (`contracts/coin-names.ts`).
 | `coin-name-closed` | Sales closed while the form was open | both |
 | `coin-name-failed` | The payment failed | both |
 | `coin-name-unconfirmed` | Paid, and the answer is not in yet | both |
-| `coin-name-bought` | Bought | both |
 
 ### CoinPosition
 
@@ -1552,13 +1597,15 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 
 [blocks/coin/HeaderFacts.tsx](blocks/coin/HeaderFacts.tsx) · examples [blocks/coin/HeaderFacts.example.tsx](blocks/coin/HeaderFacts.example.tsx) · `/dev/ui#blocks/coin/HeaderFacts`
 
-A coin header's market facts, one wrapping line under the cap: a short muted label beside each figure.
+A coin header's market facts, beside the cap and the price: a short muted label over each figure.
 
 | Example | Title | Frame |
 | --- | --- | --- |
-| `header-facts-graduated` | Graduated coin: liquidity, volume, holders and ATH | both |
-| `header-facts-bonding` | On the curve: no pool, so no liquidity | both |
-| `header-facts-waiting` | Figures still arriving; ATH unknown on a capped history | both |
+| `header-facts-graduated` | Every figure: volume, holders and the high | both |
+| `header-facts-bonding` | On the curve | both |
+| `header-facts-no-high` | A listed coin: its chart starts late, so no high | both |
+| `header-facts-missing` | No figure for the volume: its place and label stay | both |
+| `header-facts-waiting` | Figures still arriving | both |
 
 ### HistoryMore
 
@@ -1635,6 +1682,7 @@ The whole view: headline, map and groups.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `linked-holders-identity` | Wallet name, developer tag and copy control | both |
+| `linked-holders-crowded` | Two hundred holders and ten groups | both |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
@@ -1685,11 +1733,35 @@ Picks the day the map shows, from the coin's first day to now.
 | `map-ring-sold` | Map rings: nothing sold, a third sold, all sold, unknown | both |
 | `map-ring-marks` | Map ring marks beside a group's name, and the key | both |
 
+### MapShareCard
+
+[blocks/coin/MapShareCard.tsx](blocks/coin/MapShareCard.tsx) · examples [blocks/coin/MapShareCard.example.tsx](blocks/coin/MapShareCard.example.tsx) · `/dev/ui#blocks/coin/MapShareCard`
+
+The card as an image, for the catalog and for checks.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-share-card` | The picture of a crowded map | both |
+| `map-share-card-group` | One group open: the rest dims | both |
+| `map-share-card-tie` | Another tie open: its wallets and lines | both |
+| `map-share-card-reading` | No groups yet, while wallets are still read | both |
+| `map-share-card-none` | No linked groups, a long ticker | both |
+| `map-share-open` | Share button | both |
+
+### MapStage
+
+[blocks/coin/MapStage.tsx](blocks/coin/MapStage.tsx) · examples [blocks/coin/MapStage.example.tsx](blocks/coin/MapStage.example.tsx) · `/dev/ui#blocks/coin/MapStage`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-stage` | Map surface: bubbles, their words, zoom and pan | both |
+| `map-well` | The empty well a map is drawn into | both |
+
 ### MapTools
 
 [blocks/coin/MapTools.tsx](blocks/coin/MapTools.tsx) · examples [blocks/coin/MapTools.example.tsx](blocks/coin/MapTools.example.tsx) · `/dev/ui#blocks/coin/MapTools`
 
-Find a wallet, filter the payments, share or export: one row above the map and above an open trail.
+Find a wallet, filter the payments, share, copy or export: one row above the map and above an open trail.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1756,6 +1828,8 @@ The price grid and axes, with no line that could read as a trade.
 ### PoolTraders
 
 [blocks/coin/PoolTraders.tsx](blocks/coin/PoolTraders.tsx) · examples [blocks/coin/PoolTraders.example.tsx](blocks/coin/PoolTraders.example.tsx) · `/dev/ui#blocks/coin/PoolTraders`
+
+`own`: the viewer's own rows (`ownKeys`), whose money hides with their balances.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1834,7 +1908,6 @@ The one button of a purchase form (`BoostForm`, `CoinNameForm`): the price, then
 | `purchase-action-block` | Pay is off, and why | both |
 | `purchase-action-retry` | It failed | both |
 | `purchase-action-check` | Paid, and the answer is not in yet | both |
-| `purchase-action-after` | Paid | both |
 
 ### PurchaseStatus
 
@@ -1928,7 +2001,7 @@ The one thesis, everywhere it appears: Home, a coin, a profile, its own page.
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
 
-Trade averages and markers in the Traders popover and phone sheet.
+The trader groups in the Overlays popover and phone sheet: whose trades the chart marks.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1955,7 +2028,7 @@ Trade averages and markers in the Traders popover and phone sheet.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-traders-exit` | Full exit | both |
-| `coin-traders-hidden` | Hidden amounts | both |
+| `coin-traders-hidden` | The viewer’s own row while balances are hidden | both |
 | `coin-traders-retry` | Recover and show empty ranking | both |
 | `coin-buyers-missing` | New to Blast while it reads (no row once it answers without a figure) | both |
 | `coin-buyers-pending` | New to Blast on its way | both |
@@ -2057,6 +2130,17 @@ One Blast identity above the menu actions, independent of the selected signer.
 | --- | --- | --- |
 | `home-display` | Top 10 and row density | desktop |
 
+### HeldNews
+
+[blocks/home/HeldNews.tsx](blocks/home/HeldNews.tsx) · examples [blocks/home/HeldNews.example.tsx](blocks/home/HeldNews.example.tsx) · `/dev/ui#blocks/home/HeldNews`
+
+What a still touch list keeps back ("3 new coins"), docked over its first row so that it moves nothing.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `held-news-coins` | New coins wait | both |
+| `held-news-order` | A new order waits | both |
+
 ### LaunchFilterControls
 
 [blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`
@@ -2093,6 +2177,7 @@ The row's "Presale" pill after the ticker, beside HOT: neutral, the same 18 px l
 | --- | --- | --- |
 | `presale-tag` | Presale tag beside the ticker | both |
 | `presale-lead` | Presale pill leading the fill on the meta line | both |
+| `presale-allowlist` | A presale with an allowlist | both |
 | `presale-raise-sui` | Raise in SUI | both |
 | `presale-raise-usdc` | Raise in USDC | both |
 
@@ -2173,6 +2258,16 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `blast-mode-bar-buy` | Blast mode's bar, a buy held to its second step | desktop |
 | `blast-mode-bar-sell` | Blast mode's bar, a sale held to its third step | desktop |
 | `blast-mode-bar-none` | Blast mode's bar over a coin you do not hold, with large balances | desktop |
+| `blast-mode-bar-round-gathering` | Blast mode's bar, three quick buys, not sent yet | desktop |
+| `blast-mode-bar-round-buying` | Blast mode's bar, three buys on their way | desktop |
+| `blast-mode-bar-round-asking` | Blast mode's bar, a wallet that asks | desktop |
+| `blast-mode-bar-round-more` | Blast mode's bar, two more behind three on their way | desktop |
+| `blast-mode-bar-round-bought` | Blast mode's bar, three bought | desktop |
+| `blast-mode-bar-round-partly` | Blast mode's bar, one of three not bought | desktop |
+| `blast-mode-bar-round-failed` | Blast mode's bar, none of three bought | desktop |
+| `blast-mode-bar-round-unknown` | Blast mode's bar, nobody can say yet | desktop |
+| `blast-mode-bar-round-eight` | Blast mode's bar, eight buys | desktop |
+| `blast-mode-bar-round-sells` | Blast mode's bar, three sells on their way | desktop |
 
 ### BuyMode
 
@@ -2184,7 +2279,7 @@ Stands in the dock's place while Blast mode is on: what each mouse button does, 
 | `buy-mode-cards` | Blast mode on cards | desktop |
 | `buy-mode-table` | Blast mode on the Trending table | desktop |
 | `buy-mode-notes` | Blast mode, what a coin answers when nothing is sent | desktop |
-| `buy-mode-parts` | Blast mode, a trade on a coin's picture and under its name | desktop |
+| `buy-mode-parts` | Blast mode, a trade under a coin's name | desktop |
 
 ### DesktopCoinCard
 
@@ -2217,7 +2312,7 @@ A desktop Home lane row (`CoinRow`).
 | `desktop-coin-row-glyphs` | Helmet, copy and links together (post-quantum) | desktop |
 | `desktop-coin-row-graduating` | Graduating at 99%, gold ring, no age (Snowball, board) | desktop |
 | `desktop-coin-row-risk-checking` | Holder snapshot while the risk is read: a skeleton at a level's size | desktop |
-| `desktop-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | desktop |
+| `desktop-coin-row-presale` | Presales beside curves: New at 18%, Bonding at 73% and a full one with an allowlist (commit only) | desktop |
 | `desktop-coin-row-graduated` | Graduated line row with chart and chevron (RCLUB, board) | desktop |
 | `desktop-coin-row-edges` | Unpriced, long name and ticker, flat, no links | desktop |
 | `desktop-coin-row-buy-states` | Quick buy: busy, no amount set, not enough | desktop |
@@ -2411,7 +2506,7 @@ A phone Home row.
 | `phone-coin-row-copy` | Separate copy, publication and trade actions | phone |
 | `phone-coin-row-states` | Rows: unpriced, long ticker, buying, held with Sell, not enough, trade bubble, a fully loaded meta line, pay coin, graduated without a price | phone |
 | `phone-coin-row-live` | Row taking live trades | phone |
-| `phone-coin-row-presale` | Presales beside curves: New at 18% and Bonding at 73% (commit only) | phone |
+| `phone-coin-row-presale` | Presales beside curves: New at 18%, Bonding at 73% and a full one with an allowlist (commit only) | phone |
 | `phone-coin-row-worst` | Worst case: no figures, longest name and ticker, emoji, CJK, RTL, unbreakable, $1.2T, every meta figure at once | phone |
 | `phone-coin-row-worst-graduated` | Worst case as line rows: longest ticker, no price, no market cap | phone |
 
@@ -2599,6 +2694,18 @@ The phone wallet sheet's total, 24-hour move, and balances.
 | `portfolio-wallet-down` | Phone wallet money, a down day, no USDC and an unpriced coin | phone |
 | `portfolio-wallet-received` | Phone wallet money: coins somebody sent, a part of a holding or all of it | phone |
 
+### SellAll
+
+[blocks/home/portfolio/SellAll.tsx](blocks/home/portfolio/SellAll.tsx) · examples [blocks/home/portfolio/SellAll.example.tsx](blocks/home/portfolio/SellAll.example.tsx) · `/dev/ui#blocks/home/portfolio/SellAll`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `sell-all-drawer` | Sell all in the portfolio drawer | desktop |
+| `sell-all-button-phone` | Sell all above your coins, in the wallet sheet | phone |
+| `sell-all-phone` | Sell all in its sheet | phone |
+| `sell-all-loading` | Sell all, prices on their way | phone |
+| `sell-all-signing` | Sell all, waiting for the wallet | phone |
+
 ### DesktopPost
 
 [blocks/home/posts/DesktopPost.tsx](blocks/home/posts/DesktopPost.tsx) · examples [blocks/home/posts/DesktopPost.example.tsx](blocks/home/posts/DesktopPost.example.tsx) · `/dev/ui#blocks/home/posts/DesktopPost`
@@ -2736,7 +2843,7 @@ The contents of Home's Search dialog: topic tabs, the grouped results as a listb
 
 [blocks/home/swap/SwapDialog.tsx](blocks/home/swap/SwapDialog.tsx) · examples [blocks/home/swap/SwapDialog.example.tsx](blocks/home/swap/SwapDialog.example.tsx) · `/dev/ui#blocks/home/swap/SwapDialog`
 
-Home's Swap dialog.
+Home's Swap dialog: the swap's steps in the one window part.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2902,17 +3009,6 @@ The market caps a launch goes through, in order: its first trade, its graduation
 | `launch-unit-symbol` | Quote with symbol | both |
 | `launch-unit-test` | Test SUI | both |
 
-### PaymentLines
-
-[blocks/launch/PaymentLines.tsx](blocks/launch/PaymentLines.tsx) · examples [blocks/launch/PaymentLines.example.tsx](blocks/launch/PaymentLines.example.tsx) · `/dev/ui#blocks/launch/PaymentLines`
-
-What creating a coin or a presale costs, one line each, above its button.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `payment-lines` | Coin launch | both |
-| `payment-lines-presale` | Presale, balance not read yet | both |
-
 ### Face
 
 [blocks/leaderboard/Face.tsx](blocks/leaderboard/Face.tsx) · examples [blocks/leaderboard/Face.example.tsx](blocks/leaderboard/Face.example.tsx) · `/dev/ui#blocks/leaderboard/Face`
@@ -2981,8 +3077,9 @@ What creating a coin or a presale costs, one line each, above its button.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `leaderboard-trades-loading` | Loading trade history | both |
-| `leaderboard-trades` | Wallet with no realized sales | both |
-| `leaderboard-trades-account` | Account’s closed trades | both |
+| `leaderboard-trades-holding` | Nothing sold yet | both |
+| `leaderboard-trades-account` | Wins, losses and coins still held | both |
+| `leaderboard-trades-long` | More wins than an open row shows at first | both |
 
 ### ClaimsLoadError
 
@@ -3066,8 +3163,10 @@ The replay: the line draws from the first trade to now, each buy and sell lands 
 
 | Example | Title | Frame |
 | --- | --- | --- |
+| `replay-loading` | Its place while the trades load | both |
 | `replay-trade-gain` | Trade video, open in profit | both |
 | `replay-trade-loss` | Trade video, closed at a loss | both |
+| `replay-trade-amounts` | Trade video, no prices to draw | both |
 | `replay-portfolio-approx` | Portfolio video, approximate total | both |
 | `replay-portfolio-skips` | Portfolio video, total skips several coins | both |
 | `replay-art-midway` | One frame, part way (the head mid-line) | both |
@@ -3087,14 +3186,14 @@ One coin's PnL cards, inside its position sheet: the open trade's, then the last
 
 [blocks/profile/PositionList.tsx](blocks/profile/PositionList.tsx) · examples [blocks/profile/PositionList.example.tsx](blocks/profile/PositionList.example.tsx) · `/dev/ui#blocks/profile/PositionList`
 
-What someone holds and what they sold out of, in one frame: the switch moves nothing under it.
+Every coin they traded or hold, each with its whole PnL: what they hold first, then what they sold out of.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `positions-loading` | Loading positions | both |
 | `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
-| `positions-long-figures` | Long figures and tickers: Sell and the values hold their columns at 320 px | both |
+| `positions-long-figures` | Held coins, then the sold ones, with long figures and tickers: Sell and the values hold their columns at 320 px | both |
 | `positions-received` | Coins somebody sent, a part of a holding or all of it | both |
 | `positions-empty` | No holdings | both |
 
@@ -3187,6 +3286,7 @@ How much money this person made, first and largest, for one wallet or all of the
 | `profile-pnl-public` | Public record | both |
 | `profile-pnl-long` | Long figures and names | both |
 | `profile-pnl-wallet` | One wallet’s record, on its page | both |
+| `profile-pnl-unlinked` | A wallet not linked to your account | both |
 | `profile-pnl-hidden` | Hidden amounts | both |
 | `profile-pnl-pending` | Reading the record | both |
 | `profile-claim-only` | Known claim without trading results | both |

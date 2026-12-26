@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import type { MarketStreamListener } from "#web/components/launchpad/market-stream-hub.ts";
+import test, { type TestContext } from "node:test";
+import type { MarketStreamListener, MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import type { SocialPortfolio } from "@blast/core/web/contracts/portfolio.ts";
@@ -12,12 +12,18 @@ const { MarketStreamHub, coinKey } = await import("#web/components/launchpad/mar
 const { usePortfolioPrices } = await import("./use-portfolio.tsx");
 const SUI = coinKey(SUI_COIN_TYPE)!;
 
-function Price({ wallet }: Readonly<{ wallet: SocialPortfolio }>) {
-  const prices = usePortfolioPrices(wallet);
+type Reread = Parameters<typeof usePortfolioPrices>[2];
+
+function Price({ wallet, reread }: Readonly<{ wallet: SocialPortfolio; reread?: Reread }>) {
+  const prices = usePortfolioPrices(wallet, false, reread);
   return <output>{prices.has(SUI) ? String(prices.get(SUI)) : "the wallet's own read"}</output>;
 }
 
-test("a wallet price the stream stopped confirming stays cleared until the wallet is read again", async (t) => {
+// Only the coin list picks the prices to follow, and SUI is always one of them.
+const read = (...coins: readonly string[]) => ({ coins: coins.map((coin_type) => ({ coin_type, balance: "1", value_usd: "1" })) }) as unknown as SocialPortfolio;
+
+/** A wallet on screen, with the stream's own words to it in the test's hands. */
+function walletScreen(t: TestContext) {
   const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
   Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
   let listener!: MarketStreamListener;
@@ -32,19 +38,114 @@ test("a wallet price the stream stopped confirming stays cleared until the walle
     if (original) Object.defineProperty(globalThis, "WebSocket", original);
     else Reflect.deleteProperty(globalThis, "WebSocket");
   });
-  // Only the coin list picks the prices to follow, and SUI is always one of them.
-  const read = () => ({ coins: [] }) as unknown as SocialPortfolio;
-  const show = (wallet: SocialPortfolio) => act(async () => root.render(<Price wallet={wallet} />));
-  const now = Date.now();
-  await show(read());
-  await act(async () => listener.prices?.({ checkpoint: 1, prices: [{ coin_type: SUI, usd_price: "3", as_of_ms: now, fresh_until_ms: now + 60_000 }] }));
-  await act(async () => listener.state("reconnecting"));
-  assert.equal(container.textContent, "3", "a short drop keeps it");
-  await act(async () => listener.prices?.({ checkpoint: 1, prices: [], lapsed: [SUI] }));
-  assert.equal(container.textContent, "null");
-  await show(read());
-  assert.equal(container.textContent, "the wallet's own read");
-  await act(async () => listener.prices?.({ checkpoint: 2, prices: [], removed: [SUI] }));
-  await show(read());
-  assert.equal(container.textContent, "null", "a new read does not undo a removal the server confirmed");
+  let checkpoint = 0;
+  return {
+    text: () => container.textContent,
+    show: (wallet: SocialPortfolio, reread?: Reread) => act(async () => root.render(<Price wallet={wallet} reread={reread} />)),
+    state: (state: MarketStreamState) => act(async () => listener.state(state)),
+    price: (usd_price: string) => act(async () => listener.prices?.({
+      checkpoint: ++checkpoint, prices: [{ coin_type: SUI, usd_price, as_of_ms: Date.now(), fresh_until_ms: Date.now() + 120_000 }],
+    })),
+    lose: (how: "lapsed" | "removed", coin = SUI) => act(async () => listener.prices?.({ checkpoint: ++checkpoint, prices: [], [how]: [coin] })),
+  };
+}
+
+/** Passes time in the steps of the wallet's own timer: a mocked clock shows a timer only the end of its tick. */
+function clock(t: TestContext) {
+  t.mock.timers.enable({ apis: ["setInterval", "Date"], now: 1_800_000_000_000 });
+  return async (ms: number) => {
+    for (let at = 0; at < ms; at += 5_000) await act(async () => t.mock.timers.tick(5_000));
+  };
+}
+
+test("a wallet price the stream stopped confirming stays cleared until the wallet is read again", async (t) => {
+  const s = walletScreen(t);
+  await s.show(read());
+  await s.price("3");
+  await s.state("reconnecting");
+  assert.equal(s.text(), "3", "a short drop keeps it");
+  await s.lose("lapsed");
+  assert.equal(s.text(), "null");
+  await s.show(read());
+  assert.equal(s.text(), "the wallet's own read");
+  await s.lose("removed");
+  await s.show(read());
+  assert.equal(s.text(), "null", "a new read does not undo a removal the server confirmed");
+});
+
+test("a held coin whose place other coins took keeps its price until one new wallet read stands in", async (t) => {
+  const pass = clock(t);
+  const s = walletScreen(t);
+  let reads = 0;
+  const closed = { open: false, run: () => { reads += 1; } };
+  const wallet = read();
+  await s.show(wallet, closed);
+  await s.price("3");
+  await pass(60_000);
+  await s.state("over_budget");
+  await pass(30_000);
+  assert.deepEqual([s.text(), reads], ["3", 0], "nothing to read while the stream still vouches for it");
+  await s.lose("lapsed");
+  assert.equal(s.text(), "3", "it never goes empty");
+  await pass(5_000);
+  assert.deepEqual([s.text(), reads], ["3", 1]);
+  await pass(55_000);
+  assert.equal(reads, 1, "one read at a time");
+  await s.show(read(), closed);
+  assert.equal(s.text(), "the wallet's own read");
+  await pass(300_000);
+  assert.equal(reads, 1, "a closed wallet is not read on a clock");
+});
+
+test("a wallet read made after the last live price stands in at once, with no other read", async (t) => {
+  const pass = clock(t);
+  const s = walletScreen(t);
+  let reads = 0;
+  const closed = { open: false, run: () => { reads += 1; } };
+  await s.show(read(), closed);
+  await s.price("3");
+  await s.state("over_budget");
+  await pass(20_000);
+  await s.show(read(), closed);
+  await pass(10_000);
+  await s.lose("lapsed");
+  await pass(5_000);
+  assert.deepEqual([s.text(), reads], ["the wallet's own read", 0]);
+});
+
+test("an open wallet with a coin that has no live price is read once a minute, and not while the stream is down", async (t) => {
+  const pass = clock(t);
+  const s = walletScreen(t);
+  let reads = 0;
+  await s.show(read(), { open: true, run: () => { reads += 1; } });
+  await s.state("live");
+  await pass(180_000);
+  assert.equal(reads, 0, "every coin is live");
+  await s.state("over_budget");
+  await pass(5_000);
+  assert.equal(reads, 1);
+  await pass(55_000);
+  assert.equal(reads, 1);
+  await pass(65_000);
+  assert.equal(reads, 3);
+  await s.state("reconnecting");
+  await pass(180_000);
+  assert.equal(reads, 3);
+});
+
+test("a kept price goes too once the stream itself is lost, and a server's removal always clears", async (t) => {
+  const other = "0x" + "a".repeat(64) + "::coin::OTHER";
+  const s = walletScreen(t);
+  await s.show(read(other));
+  await s.price("3");
+  await s.state("over_budget");
+  await s.lose("lapsed");
+  assert.equal(s.text(), "3");
+  await s.state("reconnecting");
+  await s.lose("lapsed", other);
+  assert.equal(s.text(), "null");
+  await s.price("4");
+  await s.state("over_budget");
+  await s.lose("removed");
+  assert.equal(s.text(), "null");
 });

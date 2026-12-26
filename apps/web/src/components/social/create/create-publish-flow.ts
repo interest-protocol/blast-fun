@@ -307,6 +307,8 @@ function publishRefusal(code: string, error: Readonly<Record<string, unknown>>, 
       .safeParse(Array.isArray(error.issues) ? error.issues[0] : undefined);
     if (issue.success) return issue.data.message;
   }
+  // The creation took the coin's cap out of the wallet: it may have run where nobody saw it answer.
+  if (error.reason === "not_owned") return "This coin’s presale may already be on-chain from an earlier try. Retry in a minute to finish it.";
   switch (code) {
     case "publish_unavailable":
       return publishOffLine(CREATE_PUBLISH_BLOCKERS.filter((reason) => Array.isArray(error.reasons) && error.reasons.includes(reason)), false);
@@ -322,7 +324,7 @@ function publishRefusal(code: string, error: Readonly<Record<string, unknown>>, 
     case "budget_exceeded":
       return sponsorLimit(error.reason);
     case "service_unavailable":
-      return "Publishing is temporarily unavailable. Retry in a few minutes.";
+      return error.reason === "step_saved" ? "This step is taking longer than usual. Resume to go on." : "Publishing is temporarily unavailable. Retry in a few minutes.";
     default:
       return "Publishing was refused.";
   }

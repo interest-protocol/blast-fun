@@ -26,8 +26,9 @@ import { createSocialValidator } from "@blast/core/modules/social/contracts/vali
 import { FEED_STORY_ACCOUNTS, FEED_STORY_PRESALES, FEED_STORY_QUOTE_TYPE, FEED_STORY_WALLETS, seedFeedStory, type FeedStory } from "../../../../../../packages/core/test/fixtures/modules/social/feed/feed-story.ts";
 import { createSocialRouteKit, type SocialCaller } from "@blast/server/modules/social/route-kit/route.ts";
 import { readCostBasisLedger, UNKNOWN_BASIS } from "@blast/server/modules/social/portfolio/cost-basis.ts";
-import { periodPnlWithEstimateSchema, type SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
+import { periodPnlWithEstimateSchema, pnlReplaySchema, type SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import { createSocialPnlRoutes } from "@blast/server/modules/social/portfolio/pnl-route.ts";
+import { publicReplayReader } from "@blast/server/modules/social/portfolio/public-replay.ts";
 import { readTraderPortfolios } from "@blast/server/modules/social/home/traders.ts";
 import { PORTFOLIO_COIN_TYPES } from "@blast/core/modules/social/portfolio/read.ts";
 import { createSocialPortfolioRoute } from "@blast/server/modules/social/portfolio/route.ts";
@@ -196,8 +197,8 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
       read: () => Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" })),
     };
     const routeDown = createSocialPortfolioRoute({ kit, wallets: accounts, activeWallet, database: () => down, now: () => NOW });
-    const pnlRoutes = createSocialPnlRoutes({ kit, wallets: accounts, database: () => primary, now: () => NOW });
-    const pnlDown = createSocialPnlRoutes({ kit, wallets: accounts, database: () => down, now: () => NOW });
+    const pnlRoutes = createSocialPnlRoutes({ kit, wallets: accounts, database: () => primary, publicReplay: publicReplayReader("profile", () => primary, undefined, () => NOW), now: () => NOW });
+    const pnlDown = createSocialPnlRoutes({ kit, wallets: accounts, database: () => down, publicReplay: publicReplayReader("profile", () => down), now: () => NOW });
     const request = (headers: Record<string, string>, query = "") =>
       new Request(`${ORIGIN}/api/social/me/portfolio${query}`, { headers: { "x-forwarded-for": "203.0.113.9", ...headers } });
     await run({
@@ -619,6 +620,38 @@ test("R3-32-AC-1: a claim alone is based on the commitment's USD at event time, 
     assert.equal(coinRow(nova, HIDDEN)?.presale_id, null);
     assert.equal(coinRow(nova, HIDDEN)?.balance, "5000000000000");
     assert.equal(coinRow(nova, HIDDEN)?.basis_complete, false);
+  });
+});
+
+test("a vested claim keeps its cost: the coins that unlocked carry their share of what the wallet committed", { skip }, async () => {
+  await withFixture(async ({ admin, get, getPnl }) => {
+    const profit = async () => (await (await getPnl({ authorization: NOVA })).json() as SocialPnl).assets.find(a => a.coin_type === coinOf(ONLY_CLAIM))?.total_usd;
+    await seedBasis(admin);
+    await seedTradeReceipts(admin);
+    // The claim locked all 1,000,000 coins, and 400,000 reached the wallet later.
+    await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET checkpoint=99000, digest='unlock', received=400000000000000 WHERE coin_type=$1", [coinOf(ONLY_CLAIM)]);
+    await setBalance(admin, ONLY_CLAIM, "400000000000000");
+    assert.deepEqual(basisOf(coinRow(await ok(await get({ authorization: NOVA })), ONLY_CLAIM)), UNKNOWN_BASIS, "without a schedule nothing says where the claim went");
+    await seedChainRead(admin, { vesting_schedules: [{
+      share: "participant", schedule_id: hex("7e5702"), presale_id: ONLY_CLAIM, beneficiary: W.nova, total: "1000000000000000",
+      claimed: "400000000000000", start_ms: NOW - DAY, cliff_ms: "0", end_ms: String(NOW + DAY),
+    }] });
+    // The vesting reader is at the wallet's checkpoint and has no event of the schedule, as when it started after it.
+    await admin.query(`INSERT INTO watermarks
+      SELECT (jsonb_populate_record(w, '{"pipeline":"vesting"}')).* FROM watermarks w WHERE pipeline = 'presale'`);
+    assert.equal(await profit(), null, "coins of an unread schedule are no gift");
+    // The schedule's own event says these are its coins.
+    await admin.query(`INSERT INTO blast_infra_fixture.utility_vesting_events
+      SELECT checkpoint - 1000 * (kind = 'created')::int, tx_slot, 0, $2, kind, timestamp_ms, digest, jsonb_build_object('beneficiary', owner, 'amount', received::text)
+      FROM blast_infra_fixture.pnl_receipt_movements CROSS JOIN unnest(ARRAY['created', 'claimed']) AS kind WHERE coin_type=$1`, [coinOf(ONLY_CLAIM), hex("7e5702")]);
+    await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive = 98999 WHERE pipeline = 'vesting'");
+    assert.equal(await profit(), null, "the reader has not reached the coins that arrived");
+    // It has now, and is still behind the wallet's own checkpoint: the figure stays.
+    await admin.query("UPDATE watermarks SET checkpoint_hi_inclusive = 99000 WHERE pipeline = 'vesting'");
+    assert.equal(await profit(), "1280.08");
+    // 400,000 at $0.0042 = $1,680 over 40% of $999.80.
+    assert.deepEqual(basisOf(coinRow(await ok(await get({ authorization: NOVA })), ONLY_CLAIM)),
+      { basis_usd: "399.92", basis_complete: true, pnl_usd: "1280.08", pnl_multiple: "4.2008" });
   });
 });
 
@@ -1058,7 +1091,7 @@ test("live markets exclude test-quoted launches from profiles, wallets, periods 
 });
 
 test("selecting a linked wallet isolates its closed trade from the account total", { skip }, async () => {
-  await withFixture(async ({ admin, getPnl }) => {
+  await withFixture(async ({ admin, getPnl, publicPnl }) => {
     await seedBasis(admin);
     await admin.query("DELETE FROM blast_infra_fixture.coin_balances WHERE coin_type IN (SELECT sale_token FROM blast_infra_fixture.presales)");
     await admin.query("DELETE FROM blast_infra_fixture.activity");
@@ -1069,14 +1102,27 @@ test("selecting a linked wallet isolates its closed trade from the account total
     await seedChainRead(admin, { activity: [...roundTrip(W.kai, "145"), ...roundTrip(KAI_SECOND_WALLET, "90")] });
     await seedTradeReceipts(admin);
     for (const [wallet, expected] of [[W.kai, "45.00"], [KAI_SECOND_WALLET, "-10.00"], [undefined, "35.00"]] as const) {
-      const result = await getPnl({ authorization: KAI }, wallet ? "?wallet=" + wallet : "");
+      const only = wallet ? "&wallet=" + wallet : "";
+      const result = await getPnl({ authorization: KAI }, only.replace("&", "?"));
       assert.equal(result.status, 200);
       const body = await result.json();
       assert.equal(body.wallet, wallet);
       assert.deepEqual(body.assets[0].last_closed_trade, wallet ? { invested_usd: "100.00", realized_usd: expected, bought: true, prices: [1e-7, wallet === W.kai ? 1.45e-7 : 9e-8] } : undefined);
       assert.equal(body.totals.total_usd, expected);
       assert.equal(body.assets[0].tracked_balance, "0");
+      // The card's replay counts the same wallets.
+      const replay = "replay=coin&trade=all&coin=" + encodeURIComponent(body.assets[0].coin_type) + only;
+      const owners = pnlReplaySchema.parse(await (await getPnl({ authorization: KAI }, "?" + replay)).json());
+      const { points, trades } = owners;
+      if (!wallet) assert.deepEqual(await (await publicPnl("kai", "?" + replay)).json(), owners, "a visitor's card plays what the owner's does");
+      assert.deepEqual([points.at(-1)!.pnl_usd, trades.length], [Number(expected), wallet ? 2 : 4]);
+      for (const bad of ["&trade=open", "&range=1w&replay=1w"]) assert.equal((await getPnl({ authorization: KAI }, "?" + replay + bad)).status, 400);
     }
+    assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&trade=open")).status, 400);
+    assert.equal((await getPnl({ authorization: KAI }, "?replay=1w&wallet=" + W.kai)).status, 200);
+    // Somebody else's wallet and one that does not exist get one answer, so it never says who holds a wallet.
+    const [taken, unknown] = [W.nova, hex("dead")].map(wallet => getPnl({ authorization: KAI }, "?replay=1w&wallet=" + wallet));
+    assert.deepEqual(await refused(await taken!, 404, "not_found"), await refused(await unknown!, 404, "not_found"));
   });
 });
 
@@ -1488,12 +1534,13 @@ test("History and PnL use the proven net purchase, exclude only its fee and pres
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_movements SET received=980000000000, custody_ambiguous=true WHERE checkpoint=$1", [buy.checkpoint]);
     const history = async () => (await (await getHistory({ authorization: NOVA })).json()).events;
     const total = async () => (await (await getPnl({ authorization: NOVA })).json() as SocialPnl).totals.total_usd;
-    assert.equal((await history()).length, 3);
+    // The 2% the buy sent on is no sale, and the profit waits for the proven purchase.
+    assert.equal((await history()).length, 2);
     assert.equal(await total(), null);
     await admin.query(`INSERT INTO blast_infra_fixture.pnl_buy_evidence
       SELECT checkpoint,tx_slot,event_slot,part,actor,coin_type,'other',980000000000,quote_type,310000000,310,1
       FROM blast_infra_fixture.activity WHERE kind='trade_buy'`);
-    assert.equal((await history()).length, 3);
+    assert.equal((await history()).length, 2);
     assert.equal(await total(), null);
     await admin.query("UPDATE blast_infra_fixture.pnl_buy_evidence SET digest=$1", [buy.digest]);
     const events = await history();

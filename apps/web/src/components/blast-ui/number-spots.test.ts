@@ -60,11 +60,11 @@ const NUMBER_SPOTS: readonly Spot[] = [
   },
   {
     gate: "`.mraise [data-raised0]` and `[data-ppl]`, the sale dialog (`saleHead`): `paintRaise`, .7 s",
-    app: "CommitDialog's SaleRaise, raised and backers",
-    file: "src/components/social/commit/CommitDialog.tsx",
+    app: "The presale windows' SaleRaise, raised and backers",
+    file: "src/components/social/commit/SaleRaise.tsx",
     kind: "count",
     seconds: "default",
-    marks: [/<TweenNum format=\{usdc\} value=\{raisedUsd\} \/>/, /<CoinTweenNum count=\{count\} \/>/, /<TweenNum format=\{wholeCount\} value=\{sale\.participants\} \/> backers/],
+    marks: [/<TweenNum format=\{usdc\} value=\{raisedUsd\} \/>/, /<CoinTweenNum count=\{count\} \/>/, /<TweenNum format=\{wholeCount\} value=\{sale\.participants\} \/> \{sale\.participants === 1 \? "backer" : "backers"\}/],
   },
   // ---- roll (roll) ----
   {

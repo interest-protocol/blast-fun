@@ -8,7 +8,7 @@ import { compareInteger, mergePnlBalances, type PnlActivity, type PnlBalanceChan
 import { readWalletHoldings, type WalletHoldings } from "./wallet-holdings.ts";
 import { ROUTE_LEFTOVER } from "@blast/core/modules/social/read-model/trade-leftover.ts";
 import {
-  ADDED_UP_UNRESOLVED, PASSED_THROUGH, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_PAYMENT_JOINS, WALLET_ACTIVITY, transactionEvidence,
+  ADDED_UP_UNRESOLVED, PASSED_THROUGH, SETTLED_AT_STAMP_USD, SIGNED_TRADE, SWAP_USD, TRADE_PAYMENT_JOINS, VESTED_CLAIM, WALLET_ACTIVITY, transactionEvidence,
 } from "./trade-evidence.ts";
 
 type LedgerRow = Omit<PnlActivity, "asset_id"> & { asset_id: string | null; coin_type: string | null; presale_origin: boolean; missing_curve: boolean; event_slot: string };
@@ -27,17 +27,42 @@ FROM jsonb_to_recordset($1::jsonb) AS batch(owner_key text, assets jsonb, wallet
 CROSS JOIN LATERAL (
   WITH assets AS (
     SELECT * FROM jsonb_to_recordset(batch.assets) AS a(asset_id text, coin_type text, presale boolean, first_activity bigint)
+  ), unread_unlocks AS MATERIALIZED (
+    -- Sale coins the wallet received that the vesting reader has not reached, or whose schedule it never saw: an
+    -- unlock among them would pass for a gift. A reader a few checkpoints behind the receipts hides nothing.
+    SELECT p.sale_token AS coin_type
+    FROM chain_read_v1.vesting_schedules v JOIN chain_read_v1.presales p USING (presale_id)
+    WHERE v.beneficiary = ANY(batch.wallets) AND v.share = 'participant' AND NOT EXISTS (
+      SELECT FROM chain_read_v1.projection_coverage r
+      JOIN chain_read_v1.utility_vesting_events e ON e.schedule_id = v.schedule_id AND e.kind = 'created'
+      WHERE r.pipeline = 'vesting' AND r.network = 'mainnet' AND r.checkpoint IS NOT NULL AND NOT EXISTS (
+        SELECT FROM chain_read_v1.blast_pnl_receipt_movements d
+        WHERE d.owner = v.beneficiary AND d.coin_type = p.sale_token AND d.received > 0
+          AND d.checkpoint > r.checkpoint AND d.checkpoint <= batch.cut))
   ), covered_assets AS MATERIALIZED (
     SELECT a.asset_id, a.coin_type, greatest(c.first_checkpoint, $2::bigint) AS first_checkpoint
     FROM assets a JOIN chain_read_v1.blast_pnl_receipt_coverage c USING (coin_type)
     WHERE c.first_checkpoint <= greatest(a.first_activity, $2::bigint) AND c.through_checkpoint >= batch.cut
       AND (NOT a.presale OR $3::bigint >= batch.cut)
+      AND NOT EXISTS (SELECT FROM unread_unlocks u WHERE u.coin_type = a.coin_type)
   )
   SELECT asset_id, NULL::text AS owner, NULL::text AS checkpoint, NULL::text AS tx_slot,
-    NULL::text AS timestamp_ms, NULL::text AS received, NULL::text AS sent, NULL::text AS counterparty, false AS custody_ambiguous
+    NULL::text AS timestamp_ms, NULL::text AS received, NULL::text AS sent, NULL::text AS counterparty, false AS custody_ambiguous,
+    NULL::text AS unlocked
   FROM covered_assets
   UNION ALL
-  SELECT b.asset_id, wallet.owner, b.checkpoint, b.tx_slot, b.timestamp_ms, b.received, b.sent, b.counterparty, b.custody_ambiguous
+  (
+    SELECT a.asset_id, v.beneficiary, e.checkpoint::text, e.tx_slot::text, e.timestamp_ms::text, '0', '0', NULL, false, e.payload->>'amount'
+    FROM chain_read_v1.vesting_schedules v
+    JOIN chain_read_v1.presales p USING (presale_id)
+    JOIN covered_assets a ON a.coin_type = p.sale_token
+    JOIN chain_read_v1.utility_vesting_events e USING (schedule_id)
+    WHERE v.beneficiary = ANY(batch.wallets) AND v.share = 'participant' AND e.kind IN ('claimed', 'canceled')
+      AND e.checkpoint BETWEEN a.first_checkpoint AND batch.cut
+    LIMIT $4
+  )
+  UNION ALL
+  SELECT b.asset_id, wallet.owner, b.checkpoint, b.tx_slot, b.timestamp_ms, b.received, b.sent, b.counterparty, b.custody_ambiguous, NULL
   FROM unnest(batch.wallets) AS wallet(owner)
   CROSS JOIN LATERAL (
     SELECT a.asset_id, d.checkpoint::text, d.tx_slot::text, d.timestamp_ms::text, d.received::text, d.sent::text, d.counterparty, d.custody_ambiguous
@@ -120,7 +145,7 @@ async function readActivities(db: ReadableDatabase, slices: Slice[], first: stri
       a.checkpoint::text, a.tx_slot::text, a.event_slot::text,
       (${SIGNED_TRADE}) IS TRUE AS signed_trade,
       a.event_slot = 4294967295 AS from_balances, ${ROUTE_LEFTOVER} AS route_leftover,
-      ${ADDED_UP_UNRESOLVED} AS added_up, ${PASSED_THROUGH} AS passed_through
+      ${ADDED_UP_UNRESOLVED} AS added_up, ${PASSED_THROUGH} AS passed_through, ${VESTED_CLAIM} AS vested
     FROM unnest((SELECT $1::text[]), (SELECT $2::text[]), (SELECT $5::bigint[])) AS w(owner_key, address, cut)
     CROSS JOIN LATERAL (
       SELECT * FROM ${source} a

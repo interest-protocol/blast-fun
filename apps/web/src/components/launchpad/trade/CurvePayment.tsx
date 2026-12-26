@@ -367,8 +367,6 @@ function curvePaymentControl({
       busy={held}
       selected={selected}
       accepted={accepted}
-      purchase={false}
-      inField
       open={open}
       onOpenChange={onOpenChange}
       onPick={onPick}

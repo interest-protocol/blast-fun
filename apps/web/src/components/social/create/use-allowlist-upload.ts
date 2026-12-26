@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type RefObject } from "react";
 import type { AllowlistEntriesResponse, AllowlistResponse } from "@blast/core/modules/presale/contracts/web-api.ts";
 import { useToast } from "#web/components/blast-ui/Toasts.tsx";
 import type { CreateQuote } from "@blast/core/web/contracts/create.ts";
+import { NOT_AN_ADDRESS } from "@blast/core/lib/sui/ids.ts";
 import { allowlistFitsQuote, draftQuote } from "@blast/core/modules/social/create/model.ts";
 import { ALLOWLIST_FILE_MAX_BYTES, parseAllowlist, type AllowlistRowError, type ParsedAllowlist } from "./allowlist-csv";
 import { fetchAllowlistEntries, uploadAllowlist, type CreateApiOptions } from "./create-client";
@@ -180,10 +181,15 @@ function allowlistServerErrors(error: Readonly<Record<string, unknown>>, parsed:
   }).toSorted((a, b) => a.line - b.line);
 }
 
+/** "invalid address", or "invalid address: 2 characters missing" when the server knows. */
+function serverAddressIssue(reason: string): Pick<AllowlistRowError, "field" | "reason" | "category"> | null {
+  const said = /^invalid address(?:: (.+))?$/.exec(reason);
+  return said && { field: "Address", category: "address", reason: said[1] ?? NOT_AN_ADDRESS };
+}
+
 function serverRowError(reason: string, entry: ParsedAllowlist["entries"][number], parsed: ParsedAllowlist): AllowlistRowError {
   const known: Readonly<Record<string, Pick<AllowlistRowError, "field" | "reason" | "category">>> = {
     "a row needs exactly a wallet and a cap": { field: "Row", category: "columns", reason: "Expected two columns: address,amount" },
-    "invalid address": { field: "Address", category: "address", reason: "Invalid Sui address" },
     "cap must be a base-10 integer string": { field: "Amount", category: "number", reason: "Invalid number" },
     "cap must be a base-10 integer": { field: "Amount", category: "number", reason: "Invalid number" },
     "cap must be at least 1": { field: "Amount", category: "zero", reason: "Must be greater than zero" },
@@ -191,7 +197,7 @@ function serverRowError(reason: string, entry: ParsedAllowlist["entries"][number
   };
   const firstRow = /^duplicate wallet \(first on row ([1-9][0-9]*)\)$/.exec(reason)?.[1];
   const original = firstRow ? parsed.entries[Number(firstRow) - 1] : null;
-  const knownIssue = Object.hasOwn(known, reason) ? known[reason] : null;
+  const knownIssue = serverAddressIssue(reason) ?? (Object.hasOwn(known, reason) ? known[reason] : null);
   const issue = firstRow ? { field: "Address" as const, category: "duplicate" as const, reason: original ? `Duplicate wallet; first on line ${original.line}` : "Duplicate wallet" }
     : knownIssue ?? { field: "Row" as const, category: "other" as const, reason: "Check this address and contribution limit" };
   const value = issue.field === "Address" ? entry.sourceAddress : issue.field === "Amount" ? entry.sourceAmount : `${entry.sourceAddress},${entry.sourceAmount}`;

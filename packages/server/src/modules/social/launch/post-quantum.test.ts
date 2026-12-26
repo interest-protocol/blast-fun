@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
+import { SimulationError } from "@mysten/sui/client";
 import type { Transaction } from "@mysten/sui/transactions";
 
 import type { EffectsTransaction, PostQuantumPublisher, WorkerHandoff } from "./post-quantum.ts";
@@ -15,11 +16,13 @@ const CAP = { object_id: id("7b"), version: "12", digest: DIGEST };
 /** Publishing took 1.1 SUI: 0.3 computation and 1 storage, less a 0.2 rebate. */
 const PUBLISHED = { effects: { gasUsed: { computationCost: "300000000", storageCost: "1000000000", storageRebate: "200000000", nonRefundableStorageFee: "0" } } } as EffectsTransaction;
 
-type Delivery = Readonly<{ feeMist: string; treasury: string | null; prepaid: boolean; failedOnce?: boolean }>;
+type Delivery = Readonly<{ feeMist: string; treasury: string | null; prepaid: boolean; failedOnce?: boolean; nodeBehind?: boolean }>;
 
 /** A delivery whose first handoff may have failed on chain, with what the worker then built, stored and handed over. */
-async function delivered({ feeMist, treasury, prepaid, failedOnce = false }: Delivery) {
+async function delivered({ feeMist, treasury, prepaid, failedOnce = false, nodeBehind = false }: Delivery) {
   let built: Transaction | undefined;
+  /** What the worker asked of the node, in order. */
+  const asked: string[] = [];
   let stored: unknown;
   const change = (from: string, to: string, owner: string) => ({ effects: { changedObjects: [TICKET, CAP].map(({ object_id, digest }) => ({
     objectId: object_id, inputVersion: from, inputDigest: digest, outputState: "ObjectWrite", outputVersion: to, outputDigest: DIGEST,
@@ -28,8 +31,17 @@ async function delivered({ feeMist, treasury, prepaid, failedOnce = false }: Del
   const publisher = {
     terms: { worker: WORKER, fee_mist: "9000000000" }, treasury,
     read: async () => ({ $kind: "FailedTransaction", FailedTransaction: change("12", "13", WORKER) }),
-    prepare: async (transaction: Transaction) => { built = transaction; return { digest: "handoff", transaction: "{}" }; },
-    execute: async () => failedOnce ? change("13", "14", CREATOR) : change("12", "13", CREATOR),
+    shown: async (digest: string) => { asked.push(`shown ${digest}`); },
+    prepare: async (transaction: Transaction) => {
+      asked.push(transaction === built ? "build the same" : "build");
+      built = transaction;
+      if (nodeBehind && asked.filter((step) => step.startsWith("build")).length === 1) throw new SimulationError(`Object ${TICKET.object_id} not found`);
+      return { digest: "handoff", transaction: "{}" };
+    },
+    execute: async () => {
+      asked.push("send");
+      return failedOnce ? change("13", "14", CREATOR) : change("12", "13", CREATOR);
+    },
   } as unknown as PostQuantumPublisher;
   const publication = { launchpad_original_package_id: id("1a"), coin: { coin_type: `${id("abc")}::pip::PIP`, ticket: TICKET, sealed_treasury_cap: CAP, currency: TICKET } };
   const draft = { accountId: "account", draftId: "draft", publication: { creator: CREATOR, fee: "wallet", steps: {}, postQuantum: {
@@ -44,7 +56,7 @@ async function delivered({ feeMist, treasury, prepaid, failedOnce = false }: Del
   } as never);
   const delivery = await deliverPostQuantum({ transaction: write as never }, AbortSignal.timeout(5_000), draft,
     { publisher, publication, published: PUBLISHED, creator: CREATOR, digest: DIGEST });
-  return { transaction: built!.getData(), handoff: stored as WorkerHandoff, delivery };
+  return { transaction: built!.getData(), handoff: stored as WorkerHandoff, delivery, asked };
 }
 
 /** Everything the worker's handoff sends, as `[recipient, SUI]`; the coin's two objects carry no SUI. */
@@ -65,6 +77,14 @@ test("a delivered post-quantum coin sends the treasury its fee less the network 
   assert.deepEqual(await handedOver({ feeMist: "3000000000", treasury: TREASURY, prepaid: true }), [[CREATOR, null], [TREASURY, 1_800_000_000n]]);
   // A price below the network costs leaves nothing to send, and the coin is still delivered.
   assert.deepEqual(await handedOver({ feeMist: "1000000000", treasury: TREASURY, prepaid: true }), [[CREATOR, null]]);
+});
+
+test("the handoff is built once the node shows the coin's publication, and again if the building node is behind", async () => {
+  const input = { feeMist: "3000000000", treasury: TREASURY, prepaid: true };
+  assert.deepEqual((await delivered(input)).asked, [`shown ${DIGEST}`, "build", "send"]);
+  const { asked, delivery } = await delivered({ ...input, nodeBehind: true });
+  assert.deepEqual(asked, [`shown ${DIGEST}`, "build", "build", "send"]);
+  assert.equal(delivery.coin.ticket.version, "13");
 });
 
 test("the worker keeps the fee without a treasury, and notes the treasury's part of one the creator still has to pay", async () => {

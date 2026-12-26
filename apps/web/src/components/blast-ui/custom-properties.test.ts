@@ -14,6 +14,7 @@ const RUNTIME = new Map([
   ["--transform-origin", "Base UI's popups"],
   ["--z-index", "Sonner's toasts (the inline toast portal has none, so its z-index is auto)"],
   ["--trade-room", "candle-trade.ts, measured trade-label width"],
+  ["--coin-chart-dock-chrome", "ChartView.tsx, the measured rows around a coin chart above the trade bar"],
 ]);
 
 /**

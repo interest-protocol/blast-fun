@@ -50,7 +50,7 @@ export default function RaiseChartPlot({
   label: string;
   targetLabel: string;
 }>) {
-  const hidden = useShellPrefs().amountsHidden;
+  const { amountsHidden } = useShellPrefs();
   const [view, setView] = useState<{
     marks: readonly Positioned[];
     target: number;
@@ -111,7 +111,7 @@ export default function RaiseChartPlot({
         series={series}
         timeline={time.timeline}
         compact
-        label={hidden ? "Total raised over time" : label}
+        label={label}
         onProject={project}
         projectionKey={projectionKey}
         onReady={({ series, host }) => {
@@ -129,7 +129,7 @@ export default function RaiseChartPlot({
       {view ? (
         <>
           <span className={styles.target} {...dyn({ top: `${view.target}px` })}>
-            {hidden ? "Target" : targetLabel}
+            {targetLabel}
           </span>
           {view.marks.map(({ mark, x, y }) => (
             <span
@@ -137,7 +137,7 @@ export default function RaiseChartPlot({
               key={`${mark.kind}:${mark.t}:${mark.who}`}
               {...dyn({ left: `${x}px`, top: `${y}px` })}
             >
-              <FundingMarker mark={mark} hidden={hidden} showThesis={overlays.thesis} />
+              <FundingMarker mark={mark} hidden={amountsHidden && mark.rank === 0} showThesis={overlays.thesis} />
             </span>
           ))}
           {view.now ? (
@@ -157,6 +157,7 @@ export default function RaiseChartPlot({
   );
 }
 
+/** `hidden`: the viewer's own commitment while they hide their balances. */
 export function FundingMarker({ mark, hidden, showThesis }: Readonly<{
   mark: ChartMark;
   hidden: boolean;

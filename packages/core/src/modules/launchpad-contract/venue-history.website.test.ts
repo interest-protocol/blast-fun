@@ -186,7 +186,7 @@ test("candle and trade paths are bounded and refuse what blast-infra would", () 
   assert.throws(() => poolTradesPath(BLUEFIN_KEY, { before: "3:1" }), CursorError);
 });
 
-test("venue activity is the pool's own completed swaps, newest first, with its recorded whale and top trader labels", () => {
+test("venue activity is the pool's own completed swaps, newest first, with its recorded whale label", () => {
   for (const [key, name] of [
     [CETUS_KEY, "v1-pool-trades-cetus.json"],
     [BLUEFIN_KEY, "v1-pool-trades-bluefin.json"],
@@ -197,8 +197,7 @@ test("venue activity is the pool's own completed swaps, newest first, with its r
     assert.ok(page.trades.every((trade) => trade.kind === "swap" && trade.venueSwap !== null));
     const raw = body.trades as { labels: string[]; quote_fee: string; meme_fee: string }[];
     assert.deepEqual(page.trades.map((trade) => trade.whale === true), raw.map((trade) => trade.labels.includes("whale")));
-    assert.deepEqual(page.trades.map((trade) => trade.topTrader === true), raw.map((trade) => trade.labels.includes("top_trader")));
-    assert.ok(page.trades.some((trade) => trade.topTrader) && page.trades.some((trade) => trade.whale && !trade.topTrader));
+    assert.ok(page.trades.some((trade) => trade.whale));
     assert.deepEqual(page.trades.map((trade) => trade.fees), raw.map((trade) => ({
       quote: BigInt(trade.quote_fee),
       meme: BigInt(trade.meme_fee),

@@ -38,10 +38,10 @@ const CARD_TEXT: Readonly<Record<TradeResult["period"], string>> = {
  * One coin's PnL cards, inside its position sheet: the open trade's, then the last closed one's
  * when it differs. Nothing for a coin whose history cannot back a card.
  */
-export function PositionCards({ callsign, pnl, coins, coinType, wallet = false }: Readonly<{
+export function PositionCards({ callsign, pnl, coins, coinType, wallet }: Readonly<{
   callsign: string;
-  /** One wallet's position, rather than the account's. */
-  wallet?: boolean;
+  /** One wallet's position, by its address, rather than the account's. */
+  wallet?: string;
   pnl: SocialPnl;
   coins: readonly PortfolioCoin[];
   coinType: string;

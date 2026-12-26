@@ -107,7 +107,7 @@ test("Home reads validate complete nested payloads and retain signed windows and
   };
   await assert.rejects(
     fetchHomePage(HOME_DEFAULT_QUERY, null),
-    /unreadable response/,
+    /Something went wrong on our side/,
   );
   body = { coins: [coin], missing: [], window: "24h", clock_ms: 1, as_of };
   assert.deepEqual(await fetchHomeCoins([presale], "24h"), body);
@@ -125,7 +125,7 @@ test("Home reads validate complete nested payloads and retain signed windows and
   body = { ...(body as object), participants: [{}] };
   await assert.rejects(
     fetchHomeThread(presale, "24h", null),
-    /unreadable response/,
+    /Something went wrong on our side/,
   );
   body = {
     search: "",
@@ -140,13 +140,13 @@ test("Home reads validate complete nested payloads and retain signed windows and
   };
   assert.deepEqual(await fetchHomeTraders("24h"), body);
   body = { ...(body as object), traders: [{}] };
-  await assert.rejects(fetchHomeTraders("24h"), /unreadable response/);
+  await assert.rejects(fetchHomeTraders("24h"), /Something went wrong on our side/);
   body = { presale_id: presale, items: [], total: 0, next_cursor: null, as_of };
   assert.deepEqual(await fetchHomeDiscussion(presale, null), body);
   body = { ...(body as object), items: [{}] };
   await assert.rejects(
     fetchHomeDiscussion(presale, null),
-    /unreadable response/,
+    /Something went wrong on our side/,
   );
 });
 

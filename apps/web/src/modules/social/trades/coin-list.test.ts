@@ -95,9 +95,9 @@ test("generic coin searches use the SDK's canonical struct tag", () => {
 test("one statement per page through SHOWN_PRESALES; a row is a coin; a price older than 120 s is none; the next cursor is the last row's", async () => {
   const seen: unknown[][] = [];
   const rows = [
-    { presale_id: id(1), sale_token: `${id(1)}::coin::AAA`, sale_symbol: "AAA", sale_name: "Aaa", sale_icon_url: "https://i.blast.test/a.png", sale_decimals: 9, usd_price: "0.0021", as_of_ms: String(NOW - 5_000) },
-    { presale_id: id(2), sale_token: `${id(2)}::coin::BBB`, sale_symbol: "BBB", sale_name: "Bbb", sale_icon_url: "", sale_decimals: 6, usd_price: "1.5", as_of_ms: String(NOW - 121_000) },
-    { presale_id: id(3), sale_token: `${id(3)}::coin::CCC`, sale_symbol: "CCC", sale_name: "Ccc", sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null },
+    { in_presale: false, trading: true, presale_id: id(1), sale_token: `${id(1)}::coin::AAA`, sale_symbol: "AAA", sale_name: "Aaa", sale_icon_url: "https://i.blast.test/a.png", sale_decimals: 9, usd_price: "0.0021", as_of_ms: String(NOW - 5_000) },
+    { in_presale: false, trading: true, presale_id: id(2), sale_token: `${id(2)}::coin::BBB`, sale_symbol: "BBB", sale_name: "Bbb", sale_icon_url: "", sale_decimals: 6, usd_price: "1.5", as_of_ms: String(NOW - 121_000) },
+    { in_presale: false, trading: true, presale_id: id(3), sale_token: `${id(3)}::coin::CCC`, sale_symbol: "CCC", sale_name: "Ccc", sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null },
   ];
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(text: string, values: readonly unknown[] = []): Promise<QueryResult<Row>> {
@@ -135,7 +135,7 @@ test("one statement per page through SHOWN_PRESALES; a row is a coin; a price ol
 
 test("a ranked search puts real coins above copies, then the most traded in 24 hours, and cuts the page last", async (t) => {
   const launch = (n: number, symbol: string, more: object = {}) => ({ coin_type: `${id(n)}::coin::C${n}`, launch_id: id(n), symbol, name: symbol, icon_url: null, decimals: 9, verified_team: false, ...more });
-  const sale = (n: number, symbol: string, more: object = {}) => ({ presale_id: id(n), sale_token: `${id(n)}::coin::S${n}`, sale_symbol: symbol, sale_name: symbol, sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null, verified_team: false, ...more });
+  const sale = (n: number, symbol: string, more: object = {}) => ({ in_presale: false, trading: true, presale_id: id(n), sale_token: `${id(n)}::coin::S${n}`, sale_symbol: symbol, sale_name: symbol, sale_icon_url: null, sale_decimals: 9, usd_price: null, as_of_ms: null, verified_team: false, ...more });
   const launches = [launch(1, "YAK"), launch(2, "YAKI"), launch(3, "BYAK"), launch(4, "BYAK")];
   const sales = [sale(5, "ZYAK", { verified_team: true }), sale(6, "AYAK"), sale(7, "MYAK")];
   const traded: Record<string, string> = { [launches[3]!.coin_type]: "812.5", [sales[2]!.sale_token]: "240" };
@@ -197,7 +197,7 @@ test("a ranked search puts real coins above copies, then the most traded in 24 h
 });
 
 test("a search's first page leads with the ecosystem coins it names, even with no Blast coin trading", async () => {
-  const sale = { lifecycle: "migrated", presale_id: id(5), sale_token: `${id(5)}::coin::SUIMEME`, sale_symbol: "SUIMEME", sale_name: "Sui meme", sale_icon_url: null, sale_decimals: 9, quote_symbol: "SUI", quote_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: null, as_of_ms: null };
+  const sale = { in_presale: false, trading: true, presale_id: id(5), sale_token: `${id(5)}::coin::SUIMEME`, sale_symbol: "SUIMEME", sale_name: "Sui meme", sale_icon_url: null, sale_decimals: 9, quote_symbol: "SUI", quote_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: null, as_of_ms: null };
   const dbWith = (sales: readonly unknown[]): ReadableDatabase => ({
     async read<Row extends QueryResultRow>(text: string, values: readonly unknown[] = []): Promise<QueryResult<Row>> {
       const rows = text === TRADE_COIN_LIST_SQL ? sales.slice(0, values[3] as number)
@@ -262,9 +262,24 @@ test("exact wallet-coin lookups share quote eligibility, including base, curated
 });
 
 
+test("a coin that trades says nothing about its sale; one whose sale is not open yet or is over says it has no market", async () => {
+  const row = (n: number, trading: boolean) => ({ in_presale: false, trading, presale_id: id(n), sale_token: `${id(n)}::coin::C${n}`, sale_symbol: `C${n}`, sale_name: `C${n}`, sale_icon_url: null, sale_decimals: 9, quote_symbol: "USDC", quote_type: SOCIAL_TRADE_BASE_COINS.usdc, usd_price: null, as_of_ms: null, verified_team: false });
+  const rows = [row(1, true), row(2, false)];
+  const db: ReadableDatabase = {
+    async read<Row extends QueryResultRow>(sql: string): Promise<QueryResult<Row>> {
+      return { rows: (sql === TRADE_SALE_RANK_SQL ? rows : []) as unknown as Row[], rowCount: 0, command: "SELECT", oid: 0, fields: [] };
+    },
+  };
+  const page = await readTradeCoinPage(db, parseTradeCoinListQuery(url("?q=0x00000000&include_launch=1&sort=volume")), NOW);
+  const sales = page.coins.filter((coin) => coin.presale_id !== null);
+  assert.deepEqual(sales.map((coin) => [coin.symbol, "in_presale" in coin, coin.in_presale]), [["C1", false, undefined], ["C2", true, false]]);
+  assert.ok(sales.every((coin) => !("quote_type" in coin)), "only an open sale names what it raises in");
+  assert.deepEqual(createSocialValidator().validate("trade-coin-page", page), { valid: true, errors: [] });
+});
+
 test("exact open-presale lookups retain the commit-flow gate", async () => {
   const type = `${id(7)}::coin::OPEN`;
-  const row = { in_presale: true, presale_id: id(7), sale_token: type, sale_symbol: "OPEN", sale_name: "Open sale", sale_icon_url: null, sale_decimals: 9, quote_symbol: "USDC", quote_type: SOCIAL_TRADE_BASE_COINS.usdc, usd_price: null, as_of_ms: null };
+  const row = { in_presale: true, trading: false, presale_id: id(7), sale_token: type, sale_symbol: "OPEN", sale_name: "Open sale", sale_icon_url: null, sale_decimals: 9, quote_symbol: "USDC", quote_type: SOCIAL_TRADE_BASE_COINS.usdc, usd_price: null, as_of_ms: null };
   const db: ReadableDatabase = {
     async read<Row extends QueryResultRow>(sql: string): Promise<QueryResult<Row>> {
       assert.equal(sql, TRADE_COIN_LIST_SQL, "an open presale must not fall back to wallet-coin metadata");

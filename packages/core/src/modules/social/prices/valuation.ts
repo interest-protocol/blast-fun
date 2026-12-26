@@ -33,16 +33,6 @@ export function fdvInQuote(
 }
 
 /**
- * The coins in circulation: minted, less the burns still pending and the coins held at 0x0. It is
- * blast-infra's live supply, the one Home's market cap uses. Null when none circulate.
- */
-export function liveSupplyAtoms(inputs: Readonly<{ currencySupply: bigint; pendingBurnTotal: bigint; balance0x0: bigint }> | null | undefined): bigint | null {
-  if (!inputs) return null;
-  const live = inputs.currencySupply - inputs.pendingBurnTotal - inputs.balance0x0;
-  return live > 0n ? live : null;
-}
-
-/**
  * USD per quote coin times the whole coins in circulation. A whole-token price in the quote, times
  * this, is the market cap in USD; the coin page's headline and chart axis both multiply by it, so they agree.
  */

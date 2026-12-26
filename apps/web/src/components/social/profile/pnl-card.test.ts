@@ -111,16 +111,6 @@ test("coin identity survives export, including closed positions and unavailable 
   assert.match(exported(), /text-anchor="middle"[^>]*>L<\/text>/, "an unavailable icon does not prevent sharing a closed loss");
 });
 
-test("a wallet coin card names the public address and selected period on both surfaces", () => {
-  const asset = PROFILE_PNL.assets[0]!;
-  const wallet = { ...card, address: "0xaaaa…bbbb", wallet: true, asset, figures: asset, days: 30 as const, period: "Since launch" as const };
-  const svg = pnlCardSvg(wallet);
-  assert.match(svg, />30D</);
-  assert.match(svg, />0xaaaa…bbbb</);
-  assert.doesNotMatch(svg, /@nova|Since launch/);
-  assert.equal(pnlCardDescription(wallet), "0xaaaa…bbbb · $KSTL · 30 days · +$80.00");
-});
-
 test("a short profit under a dollar keeps both of its cents, up or down", () => {
   const short = (value: string) => pnlFigure(value, false, true).text;
   assert.deepEqual(["0.3", "-0.3", "0.05", "12.4", "0"].map(short), ["+$0.30", "−$0.30", "+$0.05", "+$12", "$0"]);

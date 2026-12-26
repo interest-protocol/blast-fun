@@ -66,7 +66,7 @@ export function LiveRowExample({ coin }: Readonly<{ coin: DesktopCoin }>) {
   }, []);
   const trade = n ? TRADES[(n - 1) % TRADES.length]! : null;
   const live: DesktopCoin = trade
-    ? { ...coin, tick: n, marketCap: trade.cap, change: { text: trade.change, dir: "up" } }
+    ? { ...coin, marketCap: trade.cap, change: { text: trade.change, dir: "up" } }
     : coin;
   const pop: TradePop | null = trade ? { id: n, side: trade.side, usd: trade.usd, huge: trade.usd >= 1000 } : null;
   return (

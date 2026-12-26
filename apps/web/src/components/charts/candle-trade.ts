@@ -9,7 +9,7 @@ export type CandleTrade = Readonly<{
   poolKey: string;
   bucketStart?: number;
   receivedAt: number;
-  trade: Pick<PoolTrade, "cursor" | "timestampMs" | "price" | "memeAmount" | "side">;
+  trade: Pick<PoolTrade, "cursor" | "timestampMs" | "price" | "memeAmount" | "side"> & Partial<Pick<PoolTrade, "trader">>;
 }>;
 
 type Source = Readonly<{ page: ChartCandlePage; observedAt?: number | null }>;
@@ -31,13 +31,15 @@ function candleTradeAmount(atoms: bigint, decimals: number) {
   return subscriptZeros(formatAmountShort(atoms, decimals));
 }
 
-export function candleTradeLabel(trade: CandleTrade | null | undefined, sources: readonly Source[], decimals: number | null, hidden: boolean) {
-  if (!trade || decimals === null || hidden) return null;
+/** `hidden`: the viewer hides their balances and the trade is or may be theirs, so it says only "Buy" or "Sell". */
+export function candleTradeLabel(trade: CandleTrade | null | undefined, sources: readonly Source[], decimals: number | null, hidden = false) {
+  if (!trade || decimals === null) return null;
   const index = sources.findIndex(source => matchesTrade(trade, source));
   if (index < 0) return null;
   const { side, memeAmount } = trade.trade;
-  const sign = side === "buy" ? "+" : "−";
-  return { index, bucketStart: sources[index]!.page.candles.at(-1)!.bucketStart, text: `${sign}${candleTradeAmount(memeAmount, decimals)}`, side, cursor: trade.trade.cursor, receivedAt: trade.receivedAt };
+  const amount = `${side === "buy" ? "+" : "−"}${candleTradeAmount(memeAmount, decimals)}`;
+  const word = side === "buy" ? "Buy" : "Sell";
+  return { index, bucketStart: sources[index]!.page.candles.at(-1)!.bucketStart, text: hidden ? word : amount, side, cursor: trade.trade.cursor, receivedAt: trade.receivedAt };
 }
 
 export type CandleAnchor = Readonly<{ x: number; y: number; width: number; left: boolean; below: boolean }>;

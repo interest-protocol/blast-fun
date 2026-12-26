@@ -15,6 +15,12 @@ function chunks(ids: readonly string[]) {
   return Array.from({ length: Math.ceil(ids.length / HOME_COINS_MAX_IDS) }, (_, i) => ids.slice(i * HOME_COINS_MAX_IDS, (i + 1) * HOME_COINS_MAX_IDS));
 }
 
+/** The market cap a coin's row shows. */
+export function capOf(market: HomeCoin | undefined) {
+  const cap = Number(market?.mobile_market?.market_cap_usd ?? market?.fdv_usd ?? 0);
+  return cap > 0 ? cap : null;
+}
+
 /** The market of each coin on a screen: one shared read, then its prices as they move. */
 export function useCoinMarkets(coins: readonly Readonly<{ coinType: string; symbol: string }>[], enabled: boolean) {
   const batches = enabled ? recentMarketBatches(coins.map(coin => ({ ...coin, presaleId: null, iconUrl: null })), "").flatMap(chunks) : [];

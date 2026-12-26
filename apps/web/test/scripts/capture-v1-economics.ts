@@ -13,8 +13,8 @@
 //     --launchpad-original-package-id 0x40781f380cd21fff96a08d0304dbf2b94220f2560df17487d8a541f4a32762ce \
 //     --migrators-package-ids 0x2 \
 //     --pyth-package-id 0xa70278acefad14997967fd90b24fac9f4fb7b8e186a070e7c0bb8ce476e3b1ca \
-//     --quote-table <blast-infra>/deploy/quotes.example.toml --whale-trade-usd 1.5 \
-//     --whale-holding-bps 1000 --top-trader-rank-cutoff 1 --network localnet \
+//     --quote-table <blast-infra>/deploy/quotes.example.toml --whale-curve-trade-usd 1.5 \
+//     --whale-pool-trade-usd 3 --top-trader-rank-cutoff 1 --network localnet \
 //     --deployment-fingerprint 5d2f2a4be1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c
 //
 // The cases are every docs/api.md example object with `price` and `inputs`, then GET /v1/pools

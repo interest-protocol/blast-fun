@@ -15,11 +15,12 @@ export type AirdropNoteTone = "muted" | "warn" | "down" | "done";
  * status line, a progress track that fills once sending starts, and the facts. Amounts arrive
  * formatted with their unit.
  */
-export function AirdropSummary({ coin = null, headline, note, tone = "muted", progress = null, wallets, transactions, approvals = null, gas }: Readonly<{
+export function AirdropSummary({ coin = null, headline, note = null, tone = "muted", progress = null, wallets, transactions, approvals = null, gas }: Readonly<{
   coin?: ComponentProps<typeof CoinMark>["coin"] | null;
   /** "51,200 PIP", or "Nothing to send yet": the main button says the next step. */
   headline: string;
-  note: string;
+  /** What needs reading: a shortfall, or how the sending goes. */
+  note?: string | null;
   tone?: AirdropNoteTone;
   /** Percent of wallets paid once sending starts; null before, and the track keeps its place. */
   progress?: number | null;
@@ -38,7 +39,7 @@ export function AirdropSummary({ coin = null, headline, note, tone = "muted", pr
         <span>Sui Mainnet</span>
       </div>
       <p className={styles.headline}>
-        {coin ? <CoinMark showInitial coin={coin} size={34} /> : null}
+        {coin ? <CoinMark coin={coin} size={34} /> : null}
         <span>{headline}</span>
       </p>
       <p className={styles.note} data-tone={tone}>

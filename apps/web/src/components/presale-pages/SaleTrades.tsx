@@ -310,18 +310,20 @@ export function SaleTradeFeed({ sale, children }: Readonly<{ sale: SocialPresale
     [data?.rows, hideSmallTrades]);
   const chart = useMemo(() => {
     // The Last-trade pill skips dust, as the trades list does.
-    const event = data?.rows.find((row) => !isHomeTradeUnderDollar(row.event.quote))?.event;
+    const row = data?.rows.find(({ event }) => !isHomeTradeUnderDollar(event.quote));
+    const event = row?.event;
     const isHead = event?.activity_id === data?.rows[0]?.position;
     const quote = event?.quote;
     return {
       // Coin activity can span venues and cannot price a candle for a specific pool.
       poolKey: null,
       placement: "headline" as const,
-      trade: event ? {
+      trade: row && event ? {
         cursor: event.activity_id,
         timestampMs: event.occurred_at_ms,
         side: event.kind === "trade_buy" ? "buy" as const : "sell" as const,
         quoteAmount: BigInt(quote?.atoms ?? 0),
+        trader: row.actor.type === "account" ? row.actor.callsign : row.actor.address,
       } : null,
       receivedAt: isHead ? data?.receivedAt ?? null : null,
       venue: isHead ? data?.venue : undefined,

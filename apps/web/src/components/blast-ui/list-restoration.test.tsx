@@ -350,6 +350,69 @@ test("a return starts at the saved list size only for the matching history entry
   assert.equal(initialListContent("launches", 0), 0);
 });
 
+test("Back opens a list as long as it was left and keeps its place when the list answers the restored focus", async (t) => {
+  const container = document.createElement("div");
+  container.style.overflowY = "auto";
+  Object.defineProperties(container, { scrollHeight: { value: 2000 }, clientHeight: { value: 400 } });
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    window.history.replaceState(null, "", "/");
+  });
+  const detailHref = "/coin/cant";
+  const isHome = (path: string) => path === "/";
+  function Shell({ children }: Readonly<{ children: ReactNode }>) {
+    useListTraversal(isHome);
+    return children;
+  }
+  function Coins() {
+    const [pages, setPages] = useState(() => initialListContent("coins:pages", 1));
+    useListContent("coins:pages", pages, setPages);
+    // Like Home's lanes: a row that takes the focus is moved clear of the titles above it on the next frame.
+    return <div data-pages={pages} onFocus={() => window.requestAnimationFrame(() => { container.scrollTop -= 200; })}>
+      <button onClick={() => setPages(3)}>Reach the end</button>
+      <a data-list-row="cant" href={detailHref} onClick={(event) => event.preventDefault()} ref={(row) => {
+        if (row) row.getBoundingClientRect = () => new window.DOMRect(0, 700 - container.scrollTop, 400, 72);
+      }}>CANT</a>
+    </div>;
+  }
+  function Home({ list = "launches" }: Readonly<{ list?: string }>) {
+    const ref = useListRestoration("home:pages", null, () => {}, { restoreOnMount: "history-traversal" });
+    return <div ref={ref}><Coins key={list} /></div>;
+  }
+  // A page with a list of its own hears Back first, and claims what the entry had saved.
+  function CoinPage() {
+    useListContent("coin:tab", "holders", () => {});
+    return null;
+  }
+  const show = (page: ReactNode) => act(async () => root.render(<Shell>{page}</Shell>));
+  const pages = () => container.querySelector("[data-pages]")?.getAttribute("data-pages");
+
+  await show(<Home />);
+  await frame();
+  await act(async () => container.querySelector("button")!.click());
+  container.scrollTop = 600;
+  await act(async () => container.querySelector("a")!.click());
+  window.history.pushState({}, "", detailHref);
+  await show(<CoinPage />);
+  container.scrollTop = 0;
+  await act(async () => {
+    const popped = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+    window.history.back();
+    await popped;
+  });
+  await show(<Home />);
+  assert.equal(pages(), "3");
+  await frame();
+  assert.equal(document.activeElement?.textContent, "CANT");
+  await frame();
+  assert.equal(container.scrollTop, 600);
+  await show(<Home list="another tab" />);
+  assert.equal(pages(), "1", "a list opened later in the visit starts at its first page");
+});
+
 test("selecting Profile keeps the reader where they are, or where it starts, while browser Back restores the saved position", async t => {
   const { showProfileSection } = await import("./nav.ts");
   const host = document.body.appendChild(document.createElement("div"));

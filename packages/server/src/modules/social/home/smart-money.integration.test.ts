@@ -48,6 +48,7 @@ test(
         "callsign=maya&outcome=bad",
         "wallet=0x1",
         "callsign=maya&coin=x",
+        "wallet=" + activityWallets.public + "&coin=" + encodeURIComponent(activityAssets.coin),
         "callsign=maya&before=999",
         "positions=1:1:1:0&positions=2:2:2:2",
       ]) {
@@ -78,6 +79,13 @@ test(
       assert.equal(page.publicWallets, undefined);
       assert.equal(page.accountWallets, undefined);
       assert.deepEqual((await read("callsign=maya&outcome=all")).publicWallets, [activityWallets.public]);
+      // One coin's sales, for an opened coin of the leaderboard: none of another coin's, and no wallet named.
+      const ofCoin = (coin: string) => read("callsign=maya&outcome=all&coin=" + coin);
+      const own = await ofCoin(activityAssets.coin);
+      assert.deepEqual([own.trades.length, own.publicWallets, own.accountWallets], [30, undefined, undefined]);
+      const rest = await ofCoin(activityAssets.coin + "&before=" + own.next);
+      assert.deepEqual([rest.trades.map(({ position }: { position: string }) => position), rest.next], [["900:1:0:0"], null]);
+      assert.deepEqual((await ofCoin("0x" + "9".repeat(64) + "::none::NONE")).trades, []);
       // A name the account had before finds the same wallets.
       await admin.query("INSERT INTO social_callsign_aliases (callsign, account_id) SELECT 'maya_before', account_id FROM social_accounts WHERE callsign='maya'");
       const { publicWallets, accountWallets } = await read("callsign=maya&outcome=all");
@@ -237,6 +245,11 @@ test(
       assert.deepEqual([story.points[0]!.atMs, story.points.at(-1)!.atMs], [now - 199_697, now - 199_694]);
       assert.ok(!JSON.stringify(story).includes(activityWallets.public));
       assert.equal((await request("sale=304:0:0:0")).status, 404);
+      // The profit record lists sales of positions that Smart Money does not know in full. Their cards play too.
+      const known = (yes: boolean) => admin.query("UPDATE social_smart_positions SET reconciled=$2 WHERE actor=$1", [activityWallets.public, yes]);
+      await known(false);
+      assert.deepEqual(await read("sale=306:0:0:0"), story);
+      await known(true);
       // A wallet with more trades or commitments than the read takes answers nothing, before its ledger is sorted.
       for (const checkpoint of [304, 302]) {
         await admin.query(

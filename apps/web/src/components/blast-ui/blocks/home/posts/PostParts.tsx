@@ -42,7 +42,7 @@ export function CoinWell({ coin, frame, named = false }: Readonly<{ coin: PostCo
 /** Each frame's coin art: the desktop's rounded square, the phone's tile. */
 export function WellMark({ coin, frame }: Readonly<{ coin: Pick<PostCoin, "logo" | "symbol" | "tone" | "toneKey">; frame: PostFrame }>) {
   return frame === "desktop"
-    ? <PostArt logo={coin.logo} small symbol={coin.symbol} />
+    ? <PostArt logo={coin.logo} small symbol={coin.symbol} toneKey={coin.toneKey} />
     : <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={tileTint(coin.tone)} toneKey={coin.toneKey} />;
 }
 

@@ -53,7 +53,7 @@ export function usePostActions({ postId, txDigest, items, whyId, onWhyDeleted }:
       busy.current = false;
     });
     if (result.status !== "ok") {
-      toast(kind === "report-why" ? reportWhyFailureMessage(result) : deleteWhyFailureMessage(result));
+      toast(kind === "report-why" ? reportWhyFailureMessage(result) : deleteWhyFailureMessage(result), { id: `${kind}:${whyId}`, tone: "error", life: 7000 });
       return;
     }
     if (kind === "report-why") {

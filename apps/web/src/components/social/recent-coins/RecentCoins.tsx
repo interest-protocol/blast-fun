@@ -2,15 +2,16 @@
 
 import { useRecordVisit } from "#web/components/social/history/visits.ts";
 import { type RefObject, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { HIDDEN_AMOUNT, signPct } from "@blast/core/web/format.ts";
+import { signPct } from "@blast/core/web/format.ts";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { RouteLink } from "#web/components/blast-ui/NavigationLink.tsx";
 import { CloseIcon, NextIcon, PinIcon, PreviousIcon } from "#web/components/blast-ui/Icons.tsx";
+import { namePage } from "#web/components/blast-ui/previous-page.ts";
 import { SkeletonBox } from "#web/components/blast-ui/Skeleton.tsx";
 import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { priceDirection } from "#web/components/blast-ui/blocks/coin/price-change.ts";
-import { usePhoneLayout, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { SocialAccountContext } from "../use-social-account.ts";
 import { useSocialViewer } from "../SignInGate.tsx";
 import { historyKey, recentCoin, recentPath, type CoinVisit, type RecentCoin, type Recents } from "./recent-coins.ts";
@@ -27,11 +28,10 @@ function changeText(bps: number) {
 }
 
 type ChipProps = Readonly<{
-  coin: RecentCoin; current: boolean; pinned: boolean; move?: RecentMove; hidden: boolean; remove?: () => void;
+  coin: RecentCoin; current: boolean; pinned: boolean; move?: RecentMove; remove?: () => void;
 }>;
 
-function chipChange(move: RecentMove | undefined, hidden: boolean) {
-  if (hidden) return { text: HIDDEN_AMOUNT, label: "Change hidden" };
+function chipChange(move: RecentMove | undefined) {
   // A raising presale has no market yet: its place stays empty, never a dash.
   if (!move || move.change === null) return { text: "", label: "24h change unavailable" };
   if (move.change === undefined) return { text: null, label: "Loading change" };
@@ -40,14 +40,14 @@ function chipChange(move: RecentMove | undefined, hidden: boolean) {
   return { text, label: period + text, direction: priceDirection(move.change) };
 }
 
-function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
+function CoinChip({ coin, current, pinned, move, remove }: ChipProps) {
   const { coinType, symbol } = coin;
-  const { text, label, direction } = chipChange(move, hidden);
+  const { text, label, direction } = chipChange(move);
   const title = [symbol, pinned && "Pinned first", label].filter(Boolean).join(" · ");
   return <li className={styles.chip} data-current={current || undefined}>
     <RouteLink href={recentPath(coin)} aria-current={current ? "page" : undefined} aria-label={title} title={title} prefetch={false}
       destinationCoin={current || !move?.name ? undefined : { symbol, name: move.name, kind: move.kind, address: coinType, logo: coin.iconUrl }}>
-      <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} showInitial />
+      <CoinMark coin={{ key: coinType, coinType, iconUrl: coin.iconUrl, symbol }} size={18} />
       {pinned && !current && <PinIcon filled strokeWidth={2} />}
       <b dir="auto">{symbol}</b>
       <span data-direction={direction}>{text ?? <SkeletonBox className={styles.loading} />}</span>
@@ -61,8 +61,7 @@ function CoinChip({ coin, current, pinned, move, hidden, remove }: ChipProps) {
 type RailProps = Readonly<{ coin: RecentCoin; history: Recents; store: ReturnType<typeof recentStore>; compact: boolean }>;
 
 function useCoinDestinations({ coin, history, store }: RailProps, browsing: boolean) {
-  const { amountsHidden } = useShellPrefs();
-  const { moves, excluded, loading } = useRecentMoves(history.coins, coin.coinType, amountsHidden);
+  const { moves, excluded, loading } = useRecentMoves(history.coins, coin.coinType);
   // Only public results can restore links from an older browser session.
   const visible = history.coins.filter(item => moves.has(item.coinType));
   const others = visible.filter(item => item.coinType !== coin.coinType);
@@ -74,7 +73,7 @@ function useCoinDestinations({ coin, history, store }: RailProps, browsing: bool
       store.apply({ kind: "exclude", ids: excluded });
     }
   }, [store, history, excluded]);
-  return { amountsHidden, moves, destinations, waiting };
+  return { moves, destinations, waiting };
 }
 
 function ScrollCoins({ list, history, count }: Readonly<{
@@ -115,7 +114,7 @@ function CoinRail(props: RailProps) {
   const list = useRef<HTMLUListElement>(null);
   const pin = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState(false);
-  const { amountsHidden, moves, destinations, waiting } = useCoinDestinations(props, browsing);
+  const { moves, destinations, waiting } = useCoinDestinations(props, browsing);
   const pinned = history.pin === coin.coinType;
   const toggle = (pinned ? "Unpin " : "Pin ") + coin.symbol + (pinned ? "" : " first");
   return <nav className={styles.row} aria-label="Recent coins" data-browsing={browsing || undefined}>
@@ -135,7 +134,7 @@ function CoinRail(props: RailProps) {
     <ul className={styles.coins} ref={list}>
       {waiting ? <li aria-hidden="true"><SkeletonBox className={styles.loading} /></li>
         : destinations.map(item => <CoinChip key={item.coinType} coin={item} current={item.coinType === coin.coinType}
-          hidden={amountsHidden} pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
+          pinned={item.coinType === history.pin} move={moves.get(item.coinType)}
           remove={browsing ? undefined : () => {
             pin.current?.focus({ preventScroll: true });
             setError(!store.apply({ kind: "remove", type: item.coinType }));
@@ -147,27 +146,28 @@ function CoinRail(props: RailProps) {
 }
 
 // A pinned coin can precede this one. Wait for the saved order before placing a label.
-function PendingTabs() {
+function PendingRow() {
   return <div className={styles.pending} aria-hidden="true"><SkeletonBox className={styles.loading} /></div>;
 }
 
-function SavedCoins({ scope, coin, tabs }: Readonly<{ scope: string; coin: RecentCoin; tabs: boolean }>) {
+function SavedCoins({ scope, coin }: Readonly<{ scope: string; coin: RecentCoin }>) {
   const phone = usePhoneLayout();
   const [store] = useState(() => recentStore(scope, coin));
   const history = useSyncExternalStore(store.subscribe, store.snapshot, () => null);
-  if (!history) return tabs ? <PendingTabs /> : null;
-  if (history.coins.length < (tabs ? 1 : 2)) return null;
-  return <CoinRail coin={coin} history={history} store={store} compact={tabs && phone} />;
+  if (!history) return <PendingRow />;
+  if (!history.coins.length) return null;
+  return <CoinRail coin={coin} history={history} store={store} compact={phone} />;
 }
 
-export function RecentCoins({ tabs = false, raising = false, ...props }: CoinVisit & { tabs?: boolean; raising?: boolean }) {
+export function RecentCoins({ raising = false, ...props }: CoinVisit & { raising?: boolean }) {
   const account = useContext(SocialAccountContext);
   const viewer = useSocialViewer();
   const scope = viewer.sessionPending || viewer.signingOut ? null : historyKey(account);
   const coin = recentCoin(props);
   useRecordVisit(coin, !raising);
-  return <div className={tabs ? styles.tabs : styles.slot} data-recent-coins={tabs ? "tabs" : ""}>
-    {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} tabs={tabs} />
-      : tabs && coin && <PendingTabs />}
+  useEffect(() => { if (coin?.symbol) namePage(coin.symbol); }, [coin?.coinType, coin?.symbol]);
+  return <div className={styles.recent} data-recent-coins="">
+    {scope && coin ? <SavedCoins key={scope + "/" + coin.coinType} scope={scope} coin={coin} />
+      : coin && <PendingRow />}
   </div>;
 }

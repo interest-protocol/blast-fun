@@ -14,7 +14,6 @@ const examples: KitExample[] = [
   { id: "coin-name-closed", title: "Sales closed while the form was open", frame: "both", render: () => <CoinNameExample block={{ reason: "Names aren’t on sale" }} /> },
   { id: "coin-name-failed", title: "The payment failed", frame: "both", render: () => <CoinNameExample press="retry" error="The payment didn’t go through. Nothing was sent. Code: service_unavailable." /> },
   { id: "coin-name-unconfirmed", title: "Paid, and the answer is not in yet", frame: "both", render: () => <CoinNameExample press="check" error="Still confirming your payment. You won’t pay twice. Code: coin_name_pending." /> },
-  { id: "coin-name-bought", title: "Bought", frame: "both", render: () => <CoinNameExample start="x69army" bought /> },
 ];
 
 export default examples;

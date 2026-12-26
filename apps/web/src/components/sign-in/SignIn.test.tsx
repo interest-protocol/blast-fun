@@ -115,10 +115,10 @@ test("UI-08: pressing a method disables all methods and shows a spinner with Wai
 
 test("UI-08: a cancel is a polite status; a failure is an alert; the methods work again", () => {
   const cancelled = render(<SignInContent state={{ status: "cancelled", method: "x" }} suiWallets={wallets} walletAvailable />);
-  assert.match(cancelled, /<p class="message" role="status">Sign-in was cancelled\. You are still signed out\. Code: request_cancelled\.<\/p>/);
+  assert.match(cancelled, /<p class="message" role="status">Sign-in was cancelled\. You are still signed out\.<\/p>/);
   assert.ok(buttons(cancelled).every((button) => !/disabled/.test(button)));
   const failed = render(<SignInContent state={{ status: "failed", method: okx }} suiWallets={wallets} walletAvailable />);
-  assert.match(failed, /role="alert">Sign-in did not finish\. You are still signed out\. Try again\. Code: authentication_unavailable\.<\/p>/);
+  assert.match(failed, /role="alert">Sign-in did not finish\. You are still signed out\. Try again\.<span class=\"err-code\"> Code: authentication_unavailable\.<\/span><\/p>/);
 });
 
 test("UI-08: as a sheet it is a labelled modal dialog with a Close button", () => {

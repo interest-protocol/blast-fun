@@ -30,10 +30,10 @@ import { bareTelegram, bareXHandle } from "@blast/core/modules/social/sales/vali
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { checksSigner, type LaunchPayment } from "./launch-payment";
 import { launchBalanceFacts } from "./launch-facts.tsx";
-import { launchVerb, useLaunchEnd } from "./launch-end.tsx";
+import { launchPageDock, launchVerb, useLaunchEnd } from "./launch-end.tsx";
 import { cx, createSlots } from "../create/cx";
 import { BannerField } from "../create/BannerField";
-import { CoinMark, CrErr, CrField } from "../create/fields";
+import { CoinMark, CrErr, CrField, CrMessage } from "../create/fields";
 import { QuoteMark } from "../create/QuoteMark";
 import { FirstBuyBalance } from "./FirstBuyBalance";
 import { LaunchMarketCaps } from "./LaunchMarketCaps.tsx";
@@ -143,7 +143,7 @@ function PairRow({ form }: Readonly<{ form: Form }>) {
       <LaunchPair symbol={unit} coinType={draft.quote_type} open={picking} onOpen={() => setPicking(true)}
         disabled={locked || !form.rules.quotes.some(quote => quote !== draft.quote_type)} />
       <QuotePicker form={form} onClose={() => setPicking(false)} open={picking && !locked} />
-      <CrErr message={shown(form, "quote_type")} path="quote_type" />
+      <CrMessage><CrErr message={shown(form, "quote_type")} path="quote_type" /></CrMessage>
     </div>
   );
 }
@@ -189,7 +189,7 @@ export function LaunchCard({
   return (
     <form className={clsx(kitSlots.card, styles.card)} noValidate onSubmit={stay}>
       <LaunchMarketCaps state={state} rules={rules} />
-      <TransactionForm aria-label="Coin launch" {...end} action={{ onPress: launch, ...end.action, "data-launch": "" }}
+      <TransactionForm aria-label="Coin launch" dock={launchPageDock} {...end} action={{ onPress: launch, ...end.action, "data-launch": "" }}
         inputs={<>
           <IdentityRow form={form} ids={ids} key={state.draftId} onLogo={onLogo} />
           <PairRow form={form} key={"pair-" + state.draftId} />
@@ -205,11 +205,17 @@ export function LaunchCard({
   );
 }
 
+/** The first buy's part of the raise. Short whatever is typed: on a phone it shares half a line with the field's name. */
+function targetShare(percent: number): string {
+  if (percent > 100) return "Over target";
+  if (percent < 0.1) return "<0.1% of target";
+  return `${percent < 10 ? Math.floor(percent * 10) / 10 : Math.floor(percent)}% of target`;
+}
+
 function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: string }>) {
   const { state, issues } = form;
   const { first_buy: buy, graduation_target: target } = state.draft;
   const progress = buy > 0 && target > 0 && !issues.some(issue => issue.section === "buy" || issue.section === "curve");
-  const percent = progress ? buy / target * 100 : 0;
   return (
     <fieldset className={styles.settings} disabled={launchFirstBuyLocked(state) || state.checkingDraftEdit}>
       <div className={styles.buy}>
@@ -218,7 +224,7 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
             <label htmlFor={id}>First buy</label>
             {/* On the name's own line, so typing an amount moves nothing. */}
             <span className={styles.progress} id={id + "-progress"} role="status">
-              {progress ? <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{percent < 0.1 ? "<0.1" : Number(percent.toFixed(1))}% of target</span> : "Optional"}
+              {progress ? <span title={`Raise target: ${launchAmount(target)} ${unit}`}>{targetShare(buy / target * 100)}</span> : "Optional"}
             </span>
           </div>
           <span id={id + "-balance"}>
@@ -226,7 +232,7 @@ function FirstBuy({ form, id, unit }: Readonly<{ form: Form; id: string; unit: s
           </span>
         </div>
         <Field describedBy={`${id}-balance ${id}-progress`} form={form} id={id} label={`Your first buy in ${unit}`} path="first_buy" suf={<Unit symbol={unit} />} type="money" />
-        <CrErr message={shown(form, "first_buy")} path="first_buy" />
+        <CrMessage><CrErr message={shown(form, "first_buy")} path="first_buy" /></CrMessage>
       </div>
     </fieldset>
   );
@@ -248,7 +254,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
   const file = useRef<HTMLInputElement>(null);
   const logo = state.logoPreview ?? state.logoUrl;
   const logoLabel = logoAction(state);
-  const logoError = state.logoFailed ? "Upload the logo again." : shown(form, "logo");
+  const logoError = state.logoFailed ? "Upload again" : shown(form, "logo");
   return (
     <div className={styles.identity}>
       <fieldset className={styles.settings} disabled={locked}>
@@ -283,7 +289,7 @@ function IdentityRow({ form, ids, onLogo }: Readonly<{ form: Form; ids: string; 
             }}
             ref={file}
           />
-          <CrErr message={logoError} path="logo" />
+          <CrMessage><CrErr message={logoError} path="logo" /></CrMessage>
         </div>
         <div className={styles.names}>
           <CrField error={<CrErr message={shown(form, "name")} path="name" />} htmlFor={`${ids}-name`} label="Name">

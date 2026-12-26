@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, type ComponentPropsWithRef, type FocusEvent, type ReactNode } from "react";
 import clsx from "clsx";
 import { toast as sonner, Toaster, type ToastClassnames } from "sonner";
 
@@ -11,6 +11,9 @@ import { RouteLink as Link } from "./NavigationLink.tsx";
 import { showToast } from "./show-toast.tsx";
 import styles from "./Toasts.module.css";
 import { toastCopy } from "./toast-copy.ts";
+import { toastRegion } from "./toast-region.ts";
+
+export type ToastCoin = Readonly<{ coinType: string; symbol: string; iconUrl?: string | null }>;
 
 /**
  * Every toast on the site (FEATURE-MAP §18), on sonner (OA-28): one region, bottom right above the
@@ -26,8 +29,8 @@ import { toastCopy } from "./toast-copy.ts";
 export type ToastOptions = Readonly<{
   sub?: string;
   titleContent?: ReactNode;
-  /** The viewer's own transaction. `pending`: sent, and Sui does not show it yet. `side`: a trade, which sounds once confirmed. */
-  transaction?: Readonly<{ digest: string | null; status: "confirmed" | "pending"; side?: "buy" | "sell" }>;
+  /** The viewer's own transaction. `pending`: sent, and Sui does not show it yet. `side`: a trade, which sounds once confirmed. `coin`: what it traded. */
+  transaction?: Readonly<{ digest: string | null; status: "confirmed" | "pending"; side?: "buy" | "sell"; coin?: ToastCoin }>;
   /** A link that is not the transaction on the viewer's explorer, which `transaction` already gives. */
   href?: string;
   link?: string;
@@ -35,6 +38,8 @@ export type ToastOptions = Readonly<{
   /** `neutral`: a cancel, nothing happened and nothing failed; a muted info glyph, and it closes on its timer. */
   tone?: "error" | "pending" | "neutral";
   action?: Readonly<{ label: string; onClick: () => void }>;
+  /** Something to do with what is confirmed, beside its link: "Copy link" for a coin's new name. The message stays, and keeps its time. */
+  also?: Readonly<{ label: string; onClick: () => void }>;
   /** Milliseconds before it closes on its own, for an offer that must expire (an Undo); otherwise the tone decides. */
   life?: number;
   /**
@@ -43,6 +48,9 @@ export type ToastOptions = Readonly<{
    */
   onShown?: () => void;
 }>;
+
+/** The id of every message about a copy: a second try replaces the first, also when the first one failed. */
+export const COPY_TOAST = "copy-value";
 
 export type ShowToast = (title: string, options?: ToastOptions) => void;
 
@@ -62,8 +70,8 @@ export function ToastRoute({ show, children }: Readonly<{ show: ShowToast; child
   return <ToastContext value={show}>{children}</ToastContext>;
 }
 
-/** What the message of the viewer's own buy offers them beside its own `link`: `confirmed` once Sui shows the trade. */
-export type AfterBuyProps = Readonly<{ toastId: string; confirmed: boolean; link: ReactNode }>;
+/** What the message of the viewer's own buy offers them beside its link: `confirmed` once Sui shows the trade, `dismiss` closes the message. */
+export type AfterBuyProps = Readonly<{ coin: ToastCoin; confirmed: boolean; dismiss: () => void }>;
 type RenderAfterBuy = (props: AfterBuyProps) => ReactNode;
 const AfterBuyContext = createContext<RenderAfterBuy | null>(null);
 
@@ -72,9 +80,10 @@ const TOAST_CLASSES: ToastClassnames = { content: styles.contents, title: styles
 /** No hotkey: sonner's Alt+T would take focus from a field where macOS types "†". */
 const NO_HOTKEY: string[] = [];
 
-/** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` draws what is under the words of the viewer's own buys. */
+/** Hosts the toast region; the app shell mounts it once. `renderAfterBuy` stands beside the link of the viewer's own buys. */
 export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ children: ReactNode; renderAfterBuy?: RenderAfterBuy | null }>) {
   const outer = useContext(ToastContext);
+  useEffect(() => toastRegion.isUp(), []);
   if (outer !== noop) return children;
   return (
     <ToastContext value={showToast}>
@@ -84,7 +93,7 @@ export function ToastProvider({ children, renderAfterBuy = null }: Readonly<{ ch
           className={styles.toasts}
           customAriaLabel="Notifications"
           expand
-          gap={8}
+          gap={GAP}
           hotkey={NO_HOTKEY}
           position="bottom-right"
           toastOptions={{ unstyled: true, className: styles.toast, classNames: TOAST_CLASSES }}
@@ -112,12 +121,7 @@ function ToastLink({ href, label = "View transaction" }: Readonly<{ href: string
   );
 }
 
-/** The links of one message, side by side. */
-export function ToastLinks({ children }: Readonly<{ children: ReactNode }>) {
-  return <div className={styles.links}>{children}</div>;
-}
-
-/** An action that reads as one of the message's links. */
+/** An action that reads as the message's link, beside it. */
 export function ToastLinkButton(props: Omit<ComponentPropsWithRef<"button">, "className" | "onBlur" | "onFocus" | "style">) {
   return <BoardAction {...props} className={styles.link} onBlur={stopToasterFocusTracking} onFocus={stopToasterFocusTracking} surface="plain" />;
 }
@@ -129,18 +133,96 @@ function ToastGlyph({ tone, transaction }: ToastOptions) {
   return <span className={styles.tick}><CheckIcon /></span>;
 }
 
-/** What is under a message's words: its link, and in a buy's own message what comes after a buy. */
-function ToastFoot({ id, options: { href, link, transaction, tone } }: Readonly<{ id: number | string; options: ToastOptions }>) {
+/** What is under a message's words: its link and what goes beside it. In the message of the viewer's own buy that is what comes after one. */
+function ToastFoot({ href, link, transaction, tone, also, dismiss }: ToastOptions & Readonly<{ dismiss: () => void }>) {
   const renderAfterBuy = useContext(AfterBuyContext);
   const own = href ? <ToastLink href={href} label={link} /> : null;
-  if (!renderAfterBuy || transaction?.side !== "buy" || tone === "error") return own;
-  return renderAfterBuy({ toastId: String(id), confirmed: transaction.status === "confirmed", link: own });
+  if (also) return <div className={styles.links}>{own}<ToastLinkButton onClick={also.onClick}>{also.label}</ToastLinkButton></div>;
+  if (!own || !renderAfterBuy || transaction?.side !== "buy" || !transaction.coin || tone === "error") return own;
+  return <div className={styles.links}>{own}{renderAfterBuy({ coin: transaction.coin, confirmed: transaction.status === "confirmed", dismiss })}</div>;
 }
 
 /** Reports that the toast is on the page; one that takes the place of another has its own `onShown`, so it reports too. */
 function ReportShown({ onShown }: Readonly<{ onShown: () => void }>) {
   useEffect(onShown, [onShown]);
   return null;
+}
+
+/** Between two toasts, and between the lowest one and the button it clears. */
+const GAP = 8;
+
+/** What a message never covers: the coin page's Buy or Sell, and what a form in a drawer or sheet pays with its button. */
+const CLEARED = [["--over-button", "#coin-trade [data-trade]"], ["--over-foot", "[data-toast-clear]"]] as const;
+/** The boxes whose size says that one of those moved. */
+const CLEARED_BOXES = "#coin-trade, [data-toast-clear]";
+
+/**
+ * The messages keep their corner on a coin page, where Buy or Sell can stand in it: while they would cover that
+ * button they stand right over it. Measured, since the card's height and the window's decide where the button is.
+ */
+function clearTradeButton(list: HTMLElement): void {
+  for (const [over] of CLEARED) list.style.removeProperty(over);
+  const toasts = [...list.querySelectorAll<HTMLElement>('[data-sonner-toast]:not([data-removed="true"], [data-visible="false"])')];
+  const stack = list.getBoundingClientRect();
+  const top = stack.bottom - toasts.reduce((sum, toast) => sum + toast.offsetHeight + GAP, 0);
+  for (const [over, what] of CLEARED) {
+    for (const button of document.querySelectorAll(what)) {
+      const { width, left, right, top: above, bottom } = button.getBoundingClientRect();
+      if (width > 0 && right > stack.left && left < stack.right && bottom > top && above < stack.bottom) {
+        list.style.setProperty(over, `${Math.ceil(window.innerHeight - above) + GAP}px`);
+        break;
+      }
+    }
+  }
+}
+
+/**
+ * While a message shows, the button can come under it: the page scrolls, the window or the card changes size, a form
+ * slides in, or the trader opens another page. Looked at once a frame. Returns how to stop.
+ */
+function keepClear(list: HTMLElement): () => void {
+  let frame = 0;
+  let boxes: ReadonlySet<Element> = new Set();
+  const look = () => {
+    clearTradeButton(list);
+    const now = new Set(document.querySelectorAll(CLEARED_BOXES));
+    for (const box of boxes) if (!now.has(box)) sizes.unobserve(box);
+    for (const box of now) if (!boxes.has(box)) sizes.observe(box);
+    boxes = now;
+  };
+  const moved = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(look);
+  };
+  // A card that leaves with its page is a new size too, and the page says when the next one has its own.
+  const sizes = new ResizeObserver(moved);
+  sizes.observe(document.body);
+  window.addEventListener("scroll", moved, { capture: true, passive: true });
+  window.addEventListener("resize", moved);
+  window.addEventListener("transitionend", moved);
+  return () => {
+    cancelAnimationFrame(frame);
+    sizes.disconnect();
+    window.removeEventListener("scroll", moved, { capture: true });
+    window.removeEventListener("resize", moved);
+    window.removeEventListener("transitionend", moved);
+  };
+}
+
+const listOf = (words: HTMLElement | null) => words?.closest<HTMLElement>("[data-sonner-toaster]") ?? null;
+
+/** A message's words. On every render of them: a message that grows, or a second one, can reach the trade button too. */
+function ToastWords(props: ComponentPropsWithRef<"span">) {
+  const words = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const list = listOf(words.current);
+    if (list) clearTradeButton(list);
+  });
+  useEffect(() => {
+    const list = listOf(words.current);
+    return list ? keepClear(list) : undefined;
+  }, []);
+  return <span {...props} className={styles.text} ref={words} />;
 }
 
 /** Shared feedback with an error icon and recovery action when requested. */
@@ -159,18 +241,18 @@ export function ToastBody({
     return <>
       {report}
       <LoadingIndicator label={title} />
-      <span aria-hidden="true" className={styles.text}><b>{title}</b></span>
+      <ToastWords aria-hidden="true"><b>{title}</b></ToastWords>
     </>;
   }
   return (
     <>
       {report}
       <ToastGlyph {...options} />
-      <span className={styles.text}>
+      <ToastWords>
         <b>{toastCopy(options.titleContent ?? title)}</b>
         {options.sub ? <span>{toastCopy(options.sub)}</span> : null}
-        <ToastFoot id={id} options={options} />
-      </span>
+        <ToastFoot {...options} dismiss={dismiss} />
+      </ToastWords>
       {options.action ? (
         <BoardAction className={styles.retry} onBlur={stopToasterFocusTracking} onClick={() => { dismiss(); options.action?.onClick(); }} onFocus={stopToasterFocusTracking} surface="plain">
           {options.action.label}

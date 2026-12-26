@@ -102,3 +102,48 @@ test("while the trading code loads, the coin to get can still be chosen and noth
   assert.equal(on.length, 1 + EMPTY_VIEW.get.quickPicks.length);
   assert.equal(inputs.querySelector("input")!.readOnly, true);
 });
+
+test("a row of the coin list picks its coin, and its copy copies the whole address and picks nothing", async (t) => {
+  const mount = document.createElement("div");
+  mount.dataset.blastUi = "";
+  document.body.appendChild(mount);
+  const root = createRoot(mount);
+  const chosen: string[][] = [], copied: string[] = [];
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied.push(text); } } });
+  t.after(async () => {
+    await act(async () => root.unmount());
+    mount.remove();
+    if (clipboard) Object.defineProperty(navigator, "clipboard", clipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  });
+  const type = "0xc0de0000000000000000000000000000000000000000000000000000000000ff::usdc::USDC";
+  const picker = { side: "get", query: "usdc", chips: [], empty: false, groups: [{ id: "results", title: "Results", rows: [
+    { coin: { key: type, symbol: "USDC", name: "USD Coin", logo: "https://img.test/usdc.png", warning: "This is not the USDC listed on Blast" }, top: "$4.1K", sub: "+3%", dir: "up", label: "USDC, USD Coin, market cap $4.1K, +3%, unverified", current: false },
+  ] }] } as const;
+  await act(async () => root.render(<SwapDialog onAmount={none} onBack={none} onChoose={(...choice) => { chosen.push(choice); }} onDetailsOpen={none} onFlip={none} onOpenChange={none} onPick={none} onPreset={none} onPress={none} onQuery={none} onQueryEnter={none}
+    onSlippage={none} open view={{ ...EMPTY_VIEW, title: "Select coin", picker }} />));
+  const list = document.querySelector('[aria-label="Coin list"]')!;
+  assert.equal(list.textContent, "USDCUnverified · USD Coin$4.1K+3%");
+  assert.equal(list.querySelector("img")?.getAttribute("loading"), "lazy", "a long list fetches the pictures near the eye, not all of them");
+  await act(async () => list.querySelector<HTMLButtonElement>('button[aria-label="Copy USDC address 0xc0de…00ff::USDC"]')!.click());
+  assert.deepEqual([copied, chosen], [[type], []]);
+  await act(async () => list.querySelector<HTMLButtonElement>('button[aria-label^="USDC, USD Coin"]')!.click());
+  assert.deepEqual(chosen, [[type, "get"]]);
+});
+
+test("a form of its own that takes the amount's place opens at its top", async (t) => {
+  const mount = document.createElement("div");
+  mount.dataset.blastUi = "";
+  document.body.appendChild(mount);
+  const root = createRoot(mount);
+  t.after(async () => { await act(async () => root.unmount()); mount.remove(); });
+  const focused = t.mock.method(window.HTMLElement.prototype, "focus");
+  const render = (view: Parameters<typeof SwapDialog>[0]["view"]) => act(async () => root.render(<SwapDialog form={<button type="button">Buy allocation</button>} onAmount={none} onBack={none} onChoose={none} onFlip={none} onOpenChange={none} onPick={none} onPreset={none} onPress={none} onQuery={none} onQueryEnter={none}
+    onSlippage={none} onDetailsOpen={none} open view={view} />));
+  await render(SWAP_VIEWS.pickGet);
+  focused.mock.resetCalls();
+  await render(BUY_VIEW);
+  const form = focused.mock.calls.find(({ this: element }) => (element as HTMLElement).tabIndex === -1 && (element as HTMLElement).textContent === "Buy allocation");
+  assert.deepEqual(form?.arguments, [{ preventScroll: true }]);
+});

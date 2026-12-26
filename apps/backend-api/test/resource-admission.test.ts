@@ -288,6 +288,84 @@ for (const [name, maximum, path, method] of [
   });
 }
 
+test("a picture that finds no place waits for one, sixteen at a time, and a visitor who leaves makes room", async () => {
+  let work = deferred();
+  let owners = 0;
+  const { backend, relay } = fixture({
+    privateApi: {
+      siteOrigin,
+      async handle(request) {
+        if (new URL(request.url).pathname.endsWith("/share-image")) {
+          owners++;
+          trackRequestWork(work.promise);
+        }
+        return new Response("accepted");
+      },
+    },
+  });
+  const picture = async (signal?: AbortSignal) =>
+    consumed(await relay(new Request(siteOrigin + "/presale/synthetic/share-image", { signal })));
+  try {
+    assert.deepEqual([await picture(), await picture()], [200, 200]);
+    const visitor = new AbortController();
+    const gone = picture(visitor.signal).catch(() => "gone");
+    const waiting = Array.from({ length: 15 }, () => picture());
+    await pause(50);
+    const asked = performance.now();
+    assert.equal(await picture(), 503, "one more than may wait is refused");
+    assert.ok(performance.now() - asked < 1_000, "at once");
+    for (const [path, method] of [
+      ["/api/social/me", "GET"],
+      ["/api/social/trades/quote", "POST"],
+      ["/api/social/trades", "POST"],
+    ]) {
+      const response = await relay(new Request(siteOrigin + path, { method }));
+      assert.equal(await consumed(response), 200, `${path} is served while pictures wait`);
+    }
+    assert.equal(owners, 2, "a waiting picture is not drawn");
+    visitor.abort();
+    await gone;
+    waiting.push(picture());
+    work.resolve();
+    assert.deepEqual(new Set(await Promise.all(waiting)), new Set([200]));
+    assert.equal(owners, 18, "nothing is drawn for the visitor who left");
+    work = deferred();
+    assert.deepEqual([await picture(), await picture()], [200, 200], "both places are free again");
+  } finally {
+    work.resolve();
+    await backend.drain();
+  }
+});
+
+test("a quarter of a small copy's places may hold waiting pictures", async () => {
+  const work = deferred();
+  const { backend, relay } = fixture({
+    maxInflight: 16,
+    privateApi: {
+      siteOrigin,
+      async handle() {
+        trackRequestWork(work.promise);
+        return new Response("picture");
+      },
+    },
+  });
+  const picture = async () =>
+    consumed(await relay(new Request(siteOrigin + "/presale/synthetic/share-image")));
+  try {
+    assert.deepEqual([await picture(), await picture()], [200, 200]);
+    const answers: number[] = [];
+    const waiting = Array.from({ length: 5 }, async () => answers.push(await picture()));
+    await pause(50);
+    assert.deepEqual(answers, [503], "the fifth is refused at once");
+    work.resolve();
+    await Promise.all(waiting);
+    assert.deepEqual(answers, [503, 200, 200, 200, 200]);
+  } finally {
+    work.resolve();
+    await backend.drain();
+  }
+});
+
 test("private replay uses its own Redis connection while retaining the exact nonce identity", async () => {
   const keys: string[] = [];
   let nonce: string | undefined;

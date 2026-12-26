@@ -18,6 +18,7 @@ import { fixtureCoinType, fixtureTradeQuote, fixtureWallet, FIXTURE_USDC } from 
 import type { CommitSigner } from "../commit/commit-flow";
 import { sendTrade, WALLET_NOT_READY, type TradeSendDependencies } from "./trade-send";
 import { followTrade, showTapEnd, tradeCheck } from "./trade-settlement";
+import { inTurn } from "./trade-turns.ts";
 
 /**
  * R3-55 over R3-31: the trade kit's `send`, through the real `runTrade` and
@@ -97,6 +98,7 @@ function setup(options: Readonly<{ fee: "sponsored" | "wallet"; session?: boolea
   }) as typeof globalThis.fetch;
   const sponsored: CommitSigner = { fee: "sponsored", address: ADDRESS, signTransaction: async (bytes) => { signed.push(bytes); return "c2lnbmF0dXJl"; } };
   const deps: TradeSendDependencies = {
+    stillActive: () => true,
     api: { getAccessToken: async () => "privy-token", fetch },
     client: () =>
       ({
@@ -145,7 +147,7 @@ test("R3-55-AC-6: a sell submits the quote's token amount and minimum, and fills
   assert.deepEqual(options, {
     id: `trade:${built(quote, "blast", bytes).digest}`,
     sub: "KSTL → USDC · Cetus",
-    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed", side: "sell" },
+    transaction: { digest: built(quote, "blast", bytes).digest, status: "confirmed", side: "sell", coin: { coinType: quote.in_coin, ...COINS_SELL.in } },
   });
   assert.deepEqual(h.played, [], "the toast sounds, not the trade");
   assert.equal(h.moved(), 1, "the balances read again");
@@ -204,6 +206,77 @@ test("Blast not paying today: no sound, no toast, nothing recorded; the next sen
   const paid = await sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true });
   assert.equal(paid.status, "traded");
   assert.equal((h.calls.filter((call) => call.url === SOCIAL_TRADES_PATH).at(-1)?.body as Record<string, unknown>).accept_fee, true);
+});
+
+test("two buys paid with the same coin, pressed together: the second is built only once the first has landed", async () => {
+  const landed = Promise.withResolvers<void>();
+  const steps: string[] = [];
+  const buyer = (name: string) => {
+    const quote = buyQuote("blast");
+    const h = setup({ fee: "sponsored", create: () => { steps.push(`${name} built`); return { status: 201, body: built(quote, "blast", bytesFor(ADDRESS, SPONSOR)) }; } });
+    const { fetch } = h.deps.api;
+    const holding = (async (url: string | URL | Request, init?: RequestInit) => {
+      const answer = await fetch!(url, init);
+      if (String(url).endsWith("/settle")) {
+        if (name === "first") await landed.promise;
+        steps.push(`${name} landed`);
+      }
+      return answer;
+    }) as typeof globalThis.fetch;
+    return sendTrade({ ...h.deps, api: { ...h.deps.api, fetch: holding } }, { quote, coins: COINS_BUY });
+  };
+  const both = [buyer("first"), buyer("second")];
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(steps, ["first built"]);
+  landed.resolve();
+  assert.deepEqual((await Promise.all(both)).map(({ status }) => status), ["traded", "traded"], "one press each, and both filled");
+  assert.deepEqual(steps, ["first built", "first landed", "second built", "second landed"]);
+});
+
+test("a trade behind a wallet window left open is not sent after 45 seconds, and says why", async (t) => {
+  const limits: AbortController[] = [];
+  t.mock.method(AbortSignal, "timeout", () => {
+    const limit = new AbortController();
+    limits.push(limit);
+    return limit.signal;
+  });
+  const open = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => open.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  const waiting = sendTrade(h.deps, { quote: buyQuote("blast"), coins: COINS_BUY });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  for (const limit of limits) limit.abort(new DOMException("Too long", "TimeoutError"));
+  assert.deepEqual(await waiting, { status: "refused", code: "not_sent", message: "Another trade is still open in your wallet. Nothing was sent. Code: not_sent." });
+  assert.deepEqual([h.calls, h.signed], [[], []]);
+  open.resolve();
+  await before;
+});
+
+test("a trade whose person signed out or changed wallet while it waited is not built", async () => {
+  const landed = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => landed.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  let here = true;
+  const waiting = sendTrade(h.deps, { quote: buyQuote("blast"), canSubmit: () => here, coins: COINS_BUY });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  here = false;
+  landed.resolve();
+  await before;
+  assert.notEqual((await waiting).status, "traded");
+  assert.deepEqual([h.calls, h.signed], [[], []]);
+});
+
+test("a trade that pays its own fee waits for the wallet's SUI, not only for the coin it pays with", async () => {
+  const quote = buyQuote("wallet");
+  const h = setup({ fee: "wallet", session: true, create: () => ({ status: 201, body: built(quote, "wallet", bytesFor(ADDRESS, ADDRESS)) }) });
+  const suiBuy = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, ["0x2::sui::SUI"], () => suiBuy.promise);
+  const paying = sendTrade(h.deps, { quote, coins: COINS_BUY, acceptFee: true });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(h.calls, []);
+  suiBuy.resolve();
+  await before;
+  assert.equal((await paying).status, "traded");
 });
 
 test("the coins sheet's own key (one per quote, R3-33) is the trade's idempotency key; a fee prompt's second send keeps it", async () => {
@@ -492,7 +565,7 @@ test("an unreadable native SUI balance cannot claim zero funds or offer fee acce
   const result = await sendTrade({ ...h.deps, suiBalance: async () => null }, { quote, coins: CAPTURED_COINS });
   assert.equal(result.status, "refused");
   if (result.status === "refused") {
-    assert.match(result.message, /balance could not be checked/);
+    assert.match(result.message, /balance could not be checked.* Code: balance_unavailable\.$/);
     assert.doesNotMatch(result.message, /Not enough/);
   }
   assert.deepEqual([h.signed, h.executed, h.toasts], [[], [], []]);
@@ -518,19 +591,18 @@ test("a confirmed trade remains successful when display or balance refresh feedb
 });
 
 test("the words on the coin claim nothing the trade path did not say", () => {
-  const FALLBACK = "Quick Buy unavailable. Use Swap.";
+  const FALLBACK = "Open the coin to buy it.";
   const ends = (outcome: Parameters<typeof showTapEnd>[1], currentViewer = true) => {
     const said: unknown[] = [];
     showTapEnd((...end) => said.push(end.filter(Boolean)), outcome, currentViewer, FALLBACK);
     return said;
   };
-  const recheck = async () => "pending" as const;
-  assert.deepEqual(ends({ kind: "ok" }), [["confirmed"]]);
-  assert.deepEqual(ends({ kind: "ok", paid: "12.4 USDC → 5 SUI" }), [["confirmed", "12.4 USDC"]], "what left the wallet");
-  assert.deepEqual(ends({ kind: "ok", sent: true, recheck }), [], "followed until Sui answers");
-  assert.deepEqual(ends({ kind: "ok", sent: true }), [["unknown"]]);
+  const landed = { kind: "ok", sent: false, digest: "D" } as const;
+  assert.deepEqual(ends(landed), [["confirmed"]]);
+  assert.deepEqual(ends({ ...landed, paid: "12.4 USDC → 5 SUI" }), [["confirmed", "12.4 USDC"]], "what left the wallet");
+  assert.deepEqual(ends({ kind: "ok", sent: true, digest: "D", recheck: async () => "pending" }), [], "followed until Sui answers");
   assert.deepEqual(ends({ kind: "failed", message: "Price moved" }), [["failed", "Price moved"]]);
   assert.deepEqual(ends({ kind: "failed", message: "Couldn’t check", unsure: true }), [["unknown", "Couldn’t check"]]);
   assert.deepEqual(ends({ kind: "fallback" }), [["failed", FALLBACK]]);
-  assert.deepEqual(ends({ kind: "ok" }, false), [["unknown"]], "another account is here now");
+  assert.deepEqual(ends(landed, false), [["unknown"]], "another account is here now");
 });

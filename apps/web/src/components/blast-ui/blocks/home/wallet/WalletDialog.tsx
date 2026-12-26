@@ -46,7 +46,7 @@ export function WalletDialog({ open, onOpenChange, tab, onTab, activeWallet, chi
   const offered = useContext(WalletTabs);
   return (
     <KitDialog onOpenChange={onOpenChange} open={open}>
-      <KitDialogPopup className={clsx(kitSlots.walletDialog, tab === "bridge" && styles.bridge)} finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
+      <KitDialogPopup className={clsx(kitSlots.walletDialog, styles.dialog, tab === "bridge" && styles.bridge)} finalFocus={finalFocus} id="wal-sheet" initialFocus={focusTab}>
         <KitDialogTitle hidden>{WALLET_TAB_LABEL[tab]}</KitDialogTitle>
         <KitDialogHeader className={kitSlots.walletHeader}>
           <SegTabs aria-label="Wallet" className={kitSlots.walletTabs} items={TABS.filter(({ value }) => offered.includes(value))} onValueChange={onTab} value={tab} />

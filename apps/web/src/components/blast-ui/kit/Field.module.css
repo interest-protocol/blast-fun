@@ -79,7 +79,7 @@
 }
 /* The dollars claim one width whatever they read, so a new figure never moves the choices: beside them, or under them on a narrow phone. */
 :global([data-blast-ui] .k-amt-sub):has(> .open) { flex-wrap: wrap; gap: 0 .5rem; }
-:global([data-blast-ui] .k-amt-sub):has(> .open) > :first-child { flex: 1 0 5rem; min-block-size: 1.25rem; }
+:global([data-blast-ui] .k-amt-sub) > :first-child:has(~ .open) { flex: 1 0 5rem; min-block-size: 1.25rem; }
 [data-blast-ui] .open.open > button {
   min-inline-size: 2.75rem;
   height: 2.25rem;

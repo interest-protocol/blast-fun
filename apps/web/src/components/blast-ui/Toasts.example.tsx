@@ -33,10 +33,18 @@ const examples: KitExample[] = [
         title="Bought 47,566 MOON for 10 SUI"
         options={{
           titleContent: <TradeFill verb="Bought" first={{ amount: "47,566", symbol: "MOON" }} second={{ amount: "10", symbol: "SUI", coinType: "0x2::sui::SUI" }} />,
-          transaction: { digest, status: "confirmed", side: "buy" },
+          transaction: { digest, status: "confirmed", side: "buy", coin: { coinType: "moon", symbol: "MOON" } },
         }}
       />
     ),
+  },
+  {
+    // A name bought on the coin page: its window is closed, and its link is one press away.
+    id: "toast-transaction-name",
+    title: "Transaction toast of a coin's name",
+    frame: "both",
+    height: 300,
+    render: () => <LiveToast title="You own nova" options={{ sub: "blast.fun/coin/nova", transaction: { digest, status: "confirmed" }, also: { label: "Copy link", onClick: () => undefined } }} />,
   },
   {
     id: "toast-transaction-pending",

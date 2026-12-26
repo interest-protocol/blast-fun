@@ -6,7 +6,7 @@ import { displayPriceOf } from "@blast/core/modules/social/prices/test-sui.ts";
 import { optionalWithinBudget } from "@blast/server/modules/social/optional-source.ts";
 
 import type { FactsRow, HomeReadContext } from "./coins.ts";
-import { readDexVolumes } from "./dex-volume.ts";
+import { readDexVolumes, recentVolumeOf } from "./dex-volume.ts";
 import { liquidityOf, readTrackedLiquidity, trackedLiquidityOf } from "./pool-liquidity.ts";
 import type { HomeBounds } from "./sql.ts";
 
@@ -89,10 +89,7 @@ export async function readAppHomeMetrics(
     return {
       ...(row && holderFields(row, marketCheckpoint, marketClockMs)),
       ...(pool && { pool_liquidity: pool }),
-      ...(recent && { volume_5m: {
-        usd: recent.volume.usd, usd_complete: recent.volume.usd_complete,
-        market_checkpoint: recent.swaps.market_checkpoint, as_of_ms: recent.swaps.to_ms,
-      } }),
+      ...(recent && { volume_5m: recentVolumeOf(recent) }),
     };
   };
 }

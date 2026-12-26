@@ -26,7 +26,7 @@
 .setting:has(> :last-child > [role="switch"]) { flex-wrap: nowrap; }
 /* A name and its field always share a line. The choices end that line too, one width in every setting so the fields line up; a narrow form puts only them on the next. */
 .setting:has(> :last-child > :nth-child(2)) { gap: var(--blast-space-2); }
-.setting:has(> :last-child > :nth-child(2)) > :first-child { flex: 1 0 auto; min-inline-size: 0; }
+.setting > :first-child:has(+ :last-child > :nth-child(2)) { flex: 1 0 auto; min-inline-size: 0; }
 .setting > :last-child:has(> :nth-child(2)) { display: contents; }
 .setting > :last-child > :nth-child(2):last-child { min-inline-size: 11.75rem; justify-content: space-between; }
 
@@ -60,9 +60,16 @@
 
 [data-blast-ui] .toggle.toggle.toggle { --control-pad-start: 0; --control-pad-end: 0; inline-size: calc(100% - 2 * var(--amount-inset)); max-inline-size: none; margin-inline: var(--amount-inset); color: var(--muted); font-size: .8125rem; }
 
-/* What went wrong, always here: red, centered, right above the button. It takes no room until there is something to say. */
+/* The message and the button. The form picks the side where the button stays put (`useStillButton`). */
+.end { display: flex; flex-direction: column; reading-flow: flex-visual; }
+.end > * { min-inline-size: 0; }
+.end[data-said="none"] > :first-child { display: none; }
+.end[data-said="under"] > :first-child { order: 1; }
+
+/* What went wrong: red, centered, at the button. It takes no room until there is something to say. */
 .message { position: relative; }
 .message > div { padding-block-end: var(--blast-space-3); color: var(--muted); font-size: .8125rem; line-height: 1.25rem; text-align: center; text-wrap: balance; overflow-wrap: anywhere; }
+.end[data-said="under"] .message > div { padding-block: var(--blast-space-3) 0; }
 .message > [data-failed] { color: var(--down); }
 /* On its way out it holds no room, so the button is already moving back over its place. */
 .message > .leaving { position: absolute; inset-inline: 0; inset-block-start: 0; }

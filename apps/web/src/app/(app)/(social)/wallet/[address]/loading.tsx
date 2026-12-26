@@ -22,7 +22,7 @@ export default function WalletLoading() {
       byline={<span className={styles.pendingByline}><SkeletonText>Copy address</SkeletonText></span>}
     />}>
       <div className={styles.overview}>
-        <ProfileRecordCard hidden={false} period={month} pnl={loading} wallet />
+        <ProfileRecordCard hidden={false} period={month} pnl={loading} />
         <ActivityTabs section="trades" select={() => {}}><TradesFrame pending /></ActivityTabs>
       </div>
     </ProfileBoard>

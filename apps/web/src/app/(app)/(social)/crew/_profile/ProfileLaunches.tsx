@@ -12,7 +12,7 @@ import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList, NoMatches, RowTime } from "#web/components/blast-ui/DataList.tsx";
 import { useListSearch } from "#web/components/blast-ui/use-list-search.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
-import { useCoinMarkets } from "#web/components/social/coin-home/use-coin-markets.ts";
+import { capOf, useCoinMarkets } from "#web/components/social/coin-home/use-coin-markets.ts";
 import { fetchWalletLaunches } from "#web/components/social/profile/wallet-page-client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -24,11 +24,6 @@ type Launch = z.infer<typeof walletLaunchesSchema>["launches"][number];
 /** A coin on its own pool has graduated, whichever launch it came from. */
 function graduated(market: HomeCoin | undefined) {
   return market !== undefined && market.lifecycle === "migrated" && (market.curve == null || market.curve.lifecycle === "migrated");
-}
-
-function capOf(market: HomeCoin | undefined) {
-  const cap = Number(market?.mobile_market?.market_cap_usd ?? market?.fdv_usd ?? 0);
-  return cap > 0 ? cap : null;
 }
 
 function LaunchRow({ launch, market, nowMs }: Readonly<{ launch: Launch; market: HomeCoin | undefined; nowMs: number }>) {

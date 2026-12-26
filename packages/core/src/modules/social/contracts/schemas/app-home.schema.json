@@ -1801,6 +1801,10 @@
             "usd"
           ],
           "additionalProperties": false
+        },
+        "allowlisted": {
+          "description": "A presale: whether it has an allowlist, whose wallets alone can join, or join before anyone else. Absent for any other coin and from older servers.",
+          "type": "boolean"
         }
       },
       "required": [

@@ -35,6 +35,8 @@ import { launchDeployment, launchRulesForClient, readLaunchRules } from "@blast/
 import type { LaunchStepPlan } from "@blast/server/modules/social/launch/store.ts";
 import { launchFeeMistAt, postQuantumTermsAt, readSalePrice, type SaleProduct } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { createPostQuantumPublisher, readWorkerHandoff, readWorkerPublication } from "./post-quantum.ts";
+import { waitForStep } from "@blast/server/modules/social/route-kit/after-step.ts";
+import { readOwnedObjectRefs } from "@blast/server/modules/social/route-kit/owned-refs.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { blastWalletOf } from "@blast/server/modules/social/coins/runtime.ts";
 import { socialTradeChain, socialTradeQuoteKey, socialTradeRouter } from "@blast/server/modules/social/trades/runtime.ts";
@@ -190,9 +192,7 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
       async ownedObjectRefs(objectIds, signal) {
         const client = createNode();
         if (!client) throw new LaunchStepError("launch_node_unconfigured");
-        const { objects } = await withNamedSuiErrors(client.core.getObjects({ objectIds: [...objectIds], signal }));
-        return objects.map((object) => object instanceof Error || object.owner.$kind !== "AddressOwner" ? null
-          : { object_id: object.objectId, version: object.version, digest: object.digest, owner: object.owner.AddressOwner });
+        return readOwnedObjectRefs(client, objectIds, signal);
       },
       /**
        * What the creating wallet holds of one coin, or null when the node
@@ -209,6 +209,11 @@ export function socialLaunchRoutes(): SocialLaunchRoutes {
         } catch {
           return null;
         }
+      },
+      async stepShown(digest, signal) {
+        const client = createNode();
+        if (!client) throw new LaunchStepError("launch_node_unconfigured");
+        await waitForStep(client, digest, signal);
       },
       async preparePublication(transaction) {
         const client = createNode();

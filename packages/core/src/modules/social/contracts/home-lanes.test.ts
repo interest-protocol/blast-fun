@@ -430,6 +430,8 @@ test("a raising presale's lane coin carries its raise and opening; a migrated on
   const raising = homeLaneCoinSchema.parse(homeLaneCoinOf(presale, 0, "24h", opened + 5));
   assert.deepEqual(raising.r, ["73100000000", "100000000000", 41, opened, opened + 86_400_000]);
   assert.deepEqual([raising.born, raising.g, raising.s.p, raising.sale], [opened, undefined, 7_310, presale.presale_id]);
+  const mark = (allowlisted?: boolean) => homeLaneCoinSchema.parse(homeLaneCoinOf({ ...presale, allowlisted }, 0, "24h", opened + 5)).al;
+  assert.deepEqual([mark(true), mark(false), mark()], [1, 0, undefined], "an older server's sale does not say whether it has an allowlist");
   const migrated = homeLaneCoinSchema.parse(homeLaneCoinOf({ ...presale, lifecycle: "migrated", launched_ms: opened + 90_000_000, progress_bps: null }, 0, "24h", opened + 90_000_001));
   assert.deepEqual([migrated.r, migrated.born, migrated.g], [undefined, opened + 90_000_000, opened + 90_000_000]);
   const moved = (change_24h_bps: number) => homeLaneCoinSchema.parse(homeLaneCoinOf({ ...presale, change_24h_bps }, 0, "24h", opened + 5)).s.c;

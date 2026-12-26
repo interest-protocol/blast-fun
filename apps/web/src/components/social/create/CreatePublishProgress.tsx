@@ -2,13 +2,13 @@
 
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { MainAction } from "#web/components/blast-ui/kit/MainAction.tsx";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { SheetCta } from "#web/components/blast-ui/Sheet.tsx";
 import { CheckIcon } from "#web/components/blast-ui/Icons.tsx";
+import { newPresaleHref } from "#web/components/presale-pages/new-presale.ts";
 import { shownPresaleFee, type CreateState } from "./create-store";
 import { CreateLaunchScene } from "./CreateLaunchScene";
-import { LaunchFlight } from "./LaunchFlight";
 import { draftQuote } from "@blast/core/modules/social/create/model.ts";
 import { cx, createSlots } from "./cx";
 import { PRESALE_SIGN_STEPS, presaleFeeText, presaleSignLabel, publishOffLine, publishOffReason } from "./create-review-model";
@@ -25,21 +25,16 @@ const TITLES = ["A coin is born.", "Making it official.", "Building your launch.
 
 /** The scene advances only when the publish flow reports its next real operation. */
 export function CreatePublishProgress({ state, onRetry }: Readonly<{ state: CreateState; onRetry?: () => void }>) {
-  const [portal, setPortal] = useState<HTMLElement | null>(null);
-  const title = useCallback((node: HTMLHeadingElement | null) => {
-    // Inside the scrim so the viewport flight stays above its blur and the sheet.
-    setPortal(node?.closest<HTMLElement>("[data-sheet-scrim], [data-blast-ui]") ?? null);
-  }, []);
+  const title = useRef<HTMLHeadingElement>(null);
   const published = state.publishedPresaleId !== null;
   const paused = state.publishError !== null;
   const stage = published ? 3 : STAGES[state.publishProgress ?? ""] ?? -1;
   const resuming = state.publishProgress === null && !published;
   const { heading, detail } = launchCopy(state, stage, published, paused, resuming);
 
-  useEffect(() => { portal?.querySelector<HTMLElement>("#cr-review-title")?.focus({ preventScroll: true }); }, [portal]);
+  useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
 
   return <>
-    <LaunchFlight active={published} portal={portal} />
     <div className={cx("cr-launch")} data-stage={stage} data-paused={paused || resuming} data-published={published}>
       <span className={cx("cr-launch-eyebrow")}>${state.draft.symbol} · Sui mainnet</span>
       <CreateLaunchScene logo={state.logoPreview ?? state.logoUrl} name={state.draft.name} published={published} quoteSymbol={draftQuote(state.draft).symbol} stage={stage} symbol={state.draft.symbol} venue={state.draft.venue} />
@@ -47,7 +42,8 @@ export function CreatePublishProgress({ state, onRetry }: Readonly<{ state: Crea
         <h2 className={cx("cr-launch-title")} id="cr-review-title" ref={title} tabIndex={-1}>{heading}</h2>
         {detail ? <p>{detail}</p> : null}
       </div>
-      {paused && state.publishCancelled ? <p className={cx("cr-launch-error")} key="cancelled" role="status"><DiagnosticText message={state.publishError!} /></p>
+      {/* A no in the wallet is said on the button; only a screen reader needs the line as well. */}
+      {paused && state.publishCancelled ? <p className="sr-only" key="cancelled" role="status"><DiagnosticText message={state.publishError!} /></p>
         : paused ? <p className={cx("cr-launch-error")} key="error" role="alert"><DiagnosticText message={state.publishError!} /></p> : null}
       <div className={cx("cr-launch-list")}>
         <h3 id="cr-publish-steps">Publishing steps</h3>
@@ -69,7 +65,7 @@ export function CreatePublishProgress({ state, onRetry }: Readonly<{ state: Crea
 }
 
 function launchCopy(state: CreateState, stage: number, published: boolean, paused: boolean, resuming: boolean) {
-  if (published) return { heading: "Your presale is published.", detail: `${state.draft.name.trim()} has landed. Your presale page is ready to share.` };
+  if (published) return { heading: "Your presale is live.", detail: "Opening its page…" };
   // Paused: no subtitle. The error says what failed, the note says progress is saved, and the button says what happens next.
   if (paused) return { heading: stage === 3 ? "Your presale is on-chain." : "Let’s finish this.", detail: null };
   // A running stage has no subtitle: the step list says what is in progress (TS-2).
@@ -89,9 +85,14 @@ function publishNote(waiting: boolean, stage: number, failed: boolean, fee: bigi
 
 const publishStep = (stage: number) => stage >= 3 ? "Finalizing coin…" : "Publishing on Sui…";
 
+function retryVerb(stage: number, cancelled: boolean): string {
+  if (stage === 3) return "Retry finalization";
+  return cancelled ? "Cancelled. Resume publishing" : "Resume publishing";
+}
+
 function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState; stage: number; onRetry?: () => void }>) {
   if (state.publishedPresaleId) return <SheetCta className={cx(createSlots.launchAction)}>
-    <KitButtonLink block href={`/presale/${state.publishedPresaleId}`} intent size="xl" variant="primary">View presale</KitButtonLink>
+    <KitButtonLink block href={newPresaleHref(state.publishedPresaleId)} intent size="xl" variant="primary">View presale</KitButtonLink>
   </SheetCta>;
   const waiting = state.publishProgress !== null && state.publishError === null;
   const reasons = state.publish.available ? null : state.publish.reasons;
@@ -105,7 +106,7 @@ function PublishFooter({ state, stage, onRetry }: Readonly<{ state: CreateState;
     <MainAction
       block={reasons && { reason: publishOffReason(reasons) }}
       onPress={() => onRetry?.()}
-      verb={stage === 3 ? "Retry finalization" : "Resume publishing"}
+      verb={retryVerb(stage, state.publishCancelled)}
       waiting={!onRetry}
       working={waiting ? publishStep(stage) : null}
     />

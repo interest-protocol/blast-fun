@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 import { dismissToast } from "./toast-actions.ts";
 import { showToast } from "./show-toast.tsx";
-import { ToastLinkButton, ToastLinks, ToastProvider, type ToastOptions } from "./Toasts.tsx";
+import { ToastLinkButton, ToastProvider, type ToastOptions } from "./Toasts.tsx";
 
 const ID = "catalog-toast";
 
@@ -14,5 +14,5 @@ export function LiveToast({ title, options, afterBuy }: Readonly<{ title: string
     showToast(title, { ...options, id: ID, life: Infinity });
     return () => dismissToast(ID);
   }, [title, options]);
-  return <ToastProvider renderAfterBuy={afterBuy ? ({ link }) => <ToastLinks>{link}<ToastLinkButton>{afterBuy}</ToastLinkButton></ToastLinks> : null}>{null}</ToastProvider>;
+  return <ToastProvider renderAfterBuy={afterBuy ? () => <ToastLinkButton>{afterBuy}</ToastLinkButton> : null}>{null}</ToastProvider>;
 }

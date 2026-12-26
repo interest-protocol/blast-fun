@@ -12,109 +12,27 @@
   gap: 1.0625rem;
 }
 
+/* How far the raise is, then the form. The button is the form's own end; a window keeps it in reach on its bottom edge. */
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 0.8125rem;
+  gap: 1rem;
 }
+.trade.trade.trade > .panel { flex: none; margin-bottom: 0; }
+
+/* The coin window has one height: the form scrolls between its head and its button. The padding is room for focus rings. */
+.windowRead { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.panel.window { flex: 1; min-height: 0; margin: -0.25rem -0.25rem 0; padding: 0.25rem 0.25rem 0; overflow: hidden auto; overscroll-behavior: contain; }
+.window > * { flex-shrink: 0; }
+.window > [data-transaction-form] { flex: 1 0 auto; }
+.windowDock { position: sticky; bottom: 0; z-index: 2; padding-block: 0.75rem 0.25rem; background: linear-gradient(to bottom, transparent, var(--card) 0.75rem); }
+
+/* What the trader already has in the sale: the one raised part of the form, so it is found at a glance. */
+.held { --amount-inset: 0.875rem; padding-block: 0.625rem; border-radius: var(--r-sm); background: var(--raised); }
 
 .readNotice { display: grid; gap: 0.875rem; padding: 1.25rem; border: 1px solid var(--hair); border-radius: var(--r-sm); background: var(--raised); }
 .readNotice p { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
 .readNotice button { justify-self: start; }
-
-/* ----- the amount ----- */
-
-/* Open on the panel, as every trade form: no box, only a line under the figure while it is typed. */
-.amt {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.amtTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.amtTop label, .amtTop > span {
-  font-size: 0.8125rem;
-  font-weight: 400;
-  color: var(--muted);
-}
-
-/* The amount and payment coin share one row. */
-.amtRow {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-.amtInput {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  font-size: 2.125rem;
-  font-weight: 600;
-  letter-spacing: -.045em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-
-.amtFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  min-height: 1.25rem;
-  font-size: 0.8125rem;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* ----- the terms ----- */
-
-.terms {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4375rem;
-  font-size: 0.8125rem;
-}
-.terms > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
-  align-items: baseline;
-  gap: 0.5rem;
-}
-.terms dt small { display: block; font-size: 0.75rem; }
-.terms dd { overflow-wrap: anywhere; }
-.commitTerms { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
-.terms dt { color: var(--muted); }
-.terms dd {
-  margin: 0;
-  font-weight: 600;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.num { font-variant-numeric: tabular-nums; }
-
-/* Why blasting is off (OA-13: the reference draws no such line in the panel;
- * Create's review has the same one, in the same tone, above a disabled CTA). */
-.note {
-  margin: 0;
-  padding: 0.6875rem 0.8125rem;
-  border-radius: var(--r-sm);
-  background: var(--raised);
-  font-size: 0.8125rem;
-  line-height: 1.45;
-  color: var(--ink-2);
-}
-
-.note[data-commit-pending] { overflow-wrap: anywhere; }
 
 /* ----- the dialog around it (§11) ----- */
 
@@ -180,36 +98,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.facts {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-}
-.facts > div {
-  padding: 0.8125rem 0.9375rem;
-  border-radius: var(--r-sm);
-  background: var(--raised);
-  display: flex;
-  flex-direction: column;
-  gap: 0.1875rem;
-  min-width: 0;
-}
-.facts span {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.facts b {
-  overflow-wrap: anywhere;
-  font-size: 0.9375rem;
-  font-weight: 600;
-  letter-spacing: -.02em;
-  font-variant-numeric: tabular-nums;
-}
-.facts small {
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-
 .via {
   display: flex;
   align-items: center;
@@ -226,131 +114,10 @@
   color: var(--ink-2);
 }
 
-/* The quiet footer link: next to a primary action, in the Blast dialog. */
-.sheetLink {
-  min-height: max(44px, 2.75rem);
-  border-radius: var(--r-button);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.25rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: var(--ink-2);
-  text-underline-offset: 0.1875rem;
-  transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std);
-}
-.sheetLink svg { width: 1rem; height: 1rem; }
-@media (hover: hover) {
-  .sheetLink:hover { color: var(--ink); text-decoration: underline; }
-}
-[data-blast-ui] .sheetLink:focus-visible { outline: 0.125rem solid var(--ink-2); outline-offset: 0.1875rem; box-shadow: none; }
-.sheetLink:active { transform: scale(.97); } /* OA-31: the gate's `.sheet-link:active` */
-
-/* A press under reduced motion dips instead of scaling (OA-31). */
-@media (prefers-reduced-motion: reduce) {
-  .sheetLink:active { transform: none; opacity: .7; }
-}
-
 @media (max-width: 760px) {
-  /* The three facts stay side by side in every stage of a sale. */
-  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.375rem; }
-  .facts > div { padding: 0.625rem 0.5rem; }
-  .facts b { font-size: 0.8125rem; }
   /* The coin stands beside the close button, on its line: the two centres meet. */
   .mhead { margin-block: -0.4375rem 0; padding-inline: 2.875rem 0; }
   .mhead .t b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .mhead .t > span { flex-wrap: wrap; overflow-wrap: normal; }
   .legend { flex-wrap: wrap; }
 }
-/* Under 360px a third of the sheet is too narrow for one word. */
-@media (max-width: 359px) { .facts { grid-template-columns: 1fr; } }
-
-.paymentCoin { display: inline-flex; align-items: center; gap: 0.5rem; flex: none; height: max(44px, 2.75rem); max-width: 45%; min-width: 0; border: 0; border-radius: var(--r-button); padding: 0.25rem 0.5rem; background: var(--chip); color: var(--ink); font: inherit; font-size: 1rem; font-weight: 600; overflow: hidden; }
-.paymentCoin > svg { width: 1rem; height: 1rem; flex: none; transform: rotate(90deg); }
-.paymentCoin > span, .currencyChoice > span { min-width: 0; overflow: hidden; }
-.paymentCoin > [data-ui-label] > span > span:last-child > :is(b, span),
-.currencyChoice > [data-ui-label] > span > span:last-child > :is(b, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.paymentCoin:has(select) { padding: 0; }
-.paymentCoin > select { min-height: max(44px, 2.75rem); max-width: 100%; border: 0; padding: 0.5rem 0.75rem; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.amtFoot > span:last-child { margin-left: auto; text-align: right; }
-/* Paid with another coin, what the swap brings has its own line from the start, so the percents stay put when it arrives. */
-.amtFoot > span[data-routed] { flex: 1 0 100%; min-block-size: 1.25rem; }
-
-/* Buy keeps the decision between persistent navigation and one purchase action. */
-.purchaseRead { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.panel.purchase { flex: 1; min-height: 0; gap: 0; }
-.purchaseBody { display: flex; flex-direction: column; flex: 1; min-height: 0; gap: 0.75rem; overflow-y: auto; overscroll-behavior: contain; padding: 0.25rem 0.25rem 1rem; margin: -0.25rem -0.25rem 0; scrollbar-gutter: stable; }
-.purchaseBody > * { flex-shrink: 0; }
-.context { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.5; }
-.purchase .amtRow { gap: 0.75rem; }
-.purchase .amtInput { font-size: 2.25rem; line-height: 1.2; letter-spacing: -.035em; }
-.currencyChoice { position: relative; display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; max-width: 55%; border-radius: var(--r-button); }
-.currencyChoice[data-selectable], button.currencyChoice { height: max(44px, 2.75rem); padding: 0.25rem; background: var(--chip); flex: none; }
-.currencyChoice > select { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-.currencyChoice:focus-within { box-shadow: var(--field-focus); }
-.currencyChoice > svg { width: 1rem; height: 1rem; flex: none; transform: rotate(90deg); }
-.currencyChoice:has(select:disabled) { opacity: .5; }
-.allocation { display: flex; flex-direction: column; gap: 0.75rem; padding-block: 0.75rem; }
-.allocationHeading { display: flex; flex-direction: column; gap: 0.25rem; }
-.allocationHeading > span { font-size: 0.875rem; font-weight: 500; color: var(--muted); }
-.estimate { font-size: 1.75rem; font-weight: 600; letter-spacing: -.025em; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.allocationHeading small { font-size: 0.875rem; line-height: 1.4; color: var(--muted); }
-.purchase .terms { gap: 0.5rem; font-size: 0.875rem; }
-.purchase .terms > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 0.5rem; align-items: baseline; }
-.purchase .terms dd { overflow-wrap: anywhere; }
-.purchaseFooter { flex: none; display: flex; flex-direction: column; gap: 0.75rem; padding-top: 0.75rem; background: var(--card); }
-.purchaseFooter p { margin: 0; font-size: 0.875rem; line-height: 1.4; color: var(--ink-2); text-align: center; }
-.disclosure { padding: 0.25rem 0; font-size: 0.875rem; }
-.disclosure summary { display: flex; align-items: center; gap: 0.5rem; min-height: max(44px, 2.75rem); cursor: pointer; font-weight: 600; list-style: none; }
-.disclosure summary::-webkit-details-marker { display: none; }
-.disclosure summary > svg { margin-left: auto; width: 1.125rem; height: 1.125rem; flex: none; transform: rotate(90deg); }
-.disclosure[open] summary > svg { transform: rotate(-90deg); }
-.disclosure[open] summary { margin-bottom: 0.75rem; }
-.detailsLink { align-self: flex-start; font-size: 0.875rem; font-weight: 500; color: var(--ink-2); padding-block: 0.5rem; text-underline-offset: 0.25rem; }
-@media (hover:hover) and (pointer:fine) { .detailsLink:hover { text-decoration: underline; } }
-.optional { color: var(--muted); padding-top: 0.75rem; }
-.optional summary { font-weight: 400; flex-wrap: wrap; }
-.optional summary > span { font-size: 0.875rem; }
-.optional > :not(summary):last-child { margin-top: 0.75rem; }
-@media (max-width: 380px) {
-  .purchase .amtInput { font-size: 2rem; }
-  .purchase .estimate { font-size: 1.625rem; }
-  .purchaseFooter p { text-align: left; }
-}
-
-.receipt { display: flex; flex-direction: column; align-items: center; gap: 1.25rem; padding: 1.25rem 0 0.25rem; text-align: center; }
-.receiptCheck { position: relative; display: grid; place-items: center; width: 3.25rem; height: 3.25rem; border-radius: 50%; background: var(--pink-soft); color: var(--pink); opacity: 1; transform: scale(1); transition: opacity var(--t2) var(--ease), transform var(--t3) var(--ease); }
-.receiptCheck::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--hair-2); border-radius: inherit; opacity: 0; transform: scale(1.55); transition: opacity var(--t3) var(--ease), transform var(--t3) var(--ease); pointer-events: none; }
-.receiptCheck svg { width: 1.625rem; height: 1.625rem; clip-path: inset(0); transition: clip-path var(--t2) var(--ease) 40ms; }
-.receipt h2 { margin: 0; font-family: var(--display); font-size: 1.75rem; font-weight: 700; letter-spacing: -.5px; }
-.receipt p { margin: 0; color: var(--muted); font-size: 0.9375rem; line-height: 1.6; overflow-wrap: anywhere; }
-.receipt strong { color: var(--ink); font-weight: 600; }
-.receiptActions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.625rem; width: 100%; margin-top: 0.25rem; }
-@starting-style {
-  .receiptCheck { opacity: .4; transform: scale(.9); }
-  .receiptCheck::before { opacity: .55; transform: scale(.9); }
-  .receiptCheck svg { clip-path: inset(0 100% 0 0); }
-}
-@media (prefers-reduced-motion: reduce) { .receiptCheck, .receiptCheck::before, .receiptCheck svg { transition: none; } }
-:global(html[data-blast-input="keyboard"]) .receiptCheck,
-:global(html[data-blast-input="keyboard"]) .receiptCheck::before,
-:global(html[data-blast-input="keyboard"]) .receiptCheck svg { transition: none; }
-
-/* The summary and form scroll together under the coin's head; the action and refund terms own their space. With
-   no room left for the form between them (a small phone with its keyboard open) the whole sheet scrolls instead, and
-   a field in use leaves room for the action. */
-.trade.trade:has(.dialogPanel) { height: min(56.25rem, calc(var(--sheet-viewport-height, 100dvh) - 2.625rem)); overflow: hidden auto; padding-bottom: 0; scroll-padding-block-end: 10rem; }
-.trade.trade.trade > .dialogPanel { flex: 1 0 16rem; min-height: 0; margin-bottom: 0; }
-.dialogPanel .purchaseBody { gap: 1.0625rem; padding-top: 0.25rem; scroll-padding-block: 0.5rem; }
-.dialogPanel > :last-child { position: static; flex-shrink: 0; gap: 0.75rem; margin-top: 0; }
-@media (max-width: 760px) {
-  .trade.trade:has(.dialogPanel) { height: calc(var(--sheet-viewport-height, 100dvh) * .92); }
-}
-
-.balance { margin-left: auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }
-.amtTop .balance[data-tone="down"] { color: var(--down); }
-
-:global([data-sale-transition]) :global(.side-box) .disclosure { border: 0; padding-top: 0; }
-:global([data-sale-transition]) :global(.side-box) .note { border-radius: var(--r-button); }
-:global([data-sale-transition]) :global(.side-box) .commitTerms { font-size: 0.8125rem; }

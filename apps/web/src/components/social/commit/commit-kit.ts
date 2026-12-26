@@ -7,7 +7,6 @@ import type { CommitSale, CommitViewer } from "@blast/core/modules/social/commit
 import type { TradeQuoteRequester } from "../trades/trades-client.ts";
 import type { walletCoinBalanceReader } from "../coins/use-wallet-coin-balance";
 import type { WalletCoinView } from "../coins/coin-model";
-import type { ContributionReceipt } from "./commit-receipt";
 import type { CommitBlastInput } from "./CommitPanel";
 import type { CommitPhase } from "./commit-flow";
 import type { CommitQuoteSource } from "./commit-quote";
@@ -87,8 +86,8 @@ export type CommitKit = Readonly<{
     input: CommitBlastInput,
     options?: Readonly<{
       onPhase?: (phase: CommitPhase) => void;
-      /** Updates the receipt on the surface that submitted the contribution. */
-      onConfirmed?: (receipt: ContributionReceipt) => void;
+      /** The commitment went in: the window it was sent from closes. */
+      onConfirmed?: () => void;
       /**
        * The post this commit came through (R3-13: a held "Blast"): the
        * intent credits its entry (T-024; stored only if visible) and the

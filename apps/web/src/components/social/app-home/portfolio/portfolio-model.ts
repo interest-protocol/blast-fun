@@ -6,6 +6,7 @@
 import { exactAtoms, exactNumber, exactText, fixedExact, multiplyExact } from "@blast/core/lib/exact-amount.ts";
 import { cents, HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { MARKET_STREAM_BUDGET } from "@blast/core/modules/launchpad-contract/market-stream.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
@@ -21,7 +22,7 @@ import { portfolioValue, type PortfolioSummary, type PortfolioSummaryState } fro
 
 import { homeBuyRoute } from "../../coin-home/home-model.ts";
 import { spendableAtoms } from "../../coins/pay-route.ts";
-import { valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
+import { currentWalletSync, valuationHoldingsReady } from "../../portfolio/portfolio-model.ts";
 import { shellPortfolioSummary } from "../../use-shell-portfolio.ts";
 import type { Board } from "../app-home-live.ts";
 import { quickBuyAction, type QuickBuy, type QuickPay } from "../app-home-model.ts";
@@ -37,13 +38,6 @@ export function atomsNumber(atoms: string, decimals: number): number {
   const value = BigInt(atoms);
   const scale = 10n ** BigInt(decimals);
   return Number(value / scale) + Number(value % scale) / Number(scale);
-}
-
-/** `atoms` / 10^`decimals` exactly, as a decimal string ("1234.5"): what a trade form takes. */
-export function atomsDecimal(atoms: bigint, decimals: number): string {
-  const scale = 10n ** BigInt(decimals);
-  const fraction = decimals === 0 ? "" : (atoms % scale).toString().padStart(decimals, "0").replace(/0+$/, "");
-  return fraction ? `${atoms / scale}.${fraction}` : `${atoms / scale}`;
 }
 
 /** Match walletHoldingValue on the server. Test SUI and empty holdings have a fixed value of zero. */
@@ -100,22 +94,45 @@ export function liveCoin(coin: PortfolioCoin, price: number | null | undefined):
   };
 }
 
+/**
+ * The balances are read but not their prices: the wallet's SUI has none, or nothing it holds does. What is left to
+ * count (presale money, some USDC) would pass for the whole wallet, so its total waits for the full read.
+ */
+export function walletUnpriced(portfolio: SocialPortfolio | null): boolean {
+  if (!valuationHoldingsReady(portfolio)) return false;
+  const { balances, coins, coin_summary: compact } = portfolio;
+  if (balances.sui.atoms !== "0") return balances.sui.usd === null;
+  if (balances.usdc.atoms !== "0") return false;
+  if (compact) return compact.value_usd === null && !compact.has_priced_holdings;
+  const held = coins.filter(needsQuote);
+  return held.length > 0 && held.every((coin) => coin.value_usd === null);
+}
+
+/** The full read failed and the prices never came: no total, rather than one that leaves the wallet out. */
+export function withoutSubtotal(state: PortfolioSummaryState): PortfolioSummaryState {
+  if (state.status !== "ready") return state;
+  return { status: "ready", summary: { ...state.summary, total_usd: null, known_value_usd: undefined, known_breakdown: undefined, today: null } };
+}
+
+/** The figures of a read that could not be repeated: they stay, and say that they are old. */
+export function outdatedFigures(state: PortfolioSummaryState): PortfolioSummaryState {
+  return state.status === "ready" && portfolioValue(state.summary) !== null ? { status: "ready", summary: { ...state.summary, outdated: true } } : state;
+}
+
 type HoldingsRead = Readonly<{ portfolio: SocialPortfolio | null; updatedAt: number; summaryUpdatedAt: number | undefined }>;
 
-/** A full wallet read can price its own rows when it covers the same balances and is still current. */
+/** A full wallet read can price its own rows when it is as new as the short read, or newer. */
 function liveValuation(snapshot: SocialPortfolio, read: HoldingsRead | undefined): SocialPortfolio | null {
   if (read?.summaryUpdatedAt === undefined || read.updatedAt < read.summaryUpdatedAt) return null;
   const { portfolio: holdings } = read;
-  const checkpoint = snapshot.wallet_sync?.checkpoint;
-  if (!snapshot.coin_summary || checkpoint == null || holdings?.wallet_sync?.checkpoint !== checkpoint || holdings.coin_summary
-    || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null
-    || holdings.prices_as_of_ms < snapshot.prices_as_of_ms || !valuationHoldingsReady(holdings)) return null;
+  if (!snapshot.coin_summary || !snapshot.wallet_sync?.checkpoint || !holdings?.wallet_sync?.checkpoint || !currentWalletSync(snapshot, holdings) || holdings.coin_summary
+    || snapshot.prices_as_of_ms === null || holdings.prices_as_of_ms === null || !valuationHoldingsReady(holdings)) return null;
   return holdings;
 }
 
 /**
- * Reprice a wallet using the values and coin rows from one read. Keep the compact
- * snapshot's 24-hour figure when another read supplies the live dollar total.
+ * Reprice a wallet using the values and coin rows from one read. The 24-hour figure is the
+ * compact snapshot's, moved by the same dollars as the total.
  */
 export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortfolio | null, prices: LivePrices, key: (type: string) => string | null, holdings?: HoldingsRead): PortfolioSummaryState {
   if (state.status !== "ready" || !portfolio) return state;
@@ -135,7 +152,7 @@ export function liveSummary(state: PortfolioSummaryState, portfolio: SocialPortf
   const today = portfolio.coin_summary?.move_24h ?? null;
   const total = portfolioValue(summary);
   const base = today === null || total === null ? null : total - today.usd;
-  const move = full || today === null || moved === 0 || base === null || base <= 0
+  const move = today === null || moved === 0 || base === null || base <= 0
     ? today : { usd: today.usd + moved, pct: (today.usd + moved) / base * 100 };
   return {
     status: "ready",
@@ -337,7 +354,7 @@ export function presaleFundsNote(state: PortfolioSummaryState, hidden: boolean):
 }
 
 /** A holding's dollars; a value served as a sub-cent zero keeps its exact figure. */
-function heldUsd(coin: PortfolioCoin): number | null {
+export function heldUsd(coin: PortfolioCoin): number | null {
   return coin.value_usd === null ? null : Number(coin.value_usd) || Number(coin.value_usd_exact ?? 0);
 }
 
@@ -350,6 +367,7 @@ function walletHolding(coin: PortfolioCoin, hidden: boolean): PortfolioWalletBal
   return {
     key: coin.coin_type,
     symbol: coin.symbol,
+    ...coinMarks(coin.coin_type, coin.verified_team),
     icon: coin.icon_url ?? null,
     amount: hidden ? HIDDEN_AMOUNT : amountWithReceived(units(coin.balance), received === null ? null : units(received)),
     usd: hidden || usd === null ? null : cents(usd),
@@ -376,8 +394,8 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   return [...cash, ...(coins ?? []).map((coin) => walletHolding(coin, hidden))];
 }
 
-/** Positions can request membership. Only a visible wallet or trading rows need its live prices. */
-export function holdingsDemand(open: boolean, walletOpen: boolean, rowTrades: boolean, filterPositions: boolean) {
+/** Positions can request membership, and a wallet read without its prices asks for them. Only a visible wallet or trading rows need its live prices. */
+export function holdingsDemand(open: boolean, walletOpen: boolean, rowTrades: boolean, filterPositions: boolean, unpriced = false) {
   const prices = open || walletOpen || rowTrades;
-  return { prices, read: prices || filterPositions, refresh: rowTrades || filterPositions };
+  return { prices, read: prices || filterPositions || unpriced, refresh: rowTrades || filterPositions };
 }

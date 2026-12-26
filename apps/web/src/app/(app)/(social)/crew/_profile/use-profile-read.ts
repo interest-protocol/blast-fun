@@ -38,6 +38,8 @@ export type ProfileRead = Readonly<{
   holdings: Holdings;
   /** This account keeps its money to itself. */
   withheld?: boolean;
+  /** The figures are the header wallet's own, and the account has not linked it. */
+  unlinked?: boolean;
 }>;
 
 /** An account that shares no portfolio: whatever the browser still holds stays off the page. */
@@ -108,20 +110,31 @@ function useOwnHoldings(portfolio: OwnPortfolio, inHeader: boolean, selected: st
   return { live: held.live, worth: worthOf(held.summary, hidden), holdings: accountHoldings(finished ? { status: "ready", value: finished } : loadableOf(read, true), held, () => void read.refetch()) };
 }
 
+function pagePnl(page: Loadable<SocialWalletPage>): Loadable<SocialPnl> {
+  return page.status === "ready" ? { status: "ready", value: page.value.pnl } : page;
+}
+
 /**
  * Your own page. The header's wallet reads from the shell, live, as the header does. Another linked
- * wallet, or all of several together, has a read of its own.
+ * wallet, or all of several together, has a read of its own. The account's reads refuse a wallet it
+ * has not linked, so that one's record comes from its public page.
  */
-export function useOwnRead(portfolio: OwnPortfolio, { addresses, selected }: ProfileWallets, hidden: boolean): ProfileRead {
+export function useOwnRead(portfolio: OwnPortfolio, { addresses, selected, unlinked }: ProfileWallets, hidden: boolean): ProfileRead {
   const { address } = portfolio;
   const inHeader = selected ? selected === address : addresses.length < 2;
-  const header = useWalletPnl(address);
+  const stranger = inHeader ? unlinked : undefined;
+  const page = useQuery({ ...walletPageQuery(stranger ?? ""), enabled: !!stranger }, useAppQueryClient());
+  const header = useWalletPnl(unlinked ? undefined : address);
   const own = marked(header, portfolio.liveMarks);
   const account = useAccountRecord(address, { ...own, retry: header.retry }, !address && portfolio.positions === "pending");
   const accountPeriod = usePeriodPnl(hidden);
-  const walletPeriod = useWalletPeriod(selected, { enabled: !hidden });
+  const walletPeriod = useWalletPeriod(stranger ?? selected, { enabled: !hidden });
   const other = useWalletPnl(selected && !inHeader ? selected : undefined);
   const { live, worth, holdings } = useOwnHoldings(portfolio, inHeader, selected || undefined, selected || addresses.toSorted().join(), hidden);
+  if (stranger) return {
+    pnl: marked(pagePnl(loadableOf(page, true)), portfolio.liveMarks), retry: () => void page.refetch(),
+    period: walletPeriod, worth, holdings, unlinked: true,
+  };
   return {
     ...ownRecord({ selected: !!selected, inHeader, header, other, account, portfolio, held: live }),
     period: selected ? walletPeriod : accountPeriod, worth, holdings,
@@ -138,7 +151,7 @@ function walletHoldings(page: Loadable<SocialWalletPage>, held: ReturnType<typeo
 export function useWalletRead(page: Loadable<SocialWalletPage>, retry: () => void, hidden: boolean): Omit<ProfileRead, "period"> {
   const held = useWalletHoldings(page.status === "ready" ? page.value : undefined, hidden);
   return {
-    pnl: page.status === "ready" ? marked({ status: "ready", value: page.value.pnl }, held.live) : page,
+    pnl: marked(pagePnl(page), held.live),
     retry, worth: held.worth, holdings: walletHoldings(page, held, retry),
   };
 }

@@ -1,3 +1,6 @@
-/* One logo width after every amount, so figures share a right edge whatever the ticker. */
-.unit { display: inline-flex; flex: none; width: 1rem; height: 1rem; overflow: hidden; border-radius: 50%; vertical-align: -0.125rem; }
-.unit > :first-child { width: 100%; height: 100%; }
+/* One logo width after every amount, so figures share a right edge whatever the ticker. Its middle is the middle of the digits (.71em tall), at any text size. */
+.unit { display: inline-flex; flex: none; align-items: center; width: 1rem; height: 1rem; overflow: hidden; border-radius: 50%; vertical-align: calc(.355em - .5rem); }
+/* Doubled: the kit sizes every drawing in a button to the button's own icons, 18 px in the largest, which would hang out of this box. */
+.unit.unit > :first-child { flex: none; width: 100%; height: 100%; }
+/* As tall as the drop of the blue mark: 34 of its box's 48. The rest is its own room: a shorter drawing would lift this box off the line. */
+.unit.unit > .drop { padding-block: calc(100% * 7 / 48); fill: currentColor; }

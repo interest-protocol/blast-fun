@@ -50,7 +50,7 @@ test("a row is one line: no name and figure are too long to stand side by side",
 test("a DCA to another wallet leads to its address, and then names it in full among the rows", async (t) => {
   const { container, button, press } = await show(t, "dca-recipient");
   const field = container.querySelector<HTMLInputElement>("#story-order-recipient")!;
-  assert.equal(button().textContent, "Enter a full Sui wallet address");
+  assert.equal(button().textContent, "Enter an address");
   await press();
   assert.equal(document.activeElement, field);
   const wallet = `0x${"ab".repeat(32)}`;

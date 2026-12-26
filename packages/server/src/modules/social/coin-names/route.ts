@@ -89,8 +89,8 @@ export async function buy(context: SocialRequestContext): Promise<Response> {
 
   const coin = await coinNameCoin(requestedKey, now.getTime());
   if (coin === null) return refused(context, "unknown_coin");
-  const { key: coinKey, symbol: ticker } = coin;
-  const issue = coinNameIssue(name, ticker);
+  const { key: coinKey, symbol: ticker, listed } = coin;
+  const issue = coinNameIssue(name, ticker, listed);
   if (issue) return refused(context, issue);
 
   const owed = await owedName(context, { buyer, now });

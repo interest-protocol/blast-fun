@@ -5,7 +5,7 @@ import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "../../kit/KitPopover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { TraderTag } from "./wallet-concepts.tsx";
-import { describeTag, SIGNAL_CONCEPTS, type SignalName } from "./wallet-tags.ts";
+import { SIGNAL_CONCEPTS, signalDetail, type SignalName, type TradePlace } from "./wallet-tags.ts";
 import styles from "./TraderSignals.module.css";
 
 type Side = "buy" | "sell";
@@ -22,14 +22,14 @@ const tradeTime = new Intl.DateTimeFormat(undefined, { month: "short", day: "num
 type Wallet = (address: string) => ReactNode;
 const copyWallet: Wallet = address => <CopyAddress inline value={address} copyLabel="Copy address" />;
 
-/** `wallet` draws a fill's wallet; the chart passes one that also links its explorer page. */
-export function TraderSignals({ marks, onInspect, wallet = copyWallet }: Readonly<{ marks: readonly SignalMark[]; onInspect?: () => void; wallet?: Wallet }>) {
+/** `wallet` draws a fill's wallet; the chart passes one that also links its explorer page. `place` is where the marked trades happened. */
+export function TraderSignals({ marks, onInspect, wallet = copyWallet, place }: Readonly<{ marks: readonly SignalMark[]; onInspect?: () => void; wallet?: Wallet; place?: TradePlace }>) {
   return <div className={styles.layer}>
-    {marks.map(mark => <Signal key={mark.bucket + mark.side} mark={mark} onInspect={onInspect} wallet={wallet} />)}
+    {marks.map(mark => <Signal key={mark.bucket + mark.side} mark={mark} onInspect={onInspect} wallet={wallet} place={place} />)}
   </div>;
 }
 
-function Signal({ mark, onInspect, wallet }: Readonly<{ mark: SignalMark; onInspect?: () => void; wallet: Wallet }>) {
+function Signal({ mark, onInspect, wallet, place }: Readonly<{ mark: SignalMark; onInspect?: () => void; wallet: Wallet; place?: TradePlace }>) {
   const hydrated = useHydrated();
   if (!hydrated) return null;
   const { fills, x, y, hit } = mark;
@@ -47,7 +47,7 @@ function Signal({ mark, onInspect, wallet }: Readonly<{ mark: SignalMark; onInsp
     </KitPopoverTrigger>
     <KitPopoverNote label={trades.join(", ")}>
       <div className={styles.inspector} role="region" aria-label="Trades on this candle" tabIndex={0}>
-        {groups.map(name => <Breakdown key={name} fills={fills.filter(fill => fill.group === name)} wallet={wallet} />)}
+        {groups.map(name => <Breakdown key={name} fills={fills.filter(fill => fill.group === name)} wallet={wallet} place={place} />)}
       </div>
     </KitPopoverNote>
   </KitPopover>;
@@ -60,13 +60,7 @@ function dollars(value: number | null | undefined) {
   return value > 0 && value < .01 ? "<$0.01" : usdText.format(value);
 }
 
-/** What each group means, in a line, where the marker is read. */
-const GROUP_HINTS: Readonly<Record<SignalFill["group"], string>> = {
-  "Smart Money": describeTag("smart-money").detail,
-  Whale: describeTag("whale").detail,
-};
-
-function Breakdown({ fills, wallet }: Readonly<{ fills: SignalMark["fills"]; wallet: Wallet }>) {
+function Breakdown({ fills, wallet, place }: Readonly<{ fills: SignalMark["fills"]; wallet: Wallet; place?: TradePlace }>) {
   const name = fills[0].group;
   return (["buy", "sell"] as const).map(side => {
     const rows = fills.filter(fill => fill.side === side).sort((a, b) => b.timestampMs - a.timestampMs);
@@ -74,7 +68,7 @@ function Breakdown({ fills, wallet }: Readonly<{ fills: SignalMark["fills"]; wal
     const total = rows.every(row => row.detail?.usd != null) ? rows.reduce((sum, row) => sum + row.detail!.usd!, 0) : null;
     return <section key={side}>
       <strong><TraderTag concepts={[SIGNAL_CONCEPTS[name]]} side={side} />{name} · {side === "buy" ? "Buy ▲" : "Sell ▼"}{rows.length > 1 && <span className={styles.total}> · {rows.length} trades{total !== null && ` · ${dollars(total)}`}</span>}</strong>
-      <span className={styles.hint}>{GROUP_HINTS[name]}</span>
+      <span className={styles.hint}>{signalDetail(name, place)}</span>
       {rows.map(({ timestampMs, trader, detail }, i) => <div key={timestampMs + ":" + i} className={styles.fill}>
         <time dateTime={new Date(timestampMs).toISOString()}>{tradeTime(timestampMs)}</time>
         <dl className={styles.figures}>

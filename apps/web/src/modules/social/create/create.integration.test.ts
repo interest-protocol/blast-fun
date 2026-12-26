@@ -297,6 +297,7 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
         raiseQuotePrice: async () => ({ usd_price: "2", as_of_ms: Date.now() }),
         coinPublication: async () => null,
         usedCoin: async () => null,
+        ownedObjectRefs: async (ids) => ids.map((objectId) => ({ ...SEALED_TREASURY_CAP, object_id: objectId, owner: ACCOUNTS.kai.wallet })),
         prepareWalletPublication(transaction, signal) {
           transaction.setGasBudget(20_000_000);
           transaction.setGasPayment([{ objectId: wallet("ee"), version: "1", digest: PUBLISHED_OBJECT_DIGEST }]);
@@ -513,6 +514,13 @@ test("UI-20: a logo is re-encoded into the store and set on the draft; refused i
     assert.equal(logos.size, 1);
     assert.equal((await refusal(await upload(withStore, Buffer.from("not an image")), 422, "invalid_logo")).reason, "type");
     assert.equal((await refusal(await upload(withStore, PNG, "image/jpeg"), 422, "invalid_logo")).reason, "type");
+    const coinLogo = (r: Routes, body: Uint8Array, caller: string | null = did) =>
+      r.coinLogo.PUT(request(caller, "https://blast.fun/api/social/me/coin-logo", { method: "PUT", body: Buffer.from(body), headers: { "content-type": "image/png" } }), testClient());
+    assert.deepEqual(await ok(await coinLogo(withStore, PNG), 200, "coin-logo-response"), { logo_url: withLogo.logo_url }, "a live coin's logo gets the same optimized copy");
+    await refusal(await coinLogo(routes, PNG), 503, "logo_upload_unavailable");
+    await refusal(await coinLogo(withStore, Buffer.from("not an image")), 422, "invalid_logo");
+    await refusal(await coinLogo(withStore, new Uint8Array(2 * 1_024 * 1_024 + 1)), 413, "body_too_large");
+    await refusal(await coinLogo(withStore, PNG, null), 401, "unauthorized");
     await refusal(await withStore.logo.PUT(request(ACCOUNTS.mira.did, `${path(id)}/logo`, { method: "PUT", body: Buffer.from(PNG), headers: { "content-type": "image/png" } }), testClient()), 404, "not_found");
   }));
 
@@ -601,8 +609,8 @@ test("R3-25-AC-2: each wrong link is an issue in the links section, in the gate'
       ["site", "Website isn't a web address"],
       ["docs_url", "Docs isn't a web address"],
       ["audit_url", "Audit report isn't a web address"],
-      ["x_handle", "X handles are up to 15 letters, digits or _"],
-      ["telegram", "Telegram names are 5 to 32 letters, digits or _"],
+      ["x_handle", "X: up to 15 letters, digits or _"],
+      ["telegram", "Telegram: 5 to 32 letters, digits or _"],
     ]);
     assert.deepEqual((await admin.query("SELECT site, x_handle, telegram, docs_url, audit_url FROM social_presale_drafts WHERE draft_id = $1", [id])).rows[0], {
       site: null, x_handle: null, telegram: null, docs_url: null, audit_url: null,
@@ -779,10 +787,10 @@ test("publish enforces the server raise floor and preserves admitted or demonstr
     publication = { digest, kindProof, timestampMs: Date.now() };
     await ok(await plan(id, createSale), 200, "create-publish-plan");
     price.as_of_ms -= 120_001;
-    await belowFloor(id, publishCoin, "Wait for a price or choose another raise coin.");
+    await belowFloor(id, publishCoin, "No price yet. Wait, or pick another coin");
     await ok(await plan(id, createSale), 200, "create-publish-plan");
     await ok(await save(id, 1, { ...draft, target: 292.39 }), 200, "create-draft-response");
-    await belowFloor(id, createSale, "Wait for a price or choose another raise coin.", 2);
+    await belowFloor(id, createSale, "No price yet. Wait, or pick another coin", 2);
     price = { usd_price: "3.43", as_of_ms: Date.now() };
     const updated = await ok<CreatePublishPlan>(await plan(id, publishCoin, 2), 200, "create-publish-plan");
     const updatedTerms = updated.steps[0]!.transaction!;
@@ -791,7 +799,7 @@ test("publish enforces the server raise floor and preserves admitted or demonstr
     price.as_of_ms -= 120_001;
 
     await ok(await save(legacyId, 0, draft), 201, "create-draft-response");
-    await belowFloor(legacyId, createSale, "Wait for a price or choose another raise coin.");
+    await belowFloor(legacyId, createSale, "No price yet. Wait, or pick another coin");
     // Old server issues a publication for a draft created after migration.
     publication = { digest: PUBLISHED_OBJECT_DIGEST, kindProof, timestampMs: Date.now() };
     await ok(await plan(legacyId, createSale), 200, "create-publish-plan");
@@ -799,7 +807,7 @@ test("publish enforces the server raise floor and preserves admitted or demonstr
     await admin.query("DELETE FROM social_presale_publish_approvals WHERE digest = $1", [PUBLISHED_OBJECT_DIGEST]);
     await ok(await plan(legacyId, createSale), 200, "create-publish-plan");
     publication = { ...publication, digest: "started-after-cutoff", timestampMs: Date.now() + 60_000 };
-    await belowFloor(legacyId, createSale, "Wait for a price or choose another raise coin.");
+    await belowFloor(legacyId, createSale, "No price yet. Wait, or pick another coin");
 
     const sponsoredDigest = "8sDLT2eKfTQTPUqt3knVFLNvMdBG7fRFE7dPx2djsQMZ";
     await admin.query(`INSERT INTO presale_sponsor_reservations
@@ -894,7 +902,7 @@ test("R3-42-AC-3: a SUI draft saves and reloads as it was: the coin and its figu
     assert.deepEqual(column, { quote_type: CREATE_SUI_QUOTE_TYPE });
     // Its checks read in SUI.
     const resaved = await ok<CreateDraftResponse>(await priced.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 1, draft: { ...suiDraft(), max_wallets: 10 } } }), testClient()), 200, "create-draft-response");
-    assert.ok(resaved.issues.some((issue) => issue.path === "reach" && issue.message === "At the minimum, 10 wallets raise only 30 SUI"), JSON.stringify(resaved.issues));
+    assert.ok(resaved.issues.some((issue) => issue.path === "reach" && issue.message === "These wallets can only raise 30 SUI"), JSON.stringify(resaved.issues));
   }));
 
 for (const { quoteType, symbol, decimals } of [
@@ -970,6 +978,7 @@ test("the presale fee goes to the treasury inside the creation, and is refused b
     const treasury = wallet("b1a57");
     const fee = 10_000_000_000n;
     let held = fee + 1n;
+    let cap: Awaited<ReturnType<SocialCreateRoutesDependencies["ownedObjectRefs"]>>[number] = { ...SEALED_TREASURY_CAP, owner: creator };
     const client = { core: {
       getBalance: async ({ coinType }: { coinType: string }) => ({ balance: { coinType, balance: String(held), coinBalance: String(held), addressBalance: "0" } }),
       listCoins: async () => ({ hasNextPage: false, cursor: null, objects: [{ objectId: wallet("d0"), version: "11", digest: PUBLISHED_OBJECT_DIGEST, balance: String(held), type: "0x2::coin::Coin<0x2::sui::SUI>" }] }),
@@ -982,6 +991,7 @@ test("the presale fee goes to the treasury inside the creation, and is refused b
       creationPolicy: async () => ({ quotes: [draft.quote_type], witnesses: [normalizeStructTag(`${MAINNET.presale.migrators.originalPackageId}::${draft.venue}::Venue`)] }),
       cetusTiers: async () => ({ [draft.quote_type]: [[200, 10_000]] }),
       presaleFee,
+      ownedObjectRefs: async () => [cap],
       async sponsorCreation({ transaction }) {
         sponsored.push(transaction.getData());
         return { reservation_id: uuid(0xf1), transaction_bytes: "AA==" };
@@ -1027,6 +1037,20 @@ test("the presale fee goes to the treasury inside the creation, and is refused b
     }
     await refusal(await publish({ step: "publish_coin", presale_fee: "0" }), 400, "invalid_request");
     await refusal(await publish({ step: "publish_coin", presale_fee }, routesPaying(async () => null)), 503, "service_unavailable");
+
+    // A creation that ran and failed on Sui moved the sealed cap. The page still names the published version; the next press builds on the live one.
+    held = fee;
+    cap = { ...SEALED_TREASURY_CAP, version: "13", owner: creator };
+    const again = await commands(await publish({ ...createSale, presale_fee }));
+    const caps = again.inputs.flatMap(({ Object: object }) => object?.ImmOrOwnedObject?.objectId === SEALED_TREASURY_CAP.object_id ? [String(object.ImmOrOwnedObject.version)] : []);
+    assert.deepEqual(caps, ["13"]);
+    cap = null;
+    const gone = await refusal(await publish({ ...createSale, presale_fee }), 400, "invalid_request");
+    assert.deepEqual([gone.field, gone.reason], ["coin", "not_owned"]);
+
+    // A coin's package cannot carry a ticker that starts with a digit (three 503 on 23 Dec 2026): refused by name, before anything is built.
+    await ok(await routes.draft.PUT(request(did, path(id), { method: "PUT", json: { version: 1, draft: { ...draft, symbol: "100X" } } }), testClient()), 200, "create-draft-response");
+    assert.equal((await refusal(await publish({ step: "publish_coin", presale_fee, version: 2 }), 422, "draft_incomplete")).issue_count, 1);
   }));
 
 test("a presale pays the price it began with; anything else the page did not show is refused with the current price", { skip }, () =>

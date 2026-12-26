@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { costBasisBook } from "@blast/server/modules/social/portfolio/cost-basis.ts";
 import { mergePnlBalances, type PnlActivity, type PnlBalanceChange } from "@blast/server/modules/social/portfolio/pnl-balance-ledger.ts";
 
 const COIN = `0x${"c".repeat(64)}`;
+const OTHER = `0x${"2".repeat(64)}`;
 const ME = `0x${"1".repeat(64)}`;
 
 function row(kind: PnlActivity["kind"], checkpoint: string, coin: bigint, extra: Partial<PnlActivity> = {}): PnlActivity {
@@ -47,8 +49,21 @@ test("an ambiguous move still resets when a row is incomplete or the rows do not
   const short = row("trade_buy", "20", 500n);
   assert.deepEqual(kinds(mergePnlBalances([claim, short], [claimed, change("20", 900n, 0n)], new Set(), new Set([ME]))),
     ["presale_claim", "trade_buy", "pnl_unordered_balance"]);
-  assert.deepEqual(kinds(mergePnlBalances([claim], [claimed, change("20", 900n, 0n)], new Set(), new Set([ME]))),
-    ["presale_claim", "pnl_unordered_balance"]);
+});
+
+test("without a trade, coins that leave and come back in one transaction are the same coins", () => {
+  const moved = (received: bigint, sent: bigint, ambiguous: boolean) =>
+    mergePnlBalances([claim], [claimed, change("20", received, sent, ambiguous)], new Set(), new Set([ME])).slice(1).map((entry) => [entry.kind, entry.coin_amount]);
+  for (const ambiguous of [false, true]) {
+    assert.deepEqual(moved(1_000n, 1_000n, ambiguous), [], "all of them");
+    assert.deepEqual(moved(300n, 300n, ambiguous), [], "some of them");
+    assert.deepEqual(moved(0n, 0n, ambiguous), [], "none moved");
+    assert.deepEqual(moved(1_000n, 700n, ambiguous), [["pnl_transfer_in", "300"]], "the rest is a gift");
+    assert.deepEqual(moved(700n, 1_000n, ambiguous), [["pnl_transfer_out", "300"]], "the rest left");
+    assert.deepEqual(moved(1n, 0n, ambiguous), [["pnl_transfer_in", "1"]], "a gift alone");
+  }
+  const own = [change("20", 0n, 400n), change("20", 400n, 0n)];
+  assert.deepEqual(mergePnlBalances([claim], [claimed, ...own], new Set(), new Set([ME, OTHER])).slice(1), [], "from one own wallet to another");
 });
 
 const signed = { signed_trade: true, from_balances: false };
@@ -122,4 +137,40 @@ test("a reward of a coin whose receipts are not covered is no holding at a known
   assert.deepEqual(kinds(mergePnlBalances([claim, reward], [], new Set([COIN]), new Set([ME]))), ["presale_claim"]);
   // Coverage that turns out not to add up counts for none.
   assert.deepEqual(kinds(mergePnlBalances([reward], [change("20", 10n, 0n), change("30", 0n, 20n)], new Set(), new Set([ME]))), []);
+});
+
+test("a vested claim's coins are acquired at its price as they unlock, and nothing else touches what is still locked", () => {
+  const usd = (cents: bigint) => cents * 10n ** 16n;
+  const commit = row("presale_commit", "5", 0n, { presale_id: COIN, coin_amount: null, usd_value: "10.00" });
+  const vested = row("presale_claim", "10", 1_000n, { vested: true });
+  const buy = row("trade_buy", "7", 100n, { usd_value: "2.00" });
+  const state = (activity: readonly PnlActivity[], changes: readonly PnlBalanceChange[]) => {
+    const seen: string[] = [];
+    const rows = mergePnlBalances([commit, buy, ...activity], [change("7", 100n, 0n, false), ...changes], new Set(), new Set([ME]));
+    const { tracked, basis, purchased, received, locked, realised, unknown } = costBasisBook({ rows, truncated: false },
+      { onBuy: () => seen.push("buy"), onSale: () => seen.push("sale"), onTransfer: () => seen.push("transfer") }).coins.get(COIN)!;
+    return { tracked, basis, purchased, received, locked: locked.atoms, realised, unknown, seen: seen.join() };
+  };
+  const held = { tracked: 100n, basis: usd(200n), purchased: usd(200n), received: 0n, locked: 1_000n, realised: 0n, unknown: false, seen: "buy" };
+  assert.deepEqual(state([vested], []), held);
+  // Coins without a schedule's own event are no unlock: a wallet sent them, or another contract paid them out.
+  const gift = { ...change("15", 1_000n, 0n, false), counterparty: OTHER };
+  assert.deepEqual(state([vested], [gift]), { ...held, received: 1_000n });
+  assert.deepEqual(state([vested], [change("15", 1_000n, 0n, false)]), { ...held, received: 1_000n });
+  const paid = { ...change("20", 0n, 0n, false), unlocked: "400" };
+  const unlock = [change("20", 400n, 0n, false), paid];
+  const unlocked = { ...held, tracked: 500n, basis: usd(600n), purchased: usd(600n), locked: 600n, seen: "buy,buy" };
+  assert.deepEqual(state([vested], unlock), unlocked);
+  assert.deepEqual(state([vested], [gift, ...unlock]), { ...unlocked, received: 1_000n });
+  assert.deepEqual(state([vested], [change("20", 450n, 0n, false), paid]), { ...unlocked, received: 50n });
+  const sell = row("trade_sell", "30", 500n, { usd_value: "9.00", signed_trade: true });
+  const allSold = { ...unlocked, tracked: 0n, basis: 0n, realised: usd(300n), seen: "buy,buy,sale" };
+  assert.deepEqual(state([vested, sell], [...unlock, change("30", 0n, 500n)]), allSold);
+  // Unlocked and sold in one transaction: the balance change is the difference.
+  assert.deepEqual(state([vested, { ...sell, checkpoint: "20" }], [change("20", 0n, 100n), paid]), allSold);
+  // A movement nobody can read makes what the wallet holds unknown, not what it has locked.
+  const sold = state([vested], [change("12", 0n, 100n), ...unlock]);
+  assert.deepEqual([sold.tracked, sold.basis, sold.locked, sold.unknown], [400n, usd(400n), 600n, false]);
+  // Without the schedule nothing says where the claimed coins went.
+  assert.equal(state([{ ...vested, vested: false }], unlock).unknown, true);
 });

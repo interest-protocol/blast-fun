@@ -1,6 +1,7 @@
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import { volumeWindowStartMs, type HomeCoin, type HomeDexVolume, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
+import type { HomeRecentVolume } from "@blast/core/modules/social/contracts/home-schemas.ts";
 import { fromCatalog } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { poolDetails } from "@blast/server/config/exact-pool.ts";
 
@@ -131,6 +132,11 @@ export type HomeDexRead = Readonly<{
    */
   netUsd?: string | null;
 }>;
+
+/** A five-minute read's volume, dated so a newer live frame can replace it. */
+export function recentVolumeOf({ volume, swaps }: HomeDexRead): HomeRecentVolume {
+  return { usd: volume.usd, usd_complete: volume.usd_complete, market_checkpoint: swaps.market_checkpoint, as_of_ms: swaps.to_ms };
+}
 
 /** The covered count, with its buy/sell split only when every counted swap has a known direction. */
 function swapsOf(row: VolumeRow, marketCheckpoint: number, toMs: number): HomeDexRead["swaps"] {

@@ -3,13 +3,11 @@ import { NO_PRICE, NOT_TRADING } from "#web/components/social/trade/trade-ticket
 
 import type { ActionState, PreflightBlock } from "../transaction/action-machine";
 import { amountBlock, type AmountRefusal } from "./amount";
-import type { TradeDirection } from "./curve-adapter";
 
 /** Where a press on a reason leads. */
 type Paths = Readonly<{
   /** Puts the cursor in the amount. */
   toAmount: () => void;
-  openSide: (side: TradeDirection) => void;
   /** Reads the coin, its price and the balances again. */
   refresh: () => void;
   /** Reads the balances alone, keeping the ones on screen until then. */
@@ -20,9 +18,6 @@ type Paths = Readonly<{
 export type PaymentBlock = ActionBlock & Readonly<{ short?: true }>;
 
 type Conditions = Readonly<{
-  side: TradeDirection;
-  /** The side whose sent trade has no known result yet. */
-  unresolved: TradeDirection | null;
   /** The coin is still being read. */
   reading: boolean;
   /** Why the coin could not be read. */
@@ -39,8 +34,7 @@ type Conditions = Readonly<{
 }>;
 
 /** Why a curve trade cannot start, the first thing to solve first; null when nothing is known to be wrong. */
-export function curveBlock({ side, unresolved, reading, problem, open, wallet, payment, amount, unpriced }: Conditions, paths: Paths): ActionBlock | null {
-  if (unresolved && unresolved !== side) return { reason: `Check your ${unresolved} first`, tone: "wrong", goTo: () => paths.openSide(unresolved) };
+export function curveBlock({ reading, problem, open, wallet, payment, amount, unpriced }: Conditions, paths: Paths): ActionBlock | null {
   if (problem !== null) return { reason: "Trading didn’t load. Try again", fix: paths.refresh };
   if (reading || wallet?.pending) return null;
   // Signing in or another amount does not open a closed curve.
@@ -71,9 +65,8 @@ function shortBlock(reason: string, reread: (() => void) | undefined, { toAmount
 
 const notEnough = (unit: string | null) => (unit === null ? "Not enough balance" : `Not enough ${unit}`);
 
-/** The same for a trade already started: a sent one with no known result, or one the last check refused. */
-export function stepBlock<Input>(state: ActionState<Input>, unit: string | null, actions: Readonly<{ recheck: () => void; cancel: () => void }>, paths: Paths): ActionBlock | null {
-  if (state.phase === "ambiguous") return { reason: "Check transaction", fix: actions.recheck };
+/** The same for a trade already started, which the last check refused. */
+export function stepBlock<Input>(state: ActionState<Input>, unit: string | null, actions: Readonly<{ cancel: () => void }>, paths: Paths): ActionBlock | null {
   if (state.phase !== "blocked") return null;
   const after = (then: () => void) => () => {
     actions.cancel();

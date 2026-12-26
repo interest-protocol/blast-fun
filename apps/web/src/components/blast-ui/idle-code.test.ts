@@ -3,10 +3,11 @@ import { test } from "node:test";
 
 import { idleCode } from "./idle-code.ts";
 
-test("one module for many eligible rows, cancelled when the last one leaves", (t) => {
+test("one module for many eligible rows, cancelled when the last one leaves, waits for the tab to be in front", (t) => {
   const timers = new Map<number, () => void>();
   const connection = { saveData: false, effectiveType: "4g" };
-  const page = { visibilityState: "visible" };
+  const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  const turn = (to: "hidden" | "visible") => { page.visibilityState = to; page.dispatchEvent(new Event("visibilitychange")); };
   const original = ["window", "document", "navigator"].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
   t.after(() => {
     for (const [key, descriptor] of original) {
@@ -37,13 +38,21 @@ test("one module for many eligible rows, cancelled when the last one leaves", (t
   connection.effectiveType = "slow-2g";
   assert.equal(idleCode(load), undefined);
   connection.effectiveType = "4g";
+  turn("hidden");
+  const behind = idleCode(load);
+  assert.equal(timers.size, 0, "a tab behind another one loads nothing");
+  behind?.();
+  turn("visible");
+  assert.equal(timers.size, 0, "what left while the tab was behind stays cancelled");
   idleCode(load);
-  page.visibilityState = "hidden";
-  timers.get(1)!();
+  turn("hidden");
+  assert.equal(timers.size, 0, "a tab that goes behind stops waiting");
+  turn("visible");
   assert.equal(calls, 0);
-  page.visibilityState = "visible";
-  idleCode(load);
-  timers.get(2)!();
+  timers.get(1)!();
+  assert.equal(calls, 1, "the same request loads once the tab is in front");
+  turn("hidden");
+  turn("visible");
+  assert.equal(timers.size, 0, "a loaded module is never asked for again");
   assert.equal(idleCode(load), undefined);
-  assert.equal(calls, 1);
 });

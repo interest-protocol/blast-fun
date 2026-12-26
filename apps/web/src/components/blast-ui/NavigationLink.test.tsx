@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { Suspense, use, useState } from "react";
+import { startTransition, Suspense, use, useState } from "react";
 
 import { installTestDom, testEvent } from "../../../test/fixtures/social/test-dom.ts";
 
@@ -14,7 +14,7 @@ const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-cont
 const { PrimaryLink, RouteLink } = await import("./NavigationLink");
 const { rememberListOrigin } = await import("./list-restoration.ts");
 const { ABANDONED_NAVIGATION_MS } = await import("./nav.ts");
-const { RouteFeedback, useIdlePreparation, useOpeningCoin, useRoutePush } = await import("./RouteFeedback.tsx");
+const { RouteFeedback, useIdlePreparation, useOpenedCoin, useOpeningCoin, useRoutePush } = await import("./RouteFeedback.tsx");
 
 // Node resolves Link's Pages entry; the navigation handler is shared.
 const linkRouter = {
@@ -207,6 +207,79 @@ test("route feedback survives the initiating control and clears on commit or bro
     await act(async () => root.unmount());
     dom.window.history.replaceState(null, "", pathname);
     host.remove();
+  }
+});
+
+/** Home with one coin, whose page React draws like Next's router: beside Home, until all of its data is here. */
+async function pressedCoin() {
+  let arrive!: (value: string) => void;
+  const page = new Promise<string>((resolve) => { arrive = resolve; });
+  const from = dom.window.location.pathname;
+  function Coins() {
+    return <output>{`opening ${useOpeningCoin()?.name ?? "none"}, opened ${useOpenedCoin()?.name ?? "none"}`}</output>;
+  }
+  const view = (pathname: string) => (
+    <RouterContext value={linkRouter}>
+      <PathnameContext value={pathname}>
+        <RouteFeedback>
+          <RouteLink href="/coin/moon" destinationCoin={{ symbol: "MOON", name: "Moon", logo: null }} prefetch={false}>Coin</RouteLink>
+          <Coins />
+          {pathname === from ? null : <Destination read={page} />}
+        </RouteFeedback>
+      </PathnameContext>
+    </RouterContext>
+  );
+  const host = dom.document.createElement("div");
+  dom.document.body.appendChild(host);
+  const root = createRoot(host);
+  const show = (pathname: string) => act(async () => startTransition(() => root.render(view(pathname))));
+  await show(from);
+  await act(async () => host.querySelector("a")!.click());
+  await show("/coin/moon");
+  const coins = () => host.querySelector("output")!.textContent;
+  assert.equal(coins(), "opening Moon, opened none", "Home stays under the frame while the page is drawn");
+  return {
+    coins,
+    arrive: () => act(async () => arrive("Moon's page")),
+    leave: () => show(from),
+    back: () => act(async () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"))),
+    async close() {
+      await act(async () => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+test("Back while a coin's page is being drawn takes its frame away", async () => {
+  const { back, close, coins } = await pressedCoin();
+  try {
+    await back();
+    assert.equal(coins(), "opening none, opened none");
+  } finally {
+    await close();
+  }
+});
+
+test("a coin's page that is never drawn to the end gives Home back after the wait", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { close, coins } = await pressedCoin();
+  try {
+    await act(async () => t.mock.timers.tick(ABANDONED_NAVIGATION_MS));
+    assert.equal(coins(), "opening none, opened none");
+  } finally {
+    await close();
+  }
+});
+
+test("a drawn coin's page keeps the pressed coin, and leaving it by code brings no frame back", async () => {
+  const { arrive, close, coins, leave } = await pressedCoin();
+  try {
+    await arrive();
+    assert.equal(coins(), "opening none, opened Moon");
+    await leave();
+    assert.equal(coins(), "opening none, opened none");
+  } finally {
+    await close();
   }
 });
 

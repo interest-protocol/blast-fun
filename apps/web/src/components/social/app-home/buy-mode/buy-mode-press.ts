@@ -4,13 +4,11 @@
  * then: this coin, this amount, this side. If anything changed since the press, or the mouse left the coin,
  * nothing is sent and the coin says so.
  */
-import { BUY_MODE_COIN, tradeWords, type BuyModeFaceHandle, type BuyModeNews, type BuyModeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { BUY_MODE_COIN, SETTLE_MS, tradeWords, type BuyModeFaceHandle, type BuyModeNews, type BuyModeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { FeelHoldGesture, type HoldOutcome, type HoldScope } from "#web/components/blast-feel/feel-hold-gesture.ts";
 import type { FeelEventTarget, FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 
-/** A coin that just came or moved, and a window just clicked back to life, take no press this long. */
-export const SETTLE_MS = 500;
-/** Nor does a page that just moved. */
+/** A page that just moved takes no press this long. */
 export const SCROLL_MS = 300;
 const LOOK_MS = 250;
 /** Less than this is a hover's own lift, not a move. */
@@ -19,7 +17,7 @@ const MOVED_PX = 8;
 export const UNREAD_STEP_MS = 150;
 /** A hold this long lost its release. */
 export const LONGEST_HOLD_MS = 10_000;
-/** A coin just traded takes no press this long, whatever became of the trade. */
+/** A coin just sold takes no press this long, whatever became of the sale. */
 export const SENT_MS = 700;
 const NOTE_MS = 1_600;
 
@@ -136,7 +134,7 @@ export class BuyModePress {
   #calmAt = 0;
   /** Where each coin stands, and since when. */
   #places = new Map<BuyModeFaceHandle, Place>();
-  /** Until when a coin just traded takes no press, by its key: its place can start over meanwhile. */
+  /** Until when a coin just sold takes no press, by its key: its place can start over meanwhile. */
   readonly #sentUntil = new Map<string, number>();
   /** Linux and Windows open the browser's menu at the release, wherever that is. */
   #menuIsOurs = false;
@@ -237,7 +235,7 @@ export class BuyModePress {
     return moved ? { trades, left, top, since: this.#host.now() } : before;
   }
 
-  /** From when the coin takes a press: it stood still long enough, and its last trade was not just now. */
+  /** From when the coin takes a press: it stood still long enough, and its last sale was not just now. */
   #readyAt(face: BuyModeFaceHandle): number {
     const place = this.#place(face);
     this.#places.set(face, place);
@@ -342,10 +340,10 @@ export class BuyModePress {
     if (modified(event, press.control) || event.buttons !== 0 || this.#faceOf(event.target) !== press.face) this.#callOff();
   }
 
-  /** The system counts a double click by the trader's own speed: its second click trades nothing, whatever the first one did. */
+  /** The system counts a double click by the trader's own speed: its second click sells nothing, whatever the first one did. A buy goes at every click, however fast (Jose, 2026-12-25). */
   #second(event: MouseEvent): void {
     if (this.#faceOf(event.target)) event.preventDefault();
-    if (event.detail > 1) this.#callOff(CLICK_AGAIN);
+    if (event.detail > 1 && this.#press?.side === "sell") this.#callOff(CLICK_AGAIN);
     this.#notABuy(event);
   }
 
@@ -381,12 +379,18 @@ export class BuyModePress {
     else if (outcome !== "released") this.#note(press.face, this.#whyNot(press, outcome));
   }
 
-  /** Why a press that was called off traded nothing. A trade of this coin that is on its way meanwhile comes first, as in `#refused`. */
-  #whyNot({ face, side, steps }: Press, outcome: HoldOutcome): string {
-    const { blocked } = face.coin()[side];
+  /** Why a press that was called off traded nothing. */
+  #whyNot(press: Press, outcome: HoldOutcome): string {
+    const blocked = this.#blocked(press);
     if (blocked) return blocked;
-    if (outcome === "unaffordable") return notEnough(steps);
-    return this.#why ?? CANCELED[side];
+    if (outcome === "unaffordable") return notEnough(press.steps);
+    return this.#why ?? CANCELED[press.side];
+  }
+
+  /** What is said first, as in `#refused`: the pressed coin's own reason, like a trade of it on its way. The reason of another coin that took its place is not the trader's. */
+  #blocked({ face, side, key }: Press): string | undefined {
+    const coin = face.coin();
+    return coin.key === key ? coin[side].blocked : CHANGED;
   }
 
   #commit(press: Press, step: number): void {
@@ -394,7 +398,7 @@ export class BuyModePress {
     const trade = face.coin()[side];
     const problem = this.#problem(press, step);
     if (problem) return this.#note(face, problem);
-    this.#sentUntil.set(press.key, this.#host.now() + SENT_MS);
+    if (side === "sell") this.#sentUntil.set(press.key, this.#host.now() + SENT_MS);
     trade.send(step);
     // From here the coin shows the trade itself, on its way.
     this.#show(face, null);
@@ -404,7 +408,8 @@ export class BuyModePress {
   #problem(press: Press, step: number): string | undefined {
     const { faces, focused, taken } = this.#host;
     const { face, side, steps } = press;
-    const { steps: latest, blocked, covered } = face.coin()[side];
+    const { steps: latest, covered } = face.coin()[side];
+    const blocked = this.#blocked(press);
     if (blocked) return blocked;
     if (taken(null) || !focused() || ![...faces.values()].includes(face)) return CANCELED[side];
     const unread = this.#climb !== null && this.#releasedAt - this.#climb.seenAt < UNREAD_STEP_MS;

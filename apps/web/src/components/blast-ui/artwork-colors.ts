@@ -61,9 +61,9 @@ export function bondingPaint(percent: number, form: "ring" | "post") {
   return `hsl(332 ${saturation}% ${lightness}%)`;
 }
 
-/** `identityBackground`'s two colours, for a coin disc drawn in a server-rendered SVG. */
-export function identityStops(hue: number): readonly [string, string] {
-  return [`hsl(${hue} 70% 66%)`, `hsl(${(hue + 52) % 360} 64% 50%)`];
+/** The two ends of the gradient behind a coin without a logo, as `--coin-art-gradient` draws them. */
+export function coinFacePaint(hue: number): readonly [string, string] {
+  return [`hsl(${hue} 72% 56%)`, `hsl(${(hue + 48) % 360} 64% 26%)`];
 }
 
 /** Fixed paints supplied with the Blast V2 coin and portfolio share cards. */
@@ -80,6 +80,25 @@ export const pnlPaint = {
   gain: artworkColors.gain,
   loss: artworkColors.loss,
   white: artworkColors.white,
+} as const;
+
+/** The wallet map's dark theme, for the picture of it people share. The page's own are the `--series-*` and `--bubble-*` tokens. */
+export const mapPaint = {
+  well: "#0E0E12",
+  glow: "#17171C",
+  edge: "#3F3F47",
+  tag: "#1B1B21",
+  dev: artworkColors.goldEnd,
+  /** A group's `line`, and how strongly it tints the middle and the rim of its bubbles. */
+  tones: {
+    1: { line: "#A998FF", near: .34, mid: .1, far: .32 },
+    2: { line: artworkColors.blastPink, near: .7, mid: .3, far: .5 },
+    3: { line: "#5FD6F2", near: .34, mid: .1, far: .32 },
+    4: { line: "#F4C063", near: .34, mid: .1, far: .32 },
+    rest: { line: "#6E6E74", near: .16, mid: .05, far: .1 },
+  },
+  /** A wallet in no group: a body and no colour. */
+  plain: { lit: "#26262B", deep: "#17171A" },
 } as const;
 
 /** Podium medals and the same paints baked into exported trade cards. */

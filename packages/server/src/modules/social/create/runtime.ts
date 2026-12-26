@@ -22,6 +22,7 @@ import { presaleDeploymentGate, presaleSigningIdentity } from "@blast/server/mod
 import { databaseFor } from "@blast/core/modules/read-routing/databases.ts";
 import { createQuotes, presaleQuotes, type CreateFeePolicy, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { findBlockedTerm } from "@blast/core/modules/social/config/reader.ts";
+import { readOwnedObjectRefs } from "@blast/server/modules/social/route-kit/owned-refs.ts";
 import { sharedSocialRouteKit, socialAccounts } from "@blast/server/modules/social/route-kit/shared-runtime.ts";
 import { presaleFeeMistAt, readSalePrice } from "@blast/server/modules/social/sale-prices/prices.ts";
 import { saleEditor } from "@blast/server/modules/social/sales/runtime.ts";
@@ -129,6 +130,11 @@ export function socialCreateRoutes(): SocialCreateRoutes {
         const client = createNode();
         if (!client) throw new SocialRouteError("service_unavailable");
         return readUsedCoin(client, digest, identity.presale.core.originalPackageId, signal);
+      },
+      async ownedObjectRefs(objectIds, signal) {
+        const client = createNode();
+        if (!client) throw new SocialRouteError("service_unavailable");
+        return readOwnedObjectRefs(client, objectIds, signal);
       },
       prepareWalletPublication(transaction, signal) {
         const client = createNode();

@@ -38,7 +38,7 @@ export type CoinRiskModel = Readonly<{
   /** The pair's quote coin, only when it is not SUI. */
   quote: string | null;
   url: string;
-  /** The coin still fills its curve: the supply Top 10 is measured against includes the curve's unsold coins. */
+  /** The coin still fills its curve: the supply Top 10 is measured against includes the coins its curve has yet to sell. */
   curveIncluded: boolean;
   state: RiskState;
   /**

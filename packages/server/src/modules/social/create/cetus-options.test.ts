@@ -102,7 +102,7 @@ test("Cetus rejects stale fees, unsupported quotes and unavailable configuration
   assert.equal(cetusDraftIssue({ ...draft, pool_fee: 250 }, supported)?.path, "pool_fee");
   assert.equal(cetusDraftIssue({ ...draft, quote_type: listedType("BUCK") }, supported)?.path, "venue");
   assert.equal(cetusDraftIssue({ ...draft, quote_type: listedType("BROOK") }, supported)?.path, "venue");
-  assert.match(cetusDraftIssue(draft, null)!.message, /could not be checked/);
+  assert.match(cetusDraftIssue(draft, null)!.message, /Can't check Cetus/);
   assert.equal(cetusDraftIssue({ ...draft, venue: "bluefin" }, null), null);
 });
 

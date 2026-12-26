@@ -170,10 +170,11 @@ export function ProfileScreen({ profile, data, nowMs, onEdit, onShare, loading =
     phoneMenu={own ? <ProfilePhoneMenu callsign={callsign} current={tool} onOpen={openProfileTool} warm={warm} /> : null}
   >
     {tool ? <ProfileTools tool={tool} nowMs={nowMs} callsign={callsign} address={portfolio?.address} /> : null}
-    <PnlCardDialog value={props => <CardSheet {...props} avatar={props.card.address ? null : profile.avatar_url} publicOnly={!!props.card.address || !own || !!data.preview} />}>
+    <PnlCardDialog value={props => <CardSheet {...props} avatar={profile.avatar_url} publicOnly={!own || !!data.preview} />}>
       <div hidden={!!tool} className={styles.overview}>
-        <ProfileRecordCard callsign={callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool} period={read.period}
-          pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={!!wallets.selected} withheld={read.withheld} worth={read.worth} />
+        <ProfileRecordCard callsign={read.unlinked ? undefined : callsign} claimable={data.claimable} hidden={hidden} onClaim={openProfileTool}
+          onLink={read.unlinked ? openProfileTool : undefined} period={read.period}
+          pnl={read.pnl} retry={read.retry} subcent={data.subcent} wallet={wallets.selected || undefined} withheld={read.withheld} worth={read.worth} />
         <ProfileTabs key={callsign + (portfolio?.positionOwner ?? "")} callsign={callsign} hidden={hidden} loading={!!loading} nowMs={nowMs} own={own}
           portfolio={portfolio} read={read} wallets={wallets} />
       </div>

@@ -4,13 +4,12 @@ import { useEffect, useEffectEvent, useMemo } from "react";
 import { HOME_PAGE_DEFAULT, HOME_PAGE_MAX, type HomeCoinsPage } from "@blast/core/modules/social/contracts/home.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 
-import { discoverQuery } from "../coin-home/home-client.ts";
 import { homeCoinKey } from "../coin-home/home-model.ts";
 import { useHomeLive } from "../coin-home/use-home-live.ts";
 import { useHomeRank, type CompactCoin } from "../coin-home/use-home-rank.ts";
 import { discoverRows } from "./app-home-following.ts";
 import type { TrendingWindow } from "./app-home-model.ts";
-import { trendingReadOptions } from "./home-seeds.ts";
+import { heldTrendingPage, trendingReadOptions } from "./home-seeds.ts";
 import { trendingQuery } from "./phone-home-model.ts";
 import { useTrendingRead } from "./use-trending-read.ts";
 
@@ -30,10 +29,7 @@ export function shownTrendingPage(
 ) {
   // The larger read has a new query key. Keep the largest shorter read for this same
   // order, even after the longer read errors (TanStack drops placeholder data then).
-  let data = read.data;
-  for (let shorter = limit - 1; data === undefined && shorter >= HOME_PAGE_DEFAULT; shorter--) {
-    data = client.getQueryData(discoverQuery(trendingQuery(window, sort, shorter), true).queryKey);
-  }
+  const data = read.data ?? heldTrendingPage(client, trendingQuery(window, sort, limit - 1));
   const pending = read.fetchStatus !== "idle";
   const retrying = pending && read.errorUpdatedAt > 0 && read.errorUpdatedAt >= read.dataUpdatedAt;
   const { waiting } = policy;
@@ -45,6 +41,8 @@ export function shownTrendingPage(
     more: data !== undefined && limit < HOME_PAGE_MAX && data.total > limit,
     pending,
     waiting,
+    /** For a list that holds its rows still (`useRankHold`). */
+    listRead: { whole: read.data !== undefined || needsRetry, size: read.data !== undefined ? limit : 0 },
     retry: needsRetry ? policy.retry : undefined,
   };
 }

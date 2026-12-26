@@ -2,14 +2,14 @@
 
 import { kitSlots } from "#web/components/blast-ui/kit/board-slots.ts";
 import clsx from "clsx";
-import { Dialog } from "@base-ui/react/dialog";
 import { useContext } from "react";
 
 import { KitButton } from "../../../kit/KitButton.tsx";
 import { KitSheet, KitSheetPopup } from "../../../kit/KitSheet.tsx";
 import { PortfolioWallet, type PortfolioWalletProps } from "../portfolio/PortfolioWallet.tsx";
-import { ActionGlyph, type WalletTab } from "./wallet-icons.tsx";
-import { WALLET_TAB_LABEL, WalletTabs } from "./wallet-tab.ts";
+import { LOADING_WALLET } from "../portfolio/loading-wallet.ts";
+import { ActionGlyph } from "./wallet-icons.tsx";
+import { WALLET_TAB_LABEL, WalletTabs, type WalletPage } from "./wallet-tab.ts";
 
 import styles from "./PhoneWalletSheet.module.css";
 
@@ -19,11 +19,11 @@ const focusFirstAction = () => document.querySelector<HTMLElement>("#wl-sheet .w
 export type PhoneWalletSheetProps = Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Deposit, Withdraw or Bridge: opens its flow sheet over this one. */
-  onAction: (tab: WalletTab) => void;
+  /** Deposit, Withdraw, Bridge or Sell all: opens its flow sheet over this one. */
+  onAction: (page: WalletPage) => void;
   /**
    * The total, 24-hour move, and wallet balances.
-   * null while it loads, when the sheet shows the actions alone.
+   * null while it loads: its lines keep their places.
    */
   wallet: PortfolioWalletProps | null;
 }>;
@@ -45,13 +45,8 @@ export function PhoneWalletSheet({ open, onOpenChange, onAction, wallet }: Phone
   );
   return (
     <KitSheet onOpenChange={onOpenChange} open={open}>
-      <KitSheetPopup aria-label={wallet ? "Wallet" : undefined} className={clsx(kitSlots.walletSheet, styles.sheet)} id="wl-sheet" initialFocus={focusFirstAction}>
-        {wallet ? <PortfolioWallet {...wallet}>{actions}</PortfolioWallet> : (
-          <>
-            <Dialog.Title className="vh">Wallet</Dialog.Title>
-            {actions}
-          </>
-        )}
+      <KitSheetPopup aria-label="Wallet" className={clsx(kitSlots.walletSheet, styles.sheet)} id="wl-sheet" initialFocus={focusFirstAction}>
+        <PortfolioWallet {...(wallet ?? LOADING_WALLET)} onSellAll={() => onAction("sell-all")}>{actions}</PortfolioWallet>
       </KitSheetPopup>
     </KitSheet>
   );

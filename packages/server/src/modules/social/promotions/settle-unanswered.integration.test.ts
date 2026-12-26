@@ -7,11 +7,12 @@ import { COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-nam
 import { PROMOTION_HOLD_MS } from "@blast/core/modules/social/contracts/promotions.ts";
 import { claimCoinName, readCoinNameOrder } from "@blast/server/modules/social/coin-names/orders.ts";
 import { PostgresSponsorExecutions } from "@blast/server/modules/sponsor/executions.ts";
+import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 
 import { chainPayment } from "./chain-payment.ts";
-import { claimPromotionSpot, PAYMENT_SETTLES_WITHIN_MS, readPromotion } from "./orders.ts";
+import { claimPromotionSpot, readPromotion } from "./orders.ts";
 import { settleUnansweredPayments } from "./settle-unanswered.ts";
 
 const url = process.env.MISSION_CONTROL_TEST_DATABASE_URL;

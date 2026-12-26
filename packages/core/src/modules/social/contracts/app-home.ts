@@ -19,19 +19,22 @@ import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PAR
  * columns of Blast coins picked by bonding progress (Jose's ruling,
  * 2026-12-01), at most `APP_HOME_COLUMN_ROWS` each, whatever a coin's age.
  *
- * - `new`: live curves under `APP_HOME_BONDING_MIN_BPS`, fullest first, then
- *   newest launch (`compareNewProgress`).
+ * - `new`: open presales first, at most `APP_HOME_NEW_PRESALES` (Jose,
+ *   2026-12-24), then every coin under `APP_HOME_BONDING_MIN_BPS`; each part
+ *   fullest first, then newest launch (`appHomeNewRows`). The
+ *   `APP_HOME_NEWEST_SEATS` newest launches are always among its rows, however
+ *   empty.
  * - `graduating` (Bonding): live curves from that line, and curves ready to
  *   migrate, fullest first (`compareBondingProgress`).
- * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
- *   Trending score (`sort=relevant`) for the window.
+ * - `graduated`: coins that graduated on Blast and trade on a DEX, and the
+ *   listed meme coins (`listedMeme`), by the Trending score (`sort=relevant`) for the window.
  *
  * Curves in neither curve column: a curve in its opening round (its price is
  * not public until the round closes), a curve whose graduation target is
  * unknown (no progress), a test-SUI curve, and in Bonding a dust curve
- * (target or market cap under the dust line, as Discover's Graduating).
- * Each curve column reads the 40 fullest curves on its side of the line, so
- * Bonding ends short of 20 only when fewer than 20 of its 40 pass the dust test.
+ * (target or FDV under the dust line, as Discover's Graduating).
+ * Each curve column reads the 40 fullest curves on its side of the line, and
+ * New the newest ones too, so Bonding ends short of 20 only when fewer than 20 of its 40 pass the dust test.
  *
  * A presale raising now is a lane row too (Jose, 2026-12-17): open and
  * started, or funded and waiting for its pool; one that ended short of its
@@ -112,11 +115,27 @@ export function compareBondingProgress(a: Omit<LanePosition, "launchedMs">, b: O
 /** Seats New and Bonding keep for presales: only Home lists them, and one that nobody has backed yet ranks last. */
 export const APP_HOME_SALE_SEATS = 5;
 
-/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales among them. */
-export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) => boolean): Row[] {
-  const seated = ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS);
+/** Seats New keeps for its newest launches: a coin just launched is empty, and a list called New that leaves it out is not new. */
+export const APP_HOME_NEWEST_SEATS = 5;
+
+/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales, and the rows to `keep`, among them. */
+export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) => boolean, keep: readonly Row[] = []): Row[] {
+  const seated = [...ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS), ...keep];
   const shown = new Set([...new Set([...seated, ...ranked])].slice(0, APP_HOME_COLUMN_ROWS));
   return ranked.filter((row) => shown.has(row));
+}
+
+/** The open presales that stand first in New: a fresh one is the emptiest coin of the lane, and only Home lists it. */
+export const APP_HOME_NEW_PRESALES = 3;
+
+/**
+ * New's rows from its ranked ones (`compareNewProgress`): its fullest open presales first, then every other row in its
+ * order, the newest launches (`launchedMs`, null for a sale) always among them.
+ */
+export function appHomeNewRows<Row>(ranked: readonly Row[], isOpenSale: (row: Row) => boolean, launchedMs: (row: Row) => number | null): Row[] {
+  const first = ranked.filter(isOpenSale).slice(0, APP_HOME_NEW_PRESALES);
+  const newest = ranked.filter((row) => !isOpenSale(row) && launchedMs(row) !== null).toSorted((a, b) => launchedMs(b)! - launchedMs(a)!).slice(0, APP_HOME_NEWEST_SEATS);
+  return appHomeLaneRows([...new Set([...first, ...ranked])], isOpenSale, newest);
 }
 
 /** The column a row belongs to, by its own read. */
@@ -224,6 +243,7 @@ export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
   progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, capped at 10000); null for any other coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
+  allowlisted: z.boolean().optional().describe("A presale: whether it has an allowlist, whose wallets alone can join, or join before anyone else. Absent for any other coin and from older servers."),
   hot: z.boolean().optional().describe("The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot."),
   links: appHomeLinksSchema,
   creator: z.xor([z.null(), appHomeCreatorSchema]).optional().describe("Who launched the coin; null for a coin with no indexed creator (a sale). Absent from older servers."),

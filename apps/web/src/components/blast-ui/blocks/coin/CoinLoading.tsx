@@ -22,7 +22,7 @@ export function CoinLoading({ identity, price, cover = false }: Readonly<{ ident
           <div className={styles.market}>
             <div className={styles.marketChart}>
               <div className={styles.terminalHeader}>
-                <div data-recent-coins="tabs" className={pending.history}><SkeletonBox /></div>
+                <div data-recent-coins="" className={pending.history}><SkeletonBox /></div>
                 {identity ? <div className={styles.headerIdentity}>{identity}</div> : <>
                   <SkeletonBox className={pending.logo} round />
                   <SkeletonBox className={pending.name} />

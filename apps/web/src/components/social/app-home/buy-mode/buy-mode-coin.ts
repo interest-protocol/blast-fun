@@ -5,7 +5,7 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 import type { PortfolioSellPct, QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 
 import type { QuickBuy, QuickPay } from "../app-home-model";
-import { rowBuy, rowSell, type RowBuy } from "../phone-home-model";
+import { payAtoms, rowBuy, rowSell, type RowBuy } from "../phone-home-model";
 
 /** A hold climbs through these: the preset times 1 to 4, then the shares of the balance. */
 const BUY_TIMES = ["1", "2", "3", "4"] as const;
@@ -21,8 +21,8 @@ function times(amount: string, by: string): string {
   return value ? exactText(multiplyExact(value, exactDecimal(by)!)) : amount;
 }
 
-function whyNoBuy({ amount, coin, enough }: RowBuy["pill"], busy: boolean, read: boolean): string | undefined {
-  if (busy) return ON_ITS_WAY;
+function whyNoBuy({ amount, coin, enough }: RowBuy["pill"], selling: boolean, read: boolean): string | undefined {
+  if (selling) return ON_ITS_WAY;
   if (!read) return READING;
   if (!amount) return "Type an amount first";
   // The ⚡ may pay a short buy from another coin. Here the coin says "Buy 2 SUI", so a wallet known to be short is told.
@@ -62,10 +62,10 @@ export function buyModeCoin({ key, coinType, symbol, logo, href, wallet, row, qu
   // A coin is not held only once a finished read says so: `held` is also false while the wallet is still being read.
   const readAt = sell?.readAt;
   const held = readAt === undefined ? null : Boolean(sell?.held);
-  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, logo, held, readAt: readAt ?? 0, href, wallet, terms: [wallet, quick.slippageBps, sell?.slippagePct].join(), setting: { buy: `${quick.amount} ${quick.pay}`, sell: sell?.out ?? "" } };
+  const coin = { key, coinType: coinKey(coinType) ?? coinType, symbol, logo, held, readAt: readAt ?? 0, href, wallet, terms: [wallet, quick.slippageBps, sell?.slippagePct].join(), buying, setting: { buy: `${quick.amount} ${quick.pay}`, sell: sell?.out ?? "" } };
   if (!first) return { ...coin, buy: nothing("Can’t trade this coin here"), sell: nothing("Can’t trade this coin here") };
   if (!wallet) return { ...coin, buy: nothing(GETTING_READY), sell: nothing(GETTING_READY) };
-  const busy = buying || Boolean(sell?.busy);
+  const selling = Boolean(sell?.busy);
   // A sale still raising opens its own sheet, where the amount is typed; there is nothing to climb.
   const join = first.route === "join";
   const buys = join ? [first] : BUY_TIMES.map((by) => buyOf(by) ?? first);
@@ -74,14 +74,15 @@ export function buyModeCoin({ key, coinType, symbol, logo, href, wallet, row, qu
     buy: {
       steps: join ? ["Join presale"] : buys.map(({ pill }) => `Buy ${pill.amount} ${pill.coin}`),
       covered: buys.filter(({ pill }) => pill.enough).length,
-      blocked: whyNoBuy(first.pill, busy, balances !== null),
+      pays: join || !balances ? undefined : { coin: first.pill.coin, held: BigInt(balances[first.pay]), steps: buys.map(({ amount, pay }) => payAtoms(amount, pay) ?? 0n) },
+      blocked: whyNoBuy(first.pill, selling, balances !== null),
       send: (step) => { const buy = buys[step]; if (buy) tap(buy); },
     },
     sell: rowSell(first) ? {
       steps: SELL_STEPS.map((pct) => `Sell ${pct}%`),
       into: sell?.out,
       covered: SELL_STEPS.length,
-      blocked: whyNoSell(symbol, sell, busy),
+      blocked: whyNoSell(symbol, sell, buying || selling),
       send: (step) => { const pct = SELL_STEPS[step]; if (pct) sell?.onSell(pct); },
     } : nothing("Nothing to sell yet"),
   };

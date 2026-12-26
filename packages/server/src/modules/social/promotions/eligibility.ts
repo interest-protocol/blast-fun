@@ -40,8 +40,7 @@ export async function promotionEligibility(
   if (createQuoteOf(row.quote_type)?.quote_type === CREATE_TEST_SUI_QUOTE_TYPE) return "coin_not_eligible";
   if (!isCommunityMarket(row.coin_type) || (isPresaleNotTrading(row) && !isListedPresale(row, nowMs))) return "coin_not_eligible";
   if (!isHighlightable({ name: row.name, symbol: row.symbol })) return "coin_not_eligible";
-  const candidate = candidateOf(row, undefined, span);
-  if (isBlastDust(candidate.facts, candidate.marketCapUsd)) return "coin_not_eligible";
+  if (isBlastDust(candidateOf(row, undefined, span))) return "coin_not_eligible";
   return null;
 }
 

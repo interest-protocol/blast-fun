@@ -527,7 +527,9 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
       ? "You’ve reached today’s launch limit. Try again after 00:00 UTC."
       : "Launching is limited right now. Try again shortly.";
   }
-  if (code === "service_unavailable") return "Blast couldn’t prepare this launch step. Try again.";
+  if (code === "service_unavailable") {
+    return error.reason === "step_saved" ? "This step is taking longer than usual. Resume to go on." : "Blast couldn’t prepare this launch step. Try again.";
+  }
   return "Launching was refused.";
 }
 

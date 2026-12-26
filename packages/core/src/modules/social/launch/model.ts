@@ -1,7 +1,7 @@
 import { MIGRATOR_VENUES, type MigratorVenue as LaunchVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { launchFeeSplit } from "../../launchpad-contract/fee-split.ts";
 import type { FeeSplit } from "@interest-protocol/blast-sdk";
-import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy } from "@interest-protocol/blast-sdk/launchpad";
+import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy, type LaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { z } from "zod";
 
@@ -9,8 +9,9 @@ import { launchMaxAmount, validLaunchAmount } from "../contracts/launch-amount.t
 import { createQuoteOf, CREATE_LOGO_MAX_BYTES, CREATE_SUI_QUOTE_TYPE, type CreateQuote } from "@blast/core/modules/social/contracts/create.ts";
 import { cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
-import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
+import { NOT_AN_ADDRESS, payeeProblem } from "@blast/core/lib/sui/ids.ts";
 import { venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { COIN_PACKAGE_WORD_ISSUE, isCoinPackageWord } from "@blast/core/modules/social/create/reserved-coins.ts";
 import { presaleTargetDecimals } from "@blast/core/modules/social/create/minimum-raise.ts";
 import { bareTelegram, bareXHandle, normalizeSaleLink, normalizeSaleTagline, normalizeTelegram, normalizeXHandle } from "@blast/core/modules/social/sales/validate.ts";
 
@@ -123,16 +124,15 @@ export const LAUNCH_FIRST_CURVE_SHAPE = Object.freeze({ virtual: 1, raise: 1 });
 /** The default curve's share of the supply (`blankLaunchDraft`). */
 const LAUNCH_DEFAULT_CURVE_BPS = 8_194;
 /**
- * A launch on the defaults opens at $1,300 of market cap in every quote coin
- * and graduates near $19,000 (Jose, 2026-12-17), between Popular (~$14K) and
- * SuiPump (~$21K) on Sui. The curve opens at V / curve tokens per token, so its
- * market cap is V / curve share: V is $1,300 x 81.94% and the raise is 17/6
- * of that, about $3,000.
+ * A launch on the defaults opens at $1,300 of FDV in every quote coin. About a fifth of its coins can never leave the
+ * curve, so its market cap (`launchMarketCaps`) starts near $1,020 and graduates near $15,000 (Jose, 2026-12-24).
+ * The curve opens at V / curve tokens per token, so its FDV is V / curve share: V is $1,300 x 81.94% and the raise is
+ * 17/6 of that, about $3,000.
  */
-export const LAUNCH_DEFAULT_START_MARKET_CAP_USD = 1_300;
+const LAUNCH_DEFAULT_START_FDV_USD = 1_300;
 /** The target before rounding and the 500-SUI minimum. */
 export const LAUNCH_DEFAULT_RAISE_USD =
-  (LAUNCH_DEFAULT_START_MARKET_CAP_USD * LAUNCH_DEFAULT_CURVE_BPS * LAUNCH_CURVE_SHAPE.raise) / (BPS * LAUNCH_CURVE_SHAPE.virtual);
+  (LAUNCH_DEFAULT_START_FDV_USD * LAUNCH_DEFAULT_CURVE_BPS * LAUNCH_CURVE_SHAPE.raise) / (BPS * LAUNCH_CURVE_SHAPE.virtual);
 
 /**
  * Places a launch amount shows and rounds to in this quote: 4 for hashiBTC
@@ -274,8 +274,8 @@ export function launchVenueTiers(rules: Pick<LaunchRules, "cetus_tiers" | "bluef
 }
 
 const SYMBOL = /^[A-Z][A-Z0-9_]*$/;
-/** A wallet the contract pays: a full address, never 0x0 (`errors::invalid_destination`). */
-const payable = (address: string): boolean => isWholeSuiAddressInput(address) && !/^0x0{64}$/i.test(address);
+/** What is wrong with a wallet the contract pays: it takes a full address, never 0x0 (`errors::invalid_destination`). */
+const recipientWalletIssue = (address: string): string | null => address ? payeeProblem(address) : "Add this wallet's Sui address";
 
 /**
  * Everything left to fix before the launch can be published, in the form's
@@ -288,14 +288,15 @@ function validateLaunchCoin(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
   if (!logoUrl) add("coin", "logo", "Add a logo");
   if (!draft.name.trim()) add("coin", "name", "Add a name");
   if (!draft.symbol) add("coin", "symbol", "Add a ticker");
-  else if (!SYMBOL.test(draft.symbol)) add("coin", "symbol", "Start the ticker with a letter; use letters, digits or _");
+  else if (!SYMBOL.test(draft.symbol)) add("coin", "symbol", /^[A-Z]/.test(draft.symbol) ? "Letters, digits or _ only" : "Start with a letter");
+  else if (isCoinPackageWord("launch", draft.symbol)) add("coin", "symbol", COIN_PACKAGE_WORD_ISSUE);
   if (!rules.meme_decimals.includes(draft.decimals)) add("coin", "decimals", `Decimals must be ${rules.meme_decimals.join(" or ")}`);
   if (draft.sell_burn_bps > LAUNCH_MAX_SELL_BURN_BPS) add("coin", "sell_burn_bps", "Sell burn can be at most 50%");
 
 }
 
 function validateLaunchCurve(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
-  if (!rules.quotes.includes(draft.quote_type)) add("curve", "quote_type", "This coin can't be raised in right now. Pick another");
+  if (!rules.quotes.includes(draft.quote_type)) add("curve", "quote_type", "Can't raise in this coin now. Pick another");
   if (!(draft.virtual_quote > 0)) add("curve", "virtual_quote", "Set the starting liquidity");
   if (!(draft.graduation_target > 0)) add("curve", "graduation_target", "Set the raise target");
 
@@ -303,22 +304,23 @@ function validateLaunchCurve(draft: LaunchDraft, rules: LaunchRules, add: AddLau
 
 function validateLaunchSplit(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
   const split = launchSplit(draft, rules);
-  if (draft.curve_bps < 1) add("split", "curve_bps", "Put some of the supply on the curve");
-  if (draft.pool_bps < 1) add("split", "pool_bps", "Put some of the supply in the liquidity pool");
+  if (draft.curve_bps < 1) add("split", "curve_bps", "Curve needs a share");
+  if (draft.pool_bps < 1) add("split", "pool_bps", "Pool needs a share");
   draft.recipients.forEach((row, index) => {
-    if (!payable(row.address.trim())) add("split", `recipients.${index}.address`, `Add ${row.label.trim() || "the recipient"}'s wallet`);
-    if (!(row.bps > 0)) add("split", `recipients.${index}.bps`, `Give ${row.label.trim() || "the recipient"} a share`);
+    const walletIssue = recipientWalletIssue(row.address.trim());
+    if (walletIssue) add("split", `recipients.${index}.address`, walletIssue);
+    if (!(row.bps > 0)) add("split", `recipients.${index}.bps`, "Give this wallet a share");
   });
   const limit = launchRecipientLimit(draft, rules);
-  if (draft.recipients.length > limit) add("split", "recipients", `At most ${limit} recipients while some supply is unused`);
+  if (draft.recipients.length > limit) add("split", "recipients", `Use all the supply, or at most ${limit} wallets`);
   const excess = split.curve_bps + split.pool_bps + split.protocol_bps + split.allocated_bps - BPS;
-  if (excess > 0) add("split", "recipients", `Allocations exceed 100% by ${pct(excess)}. Reduce the curve, pool or recipient shares`);
+  if (excess > 0) add("split", "recipients", `The shares are ${pct(excess)} over 100%`);
 }
 
 function validateLaunchVenue(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
   const tiers = launchVenueTiers(rules, draft.venue, draft.quote_type);
-  if (tiers.length === 0) add("pool", "venue", `${draft.venue === "cetus" ? "Cetus" : "Bluefin"} does not support ${quoteSymbol(draft.quote_type)} for new launches. Choose another venue`);
-  else if (!tiers.some(([, fee]) => fee === draft.pool_fee)) add("pool", "pool_fee", "Choose a pool fee this venue offers");
+  if (tiers.length === 0) add("pool", "venue", `${draft.venue === "cetus" ? "Cetus" : "Bluefin"} doesn't take ${quoteSymbol(draft.quote_type)}. Pick another venue`);
+  else if (!tiers.some(([, fee]) => fee === draft.pool_fee)) add("pool", "pool_fee", "Pick another fee");
 
 }
 
@@ -336,7 +338,7 @@ export function launchCreatorFeeRecipient(draft: CreatorFeeInput):
   }
   const input = draft.creator_fee_recipient.trim();
   if (!input) return { kind: "publishing_wallet" };
-  if (payable(input)) return { kind: "address", address: input.toLowerCase() };
+  if (payeeProblem(input) === null) return { kind: "address", address: input.toLowerCase() };
   if (/^@[a-z0-9_]{1,15}$/i.test(input)) return { kind: "x", handle: input.slice(1) };
   return { kind: "invalid" };
 }
@@ -354,7 +356,11 @@ export function launchFeeTotalBps(draft: Pick<LaunchDraft, "creator_fee_bps" | "
 function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue): void {
   if (launchCreatorFeeRecipient(draft).kind === "invalid") {
     if (draft.creator_fee_recipient === undefined) add("fees", "creator_x_handle", "Enter a valid X handle");
-    else add("fees", "creator_fee_recipient", "Enter a full Sui address or an @handle");
+    else {
+      const input = draft.creator_fee_recipient.trim();
+      const problem = payeeProblem(input) ?? NOT_AN_ADDRESS;
+      add("fees", "creator_fee_recipient", problem === NOT_AN_ADDRESS && !input.startsWith("0x") ? "Enter a full Sui address or an @handle" : problem);
+    }
   }
   const feeTotal = launchFeeTotalBps(draft);
   // Not the total again: every screen that shows this error shows the total
@@ -365,10 +371,11 @@ function validateLaunchFees(draft: LaunchDraft, rules: LaunchRules, add: AddLaun
   const seen = new Set<string>();
   draft.fee_recipients.forEach((row, index) => {
     const address = row.address.trim().toLowerCase();
-    if (!payable(address)) add("fees", `fee_recipients.${index}.address`, `Add ${row.label.trim() || "the recipient"}'s wallet`);
+    const walletIssue = recipientWalletIssue(address);
+    if (walletIssue) add("fees", `fee_recipients.${index}.address`, walletIssue);
     else if (seen.has(address)) add("fees", `fee_recipients.${index}.address`, "Each fee recipient needs its own wallet");
     seen.add(address);
-    if (!(row.bps > 0)) add("fees", `fee_recipients.${index}.bps`, `Give ${row.label.trim() || "the recipient"} a share`);
+    if (!(row.bps > 0)) add("fees", `fee_recipients.${index}.bps`, "Give this wallet a share");
   });
 
 }
@@ -386,13 +393,13 @@ function validateLaunchDetails(draft: LaunchDraft, rules: LaunchRules, add: AddL
 function validateLaunchBuy(draft: LaunchDraft, rules: LaunchRules, add: AddLaunchIssue, issues: readonly LaunchIssue[]): void {
   // "fees" belongs in this list for the same reason as the rest: a 90% fee
   // split makes `firstBuyMemeOut` read a draft the contracts would never
-  // accept, and it answered with "This first buy cannot execute" about a
+  // accept, and it answered with "This first buy can't go through" about a
   // first buy that is fine. Nothing is wrong with it until the fees are.
   if (draft.first_buy > 0 && !issues.some((issue) => ["curve", "split", "pool", "coin", "fees"].includes(issue.section))) {
     try {
-      if (firstBuyMemeOut(draft, rules) <= 0n) add("buy", "first_buy", "Increase the first buy so it receives at least one token unit");
+      if (firstBuyMemeOut(draft, rules) <= 0n) add("buy", "first_buy", "Too small to buy anything. Raise it");
     } catch {
-      add("buy", "first_buy", "This first buy cannot execute. Adjust the amount");
+      add("buy", "first_buy", "This first buy can't go through. Change it");
     }
   }
   if (draft.first_buy < 0) add("buy", "first_buy", "The first buy can't be negative");
@@ -584,16 +591,25 @@ function launchAllocationPlan(draft: LaunchDraft, rules: LaunchRules): LaunchArg
 // ---- figures ----
 
 export type LaunchFigures = Readonly<{
-  /** FDVs in whole Quote coins: at the first trade, at graduation on the curve, and as the pool opens. */
+  /** Market caps in whole Quote coins: at the first trade, at graduation on the curve, and as the pool opens. */
   opening: number;
   terminal: number;
   pool: number;
-  /** Pool opening price expressed at the curve’s supply, for a like-for-like price comparison. */
-  poolAtCurveSupply: number;
   /** What the pool opens with: whole Quote coins and whole tokens. */
   poolQuote: number;
   poolTokens: number;
 }>;
+
+/**
+ * A launch's market caps in quote atoms: at its first trade, as its curve fills and as its pool opens. The SDK's
+ * valuations price every coin minted; a market cap leaves out the coins the curve can never sell, from the first trade
+ * on, so it stays where it is when graduation takes them away.
+ */
+export function launchMarketCaps(economics: LaunchEconomics, memeDecimals: number): Readonly<{ opening: bigint; terminal: bigint; pool: bigint }> {
+  const supply = memeAtomicSupply(memeDecimals);
+  const cap = (valuation: bigint) => (valuation * (supply - economics.terminalCurveMeme)) / supply;
+  return { opening: cap(economics.openingValuation), terminal: cap(economics.curveTerminalValuation), pool: cap(economics.dexOpeningValuation) };
+}
 
 /**
  * The launch's figures as the SDK derives them from the plan the draft
@@ -606,21 +622,18 @@ export function launchFigures(draft: LaunchDraft, rules: LaunchRules): LaunchFig
   try {
     const preview = { ...draft, recipients: draft.recipients.map((row, index) => ({ ...row, address: `0x${(index + 1).toString(16).padStart(64, "0")}` })) };
     const plan = addProtocolAllocation(launchAllocationPlan(preview, rules), { memeBps: BigInt(rules.protocol_meme_bps), quoteBps: BigInt(rules.protocol_quote_bps) });
-    const atomicSupply = memeAtomicSupply(draft.decimals);
     const economics = deriveLaunchEconomics({
-      atomicSupply,
+      atomicSupply: memeAtomicSupply(draft.decimals),
       allocationPlan: plan,
       virtualQuote: toAtomic(draft.virtual_quote, quote.decimals),
       graduationTarget: toAtomic(draft.graduation_target, quote.decimals),
     });
-    // Unsold coins leave the live supply either way: burned, or sent to 0x0 for good.
-    const poolSupply = atomicSupply - economics.terminalCurveMeme;
     const coins = (atomic: bigint, decimals: number) => Number(atomic) / 10 ** decimals;
+    const caps = launchMarketCaps(economics, draft.decimals);
     return {
-      opening: coins(economics.openingValuation, quote.decimals),
-      terminal: coins(economics.curveTerminalValuation, quote.decimals),
-      pool: coins((poolSupply * economics.liquidityQuote) / economics.liquidityMeme, quote.decimals),
-      poolAtCurveSupply: coins(economics.dexOpeningValuation, quote.decimals),
+      opening: coins(caps.opening, quote.decimals),
+      terminal: coins(caps.terminal, quote.decimals),
+      pool: coins(caps.pool, quote.decimals),
       poolQuote: coins(economics.liquidityQuote, quote.decimals),
       poolTokens: coins(economics.liquidityMeme, draft.decimals),
     };

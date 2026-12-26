@@ -10,11 +10,11 @@ import { testClient } from "../../../core/test/fixtures/lib/web-security/client-
 installRuntimeConfig();
 const site = siteOrigin();
 
-test("routed curve transport requires original caller authentication and same Origin", async () => {
-  const route = SOCIAL_TRADES_PRIVATE_ROUTES.find(route => route.id === "social.trades.curve-buy")!;
+for (const id of ["social.trades.curve-buy", "social.trades.batch"]) test(`${id} requires original caller authentication and same Origin`, async () => {
+  const route = SOCIAL_TRADES_PRIVATE_ROUTES.find(route => route.id === id)!;
   const proof: VerifiedPrivateProof = { route, namespace: "coins", purpose: "browser", siteOrigin: site, ip: "127.0.0.1", issued: "1", bodySha256: "0".repeat(64), nonce: "test" };
   for (const foreign of [false, true]) {
-    const response = await privateApi(new Request(site + "/api/social/trades/curve-buy", { method: "POST", ...(foreign ? { headers: { origin: "https://foreign.invalid" } } : {}) }), { proof, client: testClient() });
+    const response = await privateApi(new Request(site + route.path, { method: "POST", ...(foreign ? { headers: { origin: "https://foreign.invalid" } } : {}) }), { proof, client: testClient() });
     assert.equal(response.status, foreign ? 403 : 401);
   }
 });

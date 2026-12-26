@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { BALANCE_FAILED } from "../trade/trade-ticket.ts";
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom, isOff, setInputValue, recordAnimations, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom();
@@ -37,7 +38,7 @@ test("link editing keeps a single field frame and pair search reaches the 50th c
     assert.ok(field.closest("[data-ui-field]"));
   }
   const press = async (label: string) => act(async () => {
-    [...document.querySelectorAll("button")].find((button) => button.textContent === label)!.click();
+    [...document.querySelectorAll("button")].find((button) => wordsOf(button) === label)!.click();
   });
   await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Trading pair, SUI"]')!.click());
   const search = document.querySelector<HTMLInputElement>('[aria-label="Search coins"]')!;

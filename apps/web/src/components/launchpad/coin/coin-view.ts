@@ -97,7 +97,7 @@ export function feeRouteLabel(destination: Destination): string {
 }
 
 /** The coin's names and units, from the indexed curve or else the launch object. */
-export function coinIdentity(page: CoinPage) {
+export function coinIdentity(page: Pick<CoinPage, "curve" | "coin" | "fresh">) {
   const curve = sectionData(page.curve);
   const fresh = page.fresh.status === "read" ? page.fresh.launch : null;
   const coinType = launchCoinType(page);
@@ -119,7 +119,7 @@ export function coinIdentity(page: CoinPage) {
 }
 
 /** The lifecycle that decides actions (the launch object's), else blast-infra's. */
-export function pageLifecycle(page: CoinPage) {
+export function pageLifecycle(page: Pick<CoinPage, "curve" | "fresh">) {
   if (page.fresh.status === "read") return LIFECYCLE_FROM_SDK[page.fresh.launch.lifecycle];
   return sectionData(page.curve)?.launch.lifecycle ?? null;
 }

@@ -12,7 +12,6 @@ const examples: KitExample[] = [
   { id: "boost-form-unconfirmed", title: "Paid, but the answer never came: only checks, never pays again", frame: "both", render: () => <BoostFormExample press="check" error="Still confirming your payment. You won’t pay twice. Code: promotion_settle_unavailable." /> },
   { id: "boost-form-taken", title: "Other coins took every spot", frame: "both", render: () => <BoostFormExample block={{ reason: "All spots are taken" }} note="Next spot opens 17:20." /> },
   { id: "boost-form-closed", title: "Someone else paid for the next day first", frame: "both", render: () => <BoostFormExample until="24 Dec, 17:20" block={{ reason: "Add more from 23 Dec, 17:20" }} /> },
-  { id: "boost-form-paid", title: "Paid", frame: "both", render: () => <BoostFormExample bought="23 Dec, 17:20" digest="9xQ1111111111111111111111111111111111111111" /> },
 ];
 
 export default examples;

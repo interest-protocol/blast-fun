@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+
+import type { TradeRouteAnswer, TradeRouteRequest } from "@blast/core/modules/social/trades/cetus-route.ts";
+import { SOCIAL_TRADE_BASE_COINS, type SocialTradeQuoteRequest } from "@blast/core/web/contracts/trades.ts";
+import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
+
+import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { batchWorld } from "../../../../../test/fixtures/social/trade/batch-fixtures.ts";
+import type { TradeKit } from "../../trade/trade-kit.ts";
+import type { SellAllCoin, SellAllSource } from "./sell-all-model.ts";
+import type { ManySale } from "./use-portfolio-sales.tsx";
+
+const { document } = installTestDom();
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { environmentManager } = await import("@tanstack/react-query");
+const { QueryProvider } = await import("#web/lib/query/provider.tsx");
+const { createTestQueryClient } = await import("#web/lib/query/test-client.ts");
+const { ShellPortfolioProvider } = await import("#web/components/social/shell-portfolio-context.tsx");
+const { NO_SHELL_PORTFOLIO } = await import("#web/components/social/shell-portfolio-context-model.ts");
+const { FeedOverlaysProvider } = await import("../../feed-ui/shell-bridge.tsx");
+const { priceQuery } = await import("../../prices/price-client.ts");
+const { SellAllFigure, SellAllPanel } = await import("./SellAllPanel.tsx");
+const { toast } = await import("sonner");
+
+// The query code was loaded before the test's page, and sets no repeat on a server.
+environmentManager.setIsServer(() => false);
+
+const WALLET = `0x${"a1".repeat(32)}`;
+const coin = (index: number, presaleId: string | null = null): SellAllCoin => ({
+  coinType: `0xa${index.toString(16)}::coin::C${index}`, symbol: `C${index}`, name: `C${index}`, icon: null, presaleId, decimals: 9, atoms: "1000", balance: "1000", usd: 40, verified: false,
+});
+
+/** Cetus' answer: the whole amount for `out` of the payout coin. */
+function routed({ from, target, amount }: TradeRouteRequest, out: bigint): TradeRouteAnswer {
+  const path = { poolId: "0x1", provider: "CETUS", direction: true, from, target, feeRate: "0.0025", amountIn: amount, amountOut: out, publishedAt: "0x2" };
+  return { status: "route", route: { requestId: "r", amountIn: amount, amountOut: out, paths: [path], aggregatorPackage: "0x3", deviationRatio: "0", blastFee: 0n } } as TradeRouteAnswer;
+}
+
+/** A wallet's coins, on the button and in the list, with the browser's routes and our server's quotes counted. */
+function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: TradeRouteRequest) => TradeRouteAnswer, payout: SellAllSource["payout"] = "usdc") {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
+  const routes: string[] = [];
+  const served: string[] = [];
+  const plans: string[] = [];
+  const world = batchWorld(WALLET);
+  const kit = {
+    batch: async () => world.deps,
+    route: async (request: TradeRouteRequest) => { routes.push(request.from); return route(request); },
+    quote: async ({ in_coin }: SocialTradeQuoteRequest) => { served.push(in_coin); return { status: "ok", quote: { amount_out: "39000000", price_impact_bps: 20, unavailable_reason: null } }; },
+  } as unknown as TradeKit;
+  const source: SellAllSource = {
+    address: WALLET, owner: `account:${WALLET}`, readAt: 1, hidden: false, payout, slippageBps: 100, coins,
+    plan: async (type) => { plans.push(type); return { route: "swap" }; }, known: () => ({ route: "swap" }),
+  };
+  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const container = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+    client.clear();
+  });
+  const pass = async (ms: number) => {
+    for (let left = ms; ; left -= 1_000) {
+      await act(async () => {
+        for (let turn = 0; turn < 40; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+        if (left > 0) t.mock.timers.tick(Math.min(1_000, left));
+      });
+      if (left <= 0) return;
+    }
+  };
+  const show = async (part: "button" | "list" | "none", running: ManySale | null = null) => {
+    await act(async () => root.render(
+      <QueryProvider client={client}><ShellPortfolioProvider value={NO_SHELL_PORTFOLIO}><FeedOverlaysProvider value={{ tradeKit: kit }}>
+        {part === "button" ? <SellAllFigure source={source} /> : null}
+        {part === "list" ? <SellAllPanel live onBack={() => undefined} payout={payout} phone={false} running={running} source={source} /> : null}
+      </FeedOverlaysProvider></ShellPortfolioProvider></QueryProvider>,
+    ));
+    await pass(5_000);
+  };
+  return { client, container, routes, served, plans, world, pass, show };
+}
+
+test("40 coins only our server can route: none is asked for behind the button, and each once while the list is open", async (t) => {
+  // Half are presale coins, whose pool may be one the browser cannot route through; half have no route at Cetus.
+  const coins = Array.from({ length: 40 }, (_, index) => coin(index + 1, index % 2 ? "sale" : null));
+  const { container, served, plans, pass, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  await show("button");
+  await pass(60_000);
+  assert.deepEqual([served, plans], [[], []]);
+
+  await show("list");
+  assert.deepEqual([...served].sort(), coins.map(({ coinType }) => coinType).sort());
+  assert.equal(container.querySelectorAll('[role="checkbox"][aria-checked="true"]').length, 40, "they can still be sold");
+  await pass(65_000);
+  assert.equal(served.length, 40, "two repeats later");
+});
+
+test("a coin that lost its tick to its price stays unticked when the price comes back, until the trader ticks it", async (t) => {
+  let out = 39_000_000n;
+  const { container, routes, pass, show } = shelf(t, [coin(1)], (request) => routed(request, out));
+  const box = () => container.querySelector<HTMLElement>('[role="checkbox"]')!;
+  const again = async (next: bigint) => {
+    out = next;
+    const asked = routes.length;
+    await pass(31_000);
+    assert.ok(routes.length > asked, "the list reads its prices again");
+  };
+  await show("list");
+  assert.equal(box().getAttribute("aria-checked"), "true");
+  await again(20_000_000n);
+  assert.equal(box().getAttribute("aria-checked"), "false");
+  assert.match(container.textContent ?? "", /−50% of its value/);
+  await again(39_000_000n);
+  assert.equal(box().getAttribute("aria-checked"), "false");
+  await act(async () => box().click());
+  assert.equal(box().getAttribute("aria-checked"), "true");
+});
+
+test("a coin the sale kept for its price is asked for once more, and waits for the trader at the new one", async (t) => {
+  const { container, served, world, pass, show } = shelf(t, [coin(1)], () => ({ status: "no_route" }));
+  world.answer = (build) => ({ ...build, trades: [], transaction: null, left_out: build.trades.map(({ coin_type }) => ({ coin_type, reason: "price_moved" })) });
+  await show("list");
+  assert.equal(served.length, 1);
+  const sell = [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes("Sell 1 coin"));
+  await act(async () => sell!.click());
+  await pass(3_000);
+  assert.equal(world.requests.length, 1);
+  assert.equal(served.length, 2);
+  assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "false");
+  assert.match(container.textContent ?? "", /Price moved/);
+});
+
+test("a sale that brings less than a dollar says its cents on the button and beside its SUI", async (t) => {
+  const { client, container, show } = shelf(t, [{ ...coin(1), usd: 0.95 }], (request) => routed(request, 1_020_000_000n), "sui");
+  const now = Date.now();
+  client.setQueryData(priceQuery({ kind: "coin", id: SOCIAL_TRADE_BASE_COINS.sui, window: "1h" }).queryKey, { price_usd: "0.9", price_as_of_ms: now, points: [] } as unknown as SocialPriceHistory);
+  await show("button");
+  assert.equal(container.textContent, " for ~$0.91");
+  await show("list");
+  assert.match(container.textContent ?? "", /You get~\$0\.91 · 1\.02 SUI/);
+});
+
+test("200 coins of dust: the button asks for none, the list once each, and again only for one a sale kept", async (t) => {
+  const coins = Array.from({ length: 200 }, (_, index) => ({ ...coin(index + 1), usd: 0.05 }));
+  const { container, routes, world, pass, show } = shelf(t, coins, (request) => routed(request, 30_000n));
+  await show("button");
+  assert.deepEqual([routes, container.textContent], [[], ""]);
+  await show("list");
+  await pass(65_000);
+  assert.equal(routes.length, 200);
+  world.answer = (build) => ({ ...build, trades: [], transaction: null, left_out: build.trades.map(({ coin_type }, at) => ({ coin_type, reason: at === 0 ? "price_moved" : "no_market" })) });
+  const sell = [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes("Sell 200 coins"));
+  await act(async () => sell!.click());
+  await pass(5_000);
+  assert.deepEqual(world.requests.map(({ length }) => length), [100, 100], "a call names a hundred at most");
+  assert.equal(new Set(routes.slice(200)).size, 200, "each was asked for once more");
+});
+
+test("a sale under way: its page says how many are sold, and a message takes over once the page is left", async (t) => {
+  const { container, show } = shelf(t, [coin(1), coin(2)], (request) => routed(request, 39_000_000n));
+  t.after(() => toast.dismiss());
+  const running: ManySale = { id: "sell-all:1", owner: `account:${WALLET}`, payout: "usdc", coins: [coin(1).coinType, coin(2).coinType], step: { phase: "preparing", sale: 2, more: false, asks: false, sold: 1, walletPays: false } };
+  const messages = () => toast.getToasts().map(({ id }) => id).filter((id) => id === running.id);
+  await show("list", running);
+  assert.match(container.textContent ?? "", /Sold 1 of 2…/);
+  assert.doesNotMatch(container.textContent ?? "", /before network fees/);
+  await show("list", { ...running, step: { ...running.step!, walletPays: true } });
+  assert.match(container.textContent ?? "", /You get, before network fees.*At least, before network fees/);
+  assert.deepEqual(messages(), []);
+  await show("none");
+  assert.deepEqual(messages(), ["sell-all:1"]);
+  await show("list", running);
+  assert.deepEqual(messages(), []);
+  await show("list");
+  await show("none");
+  assert.deepEqual(messages(), [], "the sale has ended");
+});

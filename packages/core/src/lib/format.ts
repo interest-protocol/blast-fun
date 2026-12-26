@@ -28,9 +28,20 @@ import {
 
 export { MINUS };
 
+const groupings = new Map<number, Intl.NumberFormat>();
+
+/** One formatter for each number of digits, kept: `toLocaleString` builds a new one for every figure on every live update. */
+function grouped(digits: number): Intl.NumberFormat {
+  const known = groupings.get(digits);
+  if (known) return known;
+  const made = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  groupings.set(digits, made);
+  return made;
+}
+
 /** `$` + en-US grouping with `digits` fraction digits: `$2,000`, `$1,200.00`, `−$45`; never a minus on a zero. */
 export function usd(value: number, digits = 0): string {
-  const text = Math.abs(Number(value)).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  const text = grouped(digits).format(Math.abs(Number(value)));
   return `${value < 0 && /[1-9]/.test(text) ? MINUS : ""}$${text}`;
 }
 
@@ -206,6 +217,11 @@ export function knownVenueName(venue: string): string | null {
 /** A venue's display name: a known venue's name, any other value capitalized; `""` for none. */
 export function venueName(venue: string): string {
   return knownVenueName(venue) ?? venue.charAt(0).toUpperCase() + venue.slice(1);
+}
+
+/** Basis points as a share a creator typed: `19%`, `0.5%`, `12.35%`. */
+export function pctText(bps: number): string {
+  return `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
 }
 
 /** Basis points as a share: `4500` → `45%`, `250` → `2.5%`. */

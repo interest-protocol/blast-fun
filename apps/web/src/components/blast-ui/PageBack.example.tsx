@@ -17,7 +17,7 @@ const examples: KitExample[] = [
   { id: "return-coin-long", title: "Worst case: a long page name is cut, never pushing the buttons on the right", frame: "desktop", height: 128,
     render: () => <HeaderBarExample lead={<>{helmet}<BackLink header href="/" label={LONG} /></>} /> },
   { id: "return-phone", title: "Phone return to Launches", frame: "phone", height: 112,
-    render: () => <PhoneHeader homeHref="/" wallet={null} lead={<BackLink header href="/" label="Launches" />} /> },
+    render: () => <PhoneHeader accountState="guest" homeHref="/" wallet={null} lead={<BackLink header href="/" label="Launches" />} /> },
   { id: "return-phone-full", title: "Worst case: a way back, a service warning and the longest balance", frame: "phone", height: 112,
     render: () => <PhoneHeader accountState="signed-in" homeHref="/" lead={<BackLink header href="/" label={LONG} />}
       status={<ServiceWarningExample />}

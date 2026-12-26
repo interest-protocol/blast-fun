@@ -1,27 +1,31 @@
-import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import type { TradeShow } from "#web/components/blast-feel/trade-show.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 
-import { followTrade, walletPaid } from "../trade/trade-settlement.ts";
-import type { QuickBuyJob, QuickBuyOutcome } from "./QuickBuyRunner";
-import { buyReceipt, showFailedTrade, showTradeReceipt } from "./trade-receipt-toast.tsx";
+import type { PressEnd } from "../trade/trade-rounds.ts";
+import { followTrade, NOBODY_KNOWS, walletPaid } from "../trade/trade-settlement.ts";
+import type { RowBuy } from "./phone-home-model";
+import { buyReceipt, FAILED_ON_SUI, notTraded, showFailedTrade, showLostTrade, showNotTraded, showTradeReceipt } from "./trade-receipt-toast.tsx";
 
-const BUY_FAILED = "Buy failed on Sui. You can try again.";
+/** One ⚡ tap: the row's coin and what it buys. */
+export type QuickBuyJob = Readonly<{
+  key: string; buy: RowBuy; walletAddress: string; isCurrentViewer: () => boolean; href?: string; show: TradeShow;
+  /** The press's toast (`showTradeStarted`). */
+  toast: string;
+}>;
 
 /** How a tap ended, in its toast; a buy that was only sent is followed until Sui settles it. */
-export function showBuyResult(job: QuickBuyJob, outcome: Extract<QuickBuyOutcome, { kind: "ok" | "failed" | "cancelled" }>, onShown: () => void): void {
-  if (outcome.kind === "failed" || outcome.kind === "cancelled") {
-    showToast(outcome.message, { tone: outcome.kind === "failed" ? "error" : "neutral", id: job.toast, onShown });
-    return;
-  }
+export function showBuyResult(job: QuickBuyJob, end: Extract<PressEnd, { kind: "ok" | "failed" | "cancelled" }>, onShown: () => void): void {
+  const { symbol } = job.buy.action.coin;
+  if (end.kind !== "ok") return showNotTraded({ id: job.toast, side: "buy", symbol, end, onShown });
   const started = buyReceipt(job.buy);
-  const receipt = { ...started, id: job.toast, digest: outcome.digest, paid: outcome.paid ?? started.paid };
-  showTradeReceipt({ ...receipt, status: outcome.sent ? "pending" : "confirmed", onShown });
-  if (!outcome.sent || !outcome.recheck) return;
-  // Its runner is gone long before a slow buy settles, so the shell follows it.
-  void followTrade(outcome.recheck, job.isCurrentViewer).then((now) => {
+  const receipt = { ...started, id: job.toast, digest: end.digest, paid: end.paid ?? started.paid };
+  showTradeReceipt({ ...receipt, status: end.sent ? "pending" : "confirmed", onShown });
+  if (!end.sent) return;
+  void followTrade(end.recheck, job.isCurrentViewer).then((now) => {
     if (now === "pending" || !job.isCurrentViewer()) return job.show("unknown");
-    const settled = () => job.show(now, BUY_FAILED, walletPaid(outcome.paid));
+    if (now === "gone") return showLostTrade({ ...receipt, onShown: () => job.show("unknown", NOBODY_KNOWS.message) });
+    const settled = () => job.show(now, FAILED_ON_SUI, walletPaid(end.paid));
     if (now === "confirmed") showTradeReceipt({ ...receipt, status: "confirmed", onShown: settled });
-    else showFailedTrade(job.toast, outcome.digest, diagnosticMessage(BUY_FAILED, { code: "execution_failed" }), settled);
+    else showFailedTrade({ ...receipt, message: diagnosticMessage(notTraded("buy", symbol, FAILED_ON_SUI), { code: "execution_failed" }), onShown: settled });
   });
 }

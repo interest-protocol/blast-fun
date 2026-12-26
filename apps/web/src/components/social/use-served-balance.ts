@@ -8,7 +8,7 @@ import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 
 import { useServedWallet } from "./served-wallet";
 import { useAccountSwitchPending } from "./use-header-account-state";
-import { liveSummary } from "./app-home/portfolio/portfolio-model";
+import { liveSummary, walletUnpriced } from "./app-home/portfolio/portfolio-model";
 import { shellPortfolioSummary } from "./use-shell-portfolio";
 
 export type ServedBalance = Readonly<{ address: string; state: PortfolioSummaryState; balances: Readonly<Record<QuickPay, string>> | null }>;
@@ -27,6 +27,7 @@ export function useServedBalance(live: PortfolioSummaryState, activeAddress: str
   return useMemo(() => {
     if (!wallet) return null;
     const { address, portfolio } = wallet;
+    if (walletUnpriced(portfolio)) return null;
     const { balances } = portfolio;
     // The live header's own figures, before the first live price: the 24-hour move is the whole wallet's, not the coins'.
     const state = liveSummary({ status: "ready", summary: shellPortfolioSummary(portfolio, new Map()) }, portfolio, new Map(), (type) => type);

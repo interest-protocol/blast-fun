@@ -1,13 +1,13 @@
 import { isActivityTrade, type ActivityRow, type IndexedTradeLabel } from "@blast/core/modules/launchpad-contract/activity.ts";
-import { describeTag, type TagDescription } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
+import { describeTag, WALLET_TAG_NAMES, type TagDescription } from "#web/components/blast-ui/blocks/coin/wallet-tags.ts";
 
 export type WalletLabel = "deployer" | IndexedTradeLabel;
 
-/** Each label's name and generic line, from the one tag vocabulary (`wallet-tags.ts`). Insertion order is display order. */
-export const WALLET_LABELS: Readonly<Record<WalletLabel, TagDescription>> = {
-  deployer: describeTag("deployer"),
-  whale: describeTag("whale"),
-  sniper: describeTag("sniper"),
+/** Each label's name, from the one tag vocabulary (`wallet-tags.ts`). Insertion order is display order. */
+export const WALLET_LABELS: Readonly<Record<WalletLabel, string>> = {
+  deployer: WALLET_TAG_NAMES.deployer,
+  whale: WALLET_TAG_NAMES.whale,
+  sniper: WALLET_TAG_NAMES.sniper,
 };
 
 export function tradeWalletLabels(row: ActivityRow, deployer: string | null): readonly WalletLabel[] {

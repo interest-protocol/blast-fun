@@ -120,6 +120,7 @@ function ConnectedExecution({
           launchId={page.launchId}
           coinIconUrl={sectionData(page.curve)?.launch.metadata?.iconUrl ?? null}
           onInvalidate={refresh}
+          showPendingReceipt
         >
           <CurveSession active={active} execution={execution} coin={pageCoin(page)} />
         </CurveTradeProvider>
@@ -327,7 +328,7 @@ export function StandaloneCurveTrade({
       nonce={connection.nonce}
       network={config.network}
     >
-      <CurveTradeProvider chain={chain} launchId={launchId} coinIconUrl={coin.iconUrl} onInvalidate={onInvalidate}>
+      <CurveTradeProvider chain={chain} launchId={launchId} coinIconUrl={coin.iconUrl} onInvalidate={onInvalidate} showPendingReceipt>
         <StandaloneCurveSession coin={coin} live={live} onMigrated={onMigrated} onHeldChange={onHeldChange} fallback={fallback} prefill={prefill} />
       </CurveTradeProvider>
     </CoinTradeSignerProvider>

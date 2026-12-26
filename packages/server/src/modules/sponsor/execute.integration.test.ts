@@ -620,6 +620,8 @@ test(
   async () => {
     await withDatabase(async (setup) => {
       const reservation = await reserve(setup);
+      // Prepared before the first is sent: until that one is answered, no other buy of the sale is prepared.
+      const other = await reserve(setup);
       const store = new PostgresSponsorExecutions(setup.pool);
       const row = await store.find(reservation.id, DID);
       assert.ok(row);
@@ -643,7 +645,6 @@ test(
       );
       assert.equal((await store.find(reservation.id, DID))?.state, "submitted");
 
-      const other = await reserve(setup);
       const expiresAt = (await store.find(other.id, DID))?.expiresAt;
       assert.ok(expiresAt);
       assert.equal(await store.expire(other.id, DID, expiresAt), true);
@@ -653,6 +654,31 @@ test(
         "only once",
       );
       assert.equal((await store.find(other.id, DID))?.state, "expired");
+    });
+  },
+);
+
+test(
+  "row 249 over Postgres: two buys of one sale submitted at once take turns, and one put back is free again",
+  { skip },
+  async () => {
+    await withDatabase(async (setup) => {
+      const store = new PostgresSponsorExecutions(setup.pool);
+      const now = new Date(CLOCK.getTime() + 1_000);
+      const rows = await Promise.all((await Promise.all([reserve(setup), reserve(setup)])).map(({ id }) => store.find(id, DID)));
+      const submit = (row: (typeof rows)[number]) =>
+        store.submit(row!.id, DID, now, { sender: row!.sender, presaleId: row!.presaleId!, answered: [row!.digest] });
+      const outcomes = await Promise.allSettled(rows.map(submit));
+      const sent = outcomes.findIndex((outcome) => outcome.status === "fulfilled" && outcome.value);
+      const held = outcomes[1 - sent];
+      assert.ok(held?.status === "rejected" && held.reason.code === "payment_pending", JSON.stringify(outcomes));
+      const state = async (index: number) => (await row(setup.pool, rows[index]!.id)).state;
+      assert.deepEqual([await state(sent), await state(1 - sent)], ["submitted", "reserved"]);
+
+      assert.equal(await store.putBack(rows[sent]!.id), true);
+      assert.equal(await store.putBack(rows[sent]!.id), false, "only a sent one goes back");
+      assert.deepEqual([await state(sent), (await row(setup.pool, rows[sent]!.id)).submitted_at], ["reserved", null]);
+      assert.equal(await submit(rows[1 - sent]!), true);
     });
   },
 );

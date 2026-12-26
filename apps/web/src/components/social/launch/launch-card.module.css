@@ -12,8 +12,20 @@
 }
 .card :is(input, textarea, select, button) {
   /* A field that is wrong comes into view with its name above it. */
-  scroll-margin-block: calc(var(--stick-top, 5rem) + 1.75rem) calc(max(var(--shell-phone-nav-height, 0px), var(--shell-dock-clearance, 0px)) + 1.5rem);
+  scroll-margin-block: calc(var(--stick-top, 5rem) + 1.75rem) calc(max(var(--shell-phone-nav-height, 0px), var(--shell-dock-clearance, 0px)) + 6rem);
 }
+/* The page's button rests on the bar at the bottom and fades what scrolls under it. Its own room is taken back, so at the end of the form it stands where it always did. */
+.dock {
+  position: sticky;
+  bottom: var(--shell-phone-nav-height, var(--shell-dock-clearance, 0px));
+  z-index: 5;
+  margin-block: -1.3125rem -.75rem;
+  padding-block: 1.3125rem .75rem;
+  background: linear-gradient(to bottom, transparent, var(--card) 1.3125rem);
+  /* A tap on the fade is for the field under it. */
+  pointer-events: none;
+}
+.dock > * { pointer-events: auto; }
 .identity {
   display: grid;
   --logo-size: 6rem;
@@ -69,7 +81,9 @@
 .sectionBody > .settings > :global(.cr-field), .fields :global(.cr-field), .group :global(.cr-field) { row-gap: .5rem; min-width: 0; }
 /* the coin a creator raises in */
 .pairLabel { font-size: .9375rem; font-weight: 650; color: var(--ink); }
-.pair > [data-err]:not(:empty) { grid-column: 1 / -1; }
+.pair > :global(.cr-msg), .buy > :global(.cr-msg) { grid-column: 1 / -1; }
+/* These rows keep no space between their lines, so the message stands clear of the field itself. */
+.card .pair > :global(.cr-msg), .card .buy > :global(.cr-msg) { margin-block-start: .25rem; }
 .pairSheet[role="dialog"] { width: min(32rem, 100%); gap: 1rem; }
 .pairSheet .picker {
   container-type: inline-size;
@@ -142,20 +156,19 @@
   gap: 0 .75rem;
   align-items: center;
 }
-.buy label { color: var(--ink); font-size: .9375rem; font-weight: 650; }
+.buy label { flex: none; white-space: nowrap; color: var(--ink); font-size: .9375rem; font-weight: 650; }
 .progress { margin-inline-start: var(--blast-space-2); color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
 .buyLabel { display: flex; flex-direction: column; min-width: 0; line-height: 1.25rem; }
 /* The name and a balance's line fill the field's 44px together, also while the balance is read. Without a balance the name stands alone, centered. */
 .buyLabel > :first-child { block-size: 1.25rem; }
 .buyLabel > span:not(:empty) { min-height: 1.5rem; }
-.buy > [data-err]:not(:empty) { grid-column: 1 / -1; }
 .buy input, .fields input[inputmode="decimal"], .feeFields input { text-align: end; font-variant-numeric: tabular-nums; }
 .quantumName { display: flex; align-items: center; gap: .375rem; }
 .quantumFee { display: inline-flex; align-items: center; gap: .3rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--muted); font-size: .875rem; white-space: nowrap; font-weight: 600; }
 .settings { display: contents; min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .total[data-over] { color: var(--warn); font-weight: 650; }
 .sectionBody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; padding-block-end: var(--blast-space-4); }
-.fields, .poolFields, .feeFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1.5rem; align-items: start; }
+.fields, .poolFields, .feeFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem 1.5rem; align-items: start; }
 .provider { display: flex; min-height: 2.75rem; align-items: center; }
 .tabs { justify-content: space-around; border-bottom: 1px solid var(--hair); }
 .tabs [role="tab"] { flex: 1; min-height: 2.75rem; justify-content: center; }
@@ -170,25 +183,11 @@
 .fact { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere; }
 .fact b { color: var(--ink); font-size: .9375rem; }
 /* A wallet that shares something: its name, its address and its share on one line; a phone gives the address a line of its own. */
-.wallets, .walletGroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+.wallets { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
 .wallet { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) 5rem 2.5rem; gap: .5rem; align-items: center; }
-/* The review: the coin first, then what it sends, on the shared form. */
-.review { --ticket-inset: 0rem; display: flex; flex: 1 0 auto; flex-direction: column; gap: var(--blast-space-4); min-inline-size: 0; }
-.review > :last-child { flex: 1 0 auto; }
-.reviewHead { display: grid; gap: var(--blast-space-3); min-inline-size: 0; padding-inline-end: 2.75rem; }
-.reviewHead:has(> img) { padding-inline-end: 0; }
-.reviewHead > img { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 3 / 1; object-fit: cover; border-radius: var(--rd-l); }
-/* The coin stands on its banner's fading foot, as on its page. */
-.reviewHead > img + .reviewCoin { margin-block-start: -6rem; padding-block-start: 2.5rem; background: linear-gradient(to bottom, transparent, var(--card) 45%); }
-.reviewCoin { display: flex; align-items: center; gap: var(--blast-space-3); min-inline-size: 0; }
-.reviewCoin > div { min-inline-size: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
-.reviewCoin h2 { margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; outline: none; }
-/* The same figures as on the page: the sheet's own width sizes them, and its gap stands for the space the page leaves under them. */
-.reviewCaps { container-type: inline-size; margin-block-end: calc(-1 * var(--blast-space-4)); }
-/* A link of the widest letters may still be too long for its line: it breaks, and is never cut. */
-.link { white-space: normal; overflow-wrap: anywhere; }
-.said { display: grid; gap: var(--blast-space-2); margin-block-end: var(--blast-space-2); color: var(--ink); font-size: .8125rem; line-height: 1.25rem; overflow-wrap: anywhere; white-space: pre-line; }
-.address { display: flex; align-items: center; justify-content: space-between; gap: var(--blast-space-2); }
+/* The address field draws the line under its row, so its box steps aside and both stand in the row's grid. */
+.wallet > :global(.cr-addr) { display: contents; }
+.wallet > :global(.cr-addr) > :global(.cr-msg) { grid-area: 2 / 1 / auto / -1; margin-block-end: 0; }
 .poolFields > :first-child { grid-column: 1 / -1; }
 .allocationFields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 @media (hover: hover) and (pointer: fine) {
@@ -202,8 +201,9 @@
   .pair, .buy { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
   .fields, .feeFields, .poolFields, .allocationFields { gap: .875rem; }
   .wallet { grid-template-columns: minmax(0, 1fr) 6rem 2.5rem; }
-  .wallet > :nth-child(2) { grid-area: 2 / 1 / auto / -1; }
-  .walletGroup + .walletGroup { margin-block-start: var(--blast-space-2); }
+  .wallet > :global(.cr-addr) > :global(.cr-in) { grid-area: 2 / 1 / auto / -1; }
+  .wallet > :global(.cr-addr) > :global(.cr-msg) { grid-row: 3; }
+  .wallet + .wallet { margin-block-start: var(--blast-space-2); }
 }
 @container (max-width: 23rem) {
   .fields { grid-template-columns: minmax(0, 1fr); }
@@ -226,7 +226,6 @@
     background: none;
     outline: none;
   }
-  /* A phone sheet closes from its left corner: a coin with no banner over it stands beside that. */
-  .reviewCoin:first-child { padding-inline-start: 3rem; }
+  .dock { background: linear-gradient(to bottom, transparent, var(--bg) 1.3125rem); }
   .pairSheet .picker .pickerList .coin[aria-pressed="true"] { background: var(--home-control-on); }
 }

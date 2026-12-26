@@ -93,7 +93,7 @@ function useCoverChange(onFile: (file: File) => void) {
     event.currentTarget.value = "";
     if (!file) return;
     if (coverTooLarge(file)) {
-      toast("Use an image under 4 MB");
+      toast("Use an image under 4 MB", { id: "cover-too-large", tone: "error", life: 7000 });
       return;
     }
     onFile(file);
@@ -207,9 +207,9 @@ export function EditDetailsSheet({
           <img alt="" height={512} src={shownCover} width={1_536} />
         ) : null}
         <KitButton disabled={saving} icon={<UploadIcon />} onClick={() => coverInput.current?.click()} size="xs">
-          {shownCover ? "Replace cover" : "Add a cover"}
+          {shownCover ? "Replace banner" : "Add a banner"}
         </KitButton>
-        <input accept={COVER_TYPES} aria-label={shownCover ? "Replace cover" : "Add a cover"} className={styles.file} onChange={onCover} ref={coverInput} tabIndex={-1} type="file" />
+        <input accept={COVER_TYPES} aria-label={shownCover ? "Replace banner" : "Add a banner"} className={styles.file} onChange={onCover} ref={coverInput} tabIndex={-1} type="file" />
       </div>
       {EDIT_DETAILS_FIELDS.map((field, index) => {
         const id = `${titleId}-${field.key}`;
