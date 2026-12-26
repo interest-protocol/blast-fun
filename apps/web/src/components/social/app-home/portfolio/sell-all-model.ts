@@ -47,10 +47,11 @@ export type SellAllSource = Readonly<{
  * amount there is. `unread`: its price could not be read;
  * `serverMay`: the browser has no route for it, and our server may. `share`: the part of its worth the sale pays
  * (0.98), null when either has no dollars. `impactBps`: how much the trader loses, to the price or to fees and burns.
+ * `routeBps`: the part of it that is the price impact of the route or curve, known without any dollars.
  * `dustUsd`: it was dust when it was priced, and this was its worth.
  */
 export type SellAllEstimate =
-  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; dustUsd?: number; launchId?: string }>
+  | Readonly<{ status: "priced"; out: bigint; minOut: bigint; impactBps: number | null; share: number | null; routeBps?: number | null; dustUsd?: number; launchId?: string }>
   | Readonly<{ status: "none"; small?: true }>
   | Readonly<{ status: "unread"; serverMay?: true }>;
 

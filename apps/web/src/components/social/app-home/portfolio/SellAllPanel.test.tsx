@@ -52,7 +52,7 @@ function shelf(t: TestContext, coins: readonly SellAllCoin[], route: (request: T
   const kit = {
     batch: async () => world.deps,
     route: async (request: TradeRouteRequest) => { routes.push(request.from); return route(request); },
-    quote: async ({ in_coin }: SocialTradeQuoteRequest) => { served.push(in_coin); return { status: "ok", quote: { amount_out: "39000000", price_impact_bps: 20, unavailable_reason: null } }; },
+    quote: async ({ in_coin }: SocialTradeQuoteRequest) => { served.push(in_coin); return { status: "ok", quote: { amount_out: served.length > 1 && coins.length === 1 ? "41000000" : "39000000", price_impact_bps: 20, unavailable_reason: null } }; },
   } as unknown as TradeKit;
   const source: SellAllSource = {
     address: WALLET, owner: `account:${WALLET}`, readAt: 1, hidden: false, payout, slippageBps: 100, coins,
@@ -243,6 +243,28 @@ test("our server is not asked again for a coin that loses its value, and the coi
   assert.equal(served.length, 1);
   assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "false");
   assert.match(container.textContent ?? "", /39 USDC.*Value unknown/);
+});
+
+// Fails if a price a sale refused comes back when the coin's value goes away again, or a loss measured by a value that is gone stays on the row.
+test("a price carried past a lost value brings back no refused price and no old loss", async (t) => {
+  const coins = [{ ...coin(1), usd: 100 }];
+  const { container, served, world, pass, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  const box = () => container.querySelector<HTMLElement>('[role="checkbox"]')!;
+  const value = async (usd: number | null) => { coins[0] = { ...coin(1), usd } as typeof coins[0]; await show("list"); };
+  await show("list");
+  assert.match(container.textContent ?? "", /−61% of its value/);
+  await value(null);
+  await act(async () => box().click());
+  assert.doesNotMatch(container.textContent ?? "", /−61%/, "39 of a value nobody knows now");
+  await value(100);
+  world.answer = (build) => ({ ...build, trades: [], transaction: null, left_out: build.trades.map(({ coin_type }) => ({ coin_type, reason: "price_moved" })) });
+  await act(async () => [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes("Sell 1 coin"))!.click());
+  await pass(3_000);
+  assert.equal(served.length, 2, "the refused price is asked for again");
+  const refused = served.length;
+  await value(null);
+  assert.equal(served.length, refused);
+  assert.match(container.textContent ?? "", /41 USDC/, "the newer price, not the refused one");
 });
 
 // Fails if dust our server priced without a rate keeps "Value unknown" after it is worth more and the rate is known.
