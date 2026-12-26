@@ -297,6 +297,9 @@ test("phone: opening a coin clears the sticky header and Back restores the Home 
     await page.evaluate(y => window.scrollTo({ top: y, behavior: "instant" }), top);
     assert.equal(await page.evaluate(() => window.scrollY), top);
     await link.tap();
+    // The opening skeleton hands over to the page: measure the page.
+    await page.waitForURL((url) => url.pathname.startsWith("/coin/"));
+    await page.locator("[data-coin-page]").waitFor();
     const identity = page.locator("[data-coin-identity]");
     await identity.waitFor();
     const header = await page.locator("[data-shell-topbar]:visible").boundingBox();

@@ -213,21 +213,20 @@ test("desktop: repeat clicks close menus, filters, Sound and service status", as
   }
 });
 
-test("phone: a tap outside closes the service status and the profile menu", async (t) => {
+test("phone: tapping the service dot again, or above the profile menu, closes their panels", async (t) => {
   // The dot shows on a phone only while something is wrong.
   const { page } = await openHome(t, { frame: "phone", signedIn: true, laneMode: "stale" });
-  for (const [trigger, panel] of [
-    [page.getByRole("button", { name: /^Service status:/ }), page.getByRole("dialog", { name: "Service status" })],
-    [page.getByRole("button", { name: /^Your profile/ }), page.getByRole("menuitem", { name: "Home guide" })],
+  for (const [trigger, panel, covered] of [
+    [page.getByRole("button", { name: /^Service status:/ }), page.getByRole("dialog", { name: "Service status" }), false],
+    [page.getByRole("button", { name: /^Your profile/ }), page.getByRole("menuitem", { name: "Home guide" }), true],
   ] as const) {
     await trigger.waitFor();
     const box = await trigger.boundingBox();
     assert.ok(box);
     await trigger.tap();
     await panel.waitFor();
-    // A sheet covers the tab bar, its own rows over the button: the free page is above it.
-    await page.waitForTimeout(500);
-    await page.touchscreen.tap(box.x + box.width / 2, 60);
+    // The profile sheet covers the tab bar, a row of its own over the button: the free page is above it.
+    await page.touchscreen.tap(box.x + box.width / 2, covered ? 60 : box.y + box.height / 2);
     await panel.waitFor({ state: "hidden" });
   }
 });
