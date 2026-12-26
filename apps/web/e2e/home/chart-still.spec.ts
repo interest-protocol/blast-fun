@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { isDeepStrictEqual } from "node:util";
-import type { Page } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 
 import { COINS, openHome, stub, type Frame } from "../lib/home.ts";
 import { FIXTURE_DEPLOYMENT } from "../stub/coin-fixtures.ts";
@@ -15,10 +15,18 @@ const wallet = (index: number) => `0x${(index + 1).toString(16).padStart(64, "0"
 /** Someone the viewer follows. */
 const FRIEND = wallet(7);
 
-async function openBusyCoin(t: TestContext, frame: Frame) {
-  const home = await openHome(t, { frame, path: "/", signedIn: true, reducedMotion: true, storage: { "blast.coin-chart.wallet-tags": "shown", "blast.coin-chart.following": "shown", "blast.coin-chart.own-trades": "shown" } });
+type Size = Readonly<{ width: number; height: number }>;
+
+async function openBusyCoin(t: TestContext, frame: Frame, size?: Size) {
+  const home = await openHome(t, { frame, path: "/", signedIn: true, reducedMotion: true, storage: { "blast.coin-chart.wallet-tags": "shown", "blast.coin-chart.followed-trades": "shown", "blast.coin-chart.own-trades": "shown" } });
   const { page } = home;
+  if (size) await page.setViewportSize(size);
   await stub.busyChart("AUG");
+  // A mark is a followed person's only once the naming rule names them.
+  await page.route("**/api/social/home/trader-profiles**", (route) => {
+    const asked = JSON.parse(new URL(route.request().url()).searchParams.get("traders")!) as { address: string; timestampMs: number }[];
+    return route.fulfill({ json: Object.fromEntries(asked.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, address === FRIEND ? { callsign: "friend", avatarUrl: null } : null])) });
+  });
   await page.route("**/api/social/me/following/wallets", (route) => route.fulfill({ json: { wallets: [FRIEND], people: [] } }));
   // The stub's live line names another deployment than its coin page expects, and the page drops what a stranger sends.
   await page.routeWebSocket(/\/v1\/socket/, (socket) => {
@@ -90,9 +98,21 @@ async function settled(page: Page) {
   return place;
 }
 
-for (const frame of ["desktop", "phone"] as const) {
-  test(`${frame} chart stays where it is while cards open, layers switch, the size changes and a trade arrives`, async (t) => {
-    const { page } = await openBusyCoin(t, frame);
+/** Desktop windows from a small laptop up, each with its own place for the menu and the cards, and a phone. */
+const VIEWS: readonly (readonly [string, Frame, Size?])[] = [
+  ["desktop", "desktop"], ...([[1440, 820], [1290, 900], [1100, 900], [1280, 720]] as const).map(([width, height]) => [`${width}x${height}`, "desktop", { width, height }] as const),
+  ["phone", "phone"],
+];
+
+/** How far a box reaches past the window's edges, in px. */
+const outside = (page: Page, target: Locator) => target.evaluate((element) => {
+  const { left, right, top, bottom } = element.getBoundingClientRect();
+  return Math.max(0, -left, -top, right - innerWidth, bottom - innerHeight);
+});
+
+for (const [name, frame, size] of VIEWS) {
+  test(`${name} chart stays where it is while cards open, layers switch, the size changes and a trade arrives`, async (t) => {
+    const { page } = await openBusyCoin(t, frame, size);
     const marks = page.locator("[data-traders]");
     const card = page.getByRole("dialog");
     const most = frame === "phone" ? 10 : 20;
@@ -114,13 +134,22 @@ for (const frame of ["desktop", "phone"] as const) {
     }), true, step + " lies under nothing");
 
     const shared = page.locator("[data-traders]:not([data-traders='1'])").first();
-    const press = async () => {
-      const box = (await shared.boundingBox())!;
+    /** A person's own press, at the px where the target stands: Playwright's click would first scroll it into view. */
+    const press = async (target: Locator) => {
+      const box = (await target.boundingBox())!;
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+      assert.ok(await target.evaluate((element, [x, y]) => element.contains(document.elementFromPoint(x!, y!)), [x, y]), `${await target.getAttribute("aria-label") ?? await target.textContent()} can be pressed where it stands`);
       if (frame === "phone") await page.touchscreen.tap(x, y);
       else await page.mouse.click(x, y);
     };
-    await press();
+    /** Someone scrolls to what is off the window before they press it: from there on nothing may move. */
+    const reach = async (target: Locator) => {
+      if (await outside(page, target) === 0) return;
+      await target.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      before = await settled(page);
+    };
+    await reach(shared);
+    await press(shared);
     await card.waitFor();
     await still("a card opened by " + (frame === "phone" ? "touch" : "the pointer"));
     const box = (await card.boundingBox())!, view = page.viewportSize()!;
@@ -131,6 +160,7 @@ for (const frame of ["desktop", "phone"] as const) {
 
     // Focus is what scrolls a page: the first and the last mark, each opened by key.
     for (const mark of [marks.first(), marks.last()]) {
+      await reach(mark);
       await mark.evaluate((element: HTMLElement) => element.focus());
       await still("a mark in focus");
       await page.keyboard.press("Enter");
@@ -149,31 +179,41 @@ for (const frame of ["desktop", "phone"] as const) {
       before = await settled(page);
     }
     const menu = page.getByRole("button", { name: /^Overlays/ }).first();
+    await reach(menu);
+    /** A row further down the menu's own list is scrolled to there; the page must not go with it. */
+    const pick = async (target: Locator) => {
+      await target.evaluate((element) => {
+        const list = element.closest<HTMLElement>("[class*=controls]");
+        if (list) list.scrollTop += element.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2;
+      });
+      await press(target);
+    };
     /** The menu covers the chart on a phone, so each step is measured with it closed again. */
     const change = async (step: string, act: () => Promise<void>) => {
-      await menu.click();
+      await press(menu);
       await card.waitFor();
+      assert.equal(await outside(page, card), 0, "the menu fits the window: " + step);
       await act();
       await page.keyboard.press("Escape");
       await card.waitFor({ state: "hidden" });
       await still(step);
     };
-    const flip = (name: string) => card.getByRole("switch", { name, exact: true }).click();
-    const size = (name: string) => card.getByRole("radio", { name, exact: true }).or(card.getByRole("button", { name, exact: true })).first().click();
+    const flip = (name: string) => pick(card.getByRole("switch", { name, exact: true }));
+    const least = (name: string) => pick(card.getByRole("radio", { name, exact: true }).or(card.getByRole("button", { name, exact: true })).first());
     const all = await marks.count();
     await change("all traders off", () => flip("All traders"));
     const followed = await labels();
     assert.ok(followed.length > 0 && followed.length < all, "some marks are left");
-    for (const label of followed) assert.match(label, new RegExp(`(^| )0x\\S*${FRIEND.slice(-4)}$`), "each of the one person the viewer follows");
+    for (const label of followed) assert.match(label, /@friend$/, "each of the one person the viewer follows");
     await change("Following off", () => flip("Following"));
     assert.equal(await marks.count(), 0);
     await change("both on", async () => { await flip("Following"); await flip("All traders"); });
-    await change("overlays hidden", () => card.getByRole("button", { name: "Hide overlays" }).click());
-    await change("overlays shown", () => card.getByRole("button", { name: "Show overlays" }).click());
-    await change("every size", () => size("All"));
+    await change("overlays hidden", () => press(card.getByRole("button", { name: "Hide overlays" })));
+    await change("overlays shown", () => press(card.getByRole("button", { name: "Show overlays" })));
+    await change("every size", () => least("All"));
     assert.ok(await marks.count() <= most, "and stays calm with every trade on it");
-    await change("only the biggest", () => size("$500"));
-    await change("back to $100", () => size("$100"));
+    await change("only the biggest", () => least("$500"));
+    await change("back to $100", () => least("$100"));
 
     const earlier = await labels();
     // Larger than any of the busy chart's, so it takes a place however full the chart is.
