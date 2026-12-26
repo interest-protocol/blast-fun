@@ -51,7 +51,7 @@ import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.ts
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
 import { PoolCoinLinks } from "./PoolCoinLinks.tsx";
-import { launchLink } from "#web/lib/coin-link.ts";
+import { coinLink, launchLink } from "#web/lib/coin-link.ts";
 import { curveRisk, START_AMOUNT_NOTE } from "./curve-risk.ts";
 import { coinRiskModel, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import type { CoinRiskModel } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -65,6 +65,7 @@ import type { CoinScreenSlots } from "#web/components/launchpad/coin/CoinSlots.t
 import { formatAmountShort, raisedText } from "#web/components/launchpad/coin/coin-format.ts";
 import { allocationRows, coinIdentity, coinMarketOffline, feeRouteLabel, pageLifecycle, sectionData, venueMarketCatchingUp, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinCreatorAddress, witnessVenue, type CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
 import type { LaunchPageDetails } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import type { LegacyCoinMarket } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -1204,11 +1205,6 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
   };
 }
 
-/** Home lists every tracked coin but the majors, so only those can be promoted. */
-function listedPromotions(major: boolean, coin: PromotedCoin) {
-  return major ? { link: null, card: null } : { link: <CoinPromoteLink coin={coin} />, card: <LiveCoinPromotions coin={coin} /> };
-}
-
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
@@ -1229,8 +1225,9 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
-  const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={promotions.link} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
+  const promoted: PromotedCoin = { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true, offHome: major };
+  const link = coinLink(useBoughtName(promoted), coinPagePath(coinType));
+  const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={<CoinPromoteLink coin={promoted} />} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
     links={<PoolCoinLinks coin={{ coinType, symbol, name, iconUrl: logoUrl, quoteSymbol: quote.symbol, graduated }} units={units} read={price}
       follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} />} />;
   const marks = coinMarks(coinType, verifiedTeam || homeMarket.verifiedTeam);
@@ -1239,7 +1236,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
   const inHeader = useHeaderFactsShown(chart);
   const listed = { untracked: !holderMap, homeMarket, major, venue };
-  return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
+  return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
     <CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
@@ -1272,10 +1269,10 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chart
       </WalletTradesProvider>
       {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution" loading={<TradeLoading />}>{trade}</SectionBoundary>} symbol={symbol}
         {...tradeChecks} />}
-      <LegacyMarketDetails promotions={promotions.card} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
+      <LegacyMarketDetails promotions={<LiveCoinPromotions coin={promoted} />} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
     </CoinPositionProvider>
-  </div></CoinOpenedAtProvider>;
+  </div></CoinLink></CoinOpenedAtProvider>;
 }
 
 const hasFees = ({ fresh, curve }: View) => Boolean(fresh || curve);
