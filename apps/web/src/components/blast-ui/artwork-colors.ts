@@ -85,8 +85,8 @@ export const pnlPaint = {
 /** The wallet map's dark theme, for the picture of it people share. The page's own are the `--series-*` and `--bubble-*` tokens. */
 export const mapPaint = {
   well: "#0E0E12",
-  glow: "#3A0F26",
-  edge: "#8C4069",
+  glow: "#17171C",
+  edge: "#3F3F47",
   tag: "#1B1B21",
   dev: artworkColors.goldEnd,
   tones: {
@@ -94,8 +94,8 @@ export const mapPaint = {
     2: { line: artworkColors.blastPink, lit: "#FF5AA2", deep: "#C2115F" },
     3: { line: "#5FD6F2", lit: "#1FA9C9", deep: "#06566E" },
     4: { line: "#F4C063", lit: "#D89A26", deep: "#7D4E05" },
-    rest: { line: "#B5A3AD", lit: "#B79BAB", deep: "#5C4452" },
-    none: { line: "#8C4069", lit: "#7D3560", deep: "#2B1020" },
+    rest: { line: "#ABABB4", lit: "#A6A6AE", deep: "#54545C" },
+    none: { line: "#3F3F47", lit: "#26262B", deep: "#17171A" },
   },
 } as const;
 

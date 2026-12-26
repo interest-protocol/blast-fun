@@ -3,7 +3,7 @@
   position: relative;
   inline-size: 100%;
   border-radius: var(--rd-l);
-  background: var(--map-ground), var(--toolbar-well);
+  background: var(--toolbar-well);
   box-shadow: inset 0 1px .1875rem var(--board-shadow-30), inset 0 0 0 1px var(--toolbar-field-edge, var(--seg-edge));
   overflow: hidden;
 }
@@ -39,6 +39,8 @@
   font-variant-numeric: tabular-nums;
 }
 .label .name { font-weight: 550; letter-spacing: 0; fill: var(--ink-2); }
+/* A wallet in no group is told quietly, so the groups are what stands out. */
+.map [data-series="none"] .label text { fill: var(--ink-2); }
 /* A coloured body is as deep in the light theme as in the dark one. */
 .map [data-series]:not([data-series="none"]) .label text { fill: var(--on-art); }
 /* Zoom in, out and fit, always there (Fit only away from the fit); the wheel zooms with Ctrl or Cmd. */

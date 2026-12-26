@@ -40,8 +40,8 @@ function CardWallet({ node, hue, defs, share, kept, service, dim }: Readonly<{
       <circle r={r - line / 2} strokeOpacity=".24" />
       <circle r={r - line / 2} transform="rotate(-90)" strokeDasharray={`${round * Math.min(100, kept) / 100} ${round}`} />
     </g>}
-    {service || r < 1.6 ? null : <path d={GLOSS} transform={`scale(${r})`} fill={ink.white} fillOpacity=".62" />}
-    {size < 12 ? null : <text y={size * .35 / SCALE} fontSize={size / SCALE} textAnchor="middle" fontWeight="800" letterSpacing="-.02em">{share}</text>}
+    {node.cluster === null || r < 1.6 ? null : <path d={GLOSS} transform={`scale(${r})`} fill={ink.white} fillOpacity=".62" />}
+    {size < 12 ? null : <text y={size * .35 / SCALE} fontSize={size / SCALE} textAnchor="middle" fontWeight="800" letterSpacing="-.02em" fill={node.cluster === null ? ink.label : undefined}>{share}</text>}
   </g>;
 }
 

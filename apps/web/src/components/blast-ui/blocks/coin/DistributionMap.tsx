@@ -62,7 +62,7 @@ function BubblePlot({ bubbles, label, selected, onChange }: Choice & Readonly<{ 
             <circle r={r} className={styles.target} />
             {empty ? null : <Back r={drawn} />}
             <circle r={drawn} className={styles.dot} fill={empty ? undefined : `url(#${defs}-${hue})`} />
-            {empty ? null : <Gloss r={drawn} />}
+            {empty || hue === "none" ? null : <Gloss r={drawn} />}
             {empty ? null : <BubbleLabel r={drawn} share={words} />}
           </g>;
         })}

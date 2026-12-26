@@ -78,7 +78,7 @@ export type LinkedSelection =
   | Readonly<{ kind: "wallet"; address: string }>
   | null;
 
-/** A smaller bubble has no room for the streak. */
+/** Only a wallet in a group shines, and a smaller bubble has no room for it. */
 const SHINES = 1.6;
 
 type WalletProps = Readonly<{
@@ -95,7 +95,7 @@ const Wallet = memo(function Wallet({ x, y, r, index, address, cluster, defs, sh
       <circle r={r} data-wallet="" data-index={index} className={styles.bubble} fill={service ? undefined : `url(#${defs}-${hue === "none" && large ? "large" : hue})`}
         data-selected={selected || undefined} data-dev={dev || undefined} data-service={service || undefined} data-new={joined || undefined} />
       {cluster === null ? null : <Ring x={0} y={0} r={r} kept={kept} />}
-      {service || r < SHINES ? null : <Gloss r={r} />}
+      {cluster === null || r < SHINES ? null : <Gloss r={r} />}
       <BubbleLabel r={r} share={share} name={name} />
     </g>
   </g>;
