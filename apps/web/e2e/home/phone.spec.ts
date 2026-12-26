@@ -143,6 +143,8 @@ test("phone: the full address target stays clear of First buy, publication and S
   await checkAddressTarget(page, "Ember", "sell");
   await checkAddressTarget(page, "Pending Moon");
   await checkAddressTarget(page, "Held Moon", "sell");
+  // The check above pressed it: "Address copied" stands in for its name for a moment.
+  await page.getByRole("button", { name: "Copy Held Moon address" }).waitFor();
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     const title = (name: string) => page.locator(".m-qbw").filter({ has: page.getByRole("button", { name: `Copy ${name} address` }) })

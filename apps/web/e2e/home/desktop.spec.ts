@@ -12,7 +12,6 @@ import type { Locator, Page, Request } from "playwright-core";
 
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
-import { feedItem, feedPage, FIXTURE_ADDRESS, fixturePresale } from "../../test/fixtures/social/feed-fixtures.ts";
 import { COINS, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
@@ -381,7 +380,8 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   await page.keyboard.press("/");
   const swap = page.getByRole("dialog", { name: "Swap", exact: true });
   await page.keyboard.type("5");
-  assert.equal(await swap.getByRole("textbox", { name: "You pay", exact: true }).inputValue(), "5", "typing replaces the preset");
+  // The window takes a digit typed while it opens once its field has the focus.
+  await assertEventually(async () => await swap.getByRole("textbox", { name: "You pay", exact: true }).inputValue() === "5", "typing replaces the preset");
   assert.equal(await search.count(), 0);
   await page.keyboard.press("Escape");
   await swap.waitFor({ state: "hidden" });
@@ -857,8 +857,8 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     assert.match(hits.paint, /^rgb\(/, `the pinned switch is opaque (${hits.paint})`);
 
     // Tabbing out of the pinned switch into the cards lands below the pinned toolbar and switch, not under them.
-    // The window is tall enough to hold a card below the pinned bars (at 560px and a 20px root, none fits).
-    await page.setViewportSize({ width, height: 900 });
+    // The window is tall enough to hold a card between the pinned bars and the dock: 540px of card at a 20px root.
+    await page.setViewportSize({ width, height: 1100 });
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await lanes.getByRole("radio", { name: "New" }).focus();
     await page.keyboard.press("Tab");
@@ -951,29 +951,23 @@ for (const { width, theme } of [{ width: 1054, theme: "light" }, { width: 1440, 
     // The pinned grid switch leaves with the cards. The compact list keeps the selected lane.
     await page.getByRole("radio", { name: "List" }).click();
     await panel.locator(".gc-tabs").waitFor({ state: "detached" });
-    await lanes.getByRole("radio", { name: "Graduated", checked: true }).waitFor();
+    // Three lanes fit side by side at 1440px, so only the narrow list still has a lane to pick.
+    if (width < 1440) await lanes.getByRole("radio", { name: "Graduated", checked: true }).waitFor();
+    else assert.equal(await panel.locator(".lane-hd").filter({ visible: true }).count(), 3);
     await panel.getByRole("heading", { name: "Graduated" }).waitFor();
     await page.setViewportSize({ width: 1920, height: 900 });
     await lanes.waitFor({ state: "hidden" });
   });
 }
 
-test("desktop: Posts switches from a list to a multi-column grid", async (t) => {
+test("desktop: Theses switch from a list to a multi-column grid", async (t) => {
   const { page, row } = await openHome(t, { frame: "desktop", reducedMotion: true });
-  const post = (entry_id: string) => feedItem({
-    entry_id,
-    actor: { type: "address", address: FIXTURE_ADDRESS, short: "0x1a2b…9f0e" },
-    presale: fixturePresale({ icon_url: "" }),
-  });
-  await page.route(/\/api\/social\/feed\?/, (route) => route.fulfill({
-    json: feedPage({ items: [post("a:5000:1:0:0"), post("a:4999:1:0:0")], next_cursor: null }),
-  }));
   await row("MOON").waitFor();
   await page.getByRole("tab", { name: "Theses" }).click();
   const posts = page.getByRole("tabpanel", { name: "Theses" }).locator(".hp");
   await posts.nth(1).waitFor();
   // The live list replaces the server's rows once: measure after it.
-  await assertEventually(async () => (await posts.nth(1).boundingBox()) !== null && await posts.count() === 2, "both posts are drawn");
+  await assertEventually(async () => (await posts.nth(1).boundingBox()) !== null, "two theses are drawn");
   const firstInList = await posts.nth(0).boundingBox();
   const secondInList = await posts.nth(1).boundingBox();
   assert.ok(firstInList && secondInList && firstInList.x === secondInList.x && firstInList.y < secondInList.y);
@@ -982,7 +976,7 @@ test("desktop: Posts switches from a list to a multi-column grid", async (t) => 
     const firstInGrid = await posts.nth(0).boundingBox();
     const secondInGrid = await posts.nth(1).boundingBox();
     return !!firstInGrid && !!secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y;
-  }, "the posts stand side by side in the grid");
+  }, "the theses stand side by side in the grid");
 });
 
 test("desktop: Trending gets new holder counts from a migrated coin's live pool", async (t) => {

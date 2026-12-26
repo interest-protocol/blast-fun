@@ -1011,7 +1011,8 @@ for (const frame of FRAMES) {
       const server = socket.connectToServer();
       socket.onMessage((raw) => {
         const request = JSON.parse(String(raw));
-        if (request.op === "set" && request.trade_cues && request.price_coins?.includes(coin.coinType)) watching = true;
+        // Home's own lanes ask for August too: only Trending's request, the latest one, can draw its trades.
+        if (request.op === "set") watching = !!request.trade_cues && !!request.home_rank && !!request.price_coins?.includes(coin.coinType);
         server.send(raw);
       });
       server.onMessage((raw) => {
@@ -1752,7 +1753,7 @@ test("the dev catalog renders leaderboard loaders, trades, owner cards and firew
   const { page } = await openHome(t, { frame: "desktop", path: "about:blank", reducedMotion: true });
   for (const [id, selector] of [
     ["podium", '[data-place="1"]'],
-    ["trades", "text=No wins"],
+    ["trades-holding", "text=Top holdings"],
     ["card-owner", "text=Download"],
     ["celebration", "canvas"],
   ] as const) {
