@@ -5,6 +5,7 @@ import {
   vestingAttemptRoute,
 } from "../modules/vesting/routes.ts";
 import { mayanBridgeOutRoutes } from "../modules/social/mayan-bridge-out/route.ts";
+import { airdropRoutes } from "../modules/social/airdrops/route.ts";
 import { promotionRoutes } from "../modules/social/promotions/route.ts";
 import { coinNameRoutes } from "../modules/social/coin-names/route.ts";
 import { mayanBridgeOutAllowed } from "./mayan-bridge-out.ts";
@@ -35,6 +36,7 @@ export const FINANCIAL_HANDLERS = {
   "social.bridge.out.recent": devBridge((request, client) => mayanBridgeOutRoutes().recent(request, client)),
   "social.bridge.out.settle": devBridge((request, client) => mayanBridgeOutRoutes().settle(request, client)),
   "social.bridge.out.prepare": devBridge((request, client) => mayanBridgeOutRoutes().prepare(request, client)),
+  "social.airdrops.send": headAsGet((request, client) => airdropRoutes().send(request, client)),
   "social.promotions.mine": headAsGet((request, client) => promotionRoutes().mine(request, client)),
   "social.promotions.buy": headAsGet((request, client) => promotionRoutes().buy(request, client)),
   "social.promotions.settle": headAsGet((request, client) => promotionRoutes().settle(request, client)),

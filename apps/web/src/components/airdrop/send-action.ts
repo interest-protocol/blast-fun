@@ -51,9 +51,10 @@ export function sendAction(form: AirdropForm, goTo: GoTo, signIn: () => void, ho
   if (!form.viewer.signedIn) return { action: { verb: "Sign in", onPress: signIn }, note: null };
   if (form.finished) return { action: { verb: "Send another", onPress: () => { form.dismiss(); goTo("rows"); } }, note: form.listed ? "Your next list is ready" : null };
   const noWallet = walletBlock({ ...form, wallet: form.sender });
-  if (form.unfinished) return { action: { verb: "Resume", block: noWallet, terms: form.unfinished.id, onPress: start }, note: null };
-  const terms = [form.sender, form.coin?.coinType, form.listKey].join(" ");
+  const verb = form.replaces && "Send anyway";
+  if (form.unfinished) return { action: { verb: verb ?? "Resume", block: noWallet, terms: [form.unfinished.id, form.replaces].join(" "), onPress: start }, note: null };
+  const terms = [form.sender, form.coin?.coinType, form.listKey, form.replaces].join(" ");
   if (hold === "filling") return { action: { verb: "Send airdrop", waiting: "Filling the wallets", onPress: start }, note: null };
   if (hold === "other-list") return { action: { verb: "Send airdrop", block: { reason: "Choose how many holders", goTo: () => goTo("holders") }, onPress: start }, note: null };
-  return { action: { verb: "Send airdrop", block: noWallet ?? draftBlock(form, goTo), terms, onPress: start }, note: null };
+  return { action: { verb: verb ?? "Send airdrop", block: noWallet ?? draftBlock(form, goTo), terms, onPress: start }, note: null };
 }
