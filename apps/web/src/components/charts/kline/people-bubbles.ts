@@ -230,7 +230,7 @@ export function pinFloor(legend: LegendBox | null, x: number, height: number): n
 export const GAP = .25;
 /** Px of the ring drawn around each face. */
 export const RING = 2;
-/** Empty px between two marks, or a mark and its dollars. */
+/** Empty px between two marks. */
 const SPACING = 2;
 /** Px the trade count reaches past the ring, up and to the right; each figure after the first adds its own width. */
 const BADGE = 4;
@@ -241,8 +241,10 @@ export const countText = (trades: number) => trades < 2 ? null : trades > 99 ? "
 export const MOST_MARKS = { wide: 20, narrow: 10 } as const;
 /** A mark's dollars stand beside it from this total on. */
 export const DOLLARS_FROM = 1_000;
-/** The dollars' box in px: a 12 px bold line, and one figure's width. */
-const LABEL = { height: 14, figure: 7.5 } as const;
+/** The dollars' box in px: a 12 px bold line, and the empty px between it and its mark on every side. */
+const LABEL = { height: 14, gap: 4 } as const;
+/** Px the dollars take, no less than any font draws: a figure or "$" 8, a point 4, "K" 9, "M" and "B" 11. */
+const labelWidth = (text: string) => [...text].reduce((sum, sign) => sum + (sign === "." ? 4 : sign === "K" ? 9 : /[A-Z]/.test(sign) ? 11 : 8), 0);
 
 /** Px the chart keeps free over its highest price, so one mark fits there: its gap, its face, and its count or the touch target around it. */
 export const bubbleHeadroom = (face: number, hit = face) => Math.ceil(face * GAP + RING + face / 2 + Math.max(hit / 2, face / 2 + BADGE));
@@ -291,6 +293,9 @@ type Spot = Column & Readonly<{ y: number; way: Way }>;
 /** Down the plot is 1, up is -1. */
 type Way = 1 | -1;
 
+/** Where a mark's dollars stand: right or left of its face, or past it, away from the candle. */
+type LabelSide = "right" | "left" | "past";
+
 /**
  * One mark: a face, its count of trades and, for a big total, its dollars. `people` holds one entry per trader and
  * side, the one whose face it wears first.
@@ -302,7 +307,7 @@ export type Bubble = Readonly<{
   x: number;
   y: number;
   /** Where its dollars stand; null when the total is small or no free room is left beside it. */
-  dollars: Readonly<{ text: string; left: number; top: number; width: number }> | null;
+  dollars: Readonly<{ text: string; at: LabelSide; left: number; top: number; width: number }> | null;
 }>;
 
 /** Trades, known dollars and trades of unknown size, over any number of traders. */
@@ -517,10 +522,10 @@ class Plot {
       const { usd } = mark;
       if (usd < DOLLARS_FROM) break;
       const text = tradeUsd(usd);
-      const box = this.#labelSpot(mark, Math.ceil(text.length * LABEL.figure), width, boxes);
+      const box = this.#labelSpot(mark, labelWidth(text), width, boxes);
       if (!box) continue;
       boxes.push(box);
-      dollars.set(mark, { text, left: box.left, top: box.top, width: box.right - box.left });
+      dollars.set(mark, { text, at: box.at, left: box.left, top: box.top, width: box.right - box.left });
     }
     // Left to right, the order the Tab key walks them.
     return this.#placed.toSorted((a, b) => a.x - b.x).map((mark) => ({
@@ -594,12 +599,12 @@ class Plot {
   }
 
   /** Room for a mark's dollars: right of it, left of it, then past it, away from the candle. */
-  #labelSpot(placed: Group & Spot, text: number, width: number, taken: readonly NameBox[]): NameBox | null {
+  #labelSpot(placed: Group & Spot, text: number, width: number, taken: readonly NameBox[]): NameBox & { at: LabelSide } | null {
     const { x, y, way } = placed, mark = this.#drawn(placed);
-    const middle = y - LABEL.height / 2, outside = way > 0 ? mark.bottom + SPACING : mark.top - SPACING - LABEL.height;
-    const spots = [[mark.right + SPACING, middle], [mark.left - SPACING - text, middle], [x - text / 2, outside]] as const;
+    const middle = y - LABEL.height / 2, outside = way > 0 ? mark.bottom + LABEL.gap : mark.top - LABEL.gap - LABEL.height;
+    const spots = [["right", mark.right + LABEL.gap, middle], ["left", mark.left - LABEL.gap - text, middle], ["past", x - text / 2, outside]] as const;
     const blocked = [...taken, ...this.#pins, ...this.#soft, ...this.#candles()];
-    return spots.map(([left, top]) => ({ left, right: left + text, top, bottom: top + LABEL.height }))
+    return spots.map(([at, left, top]) => ({ at, left, right: left + text, top, bottom: top + LABEL.height }))
       .find((box) => box.left >= 2 && box.right <= width - 2 && box.top >= this.#top && box.bottom <= this.#height - 2
         && !blocked.some((other) => boxesTouch(box, other))) ?? null;
   }
@@ -669,6 +674,20 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
   const first = person.trades.at(-1);
   if (!first || person.trades.some(trade => trade.anonymous)) return null;
   return person.own ? own : profileAt(seen, person.address, first.timestampMs);
+}
+
+/**
+ * Who to ask a name for, given the people whose faces show: each wallet once, at its earliest trade there, which a name
+ * must cover. Not the viewer, nor a trade the page already keeps anonymous, nor a wallet named for that time.
+ */
+export function unnamedFaces(faces: readonly Person[], seen: ReadonlyMap<string, SeenProfile>): readonly { address: string; timestampMs: number }[] {
+  const asks = new Map<string, number>();
+  for (const { address, own, trades } of faces) {
+    const first = trades.at(-1);
+    if (address === null || own || !first || trades.some((trade) => trade.anonymous) || profileAt(seen, address, first.timestampMs)) continue;
+    asks.set(address, Math.min(asks.get(address) ?? Infinity, first.timestampMs));
+  }
+  return [...asks].map(([address, timestampMs]) => ({ address, timestampMs }));
 }
 
 /** The profile to show for a wallet's trade at `timestampMs`, if one is known for that time. */

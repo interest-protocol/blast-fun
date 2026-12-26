@@ -4,10 +4,10 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { subscribeTapeNames, tapeNamesNow, wantTapeName } from "#web/components/social/buy-alerts/tape-names.ts";
 import { loadTraderName, TraderNameMissing } from "#web/components/social/buy-alerts/trader-name-read.ts";
 import { pollInterval } from "#web/lib/query/polling.ts";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { isVenueSwap, type ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import {
-  ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
+  ACTIVITY_ID_PATTERN, RECENT_TRADES_LIMIT, TRADER_PROFILES_LIMIT, traderProfileKey, traderProfilesPath, traderProfilesSchema, traderProfilesWithReturnsSchema,
   type TraderProfile, type TraderProfileRequest, type TraderProfiles, type TraderProfilesWithReturns,
 } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { gatedFetch } from "#web/lib/api-gate-client.ts";
@@ -49,6 +49,42 @@ const loadTrader = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderP
   const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
   return (trader) => oneAnswer(trader, answers);
 }, ({ timestampMs }) => Date.now() - timestampMs < FRESH_TRADE_MS + SHARE_READ_MS ? SHARE_READ_MS : 0);
+
+/** The server names fewer traders in one read than the chart asks for: an older one, from before `TRADER_PROFILES_LIMIT`. */
+class TooManyTraders extends Error {}
+
+const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderProfileRequest[]) => {
+  const answers = await loadTraderProfiles(traders, AbortSignal.timeout(15_000));
+  return (trader) => oneAnswer(trader, answers);
+});
+
+/** The tabs' caches whose server refused a chart's read: not asked again this visit. */
+const refused = new WeakSet<QueryClient>();
+
+/**
+ * Asks who the traders on a chart are, all in one read, and leaves the answers where the trade list keeps its own, so
+ * neither asks for what the other knows. A failed read changes nothing on the page.
+ */
+export function askTraderNames(client: QueryClient, traders: readonly TraderProfileRequest[]): void {
+  if (refused.has(client)) return;
+  const nameless = namelessWallets(client);
+  for (const trader of traders) {
+    if (nameless.has(trader.address.toLowerCase())) continue;
+    client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: Infinity, gcTime: Infinity, retry: false })
+      .catch((error: unknown) => { if (error instanceof TooManyTraders) refused.add(client); });
+  }
+}
+
+/** Wallets some read answered without a name. */
+function namelessWallets(client: QueryClient): ReadonlySet<string> {
+  const wallets = new Set<string>();
+  for (const { state } of client.getQueryCache().findAll({ queryKey: [TRADER_PROFILES_QUERY] })) {
+    const { data } = state as { data?: TraderProfiles | Batch };
+    const profiles = data && ("positions" in data || "sellReturns" in data) ? (data as Batch).profiles : data as TraderProfiles | undefined;
+    for (const [key, profile] of Object.entries(profiles ?? {})) if (!profile) wallets.add(key.slice(0, key.lastIndexOf(":")).toLowerCase());
+  }
+  return wallets;
+}
 
 type TradeOfTrader = Pick<ActivityRow, "actor" | "timestampMs" | "kind" | "position">;
 
@@ -122,6 +158,7 @@ export async function loadTradeDetails(traders: readonly TraderProfileRequest[],
     const legacy = traders.map(({ address, timestampMs }) => ({ address, timestampMs }));
     response = await request(traderProfilesPath(legacy), options);
   }
+  if (response.status === 400 && traders.length > RECENT_TRADES_LIMIT) throw new TooManyTraders("Trader profiles refused");
   if (!response.ok) throw new Error("Trader profiles unavailable");
   const body: unknown = await response.json();
   const enriched = traderProfilesWithReturnsSchema.safeParse(body);

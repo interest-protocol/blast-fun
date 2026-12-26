@@ -273,6 +273,20 @@ test("dollars stand beside a face from $1,000: right, else left, else outside, e
   assert.equal(lone(1_000, { spans: [...wall(320, 360), ...wall(244, 284)], floorPins: [{ x: 300, y: 350, hit: 20 }] }).dollars, null);
 });
 
+test("dollars keep the same gap from their face on every side, however long they are", () => {
+  const wall = (from: number, to: number) => Array.from({ length: (to - from) / 4 }, (_, index) => ({ x: from + index * 4, top: px(12), bottom: px(1) }));
+  for (const usd of [1_000, 4_900, 12_000, 345_600, 1_250_000]) {
+    const mark = (drawn = {}) => layoutBubbles([person(A, 30, { bought: usd })], place, 1_000, 400, SIZE, drawn)[0]!;
+    const right = mark(), left = mark({ spans: wall(320, 370) }), ring = SIZE / 2 + RING;
+    assert.deepEqual([right, left].map(({ dollars }) => dollars?.at), ["right", "left"], String(usd));
+    assert.deepEqual([right.dollars!.left - (right.x + ring), left.x - ring - (left.dollars!.left + left.dollars!.width)], [4, 4], String(usd));
+  }
+  const past = layoutBubbles([person(A, 30, { bought: 1_000 })], place, 1_000, 400, SIZE, { spans: [...wall(320, 370), ...wall(230, 284)] })[0]!;
+  assert.deepEqual([past.dollars?.at, past.dollars!.top - (past.y + SIZE / 2 + RING)], ["past", 4]);
+  // Bold 12 px text: a "K" or an "M" is wider than a figure, and the box is never narrower than its text.
+  assert.ok(layoutBubbles([person(A, 30, { bought: 1_250_000 })], place, 1_000, 400, SIZE)[0]!.dollars!.width >= 4 * 7.5 + 4 + 11);
+});
+
 test("no mark covers a key level's name, a signal pin or an event pin while there is room past it", () => {
   // Read off a real chart: "Your entry" sits just under the newest candle, on the trader's own buys.
   const entry = { left: 767, right: 831, top: 206, bottom: 222 };
