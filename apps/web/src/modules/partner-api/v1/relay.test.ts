@@ -21,6 +21,16 @@ const routes: ReadonlyArray<readonly [string, string, string]> = [
   ["launchpad/search", "../../../app/api/launchpad/search/route.ts", "search"],
   [`launchpad/wallets/0x${"a".repeat(64)}/launches`, "../../../app/api/launchpad/wallets/[address]/launches/route.ts", `wallets/0x${"a".repeat(64)}/launches`],
   ["launchpad/market/status", "../../../app/api/launchpad/market/status/route.ts", "market/status"],
+  [
+    `launchpad/market/coins/0x${"a".repeat(64)}::coin::COIN/links`,
+    "../../../app/api/launchpad/market/coins/[coinType]/links/route.ts",
+    `market/coins/0x${"a".repeat(64)}::coin::COIN/links`,
+  ],
+  [
+    `launchpad/market/coins/0x${"a".repeat(64)}::coin::COIN/distributions`,
+    "../../../app/api/launchpad/market/coins/[coinType]/distributions/route.ts",
+    `market/coins/0x${"a".repeat(64)}::coin::COIN/distributions`,
+  ],
   ["launchpad/market/creator-claims", "../../../app/api/launchpad/market/creator-claims/route.ts", "market/creator-claims"],
   ...["cetus", "bluefin"].map((venue) => [`launchpad/market/pools/${venue}/0x${"a".repeat(64)}`, "../../../app/api/launchpad/market/pools/[venue]/[poolId]/route.ts", `market/pools/${venue}/0x${"a".repeat(64)}`] as const),
 ];
@@ -145,6 +155,7 @@ test("selected frontend public routes always use the signed backend without forw
     forwarded.push(new Request(input, init));
     return Response.json({ source: "backend" });
   });
+  const waits = t.mock.method(AbortSignal, "timeout");
   for (const [path, modulePath, canonical] of routes) {
     const response = await (await handler(modulePath))(new Request(`https://frontend.invalid/api/${path}?limit=3`, {
       headers: { cookie: "__Host-blast_wallet=existing-synthetic-session", authorization: "Bearer existing-synthetic-token", "x-vercel-forwarded-for": "198.18.0.1", "x-forwarded-for": "203.0.113.99" },
@@ -158,6 +169,7 @@ test("selected frontend public routes always use the signed backend without forw
     assert.equal(verifyGatewayRequest(request, secret, quotaNamespace(process.env.BLAST_REDIS_NAMESPACE, deploymentIdentity(process.env)))?.ip, "198.18.0.1");
   }
   assert.equal(forwarded.length, routes.length, "Each frontend read forwards exactly once");
+  assert.deepEqual(waits.mock.calls.map(call => call.arguments[0]), routes.map(([path]) => /\/(?:links|distributions)$/.test(path) ? 8_000 : 5_000), "a coin's holder history gets longer than the backend's seven seconds");
 });
 
 test("only DeFiLlama reporting routes allow anonymous versioned reads", async (t) => {

@@ -8,7 +8,7 @@ import { FEEL_SOUND_KEY, readSoundEnabled, writeSoundEnabled } from "./feel-soun
 
 /**
  * OA-23 / FEEL-LAYER.md §6: what the layer puts in the server's HTML, and what
- * it must not. The non-negotiables it covers: sound defaults to on
+ * it must not. The non-negotiables it covers: sound defaults to off
  * and persists; the provider renders nothing of its own, so there is no
  * hydration surface, no layout shift and no server/client divergence; and the
  * preference survives a reload.
@@ -35,29 +35,28 @@ test("the provider renders nothing of its own: no markup, no script, no layout s
   assert.equal(wrapped, "<p>Home</p>", "the layer adds no wrapper, no overlay and no inline script");
 });
 
-test("no ball reaches the server's HTML: it only ever exists inside a gesture", () => {
+test("nothing of a trade's show reaches the server's HTML: it only ever exists after a press", () => {
   const html = renderToStaticMarkup(
     <FeelProvider>
       <ButtonBase>Blast</ButtonBase>
     </FeelProvider>,
   );
-  assert.doesNotMatch(html, /feel-ball|ball/i);
   assert.doesNotMatch(html, /aria-hidden/);
 });
 
-test("the choice is stored under the gate's own key and read back; anything unreadable uses the on default", () => {
+test("the choice is stored under the gate's own key and read back; anything unreadable stays muted", () => {
   assert.equal(FEEL_SOUND_KEY, "blast.sound");
   const storage = memoryStorage();
-  assert.equal(readSoundEnabled(storage), true, "no key means on");
+  assert.equal(readSoundEnabled(storage), false, "no key means off");
   assert.equal(writeSoundEnabled(storage, true), true);
   assert.equal(storage.read(FEEL_SOUND_KEY), "true", "JSON, as the prototype writes it");
   assert.equal(readSoundEnabled(storage), true, "a device that used the prototype carries its choice over");
   assert.equal(writeSoundEnabled(storage, false), true);
   assert.equal(readSoundEnabled(storage), false);
 
-  assert.equal(readSoundEnabled(memoryStorage({ [FEEL_SOUND_KEY]: "not json" })), true);
-  assert.equal(readSoundEnabled(memoryStorage({ [FEEL_SOUND_KEY]: '"yes"' })), true, "a non-boolean is not a choice");
-  assert.equal(readSoundEnabled(null), true, "no storage at all");
+  assert.equal(readSoundEnabled(memoryStorage({ [FEEL_SOUND_KEY]: "not json" })), false);
+  assert.equal(readSoundEnabled(memoryStorage({ [FEEL_SOUND_KEY]: '"yes"' })), false, "a non-boolean is not a choice");
+  assert.equal(readSoundEnabled(null), false, "no storage at all");
 });
 
 test("storage that refuses keeps the page working", () => {
@@ -69,7 +68,7 @@ test("storage that refuses keeps the page working", () => {
       throw new Error("blocked");
     },
   };
-  assert.equal(readSoundEnabled(refusing), true);
+  assert.equal(readSoundEnabled(refusing), false);
   assert.equal(writeSoundEnabled(refusing, true), false, "the caller learns it was not remembered");
   assert.equal(writeSoundEnabled(null, true), false);
 });

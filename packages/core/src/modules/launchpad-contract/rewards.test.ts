@@ -83,19 +83,21 @@ test("a launch's rewards parse exactly: both ledgers, the partner's paid amounts
   assert.equal(live.protocol.sui.accrued, 2_000_000_000n);
   const migrated = parseLaunchRewards(COIN_FIXTURE.launchId, launchRewardsBody("migrated", 0));
   assert.equal(migrated.partner?.paidSui, 200_000_000n);
+  assert.deepEqual(migrated.vault?.protocolCollected, { meme: 100_000_000n, quote: 50_000_000n });
   assert.deepEqual(migrated.vault?.creator.meme, { accrued: 450_000_000n, claimed: 400_000_000n, outstanding: 50_000_000n });
   assert.deepEqual(migrated.vault?.deployed.buyback, { memeBurned: 30_000_000n, quoteSpent: 40_000_000n });
   assert.deepEqual(migrated.vault?.returned.rewards, { meme: 270_000_000n, quote: 135_000_000n });
 });
 
 test("an answer that breaks the contract is a violation, never a guess", () => {
-  type Body = { launch_id: string; creator: { meme: { outstanding: string } }; protocol?: { held: { quote: string } }; vault: { collected: { gross: { meme: unknown } }; auto_lp: Record<string, unknown> } };
+  type Body = { launch_id: string; creator: { meme: { outstanding: string } }; protocol?: { held: { quote: string } }; vault: { collected: { gross: { meme: unknown }; protocol: { quote: unknown } }; auto_lp: Record<string, unknown> } };
   const body = () => launchRewardsBody("migrated", 0) as unknown as Body;
   const broken: [string, (value: Body) => void][] = [
     ["another launch", (value) => (value.launch_id = LAUNCH)],
     ["outstanding is not accrued less claimed", (value) => (value.creator.meme.outstanding = "1")],
     ["payments plus held differ from accrued", (value) => (value.protocol!.held.quote = "1")],
     ["a number for an amount", (value) => (value.vault.collected.gross.meme = 5)],
+    ["a malformed collected protocol share", (value) => (value.vault.collected.protocol.quote = "1.5")],
     ["an unknown field", (value) => (value.vault.auto_lp.extra = { meme: "0", quote: "0" })],
     ["a missing ledger", (value) => delete value.protocol],
   ];

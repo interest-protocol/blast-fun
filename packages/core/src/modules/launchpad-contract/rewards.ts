@@ -138,6 +138,8 @@ export type VaultPartnerPaid = Readonly<{ partnerId: string; paidMeme: bigint; p
 export type VaultRewards = Readonly<{
   vaultId: string;
   collected: Pair;
+  /** Only the protocol share of collected pool fees. Its full ledger can also include residuals. */
+  protocolCollected: Pair;
   creator: VaultParty;
   protocol: VaultParty;
   partner: VaultPartnerPaid | null;
@@ -261,6 +263,7 @@ function parseVault(value: unknown, launchId: string): VaultRewards {
   return {
     vaultId,
     collected: pair(collected.gross, "vault.collected.gross"),
+    protocolCollected: pair(collected.protocol, "vault.collected.protocol"),
     creator: { meme: ownerShare("meme"), quote: ownerShare("quote") },
     protocol: { meme: ledger.shares.meme, quote: ledger.shares.quote },
     partner: ledger.partner,

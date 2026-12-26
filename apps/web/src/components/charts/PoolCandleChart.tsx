@@ -16,8 +16,9 @@ import {
 } from "./TradingViewChart";
 import { exactChartScale } from "./exact-chart-scale";
 import { chartData, chartTimestamp } from "./tradingview-model";
-import { Button, IconButton } from "#web/components/blast-ui/Button.tsx";
-import { Switch } from "#web/components/blast-ui/Checkbox.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
+import { IconButton } from "#web/components/blast-ui/kit/IconButton.tsx";
+import { Switch } from "#web/components/blast-ui/kit/Switch.tsx";
 import { InfoIcon } from "#web/components/blast-ui/Icons.tsx";
 import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { NO_VALUE } from "@blast/core/web/format.ts";
@@ -28,12 +29,12 @@ import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { chartPrice } from "./chart-price";
 import styles from "./PoolCandleChart.module.css";
 import { candleTradeLabel, mountCandleTrade, projectCandleTrade, type CandleTrade } from "./candle-trade.ts";
-import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { combinedVolumes, lineCloseTime, poolLinePoints, poolPrices, sourceLineBounds } from "./candle-data";
 import { migrationCaptionOffset, type ExactCandle, type ExactSeries } from "./chart-inspection-model";
 import { useChartInspection } from "./use-chart-inspection";
 
 import { saveChartPreference, useChartPreference } from "#web/components/launchpad/chart/chart-preferences.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 import { liveWalletMarkers, walletMarkerBadges, walletMarkers, type PlottedWalletMarker, type WalletChartTrade, type WalletRipple } from "./wallet-markers";
 import { WalletChartMarkers, WalletMarkerRipple } from "./WalletChartMarkers";
 
@@ -134,7 +135,6 @@ export function PoolCandleChart({
   // Always candles, on every screen and range.
   const mode = "candles" as const;
   const { showWalletTags, setWalletTags } = useWalletTags();
-  const { amountsHidden } = useShellPrefs();
   const { priceAt, observe } = useChartInspection();
   const labels = usePoolLabels(compact, showVolume, migrationAt);
   const model = useMemo(
@@ -144,9 +144,10 @@ export function PoolCandleChart({
   const plottedSeries = useMemo(() => latestAvailable || compact ? model.series : model.series.map((series) => ({
     ...series, options: { ...series.options, lastValueVisible: false },
   })), [compact, latestAvailable, model.series]);
-  const inspectedPrice = priceAt(model.pointPrices, model.pointVolumes, mode, amountsHidden, gapStatus, rollingWindow);
+  const inspectedPrice = priceAt(model.pointPrices, model.pointVolumes, mode, gapStatus, rollingWindow);
   const guide = inspectedPrice?.guide;
-  const tradeLabel = candleTradeLabel(trade, sources, memeDecimals, amountsHidden);
+  const hidesOwn = useHidesOwn();
+  const tradeLabel = candleTradeLabel(trade, sources, memeDecimals, hidesOwn(trade?.trade.trader ?? null));
   const tradeAt = tradeLabel ? tradePlotTime(sources[tradeLabel.index]!, tradeLabel.bucketStart, mode, migrationAt) : undefined;
   const { mountTrade, projectTrade, tradeKey } = useTradeOverlay(tradeLabel, tradeAt);
   const { badges, touch, projectWalletMarkers } = useWalletChartBadges(model.markers);
@@ -157,7 +158,7 @@ export function PoolCandleChart({
     projectTrade(handle, model.series, settled);
   };
   const walletToggle = <WalletTagsToggle available={Boolean(walletTrades)} checked={showWalletTags} onChange={setWalletTags} />;
-  const readout = { latestAvailable, compact, rollingWindow, plotMode: mode, hidden: amountsHidden, inspected: inspectedPrice, model, quoteSymbol, walletToggle };
+  const readout = { latestAvailable, compact, rollingWindow, plotMode: mode, inspected: inspectedPrice, model, quoteSymbol, walletToggle };
   return (
     <>
       <PoolChartControls compact={compact} showVolume={showVolume} onToggleVolume={() => setShowVolume((value) => !value)} />
@@ -200,7 +201,7 @@ function WalletTagsToggle({ available, checked, onChange }: Readonly<{ available
   if (!available) return null;
   return <label className={styles.walletToggle}>
     Wallet tags
-    <Switch checked={checked} onCheckedChange={onChange} />
+    <Switch size="sm" aria-label="Wallet tags" checked={checked} onCheckedChange={onChange} />
   </label>;
 }
 
@@ -211,9 +212,9 @@ function PoolChartControls({ compact, showVolume, onToggleVolume }: Readonly<{
 }>) {
   if (compact) return null;
   return <div className={styles.controls} role="group" aria-label="Price chart controls">
-    <Button variant="ghost" size="sm" aria-pressed={showVolume} onClick={onToggleVolume}>
+    <KitButton variant="text" size="xs" aria-pressed={showVolume} onClick={onToggleVolume}>
       Volume
-    </Button>
+    </KitButton>
   </div>;
 }
 
@@ -314,7 +315,6 @@ function PoolReadout({ compact, plotMode, preview, walletToggle, inspected, ...v
 
 type PoolReadoutValuesProps = Readonly<{
   latestAvailable: boolean;
-  hidden: boolean;
   rollingWindow?: boolean;
   inspected?: { at: number; value?: string; candle?: ExactCandle; volume?: string; gap?: string };
   model: ReturnType<typeof poolChartModel>;
@@ -322,12 +322,11 @@ type PoolReadoutValuesProps = Readonly<{
   quoteSymbol?: string;
 }>;
 
-function PoolReadoutValues({ latestAvailable, hidden, inspected, model, mode, quoteSymbol, rollingWindow }: PoolReadoutValuesProps) {
+function PoolReadoutValues({ latestAvailable, inspected, model, mode, quoteSymbol, rollingWindow }: PoolReadoutValuesProps) {
   if (inspected?.gap) return <div className={styles.lineContext}>
     <span className={styles.inspectionContext}>{inspected.gap}</span>
     <ChartTime at={inspected.at} />
   </div>;
-  if (hidden) return null;
   const unit = model.usd ? "USD" : quoteSymbol;
   if (!latestAvailable && inspected?.value === undefined && !inspected?.candle) return <PriceReadout value={null} at={null} inspected={false} cap={model.cap} />;
   if (mode === "candles") return <LatestCandleReadout inspected={inspected} model={model} unit={unit} quoteSymbol={quoteSymbol} />;
@@ -405,9 +404,7 @@ function ExactValues({ label, at, entries }: Readonly<{
 }>) {
   const name = `View exact ${label}`;
   return <Popover.Root>
-    <Popover.Trigger render={<IconButton aria-label={name} variant="ghost" size="touch" />} className={styles.exactTrigger} data-chart-exact-trigger="">
-      <InfoIcon />
-    </Popover.Trigger>
+    <Popover.Trigger render={<IconButton aria-label={name} size="lg"><InfoIcon /></IconButton>} className={styles.exactTrigger} data-chart-exact-trigger="" />
     <PopoverSurface positioner={{ className: styles.exactLayer, side: "top", align: "end", sideOffset: 4 }}
       popup={{ className: styles.exactValues, "aria-label": name, "data-chart-exact-values": "" }}>
       {at !== null && <ChartTime at={at} />}
@@ -528,7 +525,6 @@ function poolPriceSeries({ sources, lines, compact, mode, migrationAt, walletTra
       return scale.coordinate(value);
     };
     const bodyColor = !compact && source === "venue" ? { upColor: "transparent", downColor: "transparent" } : { upColor: up, downColor: down };
-    // Only opt out. A tagged series still follows the chart's hidden-amounts rule.
     const tag = compact || sourceIndex !== tagged ? { lastValueVisible: false } : {};
     const line = lines[sourceIndex];
     if (mode === "line" && !line.length) return [];

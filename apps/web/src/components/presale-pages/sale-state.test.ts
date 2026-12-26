@@ -10,11 +10,13 @@ const amount = (raised: string, target = "50000000000000") => ({
 
 test("funding classification uses exact atoms, independently of the rounded fill", () => {
   for (const [raised, relationship, percentage, label] of [
+    ["0", "below", "0%", "0% of target"],
+    ["25000000000000", "below", "50%", "50% of target"],
     ["49999999999999", "below", "99.99%", "99.99% of target"],
-    ["50000000000000", "reached", "100.00%", "Target reached"],
+    ["50000000000000", "reached", "100%", "Target reached"],
     ["50000000000001", "oversubscribed", ">100%", "Oversubscribed"],
     ["50030000000000", "oversubscribed", "100.06%", "Oversubscribed"],
-    ["250000000000000", "oversubscribed", "500.00%", "Oversubscribed"],
+    ["250000000000000", "oversubscribed", "500%", "Oversubscribed"],
   ]) {
     const state = fundingState(amount(raised), FIXTURE_NOW);
     assert.equal(state.relationship, relationship);

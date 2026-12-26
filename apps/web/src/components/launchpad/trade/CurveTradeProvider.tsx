@@ -1,5 +1,6 @@
 "use client";
 
+import type { QueryClient } from "@tanstack/react-query";
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { defineBlastDeployment, type BlastDeployment } from "@interest-protocol/blast-sdk/deployments";
@@ -11,24 +12,34 @@ import type { OutcomeReport } from "@blast/core/modules/launchpad-telemetry/cont
 import type { ActionController } from "../transaction/controller";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { invalidateAfter } from "#web/lib/query/invalidate.ts";
-import { useFeelSound } from "#web/components/blast-feel/FeelProvider.tsx";
+import { useWalletBalanceRevision } from "#web/lib/query/use-wallet-balance-revision.ts";
+import { playFeel } from "#web/components/blast-feel/feel-play.ts";
 import { hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
-import { useBalancesContext } from "#web/components/social/coins/balances.tsx";
-import { useCoinTradeWallet } from "../transaction/ActiveSessionSignerProvider";
+import { useToast, type ToastCoin } from "#web/components/blast-ui/Toasts.tsx";
+import { useCaptureViewerScope } from "#web/components/social/SignInGate.tsx";
+import { readTradeSettlement } from "#web/components/social/trade/trade-settlement.ts";
+import { useCoinTradeWallet } from "./CoinTradeSignerProvider";
 import { usePublishHeldBalance } from "./held-balance.tsx";
 import { useLaunchpadSigners } from "../transaction/LaunchpadSignerProvider";
 import { useCaptureSignerToast } from "../transaction/use-capture-signer-toast";
 import type { LaunchpadChain } from "../transaction/preflight";
 
 import { CurveTradeFill } from "./CurveTradeFill";
-import { curveTradeToast, type CompletedTrade } from "./completed-trade";
+import { curveTradeTitle, type CompletedTrade } from "./completed-trade";
 import { explorerTransactionUrl } from "../transaction/explorer";
+import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
+import { claimOwnTrade, dropOwnTrade, tradeToastId } from "#web/components/social/app-home/own-trades.ts";
+import { tradeWords } from "#web/components/social/app-home/trade-receipt-toast.tsx";
+import { useWarmThesisTurn } from "#web/components/social/theses/use-theses.ts";
+import { useCaptureActiveWallet } from "#web/components/social/use-active-wallet.ts";
 import type { CurveTradeInput, TradeDirection } from "./curve-adapter";
 import { readCurve, type CurveRead } from "./curve-read";
 import { tradeLedger, type CurveDiagnostic, type TradeLedger } from "./diagnostics";
 
-import { reportCurveToAnalytics, createCurveTradeControllers, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved } from "./curve-trade-provider-model";
-import { noteOwnTrade } from "../chart/chart-live-price";
+import { reportCurveToAnalytics, createCurveTradeControllers, followPendingTrade, leaveTrades, watchCurveTrades, curveCompletionHandler, gateWhileUnresolved, shouldRereadBalances, signatureOwner, type Controllers } from "./curve-trade-provider-model";
+import { noteOwnTrade, onOwnTrade } from "../chart/chart-live-price";
+import { lookForOpenTrades } from "./open-trade";
+import { useOpenTrade, type LastTrade } from "./use-open-trade";
 
 type Balances = Readonly<{ quote: bigint; meme: bigint }> | null;
 
@@ -40,19 +51,66 @@ export type CurveTradeSession = Readonly<{
   coinIconUrl?: string | null;
   /** The last curve read: `reading` until the first answer. */
   curve: CurveRead | Readonly<{ status: "reading" }>;
+  /** The refresh that produced this read. */
+  curveGeneration: number;
   /** The connected wallet's balances, once a wallet is connected. */
   balances: Balances;
   balancesPending?: boolean;
-  refresh(): void;
+  refresh(): number;
+  /** Reads the balances alone, in place: the ones on screen stay until the new ones land. */
+  rereadBalances(): void;
   direction: TradeDirection;
   setDirection(direction: TradeDirection): void;
   /** Both directions' controllers, gated by `gateWhileUnresolved`: nothing new starts while a trade is unresolved. */
   controllers: Readonly<Record<TradeDirection, ActionController<CurveTradeInput>>>;
+  /** The wallet's last trade of this coin, while its end is not known and no form is on it. */
+  lastTrade?: LastTrade | null;
   /** What a completed trade's event said, by digest. */
   completed: Readonly<Record<string, CompletedTrade | "unavailable">>;
 }>;
 
 const Session = createContext<CurveTradeSession | null>(null);
+
+/** The wallet's spendable quote and launch coin, from the node. */
+async function readBalances(chain: LaunchpadChain, owner: string, { quoteType, memeType }: Readonly<{ quoteType: string; memeType: string }>) {
+  const [quote, coin] = await Promise.all([
+    chain.client.core.getBalance({ owner, coinType: quoteType }),
+    chain.client.core.getBalance({ owner, coinType: memeType }),
+  ]);
+  return { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) };
+}
+
+/** Looks for the wallet's open trades of a coin while the viewer stays, wherever on the site, and says each end in the message it already has. */
+function useLookOn({ client, deployment, launchId, coins }: Readonly<{ client: LaunchpadChain["client"]; deployment: BlastDeployment; launchId: string; coins: ReadonlyMap<string, ToastCoin> }>) {
+  const queries = useAppQueryClient();
+  const toast = useToast();
+  return (address: string, sameViewer: () => boolean) => lookForOpenTrades({ launchId, address }, (digest) => readTradeSettlement(client, digest), sameViewer, ({ digest, side }, end) => {
+    const href = explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined;
+    if (end === "failed") return void toast("Trade failed on Sui", { ...failedToast(digest, side), href });
+    const coin = coins.get(launchId);
+    const words = coin ? tradeWords(side, end, coin) : { title: "Trade confirmed" };
+    toast(words.title, { ...words, id: tradeToastId(digest), href, transaction: { digest, status: end, side, coin } });
+    void invalidateAfter(queries, { kind: "trade" }).catch(() => {});
+  });
+}
+
+const failedToast = (digest: string, side: TradeDirection) => ({
+  id: tradeToastId(digest), tone: "error", sub: "No coins were traded.", transaction: { digest, status: "confirmed", side },
+}) as const;
+
+/**
+ * Tells every balance and every panel of this coin about each settled trade, for the controllers' whole life: a trade
+ * can settle after its dialog has gone, and the balances and the curve moved all the same.
+ */
+function announceTrades(queries: QueryClient, launchId: string, controllers: Controllers): Controllers {
+  for (const side of ["buy", "sell"] as const) {
+    controllers[side].onInvalidate((_keys, checkpoint) => {
+      if (checkpoint !== null) noteOwnTrade(launchId, checkpoint);
+      void invalidateAfter(queries, { kind: "trade" }).catch(() => {});
+    });
+  }
+  return controllers;
+}
 
 export function useCurveTrade(): CurveTradeSession {
   const session = use(Session);
@@ -76,6 +134,8 @@ export function CurveTradeProvider({
   commitOutcome,
   ledger,
   onInvalidate,
+  showPendingReceipt = false,
+  displayBalances = true,
   initialCurve,
   controllers: provided,
   children,
@@ -83,6 +143,9 @@ export function CurveTradeProvider({
   chain: LaunchpadChain;
   launchId: string;
   coinIconUrl?: string | null;
+  showPendingReceipt?: boolean;
+  /** A closed dialog reads none: its last ones stay drawn. */
+  displayBalances?: boolean;
   report?: (diagnostic: CurveDiagnostic) => void;
   /** Reports a completed Buy for server verification (default `reportVerifiedOutcome`); fire-and-forget. */
   reportOutcome?: (outcome: VerifiedOutcomeReport) => void;
@@ -100,90 +163,230 @@ export function CurveTradeProvider({
   const signers = useLaunchpadSigners();
   const queries = useAppQueryClient();
   const captureToast = useCaptureSignerToast(signers);
-  const shellBalances = useBalancesContext();
+  const captureWallet = useCaptureActiveWallet();
+  const captureViewer = useCaptureViewerScope();
+  const warmThesisTurn = useWarmThesisTurn();
   const wallet = useCoinTradeWallet();
   const walletIdentity = wallet?.identity ?? "standalone";
   const [deployment] = useState(() => defineBlastDeployment(chain.manifest));
+  // The coin as last read, for a receipt that arrives after this render.
+  const [tradedCoins] = useState(() => new Map<string, ToastCoin>());
   const [confirmationToasts] = useState(() => new Map<string, ReturnType<typeof captureToast>>());
-  const [controllers] = useState(() => provided ?? createCurveTradeControllers({
+  // `launch`: the coin as last read. A later read that fails says nothing new about which coins to count.
+  const [{ curve, generation: curveGeneration, launch }, setCurveRead] = useState<Readonly<{
+    curve: CurveTradeSession["curve"]; generation: number; launch: Extract<CurveRead, { status: "ok" }>["curve"]["launch"] | null;
+  }>>({
+    curve: initialCurve ?? { status: "reading" },
+    generation: 0,
+    launch: initialCurve?.status === "ok" ? initialCurve.curve.launch : null,
+  });
+  // Both sides can be open in the wallet at once, each for whoever pressed it.
+  const [signatures] = useState(() => ({ buy: signatureOwner(), sell: signatureOwner() }));
+  const lookOn = useLookOn({ client: chain.client, deployment, launchId, coins: tradedCoins });
+  const [controllers] = useState(() => announceTrades(queries, launchId, provided ?? createCurveTradeControllers({
+    canSubmit: (direction) => signatures[direction].isHere(),
     chain,
     signers,
     launchId,
     commitOutcome,
-    captureConfirmation(direction, signer) {
+    captureReceipt(direction, signer, controller) {
+      if (direction === "buy") warmThesisTurn();
       const show = captureToast(signer);
-      return ({ digest, explorerUrl }) => {
-        if (show(direction === "buy" ? "Buy confirmed" : "Sell confirmed", {
+      const stillActive = captureWallet();
+      signatures[direction].asked(() => {
+        // Only an open signature has an owner: the next press may be another wallet's.
+        if (controller.getState().phase !== "signing") return true;
+        // A wallet that drops out for a moment is still the same one, and a form that is gone names none: only another
+        // wallet, or the viewer leaving, ends it.
+        const address = signers.current()?.address ?? signer.address;
+        return show.sameViewer() && address === signer.address && stillActive(signer.address);
+      });
+      let followed = false;
+      return ({ digest, explorerUrl, status }) => {
+        if (status === "failed") {
+          const id = tradeToastId(digest);
+          dropOwnTrade(id);
+          // The form says what failed. A toast that still says "sent" says it too.
+          if (hasActiveToast(id)) show("Trade failed on Sui", { ...failedToast(digest, direction), href: explorerUrl ?? undefined });
+          else if (show.same()) playFeel({ kind: "error" }, { id: digest });
+          return;
+        }
+        if (status === "pending" && !showPendingReceipt) return;
+        if (status === "pending" && !followed) {
+          followed = true;
+          // A wallet that drops out for a moment does not end it: only the viewer leaving does.
+          followPendingTrade(chain.client, controller, digest, show.sameViewer, () => lookOn(signer.address, show.sameViewer));
+        }
+        const coin = tradedCoins.get(launchId);
+        const words = coin ? tradeWords(direction, status, coin) : { title: status === "pending" ? "Trade sent" : "Trade confirmed" };
+        const delivered = show(words.title, {
+          ...words,
+          id: tradeToastId(digest),
           href: explorerUrl ?? undefined,
-          id: `curve-trade:${digest}`,
-        })) confirmationToasts.set(digest, show);
+          transaction: { digest, status, side: direction, coin },
+        });
+        if (!delivered) return;
+        // The toast is the trader's proof of this trade, so the live tape leaves it out.
+        if (coin) claimOwnTrade(tradeToastId(digest), coin.coinType, direction);
+        if (status === "confirmed") confirmationToasts.set(digest, show);
       };
     },
-  }));
+  })));
   const [gated] = useState(() => gateWhileUnresolved(controllers));
   const [trades] = useState(() => ledger ?? tradeLedger());
-  const [curve, setCurve] = useState<CurveTradeSession["curve"]>(initialCurve ?? { status: "reading" });
   const [refreshes, setRefreshes] = useState(0);
+  const nextRefresh = useRef(0);
   const [balanceRead, setBalanceRead] = useState<Readonly<{ identity: string; value: Balances }> | null>(null);
-  const balanceKey = `${walletIdentity}:${refreshes}`;
-  const balances = balanceRead?.identity === balanceKey ? balanceRead.value : null;
-  const balancesPending = Boolean(wallet?.identity && balanceRead?.identity !== balanceKey);
-  usePublishHeldBalance(curve.status === "ok" ? curve.curve.launch.memeType : null, balances?.meme ?? null, wallet?.address);
+  // Every change of the trader's own, on this rail or elsewhere, makes the balances read before it wrong.
+  const ownChanges = useWalletBalanceRevision();
+  const balanceKey = displayBalances ? `${walletIdentity}:${refreshes}:${ownChanges}` : "hidden";
+  const balances = balanceRead && (!displayBalances || balanceRead.identity === balanceKey) ? balanceRead.value : null;
+  const quoteType = launch?.quoteType ?? null;
+  const memeType = launch?.memeType ?? null;
+  const balancesPending = displayBalances && Boolean(wallet?.identity && balanceRead?.identity !== balanceKey);
+  usePublishHeldBalance(memeType, balances?.meme ?? null, displayBalances ? wallet?.address : null);
   const [direction, setDirection] = useState<TradeDirection>("buy");
   const [completed, setCompleted] = useState<CurveTradeSession["completed"]>({});
-  const refresh = useCallback(() => setRefreshes((count) => count + 1), []);
+  const refresh = useCallback(() => {
+    const generation = ++nextRefresh.current;
+    setRefreshes(generation);
+    return generation;
+  }, []);
   const curveRef = useRef(curve);
   useEffect(() => {
-    if (curve.status === "ok") curveRef.current = curve;
-  }, [curve]);
+    if (curve.status !== "ok") return;
+    curveRef.current = curve;
+    tradedCoins.set(launchId, { coinType: curve.curve.launch.memeType, symbol: curve.curve.symbol, iconUrl: coinIconUrl });
+  }, [coinIconUrl, curve, launchId, tradedCoins]);
 
-  // The curve (and, once a wallet is connected, its balances) read fresh from the node.
+  /*
+   * Coming back to the tab re-reads the wallet balances.
+   *
+   * Without this the rail's "not enough" warning is computed from a balance read once per wallet,
+   * so a trader who deposits in another tab returns to a warning that is wrong and cannot clear it:
+   * every other refresh() path is behind the trade button. The press itself still checks against a
+   * fresh read, so this makes the shown number honest, not the trade safe.
+   *
+   * It reads the balances alone and writes them under the key already in use, rather than calling
+   * refresh(). refresh() re-reads the curve too, which would blank the balance for the width of the
+   * read -- skeleton, dead presets, a correct warning blinking off -- and would let a node read that
+   * failed on a laptop waking up replace a working rail with "Trading couldn't load". Returning to a
+   * tab is exactly when a read is most likely to fail, so that risk belongs behind a press, not here.
+   */
+  const rereading = useRef(false);
+  const settledAt = useRef(0);
+  const pending = useRef(balancesPending);
+  const currentKey = useRef(balanceKey);
+  useEffect(() => {
+    pending.current = balancesPending;
+    currentKey.current = balanceKey;
+    if (!balancesPending) settledAt.current = Date.now();
+  }, [balanceKey, balancesPending]);
+  const rereadBalances = useCallback(() => {
+    const read = curveRef.current;
+    const signer = signers.current();
+    if (read.status !== "ok" || !signer) return;
+    rereading.current = true;
+    /*
+     * The key this re-read belongs to. Nothing cancels a read already on its way, and
+     * `balancesPending` only covers a new key until that key's own read lands -- so a slow re-read
+     * can land after a newer read and must not be written. Two ways that happens, both now routine
+     * because a wallet popup closing fires `focus`: a trade completes and refreshes while this read
+     * is out, and the stale number would undo the spend; or the wallet switches and one wallet's
+     * balance would be stapled to another's key, which also publishes it as their held balance.
+     */
+    const key = currentKey.current;
+    /* A promise chain, not an async function: the React Compiler does not support an async IIFE
+       inside a hook, and the gate refuses it. */
+    void readBalances(chain, signer.address, read.curve.launch).then((value) => {
+      /* Written under the key already in use, so the number updates in place instead of going
+         unknown and taking the balance line, the presets and the warning with it. */
+      setBalanceRead((previous) => previous?.identity !== key ? previous : { identity: key, value });
+    }).catch(() => {
+      /* Keep the number we have. A read that failed has not disproved it, and a wifi hiccup on
+         return must not empty a rail that was working. The press still checks for real. */
+    }).finally(() => {
+      rereading.current = false;
+      settledAt.current = Date.now();
+    });
+  }, [chain, signers]);
+  useEffect(() => {
+    if (!displayBalances || !wallet?.identity) return undefined;
+    const reread = () => {
+      if (!shouldRereadBalances({
+        visible: document.visibilityState === "visible",
+        reading: rereading.current || pending.current,
+        settledAt: settledAt.current,
+        now: Date.now(),
+      })) return;
+      rereadBalances();
+    };
+    /* Both events: visibilitychange misses a click back from a wallet popup or another window,
+       which fires only focus. They arrive as a pair, which is why `reading` has to count a read
+       already on its way -- otherwise the second event of the pair reads again. */
+    window.addEventListener("focus", reread);
+    document.addEventListener("visibilitychange", reread);
+    return () => {
+      window.removeEventListener("focus", reread);
+      document.removeEventListener("visibilitychange", reread);
+    };
+  }, [displayBalances, rereadBalances, wallet?.identity]);
+
+  // The curve, read fresh from the node.
   useEffect(() => {
     let current = true;
-    void readCurve(chain.client, deployment, launchId, Date.now()).then(async (read) => {
-      if (!current) return;
-      setCurve(read);
-      setBalanceRead(null);
-      const signer = signers.current();
-      if (!signer || read.status !== "ok") return;
-      try {
-        const [quote, coin] = await Promise.all([
-          chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.quoteType }),
-          chain.client.core.getBalance({ owner: signer.address, coinType: read.curve.launch.memeType }),
-        ]);
-        if (current) setBalanceRead({ identity: balanceKey, value: { quote: BigInt(quote.balance.balance), meme: BigInt(coin.balance.balance) } });
-      } catch {
-        if (current) setBalanceRead({ identity: balanceKey, value: null });
-      }
+    void readCurve(chain.client, deployment, launchId, Date.now()).then((read) => {
+      if (current) setCurveRead((last) => ({ curve: read, generation: refreshes, launch: read.status === "ok" ? read.curve.launch : last.launch }));
     });
     return () => {
       current = false;
     };
-  }, [chain, deployment, launchId, refreshes, signers, balanceKey]);
+  }, [chain, deployment, launchId, refreshes, walletIdentity]);
 
-  // A completed trade invalidates every affected read: this rail refreshes its own, the page the rest.
-  const invalidateRef = useRef(onInvalidate);
-  const balancesRef = useRef(shellBalances);
+  // A trade whose form is gone.
+  const lastTrade = useOpenTrade({
+    launchId,
+    wallet,
+    here: showPendingReceipt && curve.status === "ok",
+    look: (address) => lookOn(address, captureViewer()),
+    onOver: refresh,
+  });
+  useEffect(() => () => leaveTrades(controllers), [controllers]);
+
+  // The wallet's balances, read on their own: a change made elsewhere never risks the curve on screen.
+  const curveAnswered = curve.status !== "reading";
   useEffect(() => {
-    balancesRef.current = shellBalances;
+    if (!displayBalances || !curveAnswered) return;
+    let current = true;
+    const signer = signers.current();
+    // No curve or no signer means no balance to read: it settles as unknown, so no wallet skeleton waits forever.
+    const read = signer && quoteType && memeType ? readBalances(chain, signer.address, { quoteType, memeType }).catch(() => null) : Promise.resolve(null);
+    void read.then((value) => {
+      if (current) setBalanceRead({ identity: balanceKey, value });
+    });
+    return () => {
+      current = false;
+    };
+  }, [chain, signers, balanceKey, curveAnswered, quoteType, memeType, displayBalances]);
+
+  // A completed trade moves the curve too, so this rail reads it again, one made in another panel of this coin included.
+  const invalidateRef = useRef(onInvalidate);
+  useEffect(() => {
     invalidateRef.current = onInvalidate;
-  }, [onInvalidate, shellBalances]);
+  }, [onInvalidate]);
   useEffect(() => {
     const stops = (["buy", "sell"] as const).map((key) =>
-      controllers[key].onInvalidate((keys, checkpoint) => {
-        if (checkpoint !== null) noteOwnTrade(launchId, checkpoint);
-        refresh();
+      controllers[key].onInvalidate((keys) => {
+        if (displayBalances) refresh();
         invalidateRef.current?.(keys);
-        void invalidateAfter(queries, { kind: "trade" }).catch(() => {});
-        void Promise.resolve().then(() => balancesRef.current.changed()).catch(() => {});
       }),
     );
+    if (displayBalances) stops.push(onOwnTrade(launchId, refresh));
     return () => stops.forEach((stop) => stop());
-  }, [controllers, refresh, queries, launchId]);
+  }, [controllers, displayBalances, refresh, launchId]);
 
   // Diagnostics from each controller's state changes; completion, and a completed Buy's verified
   // outcome, only from the completed event.
-  const { play } = useFeelSound();
   const reportRef = useRef(report);
   const outcomeRef = useRef(reportOutcome);
   useEffect(() => {
@@ -205,14 +408,17 @@ export function CurveTradeProvider({
       reportOutcome: (outcome) => outcomeRef.current(outcome),
       onRead: (digest, read) => {
         setCompleted((entries) => ({ ...entries, [digest]: read }));
-        if (read !== "unavailable") play({ kind: read.kind === "Bought" ? "buy" : "sell" });
         const show = confirmationToasts.get(digest);
         confirmationToasts.delete(digest);
-        const id = `curve-trade:${digest}`;
+        const id = tradeToastId(digest);
         const latestCurve = curveRef.current;
         if (show && read !== "unavailable" && latestCurve.status === "ok" && hasActiveToast(id)) {
-          const { title, options } = curveTradeToast(read, latestCurve.curve, explorerTransactionUrl(deployment, digest));
-          show(title, { ...options, id, titleContent: <CurveTradeFill trade={read} curve={latestCurve.curve} iconUrl={coinIconUrl} /> });
+          show(curveTradeTitle(read, latestCurve.curve), {
+            id,
+            href: explorerTransactionUrl(deployment, digest, currentDevicePrefs().explorer) ?? undefined,
+            titleContent: <CurveTradeFill trade={read} curve={latestCurve.curve} iconUrl={coinIconUrl} />,
+            transaction: { digest, status: "confirmed", side: read.kind === "Bought" ? "buy" : "sell", coin: tradedCoins.get(launchId) },
+          });
         }
       },
     });
@@ -222,11 +428,11 @@ export function CurveTradeProvider({
       refresh,
       onCompleted: readCompletion,
     });
-  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, play, refresh, signers, trades]);
+  }, [chain, coinIconUrl, confirmationToasts, controllers, deployment, launchId, refresh, signers, trades, tradedCoins]);
 
   return (
     <Session
-      value={{ chain, deployment, launchId, coinIconUrl, curve, balances, balancesPending, refresh, direction, setDirection, controllers: gated, completed }}
+      value={{ chain, deployment, launchId, coinIconUrl, curve, curveGeneration, balances, balancesPending, refresh, rereadBalances, direction, setDirection, controllers: gated, lastTrade, completed }}
     >
       {children}
     </Session>

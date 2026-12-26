@@ -319,6 +319,8 @@ export function coinBody(lifecycle: LaunchLifecycle, now: number, lagMs?: number
     burnable: false,
     sell_burn_bps: "0",
     quote_decimals: "9",
+    launcher: COIN_FIXTURE.creator,
+    dev: COIN_FIXTURE.creator,
     creator: COIN_FIXTURE.creator,
     creator_source: "address",
     current_pool: migrated ? VENUE_POOL_KEY : CURVE_POOL_KEY,

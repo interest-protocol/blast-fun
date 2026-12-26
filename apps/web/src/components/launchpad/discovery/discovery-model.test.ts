@@ -1,4 +1,5 @@
-import { coinNameMatches } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { coinNameMatches } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -20,20 +21,21 @@ import { createQuotes } from "@blast/core/web/contracts/create.ts";
 import { typeSymbol } from "../coin/coin-view.ts";
 import { coinDisplay } from "../../social/coins/coin-display.ts";
 
-test("only the listed Just One Sui type uses ONE for discovery, charts and rewards", () => {
-  const type = "0xaaffd090b57fcdcf293f7e7ec59c119acc910eeb5fc4aadfb4185fa56b6a2cb5::suipump::SUIPUMP";
-  const copy = "0x9::suipump::SUIPUMP";
-  assert.equal(coinNameMatches(copy, "Just One Sui", "justonesui"), false);
+test("only the listed coin wears its own ticker in discovery, charts and rewards, never a copy of its type", () => {
+  const type = listedType("suiTETHER");
+  const copy = "0x9::tethered::TETHERED";
+  assert.equal(coinNameMatches("0x9::solo::SOLO", "Just One Coin", "justonecoin"), false);
   for (const display of [quoteSymbol, typeSymbol]) {
     for (const quote of createQuotes()) {
       assert.equal(display(quote.quote_type), quote.symbol === "TEST_SUI" ? "TSUI" : quote.symbol);
     }
-    assert.equal(display(type), "ONE");
-    assert.equal(display(copy), "SUIPUMP");
+    assert.equal(display(type), "suiTETHER");
+    assert.equal(display(copy), "TETHERED");
   }
-  assert.deepEqual(coinDisplay(type, "SUIPUMP", "SUIPUMP"), { symbol: "ONE", name: "Just One Sui" });
-  assert.deepEqual(coinDisplay(copy, "ONE", "Other"), { symbol: "ONE", name: "Other" });
-  assert.deepEqual(coinDisplay(type, "OTHER", "Other", "testnet"), { symbol: "OTHER", name: "Other" });
+  const renamed = listedType("SOLO");
+  assert.deepEqual(coinDisplay(renamed, "JUST1", "JustOneCoin"), { symbol: "SOLO", name: "Just One Coin" });
+  assert.deepEqual(coinDisplay("0x9::solo::SOLO", "SOLO", "Other"), { symbol: "SOLO", name: "Other" });
+  assert.deepEqual(coinDisplay(renamed, "OTHER", "Other", "testnet"), { symbol: "OTHER", name: "Other" });
 });
 
 const id = (byte: string) => `0x${byte.repeat(32)}`;

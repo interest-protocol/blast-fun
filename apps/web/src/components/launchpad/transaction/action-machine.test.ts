@@ -119,6 +119,16 @@ test("a material change during approval replaces the review and waits for anothe
   assert.equal(reconfirmed.phase, "preflighting");
 });
 
+test("another signing wallet needs its own confirmation, also when both addresses look the same in the review", () => {
+  const approving = reduceAction(reviewing(), { type: "approve", reviewId: "r1" });
+  const next = review("r2");
+  const other = { ...next, signer: { ...next.signer, address: `${next.signer.address.slice(0, -1)}f` } };
+  const changed = reduceAction(approving, { type: "preflight-resolved", attempt: approving.attempt, outcome: { status: "ready", review: other } });
+  assert.deepEqual(changed.phase === "review" && changed.changes, [
+    { key: "signer", label: "Signing wallet", before: next.signer.address, after: other.signer.address },
+  ]);
+});
+
 test("a preflight result that arrives after the user cancelled is ignored", () => {
   const preflighting = run([{ type: "submit", signer }]);
   const cancelled = reduceAction(preflighting, { type: "cancel" });

@@ -1,9 +1,12 @@
-import { infiniteQueryOptions, keepPreviousData, queryOptions, replaceEqualDeep } from "@tanstack/react-query";
+import { marketStaleTime, readMarketList, type MarketPage } from "./market-batch.ts";
+import { infiniteQueryOptions, keepPreviousData, QueryObserver, queryOptions, replaceEqualDeep, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 
 import { PUBLIC_STALE_MS, QueryTransientError, VIEWER_STALE_MS, unwrapApiResult } from "#web/lib/query/client.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import {
   HOME_DEFAULT_WINDOW,
+  HOME_LAUNCHER_PARAM,
+  HOME_TOP25_PARAM,
   HOME_TRADERS_DEFAULT_QUERY,
   type HomeTradersQuery,
   SOCIAL_HOME_FOLLOWING_PATH,
@@ -14,6 +17,7 @@ import {
   socialHomeTradersPath,
   withHomeDiscoverDetails,
   withHomeMarketDetails,
+  withHomeRowDetails,
   type HomeCoinsByIds,
   type HomeCoinsPage,
   type HomeDiscussionPage,
@@ -25,14 +29,15 @@ import {
   type HomeV1Window,
 } from "@blast/core/web/contracts/home.ts";
 
+import { HOME_MAX_HOLDERS } from "@blast/core/modules/social/contracts/home.ts";
 import { homeCoinsPageReadSchema, homeCoinsByIdsReadSchema, homeThreadPageReadSchema, homeTradersPageReadSchema, homeFollowingReadSchema } from "@blast/core/web/contracts/home-read-schemas.ts";
 import { homeDiscussionPageSchema } from "@blast/core/web/contracts/home-schemas.ts";
 
-import { keepSaleProgress, marketReadPolicy, retainMarketValues } from "./market-refresh";
+import { keepSaleProgress, keepTraderStats, marketReadPolicy, readMarketWithCooldown, retainMarketValues } from "./market-refresh";
 import { publicJson, publicReadSignal } from "../public-json.ts";
 import { callSocialApi, type SocialResponseBody, type SocialApiOptions } from "../social-api.ts";
 import type { AccessTokenSource } from "../social-fetch";
-import { withoutTestCoins } from "#web/lib/test-launches.ts";
+import { cleanTrending } from "#web/lib/clean-coins.ts";
 
 /**
  * Home's browser reads as TanStack Query options (OA-38): the public ones
@@ -65,13 +70,29 @@ export async function readSaleCoins(ids: readonly string[]) {
   return (await fetchHomeCoins(ids, HOME_DEFAULT_WINDOW, AbortSignal.timeout(SALE_LOOKUP_MS), 1)).coins;
 }
 
-export function fetchHomeCoins(presaleIds: readonly string[], window: HomeV1Window, signal?: AbortSignal, holderLimit?: number, marketDetails = false): Promise<HomeCoinsByIds> {
+/**
+ * How much of a Trending row the by-ids read should answer with.
+ *
+ * `"market"` is the rolling market figures: the mobile market, DEX volume, the rolling change and the
+ * curve. `"row"` is everything a Trending row shows -- swap counts with their sides, the day's hour,
+ * the live metrics (the pool's liquidity) and the trader stats (Net, Top 10 and Dev) -- and strictly
+ * contains `"market"`, which is why this is one level rather than two flags that could disagree.
+ *
+ * Each level is its own entry in the query cache and its own key in the server's, so a screen that
+ * asks for less is never served a trimmed row, and a screen that asks for more does not make every
+ * other screen pay for it.
+ */
+export type HomeRowDetail = "market" | "row";
+
+export function fetchHomeCoins(presaleIds: readonly string[], window: HomeV1Window, signal?: AbortSignal, holderLimit?: number, detail?: HomeRowDetail): Promise<HomeCoinsByIds> {
   const path = socialHomeCoinsPath(presaleIds, window, holderLimit);
-  return readHomeJson<HomeCoinsByIds>(marketDetails ? withHomeMarketDetails(path) : path, "Your watchlist's coins", homeCoinsByIdsReadSchema, signal);
+  // Only the coin pages read one coin at "row", and their Checks card shows Top 25 and the launcher too.
+  const asked = detail === "row" ? `${withHomeRowDetails(path)}&${HOME_TOP25_PARAM}=1&${HOME_LAUNCHER_PARAM}=1${presaleIds.length === 1 ? "&recorded_high=1" : ""}` : detail === "market" ? withHomeMarketDetails(path) : path;
+  return readHomeJson<HomeCoinsByIds>(asked, "Your followed coins", homeCoinsByIdsReadSchema, signal);
 }
 
 export function fetchHomeTraders(window: HomeV1Window, signal?: AbortSignal, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY): Promise<HomeTradersPage> {
-  return readHomeJson<HomeTradersPage>(socialHomeTradersPath(window, query), "The traders", homeTradersPageReadSchema, signal);
+  return readHomeJson<HomeTradersPage>(socialHomeTradersPath(window, query) + "&markets=live", "The traders", homeTradersPageReadSchema, signal);
 }
 
 /** One coin's thread by its key (`homeCoinKey`): a presale id or a curve coin's type. */
@@ -105,24 +126,82 @@ export function discoverQuery(query: HomeQuery, marketDetails = false, pendingSe
     queryFn: async ({ signal, client, queryKey }): Promise<HomeCoinsPage> => {
       // Adopt the first server read while the other stages can paint independently.
       const seed = pendingSeed && client.getQueryData(queryKey) === undefined ? await pendingSeed : null;
-      return seed ?? withoutTestCoins(await fetchHomePage(query, null, signal, marketDetails));
+      if (seed) return seed;
+      const entry = client.getQueryCache().find({ queryKey, exact: true });
+      return readMarketWithCooldown(entry, async () => cleanTrending(await fetchHomePage(query, null, signal, marketDetails)));
     },
     placeholderData: keepPreviousData,
     staleTime: "static",
     ...marketReadPolicy,
-    structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsPage),
+    structuralSharing: (old, next) => retainMarketValues(old, keepTraderStats(old, next as HomeCoinsPage)),
   });
 }
 
 /** The Watchlist's items by their saved ids (at most 50 per read; the page chunks). */
-export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Window, holderLimit?: number, marketDetails = false) {
+export function coinsByIdsQuery(presaleIds: readonly string[], window: HomeV1Window, holderLimit?: number, detail?: HomeRowDetail) {
   const key = queryKeys.home.coins(window, presaleIds, holderLimit);
+  const list = detail === "market" && holderLimit === 1 && window === "24h";
   return queryOptions({
-    queryKey: marketDetails ? [...key, "rolling_market_details"] : key,
-    queryFn: ({ signal }) => fetchHomeCoins(presaleIds, window, signal, holderLimit, marketDetails),
-    staleTime: PUBLIC_STALE_MS,
+    queryKey: detail ? [...key, detail === "row" ? "row_details" : "rolling_market_details"] : key,
+    queryFn: ({ client, signal, queryKey }): Promise<MarketPage> => list
+      ? readMarketList(client, queryKey, presaleIds, window, detail, signal)
+      : fetchHomeCoins(presaleIds, window, signal, holderLimit, detail),
+    staleTime: list ? marketStaleTime : PUBLIC_STALE_MS,
     ...marketReadPolicy,
-    structuralSharing: (old, next) => retainMarketValues(old, next as HomeCoinsByIds),
+    // A coin page's Checks (Top 10, the dev's share) keep their last figures through one refresh that missed the
+    // holder-health budget, as Trending's rows do, instead of blanking to "—".
+    structuralSharing: (old, next) => retainMarketValues(old, keepTraderStats(old, next as HomeCoinsByIds)),
+    enabled: presaleIds.length > 0,
+  });
+}
+
+/**
+ * The coin page's own read of its coin: a presale by its sale, any other by its coin type. Whoever wants that answer
+ * asks through here, because another id or holder limit is another key, and the same coin is read twice.
+ */
+export function coinPageQuery({ coinType, presaleId }: Readonly<{ coinType: string | null; presaleId?: string | null }>) {
+  if (presaleId) return coinsByIdsQuery([presaleId], "24h", HOME_MAX_HOLDERS, "row");
+  return coinsByIdsQuery(coinType ? [coinType] : [], "24h", undefined, "row");
+}
+
+/**
+ * That read's answer, for the press that opens the page, its visit record and a sale from the portfolio; null when the
+ * read fails. It is watched until then, because TanStack ends a shared read when the last screen watching it closes.
+ * `fresh` skips an answer already here.
+ */
+export async function coinPageAnswer(client: QueryClient, coin: Parameters<typeof coinPageQuery>[0], fresh = false): Promise<MarketPage | null> {
+  const read = { ...coinPageQuery(coin), ...(fresh ? { staleTime: 0 } : {}) };
+  const stop = new QueryObserver(client, read).subscribe(() => undefined);
+  return client.fetchQuery(read).catch(() => null).finally(stop);
+}
+
+/**
+ * The coins of the strip on a coin page. The next page needs most of them too, so leaving before they answer does not
+ * end this read, as taking TanStack's `signal` would.
+ */
+export function recentCoinsQuery(ids: readonly string[]) {
+  return queryOptions({
+    ...coinsByIdsQuery(ids, "24h", 1, "market"),
+    queryFn: ({ client, queryKey }) => readMarketList(client, queryKey, ids, "24h", "market"),
+  });
+}
+
+/**
+ * The coins the traders you follow bought, by id (at most `HOME_COINS_MAX_IDS`), with every figure their
+ * Trending row shows. Public and keyed by the ids, so a coin's figures match its Trending row.
+ */
+export function followedFiguresQuery(presaleIds: readonly string[], window: HomeV1Window) {
+  return queryOptions({
+    queryKey: [...queryKeys.home.coins(window, presaleIds), "list_details"],
+    queryFn: ({ client, signal, queryKey }) => readMarketList(client, queryKey, presaleIds, window, "row", signal),
+    // A followed trader's new coin changes the ids: the coins that stayed keep their figures meanwhile.
+    placeholderData: keepPreviousData,
+    staleTime: marketStaleTime,
+    ...marketReadPolicy,
+    // Back on the tab the Following read refreshes; these figures do too, so an older row (a coin that
+    // graduated meanwhile) never replaces its fresh one.
+    refetchOnWindowFocus: true,
+    structuralSharing: (old, next) => retainMarketValues(old, keepTraderStats(old, next as HomeCoinsByIds)),
     enabled: presaleIds.length > 0,
   });
 }
@@ -148,7 +227,7 @@ export function homeSaleRowQuery(presaleId: string) {
 /** Global PnL since launch, searched and paginated by the server. */
 export function tradersQuery(window: HomeV1Window, query: HomeTradersQuery = HOME_TRADERS_DEFAULT_QUERY) {
   return queryOptions({
-    queryKey: queryKeys.home.traders(socialHomeTradersPath(window, query)),
+    queryKey: queryKeys.home.traders(socialHomeTradersPath(window, query) + "&markets=live"),
     queryFn: ({ signal }) => fetchHomeTraders(window, signal, query),
     placeholderData: keepPreviousData,
     staleTime: PUBLIC_STALE_MS,
@@ -189,6 +268,29 @@ export function followingCoinsQuery(getAccessToken: Token, scope: string, window
     staleTime: VIEWER_STALE_MS,
     ...marketReadPolicy,
     structuralSharing: (old, next) => retainMarketValues(old, next as FollowingCoins),
+  });
+}
+
+/**
+ * The viewer's Following source read page after page into one list, with market details, for a view that
+ * keeps only some coins: the caller reads the next page while too few qualify.
+ */
+export function followingCoinPagesQuery(getAccessToken: Token, scope: string, window: HomeV1Window, limit: number) {
+  return infiniteQueryOptions({
+    queryKey: [...queryKeys.me.home.followingPages(scope, window, limit), "rolling_market_details"],
+    queryFn: ({ pageParam, signal }): Promise<FollowingCoins> => followingRead(getAccessToken, { mode: "coins", window, page: pageParam, limit }, "coins", signal, true),
+    initialPageParam: 1,
+    getNextPageParam: (last: FollowingCoins) => (last.page < last.pages ? last.page + 1 : undefined),
+    placeholderData: keepPreviousData,
+    staleTime: VIEWER_STALE_MS,
+    ...marketReadPolicy,
+    structuralSharing: (old, next) => {
+      const pages = next as InfiniteData<FollowingCoins, number>;
+      // A coin moves between pages as follows trade, so retain from every page read before, not the same index.
+      const before = (old as InfiniteData<FollowingCoins, number> | undefined)?.pages;
+      const held = before && { coins: before.flatMap((page) => page.coins), as_of: before[0]?.as_of };
+      return { ...pages, pages: pages.pages.map((page) => retainMarketValues(held, page)) };
+    },
   });
 }
 

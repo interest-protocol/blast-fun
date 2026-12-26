@@ -1,0 +1,29 @@
+.notice {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: .75rem;
+  align-items: start;
+  padding: .75rem 1rem;
+  border-radius: var(--rd-m);
+  background: var(--warn-soft);
+  color: var(--ink);
+}
+.icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--warn);
+}
+.notice strong {
+  display: block;
+  color: var(--warn);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.5rem;
+}
+/* Doubled: a form's own paragraph rule (`.page .section p`) must not shrink the sentence. */
+.notice.notice .body {
+  margin: .25rem 0 0;
+  color: var(--ink-2);
+  font-size: .875rem;
+  line-height: 1.25rem;
+}

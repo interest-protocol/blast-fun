@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { fixtureWallet } from "../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { walletIdentityScope } from "./queries.ts";
+import { clearViewerQueries } from "#web/lib/query/invalidate.ts";
+import { previewWallet, rememberWallet } from "./wallet-switch-preview.ts";
+import { createWalletWarmup, warmWalletSummary, stageWalletReads, switchTokenSource, SwitchWalletChanged } from "./wallet-switch-reads.ts";
 
 import {
   fetchSocialAccount,
@@ -201,3 +208,201 @@ function assertAccountError(state: Awaited<ReturnType<typeof fetchSocialAccount>
   assert.match(state.message ?? "", /Code: [a-z0-9_-]+\./);
   assert.doesNotMatch(state.message ?? "", /privy|offline|network$/i);
 }
+
+test("switch reads share only the pending token lookup, not a later retry", async () => {
+  let calls = 0;
+  const token = switchTokenSource(async () => String(++calls));
+  assert.deepEqual(await Promise.all([token(), token(), token()]), ["1", "1", "1"]);
+  assert.equal(await token(), "2");
+});
+
+const verifiedAt = Date.now();
+const verifiedIdentity = (address: string, signer: "privy" | "wallet" = "privy") => ({
+  wallet: { ...fixtureWallet("sponsored"), signer, address, coins: null }, verifiedAt,
+});
+
+test("switching can overlap the summary without changing the current viewer or waiting for the balance", async (t) => {
+  const current = new QueryClient();
+  const client = new QueryClient();
+  const address = `0x${"a".repeat(64)}`;
+  const wallet = { address, kind: "embedded", linked_at_ms: 0 };
+  const account = { ...ACCOUNT, wallets: [wallet] };
+  const candidate = { address, sessionIdentity: "target", client };
+  const queryKey = [...queryKeys.me.portfolioRead(), "wallet", "prior"];
+  const observer = new QueryObserver(current, { queryKey, initialData: "prior", staleTime: Infinity });
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => { unsubscribe(); current.clear(); client.clear(); });
+  const calls: string[] = [];
+  let summarySignal: AbortSignal | undefined;
+  const response = Promise.withResolvers<Response>();
+  t.mock.method(globalThis, "fetch", async (input: string, init?: RequestInit) => {
+    const url = new URL(input, "https://blast.test");
+    calls.push(url.pathname);
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer target");
+    if (url.pathname === SOCIAL_ME_URL) return Response.json({ account });
+    assert.equal(url.searchParams.get("wallet"), address);
+    summarySignal = init?.signal ?? undefined;
+    return response.promise;
+  });
+  warmWalletSummary(current, candidate, async () => "target");
+  const verified = verifiedIdentity(address);
+  await stageWalletReads(current, candidate, async () => "target", new AbortController().signal, Promise.resolve(verified), ACCOUNT.account_id);
+  const key = queryKeys.me.walletIdentity(walletIdentityScope({ sessionIdentity: "target", callsign: account.callsign }));
+  assert.equal(client.getQueryData(key), verified.wallet);
+  assert.equal(client.getQueryState(key)?.dataUpdatedAt, verifiedAt);
+  assert.equal(current.getQueryData(key), undefined);
+  assert.deepEqual(calls.sort(), [SOCIAL_ME_URL, SOCIAL_ME_URL + "/portfolio"]);
+  const target = queryKeys.me.account("target");
+  assert.deepEqual(client.getQueryData(target), { status: "ready", account });
+  assert.equal(current.getQueryData(target), undefined);
+  assert.equal(client.getQueryData(queryKey), undefined);
+  assert.equal(summarySignal?.aborted, false);
+  client.clear();
+  assert.equal(summarySignal?.aborted, true);
+  response.resolve(Response.json({}));
+});
+
+test("switching without a balance observer only reads me and never creates an account or stages a mismatch", async (t) => {
+  const client = new QueryClient();
+  const current = new QueryClient();
+  const candidate = { address: `0x${"b".repeat(64)}`, sessionIdentity: "wallet", client };
+  const read = (identity = Promise.resolve(verifiedIdentity(candidate.address, "wallet"))) => stageWalletReads(current, candidate, async () => null, new AbortController().signal, identity, ACCOUNT.account_id);
+  const responses = [Response.json({ account: null }), Response.json({ account: ACCOUNT }), new Response(null, { status: 401 })];
+  const calls: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
+    calls.push((init?.method ?? "GET") + " " + url);
+    return responses.shift();
+  });
+  await assert.rejects(read(), SwitchWalletChanged);
+  const identity = Promise.withResolvers<ReturnType<typeof verifiedIdentity>>();
+  const pending = read(identity.promise);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  identity.resolve(verifiedIdentity(candidate.address, "wallet"));
+  await assert.rejects(pending, SwitchWalletChanged);
+  await assert.rejects(read(), { httpStatus: 401 });
+  assert.deepEqual(calls, Array(3).fill("GET " + SOCIAL_ME_URL));
+  assert.equal(client.getQueryCache().getAll().length, 0);
+});
+
+test("a matching address from the wrong signer never seeds the new identity", async (t) => {
+  const client = new QueryClient();
+  const address = `0x${"b".repeat(64)}`;
+  const candidate = { address, sessionIdentity: "wallet", client };
+  const account = { ...ACCOUNT, wallets: [{ address, kind: "external", linked_at_ms: 0 }] };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ account }));
+  await assert.rejects(stageWalletReads(new QueryClient(), candidate, async () => null,
+    new AbortController().signal, Promise.resolve(verifiedIdentity(address, "privy")), ACCOUNT.account_id), SwitchWalletChanged);
+  assert.equal(client.getQueryCache().getAll().length, 0);
+});
+
+test("a cold Privy mapping is checked again only after wallet verification succeeds", async (t) => {
+  const client = new QueryClient();
+  const address = `0x${"a".repeat(64)}`;
+  const candidate = { address, sessionIdentity: "target", client };
+  const linked = { ...ACCOUNT, wallets: [{ address, kind: "embedded", linked_at_ms: 0 }] };
+  let saved = false;
+  const calls: boolean[] = [];
+  t.mock.method(globalThis, "fetch", async () => {
+    calls.push(saved);
+    return Response.json({ account: saved ? linked : ACCOUNT });
+  });
+  const identity = Promise.withResolvers<ReturnType<typeof verifiedIdentity>>();
+  const pending = stageWalletReads(new QueryClient(), candidate, async () => "target", new AbortController().signal, identity.promise, ACCOUNT.account_id);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.deepEqual(calls, [false]);
+  saved = true;
+  identity.resolve(verifiedIdentity(address));
+  await pending;
+  assert.deepEqual(calls, [false, true]);
+  assert.deepEqual(client.getQueryData(queryKeys.me.account("target")), { status: "ready", account: linked });
+  client.clear();
+});
+
+test("wallet previews hold only recent display data for one user, session and address", async (t) => {
+  const source = new QueryClient();
+  const next = new QueryClient();
+  t.after(() => { source.clear(); next.clear(); });
+  const now = Date.now();
+  const summary = [...queryKeys.me.portfolioRead(), "wallet", "a"];
+  const full = [...queryKeys.me.portfolioRead(undefined, false), "wallet", "a"];
+  const ready = { wallet_sync: { status: "ready" }, balances: { sui: { atoms: "1000" } }, pnl: "private" };
+  const save = () => rememberWallet(source, next, "user", "wallet", "a");
+  const read = () => previewWallet(next, "user", "wallet", "a").snapshot;
+  source.setQueryData(summary, ready, { updatedAt: now - 30_000 });
+  save();
+  assert.equal(read(), undefined);
+  source.setQueryData(summary, { ...ready, wallet_sync: { status: "stale" } });
+  save();
+  assert.equal(read(), undefined);
+  source.setQueryData(summary, ready, { updatedAt: now });
+  source.setQueryData(full, { ...ready, coins: [{ coin_type: "KSTL", balance: "4" }, { coin_type: "USD", balance: "0" }] });
+  save();
+  assert.deepEqual(read(), { sui: "1000", positions: ["KSTL"], expiresAt: now + 30_000 });
+  assert.equal(previewWallet(next, "user", "wallet", "b").snapshot, undefined);
+  assert.equal(previewWallet(next, "other", "wallet", "a").snapshot, undefined);
+  assert.equal(previewWallet(next, "user", "privy", "a").snapshot, undefined);
+  assert.equal(next.getQueryData(summary), undefined);
+  assert.equal(next.getQueryData(full), undefined);
+  clearViewerQueries(next);
+  assert.equal(read(), undefined);
+  source.setQueryData(summary, { ...ready, wallet_sync: { status: "ready", checkpoint: "50" } });
+  source.setQueryData(full, { ...ready, wallet_sync: { status: "ready", checkpoint: "49" }, coins: [] });
+  save();
+  assert.equal(read()?.positions, undefined, "a later response can still be behind the summary");
+  clearViewerQueries(next);
+  await source.invalidateQueries({ queryKey: summary });
+  save();
+  assert.equal(read(), undefined);
+});
+
+test("menu intent is debounced, expires, and cannot lend a summary to another session", async (t) => {
+  const source = new QueryClient();
+  const warmup = createWalletWarmup(source);
+  const observer = new QueryObserver(source, {
+    queryKey: [...queryKeys.me.portfolioRead(), "wallet", "a"], initialData: "prior", staleTime: Infinity,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  t.after(() => { warmup.clear(); unsubscribe(); source.clear(); });
+  const signals: AbortSignal[] = [];
+  t.mock.method(globalThis, "fetch", async (_input: string, init: RequestInit) => {
+    signals.push(init.signal!);
+    return new Promise<Response>(() => {});
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const intent = async () => {
+    warmup.schedule("b", "privy", async () => "token");
+    t.mock.timers.tick(101);
+    await new Promise<void>(resolve => setImmediate(resolve));
+  };
+  warmup.schedule("b", "privy", async () => "token");
+  warmup.cancelIntent();
+  t.mock.timers.tick(120);
+  await intent();
+  await intent();
+  assert.equal(signals.length, 1);
+  assert.equal(signals[0]?.aborted, false);
+  t.mock.timers.tick(5_001);
+  assert.equal(signals[0]?.aborted, true);
+  await intent();
+  const other = warmup.take("b", "wallet");
+  assert.equal(signals[1]?.aborted, true);
+  assert.equal(other.getQueryCache().getAll().length, 0);
+  other.clear();
+  await intent();
+  const target = warmup.take("b", "privy");
+  warmup.clear();
+  assert.equal(signals[2]?.aborted, false);
+  target.clear();
+  assert.equal(signals[2]?.aborted, true);
+});
+
+test("a matching wallet cannot switch into a different Blast account", async (t) => {
+  const client = new QueryClient();
+  const address = `0x${"b".repeat(64)}`;
+  const account = { ...ACCOUNT, wallets: [{ address, kind: "external", linked_at_ms: 0 }] };
+  t.mock.method(globalThis, "fetch", async () => Response.json({ account }));
+  await assert.rejects(stageWalletReads(new QueryClient(), { address, sessionIdentity: "wallet", client },
+    async () => null, new AbortController().signal, Promise.resolve(verifiedIdentity(address, "wallet")),
+    "00000000-0000-4000-8000-000000000022"), SwitchWalletChanged);
+  assert.equal(client.getQueryCache().getAll().length, 0);
+});

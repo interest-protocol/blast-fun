@@ -1,0 +1,114 @@
+/*
+ * A desktop hover tip on the board's `.k-tip` face (the dark button gradient, 13px), above its
+ * trigger so it never covers the row's figures. A tip opened right after another one
+ * (`data-instant`) skips its entrance; under reduced motion it only fades.
+ */
+.tipLayer {
+  z-index: 100;
+}
+
+/* Above KitPopover.panelLayer without lifting the page beneath it. */
+.panelTipLayer { z-index: 1101; }
+
+.tip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  max-width: min(20rem, calc(100vw - 1.5rem));
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--rd-s);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1rem;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--board-btn-hi), var(--board-btn-lo));
+  box-shadow:
+    inset 0 1px 0 var(--white-8),
+    0 0 0 1px var(--board-tint-6),
+    0 0.625rem 1.25rem -0.75rem var(--board-shadow-85);
+  pointer-events: none;
+  transform-origin: var(--transform-origin);
+  transition: opacity var(--t1) var(--ease-std), transform var(--t1) var(--ease-std);
+}
+
+.tip[data-starting-style],
+.tip[data-ending-style] {
+  opacity: 0;
+  transform: translateY(0.125rem) scale(0.97);
+}
+
+.tip[data-instant] {
+  transition: none;
+}
+
+.hint {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tip {
+    transition: opacity var(--t1) linear;
+  }
+
+  .tip[data-starting-style],
+  .tip[data-ending-style] {
+    transform: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .tip {
+    background: var(--chip);
+    box-shadow: inset 0 0 0 1.5px var(--board-tint-40);
+  }
+}
+
+/*
+ * A badge that carries a tip: the rows and cards stretch their link over the whole row (Trending's
+ * `.tr-a::after` at z-index 1) or lay their content under it with `pointer-events: none`, so the
+ * badge rises above the link and takes the pointer back to answer hover. Neither moves it. A badge
+ * in a row is itself a link to the same coin, so it shows the pointer the row link would.
+ */
+:global([data-blast-ui]) .trigger {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  cursor: var(--blast-cursor-arrow, default);
+}
+
+:global([data-blast-ui]) a.trigger {
+  cursor: pointer;
+}
+
+:global([data-blast-ui]) .trigger:focus-visible {
+  outline: 0.125rem solid var(--focus-color, var(--ink));
+  outline-offset: 0.125rem;
+  border-radius: var(--rd-xs, 0.25rem);
+}
+
+/* The badge's mask would clip its focus outline. Its SVG draws the same check in this state. */
+:global([data-blast-ui]) .trigger:global(.k-vb):focus-visible {
+  background: none;
+  mask: none;
+}
+
+:global([data-blast-ui]) .trigger:global(.k-vb):focus-visible > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--pink-accent);
+}
+
+.previewLayer { z-index:70; pointer-events:none; }
+.preview {
+  background:var(--card); color:var(--ink-2); padding:1rem; border-radius:var(--rd-display);
+  box-shadow:var(--sh-pop); width:16rem; font-size:.8125rem;
+  display:grid; gap:.5rem; border:1px solid var(--hair-2);
+}
+.preview > div { display:flex; justify-content:space-between; gap:.5rem; overflow-wrap:anywhere; }
+.preview b, .preview strong { color:var(--ink); font-weight:600; }
+.preview strong { font-size:1rem; min-width:0; }
+[data-blast-ui] .preview > svg { width:100%; height:4rem; }

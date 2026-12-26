@@ -1,0 +1,10 @@
+/* What a live quote adds to a form's rows: an exact figure to copy, and the route. */
+.minimum { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+
+/* The route's coins on one line; its steps open under it. */
+.path { display: inline-flex; align-items: center; gap: .25rem; min-inline-size: 0; white-space: nowrap; }
+.arrow { color: var(--muted); }
+[data-blast-ui] .routeLine.routeLine { --control-height: 1.75rem; max-inline-size: calc(100% + .5rem); margin-inline: auto -.5rem; font-size: .8125rem; font-weight: 500; }
+.steps { display: grid; gap: var(--blast-space-1); margin: 0; padding: var(--blast-space-1) 0; list-style: none; }
+.steps li { display: flex; justify-content: flex-end; gap: var(--blast-space-2); }
+.steps li > :last-child { color: var(--muted); }

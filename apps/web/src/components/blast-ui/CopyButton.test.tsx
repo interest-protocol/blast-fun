@@ -37,7 +37,7 @@ test("copy confirms only a successful write, resets after 1.8 seconds, and rejec
   assert.equal(button.hasAttribute("data-copied"), false);
 });
 
-test("variants and sizes: ghost by default, the Settings board's filled Copy chip without a glyph, and a primary with its glyph", async (t) => {
+test("variants and sizes: a quiet glyph by default, the filled Copy chip without a glyph, and a primary with its glyph", async (t) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -45,23 +45,18 @@ test("variants and sizes: ghost by default, the Settings board's filled Copy chi
   const copy = () => true;
   await act(async () => root.render(<>
     <CopyButton label="Copy coin type" onCopy={copy} />
-    <CopyButton label="Copy Blast wallet address" onCopy={copy} variant="secondary">Copy</CopyButton>
+    <CopyButton label="Copy Blast wallet address" onCopy={copy} variant="default">Copy</CopyButton>
     <CopyButton label="Copy invite link" onCopy={copy} size="md" variant="primary">Invite</CopyButton>
-    <CopyButton label="Copy address" onCopy={copy} size="chip" variant="secondary" />
+    <CopyButton label="Copy address" onCopy={copy} size="sm" variant="default" />
   </>));
-  const [ghost, secondary, primary, iconChip] = [...container.querySelectorAll("button")];
-  assert.equal(ghost!.getAttribute("data-ui-variant"), "ghost");
-  assert.equal(ghost!.getAttribute("data-ui-size"), "xs");
-  assert.ok(ghost!.hasAttribute("data-ui-icon"));
-  assert.equal(secondary!.getAttribute("data-ui-variant"), "secondary");
-  assert.equal(secondary!.getAttribute("data-ui-size"), "xs");
+  const [quiet, secondary, primary, iconChip] = [...container.querySelectorAll("button")];
+  assert.ok(["k-ib", "xs", "muted"].every((name) => quiet!.classList.contains(name)), quiet!.className);
+  assert.ok(["k-btn", "xs"].every((name) => secondary!.classList.contains(name)), secondary!.className);
   assert.equal(secondary!.querySelector("svg"), null, "the filled chip reads Copy with no glyph");
   assert.equal(secondary!.textContent, "Copy");
-  assert.equal(primary!.getAttribute("data-ui-variant"), "primary");
-  assert.equal(primary!.getAttribute("data-ui-size"), "md");
+  assert.ok(["k-btn", "pri"].every((name) => primary!.classList.contains(name)), primary!.className);
   assert.equal(primary!.querySelectorAll("svg").length, 2, "copy and check glyphs, one shown at a time");
-  assert.ok(iconChip!.hasAttribute("data-ui-icon"), "without a label the secondary keeps its glyph");
-  assert.equal(iconChip!.getAttribute("data-ui-size"), "chip");
+  assert.ok(["k-ib", "sm", "raised"].every((name) => iconChip!.classList.contains(name)), "without a label the filled chip keeps its glyph");
   assert.ok(iconChip!.querySelector("svg"));
   await act(async () => { secondary!.click(); });
   assert.equal(secondary!.getAttribute("aria-label"), "Copied");

@@ -1,0 +1,297 @@
+"use client";
+
+/*
+ * The reads and presses of the trades on the Theses tab. They are the For You feed's own query (`feedQuery`, the
+ * cache `FeedList` reads); its next page loads as the list's end comes near. Live coin figures
+ * and the one-tap buy are `useCoinMarket`'s. Rockets go through the viewer-state
+ * store; the new-posts pill reads `/api/social/feed/new` on Home's freshness signal.
+ */
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+
+import { SOCIAL_FEED_NEW_PATH, socialFeedNewResponseSchema, type SocialFeedNewResponse } from "@blast/core/web/contracts/feed.ts";
+import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
+import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
+import { HOME_DEFAULT_WINDOW } from "@blast/core/modules/social/contracts/home.ts";
+import { postPath } from "@blast/core/web/contracts/item-routes.ts";
+import type { PostHandlers, RailCoin } from "#web/components/blast-ui/blocks/home/posts/post.ts";
+import { newPostsWords, tradesWords } from "#web/components/blast-ui/blocks/home/posts/post.ts";
+import { showToast } from "#web/components/blast-ui/show-toast.tsx";
+import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
+import { coinLink } from "#web/lib/coin-link.ts";
+import { copyText } from "#web/lib/copy-text.ts";
+import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+
+import { readBoughtName } from "../../coin-names/coin-names-client.ts";
+import { HOME_FEED_ENDPOINT } from "../../feed-client";
+import { useHomeFreshness } from "../use-home-freshness.ts";
+import { feedItems, feedQuery, latestAsOf, restartFeed, type FeedPages } from "../../feed-query";
+import { useFeedOverlays } from "../../feed-ui/shell-bridge";
+import { liveFreshness } from "../../home/activity-hints";
+import { browserGapTimers, hintedGap, NEW_POSTS_MIN_GAP_MS, NEW_POSTS_POLL_MS } from "../../home/feed-freshness";
+import { ROCKET } from "../../post/RocketButton";
+import { useSocialViewer } from "../../SignInGate";
+import { reactionErrorMessage } from "../../viewer-state-client";
+import { useViewerStateStore } from "../../ViewerState";
+import { useEndReached } from "#web/lib/use-end-reached.ts";
+import { boardCoinOf, groupTrades, homePost, mostTraded, newestAt, shownItems, type FeedTail, type HomePost } from "./posts-model";
+import { useCoinMarket, type CoinMarketInput } from "./use-coin-market.ts";
+import { useBoardCoins, usePostCoins } from "./use-post-coins.ts";
+
+const rocketed = (keys: readonly string[] | undefined) => keys?.includes(ROCKET);
+const SHARED_MS = 1_400;
+const subscribeNothing = () => () => undefined;
+
+/** `/api/social/feed/new?since=`: how many For You items are newer (public, CDN-cached per `since`). */
+async function fetchNewPosts(since: number, signal: AbortSignal): Promise<SocialFeedNewResponse | null> {
+  const response = await fetch(`${SOCIAL_FEED_NEW_PATH}?since=${since}`, { credentials: "same-origin", headers: { accept: "application/json" }, signal });
+  if (!response.ok) return null;
+  const parsed = socialFeedNewResponseSchema.safeParse(await response.json().catch(() => null));
+  return parsed.success ? parsed.data : null;
+}
+
+/** The "N new posts" pill: counts newer For You posts on Home's freshness signal, while the tab shows. */
+function useNewPosts(since: number | null) {
+  // Each answer names the `since` it counted from: a newer list (a new `since`) drops the old count.
+  const [waiting, setWaiting] = useState<Readonly<{ since: number; count: number; more: boolean }> | null>(null);
+  const sinceRef = useRef(since);
+  useEffect(() => {
+    sinceRef.current = since;
+  }, [since]);
+  useEffect(() => {
+    const controller = new AbortController();
+    let look: (() => void) | null = null;
+    const gate = hintedGap(NEW_POSTS_MIN_GAP_MS, browserGapTimers(), () => look?.());
+    look = () => {
+      const from = sinceRef.current;
+      if (from === null) return;
+      void fetchNewPosts(from, controller.signal).then((answer) => {
+        if (answer && sinceRef.current === from) setWaiting(answer.count > 0 ? { since: from, count: answer.count, more: answer.more } : null);
+      }, () => undefined);
+    };
+    const off = liveFreshness("posts", NEW_POSTS_POLL_MS).subscribe((hint) => {
+      if (gate.admit(hint)) look?.();
+    });
+    return () => {
+      off();
+      gate.cancel();
+      controller.abort();
+    };
+  }, []);
+  return waiting !== null && waiting.since === since ? waiting : null;
+}
+
+/** What the end of a feed reads from its query: whether there is a next page, and how to ask for it. */
+type FeedPaging = Readonly<{
+  hasNextPage: boolean;
+  isFetching: boolean;
+  fetchNextPage: (options?: Readonly<{ cancelRefetch?: boolean }>) => unknown;
+}>;
+
+/**
+ * A feed's next page as its end comes near; one request at a time (an ask while one is out joins it).
+ *
+ * A feed is read a screenful at a time and scrolled fast, so its end is asked for much further out
+ * than a list of coins, where a first page that ends just below the fold must not read twice.
+ */
+function useFeedEnd(feed: FeedPaging, pages: number, generation: number, stalled: boolean) {
+  const more = feed.hasNextPage;
+  const manual = stalled || typeof IntersectionObserver === "undefined";
+  const { fetchNextPage } = feed;
+  const read = useCallback(() => void fetchNextPage({ cancelRefetch: false }), [fetchNextPage]);
+  const idle = more && !feed.isFetching;
+  const setMoreRow = useEndReached(idle && !manual ? read : null, `${generation}:${pages}`, 800);
+  return { more, setMoreRow, onLoadOlder: idle && manual ? read : null };
+}
+
+function feedMessage(loaded: boolean, failed: boolean, count: number) {
+  if (loaded) return count ? null : "No trades yet";
+  return failed ? "Trades did not load" : null;
+}
+
+/** Where the loaded pages end. They follow the feed's rank, which lifts a big post or one with a why above its time (`for-you.ts`). */
+function feedEnd({ pages }: FeedPages): Pick<FeedTail, "untilMs" | "lastPage"> {
+  const earlier = new Set(pages.slice(0, -1).flatMap(({ page }) => page.items.map((item) => item.entry_id)));
+  const plain = pages.flatMap(({ page }) => page.items).filter((item) => !item.pinned && !item.big && item.why === null).at(-1);
+  return {
+    untilMs: plain?.occurred_at_ms ?? Infinity,
+    lastPage: new Set(pages.at(-1)?.page.items.map((item) => item.entry_id).filter((id) => !earlier.has(id))),
+  };
+}
+
+/**
+ * The end a run can still go past; undefined once there is no older page. `failed`: the next page did not load. It
+ * stays so until the list moves on: a later read of the pages before it clears the query's own error, but nothing
+ * asks for that page again except the reader.
+ */
+function useFeedTail(data: ReturnType<typeof feedSelection> | undefined, more: boolean, nextFailed: boolean, generation: number) {
+  const position = `${generation}:${data?.pages ?? 0}`;
+  const [failedAt, setFailedAt] = useState<string | null>(null);
+  if (nextFailed && failedAt !== position) setFailedAt(position);
+  const failed = nextFailed || failedAt === position;
+  const tail: FeedTail | undefined = data && more ? { ...data.end, loading: !failed && !data.repeated } : undefined;
+  return { tail, failed };
+}
+
+function feedSelection(data: FeedPages) {
+  // A page can merge into the previous trade group. Keep paging through that case,
+  // but stop an unchanged cursor or a run of pages adding no visible card.
+  const cursor = data.pages.at(-1)?.page.next_cursor;
+  const repeated = cursor != null && data.pageParams.includes(cursor);
+  const recent = data.pages.length > 3
+    ? new Set(data.pages.slice(-3).flatMap(({ page }) => page.items.map(item => item.entry_id)))
+    : null;
+  if (recent) {
+    for (const { page } of data.pages.slice(0, -3)) {
+      for (const item of page.items) recent.delete(item.entry_id);
+    }
+  }
+  return { items: feedItems(data), asOf: latestAsOf(data), pages: data.pages.length, recent, repeated, end: feedEnd(data) };
+}
+
+/** The tab's trades. `also`: the coins of the theses over them, so one set of live figures serves both. */
+export function useHomePosts(input: CoinMarketInput, also: readonly AppHomeCoin[] = []) {
+  const { nowMs } = input;
+  const client = useAppQueryClient();
+  const options = feedQuery(HOME_FEED_ENDPOINT, null);
+  const feed = useInfiniteQuery({ ...options, select: feedSelection }, client);
+  const { refetch } = feed;
+  useHomeFreshness("Trades", feed.data?.asOf, feed.isRefetchError);
+  const loaded = feed.data !== undefined;
+  const items = useMemo(() => shownItems(feed.data?.items ?? [], nowMs), [feed.data, nowMs]);
+  const viewer = useSocialViewer();
+  const overlays = useFeedOverlays();
+  const store = useViewerStateStore();
+  useSyncExternalStore(store?.subscribe ?? subscribeNothing, () => store?.version() ?? 0, () => 0);
+
+  const [open, setOpen] = useState<string | null>(null);
+  const [shared, setShared] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  const [generation, setGeneration] = useState(0);
+  const refreshingTop = useRef(false);
+
+  // The viewer's rockets on the posts shown: one batched read for all of them.
+  const entryIds = useMemo(() => items.map((item) => item.entry_id), [items]);
+  useEffect(() => {
+    if (store && entryIds.length) store.want({ entryIds });
+  }, [store, entryIds]);
+
+  const board = useBoardCoins();
+  // The rail's most traded coins on Launches: the board's own counts, no extra read.
+  const tradedRows = useMemo(() => mostTraded(board), [board]);
+  const coins = usePostCoins(board, items);
+  const onScreen = useMemo(() => {
+    const rows = new Set<AppHomeCoin>([...also, ...tradedRows.map(({ row }) => row)]);
+    for (const item of items) {
+      const coin = boardCoinOf(coins, item.presale);
+      if (coin) rows.add(coin.row);
+    }
+    return [...rows];
+  }, [items, coins, tradedRows, also]);
+  const { market, buyCoin } = useCoinMarket(input, onScreen);
+
+  const live = (sale: FeedItemPresale) => {
+    const coin = boardCoinOf(coins, sale);
+    return coin && market(coin).live;
+  };
+  const traded: RailCoin[] = tradedRows.map((coin) => {
+    const { live: { marketCap, change, standout }, view } = market(coin);
+    const { trades } = coin;
+    return {
+      key: coin.row.coin_type, symbol: view.symbol, name: view.name, logo: view.logo, toneKey: coin.row.coin_type, href: view.href, kind: view.kind, trades, window: HOME_DEFAULT_WINDOW, marketCap, change,
+      ...(standout ? { standout } : {}),
+      label: [view.symbol, `${tradesWords(trades)} in ${HOME_DEFAULT_WINDOW}`, marketCap ? `market cap ${marketCap}` : null, change?.text ?? null].filter(Boolean).join(", "),
+    };
+  });
+
+  const posts: readonly HomePost[] = items.flatMap((item) => {
+    const post = homePost(item, {
+      viewerCallsign: viewer.callsign ?? null,
+      nowMs,
+      open,
+      shared,
+      fresh,
+      live,
+      rocket: (entryId, publicCount) => ({ atRead: rocketed(store?.reactionsAtRead(entryId, publicCount)) ?? false, now: rocketed(store?.reactions(entryId)) }),
+    });
+    return post ? [post] : [];
+  });
+  const byId = new Map(posts.map((post) => [post.view.id, post]));
+
+  const { tail, failed: failedEnd } = useFeedTail(feed.data, feed.hasNextPage, feed.isFetchNextPageError, generation);
+  // The server does not know the reader's zone: its days, and the browser's first ones over them, are UTC's.
+  const hydrated = useHydrated();
+  const shown = groupTrades(posts, hydrated ? { nowMs } : { nowMs, timeZone: "UTC" }, tail);
+  const recent = feed.data?.recent;
+  const stalled = failedEnd || feed.data?.repeated || Boolean(recent && !shown.some(row => recent.has(row.id)));
+  const { more, setMoreRow, onLoadOlder } = useFeedEnd(feed, feed.data?.pages ?? 0, generation, stalled);
+
+  const waiting = useNewPosts(loaded ? newestAt(items) : null);
+  const showNew = useCallback(() => {
+    if (refreshingTop.current) return;
+    refreshingTop.current = true;
+    const before = new Set(entryIds);
+    setGeneration((current) => current + 1);
+    // The first page again, newest first: the pages after it are read again as the reader scrolls.
+    void restartFeed(client, options.queryKey, refetch).then((answer) => {
+      if (answer.isSuccess) setFresh(new Set((answer.data?.items ?? []).map((item) => item.entry_id).filter((id) => !before.has(id))));
+    }).finally(() => { refreshingTop.current = false; });
+  }, [client, options.queryKey, refetch, entryIds]);
+
+  const router = useRouter();
+  const signIn = () => {
+    if (!overlays.openSignIn()) router.push(overlays.signInHref);
+  };
+
+  const handlers: PostHandlers = {
+    onToggle: (id) => setOpen((now) => (now === id ? null : id)),
+    onRocket: (id) => {
+      if (!store) {
+        signIn();
+        return;
+      }
+      const post = byId.get(id);
+      if (!post) return;
+      void store.setReaction(id, ROCKET, !post.view.rockets.pressed, items.find((item) => item.entry_id === id)?.reactions.rocket ?? 0).then((result) => {
+        if (result.status !== "ok") showToast(reactionErrorMessage(result), { tone: "error", id: `rocket:${id}` });
+      });
+    },
+    onShare: (id) => {
+      const coin = shown.find((post) => post.id === id && post.run)?.coin;
+      const sale = items.find((item) => item.entry_id === id)?.presale;
+      // Nobody wrote a run of trades: its link is its coin's, by the name bought for the coin when it has one.
+      const link = coin && sale ? readBoughtName(client, sale.presale_id).then((name) => coinLink(name, coin.href))
+        : `${window.location.origin}${postPath(id)}`;
+      copyText(link).then(() => {
+        setShared(id);
+        window.setTimeout(() => setShared((now) => (now === id ? null : now)), SHARED_MS);
+      }, async () => showToast(await link, { tone: "neutral", id: `share:${id}` }));
+    },
+    onBuy: (id, dialog = false) => {
+      const coin = boardCoinOf(coins, items.find((item) => item.entry_id === id)?.presale);
+      if (!coin) return;
+      const view = byId.get(id)?.view.coin;
+      if (view) buyCoin(coin, view.href, dialog);
+    },
+  };
+
+  const failed = feed.failureReason !== null && !feed.isFetching;
+  const trades = {
+    posts: shown,
+    handlers,
+    now: nowMs,
+    newPosts: waiting ? newPostsWords(waiting.count, waiting.more) : null,
+    onShowNew: () => {
+      if (waiting) showNew();
+    },
+    more: Boolean(more),
+    moreRef: setMoreRow,
+    onLoadOlder,
+    loading: !loaded && feed.isFetching,
+    empty: more ? null : feedMessage(loaded, failed, posts.length),
+    onRetry: failed && !loaded ? () => void refetch() : null,
+    traded,
+  };
+  return { trades, market, buyCoin };
+}

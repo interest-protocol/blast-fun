@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import type { ActionState } from "../transaction/action-machine.ts";
@@ -28,9 +29,11 @@ function render(action: ActionState<MigrationInput>, settlement: Settlement = { 
   return renderToStaticMarkup(<MigrationPanel state={state} venue={venue} signerKinds={["privy", "wallet"]} controls={controls} />);
 }
 
-function buttons(html: string): string[] {
-  return [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((match) => match[1]!);
-}
+const allButtons = (html: string) => [...new JSDOM(html).window.document.querySelectorAll("button")];
+const isOff = (button: HTMLButtonElement) => button.disabled || button.getAttribute("aria-disabled") === "true";
+/** The buttons a press works on, and those that hold their place without acting. */
+const buttons = (html: string) => allButtons(html).filter((button) => !isOff(button)).map((button) => button.textContent);
+const off = (html: string) => allButtons(html).filter(isOff).map((button) => button.textContent);
 
 test("a ready launch offers the public action to any wallet, independent of Blast's automation", () => {
   const html = render(actions.editing);
@@ -84,7 +87,8 @@ test("while the launch is re-read after a failure, nothing is claimed", () => {
   const html = render(actions.blocked, { status: "checking" });
   assert.match(html, /Reading the launch from Sui/);
   assert.doesNotMatch(html, /Migration complete|already migrated/);
-  assert.deepEqual(buttons(html), [], "no new attempt while the read is in flight");
+  assert.deepEqual(buttons(html), ["Cancel"], "no new attempt while the read is in flight");
+  assert.deepEqual(off(html), ["Review again"], "the button waits in its place");
 });
 
 test("an unanswered check offers to read again, never a completion", () => {
@@ -108,11 +112,31 @@ test("this wallet's migration is complete only with its Migrated transaction", (
   assert.deepEqual(buttons(html), []);
 });
 
-test("without a signing connection the action stays visible, disabled, with the reason and no alternative", () => {
-  const html = renderToStaticMarkup(<MigrationUnavailable venue="bluefin" reason="This app is not connected to a released Blast deployment." />);
-  assert.match(html, /<button[^>]*disabled[^>]*>Complete migration<\/button>/);
-  assert.match(html, /not connected to a released Blast deployment/);
+test("without a signing connection the button stays and says why it is off", () => {
+  const html = renderToStaticMarkup(<MigrationUnavailable venue="bluefin" />);
+  assert.deepEqual(buttons(html), []);
+  assert.deepEqual(off(html), ["Migration isn’t open here yet"]);
   assert.match(html, /Migration venue.*Bluefin/);
+});
+
+test("from the review to the last confirmation the button stays, says the step and sends nothing twice", () => {
+  const { review, signing, reconciling, succeeded } = actions;
+  if (review.phase !== "review" || signing.phase !== "signing") return assert.fail();
+  const approved = { ...review, phase: "preflighting", purpose: "approval" } as const;
+  const shown = [actions.preflighting, approved, signing, reconciling, succeeded].map((action) => render(action));
+  assert.deepEqual(shown.map(buttons), [[], [], [], [], []]);
+  assert.deepEqual(shown.map(off), [
+    ["Approve and sign", "Cancel"], ["Migrating…", "Cancel"], ["Confirm in your wallet…", "Cancel"], ["Confirming on Sui…"], ["Confirming on Sui…"],
+  ]);
+  const [fact] = review.review.facts;
+  for (const html of shown.slice(1, 3)) assert.ok(html.includes(fact!.value), "what is being signed stays on screen");
+  assert.doesNotMatch(shown.join(), /Migration complete/);
+});
+
+test("a wallet that never answers can be left", () => {
+  assert.deepEqual(buttons(render(actions["choosing-signer"])), ["Continue with Blast wallet", "Connect Sui wallet", "Cancel"]);
+  assert.deepEqual(buttons(render(actions.connecting)), ["Cancel"]);
+  assert.deepEqual(off(render(actions.connecting)), ["Connecting wallet…"]);
 });
 
 test("when this wallet's transaction lost the race, the completion says it failed and never that nothing was submitted", () => {
@@ -122,6 +146,9 @@ test("when this wallet's transaction lost the race, the completion says it faile
   assert.match(html, /Your transaction failed\. Only the network fee was spent/);
   assert.doesNotMatch(html, /because the launch had already migrated/);
   assert.deepEqual(buttons(html), []);
+  // Nor when it went through without migrating the launch.
+  const without = render(actions.ambiguous, { status: "completed", by: "another", digest: null, explorerUrl: null });
+  assert.match(without, /Your transaction completed without migrating the launch/);
 });
 
 test("an unresolved submission offers only a recheck, never a way back to another attempt", () => {
@@ -138,6 +165,7 @@ test("a completed transaction without Migrated is final and may be left for a ne
 });
 
 test("a submitted migration shows its confirmation after navigation without refreshing the old page", async (t) => {
+  const pendingFacts = [...new JSDOM(render(actions.preflighting)).window.document.querySelectorAll("dt")].map((label) => label.textContent);
   const fixture = createMigrationFixtureChain();
   const chain = { client: fixture.client, manifest: fixture.manifest, mode: "non-production" as const };
   const signer = fixtureWalletSigner();
@@ -161,14 +189,14 @@ test("a submitted migration shows its confirmation after navigation without refr
     container.remove();
   });
   let refreshes = 0;
-  const render = (showMigration: boolean) => root.render(
+  const show = (showMigration: boolean) => root.render(
     <ToastProvider>
       {showMigration && <LaunchpadSignerSourceProvider source={signers}>
         <CompleteMigration chain={chain} launchId={MIGRATION_LAUNCH_ID} venue="cetus" onCompleted={() => { refreshes += 1; }} />
       </LaunchpadSignerSourceProvider>}
     </ToastProvider>,
   );
-  await act(async () => render(true));
+  await act(async () => show(true));
   const click = async (label: string) => {
     const button = await waitFor(() => [...container.querySelectorAll("button")].find(
       (element) => element.textContent?.trim() === label,
@@ -176,9 +204,12 @@ test("a submitted migration shows its confirmation after navigation without refr
     await act(async () => button.click());
   };
   await click("Complete migration");
+  await waitFor(() => [...container.querySelectorAll("button")].some((button) => button.textContent === "Approve and sign" && !isOff(button)), "the review", 750);
+  const facts = [...container.querySelectorAll("dt")].map((label) => label.textContent);
+  assert.deepEqual(facts, pendingFacts, "the review opens in the boxes that were waiting, so the buttons stay");
   await click("Approve and sign");
   await waitFor(() => fixture.calls.execute === 1, "the submitted migration", 750);
-  await act(async () => render(false));
+  await act(async () => show(false));
   await act(async () => confirmation.resolve());
   const toast = await waitFor(() => container.querySelector("[data-sonner-toast]"), "the migration confirmation", 750);
   assert.match(toast.textContent!, /Migration complete/);

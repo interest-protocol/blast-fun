@@ -27,6 +27,12 @@ export function useMarketCapRate(): string | null | undefined {
   return marketCapRate(rate, supply.atoms, supply.decimals);
 }
 
+/** The whole coins in circulation: a dollar price times it is a market cap. Null when unknown or none circulate. */
+export function useCirculating(): number | null {
+  const supply = useContext(ChartMarketCapSupply);
+  return Number(marketCapRate("1", supply?.atoms, supply?.decimals)) || null;
+}
+
 /**
  * Whether the page leads with the market cap: it has the inputs or is still reading them.
  * The cap shows a dash while loading. Returns undefined for unavailable or zero circulating supply

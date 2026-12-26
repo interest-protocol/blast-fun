@@ -28,6 +28,12 @@ reason, a recovery step, or a danger to money or data. Every path a page names m
 
 - [Check mark](admin/verified-mark.md), [taking down a card image](admin/card-images.md),
   [sound](social/audio.md)
+- Design: [the board the components come from](design-system/boards/2026-12-02-home-v2/README.md),
+  [vesting journeys](vesting/journeys.md), [Home browser tests](../apps/web/e2e/README.md)
+- Logos and their licences: [chains](../apps/web/public/blast-ui/chains/README.md),
+  [coins](../apps/web/public/blast-ui/coins/README.md)
+- Plans: [the gaps with Popular](product/popular-gap-plan.md), bridge in with Mayan
+  ([proposal](social/mayan-bridge-in-proposal.md), [plan](social/mayan-bridge-in.md))
 - [Partner read API](security/partner-read-api.md),
   [DefiLlama reporting](launchpad/defillama-api-design.md),
   [presale contracts shared with blast-infra](../packages/core/src/modules/presale/contracts/README.md)

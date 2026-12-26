@@ -879,7 +879,7 @@ export function createLaunchFixtureChain(overrides: Partial<LaunchFixtureState> 
       return {
         objects: objectIds.map((id) => {
           const object = lookupObject(id);
-          return object ? present(object) : new Error(`Object ${id} does not exist.`);
+          return object ? present(object) : new ObjectError("notFound", `Object ${id} does not exist.`, { reason: "notFound", objectId: id });
         }),
       };
     },

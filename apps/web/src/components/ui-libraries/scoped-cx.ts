@@ -7,7 +7,7 @@ export type ClassPart = string | false | null | undefined;
  * A `cx` for pages whose CSS module mirrors the design's global class names
  * (the presale pages, the Create page): the parts are joined by `clsx`, then
  * each name the module defines becomes its scoped class plus the plain name
- * (so the shared global rules such as `.card`, `.btn`, `.up` still apply); any
+ * (so the shared global rules such as `.card`, `.up` still apply); any
  * other name passes through (OA-28 M6, `ui-libraries.md` §3.11).
  */
 export function scopedCx(styles: Readonly<Record<string, string>>): (...names: readonly ClassPart[]) => string {

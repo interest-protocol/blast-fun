@@ -1,0 +1,103 @@
+import { ppmPct } from "@blast/core/web/format.ts";
+import { venueName } from "@blast/core/lib/format.ts";
+import { launchCreatorFeeRecipient, launchFigures, launchSplit, launchVenueTiers, pct, type LaunchDraft, type LaunchRecipient, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
+import { normalizeSaleLink } from "@blast/core/modules/social/sales/validate.ts";
+
+import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx";
+import { LaunchUnit as Unit } from "#web/components/blast-ui/blocks/launch/LaunchUnit.tsx";
+import { linkRows } from "../create/link-rows.tsx";
+import type { ReviewGroup, ReviewWallet } from "../create/ReviewParts.tsx";
+import { compact, creatorRecipientLabel, launchAmount, quoteLabel } from "./launch-format";
+import { launchRaisePortions, poolFeePortions, supplyPortions } from "./launch-splits.ts";
+import type { LaunchState } from "./launch-store";
+
+const named = (rows: readonly LaunchRecipient[], unnamed: string): readonly ReviewWallet[] =>
+  rows.map(({ address, bps, label }, index) => ({ label: `${index + 1}. ${pct(bps)} · ${label.trim() || unnamed}`, address }));
+
+/** What whoever takes the creator's fees gets with them, when that is not the wallet that launches. */
+export const EDITING_RIGHTS: FormFact = { label: "Also gets", value: "Coin editing rights" };
+
+/** What the coin's page will say. */
+export function aboutGroup({ draft }: Pick<LaunchState, "draft">): ReviewGroup {
+  const site = normalizeSaleLink(draft.site);
+  const rows = linkRows([
+    ["Website", site.ok ? site.value : null], ["X", draft.x_handle && `@${draft.x_handle}`], ["Telegram", draft.telegram && `t.me/${draft.telegram}`],
+    ["Docs", draft.docs_url], ["Audit", draft.audit_url],
+  ]);
+  const added = rows.length + [draft.description, draft.tagline].filter((words) => words.trim()).length;
+  return { title: "Description & links", value: added > 0 ? `${added} added` : "None", rows, payees: [], said: [draft.tagline, draft.description] };
+}
+
+/** Where the creator's fees go, in the words the form uses. */
+export function creatorDestination(draft: LaunchDraft): string {
+  return creatorRecipientLabel(draft) ?? (launchCreatorFeeRecipient(draft).kind === "account" ? "Your Blast account" : "This wallet");
+}
+
+function supplyGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
+  const split = launchSplit(draft, rules);
+  return {
+    title: "Supply", value: `Curve ${pct(split.curve_bps)} · pool ${pct(split.pool_bps)}`, payees: named(draft.recipients, "Team wallet"),
+    split: { portions: supplyPortions(draft, rules) },
+    rows: [
+      { label: "Total supply", value: "1,000,000,000" },
+      { label: "Unsold coins", value: `${pct(split.unsold_bps)} ${draft.burnable ? "burned" : "locked forever"}` },
+      { label: "Sell burn", value: draft.sell_burn_bps ? pct(draft.sell_burn_bps) : "Off" },
+      { label: "Decimals", value: draft.decimals },
+    ],
+  };
+}
+
+function curveGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
+  const unit = <Unit symbol={quoteLabel(draft.quote_type)} />;
+  const amount = (value: string) => <>{value} {unit}</>;
+  return {
+    title: "Curve", payees: [], value: <>Raise {amount(compact(draft.graduation_target))}</>, split: { portions: launchRaisePortions(rules), note: "Of the raise" },
+    rows: [
+      { label: "Starting liquidity", value: amount(launchAmount(draft.virtual_quote)) },
+      { label: "Raise target", value: amount(launchAmount(draft.graduation_target)) },
+    ],
+  };
+}
+
+function poolGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
+  const figures = launchFigures(draft, rules);
+  const symbol = quoteLabel(draft.quote_type);
+  const venue = venueName(draft.venue);
+  const spacing = launchVenueTiers(rules, draft.venue, draft.quote_type).find(([, fee]) => fee === draft.pool_fee)?.[0];
+  return {
+    title: "Pool", payees: [], value: `${venue} · ${ppmPct(draft.pool_fee)}`,
+    rows: [
+      { label: "Venue", value: venue },
+      { label: "Pool fee", value: ppmPct(draft.pool_fee) },
+      { label: "Tick spacing", value: spacing ?? null },
+      { label: `Pool ${symbol}`, value: figures && compact(figures.poolQuote) },
+      { label: "Pool tokens", value: figures && compact(figures.poolTokens) },
+      { label: "Liquidity", value: "Locked forever" },
+    ],
+  };
+}
+
+function feesGroup(draft: LaunchDraft, rules: LaunchRules): ReviewGroup {
+  const symbol = quoteLabel(draft.quote_type);
+  const token = draft.symbol || "tokens";
+  const creator = launchCreatorFeeRecipient(draft);
+  return {
+    title: "Fees", value: `${creatorDestination(draft)} · ${pct(draft.creator_fee_bps)}`,
+    payees: [...(creator.kind === "address" ? [{ label: "Creator fees to", address: creator.address }] : []), ...named(draft.fee_recipients, "Fee wallet")],
+    split: { portions: poolFeePortions(draft), note: "Of pool fees" },
+    rows: [
+      ...(creator.kind === "address" ? [] : [{ label: "Creator fees to", value: creatorDestination(draft) }]),
+      ...(creator.kind === "publishing_wallet" ? [] : [EDITING_RIGHTS]),
+      { label: "Curve fee", value: `${pct(rules.quote_fee_bps)} ${symbol} + ${pct(rules.meme_fee_bps)} ${token}` },
+      { label: "Creator, curve", value: pct(10_000 - rules.protocol_fee_share_bps) },
+      { label: "Blast, curve", value: pct(rules.protocol_fee_share_bps) },
+      { label: "Blast, pool", value: `${pct(rules.pool_fee_quote_bps)} ${symbol} + ${pct(rules.pool_fee_meme_bps)} ${token}` },
+    ],
+  };
+}
+
+/** Every setting the launch sends, in the order of the form. */
+export function launchReviewGroups(state: Pick<LaunchState, "draft">, rules: LaunchRules): readonly ReviewGroup[] {
+  const { draft } = state;
+  return [aboutGroup(state), feesGroup(draft, rules), curveGroup(draft, rules), supplyGroup(draft, rules), poolGroup(draft, rules)];
+}

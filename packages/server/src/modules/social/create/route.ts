@@ -25,7 +25,7 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { PresaleRouteError } from "@blast/core/modules/presale/route-kit/errors.ts";
 import type { PresaleDeploymentState, PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
-import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, createQuotes, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, presaleQuotes, catalogQuoteTypes, CREATE_QUOTE_TYPE, createQuoteOf, CREATE_PRESALE_FEE_CAPABILITY, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
+import { TEST_SUI_COIN_TYPES, CREATE_CATALOG_QUOTES_CAPABILITY, createQuotes, createDraftRequestSchema, CREATE_DRAFT_BODY_LIMIT_BYTES, CREATE_DRAFT_ID_PATTERN, CREATE_LOGO_MAX_BYTES, presaleQuotes, catalogQuoteTypes, CREATE_QUOTE_TYPE, createQuoteOf, CREATE_PRESALE_FEE_CAPABILITY, SOCIAL_COIN_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_COVER_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_COVER_ROUTE, SOCIAL_CREATE_DRAFT_DELETE_ROUTE, SOCIAL_CREATE_DRAFT_LOGO_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISH_ROUTE, SOCIAL_CREATE_DRAFT_PUBLISHED_ROUTE, SOCIAL_CREATE_DRAFT_READ_ROUTE, SOCIAL_CREATE_DRAFT_SAVE_ROUTE, SOCIAL_CREATE_DRAFTS_ROUTE, type CreateAllowlistSummary, type CreateDraft, type CreateDraftResponse, type CreateQuote, type CreateIssue, type CreatePublishPlan, type CreateQuotePrice } from "@blast/core/modules/social/contracts/create.ts";
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
 import type { BlockedTermFinder } from "@blast/server/modules/social/accounts/creation.ts";
@@ -35,6 +35,8 @@ import { SALE_COVER_IMAGE, draftCoverFolder, readCoverUpload, storeCover, type S
 import type { SaleEditorSource } from "@blast/server/modules/social/sales/editor.ts";
 import { publicCover, publicSaleMetadata, readStoredSaleMetadata, writeSaleMetadata, type SaleMetadataChange } from "@blast/server/modules/social/sales/store.ts";
 import { normalizeSaleTagline } from "@blast/core/modules/social/sales/validate.ts";
+import { buildAfterStep } from "@blast/server/modules/social/route-kit/after-step.ts";
+import { liveOwnedRefs, type OwnedObjectRefs, type OwnedRef } from "@blast/server/modules/social/route-kit/owned-refs.ts";
 import { readSocialBody, type SocialRequestContext, type SocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { createPresaleTransaction, publishAvailability, registerCurrencyTransaction, type CoinTemplate, type FeePolicySource } from "@blast/server/modules/social/create/chain.ts";
 import { sanitizeSquareImage, storeSquareImage } from "@blast/server/modules/social/square-image.ts";
@@ -95,6 +97,8 @@ export type SocialCreateRoutesDependencies = Readonly<{
   coinPublication: (coin: PublicationCoin, creator: string, identity: PresaleRuntimeIdentity, signal: AbortSignal) => Promise<CoinPublication | null>;
   /** The coin an approved publication made, once a presale took it (`readUsedCoin`). */
   usedCoin: (digest: string, identity: PresaleRuntimeIdentity, signal: AbortSignal) => Promise<string | null>;
+  /** Owned objects as the node holds them now: `create_presale` takes the sealed cap at its live version. */
+  ownedObjectRefs: OwnedObjectRefs;
   prepareWalletPublication: (transaction: Transaction, signal: AbortSignal) => Promise<Readonly<{ transaction: string; digest: string }>>;
   /** Sponsors only the transaction this route built, after checking the draft and creator. */
   sponsorCreation?: (request: Readonly<{ caller: SponsorCaller; sender: string; transaction: Transaction; ip: string; signal: AbortSignal }>) => Promise<NonNullable<CreatePublishPlan["steps"][number]["sponsorship"]>>;
@@ -219,6 +223,21 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
   const now = dependencies.now ?? Date.now;
   const account = { auth: "account", account: "required", cache: "private" } as const;
 
+  /** Reads an uploaded logo within its size limit; the answer decodes it, stores the optimized copy and gives its URL. */
+  async function logoUpload({ request }: Context): Promise<() => Promise<string>> {
+    const store = dependencies.logoStore();
+    if (!store) throw new SocialRouteError("logo_upload_unavailable");
+    const declared = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
+    const bytes = await readSocialBody(request, CREATE_LOGO_MAX_BYTES);
+    return async () => {
+      const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
+      if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
+      const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
+      if (!url) throw new SocialRouteError("logo_upload_unavailable");
+      return url;
+    };
+  }
+
   function read<Result>(context: Context, label: string, operation: (db: ReadableDatabase) => Promise<Result>): Promise<Result> {
     return database ? operation(database()) : context.transaction((social) => operation(social), { label });
   }
@@ -308,8 +327,12 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     if (sponsored) {
       // Privy accounts and external wallet sessions can both use sponsorship.
       if (!context.caller) throw new SocialRouteError("unauthorized");
-      if (!dependencies.sponsorCreation || !plan.transaction) throw new SocialRouteError("service_unavailable");
-      const sponsorship = await dependencies.sponsorCreation({ caller: context.caller, sender: creator, transaction: Transaction.from(plan.transaction), ip: context.client.rateKey, signal: context.request.signal }).catch((error: unknown) => {
+      const { caller, request: { signal } } = context;
+      const { sponsorCreation } = dependencies;
+      const { kind, transaction } = plan;
+      if (!sponsorCreation || !transaction) throw new SocialRouteError("service_unavailable");
+      const sponsor = () => sponsorCreation({ caller, sender: creator, transaction: Transaction.from(transaction), ip: context.client.rateKey, signal });
+      const sponsorship = await (kind === "publish_coin" ? sponsor() : buildAfterStep({ flow: "presale", step: kind, signal }, sponsor)).catch((error: unknown) => {
         if (error instanceof PresaleRouteError && (error.code === "budget_exceeded" || error.code === "rate_limited")) {
           throw new SocialRouteError("rate_limited", { extra: error.extra, retryAfterSeconds: error.retryAfterSeconds ?? undefined });
         }
@@ -461,21 +484,22 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
     logo: Object.freeze({
       PUT: kit.route({ ...account, name: SOCIAL_CREATE_DRAFT_LOGO_ROUTE, bucket: "social_create_logo" }, async (context) => {
         const draftId = draftIdOf(context.request);
-        const store = dependencies.logoStore();
-        if (!store) throw new SocialRouteError("logo_upload_unavailable");
-        const declared = context.request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() ?? null;
-        const bytes = await readSocialBody(context.request, CREATE_LOGO_MAX_BYTES);
+        const store = await logoUpload(context);
         const accountId = context.account!.account_id;
         if (!(await read(context, "social.create_read", (db) => readDraft(db, accountId, draftId, hiddenQuotes(context))))) throw new SocialRouteError("not_found");
         const row = await timed("social.create", async () => {
-          const sanitized = await sanitizeSquareImage(bytes, declared, CREATE_LOGO_IMAGE);
-          if (!sanitized.ok) throw new SocialRouteError("invalid_logo", { extra: { reason: sanitized.reason } });
-          const url = await storeSquareImage(store, CREATE_LOGO_FOLDER, sanitized);
-          if (!url) throw new SocialRouteError("logo_upload_unavailable");
+          const url = await store();
           return context.transaction((social) => setDraftLogo(social, accountId, draftId, url, hiddenQuotes(context)), { label: "social.create_logo" });
         }, { operation: "logo" });
         if (!row) throw new SocialRouteError("not_found");
         return context.json(await respond(context, row));
+      }),
+    }),
+
+    coinLogo: Object.freeze({
+      PUT: kit.route({ ...account, name: SOCIAL_COIN_LOGO_ROUTE, bucket: "social_create_logo" }, async (context) => {
+        const store = await logoUpload(context);
+        return context.json({ logo_url: await timed("social.create", store, { operation: "coin_logo" }) });
       }),
     }),
 
@@ -606,7 +630,7 @@ export function createSocialCreateRoutes(dependencies: SocialCreateRoutesDepende
               }
               const issue = await raiseIssue(draft);
               if (issue && !(await approvedPublication(context, row, stepInput, coin))) refuseRaise(issue);
-            }),
+            }, async (objectId) => (await liveOwnedRefs(dependencies.ownedObjectRefs, [objectId], creator, context.request.signal))[0]!, context.request.signal),
             presale_package: {
               package_id: identity.presale.packageId,
               original_package_id: identity.presale.originalPackageId,
@@ -673,6 +697,8 @@ async function stepPlan(
   body: Record<string, unknown>,
   input: StepInput,
   authorizeCreation: (coin: PublicationCoin) => Promise<void>,
+  liveRef: (objectId: string) => Promise<OwnedRef>,
+  signal: AbortSignal,
 ): Promise<CreatePublishPlan["steps"][number]> {
   const rawCoin = body.coin;
   if (body.step === "publish_coin") {
@@ -700,21 +726,23 @@ async function stepPlan(
       sealedTreasuryCap: { objectId: objectIdOf(sealedCap.object_id), version: sealedCap.version, digest: sealedCap.digest },
     };
     await authorizeCreation(publicationCoin);
-    const tx = createPresaleTransaction({
-      identity: input.identity,
-      args: input.args,
-      creator: input.creator,
-      coin: {
-        ...publicationCoin,
-        currency: { objectId: objectIdOf(currency.object_id), initialSharedVersion: decimalOf(currency.initial_shared_version) },
-      },
-    });
-    tx.setSenderIfNotSet(input.creator);
+    const shared = { objectId: objectIdOf(currency.object_id), initialSharedVersion: decimalOf(currency.initial_shared_version) };
+    const { coinType } = publicationCoin;
+    const creation = async () => {
+      const { object_id: objectId, version, digest } = await liveRef(publicationCoin.sealedTreasuryCap.objectId);
+      const sealedTreasuryCap = { objectId, version, digest };
+      const tx = createPresaleTransaction({ identity: input.identity, args: input.args, creator: input.creator, coin: { coinType, sealedTreasuryCap, currency: shared } });
+      tx.setSenderIfNotSet(input.creator);
+      return tx;
+    };
     const { presaleFee } = input;
-    if (!presaleFee) return { kind: "create_presale", transaction: await tx.toJSON() };
-    addTreasuryPayment(tx, { treasury: presaleFee.treasury, amountMist: presaleFee.amountMist });
+    if (!presaleFee) return { kind: "create_presale", transaction: await (await creation()).toJSON() };
     // The node picks the creator's coins here, so the sponsored bytes and the ones the browser checks are the same.
-    const transaction = await tx.toJSON({ client: presaleFee.client }).catch((error: unknown) => {
+    const transaction = await buildAfterStep({ flow: "presale", step: "create_presale", signal }, async () => {
+      const tx = await creation();
+      addTreasuryPayment(tx, { treasury: presaleFee.treasury, amountMist: presaleFee.amountMist });
+      return tx.toJSON({ client: presaleFee.client });
+    }).catch((error: unknown) => {
       if (shortOfSui(error)) refusePresaleFee();
       throw error;
     });

@@ -1,0 +1,2 @@
+/* The board draws its shared gradients in a zero-size svg taken out of the flow. */
+.defs { position: absolute; }

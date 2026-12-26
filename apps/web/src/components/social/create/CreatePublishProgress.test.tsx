@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { installTestDom, recordAnimations } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, recordAnimations, isOff } from "../../../../test/fixtures/social/test-dom.ts";
 
 const dom = installTestDom();
 // jsdom has no AnimationEvent constructor; React otherwise uses a vendor event.
@@ -11,6 +11,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { CreatePublishProgress } = await import("./CreatePublishProgress");
 const { CreateLaunchScene } = await import("./CreateLaunchScene");
+const { LaunchFlight } = await import("./LaunchFlight");
 const { createStore } = await import("./create-store");
 const { setDevicePref } = await import("#web/components/blast-ui/device-prefs.ts");
 const { filledSample } = await import("../../../../../../packages/core/test/fixtures/social/create/create-fixtures.ts");
@@ -50,7 +51,8 @@ test("creation advances only with real operations and never reports the future p
     const container = scene(progress);
     assert.equal(container.querySelectorAll('[data-complete="true"]').length, completed);
     assert.equal(container.querySelector("a[href]"), null, "no destination is advertised before the flow returns it");
-    assert.equal(container.querySelector<HTMLButtonElement>("button")!.disabled, true);
+    assert.ok(isOff(container.querySelector("button")!));
+    assert.equal(container.querySelector("button")!.textContent, completed === 3 ? "Finalizing coin…" : "Publishing on Sui…");
     assert.equal(container.querySelector(".cr-launch-flight"), null, "no celebration before recorded success");
     assert.equal(container.querySelectorAll("ol > li").length, 4);
     if (progress !== "Save draft") assert.equal(container.querySelector('[aria-current="step"] > span:nth-child(2)')!.textContent, ["Publish $MRDN", "Register the currency", "Create the presale", "Finalize the coin"][completed], "the sheet's labels are the review list's");
@@ -63,7 +65,7 @@ test("creation advances only with real operations and never reports the future p
   assert.equal(resume.querySelector(`#${list.getAttribute("aria-labelledby")}`)?.textContent, "Publishing steps");
   assert.equal(resume.querySelectorAll("ol > li").length, 4);
   assert.equal(resume.querySelectorAll('[data-complete="true"]').length, 0, "a restored checkpoint isn't assumed confirmed before it is checked");
-  assert.equal(resume.querySelector<HTMLButtonElement>("button")!.disabled, false);
+  assert.equal(isOff(resume.querySelector("button")!), false);
 });
 
 test("the open creation scene follows live reduced-motion changes and keeps later stages static", async () => {
@@ -148,7 +150,7 @@ test("a mounted publication scene pairs the coins through real stages and preser
     await act(async () => root.render(<CreatePublishProgress state={createStore.get()} />));
     assert.equal(container.querySelector(".cr-launch-scene-label"), null);
     assert.equal(container.querySelectorAll('[data-complete="true"]').length, 4);
-    assert.equal(container.querySelector("a")!.getAttribute("href"), `/presale/${ID}`);
+    assert.equal(container.querySelector("a")!.getAttribute("href"), `/presale/${ID}?new=1`);
   } finally {
     await act(async () => root.unmount());
     container.remove();
@@ -175,7 +177,7 @@ test("an on-chain success with a failed metadata save preserves confirmed steps 
     assert.equal(container.querySelector(".cr-launch-flight"), null);
     const button = container.querySelector<HTMLButtonElement>("button")!;
     assert.equal(button.textContent, "Retry finalization");
-    assert.equal(button.disabled, false);
+    assert.equal(isOff(button), false);
     await act(async () => button.click());
     assert.equal(retries, 1);
   } finally {
@@ -188,43 +190,39 @@ test("an on-chain success with a failed metadata save preserves confirmed steps 
 test("a refused publish on the paused sheet says what failed; only the note says progress is saved", () => {
   const paused = scene("1 of 4 · Publish coin", {
     publish: { available: false, reasons: ["quote_unavailable"] },
+    presaleFeeMist: 10_000_000_000n,
     publishError: "No allowed raise coin is available right now. Code: publish_unavailable.",
   });
   const text = paused.textContent!;
-  assert.equal(paused.querySelector(".snote")!.textContent, "Your progress is saved.");
+  assert.equal(paused.querySelector(".snote")!.textContent, "Your progress is saved. The 10 SUI presale fee is paid once, when the presale is created.", "a publish that resumes still says what it costs");
   assert.equal(text.match(/saved\b/gi)?.length, 1, "the banner and the off line leave the saved point to the note");
   // The scene has no caption and the paused sheet no subtitle: the banner, the note and the button say what happens next.
   assert.equal(paused.querySelector(".cr-launch-scene-label"), null);
   assert.equal(paused.querySelector(".cr-launch-copy p"), null);
-  assert.equal(text.match(/No allowed raise coin is available right now\./g)?.length, 2, "banner and off line, both without the saved words");
+  assert.equal(text.match(/No allowed raise coin is available right now\./g)?.length, 1, "the banner says it in full, the button in a few words");
+  const button = paused.querySelector("button")!;
+  assert.equal(button.textContent, "No raise coin is available");
+  assert.ok(isOff(button));
   createStore.reset();
 });
 
-test("recorded success presents a durable presale link and reduced motion suppresses the rocket", async () => {
-  const matchMedia = dom.window.matchMedia;
-  dom.window.matchMedia = (query) => ({ ...matchMedia(query), matches: query === "(prefers-reduced-motion: reduce)" });
-  const container = dom.document.createElement("div");
-  container.setAttribute("data-blast-ui", "");
-  dom.document.body.append(container);
-  const root = createRoot(container);
-  createStore.reset({ phase: "ready", draft: filledSample(), publishedPresaleId: ID });
-  try {
-    await act(async () => root.render(<CreatePublishProgress state={createStore.get()} />));
-    assert.equal(container.querySelectorAll('[data-complete="true"]').length, 4);
-    assert.equal(container.querySelector("ol > li:last-child small")!.textContent, "Saved");
-    assert.match(container.querySelector("h2")!.textContent ?? "", /presale is published/);
-    assert.equal(container.querySelector("a")!.getAttribute("href"), `/presale/${ID}`);
-    assert.match(container.querySelector("a")!.textContent ?? "", /View presale/);
-    assert.equal(container.querySelector("button"), null);
-    assert.equal(container.querySelector(".cr-launch-flight"), null);
-  } finally {
-    await act(async () => root.unmount());
-    container.remove();
-    dom.window.matchMedia = matchMedia;
-    createStore.reset();
-  }
+test("a published presale shows every step done and a link to its own page, while that page opens", () => {
+  const done = scene(null, { publishedPresaleId: ID });
+  assert.equal(done.querySelectorAll('[data-complete="true"]').length, 4);
+  assert.equal(done.querySelector("h2")!.textContent, "Your presale is live.");
+  assert.equal(done.querySelector("a")!.getAttribute("href"), `/presale/${ID}?new=1`, "the page waits for our server to list it");
+  assert.equal(done.querySelector("button"), null);
+  createStore.reset();
 });
 
+test("a no in the wallet is said on the button, and the press resumes", () => {
+  const cancelled = scene("2 of 4 · Register currency", { publishError: "Publishing was cancelled in your wallet.", publishCancelled: true });
+  const button = cancelled.querySelector("button")!;
+  assert.equal(button.textContent, "Cancelled. Resume publishing");
+  assert.equal(isOff(button), false);
+  assert.equal(cancelled.querySelector('[role="alert"]'), null);
+  createStore.reset();
+});
 
 test("the rocket starts after loading, flies once, and leaves when celebrations are disabled or the sheet unmounts", async () => {
   const container = dom.document.createElement("div");
@@ -232,12 +230,11 @@ test("the rocket starts after loading, flies once, and leaves when celebrations 
   container.innerHTML = '<div data-sheet-scrim><div class="cr-sheet"></div></div>';
   dom.document.body.append(container);
   const root = createRoot(container.querySelector(".cr-sheet")!);
-  createStore.reset({ phase: "ready", draft: filledSample(), publishedPresaleId: ID });
+  const flightAbove = <LaunchFlight active portal={container.querySelector("[data-sheet-scrim]")} />;
   try {
-    await act(async () => root.render(<CreatePublishProgress state={createStore.get()} />));
+    await act(async () => root.render(flightAbove));
     const flight = container.querySelector("[data-sheet-scrim] > .cr-launch-flight")!;
     assert.equal(flight.parentElement, container.querySelector("[data-sheet-scrim]"), "the flight shares the sheet's stacking context above the blurred backdrop");
-    assert.equal(dom.document.activeElement, container.querySelector("h2"), "decoration does not steal success focus");
     assert.equal(flight.getAttribute("aria-hidden"), "true");
     const rocket = flight.querySelector<HTMLElement>(".cr-launch-rocket")!;
     const sprite = rocket.querySelector<HTMLImageElement>("img")!;
@@ -250,7 +247,7 @@ test("the rocket starts after loading, flies once, and leaves when celebrations 
     assert.equal(rocket.dataset.flying, "true", "only the flight ending can dismiss the rocket");
     await act(async () => rocket.dispatchEvent(new dom.window.Event("animationend", { bubbles: true })));
     assert.equal(rocket.dataset.flying, "false");
-    await act(async () => root.render(<CreatePublishProgress state={createStore.get()} />));
+    await act(async () => root.render(flightAbove));
     assert.equal(rocket.dataset.flying, "false", "ordinary rerenders do not replay the flight");
     await act(async () => setDevicePref("celebrate", false));
     assert.equal(container.querySelector(".cr-launch-flight"), null);
@@ -262,6 +259,5 @@ test("the rocket starts after loading, flies once, and leaves when celebrations 
     await act(async () => root.unmount());
     setDevicePref("celebrate", true);
     container.remove();
-    createStore.reset();
   }
 });

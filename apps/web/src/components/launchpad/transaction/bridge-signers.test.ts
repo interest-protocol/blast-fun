@@ -39,6 +39,7 @@ function directWallet(network: string, chains: readonly string[] = EVERY_CHAIN) 
 }
 
 const embeddedUser = {
+  id: "did:privy:test",
   linkedAccounts: [
     {
       type: "wallet",
@@ -61,7 +62,10 @@ function privy(network: string, session: Readonly<{ authenticated: boolean; user
     ready: async () => session,
     async login() {
       calls.push("login");
-      return { linkedAccounts: [] };
+      return { id: embeddedUser.id, linkedAccounts: [] };
+    },
+    async verifyPrimary() {
+      return session.user || calls.includes("create-wallet") ? privyKey.toSuiAddress() : null;
     },
     async createWallet() {
       calls.push("create-wallet");
@@ -125,7 +129,7 @@ test("a Privy signer carries the session's access token for same-origin outcome 
   const { state } = privy("mainnet", { authenticated: true, user: embeddedUser });
   const embedded = await connectPrivySigner({ ...state, accessToken: async () => "privy-access-token" });
   assert.equal(await embedded.accessToken?.(), "privy-access-token");
-  assert.equal(currentPrivySigner({ ...state, accessToken: async () => null }, embeddedUser)?.accessToken !== undefined, true);
+  assert.equal(currentPrivySigner({ ...state, accessToken: async () => null }, embeddedUser, privyKey.toSuiAddress())?.accessToken !== undefined, true);
   assert.equal((await connectDirectWalletSigner(directWallet("mainnet").state)).accessToken, undefined);
 });
 
@@ -134,7 +138,7 @@ test("the launchpad dApp Kit keeps its own storage key", () => {
   assert.throws(() => createLaunchpadDAppKit("unknownnet"), /No Sui fullnode is configured for unknownnet/);
 });
 
-test("a direct wallet signs a Wallet Proof's personal message with its connected account; Privy authors use their session", async () => {
+test("a direct wallet signs a Wallet Proof's personal message with its connected account; a Privy key signs messages with its own key", async () => {
   const { state } = directWallet("mainnet");
   const signed: Array<{ message: string; account: string }> = [];
   const wallet = await connectDirectWalletSigner({
@@ -149,6 +153,43 @@ test("a direct wallet signs a Wallet Proof's personal message with its connected
   assert.deepEqual(signed, [{ message: "Blast wallet proof: not a transaction", account: walletKey.toSuiAddress() }]);
   assert.equal(signature, (await walletKey.signPersonalMessage(message)).signature);
   assert.equal((await connectDirectWalletSigner(state)).signPersonalMessage, undefined, "a wallet state without message signing offers none");
+  // Privy authors still write with their session (the kind decides); the key signs only an order service's sign-in.
   const embedded = await connectPrivySigner(privy("mainnet", { authenticated: true, user: embeddedUser }).state);
-  assert.equal(embedded.signPersonalMessage, undefined);
+  const fromPrivy = await embedded.signPersonalMessage?.(message);
+  assert.equal(fromPrivy, (await privyKey.signPersonalMessage(message)).signature);
+});
+
+test("an ambiguous Privy account never signs or provisions another wallet", async () => {
+  const main = embeddedUser.linkedAccounts[0]!;
+  const ai = { ...main, address: "0x" + "a".repeat(64), id: "ai-wallet" };
+  for (const linkedAccounts of [[main, ai], [ai, main]]) {
+    const user = { id: embeddedUser.id, linkedAccounts };
+    const { state, calls } = privy("mainnet", { authenticated: true, user });
+    assert.equal(currentPrivySigner(state, user, null), null);
+    await assert.rejects(connectPrivySigner({ ...state, verifyPrimary: async () => null }), /verify your main Sui wallet/);
+    assert.deepEqual(calls, []);
+  }
+});
+
+test("an empty SDK inventory cannot provision over an existing server wallet or a failed identity check", async () => {
+  const { state, calls } = privy("mainnet", {
+    authenticated: true, user: { id: embeddedUser.id, linkedAccounts: [] },
+  });
+  await assert.rejects(connectPrivySigner(state), /verify your main Sui wallet/);
+  await assert.rejects(connectPrivySigner({ ...state, verifyPrimary: async () => { throw Error("offline"); } }), /offline/);
+  assert.deepEqual(calls, []);
+});
+
+test("onboarding verifies the created primary before handing out a signer", async () => {
+  const { state, calls } = privy("mainnet", { authenticated: false, user: null });
+  const reads: string[] = [];
+  await assert.rejects(connectPrivySigner({
+    ...state,
+    verifyPrimary: async (id) => {
+      reads.push(id);
+      return reads.length === 1 ? null : walletKey.toSuiAddress();
+    },
+  }), /verify your main Sui wallet/);
+  assert.deepEqual(calls, ["login", "create-wallet"]);
+  assert.deepEqual(reads, [embeddedUser.id, embeddedUser.id]);
 });

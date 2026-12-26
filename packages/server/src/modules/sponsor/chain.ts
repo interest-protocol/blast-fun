@@ -6,18 +6,14 @@ import type { CreatorActionKind } from "@blast/core/modules/social/contracts/cre
 
 import type { PresaleObject } from "@interest-protocol/blast-sdk/presale";
 import { decodeRoundObject, decodeVaultObject } from "@interest-protocol/blast-sdk/vault";
-import {
-  TransactionError,
-  type ClientWithCoreApi,
-  type SuiClientTypes,
-} from "@mysten/sui/client";
-import { RpcError } from "@mysten/sui/grpc";
+import type { ClientWithCoreApi, SuiClientTypes } from "@mysten/sui/client";
 import {
   normalizeStructTag,
   normalizeSuiAddress,
   parseStructTag,
 } from "@mysten/sui/utils";
 
+import { missingTransaction, type MissingTransaction } from "@blast/core/lib/sui/sent-transaction.ts";
 import type { PresaleRuntimeIdentity } from "@blast/core/modules/presale/deployment/contracts.ts";
 import {
   decodeLinearVesting,
@@ -315,23 +311,18 @@ export type SponsorTransactionLookup = Readonly<{
   ): Promise<SponsorExecutionEffects | null>;
 }>;
 
-/** A digest the node does not know, and the time that same node had reached when it said so; null when it did not say. */
-export type SponsorTransactionMissing = Readonly<{ missingAtMs: number | null }>;
-
-/**
- * Looks a digest up through a Core API client (the presale node); a checkpoint is not required.
- * The node's own time comes from its answer: behind a load balancer a second request can reach another node.
- */
+/** Looks a digest up through a Core API client (the presale node); a checkpoint is not required. */
 export async function findSponsorTransaction(
   client: ClientWithCoreApi,
   digest: string,
   { signal }: { signal?: AbortSignal } = {},
-): Promise<SponsorExecutionEffects | SponsorTransactionMissing> {
+): Promise<SponsorExecutionEffects | MissingTransaction> {
   let result: SuiClientTypes.TransactionResult<{ effects: true }>;
   try {
     result = await client.core.getTransaction({ digest, include: { effects: true }, signal });
   } catch (error) {
-    if (error instanceof TransactionError && error.reason === "notFound") return { missingAtMs: nodeTimeMs(error.cause) };
+    const missing = missingTransaction(error);
+    if (missing) return missing;
     throw error;
   }
   const effects = (
@@ -348,12 +339,6 @@ export async function findSponsorTransaction(
     gasUsed:
       BigInt(computationCost) + BigInt(storageCost) - BigInt(storageRebate),
   };
-}
-
-/** Every answer of a Sui node carries the time of its newest checkpoint. */
-function nodeTimeMs(cause: unknown): number | null {
-  const time = cause instanceof RpcError ? Number(cause.meta["x-sui-timestamp-ms"]) : NaN;
-  return Number.isSafeInteger(time) ? time : null;
 }
 
 export function createSponsorTransactionLookup(

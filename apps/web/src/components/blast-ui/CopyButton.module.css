@@ -4,6 +4,7 @@
 .icon > span > svg { width: 100%; height: 100%; }
 .icon > [data-visible="true"] { opacity: 1; transform: scale(1); filter: blur(0); }
 .label { display: grid; }
+.center { justify-items: center; }
 /* The label holds the width of both words, so "Copy" turning into "Copied" never moves its neighbours. */
 .label::after { content: attr(data-label); height: 0; visibility: hidden; overflow: hidden; }
 .label[data-copied-label]::before { content: attr(data-copied-label); height: 0; visibility: hidden; overflow: hidden; }

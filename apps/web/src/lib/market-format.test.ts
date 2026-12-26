@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { numberDecimal, readablePrice, readableUsd, readableUsdPrice, subscriptZeros } from "./market-format";
+import { balanceFigure, numberDecimal, readablePrice, readableUsd, readableUsdPrice, readableUsdWhole, subscriptZeros, tickerAmount } from "./market-format";
 
 test("dollar totals keep cents under a dollar and read in cents under one (<$0.01 under half a cent), never a price's subscript or $0", () => {
   assert.equal(readableUsd("0.36"), "$0.36");
@@ -18,6 +18,10 @@ test("dollar totals keep cents under a dollar and read in cents under one (<$0.0
   assert.equal(readableUsd("1070.151"), "$1.1K");
   assert.equal(readableUsd("1234.56"), "$1.2K");
   assert.equal(readableUsd("12.34"), "$12.34");
+  // Cents keep both places; a whole amount has none.
+  for (const [raw, shown] of [["101.4", "$101.40"], ["101.399", "$101.40"], ["0.3", "$0.30"], ["5", "$5"], ["5.00", "$5"], ["4.999", "$5"], ["999.96", "$999.96"], ["0.0125", "$0.0125"], ["4630000", "$4.63M"], ["1500", "$1.5K"]] as const) {
+    assert.equal(readableUsd(raw), shown);
+  }
   // Billions take a B, as the boards write them (Main board: `$1.84B`), never `$1840M`.
   assert.equal(readableUsd("1840000000"), "$1.84B");
   assert.equal(readableUsd("48200000"), "$48.2M");
@@ -59,4 +63,29 @@ test("tiny decimals share one subscript form and never print in exponent form", 
     assert.equal(numberDecimal(value), expected);
     assert.doesNotMatch(numberDecimal(value), /e/);
   }
+});
+
+test("a headline market cap reads in whole dollars from $10 to $1K and never rounds up to the milestone", () => {
+  assert.equal(readableUsdWhole("457.97"), "$458", "the cents add no signal beside $1.3K");
+  assert.equal(readableUsdWhole("36.87"), "$37");
+  assert.equal(readableUsdWhole("999.6"), "$999", "not $1,000: a short form never rounds up to a milestone");
+  assert.equal(readableUsdWhole("4.64"), "$4.64", "under $10 the cents still tell coins apart");
+  assert.equal(readableUsdWhole("1300"), "$1.3K");
+  assert.equal(readableUsdWhole("0.004"), "<$0.01");
+});
+
+test("a balance never reads as more than the wallet holds", () => {
+  const shown = ["1614.287", "24894.99", "1239999.9", "0.29876", "0"].map((held) => {
+    const [whole, rest = ""] = held.split(".");
+    return balanceFigure(BigInt(whole! + rest.padEnd(9, "0")), 9);
+  });
+  assert.deepEqual(shown, ["1,614.28", "24,894", "1.23M", "0.298", "0"]);
+});
+
+test("a large phone ticker leaves room for the symbol without abbreviating trade descriptions or tiny amounts", () => {
+  assert.equal(tickerAmount(9_999_999_999.5, "USDC", "compact"), "10B USDC");
+  assert.equal(tickerAmount(9_999_999_999.5, "USDC", "detail"), "9,999,999,999.5 USDC");
+  assert.equal(tickerAmount(1_234_567, "SUI", "compact"), "1.23M SUI");
+  assert.equal(tickerAmount(1_234_567, "SUI"), "1,234,567 SUI");
+  assert.equal(tickerAmount(0.000000001, "SUI", "compact"), "0.000000001 SUI");
 });

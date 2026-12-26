@@ -52,6 +52,8 @@ test("the Blast button's hold turns on when the sale's start passes, with no new
     await act(async () => { blast().dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true, button: 0, isPrimary: true, pointerId: 1, pointerType: "mouse" })); });
     await act(async () => { blast().dispatchEvent(new window.PointerEvent("pointercancel", { bubbles: true, pointerId: 1, pointerType: "mouse" })); });
   };
+  // The button and not the box round it, which has no place of its own on the page.
+  assert.equal(blast().getAttribute("data-trade-coin"), presale.presale_id, "the money of a held buy flies here");
   await press();
   assert.equal(read.mock.callCount(), 0, "not open yet: a tap opens the dialog, a hold does nothing");
   await act(async () => t.mock.timers.tick(4_999));

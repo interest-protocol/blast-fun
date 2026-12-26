@@ -93,3 +93,14 @@ holds, so sending it twice does not pay twice.
 A sale still `Funded` past `liquidityDeadlineMs` can only give refunds. The keeper cancels
 it. If it cannot, send `tx.cancelUnlaunched(base)`. Buyers then claim their refunds in the
 app, or [by hand](manual-claim.md).
+
+## Find buys that nobody was credited for
+
+When `presale.outcomes` logs `sponsored_commit` `lost`, a sponsored buy landed but counts for
+nobody until it is recorded again. This finds them:
+
+```sql
+SELECT r.presale_id, r.digest, r.privy_did FROM presale_sponsor_reservations r
+WHERE r.intent = 'commit' AND r.state = 'executed'
+  AND NOT EXISTS (SELECT 1 FROM presale_outcomes o WHERE o.tx_digest = r.digest);
+```

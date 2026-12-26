@@ -8,7 +8,6 @@ import { installTestDom, waitFor } from "../../../test/fixtures/social/test-dom.
  * server's read paints and hydrates with no request; the commit's
  * invalidation (`invalidateAfter`, the commit host's) reads the sale again and
  * the page shows the new raise and backers, as the gate's `paintRaise` does.
- * P-12: the presales list's rows take the same invalidation.
  */
 
 installTestDom();
@@ -19,8 +18,7 @@ const { renderToString } = await import("react-dom/server");
 const { invalidateAfter } = await import("#web/lib/query/invalidate.ts");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { useSaleDetail } = await import("./presales-client");
-const { PresalesList } = await import("./PresalesList");
-const { fixtureList, fixtureDetail, FIXTURE_NOW } = await import("../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
+const { fixtureDetail } = await import("../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
 
 // A well-formed object id: a hint naming a malformed one is a plain look, which re-reads only sales still taking commits.
 const ID = `0x${"5a1e".repeat(16)}`;
@@ -56,41 +54,6 @@ test("P-11: the server's sale paints with no request, and a commit's invalidatio
     await act(async () => settleQueries(client));
     assert.equal(reads, 1);
     assert.equal(container.textContent, "120.00/4");
-    client.clear();
-  } finally {
-    // A failed assertion must not leave a clock ticking (the run would never end).
-    const mounted = root;
-    if (mounted) await act(async () => mounted.unmount());
-    globalThis.fetch = before;
-  }
-});
-
-test("P-12: the presales list's rows take a commit's invalidation: the row's fill moves, no request at hydration", async (t) => {
-  t.mock.method(Date, "now", () => FIXTURE_NOW);
-  const page = fixtureList("live", "ending");
-  const first = page.presales[0]!;
-  const moved = { ...page, presales: page.presales.map((row) => (row.presale_id === first.presale_id ? { ...row, raised_atoms: (BigInt(row.target_atoms) / 2n).toString() } : row)) };
-  let reads = 0;
-  const before = globalThis.fetch;
-  let root: ReturnType<typeof createRoot> | undefined;
-  globalThis.fetch = (async () => {
-    reads += 1;
-    return Response.json(moved);
-  }) as typeof globalThis.fetch;
-  try {
-    const client = createTestQueryClient();
-    const container = document.createElement("div");
-    document.body.appendChild(container);
-    const mounted = (root = createRoot(container));
-    await act(async () => mounted.render(withQueryClient(client, <PresalesList initial={page} layout="list" nowMs={Date.now()} sort="ending" status="live" view="list" />)));
-    await act(async () => settleQueries(client));
-    assert.equal(reads, 0, "the server's page seeds the read");
-    const fill = () => container.querySelector(`[data-list-row="${first.presale_id}"] [role="progressbar"]`)?.getAttribute("aria-valuenow");
-    assert.equal(fill(), "99.65");
-    await act(async () => invalidateAfter(client, { kind: "commit", presaleId: first.presale_id }));
-    await act(async () => settleQueries(client));
-    assert.equal(reads, 1);
-    assert.equal(fill(), "50", "the row's own figure moved (its counters tween; the fill does not)");
     client.clear();
   } finally {
     // A failed assertion must not leave a clock ticking (the run would never end).

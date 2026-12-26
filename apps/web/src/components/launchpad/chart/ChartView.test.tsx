@@ -6,9 +6,10 @@ import type { Candle, MigrationMarker, PoolCandlePage } from "@blast/core/module
 import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
+import { CoinPageRanges } from "../../charts/kline/chart-coin.ts";
 import type { ChartSource } from "./chart-client";
 import { chartKey, chartRequest, type ChartControls, type ChartState } from "./chart-model";
-import { ChartView, type ChartSourceName } from "./ChartView";
+import { ChartView, CompactChartLoading, type ChartSourceName } from "./ChartView";
 
 const T0 = 1_790_337_600_000;
 const MINUTE = 60_000;
@@ -78,6 +79,15 @@ function text(html: string) {
 }
 
 const count = (html: string, pattern: RegExp) => html.match(pattern)?.length ?? 0;
+
+test("the pending coin chart reserves the status and all six return buttons", () => {
+  const loading = <CompactChartLoading external controls={CONTROLS} />;
+  const page = renderToStaticMarkup(<CoinPageRanges value={{}}>{loading}</CoinPageRanges>);
+  assert.match(page, /data-plot-status/);
+  assert.equal(page.match(/<button[^>]*data-return-window[^>]*>/g)?.filter(button => button.includes("disabled")).length, 6);
+  assert.match(page, /Show All/);
+  assert.doesNotMatch(renderToStaticMarkup(loading), /data-coin-returns/);
+});
 
 test("the curve and the venue are separate, labeled series around the committed migration", () => {
   const html = render(MIGRATED);
@@ -161,7 +171,7 @@ test("an empty range is Empty, and a loading source names what it reads", () => 
   assert.match(words, /Loading cetus pool candles/);
 });
 
-test("the newest-candles note shows only when the page was capped at 2,000 candles and is full", () => {
+test("the note on where the chart starts shows only when the page was capped at 2,000 candles and is full", () => {
   const now = T0 + 12 * MINUTE;
   const curveOnly = { ...SOURCE, venuePoolKey: null, migration: null };
   const view = (controls: ChartControls, candles: Candle[]) =>
@@ -184,14 +194,18 @@ test("the newest-candles note shows only when the page was capped at 2,000 candl
   const month: ChartControls = { interval: "1w", range: "30d" };
   const from = chartRequest(month, now).from!;
   const weeks = [0, 1, 2, 3, 4].map((week) => candle((from - T0) / MINUTE + week * 7 * 24 * 60, "0.0025", "0.0025"));
-  assert.doesNotMatch(view(month, weeks), /Newest/);
+  assert.doesNotMatch(view(month, weeks), /Chart starts/);
   // All history in 1m candles: a full page of 2,000 may leave older history unread.
   const all: ChartControls = { interval: "1m", range: "all" };
   const full = Array.from({ length: 2000 }, (_, minute) => candle(minute - 1990, "0.0025", "0.0025"));
-  assert.match(view(all, full), /Newest 2,000 candles · older history not loaded\./);
-  assert.doesNotMatch(view(all, full.slice(1)), /Newest/);
+  assert.match(view(all, full), /Chart starts [A-Z][a-z]{2} \d+, \d{4}\. Pick a longer candle to see older prices\./);
+  assert.doesNotMatch(view(all, full.slice(1)), /Chart starts/);
+  // On a graduated coin the curve still starts the chart, so the note names whose prices start late.
+  const graduated = text(render({ ...MIGRATED, venue: ready(page(VENUE_KEY, full)) }));
+  assert.match(graduated, /Pool prices start [A-Z][a-z]{2} \d+, \d{4}\. Pick a longer candle to see older prices\./);
+  assert.doesNotMatch(graduated, /Chart starts/);
   // A 30-day range holds more 1m buckets than a page: capped as well.
-  assert.match(view({ interval: "1m", range: "30d" }, full), /Newest 2,000 candles in range · older history not loaded\./);
+  assert.match(view({ interval: "1m", range: "30d" }, full), /Chart starts/);
 });
 
 test("hiding every source says so, rather than leaving the chart blank", () => {
@@ -233,9 +247,15 @@ test("an unchanged candle remains named Unchanged", () => {
 
 test("compact chart exposes controls and history notices without a chart disclosure", () => {
   const html = render({ ...MIGRATED, venue: { state: "unavailable", reason: "not_ready" } }, [], SOURCE, CONTROLS, true);
-  assert.match(text(html), /Cetus pool price history couldn’t load/);
+  assert.match(text(html), /Reconnecting…/);
+  assert.doesNotMatch(text(html), /Cetus pool price history|Try again/);
   assert.doesNotMatch(html, /Chart info|chart values/i);
-  assert.doesNotMatch(html, /Source details|type="checkbox"/);
+  assert.doesNotMatch(html, /Source details/);
+  // Base UI pairs a switch with a form input. Only the button is exposed to the user.
+  for (const [input] of html.matchAll(/<input[^>]*type="checkbox"[^>]*>/g)) {
+    assert.match(input, /aria-hidden="true"/);
+    assert.match(input, /tabindex="-1"/i);
+  }
   assert.equal(count(html, /aria-label="Chart range and interval: All · 1m"/g), 1);
   assert.doesNotMatch(html, /<select|>Refresh chart</);
   // A handful of candles still draws candles: there is no style to pick.
@@ -247,15 +267,67 @@ test("delayed history with no known candles does not claim that there were no tr
   const curve = { state: "stale", data: { ...CURVE_PAGE, candles: [] }, reason: "not_ready", provenance: PROVENANCE } as const;
   const venue = { state: "empty", provenance: PROVENANCE } as const;
   const html = render({ ...MIGRATED, curve, venue }, [], SOURCE, CONTROLS, true);
-  assert.match(html, /role="alert"/);
-  assert.match(text(html), /Price history is delayed\. Try again/);
+  assert.match(html, /role="status"/);
+  assert.match(text(html), /Reconnecting…/);
+  assert.doesNotMatch(text(html), /Try again/);
   assert.doesNotMatch(text(html), /Chart starts with the next trade|Quiet in this range/);
 });
 
-test("a delayed source says when it last updated, with the day when that was not today", () => {
+test("only settled empty coin history collapses the returns, and the next real candle restores them", () => {
+  const empty = { state: "empty", provenance: PROVENANCE } as const;
+  const pool = { ...SOURCE, curvePoolKey: null, migration: null };
+  const curve = { ...SOURCE, venuePoolKey: null, migration: null, opening: { timestampMs: T0, price: "0.002" } };
+  const screen = (state: ChartState, source: typeof pool | typeof curve | ChartSource) => renderToStaticMarkup(
+    <CoinPageRanges value={{}}>
+      <ChartView compact state={state} source={source} controls={CONTROLS}
+        request={chartRequest(CONTROLS, T0 + 12 * MINUTE)} hidden={[]} pending={false}
+        onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+    </CoinPageRanges>,
+  );
+  const external = { ...MIGRATED, migration: null, venue: empty };
+  const start = screen(external, pool);
+  assert.match(text(start), /No chart history yet/);
+  assert.doesNotMatch(start, /data-coin-returns|first trade/);
+  const opened = screen({ ...external, venue: ready(page(VENUE_KEY, [candle(1, "1", "1")])) }, pool);
+  assert.match(opened, /data-coin-returns/);
+  assert.match(opened, /aria-label="Show All · price change unavailable"/);
+  assert.doesNotMatch(opened, /data-empty-history/);
+  const launch = screen({ ...external, curve: empty, venue: null }, curve);
+  assert.match(text(launch), /Opening price 0\.000002 SUI/);
+  assert.doesNotMatch(launch, /data-coin-returns/);
+  const migrated = screen({ ...MIGRATED, venue: empty }, SOURCE);
+  assert.match(migrated, /data-coin-returns/);
+  assert.doesNotMatch(migrated, /data-empty-history/);
+});
+
+test("a transient coin page outage recovers without prompting for a manual reload", () => {
+  const section = { state: "unavailable", reason: "stream-history-unavailable" } as const;
+  const html = renderToStaticMarkup(
+    <CoinPageRanges value={{}}>
+      <ChartView compact state={{ ...MIGRATED, curve: section, venue: section }} source={SOURCE} controls={CONTROLS}
+        request={chartRequest(CONTROLS, T0 + 12 * MINUTE)} hidden={[]} pending={false}
+        onControls={() => {}} onToggle={() => {}} onRefresh={() => {}} />
+    </CoinPageRanges>,
+  );
+  assert.match(text(html), /Reconnecting…/);
+  assert.doesNotMatch(text(html), /Try again|couldn’t load|no trades/i);
+});
+
+test("only an opening price refresh with readable candles can defer a warning", () => {
+  const venue = { state: "stale", data: VENUE_PAGE, reason: "refreshing-snapshot", provenance: PROVENANCE } as const;
+  const opening = render({ ...MIGRATED, venue }, [], SOURCE, CONTROLS, true);
+  assert.match(opening, /aria-busy="true" aria-label="Updating price"/);
+  assert.match(opening, /<figure/);
+  assert.doesNotMatch(text(opening), /Reconnecting|Holding the last price|Show all trades/);
+  const curve = { state: "unavailable", reason: "not_ready" } as const;
+  assert.match(text(render({ ...MIGRATED, curve, venue }, [], SOURCE, CONTROLS, true)), /Reconnecting…/);
+});
+
+test("a delayed source keeps history readable without a pool error card", () => {
   const venue = { state: "stale", data: VENUE_PAGE, reason: "not_ready", provenance: PROVENANCE } as const;
   const words = text(render({ ...MIGRATED, venue }, [], SOURCE, CONTROLS, true));
-  assert.match(words, /Cetus pool price updates delayed\. Last update [A-Za-z]+\.? \d+, \d{2}:\d{2}\./);
+  assert.match(words, /Reconnecting…/);
+  assert.doesNotMatch(words, /Cetus pool price updates|Last update|Try again/);
 });
 
 test("a quiet Live window says the line holds the last price only while every source is current", () => {
@@ -285,7 +357,7 @@ test("before the first trade the price heading has no dangling unit and the open
   const source = { ...SOURCE, venuePoolKey: null, migration: null, opening: { timestampMs: T0 + 17_000, price: "0.002" } };
   const state: ChartState = { key: "1m|all", curve: { state: "empty", provenance: PROVENANCE }, venue: null, migration: null };
   const html = render(state, [], source, CONTROLS, true);
-  assert.match(html, /<h2>Price<\/h2>/);
+  assert.match(html, /<h2[^>]*>Price<\/h2>/);
   assert.match(text(html), /Opening price 0\.000002 SUI/);
   assert.doesNotMatch(text(html), /Candles & volume/, "no chart, so no style to switch");
 });

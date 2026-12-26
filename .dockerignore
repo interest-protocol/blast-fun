@@ -12,6 +12,8 @@
 **/.vercel/**
 **/.next
 **/.next/**
+**/.next-catalog
+**/.next-catalog/**
 **/outputs
 **/outputs/**
 **/artifacts

@@ -3,20 +3,63 @@ import type { MarketEventSource } from "#web/components/launchpad/market-stream-
 export const LIVE_TICKET_PATH = "/api/launchpad/market/ticket";
 export const LIVE_PROTOCOL = "blast-live.v1";
 
-/** After a per-address refusal or repeated failures, the tab asks for no ticket this long (times 1–1.5, see `spreadWait`): one minute, so a refused tab streams again soon. */
+/** The long wait for admission refusals and sustained outages, before jitter. */
 export const LIVE_BACKOFF_MS = 60_000;
 /** While the socket is off (the ticket route answers 204), the tab asks again after this long (times 1–1.5): one small request per tab per half hour. */
 export const LIVE_OFF_MS = 30 * 60_000;
-export const LIVE_MAX_FAILURES = 3;
-/** A ticket not answered by then is a failure, like a socket that never speaks. */
+const FIRST_PROBE_FAILURE = 3;
+/** A page's first ticket not answered by then is a failure, like a socket that never speaks. */
 export const LIVE_TICKET_TIMEOUT_MS = 10_000;
+/** A later ticket gives up sooner: a request sent into a dead network can stay lost after the network returns. */
+export const LIVE_RETICKET_TIMEOUT_MS = 5_000;
 
 /** A long wait stretched by a random 0–50%, so tabs that failed together do not return together. */
 export function spreadWait(ms: number, random: () => number): number {
   return Math.round(ms * (1 + random() / 2));
 }
+
+/** The hub handles the first two drops. Then allow one probe per window,
+ * spreading the first wave over eight seconds like a rolling restart. */
+function probeWait(failures: number, random: () => number): number {
+  switch (failures - FIRST_PROBE_FAILURE) {
+    case 0: return 4_000 + Math.round(random() * 8_000);
+    case 1: return 8_000 + Math.round(random() * 8_000);
+    default: return spreadWait(20_000, random);
+  }
+}
+
+/** About two minutes of tries that nothing answers, at up to 5 s each. */
+const QUICK_TRIES = 30;
+
+/** Nothing answered the ticket request, so the tab's own network is most likely down, and a try costs our
+ * servers nothing until it is back. It could also be our edge that is down, for every tab at once: past the
+ * quick tries they come less often, so all tabs do not return in the same three seconds. */
+function unreachableWait(failures: number, random: () => number): number {
+  const [least, most] = failures - FIRST_PROBE_FAILURE < QUICK_TRIES ? [1_000, 3_000] : [3_000, 7_000];
+  return least + Math.round(random() * (most - least));
+}
+
+/** The site answered, with a status or a body this tab cannot use. */
+class TicketAnswer extends Error {}
+
+class TicketRefusal extends TicketAnswer {
+  readonly retryMs: number;
+  constructor(status: number, retryMs: number) {
+    super(`ticket ${status}`);
+    this.retryMs = retryMs;
+  }
+}
+
+/** A server can give a delay in seconds or an HTTP date. */
+function retryDelay(header: string | null): number {
+  if (!header) return 0;
+  const ms = /^\d+$/.test(header) ? Number(header) * 1_000 : Date.parse(header) - Date.now();
+  return Number.isSafeInteger(ms) && ms > 0 ? ms : 0;
+}
+
 /** Drain (1012) and a full process (4503): the next ticket waits a random 1–9 s so tabs do not return together (under the hub's 10 s hello deadline). */
 const SPREAD_CLOSES = new Set([1012, 4503]);
+const POLICY_VIOLATION = 1008;
 const PER_ADDRESS_REFUSAL = 4429;
 
 export type LiveGrant = Readonly<{ url: string; ticket: string }>;
@@ -67,10 +110,10 @@ export function parseSseBlocks(text: string): { event: string; data: string }[] 
 /**
  * A `MarketEventSource` on the direct socket, which frames its events as SSE
  * blocks. Any close is an `error`, and the caller reconnects with its backoff.
- * While the socket is off, after a per-address refusal, or after three sockets
- * in a row closed before their first frame, the tab asks for no ticket for a
- * while: each source opened then sends `refused`, whose data is the wait in
- * milliseconds, and the tab has no stream until it ends.
+ * While the socket is off, after a per-address refusal, or after three attempts
+ * in a row that ended before their first frame, the tab asks for no ticket for a
+ * while. The source that learns it, and each one opened meanwhile, sends `refused`,
+ * whose data is the wait in milliseconds, and the tab has no stream until it ends.
  */
 export function liveMarketSource(path: string, state: LiveSourceState, deps: LiveSourceDependencies): MarketEventSource {
   const listeners = new Map<string, Set<Listener>>();
@@ -84,18 +127,30 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
     for (const listener of [...listeners.get(type) ?? []]) listener(event);
   };
   const refuse = () => {
-    if (!closed) emit("refused", { data: String(Math.max(0, state.offUntil - deps.now())) });
+    // A very long Retry-After must not overflow the browser timer.
+    if (!closed) emit("refused", { data: String(Math.min(2_147_483_647, Math.max(0, state.offUntil - deps.now()))) });
   };
-  const fail = (refusedForAddress = false) => {
-    if (!refusedForAddress && deps.online?.() === false) return;
-    if (refusedForAddress || ++state.failures >= LIVE_MAX_FAILURES) {
-      state.failures = 0;
-      state.offUntil = deps.now() + spreadWait(LIVE_BACKOFF_MS, deps.random);
-    }
+  const defer = (ms: number) => {
+    state.offUntil = Math.max(state.offUntil, deps.now() + ms);
+  };
+  const admissionWait = (minimum = 0) => {
+    state.failures = 0;
+    defer(spreadWait(Math.max(minimum, LIVE_BACKOFF_MS), deps.random));
+  };
+  const fail = (from: "refusal" | "silence" | "unreachable" = "silence") => {
+    if (deps.online?.() === false) return;
+    if (++state.failures < FIRST_PROBE_FAILURE) return;
+    if (from === "refusal") admissionWait();
+    else defer(from === "unreachable" ? unreachableWait(state.failures, deps.random) : probeWait(state.failures, deps.random));
+  };
+  /** A wait already known is told at once: the caller's own backoff would only add to it. */
+  const ended = () => {
+    if (deps.now() < state.offUntil) refuse();
+    else emit("error", {});
   };
   const rememberClose = (code: number) => {
     if (SPREAD_CLOSES.has(code)) state.notBefore = deps.now() + 1_000 + Math.round(deps.random() * 8_000);
-    if (code === PER_ADDRESS_REFUSAL) fail(true);
+    if (code === PER_ADDRESS_REFUSAL) admissionWait();
   };
   const open = async () => {
     cancelWait = null;
@@ -113,25 +168,31 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
     let grant: LiveGrant | null;
     try {
       grant = await deps.fetchTicket();
-    } catch {
-      if (closed) return;
+    } catch (error) {
       silent = false;
-      fail();
-      return emit("error", {});
+      // The server's cooldown applies to the whole tab even after a handover.
+      if (error instanceof TicketRefusal) {
+        admissionWait(error.retryMs);
+        return refuse();
+      }
+      if (closed) return;
+      fail(error instanceof TicketAnswer ? "silence" : "unreachable");
+      return ended();
     }
-    if (closed) return;
     if (grant === null) {
       silent = false;
-      state.offUntil = deps.now() + spreadWait(LIVE_OFF_MS, deps.random);
+      // The socket being off applies to the whole tab, even when this source closed while it asked.
+      defer(spreadWait(LIVE_OFF_MS, deps.random));
       return refuse();
     }
+    if (closed) return;
     let current: LiveSocketLike;
     try {
       current = deps.openSocket(`${grant.url}${path.slice(path.indexOf("?"))}`, [LIVE_PROTOCOL, `blast-ticket.${grant.ticket}`]);
     } catch {
       silent = false;
       fail();
-      return emit("error", {});
+      return ended();
     }
     socket = current;
     /** Render's edge delivers custom close codes as 1005, so the server names its code in a last `close` frame. */
@@ -161,9 +222,9 @@ export function liveMarketSource(path: string, state: LiveSourceState, deps: Liv
       socket = null;
       if (closed) return;
       if (named === null) rememberClose(code);
-      if (code !== PER_ADDRESS_REFUSAL && silent) fail();
+      if (code !== PER_ADDRESS_REFUSAL && silent) fail(code === POLICY_VIOLATION || code >= 4000 || SPREAD_CLOSES.has(code) ? "refusal" : "silence");
       silent = false;
-      emit("error", {});
+      ended();
     };
   };
 
@@ -229,10 +290,16 @@ const TICKET = /^[A-Za-z0-9_-]{1,256}\.[A-Za-z0-9_-]{43}$/;
 export async function fetchLiveTicket(timeoutMs = LIVE_TICKET_TIMEOUT_MS): Promise<LiveGrant | null> {
   const response = await fetch(LIVE_TICKET_PATH, { method: "POST", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   if (response.status === 204) return null;
-  if (!response.ok) throw new Error(`ticket ${response.status}`);
-  const body = (await response.json()) as { url?: unknown; ticket?: unknown };
-  if (typeof body.url !== "string" || !/^wss?:\/\/[^/?#]+\/v1\/socket$/.test(body.url) || typeof body.ticket !== "string" || !TICKET.test(body.ticket)) {
-    throw new Error("ticket body");
+  if (!response.ok) {
+    const retryMs = retryDelay(response.headers.get("retry-after"));
+    if (retryMs || (response.status < 500 && response.status !== 408)) throw new TicketRefusal(response.status, retryMs);
+    throw new TicketAnswer(`ticket ${response.status}`);
+  }
+  const body = await response.json().catch((error: unknown) => {
+    throw error instanceof SyntaxError ? new TicketAnswer("ticket body") : error;
+  }) as { url?: unknown; ticket?: unknown } | null;
+  if (typeof body?.url !== "string" || !/^wss?:\/\/[^/?#]+\/v1\/socket$/.test(body.url) || typeof body.ticket !== "string" || !TICKET.test(body.ticket)) {
+    throw new TicketAnswer("ticket body");
   }
   return { url: body.url, ticket: body.ticket };
 }
@@ -250,11 +317,49 @@ export const browserConnectivity = {
 };
 
 let tabState: LiveSourceState | null = null;
+let firstTicket: (() => Promise<LiveGrant | null>) | undefined;
+
+/** Overlap admission with loading the hub. An unclaimed refusal starts its
+ * cooldown on receipt, even if the tab stays suspended past the deadline. */
+export function prepareLiveTicket(state: LiveSourceState) {
+  const started = Date.now();
+  let unclaimed = true;
+  const pending = fetchLiveTicket();
+  const cooldown = (ms: number) => {
+    if (!unclaimed) return; // A waiting source handles its own response.
+    unclaimed = false;
+    state.offUntil = Math.max(state.offUntil, Date.now() + spreadWait(ms, Math.random));
+  };
+  void pending.then(grant => {
+    if (!grant) cooldown(LIVE_OFF_MS);
+  }, error => {
+    if (error instanceof TicketRefusal) cooldown(Math.max(LIVE_BACKOFF_MS, error.retryMs));
+  });
+  return () => {
+    // The server grant lives for 60s. Allow for network time and clock skew.
+    const age = Date.now() - started;
+    const take = unclaimed && age >= 0 && age < 30_000;
+    unclaimed = false;
+    return take ? pending : fetchLiveTicket();
+  };
+}
+
+export function preloadLiveTicket() {
+  if (tabState || !browserConnectivity.online()) return;
+  tabState = liveSourceState();
+  firstTicket = prepareLiveTicket(tabState);
+}
+
+function claimTicket() {
+  const take = firstTicket;
+  firstTicket = undefined;
+  return take ? take() : fetchLiveTicket(LIVE_RETICKET_TIMEOUT_MS);
+}
 
 /** A source on the browser's socket. Every source in the tab shares one failure count and wait. */
 export function browserLiveSource(path: string, onSocket?: (socket: ReturnType<typeof browserSocket>) => void): MarketEventSource {
   return liveMarketSource(path, (tabState ??= liveSourceState()), {
-    fetchTicket: () => fetchLiveTicket(),
+    fetchTicket: claimTicket,
     openSocket: (url, protocols) => {
       const socket = browserSocket(url, protocols);
       onSocket?.(socket);

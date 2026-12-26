@@ -1,0 +1,160 @@
+/**
+ * The coin page's market reads, answered as blast-infra answers them: one pool, its candles, its
+ * trades, and the launch's classified activity.
+ *
+ * Without these the page had no plot and no tape. A bonding coin hid that well -- the graduation
+ * card fills the plot's space -- but the page stood 1064px tall at 1440, shorter than the window,
+ * with "Launch activity couldn't load" where the trades belong. Nothing about a column that
+ * scrolls, a Buy box that stays, or a stat row above a plot can be judged on a page with nothing to
+ * scroll.
+ *
+ * Every body comes from the fixtures the unit tests read, with the fixture's own identifiers
+ * rewritten to this coin's, so a row on Home opens a page whose plot and trades are its own.
+ */
+import { HOME_HOLDERS_DEFAULT, type HomeHoldersPage } from "@blast/core/modules/social/contracts/coin-market.ts";
+import { activityCursor } from "../../../../packages/core/src/modules/launchpad-contract/activity.ts";
+import { decodeCursor, encodeCursor } from "../../../../packages/core/src/modules/launchpad-contract/cursor.ts";
+import { classifiedActivityBody, venueTradesBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
+import { launchRewardsBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/rewards-fixtures.ts";
+import { candleFixtureBody } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/chart-fixtures.ts";
+import { COIN_FIXTURE, curvePoolBody, venuePoolBody, wireProvenance } from "../../../../packages/core/test/fixtures/modules/launchpad-coin/fixtures.ts";
+import { launchIdOf, POOL_COIN, type BoardCoin } from "./board.ts";
+import { coinRewrites, rewrite, venuePoolOf } from "./coin-fixtures.ts";
+import { json, type Route, type RouteRequest } from "./route.ts";
+
+/** The intervals the chart's chips offer; anything else falls back to a minute. */
+const INTERVALS = new Set(["1m", "5m", "15m", "1h", "4h", "1d", "1w"]);
+
+/** The board coin a launch id or pool id names, or null when the stub does not carry it. */
+function coinByLaunch(request: RouteRequest, id: string): BoardCoin | null {
+  for (const coin of request.live.board.coins.values()) {
+    if (launchIdOf(coin.n) === id || venuePoolOf(coin.n) === id) return coin;
+  }
+  return null;
+}
+
+/** Every read of a coin's market is stamped mainnet, as this stub's other market routes are. */
+const stamped = (body: Record<string, unknown>) =>
+  ({ ...body, provenance: { ...wireProvenance(Date.now(), 1_000), network: "mainnet" } });
+
+/** This coin's copy of a fixture body: the fixture's launch, pool, type and ticker become its own. */
+const forCoin = (body: Record<string, unknown>, coin: BoardCoin) =>
+  stamped(rewrite(body, coinRewrites(coin)) as Record<string, unknown>);
+
+/**
+ * One pool: the curve's for a coin still on it, the venue's for a graduated coin. The page reads
+ * this before the candles, to learn which pool it is charting, so a 404 here left the plot empty
+ * however well the candles answered.
+ */
+function pool(request: RouteRequest): Response {
+  const coin = coinByLaunch(request, request.params.pool ?? "");
+  if (!coin) return json({ error: { code: "not_found", message: "Unknown pool" } }, 404);
+  const body = request.params.venue === "blast_curve"
+    ? curvePoolBody(coin.lane === "graduated" ? "migrated" : "live", Date.now(), 1_000)
+    : venuePoolBody(Date.now(), 1_000);
+  return json(forCoin(body, coin));
+}
+
+/**
+ * One pool's candle page, from the same trades the chart's unit tests read.
+ *
+ * The fixture's builder rather than a walk of our own: the page is bounded by the migration the
+ * curve recorded -- the reader refuses curve candles after it and venue candles before it -- and a
+ * page that misses that marker is refused whole, which is what made the plot say "Price history
+ * couldn't load" while every read answered 200.
+ */
+function poolCandles(request: RouteRequest): Response {
+  const coin = coinByLaunch(request, request.params.pool ?? "");
+  if (!coin) return json({ error: { code: "not_found", message: "Unknown pool" } }, 404);
+  const asked = request.url.searchParams.get("interval") ?? "1m";
+  const interval = INTERVALS.has(asked) ? asked : "1m";
+  const bound = (name: string) => (request.url.searchParams.has(name) ? Number(request.url.searchParams.get(name)) : undefined);
+  const body = candleFixtureBody(
+    request.params.venue === "blast_curve" ? "curve" : "venue",
+    coin.lane === "graduated" ? "migrated" : "live",
+    { interval: interval as Parameters<typeof candleFixtureBody>[2]["interval"], from: bound("from"), to: bound("to"), limit: bound("limit") },
+    Date.now(),
+    { lagMs: 1_000 },
+  );
+  return json(forCoin(body, coin));
+}
+
+/** Fixture cursors are bound to their launch. Rebind the same row position at both boundaries. */
+function rebind(cursor: string | null, from: string, to: string) {
+  return cursor ? encodeCursor(activityCursor(to), [], decodeCursor(cursor, activityCursor(from)).tie) : null;
+}
+
+function launchRewards(request: RouteRequest): Response {
+  const coin = coinByLaunch(request, request.params.launchId ?? "");
+  if (!coin) return json({}, 404);
+  return json(forCoin(launchRewardsBody(coin.lane === "graduated" ? "migrated" : "live", Date.now(), 1_000), coin));
+}
+
+function launchActivity(request: RouteRequest): Response {
+  const coin = coinByLaunch(request, request.params.launchId ?? "");
+  if (!coin) return json({ error: { code: "not_found", message: "Unknown launch" } }, 404);
+  const body = classifiedActivityBody(
+    coin.lane === "graduated" ? "migrated" : "live",
+    {
+      cursor: rebind(request.url.searchParams.get("cursor"), launchIdOf(coin.n), COIN_FIXTURE.launchId),
+      limit: Number(request.url.searchParams.get("limit") ?? 50),
+      walletLabels: request.url.searchParams.get("wallet_labels") === "true",
+      tradeFees: request.url.searchParams.get("trade_fees") === "true",
+      labelReasons: request.url.searchParams.get("label_reasons") === "true",
+      volumeUsd: request.url.searchParams.get("volume_usd") === "true",
+      busy: coin.symbol === POOL_COIN,
+    },
+    Date.now(),
+    1_000,
+  );
+  return json({ ...forCoin(body, coin), next_cursor: rebind(typeof body.next_cursor === "string" ? body.next_cursor : null, COIN_FIXTURE.launchId, launchIdOf(coin.n)) });
+}
+
+/** A venue pool's completed trades, the graduated tape's own source. */
+function poolTrades(request: RouteRequest): Response {
+  const coin = coinByLaunch(request, request.params.pool ?? "");
+  if (!coin) return json({ error: { code: "not_found", message: "Unknown pool" } }, 404);
+  const limit = Number(request.url.searchParams.get("limit") ?? "50");
+  return json(forCoin(venueTradesBody({ before: null, limit: Number.isFinite(limit) ? limit : 50 }, Date.now(), 1_000), coin));
+}
+
+/** Loopback only. Page the seed board's holder count with stable, distinct addresses. */
+function holders(request: RouteRequest): Response {
+  const params = request.url.searchParams;
+  const coin = [...request.live.board.coins.values()].find(c => c.coinType === params.get("coin"));
+  if (!coin) return json({}, 404);
+  const count = request.live.board.stats.get(coin.n)?.holders ?? 0;
+  const after = Number(params.get("after_rank") ?? 0);
+  const limit = Number(params.get("limit") ?? HOME_HOLDERS_DEFAULT);
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(after) || after < 0 || after > 999) return json({}, 400);
+  const now = Date.now();
+  const page: HomeHoldersPage = {
+    coin_type: coin.coinType, presale_id: null, decimals: 6, price_usd: null, price_as_of_ms: null,
+    as_of: { checkpoint: 100, timestamp_ms: now - 1000, lag_ms: 1000 },
+    holders: Array.from({ length: Math.min(limit, Math.max(0, count - after)) }, (_, index) => {
+      const rank = after + index + 1;
+      const address = "0x" + (coin.n * 1000 + rank).toString(16).padStart(64, "a");
+      return {
+        actor: { type: "address", address, short: address.slice(0, 6) + "…" + address.slice(-4) },
+        balance: String(Math.floor(7_000_000_000_000 / rank)), share_bps: Math.floor(70 / rank),
+        value_usd: null, average_buy_usd: null, average_entry_usd: null, why: null,
+        basis_usd: null, basis_complete: false, pnl_usd: null, pnl_multiple: null,
+      };
+    }),
+  };
+  return json({ ...page,
+    ...(params.has("after_rank") && { next_rank: after + limit < count ? after + limit : null }),
+    ...(params.has("insights") && { insights: { through_ms: now, buyers_today: null, public_traders: [] } }),
+  });
+}
+
+export function coinMarketRoutes(): Route[] {
+  return [
+    { method: "GET", path: "/api/social/home/holders", handle: holders },
+    { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool", handle: pool },
+    { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/candles", handle: poolCandles },
+    { method: "GET", path: "/internal/public-read/api/v1/market/pools/:venue/:pool/trades", handle: poolTrades },
+    { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/rewards", handle: launchRewards },
+    { method: "GET", path: "/internal/public-read/api/v1/market/launches/:launchId/activity", handle: launchActivity },
+  ];
+}

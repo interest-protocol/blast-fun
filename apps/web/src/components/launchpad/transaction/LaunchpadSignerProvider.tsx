@@ -37,6 +37,11 @@ export function LaunchpadSignerProvider({
   );
 }
 
+/** The signer source when this tree has one (a coin page's trade); null elsewhere, e.g. Home's sheet. */
+export function useOptionalLaunchpadSigners(): SignerSource | null {
+  return use(SignerSourceContext);
+}
+
 export function useLaunchpadSigners(): SignerSource {
   const source = use(SignerSourceContext);
   if (!source) throw new Error("useLaunchpadSigners needs a LaunchpadSignerProvider.");

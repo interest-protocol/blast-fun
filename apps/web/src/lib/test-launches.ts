@@ -1,4 +1,4 @@
-import { CREATE_TEST_SUI_QUOTE_TYPE, createQuoteOf } from "@blast/core/web/contracts/create.ts";
+import { createQuoteOf, TEST_SUI_COIN_TYPES } from "@blast/core/web/contracts/create.ts";
 import type { DiscoveryResponse } from "@blast/core/modules/launchpad-discovery/rows.ts";
 import type { SocialHappeningResponse } from "@blast/core/modules/social/contracts/happening.ts";
 
@@ -12,7 +12,7 @@ import type { SocialHappeningResponse } from "@blast/core/modules/social/contrac
 const TEST_QUOTE_SYMBOLS: ReadonlySet<string> = new Set(["TSUI", "TEST_SUI"]);
 
 export function isTestQuoteType(type: string | null | undefined): boolean {
-  return !!type && createQuoteOf(type)?.quote_type === CREATE_TEST_SUI_QUOTE_TYPE;
+  return !!type && TEST_SUI_COIN_TYPES.includes(createQuoteOf(type)?.quote_type ?? type);
 }
 
 export function isTestQuoteSymbol(symbol: string | null | undefined): boolean {

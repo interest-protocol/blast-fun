@@ -152,14 +152,11 @@ async function withDatabase(run: (fixture: Fixture) => Promise<void>): Promise<v
     await follow(ACCOUNTS.nadia.id, ACCOUNTS.mira.id);
     // Nadia turned "People you follow" and the graduation switch off.
     await admin.query("INSERT INTO social_notification_preferences (account_id, people_you_follow, funded) VALUES ($1, false, false)", [ACCOUNTS.nadia.id]);
-    // The chain views this fixture lacks, as blast-infra shapes them and grants them to blast_watcher: utility vesting.
+    // The chain views this fixture lacks, as blast-infra shapes them and grants them to blast_watcher: utility vesting schedules.
     await admin.query(`CREATE TABLE vesting_rows (schedule_id text, coin_type text, beneficiary text, creator text, total numeric,
         coin_decimals smallint, created_checkpoint bigint, created_timestamp_ms bigint, created_digest text);
       CREATE VIEW chain_read_v1.utility_vesting_schedules AS SELECT * FROM vesting_rows;
-      CREATE TABLE vesting_event_rows (checkpoint bigint, tx_slot bigint, event_slot bigint, schedule_id text, kind text,
-        timestamp_ms bigint, digest text, payload jsonb);
-      CREATE VIEW chain_read_v1.utility_vesting_events AS SELECT * FROM vesting_event_rows;
-      GRANT SELECT ON chain_read_v1.utility_vesting_schedules, chain_read_v1.utility_vesting_events TO blast_watcher`);
+      GRANT SELECT ON chain_read_v1.utility_vesting_schedules TO blast_watcher`);
     await seedCurveCoin(admin, C1, L1, "Meridian", "MRDN");
     await seedCurveCoin(admin, C2, L2, "Sable", "SABL");
     // The market and presale pipelines start at checkpoint 1,000, two hours behind.
@@ -266,7 +263,7 @@ test("following a coin and its dev: each event reaches each follower once, besid
     // A stranger locks Meridian in vesting for Mira (not the coin's news: anybody could vest dust), and Mira claims from it.
     const schedule = hex("5c4ed");
     await admin.query("INSERT INTO vesting_rows VALUES ($1, $2, $3, $4, 1000000000, 9, 1010, $5, 'VestDigest')", [schedule, C1, mira.wallet, stranger, at(1_010)]);
-    await admin.query(`INSERT INTO vesting_event_rows VALUES (1020, 3, 0, $1, 'claimed', $2, 'ClaimDigest',
+    await admin.query(`INSERT INTO blast_infra_fixture.utility_vesting_events VALUES (1020, 3, 0, $1, 'claimed', $2, 'ClaimDigest',
       jsonb_build_object('beneficiary', $3::text, 'amount', '250000000', 'released', '250000000'))`, [schedule, at(1_020), mira.wallet]);
     // Mira claims the curve fees and then the creator caps; both name the coin
     // only as their first type argument. A look-alike package's event of the

@@ -1,9 +1,7 @@
 "use client";
 
-import { actionClasses } from "#web/components/blast-ui/control-classes.ts";
-import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { hoverExcerpt } from "#web/lib/hover-text.ts";
-import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Sheet, SheetClose, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -94,8 +92,8 @@ function ReviewActions({ busy, invalid, onAccept, onClose, saved }: Readonly<{
   busy: boolean; invalid: boolean; onAccept(): void; onClose(): void; saved: boolean;
 }>) {
   return <SheetCta className={cx(createSlots.action)}>
-    {invalid || saved ? null : <ButtonBase look="primary" disabled={busy} onClick={onAccept}>{busy ? <LoadingIndicator label="Uploading allowlist">Accept allowlist</LoadingIndicator> : "Accept allowlist"}</ButtonBase>}
-    <ButtonBase className={invalid ? actionClasses.primary : actionClasses.quiet} disabled={busy} onClick={onClose}>{invalid ? "Back to upload" : saved ? "Done" : "Cancel"}</ButtonBase>
+    {invalid || saved ? null : <KitButton disabled={busy} loading={busy} loadingLabel="Uploading allowlist" onClick={onAccept} variant="primary">Accept allowlist</KitButton>}
+    <KitButton disabled={busy} onClick={onClose} variant={invalid ? "primary" : "default"}>{invalid ? "Back to upload" : saved ? "Done" : "Cancel"}</KitButton>
   </SheetCta>;
 }
 
@@ -121,7 +119,7 @@ function InvalidAllowlist({ parsed, errors, fileName, symbol, uploadError, focus
       {issueCount > 5 ? <ul aria-label="Issue categories" className={cx("cr-csv-categories")}>
         {counts.map(([category, count]) => <li key={category}>{count} {CATEGORY_LABELS[category as AllowlistErrorCategory]}</li>)}
       </ul> : null}
-      <p className={cx("cr-csv-rules")}>Addresses: 0x followed by 1–64 hex characters. Amounts in {symbol}: positive plain numbers, no thousands separators, at most {parsed.decimals} decimal places. Amounts are never rounded.</p>
+      <p className={cx("cr-csv-rules")}>Addresses: the full Sui address, 0x and 64 characters. Amounts in {symbol}: positive plain numbers, no thousands separators, at most {parsed.decimals} decimal places. Amounts are never rounded.</p>
       {uploadError ? <p className={cx("cr-csv-rules")}>{uploadError}</p> : null}
     </header>
     <div aria-label="CSV diagnostics" className={cx("cr-csv-diagnostics")} role="region" tabIndex={0}>

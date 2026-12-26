@@ -1,0 +1,139 @@
+.bar { --tone: var(--pink-accent); --tone-hi: var(--pink-text); }
+.bar[data-side="sell"] { --tone: var(--ink); --tone-hi: var(--ink); }
+
+/* One closed line round the whole window, over the header, the menu and the bar and under everything that opens (48 and
+   up). Its corners are rounder than a Mac window's own, so those never cut it. */
+.frame {
+  position: fixed;
+  z-index: 46;
+  inset: .25rem;
+  border-radius: var(--rd-board);
+  box-shadow: 0 0 .875rem var(--pink-soft-2), inset 0 0 2.75rem var(--pink-soft);
+  pointer-events: none;
+  animation: arrive .18s var(--ease-std);
+}
+.frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: .125rem;
+  border-radius: var(--rd-board);
+  background: linear-gradient(180deg, var(--pink-text), var(--pink-accent));
+  -webkit-mask: linear-gradient(currentcolor 0 0) content-box, linear-gradient(currentcolor 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+@keyframes arrive { from { opacity: 0; } }
+
+/* The dock's own place and size. It measures itself: the least needed part goes first. */
+.bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) repeat(3, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  block-size: 3.25rem;
+  padding-inline: .5rem;
+  border-radius: var(--rd-f);
+  container: blast-bar / inline-size;
+  color: var(--ink);
+  font-size: .875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  user-select: none;
+  animation: arrive .18s var(--ease-std);
+}
+.bar b { font-weight: 600; }
+.bar > :is(.who, .act, .hold, .room, .exit) { position: relative; grid-row: 1; }
+.skin {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--rd-f);
+  background: var(--home-glass-fill);
+  box-shadow: var(--home-glass-edge);
+  -webkit-backdrop-filter: var(--home-glass-filter);
+  backdrop-filter: var(--home-glass-filter);
+}
+
+.who { display: flex; align-items: center; gap: .75rem; }
+.bolt { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border-radius: var(--rd-m); background: var(--pink-accent); color: var(--on-pink); }
+.bolt svg { inline-size: 1.25rem; block-size: 1.25rem; }
+.act, .hold { display: flex; align-items: center; gap: .5rem; grid-column: 3; transition: opacity .16s; }
+.act[data-sell] { grid-column: 4; margin-inline-start: clamp(1rem, 2.6cqw, 2rem); }
+.hold { grid-column: 5; margin-inline-start: clamp(1rem, 2.6cqw, 2rem); }
+
+.mouse { flex: none; }
+.mouse .body { fill: var(--ink-tint-6); stroke: var(--ink-2); stroke-width: 1.5; }
+.mouse path { fill: var(--ink-tint-16); }
+.mouse path[data-on] { fill: var(--pink-accent); }
+.mouse .wheel { fill: var(--ink); stroke: var(--glass-solid); stroke-width: 1.4; }
+
+/* Both words keep their room, so nothing moves between a coin you hold and one you do not. */
+.two { display: grid; min-inline-size: 5.25rem; }
+.two > * { grid-area: 1 / 1; transition: opacity .16s; }
+.two > :last-child { color: var(--ink-2); font-size: .8125rem; opacity: 0; }
+.act[data-none] .two > :first-child { opacity: 0; }
+.act[data-none] .two > :last-child { opacity: 1; }
+.act[data-none] .mouse { opacity: .5; }
+.act[data-none] .mouse path[data-on] { fill: var(--ink-tint-24); }
+
+.steps { display: flex; align-items: flex-end; gap: .125rem; }
+.steps i { inline-size: .25rem; block-size: .5rem; border-radius: var(--rd-xs); background: var(--muted); transition: background-color .12s; }
+.steps i:nth-child(2) { block-size: .625rem; }
+.steps i:nth-child(3) { block-size: .8125rem; }
+.steps i:nth-child(4) { block-size: 1rem; }
+/* A click alone lights none: they count what holding adds. */
+.bar:is([data-step="1"], [data-step="2"], [data-step="3"]) .steps i:nth-child(-n + 2),
+.bar:is([data-step="2"], [data-step="3"]) .steps i:nth-child(3), .bar[data-step="3"] .steps i:nth-child(4) { background: var(--tone-hi); }
+
+/* The amount. The line round it is where the typing goes. */
+.field { position: relative; display: flex; align-items: center; block-size: 2.25rem; padding-inline: .25rem; border-radius: var(--rd-m); background: var(--ink-tint-6); }
+.amount::after { content: ""; position: absolute; inset: 0; border-radius: var(--rd-m); box-shadow: inset 0 0 0 .125rem var(--pink-text); opacity: 0; transition: opacity .12s; pointer-events: none; }
+.amount:focus-within::after { opacity: 1; }
+.amount[data-blank]::after { box-shadow: inset 0 0 0 .125rem var(--warn); }
+.amount { display: flex; align-items: center; gap: .25rem; block-size: 100%; padding-inline: .25rem; cursor: text; }
+/* The words behind the input give it their width: an amount is always there whole. */
+.number { position: relative; min-inline-size: 2rem; font-weight: 600; }
+.number::after { content: attr(data-text); visibility: hidden; padding-inline-end: .125rem; white-space: pre; }
+.number input { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--ink); caret-color: var(--pink-accent); font: inherit; font-variant-numeric: inherit; user-select: text; }
+.number input:focus-visible { outline: none; }
+[data-blast-ui] .round.round { position: relative; min-inline-size: 0 !important; inline-size: 1.75rem !important; min-block-size: 0 !important; block-size: 1.75rem !important; border-radius: var(--rd-xs); color: var(--ink); }
+[data-blast-ui] .settings.settings { inline-size: 1.5rem !important; }
+[data-blast-ui] .round svg { inline-size: .875rem; block-size: .875rem; stroke-width: 3; }
+/* The panel opens upwards. */
+.settings[aria-expanded="false"] [data-ui-chevron] { transform: rotate(180deg); }
+.settings.settings[aria-expanded="true"] [data-ui-chevron] { transform: none; }
+/* A small control answers over the bar's whole height. */
+.round::before, .exit::after { content: ""; position: absolute; inset: -.75rem 0; }
+
+[data-blast-ui] .pays.pays { background: var(--ink-tint-6); box-shadow: none; }
+[data-blast-ui] .pays > :global(.k-thumb) { background: var(--ink-tint-16); }
+[data-blast-ui] .pays > button { gap: .25rem; padding-inline: .5rem; }
+[data-blast-ui] .pays > button::after { content: ""; position: absolute; inset: -.75rem 0; }
+
+/* Where the trades on their way stand: from "Hold" to Exit, all of it that is free. What shows of them asks this room. */
+.room { grid-column: 5 / 7; display: flex; align-items: center; justify-content: flex-end; min-inline-size: 0; padding-inline: .5rem 1rem; container: blast-room / inline-size; pointer-events: none; }
+.exit.exit { position: relative; grid-column: 7; justify-content: space-between; min-inline-size: 7.5rem; border-radius: var(--rd-m); background: var(--ink-tint-10); box-shadow: none; }
+
+@media (hover: hover) {
+  .exit.exit:hover, [data-blast-ui] .round.round:hover:not(:disabled) { background: var(--ink-tint-16); }
+}
+/* No room for both: the trades on their way take the place of "Hold", several of them at every width, and many the place of "Sell" too. */
+.bar[data-waits]:not([data-waits="one"]) > .hold { opacity: 0; }
+@container blast-bar (width < 108rem) { .bar:is([data-waits="many"], [data-waits="most"]) > [data-sell] { opacity: 0; } .bar:is([data-waits="many"], [data-waits="most"]) > .room { grid-column-start: 4; } }
+@container blast-bar (width < 70rem) { .bar[data-waits] > .hold { opacity: 0; } }
+@container blast-bar (width < 67rem) { .bar[data-waits="some"] > [data-sell] { opacity: 0; } .bar[data-waits="some"] > .room { grid-column-start: 4; } }
+@container blast-bar (width < 64rem) { .bar[data-waits="few"] > [data-sell] { opacity: 0; } .bar[data-waits="few"] > .room { grid-column-start: 4; } }
+@container blast-bar (width < 53.75rem) { .hold { display: none; } }
+@container blast-bar (width < 48.75rem) {
+  .who b { display: none; }
+  .exit.exit { min-inline-size: 0; }
+  [data-blast-ui] .pays.pays { grid-auto-columns: auto; }
+  [data-blast-ui] .pays > button { padding-inline: .25rem; }
+  [data-blast-ui] .pays > button[aria-checked="true"] { background: var(--ink-tint-16); }
+  .pays > :global(.k-thumb), .pays > button[aria-checked="false"] .balance { display: none; }
+}
+@media (pointer: coarse) {
+  .field { block-size: 44px; }
+  [data-blast-ui] .round.round { block-size: 44px !important; }
+}

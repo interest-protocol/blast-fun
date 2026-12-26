@@ -1,0 +1,2 @@
+.price { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.price > span { margin-inline-start: .25rem; }

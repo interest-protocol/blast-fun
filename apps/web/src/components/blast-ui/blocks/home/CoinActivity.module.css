@@ -1,0 +1,40 @@
+[data-blast-ui] .activity {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  column-gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+
+[data-blast-ui] .activity > [aria-hidden] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-blast-ui] .recentVolume {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The First buy cue: the bolt's pink, the ⚡ and the words; as a button it is the card's ⚡ press. */
+[data-blast-ui] .firstBuy {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--pink-text);
+  font: inherit;
+  font-weight: 600;
+}

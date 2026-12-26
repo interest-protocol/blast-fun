@@ -1,0 +1,120 @@
+.page {
+  display: grid;
+  /* From the top, not centred: the title stays where it is when the short check becomes the full panel. */
+  place-items: start center;
+  /* The rest of the screen under `PublicPage`'s 4rem bar. */
+  min-block-size: calc(100svh - 4rem);
+  padding: var(--blast-space-4);
+  background: var(--bg);
+}
+
+.panel {
+  width: min(100%, 25rem);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.identity,
+.wallet {
+  display: flex;
+  gap: var(--blast-space-4);
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.mark,
+.plane {
+  width: 3rem;
+  height: 3rem;
+}
+
+.dots {
+  font-size: 1.5rem;
+  color: var(--muted);
+}
+
+.panel p {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.pending {
+  display: grid;
+  align-items: center;
+  grid-template-rows: repeat(2, 1lh);
+}
+
+.line { height: .875rem; }
+.line:nth-child(2) { width: 68%; }
+.pendingAction { height: 3rem; }
+
+.wallet {
+  margin-block-start: var(--blast-space-4);
+  color: var(--muted);
+  font-size: .875rem;
+  gap: .5rem;
+}
+
+.actions {
+  display: grid;
+  margin-block-start: var(--blast-space-6);
+  gap: .75rem;
+}
+
+.error {
+  margin-block-start: var(--blast-space-4);
+  color: var(--warn);
+}
+
+.ai {
+  composes: surface solid from "./FadeCard.module.css";
+  margin-block-start: var(--blast-space-6);
+}
+
+.panel .ai:global(.k-card) {
+  padding: var(--blast-space-4);
+  color: var(--muted);
+}
+
+.panel .ai:global(.k-card),
+.deposit,
+.recovery {
+  display: grid;
+  gap: .75rem;
+  font-size: .875rem;
+  min-width: 0;
+}
+
+.recovery,
+.panel .help {
+  margin-block-start: var(--blast-space-4);
+}
+
+.panel .help {
+  font-size: .875rem;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.row h2,
+.row strong {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.deposit {
+  color: var(--ink);
+}
+
+.deposit code {
+  user-select: all;
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,4 @@
-import { SUI_OBJECT_ID_PATTERN } from "@blast/core/lib/sui/ids.ts";
+import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
 
 /**
  * The canonical UI's formats for posts (FEATURE-MAP §0.2), built to the same
@@ -48,19 +48,9 @@ export function decimal(value: string | null | undefined): number | null {
   return value !== null && value !== undefined && DECIMAL.test(value) ? Number(value) : null;
 }
 
-/** The explorer (FEATURE-MAP §20: Suiscan by default; an explorer setting comes later). */
-export const EXPLORER_NAME = "Suiscan";
-/** A transaction digest (base58 on Sui); any alphanumeric id of digest length is safe in the URL path. */
-const DIGEST = /^[0-9A-Za-z]{32,64}$/;
-
-/** A transaction on the explorer (mainnet), or null for anything but a digest. */
-export function explorerTxUrl(digest: string | null | undefined): string | null {
-  return digest && DIGEST.test(digest) ? `https://suiscan.xyz/mainnet/tx/${digest}` : null;
-}
-
-/** A wallet on the explorer (mainnet), or null for anything but an address. */
-export function explorerAccountUrl(address: string): string | null {
-  return SUI_OBJECT_ID_PATTERN.test(address) ? `https://suiscan.xyz/mainnet/account/${address}` : null;
+/** A transaction digest (base58 on Sui), or null for anything else; the post links it on the viewer's explorer. */
+export function transactionDigest(digest: string | null | undefined): string | null {
+  return digest && SUI_TRANSACTION_DIGEST_PATTERN.test(digest) ? digest : null;
 }
 
 /**

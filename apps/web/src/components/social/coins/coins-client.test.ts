@@ -2,19 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { walletCoinList, walletListParams } from "@blast/server/modules/social/coins/coin-list.ts";
 import { walletCoinViews } from "./coin-model";
 import { fetchWallet } from "./coins-client";
 
 const emptyWallet: SocialWallet = {
   address: `0x${"1".padStart(64, "0")}`, signer: "wallet", fee: "wallet", as_of_ms: 1,
-  coins: PREFERRED_COINS.map(coin => ({
+  coins: preferredCoins().map(coin => ({
     coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     atoms: "0", usd_price: null, value_usd: "0.00", icon_url: coin.logoUrl, presale: null,
   })),
 };
-const symbols = ["SUI", "USDC", "USDsui"];
+const symbols = ["SUI", "USDC", "BUCK"];
 const getAccessToken = async () => "test-token";
 
 test("the unpaginated wallet accepts preferred coins with zero balances", async () => {
@@ -72,3 +72,17 @@ for (const location of ["coins", "extra_coins"]) {
     }
   });
 }
+
+test("a wallet read asks which coins wear a check, and a coin keeps the answer", async () => {
+  const marked = { ...emptyWallet, coins: emptyWallet.coins!.map(coin => coin.symbol === "SUI" ? { ...coin, verified_team: true } : coin) };
+  const asked: string[] = [];
+  const read = (listing?: Parameters<typeof fetchWallet>[1]) => fetchWallet({ getAccessToken, fetch: async input => {
+    asked.push(String(input));
+    return Response.json(marked);
+  } }, listing);
+  const result = await read();
+  await read({ page: 2 });
+  assert.deepEqual(asked.map(url => new URL(url, "https://blast.test").searchParams.get("marks")), ["1", "1"]);
+  if (result.status !== "ok") assert.fail("a wallet with a mark must load");
+  assert.deepEqual(walletCoinViews(result.body).map(coin => [coin.symbol, coin.verifiedTeam]), [["SUI", true], ["USDC", undefined], ["BUCK", undefined]]);
+});

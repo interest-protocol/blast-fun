@@ -19,7 +19,6 @@ import type { Competition, CompetitionViewerRank } from "@blast/core/modules/soc
 import type { SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { NO_COST_BASIS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import type { WatchlistRow } from "../../../src/components/social/watchlist/watchlist-model.ts";
-import type { HoldingCoin } from "../../../src/components/social/profile/profile-model.ts";
 import { happeningPresale, happeningRead } from "../social/happening/happening-fixtures.ts";
 import { FIXTURE_NOW, fixtureDetail, fixtureList } from "../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
 import { account, proofCoinTypes, proofHomeCoins, sampleIcons, wallet } from "./redesign-fixtures";
@@ -204,9 +203,3 @@ export const PORTFOLIO: SocialPortfolio = {
     { coin_type: proofCoinTypes.LUMN, symbol: "LUMN", balance: "12000000000000", value_usd: null, ...NO_COST_BASIS },
   ],
 } as SocialPortfolio;
-export const PORTFOLIO_COINS: readonly HoldingCoin[] = [
-  { key: "sui", name: "SUI", symbol: "SUI", presaleId: null, icon: "/blast-ui/coins/sui.svg", round: true, usd: 1410.34, quantity: 412.38 },
-  { key: proofCoinTypes.KSTL, name: "Kestrel", symbol: "KSTL", presaleId: null, icon: sampleIcons.kstl, round: false, usd: 1390, quantity: 649_500 },
-  { key: "usdc", name: "USDC", symbol: "USDC", presaleId: null, icon: "/blast-ui/coins/usdc.svg", round: true, usd: 860, quantity: 860 },
-  { key: proofCoinTypes.LUMN, name: "Lumen", symbol: "LUMN", presaleId: null, icon: sampleIcons.lumn, round: false, usd: null, quantity: 12_000 },
-];

@@ -1,6 +1,7 @@
 -- Utility table and read views copied verbatim from blast-infra universal_vesting/up.sql.
 -- Source SHA256 664648117a353e88fdb64c58d9cdb2a9e02bb89a37bde3e7dbaaa14afc383f00
 -- Reduced prerequisites for the existing loopback chain fixture; empty presale link table.
+DROP VIEW IF EXISTS chain_read_v1.utility_vesting_events;
 CREATE DOMAIN u32 AS BIGINT CHECK (VALUE BETWEEN 0 AND 4294967295);
 CREATE DOMAIN u64 AS NUMERIC CHECK (VALUE BETWEEN 0 AND 18446744073709551615);
 CREATE TABLE presale_vesting_schedules(vesting_id TEXT PRIMARY KEY,presale_id TEXT NOT NULL);

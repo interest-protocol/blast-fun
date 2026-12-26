@@ -1,0 +1,46 @@
+/* Override the kit's relative stacking for direct children of a lane row. */
+[data-blast-ui] .flash.flash[data-home-trade-flash] {
+  --trade-color-12: var(--up-tint-12); --trade-color-70: var(--up-tint-70);
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--trade-color-12);
+  box-shadow: inset 0 0 0 1px var(--trade-color-70);
+}
+
+[data-blast-ui] .flash.flash[data-home-trade-flash="sell"] { --trade-color-12: var(--down-tint-12); --trade-color-70: var(--down-tint-70); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .flash { animation: tradeFade 1s ease-out both; }
+}
+
+@keyframes tradeFade {
+  0%, 30% { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Match the curve sell's longer lifetime while the fill's result is in flight. */
+[data-blast-ui] .curve:global(.hm-pop)[data-side="sell"] {
+  animation-duration: 3s;
+  gap: .25rem;
+}
+
+/* The board expires the bubble. Keep it visible without the kit's motion or fade. */
+@media (prefers-reduced-motion: reduce) {
+  [data-blast-ui] .curve:global(.hm-pop)[data-side="sell"] {
+    animation-name: none;
+    transform: translateY(-50%);
+  }
+}
+
+/* On two-column phone grids, keep the full quote and let the return take its own line. */
+[data-blast-ui] :global(.lg-img) > .curve:global(.hm-pop)[data-side="sell"] {
+  top: 24%;
+  max-inline-size: calc(100% - 1rem);
+  height: auto;
+  padding: .25rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}

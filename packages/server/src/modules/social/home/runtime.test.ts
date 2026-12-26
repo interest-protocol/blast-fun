@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { processSingleton, takeProcessSingleton } from "@blast/core/lib/process-singleton.ts";
+import type { AppHome } from "@blast/core/modules/social/contracts/app-home.ts";
 import type { HomeWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { registerHooks } from "node:module";
 import test from "node:test";
@@ -135,4 +136,16 @@ test("a lanes publisher stopped while it claims the lease starts no read", async
   await assert.rejects(pass, { name: "AbortError" });
   await stopped;
   assert.equal(reads, 0);
+});
+
+test("a process without the lanes lease keeps the board ready and publishes nothing", async () => {
+  let commands = 0;
+  let reads = 0;
+  const publisher = createHomeLanesPublisher({
+    redis: { execute: () => { commands += 1; return Promise.resolve(null); } },
+    namespace: "test", visible: () => true,
+    read: () => { reads += 1; return Promise.resolve({} as AppHome); },
+  });
+  assert.equal(await publisher.tick(), "standby");
+  assert.deepEqual({ commands, reads }, { commands: 1, reads: 1 });
 });

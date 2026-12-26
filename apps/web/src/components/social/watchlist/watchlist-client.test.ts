@@ -28,7 +28,6 @@ test("watchlist parsing preserves fixture rows, authentication and paging", asyn
     { getAccessToken: async () => "token", fetch: request },
     20,
     "next/page",
-    true,
   );
   assert.equal(result.status, "ok");
   if (result.status === "ok") assert.deepEqual(result.body, page);

@@ -1,0 +1,2 @@
+/* Withdraw's search field and its list's reserved area (WalletWithdraw.module.css), with the panel's gap. */
+.withdraw.withdraw { block-size: calc(min(21.25rem, 45dvh) + 3.25rem); }

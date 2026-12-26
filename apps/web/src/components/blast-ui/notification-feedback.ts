@@ -1,5 +1,6 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { useEffect, type RefObject } from "react";
 import { prefersReducedMotion, useReducedMotion } from "./use-shell-prefs";
 
@@ -23,7 +24,7 @@ export function useNotificationFeedback(subscribe: SubscribeNotificationArrivals
       // Wait for the immediately updated count to commit; coalesce synchronous deliveries.
       frame = requestAnimationFrame(() => {
         cancel();
-        if (document.visibilityState !== "visible" || prefersReducedMotion() || !halo.current?.animate) return;
+        if (document.visibilityState !== "visible" || prefersReducedMotion() || !halo.current?.animate || behindModal(halo.current)) return;
         const easing = getComputedStyle(halo.current).getPropertyValue("--ease").trim();
         animations.push(halo.current.animate([
           { opacity: 0, transform: "scale(.96)" },

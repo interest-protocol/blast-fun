@@ -1,7 +1,7 @@
 /**
  * A menu's own motion on the Web Animations API: the gate's version 5
  * `openMenu` and `closeMenu` (OA-31), for every menu on base-ui's `Menu`
- * (the account menu, the Create menu, a post's More menu).
+ * (the rail's More, a sale's Share, a form's pickers).
  *
  * - **Desktop**: the menu grows from its trigger (`translateY(4px) scale(.98)` and opacity 0
  *   to rest, 160 ms `EASE_OUT`) and leaves shrinking to

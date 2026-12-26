@@ -86,7 +86,7 @@ test("an answer becomes each group's honest state, in the served order", () => {
   assert.equal(searchSummary(view), "3 matches in 2 groups. Profiles are unavailable.");
   assert.deepEqual(afterSearch("toad", null), { status: "failed", query: "toad", reason: "the request did not complete" });
   assert.deepEqual(afterSearch("!!!", "invalid"), { status: "invalid", query: "!!!" });
-  assert.equal(searchSummary({ status: "searching", query: "toad" }), "Searching…");
+  assert.equal(searchSummary({ status: "searching", query: "toad" }), "Searching");
 });
 
 test("no match anywhere says so; an unavailable group is never counted as empty", () => {

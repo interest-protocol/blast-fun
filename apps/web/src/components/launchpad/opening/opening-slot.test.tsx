@@ -33,7 +33,7 @@ test("signed out on the coin page, the round's facts come from the launch object
   assert.match(text, /allocated pro rata/);
   assert.match(text, /Token amount is unknown until settlement/);
   assert.match(html, /data-join-unavailable=""/);
-  assert.doesNotMatch(html.replace(/<button[^>]*data-inspect-value=""[^>]*>/g, ""), /<button|<input/);
+  assert.doesNotMatch(html.replace(/<button[^>]*data-copy-value=""[^>]*>/g, ""), /<button|<input/);
 });
 
 test("a round in a Quote other than SUI shows its pot in atoms of that Quote", () => {
@@ -52,7 +52,7 @@ test("an ended round on the coin page says why settling cannot be signed here, n
   const text = textOf(html);
   assert.match(text, /Settling the opening round opens once this app serves a released Blast deployment/);
   assert.doesNotMatch(text, /Joining the opening round opens/);
-  assert.doesNotMatch(html.replace(/<button[^>]*data-inspect-value=""[^>]*>/g, ""), /<button|<input/);
+  assert.doesNotMatch(html.replace(/<button[^>]*data-copy-value=""[^>]*>/g, ""), /<button|<input/);
   // Before the deadline the reason stays about joining.
   assert.match(textOf(renderToStaticMarkup(<>{bid(context)}</>)), /Joining the opening round opens/);
 });

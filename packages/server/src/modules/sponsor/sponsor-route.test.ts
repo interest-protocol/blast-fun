@@ -58,6 +58,7 @@ import {
   VESTING_SCHEDULE,
   WALLETLESS_DID,
 } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
+import { PAYMENT_SETTLES_WITHIN_MS } from "./unanswered-buys.ts";
 import { requireSponsorConfig, SPONSOR_MAX_NET_STORAGE_MIST, sponsorConfigFromEnvironment } from "./service.ts";
 import { linearVestingClaim } from "@blast/core/modules/sponsor/linear-vesting.ts";
 
@@ -426,6 +427,29 @@ test("AC-3: ten executed transactions today are 429 budget_exceeded until the ne
     200,
     "nine leave one more",
   );
+});
+
+test("row 249: while a buy of this sale may still land, the wallet cannot be handed a second one; other sales and claims can", async () => {
+  const onSui = new Set<string>();
+  const h = harness({
+    transactions: { effects: async (digest) => (onSui.has(digest) ? { digest, status: "success", gasUsed: 1n } : null) },
+  });
+  const ask = async (body: Record<string, unknown> = {}) => h.route(post(await sponsorBody(body)), testClient());
+  assert.equal((await ask()).status, 200);
+  const [first] = h.reservations.rows;
+  assert.ok(first);
+  Object.assign(first, { state: "unconfirmed" });
+  await assertError(await ask(), "payment_pending");
+  assert.equal(h.reservations.rows.length, 1, "nothing was reserved");
+  assert.equal(h.chain.state.simulated.length, 1, "and nothing was simulated");
+  assert.equal((await ask({ intent: "claim", transaction_kind_bytes: await intentKind("claim") })).status, 200, "a claim pays nothing");
+
+  onSui.add(first.digest!);
+  assert.equal((await ask()).status, 200, "Sui has the first one, so this is a second buy the trader wants");
+  onSui.clear();
+  Object.assign(first, { expiresAt: new Date(CLOCK.getTime() - PAYMENT_SETTLES_WITHIN_MS) });
+  Object.assign(h.reservations.rows[2]!, { state: "executed" });
+  assert.equal((await ask()).status, 200, "it can never land any more");
 });
 
 test("AC-3: a third open reservation is 429 budget_exceeded until the first one expires", async () => {

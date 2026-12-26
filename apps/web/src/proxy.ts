@@ -1,12 +1,17 @@
+import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
+import { SOCIAL_PAGE_PATHS } from "@blast/core/lib/social-page-routes.ts";
+import { staleSession, usesBrowserSession } from "#web/lib/browser-session.ts";
 import { referralCallsign, REFERRAL_COOKIE, REFERRAL_MAX_AGE } from "@blast/core/modules/social/referrals/contracts.ts";
-import { NextResponse, userAgent, type NextRequest } from "next/server";
+import { NextResponse, userAgent, type NextRequest, type ProxyConfig } from "next/server";
 import { publicErrorResponse } from "@blast/core/lib/http-errors.ts";
 import { CANONICAL_REDIRECT_MAX_AGE, canonicalHostRedirect } from "@blast/core/lib/site-origin.ts";
 import { presaleConnectSources } from "#web/components/presale/config.ts";
+import { bridgeConnectSources } from "#web/components/social/bridge/bridge-config.ts";
 import { isBlastExperienceEnabled } from "#web/lib/experience.ts";
 import { isSocialEnabled } from "@blast/core/lib/social-flag.ts";
 import {
   decideMissionControlRoute,
+  MISSING_PAGE,
   type MissionControlRouteDecision,
   notFoundAnswersJson,
   SOCIAL_ENTRY,
@@ -18,16 +23,17 @@ import {
   gateUnavailableResponse,
   pageGateCookie,
 } from "#web/lib/web-security/api-gate.ts";
-import { securityHeaders } from "#web/lib/web-security/browser-policy.ts";
+import { securityHeaders, type SameOriginFraming } from "#web/lib/web-security/browser-policy.ts";
+import { catalogFraming } from "#web/components/blast-ui/kit/catalog/enabled.ts";
+import { isDevSite, protectDevSite } from "#web/lib/web-security/dev-site-access.ts";
 import {
   anonymousRequestHeaders,
   isAnonymousPageRequest,
   pageRequestKind,
   pageCacheFamily,
-  SHARED_PAGE_PREFIX,
-  sharedPagePublicPath,
-  sharedPageTwin,
 } from "#web/lib/web-security/page-cache.ts";
+import { SHARED_PAGE_PREFIX, sharedPagePublicPath, sharedPageTwin } from "#web/lib/web-security/shared-page-path.ts";
+import { phoneDocument } from "#web/lib/phone-document.ts";
 import { observeMetric } from "@blast/core/lib/metrics.ts";
 import { webConfig } from "#web/lib/server-config.ts";
 import { SITE_ORIGIN } from "#web/lib/site.ts";
@@ -40,12 +46,14 @@ import { partnerV1Route, isRegionalPartnerRead } from "@blast/server/modules/par
  * `nonce: null` for the prerendered pages (`PRERENDERED_PAGES`) and the shared
  * page copies (`sharedPageAnswer`), which the CDN serves without one.
  */
-function browserSecurityHeaders(nonce: string | null): Readonly<Record<string, string>> {
+function browserSecurityHeaders(nonce: string | null, framing: SameOriginFraming | null = null): Readonly<Record<string, string>> {
   return securityHeaders({
     nonce,
+    framing,
     development: webConfig().development,
     // Every page carries them, so a client-side navigation into the presale keeps working.
     presaleConnectSources: presaleConnectSources(webConfig().presale),
+    bridgeConnectSources: bridgeConnectSources(webConfig().bridge),
     liveSocketOrigin: webConfig().liveSocket?.origin ?? null,
   });
 }
@@ -71,13 +79,15 @@ const PNL_CARD_PAGE = /^\/card\/pnl\/[^/]+$/;
 // instead (`createContentSecurityPolicy`). Only pages built entirely from
 // source content belong here; every other page keeps the nonce.
 const PRERENDERED_PAGES = new Set(["/privacy", "/terms"]);
+const RESERVED_PATH = /^\/(?:api|mission-control|card|coin|launch|presale|sign-in|settings)(?:\/|$)/;
+const PUBLIC_ASSET = /^\/_next\/|\.[a-zA-Z0-9]+$/;
 
 function randomNonce(): string {
   return crypto.randomUUID().replaceAll("-", "");
 }
 
-function applyBrowserSecurity(response: NextResponse, nonce: string | null): NextResponse {
-  for (const [name, value] of Object.entries(browserSecurityHeaders(nonce))) {
+function applyBrowserSecurity(response: NextResponse, nonce: string | null, framing: SameOriginFraming | null = null): NextResponse {
+  for (const [name, value] of Object.entries(browserSecurityHeaders(nonce, framing))) {
     response.headers.set(name, value);
   }
   return response;
@@ -85,8 +95,7 @@ function applyBrowserSecurity(response: NextResponse, nonce: string | null): Nex
 
 /**
  * After explicit partner requests authenticate and count in their own read
- * boundary, the first-party API gate (see the header of
- * apps/web/src/lib/web-security/api-gate.ts) runs:
+ * boundary, the first-party API gate (docs/security/bot-protection.md) runs:
  * an `/api/*` request without a valid gate cookie, and not on the
  * gate's allowlist, is refused here (401 `gate_required`), so neither a route,
  * a rate-limit write nor the CDN cache sees it. Every page response the proxy
@@ -94,6 +103,19 @@ function applyBrowserSecurity(response: NextResponse, nonce: string | null): Nex
  * older than 30 minutes.
  */
 export function proxy(request: NextRequest) {
+  if (isDevSite(request)) {
+    return protectDevSite(request, webConfig().devSitePassword, (admitted) => {
+      const { pathname } = admitted.nextUrl;
+      if (PUBLIC_ASSET.test(pathname) && !RESERVED_PATH.test(pathname)) {
+        return NextResponse.next({ request: { headers: admitted.headers } });
+      }
+      return blastProxy(admitted);
+    });
+  }
+  return blastProxy(request);
+}
+
+function blastProxy(request: NextRequest) {
   // The apex belongs on the canonical host. Answering it here, before anything
   // reads a cookie or a credential, lets the redirect carry a long
   // `Cache-Control`, so a returning visitor spends no round trip on it.
@@ -127,6 +149,10 @@ export function proxy(request: NextRequest) {
       new NextResponse(refusal.body, { status: refusal.status, headers: refusal.headers }),
       randomNonce(),
     );
+  }
+  if (usesBrowserSession(request.nextUrl.pathname) && staleSession(request.headers, request.method)) {
+    const refusal = publicErrorResponse("unauthorized", "Session changed. Reload Blast.", 401, { headers: { "Cache-Control": "private, no-store" } });
+    return applyBrowserSecurity(new NextResponse(refusal.body, { status: 401, headers: refusal.headers }), randomNonce());
   }
   const response = routeRequest(request, randomNonce());
   const cookie = gate.kind === "page" ? pageGateCookie(request, { gate: webConfig().gate }) : null;
@@ -168,8 +194,7 @@ function pnlCardRedirect(request: NextRequest): NextResponse | null {
 const PAGE_DECISIONS: ReadonlySet<MissionControlRouteDecision> = new Set(["allow", "rewrite-social", "rewrite-profile"]);
 
 /**
- * Shared page copies (see the header of
- * apps/web/src/lib/web-security/page-cache.ts). An anonymous request for
+ * Shared page copies (docs/security/page-cache.md). An anonymous request for
  * a page whose family is switched on goes to the family's stored twin, with
  * only allowlisted request headers and the nonce-free policy (a stored page
  * cannot carry a per-visit nonce). The twins' internal addresses answer 404
@@ -193,7 +218,7 @@ function sharedPageAnswer(request: NextRequest): NextResponse | "render-not-foun
       kind: pageRequestKind(request.headers),
     }, { sampleRate: 0.1 });
   }
-  const twin = anonymous ? sharedPageTwin(publicPath!) : null;
+  const twin = anonymous ? sharedPageTwin(publicPath!, phoneDocument(request.headers) ? "phone" : "wide") : null;
   if (twin !== null && webConfig().pageCache.has(family!)) {
     const forwarded = { request: { headers: anonymousRequestHeaders(request.headers) } };
     if (internal) return applyBrowserSecurity(NextResponse.next(forwarded), null);
@@ -204,16 +229,38 @@ function sharedPageAnswer(request: NextRequest): NextResponse | "render-not-foun
   return internal ? "render-not-found" : null;
 }
 
+// Defer only the account header of a plain public wallet document.
+// Keep server identity on redirects, no-script reloads and client transitions.
+function markWalletDocument(request: NextRequest, headers: Headers) {
+  const { pathname, search } = request.nextUrl;
+  const prefix = SOCIAL_PAGE_PATHS.wallet + "/";
+  if (request.method !== "GET" || search || !pathname.startsWith(prefix)) return;
+  if (pageRequestKind(headers) !== "document" || headers.has("rsc")) return;
+  const address = pathname.slice(prefix.length);
+  if (isSuiAddress(address)) headers.set("x-blast-wallet-document", "1");
+}
+
 function routeRequest(request: NextRequest, nonce: string): NextResponse {
+  if ((request.nextUrl.pathname === "/telegram" || request.nextUrl.pathname === "/api/social/telegram") && !webConfig().telegramEnabled) {
+    return applyBrowserSecurity(notFound(request.nextUrl.pathname), nonce);
+  }
   const shared = sharedPageAnswer(request);
   if (shared instanceof NextResponse) return shared;
   const requestHeaders = new Headers(request.headers);
   // Only the proxy's own profile rewrite sets the marker; a client-sent one is never forwarded.
   requestHeaders.delete(PROFILE_REWRITE_HEADER);
+  requestHeaders.delete("x-blast-home-document");
+  requestHeaders.delete("x-blast-wallet-document");
   const plainHeaders = new Headers(requestHeaders);
-  const headers = browserSecurityHeaders(nonce);
+  // The dev component catalog sits in the retired `/dev` namespace, which
+  // stays not-found wherever the catalog is off (production).
+  const framing = catalogFraming(request.nextUrl.pathname, webConfig().catalog);
+  const headers = browserSecurityHeaders(nonce, framing);
   requestHeaders.set("x-nonce", nonce);
   requestHeaders.set("Content-Security-Policy", headers["Content-Security-Policy"]);
+  if (framing !== null) {
+    return applyBrowserSecurity(NextResponse.next({ request: { headers: requestHeaders } }), nonce, framing);
+  }
 
   // A twin address asked for by anyone the proxy would not send there gets the 404 page.
   const decision = shared ?? decideMissionControlRoute(
@@ -227,7 +274,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
   if (decision === "render-not-found") {
     // Send unknown spellings to a fixed page so they cannot resolve to an API handler.
     return applyBrowserSecurity(
-      NextResponse.rewrite(new URL("/404", request.url), { status: 404, request: { headers: requestHeaders } }),
+      NextResponse.rewrite(new URL(MISSING_PAGE, request.url), { status: 404, request: { headers: requestHeaders } }),
       nonce,
     );
   }
@@ -235,6 +282,7 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
     return applyBrowserSecurity(NextResponse.next({ request: { headers: plainHeaders } }), null);
   }
   if (decision === "allow") {
+    markWalletDocument(request, requestHeaders);
     return applyBrowserSecurity(
       pnlCardRedirect(request) ?? NextResponse.next({ request: { headers: requestHeaders } }),
       nonce,
@@ -261,15 +309,21 @@ function routeRequest(request: NextRequest, nonce: string): NextResponse {
       nonce,
     );
   }
+  return rewriteHome(request, requestHeaders, nonce);
+}
+
+function rewriteHome(request: NextRequest, requestHeaders: Headers, nonce: string): NextResponse {
   const target = request.nextUrl.clone();
   target.pathname = SOCIAL_ENTRY;
+  // Only a plain Home document can use the strip's fixed no-script URL.
+  if (!target.search && !requestHeaders.has("rsc")) requestHeaders.set("x-blast-home-document", "1");
   return applyBrowserSecurity(
     NextResponse.rewrite(target, { request: { headers: requestHeaders } }),
     nonce,
   );
 }
 
-export const config = {
+export const config: ProxyConfig = {
   // Run the policy on retired Mission URLs and reserved app namespaces even
   // when a path has an extension. Public assets and framework chunks bypass it.
   matcher: [
@@ -278,12 +332,12 @@ export const config = {
     "/mission-control/:path*",
     "/card/:path*",
     "/coin/:path*",
-    // A twin's `.rsc` payload has an extension. On Vercel, Next drops `.rsc` before
-    // the proxy runs, so this mainly keeps a runtime that does not on the same rule.
+    // A twin's flight payload (`.rsc`) has an extension; it answers 404 like the twin.
     "/shared-page/:path*",
     "/launch/:path*",
     "/presale/:path*",
     "/sign-in/:path*",
     "/settings/:path*",
+    { source: "/:path*", has: [{ type: "host", value: "dev\\.blast\\.fun\\.?" }] },
   ],
 };

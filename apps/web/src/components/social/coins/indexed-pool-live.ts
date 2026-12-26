@@ -1,13 +1,37 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { followLiveTrades, type VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
+import { followLiveTrades, sameTrade, type VenuePoolKey } from "#web/components/launchpad/activity/activity-live.ts";
 import type { MarketStreamHub, MarketStreamState } from "#web/components/launchpad/market-stream-hub.ts";
 
 export const POOL_TRADES_LOOKBACK = 20;
 
+// A live fill can precede the recovery read. If older siblings arrive later,
+// the previous cut is unsafe even when its newest trade still overlaps.
+export function poolWindowChange(known: readonly string[], recent: readonly string[]) {
+  const prior = known[0];
+  const newest = recent[0];
+  if (!newest) return "keep";
+  if (!prior) return "restart";
+  if (compareEventCursors(newest, prior) < 0) return "keep";
+  const overlap = recent.indexOf(prior);
+  const seen = new Set(known);
+  if (overlap < 0 || recent.slice(overlap + 1).some(cursor => !seen.has(cursor))) return "restart";
+  return overlap ? "advance" : "keep";
+}
+
 /** One pool's newest swaps and the checkpoint the read answered at (null when it did not say). */
-export type PoolTradesRead = Readonly<{ stale: boolean; rows: readonly ActivityRow[]; checkpoint: number | null }>;
+export type PoolTradesRead = Readonly<{ next?: string | null; stale: boolean; rows: readonly ActivityRow[]; checkpoint: number | null }>;
+
+/** Alternates are filtered after the venue limit. An older row from a quieter
+ * venue may have unseen swaps ahead of it in another pool. */
+export function commonPoolCursor(reads: readonly (Pick<PoolTradesRead, "next"> | undefined)[]) {
+  return reads.flatMap(read => read?.next ? [read.next] : []).sort((a, b) => compareEventCursors(b, a))[0];
+}
+
+export function throughPoolCursor<T extends { position: string }>(rows: readonly T[], cursor: string | undefined) {
+  return cursor ? rows.filter(row => compareEventCursors(row.position, cursor) >= 0) : rows;
+}
 
 export const poolTradesKey = (poolKey: string) => ["indexed-pool-trades", poolKey] as const;
 
@@ -23,6 +47,21 @@ export function withLiveRows(rows: readonly ActivityRow[], fresh: readonly Activ
   return [...fresh.filter((row) => !known.has(row.position)), ...rows]
     .sort((a, b) => compareEventCursors(b.position, a.position))
     .slice(0, POOL_TRADES_LOOKBACK);
+}
+
+/** Keep a pool's fees and classifications when the coin-wide tape takes over the same physical swap. */
+export function withConfirmedPoolFees(rows: readonly ActivityRow[], poolRows: readonly ActivityRow[]): readonly ActivityRow[] {
+  const confirmed = new Map(poolRows.filter((row) => row.fees || row.labels?.length).map((row) => [row.position, row]));
+  if (!confirmed.size) return rows;
+  return rows.map((row) => {
+    const match = confirmed.get(row.position);
+    if (!match || !sameTrade(row, match)) return row;
+    return {
+      ...row,
+      ...(!row.fees && match.fees ? { fees: match.fees } : {}),
+      ...(match.labels?.length ? { labels: [...new Set([...(row.labels ?? []), ...match.labels])] } : {}),
+    };
+  });
 }
 
 export type PoolTradesFollow = Readonly<{

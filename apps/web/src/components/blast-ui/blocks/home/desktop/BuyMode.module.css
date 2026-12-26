@@ -1,0 +1,166 @@
+/* Clear and out of the way until the coin has something to say; then over every control it draws (the ⚡ sits at 2). A
+   buy is the accent and runs from the left. A sale is the ink and runs from the right, so it never looks like a buy. */
+.face, .words { --tone: var(--pink-accent); --tone-hi: var(--pink-text); }
+.face[data-side="sell"], .words[data-side="sell"] { --tone: var(--ink); --tone-hi: var(--ink); }
+.face {
+  --part: 0;
+  --strength: var(--trade-fill);
+  --rd-edge: var(--rd-s);
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  container-type: size;
+  border-radius: var(--rd-s);
+  pointer-events: none;
+  user-select: none;
+}
+:global(.gc) > .face, :global(.gc) > .face > * { --rd-edge: var(--rd-l); border-radius: var(--rd-l); }
+:global([data-rank]) > .face, :global([data-rank]) > .face > * { --rd-edge: var(--rd-toolbar); border-radius: var(--rd-toolbar); }
+.face > * { position: absolute; inset: 0; border-radius: var(--rd-s); }
+.face[data-side="sell"] { --strength: calc(var(--trade-fill) * .7); }
+.face[data-is="note"] { --tone: var(--muted); --tone-hi: var(--ink-2); }
+.face[data-is="failed"] { --tone: var(--down); --tone-hi: var(--down); }
+.face[data-step="0"] { --part: .25; }
+.face[data-step="1"] { --part: .5; }
+.face[data-step="2"] { --part: .75; }
+.face[data-step="3"] { --part: 1; }
+/* A trade on its way runs behind the coin's own words and figures (`blast-ui.css` keeps it inside the coin). */
+:global([data-own-trade]) > .face:is([data-is="wait"], [data-is="done"]) { z-index: -1; }
+
+/* The edge: on the coin under the mouse, and on one whose words cover it. */
+.ring {
+  padding: .125rem;
+  background: linear-gradient(180deg, var(--tone-hi), var(--tone));
+  -webkit-mask: linear-gradient(currentcolor 0 0) content-box, linear-gradient(currentcolor 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.halo { box-shadow: 0 0 1.375rem var(--tone), inset 0 0 1.375rem var(--tone); }
+.ring, .halo { opacity: 0; }
+.face:is([data-is="hold"], [data-is="note"], [data-is="failed"]) .ring, :global([data-buy-mode-coin]):hover > .face .ring { opacity: 1; }
+.face:is([data-is="hold"], [data-is="note"], [data-is="failed"]) .halo, :global([data-buy-mode-coin]):hover > .face .halo { opacity: .16; }
+
+/* Only words that must be read cover the coin, and what they cover takes no press. */
+.cover { background: var(--glass-solid); opacity: 0; }
+.face:is([data-is="hold"], [data-is="note"], [data-is="failed"]) .cover { opacity: 1; pointer-events: auto; }
+
+/* A quarter for each step of the hold. */
+.fill { overflow: hidden; opacity: 0; }
+.face[data-side="sell"] .fill { transform: scaleX(-1); }
+.fill::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4.5rem 0 0;
+  background: linear-gradient(90deg, var(--tone), var(--tone) calc(100% - 4.5rem), transparent);
+  opacity: var(--strength);
+  transform: translateX(calc((var(--part) - 1) * 100%));
+  transition: transform .26s var(--ease-std);
+}
+.face[data-is="hold"] .fill { opacity: 1; }
+
+/* The light that keeps running for as long as the wait lasts, and the only sign of it beside the words. The edge counts as a hundred parts. Its lines end at one point and begin in turn, which makes the tail. */
+.light { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; fill: none; stroke: var(--tone-hi); stroke-width: .125rem; }
+.light rect {
+  x: .0625rem;
+  y: .0625rem;
+  width: calc(100% - .125rem);
+  height: calc(100% - .125rem);
+  rx: calc(var(--rd-edge) - .0625rem);
+  /* Safari before 17.4 takes a missing one for square corners. */
+  ry: calc(var(--rd-edge) - .0625rem);
+  stroke-dasharray: 0 58 42 0;
+  stroke-opacity: .35;
+  animation: round 1.5s linear infinite;
+}
+.light rect:nth-child(1) { stroke: var(--tone); stroke-dasharray: none; animation: none; }
+.light rect:nth-child(3) { stroke-dasharray: 0 72 28 0; stroke-opacity: .6; }
+.light rect:nth-child(4) { stroke-dasharray: 0 86 14 0; stroke: var(--ink); stroke-opacity: .7; }
+[data-side="sell"] > .light { transform: scaleX(-1); }
+@keyframes round { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.face[data-is="wait"] :is(.ring, .halo) { visibility: hidden; }
+@keyframes glow { 50% { opacity: .3; } }
+
+/* One line on a row, one under the other on a card. It is as big as the coin allows, whatever the amount. */
+.say {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .3em;
+  padding-inline: .75rem;
+  color: var(--ink);
+  font-size: min(1.375rem, calc(150cqi / (var(--letters, 9) + 6)));
+  font-variant-numeric: tabular-nums;
+  line-height: 1.75rem;
+  letter-spacing: -.02em;
+  white-space: nowrap;
+}
+.say b { font-weight: 600; }
+.say .logo { inline-size: 1.1em; block-size: 1.1em; }
+.big { --k-s: 1.6em; position: relative; flex: none; overflow: hidden; margin-inline-end: .25em; border-radius: var(--rd-m); }
+.tile.tile.tile { --k-s: inherit; --k-r: 0; font-size: inherit; }
+.note {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  letter-spacing: 0;
+  white-space: normal;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+@container (aspect-ratio < 1.6) {
+  .say { flex-wrap: wrap; align-content: center; row-gap: .5rem; text-align: center; }
+  .big { --k-s: 4rem; flex-basis: 4rem; margin-inline: 30%; border-radius: var(--rd-f); }
+}
+.face[data-is="failed"] .say { animation: shake .36s ease; }
+@keyframes shake { 20%, 60% { transform: translateX(-.25rem); } 40%, 80% { transform: translateX(.25rem); } }
+
+/* A coin the wallet does not hold is gray, also in the words over it, and has its colour the moment it is bought. Its figures never change. */
+.name { transition: color .3s; }
+.picture > :global([data-coin-img]) { transition: opacity .15s linear, filter .3s; }
+.picture :global(.k-tile) { transition: filter .3s; }
+:global([data-held="no"]) .picture :is(:global(.k-tile), :global(.gc-img) > :global([data-coin-img])), :global([data-held="no"]) .picture > :global([data-coin-img]), :global([data-held="no"]) .tile { filter: grayscale(1) brightness(var(--gray-light)) opacity(var(--gray-fade)); }
+:global([data-held="no"]) .picture:global([data-face]) { --art-colour: 0; }
+:global([data-held="no"]) .name.name { color: var(--muted); }
+:global([data-held="no"]:is(:hover, [data-own-trade])) .name.name { color: var(--ink); }
+:global([data-held="no"]) .lines > :first-child svg { filter: grayscale(1); }
+
+/* The words of a trade take the place of everything under the coin's name. */
+:global([data-own-trade]) .lines { position: relative; }
+:global([data-own-trade]) .lines > :not(:first-child, .words) { visibility: hidden; }
+.words {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  overflow: hidden;
+  color: var(--tone-hi);
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+.words b { font-weight: 600; }
+.words[data-is="underway"] { color: var(--ink); }
+
+.logo {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  border-radius: 50%;
+  background: var(--art-ground);
+  box-shadow: 0 0 0 1px var(--art-edge);
+}
+.logo img { inline-size: 76%; block-size: 76%; object-fit: contain; }
+
+/* Nothing travels, jumps or shakes: the edge stays lit and glows slowly, and the words are the same. */
+@media (prefers-reduced-motion: reduce) {
+  .fill::before { transition: none; }
+  .light rect { stroke-dasharray: none; animation-name: glow; animation-duration: 2.4s; }
+  .face[data-is="failed"] .say { animation: none; }
+}

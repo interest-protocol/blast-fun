@@ -2,20 +2,29 @@
 
 import { useState, type ReactNode } from "react";
 import { Collapsible } from "@base-ui/react/collapsible";
-import { DisclosureButton } from "./Button";
+import { DisclosureButton } from "./kit/DisclosureButton.tsx";
 import styles from "./Disclosure.module.css";
 
 export function Disclosure({
   title,
   children,
   onOpenChange,
-}: Readonly<{ title: string; children: ReactNode; onOpenChange?: (open: boolean) => void }>) {
+  keepMounted = false,
+  size = "lg",
+  flush = false,
+}: Readonly<{
+  title: string; children: ReactNode; keepMounted?: boolean; onOpenChange?: (open: boolean) => void;
+  /** `md`: a quieter row for secondary facts inside a card, such as payout rules. */
+  size?: "md" | "lg";
+  /** No side padding: the label, the chevron and the content line up with the card's own rows above. */
+  flush?: boolean;
+}>) {
   const [open, setOpen] = useState(false);
   return (
     <Collapsible.Root open={open} onOpenChange={(next) => { setOpen(next); onOpenChange?.(next); }}>
-      <Collapsible.Trigger render={<DisclosureButton aria-label={title} variant="ghost" size="lg">{title}</DisclosureButton>} className={styles.trigger} />
-      <Collapsible.Panel className={styles.panel} inert={!open}>
-        <div className={styles.content}>{children}</div>
+      <Collapsible.Trigger render={<DisclosureButton aria-label={title} variant="ghost" size={size}>{title}</DisclosureButton>} className={styles.trigger} data-flush={flush || undefined} />
+      <Collapsible.Panel keepMounted={keepMounted} className={styles.panel} inert={!open}>
+        <div className={styles.content} data-flush={flush || undefined}>{children}</div>
       </Collapsible.Panel>
     </Collapsible.Root>
   );

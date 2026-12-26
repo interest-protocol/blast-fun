@@ -8,7 +8,8 @@ import {
 } from "@blast/core/modules/social/contracts/coin-names.ts";
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
-import { PAYMENT_SETTLES_WITHIN_MS, recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
+import { recordedPayment } from "@blast/server/modules/social/promotions/orders.ts";
+import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 
 /**
  * The coin-name orders (`mission_control_coin_name`, migration 0220; 0233 says

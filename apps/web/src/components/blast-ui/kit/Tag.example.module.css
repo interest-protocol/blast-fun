@@ -1,0 +1,19 @@
+/*
+ * The board's lane: rows on the list card (k-card list), inside a horizontal pager that scrolls,
+ * so the browser draws their text on its own layer with greyscale smoothing. The layer hint gives
+ * the example the same text rendering; the card gives the translucent HOT tag the same surface.
+ */
+.lane {
+  padding: 8px 16px;
+  will-change: transform;
+}
+
+/* A plain strip to lay pieces side by side. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  will-change: transform;
+}

@@ -135,7 +135,7 @@ test("R3-40-AC-2: a USDC sale's figures keep the dollar rules and name the coin;
   assert.equal(qm(USDC, dollars("184221.00")), "184,221 USDC");
   assert.equal(qm(USDC, dollars("10.00"), 0), "10 USDC");
   assert.equal(qm(USDC, dollars("10.50"), 2), "10.50 USDC");
-  assert.equal(qm(USDC, dollars("-10.50"), 2), "-10.50 USDC", "a negative figure keeps its sign, not the dollar sign");
+  assert.equal(qm(USDC, dollars("-10.50"), 2), "\u221210.50 USDC", "a negative figure keeps its sign (U+2212), not the dollar sign");
   assert.equal(qp(USDC, { usd: "0.000556", quote: "0.000556" }), "$0.000556");
   assert.equal(qm(USDC, { usd: null, atoms: "10000000" }), null);
   assert.deepEqual(quoteOf({ quote_symbol: "SUI", quote_decimals: 9 }), SUI);

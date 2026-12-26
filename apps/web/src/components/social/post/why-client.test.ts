@@ -116,24 +116,24 @@ test("a wallet-session viewer sends no Authorization header, only the same-origi
 
 test("every refusal the card can meet has its own words, and the toasts are the design's", () => {
   const refusal = (code: string) => ({ status: "refused", code, retryAfterSeconds: null }) as const;
-  assert.equal(deleteWhyFailureMessage(refusal("not_author")), "Only the author can delete this why. Code: not_author.");
-  assert.equal(deleteWhyFailureMessage(refusal("why_removed")), "The Blast team removed this why. Code: why_removed.");
-  assert.equal(deleteWhyFailureMessage(refusal("not_found")), "This why is no longer shown. Code: not_found.");
-  assert.equal(deleteWhyFailureMessage(refusal("rate_limited")), "You’ve changed a lot of whys. Try again later. Code: rate_limited.");
-  assert.equal(deleteWhyFailureMessage(refusal("unauthorized")), "Sign in again to delete your why. Code: unauthorized.");
-  assert.equal(deleteWhyFailureMessage(refusal("teapot")), "Couldn’t delete your why. Try again. Code: request_failed.");
-  assert.equal(deleteWhyFailureMessage({ status: "error" }), "Couldn’t delete your why. Check your connection and try again. Code: request_failed.");
+  assert.equal(deleteWhyFailureMessage(refusal("not_author")), "Only the author can delete this thesis. Code: not_author.");
+  assert.equal(deleteWhyFailureMessage(refusal("why_removed")), "The Blast team removed this thesis. Code: why_removed.");
+  assert.equal(deleteWhyFailureMessage(refusal("not_found")), "This thesis is no longer shown. Code: not_found.");
+  assert.equal(deleteWhyFailureMessage(refusal("rate_limited")), "You’ve changed a lot of theses. Try again later. Code: rate_limited.");
+  assert.equal(deleteWhyFailureMessage(refusal("unauthorized")), "Sign in again to delete your thesis. Code: unauthorized.");
+  assert.equal(deleteWhyFailureMessage(refusal("teapot")), "Couldn’t delete your thesis. Try again. Code: request_failed.");
+  assert.equal(deleteWhyFailureMessage({ status: "error" }), "Couldn’t delete your thesis. Check your connection and try again. Code: request_failed.");
 
-  assert.equal(reportWhyFailureMessage(refusal("cannot_report_self")), "You can’t report your own why. Code: cannot_report_self.");
-  assert.equal(reportWhyFailureMessage(refusal("not_found")), "This why is no longer shown. Code: not_found.");
-  assert.equal(reportWhyFailureMessage(refusal("rate_limited")), "You’ve reported a lot of whys. Try again later. Code: rate_limited.");
-  assert.equal(reportWhyFailureMessage(refusal("unauthorized")), "Sign in again to report this why. Code: unauthorized.");
+  assert.equal(reportWhyFailureMessage(refusal("cannot_report_self")), "You can’t report your own thesis. Code: cannot_report_self.");
+  assert.equal(reportWhyFailureMessage(refusal("not_found")), "This thesis is no longer shown. Code: not_found.");
+  assert.equal(reportWhyFailureMessage(refusal("rate_limited")), "You’ve reported a lot of theses. Try again later. Code: rate_limited.");
+  assert.equal(reportWhyFailureMessage(refusal("unauthorized")), "Sign in again to report this thesis. Code: unauthorized.");
   assert.equal(reportWhyFailureMessage(refusal("teapot")), "Couldn’t send your report. Try again. Code: request_failed.");
   assert.equal(reportWhyFailureMessage({ status: "error" }), "Couldn’t send your report. Check your connection and try again. Code: request_failed.");
 
   // The report's answer is the same whether it stored a row or found one (§3.7).
   assert.equal(WHY_REPORTED_TOAST, "Thanks. The Blast team will review it.");
-  assert.equal(WHY_DELETED_TOAST, "Why deleted");
+  assert.equal(WHY_DELETED_TOAST, "Thesis deleted");
   // T-021's words are untouched.
-  assert.equal(addWhyFailureMessage(refusal("why_has_link")), "Links aren’t allowed in a why. Code: why_has_link.");
+  assert.equal(addWhyFailureMessage(refusal("why_has_link")), "Links aren’t allowed in a thesis. Code: why_has_link.");
 });

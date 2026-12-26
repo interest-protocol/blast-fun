@@ -9,6 +9,8 @@ import { sessions } from "../../../../test/fixtures/launchpad/trade/session-fixt
 const hostFixtureUrl = `data:text/javascript,${encodeURIComponent(`import {useState} from ${JSON.stringify(import.meta.resolve("react"))}; let mounts = 0; export const CoinsHost = props => { const [instance] = useState(() => ++mounts); return JSON.stringify({...props, instance}); };`)}`;
 const fixtureUrl = import.meta.resolve("../../../../test/fixtures/launchpad/trade/session-fixture.tsx");
 registerHooks({ resolve(specifier, context, next) {
+  // Match the App Router. Plain Node resolves next/dynamic to the Pages Router.
+  if (specifier === "next/dynamic") return { shortCircuit: true, url: import.meta.resolve("next/dist/shared/lib/app-dynamic.js") };
   if (specifier === "./CurveTradeProvider" && context.parentURL?.endsWith("/trade/CoinTrade.tsx")) return { shortCircuit: true, url: fixtureUrl };
   if (specifier === "#web/components/social/coins/CoinsHost.tsx" && context.parentURL?.endsWith("/trade/CoinTrade.tsx")) return { shortCircuit: true, url: hostFixtureUrl };
   if (specifier === "next/navigation") return { shortCircuit: true, url: "data:text/javascript,export const useRouter = () => ({ refresh() {} }); export const usePathname = () => '/coin/fixture';" };
@@ -17,14 +19,14 @@ registerHooks({ resolve(specifier, context, next) {
 const dom = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { CoinTradeExecution, CoinTrade } = await import("./CoinTrade");
+const { CoinTradeExecution, CoinTrade } = await import("./CoinTradeEntry");
 const { CoinExecution } = await import("../coin/CoinExecution");
 
 const config = { network: "mainnet" as const, mode: "production" as const, baseUrl: "http://127.0.0.1:1", manifest: BLAST_DEPLOYMENTS.mainnet! };
 const connection = { nonce: "", privyAppId: null, migrationPosition: null };
 const page = (availability: CoinPage["availability"]) => ({ launchId: "0x1", fresh: { status: "unavailable", reason: "Fixture read" }, curve: { state: "unavailable", reason: "Fixture read" }, coin: { state: "unavailable", reason: "Fixture read" }, availability }) as CoinPage;
 
-test("a degraded refresh and a lifecycle change preserve an ambiguous digest and block replacement sessions", async () => {
+test("a degraded refresh and a lifecycle change keep the form that looks for a lost buy, and block replacement sessions", async () => {
   const container = dom.document.createElement("div");
   dom.document.body.appendChild(container);
   const root = createRoot(container);
@@ -38,18 +40,16 @@ test("a degraded refresh and a lifecycle change preserve an ambiguous digest and
     await render({ kind: "curve" });
     const first = sessions[0]!;
     await act(async () => first.buy.ambiguous());
-    assert.match(container.textContent!, /retained-fixture-digest/);
+    assert.match(container.textContent!, /Checking your last buy/);
     await render({ kind: "unverified", reason: "Node did not answer" });
-    assert.match(container.textContent!, /retained-fixture-digest/);
+    assert.match(container.textContent!, /Checking your last buy/);
     await render({ kind: "curve" });
     assert.equal(sessions.length, 1, "recovery uses the original controllers");
-    assert.match(container.textContent!, /retained-fixture-digest/);
+    assert.match(container.textContent!, /Checking your last buy/);
     await render({ kind: "venue", poolKey: "bluefin:0x2", route: { venue: "bluefin", tickSpacing: 60, feeRate: 3000n, supported: true, reason: null } });
-    assert.match(container.textContent!, /retained-fixture-digest/);
+    assert.match(container.textContent!, /Checking your last buy/);
     assert.equal(container.querySelectorAll("[data-coin-trade]").length, 1, "one reconciliation rail survives migration");
-    const recheck = Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Check transaction")!;
-    await act(async () => recheck.click());
-    assert.deepEqual(first.buy.counts(), { rechecks: 1, submissions: 0 });
+    assert.equal(first.buy.counts().submissions, 0);
     assert.equal(sessions.length, 1);
   } finally {
     await act(async () => root.unmount());

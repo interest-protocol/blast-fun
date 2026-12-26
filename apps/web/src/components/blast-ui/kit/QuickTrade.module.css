@@ -1,0 +1,256 @@
+/* The board keeps both actions inside the existing row or image. */
+.row { container: quick-trade-row / inline-size; }
+
+/* Keep the cap and change together above the horizontal trade buttons.
+   The row link keeps the rest of the 72px surface, including the quote. */
+:global([data-blast-ui]) .dock > :global(.k-qbo.row.lr-qbo) {
+  top: auto;
+  bottom: .5rem;
+  padding: 0;
+  background: none;
+  mask-image: none;
+  transition-duration: 0s;
+}
+/* `.room`: Buy mode takes the buttons away and the figures stay where they were.
+   Measure the same two figures in both states. The hidden sizing text
+   occupies the left column while the visible cap is right aligned at rest. */
+:global([data-blast-ui]) :is(.dock, .room) :global(.lr-end) {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  justify-content: end;
+  justify-items: end;
+  align-items: baseline;
+  column-gap: .5rem;
+  min-inline-size: 4.5rem;
+}
+:global([data-blast-ui]) :is(.dock, .room) :global(.lr-end)[data-cap][data-change="true"]::before {
+  content: attr(data-cap);
+  visibility: hidden;
+  grid-area: 1 / 1;
+  line-height: 1.25rem;
+}
+:global([data-blast-ui]) :is(.dock, .room).row :global(.lr-end) {
+  min-inline-size: 7rem;
+}
+:global([data-blast-ui]) :is(.dock, .room) :global(.lr-mc) {
+  grid-area: 1 / 1 / 2 / -1;
+}
+:global([data-blast-ui]) :is(.dock, .room) :global(.k-delta) {
+  grid-area: 2 / 2;
+}
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"], [aria-busy="true"])) :global(.lr-end) {
+  align-self: flex-start;
+  padding-block-start: .25rem;
+}
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"], [aria-busy="true"])) :global(.lr-end)[data-change="true"] > :global(.lr-mc) {
+  grid-column: 1;
+}
+:global([data-blast-ui]) .dock:is(:hover, :focus-within, :has([aria-expanded="true"], [aria-busy="true"])) :global(.k-delta) {
+  grid-row: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :global([data-blast-ui]) .dock:is(:hover, :focus-within) > :global(.k-qbo.row.lr-qbo) {
+    transition-duration: var(--t1);
+  }
+}
+
+/* An open Sell menu or a trade on its way keeps the actions on screen after the pointer leaves, so the
+   spinner stays where it was pressed until the trade settles (Jose, 2026-12-17). */
+:global([data-blast-ui]) :is(.row, .dock) > :global(.k-qbo):has([aria-expanded="true"], [aria-busy="true"]),
+:global([data-blast-ui]) .pair:has([aria-expanded="true"], [aria-busy="true"]),
+:global([data-blast-ui]) .pair:has([aria-expanded="true"], [aria-busy="true"]) > :global(.k-qbuy) {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+.cardImage { container: quick-trade-card / inline-size; }
+
+/* The shared height and inset edge keep the two faces aligned. A row's `.dock` and a card's `.pair`
+   get these states whether or not a Sell sits beside the Buy, so a lone Buy matches a paired one. */
+:global([data-blast-ui]) :is(.dock > :global(.k-qbo), .pair) > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)) {
+  height: var(--quick-trade-height, 2rem);
+  box-shadow: inset 0 0 0 1px var(--trade-contrast-edge, var(--ink-tint-8));
+  transform: none;
+  filter: none;
+}
+
+.portfolio {
+  composes: pair;
+  --quick-trade-height: 2.25rem;
+  min-inline-size: 0;
+}
+[data-blast-ui] .portfolio.portfolio > :global(.k-qbuy.ct-bolt) {
+  flex: 1;
+  padding-inline: 0.5rem;
+  margin: 0;
+}
+
+.card {
+  composes: pair;
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+}
+
+:is(.dock > :global(.k-qbo), .pair) > :global(.k-qbuy) { --trade-accent-20: var(--pink-text-on-track-20); --trade-accent-28: var(--pink-text-on-track-28); }
+:is(.dock > :global(.k-qbo), .pair) > :global(.k-btn) { --trade-accent-20: var(--down-on-track-20); --trade-accent-28: var(--down-on-track-28); }
+
+:global([data-blast-ui]) :is(.dock > :global(.k-qbo), .pair) > :global(.k-btn)::before {
+  opacity: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  :global([data-blast-ui]) :is(.dock > :global(.k-qbo), .pair) >
+    :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):hover {
+    background: var(--trade-accent-20);
+    box-shadow: inset 0 0 0 1px var(--trade-contrast-edge, var(--ink-tint-16));
+  }
+}
+
+:global([data-blast-ui]) :is(.dock > :global(.k-qbo), .pair) >
+  :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):not(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):is(:active, [aria-expanded="true"]) {
+  background: var(--trade-accent-28);
+  box-shadow: inset 0 0 0 1px var(--trade-contrast-edge, var(--ink-tint-24));
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-contrast: more) {
+  :is(.dock > :global(.k-qbo), .pair) { --trade-contrast-edge: var(--ink); }
+}
+
+:global([data-blast-ui]) :is(.row, .card) :global(.k-qbuy) {
+  min-inline-size: 2rem;
+  padding-inline: .5rem;
+}
+
+@container quick-trade-row (width < 16rem) {
+  .row [data-form="desktop"] { min-inline-size: 0; }
+  .row [data-form="desktop"] > span { display: none; }
+}
+
+@container quick-trade-card (width < 9rem) {
+  .card [data-form="desktop"] { min-inline-size: 0; }
+  .card [data-form="desktop"] > span { display: none; }
+}
+
+/*
+ * The ⚡ quick buy (and a holder's Sell), always showing on the top right: a 28 px dark glass chip
+ * with a hairline edge. On touch the kit centres a 44 px hit area on each button.
+ */
+[data-blast-ui] .actions.actions {
+  /* A lone Buy sits where a paired one does, not on the text line of a block. */
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  inset: .5rem .5rem auto auto;
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+  --quick-trade-height: 1.75rem;
+  --trade-contrast-edge: var(--art-edge);
+}
+[data-blast-ui] .actions.actions > :global(.k-qbuy.ct-bolt) {
+  opacity: 1;
+  transform: none;
+  border-radius: 62.4375rem;
+  padding-inline: .5rem;
+  gap: .25rem;
+  /* Keep the shared hover and press states dark under the light amount. */
+  --trade-accent-20: var(--art-edge);
+  --trade-accent-28: var(--art-ground);
+  color: var(--on-art);
+  background: var(--art-85);
+  font-size: .75rem;
+  font-weight: 500;
+}
+[data-blast-ui] .actions.actions > :global(.k-btn) { border-radius: 62.4375rem; }
+/* A dark ring inside a white one, so the keyboard's place shows on any picture in any theme, also while pointed at or open. */
+[data-blast-ui] .pair.actions.actions > :is(:global(.k-qbuy.ct-bolt), :global(.k-btn)):focus-visible {
+  outline: .125rem solid var(--on-art);
+  outline-offset: .125rem;
+  box-shadow: 0 0 0 .125rem var(--art-ground);
+}
+/* A Buy that cannot fire (unaffordable, disabled or in flight) keeps the chip face on press. */
+[data-blast-ui] .actions.actions > :global(.k-qbuy.ct-bolt):is(:disabled, [aria-disabled="true"], [aria-busy="true"], [data-unavailable]):active { background: var(--art-85); }
+
+/* Phone row actions keep a 44px hit area around the smaller visible face. */
+[data-blast-ui] .phoneActions.phoneActions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb)) {
+  position: relative;
+  isolation: isolate;
+  inset: auto;
+  margin: 0;
+  height: auto;
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  padding-inline: .25rem;
+  font-size: .75rem;
+  font-weight: 600;
+  background: none;
+  box-shadow: none;
+}
+
+[data-blast-ui] .phoneActions.phoneActions :is(:global(.k-btn[data-card]), :global(.k-qbuy.m-qb))::before {
+  content: "";
+  position: absolute;
+  inset: .375rem 0;
+  z-index: -1;
+  background: var(--ink-on-card-10);
+  box-shadow: inset 0 0 0 1px var(--hair-2);
+  border-radius: var(--rd-m);
+  opacity: 1;
+}
+
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) {
+  grid-column: 2;
+  max-inline-size: 100%;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb)::before { background: var(--chip); }
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb)::after { content: none; }
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) {
+  color: var(--pink-text);
+}
+[data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true])::before {
+  background: var(--pink-text-on-card-12);
+  box-shadow: inset 0 0 0 1px var(--pink-line);
+}
+
+@media (width < 22.5rem) {
+  [data-blast-ui] .phoneActions.phoneActions > :global(.k-qbuy.m-qb) { padding-inline: .125rem; }
+}
+
+[data-phone-home] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true]) { color:var(--up); }
+[data-phone-home] .phoneActions.phoneActions > :global(.k-qbuy.m-qb):not([data-unavailable]):not([aria-busy=true])::before {
+  background:var(--up-soft); box-shadow:inset 0 0 0 1px var(--buy-edge); inset-block:.5rem;
+}
+[data-phone-home] .phoneActions.phoneActions :global(.k-btn[data-card]) { color:var(--down); }
+[data-phone-home] .phoneActions.phoneActions :global(.k-btn[data-card])::before {
+  background:var(--down-soft); box-shadow:inset 0 0 0 1px var(--sell-edge); inset-block:.5rem;
+}
+
+[data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-qbuy):not([data-unavailable]) {
+  --trade-accent-20:var(--home-up-hover);
+  --trade-accent-28:var(--home-up-press);
+  color:var(--up); background:var(--home-up-rest); box-shadow:inset 0 0 0 1px var(--buy-edge);
+}
+[data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-btn) {
+  color:var(--down); background:var(--home-down-rest); box-shadow:inset 0 0 0 1px var(--sell-edge);
+}
+[data-density=focus] .dock > :global(.k-qbo.row.lr-qbo) { bottom:.25rem; }
+@media (prefers-reduced-motion:no-preference) {
+  [data-desktop-home] .dock:is(:hover,:focus-within) :global(.lr-end) { animation: quote-in var(--t1) var(--ease-std); }
+}
+@keyframes quote-in { from { transform:translateY(.375rem); } }
+
+[data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-btn) {
+  --trade-accent-20:var(--home-down-hover);
+  --trade-accent-28:var(--home-down-press);
+}
+[data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-qbuy)[data-unavailable] { background:var(--track); }
+[data-desktop-home] .dock:is(:hover, :focus-within, :has([aria-expanded=true],[aria-busy=true])) [data-signals] {
+  visibility:hidden;
+}
+[data-desktop-home] .dock > :global(.lr-qbo) > :global(.k-qbuy) svg { color:inherit; }

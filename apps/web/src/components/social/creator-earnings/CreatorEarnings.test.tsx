@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
+import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom } from "../../../../test/fixtures/social/test-dom.ts";
 import type { CreatorEarning } from "@blast/core/modules/social/contracts/creator-earnings.ts";
 import type { Claims } from "../claim/use-claims";
@@ -81,34 +82,22 @@ test("amounts retain precision, distinguish tiny positives, and mark only approx
   assert.equal(earningAmount("0.000000051", false, true), "0.000000051");
 });
 
-test("details preserve exact balances and expansion during refresh, including privacy masking", async () => {
+test("each launch shows only what can be collected or claimed, no Details; a refresh keeps it; the eye masks it", async () => {
   const { container, update } = await render();
   assert.doesNotMatch(
     container.textContent!,
-    /Claim creator allocations|Amounts estimated|Collected so far/,
+    /Claim creator allocations|Amounts estimated|Collected so far|Details|Fee share/,
   );
-  const disclosure = container.querySelector<HTMLButtonElement>(
-    '[aria-label="CC earnings details"]',
-  )!;
-  const details = document.getElementById(disclosure.getAttribute("aria-controls")!)!;
-  assert.equal(details.hidden, true);
-  assert.match(container.textContent!, /<0.000001 CC/);
-  await act(async () => disclosure.click());
-  assert.equal(disclosure.getAttribute("aria-expanded"), "true");
-  assert.equal(details.hidden, false);
-  assert.match(details.textContent!, /Fee share45%/);
-  assert.doesNotMatch(details.textContent!, /Collect distributes|Available fees are your wallet/);
-  assert.match(details.textContent!, /495,176.06706 CC/);
-  assert.match(details.textContent!, /0.000000051 CC/);
+  assert.equal(container.querySelector('[aria-label="CC earnings details"]'), null);
+  assert.match(wordsOf(container), /<0.000001 CC/);
   await update({ ...base, refreshing: true });
-  assert.equal(disclosure.getAttribute("aria-expanded"), "true");
   assert.equal(
     container
       .querySelector('[aria-label="Refreshing creator earnings"]')!
       .getAttribute("aria-busy"),
     "true",
   );
-  assert.equal(details.hidden, false);
+  assert.match(wordsOf(container), /<0.000001 CC/);
   await update({ ...base, refreshFailed: true });
   assert.match(
     container.querySelector('[role="alert"]')!.textContent!,
@@ -141,7 +130,7 @@ test("collection keeps a stable pending action, prevents repeats, and recovers a
   const { container, targets, update } = await render();
   const collect = () =>
     container.querySelector<HTMLButtonElement>('[data-claim="collect_fees"]')!;
-  assert.equal(collect().textContent, "Collect");
+  assert.equal(collect().textContent, "Claim");
   await act(async () => collect().click());
   assert.equal(targets.length, 1);
 
@@ -150,7 +139,7 @@ test("collection keeps a stable pending action, prevents repeats, and recovers a
   assert.equal(collect().getAttribute("aria-disabled"), "true");
   assert.ok(
     collect().querySelector(
-      '[role="status"][aria-label="Collecting fees · Collect CC trading fees"]',
+      '[role="status"][aria-label="Claiming · Claim CC trading fees"]',
     ),
   );
   const visible = collect().cloneNode(true) as HTMLElement;
@@ -168,7 +157,7 @@ test("collection keeps a stable pending action, prevents repeats, and recovers a
     code: "service_unavailable",
     message: "Nothing was claimed. Try again.",
   });
-  assert.equal(collect().textContent, "Collect");
+  assert.equal(collect().textContent, "Claim");
   assert.equal(collect().getAttribute("aria-busy"), null);
   assert.match(container.querySelector('[role="alert"]')!.textContent!, /Nothing was claimed/);
   await act(async () => collect().click());
@@ -179,7 +168,7 @@ test("collection keeps a stable pending action, prevents repeats, and recovers a
   assert.equal(container.querySelector('[data-claim="collect_fees"]'), null);
   assert.equal(
     container.querySelector('[data-claim-complete="collect_fees"]')!.textContent,
-    "Collected",
+    "Claimed",
   );
   assert.equal(
     container.querySelector<HTMLButtonElement>('button[data-claim-complete="collect_fees"]')!.disabled,
@@ -204,24 +193,25 @@ test("zero and unavailable reads remain distinct, with local actionable failure 
     earnings: [{ ...row, collect: null, residuals: null, collection_status: "empty" }],
   });
   const zeroAmounts = container.querySelector('[class="value"]')!;
-  assert.match(zeroAmounts.textContent!, /0 CC/);
-  assert.match(zeroAmounts.textContent!, /0 SUI/);
-  assert.match(container.textContent!, /Nothing to claim/);
+  assert.match(wordsOf(zeroAmounts), /0 CC/);
+  assert.match(wordsOf(zeroAmounts), /0 SUI/);
+  // No leftovers: the row is left out rather than saying so.
+  assert.doesNotMatch(container.textContent!, /Launch leftovers/);
   const collect = container.querySelector<HTMLButtonElement>('[data-claim="collect_fees"]')!;
-  assert.equal(collect.textContent, "Collect");
+  assert.equal(collect.textContent, "Claim");
   assert.equal(collect.disabled, true);
   assert.equal(container.querySelector('[data-claim="claim_residuals"]'), null);
   await update(base, false, { state: "idle" });
   assert.equal(collect.disabled, false, "collection becomes available when fees arrive");
   await update({ ...base, status: "loading", earnings: [] });
   assert.ok(container.querySelector('[aria-label="Loading creator earnings"]'));
-  assert.doesNotMatch(container.textContent!, /Nothing to claim|0 CC/);
+  assert.doesNotMatch(wordsOf(container), /Nothing to claim|0 CC/);
 });
 
-test("fee help remains available and Collect preserves its vault binding without the removed copy", async () => {
+test("fee help remains available and Claim preserves its vault binding without the removed copy", async () => {
   const { container, targets } = await render();
   const collect = container.querySelector<HTMLButtonElement>(
-    '[aria-label="Collect CC trading fees"]',
+    '[aria-label="Claim CC trading fees"]',
   )!;
   assert.doesNotMatch(container.textContent!, /Collect distributes fees to all recipients/);
   assert.equal(collect.getAttribute("aria-describedby"), null);
@@ -243,7 +233,7 @@ test("read loading uses a pending panel and pagination keeps existing earnings",
   const visibleText = () => {
     const copy = container.cloneNode(true) as HTMLElement;
     copy
-      .querySelectorAll('[aria-hidden="true"], [hidden], .sr-only')
+      .querySelectorAll('[aria-hidden="true"], [hidden], .sr-only, .srOnly')
       .forEach((node) => node.remove());
     return copy.textContent!;
   };
@@ -260,7 +250,7 @@ test("read loading uses a pending panel and pagination keeps existing earnings",
   assert.match(visibleText(), /Creator coin/);
   assert.ok(container.querySelector('[aria-label="Loading creator earnings"]'));
   const more = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-    (button) => button.textContent === "Load more",
+    (button) => button.textContent.includes("Load more"),
   )!;
   assert.equal(more.disabled, true);
   assert.equal(more.getAttribute("aria-busy"), "true");

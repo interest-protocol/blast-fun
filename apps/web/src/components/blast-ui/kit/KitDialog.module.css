@@ -1,0 +1,4 @@
+/* The way back hangs out of the head as Close does, so both stand on the title's line. */
+.back { display: flex; margin-block: -.25rem; }
+/* A touch screen wider than a phone keeps the small Close beside the large arrow. */
+@media (width > 760px) and (pointer: coarse) { .back { margin-block: -.5rem; } }

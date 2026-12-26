@@ -1,8 +1,23 @@
+/*
+ * Design-system rule 20: a skeleton waits the loading delay (--t4, 300 ms) before it is drawn, so a
+ * fast answer never flashes one. Only its fill waits: the shape holds the content's space from the first
+ * frame, and its accessible name is there at once. The fill is a tint of the ink, so it shows on a
+ * page, a card, a raised tile and a chip alike: `--chip` is the raised tile's own colour in some palettes.
+ */
+.text,
+.box {
+  animation: skeleton-wait 0s var(--loading-delay, 300ms) both;
+}
+
+@keyframes skeleton-wait {
+  from { background-color: transparent; }
+}
+
 .text {
   display: inline-block;
   max-width: 100%;
   border-radius: 0.25rem;
-  background: var(--chip);
+  background: var(--ink-tint-10);
   color: transparent !important;
   font-size: inherit !important;
   line-height: inherit;
@@ -10,14 +25,16 @@
   user-select: none;
   overflow: hidden;
   white-space: nowrap;
+  /* Lines on top of each other read as lines, not as one block. Only the paint shrinks, never the space. */
+  clip-path: inset(0.125rem 0 round 0.25rem);
 }
 
 /* A block of the final content's size; the caller's class gives width and height. */
 .box {
   display: block;
   max-width: 100%;
-  border-radius: var(--r-inner);
-  background: var(--chip);
+  border-radius: var(--rd-s);
+  background: var(--ink-tint-10);
 }
 
 

@@ -3,6 +3,9 @@
 A failed action says what happened and what the user can do next. It keeps its error code and
 request reference where support can find them.
 
+On a page the reader sees only the sentence and its next step. The code and the reference stay
+off screen, and a toast leaves them out of the spoken text too.
+
 ## Backend convention
 
 - Answer with a stable public `error.code`, a fixed safe `error.message` and the right status.

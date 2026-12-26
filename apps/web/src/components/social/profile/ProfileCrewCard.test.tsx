@@ -22,13 +22,15 @@ const { SocialViewerProvider } = await import("../SignInGate");
 const { ProfileCrewCard } = await import("./ProfileCrewCard");
 const { renderToStaticMarkup } = await import("react-dom/server");
 
-test("profile loading reserves a crew-card row only when a card is known", () => {
-  for (const identity of [undefined, null, { crew: 123, edition: "countdown", published_card_id: null }]) {
+test("the crew number shows only when a card is known, and opens one only where there is one to see", () => {
+  for (const [identity, own] of [[undefined, true], [null, true], [{ crew: 123, edition: "countdown", published_card_id: null }, true],
+    [{ crew: 123, edition: "countdown", published_card_id: null }, false]] as const) {
     const client = createTestQueryClient();
     if (identity !== undefined) client.setQueryData(cardIdentityKey("kai"), identity);
     try {
-      const html = renderToStaticMarkup(<QueryProvider client={client}><ProfileCrewCard callsign="kai" loading own /></QueryProvider>);
-      assert.equal(/Season Zero/.test(html), Boolean(identity), "unknown and known-absent cards must not invent a row that disappears");
+      const html = renderToStaticMarkup(<QueryProvider client={client}><ProfileCrewCard callsign="kai" own={own} /></QueryProvider>);
+      assert.equal(html.includes("Crew #0123"), Boolean(identity), "unknown and known-absent cards invent no number that disappears");
+      assert.equal(html.includes("<button"), Boolean(identity) && own, "a visitor cannot open a card its owner has not published");
     } finally { client.clear(); }
   }
 });
@@ -81,9 +83,7 @@ test("owners fetch unpublished artwork with their social credentials; visitors s
             <ProfileCrewCard callsign="kai" own={own} />
           </SocialViewerProvider>
         </QueryProvider>));
-        assert.match(container.textContent, /Crew #0123/);
-        assert.match(container.textContent, /Countdown · 1 of 1 card/);
-        const view = Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "View card")!;
+        const view = Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Crew #0123")!;
         view.focus();
         if (own) await checkFailures(view);
         pendingCardRead = new Promise<void>((resolve) => { finishCardRead = resolve; });

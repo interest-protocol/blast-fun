@@ -1,26 +1,28 @@
 "use client";
 
+import { useMotionMode } from "#web/components/ui-libraries/motion-mode.ts";
+import { useReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 import { artworkColors } from "#web/components/blast-ui/artwork-colors.ts";
+import { CoinMedia } from "#web/components/blast-ui/CoinMedia.tsx";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
-import { Segmented } from "#web/components/blast-ui/Segmented.tsx";
+import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { useId, useState, type ClipboardEvent, type DragEvent, type ReactNode } from "react";
 
 import type { CreateDraft } from "@blast/core/web/contracts/create.ts";
-import { SALE_COVER_MAX_BYTES } from "@blast/core/web/contracts/sales.ts";
-import { pctText } from "@blast/core/modules/social/create/model.ts";
-import { SplitBar } from "#web/components/blast-ui/SplitBar.tsx";
-import { DisclosureButton, DisclosureSummary, type ControlSize } from "#web/components/blast-ui/Button.tsx";
-import { FieldGroup, TextField } from "#web/components/blast-ui/TextField.tsx";
+import { pctText } from "@blast/core/lib/format.ts";
+import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
-import { CheckIcon, ImageIcon } from "./create-icons";
+import { CheckIcon, ImageIcon } from "#web/components/blast-ui/Icons.tsx";
 import { cx, createSlots } from "./cx";
-import { COVER_GUIDE, fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
-import { signLabelText, type SignLabel } from "./create-review-model";
+import { fieldText, nameHue, parseField, type FieldType } from "./create-field-model";
+import type { SignLabel } from "./create-review-model";
 import { decimalText, dropDecimal, pasteDecimal } from "#web/lib/decimal-input.ts";
+import { wholeSuiAddressProblem } from "@blast/core/lib/sui/ids.ts";
 import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } from "#web/lib/sui-address-input.ts";
 
 /**
@@ -30,35 +32,6 @@ import { SUI_ADDRESS_PLACEHOLDER, SUI_NAME_LOOKUP_LABEL, useSuiAddressLookup } f
  * diagram.
  */
 
-export function MobilePreview({ children }: Readonly<{ children: ReactNode }>) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-
-  return <>
-    <DisclosureButton
-      aria-controls={id}
-      aria-expanded={open}
-      className={cx(createSlots.previewToggle)}
-      onClick={() => setOpen(!open)}
-      variant="ghost"
-    >Preview</DisclosureButton>
-    <div className={cx("cr-preview-body")} data-open={open || undefined} id={id}>
-      {children}
-    </div>
-  </>;
-}
-
-export function PhoneCoverGuide() {
-  const { width, height, minWidth, minHeight } = COVER_GUIDE;
-  return <div className={cx("cr-cover-guide")}>
-    <span>{`JPG, PNG or WebP, up to ${SALE_COVER_MAX_BYTES / 1_000_000} MB · at least ${minWidth} × ${minHeight} px`}</span>
-    <details>
-      <DisclosureSummary>Cover recommendations</DisclosureSummary>
-      <span>{`${width} × ${height} px (3:1). Keep logos and text inside the safe area.`}</span>
-    </details>
-  </div>;
-}
-
 export type CrInProps = Readonly<{
   path: string;
   type: FieldType;
@@ -67,7 +40,11 @@ export type CrInProps = Readonly<{
   onLeave: (path: string) => void;
   bad: boolean;
   addressError?: string;
+  showLookupError?: boolean;
+  /** What the line under an address says while the address is fine. */
+  addressNote?: ReactNode;
   label: string;
+  required?: boolean;
   placeholder?: string;
   maxLength?: number;
   max?: number;
@@ -77,7 +54,7 @@ export type CrInProps = Readonly<{
   className?: string;
   /** The input's id, for a visible `<label htmlFor>` naming it. */
   id?: string;
-  size?: ControlSize;
+  size?: "md" | "lg";
   /** The id of help text under the field, read with the field. */
   describedBy?: string;
 }>;
@@ -98,14 +75,17 @@ export function CrIn(props: CrInProps) {
   return props.type === "addr" ? <CrAddressIn {...props} /> : <CrStandardIn {...props} />;
 }
 
-function CrAddressIn({ value, onValue, onLeave, addressError, label, path, className, id, size, describedBy }: CrInProps) {
+function CrAddressIn({ value, onValue, onLeave, addressError, addressNote, showLookupError = true, label, required, path, className, id, size, describedBy }: CrInProps) {
   const [longInput, setLongInput] = useState<string | null>(null);
   const text = value === "" ? (longInput ?? "") : String(value);
   const destination = useSuiAddressLookup(text, (address) => {
     setLongInput(null);
     onValue(address);
   });
-  const error = destination.name ? destination.error : addressError;
+  // The draft holds nothing while the text is too long for it, so its own message would ask for an address that is there.
+  const longError = longInput && wholeSuiAddressProblem(longInput);
+  const typedError = addressError && (destination.refusal ?? longError ?? addressError);
+  const error = destination.name ? (showLookupError ? destination.error : null) : typedError;
   const description = [error ? `cr-error-${path}` : null, describedBy].filter(Boolean).join(" ") || undefined;
 
   return <div className={cx(className)}>
@@ -114,6 +94,7 @@ function CrAddressIn({ value, onValue, onLeave, addressError, label, path, class
         aria-describedby={description}
         aria-invalid={!!error || undefined}
         aria-label={label}
+        aria-required={required}
         autoCapitalize="off"
         autoComplete="off"
         data-allocation-address=""
@@ -140,7 +121,7 @@ function CrAddressIn({ value, onValue, onLeave, addressError, label, path, class
       />
       {destination.status === "pending" ? <LoadingIndicator label={SUI_NAME_LOOKUP_LABEL} /> : null}
     </FieldGroup>
-    <CrErr message={error ?? ""} path={path} />
+    <CrMessage help={addressNote}><CrErr message={error ?? ""} path={path} /></CrMessage>
     <span className="sr-only" role="status">{destination.confirmation}</span>
   </div>;
 }
@@ -166,6 +147,7 @@ function CrStandardIn(props: CrInProps) {
         aria-describedby={describedBy}
         aria-invalid={bad || undefined}
         aria-label={label}
+        aria-required={props.required}
         autoComplete="off"
         data-f={path}
         id={props.id}
@@ -177,6 +159,7 @@ function CrStandardIn(props: CrInProps) {
         onChange={(event) => changeField(event.currentTarget, props, textual ? event.currentTarget.value : decimalText(event), raw => { if (!textual) setTyping(raw); })}
         {...(textual ? {} : amountTransfers(props, setTyping))}
         {...fieldTypingAttributes(textual, props.placeholder)}
+        {...(type === "sym" ? { autoCapitalize: "characters", autoCorrect: "off", spellCheck: false } : {})}
         size={props.size}
         value={text}
       />
@@ -185,7 +168,7 @@ function CrStandardIn(props: CrInProps) {
   );
 }
 
-/** An error line under a field (`.cr-err`, `role=status`); empty when the field shows none. */
+/** What is wrong with a field (`.cr-err`, `role=status`); empty when nothing is. It belongs in a `CrMessage`. */
 export function CrErr({ path, message }: Readonly<{ path: string; message: string }>) {
   return (
     <span className={cx("cr-err")} data-err={path} id={`cr-error-${path}`} role="status">
@@ -195,39 +178,68 @@ export function CrErr({ path, message }: Readonly<{ path: string; message: strin
 }
 
 /**
- * A labelled field, as every board draws one: the 13px label over the
- * control, then its help (12px, muted) and its error. With `htmlFor` the
- * label names the control; a group of buttons is named by its own label.
+ * The line under a field. It is always there, whether it says anything or not: its help, or in the help's place
+ * what is wrong (a `CrErr` child). So an error that comes or goes moves nothing on the page.
+ */
+export function CrMessage({ help, helpId, children }: Readonly<{ help?: ReactNode; helpId?: string; children?: ReactNode }>) {
+  return (
+    <span className={cx("cr-msg")}>
+      {children}
+      {help ? <span className={cx("cr-help")} id={helpId}>{help}</span> : null}
+    </span>
+  );
+}
+
+/** Texts that take turns in one place, which stays as tall as the longest. */
+export function OneOf({ shown, texts }: Readonly<{ shown: string; texts: readonly string[] }>) {
+  return <span className={cx("cr-either")}>{[...new Set([...texts, shown])].map((text) => <span aria-hidden={text !== shown} key={text}>{text}</span>)}</span>;
+}
+
+/** The two texts of a choice: only one shows, and choosing moves nothing. */
+export const EitherText = ({ on, yes, no }: Readonly<{ on: boolean; yes: string; no: string }>) => <OneOf shown={on ? yes : no} texts={[yes, no]} />;
+
+/**
+ * A labelled field, as every board draws one: the 13px label (and a quiet `aside` at its end) over the
+ * control, then the line for its help or its error. With `htmlFor` the label names the control; a group
+ * of buttons is named by its own label. A field with neither help nor error keeps no line.
  */
 export function CrField({
   label,
+  aside,
   htmlFor,
   help,
   helpId,
   error,
   className,
   children,
-}: Readonly<{ label: string; htmlFor?: string; help?: ReactNode; helpId?: string; error?: ReactNode; className?: string; children: ReactNode }>) {
+}: Readonly<{ label: string; aside?: ReactNode; htmlFor?: string; help?: ReactNode; helpId?: string; error?: ReactNode; className?: string; children: ReactNode }>) {
+  const name = htmlFor ? <label className={cx("cr-label")} htmlFor={htmlFor}>{label}</label> : <span className={cx("cr-label")}>{label}</span>;
   return (
     <div className={cx("cr-field", className)}>
-      {htmlFor ? <label className={cx("cr-label")} htmlFor={htmlFor}>{label}</label> : <span className={cx("cr-label")}>{label}</span>}
+      {aside === undefined ? name : <span className={cx("cr-label-row")}>{name}<span className={cx("cr-label-aside")}>{aside}</span></span>}
       {children}
-      {help ? <span className={cx("cr-help")} id={helpId}>{help}</span> : null}
-      {error}
+      {help || error ? <CrMessage help={help} helpId={helpId}>{error}</CrMessage> : null}
     </div>
   );
 }
 
-/** A segmented choice (the shared `Segmented`); `stretch` fills its field with equal segments. */
+/** A choice between a few values (the shared `Seg`), filling its field. */
 export function CrSeg<Value extends string | number | boolean>({
   label,
   options,
   value,
   onChange,
   disabled,
-  stretch = true,
-}: Readonly<{ label: string; disabled?: (value: Value) => boolean; options: readonly (readonly [Value, ReactNode])[]; value: Value; onChange: (value: Value) => void; stretch?: boolean }>) {
-  return <Segmented className={cx(createSlots.segment)} label={label} onChange={onChange} optionDisabled={disabled} options={options} stretch={stretch} value={value} />;
+}: Readonly<{ label: string; disabled?: (value: Value) => boolean; options: readonly (readonly [Value, ReactNode])[]; value: Value; onChange: (value: Value) => void }>) {
+  return <Seg
+    aria-label={label}
+    items={options.map(([key, text]) => ({ value: String(key), label: text, disabled: disabled?.(key) }))}
+    onValueChange={(next) => {
+      const picked = options.find(([key]) => String(key) === next);
+      if (picked) onChange(picked[0]);
+    }}
+    value={String(value)}
+  />;
 }
 
 /** An on/off switch (`.switch`, `role=switch`, the System board's 46 × 28): on is ink, never pink. */
@@ -235,7 +247,7 @@ export function CrSwitch({ label, checked, onChange, disabled, controls, path, d
   return <ButtonBase disabled={disabled} data-f={path} aria-describedby={describedBy} aria-controls={controls} aria-checked={checked} aria-label={label} className={cx(createSlots.toggle)} onClick={() => onChange(!checked)} role="switch" />;
 }
 
-export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
+export type CoinMarkSize = "s112" | "s72" | "s56" | "s44" | "s18" | "";
 
 /**
  * The coin's mark (the design's `crMark`): the logo; else a gradient tile
@@ -243,13 +255,15 @@ export type CoinMarkSize = "s112" | "s72" | "s56" | "s50" | "s46" | "s44" | "";
  * tile with an image icon.
  */
 export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDraft, "name">; logo: string | null; size: CoinMarkSize }>) {
-  // One gradient id per mark: the page draws the right column twice (beside the step, and under it below 1220px).
+  // One gradient id per mark: a page can draw more than one.
   const gradient = useId();
-  if (logo) {
+  // Local files can contain raw animation until the server returns the sanitized poster.
+  const mode = useMotionMode();
+  const reduced = useReducedMotion();
+  if (logo && (!logo.startsWith("blob:") || (mode === "Full" && !reduced))) {
     return (
       <span className={cx("mk", size)}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- the uploaded logo, any https host */}
-        <img alt="" src={logo} />
+        <CoinMedia alt="" detail src={logo} />
       </span>
     );
   }
@@ -285,7 +299,7 @@ export function CoinMark({ draft, logo, size }: Readonly<{ draft: Pick<CreateDra
 export function CrTotal({ bps }: Readonly<{ bps: number }>) {
   return bps === 10_000 ? (
     <span className={cx("cr-total ok")}>
-      <CheckIcon />
+      <CheckIcon strokeWidth={2.6} />
       {pctText(bps)}
     </span>
   ) : (
@@ -296,12 +310,15 @@ export function CrTotal({ bps }: Readonly<{ bps: number }>) {
 /**
  * Whether a folded row is open. It opens itself when the page sends the
  * creator to a field inside (`flashNonce` grows) or a field inside shows an
- * error (`errors`, the shown errors' paths, joined); the creator can still
+ * error (`errors`, the shown errors' paths, joined), and stays open once that
+ * is fixed: it never folds under a creator's hands. The creator can still
  * fold it, and a new error opens it again, so an error is never hidden for long.
  */
 export function useFold(errors: string, flashNonce: number, initial = false) {
   const [choice, setChoice] = useState<Readonly<{ open: boolean | null; closedAt: number; closedErrors: string }>>({ open: null, closedAt: 0, closedErrors: "" });
-  const open = flashNonce > choice.closedAt || (errors !== "" && errors !== choice.closedErrors) || (choice.open ?? initial);
+  const sent = flashNonce > choice.closedAt || (errors !== "" && errors !== choice.closedErrors);
+  const open = sent || (choice.open ?? initial);
+  if (sent && !choice.open) setChoice({ ...choice, open: true });
   return { open, toggle: () => setChoice({ open: !open, closedAt: flashNonce, closedErrors: open ? errors : "" }) };
 }
 
@@ -310,40 +327,6 @@ export type Fold = ReturnType<typeof useFold>;
 /** The folded rows of a step: plain rows in one card under its main card, split by hairlines. */
 export function FoldList({ children }: Readonly<{ children: ReactNode }>) {
   return <div className={cx("card cr-card cr-folds")}>{children}</div>;
-}
-
-/**
- * A Review group folded into one row ("Splits · Buyers 45%, pool 30%"):
- * pressing it shows the group's rows. Review never opens a group by itself,
- * so the page fits one phone screen: a group with a missing or wrong value
- * names it in the row instead (`attention`, "Splits · Team wallet missing"),
- * in the attention ink. The form steps still open their folds by themselves.
- */
-export function ReviewFold({ id, title, value, attention, children }: Readonly<{ id: string; title: string; value: ReactNode; attention: string; children: ReactNode }>) {
-  const fold = useFold("", 0);
-  return (
-    <FoldSection fold={fold} id={id} sectionId={id} title={title} value={attention ? <span className={cx("cr-fold-attn")}>{attention}</span> : value}>
-      <div className={cx("cr-group")}><dl>{children}</dl></div>
-    </FoldSection>
-  );
-}
-
-/** The wallet's signatures as one Review row ("Signatures · 3 in your wallet"); pressing it lists them in order. */
-export function SignaturesFold({ id, labels, children }: Readonly<{ id: string; labels: readonly SignLabel[]; children?: ReactNode }>) {
-  const fold = useFold("", 0);
-  return (
-    <FoldSection fold={fold} id={id} sectionId={id} title="Signatures" value={`${labels.length} in your wallet`}>
-      <ol className={cx("cr-signs")}>
-        {labels.map((label, index) => (
-          <li key={signLabelText(label)}>
-            <span aria-hidden="true" className={cx("n", index === 0 && "next")}>{index + 1}</span>
-            <span className={cx("t")}><b><SignLabelText label={label} /></b></span>
-          </li>
-        ))}
-      </ol>
-      {children}
-    </FoldSection>
-  );
 }
 
 /**
@@ -366,23 +349,13 @@ export function FoldSection({ id, sectionId, title, value, fold, children }: Rea
     <section aria-labelledby={heading} className={cx("cr-fold cr-g")} data-sec={id} id={sectionId} tabIndex={-1}>
       <h2 className={cx("cr-fold-h")}>
         <DisclosureButton aria-controls={panel} aria-expanded={fold.open} className={cx(createSlots.foldRow)} onClick={fold.toggle} variant="ghost">
-          <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}>· {value}</span></span>
+          <span className={cx("cr-fold-label")}><span id={heading}>{title}</span> <span className={cx("cr-disclosure-note")}><span className={cx("cr-fold-dot")}>· </span>{value}</span></span>
         </DisclosureButton>
       </h2>
       <Collapse id={panel} open={fold.open}>
         <div className={cx("cr-collapse-body cr-fold-body")}>{children}</div>
       </Collapse>
     </section>
-  );
-}
-
-/** An allocation bar and its total share use one layout in every split card. */
-export function SplitSummary({ parts, bps, error }: Readonly<{ parts: readonly (readonly [number, string, string])[]; bps: number; error?: string }>) {
-  return (
-    <div className={cx("cr-bar-row")}>
-      <SplitBar parts={parts} />
-      {error ? <span className={cx("cr-total bad")}>{error}</span> : <CrTotal bps={bps} />}
-    </div>
   );
 }
 

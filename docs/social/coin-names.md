@@ -9,7 +9,8 @@ rules are on [docs.blast.fun](https://docs.blast.fun/launchpad/coin-names/).
   name is not refunded.
 - Sniping, impersonation and unwanted promotion are handled by revoking and banning, not by
   limiting who can buy.
-- One coin can hold many names. Anyone can buy one for any Blast coin.
+- One coin can hold many names. Anyone can buy one for any Blast coin, and for a coin on
+  Blast's coin list (2026-12-26).
 - Names are paid in SUI. They stay closed until a SUI price is set on the admin website.
 
 ## Refund by hand

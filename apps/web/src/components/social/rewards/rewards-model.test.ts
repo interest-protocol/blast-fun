@@ -13,7 +13,6 @@ import {
   coinTotalText,
   coinValue,
   grandText,
-  moreText,
   payoutLabel,
   payoutSub,
   payoutToast,
@@ -24,7 +23,7 @@ import {
   rewardPayouts,
   rewardsTabSum,
   waitReason,
-  whenText,
+  waitingTotal,
 } from "./rewards-model";
 import { REWARDS_FIXTURE_NOW, rewardsFixture } from "../../../../test/fixtures/social/rewards/rewards-fixture.ts";
 import { PAYOUT_TOAST_MAX_AGE_MS, newPayouts } from "./use-rewards";
@@ -60,11 +59,7 @@ const coin = (
 const price = (usd: string | null) =>
   ({ price_usd: usd }) as SocialPriceHistory;
 
-test("OA-45: times, quotes and both parts read as the gate's", () => {
-  assert.equal(whenText(NOW - 10_000, NOW), "just now");
-  assert.equal(whenText(NOW - 6 * 60_000, NOW), "6 min ago");
-  assert.equal(whenText(NOW - 18 * 3_600_000, NOW), "18 h ago");
-  assert.equal(whenText(NOW - 2 * 86_400_000, NOW), "2 d ago");
+test("OA-45: quotes and both parts read as the gate's", () => {
   assert.equal(quoteText(2.1, "USDC"), "$2.10 USDC");
   assert.equal(quoteText(0.4249, "SUI"), "0.42 SUI");
   assert.equal(
@@ -76,8 +71,6 @@ test("OA-45: times, quotes and both parts read as the gate's", () => {
     waitReason("unpayable"),
     "Couldn’t be sent automatically. Claim it yourself.",
   );
-  assert.equal(moreText(7), "Load more payouts (7)");
-  assert.equal(moreText(23), "Load more payouts (10)");
 });
 
 test("OA-45: a dollar figure only where the coin's and its quote's prices are both known", () => {
@@ -156,9 +149,9 @@ test("OA-46: a coin's line counts rounds, and payouts only when not every round 
     ],
     new Map(),
   );
-  assert.equal(coinSub(kstl!, NOW), "Last 6 h ago · 12 payouts");
-  assert.equal(coinSub(lumn!, NOW), "Last 1 d ago · 7 payouts · 28 rounds");
-  assert.equal(coinSub(unknown!, NOW), "Last 2 d ago · 1 payout");
+  assert.equal(coinSub(kstl!, NOW), "6h ago · 12 payouts");
+  assert.equal(coinSub(lumn!, NOW), "1d ago · 7 payouts");
+  assert.equal(coinSub(unknown!, NOW), "2d ago · 1 payout");
 });
 
 test("OA-45: paid and waiting coins are drawn; owed amounts split by delivery", () => {
@@ -183,6 +176,9 @@ test("OA-45: paid and waiting coins are drawn; owed amounts split by delivery", 
     coins.map((c) => c.symbol),
     ["KSTL", "LUMN"],
   );
+  const priced = { ...coins[0]!, currentUsd: { next: "0.001", received: null, unpayable: null } };
+  assert.equal(waitingTotal([priced], "next"), "<$0.01");
+  assert.equal(waitingTotal([priced, coins[1]!], "next"), null);
   // A zero share draws no line.
   assert.deepEqual(coins[0]!.waiting, {
     next: { coin: 410, quote: 1.02, exactCoin: "410", exactQuote: "1.02" },
@@ -216,15 +212,15 @@ test("OA-46: a payout row names who delivered it only when the wallet claimed it
   );
   assert.equal(orphan, undefined);
   assert.equal(sent!.round, 12);
-  assert.equal(payoutSub(sent!, NOW), "6 h ago");
-  assert.equal(payoutSub(self!, NOW), "6 h ago · Claimed by your wallet");
+  assert.equal(payoutSub(sent!, NOW), "6h ago");
+  assert.equal(payoutSub(self!, NOW), "6h ago · Claimed by your wallet");
   assert.equal(
     payoutLabel(sent!, NOW, false, "Suiscan"),
-    "Kestrel, round 12: 1,254 KSTL · 2.1 USDC, 6 h ago. Sent by Blast. Opens the transaction on Suiscan",
+    "Kestrel, round 12: 1,254 KSTL · 2.1 USDC, 6h ago. Sent by Blast. Opens the transaction on Suiscan",
   );
   assert.equal(
     payoutLabel(self!, NOW, true, "SuiVision"),
-    "Kestrel, round 18: ••••, 6 h ago. Claimed by your wallet. Opens the transaction on SuiVision",
+    "Kestrel, round 18: ••••, 6h ago. Claimed by your wallet. Opens the transaction on SuiVision",
   );
   assert.deepEqual(payoutToast(sent!), {
     title: "You received rewards from KSTL",
@@ -313,7 +309,8 @@ test("quote-only rewards use quote prices and amounts when the sale token has no
   assert.equal(amountsText(view!.received, "KSTL", "USDC"), "+$1.25 USDC");
   assert.deepEqual(coinValue(view!, false), {
     top: "+$1.25 USDC",
-    bottom: "≈ $1.25",
+    // Dollars on top already: no second line repeating them.
+    bottom: "",
   });
 });
 

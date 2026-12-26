@@ -1,18 +1,25 @@
-import type { ShellPreferenceName } from "@blast/core/web/contracts/settings.ts";
-
 import { SHELL_STATUS_DARK, SHELL_STATUS_LIGHT } from "../../lib/site-theme-colors.generated.ts";
 
 /**
- * The shell's preferences (canonical UI §1, tokens.md §1): the
- * theme, the collapsed rail, the collapsed right column, the hidden
- * amounts and the pinned recap. A signed-in account owns them (0175, the
- * settings contract's `shell`), so they follow the reader to their phone; this
- * device keeps a copy in `localStorage` under the prototype's keys, as JSON,
- * which is the pre-paint cache and a visitor's only store. The page root (`[data-blast-ui]`) carries them
+ * The shell's per-device preferences (canonical UI §1, tokens.md §1): the
+ * theme, the hidden amounts and the hidden small balances. They live in `localStorage` under the prototype's keys, as JSON,
+ * and never reach the server. The page root (`[data-blast-ui]`) carries them
  * as data attributes, which the CSS reads; `SHELL_PREFS_BOOT_SCRIPT` sets
- * those attributes before the first paint, so a stored dark theme or a
- * collapsed rail never flashes the default first.
+ * those attributes before the first paint, so a stored theme never flashes
+ * the default first.
  */
+
+/** Every palette by the theme it belongs to; the first of each is what a new visitor gets. */
+export const HOME_PALETTES: Readonly<Record<"dark" | "light", readonly string[]>> = {
+  dark: ["blast", "sui", "solana", "dracula", "night-owl", "cobalt2", "tokyo-night", "one-dark", "monokai", "solarized-dark", "ember"],
+  light: ["sui-coins", "ethereum", "bitcoin"],
+};
+
+/** The saved palette when it belongs to the theme on screen, else that theme's first. `bootShellPrefs` applies the same rule. */
+export function homePalette(saved: string | null, dark: boolean): string {
+  const own = dark ? HOME_PALETTES.dark : HOME_PALETTES.light;
+  return saved !== null && own.includes(saved) ? saved : own[0]!;
+}
 
 export type ThemeSetting = "system" | "light" | "dark";
 
@@ -20,16 +27,10 @@ export const THEME_SETTINGS: readonly ThemeSetting[] = ["system", "light", "dark
 
 export type ShellPrefs = Readonly<{
   theme: ThemeSetting;
-  /** The left rail at 80px (icons over short labels). */
-  railMini: boolean;
-  /** Home's right column folded to its 44px expand button. */
-  asideCollapsed: boolean;
   /** The privacy eye: balances read `••••`. */
   amountsHidden: boolean;
   /** Omit holdings below one whole coin from lists, without changing totals. */
   hideSmallBalances: boolean;
-  /** Home's "Today on Blast" pinned: it sticks to the top while the feed scrolls (FEATURE-MAP §16). */
-  recapPinned: boolean;
 }>;
 
 export type ShellPrefName = keyof ShellPrefs;
@@ -37,41 +38,15 @@ export type ShellPrefName = keyof ShellPrefs;
 /** Storage keys, as the prototype names them. */
 export const SHELL_PREF_KEYS: Readonly<Record<ShellPrefName, string>> = {
   theme: "blast.theme",
-  railMini: "blast.railMini",
-  asideCollapsed: "blast.collapsed",
   amountsHidden: "blast.hideBal",
   hideSmallBalances: "blast.hideSmallBalances",
-  recapPinned: "blast.recapPin",
 };
-
-/** The account field each preference is stored in (`shell` in the settings contract). */
-export const SHELL_PREF_FIELDS: Readonly<Record<ShellPrefName, ShellPreferenceName>> = {
-  theme: "theme",
-  railMini: "rail_mini",
-  asideCollapsed: "aside_collapsed",
-  amountsHidden: "amounts_hidden",
-  hideSmallBalances: "hide_small_balances",
-  recapPinned: "recap_pinned",
-};
-
-/**
- * The preferences a wide window's columns are about: a phone applies none of
- * them, so a desktop's folded rail changes nothing there, and its own
- * (nonexistent) layout never writes over the account's.
- */
-export const SHELL_LAYOUT_PREFS: readonly ShellPrefName[] = ["railMini", "asideCollapsed", "recapPinned"];
-
-/** Below this viewport width a first visit starts with the rail collapsed. */
-export const RAIL_MINI_BELOW_PX = 1400;
 
 /** What the server renders: nothing is known about the device yet. */
 export const DEFAULT_SHELL_PREFS: ShellPrefs = Object.freeze({
-  theme: "system",
-  railMini: false,
-  asideCollapsed: false,
+  theme: "dark",
   amountsHidden: false,
   hideSmallBalances: true,
-  recapPinned: false,
 });
 
 export type PrefStorage = Pick<Storage, "getItem" | "setItem">;
@@ -89,24 +64,14 @@ function isTheme(value: unknown): value is ThemeSetting {
   return value === "system" || value === "light" || value === "dark";
 }
 
-/**
- * The device's preferences. Missing or unreadable values fall back to the
- * defaults; the rail's default is collapsed when `viewportWidth` is under
- * 1400 (a first visit), and the stored choice wins after that.
- */
-export function readShellPrefs(storage: PrefStorage | null, viewportWidth: number): ShellPrefs {
+/** The device's preferences. Missing or unreadable values fall back to the defaults. */
+export function readShellPrefs(storage: PrefStorage | null): ShellPrefs {
   const theme = stored(storage, SHELL_PREF_KEYS.theme);
-  const railMini = stored(storage, SHELL_PREF_KEYS.railMini);
-  const asideCollapsed = stored(storage, SHELL_PREF_KEYS.asideCollapsed);
   const amountsHidden = stored(storage, SHELL_PREF_KEYS.amountsHidden);
-  const recapPinned = stored(storage, SHELL_PREF_KEYS.recapPinned);
   return {
-    theme: isTheme(theme) ? theme : "system",
-    railMini: typeof railMini === "boolean" ? railMini : viewportWidth < RAIL_MINI_BELOW_PX,
-    asideCollapsed: asideCollapsed === true,
+    theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
     amountsHidden: amountsHidden === true,
     hideSmallBalances: stored(storage, SHELL_PREF_KEYS.hideSmallBalances) !== false,
-    recapPinned: recapPinned === true,
   };
 }
 
@@ -127,11 +92,8 @@ export function shellPrefAttributes(prefs: ShellPrefs): Readonly<Record<string, 
   return {
     "data-theme": prefs.theme === "system" ? null : prefs.theme,
     "data-theme-setting": prefs.theme,
-    "data-rail": prefs.railMini ? "mini" : "full",
-    "data-aside": prefs.asideCollapsed ? "collapsed" : "open",
     "data-amounts": prefs.amountsHidden ? "hidden" : "shown",
     "data-small-balances": prefs.hideSmallBalances ? "hidden" : "shown",
-    "data-recap": prefs.recapPinned ? "pinned" : "free",
   };
 }
 
@@ -139,12 +101,9 @@ export function shellPrefAttributes(prefs: ShellPrefs): Readonly<Record<string, 
 export function shellPrefsFromAttributes(read: (name: string) => string | null): ShellPrefs {
   const theme = read("data-theme-setting");
   return {
-    theme: isTheme(theme) ? theme : "system",
-    railMini: read("data-rail") === "mini",
-    asideCollapsed: read("data-aside") === "collapsed",
+    theme: isTheme(theme) ? theme : DEFAULT_SHELL_PREFS.theme,
     amountsHidden: read("data-amounts") === "hidden",
     hideSmallBalances: read("data-small-balances") !== "shown",
-    recapPinned: read("data-recap") === "pinned",
   };
 }
 
@@ -178,11 +137,6 @@ export function restoreThemeColor(doc: Document): void {
   }
 }
 
-/** The account menu's Appearance item: System → Light → Dark → System. */
-export function nextTheme(theme: ThemeSetting): ThemeSetting {
-  return theme === "system" ? "light" : theme === "light" ? "dark" : "system";
-}
-
 /** "System", "Light" or "Dark". */
 export function themeLabel(theme: ThemeSetting): string {
   return theme[0]!.toUpperCase() + theme.slice(1);
@@ -198,6 +152,7 @@ function bootShellPrefs(
   root: HTMLElement,
   storage: PrefStorage | null,
   width: number,
+  palettes: Readonly<Record<"light" | "dark", readonly string[]>>,
   statusColors: Readonly<Record<"light" | "dark", string>>,
 ): void {
   const read = (key: string): unknown => {
@@ -209,8 +164,7 @@ function bootShellPrefs(
     }
   };
   const theme = read("blast.theme");
-  const setting = theme === "light" || theme === "dark" || theme === "system" ? theme : "system";
-  const rail = read("blast.railMini");
+  const setting = theme === "light" || theme === "dark" || theme === "system" ? theme : "dark";
   if (setting === "system") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", setting);
   root.setAttribute("data-theme-setting", setting);
@@ -218,6 +172,13 @@ function bootShellPrefs(
     // The status bar follows the theme from the first paint too (`syncThemeColor`).
     const scheme = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
     const dark = setting === "dark" || (setting === "system" && scheme?.matches === true);
+    // As `homePalette` decides after hydration, so the first paint is the last one.
+    const own = dark ? palettes.dark : palettes.light;
+    let palette: string | null = null;
+    try {
+      palette = storage?.getItem("blast.home.palette") ?? null;
+    } catch { /* Optional storage. */ }
+    root.setAttribute("data-applied-palette", palette !== null && own.includes(palette) ? palette : own[0]!);
     const metas = root.ownerDocument?.querySelectorAll?.('meta[name="theme-color"]') ?? [];
     for (const meta of Array.from(metas) as HTMLMetaElement[]) {
       if (meta.dataset.blastThemeColor === undefined) meta.dataset.blastThemeColor = meta.content;
@@ -225,12 +186,31 @@ function bootShellPrefs(
     }
   };
   applyThemeColor();
-  root.setAttribute("data-rail", (typeof rail === "boolean" ? rail : width < 1400) ? "mini" : "full");
-  root.setAttribute("data-aside", read("blast.collapsed") === true ? "collapsed" : "open");
   root.setAttribute("data-amounts", read("blast.hideBal") === true ? "hidden" : "shown");
   root.setAttribute("data-small-balances", read("blast.hideSmallBalances") !== false ? "hidden" : "shown");
-  root.setAttribute("data-recap", read("blast.recapPin") === true ? "pinned" : "free");
+
+  // A reload can paint the market before React knows whether the account has cards.
+  // Consume the tab's last measurements once, never on a new visit or after a resize.
+  const restoreCoinLayout = () => {
+    try {
+      const raw = window.sessionStorage.getItem("blast.coinLayout");
+      if (!raw) return;
+      window.sessionStorage.removeItem("blast.coinLayout");
+      const navigation = window.performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+      if (navigation?.type !== "reload" || !root.ownerDocument.location.pathname.startsWith("/coin/")) return;
+      const saved = JSON.parse(raw);
+      const age = Date.now() - saved.at;
+      if (saved.width !== width || !Number.isFinite(age) || age < 0 || age > 30_000) return;
+      for (const card of ["position", "orders"]) {
+        const height = saved[card];
+        if (!Number.isFinite(height) || height <= 0 || height > 4096) continue;
+        root.style.setProperty("--coin-" + card + "-height", height + "px");
+        root.setAttribute("data-restore-" + card, "");
+      }
+    } catch { /* Storage can be unavailable or malformed. */ }
+  };
+  restoreCoinLayout();
 }
 
 /** The inline boot script (needs the request's CSP nonce). */
-export const SHELL_PREFS_BOOT_SCRIPT = `(${bootShellPrefs.toString()})(document.currentScript.parentElement,(function(){try{return window.localStorage}catch(e){return null}})(),window.innerWidth,${JSON.stringify(THEME_COLOR)});`;
+export const SHELL_PREFS_BOOT_SCRIPT = `(${bootShellPrefs.toString()})(document.currentScript.parentElement,(function(){try{return window.localStorage}catch(e){return null}})(),window.innerWidth,${JSON.stringify(HOME_PALETTES)},${JSON.stringify(THEME_COLOR)});`;

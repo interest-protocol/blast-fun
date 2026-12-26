@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 
-import { qrMatrix } from "./qr";
+import { qrMatrix } from "#web/lib/qr.ts";
 
 /**
  * Social UI-14: the deposit QR code. The golden rows are the reference

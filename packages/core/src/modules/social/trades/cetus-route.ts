@@ -1,3 +1,4 @@
+import { CETUS_ROUTER_ORIGIN } from "./cetus-origin.ts";
 import { z } from "zod";
 import { isValidSuiAddress, normalizeStructTag, normalizeSuiAddress } from "@mysten/sui/utils";
 
@@ -80,8 +81,7 @@ export const TRADE_ROUTE_MAX_PATHS = 8;
 export const TRADE_ROUTE_TIMEOUT_MS = 4_000;
 /** `SOCIAL_TRADE_PROVIDERS`' default: the two venues Blast sales migrate to, whose swaps need no oracle and no extra pool details. */
 export const DEFAULT_TRADE_PROVIDERS: readonly string[] = Object.freeze(["CETUS", "BLUEFIN"]);
-/** The aggregator's origin: the web CSP's `connect-src` lists it, so the browser's estimate can ask it. */
-export const CETUS_ROUTER_ORIGIN = "https://api-sui.cetus.zone";
+export { CETUS_ROUTER_ORIGIN };
 /** The aggregator API (`@cetusprotocol/aggregator-sdk`'s `DEFAULT_ENDPOINT`). */
 export const CETUS_ROUTER_ENDPOINT = `${CETUS_ROUTER_ORIGIN}/router_v3`;
 /** The SDK version the query names (installed SDK 1.7.3); an upgrade must recheck the query. */

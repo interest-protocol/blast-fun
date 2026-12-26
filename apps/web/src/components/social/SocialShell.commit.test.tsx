@@ -22,7 +22,7 @@ const execution = registerHooks({
       source: `export async function runCommitFor(input) {
         return input.blockers.length
           ? { status: "failed", message: "Nothing was sent.", digest: null }
-          : { status: "sent", amount: input.input.quoteAtoms, digest: input.input.quoteAtoms === "1000000000000" ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj" : "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" };
+          : { status: "sent", amount: input.input.quoteAtoms, digest: input.input.swapQuoteId ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKm" : input.input.quoteAtoms === "1000000000000" ? "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKj" : "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi" };
       }`,
     };
     return nextLoad(url, context);
@@ -57,6 +57,9 @@ test("a homepage presale purchase confirms success through the real shell host, 
     wallet: { address: `0x${"a".repeat(64)}`, signer: "wallet", fee: "wallet", coins: [], as_of_ms: 0 },
   };
   const input = { payWith: "TSUI", pay: 10, quote: 10, usd: 0, why: "", quoteAtoms: "10000000000", paymentSymbol: "TSUI" };
+  // The page the trader buys from: anywhere but the presale's own, the message leads there.
+  Object.assign(globalThis, { window: { location: { pathname: "/" } } });
+  t.after(() => Reflect.deleteProperty(globalThis, "window"));
   const before = sonner.getToasts().length;
   const sent = await host.send(facts, input);
   assert.equal(sent.status, "sent");
@@ -66,20 +69,23 @@ test("a homepage presale purchase confirms success through the real shell host, 
   const message = renderToStaticMarkup(toast.jsx);
   assert.match(message, /Contribution confirmed/);
   assert.match(message, /10 TSUI.*ALON/);
+  assert.match(message, /View presale/);
   assert.match(message, /href="https:\/\/suiscan.xyz\/mainnet\/tx\/4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi"/);
-  assert.equal(toast.duration, 7000);
+  assert.equal(toast.duration, 10_000, "long enough to open the explorer");
   let confirmed = false;
   await host.send(facts, { ...input, pay: 1000, quote: 1000, quoteAtoms: "1000000000000" }, {
-    onConfirmed(receipt) {
-      confirmed = true;
-      assert.equal(receipt.amount, "1,000");
-      assert.equal(receipt.currency, "TSUI");
-      assert.equal(receipt.symbol, "ALON");
-    },
+    onConfirmed() { confirmed = true; },
   });
-  assert.equal(confirmed, true, "a visible purchase receives its persistent receipt");
+  assert.equal(confirmed, true, "the window that sent it hears that it went in");
   assert.equal(sonner.getToasts().length, before + 2, "each confirmed purchase shows one toast");
+  // A routed purchase says what left the wallet and what landed (the sealed min_out), from their atoms, rounded to read.
+  await host.send(facts, { ...input, payWith: "TSUI", pay: 23.538446844, quote: 50.050002345, quoteAtoms: "50050002345", swapQuoteId: "q1.route", paymentSymbol: "SUI", paymentAtoms: "23538446844", paymentDecimals: 9 }, { source: { entryId: "post", through: "Mira" } });
+  assert.equal(sonner.getToasts().length, before + 3);
+  const routedToast = sonner.getToasts().at(-1)!;
+  assert.ok("jsx" in routedToast);
+  const routed = renderToStaticMarkup(routedToast.jsx).replaceAll("&nbsp;", "\u00a0");
+  assert.match(routed, /Paid 23\.54\u00a0SUI → 50\.05\u00a0TSUI · ALON presale · through Mira’s thesis/);
   const refused = await host.send({ ...facts, blockers: ["presale_not_deployed"] }, input);
   assert.equal(refused.status, "refused");
-  assert.equal(sonner.getToasts().length, before + 2, "a refusal must not show success");
+  assert.equal(sonner.getToasts().length, before + 3, "a refusal must not show success");
 });

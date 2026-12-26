@@ -7,7 +7,7 @@ import { SignJWT } from "jose";
 import { createPrivyTokenVerifier } from "@blast/core/lib/privy-adapter/token-verifier.ts";
 import type { SocialAccount } from "@blast/core/modules/social/contracts/me.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
-import { hasPrivySessionCookie, readHeaderSession } from "./header-session.ts";
+import { expectedWallets, hasPrivySessionCookie, readHeaderSession } from "./header-session.ts";
 import { createSocialMeRoute } from "@blast/server/modules/social/accounts/me-route.ts";
 
 const origin = "https://blast.fun";
@@ -16,8 +16,9 @@ const did = "did:privy:pilot";
 const walletToken = "w".repeat(43);
 const keys = generateKeyPairSync("ec", { namedCurve: "P-256" });
 const verificationKey = keys.publicKey.export({ format: "pem", type: "spki" }).toString();
+const avatarUrl = "https://blast.fun/profile.png";
 const account: SocialAccount = {
-  account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "pilot", display_name: "Pilot", avatar_url: null,
+  account_id: "00000000-0000-4000-8000-000000000001", kind: "new", callsign: "pilot", display_name: "Pilot", avatar_url: avatarUrl,
   x_handle: null, verified: false, onboarding: { shown: true, completed: true }, privacy: "private",
   sharing_since_ms: null, 
 };
@@ -68,8 +69,15 @@ test("SSR validates the Privy cookie cryptographically and prefers it to a walle
   assert.equal(result?.session.signedIn, true);
   assert.equal(result?.session.viewer?.accountId, account.account_id);
   assert.equal(result?.session.viewerLoading, false);
+  assert.deepEqual(result?.profileSeed, { sessionIdentity: did, avatarUrl });
+  assert.equal(result?.walletCount, 0);
+  const expected = (cookie: string, read: Awaited<ReturnType<typeof f.read>> = null) => expectedWallets(read, new Request(origin, { headers: { cookie } }));
+  assert.equal(expected(`privy-token=${jwt}`, result), 0, "the read's own count");
+  // The read did not answer in time: a session has at least one wallet, a visitor none.
+  assert.deepEqual([expected("privy-session=t"), expected(`__Host-blast_wallet=${walletToken}`), expected("")], [1, 1, 0]);
   assert.deepEqual(f.calls, [`privy:${did}`]);
-  assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [] } });
+  // The seed carries the additive fields the page asks for: no Blast wallet here, so no main wallet signs.
+  assert.deepEqual(result?.accountSeed, { did, expiresAtMs: expires * 1_000, account: { ...account, wallets: [], main_wallet: null, signing_wallet: null } });
   assert.doesNotMatch(JSON.stringify(result?.session), new RegExp(`${jwt}|${walletToken}|did:privy|sessionId|wallets`));
 });
 
@@ -88,6 +96,7 @@ test("an older backend or unusable proof still supplies the shell session", asyn
     const result = await readHeaderSession(request, async () => Response.json({ account: { ...account, wallets: [] }, privy }), true);
     assert.equal(result?.session.viewer?.accountId, account.account_id);
     assert.equal(result?.accountSeed, undefined);
+    assert.equal(result?.profileSeed, undefined);
   }
 });
 
@@ -97,6 +106,7 @@ test("SSR reads the selected Slush profile when both sessions remain signed in",
   const slush = await f.read(`${both}; blast_active_account=wallet`);
   assert.equal(slush?.session.viewer?.accountId, walletAccount.account_id);
   assert.equal(slush?.accountSeed, undefined);
+  assert.deepEqual(slush?.profileSeed, { sessionIdentity: "wallet", avatarUrl });
   assert.deepEqual(f.calls, [`session:${walletToken}`, "wallet:0xwallet"]);
   assert.equal((await f.read(`${both}; blast_active_account=privy`))?.session.viewer?.accountId, account.account_id);
   assert.equal(await f.read("blast_active_account=wallet"), null);
@@ -108,6 +118,7 @@ test("SSR validates direct wallet sessions on a hard refresh and keeps answers r
   const wallet = await f.read(`__Host-blast_wallet=${walletToken}`);
   assert.equal(wallet?.session.viewer?.accountId, walletAccount.account_id);
   assert.equal(wallet?.session.signedIn, true);
+  assert.equal(wallet?.profileSeed, undefined, "an unselected wallet can coexist with a browser-only Privy session");
   assert.deepEqual(f.calls, [`session:${walletToken}`, "wallet:0xwallet"]);
   assert.equal((await f.read(`privy-token=${await token()}`))?.session.viewer?.accountId, account.account_id);
   const refused = await f.read(`__Host-blast_wallet=${"r".repeat(43)}`, false);
@@ -132,6 +143,29 @@ test("missing, refreshable, malformed, duplicated and hint-only cookies stay unr
   assert.equal((await f.read(`blast_active_account=privy; __Host-blast_wallet=${walletToken}`, false))?.session.signedIn, false, "without Privy, an explicit Privy selection is signed out");
   assert.deepEqual(f.calls, []);
   assert.equal((await f.read("", false))?.session.signedIn, false, "without Privy, no credentials is signed out");
+});
+
+test("only one well-formed Privy token up to 8192 characters reaches the verifier", async () => {
+  const calls: string[] = [];
+  const read = (cookie: string) => readHeaderSession(new Request(origin, { headers: { cookie } }), async request => {
+    calls.push(request.headers.get("authorization") ?? "");
+    return new Response(null, { status: 401 });
+  }, true);
+  const limit = "x".repeat(8188) + ".a.b";
+  await read(`privy-token=${limit}`);
+  await read(`privy-token=${limit}c`);
+  await read("privy-token=a.b.c; privy-token=a.b.c");
+  await read("privy-token=a.b.");
+  assert.deepEqual(calls, [`Bearer ${limit}`]);
+});
+
+test("the header read asks for the additive account fields, so the seed carries the unlink's signing wallet", async () => {
+  const asked: (string | null)[] = [];
+  await readHeaderSession(new Request(origin, { headers: { cookie: "privy-token=a.b.c" } }), async (request) => {
+    asked.push(request.headers.get("x-blast-me-sign-in-field"));
+    return new Response(null, { status: 401 });
+  }, true);
+  assert.deepEqual(asked, ["1"]);
 });
 
 test("provider/database failures, throttling and missing accounts stay unresolved", async () => {
@@ -203,4 +237,17 @@ test("a Privy access or session cookie, and only that, starts Privy's SDK with t
   assert.equal(has("theme=dark; privy-session=t"), true);
   assert.equal(has("theme=dark;privy-token=a.b.c"), true);
   assert.equal(has("privy-caid=x; not-privy-token=y; privy-tokens=z"), false);
+});
+
+test("a public wallet document leaves either account to the browser without seeding a signed-out header", async () => {
+  for (const cookie of [`privy-token=${await token()}`, `blast_active_account=wallet; __Host-blast_wallet=${walletToken}`]) {
+    const headers = { cookie, "x-blast-wallet-document": "1" };
+    let reads = 0;
+    const result = await readHeaderSession(new Request(`${origin}/api/social/me`, { headers }), async () => {
+      reads++;
+      return new Response(null, { status: 401 });
+    }, true);
+    assert.equal(reads, 0);
+    assert.equal(result, null);
+  }
 });

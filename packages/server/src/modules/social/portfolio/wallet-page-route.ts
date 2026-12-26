@@ -1,4 +1,5 @@
 import { walletSnapshotReader } from "./wallet-snapshot.ts";
+import type { PublicReplayReader } from "./public-replay.ts";
 import { publicWalletBook } from "./public-wallet-book.ts";
 import { walletResearch } from "./wallet-research.ts";
 import { recordMetric, timed } from "@blast/core/lib/metrics.ts";
@@ -25,6 +26,8 @@ export type SocialWalletPageRouteDependencies = Readonly<{
   chain: () => ReadableDatabase;
   /** The mainnet fullnode: what the address holds now. */
   fullnode: () => CoinsFullnode;
+  /** What a PnL card of this wallet replays, with `replay=` (`contracts/pnl.ts`). */
+  replay: PublicReplayReader;
   now?: () => number;
 }>;
 
@@ -82,7 +85,7 @@ export function walletAddressParameter(request: Request): string {
 }
 
 /** `GET /api/social/wallets/{address}` (contract in `contracts/wallet-page.ts`). */
-export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, now = Date.now }: SocialWalletPageRouteDependencies) {
+export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, replay, now = Date.now }: SocialWalletPageRouteDependencies) {
   const research = walletResearch(chain, now);
   const snapshot = walletSnapshotReader(chain, now);
   const recent = walletSnapshotReader(chain, now, true);
@@ -92,6 +95,7 @@ export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, no
       async (context) => {
         const address = walletAddressParameter(context.request);
         const params = new URL(context.request.url).searchParams;
+        if (params.has("replay")) return context.json(await replay([address], params));
         const withCost = params.get(PORTFOLIO_RECEIVED_PARAM) === "1";
         const publicPage = params.get("research") === "page" && params.size === (withCost ? 2 : 1);
         if (params.has("research") && !publicPage) {

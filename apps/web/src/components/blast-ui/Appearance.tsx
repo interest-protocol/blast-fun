@@ -1,0 +1,140 @@
+"use client";
+
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, useState, type ReactNode } from "react";
+import Image from "next/image";
+import { CheckIcon, HelmetMark } from "./Icons.tsx";
+import { HOME_PALETTES, homePalette } from "./prefs.ts";
+import { HomeAppearanceMenu, PaletteName, type Panel } from "./controls.ts";
+import { KitButton } from "./kit/KitButton.tsx";
+import { KitWindow, KitWindowPopup } from "./kit/KitWindow.tsx";
+import { KitDialog, KitDialogPopup, KitDialogTitle } from "./kit/KitDialog.tsx";
+import { applyTheme, useIsDark, usePhoneLayout, useShellPrefs } from "./use-shell-prefs";
+import { bindSpotlight, steps } from "./home-guide.ts";
+import guide from "./HomeGuide.module.css";
+import styles from "./HomeAppearance.module.css";
+
+const groups = [
+  { title: "Blast", layout: "featured", choices: [
+    ["blast", "Blast Original"], ["sui-coins", "Sui Coins", "brand/sui-coins.svg"],
+  ] },
+  { title: "Chains", layout: "chains", choices: [
+    ["sui", "Sui", "coins/sui.svg"], ["solana", "Solana", "chains/solana.svg"],
+    ["ethereum", "Ethereum", "coins/eth.svg"], ["bitcoin", "Bitcoin", "coins/btc.png"],
+  ] },
+  { title: "Coding classics", layout: "scales", choices: [
+    ["dracula", "Dracula"], ["night-owl", "Night Owl"], ["cobalt2", "Cobalt2"],
+    ["tokyo-night", "Tokyo Night"], ["one-dark", "One Dark"], ["monokai", "Monokai"],
+    ["solarized-dark", "Solarized Dark"], ["ember", "Ember"],
+  ] },
+] as const;
+
+const paletteNames = new Map<string, string>();
+for (const group of groups) {
+  for (const [id, name] of group.choices) paletteNames.set(id, name);
+}
+
+function PaletteMark({ id, src }: { id: string; src?: string }) {
+  if (id === "blast") return <HelmetMark />;
+  if (src) return <Image alt="" width={28} height={28} src={`/blast-ui/${src}`} unoptimized />;
+  return <span className={styles.scale}><i /><i /><i /><i /></span>;
+}
+
+function PaletteOptions({ current, choose }: { current: string; choose: (id: string) => void }) {
+  const { theme } = useShellPrefs();
+  return <div className={styles.options}>
+    {groups.map(({ title, layout, choices }) => (
+      <section key={title} aria-label={title}>
+        <h3>{title}</h3>
+        <div className={styles.grid} data-layout={layout}>
+          {choices.map(([id, name, src]) => (
+            <KitButton key={id} size="lg" variant="text" data-swatch={id}
+              aria-pressed={current === id} onClick={() => choose(id)}>
+              <span className={styles.mark} aria-hidden="true"><PaletteMark id={id} src={src} /></span>
+              {name}
+              {current === id && <span className={styles.check}><CheckIcon strokeWidth={2.2} /></span>}
+            </KitButton>
+          ))}
+        </div>
+      </section>
+    ))}
+    <KitButton variant="text" aria-pressed={theme === "system"}
+      onClick={() => theme === "system" ? choose(current) : applyTheme("system")}>
+      {theme === "system" && <CheckIcon strokeWidth={2.2} />} Follow device appearance
+    </KitButton>
+  </div>;
+}
+
+const key = "blast.home.palette";
+
+function watchPalette(update: () => void) {
+  window.addEventListener("storage", update);
+  return () => window.removeEventListener("storage", update);
+}
+
+function savedPalette() {
+  // A catalog frame shows the theme its address names, never the reader's own.
+  if (document.querySelector("[data-blast-ui][data-catalog-frame]")) return "blast";
+  try {
+    return localStorage.getItem(key) ?? "blast";
+  } catch { return "blast"; /* Storage is optional. */ }
+}
+
+/** The theme picker, and the palette on the page root after hydration (`bootShellPrefs` sets the first one). */
+export function HomeAppearance({ children }: { children: ReactNode }) {
+  const dark = useIsDark();
+  const phone = usePhoneLayout();
+  const saved = useSyncExternalStore(watchPalette, savedPalette, () => null);
+  const [override, setPalette] = useState<string | null>(null);
+  const palette = override ?? saved;
+  // `back` outlives the panel, so a leaving window keeps its header.
+  const [{ panel, back }, setPanel] = useState<Readonly<{ panel: Panel | null; back?: () => void }>>({ panel: null });
+  const close = () => setPanel(now => ({ ...now, panel: null }));
+  const current = palette === null ? "boot" : homePalette(palette, dark);
+  useLayoutEffect(() => {
+    if (current === "boot") return;
+    const root = document.querySelector<HTMLElement>("[data-blast-ui]");
+    if (root) root.dataset.appliedPalette = current;
+  }, [current]);
+  const choose = (id: string) => {
+    setPalette(id);
+    try { localStorage.setItem(key, id); } catch { /* Keep the session choice. */ }
+    applyTheme(HOME_PALETTES.light.includes(id) ? "light" : "dark");
+  };
+  const show = useCallback((next: Panel, from?: () => void) => setPanel({ panel: next, back: from }), []);
+  return <HomeAppearanceMenu value={show}>
+    <PaletteName value={paletteNames.get(current) ?? null}>{children}</PaletteName>
+    {panel === "guide" && <HomeGuide close={close} />}
+    <KitWindow open={panel === "theme"} onOpenChange={open => { if (!open) close(); }}>
+      <KitWindowPopup className={styles.picker} onBack={phone && back ? () => { close(); back(); } : undefined} title="Theme"><PaletteOptions current={current} choose={choose} /></KitWindowPopup>
+    </KitWindow>
+  </HomeAppearanceMenu>;
+}
+
+function HomeGuide({ close }: { close: () => void }) {
+  const [index, setIndex] = useState(0);
+  const step = steps[index]!;
+  const last = index === steps.length - 1;
+  const ring = useRef<HTMLDivElement>(null);
+  const backdrop = {
+    className: guide.backdrop,
+    children: <div aria-hidden="true" data-home-spotlight="" ref={ring} className={guide.spotlight} />,
+  };
+  return <KitDialog open onOpenChange={open => { if (!open) close(); }}>
+    <KitDialogPopup solid className={guide.guide} backdrop={backdrop}
+      ref={popup => { if (popup && ring.current) return bindSpotlight(popup, ring.current, step.targets); }}>
+      <KitDialogTitle hidden>Home guide</KitDialogTitle>
+      <div aria-live="polite" aria-atomic="true">
+        <small>{index + 1} / {steps.length}</small>
+        <h3>{step.title}</h3>
+        <p>{step.text}</p>
+      </div>
+      <div className={guide.actions}>
+        {!last && <KitButton variant="text" className={guide.skip} onClick={close}>Skip</KitButton>}
+        {index > 0 && <KitButton onClick={() => setIndex(index - 1)}>Back</KitButton>}
+        <KitButton variant="primary" className={guide.next} onClick={() => last ? close() : setIndex(index + 1)}>
+          {last ? "Done" : "Next"}
+        </KitButton>
+      </div>
+    </KitDialogPopup>
+  </KitDialog>;
+}

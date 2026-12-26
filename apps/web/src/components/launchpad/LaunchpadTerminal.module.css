@@ -125,18 +125,16 @@
   min-width: 0;
   min-height: var(--mobile-nav-height);
   padding: 0 8px;
-  border-top: 2px solid transparent;
   color: var(--lp-muted);
   font-family: var(--lp-font);
   font-size: 13px;
   font-weight: 500;
 }
 
-/* Current view and open Trade: ink, weight, and a pink bar, not color alone. */
+/* Current view and open Trade: ink and weight, plus a matte wash. */
 .mobileNavButton[aria-current="true"],
 .mobileNavButton[aria-expanded="true"] {
-  border-top-color: var(--lp-accent);
-  background: var(--lp-selected);
+  background: var(--lp-current);
   color: var(--lp-ink);
   font-weight: 700;
 }
@@ -340,6 +338,14 @@
 
 .surface::backdrop {
   background: rgb(16 23 33 / 56%);
+}
+
+.surface::backdrop {
+  -webkit-backdrop-filter: saturate(25%);
+  backdrop-filter: saturate(25%);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .surface::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 :global(html):has(.surface:modal) {

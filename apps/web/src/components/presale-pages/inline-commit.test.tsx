@@ -1,4 +1,5 @@
-import { createTestQueryClient } from "#web/lib/query/test-client.ts";
+import { queryKeys } from "#web/lib/query/keys.ts";
+import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
 import assert from "node:assert/strict";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import test, { mock, type TestContext } from "node:test";
@@ -27,6 +28,7 @@ Object.assign(TestElement.prototype, { setSelectionRange: () => undefined });
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { coinView } = await import("#web/components/social/coins/coin-model.ts");
 const { createCommitQuotes } = await import("#web/components/social/commit/commit-quote.ts");
@@ -93,7 +95,7 @@ function recordingKit(answer: () => Promise<CommitSendResult>, allowlist: Commit
   return { kit, reads, sends };
 }
 
-async function mount(t: TestContext, kit: CommitKit | null, options: Readonly<{ signedIn?: boolean; onCommitted?: () => void }> = {}) {
+async function mount(t: TestContext, kit: CommitKit | null, options: Readonly<{ signedIn?: boolean }> = {}) {
   const container = document.createElement("div");
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
@@ -102,7 +104,7 @@ async function mount(t: TestContext, kit: CommitKit | null, options: Readonly<{ 
   await act(async () =>
     root.render(
       <SocialViewerProvider callsign={signedIn ? "kaimoreno" : null} signedIn={signedIn} getAccessToken={signedIn ? ACCESS_TOKEN : undefined}>
-        <SideBox detail={fixtureDetail("mrdn")} entry={fixtureViewer()[MRDN]} kit={kit} now={FIXTURE_NOW} onCommitted={options.onCommitted} />
+        <SideBox detail={fixtureDetail("mrdn")} entry={fixtureViewer()[MRDN]} kit={kit} now={FIXTURE_NOW} />
       </SocialViewerProvider>,
     ),
   );
@@ -120,7 +122,13 @@ async function settle(ms = 10) {
 
 const buttons = (root: TestElement) => [...root.querySelectorAll("button")] as unknown as TestElement[];
 const button = (root: TestElement, label: RegExp) => buttons(root).find((element) => label.test(element.textContent ?? ""));
-const primary = (root: TestElement) => root.querySelector<HTMLElement>('[data-kind="commit"] [data-ui-variant="primary"]') as TestElement | null;
+const primary = (root: TestElement) => root.querySelector<HTMLElement>('[data-kind="commit"] [id^="go-"]') as TestElement | null;
+
+/** Types an amount into the commit box, as a person does (the dollar rungs became 25%/50%/75%/Max of the balance). */
+async function typeCommit(root: TestElement, value: string) {
+  const field = root.querySelector('[data-kind="commit"] input') as unknown as HTMLInputElement;
+  await act(async () => { setInputValue(field as unknown as HTMLElement, value); field.dispatchEvent(new (globalThis as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); });
+}
 
 test("OA-43: signed in under the commit host, the open sale's box is the dialog's commit panel, read through the kit", async (t) => {
   const { kit, reads } = recordingKit(async () => ({ status: "sent", digest: "d" }));
@@ -130,24 +138,21 @@ test("OA-43: signed in under the commit host, the open sale's box is the dialog'
   assert.equal(panel?.getAttribute("data-key"), MRDN);
   assert.equal(reads.length, 1, "one quote read on arrival");
   assert.equal(primary(root)?.textContent, "Enter an amount", "a fresh box is empty: no default amount to type into (#1012)");
-  for (const label of ["You pay", "Why are you in?", "Estimated tokens", "if closed now", "Tokens unlock"]) assert.ok(root.textContent?.includes(label), label);
-  assert.ok(root.textContent?.includes("You've committed 100 USDC"), "the viewer's position stays under it, in the sale's coin");
+  for (const label of ["You pay", "You get", "If it closed now", "Filled now", "If target missed"]) assert.ok(root.textContent?.includes(label), label);
+  assert.match(panel!.querySelector("[data-held-commitment]")?.textContent ?? "", /You committed100 USDCYou get≈ .*MRDNTokens unlock.*If target missedFull refund/, "what the viewer has in it stands in the same form, in the sale's coin");
   assert.equal(button(root, /Blast in$/), undefined, "no Blast in button beside it");
-  // In a column, not a sheet: the button sits in the panel, as the gate's.
-  assert.equal(primary(root)?.parentNode, panel);
+  assert.ok(panel?.contains(primary(root) as unknown as Node));
 });
 
 test("the presale page explains an exhausted wallet allocation before entering an amount", async (t) => {
   const { kit, sends } = recordingKit(async () => assert.fail("an exhausted allocation must never submit"), { on: true, cap: 100 });
   const root = await mount(t, kit);
   assert.equal(primary(root)?.textContent, "Wallet limit reached");
-  assert.equal(primary(root)?.hasAttribute("disabled"), true);
-  const status = root.querySelector(`[id="${primary(root)?.getAttribute("aria-describedby")}"]`);
-  assert.equal(status?.textContent, "You’ve already committed your full allocation.");
+  assert.equal(primary(root)?.getAttribute("aria-disabled"), "true");
   const panel = root.querySelector('[data-kind="commit"]');
   assert.equal(panel?.querySelector("input, textarea, [aria-label='Amount presets']"), null);
-  assert.doesNotMatch(panel?.textContent ?? "", /Estimated tokens|Add a message/);
-  assert.match(root.textContent ?? "", /You've committed 100 USDC/);
+  assert.doesNotMatch(panel?.textContent ?? "", /You pay|Thesis/);
+  assert.match(panel?.textContent ?? "", /You committed100 USDC/);
   await act(async () => primary(root)!.click());
   assert.equal(sends.length, 0);
 });
@@ -158,10 +163,9 @@ test("OA-43: one write per press, through the kit's send (the dialog's blastWith
   const previousWalletReads = wallet.state.reads.length;
   let release: (result: CommitSendResult) => void = () => undefined;
   const { kit, sends } = recordingKit(() => new Promise((resolve) => (release = resolve)));
-  let committed = 0;
-  const root = await mount(t, kit, { onCommitted: () => (committed += 1) });
-  await act(async () => button(root, /^\$100$/)!.click());
-  assert.equal(primary(root)?.textContent, "Blast $100");
+  const root = await mount(t, kit);
+  await typeCommit(root, "100");
+  assert.equal(primary(root)?.textContent, "Buy allocation · $100");
   // Each press is its own event, as in a browser (React renders a discrete event's update before the next one).
   await act(async () => primary(root)!.click());
   await act(async () => primary(root)!.click());
@@ -174,21 +178,62 @@ test("OA-43: one write per press, through the kit's send (the dialog's blastWith
   const onPhase = sends[0].options?.onPhase;
   assert.ok(onPhase, "the existing transaction phases reach the shared panel");
   assert.equal(primary(root)?.getAttribute("aria-busy"), "true");
-  assert.equal(primary(root)?.textContent, "Preparing commitment");
-  for (const [phase, label] of [["signing", "Confirm in your wallet"], ["executing", "Blasting"]] as const) {
+  assert.equal(primary(root)?.textContent, "Preparing your buy…");
+  for (const [phase, label] of [["signing", "Confirm in your wallet"], ["executing", "Buying…"]] as const) {
     await act(async () => onPhase(phase));
     assert.equal(primary(root)?.textContent, label);
     assert.equal(root.querySelector('[role="status"]')?.textContent, label, "progress is announced");
-    assert.equal(primary(root)?.getAttribute("disabled"), "", "the transaction stays locked through every phase");
+    assert.equal(primary(root)?.getAttribute("aria-disabled"), "true", "the transaction stays locked through every phase");
   }
   await act(async () => release({ status: "sent", digest: "d" }));
   await settle();
-  // Done: the gate draws a fresh, empty panel, and the page reads the position again.
+  // Done: the gate draws a fresh, empty panel; the host has the position read again.
   assert.equal(primary(root)?.textContent, "Enter an amount");
-  assert.equal(root.querySelector('[role="status"]')?.textContent, "");
-  assert.equal(committed, 1);
+  assert.equal(root.querySelector('[role="status"]')?.textContent, "Enter an amount");
   assert.equal(network.mock.callCount(), 0, "the panel leaves network requests to the kit");
   assert.ok(wallet.state.reads.length - previousWalletReads <= 2, "the panel reads the wallet on open and after the commit, not a stream");
+});
+
+for (const [when, answer, told] of [
+  ["comes after the sale closed", { status: "refused", message: "The buy failed on Sui. Your coins did not move." }, true],
+  ["stands in the form when the sale closes", { status: "refused", message: "The buy failed on Sui. Your coins did not move." }, true],
+  ["is the trader's own no", { status: "refused", message: "You didn’t confirm it. Nothing was sent.", cancelled: true }, false],
+] as const) test(`a refusal that ${when} is ${told ? "said in a toast, once" : "not said again"}`, async (t) => {
+  const sent = Promise.withResolvers<CommitSendResult>();
+  const { kit } = recordingKit(() => sent.promise);
+  const detail = fixtureDetail("mrdn");
+  const client = createTestQueryClient();
+  client.setQueryData(queryKeys.presales.detail(MRDN), detail);
+  const toasts: string[] = [];
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.parentNode?.removeChild(container); });
+  const draw = (now: number) => act(async () => root.render(withQueryClient(client, <ToastRoute show={(title) => { toasts.push(title); }}>
+    <SocialViewerProvider callsign="kaimoreno" signedIn getAccessToken={ACCESS_TOKEN}>
+      <SideBox detail={detail} entry={fixtureViewer()[MRDN]} kit={kit} now={now} />
+    </SocialViewerProvider>
+  </ToastRoute>)));
+  const close = async () => {
+    client.setQueryData(queryKeys.presales.detail(MRDN), { ...detail, presale: { ...detail.presale, phase: "closed" } });
+    await draw(detail.presale.end_ms);
+    assert.equal(primary(container), null, "the box holds the commitment, not the form");
+  };
+  await draw(FIXTURE_NOW);
+  await settle();
+  await typeCommit(container, "100");
+  await act(async () => primary(container)!.click());
+  if (when.startsWith("stands")) {
+    await act(async () => sent.resolve(answer));
+    assert.ok(container.textContent?.includes(answer.message));
+    assert.deepEqual(toasts, [], "the form says it");
+    await close();
+  } else {
+    await close();
+    await act(async () => sent.resolve(answer));
+  }
+  await settle();
+  assert.deepEqual(toasts, told ? [answer.message] : []);
 });
 
 test("the coin the person picked stays picked after a commit lands: only the amount resets", async (t) => {
@@ -211,7 +256,7 @@ test("the coin the person picked stays picked after a commit lands: only the amo
   const field = () => root.querySelector<HTMLInputElement>('[data-kind="commit"] input')!;
   await act(async () => { setInputValue(field() as unknown as HTMLElement, "10"); field().dispatchEvent(new (globalThis as unknown as { Event: typeof Event }).Event("input", { bubbles: true })); });
   await settle(350);
-  assert.equal(primary(root)?.textContent, "Swap & contribute", root.textContent ?? "");
+  assert.equal(primary(root)?.textContent, "Buy allocation · 10 SUI", root.textContent ?? "");
   await act(async () => primary(root)!.click());
   await settle();
   assert.equal(sends.length, 1);
@@ -220,26 +265,24 @@ test("the coin the person picked stays picked after a commit lands: only the amo
   assert.doesNotMatch(root.textContent ?? "", /Choose another coin|Enter an amount for a swap quote/);
 });
 
-test("a refusal stays in an announced error, with a stable action label and no position refresh", async (t) => {
+test("a refusal stays in an announced error, with a stable action label", async (t) => {
   const { kit, sends } = recordingKit(async () => ({ status: "refused", message: "You didn’t confirm it. Nothing was sent." }));
-  let committed = 0;
-  const root = await mount(t, kit, { onCommitted: () => (committed += 1) });
-  await act(async () => button(root, /^\$100$/)!.click());
+  const root = await mount(t, kit);
+  await typeCommit(root, "100");
   await act(async () => primary(root)!.click());
   await settle();
   assert.equal(sends.length, 1);
-  assert.equal(primary(root)?.textContent, "Blast $100");
+  assert.equal(primary(root)?.textContent, "Buy allocation · $100");
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "You didn’t confirm it. Nothing was sent.");
   await settle(2_700);
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "You didn’t confirm it. Nothing was sent.", "the error outlasts the former 2.6s timeout");
-  assert.equal(committed, 0);
   // The blocked wall (no sentence) answers the panel's own fallback, as the dialog's does.
   const blocked = recordingKit(async () => ({ status: "refused", message: null }));
   const other = await mount(t, blocked.kit);
-  await act(async () => button(other, /^\$100$/)!.click());
+  await typeCommit(other, "100");
   await act(async () => primary(other)!.click());
   await settle();
-  assert.equal(primary(other)?.textContent, "Blast $100");
+  assert.equal(primary(other)?.textContent, "Buy allocation · $100");
   assert.equal(other.querySelector('[role="alert"]')?.textContent, "That didn’t go through. Nothing was sent. Code: request_refused.");
 });
 
@@ -251,24 +294,38 @@ test("an unconfirmed transaction keeps wallet recovery instructions until a retr
     return new Promise((resolve) => { release = resolve; });
   });
   const root = await mount(t, kit);
-  await act(async () => button(root, /^\$100$/)!.click());
+  await typeCommit(root, "100");
   await act(async () => primary(root)!.click());
-  assert.equal(root.querySelector('[role="alert"]')?.textContent, "This commitment could not be confirmed. Check your wallet before retrying. Code: execution_unconfirmed.");
-  assert.equal(primary(root)?.textContent, "Blast $100");
+  assert.equal(root.querySelector('[role="alert"]')?.textContent, "This commitment could not be confirmed. Check your wallet before retrying.");
+  assert.equal(primary(root)?.textContent, "Buy allocation · $100");
   await act(async () => primary(root)!.click());
   assert.equal(root.querySelector('[role="alert"]'), null);
-  assert.equal(primary(root)?.textContent, "Preparing commitment");
+  assert.equal(primary(root)?.textContent, "Preparing your buy…");
   await act(async () => release({ status: "refused", message: "Your wallet could not sign it. Nothing was sent." }));
   assert.equal(root.querySelector('[role="alert"]')?.textContent, "Your wallet could not sign it. Nothing was sent.");
 });
 
-test("OA-43: a visitor gets the full commit form and public quote; no kit keeps the commitment button", async (t) => {
+test("OA-43: a visitor gets the full commit form and public quote; without a kit the box waits as that form", async (t) => {
   const { kit, reads } = recordingKit(async () => ({ status: "sent", digest: "d" }));
   const visitor = await mount(t, kit, { signedIn: false });
   assert.ok(visitor.querySelector<HTMLElement>('[data-kind="commit"]'));
-  assert.match(visitor.textContent ?? "", /Sign in to blast/);
+  assert.match(visitor.textContent ?? "", /Sign in/);
   assert.equal(reads.length, 1, "the public sale is quoted");
   const none = await mount(t, null);
   assert.equal(none.querySelector<HTMLElement>('[data-kind="commit"]'), null);
-  assert.ok(button(none, /^Commit USDC$/), "the page's own button, as before the host is mounted");
+  const pressable = [...none.querySelectorAll("button, input, a, summary")].filter((control) => !control.closest("[inert]") && !control.matches(':disabled, [aria-disabled="true"]'));
+  assert.deepEqual(pressable.map((control) => control.textContent), [], "nothing in it can be pressed");
+  assert.match(none.textContent ?? "", /You pay.*Loading presale terms/);
+});
+
+test("the box is laid out the same while the sale is read as once it is ready", async (t) => {
+  const { kit } = recordingKit(async () => ({ status: "sent", digest: "d" }));
+  // A closed section takes no room, whatever is in it.
+  const rows = (root: TestElement) => [...root.querySelectorAll(".side-box [data-transaction-form] :is(dt, label, button, input)")]
+    .filter((element) => !element.closest("[data-held-commitment], [inert]"))
+    .map((element) => element.tagName === "DT" || element.tagName === "LABEL" ? element.textContent : element.tagName);
+  const ready = await mount(t, kit);
+  const waiting = await mount(t, null);
+  assert.ok(rows(ready).includes("Filled now"), "the terms are read");
+  assert.deepEqual(rows(waiting), rows(ready));
 });

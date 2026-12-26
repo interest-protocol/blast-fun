@@ -148,6 +148,9 @@ export function pageLimit(raw: string | null, bounds: Readonly<{ default: number
 export const EVENT_CURSOR =
   /^(0|[1-9][0-9]{0,19}):(0|[1-9][0-9]{0,19}):(0|[1-9][0-9]{0,19}):(0|[1-9][0-9]{0,19})$/;
 
+/** The event slot reserved for activity inferred from a transaction’s balance changes. */
+export const BALANCE_EVENT_SLOT = String(2 ** 32 - 1);
+
 /** The chain order of two event cursors: negative, zero or positive. */
 export function compareEventCursors(left: string, right: string): number {
   const a = left.split(":").map(BigInt);

@@ -5,6 +5,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { Radio } from "@base-ui/react/radio";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -71,14 +72,16 @@ test("style-src allows Privy's bundled MetaMask icon stylesheet by its exact has
   }
 });
 
-test("Next/image's installed SSR style remains covered by the attribute hash", () => {
+test("the only style attributes allowed are next/image's and base-ui's hidden input's, as installed", () => {
   const Image = createRequire(import.meta.url)("next/image").default;
   const html = renderToStaticMarkup(createElement(Image, {
     src: "/blast-helmet.svg", alt: "", width: 462, height: 315, unoptimized: true,
   }));
-  const style = /<img[^>]*style="([^"]*)"/.exec(html)?.[1];
-  assert.equal(style, "color:transparent");
+  const image = /<img[^>]*style="([^"]*)"/.exec(html)?.[1];
+  assert.equal(image, "color:transparent");
+  const input = /<input[^>]*style="([^"]*)"/.exec(renderToStaticMarkup(createElement(Radio.Root, { value: "a" })))?.[1];
+  assert.equal(input, "clip-path:inset(50%);overflow:hidden;white-space:nowrap;border:0;padding:0;width:1px;height:1px;margin:0;position:fixed;top:0;left:0");
   const directive = createContentSecurityPolicy({ nonce: NONCE }).split("; ")
     .find((part) => part.startsWith("style-src-attr "));
-  assert.equal(directive, `style-src-attr 'unsafe-hashes' ${hash(style)}`);
+  assert.equal(directive, `style-src-attr 'unsafe-hashes' ${hash(image)} ${hash(input)}`);
 });

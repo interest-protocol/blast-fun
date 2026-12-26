@@ -14,7 +14,6 @@ export const coinRows = coinTypes.map((coin_type, index) => ({
   usd_price: index ? "0.0013" : "0.0021",
   price_usd: index ? "0.0013" : "0.0021",
   presale_id: index ? saleId : null,
-  in_presale: false,
 }));
 
 export function history(

@@ -6,7 +6,7 @@ import { installTestDom, setInputValue } from "../../../test/fixtures/social/tes
 const { document, window } = installTestDom();
 const hooks = registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === "./use-vesting-wallet") return {
+    if (specifier === "#web/components/vesting/use-vesting-wallet.tsx") return {
       url: 'data:text/javascript,export function useVestingWallet(){return {wallet:null,viewer:{signedIn:false},node:null,busy:false,phase:"idle"}}', shortCircuit: true,
     };
     if (specifier === "next/navigation") return {
@@ -15,7 +15,7 @@ const hooks = registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { CreateVesting } = await import("./CreateVesting");
+const { CreateVesting } = await import("#web/app/(app)/vesting/new/CreateVesting.tsx");
 hooks.deregister();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -43,7 +43,7 @@ test("schedule mode, cancellation, and checkpoint removal preserve the live draf
   await fill("vesting-cliff", "7");
   await click("Release dates");
   await fill("vesting-amount-first", "42");
-  await click("＋ Add release");
+  await click("Add release");
   const rows = () => Array.from(container.querySelectorAll<HTMLElement>('[data-release-row]:not([inert])'));
   assert.equal(rows().length, 2);
   const first = document.getElementById("vesting-amount-first")!;
@@ -63,7 +63,14 @@ test("schedule mode, cancellation, and checkpoint removal preserve the live draf
   await click("Release dates");
   assert.equal((document.getElementById(second.id) as HTMLInputElement).value, "12");
   const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Allow cancellation"]')!;
+  // What the switch changes stands under its row: a line that came and went in it moved the switch under the finger.
+  const row = toggle.parentElement!;
+  const said = row.innerHTML.replace(toggle.outerHTML, "");
+  const notice = () => container.querySelector('[role="note"]:not([id])')?.textContent ?? "";
+  assert.match(notice(), /Irrevocable/);
   await act(async () => toggle.click());
+  assert.equal(row.innerHTML.replace(toggle.outerHTML, ""), said);
+  assert.equal(notice(), "");
   await fill("vesting-refund", "0x123");
   const refund = document.getElementById("vesting-refund") as HTMLInputElement;
   refund.focus();

@@ -94,7 +94,7 @@ const cursorSymbol = (symbol: string | null) => [...(symbol ?? "")].slice(0, CUR
 
 /** `$1` and `$6` are `searchPatterns`; both null keeps every sale. `anySale` is when a sale out of trading counts too. */
 const saleMatchesSql = (anySale: string) => `
-  SELECT ${liveSaleSql("p", "$5::bigint")} AS in_presale, p.presale_id, p.sale_token, p.sale_symbol, p.sale_name, p.sale_icon_url, p.sale_decimals, p.quote_symbol, p.quote_type,
+  SELECT ${liveSaleSql("p", "$5::bigint")} AS in_presale, p.lifecycle = 'migrated' AS trading, p.presale_id, p.sale_token, p.sale_symbol, p.sale_name, p.sale_icon_url, p.sale_decimals, p.quote_symbol, p.quote_type,
     pr.usd_price::text AS usd_price, pr.as_of_ms::text AS as_of_ms, coalesce(trust.verified_team, false) AS verified_team
   FROM ${SHOWN_PRESALES} p
   LEFT JOIN ${displayPriceOf("p.sale_token")} pr ON TRUE
@@ -122,6 +122,7 @@ export const TRADE_SALE_RANK_SQL = `${saleMatchesSql("($1::text IS NULL AND $6::
 
 type CoinRow = Readonly<{
   in_presale: boolean;
+  trading: boolean;
   presale_id: string;
   sale_token: string;
   sale_symbol: string | null;
@@ -348,6 +349,12 @@ async function readDayVolumes(db: ReadableDatabase, coins: readonly SocialTradeC
   }, new Map<string, number>()), RANKED_VOLUME_BUDGET_MS, new Map());
 }
 
+/** Unsaid, the coin has its market. A sale that is not open yet or is over says it has none, so nobody waits for a price. */
+function saleStage(row: CoinRow): Pick<SocialTradeCoin, "in_presale" | "quote_symbol" | "quote_type"> {
+  if (row.in_presale) return { in_presale: true, quote_symbol: row.quote_symbol, quote_type: row.quote_type };
+  return row.trading ? {} : { in_presale: false };
+}
+
 function wireSaleCoin(row: CoinRow, nowMs: number): SocialTradeCoin | null {
   return wireTradeCoin({
     coin_type: row.sale_token,
@@ -358,7 +365,7 @@ function wireSaleCoin(row: CoinRow, nowMs: number): SocialTradeCoin | null {
     usd_price: row.as_of_ms !== null && nowMs - Number(row.as_of_ms) <= PORTFOLIO_PRICE_MAX_AGE_MS ? row.usd_price : null,
     presale_id: row.presale_id,
     ...(row.verified_team ? { verified_team: true } : {}),
-    ...(row.in_presale ? { in_presale: true, quote_symbol: row.quote_symbol, quote_type: row.quote_type } : {}),
+    ...saleStage(row),
   });
 }
 

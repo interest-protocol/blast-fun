@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { verifyGatewayRequest } from "./gateway.ts";
 import { HOP_BY_HOP_HEADERS } from "./hop-by-hop.ts";
@@ -63,4 +65,28 @@ test("a privately signed call strips hop-by-hop fields both ways and verifies", 
 test("an unsigned call strips hop-by-hop fields both ways and adds nothing", async () => {
   const sent = await relayThrough({ scheme: "unsigned" });
   assert.deepEqual([...sent.headers], [["x-kept", "yes"]]);
+});
+
+// Node's own fetch refuses an `Expect` header, so a client's `Expect: 100-continue` once turned
+// every relayed call into a 503. This one goes through the real fetch.
+test("a client's Expect header does not fail the relayed call", async (t) => {
+  let upstream: string | undefined;
+  const server = createServer((request, response) => {
+    upstream = request.headers.expect;
+    response.end("ok");
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const { port } = server.address() as AddressInfo;
+  const response = await callBackend({
+    url: new URL(`http://127.0.0.1:${port}/api/v1/presales`),
+    method: "GET",
+    headers: new Headers({ expect: "100-continue" }),
+    signing: { scheme: "unsigned" },
+    signal: new AbortController().signal,
+    timeoutMs: 5_000,
+    redirect: "error",
+  });
+  assert.equal(await response.text(), "ok");
+  assert.equal(upstream, undefined);
 });

@@ -1,0 +1,72 @@
+/* Glue for the board's inline styles on the lane (the CSP drops inline style attributes). The
+   popover rules out-rank kit.css's `[data-blast-ui] .k-actions` as the board's inline style does. */
+.lane {
+  composes: surface from "../../../FadeCard.module.css";
+  --card-pin: var(--lane-header-top, 0px);
+  min-width: 0;
+}
+.header { composes: heading from "../../../FadeCard.module.css"; }
+.lane .header[data-stage] {
+  /* The list card has 4px of padding. Meet its inner edge without moving the title or the rows. */
+  margin: -0.25rem -0.25rem 0;
+  padding: 0.25rem 0.5rem 0 1rem;
+  min-block-size: var(--fade-start);
+  border-radius: var(--rd-l) var(--rd-l) 0 0;
+  background-color: var(--bg);
+}
+.lane .header[data-stage]::after { content: none; }
+.title {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -.02em;
+  line-height: 1.5rem;
+}
+/* Narrow embeds give the stage name and Filters priority over the metrics legend. */
+@container (width < 19rem) {
+  .header .metrics { display: none; }
+}
+.anchor { position: relative; display: flex; }
+:global(.k-pop.lane-pop) > .actions { margin-top: 0; }
+
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  @media (prefers-reduced-transparency:no-preference) and (prefers-contrast:no-preference) {
+    .lane .header[data-stage] {
+      background-color: var(--bg-tint-94);
+      -webkit-backdrop-filter: blur(1.25rem) saturate(155%);
+      backdrop-filter: blur(1.25rem) saturate(155%);
+    }
+  }
+}
+
+.error { font-size: .8125rem; color: var(--down); }
+
+.header[data-stage="new"] { --stage: var(--info); --stage-9: var(--info-tint-9); }
+.header[data-stage="graduating"] { --stage: var(--pink-text); --stage-9: var(--pink-text-tint-9); }
+.header[data-stage="graduated"] { --stage: var(--warn); --stage-9: var(--warn-tint-9); }
+[data-blast-ui] .lane .header[data-stage]::before {
+  /* Fade the stage tint into the same card colour as the first row.
+     Leave the sticky backdrop and the header controls fully opaque. */
+  background-image:
+    linear-gradient(to bottom, transparent 55%, var(--card)),
+    linear-gradient(110deg, var(--stage-9), transparent 80%);
+}
+.header .metrics { color: var(--muted-on-ink-76); }
+.header .title { display: flex; align-items: center; gap: .5rem; }
+.title > svg { color: var(--stage); }
+
+[data-desktop-home] .lane:global(.k-card.list) {
+  background: var(--home-board-fill, transparent);
+  padding: 0;
+  border-radius: var(--rd-board);
+  box-shadow: var(--home-board-edge, none);
+}
+[data-desktop-home] .lane .header[data-stage] {
+  margin:0; padding:.5rem .25rem 0 .5rem; min-block-size:2.75rem; height:2.75rem;
+  background:var(--card); border-radius: var(--rd-board);
+}
+[data-desktop-home] .lane .header[data-stage]::before, [data-desktop-home] .title > svg { display:var(--home-stage-display, none); }
+[data-desktop-home] .header .title { font-size:.9375rem; font-weight:600; letter-spacing:0; }
+[data-desktop-home] .header .metrics { display:inline; }

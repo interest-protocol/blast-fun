@@ -2,23 +2,14 @@ import { venueName } from "@blast/core/web/format.ts";
 import type { HappeningPresale, SocialHappeningResponse } from "@blast/core/web/contracts/happening.ts";
 import type { FeedItemPresale } from "@blast/core/web/contracts/items.ts";
 
-import { PRESALES_PATH } from "#web/components/blast-ui/nav.ts";
+import { HOME_PATH } from "#web/components/blast-ui/nav.ts";
 
 import { presaleHref } from "../feed-ui/shell-bridge-model";
-import { blastModeCovering } from "../blast-mode/live/mode-cover";
 
 /**
  * Live presale notices: lifecycle changes, concise copy, and device memory.
  * Pure, so every rule is tested once.
  */
-
-/**
- * Whether the page's own celebration may play now. Not while Blast mode
- * covers the page: the mode already announces its own moves.
- */
-export function pageCelebrates(): boolean {
-  return !blastModeCovering();
-}
 
 /** Lifecycles that mean "closed funded" (a funded sale may already have migrated by the next read). */
 const FUNDED = new Set(["funded", "migrated"]);
@@ -54,8 +45,8 @@ export function presaleNotice(presales: readonly FeedItemPresale[]) {
     return {
       title: `${presales.length} presales ${migrated ? "migrated" : funded ? "funded" : "updated"}`,
       sub: `${presales.slice(0, 2).map((sale) => sale.name).join(", ")}${presales.length > 2 ? ` and ${presales.length - 2} more` : ""}. View their latest status.`,
-      href: PRESALES_PATH,
-      link: "View presales",
+      href: HOME_PATH,
+      link: "View on Home",
     };
   }
   return {

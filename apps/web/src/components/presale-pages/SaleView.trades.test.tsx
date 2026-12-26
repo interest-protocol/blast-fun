@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { readFileSync } from "node:fs";
+import test, { type TestContext } from "node:test";
 
 import type { HomeThreadPage } from "@blast/core/web/contracts/home.ts";
 import { socialHomeActivityPath } from "@blast/core/web/contracts/home.ts";
@@ -13,7 +14,10 @@ const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { queryKeys } = await import("#web/lib/query/keys.ts");
 const { SaleView } = await import("./SaleView");
+const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
+const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
 
 const ID = "0xeb9dce118d582bb2ed3e5cb7da316ed0afc6365a5eeb0e20184fb32d3f533944";
 const address = "0x" + "1".repeat(64);
@@ -67,8 +71,32 @@ function tradePage(checkpoint: number): HomeThreadPage {
   };
 }
 
-test("confirmed presale trades update the list and headline without a read, including with Holders selected", { timeout: 20_000 }, async (t) => {
+/*
+ * No outer `timeout` here, and none on any test that mounts a React root: an abandoned body keeps
+ * running, its `act` scopes interleave with the next test's, and React stops flushing for the rest of
+ * the file. `test/no-dom-test-timeout.test.ts` holds the rule.
+ *
+ * This test freezes `performance.now` so the page under test sees a fixed clock. `waitFor` and
+ * `settleQueries` read a reference to the real one taken at module load, so their budgets survive that.
+ * A bare `await` on a socket promise has no budget at all, which is why the reconnects below go through
+ * `reopenedSocket`: a page that stops reconnecting has to fail by name, not hang. Leave a wait here
+ * unbounded and the outer timeout becomes the only bound, which is how this file would earn one back.
+ */
+async function selectTrades(container: HTMLElement) {
+  const tab = container.querySelector<HTMLButtonElement>('[role="tab"][id$="-trades"]');
+  assert.ok(tab);
+  await act(async () => tab.dispatchEvent(testEvent("click")));
+}
+
+test("confirmed presale trades update the list and headline without a read, including with Holders selected", async (t) => {
   t.mock.method(Math, "random", () => 0);
+  /** The socket the page reopens, under a budget: a bare await on this promise would hang for ever. */
+  const reopenedSocket = async (pending: Promise<FakeLiveSocket>) => {
+    let opened: FakeLiveSocket | undefined;
+    void pending.then((socket) => { opened = socket; });
+    return waitFor(() => opened, "the socket the page reopens after a resync");
+  };
+
   let now = FIXTURE_NOW;
   t.mock.method(HTMLElement.prototype, "getBoundingClientRect", () => ({ top: 4, bottom: 26, left: 4, right: 80 }));
   t.mock.method(Date, "now", () => now);
@@ -79,12 +107,15 @@ test("confirmed presale trades update the list and headline without a read, incl
   const animations = recordAnimations();
   let latestCheckpoint = 100;
   let pollCanSeeLatest = false;
+  // While set, a read of every trade waits for it: the switch is between settings.
+  let holdUnfiltered: Promise<void> | null = null;
   const reads: string[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
     const path = String(input);
     if (path === LIVE_TICKET_PATH) return liveTicket();
     if (!path.startsWith(activityPath)) return new Response(null, { status: 404 });
     reads.push(path);
+    if (holdUnfiltered && !path.includes("min_trade_usd")) await holdUnfiltered;
     const target = Number(path.match(/&at=(\d+)$/)?.[1] ?? 100);
     const page = tradePage(pollCanSeeLatest ? latestCheckpoint : Math.min(target, latestCheckpoint));
     // The server leaves trades under the floor out of the participants, never the totals.
@@ -102,6 +133,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     const fixture = fixtureDetail("kstl");
     const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
     await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
+    await selectTrades(container);
     await waitFor(() => streams.length === 1, "the market socket");
     const source = streams[0];
     assert.equal(source!.query.get("presale"), ID);
@@ -113,7 +145,7 @@ test("confirmed presale trades update the list and headline without a read, incl
         coin_atoms: row.tokens, quote_atoms: row.quote!.atoms, quote_type: quoteType, usd: row.quote!.usd,
       }));
     };
-    const panel = () => container.querySelector('[role="tabpanel"]')?.textContent;
+    const panel = () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent;
     const chart = container.querySelector('[aria-label="Price chart"]');
     assert.ok(chart);
     const headline = container.querySelector('[data-chart-last-trade="headline"]');
@@ -121,7 +153,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     const status = () => headline.querySelector('[role="status"]')?.textContent;
     assert.equal(status(), "", "history never announces a trade");
     assert.equal(chart.querySelector("[data-chart-last-trade]:not([data-chart-last-trade=\"headline\"])"), null);
-    assert.equal(container.querySelector('[data-sale-market] button[aria-label="Sound"]'), null);
+    assert.equal(container.querySelector('[data-coin-chart-header] button[aria-label="Sound"]'), null);
     const chartCues = () => animations.all.filter(({ target, timing }) =>
       target.closest("[data-solid-activity]") && timing.duration === 570);
     assert.equal(chartCues().length, 0, "history cannot flash");
@@ -143,7 +175,8 @@ test("confirmed presale trades update the list and headline without a read, incl
     });
     await settle();
     assert.match(panel() ?? "", /0x2222…2222/, "the new buy appears without remounting the page");
-    assert.equal(headline.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy +1.23\u00a0SUI");
+    assert.equal(headline.firstElementChild?.textContent, "Last trade", "the amount says what it is");
+    assert.equal(headline.querySelector('[data-solid-activity="buy"]')?.textContent, "Buy 1.23\u00a0SUI");
     assert.equal(status(), "New large buy");
     assert.equal(chartCues().length, 1);
     assert.ok(animations.all.some(({ target, timing }) =>
@@ -176,7 +209,9 @@ test("confirmed presale trades update the list and headline without a read, incl
     assert.ok(trades);
     await act(async () => trades.dispatchEvent(testEvent("click")));
     await settle();
-    assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side"), "sell");
+    // The trade tape paces entries independently of the query cache and headline.
+    await waitFor(() => container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side") === "sell",
+      "the live sell at the top of Trades after switching back from Holders");
     assert.equal(chartCues().length, 1, "opening Trades cannot replay the sell cue");
 
     now += 6_000;
@@ -194,7 +229,7 @@ test("confirmed presale trades update the list and headline without a read, incl
     const next = new Promise<FakeLiveSocket>(resolve => { reconnected = resolve; });
     await act(async () => {
       source?.emit("resync");
-      const resumed = await next;
+      const resumed = await reopenedSocket(next);
       resumed.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
       resumed.emit("hint", { type: "pong", presale_checkpoint: 104 });
     });
@@ -211,13 +246,14 @@ test("confirmed presale trades update the list and headline without a read, incl
     const historyStream = new Promise<FakeLiveSocket>(resolve => { reconnected = resolve; });
     await act(async () => {
       (await next).emit("resync");
-      const resumed = await historyStream;
+      const resumed = await reopenedSocket(historyStream);
       resumed.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
       resumed.emit("hint", { type: "pong", presale_checkpoint: 105 });
     });
     await settle();
     assert.equal(reads.at(-1), `${filteredPath}&at=104`, "the history read asks for trades of a dollar or more, pinned to the newest one shown");
-    assert.match(panel() ?? "", /No trades match this filter/, "a window of only small trades keeps the switch");
+    // The read listed the whole window and no trade, and the totals count one: every trade is under $1.
+    assert.match(panel() ?? "", /These trades are all under \$1/, "a window of only small trades keeps the switch");
     // A burst of dust neither takes the list nor costs a read.
     const readsBeforeDust = reads.length;
     now += 6_000;
@@ -228,12 +264,23 @@ test("confirmed presale trades update the list and headline without a read, incl
     });
     await settle();
     assert.equal(reads.length, readsBeforeDust, "a dust trade's hint asks for no read");
-    assert.match(panel() ?? "", /No trades match this filter/);
-    const filter = container.querySelector<HTMLButtonElement>('button[role="switch"]');
-    assert.ok(filter);
-    await act(async () => filter.click());
-    await settle();
+    assert.match(panel() ?? "", /These trades are all under \$1/);
+    const show = [...container.querySelectorAll("button")].find((button) => button.textContent === "Show small trades");
+    assert.ok(show);
+    let release = () => {};
+    holdUnfiltered = new Promise<void>((resolve) => { release = resolve; });
+    await act(async () => show.click());
     assert.ok(!reads.at(-1)?.includes("min_trade_usd"), "turning the filter off reads every trade");
+    const filter = container.querySelector<HTMLButtonElement>('button[role="switch"]');
+    assert.ok(filter, "the switch stays while every trade is read");
+    assert.equal(filter.getAttribute("aria-checked"), "false");
+    assert.equal(document.activeElement, filter, "focus stays on the switch, not the page body");
+    assert.doesNotMatch(panel() ?? "", /No trades|all under/, "the held list claims nothing");
+    assert.match(panel() ?? "", /Reading trades/, "it holds the empty state's place");
+    assert.equal([...container.querySelectorAll("button")].some((button) => button.textContent === "Show small trades"), false, "no button offers what is loading");
+    holdUnfiltered = null;
+    release();
+    await settle();
     assert.equal(container.querySelector('ol[aria-label="Recent trades"] > li [data-side]')?.getAttribute("data-side"), "buy", "the switch reveals the small trade");
   } finally {
     await act(async () => root.unmount());
@@ -260,6 +307,7 @@ test("a missed sale trade catches up quietly and the next admitted trade enters 
   const fixture = fixtureDetail("kstl");
   const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
   await act(async () => root.render(withQueryClient(client, <SaleView detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />)));
+  await selectTrades(container);
   await act(async () => settleQueries(client));
   const enters = () => animations.all.filter(({ target, timing }) => target.matches('ol[aria-label="Recent trades"]') && timing.duration === 280).length;
   assert.match(container.querySelector('ol[aria-label="Recent trades"]')?.textContent ?? "", /0x1111…1111/);
@@ -279,4 +327,213 @@ test("a missed sale trade catches up quietly and the next admitted trade enters 
   await act(async () => socket.emit("presale", frame));
   await act(async () => socket.emit("presale", frame));
   assert.equal(enters(), 1, "the first live fill enters once");
+});
+
+/** A sale page whose trade reads `answer` serves; its market socket is connected and caught up at checkpoint 100. */
+async function mountSale(t: TestContext, answer: (path: string) => Response | Promise<Response>, ownWallet?: string) {
+  t.mock.method(Date, "now", () => FIXTURE_NOW + 5_000);
+  const live = installLiveSocket();
+  const client = createTestQueryClient();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); live.restore(); container.remove(); });
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path === LIVE_TICKET_PATH) return liveTicket();
+    return path.startsWith(activityPath) ? answer(path) : new Response(null, { status: 404 });
+  });
+  const fixture = fixtureDetail("kstl");
+  const detail = { ...fixture, presale: { ...fixture.presale, presale_id: ID, phase: "trading" as const } };
+  const page = (visit: number) => <SaleView key={visit} detail={detail} viewerEntry={null} nowMs={FIXTURE_NOW} />;
+  const account = { callsign: "kai", avatar_url: null, wallets: [{ address: ownWallet }] } as never;
+  const view = (visit: number) => withQueryClient(client, ownWallet === undefined ? page(visit)
+    : <SocialViewerProvider signedIn sessionIdentity="did:kai" callsign="kai"><SocialAccountContext value={{ status: "ready", account, refresh() {} }}>{page(visit)}</SocialAccountContext></SocialViewerProvider>);
+  await act(async () => root.render(view(0)));
+  await selectTrades(container);
+  await act(async () => settleQueries(client));
+  const socket = live.sockets[0]!;
+  await act(async () => {
+    socket.emit("hint", { type: "hello", provenance: infraProvenanceFixture({ deployment_fingerprint: null }) });
+    socket.emit("hint", { type: "pong", presale_checkpoint: 100 });
+  });
+  return {
+    container,
+    client,
+    /** Leaves the sale and comes back to it, with the same cache. */
+    revisit: async () => { await act(async () => root.render(view(1))); await selectTrades(container); },
+    settle: () => act(async () => settleQueries(client)),
+    panel: () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent ?? "",
+    filter: () => container.querySelector<HTMLButtonElement>('button[role="switch"]'),
+    button: (name: string) => [...container.querySelectorAll("button")].find((button) => button.textContent === name),
+    async emit(checkpoint: number, usd: string, actor = address) {
+      await act(async () => socket.emit("presale", {
+        type: "presale_trade", presale_id: ID, cursor: `${checkpoint}:0:4294967295:0`, kind: "trade_buy",
+        timestamp_ms: FIXTURE_NOW + 4_000, actor, digest, coin_atoms: "1000", quote_atoms: "1000",
+        quote_type: CREATE_SUI_QUOTE_TYPE, usd,
+      }));
+      // The query tells its observers on a later macrotask: let the list hear of the trade before asserting.
+      await act(async () => settleQueries(client));
+    },
+  };
+}
+
+/** A sale's page with no listed trade: `traders` people traded in the window, all of it left out of the rows. */
+function quietPage(traders: number): HomeThreadPage {
+  const page = tradePage(100);
+  return { ...page, participants: [], totals: { ...page.totals, participants: traders, events: traders, buyers: traders, sellers: 0 } };
+}
+
+test("a graduated sale keeps the holder list and map available when linked wallets cannot load", async (t) => {
+  const sale = await mountSale(t, () => Response.json(quietPage(0)));
+  const holders = sale.container.querySelector<HTMLButtonElement>('[role="tab"][id$="-holders"]')!;
+  await act(async () => holders.click());
+  const panel = sale.container.querySelector('[data-activity-panel="holders"]')!;
+  const views = panel.querySelector('[aria-label="Holders view"]')!;
+  assert.equal(views.querySelector('[aria-pressed="true"], [aria-checked="true"]')?.textContent, "List");
+  const [list, map] = views.querySelectorAll("button");
+  const listBody = panel.querySelector("[data-holders-list]");
+  assert.ok(listBody);
+  await act(async () => map!.click());
+  await sale.settle();
+  assert.ok(panel.querySelector("[data-holders-map]"));
+  assert.ok(panel.contains(listBody) && listBody.hasAttribute("hidden"));
+  await selectTrades(sale.container);
+  await act(async () => holders.click());
+  assert.ok(panel.querySelector("[data-holders-map]"), "the selected view survives tab changes");
+  await act(async () => list!.click());
+  assert.equal(panel.querySelector("[data-holders-map]"), null);
+  assert.ok(panel.contains(listBody) && !listBody.hasAttribute("hidden"));
+});
+
+test("a streamed trade under a cent never marks a quiet sale as traded; a small one does", async (t) => {
+  const sale = await mountSale(t, () => Response.json(quietPage(0)));
+  assert.match(sale.panel(), /No trades in the last 24 hours/);
+  await sale.emit(101, "0.001");
+  assert.match(sale.panel(), /No trades in the last 24 hours/, "a trade no list shows cannot be offered");
+  assert.equal(sale.filter(), null);
+  await sale.emit(102, "0.50");
+  assert.match(sale.panel(), /These trades are all under \$1/, "a small trade is one tap away");
+  assert.ok(sale.filter());
+});
+
+test("a small trade the list hides is kept for the chart when it is the viewer's own, and only then", async (t) => {
+  const sale = await mountSale(t, () => Response.json(quietPage(0)), address);
+  // The test client drops data no chart is reading.
+  sale.client.setQueryDefaults(["blast", "me", "kept-chart-trades"], { gcTime: Infinity });
+  const kept = () => sale.client.getQueriesData<readonly { id: string; usd: number }[]>({ queryKey: ["blast", "me", "kept-chart-trades"] }).flatMap(([, trades]) => trades ?? []);
+  await sale.emit(101, "0.50", `0x${"2".repeat(64)}`);
+  assert.deepEqual(kept(), []);
+  await sale.emit(102, "0.50");
+  assert.deepEqual(kept().map(({ id, usd }) => [id, usd]), [["102:0:4294967295:0", 0.5]]);
+});
+
+test("a first read that fails shows under the switch, as a failure after the switch does", async (t) => {
+  const sale = await mountSale(t, () => new Response(null, { status: 500 }));
+  assert.match(sale.panel(), /Trades couldn’t load/);
+  assert.ok(sale.button("Try again"));
+  assert.ok(sale.filter(), "the switch stays above the failure");
+  assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="alert"] .err-code')?.textContent ?? "", /Code: /, "the failure carries its code");
+});
+
+test("after a first read fails, using the switch reads under it and keeps its focus", async (t) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
+  const sale = await mountSale(t, async (path) => {
+    if (path.includes("min_trade_usd=1")) return new Response(null, { status: 500 });
+    await held;
+    return Response.json(quietPage(1));
+  });
+  const filter = sale.filter();
+  assert.ok(filter, "the switch stays above the failure");
+  filter.focus();
+  await act(async () => filter.click());
+  assert.equal(sale.filter(), filter, "the switch stays while the other setting reads");
+  assert.equal(document.activeElement, filter, "focus stays on the switch, not the page body");
+  assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
+  release();
+  await sale.settle();
+});
+
+test("Try again after a failed first read keeps the switch while it reads", async (t) => {
+  let fail = true;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
+  const sale = await mountSale(t, async () => {
+    if (fail) return new Response(null, { status: 500 });
+    await held;
+    return Response.json(quietPage(1));
+  });
+  const again = sale.button("Try again");
+  assert.ok(again);
+  fail = false;
+  again.focus();
+  await act(async () => again.click());
+  assert.ok(sale.filter(), "the switch stays while the read runs again");
+  assert.equal(document.activeElement, sale.filter(), "focus moves to the switch, not the page body");
+  assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
+  assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
+    "the pending box keeps the failure's code line, unseen, so the panel holds its height");
+  release();
+  await sale.settle();
+});
+
+test("an automatic re-read after a failed first read keeps the switch", async (t) => {
+  let fail = true;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
+  const sale = await mountSale(t, async () => {
+    if (fail) return new Response(null, { status: 500 });
+    await held;
+    return Response.json(quietPage(1));
+  });
+  assert.ok(sale.filter(), "the switch stays above the failure");
+  fail = false;
+  // A freshness hint (or a focus refetch) reads again without the trader touching anything.
+  await act(async () => { void sale.client.refetchQueries({ queryKey: queryKeys.home.presaleTrades(ID, null).slice(0, 4) }); });
+  // Wait for the re-read's own view: the failure view also shows the switch.
+  await waitFor(() => /Reading trades/.test(sale.panel()) && !/Trades couldn’t load/.test(sale.panel()), "the re-read view");
+  assert.ok(sale.filter(), "the switch stays while the read runs again");
+  assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="status"] .heldBody[aria-hidden="true"] .err-code')?.textContent ?? "", /Code: /,
+    "the pending box keeps the failure's code line, hidden, so the panel holds its height");
+  assert.match(readFileSync(new URL("../launchpad/activity/Activity.module.css", import.meta.url), "utf8"), /\.heldBody \{ visibility: hidden; \}/,
+    "the held line is hidden outright: .err-code sets its own colour, so a transparent colour would not hide it");
+  release();
+  await sale.settle();
+});
+
+test("coming back to a sale whose read failed earlier opens on the full skeleton", async (t) => {
+  let fail = true;
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  t.after(() => release());
+  const sale = await mountSale(t, async () => {
+    if (fail) return new Response(null, { status: 500 });
+    await held;
+    return Response.json(quietPage(1));
+  });
+  assert.match(sale.panel(), /Trades couldn’t load/);
+  fail = false;
+  await sale.revisit();
+  assert.equal(sale.filter(), null, "a fresh visit holds the list's place, not the switch");
+  assert.match(sale.panel(), /Reading trades/);
+  release();
+  await sale.settle();
+});
+
+test("after Show small trades, a failed read keeps the switch and its focus", async (t) => {
+  const sale = await mountSale(t, (path) => path.includes("min_trade_usd=1") ? Response.json(quietPage(1)) : new Response(null, { status: 500 }));
+  // Every trade of the window is under $1, and the read listed the whole window: say so.
+  assert.match(sale.panel(), /These trades are all under \$1/);
+  const show = sale.button("Show small trades");
+  assert.ok(show);
+  await act(async () => show.click());
+  await sale.settle();
+  assert.match(sale.panel(), /Trades couldn’t load/);
+  assert.ok(sale.button("Try again"));
+  assert.ok(sale.filter(), "the switch stays above the failure");
+  assert.equal(document.activeElement, sale.filter(), "focus stays on the switch, not the page body");
 });

@@ -6,6 +6,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient } from "@tanstack/react-query";
 
+import { DEFAULT_NOTIFICATION_PREFERENCES, SOCIAL_SETTINGS_PATH } from "@blast/core/modules/social/contracts/settings.ts";
 import { QueryProvider } from "#web/lib/query/provider.tsx";
 import { waitFor } from "#web/test/fixtures/social/test-dom.ts";
 
@@ -56,6 +57,7 @@ test("the real SocialSession mount is default-off and consumes its one settled a
   delete process.env.NEXT_PUBLIC_ANALYTICS_ACCOUNT_ACTIVITY_ENABLED;
   let tokens = 0;
   let reads = 0;
+  let settingsReads = 0;
   let readyAccount: string | null = null;
   let resolveAccount!: (value: Response) => void;
   let current!: ReturnType<typeof useSocialAccount>;
@@ -93,6 +95,14 @@ test("the real SocialSession mount is default-off and consumes its one settled a
     if (String(url).endsWith("x-handle")) {
       return Response.json({ updated: false });
     }
+    if (String(url).endsWith(SOCIAL_SETTINGS_PATH)) {
+      settingsReads += 1;
+      return Response.json({
+        privacy: "public", sharing_since_ms: null, commit_too_coin_type: null, public_portfolio: false,
+        explorer: "suiscan", sound: false, blast_mode_confirm_actions: false, withdrawal_undo: false,
+        notifications: DEFAULT_NOTIFICATION_PREFERENCES,
+      });
+    }
     reads += 1;
     if (readyAccount) {
       return accountResponse(readyAccount);
@@ -105,11 +115,12 @@ test("the real SocialSession mount is default-off and consumes its one settled a
     current = useSocialAccount();
     return <span>{current.status}</span>;
   }
+  let selectedWallet = false;
   async function render() {
     await act(async () => {
       root.render(
         <QueryProvider client={client}>
-          <SocialSession>
+          <SocialSession key={String(selectedWallet)} initialSelection={selectedWallet ? "wallet" : null}>
             <Probe />
           </SocialSession>
         </QueryProvider>,
@@ -143,6 +154,7 @@ test("the real SocialSession mount is default-off and consumes its one settled a
     await waitFor(() => reads === 1, "one shared account lookup", 3_000);
     assert.equal(current.status, "loading");
     await settle("00000000-0000-4000-8000-000000000001");
+    await waitFor(() => settingsReads === 1, "one settings lookup for the settled account", 3_000);
     const priorTokens = tokens;
     document.dispatchEvent(new dom.window.Event("visibilitychange"));
     await nextTask();
@@ -153,6 +165,7 @@ test("the real SocialSession mount is default-off and consumes its one settled a
     await render();
     await waitFor(() => requests.length === 1, "enabled activity", 3_000);
     assert.equal(reads, 1, "enabling collection does not load the account again");
+    assert.equal(settingsReads, 1, "enabling collection reuses the same settings");
     assert.equal(new Headers(requests[0]!.headers).get("Authorization"), "Bearer principal-A");
     assert.equal(requests[0]!.body, undefined);
     readyAccount = null;
@@ -185,6 +198,14 @@ test("the real SocialSession mount is default-off and consumes its one settled a
     readyAccount = null;
     const beforeWalletReads = reads;
     privy.authenticated = false;
+    await render();
+    await nextTask();
+    assert.equal(current.status, "signed_out", "ending X cannot silently switch activity to a wallet cookie");
+    assert.equal(reads, beforeWalletReads);
+    assert.equal(requests.length, 1);
+    // A separate explicit wallet sign-in opens a new document.
+    selectedWallet = true;
+    document.cookie = "blast_active_account=wallet; Path=/; Secure";
     await render();
     await waitFor(() => reads > beforeWalletReads, "wallet's canonical account lookup", 3_000);
     await settle("00000000-0000-4000-8000-000000000003");

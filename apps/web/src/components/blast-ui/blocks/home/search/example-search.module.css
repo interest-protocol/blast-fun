@@ -1,0 +1,2 @@
+/* Example glue only: room under the field for the open panel, on a composited layer as the board's page is. */
+.stage { width: 300px; height: 640px; margin: 8px 16px; will-change: transform; }

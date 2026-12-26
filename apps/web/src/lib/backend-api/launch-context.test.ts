@@ -9,7 +9,7 @@ registerHooks({ resolve(specifier, context, next) {
   return next(specifier, context);
 } });
 (globalThis as { __launchContextResponse?: (path: string) => Response }).__launchContextResponse = (path) => {
-  assert.equal(path, "/api/social/launch-context?catalog_quotes=1");
+  assert.equal(path, "/api/social/launch-context?catalog_quotes=1&launch_fee=1");
   return new Response(JSON.stringify(body));
 };
 const { readLaunchContextFromBackend } = await import("./launch-context.ts");

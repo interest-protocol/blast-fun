@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { decideMissionControlRoute } from "./route-policy.ts";
+import { decideMissionControlRoute, notFoundAnswersJson } from "./route-policy.ts";
 
 const CARD = "/card/0b7c6f1e-3a52-4d8e-9f10-2c4b5a6d7e8f";
 const LAUNCH_ID = "0x5f1a0c3e9b7d2468ace013579bdf2468ace013579bdf2468ace013579bdf2468";
@@ -141,7 +141,31 @@ test("presale namespaces open whether Mission Control is on or off", () => {
 });
 
 test("vesting pages and reads work independently of the social surface", () => {
-  for (const path of ["/vesting", "/vesting/new", `/vesting/0x${"1".repeat(64)}`, `/api/vesting/0x${"1".repeat(64)}`]) {
+  for (const path of [`/vesting/0x${"1".repeat(64)}`, `/api/vesting/0x${"1".repeat(64)}`]) {
     assert.equal(decideMissionControlRoute(path, false, false), "allow");
+  }
+});
+
+test("the airdrop tool works independently of the social surface", () => {
+  assert.equal(decideMissionControlRoute("/airdrop", false, false), "allow");
+});
+
+test("the app API follows the social surface whose Home reads it, and answers a JSON 404 without it", () => {
+  assert.equal(decideMissionControlRoute("/api/app/home", true, false), "not-found");
+  assert.equal(decideMissionControlRoute("/api/app/home", false, true), "allow");
+  assert.equal(notFoundAnswersJson("/api/app/home"), true);
+});
+
+test("the PnL leaderboard follows the social surface flag", () => {
+  for (const experience of [false, true]) {
+    assert.equal(decideMissionControlRoute("/leaderboard", experience, true), "allow");
+    assert.equal(decideMissionControlRoute("/leaderboard", experience, false), "not-found");
+  }
+});
+
+test("the agent's signing page follows the social surface flag", () => {
+  for (const experience of [false, true]) {
+    assert.equal(decideMissionControlRoute("/agent/sign", experience, true), "allow");
+    assert.equal(decideMissionControlRoute("/agent/sign", experience, false), "not-found");
   }
 });

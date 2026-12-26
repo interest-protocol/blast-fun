@@ -1,3 +1,5 @@
+import { headers } from "next/headers";
+import { PublicPage } from "#web/components/PublicPage.tsx";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -19,17 +21,19 @@ export default async function PublicCard({ params }: { params: Promise<{ id: str
   const card = await getCard(id);
   if (!card) notFound();
   return (
-    <main className={styles.page}>
-      <h1 className={styles.srOnly}>BLAST Season Zero card for crew #{card.crew}</h1>
-      <RetryingCardImage
-        className={styles.card}
-        src={publicCardImagePath(id, "card")}
-        alt={`BLAST Season Zero card for @${card.callsign}, crew #${card.crew}`}
-        width={2100}
-        height={1500}
-        unoptimized
-        priority
-      />
-    </main>
+    <PublicPage nonce={(await headers()).get("x-nonce")}>
+      <main className={styles.page}>
+        <h1 className={styles.srOnly}>BLAST Season Zero card for crew #{card.crew}</h1>
+        <RetryingCardImage
+          className={styles.card}
+          src={publicCardImagePath(id, "card")}
+          alt={`BLAST Season Zero card for @${card.callsign}, crew #${card.crew}`}
+          width={2100}
+          height={1500}
+          unoptimized
+          priority
+        />
+      </main>
+    </PublicPage>
   );
 }

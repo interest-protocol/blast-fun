@@ -1,3 +1,4 @@
+import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { SocialMeAccount } from "@blast/core/web/contracts/me.ts";
@@ -7,6 +8,7 @@ const dom = installTestDom();
 const { act, useEffect } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { walletCoinBalanceQuery } = await import("../coins/use-wallet-coin-balance");
 const { walletIdentityQuery, walletIdentityScope } = await import("../queries.ts");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
@@ -26,10 +28,13 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
     wallets: [{ address: embedded, kind: "embedded", linked_at_ms: 1 }, { address: slush, kind: "slush", linked_at_ms: 2 }],
   };
   let walletFailure: 401 | 503 | null = null;
+  let balance = "5000000000";
   const plans: { creator: string; step: string; fee: string }[] = [];
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input), "https://blast.test").pathname;
     if (path === "/api/social/me/wallet") {
+      const coin = new URL(String(input), "https://blast.test").searchParams.get("balance_coin");
+      if (coin) return Response.json({ address: slush, coin_type: coin, atoms: balance, as_of_ms: 1 });
       const oauth = new Headers(init?.headers).get("authorization") === "Bearer selected-privy";
       if (!oauth && walletFailure === 401) return new Response("Session expired", { status: 401 });
       if (!oauth && walletFailure === 503) return Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
@@ -52,14 +57,18 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
     source = useLaunchpadSigners();
     return null;
   }
-  const context = { rules: null, publish: { available: true, reasons: [] } } as const;
+  const context = { rules: {
+    meme_decimals: [6, 9], quote_fee_bps: 100, meme_fee_bps: 50, protocol_meme_bps: 250, protocol_quote_bps: 150,
+    creation_fee: "0", protocol_fee_share_bps: 6_500, pool_fee_meme_bps: 5_000, pool_fee_quote_bps: 1_500,
+    quotes: [CREATE_SUI_QUOTE_TYPE], cetus_tiers: {}, bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
+  }, publish: { available: true, reasons: [] } } as const;
   const render = async (sessionIdentity: string, token: string | null) => {
     await act(async () => root.render(withQueryClient(client,
       <SocialAccountContext value={{ status: "ready", account, refresh() {} }}>
         <SocialViewerProvider signedIn callsign="creator" sessionIdentity={sessionIdentity} getAccessToken={async () => token}>
           <WalletSessionProvider initialSelection={sessionIdentity === "wallet" ? "wallet" : "privy"}>
             <LaunchScreen context={context} />
-            <LaunchpadWalletSignerProvider withSignIn privyAppId="test" nonce="test" network="mainnet">
+            <LaunchpadWalletSignerProvider privyAppId="test" nonce="test" network="mainnet">
               <SignerProbe />
             </LaunchpadWalletSignerProvider>
           </WalletSessionProvider>
@@ -73,11 +82,6 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
   const expected = await render("wallet", null);
   assert.equal(expected, slush);
   assert.ok(source);
-  assert.deepEqual(source.kinds, ["wallet"], "coin-page actions only offer the selected signer");
-  const coinSigner = await source.connect("wallet");
-  assert.equal(coinSigner.address, slush);
-  assert.equal(typeof coinSigner.signPersonalMessage, "function");
-  await assert.rejects(source.connect("privy"), /active wallet changed/);
   const locks = Object.getOwnPropertyDescriptor(navigator, "locks");
   Object.defineProperty(navigator, "locks", {
     configurable: true,
@@ -89,7 +93,22 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
   });
   await act(async () => {
     const { draft } = launchStore.get();
-    launchStore.set({ version: 1, draft: { ...draft, name: "Test launch", symbol: "FF" } });
+    launchPublishAction.get()!();
+    assert.equal(launchStore.get().sheetOpen, false, "direct calls cannot submit an incomplete draft");
+    launchStore.set({ version: 1, logoUrl: "https://example.com/logo.png", draft: { ...draft, name: "Test launch", symbol: "FF", graduation_target: 759, virtual_quote: 268 } });
+    await settleQueries(client);
+    const key = walletCoinBalanceQuery(slush, CREATE_SUI_QUOTE_TYPE, async () => null).queryKey;
+    client.setQueryData(key, { atoms: 5_000_000_000n, asOfMs: 1, revision: 0 }, { updatedAt: 1 });
+    balance = "1436236979";
+    launchPublishAction.get()!();
+    assert.equal(launchStore.get().sheetOpen, true);
+    await waitFor(() => !launchStore.get().sheetOpen, "stale balance refreshed before a publish plan");
+    assert.equal(plans.length, 0);
+    launchPublishAction.get()!();
+    assert.equal(launchStore.get().sheetOpen, false, "direct calls cannot spend an insufficient balance");
+    balance = "5000000000";
+    await client.invalidateQueries({ queryKey: key });
+    await settleQueries(client);
     launchPublishAction.get()!();
   });
   await waitFor(() => launchStore.get().publishError, "the fixture refusal after the first publish request", 5_000);
@@ -102,7 +121,6 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
     await settleQueries(client);
   });
   assert.equal(launchStore.get().selfAddress, slush, "a temporary outage preserves the reviewed address");
-  assert.equal(source.current()?.address, slush);
   const funding = { deposit: { address: slush, title: "Deposit 1 SUI", quoted: true }, publishStep: "publish_coin", publishError: "Insufficient gas", sheetOpen: true } as const;
   await act(async () => launchStore.set(funding));
   assert.equal(launchStore.get().deposit?.address, slush);
@@ -111,7 +129,6 @@ test("Launch uses the menu session for a creator with both an embedded wallet an
     await client.invalidateQueries({ queryKey: walletIdentityQuery(scope, async () => null).queryKey, exact: true });
     await settleQueries(client);
   });
-  assert.equal(source.current(), null);
   assert.equal(mounts, 1, "wallet refresh failures retain the mounted thesis or migration flow");
   assert.equal(launchStore.get().selfAddress, null, "an expired Slush session cannot fall back to the linked embedded wallet");
   assert.equal(launchStore.get().deposit, null, "an expired wallet removes its deposit QR");

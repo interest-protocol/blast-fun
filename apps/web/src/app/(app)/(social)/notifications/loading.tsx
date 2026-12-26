@@ -1,1 +1,1 @@
-export { NotificationsScreen as default } from "#web/components/social/notifications/NotificationsScreen.tsx";
+export { SignalsScreen as default } from "#web/components/social/signals/SignalsScreen.tsx";

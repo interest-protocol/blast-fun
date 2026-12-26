@@ -1,10 +1,21 @@
 "use client";
 
-import type { User, useLogin, useLoginWithOAuth } from "@privy-io/react-auth";
+import type { User, useConnectWallet, useLogin, useLoginWithOAuth, useWallets } from "@privy-io/react-auth";
 import type { useCreateWallet, useSignRawHash } from "@privy-io/react-auth/extended-chains";
-import { createContext, useContext, useEffect, useRef } from "react";
+import type { useSignMessage, useSignTransaction, useWallets as useSolanaWallets } from "@privy-io/react-auth/solana";
+import { createContext, useContext, useEffect, useRef, useSyncExternalStore } from "react";
 
+import type { LinkStatus } from "#web/components/telegram/client.ts";
+import { answerInTime } from "#web/lib/answer-in-time.ts";
 import type { WalletMode } from "./privy-wallet-picker.ts";
+
+/** The AI wallet a person asked to recover, as the server verified it. */
+export type SuiRecoveryTarget = Readonly<{
+  userId: string;
+  mainAddress: string;
+  walletId: string;
+  address: string;
+}>;
 
 /**
  * Privy's SDK once it has loaded and started: its session and the actions
@@ -19,6 +30,9 @@ export type PrivyRuntime = Readonly<{
   login: ReturnType<typeof useLogin>["login"];
   initOAuth: ReturnType<typeof useLoginWithOAuth>["initOAuth"];
   createWallet: ReturnType<typeof useCreateWallet>["createWallet"];
+  refreshUser?: () => Promise<User>;
+  setTelegramSigner?: (click: MouseEvent, displayed: LinkStatus, signal: AbortSignal) => Promise<LinkStatus>;
+  openSuiRecovery: (target: SuiRecoveryTarget, signal: AbortSignal) => Promise<void>;
   signRawHash: ReturnType<typeof useSignRawHash>["signRawHash"];
   enableWallets: (mode: WalletMode | null) => void;
 }>;
@@ -96,10 +110,12 @@ export const PRIVY_CLICK_TIMEOUT_MS = 15_000;
  * timeout ends only this click's wait; it never stops Privy or marks its start failed.
  */
 export function startPrivy(load: PrivySession["load"]): Promise<PrivyRuntime> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("Privy is taking too long to start. Try again.")), PRIVY_CLICK_TIMEOUT_MS);
-    load().finally(() => clearTimeout(timer)).then(resolve, reject);
-  });
+  return answerInTime(load, PRIVY_CLICK_TIMEOUT_MS, "Privy is taking too long to start. Try again.");
+}
+
+/** The account as Privy has it now, under the same limit: asked again, it starts a new read. */
+export function refreshPrivyUser(refresh: () => Promise<User>): Promise<User> {
+  return answerInTime(refresh, PRIVY_CLICK_TIMEOUT_MS, "Privy is taking too long to answer. Try again.");
 }
 
 /** The Privy session above (`PrivySessionProvider`), or a signed-out one without it. */
@@ -115,4 +131,39 @@ export function usePrivyLoginEvents(listener: PrivyLoginListener): void {
     latest.current = listener;
   });
   useEffect(() => subscribe((event) => latest.current(event)), [subscribe]);
+}
+
+/** What Privy says about a wallet just connected: its address and the wallet's own name. */
+export type PrivyConnectedAccount = Readonly<{ address: string; meta: Readonly<{ name: string }> }>;
+
+/**
+ * The wallets a person connects to fund Blast (Bridge to Sui), read inside
+ * Privy's provider by the lazily loaded runtime and published to the page,
+ * which renders outside that provider. Null until Privy is ready.
+ */
+export type PrivySourceWallets = Readonly<{
+  evm: ReturnType<typeof useWallets>["wallets"];
+  solana: ReturnType<typeof useSolanaWallets>["wallets"];
+  /** Opens Privy's wallet picker; `onConnected` hears which wallet the person connected in it. */
+  connectWallet: (
+    options: Parameters<ReturnType<typeof useConnectWallet>["connectWallet"]>[0],
+    onConnected: (wallet: PrivyConnectedAccount) => void,
+  ) => void;
+  signSolanaMessage: ReturnType<typeof useSignMessage>["signMessage"];
+  signSolanaTransaction: ReturnType<typeof useSignTransaction>["signTransaction"];
+}>;
+
+export type PrivySourceWalletsFeed = Readonly<{
+  subscribe: (listener: () => void) => () => void;
+  get: () => PrivySourceWallets | null;
+}>;
+
+export const PrivySourceWalletsContext = createContext<PrivySourceWalletsFeed | null>(null);
+
+const NO_SOURCE_WALLETS: PrivySourceWalletsFeed = { subscribe: () => noop, get: () => null };
+
+/** Privy's connected source wallets, or null until the runtime is ready (and always without Privy). */
+export function usePrivySourceWallets(): PrivySourceWallets | null {
+  const feed = useContext(PrivySourceWalletsContext) ?? NO_SOURCE_WALLETS;
+  return useSyncExternalStore(feed.subscribe, feed.get, feed.get);
 }

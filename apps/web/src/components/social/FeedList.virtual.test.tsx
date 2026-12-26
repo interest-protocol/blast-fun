@@ -107,7 +107,7 @@ test("the server (and so hydration) draws the plain list: no inline style for th
   markup.innerHTML = html;
   const section = [...markup.content.children].find((node) => node.matches('section.feed[aria-label="Home feed"]'));
   assert.equal(section?.getAttribute("aria-busy"), "false");
-  assert.ok(section?.querySelector(':scope > ol.list > li[data-post="a:5000:1:0:0"]:first-child > article'));
+  assert.ok(section?.querySelector(':scope > ol.list > li[data-post="a:5000:1:0:0"]:first-child > div > article'));
 });
 
 test("in the browser the same rows are the virtual list's, in order", async () => {
@@ -170,7 +170,8 @@ test("empty and failed reads: no list at all, the next action, and a retry that 
   try {
     assert.equal(virtual(empty.container), null);
     assert.equal(empty.container.querySelector("ol"), null);
-    assert.match(empty.container.textContent, /Nothing here yet/);
+    assert.match(empty.container.textContent, /No theses yet/);
+    assert.equal(empty.container.querySelector('a[href="/"]')?.textContent, "Browse launches");
   } finally {
     await empty.unmount();
   }
@@ -178,9 +179,37 @@ test("empty and failed reads: no list at all, the next action, and a retry that 
   const failed = await mount(null);
   try {
     assert.equal(virtual(failed.container), null);
-    assert.match(failed.container.textContent, /Couldn’t load posts\./);
+    assert.match(failed.container.textContent, /Couldn’t load theses\./);
     assert.ok([...failed.container.querySelectorAll("button")].some((button) => button.textContent === "Try again"));
   } finally {
     await failed.unmount();
+  }
+});
+
+test("a signed-in reader can follow a named author, never a coin in place of that author", async (t) => {
+  const { SocialViewerProvider } = await import("./SignInGate.tsx");
+  const { ProfileActivity } = await import("./post/own-profile-activity.ts");
+  const { ViewerStateStore } = await import("./viewer-state-store.ts");
+  t.mock.method(ViewerStateStore.prototype, "following", () => false);
+  t.mock.method(ViewerStateStore.prototype, "want", () => undefined);
+  const container = dom.document.createElement("div");
+  dom.document.body.appendChild(container);
+  const root = createRoot(container as unknown as Element);
+  const initial = feedPage({ next_cursor: null });
+  const reader = (callsign: string) => withQueryClient(client, <SocialViewerProvider signedIn callsign="kai">
+    <ProfileActivity value={{ callsign, own: false }}>{tree(initial)}</ProfileActivity>
+  </SocialViewerProvider>);
+  client = createTestQueryClient();
+  try {
+    await act(async () => root.render(reader("another")));
+    await settle();
+    const follow = 'button[aria-label="Follow @mirachen"]';
+    assert.ok(container.querySelector(follow));
+    await act(async () => root.render(reader("mirachen")));
+    assert.match(container.textContent, /Meridian/);
+    assert.equal(container.querySelector(follow), null);
+  } finally {
+    await act(async () => root.unmount());
+    container.parentNode?.removeChild(container);
   }
 });

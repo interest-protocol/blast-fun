@@ -1,5 +1,6 @@
 node_modules
 .next/
+.next-catalog/
 out/
 output/
 *.log
@@ -23,3 +24,6 @@ apps/workers/loadtest/results/
 # Mutation testing (stryker.config.mjs)
 /.stryker-tmp/
 /reports/mutation/
+
+# Failing inputs saved by tear property tests
+.tear-failures/

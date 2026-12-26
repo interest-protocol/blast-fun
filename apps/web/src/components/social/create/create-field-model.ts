@@ -1,6 +1,6 @@
 import { fieldNumber } from "@blast/core/web/format.ts";
 import { VESTING_UNITS, type VestingUnit } from "@blast/core/web/contracts/vesting.ts";
-import type { CreateSaleDays } from "@blast/core/web/contracts/create.ts";
+import type { CreateDraft, CreateSaleDays } from "@blast/core/web/contracts/create.ts";
 
 /** A recipient's wallet label: "Treasury" reads "Treasury wallet"; a name already ending in "wallet" (any case) is kept as it is. */
 export function walletLabel(name: string): string {
@@ -59,7 +59,7 @@ export const nameHue = (text: string): number => {
 export const COVER_GUIDE = Object.freeze({ width: 3_072, height: 1_024, minWidth: 1_536, minHeight: 512 });
 
 /**
- * A non-blocking note about a picked cover's own pixels (read in the browser
+ * A non-blocking note about a picked banner's own pixels (read in the browser
  * before upload): too small, or far from 3:1. Null when it fits the guide.
  */
 export function coverHint(width: number, height: number): string | null {
@@ -68,14 +68,10 @@ export function coverHint(width: number, height: number): string | null {
   const ratio = width / height / (COVER_GUIDE.width / COVER_GUIDE.height);
   const shape = ratio < 0.9 || ratio > 1.1;
   if (!small && !shape) return null;
-  const size = `${width} × ${height} px`;
-  const minimum = `${COVER_GUIDE.minWidth} × ${COVER_GUIDE.minHeight} px`;
-  if (small && shape) return `This image is ${size}. Use at least ${minimum} at about 3:1 so it stays sharp and nothing important is cropped.`;
-  if (small) return `This image is ${size}. Use at least ${minimum} so it stays sharp.`;
-  return `This image is ${size}, not about 3:1, so more of it will be cropped.`;
+  return `${width} × ${height} px, ${small ? "too small" : "will be cropped"}`;
 }
 
-export const LOGO_GUIDE = "512 × 512 px · square PNG, JPG or WebP, up to 2 MB";
+export const LOGO_GUIDE = "512 × 512 px · square PNG, JPG, GIF or WebP, up\u00a0to\u00a02\u00a0MB";
 
 const OFFERED_UNITS: readonly VestingUnit[] = VESTING_UNITS.filter((unit) => unit !== "seconds" && unit !== "milliseconds");
 
@@ -89,4 +85,9 @@ const OFFERED_SALE_DAYS: readonly CreateSaleDays[] = [1, 3, 7];
 /** The sale lengths "Runs for" offers: 1, 3 or 7 days, plus a saved draft's own longer length (14 days) so it still loads as saved. */
 export function saleDayOptions(current: CreateSaleDays): readonly CreateSaleDays[] {
   return OFFERED_SALE_DAYS.includes(current) ? OFFERED_SALE_DAYS : [...OFFERED_SALE_DAYS, current];
+}
+
+/** The phase that lifts the wallet cap is as long as the sale, so the cap never holds: a one-day sale lifting it in the last day. */
+export function liftsFromStart({ days, lift, lift_hours }: Pick<CreateDraft, "days" | "lift" | "lift_hours">): boolean {
+  return lift && lift_hours >= days * 24;
 }

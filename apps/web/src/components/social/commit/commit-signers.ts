@@ -1,4 +1,4 @@
-import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
+import { fromBase64, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 
@@ -7,7 +7,8 @@ import type { SponsoredSigner } from "#web/components/social/sponsored-transacti
 
 import type { CommitSigner } from "./commit-flow";
 
-import { walletSessionSigner } from "../coins/signers-model.ts";
+/** The Sui wallet kit (dApp Kit, Slush, the node client), loaded when a wallet session signs, not with the page. */
+const loadWalletKit = () => import("#web/components/sign-in/sui-wallet-signer.ts");
 
 /**
  * A wallet session's commit signer (Sui wallets, OA-16). It signs only, like the
@@ -18,7 +19,28 @@ import { walletSessionSigner } from "../coins/signers-model.ts";
  * Blast's gas everywhere else.
  */
 export function walletCommitSigner(address: string): CommitSigner {
-  return walletSessionSigner(address);
+  return {
+    fee: "wallet",
+    address: normalizeSuiAddress(address),
+    async signTransaction(bytes, press) {
+      const { socialDAppKit, suiSigningAccount } = await loadWalletKit();
+      const kit = socialDAppKit();
+      const account = await suiSigningAccount(address, null, press);
+      press?.throwIfAborted();
+      const signed = await kit.signTransaction({ transaction: toBase64(bytes), account });
+      // dApp Kit answers the bytes it signed; the flow compares them with what
+      // it built before anything is sent.
+      return { bytes: signed.bytes, signature: signed.signature };
+    },
+  };
+}
+
+/** A wallet session's personal-message signature (an order service's sign-in), from the same wallet kit. */
+export async function walletSignPersonalMessage(address: string, message: Uint8Array): Promise<string> {
+  const { socialDAppKit, suiSigningAccount } = await loadWalletKit();
+  const kit = socialDAppKit();
+  const account = await suiSigningAccount(address);
+  return (await kit.signPersonalMessage({ account, message })).signature;
 }
 
 /** The digest-bearing bytes of a base64 transaction, for a caller that holds only the string. */

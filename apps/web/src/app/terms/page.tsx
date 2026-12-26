@@ -171,7 +171,7 @@ const termsContent = (
           Token creation or appearance on the Interface does not mean that Blast has reviewed, audited, sponsored,
           endorsed, verified, or approved the token, its code, content, creator, holder distribution, or prospects.
           Anyone may create assets with similar names or symbols. Verify the package, object, and token identifiers
-          before interacting. A pink “Known Deployer” helmet beside a token means only that someone at
+          before interacting. A pink “Verified” check mark beside a token means only that someone at
           Blast checked who is behind it; it is not an endorsement, audit, or recommendation, says nothing about the
           token’s code, value, or prospects, and Blast may remove it at any time.
         </p>
@@ -417,7 +417,7 @@ export default function TermsPage() {
       current="terms"
       title="Terms of Use"
       description="These Terms govern Mission Control, Season Zero, and the BLAST.FUN interface for interacting with products on Sui."
-      effectiveDate="2026-09-25"
+      effectiveDate="2026-12-22"
       sections={sections}
       notice={(
         <>

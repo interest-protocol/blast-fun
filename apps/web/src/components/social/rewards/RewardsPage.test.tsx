@@ -4,9 +4,9 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import {
-  PortfolioView,
-  type PortfolioViewData,
-} from "../portfolio/PortfolioView";
+  ClaimsView,
+  type ClaimsViewData,
+} from "#web/app/(app)/(social)/claims/ClaimsView.tsx";
 import { RewardsSection, type RewardsPageData } from "./RewardsPage";
 import { staticRounds } from "../../../../test/fixtures/social/rewards/static-rounds.ts";
 import {
@@ -63,7 +63,7 @@ const page = (
       nowMs={state.nowMs}
       Rounds={staticRounds(state.byCoin)}
       signIn={
-        <a className="btn btn-primary" href="/sign-in">
+        <a href="/sign-in">
           Sign in
         </a>
       }
@@ -93,15 +93,42 @@ test("rewards and expanded payout reads use layout skeletons without visible loa
         Rounds={({ children }) => children({ rows: loadingMore ? rows : [], status: loadingMore ? "ready" : "loading", more: true, loadingMore, loadMore: () => undefined, retry: () => undefined })}
       />,
     );
-    const pending = container.querySelector('[aria-label="Loading payouts"]')!;
-    assert.equal(pending.querySelectorAll('.row').length, loadingMore ? 10 : 5);
-    assert.equal(pending.querySelectorAll('a, button').length, 0);
+    const pending = container.querySelector('[aria-label="Loading payouts"]');
     if (loadingMore) {
+      assert.equal(pending, null, "the next page waits in the button, so no skeleton rows push it away from the finger");
       assert.equal(container.querySelectorAll('.panel a').length, 1, "loaded payouts stay visible while more arrive");
-      assert.equal(container.querySelector<HTMLButtonElement>('button[aria-busy="true"]')!.disabled, true);
+      assert.equal(container.querySelector('.panel [aria-busy="true"] .list') !== null, true, "the list says it is busy");
+      // The button keeps its words (so its size) and says what it waits for.
+      const more = [...container.querySelectorAll("button")].find(b => /Show more/.test(b.textContent!))!;
+      assert.match(more.textContent!, /Show more \(11 left\)/);
+      assert.equal(more.getAttribute("aria-busy"), "true");
+      assert.match(more.innerHTML, /Loading more payouts/);
+    } else {
+      assert.equal(pending!.querySelectorAll('.row').length, 5);
+      assert.equal(pending!.querySelectorAll('a, button').length, 0);
+      assert.doesNotMatch(container.textContent!, /Show more/, "no button before the first page");
     }
     assert.doesNotMatch(container.textContent!, /Loading payouts/);
   }
+});
+
+test("the read's next page decides Show more; a stale summary count only drops the number", () => {
+  const coin = sample.coins[1]!;
+  const rows = sample.byCoin.get(coin.sourceId)!;
+  const ctx = { nowMs: sample.nowMs, hidden: false, explorer: "Suiscan" as const, href: (digest: string) => `https://example.invalid/tx/${digest}` };
+  const render = (payouts: number, more: boolean) => {
+    const container = document.createElement("div");
+    container.innerHTML = renderToStaticMarkup(
+      <CoinGroup coin={{ ...coin, payouts }} ctx={ctx} open onToggle={() => undefined}
+        Rounds={({ children }) => children({ rows, status: "ready", more, loadingMore: false, loadMore: () => undefined, retry: () => undefined })} />,
+    );
+    return [...container.querySelectorAll("button")].find(b => /Show more/.test(b.textContent!))?.textContent ?? null;
+  };
+  // The summary was read before the latest payouts: it counts no more than are drawn, yet the cursor has more.
+  assert.equal(render(rows.length, true), "Show more");
+  assert.equal(render(rows.length - 3, true), "Show more");
+  assert.equal(render(rows.length + 4, true), "Show more (4 left)");
+  assert.equal(render(rows.length + 4, false), null, "no next page, no button, whatever the count says");
 });
 
 test("reward panels retain closing content but immediately remove keyboard access", async (t) => {
@@ -136,14 +163,9 @@ test("reward panels retain closing content but immediately remove keyboard acces
   assert.equal(panel.hasAttribute("aria-hidden"), false);
 });
 
-test("OA-45, TS-5: Portfolio's Claims tab shows the rewards that came in", async (t) => {
-  const data: PortfolioViewData = {
+test("OA-45, TS-5: Claims shows the rewards that came in", async (t) => {
+  const data: ClaimsViewData = {
     mode: "ready",
-    portfolio: "ready",
-    figures: { total: 1, coins: 1, committed: 0, claimable: 0 },
-    today: null,
-    coins: [],
-    prices: new Map(),
     holdings: { created: [], positions: [], watchlist: [], coins: [], vestings: [] },
     holdingsFailed: false,
     hidden: false,
@@ -162,31 +184,15 @@ test("OA-45, TS-5: Portfolio's Claims tab shows the rewards that came in", async
     container.remove();
   });
   await act(async () =>
-    root.render(withQueryClient(createTestQueryClient(), <AppRouterContext value={router}><PortfolioView data={data} nowMs={sample.nowMs} /></AppRouterContext>)),
+    root.render(withQueryClient(createTestQueryClient(), <AppRouterContext value={router}><ClaimsView data={data} nowMs={sample.nowMs} /></AppRouterContext>)),
   );
-  const tab = (label: string) =>
-    [...container.querySelectorAll<HTMLButtonElement>('#pfTabs [role="tab"]')].find((button) => button.textContent === label)!;
-  await act(async () => tab("Claims").click());
-  const html = container.innerHTML;
-  assert.deepEqual(
-    [...container.querySelectorAll('#pfTabs [role="tab"]')].map((button) => button.textContent),
-    ["Coins", "Presales", "Claims"],
-  );
-  assert.equal(tab("Claims").getAttribute("aria-selected"), "true");
-  assert.match(
-    text(html),
-    /Claims .*Received ≈ \$21\.23.*By coin/,
-  );
-  assert.match(html, /aria-labelledby="pft-claims"[^>]*role="tabpanel"/);
-  await act(async () => tab("Coins").click());
-  const coins = container.innerHTML;
-  assert.doesNotMatch(coins, /Latest/);
+  assert.match(text(container.innerHTML), /Holder rewards .*Received ≈ \$21\.23.*By coin/);
 });
 
 test("OA-46: the page — back to Portfolio, the two figures, By coin with one collapsed row per coin", () => {
   const html = page();
   assert.doesNotMatch(html, /See all|Latest|Back to Portfolio/);
-  assert.match(text(html), /Received ≈ \$21\.23 At today’s prices Last payout 18 h ago Kestrel · Round 6 By coin 2 coins Kestrel Last 18 h ago · 6 payouts \+\$17\.80 USDC ≈ \$17\.80/);
+  assert.match(text(html), /Received ≈ \$21\.23 Last payout 18h ago Kestrel · Round 6 By coin 2 coins Kestrel 18h ago · 6 payouts \+\$17\.80 USDC/);
   assert.doesNotMatch(html, /Round 6<\/b>/, "collapsed histories do not block asynchronous scroll restoration");
   // Two coins: both start collapsed, each a button that controls its region.
   assert.equal([...html.matchAll(/aria-expanded="false"/g)].length, 2);
@@ -222,9 +228,20 @@ test("a single coin starts collapsed and opens its waiting share and payout hist
   assert.doesNotMatch(html, /hidden=""[^>]*role="region"/);
   assert.match(
     text(html),
-    /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18 h ago .*Round 2 5 d ago .*Load more payouts \(1\)/,
+    /Waiting \+\$1\.02 USDC Queued for automatic delivery Round 6 18h ago .*Round 2 5d ago/,
+  );
+  // Five, then a press for the rest: the button counts what is left and goes once every round shows.
+  assert.match(text(html), /Show more \(1 left\)/);
+  assert.doesNotMatch(html, /class="scroller"/, "the list grows with the page: no scroll box of its own");
+  assert.match(
+    html,
+    /class="part">\+\$2\.10<span class="unit">/,
   );
   assert.equal([...html.matchAll(/>Round \d+<\/b>/g)].length, 5);
+  const more = [...container.querySelectorAll("button")].find(b => /Show more/.test(b.textContent!))!;
+  await act(async () => more.click());
+  assert.equal([...container.innerHTML.matchAll(/>Round \d+<\/b>/g)].length, 6, "every round shows");
+  assert.doesNotMatch(container.textContent!, /Show more/, "nothing left, no button");
   const lumen = sample.coins[1]!;
   const lhtml = page({
     coins: [lumen],
@@ -281,15 +298,16 @@ test("OA-45: the page's states — signed out, loading, failed, empty", () => {
     /Couldn’t load your rewards Your payouts are safe in your wallet\. This page could not read them right now\. Try again\. Code: request_failed\./,
   );
   assert.match(text(page({}, rewardsFixture("empty"))), /No rewards yet/);
+  assert.doesNotMatch(text(page({}, rewardsFixture("empty"))), /first payout will appear/, "the title says it");
   assert.doesNotMatch(page({ mode: "visitor" }), /≈|KSTL/);
 });
 
 test("OA-45: Portfolio's rewards side card", () => {
-  // The Portfolio board: the title, the figure, what it is and how many payouts, the last payout, Open rewards.
-  // Holder rewards arrive on their own, so there is no Claim rewards (blast-ui skill).
+  // The Portfolio board: the title, the figure, what it is and how many payouts, the last payout, Open Claims.
+  // Holder rewards arrive on their own, so there is no Claim rewards (REDESIGN-DATA-GAPS).
   assert.match(
     text(renderToStaticMarkup(<Side />)),
-    /^Rewards \$21\.23 Received · \d+ payouts? \+\$2\.10 USDC Last payout · Kestrel · 18 h ago Queued for automatic delivery Open rewards$/,
+    /^Rewards \$21\.23 Received · \d+ payouts? \+\$2\.10 USDC Last payout · Kestrel · 18h ago Queued for automatic delivery Open Claims$/,
   );
   assert.doesNotMatch(renderToStaticMarkup(<Side />), /Claim rewards|Ready to claim/);
   assert.match(
@@ -307,21 +325,7 @@ test("OA-45: Portfolio's rewards side card", () => {
   assert.equal(ctxless, "");
 });
 
-test("OA-45: the phone switch fits its tabs responsively, and rows keep the gate's grid", () => {
-  const portfolio = readFileSync(
-    new URL("../portfolio/Portfolio.module.css", import.meta.url),
-    "utf8",
-  );
-  // Five tabs at 320px: the shared `stretch` row sizes segments to their labels and scrolls instead of a local fixed grid.
-  assert.doesNotMatch(portfolio, /\.tabs :global\(\.seg\) \{[^}]*grid-template-columns/);
-  const shared = readFileSync(
-    new URL("../../blast-ui/blast-ui.css", import.meta.url),
-    "utf8",
-  );
-  assert.match(
-    shared,
-    /\.seg\[data-stretch\] \{ display: grid; width: 100%; grid-auto-columns: minmax\(max-content, 1fr\); overflow-x: auto;/,
-  );
+test("reward rows keep the shared grid", () => {
   const css = readFileSync(
     new URL("./Rewards.module.css", import.meta.url),
     "utf8",
@@ -331,4 +335,13 @@ test("OA-45: the phone switch fits its tabs responsively, and rows keep the gate
     /grid-template-columns: 40px minmax\(0, 1fr\) minmax\(84px, auto\) 18px;/,
   );
   assert.match(css, /\.panel \{ overflow: hidden; padding: 0 0 13px 54px; \}/);
+});
+
+test("an open coin's rounds never pan sideways: a round bleeds left only, into room its list makes", () => {
+  const css = readFileSync(new URL("./Rewards.module.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.scroller|overflow-y: auto/, "the rounds list has no scroll box of its own to pan");
+  const round = /\.section \.panel \.row\.c \{([^}]*)\}/.exec(css)?.[1] ?? "";
+  assert.match(round, /margin-left: -8px;/);
+  assert.match(round, /padding: 6px 0 6px 8px;/);
+  assert.doesNotMatch(css, /\.row\.c \{[^}]*margin-(inline|right)/, "a round wider than its list scrolls sideways");
 });

@@ -6,6 +6,7 @@ import { parseCoinObjectPageTransfer, parseCoinTypePageTransfer } from "@blast/c
 import {
   boundedPageText,
   readPrivateBackendPage,
+  sharedPageRead,
   type BackendPageReadDependencies,
 } from "./private-page-read.ts";
 
@@ -25,3 +26,7 @@ export function coinObjectBackendPageRead(dependencies?: BackendPageReadDependen
 
 export const readCoinObjectPageFromBackend = coinObjectBackendPageRead();
 export const readCoinTypePageFromBackend = coinTypeBackendPageRead();
+
+/** The same reads for a shared copy many viewers get. */
+export const readSharedCoinObjectPage = coinObjectBackendPageRead(sharedPageRead);
+export const readSharedCoinTypePage = coinTypeBackendPageRead(sharedPageRead);

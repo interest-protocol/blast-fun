@@ -19,12 +19,10 @@ export default async function SignInPage({
   searchParams,
 }: Readonly<{ searchParams: Promise<{ [key: string]: string | string[] | undefined }> }>) {
   const returnTo = signInReturnPath((await searchParams).next);
-  // In the app shell (social feed on) the shell owns the page's <main>.
-  const Root = (await requestLaunchFlags()).social ? "div" : "main";
   return (
-    <Root>
+    <div>
       <h1 className="sr">Sign in</h1>
       <SignInCard returnTo={returnTo} />
-    </Root>
+    </div>
   );
 }

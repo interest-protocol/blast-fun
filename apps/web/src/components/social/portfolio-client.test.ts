@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { fetchPortfolioCoins, isCoin, isPortfolioCoinPage, isSocialPortfolio } from "./portfolio-client.ts";
-import { PREFERRED_COINS } from "@blast/core/modules/social/portfolio/core-coins.ts";
+import { preferredCoins } from "@blast/core/modules/social/coins/coin-catalog.ts";
 
 test("preferred coins without holdings load through the portfolio API client", async (t) => {
-  const coins = PREFERRED_COINS.map((coin) => ({
+  const coins = preferredCoins().map((coin) => ({
     coin_type: coin.coinType, symbol: coin.symbol, name: coin.name, decimals: coin.decimals,
     balance: "0", value_usd: "0.00", icon_url: coin.logoUrl, presale_id: null,
   }));
@@ -35,6 +35,10 @@ test("compact summary validates its optional figures at the response boundary", 
 test("position subtotal fields are additive and reject malformed known USD amounts", () => {
   const portfolio = { balances: null, positions: [], commitments: { committed_usd: null, claimable_usd: null }, coins: [], vesting: null, totals: null, trend: null, prices_as_of_ms: null, unavailable: [] };
   assert.ok(isSocialPortfolio(portfolio), "older responses without the additive fields remain valid");
+  for (const href of ["/claims", "/portfolio/vestings"]) {
+    assert.ok(isSocialPortfolio({ ...portfolio, vesting: { has_schedule: true, href } }), "owner schedules work across API releases");
+  }
+  assert.ok(!isSocialPortfolio({ ...portfolio, vesting: { has_schedule: true, href: "//example.org" } }));
   const commitments = { ...portfolio.commitments, known_committed_usd: "100.00", known_claimable_usd: "5.00" };
   assert.ok(isSocialPortfolio({ ...portfolio, commitments }));
   for (const field of ["known_committed_usd", "known_claimable_usd"]) {

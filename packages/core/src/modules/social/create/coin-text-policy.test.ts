@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isHighlightable } from "./coin-text-policy.ts";
+import { coinTextIssues, hasSlur, isHighlightable } from "./coin-text-policy.ts";
 
 test("the highlight hides slurs and coins about the founder, and keeps ordinary names", () => {
   const hidden = ["Adeniyi", "The Aden", "TheAdeniyi", "ADEN1YI", "a.d.e.n", "Eman", "EmanAbio", "eman abio", "Abiodun", "Abi0dun", "TheAden", "theEman", "Nigger"];
@@ -29,4 +29,14 @@ test("the highlight hides a sexual word split by a separator, and keeps real wor
     "Assassin", "Arsenal", "Therapist", "Analog", "Canal", "Titanic", "Cumulus", "Grapes", "Rapeseed", "Uranus",
     "Princeton", "Sexton", "U S A", "Windows 7", "Area 51"];
   for (const name of shown) assert.equal(isHighlightable({ name, symbol: "COIN" }), true, name);
+});
+
+test("the form refuses a slur in a name or ticker and lists leave the same coin out, and a word that only holds the letters stays", () => {
+  const refused = (name: string, symbol: string) => coinTextIssues({ name, symbol, tagline: "" }).length > 0;
+  const slurs = [["Mysten Fags", "COIN"], ["Coin", "F4GS"], ["F.a.g", "COIN"], ["Faggots", "COIN"], ["Chink", "COIN"], ["Tranny", "COIN"], ["Trannies", "COIN"],
+    ["Niggaonsui", "COIN"], ["Chicken", "NIGGGGA"]] as const;
+  for (const [name, symbol] of slurs) assert.deepEqual([hasSlur({ name, symbol }), refused(name, symbol)], [true, true], `${name} ${symbol}`);
+  const clean = [["Fagus Tree", "COIN"], ["Chinkapin", "COIN"], ["Snigger", "COIN"], ["Enig-Gate", "COIN"], ["Spice", "SPICY"], ["Spices", "COIN"], ["Fa Ga", "AAAA"]] as const;
+  for (const [name, symbol] of clean) assert.deepEqual([hasSlur({ name, symbol }), refused(name, symbol)], [false, false], `${name} ${symbol}`);
+  assert.equal(hasSlur({ name: null, symbol: null }), false);
 });

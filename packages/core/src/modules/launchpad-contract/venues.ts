@@ -10,6 +10,10 @@ export type MigratorVenue = (typeof MIGRATOR_VENUES)[number];
 export const VENUES = ["blast_curve", ...MIGRATOR_VENUES] as const;
 export type Venue = (typeof VENUES)[number];
 
+/** Venues named by confirmed activity hints, including markets outside Blast's migration pools. */
+export const ACTIVITY_VENUES = [...VENUES, "aftermath"] as const;
+export type ActivityVenue = (typeof ACTIVITY_VENUES)[number];
+
 /** Each migrator venue's pool product; keyed by exactly the SDK's venues. */
 export const VENUE_PRODUCTS = { cetus: "Cetus CLMM", bluefin: "Bluefin Spot" } as const satisfies Record<SdkMigratorVenue, string>;
 

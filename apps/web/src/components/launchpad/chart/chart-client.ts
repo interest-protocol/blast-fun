@@ -41,7 +41,8 @@ function chartRoute(source: ChartPools, migration: MigrationMarker | null): Char
 }
 
 /** One independently fenced pool read for a streaming chart's recovery. */
-export type ChartPoolRead = Readonly<{ section: Section<StreamChartPage>; page: StreamChartPage | null }>;
+/** `unsettled`: the page may lack later trades of its own checkpoint, so it is drawn but a read must confirm it. */
+export type ChartPoolRead = Readonly<{ section: Section<StreamChartPage>; page: StreamChartPage | null; unsettled?: boolean }>;
 export type StreamChartPage = PoolCandlePage & Pick<ChartCandlePage, "liveTrades" | "truncated">;
 
 /** An older REST page cannot take over a chart that advanced before a stream restart. */
@@ -53,6 +54,8 @@ export function chartReadAtLeast<T extends ChartPoolRead>(read: T, checkpoint: n
 }
 
 export type ChartSnapshot = Readonly<{
+  /** The server already compared this overview to a fresh finer page. */
+  densityChecked?: boolean;
   key: string;
   readAt: number;
   pools: readonly (readonly [pool: string, read: ChartPoolRead])[];

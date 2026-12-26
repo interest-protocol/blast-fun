@@ -1,0 +1,3 @@
+/* Sui's drop keeps its 300:384 shape at the mark's height. */
+.drop, .dropSm { display: block; flex: none; width: .78125rem; height: 1rem; }
+.dropSm { width: .6875rem; height: .875rem; }

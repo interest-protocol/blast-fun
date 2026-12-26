@@ -1,13 +1,14 @@
 "use client";
 
+import { behindModal } from "#web/components/ui-libraries/modal-focus.ts";
 import clsx from "clsx";
 import { useLayoutEffect, useRef } from "react";
 
 import { compareEventCursors } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
 import { EASE_OUT } from "#web/components/blast-ui/motion-tokens.ts";
-import { prefersReducedMotion, useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { prefersReducedMotion } from "#web/components/blast-ui/use-shell-prefs.ts";
+import { useHidesOwn } from "#web/components/social/app-home/use-own-wallets.ts";
 
 import styles from "./SolidActivity.module.css";
 
@@ -15,6 +16,8 @@ export type SolidCue = Readonly<{
   cursor: string;
   kind: "buy" | "sell" | "commit";
   amount: string | null;
+  /** The wallet or callsign behind it, null while nobody said whose it is; absent when it cannot be the viewer's. */
+  trader?: string | null;
   fresh: boolean;
   receivedAt?: number;
   large?: boolean;
@@ -50,7 +53,7 @@ function useSolidFill(cue: SolidCue | null, limitRestarts: boolean) {
       animation.current = null;
       return;
     }
-    if (order === 0 || !layer?.animate || document.hidden || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
+    if (order === 0 || !layer?.animate || document.hidden || behindModal(layer) || layer.closest("[inert]") || prefersReducedMotion() || !visibleFill(layer)) return;
 
     const now = performance.now();
     if (limitRestarts && now - lastStart.current < 500) return;
@@ -65,22 +68,31 @@ function useSolidFill(cue: SolidCue | null, limitRestarts: boolean) {
   return fill;
 }
 
-/** The quiet amount stays in place. Only the confirmed foreground event lights the fill. */
-export function SolidActivity({ cue, limitRestarts = false }: Readonly<{ cue: SolidCue | null; limitRestarts?: boolean }>) {
+function tradeAmount(cue: SolidCue, hidden: boolean, showSide: boolean) {
+  if (hidden || cue.amount === null) return null;
+  if (showSide || cue.kind === "commit") return cue.amount;
+  return (cue.kind === "sell" ? "−" : "+") + cue.amount;
+}
+
+/**
+ * The quiet amount stays in place. Only the confirmed foreground event lights the fill. While the viewer hides their
+ * balances, a trade that is or may be theirs says only what it was, as on Home.
+ */
+export function SolidActivity({ cue, limitRestarts = false, showSide = false }: Readonly<{ cue: SolidCue | null; limitRestarts?: boolean; showSide?: boolean }>) {
   const fill = useSolidFill(cue, limitRestarts);
-  const { amountsHidden } = useShellPrefs();
+  const hidesOwn = useHidesOwn();
   if (!cue) return null;
-  const sign = cue.kind === "commit" ? "" : cue.kind === "sell" ? "−" : "+";
-  const amount = cue.amount === null ? null : amountsHidden ? HIDDEN_AMOUNT : sign + cue.amount;
+  const hidden = cue.trader !== undefined && hidesOwn(cue.trader);
+  const amount = tradeAmount(cue, hidden, showSide);
   const venue = cue.venue && ["bluefin", "cetus", "aftermath"].includes(cue.venue) ? cue.venue : null;
   return (
-    <span className={styles.pill} data-solid-activity={cue.kind} data-large={cue.large && !amountsHidden || undefined}>
+    <span className={styles.pill} data-solid-activity={cue.kind} data-large={(!hidden && cue.large) || undefined}>
       <span aria-hidden="true" className={styles.fill} ref={fill} />
       {venue ? <span className={styles.venue}><DexIdentity iconOnly venue={venue} /></span> : null}
       <span className={clsx(styles.amount, "ticker")}>
         {amount === null ? LABEL[cue.kind] : <>
-          <span className="sr-only">{LABEL[cue.kind]} </span>
-          {cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}
+          <span className={showSide ? undefined : "sr-only"}>{LABEL[cue.kind]} </span>
+          {!showSide && cue.kind === "commit" ? <span aria-hidden="true" className={styles.commitLabel}>Commit </span> : null}
           {amount}
         </>}
       </span>

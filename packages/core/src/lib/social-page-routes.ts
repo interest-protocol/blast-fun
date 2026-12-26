@@ -11,6 +11,8 @@ export const SOCIAL_PAGE_PATHS = {
   portfolioLaunches: `${portfolio}/launches`,
   portfolioRewards: `${portfolio}/rewards`,
   portfolioVestings: `${portfolio}/vestings`,
+  claims: "/claims",
+  leaderboard: "/leaderboard",
   invites: "/invites",
   settings: "/settings",
   signIn: "/sign-in",

@@ -1,13 +1,14 @@
-import { TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
+import { beforeTransaction } from "#web/components/social/transaction-delay.ts";
+import { ObjectError, TransactionError, type ClientWithCoreApi, type SuiClientTypes } from "@mysten/sui/client";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
 import { fromBase64 } from "@mysten/sui/utils";
-import { z } from "zod";
+import { z } from "@blast/core/lib/zod.ts";
 
 import { findCurrencyRegistration } from "#web/components/launchpad/launch/chain-facts.ts";
-import { isWalletRejection } from "#web/components/sign-in/wallet-sign-in-client.ts";
 import type { SocialApiOptions } from "#web/components/social/social-api.ts";
 import { executeOnFullnode, executeSponsored } from "#web/components/social/sponsored-transaction.ts";
-import { PublicError } from "#web/lib/errors.ts";
+import { PublicError, publicErrorMessage, splitDiagnostic } from "#web/lib/errors.ts";
+import { isWalletRejection } from "#web/lib/sui-signing.ts";
 
 /**
  * The steps a coin's publication repeats for each of its transactions
@@ -50,7 +51,7 @@ type SavedTransaction = Readonly<{ bytes: string; digest: string; reservationId?
 type SavedProgress = Readonly<{ version: number; transactions: Readonly<Record<string, SavedTransaction | undefined>> }>;
 
 /** The errors for saved progress that cannot be read, and for a draft that changed since. */
-type ProgressWords = Readonly<{ invalid: string; changed: string }>;
+type ProgressWords<Progress> = Readonly<{ invalid: string; changed: string; older?: () => Progress }>;
 /** The flow's own words, and how it saves or drops the step in its checkpoint. */
 type PublishSendOptions = Readonly<{
   /** The error when the wallet refused to sign. */
@@ -82,7 +83,7 @@ export function readPublishProgress<Progress extends SavedProgress>(
   raw: string,
   schema: z.ZodType<Progress>,
   version: number,
-  words: ProgressWords,
+  words: ProgressWords<Progress>,
   /**
    * Steps to carry across a version the draft moved on to, by name. Progress
    * saved for an older version is otherwise refused, because the plans it
@@ -108,12 +109,15 @@ export function readPublishProgress<Progress extends SavedProgress>(
     throw new PublicError(words.invalid, { code: "publish_progress_invalid" });
   }
   if (progress.version !== version) {
-    if (carryOver.length === 0) throw new PublicError(words.changed);
-    const carried = Object.fromEntries(carryOver.flatMap((step) => {
-      const saved = progress.transactions[step];
-      return saved ? [[step, { ...saved, carried: true }] as const] : [];
-    }));
-    return { ...progress, version, transactions: carried };
+    if (carryOver.length > 0) {
+      const carried = Object.fromEntries(carryOver.flatMap((step) => {
+        const saved = progress.transactions[step];
+        return saved ? [[step, { ...saved, carried: true }] as const] : [];
+      }));
+      return { ...progress, version, transactions: carried };
+    }
+    if (progress.version < version && words.older) return words.older();
+    throw new PublicError(words.changed);
   }
 
   return progress;
@@ -129,6 +133,24 @@ export async function findTransaction(client: ClientWithCoreApi, digest: string)
     }
     throw error;
   }
+}
+
+/**
+ * Whether a saved transaction this node has not seen can never run: another
+ * transaction moved a coin it spends (the creator's SUI, the sponsor's gas).
+ * Its own run would have moved everything it holds together, so an owned
+ * object still in place shows it did not run. Look the digest up first, and
+ * keep it: a node that is behind can miss a coin it has not seen yet.
+ */
+export async function cannotRun(client: ClientWithCoreApi, saved: SavedTransaction): Promise<boolean> {
+  const { inputs, gasData } = TransactionDataBuilder.fromBytes(fromBase64(saved.bytes));
+  const held = [...inputs.flatMap((input) => input.Object?.ImmOrOwnedObject ?? input.Object?.Receiving ?? []), ...(gasData.payment ?? [])];
+  if (held.length < 2) return false;
+  const { objects } = await client.core.getObjects({ objectIds: held.map(({ objectId }) => objectId) });
+  // An older version is a node that is behind, not a coin that moved on.
+  const moved = objects.some((object, index) => object instanceof Error ? object instanceof ObjectError && object.reason === "notFound" : BigInt(object.version) > BigInt(held[index]!.version));
+  const inPlace = objects.some((object, index) => !(object instanceof Error) && object.owner.$kind === "AddressOwner" && object.version === String(held[index]!.version));
+  return moved && inPlace;
 }
 
 /** Anyone can register the currency. Only the creator’s own successful digest earns a toast. */
@@ -149,6 +171,15 @@ export async function findPublishedCurrency(
 }
 
 /**
+ * How a stopped publish reads. A no in the wallet is a cancel, not an error, so it is our own calm sentence with no
+ * code (the code `PublicError` adds to its message is dropped); anything else is a failure with its code.
+ */
+export function publishStopped(error: unknown, fallback: string, code: string): Readonly<{ message: string; cancelled: boolean }> {
+  const cancelled = error instanceof PublicError && error.code === "wallet_rejected";
+  return { cancelled, message: cancelled ? splitDiagnostic(error.message).text : publicErrorMessage(error, fallback, code) };
+}
+
+/**
  * Signs the saved transaction and, once the wallet signed exactly its bytes,
  * keeps it and sends it: through the sponsor when the step has a reservation,
  * straight to Sui when the creator pays its gas. Then waits for Sui. An
@@ -159,6 +190,9 @@ export async function sendPublishTransaction(input: PublishSend, prepared: Saved
   // creator's own gas because a saved step lost its reservation.
   if (prepared.reservationId === undefined && options.fee === "sponsored") {
     throw new PublicError("Saved progress uses wallet gas. Keep this draft and contact support.", { code: "publish_progress_invalid" });
+  }
+  if (!await beforeTransaction("Publish", input.api.signal)) {
+    throw new PublicError(options.cancelled, { code: "wallet_rejected" });
   }
   const signed = await input.sign(fromBase64(prepared.bytes)).catch((error: unknown) => {
     const rejected = isWalletRejection(error);

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "logo_url": {
+      "type": "string",
+      "pattern": "^https:\\/\\/\\S{1,2040}$"
+    }
+  },
+  "required": [
+    "logo_url"
+  ],
+  "additionalProperties": false,
+  "title": "A stored coin logo",
+  "description": "PUT /api/social/me/coin-logo 200 (private, no-store): the re-encoded logo's public address.",
+  "$id": "https://blast-v2.invalid/social/contracts/coin-logo-response.schema.json"
+}

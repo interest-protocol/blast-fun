@@ -29,7 +29,6 @@
  *    waits on the first rung instead of climbing on a guess.
  */
 
-import type { FeelSignal } from "./feel-cues.ts";
 import {
   FEEL_HOLD_AMOUNTS_USD,
   FEEL_HOLD_ARM_MS,
@@ -82,13 +81,12 @@ export type HoldGestureHost = Readonly<{
   events: FeelEventTarget;
   /** Where the release's click is caught, in the capture phase: the document. */
   clicks: FeelEventTarget;
-  play: (signal: FeelSignal) => void;
   /** What the viewer can spend now, in dollars; null while the wallet's read has not answered. */
   availableUsd: () => number | null;
   amounts?: readonly number[];
   /** The charge as it shows: a level while charging, null once it ends. */
   onCharge: (level: number | null) => void;
-  /** A charged release: the caller quotes, flies the ball and commits. */
+  /** A charged release: the caller quotes and commits. */
   onRelease: (release: HoldRelease) => void;
   /** How the press ended. */
   onEnd?: (outcome: HoldOutcome) => void;
@@ -208,7 +206,6 @@ export class FeelHoldGesture {
     active.armed = true;
     active.level = 0;
     this.#host.onCharge(0);
-    this.#host.play({ kind: "tick", level: 0 });
     active.timer = this.#host.scope.after(() => this.#step(active), FEEL_HOLD_STEP_MS);
   }
 
@@ -224,7 +221,6 @@ export class FeelHoldGesture {
     if (next === null) return;
     active.level = next;
     this.#host.onCharge(next);
-    this.#host.play({ kind: "tick", level: next });
     active.timer = this.#host.scope.after(() => this.#step(active), FEEL_HOLD_STEP_MS);
   }
 

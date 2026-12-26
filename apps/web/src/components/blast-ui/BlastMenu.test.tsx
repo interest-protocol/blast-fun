@@ -43,7 +43,7 @@ const { BlastMenu, BlastMenuTrigger } = await import("./BlastMenu");
 const PLACEMENT = { side: "bottom", align: "end", sideOffset: 6, avoid: "flip", originX: "calc(100% - 18px)" } as const;
 
 /** A page with a menu (two rows, one that keeps the menu open, a disabled one) and a control outside it. */
-function Page({ calls }: Readonly<{ calls: string[] }>) {
+function Page({ calls, anchored = false }: Readonly<{ calls: string[]; anchored?: boolean }>) {
   const [count, setCount] = useState(0);
   return (
     <>
@@ -51,6 +51,7 @@ function Page({ calls }: Readonly<{ calls: string[] }>) {
         Elsewhere
       </button>
       <BlastMenu
+        anchored={anchored}
         className="menu"
         id="probe-menu"
         label="Probe"
@@ -78,7 +79,7 @@ function Page({ calls }: Readonly<{ calls: string[] }>) {
   );
 }
 
-async function mount(t: TestContext, device: Readonly<{ phone?: boolean; reduce?: boolean }> = {}): Promise<string[]> {
+async function mount(t: TestContext, device: Readonly<{ phone?: boolean; reduce?: boolean; anchored?: boolean }> = {}): Promise<string[]> {
   media.phone = device.phone ?? false;
   media.reduce = device.reduce ?? false;
   const calls: string[] = [];
@@ -86,7 +87,7 @@ async function mount(t: TestContext, device: Readonly<{ phone?: boolean; reduce?
   container.setAttribute("data-blast-ui", "");
   document.body.appendChild(container);
   const root = createRoot(container as unknown as Element);
-  await act(async () => root.render(<Page calls={calls} />));
+  await act(async () => root.render(<Page anchored={device.anchored} calls={calls} />));
   t.after(async () => {
     await act(async () => root.unmount());
     container.parentNode?.removeChild(container);
@@ -210,6 +211,26 @@ test("OA-28 M2b: phones, the action sheet rises from the bottom edge (240 ms) an
   await settle();
   await press(trigger());
   assert.deepEqual(latest(menu()!).keyframes[0], { transform: "none" });
+});
+
+test("a docked phone menu sits over a scrim that leaves with it; a menu beside its trigger has none", async (t) => {
+  await mount(t, { phone: true });
+  const scrim = () => document.querySelector<HTMLElement>(".backdrop");
+  assert.equal(scrim(), null);
+  await press(trigger());
+  await settle();
+  assert.equal(scrim()?.getAttribute("role"), "presentation");
+  await press(trigger());
+  await settle();
+  assert.equal(scrim(), null, "gone with the menu");
+});
+
+test("an anchored menu opens with no scrim", async (t) => {
+  await mount(t, { phone: true, anchored: true });
+  await press(trigger());
+  await settle();
+  assert.ok(menu());
+  assert.equal(document.querySelector(".backdrop"), null);
 });
 
 for (const phone of [false, true]) {

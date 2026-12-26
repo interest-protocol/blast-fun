@@ -1,0 +1,5 @@
+.box { min-inline-size: 0; }
+/* Only while it moves, so a focus ring or a coin's shadow is never cut at rest. */
+.box[data-moving] { overflow: clip; }
+/* Its own box, so a margin inside counts in the height it reports. */
+.content { display: flow-root; min-inline-size: 0; }

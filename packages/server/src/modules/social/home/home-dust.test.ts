@@ -7,11 +7,12 @@ import { homeNewCoinSources } from "@blast/server/modules/social/home/sources.ts
 import { encodeCursor } from "@blast/server/modules/social/home/codec.ts";
 import { decodeHomeCursor, encodeHomeCursor, HOME_DUST_USD, HOME_GRADUATED_DUST_USD, homeOrder, pageOf, passesFilters, type Rankable } from "@blast/server/modules/social/home/rank.ts";
 
-const base = { tracked_pool_only: false, lifecycle: "migrated", raise_target: "0", quote_decimals: 9, quote_price_usd: "2" as string | null, raised: "0", graduation_target: null as string | null };
+const base = { tracked_pool_only: false, lifecycle: "migrated", curve_lifecycle: null as string | null, raise_target: "0", quote_decimals: 9, quote_price_usd: "2" as string | null, raised: "0", graduation_target: null as string | null };
 const sale = (raised: string, quotePrice: string | null = "2") => ({ ...base, presale_id: "0xsale", raised, quote_price_usd: quotePrice });
 const curve = { ...base, presale_id: null };
 const catalog = { ...curve, tracked_pool_only: true };
-const dust = (facts: Parameters<typeof isBlastDust>[0], marketCapUsd: number | null, graduationTarget: string | null = null) => isBlastDust({ ...facts, graduation_target: graduationTarget ?? facts.graduation_target }, marketCapUsd);
+const dust = (facts: Parameters<typeof isBlastDust>[0]["facts"], marketCapUsd: number | null, graduationTarget: string | null = null) =>
+  isBlastDust({ facts: { ...facts, graduation_target: graduationTarget ?? facts.graduation_target }, marketCapUsd, fdvUsd: marketCapUsd });
 
 test("dust: a raise (a sale's, or a curve's graduation target) or a market cap under $1,000; never catalog coins or unknown values", () => {
   // TETEMU: 0.55 SUI at $2 raised $1.10.
@@ -32,14 +33,25 @@ test("dust: a raise (a sale's, or a curve's graduation target) or a market cap u
 });
 
 test("dust: a graduated coin's lower line keeps a $559 graduate and still drops a $160 one", () => {
-  const graduated = (marketCapUsd: number) => isBlastDust({ ...curve, graduation_target: "8000000000000" }, marketCapUsd, HOME_GRADUATED_DUST_USD);
+  const graduated = (marketCapUsd: number, target = "8000000000000") =>
+    isBlastDust({ facts: { ...curve, graduation_target: target }, marketCapUsd, fdvUsd: marketCapUsd }, HOME_GRADUATED_DUST_USD);
   assert.equal(HOME_GRADUATED_DUST_USD, 500);
   assert.equal(graduated(559), false);
   assert.equal(graduated(HOME_GRADUATED_DUST_USD), false, "exactly the line is kept");
   assert.equal(graduated(HOME_GRADUATED_DUST_USD - 0.01), true);
   assert.equal(graduated(160), true);
   assert.equal(dust(curve, 559, "8000000000000"), true, "every other coin keeps the $1,000 line");
-  assert.equal(isBlastDust({ ...curve, graduation_target: "499500000000" }, 50_000, HOME_GRADUATED_DUST_USD), true, "a $999 graduation target is still dust: the lower line is for market cap only");
+  assert.equal(graduated(50_000, "499500000000"), true, "a $999 graduation target is still dust: the lower line is for market cap only");
+});
+
+test("dust: a coin still on its curve is held to its FDV, so a new coin is not hidden for the supply its curve never sells", () => {
+  // The default launch: $1,300 for all its coins, $1,022 for the ones that can be owned. The quote coin then fell 3%.
+  const fallen = { marketCapUsd: 991, fdvUsd: 1_261 };
+  for (const stage of ["live", "migration_ready"]) {
+    assert.equal(isBlastDust({ facts: { ...curve, curve_lifecycle: stage }, ...fallen }), false, stage);
+    assert.equal(isBlastDust({ facts: { ...curve, curve_lifecycle: stage }, marketCapUsd: 785, fdvUsd: 999 }), true, stage);
+  }
+  assert.equal(isBlastDust({ facts: { ...curve, curve_lifecycle: "migrated" }, ...fallen }), true, "a graduated coin is held to its market cap");
 });
 
 const idle = { breadth: 0, activity: 0, recency: 0, volume: 0 };
