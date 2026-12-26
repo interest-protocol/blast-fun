@@ -112,7 +112,6 @@ test("on a phone the price ends on the edge with or without a move", () => {
   assert.deepEqual(orders, ["(max-width: 760px) -1"]);
 });
 
-/** "Delayed" stood over "+12.34%" once the move came before the price's label, which is the shorter word. */
 /** Jose, 2026-12-26: a late price turns the status icon yellow and puts no word beside the figures. */
 test("a late price changes nothing beside the figures", () => {
   assert.doesNotMatch(css.toString(), /data-delayed|Delayed/);

@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HeaderExtrasProvider, usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
+import { Publish } from "#web/components/blast-ui/service-notices.ts";
+import { PRICE_DELAY_NOTICE } from "#web/components/launchpad/coin/price-delay.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
 import { coinFrame, warmCoinPage } from "./coin-frame-code.ts";
@@ -103,6 +105,21 @@ test("the frame waits for the next paint, and a coin given up by then draws none
   await press(MOON);
   await act(async () => { for (const paint of paints.values()) paint(0); });
   assert.ok(host.querySelector("[data-opening-coin]"));
+});
+
+test("a frame with old figures turns the status icon yellow until it goes", async () => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const notices = new Map<string, string | null>();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const show = (coin: OpeningCoin) => act(async () => root.render(<Publish.Provider value={(id, message) => { notices.set(id, message); }}><CoinOpening coin={coin} /></Publish.Provider>));
+  await show(MOON);
+  assert.deepEqual([...notices.values()], []);
+  await show({ ...MOON, stats: { top10: { text: "12%", old: true } } as OpeningCoin["stats"] });
+  assert.deepEqual([...notices.values()], [PRICE_DELAY_NOTICE]);
+  await act(async () => root.unmount());
+  assert.deepEqual([...notices.values()], [null]);
 });
 
 test("a row that calls its figures old opens a frame that does too", () => {

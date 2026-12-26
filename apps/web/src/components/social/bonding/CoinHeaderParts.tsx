@@ -145,7 +145,7 @@ export function MarketPriceRow({ price, reserve, priceLabel = "Price", change, a
   activity?: ReactNode; showCurrency?: boolean; priceNamesUnit?: boolean; cap?: CapFigure | null; holder?: ReactNode; coinHeader?: boolean; timing?: NumberTiming; reserveCurrency?: string;
   /** A coin header's market facts beside the cap and the price (`HeaderFacts`): the day's volume, holders, the high. */
   facts?: ReactNode;
-  /** The figures stay but live data stopped: an amber word stands in a label's place, so nothing moves. */
+  /** The figures stay but live data stopped: the status icon says so, and here only a screen reader hears it. */
   delayed?: boolean;
 }>) {
   const displayCurrency = useCoinPriceCurrency();
