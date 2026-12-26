@@ -52,8 +52,8 @@ test("Save links names the first field to fix and goes there, says when nothing 
 test("Save changes leads to the field that stops it, and a sent change is only checked", async (t) => {
   const { button, render, press } = mount(t);
   let saves = 0;
-  const form = (problem: CoinFieldProblem | null, { changed = true, pending = false, status = "", name = "Joey", iconUrl = "" } = {}) => render(<CoinEditForm
-    draft={{ name, description: "", iconUrl }} setDraft={() => {}} symbol="JOEY" coinType="0x1::joey::JOEY" iconUrl="" problem={problem} changed={changed}
+  const form = (problem: CoinFieldProblem | null, { changed = true, pending = false, status = "", name = "Joey", iconUrl = "", uploading = false } = {}) => render(<CoinEditForm
+    draft={{ name, description: "", iconUrl }} setDraft={() => {}} symbol="JOEY" logo={{ preview: null, uploading, error: "", onPick: () => {} }} problem={problem} changed={changed}
     status={status} pending={pending} note="" onSave={() => { saves++; }} />);
   const wrong = () => button().querySelector("svg") !== null;
   await form({ field: "name", action: "Enter a coin name" }, { name: "" });
@@ -73,6 +73,13 @@ test("Save changes leads to the field that stops it, and a sent change is only c
   assert.equal(button().textContent, "Check transaction status");
   await press();
   assert.equal(saves, 1);
+  await form({ field: "iconUrl", action: "Add a logo" });
+  await press();
+  assert.match(document.activeElement!.id, /-upload$/, "a coin without a logo goes to the upload");
+  await form(null, { uploading: true });
+  await press();
+  assert.equal(button().textContent, "Uploading logo…");
+  assert.equal(saves, 1, "a logo on its way can't be saved yet");
   await form(null, { status: "Approve in your wallet" });
   assert.equal(button().textContent, "Approve in your wallet…");
   assert.ok(isOff(button()));
