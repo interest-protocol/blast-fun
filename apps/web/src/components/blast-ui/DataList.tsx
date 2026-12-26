@@ -151,6 +151,14 @@ function PendingRows({ label, count, figures, button }: Readonly<{ label: string
   </SkeletonRegion>;
 }
 
+function ListHead({ columns: [names, figures, narrow] }: Readonly<{ columns: NonNullable<DataListProps<never>["columns"]> }>) {
+  return <div className={styles.head}>
+    <span>{names}</span>
+    <span className={narrow && styles.roomy}>{figures}</span>
+    {narrow ? <span className={styles.tight}>{narrow}</span> : null}
+  </div>;
+}
+
 /**
  * The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as much as we can").
  * Search, one switch, two column names, then rows of one height: a mark, a name over one line, a
@@ -165,7 +173,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   return <section aria-label={label} className={styles.list}>
     <Bar filter={filter} search={search} />
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
-      {inset || !columns ? null : <div className={styles.head}><span>{columns[0]}</span>{columns[2] ? <><span className={styles.roomy}>{columns[1]}</span><span className={styles.tight}>{columns[2]}</span></> : <span>{columns[1]}</span>}</div>}
+      {inset || !columns ? null : <ListHead columns={columns} />}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}
@@ -240,6 +248,18 @@ function RowFigure({ value, tone, note, noteTone, result, card }: Pick<DataRowPr
   </span>;
 }
 
+/** The line under the name. A row with a `result` says there on a narrow list what the coin is worth. */
+function RowLine({ tag, sub, result }: Pick<DataRowProps, "tag" | "sub" | "result">) {
+  return <>
+    {result ? <span className={clsx(styles.sub, styles.tight)}>{result.under}</span> : null}
+    {tag || sub ? <span className={clsx(styles.sub, result && styles.roomy)}>
+      {tag ? <b data-tone={tag.tone ?? undefined}>{tag.text}</b> : null}
+      {tag && sub ? " · " : null}
+      {sub}
+    </span> : null}
+  </>;
+}
+
 /** One row of a {@link DataList}. The name presses and its hit area covers the row; copy, the button beside the figures and the action keep their own. */
 export function DataRow({ mark, name, verified = false, isNew = false, copy, tag, sub, value, tone, note, noteTone, result, href, onOpen, onSelect, selected, title, label, beside, action }: DataRowProps) {
   return <div className={styles.row} data-selected={selected || undefined} data-slot="data-row">
@@ -251,12 +271,7 @@ export function DataRow({ mark, name, verified = false, isNew = false, copy, tag
         {isNew ? <span className={styles.new}><span className="sr-only">New</span></span> : null}
         {copy ? <CopyControl aria-label={copy.label} className={styles.copy} size="row" value={copy.value} /> : null}
       </span>
-      {result ? <span className={clsx(styles.sub, styles.tight)}>{result.under}</span> : null}
-      {tag || sub ? <span className={clsx(styles.sub, result && styles.roomy)}>
-        {tag ? <b data-tone={tag.tone ?? undefined}>{tag.text}</b> : null}
-        {tag && sub ? " · " : null}
-        {sub}
-      </span> : null}
+      <RowLine result={result} sub={sub} tag={tag} />
     </span>
     {value === undefined ? null : <span className={styles.figures}>
       {beside ? <span className={styles.beside}>{beside}</span> : null}

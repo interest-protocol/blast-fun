@@ -182,12 +182,12 @@ function clearTradeButton(list: HTMLElement): void {
  */
 function keepClear(list: HTMLElement): () => void {
   let frame = 0;
-  let boxes: readonly Element[] = [];
+  let boxes: ReadonlySet<Element> = new Set();
   const look = () => {
     clearTradeButton(list);
-    const now = [...document.querySelectorAll(CLEARED_BOXES)];
-    for (const box of boxes) if (!now.includes(box)) sizes.unobserve(box);
-    for (const box of now) if (!boxes.includes(box)) sizes.observe(box);
+    const now = new Set(document.querySelectorAll(CLEARED_BOXES));
+    for (const box of boxes) if (!now.has(box)) sizes.unobserve(box);
+    for (const box of now) if (!boxes.has(box)) sizes.observe(box);
     boxes = now;
   };
   const moved = () => {

@@ -146,13 +146,9 @@ async function sellOnce(deps: BatchDependencies, input: SellAllInput, { coins, k
 
   const now = { more: next.length > 0, ...step, walletPays: step.walletPays || payer === "wallet" };
   const batch = await signBatch(deps, signer, { ...build, transaction }, () => input.onStep?.({ phase: "signing", ...now }), "Sell all");
-  // A wallet can take its time to sign, so what was open is looked up again. One that went through meanwhile counts too: this would be the second.
   const selling = new Map(trades.map(({ coin_type }) => [normalizeStructTag(coin_type), own(coin_type)]));
-  for (const sent of open) {
-    const twice = sent.coins.map(({ side, coin }) => side === "sell" ? selling.get(normalizeStructTag(coin)) : undefined).find((coin) => coin !== undefined);
-    if (!twice || !["pending", "confirmed"].includes(await sentTradeCheck(deps.client(), signer.address, sent, deps.moved)()) || !await canBothLand(deps, sent, batch.bytes)) continue;
-    throw stoppedBy(`Your last sale of ${twice.symbol} may still go through. Untick it, or try again later.`, "execution_unconfirmed");
-  }
+  const twice = await soldTwice(deps, signer.address, open, selling, batch.bytes);
+  if (twice) throw stoppedBy(`Your last sale of ${twice.symbol} may still go through. Untick it, or try again later.`, "execution_unconfirmed");
   input.onStep?.({ phase: "selling", ...now });
   const sells = trades.map((trade) => own(trade.coin_type));
   const types = sells.map(({ coinType }) => coinType);
@@ -183,6 +179,20 @@ async function openSales(deps: BatchDependencies, wallet: string, asked: Readonl
   const before = sentTrades(wallet).filter(({ coins }) => coins.some(({ side, coin }) => side === "sell" && asked.has(normalizeStructTag(coin))));
   const ends = await Promise.all(before.map(async (sent) => ({ sent, now: await sentTradeCheck(deps.client(), wallet, sent, deps.moved)() })));
   return ends.flatMap(({ sent, now }) => now === "pending" ? [sent] : []);
+}
+
+/**
+ * The first coin of `selling` that an earlier sale may sell too. A wallet can take its time to sign, so what was open
+ * is looked up again. One that went through meanwhile counts: this sale would be the second.
+ */
+async function soldTwice(deps: BatchDependencies, wallet: string, open: readonly SentTrade[], selling: ReadonlyMap<string, SaleCoin>, bytes: Uint8Array): Promise<SaleCoin | undefined> {
+  const found = await Promise.all(open.map(async (sent) => {
+    const coin = sent.coins.map(({ side, coin: type }) => side === "sell" ? selling.get(normalizeStructTag(type)) : undefined).find((one) => one !== undefined);
+    if (!coin) return undefined;
+    const now = await sentTradeCheck(deps.client(), wallet, sent, deps.moved)();
+    return (now === "pending" || now === "confirmed") && await canBothLand(deps, sent, bytes) ? coin : undefined;
+  }));
+  return found.find((coin) => coin !== undefined);
 }
 
 /**
