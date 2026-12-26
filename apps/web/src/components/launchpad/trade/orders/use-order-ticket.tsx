@@ -79,7 +79,7 @@ import { useSettledPayDefault } from "#web/components/social/coins/use-settled-p
 import { sameCoin, SUI_TYPE } from "./aftermath-orders.ts";
 import { PaySwapError, PaySwapShortError, PaySwapUnsureError, swapIntoQuote } from "./pay-swap.ts";
 import { orderFee } from "./order-fee.ts";
-import { checkOrderPrice, type SignedCaps } from "./order-price.ts";
+import { checkOrderPrice, type SignedCap } from "./order-price.ts";
 import { OrderSignError, OrderUncertainError, placeOrder, useRefreshOrders } from "./use-orders.ts";
 import styles from "./orders.module.css";
 
@@ -210,10 +210,9 @@ const orderTakes = (mode: OrderMode, market: OrderMarket, { dcaDraft }: OrderFor
 };
 
 /** The market caps the order signs. A DCA without one takes whatever price it meets. */
-function signedCaps(mode: OrderMode, { limit, limitDraft, dca, dcaDraft }: OrderForm): SignedCaps {
+function signedCaps(mode: OrderMode, { limit, limitDraft, dca, dcaDraft }: OrderForm): SignedCap[] {
   const set = mode === "dca" ? [{ cap: dcaDraft.limit, by: dca.cap.by }] : [{ cap: limitDraft.target, by: limit.target.by }, { cap: limitDraft.stop, by: limit.stop.by }];
-  const signed = set.flatMap(({ cap, by }) => (cap === null ? [] : [{ cap, by }]));
-  return { caps: signed.map(({ cap }) => cap), dollars: signed.some(({ by }) => by === "cap") };
+  return set.flatMap(({ cap, by }) => (cap === null ? [] : [{ cap, inDollars: by === "cap" }]));
 }
 
 /** The order the wallet is asked for stays on the ticket, with its tab and side, until the wallet answers. */
@@ -352,7 +351,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
     const signer = await connectWallet(signers, checkWallet);
     if (swapping) {
       // The balance on screen may be old: the swap is checked against the wallet as it is now.
-      const [balance] = await Promise.all([freshBalance(signer.address, pay.type), checkPrice()]);
+      const balance = await freshBalance(signer.address, pay.type);
       const short = orderBlock(mode, market, form, { ...form.funds, balance, spendable: orderSpendable(side, balance, form.reserve) });
       if (short) {
         fail("Your balance changed. Check the amount. Nothing was sent.");
@@ -362,7 +361,7 @@ async function submitOrder({ mode, side, market, form, pay, onSwapped, signers, 
         const amount = swappedOrderAmount(market, received, keeper);
         return orderTakes(mode, market, form, amount) === amount;
       };
-      const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, covers, fits });
+      const swap = await swapIntoQuote(signer, { payType: pay.type, payAmount: paidAtoms, quoteType: market.quoteType, fee, covers, fits, checkPrice });
       swapped = swap.received;
       swapDigest = swap.digest;
       checkWallet(signer);

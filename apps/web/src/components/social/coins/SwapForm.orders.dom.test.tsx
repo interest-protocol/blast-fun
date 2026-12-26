@@ -49,11 +49,12 @@ const marketAt = (cap: number, quote = usd) => {
 };
 
 /** Its pool as a Sui node answers. */
-async function poolObject({ objectId }: Readonly<{ objectId: string }>) {
-  assert.equal(objectId, POOL);
+async function poolObjects({ objectIds }: Readonly<{ objectIds: readonly string[] }>) {
+  assert.deepEqual(objectIds, [POOL, "0x6"]);
   if (onChain === null) throw new Error("no answer");
   const atoms = (onChain ?? page.cap) / 800_000_000 * 10 ** (page.quote.decimals - coin.decimals);
-  return { object: { objectId, type: `0x1::pool::Pool<${coin.coinType}, ${page.quote.coinType}>`, json: { current_sqrt_price: String(BigInt(Math.round(Math.sqrt(atoms) * 2 ** 64))) } } };
+  const pool = { objectId: POOL, type: `0x1::pool::Pool<${coin.coinType}, ${page.quote.coinType}>`, json: { current_sqrt_price: String(BigInt(Math.round(Math.sqrt(atoms) * 2 ** 64))), liquidity: "1", is_pause: false } };
+  return { objects: [pool, { type: "0x2::clock::Clock", json: { timestamp_ms: String(Date.now()) } }] };
 }
 
 const ME = `0x${"7".repeat(64)}`;
@@ -300,13 +301,15 @@ function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Respon
   const asked: Record<string, unknown>[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
+    // Nothing prices the quote coin, so a dollar coin is a dollar.
+    if (path.includes("/api/social/prices")) return Response.json({ window: "1h", clock_ms: 1, prices: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
     if (!path.includes("/transactions/create-order")) return new Response("{}", { status: 500 });
     asked.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
     return answer(path);
   });
   accountWallet(t, () => account);
   onChain = undefined;
-  t.mock.method(GrpcCoreClient.prototype, "getObject", poolObject);
+  t.mock.method(GrpcCoreClient.prototype, "getObjects", poolObjects);
   return {
     asked, signed, address,
     /** The market cap Sui answers with, whatever the page shows; null for no answer. */
@@ -841,7 +844,7 @@ async function routed(t: test.TestContext, tab: "Limit" | "DCA", brings: string 
   const toasts: string[] = [];
   const tones: (string | undefined)[] = [];
   const quoted: [atoms: string, coinType: string][] = [];
-  const orderKind = await dcaKind(ME);
+  const orderKind = tab === "Limit" ? await limitKind() : await dcaKind(ME);
   const { asked, signed, address, connect, decline, choose, signers } = orderDesk(t, async () => Response.json({ txKind: orderKind }));
   const swapKind = toBase64(await new Transaction().build({ onlyTransactionKind: true }));
   let wallet = inSui(address);
@@ -1028,6 +1031,41 @@ for (const tab of ["Limit", "DCA"] as const) for (const side of ["buy", "sell"] 
   const { signed, alert, amount } = await pressedAt(t, tab, 1_280_000, undefined, side);
   assert.deepEqual([signed, amount], [0, side === "sell" ? "5000" : "20"]);
   assert.equal(alert, "Market cap is now $1.28M, not $1.6M. Check the order, then try again.");
+});
+
+// Astra, 26 Dec 2026: Aftermath takes a while to build an order, and the price fell while it did.
+test("a price that moves while the order is built stops it before the wallet is asked", async (t) => {
+  const kind = await limitKind();
+  const { signed, signers } = orderDesk(t, async () => { onChain = 1_280_000; return Response.json({ txKind: kind }); });
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await ticket.type("amount", "5000");
+  await ticket.press("[data-trade]");
+  await ticket.settle();
+  assert.equal(signed.length, 0);
+  assert.match(ticket.text('[role="alert"]') ?? "", /^Market cap is now/);
+});
+
+// Astra, 26 Dec 2026: a page that stays at its old price would refuse every try.
+test("after a stop the ticket works from Sui's price, so the next press goes through while the page still says the old one", async (t) => {
+  const kind = await limitKind();
+  const { asked, signed, signers, chainAt } = orderDesk(t, async () => Response.json({ txKind: kind }));
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => ({ $kind: "Transaction", Transaction: { digest: "digest" } }));
+  const ticket = await openTicket(t, { tab: "Limit", side: "sell", signers });
+  await ticket.type("amount", "5000");
+  chainAt(1_280_000);
+  await ticket.press("[data-trade]");
+  await ticket.settle();
+  assert.equal(signed.length, 0);
+  // The page's dollar rate ticks and its price does not: the old price must not come back with it.
+  const { cap, quote } = page;
+  await act(async () => publishMarket(coin.coinType, { observed: 2, poolKey: `cetus:${POOL}`, cap: cap * 1.001, quotePerToken: cap / 800_000_000, quoteUsd: quote.price! * 1.001, quote }));
+  await ticket.press("[data-trade]");
+  await ticket.settle();
+  assert.equal(signed.length, 1);
+  const [before, after] = asked.map(({ outputToInputExchangeRate }) => Number(outputToInputExchangeRate));
+  assert.ok(Math.abs(after! / before! - 0.8) < 1e-6, "the target follows the price Sui gave");
 });
 
 test("an order is not signed when Sui does not say the price, and can be pressed again", async (t) => {
