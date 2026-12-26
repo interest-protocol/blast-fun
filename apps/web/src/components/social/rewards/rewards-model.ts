@@ -241,6 +241,8 @@ function fmt2(value: number): string {
 /** A quote amount (the gate's `rwQuote`): `$2.10 USDC`, `0.42 SUI`. */
 export function quoteText(value: number, symbol: string): string {
   if (value > 0 && value < 0.01) return `${symbol === "USDC" ? "<$0.01" : "<0.01"} ${symbol}`;
+  // From a million up a figure is short, like the coin's own; the exact one stays in the label.
+  if (value >= 1e6) return `${symbol === "USDC" ? "$" : ""}${qty(value)} ${symbol}`;
   return symbol === "USDC"
     ? `${usd(value, 2)} USDC`
     : `${fmt2(value)} ${symbol}`;
