@@ -1,7 +1,7 @@
 import { MIGRATOR_VENUES, type MigratorVenue as LaunchVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
 import { launchFeeSplit } from "../../launchpad-contract/fee-split.ts";
 import type { FeeSplit } from "@interest-protocol/blast-sdk";
-import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy } from "@interest-protocol/blast-sdk/launchpad";
+import { addProtocolAllocation, apportionMeme, deriveLaunchEconomics, previewBuy, type LaunchEconomics } from "@interest-protocol/blast-sdk/launchpad";
 import { memeAtomicSupply } from "@interest-protocol/blast-sdk/launchpad/template";
 import { z } from "zod";
 
@@ -124,16 +124,15 @@ export const LAUNCH_FIRST_CURVE_SHAPE = Object.freeze({ virtual: 1, raise: 1 });
 /** The default curve's share of the supply (`blankLaunchDraft`). */
 const LAUNCH_DEFAULT_CURVE_BPS = 8_194;
 /**
- * A launch on the defaults opens at $1,300 of market cap in every quote coin
- * and graduates near $19,000 (Jose, 2026-12-17), between Popular (~$14K) and
- * SuiPump (~$21K) on Sui. The curve opens at V / curve tokens per token, so its
- * market cap is V / curve share: V is $1,300 x 81.94% and the raise is 17/6
- * of that, about $3,000.
+ * A launch on the defaults opens at $1,300 of FDV in every quote coin. About a fifth of its coins can never leave the
+ * curve, so its market cap (`launchMarketCaps`) starts near $1,020 and graduates near $15,000 (Jose, 2026-12-24).
+ * The curve opens at V / curve tokens per token, so its FDV is V / curve share: V is $1,300 x 81.94% and the raise is
+ * 17/6 of that, about $3,000.
  */
-export const LAUNCH_DEFAULT_START_MARKET_CAP_USD = 1_300;
+const LAUNCH_DEFAULT_START_FDV_USD = 1_300;
 /** The target before rounding and the 500-SUI minimum. */
 export const LAUNCH_DEFAULT_RAISE_USD =
-  (LAUNCH_DEFAULT_START_MARKET_CAP_USD * LAUNCH_DEFAULT_CURVE_BPS * LAUNCH_CURVE_SHAPE.raise) / (BPS * LAUNCH_CURVE_SHAPE.virtual);
+  (LAUNCH_DEFAULT_START_FDV_USD * LAUNCH_DEFAULT_CURVE_BPS * LAUNCH_CURVE_SHAPE.raise) / (BPS * LAUNCH_CURVE_SHAPE.virtual);
 
 /**
  * Places a launch amount shows and rounds to in this quote: 4 for hashiBTC
@@ -592,16 +591,25 @@ function launchAllocationPlan(draft: LaunchDraft, rules: LaunchRules): LaunchArg
 // ---- figures ----
 
 export type LaunchFigures = Readonly<{
-  /** FDVs in whole Quote coins: at the first trade, at graduation on the curve, and as the pool opens. */
+  /** Market caps in whole Quote coins: at the first trade, at graduation on the curve, and as the pool opens. */
   opening: number;
   terminal: number;
   pool: number;
-  /** Pool opening price expressed at the curve’s supply, for a like-for-like price comparison. */
-  poolAtCurveSupply: number;
   /** What the pool opens with: whole Quote coins and whole tokens. */
   poolQuote: number;
   poolTokens: number;
 }>;
+
+/**
+ * A launch's market caps in quote atoms: at its first trade, as its curve fills and as its pool opens. The SDK's
+ * valuations price every coin minted; a market cap leaves out the coins the curve can never sell, from the first trade
+ * on, so it stays where it is when graduation takes them away.
+ */
+export function launchMarketCaps(economics: LaunchEconomics, memeDecimals: number): Readonly<{ opening: bigint; terminal: bigint; pool: bigint }> {
+  const supply = memeAtomicSupply(memeDecimals);
+  const cap = (valuation: bigint) => (valuation * (supply - economics.terminalCurveMeme)) / supply;
+  return { opening: cap(economics.openingValuation), terminal: cap(economics.curveTerminalValuation), pool: cap(economics.dexOpeningValuation) };
+}
 
 /**
  * The launch's figures as the SDK derives them from the plan the draft
@@ -614,21 +622,18 @@ export function launchFigures(draft: LaunchDraft, rules: LaunchRules): LaunchFig
   try {
     const preview = { ...draft, recipients: draft.recipients.map((row, index) => ({ ...row, address: `0x${(index + 1).toString(16).padStart(64, "0")}` })) };
     const plan = addProtocolAllocation(launchAllocationPlan(preview, rules), { memeBps: BigInt(rules.protocol_meme_bps), quoteBps: BigInt(rules.protocol_quote_bps) });
-    const atomicSupply = memeAtomicSupply(draft.decimals);
     const economics = deriveLaunchEconomics({
-      atomicSupply,
+      atomicSupply: memeAtomicSupply(draft.decimals),
       allocationPlan: plan,
       virtualQuote: toAtomic(draft.virtual_quote, quote.decimals),
       graduationTarget: toAtomic(draft.graduation_target, quote.decimals),
     });
-    // Unsold coins leave the live supply either way: burned, or sent to 0x0 for good.
-    const poolSupply = atomicSupply - economics.terminalCurveMeme;
     const coins = (atomic: bigint, decimals: number) => Number(atomic) / 10 ** decimals;
+    const caps = launchMarketCaps(economics, draft.decimals);
     return {
-      opening: coins(economics.openingValuation, quote.decimals),
-      terminal: coins(economics.curveTerminalValuation, quote.decimals),
-      pool: coins((poolSupply * economics.liquidityQuote) / economics.liquidityMeme, quote.decimals),
-      poolAtCurveSupply: coins(economics.dexOpeningValuation, quote.decimals),
+      opening: coins(caps.opening, quote.decimals),
+      terminal: coins(caps.terminal, quote.decimals),
+      pool: coins(caps.pool, quote.decimals),
       poolQuote: coins(economics.liquidityQuote, quote.decimals),
       poolTokens: coins(economics.liquidityMeme, draft.decimals),
     };

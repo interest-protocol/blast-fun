@@ -2,7 +2,7 @@ import { splitDiagnostic } from "#web/lib/errors.ts";
 
 /**
  * An error as people read it: the sentence, then its code (`Code:
- * launch_failed.`) on a quieter line of its own (`.err-code`). Inline errors can use this for support (docs/errors.md).
+ * launch_failed.`) beside it for support, off screen (`.err-code`, docs/errors.md).
  */
 export function DiagnosticText({ message }: Readonly<{ message: string }>) {
   const { text, detail } = splitDiagnostic(message);
@@ -18,5 +18,5 @@ export function DiagnosticText({ message }: Readonly<{ message: string }>) {
 export function DiagnosticCode({ message, generic }: Readonly<{ message: string; generic: string }>) {
   const { text, detail } = splitDiagnostic(message);
   if (text && text !== generic) return <DiagnosticText message={message} />;
-  return detail !== null ? <span className="err-code">{detail}</span> : null;
+  return detail !== null ? <span className="err-code" data-code-only="">{detail}</span> : null;
 }

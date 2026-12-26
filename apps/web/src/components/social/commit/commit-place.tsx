@@ -15,7 +15,7 @@ export type CommitPlace = "sheet" | "window" | "page" | Readonly<{ dock: Dock }>
 export const panelClass = (place: CommitPlace) => clsx(styles.panel, place === "window" && styles.window);
 
 const sheetDock: Dock = (end) => <SheetDock>{end}</SheetDock>;
-const windowDock: Dock = (end) => <div className={styles.windowDock}>{end}</div>;
+const windowDock: Dock = (end) => <div className={styles.windowDock} data-sheet-dock="">{end}</div>;
 
 /** Where the button stands: in reach on the bottom edge of what scrolls. On a page it ends the form. */
 export function commitDock(place: CommitPlace): Dock | undefined {

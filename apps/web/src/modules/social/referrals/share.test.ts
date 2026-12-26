@@ -65,6 +65,18 @@ test("image requests share one render and return only public PNGs with bounded c
   assert.equal(renders, 1);
 });
 
+test("another inviter's picture waits for the drawing before it", async () => {
+  let drawing = 0;
+  const route = createReferralImageRoute({ avatar: noAvatar, read: async (callsign) => ({ ...ranked, callsign }), render: async () => {
+    assert.equal(++drawing, 1, "one drawing at a time");
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    drawing--;
+    return Buffer.from("png");
+  } });
+  const responses = await Promise.all([route("first"), route("second")]);
+  assert.deepEqual(responses.map((response) => response.status), [200, 200]);
+});
+
 test("invalid and missing inviters are not rendered; transient failures are not cached", async () => {
   let reads = 0;
   const missing = createReferralImageRoute({ avatar: noAvatar, read: async () => { reads++; return null; }, render: async () => { throw new Error("must not render"); } });

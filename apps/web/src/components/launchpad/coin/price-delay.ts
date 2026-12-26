@@ -10,6 +10,8 @@ import { tabMarketStream, type MarketStreamState } from "../market-stream-hub.ts
 
 /** An ordinary reconnect is over by then, so a short drop says nothing. */
 export const PRICE_DELAY_MS = 3_000;
+/** What the header's status icon says while it is yellow for a late price. */
+export const PRICE_DELAY_NOTICE = "Reconnecting · Prices may be delayed";
 
 type StreamView = Readonly<{ pools?: ReadonlyMap<string, MarketStreamState>; late?: boolean }>;
 
@@ -84,6 +86,6 @@ export function usePriceDelay(coinType: string | null, price: ChartPriceRead | n
   // The relay itself already waited for a stalled source.
   const patience = stalled ? 0 : wait;
   const delayed = useOverdue(behind && (rateLate || joined || !UNSERVED.has(state)), patience);
-  useServiceNotice(delayed ? "Reconnecting · Prices may be delayed" : null);
+  useServiceNotice(delayed ? PRICE_DELAY_NOTICE : null);
   return delayed;
 }
