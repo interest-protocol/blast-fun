@@ -138,6 +138,8 @@
   .recent .coins { align-self: stretch; align-items: center; padding-block: 0; }
   .recent .row .manage {
     --px: .25rem;
+    min-inline-size: 44px;
+    min-block-size: 44px;
     color: var(--ink-2);
     font-size: .75rem;
   }
