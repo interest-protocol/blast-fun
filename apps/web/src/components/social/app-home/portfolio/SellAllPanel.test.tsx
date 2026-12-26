@@ -207,24 +207,42 @@ test("coins nobody prices wait for one press that ticks them all, and nothing el
 });
 
 // Fails if a press that began on "Clear" ticks coins whose value went away before it lifted.
-test("a press does what the button said when it began", async (t) => {
+test("a press does nothing once the coins it names have changed", async (t) => {
   const coins = [{ ...coin(1), usd: null as number | null }, coin(2)];
-  const { container, show } = shelf(t, coins, (request) => routed(request, 39_000_000n));
+  const { container, pass, show } = shelf(t, coins, (request) => routed(request, 39_000_000n));
   const boxes = () => [...container.querySelectorAll('[role="checkbox"]')].map((box) => `${box.textContent?.match(/C\d/)?.[0]} ${box.getAttribute("aria-checked")}`).sort();
   const control = () => [...container.querySelectorAll("button")].find(({ textContent }) => textContent?.includes("unknown value"))!;
   await show("list");
   await act(async () => control().click());
   assert.equal(control().textContent, "Clear 1 with unknown value");
   const button = control();
-  await act(async () => { button.dispatchEvent(new window.Event("pointerdown", { bubbles: true })); });
+  const key = (type: string, name: string) => act(async () => { button.dispatchEvent(new window.KeyboardEvent(type, { key: name, bubbles: true })); });
+  await key("keydown", " ");
   coins[1] = { ...coin(2), usd: null };
   await show("list");
   assert.equal(control().textContent, "Select 2 with unknown value");
   assert.equal(control(), button);
+  await key("keydown", "Shift");
+  await key("keyup", " ");
   await act(async () => button.click());
-  assert.deepEqual(boxes(), ["C1 false", "C2 false"]);
+  assert.deepEqual(boxes(), ["C1 true", "C2 false"]);
+  await pass(1_000);
   await act(async () => button.click());
   assert.deepEqual(boxes(), ["C1 true", "C2 true"], "the next press is a new one");
+});
+
+// Fails if every open list asks our server for all its coins again when a value goes away.
+test("our server is not asked again for a coin that loses its value, and the coin loses its tick", async (t) => {
+  const coins = [coin(1)];
+  const { container, served, show } = shelf(t, coins, () => ({ status: "no_route" }));
+  await show("list");
+  assert.equal(served.length, 1);
+  assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "true");
+  coins[0] = { ...coin(1), usd: null };
+  await show("list");
+  assert.equal(served.length, 1);
+  assert.equal(container.querySelector('[role="checkbox"]')?.getAttribute("aria-checked"), "false");
+  assert.match(container.textContent ?? "", /39 USDC.*Value unknown/);
 });
 
 // Fails if dust our server priced without a rate keeps "Value unknown" after it is worth more and the rate is known.

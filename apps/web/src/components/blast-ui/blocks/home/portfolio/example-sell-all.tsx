@@ -79,7 +79,7 @@ export function SellAllExample({ phone, onBack = noop, state }: Readonly<{ phone
           { label: "You get", value: loading ? null : pay === "SUI" ? `~$${figure(total, 0)} · ${inCoin(total, pay)}` : inCoin(total, pay), total: true },
           { label: "At least", value: loading ? null : inCoin(total * 0.99, pay) },
         ]}
-        kept={KEPT.map(line)} loading={loading} waiting={loading} locked={state === "signing"} onPick={(key, on) => pick([key], on)} unknown={{ count: UNKNOWN.length, picked: UNKNOWN.every((symbol) => picks.has(symbol)), onPick: (on) => pick(UNKNOWN, on) }} phone={phone} sold={HELD.map(line)} />
+        kept={KEPT.map(line)} loading={loading} waiting={loading} locked={state === "signing"} onPick={(key, on) => pick([key], on)} unknown={{ keys: UNKNOWN, picked: UNKNOWN.every((symbol) => picks.has(symbol)), onPick: (on) => pick(UNKNOWN, on) }} phone={phone} sold={HELD.map(line)} />
     </>
   );
 }

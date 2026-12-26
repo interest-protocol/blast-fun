@@ -1,10 +1,11 @@
 "use client";
 
 import clsx from "clsx";
-import { memo, useRef } from "react";
+import { memo } from "react";
 
 import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { KitButton } from "../../../kit/KitButton.tsx";
+import { usePress } from "../../../kit/MainAction.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { TransactionForm, type TransactionFormProps } from "../../../kit/TransactionForm.tsx";
@@ -38,7 +39,7 @@ export type SellAllFormProps = Readonly<{
   loading: boolean;
   onPick: (key: string, picked: boolean) => void;
   /** The coins whose value nobody knows: none is ticked unless the trader does it, one by one or all at once. */
-  unknown?: Readonly<{ count: number; picked: boolean; onPick: (picked: boolean) => void }>;
+  unknown?: Readonly<{ keys: readonly string[]; picked: boolean; onPick: (picked: boolean) => void }>;
   /** In the phone sheet, which has its own padding. */
   phone?: boolean;
 }> & Pick<TransactionFormProps, "action" | "facts" | "waiting" | "error" | "notice" | "locked">;
@@ -51,10 +52,10 @@ export function SellAllForm({ sold, kept, loading, onPick, unknown, phone = fals
       {loading ? <SkeletonRows className={styles.list} count={Math.min(sold.length + kept.length, 8)} label="Reading prices" rowClassName={styles.waiting}><CoinWait /></SkeletonRows> : (
         <ul aria-label="Coins to sell" className={styles.list}>
           {sold.map(row)}
-          {kept.length > 0 || unknown?.count ? (
+          {kept.length > 0 || unknown?.keys.length ? (
             <li className={styles.group}>
               {kept.length > 0 ? "Kept" : null}
-              {unknown?.count ? <UnknownPick {...unknown} locked={locked} /> : null}
+              {unknown?.keys.length ? <UnknownPick {...unknown} locked={locked} /> : null}
             </li>
           ) : null}
           {kept.map(row)}
@@ -67,23 +68,10 @@ export function SellAllForm({ sold, kept, loading, onPick, unknown, phone = fals
   );
 }
 
-/** A press does what the button said when it began: a price that comes in before it lifts can turn "Clear 1" into "Select 2". */
-function UnknownPick({ count, picked, onPick, locked }: NonNullable<SellAllFormProps["unknown"]> & Pick<SellAllFormProps, "locked">) {
-  const begun = useRef<(() => void) | null>(null);
-  const press = () => onPick(!picked);
-  const begin = () => { begun.current = press; };
-  const forget = () => { begun.current = null; };
-  return (
-    <KitButton className={styles.unknown} disabled={locked} size="xs" variant="text"
-      onPointerDown={begin} onKeyDown={({ repeat }) => { if (!repeat) begin(); }} onPointerCancel={forget} onBlur={forget}
-      onClick={() => {
-        const run = begun.current ?? press;
-        forget();
-        run();
-      }}>
-      {picked ? "Clear" : "Select"} {count} with unknown value
-    </KitButton>
-  );
+/** A press does nothing if the coins it names changed since it began: a price that comes in before it lifts can turn "Clear 1" into "Select 2". */
+function UnknownPick({ keys, picked, onPick, locked }: NonNullable<SellAllFormProps["unknown"]> & Pick<SellAllFormProps, "locked">) {
+  const press = usePress(locked ? null : { kind: "trade", run: () => onPick(!picked) }, { asPressed: true, terms: keys.join() });
+  return <KitButton {...press} className={styles.unknown} disabled={locked} size="xs" variant="text">{picked ? "Clear" : "Select"} {keys.length} with unknown value</KitButton>;
 }
 
 type RowProps = Readonly<{ id: string }> & Omit<SellAllLine, "key"> & Pick<SellAllFormProps, "locked" | "onPick">;

@@ -1,6 +1,6 @@
 "use client";
 
-import { queryOptions, useQueries } from "@tanstack/react-query";
+import { queryOptions, useQueries, type QueryState } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
@@ -41,6 +41,13 @@ async function inTurn<Answer>(ask: () => Promise<Answer>): Promise<Answer> {
 }
 
 const UNREAD: SellAllEstimate = { status: "unread" };
+type Known = Readonly<{ initialData?: SellAllEstimate; initialDataUpdatedAt?: number }>;
+const knownFrom = (state: QueryState<SellAllEstimate> | undefined): Known => state?.data ? { initialData: state.data, initialDataUpdatedAt: state.dataUpdatedAt } : {};
+/** A price judged before the coin's value or the payout coin's rate went away: what it pays stands, and what it loses is unknown. */
+function unjudged(state: QueryState<SellAllEstimate> | undefined): Known {
+  const known = knownFrom(state);
+  return known.initialData?.status === "priced" ? { ...known, initialData: { ...known.initialData, share: null } } : known;
+}
 /** The browser has no route for it, and our server may. */
 const forServer = (estimate: SellAllEstimate | undefined) => estimate?.status === "unread" && estimate.serverMay === true;
 
@@ -68,7 +75,7 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
   const { rate, pending, late } = useQuoteUsdState(SOCIAL_TRADE_BASE_COINS[payout], { live: true });
   const payoutUsd = rate === null ? null : Number(rate);
   // A price asked for without a rate, or for a coin without a value, was never held against the coin's worth, so it does not stand once both are known. Dust sells at any loss.
-  const rated = (coin: SellAllCoin) => isDust(coin) ? "dust" : payoutUsd !== null && coin.usd !== null;
+  const rated = (coin: SellAllCoin): boolean | "dust" => isDust(coin) ? "dust" : payoutUsd !== null && coin.usd !== null;
   const list = shownOn === "list";
   const [opening] = useState(() => Date.now());
   // The button may have asked hours ago: a list never opens on a price that old.
@@ -92,14 +99,16 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
 
   const reads = useQueries({
     queries: coins.map((coin) => {
-      const keyOn = (where: "button" | "list") => queryKeys.me.sellAllPrice(where, payout, rated(coin), slippageBps, coin.coinType, coin.atoms);
+      const keyOn = (where: "button" | "list", judged = rated(coin)) => queryKeys.me.sellAllPrice(where, payout, judged, slippageBps, coin.coinType, coin.atoms);
       const button = list && source.known(coin.coinType) ? client.getQueryState<SellAllEstimate>(keyOn("button")) : undefined;
+      // The list opens with the button's prices already in.
+      const opens = button?.data?.status === "priced" ? knownFrom(button) : {};
+      const known = list && rated(coin) === false ? unjudged(client.getQueryState<SellAllEstimate>(keyOn("list", true))) : opens;
       return queryOptions({
         queryKey: keyOn(shownOn),
         queryFn: ({ signal }): Promise<SellAllEstimate> => ask("browser", coin, signal),
         enabled: wanted(coin),
-        // The list opens with the button's prices already in.
-        ...(button?.data?.status === "priced" ? { initialData: button.data, initialDataUpdatedAt: button.dataUpdatedAt } : {}),
+        ...known,
         // Dust, a coin nothing buys, or one left to our server, is not asked for again and again.
         refetchInterval: (query) => !list || isDust(coin) || query.state.data?.status === "none" || forServer(query.state.data) ? false : pollInterval(PRICE_EVERY_MS, query),
         // Dust asked for since this list opened is not asked for again when a sale ends either.
@@ -116,13 +125,17 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
   const leftToServer = (index: number) => list && forServer(browserPrice(index));
 
   const answers = useQueries({
-    queries: coins.map((coin, index) => queryOptions({
-      queryKey: queryKeys.me.sellAllServerPrice(opening, coin.coinType, payout, rated(coin), slippageBps, coin.atoms),
-      queryFn: ({ signal }): Promise<SellAllEstimate> => ask("server", coin, signal),
-      enabled: wanted(coin) && leftToServer(index),
-      staleTime: Infinity,
-      retry: false,
-    })),
+    queries: coins.map((coin, index) => {
+      const key = (judged = rated(coin)) => queryKeys.me.sellAllServerPrice(opening, coin.coinType, payout, judged, slippageBps, coin.atoms);
+      return queryOptions({
+        queryKey: key(),
+        queryFn: ({ signal }): Promise<SellAllEstimate> => ask("server", coin, signal),
+        enabled: wanted(coin) && leftToServer(index),
+        ...(rated(coin) === false ? unjudged(client.getQueryState<SellAllEstimate>(key(true))) : {}),
+        staleTime: Infinity,
+        retry: false,
+      });
+    }),
   }, client);
 
   const estimates = new Map<string, SellAllEstimate>();
