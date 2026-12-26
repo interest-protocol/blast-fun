@@ -32,11 +32,10 @@
 /* Vertical swipes still scroll the page; a sideways pull moves the wallet, as on the main map. */
 .grip { fill: transparent; cursor: var(--blast-cursor-grab, grab); touch-action: pan-y; }
 .grip:active { cursor: var(--blast-cursor-grabbing, grabbing); }
-/* Solid, so a line behind a wallet never runs through its share. */
-.disc { fill: var(--toolbar-well); stroke: transparent; stroke-width: 3; }
+.disc { stroke: transparent; stroke-width: 3; }
 .node:is(:focus-within, [data-active]) .disc { stroke: var(--ink); }
 .node:is(:focus-within, [data-active]) .label { text-decoration: underline; }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .node:hover .disc { stroke: var(--ink); }
 }
 .more { fill: var(--track); stroke: var(--muted); }
