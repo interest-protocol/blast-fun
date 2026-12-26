@@ -655,11 +655,12 @@ export class ChartStream {
       if (lastPrices) (lastPrices.missing ??= new Set()).add(key);
       return;
     }
-    lastPrices?.missing?.delete(key);
     const pending = this.pendingPrices.get(key);
     const shown = pool.priced ? chartPriceRead(key) : null;
     const price = pending === undefined ? shown : pending;
+    // A priced trade still waiting for its history is not on screen yet: until a price is, history alone proves none.
     if (price?.price == null) return;
+    lastPrices?.missing?.delete(key);
     const known = this.options.lastPrices?.get(key)?.provenance.checkpoint ?? -1;
     if ((price.provenance.checkpoint ?? -1) >= known) this.options.lastPrices?.set(key, price);
   }
