@@ -1,41 +1,42 @@
-import { forceCollide } from "d3-force";
 import { pointer } from "d3-selection";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { discs, part } from "./bubble-layout.ts";
 import { canPullWallet } from "./wallet-map-zoom.ts";
 import { T3 } from "../../motion-tokens.ts";
 
 type Disc = { x?: number; y?: number; r: number };
 type Pull = { index: number; dx: number; dy: number };
-type Grip = Pull & { id: number; x: number; y: number; clientX: number; clientY: number; moved: boolean };
+/** A pull belongs to the bubbles it began on: after a refresh its index can be another wallet's. */
+type Held = Pull & { nodes: readonly Disc[] };
+type Grip = Held & { id: number; x: number; y: number; clientX: number; clientY: number; moved: boolean };
 
 /** Deflect neighbours on a copy. The pack, balances and next live layout stay untouched. */
 export function pullBubbles<T extends Disc>(nodes: readonly T[], width: number, pull: Pull | null, height = width) {
   if (!pull || !nodes[pull.index]) return nodes;
   const { index, dx, dy } = pull;
   const inside = (value: number, r: number, size: number) => Math.max(r, Math.min(size - r, value));
-  const moving = nodes.map(({ x = 0, y = 0, r }, i) => ({
-    index: i, r, x: inside(x + (i === index ? dx : 0), r, width), y: inside(y + (i === index ? dy : 0), r, height),
-    vx: 0, vy: 0,
-  }));
-  const collide = forceCollide<typeof moving[number]>(node => node.r);
-  collide.initialize(moving, () => .75);
+  const moving = discs(nodes.map(({ x = 0, y = 0, r }, i) =>
+    ({ r, x: inside(x + (i === index ? dx : 0), r, width), y: inside(y + (i === index ? dy : 0), r, height) })));
   for (let step = 0; step < 3; step++) {
-    collide(1);
-    moving[index]!.vx = moving[index]!.vy = 0;
+    part(moving);
+    moving.vx[index] = moving.vy[index] = 0;
   }
-  return nodes.map((node, i) => {
-    const { x, y, vx, vy, r } = moving[i]!;
-    return { ...node, x: inside(x + vx, r, width), y: inside(y + vy, r, height) };
-  });
+  return nodes.map((node, i) => ({ ...node,
+    x: inside(moving.x[i]! + moving.vx[i]!, node.r, width), y: inside(moving.y[i]! + moving.vy[i]!, node.r, height) }));
 }
 
-/** D3 zoom owns the background and pinch. Measure a bubble pull in its parent's
- * SVG space so screen pixels track the pointer even after zooming or resizing. */
+/** The bubble under the pointer: an element with `data-wallet` and its place in the list as `data-index`. */
+const walletOf = (target: EventTarget) => target instanceof Element ? target.closest<SVGElement>("[data-wallet]") : null;
+
+/** D3 zoom owns the background and pinch. `grip` goes on the group that holds every bubble, so a map of two
+ * hundred has one set of handlers. A pull is measured in that group's SVG space, so screen pixels track the
+ * pointer even after zooming or resizing. */
 export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number, height = width) {
   const grip = useRef<Grip | null>(null);
   const frame = useRef(0);
   const suppressClick = useRef(false);
-  const [pull, setPull] = useState<Pull | null>(null);
+  const [latest, setPull] = useState<Held | null>(null);
+  const pull = latest?.nodes === nodes ? latest : null;
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
   // A second touch hands both pointers to D3, including a pinch begun on a bubble.
@@ -47,36 +48,34 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     setPull(null);
   }
 
-  function start(event: PointerEvent<SVGElement>, index: number) {
-    if (!event.isPrimary || event.button !== 0) return;
+  function start(event: PointerEvent<SVGGElement>) {
+    const wallet = walletOf(event.target);
+    if (!wallet || !event.isPrimary || event.button !== 0) return;
     suppressClick.current = false;
-    if (!canPullWallet(event.currentTarget)) return;
-    const parent = event.currentTarget.parentNode;
-    if (!(parent instanceof SVGGraphicsElement)) return;
-    const [x, y] = pointer(event, parent);
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if (!canPullWallet(wallet)) return;
+    const index = Number(wallet.dataset.index);
+    const [x, y] = pointer(event, event.currentTarget);
+    wallet.setPointerCapture(event.pointerId);
     const offset = pull?.index === index ? pull : null;
     grip.current = {
-      id: event.pointerId, index, x: x - (offset?.dx ?? 0), y: y - (offset?.dy ?? 0),
+      nodes, id: event.pointerId, index, x: x - (offset?.dx ?? 0), y: y - (offset?.dy ?? 0),
       dx: 0, dy: 0, clientX: event.clientX, clientY: event.clientY, moved: false,
     };
   }
 
-  function move(event: PointerEvent<SVGElement>) {
+  function move(event: PointerEvent<SVGGElement>) {
     const held = grip.current;
     if (!held || held.id !== event.pointerId) return;
-    const parent = event.currentTarget.parentNode;
-    if (!(parent instanceof SVGGraphicsElement)) return;
-    const [x, y] = pointer(event, parent);
+    const [x, y] = pointer(event, event.currentTarget);
     held.dx = x - held.x;
     held.dy = y - held.y;
     if (!held.moved && Math.hypot(event.clientX - held.clientX, event.clientY - held.clientY) < 5) return;
     held.moved = true;
     cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(() => setPull({ index: held.index, dx: held.dx, dy: held.dy }));
+    frame.current = requestAnimationFrame(() => setPull({ nodes: held.nodes, index: held.index, dx: held.dx, dy: held.dy }));
   }
 
-  function end(event: PointerEvent<SVGElement>) {
+  function end(event: PointerEvent<SVGGElement>) {
     const held = grip.current;
     if (!held || held.id !== event.pointerId) return;
     grip.current = null;
@@ -88,23 +87,20 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     const settle = (now: number) => {
       const remaining = Math.max(0, 1 - Math.max(0, now - startTime) / T3) ** 3;
       if (!remaining) return setPull(null);
-      setPull({ index: held.index, dx: held.dx * remaining, dy: held.dy * remaining });
+      setPull({ nodes: held.nodes, index: held.index, dx: held.dx * remaining, dy: held.dy * remaining });
       frame.current = requestAnimationFrame(settle);
     };
     frame.current = requestAnimationFrame(settle);
   }
 
-  function click(event: MouseEvent<SVGElement>) {
-    if (suppressClick.current) event.stopPropagation();
+  function click(event: MouseEvent<SVGGElement>) {
+    if (suppressClick.current && walletOf(event.target)) event.stopPropagation();
   }
 
   return {
     onPointerDownCapture,
     bubbles: pullBubbles(nodes, width, pull, height),
-    bind: (index: number) => ({
-      "data-wallet": "",
-      onPointerDown: (event: PointerEvent<SVGElement>) => start(event, index),
-      onPointerMove: move, onLostPointerCapture: end, onClickCapture: click,
-    }),
+    pulling: pull !== null,
+    grip: { onPointerDown: start, onPointerMove: move, onLostPointerCapture: end, onClickCapture: click },
   };
 }

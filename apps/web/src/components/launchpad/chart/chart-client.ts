@@ -1,3 +1,4 @@
+import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts";
 import { candleBucketStart, readMigratedChart, readPoolCandles, readPoolTrades, TRADE_PAGE, type ChartRoute, type MigratedChart, type MigrationMarker, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
 import type { MarketDataDependencies } from "@blast/core/modules/read-routing/market-data.ts";
@@ -42,7 +43,13 @@ function chartRoute(source: ChartPools, migration: MigrationMarker | null): Char
 
 /** One independently fenced pool read for a streaming chart's recovery. */
 /** `unsettled`: the page may lack later trades of its own checkpoint, so it is drawn but a read must confirm it. */
-export type ChartPoolRead = Readonly<{ section: Section<StreamChartPage>; page: StreamChartPage | null; unsettled?: boolean }>;
+/** A pool's close and what proves it. `whole`: it is the last trade of its checkpoint. */
+export type PoolClose = Readonly<{ price: string; checkpoint: number; provenance: Provenance; whole: boolean }>;
+export type ChartPoolRead = Readonly<{
+  section: Section<StreamChartPage>; page: StreamChartPage | null; unsettled?: boolean;
+  /** The pool's price from a later read or trade than these candles: theirs is older. */
+  newer?: PoolClose;
+}>;
 export type StreamChartPage = PoolCandlePage & Pick<ChartCandlePage, "liveTrades" | "truncated">;
 
 /** An older REST page cannot take over a chart that advanced before a stream restart. */

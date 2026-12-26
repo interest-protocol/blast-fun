@@ -123,3 +123,24 @@ test("a page the stream added to is drawn as one a read must confirm; a read as 
   history.keep("curve", all("5m"), section("5m", 6), now);
   assert.equal(read(), undefined);
 });
+
+test("candles from before a later trade come with the later price", () => {
+  const history = new ChartHistory();
+  const [minutes, fives] = [built("1m"), built("5m")];
+  const at = (candles: Candle[], close: string) => [...candles.slice(0, -1), { ...candles.at(-1)!, close }];
+  const newer = (interval: ChartInterval) => history.snapshot(all(interval), ["curve"], now)?.pools[0]![1].newer?.price;
+  history.keep("curve", all("1m"), section("1m", 5, minutes), now);
+  history.keep("curve", all("5m"), section("5m", 6, fives), now);
+  assert.equal(newer("1m"), undefined, "a later read at the same price changes nothing");
+  history.keep("curve", all("5m"), section("5m", 7, at(fives, "999")), now, false);
+  assert.equal(newer("1m"), "999");
+  assert.equal(newer("5m"), undefined);
+  // The stream left the minutes at the first trade of a checkpoint whose second set the price.
+  history.keep("curve", all("1m"), section("1m", 7, at(minutes, "999")), now, false);
+  history.keep("curve", all("5m"), section("5m", 7, at(fives, "1000")), now, false);
+  assert.equal(newer("1m"), "1000");
+  history.keep("curve", all("1m"), section("1m", 7, at(minutes, "1000")), now);
+  assert.equal(newer("1m"), undefined, "a read has all of it");
+  history.keep("curve", all("5m"), section("5m", 7, at(fives, "999")), now, false);
+  assert.equal(newer("1m"), undefined, "one of its trades is not its last word");
+});

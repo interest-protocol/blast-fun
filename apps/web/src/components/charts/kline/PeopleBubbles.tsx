@@ -29,7 +29,7 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, mousePress, personIdentity, personTrades, bubbleProfile, heldPerson, rememberProfiles, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
@@ -180,7 +180,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
       style={hydrated ? { left: pin.x, top: pin.y } : undefined}>{pin.vest ? <WalletConceptIcon concept="vested" /> : "↗"}</span>)}
     {bubbles.map((bubble) => bubble.kind === "person"
       ? <PersonBubble key={bubble.key} person={bubble.person} x={bubble.x} y={bubble.y} size={size} profile={profile(bubble.person)} allVenues={allVenues} />
-      : <MoreBubble key={bubble.key} bubble={bubble} size={size} profile={profile} />)}
+      : <MoreBubble key={bubble.key} bubble={bubble} current={people} size={size} profile={profile} />)}
   </div>;
 }
 
@@ -490,10 +490,13 @@ function overflowLabel(people: readonly Person[]) {
 }
 
 /** The people one column has no room for: the first one's face, with how many more stand behind it. Lists them all on hover or tap. */
-function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null }>) {
+function MoreBubble({ bubble: { people, x, y }, current, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; current: readonly Person[]; size: number; profile: (person: Person) => TraderProfile | null }>) {
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group. Its name is read as it is drawn, so one taken back goes at once.
   const [rows, setRows] = useState<readonly Person[] | null>(null);
+  // Kept once seen, so a name taken back stays gone when its trade later leaves the chart.
+  const named = rows?.map(held => heldPerson(held, current));
+  if (named?.some((person, index) => person !== rows![index])) setRows(named);
   const total = people.length;
   const lead = people[0]!;
   const who = personIdentity(lead.address, profile(lead));
@@ -526,7 +529,7 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
           const who = personIdentity(person.address, profile(person));
           const count = person.buys + person.sells;
           const spent = person.side === "buy" ? person.bought : person.sold;
-          return <li key={personKey(person)}>
+          return <li key={person.trades[0]!.id}>
             <div className={styles.groupIdentity}>
               {!who.anonymous && <KitButtonLink href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="text">
                 <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />

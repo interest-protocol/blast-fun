@@ -2,19 +2,18 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { artworkColors as c, pnlPaint as ink } from "../../artwork-colors.ts";
 import { CardCoin, useCardLogo, type CardLogo } from "../../card-coin.tsx";
-import { withCardFonts } from "../../card-export.ts";
-import { cardFile } from "../../save-card.ts";
 import { QrCode } from "../../QrCode.tsx";
 import { IconButton } from "../../kit/IconButton.tsx";
-import { KitButton } from "../../kit/KitButton.tsx";
 import { TextArea } from "../../kit/FormFields.tsx";
-import { DownloadIcon, ShareIcon } from "../../Icons.tsx";
+import { ShareIcon } from "../../Icons.tsx";
 import { KitWindow, KitWindowPopup } from "../../kit/KitWindow.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HoverTip } from "../../kit/HoverTip.tsx";
 import { usePhoneLayout } from "../../use-shell-prefs.ts";
 import { BAR, CARD_NOTE_LIMIT, CHIP, NOTE_WIDTH, cardFileName, cardText, type CardProgress, type CoinShareModel } from "./coin-share-card.ts";
 import { riskFileName, type CoinRiskModel } from "./coin-risk-card.ts";
+import { CardActions } from "./CardActions.tsx";
+import { useCardFile } from "./use-card-file.ts";
 import { CoinRiskCard } from "./CoinRiskCard.tsx";
 import { SHARE_FIELD } from "./share-field.ts";
 import styles from "./CoinShareCard.module.css";
@@ -82,66 +81,6 @@ export function CoinShareCard({ model, note }: Readonly<{ model: CoinShareModel;
   return <CoinShareArtwork model={model} note={note ?? model.note} logo={logo} />;
 }
 
-type MadeCard = Readonly<{ key: string; file: File | null; url: string | null }>;
-
-/** The PNG for the card as shown, drawn again a moment after the line under it changes. */
-function useCardFile(art: React.RefObject<SVGSVGElement | null>, key: string | null, name: string) {
-  const [made, setMade] = useState<MadeCard | null>(null);
-  useEffect(() => {
-    const node = art.current;
-    if (key === null || !node) return;
-    let live = true;
-    let url: string | null = null;
-    const timer = setTimeout(() => {
-      void withCardFonts(node).then(copy => cardFile(copy, name)).then(
-        file => {
-          if (!live) return;
-          url = URL.createObjectURL(file);
-          setMade({ key, file, url });
-        },
-        () => { if (live) setMade({ key, file: null, url: null }); });
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(timer);
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [art, key, name]);
-  return made?.key === key ? made : null;
-}
-
-/** The PNG and link for the system share sheet, or null where this browser cannot share them. */
-type ShareTarget = Pick<CoinShareModel, "symbol" | "url">;
-
-function sharePayload(made: MadeCard | null, card: ShareTarget): ShareData | null {
-  if (!made?.file || typeof navigator === "undefined" || typeof navigator.canShare !== "function") return null;
-  const data = { files: [made.file], title: `$${card.symbol} on Blast`, url: card.url };
-  return navigator.canShare(data) ? data : null;
-}
-
-async function shareOrCopy(made: MadeCard | null, card: ShareTarget): Promise<string> {
-  const payload = sharePayload(made, card);
-  try {
-    if (payload) {
-      await navigator.share(payload);
-      return "";
-    }
-    await navigator.clipboard.writeText(card.url);
-    return "Coin link copied.";
-  } catch (error) {
-    return error instanceof DOMException && error.name === "AbortError" ? "" : "Sharing failed. Try again.";
-  }
-}
-
-function download(made: MadeCard | null, name: string): string {
-  if (!made?.url) return "";
-  const a = document.createElement("a");
-  a.download = name;
-  a.href = made.url;
-  a.click();
-  return "Download started.";
-}
-
 type CardKind = "coin" | "risk";
 
 const CARD_KINDS = [{ value: "coin", label: "Coin" }, { value: "risk", label: "Risk check" }] as const;
@@ -155,23 +94,6 @@ function CardNote({ note, setNote }: Readonly<{ note: string; setNote: (note: st
       aria-describedby={noteId + "-hint"} onChange={(event) => setNote(event.target.value.replace(/\s+/g, " ").trimStart())} />
     <span id={noteId + "-hint"} className={styles.hint}>Changes this image only.</span>
   </label>;
-}
-
-/** Share and Download for the PNG as drawn, with what happened said under them. */
-function CardActions({ made, target, name }: Readonly<{ made: MadeCard | null; target: ShareTarget | null; name: string }>) {
-  const [feedback, setFeedback] = useState("");
-  const preparing = target !== null && !made;
-  const failed = made !== null && !made.file;
-  const shares = target !== null && sharePayload(made, target) !== null;
-  return <>
-    <div className={styles.actions}>
-      <KitButton variant="primary" size="lg" icon={<ShareIcon />} disabled={preparing} loading={preparing} loadingLabel="Preparing the card image"
-        onClick={() => { if (target) void shareOrCopy(made, target).then(setFeedback); }}>{preparing || shares ? "Share" : "Copy link"}</KitButton>
-      <KitButton size="lg" icon={<DownloadIcon />} disabled={!made?.url} loading={preparing} loadingLabel="Preparing the card image"
-        onClick={() => setFeedback(download(made, name))}>Download</KitButton>
-    </div>
-    <div className={styles.feedback} role="status">{failed ? "The image could not be drawn. Close and try again." : feedback}</div>
-  </>;
 }
 
 type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;

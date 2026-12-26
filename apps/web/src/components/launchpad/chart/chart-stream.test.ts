@@ -1384,3 +1384,23 @@ test("a chart drawn from a page the stream added to reads it again, so no trade 
   const shown = s.sections.at(-1)?.section;
   assert.equal(shown?.state === "available" && shown.data.candles[0]!.volumeQuote, 19n);
 });
+
+test("a change of candle size keeps the newest price until its history reaches that trade", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, { ...answer(10), newer: { price: "3", checkpoint: 12, provenance: provenance(12), whole: true } }]]);
+  const price = () => { const read = chartPriceRead(CURVE); return [read?.price, read?.provenance.checkpoint]; };
+  assert.equal(s.sections.at(-1)?.section.state, "available", "drawn at once");
+  assert.deepEqual(price(), ["3", 12]);
+  // A read from before the trade, then the stream's fence past it.
+  const early = s.client.refresh();
+  s.loads.shift()!.resolve(answer(11));
+  await early;
+  assert.deepEqual(price(), ["3", 12], "never the older close");
+  s.source().ready(12);
+  assert.deepEqual(price(), ["3", 12]);
+  s.loads.shift()!.resolve(answer(13));
+  await settle();
+  s.flush();
+  assert.deepEqual(price(), ["1", 13]);
+});

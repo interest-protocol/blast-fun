@@ -95,6 +95,8 @@ import blocksCoinAmountPresets from "#web/components/blast-ui/blocks/coin/Amount
 import blocksCoinAmountUnit from "#web/components/blast-ui/blocks/coin/AmountUnit.example.tsx";
 import blocksCoinBondSummary from "#web/components/blast-ui/blocks/coin/BondSummary.example.tsx";
 import blocksCoinBoostForm from "#web/components/blast-ui/blocks/coin/BoostForm.example.tsx";
+import blocksCoinBubbleMap from "#web/components/blast-ui/blocks/coin/BubbleMap.example.tsx";
+import blocksCoinCardActions from "#web/components/blast-ui/blocks/coin/CardActions.example.tsx";
 import blocksCoinChartIndicatorsMenu from "#web/components/blast-ui/blocks/coin/ChartIndicatorsMenu.example.tsx";
 import blocksCoinChartLegend from "#web/components/blast-ui/blocks/coin/ChartLegend.example.tsx";
 import blocksCoinChartPriceStatus from "#web/components/blast-ui/blocks/coin/ChartPriceStatus.example.tsx";
@@ -129,6 +131,8 @@ import blocksCoinLinkedHolders from "#web/components/blast-ui/blocks/coin/Linked
 import blocksCoinLinkedWallets from "#web/components/blast-ui/blocks/coin/LinkedWallets.example.tsx";
 import blocksCoinMapDay from "#web/components/blast-ui/blocks/coin/MapDay.example.tsx";
 import blocksCoinMapRing from "#web/components/blast-ui/blocks/coin/MapRing.example.tsx";
+import blocksCoinMapShareCard from "#web/components/blast-ui/blocks/coin/MapShareCard.example.tsx";
+import blocksCoinMapStage from "#web/components/blast-ui/blocks/coin/MapStage.example.tsx";
 import blocksCoinMapTools from "#web/components/blast-ui/blocks/coin/MapTools.example.tsx";
 import blocksCoinOrderTicket from "#web/components/blast-ui/blocks/coin/OrderTicket.example.tsx";
 import blocksCoinOrdersCard from "#web/components/blast-ui/blocks/coin/OrdersCard.example.tsx";
@@ -356,6 +360,8 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinAmountUnit, { component: "AmountUnit", path: "src/components/blast-ui/blocks/coin/AmountUnit.tsx", layer: 3 }),
   ...withSource(blocksCoinBondSummary, { component: "BondSummary", path: "src/components/blast-ui/blocks/coin/BondSummary.tsx", layer: 3 }),
   ...withSource(blocksCoinBoostForm, { component: "BoostForm", path: "src/components/blast-ui/blocks/coin/BoostForm.tsx", layer: 3 }),
+  ...withSource(blocksCoinBubbleMap, { component: "BubbleMap", path: "src/components/blast-ui/blocks/coin/BubbleMap.tsx", layer: 3 }),
+  ...withSource(blocksCoinCardActions, { component: "CardActions", path: "src/components/blast-ui/blocks/coin/CardActions.tsx", layer: 3 }),
   ...withSource(blocksCoinChartIndicatorsMenu, { component: "ChartIndicatorsMenu", path: "src/components/blast-ui/blocks/coin/ChartIndicatorsMenu.tsx", layer: 3 }),
   ...withSource(blocksCoinChartLegend, { component: "ChartLegend", path: "src/components/blast-ui/blocks/coin/ChartLegend.tsx", layer: 3 }),
   ...withSource(blocksCoinChartPriceStatus, { component: "ChartPriceStatus", path: "src/components/blast-ui/blocks/coin/ChartPriceStatus.tsx", layer: 3 }),
@@ -390,6 +396,8 @@ export const catalogExamples: readonly CatalogExample[] = [
   ...withSource(blocksCoinLinkedWallets, { component: "LinkedWallets", path: "src/components/blast-ui/blocks/coin/LinkedWallets.tsx", layer: 3 }),
   ...withSource(blocksCoinMapDay, { component: "MapDay", path: "src/components/blast-ui/blocks/coin/MapDay.tsx", layer: 3 }),
   ...withSource(blocksCoinMapRing, { component: "MapRing", path: "src/components/blast-ui/blocks/coin/MapRing.tsx", layer: 3 }),
+  ...withSource(blocksCoinMapShareCard, { component: "MapShareCard", path: "src/components/blast-ui/blocks/coin/MapShareCard.tsx", layer: 3 }),
+  ...withSource(blocksCoinMapStage, { component: "MapStage", path: "src/components/blast-ui/blocks/coin/MapStage.tsx", layer: 3 }),
   ...withSource(blocksCoinMapTools, { component: "MapTools", path: "src/components/blast-ui/blocks/coin/MapTools.tsx", layer: 3 }),
   ...withSource(blocksCoinOrderTicket, { component: "OrderTicket", path: "src/components/blast-ui/blocks/coin/OrderTicket.tsx", layer: 3 }),
   ...withSource(blocksCoinOrdersCard, { component: "OrdersCard", path: "src/components/blast-ui/blocks/coin/OrdersCard.tsx", layer: 3 }),
