@@ -50,7 +50,7 @@
 .type svg { flex: none; inline-size: 1.25rem; block-size: 1.25rem; color: var(--muted); }
 .type small { margin-inline-start: auto; color: var(--muted); font-size: 0.8125rem; font-weight: 500; white-space: nowrap; }
 .type[aria-pressed="true"] { background: var(--board-tint-8); color: var(--ink); }
-.type[aria-pressed="true"] svg { color: var(--pink-text); }
+.type[aria-pressed="true"] svg { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { .type[aria-pressed="false"]:not(:disabled):hover { background: var(--board-tint-6); color: var(--ink); } }
 
 /* The coin's header lays itself out by this card's width, as it does by the market column's on the coin's page. */
