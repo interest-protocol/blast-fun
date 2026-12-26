@@ -52,7 +52,7 @@ export function CoinHolderServices({ excluded, services }: Readonly<{ excluded: 
       <MarketOverview facts={facts} />
       <ChecksPanel stats={checks(excluded, services)} />
       <div className={layout.activityPanel} data-activity-panel="holders">
-        <HoldersTape holders={positions(services)} decimals={9} symbol="NOVA" supply={{ atoms: "100000000000000000", decimals: 9 }} emptyNote="No holders reported." />
+        <HoldersTape holders={positions(services)} decimals={9} symbol="NOVA" supply={{ atoms: "100000000000000000", decimals: 9 }} />
       </div>
     </div>
   </div>;
