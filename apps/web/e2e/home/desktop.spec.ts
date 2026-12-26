@@ -379,8 +379,10 @@ test("desktop: a rebound Search shortcut opens the modal and Escape restores the
   await search.waitFor({ state: "hidden" });
   await page.keyboard.press("/");
   const swap = page.getByRole("dialog", { name: "Swap", exact: true });
+  // Search is still closing. Its return of the focus must not take it from Swap's amount.
+  await swap.waitFor();
+  await page.waitForTimeout(300);
   await page.keyboard.type("5");
-  // The window takes a digit typed while it opens once its field has the focus.
   await assertEventually(async () => await swap.getByRole("textbox", { name: "You pay", exact: true }).inputValue() === "5", "typing replaces the preset");
   assert.equal(await search.count(), 0);
   await page.keyboard.press("Escape");

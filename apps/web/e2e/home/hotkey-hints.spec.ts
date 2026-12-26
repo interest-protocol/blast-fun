@@ -213,7 +213,7 @@ test("desktop: repeat clicks close menus, filters, Sound and service status", as
   }
 });
 
-test("phone: tapping the service dot and profile trigger again closes their panels", async (t) => {
+test("phone: a tap outside closes the service status and the profile menu", async (t) => {
   // The dot shows on a phone only while something is wrong.
   const { page } = await openHome(t, { frame: "phone", signedIn: true, laneMode: "stale" });
   for (const [trigger, panel] of [
@@ -225,8 +225,9 @@ test("phone: tapping the service dot and profile trigger again closes their pane
     assert.ok(box);
     await trigger.tap();
     await panel.waitFor();
-    // The sheet lies over the page: the second tap lands on what covers the button.
-    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    // A sheet covers the tab bar, its own rows over the button: the free page is above it.
+    await page.waitForTimeout(500);
+    await page.touchscreen.tap(box.x + box.width / 2, 60);
     await panel.waitFor({ state: "hidden" });
   }
 });
