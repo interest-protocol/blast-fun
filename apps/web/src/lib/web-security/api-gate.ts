@@ -65,6 +65,9 @@ function agentKey(request: Request): boolean {
  * The only `/api/*` requests served without a gate cookie. Each is matched on
  * method and exact path; the `when` conditions are header checks only.
  */
+/** Under `/api/v1/` like the partner API, but not part of it: the proxy lets it pass before that check. */
+export const LST_RECEIPT_IMAGE = new RegExp(`^/api/v1/lst/receipts/${SEGMENT}/image$`);
+
 export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<ApiGateExemption[]>([
   {
     name: "vercel-cron",
@@ -88,7 +91,7 @@ export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<Ap
   {
     name: "lst-receipt-image",
     methods: READ,
-    path: new RegExp(`^/api/v1/lst/receipts/${SEGMENT}/image$`),
+    path: LST_RECEIPT_IMAGE,
     why: "The deposit receipt's on-chain Display points wallets and explorers here.",
   },
   {

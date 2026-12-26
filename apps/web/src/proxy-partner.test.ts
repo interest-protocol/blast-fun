@@ -195,3 +195,17 @@ test("the proxy keeps a partner's Origin for the backend and refuses unversioned
   assert.equal((await untrustedDirectRead.json()).error.code, "origin_invalid");
   assert.equal(cacheReads, 0, "Unversioned partner requests never reach the public cache");
 });
+
+test("a deposit receipt's picture is under /api/v1 but needs no key; the rest of its path stays refused", async () => {
+  const { NextRequest } = await import("next/server");
+  const { proxy } = await import("#web/proxy.ts");
+  const answer = (path: string, method = "GET", headers: HeadersInit = {}) =>
+    proxy(new NextRequest(new Request(`https://www.blast.fun${path}`, { method, headers })));
+  const receipt = `/api/v1/lst/receipts/${ID}`;
+  for (const method of ["GET", "HEAD"]) {
+    assert.equal((await answer(`${receipt}/image`, method)).headers.get("x-middleware-next"), "1", method);
+  }
+  assert.equal((await answer(receipt)).status, 403);
+  assert.equal((await answer(`${receipt}/image`, "POST")).status, 403);
+  assert.equal((await answer(`${receipt}/image`, "GET", { [PARTNER_KEY_HEADER]: KEY })).status, 403);
+});

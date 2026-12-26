@@ -21,6 +21,7 @@ import {
   apiGateVerdict,
   gateRefusalResponse,
   gateUnavailableResponse,
+  LST_RECEIPT_IMAGE,
   pageGateCookie,
 } from "#web/lib/web-security/api-gate.ts";
 import { securityHeaders, type SameOriginFraming } from "#web/lib/web-security/browser-policy.ts";
@@ -141,7 +142,7 @@ function blastProxy(request: NextRequest) {
   }
   // Explicit partner credentials never fall back to a browser cookie, even
   // when invalid. Authenticate and count before a route or CDN can answer.
-  if (isPartnerRequest(request)) return partnerRequest(request);
+  if (isPartnerRequest(request) && !isReceiptImage(request)) return partnerRequest(request);
   const gate = apiGateVerdict(request, { gate: webConfig().gate });
   if (gate.kind === "refuse" || gate.kind === "unavailable") {
     const refusal = gate.kind === "refuse" ? gateRefusalResponse() : gateUnavailableResponse();
@@ -163,6 +164,15 @@ function blastProxy(request: NextRequest) {
     response.headers.set("Cache-Control", "private, no-store");
   }
   return response;
+}
+
+/** Wallets and explorers read this picture without a key; with one, it is a partner request like any other. */
+function isReceiptImage(request: NextRequest): boolean {
+  return (
+    (request.method === "GET" || request.method === "HEAD") &&
+    LST_RECEIPT_IMAGE.test(request.nextUrl.pathname) &&
+    !request.headers.has(PARTNER_KEY_HEADER)
+  );
 }
 
 function partnerRequest(request: NextRequest): NextResponse {
