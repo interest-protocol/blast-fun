@@ -104,12 +104,13 @@ test("a key level's name chip is blocked space at the plot's right edge", () => 
   assert.deepEqual(boxes[0], { top: 92, bottom: 108, left: 370, right: 398 });
   const close = keyNameBoxes([...names, { value: 99, label: "Graduation", text: "$21K" }], pixel, 300, 400, text => text.length * 6);
   assert.ok(close[2].top > close[0].bottom, "nearby on-screen chips stay distinct");
-  // A level beyond the view is pinned at the edge; the arrow rides its value on the axis, the name stays the name.
+  // A level beyond the view is pinned at the edge; the arrow rides its name, as the axis has room for the value alone.
   assert.deepEqual(keyLevelName(-10, 300, { label: "Graduation · 1,420 SUI raised", value: "$15.7K" }),
-    { y: 10, text: "Graduation · 1,420 SUI raised", value: "$15.7K ↑", pinned: true });
+    { y: 10, text: "Graduation · 1,420 SUI raised ↑", value: "$15.7K", pinned: true });
   // Two levels past the top edge stack, the higher one on top, instead of drawing over each other.
   const above = keyNameBoxes([{ value: 200, label: "Graduation", text: "$34K" }, { value: 250, label: "ATH", text: "$41K" }], pixel, 300, 400, text => text.length * 6);
   assert.deepEqual(above.map(box => box.top), [20, 2]);
+  assert.deepEqual(above.map(box => box.right - box.left), ["Graduation ↑", "ATH ↑"].map(text => text.length * 6 + 10), "the marks keep clear of the arrow too");
   // Two equal levels below the view stack too: the first listed takes the edge row.
   const below = keyNameBoxes([{ value: -10, label: "Start", text: "$1K" }, { value: -10, label: "Your entry", text: "$1K" }, { value: 60, label: "Graduation", text: "$9K" }], pixel, 300, 400, text => text.length * 6);
   assert.deepEqual(below.slice(0, 2).map(box => box.bottom), [298, 280]);

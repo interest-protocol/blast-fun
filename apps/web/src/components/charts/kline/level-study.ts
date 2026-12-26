@@ -86,10 +86,10 @@ export function ticksUnderTags(ticks: Parameters<typeof tickScale>[0], now: numb
   return [...new Set([...ticksUnderTag(ticks, now, height), ...rows.flatMap(row => ticksUnderRow(ticks, row))])].sort((a, b) => a - b);
 }
 
-/** A level beyond the view points past the edge. The name and its axis value share one row. */
+/** A level beyond the view points past the edge, on its name: the axis has room for its value alone. Both share one row. */
 export function keyLevelName(y: number, height: number, name: Readonly<{ label: string; value: string }>, row = keyChipRows([y], height)[0]) {
   const arrow = y < 0 ? " ↑" : y > height ? " ↓" : "";
-  return { y: row, text: name.label, value: name.value + arrow, pinned: Boolean(arrow) };
+  return { y: row, text: name.label + arrow, value: name.value, pinned: Boolean(arrow) };
 }
 
 /** The box each key level's name chip covers at the plot's right edge, `width` wide. */
@@ -100,7 +100,7 @@ export function keyNameBoxes(names: readonly KeyName[], pixel: (value: number) =
   return names.map((name, index) => {
     const right = width - KEY_NAME_INSET;
     const top = rows[index] - KEY_CHIP_HEIGHT / 2;
-    return { top, bottom: top + KEY_CHIP_HEIGHT, left: right - Math.ceil(measure(name.label)) - 2 * KEY_CHIP_PAD, right };
+    return { top, bottom: top + KEY_CHIP_HEIGHT, left: right - Math.ceil(measure(keyLevelName(pixels[index], height, { label: name.label, value: name.text }, rows[index]).text)) - 2 * KEY_CHIP_PAD, right };
   });
 }
 
