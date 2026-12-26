@@ -95,6 +95,17 @@ for (const frame of ["desktop", "phone"] as const) {
     let before = await settled(page);
     const still = async (step: string) => assert.deepEqual(await chartPlace(page), before, step);
     await still("nothing pressed");
+    const stretched = await marks.evaluateAll((all) => all.flatMap((mark) => {
+      const ring = mark.getBoundingClientRect();
+      return [...mark.querySelectorAll(".k-av, img")].map((face) => face.getBoundingClientRect()).filter((face) => face.width !== face.height || face.top < ring.top - .5 || face.bottom > ring.bottom + .5);
+    }));
+    assert.deepEqual(stretched, [], "every face is round and inside its ring");
+    /** Nothing lies over the card: each corner of it is the card's own. */
+    const uncovered = async (step: string) => assert.equal(await card.evaluate((element) => {
+      const { left, right, top, bottom } = element.getBoundingClientRect();
+      return [[left, top], [right, top], [left, bottom], [right, bottom]].every(([x, y]) =>
+        element.contains(document.elementFromPoint(x! + (x === left ? 14 : -14), y! + (y === top ? 14 : -14))));
+    }), true, step + " lies under nothing");
 
     const shared = page.locator("[data-traders]:not([data-traders='1'])").first();
     const press = async () => {
@@ -119,6 +130,7 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.keyboard.press("Enter");
       await card.waitFor();
       await still("a card opened by key");
+      await uncovered("a card opened by key");
       await page.keyboard.press("Escape");
       await card.waitFor({ state: "hidden" });
       await still("and closed by key");

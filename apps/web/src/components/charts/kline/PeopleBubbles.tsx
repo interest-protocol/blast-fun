@@ -56,20 +56,21 @@ const CARD_POSITION = { side: "top", sideOffset: 6, collisionPadding: 12, classN
 const EDGE = 12;
 
 /**
- * Where a bubble's card goes: over the bubble, or under it when the sticky top bar would cover it.
- * The bar's height changes with the screen and with its notices, so it is measured as the card opens.
+ * Where a bubble's card goes: over the bubble, or under it when the sticky top bar would cover it, and beside the menu
+ * at the screen's left. The bars change with the screen and with their notices, so they are measured as the card opens.
  */
 function useCardPosition() {
   const inspect = useContext(ChartTouchInspection);
   const portal = useContext(PortalHost);
-  const [top, setTop] = useState(EDGE);
+  const [{ top, left }, setBars] = useState({ top: EDGE, left: EDGE });
   const onOpenChange = useCallback((open: boolean) => {
     if (!open) return;
     inspect?.();
-    const bars = portal ? [] : Array.from(document.querySelectorAll("[data-shell-desk-header] > header, [data-shell-topbar]"));
-    setTop(Math.max(0, ...bars.map(bar => bar.getBoundingClientRect().bottom)) + EDGE);
+    const reach = (bars: string, edge: "bottom" | "right") => portal ? 0
+      : Math.max(0, ...Array.from(document.querySelectorAll(bars), bar => bar.getBoundingClientRect()[edge]));
+    setBars({ top: reach("[data-shell-desk-header] > header, [data-shell-topbar]", "bottom") + EDGE, left: reach("[data-shell-rail]", "right") + EDGE });
   }, [inspect, portal]);
-  const positioner = useMemo(() => ({ ...CARD_POSITION, collisionPadding: { top, right: EDGE, bottom: EDGE, left: EDGE } }), [top]);
+  const positioner = useMemo(() => ({ ...CARD_POSITION, collisionPadding: { top, right: EDGE, bottom: EDGE, left } }), [top, left]);
   return { positioner, onOpenChange };
 }
 
