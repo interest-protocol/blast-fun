@@ -1078,8 +1078,10 @@ test("a paused tab drops live empty coverage and confirms it again from a fresh 
   const s = await hideable(t, empty(10));
   assert.deepEqual(chartPriceRead(CURVE), { price: null, provenance: provenance(10), coveredByLive: true });
   s.hide(45_000);
-  assert.equal(chartPriceRead(CURVE), null, "the paused stream no longer proves absence");
+  const kept = { price: null, provenance: provenance(10), behindFence: true, retained: true };
+  assert.deepEqual(chartPriceRead(CURVE), kept, "the paused stream no longer proves absence");
   s.show();
+  assert.deepEqual(chartPriceRead(CURVE), kept);
   s.source().ready(45_000);
   s.source().emit("hint", { type: "hello", provenance: wireProvenance(45_000) });
   s.loads.shift()!.resolve(empty(45_000));
@@ -1151,6 +1153,41 @@ test("a tab shown again keeps its last price, marked, for up to 30 seconds while
     fire(s, 30_000);
     assert.equal(chartPriceRead(CURVE), null);
     assert.equal(s.sections.at(-1)?.section.state, "stale", "the history stays, marked delayed");
+    s.client.stop();
+  }
+});
+
+// This fails if a coin nobody has traded yet, whose price rests on its empty history, blanks when its tab comes back, or outlives 30 seconds.
+test("an untraded pool's empty history outlasts a hidden tab, marked, until live data answers", async () => {
+  const empty = (checkpoint: number): ChartPoolRead => ({ page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(checkpoint) } });
+  for (const answered of [true, false]) {
+    const s = setup([CURVE], undefined, null, false);
+    s.client.start();
+    s.source().ready(10);
+    s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+    s.loads.shift()!.resolve(empty(10));
+    await settle();
+    s.show(false);
+    fire(s, 15_000);
+    s.advance(150_000);
+    s.show(true);
+    const kept = { price: null, provenance: provenance(10), behindFence: true, retained: true };
+    assert.deepEqual(chartPriceRead(CURVE), kept);
+    const old = s.client.refresh();
+    s.loads.shift()!.resolve(empty(11));
+    await old;
+    assert.deepEqual(chartPriceRead(CURVE), kept, "a copy too old to prove anything changes nothing");
+    if (answered) {
+      s.source().ready(150_010);
+      s.source().emit("hint", { type: "hello", provenance: wireProvenance(150_010) });
+      assert.deepEqual(chartPriceRead(CURVE), kept, "nor does the stream's return, until a read reaches it");
+      s.loads.shift()!.resolve(empty(150_010));
+      await settle();
+      assert.deepEqual(chartPriceRead(CURVE), { price: null, provenance: provenance(150_010), coveredByLive: true });
+    } else {
+      fire(s, 30_000);
+      assert.equal(chartPriceRead(CURVE), null);
+    }
     s.client.stop();
   }
 });

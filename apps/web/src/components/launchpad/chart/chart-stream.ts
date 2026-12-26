@@ -285,7 +285,7 @@ export class ChartStream {
       this.voidReads(pool);
       pool.away = true;
       pool.parkedAt ??= this.now() - silentMs;
-      if (pool.priceHeld && !pool.priced) this.invalidatePrice(key);
+      this.retainEmpty(key, pool);
       return;
     }
     if (leftPool(state)) pool.away = true;
@@ -311,6 +311,16 @@ export class ChartStream {
     this.keepPrice(key, KEPT_PRICE_MS);
     const read = chartPriceRead(key);
     if (pool.priced && read?.price != null) publishChartPrice(key, { ...read, behindFence: true, quiet: true, retained: true });
+  }
+
+  /** A hidden tab's stream no longer proves the pool untraded. A curve's opening price rests on that, so it stays as a last price does. */
+  private retainEmpty(key: string, pool: Pool): void {
+    const read = chartPriceRead(key);
+    if (read?.price !== null || read.retained) return;
+    pool.cancelPriceExpiry?.();
+    pool.cancelPriceExpiry = null;
+    pool.priceHeld = false;
+    publishChartPrice(key, { price: null, provenance: read.provenance, behindFence: true, retained: true });
   }
 
   /** The shown price stays for `ms` in view with no live data behind it. Out of sight again, it waits for the next return. */
@@ -367,8 +377,8 @@ export class ChartStream {
       // A fence while the pool's reads are backing off waits its turn: repeated fences cost few reads.
       else {
         const price = chartPriceRead(key);
-        if (priceMissing || price?.price === null) this.invalidatePrice(key);
-        else if (price && (price.provenance.checkpoint ?? -1) < reach) publishChartPrice(key, { ...price, behindFence: true });
+        if (priceMissing || (price?.price === null && !price.retained)) this.invalidatePrice(key);
+        else if (price?.price != null && (price.provenance.checkpoint ?? -1) < reach) publishChartPrice(key, { ...price, behindFence: true });
         if (pool.retryAttempts > 0) this.retry(key);
         else void this.load(key);
       }
@@ -406,10 +416,10 @@ export class ChartStream {
     const hadPublication = this.pending.delete(key);
     this.pendingPrices.delete(key);
     if (hadPublication && pool.section) this.options.onSection(key, pool.section, pool.page?.migration ?? null);
-    if (pool.priceMissing || !read || read.price === null) return this.invalidatePrice(key);
+    if (pool.priceMissing || !read || (read.price === null && !read.retained)) return this.invalidatePrice(key);
     // A price kept since an earlier drop had no live data since: its deadline stands.
     if (!pool.priceKept) this.keepPrice(key, keptFor(silentMs));
-    publishChartPrice(key, { ...read, behindFence: true, quiet: true, ...(silentMs > KEPT_PRICE_MS && { retained: true }) });
+    if (read.price !== null) publishChartPrice(key, { ...read, behindFence: true, quiet: true, ...(silentMs > KEPT_PRICE_MS && { retained: true }) });
   }
 
   /** The shown history is no longer proven current: it stays on screen, marked delayed. */
@@ -582,7 +592,7 @@ export class ChartStream {
     this.pending.add(key);
     const reads = { follow, whole: untouched !== null };
     const price = this.newerPrice(pool, checkpoint, reads) ?? historyPrice(key, section, close, { checkpoint, ...reads }, page.source === "curve" && !!page.migration);
-    if (!this.outlasts(pool, price)) this.pendingPrices.set(key, price);
+    if (!this.outlasts(key, pool, price)) this.pendingPrices.set(key, price);
     if (follow) {
       pool.cutoff = checkpoint;
       pool.retryAttempts = 0;
@@ -630,9 +640,9 @@ export class ChartStream {
   }
 
   /** The price on screen stays, to its own limit, over history that does not say what the price is now: its close is too old to show. */
-  private outlasts(pool: Pool, close: ChartPriceRead | null): boolean {
+  private outlasts(key: string, pool: Pool, close: ChartPriceRead | null): boolean {
     const migrated = pool.page?.source === "curve" && pool.page.migration;
-    return pool.priced && !migrated && (close === null || this.priceRemaining(close.provenance) <= 0);
+    return (pool.priced || chartPriceRead(key)?.retained === true) && !migrated && (close === null || this.priceRemaining(close.provenance) <= 0);
   }
 
   /** Every pool follows its fence on top of history that reaches it. */

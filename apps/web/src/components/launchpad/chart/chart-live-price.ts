@@ -13,7 +13,7 @@ export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor
  */
 export type KnownChartPrice = ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true; retained?: true }>;
 export type ChartPriceRead = KnownChartPrice |
-  Readonly<{ price: null; provenance: Provenance; coveredByLive?: true }>;
+  Readonly<{ price: null; provenance: Provenance; coveredByLive?: true; behindFence?: true; retained?: true }>;
 
 /** HTTP includes the whole checkpoint; a trade cursor may only cover its first transaction. */
 export function priceCoversHeader(update: ChartPriceUpdate, checkpoint: number | null): boolean {
@@ -107,7 +107,7 @@ export function useChartPriceRead(poolKey: string | null, checkpoint: number | n
 function emptyRead(read: ChartPriceRead & Readonly<{ price: null }>, checkpoint: number | null, ownTrade: number | null, opening: ChartPriceUpdate | undefined): ChartPriceRead | null {
   if ((read.provenance.checkpoint ?? -1) < (checkpoint ?? -1)) return null;
   if (ownTrade !== null || !opening) return read;
-  return { ...opening, provenance: read.provenance, ...(read.coveredByLive ? { coveredByLive: true } : {}) };
+  return { ...opening, provenance: read.provenance, ...(read.coveredByLive ? { coveredByLive: true } : {}), ...(read.behindFence ? { behindFence: true } : {}), ...(read.retained ? { retained: true } : {}) };
 }
 
 /** Shares the chart's accepted prices with the coin header, without another connection. */

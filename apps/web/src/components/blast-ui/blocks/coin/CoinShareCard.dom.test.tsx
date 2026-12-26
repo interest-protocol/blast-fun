@@ -57,6 +57,27 @@ test("a trade that lands as the last wait ends gets a wait of its own", async (t
   assert.equal(waits.length, 2);
 });
 
+// This fails if a card opened just after a return takes the old market cap when its short wait ends.
+test("a card waits out a cap the page only keeps from before, however long live data takes", async (t) => {
+  const later = globalThis.setTimeout;
+  let waited = () => {};
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => {
+    if (ms !== 5_000) return later(run, ms);
+    waited = run;
+    return later(() => {}, 0);
+  });
+  const sheet = await openSheet(t);
+  await sheet.page({ ownTrade: 2, capPending: true, capLate: true, cap: "$9K" });
+  await act(async () => waited());
+  assert.doesNotMatch(sheet.card(), /\$9K/);
+  await sheet.page({ ownTrade: 2, cap: "$12K" });
+  assert.match(sheet.card(), /\$12K/);
+  await sheet.page({ ownTrade: 3, capPending: true, capLate: true, cap: "$9K" });
+  await act(async () => waited());
+  await sheet.page({ ownTrade: 3, capPending: true, cap: null });
+  assert.match(sheet.card(), /Market cap —/, "once the page gives the old one up, the card stands without it");
+});
+
 test("the risk card stays chosen while the page's checks are away", async (t) => {
   const sheet = await openSheet(t);
   await sheet.chooseRisk();

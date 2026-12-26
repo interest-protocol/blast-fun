@@ -41,6 +41,7 @@ function usePoolCoinShare(coin: PoolCoin, units: PoolUnits | null, read: ChartPr
   return {
     ...poolCoinShareModel({ ...coin, url }, capRate ? priceAt(capRate) : null, capLeads ? null : priceText()),
     // A listed coin's supply can land after its price.
+    capLate: late,
     capPending: read === null || late || (capLeads && !capRate),
   };
 }

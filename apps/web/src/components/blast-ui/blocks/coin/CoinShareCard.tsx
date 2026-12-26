@@ -98,13 +98,13 @@ function CardNote({ note, setNote }: Readonly<{ note: string; setNote: (note: st
 
 type Shown = Readonly<{ coin: CoinShareModel; risk: CoinRiskModel | null }>;
 
-/** How long an open card holds the market cap's place for the headline's price; then it takes the page's figures as they are. */
+/** How long an open card holds the market cap's place for the headline's price; then it takes the page's figures as they are, unless they are old (`capLate`). */
 const CAP_WAIT_MS = 5_000;
 
 /** An open sheet's cards once the page has something newer they must state; null while they stand as they are. */
 function retakenCards(shown: Shown, page: Shown, kind: CardKind, waitedOut: boolean): Shown | null {
   if (page.coin.ownTrade !== shown.coin.ownTrade) return page;
-  if (shown.coin.capPending && (!page.coin.capPending || waitedOut)) return { ...page, coin: { ...page.coin, capPending: false } };
+  if (shown.coin.capPending && (!page.coin.capPending || (waitedOut && !page.coin.capLate))) return { ...page, coin: { ...page.coin, capPending: false } };
   // The page had no checks when the cards were last taken: the chosen risk card returns with them.
   if (kind === "risk" && !shown.risk && page.risk) return { ...shown, risk: page.risk };
   return null;

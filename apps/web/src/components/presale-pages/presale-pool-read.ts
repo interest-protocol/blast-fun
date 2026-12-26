@@ -12,6 +12,7 @@ export function usePresalePoolRead(pool: HomeCoinMarket["pool"] | undefined): Ch
   const changedAt = pool?.as_of_ms;
   return useMemo(() => {
     if (!read || changedAt === undefined) return null;
+    if (read.price === null && read.retained) return null;
     const confirmedAt = read.provenance.timestampMs;
     // Consecutive checkpoints can share a timestamp. Require proof past the last pool mutation.
     if (confirmedAt != null && confirmedAt > changedAt) return read;

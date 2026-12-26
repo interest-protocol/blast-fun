@@ -112,7 +112,7 @@ test("the list asks for no price while the payout coin's rate is from before the
     if (priceCoins?.length) stream = listener;
     return { state: () => "live", ready: () => true, stop: () => undefined };
   });
-  const { routes, show, pass } = shelf(t, [coin(1)], (request) => routed(request, 13_000_000_000n), "sui");
+  const { routes, container, show, pass } = shelf(t, [coin(1)], (request) => routed(request, 13_000_000_000n), "sui");
   const price = () => ({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [{ coin_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: "3", as_of_ms: Date.now(), fresh_until_ms: Date.now() + 60_000 }] });
   // The page behind the list already follows the rate.
   function PageRate() { useQuoteUsdState(SOCIAL_TRADE_BASE_COINS.sui, { live: true }); return null; }
@@ -127,6 +127,12 @@ test("the list asks for no price while the payout coin's rate is from before the
   await act(async () => { stream!.prices?.(price()); stream!.state("live"); });
   await pass(1_000);
   assert.ok(routes.length > 0);
+  const waits = () => container.querySelector("[data-trade]")?.getAttribute("aria-busy") === "true";
+  assert.equal(waits(), false);
+  await act(async () => { stream!.state("paused"); stream!.state("connecting"); });
+  assert.equal(waits(), true, "nor can a price already read be sold at");
+  await act(async () => stream!.state("live"));
+  assert.equal(waits(), false);
 });
 
 test("a coin that lost its tick to its price stays unticked when the price comes back, until the trader ticks it", async (t) => {
