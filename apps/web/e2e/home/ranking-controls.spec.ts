@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
+import { eventually, openHome, showNewCoin, waitForDesktopToolbar, stub } from "../lib/home.ts";
 
 for (const view of ["list", "grid"] as const) {
   test(`desktop ${view}: only the hovered coin stays put while arrivals and trades stay live`, async (t) => {
@@ -114,6 +114,10 @@ test("phone: new coins wait behind a pill, so no Buy moves to another coin under
   await stub.addCoin({ lane: "new", symbol: "EMBERS", name: "Embers" });
   const pill = page.getByRole("button", { name: "2 new coins", exact: true });
   await pill.waitFor();
+  // Near the thumb, over the lane switch: the first coins stay whole.
+  const pressed = await pill.boundingBox();
+  const lanes = await page.getByRole("radiogroup", { name: "Launch stage" }).boundingBox();
+  assert.ok(pressed && lanes && pressed.y + pressed.height < lanes.y && lanes.y - pressed.y < 48);
   const comet = page.getByRole("link", { name: /Comet/ }).first();
   assert.equal(await comet.count(), 0);
   assert.deepEqual(await moon.boundingBox(), before);
@@ -121,6 +125,16 @@ test("phone: new coins wait behind a pill, so no Buy moves to another coin under
   await stub.emitTrade({ symbol: "MOON", side: "buy", sui: 5 });
   await moon.locator('[data-side="buy"]').first().waitFor();
   assert.deepEqual(await moon.boundingBox(), before);
+  // A notice stands over the pill, never on it.
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("blocked")); });
+  await page.getByRole("button", { name: /^Copy .* address$/ }).filter({ visible: true }).first().click();
+  const toast = page.locator("[data-sonner-toast]");
+  await toast.waitFor();
+  await eventually(async () => {
+    const notice = await toast.boundingBox();
+    const button = await pill.boundingBox();
+    return !!notice && !!button && notice.y + notice.height <= button.y;
+  }, "the notice clears the pill");
   await pill.click();
   await comet.waitFor();
   await pill.waitFor({ state: "detached" });

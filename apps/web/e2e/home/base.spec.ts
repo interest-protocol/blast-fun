@@ -1409,6 +1409,9 @@ for (const frame of FRAMES) {
   test(`${frame}: New ranks by live progress, then by launch time`, async (t) => {
     const home = await openHome(t, { frame, reducedMotion: true, autoTicker: false });
     await home.live({ scope: "home:new" });
+    // Home's page is kept for 30 seconds, so it can still hold the figures the run before left: start from newer ones.
+    await stub.tick({ symbol: "RAD", capPct: 0, progress: 32 });
+    await stub.tick({ symbol: "MOON", capPct: 0, progress: 24 });
     await eventually(() => above(home, "RAD", "MOON"), "older RAD at 32% leads MOON at 24%");
     await stub.tick({ symbol: "MOON", capPct: 0, progress: 32 });
     if (frame === "phone") await showNewOrder(home.page);
