@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { assertChainReadThroughViews } from "@blast/core/modules/database/modules.ts";
 import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
+import type { SocialPnl } from "@blast/core/modules/social/contracts/pnl.ts";
 import type { HomeTraderHolding } from "@blast/core/modules/social/contracts/home.ts";
 import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
 import { COST_BASIS_ROWS_PER_WALLET } from "@blast/core/modules/social/portfolio/cost-book.ts";
@@ -197,24 +198,28 @@ const UPSERT_COMPLETE = `INSERT INTO social_trader_pnl AS t
 /** A total found unknowable keeps its last figure this long. Ours: a trade the indexer has yet to work out takes minutes. */
 export const TRADER_PNL_UNKNOWN_KEEP_MS = 30 * 60_000;
 
-const LIVE_LOWERS = "(t.live_markets->>'pnl_usd')::numeric > $7::numeric";
+/**
+ * A ranked account whose total stayed unknowable (`countedTotals`): the values of `UPSERT_COMPLETE` with what still
+ * counts, and `$12` when that holds for live markets. A figure never goes up that way.
+ */
+const LOWER = `UPDATE social_trader_pnl t SET pnl_usd = least(t.pnl_usd, $3::numeric), value_usd = $4::numeric, holdings = $5::jsonb, holdings_total = $6::int,
+    wallets_digest = $7, computed_ms = $8::bigint, attempted_ms = $8::bigint, live_holdings = coalesce($10::jsonb, t.live_holdings),
+    live_markets = CASE WHEN $12::boolean THEN $9::jsonb || jsonb_build_object('pnl_usd', least((t.live_markets->>'pnl_usd')::numeric, ($9::jsonb->>'pnl_usd')::numeric)::text)
+      ELSE coalesce($9::jsonb, t.live_markets) END,
+    live_results = CASE WHEN $12::boolean THEN NULL ELSE coalesce($11::jsonb, t.live_results) END
+  WHERE t.account_id = $1::uuid AND t.state = $2 AND t.attempted_ms <= $8::bigint
+  RETURNING t.state`;
 
 /**
  * An attempt without a complete figure: a ranked row keeps its figure, digest and state, so it
  * stays listed and stays due (its digest still differs). A new account gets a pending row with no
  * figure, and a row with no history so far becomes one (it may have just traded): the empty digest
  * keeps either in the priority queue, retried every `TRADER_PNL_RETRY_MS`.
- *
- * Once the total has been unknowable for `TRADER_PNL_UNKNOWN_KEEP_MS`, the figure goes down to what still counts
- * (`countedTotal`: `$6`, and `$7` for live markets). It never goes up that way, and the account stays listed.
  */
 const UPSERT_ATTEMPT = `INSERT INTO social_trader_pnl AS t (account_id, state, wallets_digest, attempted_ms, live_markets, live_holdings, live_results)
   VALUES ($1::uuid, 'pending', '', $2::bigint, $3::jsonb, $4::jsonb, $5::jsonb)
   ON CONFLICT (account_id) DO UPDATE SET attempted_ms = EXCLUDED.attempted_ms, live_holdings = coalesce(EXCLUDED.live_holdings, t.live_holdings),
-    pnl_usd = CASE WHEN t.state = 'ranked' THEN least(t.pnl_usd, $6::numeric) ELSE t.pnl_usd END,
-    live_markets = CASE WHEN EXCLUDED.live_markets IS NULL AND ${LIVE_LOWERS} THEN jsonb_set(t.live_markets, '{pnl_usd}', to_jsonb($7::text))
-      ELSE coalesce(EXCLUDED.live_markets, t.live_markets) END,
-    live_results = CASE WHEN EXCLUDED.live_markets IS NULL AND ${LIVE_LOWERS} THEN NULL ELSE coalesce(EXCLUDED.live_results, t.live_results) END,
+    live_markets = coalesce(EXCLUDED.live_markets, t.live_markets), live_results = coalesce(EXCLUDED.live_results, t.live_results),
     state = CASE WHEN t.state = 'no_history' THEN 'pending' ELSE t.state END,
     wallets_digest = CASE WHEN t.state = 'no_history' THEN '' ELSE t.wallets_digest END
   WHERE t.attempted_ms <= EXCLUDED.attempted_ms
@@ -304,34 +309,52 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
   const longHistory = new Set<string>();
   // Accounts last found over even the long bound: tried again only every `TRADER_PNL_OVER_LIMIT_RETRY_MS`.
   const overLimitAccounts = new Set<string>();
-  /** Since when an account's total has been unknowable, and not only late. */
-  const unknownSince = new Map<string, number>();
+  /** Since when an account's totals (all markets, live ones) have been unknowable, and not only late. */
+  const unknownSince = new Map<string, readonly (number | null)[]>();
   const waits = () => new Map([
     ...[...longHistory].map((account) => [account, TRADER_PNL_RETRY_MS] as const),
     ...[...overLimitAccounts].map((account) => [account, TRADER_PNL_OVER_LIMIT_RETRY_MS] as const),
   ]);
 
-  /** What still counts of a total, for both scopes, once it has been unknowable for long enough. */
-  function unknownTotals(account: string, priced: PricedTraderAccount | undefined, nowMs: number): readonly (string | null)[] {
-    if (!priced) return [null, null];
-    const { history, holdings } = priced;
-    const totals = [priced.pnl, priced.livePnl].map((pnl) => countedTotal(history, holdings, pnl));
-    if (totals.every((total) => total === null)) return totals;
-    const since = unknownSince.get(account) ?? nowMs;
-    unknownSince.set(account, since);
-    return nowMs - since >= TRADER_PNL_UNKNOWN_KEEP_MS ? totals : [null, null];
+  /**
+   * What still counts of the account's totals (all markets, live ones), each once it was unknowable for long enough.
+   * Only a history just read says so: a kept one may miss what the indexer has worked out since.
+   */
+  function countedTotals(account: string, { history, holdings, pnl, livePnl }: PricedTraderAccount, nowMs: number): readonly (string | null)[] {
+    const before = unknownSince.get(account);
+    const scopes = [pnl, livePnl].map((scope, at) => {
+      const counted = countedTotal(history, holdings, scope);
+      // One that is only late now says nothing about the time before.
+      const since = scope.totals.total_usd !== null ? null : before?.[at] ?? (counted === null ? null : nowMs);
+      return { since, counted: since !== null && nowMs - since >= TRADER_PNL_UNKNOWN_KEEP_MS ? counted : null };
+    });
+    if (scopes.some(({ since }) => since !== null)) unknownSince.set(account, scopes.map(({ since }) => since));
+    else unknownSince.delete(account);
+    return scopes.map(({ counted }) => counted);
   }
 
-  async function store(run: TickRun, account: string, priced: PricedTraderAccount | undefined, nowMs: number): Promise<void> {
+  /** Stores a ranked account's lowered figure. False when there is nothing to lower. */
+  async function lower(account: string, priced: PricedTraderAccount, nowMs: number): Promise<boolean> {
+    const [all, live] = countedTotals(account, priced, nowMs);
+    if (all == null) return false;
+    const withTotal = (pnl: SocialPnl, total: string | null | undefined) => total == null ? pnl : { ...pnl, totals: { ...pnl.totals, total_usd: total } };
+    const counted = { ...priced, pnl: withTotal(priced.pnl, all), livePnl: withTotal(priced.livePnl, live) };
+    const [figure, holdings, results] = liveSnapshot(counted, nowMs);
+    const { rows } = await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", LOWER,
+      [...completeValues(account, counted, nowMs, false), figure, holdings, results, live != null]));
+    return rows.length > 0;
+  }
+
+  async function store(run: TickRun, account: string, priced: PricedTraderAccount | undefined, nowMs: number, whole: boolean): Promise<void> {
     const complete = priced !== undefined && priced.pnl.totals.total_usd !== null;
     if (priced && !complete) recordReason(run, priced);
     const live = liveSnapshot(priced, nowMs);
     const [figure, , results] = live;
     if (figure !== null && figure !== NO_FIGURE && results === null) run.counts.unmatched_results += 1;
-    if (complete) unknownSince.delete(account);
+    if (whole && priced && await lower(account, priced, nowMs)) return recordOutcome(run, "kept");
     const result = complete
       ? await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_COMPLETE, [...completeValues(account, priced, nowMs, run.recent.has(account)), ...live]))
-      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs), ...live, ...unknownTotals(account, priced, nowMs)]));
+      : await write((tx) => tx.write<{ state: TraderPnlState }>("social_trader_pnl", UPSERT_ATTEMPT, [account, String(nowMs), ...live]));
     const state = result.rows[0]?.state;
     // No row back: a newer attempt already wrote this account (the guard), so this one counts as neither.
     if (state === undefined) return recordOutcome(run, "superseded");
@@ -392,7 +415,7 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
       // Rows across all its wallets within the group bound: every wallet's fit, so group reads take it again.
       if (read.pnl.totals.total_usd !== null && read.history.rows <= bounds.group) longHistory.delete(account);
     }
-    await store(run, account, read, nowMs);
+    await store(run, account, read, nowMs, true);
   }
 
   /**
@@ -409,7 +432,7 @@ export function createTraderPnlRefresher(dependencies: TraderPnlDependencies): T
     for (const account of group) {
       const read = priced.get(account);
       if (!overBound(read)) {
-        await store(run, account, read, nowMs);
+        await store(run, account, read, nowMs, due);
         continue;
       }
       longHistory.add(account);

@@ -360,7 +360,7 @@ export function countedTotal(history: PnlHistory, wallet: WalletHoldings, { asse
     || wallet.holdings.some(({ missingCurve }) => missingCurve)
     || assets.some((asset) => asset.total_usd === null && asset.realized_usd !== null && asset.basis_usd !== null);
   if (late || totals.total_usd !== null) return null;
-  return sum(assets.map((asset) => asset.total_usd ?? asset.realized_usd ?? "0.00"));
+  return sum(assets.map((asset) => asset.total_usd ?? sum([asset.realized_usd ?? "0.00", asset.unrealized_usd ?? "0.00"])));
 }
 
 /** The Blast launches named by a wallet's indexed history. */

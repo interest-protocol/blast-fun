@@ -49,8 +49,6 @@ test("an ambiguous move still resets when a row is incomplete or the rows do not
   const short = row("trade_buy", "20", 500n);
   assert.deepEqual(kinds(mergePnlBalances([claim, short], [claimed, change("20", 900n, 0n)], new Set(), new Set([ME]))),
     ["presale_claim", "trade_buy", "pnl_unordered_balance"]);
-  assert.deepEqual(kinds(mergePnlBalances([claim], [claimed, change("20", 900n, 0n)], new Set(), new Set([ME]))),
-    ["presale_claim", "pnl_unordered_balance"]);
 });
 
 test("without a trade, coins that leave and come back in one transaction are the same coins", () => {
@@ -60,10 +58,10 @@ test("without a trade, coins that leave and come back in one transaction are the
     assert.deepEqual(moved(1_000n, 1_000n, ambiguous), [], "all of them");
     assert.deepEqual(moved(300n, 300n, ambiguous), [], "some of them");
     assert.deepEqual(moved(0n, 0n, ambiguous), [], "none moved");
+    assert.deepEqual(moved(1_000n, 700n, ambiguous), [["pnl_transfer_in", "300"]], "the rest is a gift");
+    assert.deepEqual(moved(700n, 1_000n, ambiguous), [["pnl_transfer_out", "300"]], "the rest left");
+    assert.deepEqual(moved(1n, 0n, ambiguous), [["pnl_transfer_in", "1"]], "a gift alone");
   }
-  assert.deepEqual(moved(1_000n, 700n, false), [["pnl_transfer_in", "300"]], "the rest is a gift");
-  assert.deepEqual(moved(700n, 1_000n, false), [["pnl_transfer_out", "300"]], "the rest left");
-  assert.deepEqual(moved(1_000n, 700n, true), [["pnl_unordered_balance", "1300"]], "a difference nobody can read stays unknown");
   const own = [change("20", 0n, 400n), change("20", 400n, 0n)];
   assert.deepEqual(mergePnlBalances([claim], [claimed, ...own], new Set(), new Set([ME, OTHER])).slice(1), [], "from one own wallet to another");
 });

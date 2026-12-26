@@ -143,8 +143,9 @@ function signedTrades(movement: Movement, held: bigint): readonly CostBasisRow[]
 
 function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint, bought: bigint, sold: bigint): void {
   const { activity: rows, received, sent, ambiguous } = movement;
-  // Without a trade, coins that leave and come back within one transaction are the same coins: only the difference moved.
-  if (rows.length === 0 && (!ambiguous || received === sent)) {
+  // Every trade has a row, also one nobody could work out. Without one, coins that leave and come back are the same coins,
+  // and only the difference moved: what somebody sends in never touches the cost of what is held.
+  if (rows.length === 0) {
     if (received > sent) result.push(custodyRow(movement, "pnl_transfer_in", received - sent));
     if (sent > received) result.push(custodyRow(movement, "pnl_transfer_out", sent - received));
     return;
@@ -153,7 +154,7 @@ function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint
   const outbound = sent - sold;
   const unprovedCustody = inbound < 0n || outbound < 0n || (inbound > 0n && outbound > 0n)
     || ((bought > 0n || sold > 0n) && (inbound > 0n || outbound > 0n));
-  const exactly = rows.length > 0 && inbound === 0n && outbound === 0n;
+  const exactly = inbound === 0n && outbound === 0n;
   const incomplete = rows.some((row) => row.accounting_complete === false);
   if (ambiguous || unprovedCustody || incomplete) {
     result.push(...rows.map((row) => row.kind === "trade_sell" ? { ...row, pnl_cost_unknown: true } : row));
