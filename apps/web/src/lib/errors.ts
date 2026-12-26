@@ -130,6 +130,7 @@ const LOCAL_MESSAGES: Readonly<Record<string, string>> = {
   mismatch: "The transaction changed. Nothing was signed.",
   ADMISSION_UNAVAILABLE: "Blast access is temporarily unavailable. Try again shortly.",
   ACCESS_DENIED: "This action is not permitted. Sign in with the correct account.",
+  private_gateway_replayed: "Your request was interrupted. Try again.",
   SHARE_REQUEST_INVALID: "This share request is invalid. Review it and try again.",
   SHARE_NOT_FOUND: "This share is no longer available.",
   SHARE_UNAVAILABLE: "Sharing is temporarily unavailable. Try again shortly.",
