@@ -51,6 +51,10 @@ import { rollingPriceAtSql, tradeAnchorSql } from "@blast/server/modules/social/
  *   market watermark, so it is never past it and is not bounded by it, which
  *   would hide it rather than rewind it) at the coin's price and its quote's,
  *   both as Home shows prices (`observedHomePrice`).
+ * - **Pool price**, only for `pool_price=1`. The price the sale's pool stands at
+ *   (`chain_read_v1.presale_pool_prices`), back in raw atoms, which is exact:
+ *   blast-infra scaled it by a power of ten. It commits with the reserves, so a
+ *   chart whose last price equals it is current as of the reserves' time.
  */
 
 const DAY_MS = HOME_MARKET_WINDOW_MS["24h"];
@@ -91,12 +95,13 @@ const RETURNS_JOINS = `
  * $1 coin type, $2 the chain clock, $3 the market checkpoint for extended returns: the coin, its price and its quote's, each
  * window's opening price, what vesting holds and its pool's reserves.
  */
-function marketCoinSql(returns: boolean): string {
+function marketCoinSql({ returns, poolPrice }: Readonly<{ returns: boolean; poolPrice: boolean }>): string {
   return `SELECT c.presale_id, c.sale_token AS coin_type, c.sale_decimals::int AS sale_decimals,
     c.quote_type, c.quote_symbol, c.quote_decimals::int AS quote_decimals,
     trim_scale(pr.usd_price)::text AS price_usd, pr.as_of_ms::text AS price_as_of_ms,
     trim_scale(qp.usd_price)::text AS quote_price_usd, qp.as_of_ms::text AS quote_price_as_of_ms,
     reserves.pool_id, reserves.venue, reserves.coin_reserve, reserves.quote_reserve, reserves.reserves_as_of_ms,
+    ${poolPrice ? "trim_scale(pool_price.price_quote * ('1e' || (c.quote_decimals - c.sale_decimals))::numeric)::text AS pool_price," : ""}
     ${HOME_MARKET_WINDOWS.map((_, index) => `trim_scale(open_${index}.usd_price)::text AS open_usd_${index}, open_${index}.as_of_ms::text AS open_as_of_ms_${index}`).join(",\n    ")},
     ${returns ? "six_open.usd_price::text AS six_open_usd, coalesce(week_open.usd_price, prior_mark.usd_price)::text AS week_open_usd, coalesce(first_close.usd_price, launch_mark.usd_price)::text AS first_usd," : ""}
     escrow.escrowed, cs.supply::text AS supply, coalesce(cs.total_supply, ps.total_supply)::text AS total_supply
@@ -117,13 +122,20 @@ function marketCoinSql(returns: boolean): string {
     WHERE r.coin_type = c.sale_token AND r.quote_type = c.quote_type
     LIMIT 1
   ) reserves ON TRUE
+  ${poolPrice ? "LEFT JOIN chain_read_v1.presale_pool_prices pool_price ON pool_price.presale_id = c.presale_id AND pool_price.coin_type = c.sale_token AND pool_price.quote_type = c.quote_type" : ""}
   WHERE c.sale_token = $1
   LIMIT 1`;
 }
-export const MARKET_COIN_SQL = marketCoinSql(false);
-const RETURNS_MARKET_COIN_SQL = marketCoinSql(true);
-assertChainReadThroughViews(MARKET_COIN_SQL);
-assertChainReadThroughViews(RETURNS_MARKET_COIN_SQL);
+export const MARKET_COIN_SQL = marketCoinSql({ returns: false, poolPrice: false });
+const POOL_PRICE_MARKET_COIN_SQL = marketCoinSql({ returns: false, poolPrice: true });
+const RETURNS_MARKET_COIN_SQL = marketCoinSql({ returns: true, poolPrice: false });
+const RETURNS_POOL_PRICE_MARKET_COIN_SQL = marketCoinSql({ returns: true, poolPrice: true });
+for (const sql of [MARKET_COIN_SQL, POOL_PRICE_MARKET_COIN_SQL, RETURNS_MARKET_COIN_SQL, RETURNS_POOL_PRICE_MARKET_COIN_SQL]) assertChainReadThroughViews(sql);
+
+function marketCoinSqlFor({ returns, poolPrice }: Pick<MarketReadContext, "returns" | "poolPrice">): string {
+  if (returns) return poolPrice ? RETURNS_POOL_PRICE_MARKET_COIN_SQL : RETURNS_MARKET_COIN_SQL;
+  return poolPrice ? POOL_PRICE_MARKET_COIN_SQL : MARKET_COIN_SQL;
+}
 
 /** A trade's band: the index of the shortest window that holds it. */
 const BAND_SQL = `CASE ${HOME_MARKET_WINDOWS.slice(0, -1).map((name, index) => `WHEN a.timestamp_ms > $2::bigint - ${HOME_MARKET_WINDOW_MS[name]} THEN ${index}`).join(" ")} ELSE ${HOME_MARKET_WINDOWS.length - 1} END`;
@@ -169,6 +181,7 @@ type CoinRow = Readonly<Record<string, string | number | null>> & Readonly<{
   coin_reserve: string | null;
   quote_reserve: string | null;
   reserves_as_of_ms: string | null;
+  pool_price?: string | null;
   escrowed: string | null;
   supply: string | null;
   total_supply: string | null;
@@ -269,12 +282,13 @@ function poolOf(row: CoinRow): HomeCoinMarket["pool"] {
   const { pool_id: id, venue, coin_reserve: coin, quote_reserve: quote, reserves_as_of_ms: asOf } = row;
   if (id === null || venue === null || coin === null || quote === null || asOf === null) return null;
   if (!ATOMS.test(coin) || !ATOMS.test(quote)) return null;
-  return { id, venue, coin_atoms: coin, quote_atoms: quote, as_of_ms: Number(asOf) };
+  return { id, venue, coin_atoms: coin, quote_atoms: quote, as_of_ms: Number(asOf), ...(row.pool_price === undefined ? {} : { price: row.pool_price }) };
 }
 
 export type MarketReadContext = Readonly<{
   bounds?: HomeBounds;
   returns?: boolean;
+  poolPrice?: boolean;
   nowMs: number;
   hiddenKinds: readonly string[];
   terms: PresaleTermsReader | null;
@@ -285,10 +299,11 @@ export async function readHomeMarket(db: ReadableDatabase, coinType: string, con
   const [bounds, asOf] = await Promise.all([context.bounds ?? readHomeBounds(db, context.nowMs), readAsOf(db)]);
   if (!asOf) throw new SocialRouteError("service_unavailable");
   const kinds = visibleKinds(context.hiddenKinds).filter((kind) => (TRADE_KINDS as readonly string[]).includes(kind));
+  const coinSql = marketCoinSqlFor(context);
   const [coins, bands] = await Promise.all([
     context.returns
-      ? db.read<CoinRow>(RETURNS_MARKET_COIN_SQL, [coinType, bounds.clockMs, bounds.marketCheckpoint])
-      : db.read<CoinRow>(MARKET_COIN_SQL, [coinType, bounds.clockMs]),
+      ? db.read<CoinRow>(coinSql, [coinType, bounds.clockMs, bounds.marketCheckpoint])
+      : db.read<CoinRow>(coinSql, [coinType, bounds.clockMs]),
     kinds.length === 0 ? null : db.read<BandRow>(MARKET_TRADES_SQL, [coinType, bounds.clockMs, bounds.marketCheckpoint, kinds]),
   ]);
   const found = coins.rows[0];

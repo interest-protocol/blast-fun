@@ -75,6 +75,7 @@ import { parseThreadQuery, readHomeThread } from "@blast/server/modules/social/h
 import { parseActivityStreamQuery, readHomeActivityStream, readRecentBuys, type RecentBuys } from "./activity-stream.ts";
 import {
   SOCIAL_HOME_HOLDERS_ROUTE,
+  HOME_MARKET_POOL_PRICE_PARAM,
   SOCIAL_HOME_MARKET_ROUTE,
   SOCIAL_HOME_MY_TRADES_ROUTE,
   SOCIAL_HOME_TRADES_ROUTE,
@@ -452,8 +453,9 @@ export function createSocialHomeRoutes(dependencies: SocialHomeRouteDependencies
       const params = new URL(ctx.request.url).searchParams;
       const coin = parseMarketCoin(params);
       const returns = params.get("returns") === "1";
-      const ctxRead = { ...context(ctx), returns };
-      return cachedResponse(ctx, dependencies.caches?.market, JSON.stringify([coin, ctxRead.hiddenKinds, returns]), () => readHomeMarket(database(), coin, ctxRead));
+      const poolPrice = params.get(HOME_MARKET_POOL_PRICE_PARAM) === "1";
+      const ctxRead = { ...context(ctx), returns, poolPrice };
+      return cachedResponse(ctx, dependencies.caches?.market, JSON.stringify([coin, ctxRead.hiddenKinds, returns, poolPrice]), () => readHomeMarket(database(), coin, ctxRead));
     }),
     // A holder is named only while its owner shares the portfolio: never served stale, as Home's traders are not.
     HOLDERS: kit.route({ name: SOCIAL_HOME_HOLDERS_ROUTE, ...publicRead, cache: "public-fresh" }, async (ctx) => {
