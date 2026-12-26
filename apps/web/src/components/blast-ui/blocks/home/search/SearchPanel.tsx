@@ -135,7 +135,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
     <div className={styles.panel}>
       <SegTabs hotkeyPlacement="below" tight aria-label="Topics" className={kitSlots.searchTabs} value={topic} onValueChange={onTopic}
         items={SEARCH_TOPICS.map((value) => ({ value, label: SEARCH_TOPIC_LABEL[value], hotkey: topicKeys[value] }))} />
-      {hotRetry ? <EmptyState role="alert" title="Trending couldn’t load"
+      {hotRetry ? <EmptyState row role="alert" title="Trending couldn’t load"
         action={<KitButton size="sm" aria-disabled={hotRetry.waiting || undefined} onClick={hotRetry.run}>Try again</KitButton>} /> : null}
       <div aria-busy={loading || waitingForHot || undefined} aria-label={typed ? "Results" : "Suggestions"} className={clsx("sr-list", styles.results)} id={listId} role="listbox">
         {shownHot.length || waitingForHot ? (

@@ -147,7 +147,7 @@ export function CoinExecution({ page, actions = {}, market = null }: Readonly<{
         <div data-availability={availability.kind}>
           {venueMarketCatchingUp(page) ? (
             <EmptyState
-              icon={null}
+              row
               role="status"
               title="Market data is catching up"
               action={<KitButtonLink href={`/coin/${launchId}`} size="xs">Reload</KitButtonLink>}

@@ -5,8 +5,8 @@ import { DiagnosticText } from "./DiagnosticText.tsx";
 import { ListIcon } from "./Icons.tsx";
 import styles from "./EmptyState.module.css";
 
-function defaultIcon(role?: "alert" | "status", timing?: "pending" | "settled", page?: boolean) {
-  if (role === "alert" || timing === "pending" || page) return null;
+function defaultIcon(role?: "alert" | "status", timing?: "pending" | "settled", page?: boolean, row?: boolean) {
+  if (role === "alert" || timing === "pending" || page || row) return null;
   return <ListIcon />;
 }
 
@@ -28,6 +28,7 @@ export function EmptyState({
   icon,
   framed = false,
   page = false,
+  row = false,
   role,
   heading,
   listEmpty = false,
@@ -44,6 +45,8 @@ export function EmptyState({
   framed?: boolean;
   /** The message is the whole screen (a 404, a failed load), not a slot inside one. */
   page?: boolean;
+  /** One line beside other rows (a short list, a panel, a form): the words, then the action at the end. */
+  row?: boolean;
   /** @deprecated Every message has this size now. Leaves once the trade and presale pages stop passing it. */
   compact?: boolean;
   /** `alert` for a failure the person did not ask about; `status` for a result they did. */
@@ -56,9 +59,9 @@ export function EmptyState({
   timing?: "pending" | "settled";
 }>) {
   const Title = heading ? (`h${heading}` as const) : "p";
-  const cue = icon === undefined ? defaultIcon(role, timing, page) : icon;
+  const cue = icon === undefined ? defaultIcon(role, timing, page, row) : icon;
   return (
-    <div className={clsx(styles.empty, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
+    <div className={clsx(styles.empty, row && styles.row, page && styles.page, framed && "card", className)} data-empty-state="" data-list-empty={listEmpty ? "" : undefined} data-timing-state={timing} role={role}>
       {illustration ?? (cue ? <span aria-hidden="true" className={styles.icon}>{cue}</span> : null)}
       <Title className={styles.title}>{typeof title === "string" ? <DiagnosticText message={title} /> : title}</Title>
       {children ? <p className={styles.body}>{typeof children === "string" ? <DiagnosticText message={children} /> : children}</p> : null}

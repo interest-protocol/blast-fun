@@ -115,7 +115,7 @@ is not from the kit yet.
 | `CopyControl` | The small copy sign after a name or address | A copy with a word on it: `CopyButton`. An address that is pressed itself: `CopyAddress` |
 | `Checkbox` | Ticking what to include. The whole line is pressed | Something that turns on at once: `Switch`. One out of a few: `Seg` |
 | `UnderlineTabs` | The sections of a page | A choice that changes what one list or form shows: `Seg` |
-| `EmptyState` | A read that worked and found nothing, or one that failed, with the next step | While loading: `SkeletonRows`. A line on a page that has content: `Notice` |
+| `EmptyState` | A read that worked and found nothing, or one that failed, with the next step. `row` is its one line beside other rows | While loading: `SkeletonRows`. A line on a page that has content: `Notice` |
 | `Notice` | Losing money, not being able to undo, getting stuck, or how that ended. One short sentence, always with its icon | An outcome that needs no place on the page: a toast. Detail: `KitPopover` |
 | `AvatarBall`, `Avatar` | A person. Without a picture, their first letter on a tint | A coin: `CoinMark` |
 | `KitWindow` | A window: a sheet on a phone, a dialog on a computer | A short note: `KitPopover`. A list of actions: `KitMenu` |
