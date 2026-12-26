@@ -544,6 +544,9 @@ test("an open list drops a name the history has taken back, and shows whose trad
   const now = currentRows(rows, draw(first, second));
   assert.deepEqual(now.map(({ address, sold }) => [address, sold]).sort(), [[A, 5], [B, 7], [C, 1]], "each wallet with its own trades");
   assert.equal(currentRows(now, draw(second)), now, "still so once one of them is gone");
+  const third = sale(A, "4", 2);
+  const beside = currentRows([rows[0]!, draw(third)[0]!], draw(first, second, third));
+  assert.deepEqual(beside.map(({ address, sold }) => [address, sold]).sort(), [[A, 7], [B, 7]], "a wallet already listed is not counted twice");
   // The launch's own history says it on the trade instead.
   const named = draw(first);
   const hidden = currentRows(named, draw({ ...first, anonymous: true }));

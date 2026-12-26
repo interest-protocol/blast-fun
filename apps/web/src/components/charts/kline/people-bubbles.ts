@@ -593,19 +593,16 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
 }
 
 /**
- * The rows an open list keeps in place, after the chart's `people` changed. Where a trade's name was taken back, its row
- * gives way to the ones the chart draws for those trades now. `rows` itself when no name was.
+ * The rows an open list keeps in place, after the chart's `people` changed: `rows` itself, until a trade's name was taken
+ * back. Then every row gives way to the ones the chart draws for its trades now, so no trade is in two of them.
  */
 export function currentRows(rows: readonly Person[], people: readonly Person[]): readonly Person[] {
-  let lost = false;
-  const next = rows.flatMap(row => {
+  const now = rows.map(row => {
     const ids = new Set(row.trades.map(({ id }) => id));
-    const now = people.filter(({ trades }) => trades.some(({ id }) => ids.has(id)));
-    if (!now.some(person => traderKey(person) !== traderKey(row) || (hidesName(person) && !hidesName(row)))) return [row];
-    lost = true;
-    return now;
+    return people.filter(({ trades }) => trades.some(({ id }) => ids.has(id)));
   });
-  return lost ? [...new Set(next)] : rows;
+  const lost = rows.some((row, index) => now[index]!.some(person => traderKey(person) !== traderKey(row) || (hidesName(person) && !hidesName(row))));
+  return lost ? [...new Set(rows.flatMap((row, index) => now[index]!.length ? now[index]! : [row]))] : rows;
 }
 const hidesName = ({ trades }: Person) => trades.some(({ anonymous }) => anonymous);
 
