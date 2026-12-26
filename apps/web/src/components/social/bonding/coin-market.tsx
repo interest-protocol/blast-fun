@@ -4,7 +4,6 @@ import { WaitingFigure } from "#web/components/blast-ui/blocks/coin/WaitingFigur
 
 import { PORTFOLIO_PRICE_MAX_AGE_MS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import { holderReadOf, newestHolders } from "./coin-checks.ts";
-import type { HomeCoin } from "@blast/core/web/contracts/home.ts";
 import { coinAtPrice } from "#web/components/social/coin-home/live-market.ts";
 import { NO_VALUE } from "@blast/core/web/format.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -15,13 +14,13 @@ import { useCoinTabTitle } from "#web/modules/launchpad-coin/use-coin-tab-title.
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { useCoinPriceCurrency } from "#web/components/launchpad/chart/CoinPriceCurrency.tsx";
 import { DexIdentity } from "#web/components/blast-ui/DexIdentity.tsx";
-import { compactFigure, readableUsd } from "#web/lib/market-format.ts";
+import { compactFigure } from "#web/lib/market-format.ts";
 import { WORKLOAD_ROUTES } from "@blast/core/modules/read-routing/resources.ts";
 
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { HolderLine } from "./HolderLine.tsx";
 import { useCoinOrdersLink } from "#web/components/launchpad/trade/orders/coin-orders.tsx";
-import type { useChartPriceRead, ChartPriceRead, ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import type { ChartPriceRead, ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
 import { ChartMarketCapSupply, useMarketCapLeads, useMarketCapRate, type MarketCapSupply } from "#web/components/launchpad/chart/chart-market-cap.ts";
 import { CoinHeaderFactRow } from "./coin-header-facts.tsx";
 import { formatChange, priceDirection } from "#web/components/presale-pages/sale-market-format.ts";
