@@ -21,7 +21,7 @@ import clsx from "clsx";
 import Link from "next/link";
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { CopyButton } from "#web/components/blast-ui/CopyButton.tsx";
-import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { AvatarBall, personTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { ExternalIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
 import { STANCE_LABELS } from "./thesis-stance.ts";
 import type { SmartMoneyRule } from "@blast/core/modules/social/contracts/smart-money.ts";
@@ -267,7 +267,7 @@ const dash = <><span aria-hidden="true">&mdash;</span><span className="sr">No fi
  * account's profile, or the wallet's own page. The full address copies from the button beside it.
  */
 function HolderName({ row }: Readonly<{ row: HolderRow }>) {
-  const name = <><AvatarBall name={row.key} src={row.avatar} tone={buyerTone(row.key)} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
+  const name = <><AvatarBall name={row.name} toneKey={row.key} src={row.avatar} size="xs" decorative /><span>{row.name}</span>{row.verified ? <VerifiedBadge className={uiSlots.verified} /> : null}</>;
   const address = row.address;
   const href = row.path ?? (address ? walletPagePath(address) : null);
   return <>

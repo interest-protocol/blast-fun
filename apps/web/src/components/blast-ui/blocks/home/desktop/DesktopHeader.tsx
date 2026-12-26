@@ -20,7 +20,7 @@ import { DisclosureButton } from "../../../kit/DisclosureButton.tsx";
 import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWalletPreview } from "../../../HeaderAccountSlots.tsx";
 import { SkeletonBox, SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
-import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import { AvatarBall, type PersonTone } from "../../../kit/AvatarBall.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";
@@ -53,7 +53,7 @@ export type DesktopBuy = Readonly<{
   /** The trade's own id: a new id slides the pill in once and flashes it. */
   id: string;
   expiresAt?: number;
-  who: Readonly<{ name: string; avatar?: string | null; tone?: AvatarTone }>;
+  who: Readonly<{ name: string; avatar?: string | null; tone?: PersonTone }>;
   /** What they paid, in the coin they paid with: "37.5 SUI", "1,200 USDC". */
   amount: string;
   /** A presale commit reads "put … into"; a trade reads "bought … of". */

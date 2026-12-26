@@ -7,7 +7,8 @@ import { ProfileView } from "#web/app/(app)/(social)/crew/_profile/ProfileView.t
 import { SocialProfileUnavailable } from "#web/components/social/SocialPlaceholders.tsx";
 import { requestLaunchFlags } from "#web/lib/launch-flags.server.ts";
 import { recordMetric } from "@blast/core/lib/metrics.ts";
-import { isProfileCallsign, profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
+import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
+import { isProfileCallsign, profilePagePath, profileWalletPath } from "@blast/core/modules/social/contracts/profiles.ts";
 
 import { profileOf, requestNow } from "./profile-reads";
 
@@ -30,9 +31,11 @@ export async function generateMetadata({ params }: Readonly<{ params: Params }>)
  * exactly as its route reads it. No viewer is read here. A callsign no account
  * holds (or one that is not a callsign) renders the social not-found view; a
  * Mission Control member who never opened Blast gets its account on this first read.
+ * `?wallet=` opens it on one of the account's wallets (`/wallet/<address>` leads here).
  */
-export default async function CrewProfilePage({ params }: Readonly<{ params: Params }>) {
-  const { callsign } = await params;
+export default async function CrewProfilePage({ params, searchParams }: Readonly<{ params: Params; searchParams: Promise<{ wallet?: string | string[] }> }>) {
+  const [{ callsign }, { wallet: asked }] = await Promise.all([params, searchParams]);
+  const wallet = isSuiAddress(asked) ? asked : "";
   if (!isProfileCallsign(callsign)) notFound();
   await connection();
   const nowMs = requestNow();
@@ -45,6 +48,6 @@ export default async function CrewProfilePage({ params }: Readonly<{ params: Par
     return <SocialProfileUnavailable callsign={callsign} />;
   }
   if (!profile.value) notFound();
-  if (profile.value.callsign !== callsign) redirect(`/@${profile.value.callsign}`);
-  return <ProfileView nowMs={nowMs} profile={profile.value} trading={trading} />;
+  if (profile.value.callsign !== callsign) redirect(wallet ? profileWalletPath(profile.value.callsign, wallet) : profilePagePath(profile.value.callsign));
+  return <ProfileView key={wallet} wallet={wallet} nowMs={nowMs} profile={profile.value} trading={trading} />;
 }

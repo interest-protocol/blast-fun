@@ -29,6 +29,7 @@ import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
 import { CoinIdentityMarks } from "#web/components/blast-ui/CoinIdentityMarks.tsx";
 import { COIN_POST_QUANTUM_LABEL } from "#web/components/blast-ui/CoinPostQuantumMark.tsx";
 import { useShellAction } from "#web/components/blast-ui/shell-actions.tsx";
+import { AvatarBall } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
@@ -417,7 +418,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
     if (row.kind === "wallet") {
       return (
         <Link key={row.key} {...common} href={searchHref(row)} onClick={close}>
-          <PersonAvatar person={{ callsign: row.address, avatar_url: null }} size={34} />
+          <AvatarBall decorative name={row.address} size="sm" />
           <span className={styles.t}>
             <b><span className="nm">{shortAddress(row.address)}</span></b>
             <span>Wallet profile</span>

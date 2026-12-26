@@ -9,8 +9,8 @@ export type FaceIdentity = Readonly<{
   avatarUrl: string | null;
 }>;
 
-// Use only the published identity. Anonymous wallets share the same
-// silhouette and raised surface as Blast's activity list.
+// Use only the published identity. The leaderboard never carries an address,
+// so an anonymous row has no wallet to tint: it is a plain silhouette.
 export function Face({ name, callsign, avatarUrl }: FaceIdentity) {
   return (
     <span className={styles.walletFace} aria-hidden="true">
@@ -20,7 +20,7 @@ export function Face({ name, callsign, avatarUrl }: FaceIdentity) {
           size="sm"
           name={name.replace(/^@/, "")}
           src={avatarUrl}
-          tone="neutral"
+          toneKey={callsign ?? undefined}
         />
       ) : (
         <UserIcon />

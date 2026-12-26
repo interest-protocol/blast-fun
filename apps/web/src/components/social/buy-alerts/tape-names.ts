@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import type { SocialFollowingWallets } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 import type { SellReturn, TraderProfile, TradeTraderWithReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { buyerTone, type AvatarTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { personTone, type PersonTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 
 /**
  * Who the tape's trades are by, as names and faces against a wallet address.
@@ -37,7 +37,7 @@ import { buyerTone, type AvatarTone } from "#web/components/blast-ui/kit/AvatarB
  * one, reaches a tab that is already open; it is the same window the coin page's list can be wrong
  * for, and the lapsed name leaves the map rather than waiting for the next read.
  */
-export type TapeName = Readonly<{ callsign: string; avatar: string | null; tone: AvatarTone }>;
+export type TapeName = Readonly<{ callsign: string; avatar: string | null; tone: PersonTone }>;
 
 /** Who the tape can name: by the fill they made, and by the wallet the viewer follows them at. */
 /**
@@ -104,7 +104,7 @@ let offered: TapeFill | null = null;
 function nameOf(callsign: string, avatar: string | null): TapeName {
   // A tint of their own, from the callsign: the phone draws no ball at all without one, and a person
   // with no picture would be a bare name (`PhoneTicker`). The desktop pill already tints by name.
-  return { callsign, avatar, tone: buyerTone(callsign) };
+  return { callsign, avatar, tone: personTone(callsign) };
 }
 
 /**

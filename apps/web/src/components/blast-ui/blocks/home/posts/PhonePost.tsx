@@ -8,7 +8,6 @@ import { Tile } from "../../../kit/Tile.tsx";
 import { CheckIcon, ReplyIcon, RocketIcon, ShareIcon } from "../../../Icons.tsx";
 import { isCoinCard, rocketWords, replyWords, type PostHandlers, type PostView } from "./post.ts";
 import { postLead } from "./post-lead.tsx";
-import { tileTint } from "./post-parts.ts";
 import { PostBuy } from "./PostBuy.tsx";
 import { CoinWell } from "./PostParts.tsx";
 import { PostRepliesRegion } from "./PostRepliesRegion.tsx";
@@ -24,8 +23,8 @@ export function PhonePost({ post, handlers, onTrades }: Readonly<{ post: PostVie
   return (
     <ThesisPost
       rowId={post.id} coin={post.coin?.symbol} fresh={post.fresh}
-      avatar={author.kind === "team" ? <Tile decorative src={author.logo} symbol={author.symbol} tone={tileTint(author.tone)} toneKey={author.toneKey} />
-        : <AvatarBall decorative name={author.name} src={author.avatar} tone={author.tone} toneKey={author.toneKey} />}
+      avatar={author.kind === "team" ? <Tile decorative src={author.logo} symbol={author.symbol} tone={author.tone} toneKey={author.toneKey} />
+        : <AvatarBall decorative name={author.name} src={author.avatar} toneKey={author.toneKey} />}
       author={author.name} verified={author.verified} time={time}
       action={action} body={post.text} press={press}
       well={post.coin ? <CoinWell coin={post.coin} frame="phone" named={isCoinCard(post)} /> : null}

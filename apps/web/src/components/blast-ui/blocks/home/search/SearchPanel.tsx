@@ -13,7 +13,7 @@ import { RouteLink as Link } from "../../../NavigationLink.tsx";
 import { COIN_POST_QUANTUM_LABEL, CoinPostQuantumMark } from "../../../CoinPostQuantumMark.tsx";
 import { useCallback, type MouseEvent } from "react";
 
-import { AvatarBall, type AvatarTone } from "../../../kit/AvatarBall.tsx";
+import { AvatarBall } from "../../../kit/AvatarBall.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
 import { KeyChip } from "../../../kit/KeyChip.tsx";
 import { SegTabs } from "../../../kit/Seg.tsx";
@@ -33,7 +33,7 @@ function rowCoin({ face, name, text, kind, verified, verifiedCommunity }: Search
 /** A row's picture: a coin tile (its logo, else its letter) or a person's ball. */
 export type SearchRowFace =
   | Readonly<{ kind: "coin"; symbol: string; src?: string | null; toneKey?: string; tone?: TileTone }>
-  | Readonly<{ kind: "person"; name: string; src?: string | null; toneKey?: string; tone?: AvatarTone }>;
+  | Readonly<{ kind: "person"; name: string; src?: string | null; toneKey?: string }>;
 
 /** One result as the board draws it (`.sr-r`): picture, name over a muted line, then a coin's figures or a post's age. */
 export type SearchPanelRow = Readonly<{
@@ -188,7 +188,7 @@ export function SearchPanel({ listId, topic, onTopic, topicKeys, groups, active,
 function Face({ face }: Readonly<{ face: SearchRowFace }>) {
   return face.kind === "coin"
     ? <Tile className={kitSlots.resultAvatar} decorative src={face.src} symbol={face.symbol} tone={face.tone} toneKey={face.toneKey} />
-    : <AvatarBall decorative name={face.name} place="search" src={face.src} tone={face.tone} toneKey={face.toneKey} />;
+    : <AvatarBall decorative name={face.name} place="search" src={face.src} toneKey={face.toneKey} />;
 }
 
 /** Three rows' worth of quiet bars while the first answer is read, so the panel does not jump when it lands. */

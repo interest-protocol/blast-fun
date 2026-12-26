@@ -62,8 +62,3 @@ label.epAv { cursor: pointer; }
 .overview:not([hidden]) { display: contents; }
 /* A server preview is hidden even without CSS or script until the device explicitly shows amounts. */
 [data-blast-ui][data-amounts="shown"] .overview[hidden][data-wallet-preview] { display: contents !important; }
-/* A wallet's byline: leave the account link room to arrive without moving what is under it. */
-button.walletCopy { --address-preview: none; inline-size: 2.75rem; flex: none; }
-a.walletAccount { min-width: 0; max-width: calc(100% - 7rem); }
-.walletAccount span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pendingByline { display: flex; align-items: center; min-height: 2.75rem; }

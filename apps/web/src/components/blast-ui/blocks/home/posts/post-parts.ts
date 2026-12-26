@@ -1,13 +1,7 @@
 import type { ThesisAction } from "../../coin/ThesisPost.tsx";
 import { bondingPaint } from "#web/components/blast-ui/artwork-colors.ts";
 
-import type { TileTone } from "../../../kit/Tile.tsx";
 import { coinWords, type PostCoin, type PostView } from "./post.ts";
-
-/** A tile takes only the four tile tints; a buyer tint falls back to the key's own. */
-export function tileTint(tone: PostView["author"]["tone"]): TileTone | undefined {
-  return tone === "violet" || tone === "cyan" || tone === "warn" || tone === "neutral" ? tone : undefined;
-}
 
 /** "Nova Fox · 4m": the handle is a secondary fact, shown once the post is open. */
 export function postMeta(post: Pick<PostView, "author" | "ago" | "open">): string {

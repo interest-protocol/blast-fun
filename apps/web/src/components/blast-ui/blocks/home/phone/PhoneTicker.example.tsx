@@ -9,7 +9,7 @@ import { EXAMPLE_HINTS, WORST_HINT } from "../example-ticker-hints.ts";
 /** The phone board's first frame: Rho bought 37.5 SUI of Stone Cut. */
 const RHO: PhoneTickerBuy = {
   id: "rho-stone",
-  who: { name: "Rho", avatar: null, tone: "warn" },
+  who: { name: "Rho", avatar: null, tone: "buyer-gold" },
   verb: "bought",
   amount: 37.5,
   pay: "SUI",

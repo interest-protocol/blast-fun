@@ -7,7 +7,7 @@ import { Tile } from "../../../kit/Tile.tsx";
 import { PositionWell } from "../../coin/PositionWell.tsx";
 import standout from "../Standout.module.css";
 import type { PostCoin } from "./post.ts";
-import { curveColor, tileTint, wellWords } from "./post-parts.ts";
+import { curveColor, wellWords } from "./post-parts.ts";
 import { PostArt } from "./PostArt.tsx";
 import styles from "./PostRow.module.css";
 
@@ -43,7 +43,7 @@ export function CoinWell({ coin, frame, named = false }: Readonly<{ coin: PostCo
 export function WellMark({ coin, frame }: Readonly<{ coin: Pick<PostCoin, "logo" | "symbol" | "tone" | "toneKey">; frame: PostFrame }>) {
   return frame === "desktop"
     ? <PostArt logo={coin.logo} small symbol={coin.symbol} toneKey={coin.toneKey} />
-    : <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={tileTint(coin.tone)} toneKey={coin.toneKey} />;
+    : <Tile decorative size="sm" src={coin.logo} symbol={coin.symbol} tone={coin.tone} toneKey={coin.toneKey} />;
 }
 
 /** Market cap, or the price when the supply is unknown; its digits roll on a live update. */

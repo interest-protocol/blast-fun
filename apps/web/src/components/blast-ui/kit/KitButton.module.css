@@ -24,6 +24,8 @@
 .loading > :not(.ring) { opacity: 0; animation: parts-hold var(--t4) step-end !important; }
 .loading > :global(.k-ico.k-ico) { display: block; }
 .ring { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-2); animation: ring-wait var(--t4) step-end !important; }
+/* On the accent fill the ring takes the words' ink, as the done mark does. */
+:global([data-blast-ui] .k-btn.pri) > .ring { color: var(--on-action); }
 @keyframes words-hold { from { color: var(--muted); } }
 @keyframes parts-hold { from { opacity: 1; } }
 @keyframes ring-wait { from { opacity: 0; } }

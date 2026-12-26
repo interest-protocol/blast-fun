@@ -27,9 +27,9 @@ type Local = Readonly<{
 
 /** The boards' replies under an open post. */
 const SAMPLE_REPLIES: readonly PostReply[] = [
-  { id: "r1", who: "Ivy", ago: "14m", text: "Liquidity lock is what sold me.", toneKey: "Ivy", tone: "warn" },
-  { id: "r2", who: "Tess", ago: "40m", text: "When Cetus?", toneKey: "Tess", tone: "cyan" },
-  { id: "r3", who: "Reed", ago: "9m", text: "Bought a bit more on this.", toneKey: "Reed", tone: "cyan" },
+  { id: "r1", who: "Ivy", ago: "14m", text: "Liquidity lock is what sold me.", toneKey: "Ivy" },
+  { id: "r2", who: "Tess", ago: "40m", text: "When Cetus?", toneKey: "Tess" },
+  { id: "r3", who: "Reed", ago: "9m", text: "Bought a bit more on this.", toneKey: "Reed" },
 ];
 
 /** The posts with the local presses applied. */
@@ -85,7 +85,7 @@ export function usePresses(posts: readonly PostView[], { open = null, rocketed =
     onSend: (id) => set((now) => {
       const text = (now.drafts.get(id) ?? "").trim();
       if (!text) return {};
-      const reply: PostReply = { id: `mine-${Date.now()}`, who: "You", ago: "now", text, toneKey: "you", tone: "violet" };
+      const reply: PostReply = { id: `mine-${Date.now()}`, who: "You", ago: "now", text, toneKey: "you" };
       return { sent: new Map(now.sent).set(id, [reply, ...(now.sent.get(id) ?? [])]), drafts: new Map(now.drafts).set(id, "") };
     }),
   };

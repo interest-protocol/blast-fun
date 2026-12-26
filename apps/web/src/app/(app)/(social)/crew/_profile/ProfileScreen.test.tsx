@@ -5,6 +5,7 @@ import { cardIdentityKey } from "@blast/core/modules/social/contracts/card-ident
 
 const { document, window } = installTestDom();
 const { act } = await import("react");
+const { renderToStaticMarkup } = await import("react-dom/server");
 const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
@@ -234,39 +235,17 @@ test("a profile leads out to every place its owner linked, and only its owner is
   }
 });
 
-test("failed account verification in Calls stays stopped until explicit retry", async t => {
+test("a wallet nobody public holds has the profile's shape, without the tabs only an account can fill", async () => {
   const { WalletView } = await import("./WalletView.tsx");
-  const { settleQueries } = await import("#web/lib/query/test-client.ts");
-  const { walletPageQuery } = await import("#web/components/social/profile/wallet-page-client.ts");
-  const { PROFILE_PNL } = await import("../../../../../../test/fixtures/social/profile/pnl-fixtures.ts");
-  const client = createTestQueryClient({ queries: { gcTime: Infinity } });
+  const client = createTestQueryClient();
   const address = "0x" + "1".repeat(64);
-  client.setQueryData(walletPageQuery(address).queryKey, { address, callsign: "kai", coins: [], pnl: { ...PROFILE_PNL, assets: [] } });
-  let checks = 0;
-  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
-    if (new URL(String(input), "http://127.0.0.1").pathname === "/api/social/wallets/" + address) checks += 1;
-    return new Response(null, { status: 404 });
-  });
-  const host = document.body.appendChild(document.createElement("div"));
-  const root = createRoot(host);
-  try {
-    await act(async () => root.render(<AppRouterContext value={router}><PathnameContext value={"/wallet/" + address}><QueryProvider client={client}>
-      <WalletView address={address} initial={Promise.resolve(null)} nowMs={1} />
-    </QueryProvider></PathnameContext></AppRouterContext>));
-    await act(async () => settleQueries(client));
-    checks = 0;
-    await act(async () => [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find(tab => tab.textContent === "Calls")!.click());
-    for (const reads of [1, 2]) {
-      await act(async () => settleQueries(client));
-      const panel = host.querySelector('[role="tabpanel"]:not([hidden])')!;
-      assert.equal(checks, reads);
-      assert.match(panel.textContent ?? "", /Calls couldn’t load/);
-      const retry = [...panel.querySelectorAll("button")].find(button => button.textContent === "Try again")!;
-      if (reads === 1) await act(async () => retry.click());
-    }
-  } finally {
-    await act(async () => root.unmount());
-    host.remove();
-    client.clear();
-  }
+  const html = renderToStaticMarkup(<AppRouterContext value={router}><PathnameContext value={"/wallet/" + address}><QueryProvider client={client}>
+    <WalletView address={address} initial={Promise.resolve(null)} nowMs={1} />
+  </QueryProvider></PathnameContext></AppRouterContext>);
+  client.clear();
+  const page = document.createElement("div");
+  page.innerHTML = html;
+  assert.deepEqual([...page.querySelectorAll('[role="tab"]')].map(tab => tab.textContent), ["Positions", "Trades", "Launches"]);
+  assert.match(page.querySelector("section")!.textContent!, /0x1111…1111.*Sui wallet.*Copy.*Suiscan/);
+  assert.ok(page.querySelector(".k-av > svg"), "the wallet sign, not a letter");
 });

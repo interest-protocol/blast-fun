@@ -72,7 +72,7 @@ function TradeRow({ trade }: Readonly<{ trade: PostTrade }>) {
   return <DataRow
     action={url ? <span className={styles.link}><TransactionLink href={url} /></span> : null}
     href={trade.href}
-    mark={<AvatarBall decorative name={who.name} src={who.avatar} tone={who.tone} toneKey={who.toneKey} />}
+    mark={<AvatarBall decorative name={who.name} src={who.avatar} toneKey={who.toneKey} />}
     name={who.name}
     sub={<RowTime at={trade.at} />}
     tag={side === "buy" ? { text: "Bought", tone: "up" } : { text: "Sold", tone: "down" }}

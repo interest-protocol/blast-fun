@@ -1,11 +1,8 @@
 /*
  * Glue for AvatarBall: the ball's tint, which the board writes inline as --k-av-bg and --k-av-fg.
- * The server renders no inline style, so each tint is a rule. The first four are the coin tile's
- * tints (phone ticker, Posts, search); the six buyer tints are the desktop ticker's, stronger.
+ * The server renders no inline style, so each tint is a rule. People and wallets have these six,
+ * at every size and on every page; grey is for nobody yet.
  */
-.ball[data-tone="violet"] { --k-av-bg: var(--violet-16); --k-av-fg: var(--board-violet-ink); }
-.ball[data-tone="cyan"] { --k-av-bg: var(--cyan-14); --k-av-fg: var(--board-cyan-ink); }
-.ball[data-tone="warn"] { --k-av-bg: var(--gold-14); --k-av-fg: var(--warn); }
 .ball[data-tone="neutral"] { --k-av-bg: var(--board-tint-8); --k-av-fg: var(--ink-2); }
 .ball[data-tone="buyer-pink"] { --k-av-bg: var(--pink-glow-22); --k-av-fg: var(--buyer-pink-ink); }
 .ball[data-tone="buyer-green"] { --k-av-bg: var(--buyer-green-22); --k-av-fg: var(--buyer-green-ink); }

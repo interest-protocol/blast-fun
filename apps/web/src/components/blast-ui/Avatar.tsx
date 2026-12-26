@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import balls from "./kit/AvatarBall.module.css";
-import { tileTone } from "./kit/Tile.tsx";
+import { personTone } from "./kit/AvatarBall.tsx";
 import { SkeletonBox } from "./Skeleton";
 
 import styles from "./Avatar.module.css";
@@ -82,7 +82,7 @@ export function Avatar({
       aria-hidden="true"
       className={clsx(styles.avatar, balls.ball)}
       data-avatar="generated"
-      data-tone={tileTone(accountId)}
+      data-tone={personTone(accountId)}
       height={size}
       viewBox="0 0 40 40"
       width={size}

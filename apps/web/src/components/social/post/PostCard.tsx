@@ -30,7 +30,7 @@ import { canAddWhy, postMenuItems, postView, type PostBody, type PostChip, type 
 import styles from "./PostCard.module.css";
 import { PostFollow } from "./PostFollow";
 import { ProfileActivity } from "./own-profile-activity";
-import { PresaleMark, WalletAvatar } from "./PostMedia";
+import { PresaleMark } from "./PostMedia";
 import { usePostActions } from "./use-post-actions";
 import { RocketButton } from "./RocketButton";
 import { WhyComposer } from "./WhyComposer";
@@ -201,7 +201,7 @@ function Lead({ post }: Readonly<{ post: PostView }>) {
   }
   return (
     <span className={styles.lead}>
-      <WalletAvatar hue={lead.hue} />
+      <AvatarBall decorative name={lead.address} />
     </span>
   );
 }

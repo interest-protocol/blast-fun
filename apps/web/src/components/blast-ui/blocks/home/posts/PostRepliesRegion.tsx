@@ -34,7 +34,7 @@ export function PostRepliesRegion({ id, replies, form, handlers }: Readonly<{
     <div aria-label={words} className="hp-rp" role="region">
       {replies.shown.map((reply) => (
         <div className="hp-r" key={reply.id}>
-          <AvatarBall decorative name={reply.who} size="sm" src={reply.avatar} tone={reply.tone} toneKey={reply.toneKey} />
+          <AvatarBall decorative name={reply.who} size="sm" src={reply.avatar} toneKey={reply.toneKey} />
           <div>
             <span><b>{reply.who}</b> <small>{`· ${reply.ago}`}</small></span>
             <span>{reply.text}</span>
