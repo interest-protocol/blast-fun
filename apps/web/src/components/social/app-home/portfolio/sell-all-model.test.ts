@@ -13,7 +13,7 @@ const held = (coin_type: string, value_usd: string | null, balance = "1000") => 
   coin_type, symbol: coin_type.split("::")[2]!, name: null, decimals: 2, balance, value_usd, value_usd_exact: null, icon_url: null, presale_id: null,
 }) as unknown as PortfolioCoin;
 const coinsOf = (...coins: readonly PortfolioCoin[]) => sellAllCoins(coins, ({ balance }) => balance);
-const priced = (out: bigint, impactBps: number | null = 0, share: number | null = null): SellAllEstimate => ({ status: "priced", out, minOut: out - 1n, impactBps, share });
+const priced = (out: bigint, impactBps: number | null = 0, share: number | null = 1): SellAllEstimate => ({ status: "priced", out, minOut: out - 1n, impactBps, share });
 const words = (coins: readonly SellAllCoin[], estimate: SellAllEstimate | undefined) => coins.map((coin) => sellAllRow(coin, { estimate })).map(({ picked, note }) => [picked, note]);
 
 test("memes are ticked; cash is not listed; dollars and bitcoin stay unless the trader ticks them", () => {
@@ -36,12 +36,12 @@ test("a wallet with nothing to sell shows no button", () => {
 test("the button says what the sale pays, not what the coins are worth, and nothing until every ticked price is in", () => {
   // Worth $40 and $5,000: MEME sells for 38.90 USDC, nothing buys RUG, BUCK stays.
   const coins = coinsOf(held(MEME, "40"), held(RUG, "5000"), held(listedType("BUCK"), "20"));
-  const meme = [MEME, priced(38_900_000n)] as const;
+  const meme = [MEME, priced(38_900_000n, 0, 38.9 / 40)] as const;
   const figure = (estimates: ReadonlyMap<string, SellAllEstimate>, payoutUsd: number | null = 1) => sellAllFigure({ coins, estimates, payout: "usdc", payoutUsd });
   assert.equal(figure(new Map([meme])), null, "RUG is still being read");
   assert.equal(figure(new Map([meme, [RUG, { status: "none" }]])), "~$38");
   assert.equal(figure(new Map([meme, [RUG, priced(900_000_000n, 8_200)]])), "~$38", "a coin that loses 82% is not ticked, so it is not promised");
-  assert.equal(figure(new Map([meme, [RUG, { status: "none" }]]), null), null, "no rate, no dollars");
+  assert.equal(figure(new Map([[MEME, priced(38_900_000n, 0, null)], [RUG, { status: "none" }]]), null), null, "no rate, no dollars");
 });
 
 test("between two asks the button's figure follows the coin's live price", () => {
@@ -52,13 +52,13 @@ test("between two asks the button's figure follows the coin's live price", () =>
 
 test("under a dollar the sale says its cents, rounded down as every figure of it", () => {
   assert.deepEqual([null, 0, 0.004, 0.009, 0.01, 0.29, 0.918, 0.996, 1, 38.9, 1_020.5].map(saleDollars), [null, null, "<$0.01", "<$0.01", "~$0.01", "~$0.29", "~$0.91", "~$0.99", "~$1", "~$38", "~$1,020"]);
-  const estimates = new Map([[MEME, priced(140_000n)]]);
+  const estimates = new Map([[MEME, priced(140_000n, 0, 0.14 / 0.15)]]);
   assert.equal(sellAllFigure({ coins: coinsOf(held(MEME, "0.15")), estimates, payout: "usdc", payoutUsd: 1 }), "~$0.14");
 });
 
 test("the button never says less than its list: with no price for a coin that has a worth, it says nothing", () => {
   // The browser found no route. The list asks our server, which may sell RUG for $45.
-  const estimates = new Map<string, SellAllEstimate>([[MEME, priced(38_900_000n)], [RUG, { status: "unread", serverMay: true }]]);
+  const estimates = new Map<string, SellAllEstimate>([[MEME, priced(38_900_000n, 0, 38.9 / 40)], [RUG, { status: "unread", serverMay: true }]]);
   const figure = (rug: string | null) => sellAllFigure({ coins: coinsOf(held(MEME, "40"), held(RUG, rug)), estimates, payout: "usdc", payoutUsd: 1 });
   assert.equal(figure("45"), null);
   assert.equal(figure(null), "~$38", "a coin nobody prices, as most coins sent to a wallet unasked, does not take the figure away");
@@ -73,7 +73,7 @@ test("a coin that cannot be sold has no tick and says why; one that loses over 1
   assert.deepEqual(words([meme!], { status: "unread" }), [[null, "No price"]]);
   assert.equal(sellAllRow(meme!, { estimate: priced(100n, 1_000) }).picked, true);
   assert.equal(sellAllRow(meme!, { estimate: priced(100n, 1_001) }).picked, false);
-  assert.deepEqual(words([meme!], priced(100n, null)), [[false, "Value unknown"]]);
+  assert.deepEqual(words([meme!], priced(100n, 0, null)), [[false, "Value unknown"]], "a small price impact says nothing of its worth");
   assert.deepEqual(words([meme!], undefined), [[true, undefined]], "ticked while its price is read");
 });
 
@@ -85,7 +85,18 @@ test("dust sells at any loss; what pays less than the smallest amount there is s
   assert.deepEqual([words(dust, paysHalf)[0]![0], words(coinsOf(held(RUG, "0.15")), paysHalf)[0]![0]], [true, false], "worth more since, it sells at that old price only if the trader says so");
   assert.deepEqual(words(dust, { status: "none", small: true }), [[null, "Too small"]]);
   assert.deepEqual(words(dust, { status: "none" }), [[null, "No market"]]);
-  assert.deepEqual(words(dust, priced(100n, null)), [[false, "Value unknown"]]);
+  assert.deepEqual(words(dust, priced(100n, null, null)), [[true, undefined]]);
+  assert.deepEqual(words(coinsOf(held(RUG, "5")), priced(100n, 0, null)), [[false, "Value unknown"]], "priced without a rate while it was dust, and worth more by now");
+});
+
+test("only a coin that says its value is unknown is one the trader can tick with the others like it", () => {
+  const coins = coinsOf(held(MEME, null), held(RUG, "40"), held(listedType("BUCK"), null));
+  const estimate = priced(100n, 0, null);
+  assert.deepEqual(coins.map((coin) => sellAllRow(coin, { estimate }).unknown), [true, true, undefined], "a coin that stays for what it is does not count");
+  const [none] = coins;
+  assert.deepEqual([sellAllRow(none!, { estimate, pick: true }).picked, sellAllRow(none!, { estimate, pick: true }).unknown], [true, true], "ticked, it still counts, so the same press clears it");
+  assert.equal(sellAllRow(none!, { estimate, refused: "price_moved" }).unknown, undefined);
+  assert.equal(sellAllRow(none!, { estimate: { status: "none" } }).unknown, undefined);
 });
 
 test("a coin the last sale kept loses its tick and says why, until the trader ticks it again", () => {

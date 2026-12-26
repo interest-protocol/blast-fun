@@ -4,6 +4,7 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { PRICE_OPEN_WINDOWS, PRICE_WINDOW_MS, type SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
 import { changeBps } from "@blast/core/modules/social/prices/change.ts";
 
+import type { CoinPriceCurrency } from "#web/components/blast-ui/blocks/coin/price-currency.ts";
 import type { CoinReturns } from "#web/components/blast-ui/blocks/coin/coin-returns.ts";
 import { poolPrices } from "#web/components/charts/candle-data.ts";
 import { priceCoversHeader, type ChartPriceRead, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
@@ -35,7 +36,8 @@ type OpensRead = Readonly<{ clockMs: number; checkpoint: number; price: SocialPr
 type LiveUsd = Readonly<{ usd: string; close: ChartPriceUpdate; asOfMs: number }>;
 
 /** The pool's last close in dollars, or null while its price or its quote's rate is not confirmed. */
-export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecimals: number }> | null, rate: string | null | undefined, read: ChartPriceRead | null): LiveUsd | null {
+export function liveUsdPrice(units: Readonly<{ memeDecimals: number; quoteDecimals: number }> | null, currency: Pick<CoinPriceCurrency, "rate" | "late"> | null | undefined, read: ChartPriceRead | null): LiveUsd | null {
+  const rate = currency?.late ? null : currency?.rate;
   const asOfMs = read?.provenance.timestampMs;
   if (!units || !rate || read?.price == null || read.behindFence || asOfMs == null) return null;
   const prices = poolPrices(units.memeDecimals, units.quoteDecimals, rate);
