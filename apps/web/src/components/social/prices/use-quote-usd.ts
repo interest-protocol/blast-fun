@@ -66,7 +66,7 @@ function lapse(entry: Entry, left: number): void {
   publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false, late: true });
 }
 
-/** The hub owns checkpoint deadlines. Only a legacy quote uses the local timer and last-rate fallback. */
+/** The hub owns checkpoint deadlines. Only a legacy quote, with no deadline, uses the local timer, and its last rate stands in as long as a lapsed one's. */
 function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, carried, checkpoint_ms }: StreamPriceFrame): void {
   if (removed?.includes(coin)) {
     clear(entry, true);
@@ -82,7 +82,7 @@ function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, carrie
   const left = price.fresh_until_ms === undefined ? freshFor(price.as_of_ms) : null;
   if (left !== null && left <= 0) return;
   if (entry.expiry) clearTimeout(entry.expiry);
-  entry.expiry = left === null ? null : setTimeout(() => publish(entry, { ...entry.rate, fresh: false, late: true }), left);
+  entry.expiry = left === null ? null : setTimeout(() => lapse(entry, MAX_PRICE_LAG_MS), left);
   publish(entry, { live: entry.rate.live, usd: price.usd_price, fresh: true, ...(left === null && { held: true }), ...(carried && { away: true }) });
 }
 

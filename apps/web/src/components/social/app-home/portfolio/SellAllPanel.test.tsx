@@ -133,6 +133,12 @@ test("the list asks for no price while the payout coin's rate is from before the
   assert.equal(waits(), true, "nor can a price already read be sold at");
   await act(async () => stream!.state("live"));
   assert.equal(waits(), false);
+  // A rate with no end time of its own, and then nothing: neither the stream nor the read answers again.
+  await act(async () => { stream!.prices?.({ checkpoint: 2, prices: [{ coin_type: SOCIAL_TRADE_BASE_COINS.sui, usd_price: "3", as_of_ms: Date.now() }] }); stream!.state("reconnecting"); });
+  await pass(121_000);
+  assert.equal(waits(), true, "the rate is too old");
+  await pass(35_000);
+  assert.equal(waits(), false, "a rate that never comes does not stop the sale for good");
 });
 
 test("a coin that lost its tick to its price stays unticked when the price comes back, until the trader ticks it", async (t) => {
