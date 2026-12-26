@@ -145,7 +145,7 @@ test("more wallets than fit stay one press away, with search", async (t) => {
 });
 
 test("an account that does not share its portfolio names no wallet and shows no figure the browser still holds", async (t) => {
-  const { host, reads, press, record } = await visit(t, { [wallet("a")]: "80.00" }, { shares: false });
+  const { host, reads } = await visit(t, { [wallet("a")]: "80.00" }, { shares: false });
   // One line says it. Only what anyone may read has a tab.
   assert.match(host.textContent!, /PnL and trades are private/);
   assert.doesNotMatch(host.textContent!, /\$/);

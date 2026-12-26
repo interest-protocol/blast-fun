@@ -40,6 +40,14 @@ function Orders({ active, hidden, loading, selected }: Readonly<{ active?: strin
   return loading ? <OrdersFrame /> : <Suspense fallback={<OrdersFrame />}><ProfileOrders /></Suspense>;
 }
 
+/** The tabs this reader may open, and the one they are on. */
+function useTabs(callsign: string, own: boolean, withheld: boolean | undefined) {
+  const { section, select } = useSection(callsign, own);
+  if (own) return { section, select, tabs: ownerSections };
+  if (withheld) return { section: publicSections.includes(section) ? section : publicSections[0]!, select, tabs: publicSections };
+  return { section, select };
+}
+
 /** What they hold, traded, wrote, launched and called, for the wallets the page shows. */
 export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, read, portfolio }: Readonly<{
   callsign: string;
@@ -53,12 +61,11 @@ export function ProfileTabs({ callsign, own, loading, nowMs, hidden, wallets, re
   /** The header wallet's own controls, on your page. */
   portfolio?: OwnPortfolio;
 }>) {
-  const { section: left, select } = useSection(callsign, own);
-  const section = read.withheld && !publicSections.includes(left) ? publicSections[0]! : left;
+  const { section, select, tabs } = useTabs(callsign, own, read.withheld);
   const pnl = read.pnl.status === "ready" ? read.pnl.value : undefined;
   const { selected, addresses } = wallets;
   const trade = own ? { portfolio, shown: !selected || selected === portfolio?.address, several: !selected && addresses.length > 1 } : undefined;
-  return <ActivityTabs section={section} select={select} tabs={own ? ownerSections : read.withheld ? publicSections : undefined}>
+  return <ActivityTabs section={section} select={select} tabs={tabs}>
     {section === "positions" ? <ProfilePositions callsign={read.unlinked ? undefined : callsign} hidden={hidden} read={read} trade={trade} wallet={selected || undefined} /> : null}
     {section === "trades" ? <ProfileTrades hidden={hidden} nowMs={nowMs} pnl={pnl} wallets={wallets} /> : null}
     {section === "theses" ? <ProfileTheses callsign={loading ? null : callsign} /> : null}

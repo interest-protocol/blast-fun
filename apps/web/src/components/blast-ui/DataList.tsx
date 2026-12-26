@@ -172,11 +172,12 @@ function ListHead({ columns: [names, figures, narrow] }: Readonly<{ columns: Non
 export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false, nothing = !filter && !search?.value }: DataListProps<T>) {
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
-  const bare = nothing && !pending && !items.length;
+  const none = !pending && !items.length;
+  const bare = nothing && none;
   return <section aria-label={label} className={styles.list}>
     {bare ? null : <Bar filter={filter} search={search} />}
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={(bare && !!(search || filter)) || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
-      {inset || !columns || (!pending && !items.length) ? null : <ListHead columns={columns} />}
+      {inset || !columns || none ? null : <ListHead columns={columns} />}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}

@@ -588,7 +588,7 @@ function WalletRoute({ view }: Readonly<{ view: DetailView }>) {
 /** The claim box: its amount, button and note follow the live amounts. */
 function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: DetailView }>) {
   const view = { ...page, amounts: useLiveAmounts(page) };
-  const { amounts, read, error, attempt } = view;
+  const { read, error, attempt } = view;
   const signIn = useOpenSignIn();
   const release = nextRelease(view);
   // A closed or canceled vesting has nothing left to claim: it says what was paid, and offers no button.
@@ -596,16 +596,7 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
   return (
     <div className={detailStyles.claim}>
       <h3>{over ? "Claimed" : <><ScheduleIcon name="ready" />Available to claim</>}</h3>
-      {amounts ? (
-        <div className={detailStyles.claimAmount} data-ready={(!over && amounts.releasable > BigInt(0)) || undefined}>
-          <DisplayAmount
-            view={view}
-            value={over ? BigInt(page.schedule.released) : amounts.releasable}
-            label={over ? "claimed amount" : "claimable amount"}
-            compact
-          />
-        </div>
-      ) : null}
+      <ClaimAmount over={over} view={view} />
       {phone && view.bounds ? <NextUnlock view={view} /> : null}
       <WalletRoute view={view} />
       {over && !attempt ? null : <MainAction {...claimAction(view, signIn)} className={detailStyles.claimAction} aria-describedby={release ? "vesting-next-release" : undefined} />}
@@ -619,6 +610,19 @@ function VestingActions({ phone, view: page }: Readonly<{ phone: boolean; view: 
       ) : null}
     </div>
   );
+}
+
+function ClaimAmount({ over, view }: Readonly<{ over: boolean; view: DetailView }>) {
+  const { amounts, schedule } = view;
+  if (!amounts) return null;
+  return <div className={detailStyles.claimAmount} data-ready={(!over && amounts.releasable > BigInt(0)) || undefined}>
+    <DisplayAmount
+      view={view}
+      value={over ? BigInt(schedule.released) : amounts.releasable}
+      label={over ? "claimed amount" : "claimable amount"}
+      compact
+    />
+  </div>;
 }
 
 function ClaimGas({ view: { amounts, wallet } }: Readonly<{ view: DetailView }>) {
