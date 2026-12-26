@@ -1065,6 +1065,66 @@ test("a price that moves while the swap lands stops the order, and says what the
   assert.match(alert, /^Market cap is now/);
 });
 
+/** A DCA's switch to stay within a market cap: without one it signs no price. */
+const HOLDS_A_CAP = '[role="switch"][id$="-order-limit-on"]';
+
+/** What the ticket says while the page's price is not confirmed, once it is but the pool is far from it, and once both agree: each message, and what was signed by then. */
+async function untilTheyAgree({ press, settle, text }: Awaited<ReturnType<typeof openTicket>>, signed: readonly unknown[]) {
+  const said: (readonly [button: string | null, alert: string | null, signed: number])[] = [];
+  const pressed = async () => {
+    await press("[data-trade]");
+    await settle();
+    said.push([text("[data-trade]"), text('[role="alert"]'), signed.length]);
+  };
+  await act(async () => pauseMarket(coin.coinType));
+  await pressed();
+  onChain = 1_280_000;
+  await act(async () => marketAt(1_600_000));
+  await pressed();
+  await act(async () => marketAt(1_280_000));
+  await pressed();
+  return said;
+}
+
+// Fails if the page's wait and the pool's check stop one order with two messages, or the ticket stays shut once the price is right.
+for (const tab of ["Limit", "DCA"] as const) test(`an unconfirmed price waits, a wrong one says so, and the right one goes: ${tab}`, async (t) => {
+  const kind = tab === "Limit" ? await limitKind() : await dcaKind(ME);
+  const { signed, signers } = orderDesk(t, async () => Response.json({ txKind: kind }));
+  t.mock.method(Transaction.prototype, "build", async () => new Uint8Array([1, 2, 3]));
+  t.mock.method(GrpcCoreClient.prototype, "executeTransaction", async () => ({ $kind: "Transaction", Transaction: { digest: "digest" } }));
+  const ticket = await openTicket(t, { tab, side: "sell", signers });
+  await ticket.type("amount", "5000");
+  if (tab === "DCA") await ticket.press(HOLDS_A_CAP);
+  assert.deepEqual(await untilTheyAgree(ticket, signed), [
+    ["Waiting for the price", null, 0],
+    [tab === "Limit" ? "Place limit sell" : "Start DCA sell", "Market cap is now $1.28M, not $1.6M. Check the order, then try again.", 0],
+    ["Enter an amount", null, 1],
+  ]);
+});
+
+test("paying with another coin, neither an unconfirmed nor a wrong price sends the swap, and the right one sends both", async (t) => {
+  let said: Awaited<ReturnType<typeof untilTheyAgree>> = [];
+  const sent: unknown[] = [];
+  const order = () => { sent.push("order"); return { $kind: "Transaction", Transaction: { digest: "digest" } }; };
+  await routed(t, "DCA", "39000000n", () => sent.push("swap"), order, async (ticket) => {
+    await ticket.press(HOLDS_A_CAP);
+    said = await untilTheyAgree(ticket, sent);
+  });
+  assert.deepEqual(said, [
+    ["Waiting for the price", null, 0],
+    ["Start DCA", "Market cap is now $1.28M, not $1.6M. Check the order, then try again.", 0],
+    ["Enter an amount", null, 2],
+  ]);
+});
+
+test("a price that loses its confirmation while the swap lands goes by the pool: the order is placed when that agrees", async (t) => {
+  const { signed, toasts, alert } = await routed(t, "DCA", "39000000n", () => pauseMarket(coin.coinType), () => ({ $kind: "Transaction", Transaction: { digest: "digest" } }), async (ticket) => {
+    await ticket.press(HOLDS_A_CAP);
+    await ticket.press("[data-trade]");
+  });
+  assert.deepEqual([signed.length, toasts, alert], [2, ["DCA started"], ""]);
+});
+
 test("another wallet is chosen for one DCA, and never carried into the next", async (t) => {
   const friend = `0x${"ab".repeat(32)}`;
   const toasts: string[] = [];
