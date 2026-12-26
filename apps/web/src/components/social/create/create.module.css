@@ -42,8 +42,8 @@
 }
 :global([data-blast-ui]) .cr-list-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 0.8125rem; }
 :global([data-blast-ui]) .cr-list-table th, :global([data-blast-ui]) .cr-list-table td { text-align: left; vertical-align: top; padding: 0.75rem 0.5rem; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
-:global([data-blast-ui]) .cr-list-table th { position: sticky; top: 0; z-index: 1; background: var(--card); }
-:global([data-blast-ui]) .cr-list-table th:first-child { width: 72%; }
+:global([data-blast-ui]) .cr-list-table th { white-space: nowrap; position: sticky; top: 0; z-index: 1; background: var(--card); }
+:global([data-blast-ui]) .cr-list-table th:first-child { width: 62%; }
 :global([data-blast-ui]) .cr-list-table :is(th, td):last-child { text-align: right; font-variant-numeric: tabular-nums; }
 :global([data-blast-ui]) .cr-list-table code { display: flex; font-family: var(--mono); font-size: 0.75rem; white-space: nowrap; }
 /* A phone cuts the middle of an address: its start and its end are what people compare. */

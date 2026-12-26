@@ -63,7 +63,7 @@ export function SaleEdit({ sale, details }: Readonly<{ sale: Sale; details: Sale
 function MadeBy({ creator, confirmed }: Readonly<{ creator: SocialPresaleDetail["creator"]; confirmed: boolean }>) {
   const account = creator?.account;
   return <span className={coinStyles.madeBy}>
-    {creator ? <span>by {account
+    {creator ? <span>{confirmed ? "by " : null}{account
       ? <Link href={`/@${account.callsign}`}>{personName(account, "@")}</Link>
       : <CopyAddress className={coinStyles.makerAddress} copyLabel="Copy creator address" fullValueTip inline name={shortAddress(creator.wallet)} value={creator.wallet} />}</span> : null}
     {confirmed ? null : <span data-warns=""><ShieldIcon />team not confirmed</span>}
