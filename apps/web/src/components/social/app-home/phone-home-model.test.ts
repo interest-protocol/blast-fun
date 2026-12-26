@@ -228,6 +228,8 @@ test("quick buy sheet: the board's balances, hint, short line and receipt", () =
   const ten = quickBuySheetView("10", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms);
   assert.deepEqual(ten.balances, { SUI: "140.10", USDC: "1,930.12" });
   assert.deepEqual([ten.low, ten.note, ten.receipt], [false, null, { each: "$36.20", left: "14" }]);
+  const rich = quickBuySheetView("10", { pay: "sui", percents: DEFAULT_PERCENTS }, { sui: { units: 9_876_543_210, usd: 1 }, usdc: { units: 1_235_999, usd: 1 } }, atoms);
+  assert.deepEqual(rich.balances, { SUI: "9.87B", USDC: "1.23M" }, "a short balance never says more than is there");
   assert.deepEqual(quickBuySheetView("", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms).note, { text: "Enter an amount.", low: false });
   assert.equal(quickBuySheetView("", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms).receipt, null);
   const short = quickBuySheetView("200", { pay: "sui", percents: DEFAULT_PERCENTS }, wallet, atoms);

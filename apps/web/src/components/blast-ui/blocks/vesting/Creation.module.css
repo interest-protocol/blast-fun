@@ -267,6 +267,8 @@
   height: 1rem;
   flex: none;
 }
+.helpLine { min-block-size: 1.25rem; }
+
 .ownWallet {
   color: var(--ink);
   font-weight: 550;

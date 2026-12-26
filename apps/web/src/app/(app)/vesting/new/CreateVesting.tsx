@@ -838,7 +838,7 @@ function CustomReleases({ form }: Readonly<{ form: CreationForm }>) {
           onClick={split}
           type="button"
         >
-          Split equally
+          Make amounts equal
         </KitButton>
       </div>
       <div className={createStyles.allocation}>

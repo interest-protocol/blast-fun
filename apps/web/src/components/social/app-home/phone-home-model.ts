@@ -99,8 +99,12 @@ export function payAtoms(amount: string, pay: QuickPay): bigint | null {
 /** A balance as the Quick buy sheet shows it: grouped, two decimals ("1,930.12"). */
 const units = (value: number) => value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Two balances share one line, so a million and more is short: "1.23M". */
-const shortUnits = (value: number) => value >= 1_000_000 ? kfmt(value) : units(value);
+/** Two balances share one line, so a million and more is short: "1.23M". Rounded down: never more than is there. */
+const shortUnits = (value: number) => {
+  if (value < 1_000_000) return units(value);
+  const step = value < 1e9 ? 1e4 : 1e7;
+  return kfmt(Math.floor(value / step) * step);
+};
 
 /**
  * A balance in atoms as a bolt says it. Two decimals everywhere else would turn a real holding into

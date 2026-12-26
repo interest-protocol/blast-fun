@@ -92,8 +92,8 @@ function FieldHelp({ id, own, help, permanent, finding }: Readonly<{ id: string;
     {own ? <p className={styles.ownWallet}>Your wallet · {own}</p> : null}
     <PermanentNotice id={id} title={permanent}>{help}{lookup}</PermanentNotice>
   </>;
-  if (!own && !help && !lookup) return null;
-  return <p id={id}>
+  // The line keeps its place, so finding a name or your own wallet moves nothing below.
+  return <p className={styles.helpLine} id={id}>
     {own ? <span className={styles.ownWallet}>Your wallet · {own}</span> : null}
     {own && help ? ". " : null}{help}{lookup}
   </p>;
