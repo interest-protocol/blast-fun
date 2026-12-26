@@ -15,6 +15,7 @@ import { rankPoolSwaps, rankPoolTraders } from "#web/components/blast-ui/blocks/
 import { PoolTraders } from "#web/components/blast-ui/blocks/coin/PoolTraders.tsx";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
 import { WorkspaceDataUnavailable } from "#web/components/social/blast-mode/workspace/live-read.ts";
+import { shouldRetry } from "#web/lib/query/client.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -79,6 +80,8 @@ function useHolderTheses(coinType: string) {
     queryKey: [...queryKeys.home.all, "holder-theses", coinType],
     queryFn: ({ signal }) => fetchCoinHolders(coinType, signal, { why: true, limit: HOME_HOLDERS_MAX }),
     staleTime: 30_000,
+    // A coin whose holders nobody counts has its answer at once.
+    retry: (failures, error) => !(error instanceof WorkspaceDataUnavailable) && shouldRetry(failures, error),
   }, useAppQueryClient());
 }
 

@@ -45,7 +45,7 @@ function RecordedHighFigure({ high }: Readonly<{ high: RecordedHigh }>) {
 }
 
 /**
- * The day's volume and the holders stand on every coin: with no figure they hold their place with a dash, or with `pending`
+ * The day's volume and the holders stand on every coin but a major, which has no such row: with no figure they hold their place with a dash, or with `pending`
  * while the read that could answer is out. The high comes last and leaves no hole, so a coin that can have none has no label.
  */
 export function CoinHeaderFactRow({ facts, coinType, high, price, tradeId, pending }: Readonly<{

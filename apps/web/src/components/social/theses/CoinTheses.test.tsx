@@ -185,8 +185,9 @@ test("no theses at all is one sentence under the box", async (t) => {
 
 // This fails if a coin whose holders nobody counts (SUI) reads as broken: its holders are a 404, its theses an empty list.
 test("a coin without counted holders has no theses yet, and an outage of its holders still says so", async (t) => {
-  const { container } = await tab(t, { theses: { body: thesisFeed([]) }, holders: refused("not_found", 404) });
+  const { container, count } = await tab(t, { theses: { body: thesisFeed([]) }, holders: refused("not_found", 404) });
   await waitFor(() => /No theses yet/.test(text(container)), "the empty list");
+  assert.equal(count("holders"), 1, "the first answer is final");
   assert.equal(container.querySelector("[role=alert]"), null);
   const down = await tab(t, { theses: { body: thesisFeed([]) }, holders: { status: 503, body: null } });
   await waitFor(() => /Theses did not load/.test(text(down.container.querySelector("[role=alert]"))), "the failure");
