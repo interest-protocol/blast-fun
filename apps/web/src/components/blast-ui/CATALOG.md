@@ -1597,7 +1597,7 @@ The press under a coin's list that brings rows the page does not have yet.
 | --- | --- | --- |
 | `coin-history-more` | More rows available | both |
 | `coin-history-loading` | Loading another page | both |
-| `coin-history-retry` | Retry older trades | both |
+| `coin-history-retry` | Try older trades again | both |
 
 ### HolderResults
 
@@ -2424,7 +2424,7 @@ Home's Search launcher and centered results dialog.
 
 [blocks/home/desktop/PresaleDetails.tsx](blocks/home/desktop/PresaleDetails.tsx) · examples [blocks/home/desktop/PresaleDetails.example.tsx](blocks/home/desktop/PresaleDetails.example.tsx) · `/dev/ui#blocks/home/desktop/PresaleDetails`
 
-A coin still raising has no market to read, so its preview answers what a backer asks: will it fill, is the price good, and who can sell on me.
+A coin still raising has no market to read, so its preview answers what a backer asks: will it fill, what will I hold, and who is in.
 
 | Example | Title | Frame |
 | --- | --- | --- |
