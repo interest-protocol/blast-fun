@@ -1,5 +1,6 @@
 import { SOCIAL_PAGE_PATHS } from "@blast/core/lib/social-page-routes.ts";
 import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/accounts.ts";
+import { TRADE_PAGE_BUILT } from "#web/lib/site.ts";
 
 /**
  * The shell's navigation (FEATURE-MAP §0.1, §1.2, §1.5): which item a path
@@ -9,12 +10,14 @@ import { SOCIAL_CALLSIGN_PATTERN } from "@blast/core/modules/social/contracts/ac
  * HTML and the browser's render agree.
  */
 
-export type ShellNavKey = "home" | "launch" | "leaderboard" | "vesting" | "airdrop" | "alerts" | "profile";
+export type ShellNavKey = "home" | "trade" | "launch" | "leaderboard" | "vesting" | "airdrop" | "alerts" | "profile";
 
 /** The tools behind the rail's More and in the phone's Profile menu. */
 export const VESTING_PATH = "/vesting";
 export const HISTORY_PATH = "/history";
 export const AIRDROP_PATH = "/airdrop";
+/** The trade page, or null in a build without it (`pageExtensions` in the Next config): the menus then open the swap window. */
+export const TRADE_PATH = TRADE_PAGE_BUILT ? "/trade" : null;
 
 export const ABANDONED_NAVIGATION_MS = 15_000;
 
@@ -62,6 +65,7 @@ export function profileCallsignOf(pathname: string): string | null {
 export function shellNavKeyFor(pathname: string | null, ownCallsign: string | null): ShellNavKey | null {
   if (!pathname) return null;
   if (isHomePath(pathname)) return "home";
+  if (pathname === TRADE_PATH) return "trade";
   if (pathname === VESTING_PATH || pathname.startsWith(`${VESTING_PATH}/`)) return "vesting";
   if (pathname === HISTORY_PATH) return "profile";
   if (pathname === AIRDROP_PATH) return "airdrop";
@@ -96,6 +100,7 @@ export const {
 } = SOCIAL_PAGE_PATHS;
 const PAGE_LABELS: ReadonlyMap<string, string> = new Map([
   [HOME_PATH, "Home"],
+  ["/trade", "Trade"],
   [NOTIFICATIONS_PATH, "Signals"],
   [LEADERBOARD_PATH, "Leaderboard"],
   [CLAIMS_PATH, "Claims"],

@@ -66,3 +66,11 @@ test("an account failure exposes retry without opening a stale wallet or sign-in
     assert.equal(phone.querySelector('[data-header-sign-in], [aria-haspopup="dialog"]'), null);
   }
 });
+
+test("the second slot opens the trade page where there is one, and the swap window everywhere else", () => {
+  const bar = (tradeHref: string | null) => new JSDOM(renderToString(
+    <PhoneTabBar current="trade" homeHref="/" launchHref="/launch" onSearch={() => {}} onSwap={() => {}} profile={null} searchHref="/search" tradeHref={tradeHref} />,
+  )).window.document.querySelector("nav")!.children[1]!;
+  assert.deepEqual([bar("/trade").getAttribute("aria-label"), bar("/trade").getAttribute("href"), bar("/trade").getAttribute("aria-current")], ["Trade", "/trade", "page"]);
+  assert.deepEqual([bar(null).getAttribute("aria-label"), bar(null).tagName, bar(null).getAttribute("aria-haspopup")], ["Swap", "BUTTON", "dialog"]);
+});

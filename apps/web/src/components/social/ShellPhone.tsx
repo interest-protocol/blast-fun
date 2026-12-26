@@ -6,7 +6,7 @@ import { usePhoneTicker } from "./app-home/use-phone-ticker.tsx";
 import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 
 import { PendingPhoneFrame } from "#web/components/blast-ui/AppShell.tsx";
-import { LAUNCH_PATH } from "#web/components/blast-ui/nav.ts";
+import { LAUNCH_PATH, TRADE_PATH } from "#web/components/blast-ui/nav.ts";
 import { useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
 import { usePresetPrefs } from "#web/components/blast-ui/use-preset-prefs.tsx";
 import { PhoneFrame, QuickBuySheet } from "./app-home/PhoneFrame";
@@ -17,11 +17,18 @@ import { usePayBalances } from "./app-home/use-home-rows";
 import { useQuickBuy } from "./app-home/use-quick-buy";
 import { WalletHost } from "./app-home/wallet";
 
+type PhoneTab = "launch" | "trade" | null;
+
+function tabOf(pathname: string | null): PhoneTab {
+  if (pathname === LAUNCH_PATH) return "launch";
+  return pathname !== null && pathname === TRADE_PATH ? "trade" : null;
+}
+
 /** Reserve the phone slots during hydration. Desktop never subscribes to phone data. */
 export function ShellPhone({ trading }: Readonly<{ trading: boolean }>) {
   const phone = useOnPhone();
   const pathname = usePublicPathname();
-  const current = pathname === LAUNCH_PATH ? "launch" : null;
+  const current = tabOf(pathname);
   // A coin page has its own strip of recent coins and its own live trades.
   const strip = !pathname?.startsWith("/coin/");
   const run = useShellActions();
@@ -37,7 +44,7 @@ function ShellTicker() {
   return usePhoneTicker({ nowMs, live: true }).ticker;
 }
 
-function PhoneControls({ current, trading, strip }: Readonly<{ current: "launch" | null; trading: boolean; strip: boolean }>) {
+function PhoneControls({ current, trading, strip }: Readonly<{ current: PhoneTab; trading: boolean; strip: boolean }>) {
   const run = useShellActions();
   const [quick] = usePresetPrefs();
   const quickBuys = useQuickBuys();

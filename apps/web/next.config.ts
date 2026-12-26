@@ -13,13 +13,18 @@ import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.t
  */
 const CATALOG_BUILD = process.env.BLAST_CATALOG_BUILD === "1";
 
+function isDevBuild(phase: string): boolean {
+  return phase === PHASE_DEVELOPMENT_SERVER || CATALOG_BUILD || (process.env.VERCEL === "1" && !deploymentIdentity(process.env).production);
+}
+
 function withDevPages(phase: string): readonly string[] {
-  const devBuild = phase === PHASE_DEVELOPMENT_SERVER || CATALOG_BUILD || (process.env.VERCEL === "1" && !deploymentIdentity(process.env).production);
-  return devBuild ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"];
+  return isDevBuild(phase) ? ["tsx", "ts", "jsx", "js", "dev.tsx"] : ["tsx", "ts", "jsx", "js"];
 }
 
 const nextConfig = (phase: string): NextConfig => ({
   pageExtensions: [...withDevPages(phase)],
+  // The menus link to `/trade` only in a build that has the page. Drop this once production has it too.
+  env: { NEXT_PUBLIC_TRADE_PAGE: isDevBuild(phase) ? "1" : "" },
   ...(CATALOG_BUILD ? { distDir: ".next-catalog" } : {}),
   reactCompiler: true,
   turbopack: {
