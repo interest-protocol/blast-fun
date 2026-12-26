@@ -74,7 +74,7 @@ import { holderReadOf, newestHolders } from "#web/components/social/bonding/coin
 import { cx, presaleSlots } from "./cx";
 import { answeredAt, marketPoll, statsRetrying, traderStatsPoll } from "./sale-market-poll";
 import { useCoinOpenedAt } from "./coin-opened-at.tsx";
-import { usePresalePoolRead } from "./presale-pool-read.ts";
+import { presaleDelayRead, usePresalePoolRead } from "./presale-pool-read.ts";
 import { createQuoteOf } from "@blast/core/web/contracts/create.ts";
 import { atomsText, NO_VALUE } from "@blast/core/web/format.ts";
 import { atLeastPow10, exactAtoms, shortFloorExact } from "@blast/core/web/exact-amount.ts";
@@ -740,8 +740,7 @@ function PresaleMarketPrice({ market, symbol, headline, activity, showCurrency, 
   const { currency, live, last, prices, caps, leads, priceEmpty, change } = headline;
   const quoteSymbol = prices.usd ? undefined : market.quote.symbol;
   const shown = currency?.pending ? null : live;
-  // The chart's own mark: a pool with no trade since its last change is up to date, though nothing proves its price past that change.
-  const delayed = usePriceDelay(market.coin_type, useChartPriceRead(chartedPoolKey(market.pool)));
+  const delayed = usePriceDelay(market.coin_type, presaleDelayRead(useChartPriceRead(chartedPoolKey(market.pool)), live, market.pool?.as_of_ms));
   const held = !shown && !currency?.pending && last != null;
   const timing = {
     pending: shown ? shown.behindFence === true : [held, currency?.pending, !priceEmpty].some(Boolean),

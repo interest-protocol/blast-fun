@@ -19,3 +19,10 @@ export function usePresalePoolRead(pool: HomeCoinMarket["pool"] | undefined): Ch
     return read.price === null ? null : { ...read, behindFence: true };
   }, [read, changedAt]);
 }
+
+/**
+ * The read the delay warning judges. A pool with no trade since its last change is up to date, though nothing proves
+ * its price past that change, so the chart's own mark counts there. A price from before the change is late.
+ */
+export const presaleDelayRead = (chart: ChartPriceRead | null, held: ChartPriceRead | null, changedAt: number | undefined): ChartPriceRead | null =>
+  chart !== null && chart.provenance.timestampMs === changedAt ? chart : held;
