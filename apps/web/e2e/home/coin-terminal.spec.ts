@@ -359,8 +359,12 @@ test("holders page to the last rank on demand, keep position and copy the full a
   const rows = holders.locator("tr[data-stat]");
   await rows.nth(49).waitFor({ state: "attached" });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const copy = rows.first().getByRole("button", { name: /Copy address/ });
-  assert.ok((await copy.boundingBox())!.height >= 44);
+  const copy = rows.first().getByRole("button", { name: /Copy wallet address/ });
+  await copy.scrollIntoViewIfNeeded();
+  assert.ok(await copy.evaluate(node => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    return [-21.5, 0, 21.5].every(dy => node.contains(document.elementFromPoint(left + width / 2, top + height / 2 + dy)));
+  }), "a finger has 44px of height to press Copy");
   await copy.click();
   await rows.first().getByRole("button", { name: "Copied" }).waitFor();
   assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^0x[0-9a-f]{64}$/);
