@@ -55,7 +55,7 @@ export function SellAllForm({ sold, kept, loading, onPick, unknown, phone = fals
           {kept.length > 0 || unknown?.keys.length ? (
             <li className={styles.group}>
               {kept.length > 0 ? "Kept" : null}
-              {unknown?.keys.length ? <UnknownPick {...unknown} locked={locked} /> : null}
+              {unknown?.keys.length ? <span className={styles.unknown}><UnknownPick {...unknown} locked={locked} /></span> : null}
             </li>
           ) : null}
           {kept.map(row)}
@@ -71,7 +71,7 @@ export function SellAllForm({ sold, kept, loading, onPick, unknown, phone = fals
 /** A press does nothing if the coins it names changed since it began: a price that comes in before it lifts can turn "Clear 1" into "Select 2". */
 function UnknownPick({ keys, picked, onPick, locked }: NonNullable<SellAllFormProps["unknown"]> & Pick<SellAllFormProps, "locked">) {
   const press = usePress(locked ? null : { kind: "trade", run: () => onPick(!picked) }, { asPressed: true, terms: keys.join() });
-  return <KitButton {...press} className={styles.unknown} disabled={locked} size="xs" variant="text">{picked ? "Clear" : "Select"} {keys.length} with unknown value</KitButton>;
+  return <KitButton {...press} disabled={locked} size="xs" variant="text">{picked ? "Clear" : "Select"} {keys.length} with unknown value</KitButton>;
 }
 
 type RowProps = Readonly<{ id: string }> & Omit<SellAllLine, "key"> & Pick<SellAllFormProps, "locked" | "onPick">;
