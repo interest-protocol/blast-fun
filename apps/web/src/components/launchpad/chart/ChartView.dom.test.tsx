@@ -512,7 +512,7 @@ async function checkTraderHelp(panel: Element, phone: boolean) {
     await act(async () => panel.querySelector<HTMLButtonElement>('[aria-label="Back to switches"]')!.click());
   } else {
     assert.ok(info?.hasAttribute("data-touch-guide"));
-    assert.equal(panel.querySelectorAll("label [data-side]").length, 8, "four choices show their buy and sell key; Smart Money shows why it is empty");
+    assert.equal(panel.querySelectorAll("label [data-side]").length, 8, "four choices show their buy and sell key");
   }
 }
 
@@ -583,29 +583,25 @@ for (const phone of [false, true]) test(`coin overlays open under Traders only o
     for (const name of ["Smart Money", "Whale"]) {
       assert.equal(panel.querySelector(`[role="switch"][aria-label="${name}"]`)?.getAttribute("aria-checked"), name === "Whale" ? "false" : "true", name);
     }
-    const smart = panel.querySelector('[role="switch"][aria-label="Smart Money"]')!.closest("[data-ui-row]")!;
-    // The read has no server here: its row keeps the two marks until the read fails, then says why nothing is drawn.
-    await waitFor(() => /Unavailable/.test(smart.textContent ?? ""), "the reason the group draws nothing");
+    // The read has no server here: its row waits for the answer, then leaves the menu.
+    await waitFor(() => !panel.querySelector('[aria-label="Smart Money"]') || null, "a group that can't be read is not offered");
     await checkTraderHelp(panel, phone);
     assert.equal(panel.querySelector('[aria-label="Dev"]')?.getAttribute("aria-checked"), "false");
     const choice = (name: string) => panel.querySelector<HTMLButtonElement>(`[role="switch"][aria-label="${name}"]`)!;
     const enabled = (name: string) => choice(name).getAttribute("aria-checked") === "true";
     const toggle = (name: string) => act(async () => choice(name).click());
     const bubbles = enabled("All traders");
-    for (const group of ["Smart Money", "Whale"]) {
-      const before = enabled(group);
-      await toggle(group);
-      assert.equal(enabled(group), !before, group);
-      assert.equal(enabled("All traders"), bubbles, "each group is its own switch");
-      assert.equal(panel.querySelector('[role="status"]'), null, "summaries stay in the guide");
-    }
-    assert.ok(!enabled("Smart Money") && enabled("Whale"));
+    await toggle("Whale");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "on");
+    assert.equal(enabled("All traders"), bubbles, "each group is its own switch");
+    assert.equal(panel.querySelector('[role="status"]'), null, "summaries stay in the guide");
     await act(async () => root.render(null));
     await render(false);
     const reopened = container.querySelector<HTMLButtonElement>('[aria-label="Overlays"]')!;
     await act(async () => reopened.click());
     panel = await waitFor(() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Dev"]')?.closest<HTMLElement>('[role="dialog"]'), "reopened filters");
-    assert.ok(!enabled("Smart Money") && enabled("Whale") && !enabled("Dev"), "each choice survives a reload");
+    assert.ok(!enabled("Dev"), "each choice survives a reload");
+    assert.equal(window.localStorage.getItem("blast.coin-chart.large-trades"), "on");
     const done = [...panel.querySelectorAll("button")].find(b => phone ? b.textContent === "Done" : b.getAttribute("aria-label") === "Close")!;
     await act(async () => done.click());
     assert.equal(reopened.getAttribute("aria-expanded"), "false");

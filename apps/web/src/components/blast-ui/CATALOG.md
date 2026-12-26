@@ -1000,6 +1000,7 @@ The board's on/off control (`.k-sw`): a native `button` with `role="switch"` fro
 | `switch-on` | On | both |
 | `switch-settings` | Settings row (Sound mixer) | both |
 | `switch-sound-sm` | Small, on (Sound) | desktop |
+| `switch-menu-xs` | Extra small, on (chart Overlays) | both |
 | `switch-busy` | Saving | both |
 | `switch-disabled` | Unavailable | both |
 

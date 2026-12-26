@@ -235,9 +235,9 @@ test("opt in once, read the routed history and clear the study with the same swi
     assert.match(toggle.getAttribute("aria-description") ?? "", /Avg buy .*\(2 trades\).*Avg sell .*\(2 trades\).*From trades since Dec 3, 2026/,
       "the pool's newest whales, small ones too, and the older big buy; one in both lists counts once, and one paid in an unknown coin has no price here");
     await act(async () => root.render(withQueryClient(client, <Study pool={pool} priced={false} />)));
-    assert.match(toggle.getAttribute("aria-description") ?? "", /Averages unavailable/);
-    assert.doesNotMatch(toggle.getAttribute("aria-description") ?? "", /None of the last|No trades|Last 0/);
-    await act(async () => toggle.click());
+    assert.equal(host.querySelector('[aria-label="Whale"]'), null, "trades nobody can price leave no row that does nothing");
+    await act(async () => root.render(withQueryClient(client, <Study pool={pool} />)));
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Whale"]')!.click());
     assert.equal(host.querySelector("output")?.textContent, "");
     assert.equal(localStorage.getItem("blast.coin-chart.large-trades"), "off");
   } finally {
@@ -266,7 +266,7 @@ test("Smart Money and Whale read their own trades once and switch independently"
   try {
     await render();
     await act(async () => settleQueries(client));
-    assert.ok([...host.querySelectorAll('[role="switch"]')].every(control => control.classList.contains("sm")), "a full-size switch is as tall as a desktop row, so it touches the next one");
+    assert.ok([...host.querySelectorAll('[role="switch"]')].every(control => control.classList.contains("xs")), "a larger switch is as tall as a desktop row, so it touches the next one");
     assert.equal(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-checked"), "true", "Smart Money starts on at desktop widths");
     assert.equal(host.querySelector('[aria-label="Whale"]')?.getAttribute("aria-checked"), "false");
     assert.equal(output(), "Smart Money buy,Smart Money sell");
@@ -294,7 +294,7 @@ test("Smart Money and Whale read their own trades once and switch independently"
   }
 });
 
-test("Smart Money says it is unavailable when its list cannot be read, and Whale still draws", async () => {
+test("Smart Money leaves the menu and its guide when its list cannot be read, and Whale still draws", async () => {
   const pool = CETUS.trades[0].pool_key;
   const restore = serveTape([], undefined, () => new Response(null, { status: 503 }));
   const host = document.createElement("div");
@@ -306,8 +306,11 @@ test("Smart Money says it is unavailable when its list cannot be read, and Whale
     await act(async () => root.render(withQueryClient(client, <Study pool={pool} />)));
     await act(async () => settleQueries(client));
     assert.equal(host.querySelector("output")?.textContent, "Whale buy,Whale sell");
-    assert.match(host.querySelector('[aria-label="Smart Money"]')?.getAttribute("aria-description") ?? "", /^Top 50 by net realized profit on Blast, in profit only\. · Averages unavailable/, "the rule is said without the list");
+    assert.equal(host.querySelector('[aria-label="Smart Money"]'), null);
+    assert.doesNotMatch(host.textContent ?? "", /navailable/);
     assert.match(host.querySelector('[aria-label="Whale"]')?.getAttribute("aria-description") ?? "", /Avg buy/);
+    await act(async () => root.render(withQueryClient(client, <Study pool={pool} info />)));
+    assert.doesNotMatch(host.textContent ?? "", /Smart Money|navailable/);
   } finally {
     await act(async () => root.unmount());
     restore();

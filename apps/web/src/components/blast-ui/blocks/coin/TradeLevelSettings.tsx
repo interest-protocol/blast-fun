@@ -107,7 +107,6 @@ function whaleReach(result: Summary | null, settled: boolean): LevelReach {
 
 function levelMessage(status: LevelStatus) {
   if (status.loading) return null;
-  if (!status.ready) return "Averages unavailable";
   return status.levels.length ? null : status.none;
 }
 
@@ -121,18 +120,21 @@ function noneOf(sample: number) {
 }
 
 function describeLevels(status: LevelStatus) {
-  const { levels, loading, ready, reach, none, sample } = status;
+  const { levels, loading, reach, none, sample } = status;
   if (loading) return reach;
-  if (!ready) return "Averages unavailable";
   if (!levels.length) return sample === undefined ? none : noneOf(sample);
   const details = levels.map(level => "Avg " + level.side + " " + level.label + " (" + tradeCount(level.count) + ")");
   return [...details, sample ? "Last " + tradeCount(sample) : reach].join(" · ");
 }
 
 /** Why a group that is on draws nothing; null when it draws, or its trades are still loading. Short: it shares one line with the group's name and switch. */
-function emptyNote({ levels, loading, ready, noneShort }: LevelStatus) {
-  if (loading || levels.length) return null;
-  return ready ? noneShort : "Unavailable";
+function emptyNote({ levels, loading, noneShort }: LevelStatus) {
+  return loading || levels.length ? null : noneShort;
+}
+
+/** A group that is on and could not be read has nothing to offer, so its row is left out until a later read brings it. One that is off was never read. */
+function readable(on: boolean, { loading, ready }: LevelStatus) {
+  return !on || loading || ready;
 }
 
 function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; title: ChoiceTitle; hint: string; setting: Toggle; info: boolean }) {
@@ -148,7 +150,7 @@ function Choice({ title, hint, setting, info, status }: { status?: LevelStatus; 
       {note ? <span className={styles.none}>{note}</span> : <KeyPair title={title} />}
     </label>
     <HoverTip inPanel say={keyNames[title].join(" · ")} hint={description}>
-      <Switch size="sm" id={id} aria-label={title} aria-description={spoken} checked={setting.on} onCheckedChange={setting.toggle} />
+      <Switch size="xs" id={id} aria-label={title} aria-description={spoken} checked={setting.on} onCheckedChange={setting.toggle} />
     </HoverTip>
   </div>;
 }
@@ -160,7 +162,7 @@ function LineChoice({ line, info }: Readonly<{ line: KeyLine; info: boolean }>) 
     <label htmlFor={id}><HoverTip inPanel say={line.label} hint={line.hint}><strong>{line.label}</strong></HoverTip>
       <span className={styles.signs} aria-hidden="true"><span className={styles.sign} data-side="line"><span className={styles.line} /></span></span>
     </label>
-    <Switch size="sm" id={id} aria-label={line.label} aria-description={line.hint} checked={line.on} onCheckedChange={line.toggle} />
+    <Switch size="xs" id={id} aria-label={line.label} aria-description={line.hint} checked={line.on} onCheckedChange={line.toggle} />
   </div>;
 }
 
@@ -190,10 +192,14 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, place,
   const sample = groups?.smart.on ? result?.sample : whaleStatus.sample;
   const whale = { on, toggle };
   return <div className={styles.tradeLevels}>
-    {groups && <Choice info={info} title="Smart Money" setting={groups.smart} status={smartStatus} hint={signalDetail("Smart Money", place, rule)} />}
-    {info && groups?.smart.on && <SummaryRow {...smartStatus} />}
-    <Choice info={info} title="Whale" status={whaleStatus} setting={whale} hint={signalDetail("Whale", place)} />
-    {info && on && <SummaryRow {...whaleStatus} />}
+    {groups && readable(groups.smart.on, smartStatus) && <>
+      <Choice info={info} title="Smart Money" setting={groups.smart} status={smartStatus} hint={signalDetail("Smart Money", place, rule)} />
+      {info && groups.smart.on && <SummaryRow {...smartStatus} />}
+    </>}
+    {readable(on, whaleStatus) && <>
+      <Choice info={info} title="Whale" status={whaleStatus} setting={whale} hint={signalDetail("Whale", place)} />
+      {info && on && <SummaryRow {...whaleStatus} />}
+    </>}
     {info && (on || groups?.smart.on) && <AveragesNote pending={pending} sample={sample} />}
   </div>;
 }

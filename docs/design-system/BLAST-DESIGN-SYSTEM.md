@@ -547,7 +547,8 @@ hand-rolls them.
 - **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
   check or knob, from the 2026-12-02 boards. Features never restyle a native
   checkbox with `accent-color`. The whole label is the 44px target. `Switch`
-  is 56 × 32 in sheets and popovers and 44 × 26 (`size="sm"`) in the bottom bar.
+  is 56 × 32 in sheets and popovers, 44 × 26 (`size="sm"`) in the bottom bar
+  and 32 × 20 (`size="xs"`) in the chart's Overlays and Indicators menus.
 
 ESLint `blast-ui/shared-patterns` enforces these for production TSX:
 - no raw `.k-seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;
