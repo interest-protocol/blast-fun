@@ -124,7 +124,9 @@
 }
 .step .count {
   margin: 0.125rem 0 0.5rem;
-  /* Holds the "as of" line's place so every step keeps its height. */
+}
+/* One old figure on the podium: every step keeps its line's place, so all three keep their height. */
+.stands:has(.asOf) .step .count {
   min-block-size: 1rem;
 }
 .stand[data-place="1"] .step {

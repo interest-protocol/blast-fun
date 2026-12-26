@@ -145,10 +145,10 @@ test("ranks accounts all time, with the podium, holdings and a dated stale figur
   assert.match(host.querySelector('[data-stat="c:quiet"]')!.textContent!, /No coins/, "an account without coins says so, never an empty place");
   assert.equal(solstice.querySelector("strong")?.getAttribute("title"), "+$123,456.78");
   assert.equal(solstice.querySelector('small[title^="As of"]'), null);
-  const age = (key: string) => host.querySelector(`[data-stat="c:${key}"] small[title^="As of"]`)!;
-  assert.equal(age("blezzed").textContent, "2h ago");
-  assert.equal(age("nightowl").textContent, "1d ago");
-  assert.equal(age("nightowl").getAttribute("title"), "As of Dec 13, 08:00 UTC");
+  const age = (key: string) => host.querySelector(`[data-stat="c:${key}"] small[title^="As of"]`);
+  assert.equal(age("blezzed"), null, "hours say nothing: the figure comes up to date by itself");
+  assert.equal(age("nightowl")!.textContent, "1d ago");
+  assert.equal(age("nightowl")!.getAttribute("title"), "As of Dec 13, 08:00 UTC");
   const loss = host.querySelector('[data-stat="c:rekt"] strong')!;
   assert.equal(loss.getAttribute("title"), "−$1,230.75");
   assert.match(loss.className, /loss/);
