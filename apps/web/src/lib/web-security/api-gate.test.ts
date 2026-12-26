@@ -278,6 +278,9 @@ test("the cookie exemptions admit only the expected routes, methods and headers"
     "receipt-image",
   );
   assert.equal(exempt(api(`/api/presale/receipts/${sale}/image`)), "refuse");
+  assert.equal(exempt(api(`/api/v1/lst/receipts/${sale}/image`)), "lst-receipt-image");
+  assert.equal(exempt(api(`/api/v1/lst/receipts/${sale}/image`, { method: "POST" })), "refuse");
+  assert.equal(exempt(api(`/api/v1/lst/receipts/${sale}`)), "refuse");
 
   const key = { "x-blast-api-key": `blast_ak_${"A".repeat(43)}` };
   assert.equal(
@@ -378,6 +381,7 @@ test("the cookie exemptions admit only the expected routes, methods and headers"
       "vercel-cron",
       "reward-manifest",
       "receipt-image",
+      "lst-receipt-image",
       "presale-agent-key",
       "wallet-metadata",
       "og-image",
@@ -781,6 +785,7 @@ const WIRED: ReadonlyArray<readonly [RateBucket, string]> = [
     "mission_control_card_image",
     "modules/mission-control/card-images/public-runtime.ts",
   ],
+  ["lst_receipt_image", "modules/lst-receipts/route.ts"],
   // Review L3 to L6: the lows' buckets.
   ["wallet_ip", "lib/web-security/rate-limits.ts"],
   ["social_auth_failure", "modules/social/route-kit/route.ts"],
@@ -822,7 +827,7 @@ test("every bucket WP3 added is counted by its route", () => {
     ...SOCIAL_RATE_BUCKETS,
   ]) {
     if (
-      /^(web_gate|launchpad_(search|discovery|theses_read)|mission_control_|presale_(bridge_status|allowlist_read|sponsor_(ip|global|exec_ip|exec_global))|social_(read_|trade_quote_anon|me_read))/.test(
+      /^(web_gate|launchpad_(search|discovery|theses_read)|mission_control_|lst_|presale_(bridge_status|allowlist_read|sponsor_(ip|global|exec_ip|exec_global))|social_(read_|trade_quote_anon|me_read))/.test(
         bucket,
       )
     ) {

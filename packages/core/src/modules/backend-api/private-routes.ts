@@ -10,6 +10,7 @@ import { SOCIAL_CREATE_PRIVATE_ROUTES } from "./private/social-create-contracts.
 import { SOCIAL_LAUNCH_PRIVATE_ROUTES } from "./private/social-launch-contracts.ts";
 import { FINANCIAL_PRIVATE_ROUTES } from "./private/financial-contracts.ts";
 import { SOCIAL_TRADES_PRIVATE_ROUTES } from "./private/social-trades-contracts.ts";
+import { LST_RECEIPT_PRIVATE_ROUTES } from "./private/lst-receipt-contracts.ts";
 import { PRESALE_RECEIPT_PRIVATE_ROUTES } from "./private/presale-receipt-contracts.ts";
 import { SOCIAL_SALES_PRIVATE_ROUTES } from "./private/social-sales-contracts.ts";
 import { SOCIAL_PROFILE_EDIT_PRIVATE_ROUTES } from "./private/social-profile-edit-contracts.ts";
@@ -142,6 +143,7 @@ export const PRIVATE_ROUTES: readonly PrivateRouteContract[] = Object.freeze([
   ...SOCIAL_LAUNCH_PRIVATE_ROUTES,
   ...FINANCIAL_PRIVATE_ROUTES,
   ...SOCIAL_TRADES_PRIVATE_ROUTES,
+  ...LST_RECEIPT_PRIVATE_ROUTES,
   ...PRESALE_RECEIPT_PRIVATE_ROUTES,
   ...SOCIAL_SALES_PRIVATE_ROUTES,
   ...SOCIAL_PROFILE_EDIT_PRIVATE_ROUTES,

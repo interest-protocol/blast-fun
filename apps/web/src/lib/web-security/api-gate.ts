@@ -86,6 +86,12 @@ export const API_GATE_EXEMPTIONS: readonly ApiGateExemption[] = Object.freeze<Ap
     why: "Share image fetched by X, Telegram and other unfurlers.",
   },
   {
+    name: "lst-receipt-image",
+    methods: READ,
+    path: new RegExp(`^/api/v1/lst/receipts/${SEGMENT}/image$`),
+    why: "The deposit receipt's on-chain Display points wallets and explorers here.",
+  },
+  {
     name: "presale-agent-key",
     methods: ["POST"],
     path: /^\/api\/presale\/allowlists$/,

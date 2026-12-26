@@ -58,6 +58,7 @@ export const WEB_ROUTE_RATE_BUCKETS = [
   "launchpad_wallet_launches",
   "launchpad_theses_read",
   "mission_control_card_image",
+  "lst_receipt_image",
 ] as const;
 
 export type WebRouteRateBucket = (typeof WEB_ROUTE_RATE_BUCKETS)[number];
@@ -468,6 +469,9 @@ const WEB_ROUTE_RATE_POLICIES: Readonly<Record<WebRouteRateBucket, RatePolicy>> 
   // addresses, so the budget is generous; non-canonical URLs are redirected
   // before they count.
   mission_control_card_image: singleWindow("mission_control_card_image", "ip", [{ limit: 300, windowSeconds: 60 }]),
+  // A deposit receipt's live picture. Wallets fetch it for many holders through
+  // shared image proxies, and a waiting receipt is never cached.
+  lst_receipt_image: singleWindow("lst_receipt_image", "ip", [{ limit: 300, windowSeconds: 60 }]),
 });
 
 function presalePolicy(
