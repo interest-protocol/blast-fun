@@ -619,14 +619,15 @@ for (const frame of FRAMES) {
     const moon = home.row("MOON");
     await moon.waitFor();
     await stub.tick({ symbol: "MOON", holders: 321, volume: 723 });
-    await expectHolders(moon, frame, 321, 281);
+    // Growth comes with Home's read only: the release of 24 December (#1606) kept the live servers' older lane format.
+    await expectHolders(moon, frame, 321);
     await moon.locator('[title="24h volume: $723"]').waitFor();
     const cap = await stub.tick({ symbol: "MOON", capPct: 20, marketOnly: true });
     await eventually(async () => {
       const shown = marketCap(await rowText(moon));
       return shown !== undefined && Math.abs(shown - cap.cap) / cap.cap < 0.006;
     }, "the price-only update changes market cap");
-    await expectHolders(moon, frame, 321, 281);
+    await expectHolders(moon, frame, 321);
     await moon.locator('[title="24h volume: $723"]').waitFor();
 
     await home.context.setOffline(true);
@@ -1089,7 +1090,8 @@ for (const frame of FRAMES) {
     assert.ok(revealWallet);
     revealWallet();
     await home.page.getByRole("link", { name: /^0x77…7771 bought 0\.000000001 SUI of August/ }).waitFor();
-    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.01 AUG$/);
+    // No live server sends a trade's fee yet (release of 24 December, #1606), so the line leaves it out.
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", /^Cetus · .+ UTC$/);
     assert.equal(await line.getAttribute("class"), animation, "enriching the same buy keeps its ticker animation");
     assert.equal(await pop.count(), 0, "the second source did not flash the trade again");
     assert.ok(sendAggregateBuy);
@@ -1180,7 +1182,8 @@ for (const frame of FRAMES) {
     await ticker.waitFor();
     assert.ok(await ticker.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
       animation.effect?.getTiming().duration === 8_000)), "the visible buy has a progress line");
-    assert.match((await ticker.getAttribute("aria-description")) ?? "", /Trade fee 0\.003 SUI$/);
+    // No live server sends a trade's fee yet (release of 24 December, #1606), so the line leaves it out.
+    assert.match((await ticker.getAttribute("aria-description")) ?? "", /^\w+ \d+, \d\d:\d\d UTC$/);
 
     await stub.emitTrade({ symbol: "PICO", side: "sell", sui: 7 });
     await home.page.getByRole("link", { name: /sold Pico for 7 SUI/ }).waitFor();
