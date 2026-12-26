@@ -29,6 +29,7 @@ test("one person has one tint on every page: by callsign, with or without its @,
   const tone = personTone("kai");
   assert.equal(face({ name: "kai" }).tone, tone);
   assert.equal(face({ name: "@Kai" }).tone, tone);
+  assert.match(renderToStaticMarkup(<AvatarBall name="@Kai" />), />K</, "the letter is the name's, never the @");
   assert.equal(face({ name: "Kai Moreno", toneKey: "kai" }).tone, tone);
   assert.ok(renderToStaticMarkup(<Avatar accountId="kai" avatarUrl={null} />).includes(`data-tone="${tone}"`));
 });
@@ -37,7 +38,8 @@ test("every buyer tint's ink reads on a light page", () => {
   const board = readFileSync(new URL("../blast-ui.css", import.meta.url), "utf8");
   const ball = readFileSync(new URL("./AvatarBall.module.css", import.meta.url), "utf8");
   const inks = [...ball.matchAll(/buyer-\w+"\] .*--k-av-fg: var\((--[\w-]+)\)/g)].map(match => match[1]!);
-  assert.equal(inks.length, 6);
+  assert.equal(inks.length, 5);
+  assert.equal(new Set(inks).size, 5, "two people with different tints never look alike");
   // The ticker's own inks carry both values; the others are page inks, which every theme sets.
   for (const ink of inks) {
     if (ink.startsWith("--buyer-")) assert.match(board, new RegExp(`${ink}: light-dark\\(`), ink);

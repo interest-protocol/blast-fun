@@ -44,7 +44,7 @@ const EXAMPLE_VIEWER = { accountId: "kai", callsign: "kaimoreno", displayName: "
 /** The board's first frame: Mira's 37.5 SUI into Stone Cut. */
 export const BOARD_BUY: DesktopBuy = {
   id: "board-0",
-  who: { name: "Mira", tone: "buyer-rose" },
+  who: { name: "Mira", tone: "buyer-pink" },
   amount: "37.5 SUI",
   coin: { symbol: "STONE", name: "Stone Cut", tone: "cyan" },
   href: "#stone",

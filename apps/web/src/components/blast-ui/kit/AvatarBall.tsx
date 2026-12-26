@@ -5,10 +5,10 @@ import { WalletIcon } from "../Icons.tsx";
 import { useAvatarImage } from "../use-avatar-image.ts";
 import styles from "./AvatarBall.module.css";
 
-/** The six tints of people and wallets. A coin's are the tile's. */
-export type PersonTone = "buyer-pink" | "buyer-green" | "buyer-cyan" | "buyer-violet" | "buyer-gold" | "buyer-rose";
+/** The five tints of people and wallets, each one easy to tell from the others. A coin's are the tile's. */
+export type PersonTone = "buyer-pink" | "buyer-green" | "buyer-cyan" | "buyer-violet" | "buyer-gold";
 
-const PERSON_TONES: readonly PersonTone[] = ["buyer-pink", "buyer-green", "buyer-cyan", "buyer-violet", "buyer-gold", "buyer-rose"];
+const PERSON_TONES: readonly PersonTone[] = ["buyer-pink", "buyer-green", "buyer-cyan", "buyer-violet", "buyer-gold"];
 
 /** The one tint of a person, from their callsign, or of a wallet nobody is named for, from its whole address. "@Kai" and "kai" are one person. */
 export function personTone(key: string): PersonTone {
@@ -36,7 +36,7 @@ function bareWallet(name: string, toneKey = name): string | null {
 export type AvatarSize = "p" | "xs" | "sm" | "default" | "xl";
 
 export type AvatarBallProps = Readonly<{
-  /** The person's name or handle; its first character is the letter when there is no picture. An address shows the wallet sign. */
+  /** The person's name or handle; its first character after "@" is the letter when there is no picture. An address shows the wallet sign. */
   name: string;
   /** Their picture: an `https` URL (an X photo tries its original, then its 400 px size) or an inline raster. */
   src?: string | null;
@@ -79,7 +79,7 @@ export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, 
           ref={(element) => { if (element?.complete && element.naturalWidth === 0) failed(); }} />
       ) : wallet ? <WalletIcon /> : (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
-        <span>{[...name][0] ?? ""}</span>
+        <span>{[...name.replace(/^@/, "")][0] ?? ""}</span>
       )}
     </span>
   );
