@@ -69,7 +69,7 @@ import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, interv
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
-import { ChartTradesFrom, type TradesFrom } from "#web/components/charts/kline/sized-trades.ts";
+import { ChartHeardTrades, ChartTradesFrom, useHeardTrades, type TradesFrom } from "#web/components/charts/kline/sized-trades.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
 import { NO_VALUE, venueName } from "@blast/core/lib/format.ts";
@@ -835,9 +835,10 @@ function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewCon
   const levels = useTradeLevels({ expected: source.expected, pool, from: whalesFrom, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   const groups = levels?.result?.levels;
-  return <LevelControls value={levels}><ChartTradesFrom value={from}>
+  const heard = useHeardTrades(from);
+  return <LevelControls value={levels}><ChartTradesFrom value={from}><ChartHeardTrades value={heard}>
     <ChartLevels value={visible && groups?.length ? groups : null}>{children}</ChartLevels>
-  </ChartTradesFrom></LevelControls>;
+  </ChartHeardTrades></ChartTradesFrom></LevelControls>;
 }
 
 function useChartTraders(keepContext: boolean) {

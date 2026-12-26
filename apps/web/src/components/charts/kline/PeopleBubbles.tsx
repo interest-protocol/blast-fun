@@ -35,7 +35,7 @@ import type { Bar } from "./kline-model.ts";
 import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
-import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
+import { ChartHeardTrades, ChartTradesFrom, sizedPersonTrades, useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
 import { drawnNameBoxes, type KeyName } from "./level-study.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
@@ -136,8 +136,14 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const callsign = profile?.callsign;
   const mine = showOwn && own.size > 0;
   const any = wider || mine || (showDev && !!launch);
-  const tape = useMemo(() => any && coinTrades === null
-    ? personTrades(activity, deployer, quoteDecimals, quoteUsd) : [], [activity, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
+  const heard = useContext(ChartHeardTrades);
+  const pools = useContext(ChartTradesFrom)?.pools;
+  const tape = useMemo(() => {
+    if (!any || coinTrades !== null) return [];
+    // A page has a trade list or hears the stream itself, never both.
+    if (heard.length) return sizedPersonTrades({ trades: heard }, deployer, pools ?? [], { decimals: quoteDecimals, usd: quoteUsd });
+    return personTrades(activity, deployer, quoteDecimals, quoteUsd);
+  }, [activity, heard, pools, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
   const { trades: wide, sinceMs, waiting } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
   const recent = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
