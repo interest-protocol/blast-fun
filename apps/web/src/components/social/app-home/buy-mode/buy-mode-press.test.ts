@@ -376,6 +376,30 @@ test("a click made before a new amount was on screen buys neither amount, howeve
   assert.deepEqual(sent, ["cat buy 50"]);
 });
 
+test("however many times a coin that cannot be bought is clicked, it says why until the last click was read", () => {
+  for (const clicks of [1, 2, 3, 4, 5]) {
+    const { cat, click, sent, state, wait } = home();
+    state.buyBlocked = "Not enough SUI";
+    for (let each = 0; each < clicks; each += 1) {
+      wait(150);
+      click(cat.element, LEFT);
+    }
+    wait(1_500);
+    assert.deepEqual([sent, cat.says()], [[], "Not enough SUI"], `${clicks} clicks`);
+    wait(100);
+    assert.equal(cat.says(), null);
+  }
+});
+
+test("a click on words that no longer hold only takes them away", () => {
+  const { cat, click, sent, state } = home();
+  state.buyBlocked = "Not enough SUI";
+  click(cat.element, LEFT);
+  state.buyBlocked = undefined;
+  click(cat.element, LEFT);
+  assert.deepEqual([sent, cat.says()], [[], null]);
+});
+
 test("a click made on the words does not trade when the page hears it after they are gone", () => {
   const refused = home({ sellBlocked: SOLD_OUT });
   refused.click(refused.cat.element, RIGHT);
