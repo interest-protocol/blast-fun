@@ -1,6 +1,7 @@
 "use client";
 
 import clsx from "clsx";
+import { memo } from "react";
 
 import { Checkbox } from "../../../kit/Checkbox.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
@@ -41,13 +42,7 @@ export type SellAllFormProps = Readonly<{
 
 /** Every coin the trader could sell, ticked or not, over what they get for the ticked ones. */
 export function SellAllForm({ sold, kept, loading, onPick, phone = false, facts, locked, ...form }: SellAllFormProps) {
-  const row = (line: SellAllLine) => (
-    <li key={line.key}>
-      {line.picked === null
-        ? <div className={styles.stuck}><Coin line={line} /></div>
-        : <Checkbox checked={line.picked} disabled={locked} look="row" onCheckedChange={(picked) => onPick(line.key, picked)}><Coin line={line} /></Checkbox>}
-    </li>
-  );
+  const row = ({ key, ...line }: SellAllLine) => <Row {...line} id={key} key={key} locked={locked} onPick={onPick} />;
   return (
     <div className={clsx(styles.page, phone && styles.phone)}>
       {loading ? <SkeletonRows className={styles.list} count={Math.min(sold.length + kept.length, 8)} label="Reading prices" rowClassName={styles.waiting}><CoinWait /></SkeletonRows> : (
@@ -63,6 +58,20 @@ export function SellAllForm({ sold, kept, loading, onPick, phone = false, facts,
     </div>
   );
 }
+
+type RowProps = Readonly<{ id: string }> & Omit<SellAllLine, "key"> & Pick<SellAllFormProps, "locked" | "onPick">;
+
+/** Prices come one by one, and a wallet can hold hundreds of coins: only the row whose words changed is drawn again. */
+const Row = memo(function Row({ id, locked, onPick, ...rest }: RowProps) {
+  const coin = <Coin line={{ ...rest, key: id }} />;
+  return (
+    <li>
+      {rest.picked === null
+        ? <div className={styles.stuck}>{coin}</div>
+        : <Checkbox checked={rest.picked} disabled={locked} look="row" onCheckedChange={(picked) => onPick(id, picked)}>{coin}</Checkbox>}
+    </li>
+  );
+});
 
 function Coin({ line }: Readonly<{ line: SellAllLine }>) {
   const { symbol, name, logo, picked, gets, note, tone } = line;
