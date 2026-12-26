@@ -1,43 +1,17 @@
-.facts {
-  margin: 0;
-  padding: 1rem;
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 0.75rem 1.5rem;
-  align-items: baseline;
-}
+/* One card, as narrow as a sheet: what moves, what it costs, then the press. */
+.page { width: min(100%, 30rem); margin-inline: auto; }
+[data-blast-ui] .card { display: grid; gap: 1.25rem; padding: 1.25rem; border-radius: var(--rd-l); }
 
-.facts dt {
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
+.facts { display: grid; margin: 0; font-size: 0.875rem; line-height: 1.25rem; }
+.facts > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
+.facts > div + div { border-block-start: 1px solid var(--hair); }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; min-width: 0; font-weight: 500; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
-.facts dd {
-  margin: 0;
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
-}
+.facts > .hero { display: grid; justify-content: stretch; gap: 0.25rem; padding-block-end: 1rem; }
+.hero dd { font-size: 1.75rem; line-height: 2.25rem; font-weight: 700; text-align: start; }
 
-.hero {
-  font-size: 1.0625rem;
-  font-weight: 650;
-}
-
-.action {
-  display: grid;
-  gap: 0.75rem;
-  justify-items: start;
-  margin-top: 2rem;
-}
-
-.reason {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-
-.error {
-  margin: 0;
-  color: var(--down);
-  font-size: 0.8125rem;
-}
+.action { display: grid; gap: 0.75rem; }
+.reason, .error { margin: 0; font-size: 0.875rem; line-height: 1.25rem; text-align: center; }
+.reason { color: var(--ink-2); }
+.error { color: var(--down); }
