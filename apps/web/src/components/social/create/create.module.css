@@ -325,6 +325,9 @@
 :global([data-blast-ui]) .cr-cover-frame.has-cover .cr-safe-label { color: var(--on-pink); text-shadow: 0 1px 0.125rem var(--scrim); }
 :global([data-blast-ui]) .cr-cover-empty { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0.25rem; color: var(--ink); font-size: 0.8125rem; font-weight: 600; }
 :global([data-blast-ui]) .cr-cover-empty svg { inline-size: 1.5rem; block-size: 1.5rem; }
+/* Two lines are kept, so a refusal moves nothing under it. */
+:global([data-blast-ui]) .cr-cover-note { min-block-size: 2.5rem; margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.25rem; }
+:global([data-blast-ui]) .cr-cover-note[data-tone="bad"] { color: var(--down); }
 :global([data-blast-ui]) .cr-cover-busy { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); color: var(--on-pink); }
 
 /* A quieter line under a value: the rest of a split, after the share that matters. */
