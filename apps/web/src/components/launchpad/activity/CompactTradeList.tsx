@@ -82,7 +82,7 @@ function TraderAvatar({ profile, wallet, compact, tags }: Readonly<{ profile: Tr
       <span className={styles.faceTag}><AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size={compact ? "xs" : "sm"} decorative />{corner}</span>
     </IconButtonLink>;
   }
-  if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><span className={styles.faceTag}><UserIcon />{corner}</span></span>;
+  if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><span className={styles.faceTag}>{wallet ? <AvatarBall name={wallet} size={compact ? "xs" : "sm"} decorative /> : <UserIcon />}{corner}</span></span>;
   return <IconButtonLink size="lg" className={styles.traderFace} href={explorer.url} rel="noopener noreferrer" target="_blank" aria-label={explorer.label} title={explorer.label}>
     <span className={styles.faceTag}><AvatarBall name={wallet!} size={compact ? "xs" : "sm"} decorative />{corner}</span>
   </IconButtonLink>;

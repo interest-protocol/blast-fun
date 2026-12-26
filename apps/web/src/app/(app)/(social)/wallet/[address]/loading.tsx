@@ -21,8 +21,9 @@ export default function WalletLoading() {
     <ProfileBoard busy label="Wallet" identity={<ProfileIdentity
       avatar={<AvatarBall decorative tone="neutral" name="" size="xl" />}
       name={<SkeletonText>0x0000…0000</SkeletonText>}
-      byline="Sui wallet"
-      actions={["Copy", "Suiscan"].map(label => <KitButton className={toolbar.action} disabled key={label} size="lg" variant="line">{label}</KitButton>)}
+      // Whose wallet it is, and the explorer the viewer chose, are not known yet.
+      byline={<SkeletonText>Sui wallet</SkeletonText>}
+      actions={["Copy", "Suiscan"].map(label => <KitButton className={toolbar.action} disabled key={label} size="lg" variant="line"><SkeletonText>{label}</SkeletonText></KitButton>)}
     />}>
       <div className={styles.overview}>
         <ProfileRecordCard hidden={false} period={month} pnl={loading} />

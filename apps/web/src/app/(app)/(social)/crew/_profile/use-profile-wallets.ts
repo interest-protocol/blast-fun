@@ -36,7 +36,9 @@ function useChoice(addresses: readonly string[], read: Pick<ProfileWallets, "pen
   useListContent("profile:wallet", choice, choose, { restoreOnMount: true });
   // A wallet that was unlinked while the page is open falls back to all of them.
   const selected = addresses.length > 1 && addresses.includes(choice) ? choice : "";
-  return { addresses, selected, choose, scope: selected ? [selected] : addresses, choosing: unread && !!choice, ...read };
+  // Until the list answers, no list on the page may read another wallet than the one asked for.
+  if (unread && choice) return { ...read, addresses, selected: "", choose, scope: [], choosing: true, pending: true };
+  return { addresses, selected, choose, scope: selected ? [selected] : addresses, ...read };
 }
 
 /** Your linked wallets, the one in the header first. `first` is the one the page opens on. */

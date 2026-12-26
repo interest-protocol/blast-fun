@@ -19,5 +19,6 @@ test("a wallet nobody is named for shows one sign in one tint, however its addre
 });
 
 test("a person keeps their letter, also when their wallet picks the tint", () => {
-  for (const name of ["Kai", "0xDev", "0xdead"]) assert.equal(face({ name, toneKey: ADDRESS }).wallet, false, name);
+  assert.equal(face({ name: "0xdead…beef", toneKey: "kai" }).wallet, false, "a name that looks like an address");
+  for (const name of ["Kai", "0xDev", "0xdead", "0xdead…beef"]) assert.equal(face({ name, toneKey: ADDRESS }).wallet, false, name);
 });

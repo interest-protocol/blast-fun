@@ -80,7 +80,7 @@ function restoreTraversedLists(): boolean {
 function arrivedFrom(to: string): boolean {
   if (to === window.location.href) return true;
   const wallet = new URL(window.location.href).searchParams.get("wallet");
-  return !!wallet && new URL(to).pathname === walletPagePath(wallet);
+  return !!wallet && window.location.pathname.startsWith("/@") && new URL(to).pathname === walletPagePath(wallet);
 }
 
 /** Form-driven navigation uses the same contextual return path as a list link. */

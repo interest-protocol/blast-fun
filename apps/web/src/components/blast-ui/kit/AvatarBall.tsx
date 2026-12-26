@@ -21,13 +21,19 @@ export function buyerTone(key: string): BuyerTone {
   return BUYER_TONES[(Math.imul(hash, 2654435761) >>> 0) % BUYER_TONES.length]!;
 }
 
-/** A name that is only an address, whole or shortened: nobody is named for that wallet. */
-const BARE_WALLET = /^0x(?:[0-9a-f]{64}|[0-9a-f]+…[0-9a-f]+)$/i;
+/** An address, whole or shortened. */
+const ADDRESS_TEXT = /^(0x[0-9a-f]+)(?:…([0-9a-f]+))?$/;
 
-/** A wallet has one tint everywhere, from its whole address in lower case, whatever the place around it picks. */
-function walletTone(name: string, toneKey = name): BuyerTone | undefined {
-  const address = toneKey.toLowerCase();
-  return isSuiAddress(address) ? buyerTone(address) : undefined;
+/**
+ * The key of a wallet nobody is named for: the name is its address, whole or shortened, and `toneKey`
+ * says nobody else. One wallet has one tint everywhere, from its whole address in lower case.
+ */
+function bareWallet(name: string, toneKey = name): string | null {
+  const key = toneKey.toLowerCase();
+  const [, head, tail] = ADDRESS_TEXT.exec(name.toLowerCase()) ?? [];
+  if (!head) return null;
+  if (isSuiAddress(key)) return key === head || (tail && key.startsWith(head) && key.endsWith(tail)) ? key : null;
+  return tail && toneKey === name ? key : null;
 }
 
 /** `p` 20 (a face in a stack, cut from its surface), `xs` 24, `sm` 32, `default` 40, `xl` 64 px. */
@@ -64,8 +70,9 @@ const PLACE = { ticker: "tk-av", search: "sr-av" } as const;
 export function AvatarBall({ name, src, tone, toneKey, size = "default", empty, place, decorative }: AvatarBallProps) {
   // Each failure moves to the next candidate; once all failed the initial stays.
   const { image, onFailed: failed } = useAvatarImage(src);
-  const wallet = BARE_WALLET.test(name);
-  const tint = (wallet ? walletTone(name, toneKey) : undefined) ?? tone ?? tileTone(toneKey ?? name);
+  const wallet = bareWallet(name, toneKey);
+  // The ticker knows a wallet by its short name alone, and hands over the tint of its whole address.
+  const tint = wallet && (isSuiAddress(wallet) || !tone) ? buyerTone(wallet) : tone ?? tileTone(toneKey ?? name);
   const classes = ["k-av", size === "default" ? "" : size, place ? PLACE[place] : "", empty ? "empty" : "", styles.ball].filter(Boolean).join(" ");
   return (
     <span aria-hidden={decorative || undefined} className={classes} data-tone={empty ? undefined : tint}>
