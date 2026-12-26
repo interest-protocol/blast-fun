@@ -6,7 +6,7 @@ import { coinKeyForName } from "./coin-name.ts";
 const NOGAS = `0x${"eb".repeat(32)}`;
 
 /** A backend where `nogas` is bought: `bought` can change between two visits, as a purchase does. */
-function backend(bought: Record<string, string>, status = 200) {
+function backend(bought: Record<string, string>, status = 200, leftMs = 60_000) {
   const paths: string[] = [];
   return {
     paths,
@@ -18,7 +18,7 @@ function backend(bought: Record<string, string>, status = 200) {
         paths.push(pathname);
         const name = pathname.split("/").at(-1)!;
         const key = bought[name];
-        return Response.json({ offer: null, name: key ? { name, coin_key: key, ends_at_ms: Date.now() + 60_000 } : null }, { status });
+        return Response.json({ offer: null, name: key ? { name, coin_key: key, ends_at_ms: Date.now() + leftMs } : null }, { status });
       },
     },
   };
@@ -39,4 +39,8 @@ test("what cannot be a name asks the backend nothing, and a failed read is a mis
   for (const raw of ["no-gas", "0xabc", "%E0%A4%A", "a".repeat(21)]) assert.equal(await coinKeyForName(raw, read), null, raw);
   assert.deepEqual(paths, []);
   assert.equal(await coinKeyForName("nogas", read), null);
+});
+
+test("a name whose year is over opens nothing, also while the backend still shares its last answer", async () => {
+  assert.equal(await coinKeyForName("nogas", backend({ nogas: NOGAS }, 200, -1).read), null);
 });

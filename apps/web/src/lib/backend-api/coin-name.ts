@@ -5,7 +5,7 @@ import { cache } from "react";
 import { coinNameRead, coinNameSchema } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { boundedPageText, type BackendPageReadDependencies, readPrivateBackendPage } from "./private-page-read.ts";
 
-/** Only the name: a field a newer backend adds must not make the link a missing page. */
+/** Only the name and its end: a field a newer backend adds must not make the link a missing page. */
 const linkedCoin = coinNameRead.pick({ name: true }).strip();
 
 /**
@@ -25,7 +25,8 @@ export const coinKeyForName = cache(async (raw: string, dependencies?: BackendPa
   try {
     const response = await readPrivateBackendPage(`/api/launchpad/coin-names/${value}`, dependencies);
     const { name } = linkedCoin.parse(JSON.parse(await boundedPageText(response, 4_096, "Coin name read unavailable")));
-    return name?.coin_key ?? null;
+    // The backend may share its answer a moment past the name's end.
+    return name && name.ends_at_ms > Date.now() ? name.coin_key : null;
   } catch {
     // An unreadable name is a missing page, not a server error.
     return null;

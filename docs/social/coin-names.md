@@ -125,7 +125,9 @@ read cache, and the edge shares it like any public social read.
 - The availability check runs 400 ms after the buyer stops typing.
 - After paying, the buyer sees their name at once. Everyone else, and a
   removed name, catch up within about a minute (10 s backend cache plus the
-  edge's share window).
+  edge's share window). A page that
+  stays open reads its coin's name again after an hour at most, so after a revoke it can
+  still copy the old link until then.
 
 Added origin load per visible tab: at most one name read every 30 seconds
 while the page is open (React Query `staleTime`), absorbed by the edge cache.
