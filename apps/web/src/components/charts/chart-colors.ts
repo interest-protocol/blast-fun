@@ -18,7 +18,7 @@ type Channels = readonly [number, number, number];
 
 /** A computed colour's red, green and blue, 0 to 255: `rgb(…)`, or the `color(srgb …)` a mixed colour comes back as. Null for anything else. */
 export function channels(color: string): Channels | null {
-  const mixed = color.startsWith("color(srgb");
+  const mixed = /^color\(srgb /.test(color);
   if (!mixed && !color.startsWith("rgb")) return null;
   const [r, g, b] = (color.match(/[\d.]+(?:e-?\d+)?/g) ?? []).map((part) => Number(part) * (mixed ? 255 : 1));
   return r === undefined || g === undefined || b === undefined ? null : [r, g, b];
@@ -45,7 +45,7 @@ export function gridOn(ground: Channels, ink: Channels): string {
     const share = (from + to) / 2;
     if (contrastOf(mix(share), ground) < GRID_CONTRAST) from = share; else to = share;
   }
-  return `rgb(${mix(to).join(", ")})`;
+  return `#${mix(to).map((part) => part.toString(16).padStart(2, "0")).join("")}`;
 }
 
 /** What is painted behind `element`: the nearest solid background, or the page's. */

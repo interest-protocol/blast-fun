@@ -15,7 +15,7 @@ test("in every theme the grid is as faint, and words, lines and marks on the cha
   assert.ok(themes.size >= 14);
   for (const [theme, values] of themes) for (const name of GROUNDS) {
     const ground = colour(values, name);
-    const grid = contrastOf(channels(gridOn(parts(ground), parts(colour(values, "--ink"))))!, parts(ground));
+    const grid = contrastOf(parts(gridOn(parts(ground), parts(colour(values, "--ink")))), parts(ground));
     assert.ok(Math.abs(grid - GRID_CONTRAST) < .02, `${theme}: the grid on ${name} is ${grid.toFixed(3)}:1`);
     // Candles, price lines, rings, dollars and counts take the first two; axis numbers and level lines the third.
     for (const token of ["--coin-chart-up", "--coin-chart-down", "--muted"]) {
