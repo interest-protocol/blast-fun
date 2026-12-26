@@ -27,6 +27,10 @@ type Entry = {
   notify: Set<() => void>;
   subscription: MarketStreamSubscription | undefined;
   expiry: ReturnType<typeof setTimeout> | null;
+  /** When a late rate ends. */
+  until: number;
+  /** The tab is shown again: a late rate has at least its whole time from then. */
+  shown: () => void;
 };
 
 const NONE: StreamedRate = { usd: null, fresh: false, live: false };
@@ -62,15 +66,9 @@ function lapse(entry: Entry, left: number): void {
     return;
   }
   if (entry.expiry) clearTimeout(entry.expiry);
-  // Nobody reads a hidden tab, and its return wants the last rate: that has its whole time from then.
-  const end = () => {
-    if (document.visibilityState !== "hidden") return clear(entry);
-    const lapsed = entry.rate;
-    document.addEventListener("visibilitychange", () => {
-      if (entry.rate.late && entry.rate.usd === lapsed.usd && entry.readers > 0) lapse(entry, MAX_PRICE_LAG_MS);
-    }, { once: true });
-  };
-  entry.expiry = setTimeout(end, left);
+  entry.until = Date.now() + left;
+  // Nobody reads a hidden tab, and its return wants the last rate (`shown`).
+  entry.expiry = setTimeout(() => { if (document.visibilityState !== "hidden") clear(entry); }, left);
   publish(entry, { live: entry.rate.live, usd: entry.rate.usd, fresh: false, late: true });
 }
 
@@ -95,7 +93,9 @@ function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, carrie
 }
 
 function open(coin: string): Entry {
-  const entry: Entry = { readers: 0, rate: NONE, notify: new Set(), subscription: undefined, expiry: null };
+  const entry: Entry = { readers: 0, rate: NONE, notify: new Set(), subscription: undefined, expiry: null, until: 0,
+    shown: () => { if (entry.rate.late && document.visibilityState !== "hidden") lapse(entry, Math.max(MAX_PRICE_LAG_MS, entry.until - Date.now())); } };
+  document.addEventListener("visibilitychange", entry.shown);
   entry.subscription = tabMarketStream()?.subscribe({
     pools: [],
     priceCoins: [coin],
@@ -120,6 +120,7 @@ function join(coin: string, notify: () => void): () => void {
     entry.readers -= 1;
     if (entry.readers > 0) return;
     if (entry.expiry) clearTimeout(entry.expiry);
+    document.removeEventListener("visibilitychange", entry.shown);
     entry.subscription?.stop();
     entries.delete(coin);
   };
