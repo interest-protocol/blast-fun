@@ -25,12 +25,13 @@ for (const frame of ["desktop", "phone"] as const) {
       const card = await guide.boundingBox();
       const action = await guide.getByRole("button", { name: /^(Next|Done)$/ }).boundingBox();
       assert.ok(card && action && action.y >= card.y && action.y + action.height <= card.y + card.height);
-      const target = await page.locator(selector + ":visible").first().boundingBox();
+      // The guide passes over a control that a fixed bar covers, so any of the kind may be the one it rings.
+      const targets = await page.locator(selector + ":visible").evaluateAll((all) => all.map((each) => each.getBoundingClientRect().toJSON() as DOMRect));
       const viewport = page.viewportSize()!;
       assert.ok(card && card.x >= 0 && card.y >= 0 && card.x + card.width <= viewport.width && card.y + card.height <= viewport.height);
-      assert.ok(ring && card && target);
-      assert.ok(ring.x <= target.x && ring.y <= target.y &&
-        ring.x + ring.width >= target.x + target.width && ring.y + ring.height >= target.y + target.height, selector);
+      assert.ok(ring && card);
+      assert.ok(targets.some((target) => ring.x <= target.x && ring.y <= target.y &&
+        ring.x + ring.width >= target.x + target.width && ring.y + ring.height >= target.y + target.height), selector);
       assert.ok(card.y >= ring.y + ring.height || card.y + card.height <= ring.y ||
         card.x + card.width <= ring.x, "guide leaves the highlight clear");
     };

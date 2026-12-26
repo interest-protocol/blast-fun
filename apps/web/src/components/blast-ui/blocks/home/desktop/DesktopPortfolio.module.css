@@ -176,3 +176,8 @@
 [data-shell-desk-header] .pill.pill, [data-shell-desk-header] .pillSkeleton { min-inline-size: 12.75rem; }
 [data-shell-desk-header] .pill .tokens { display:none; }
 [data-shell-desk-header] .pill .move::after { content:"24h"; margin-left:.375rem; color:var(--muted); font-size:.75rem; }
+/* With large text on a tablet the balance takes only the room it needs, so the account stays on the screen. */
+@container home-header (width < 32rem) {
+  [data-shell-desk-header] .pill.pill, [data-shell-desk-header] .pillSkeleton { min-inline-size: 8.5rem; }
+  [data-shell-desk-header] .pill .move::after { content: none; }
+}
