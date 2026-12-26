@@ -568,10 +568,10 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     const current = chart.current;
     const element = host.current;
     if (!current || !element || !levels?.length) { signalStore.publish([]); return; }
-    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, publish: signalStore.publish, colors: palette(element), keyNames: () => keyNamesRef.current };
+    const extendData = { levels, interval, floor, top: markerTop, touch: mobile, held, publish: signalStore.publish, colors: palette(element), keyNames: () => keyNamesRef.current };
     current.createIndicator({ name: BLAST_LEVELS, id: BLAST_LEVELS, paneId: "candle_pane", extendData }, true);
     return () => { current.removeIndicator({ id: BLAST_LEVELS }); };
-  }, [levels, interval, floor, theme, markerTop, mobile, signalStore]);
+  }, [levels, interval, floor, theme, markerTop, mobile, held, signalStore]);
   useLayoutEffect(() => {
     if (keyNamesRef.current === keyNames) return;
     keyNamesRef.current = keyNames;
@@ -611,7 +611,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
     });
   }
 
-  const note = held ? null : marksNote({ hidden: hiddenPeople || hidden, unsized }, minTrade.value, marksSince(sinceMs, bars, interval));
+  const note = marksNote({ hidden: hiddenPeople || hidden, unsized }, minTrade.value, marksSince(sinceMs, bars, interval));
   return (
     <MarkerUnitsContext value={units}>
     <div className={styles.chart} data-kline-chart="">
@@ -624,7 +624,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
         {!held && <SignalLayer store={signalStore} />}
         {hasMarkers && <PeopleBubbles held={held} signalStore={signalStore} signals={signals} keyNames={keyNames} tagAt={tagAt} priceHeight={priceHeight} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} arriving={arriving} />}
-        {legendFoot !== null && <ChartLegend signals={held ? [] : signals} note={note} onShowAll={() => minTrade.set(0)}
+        {legendFoot !== null && <ChartLegend held={held} signals={signals} note={note} onShowAll={() => minTrade.set(0)}
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
           foot={legendFoot - 4} axis={priceAxis ?? 64} />}

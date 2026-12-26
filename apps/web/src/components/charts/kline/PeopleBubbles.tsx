@@ -4,7 +4,7 @@ import { useQuery, type Query } from "@tanstack/react-query";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CreatorMarks, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades } from "./chart-coin.ts";
-import { MinTrade, filterPersonTrades } from "./marker-filter.ts";
+import { MinTrade, clearsMinimum, filterPersonTrades, type MinTradeSize } from "./marker-filter.ts";
 import Link from "next/link";
 import { utils, type Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
@@ -103,7 +103,9 @@ function useCreatorHistory(coin: string | null) {
 }
 
 /** Tells whether someone the viewer follows made a trade, by the names answered so far, and asks for the ones still missing once no earlier trade is on its way (`waiting`). */
-function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFollowedTraders>, recent: readonly PersonTrade[], waiting: boolean) {
+function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFollowedTraders>, trades: readonly PersonTrade[], min: MinTradeSize, waiting: boolean) {
+  // Nobody is asked about a trade the size filter leaves off.
+  const recent = useMemo(() => following ? trades.filter(({ usd, side, labels }) => clearsMinimum({ usd, side, dev: labels.includes("deployer") }, min)) : trades, [following, trades, min]);
   const followed = useFollowedNames(wallets, recent, following);
   const seen = useSeenTraderProfiles(following);
   const asks = useMemo(() => following && !waiting ? followedAsks(recent, followed, seen) : [], [following, waiting, recent, followed, seen]);
@@ -150,8 +152,8 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const { trades: wide, sinceMs, waiting } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
   const { trades: recent, reading: readingOwn } = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
-  const { isFollowed, asking } = useFollowedTrades(following, followed, recent, waiting);
-  const held = useFirstMarksWait((coinTrades ?? activity).length, waiting || readingCreator || readingOwn || asking);
+  const { isFollowed, asking } = useFollowedTrades(following, followed, recent, min, waiting);
+  const held = useFirstMarksWait(waiting || readingCreator || readingOwn || asking);
   const sized = useMemo(() => {
     if (!any) return null;
     const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept);

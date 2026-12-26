@@ -826,6 +826,11 @@ function useTradesFrom(view: ChartViewControls, pool: string | null): TradesFrom
   }, [merged, pool, expected, curvePoolKey, venuePoolKey]);
 }
 
+/** Apart from the studies, so a trade that comes in works out no level again. */
+function HeardTrades({ from, children }: Readonly<{ from: ReturnType<typeof useTradesFrom>; children: ReactNode }>) {
+  return <ChartHeardTrades value={useHeardTrades(from)}>{children}</ChartHeardTrades>;
+}
+
 function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewControls; visible: boolean; children: ReactNode }>) {
   // PoolChart captures Coin-page context before sale embeds install their own marker provider.
   const { source } = view;
@@ -836,11 +841,10 @@ function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewCon
   const levels = useTradeLevels({ expected: source.expected, pool, from: whalesFrom, quoteUsd: view.quoteUsd,
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   const groups = levels?.result?.levels;
-  const heard = useHeardTrades(from);
   const firstMarks = useFirstMarksOnce();
-  return <LevelControls value={levels}><ChartTradesFrom value={from}><ChartHeardTrades value={heard}><ChartFirstMarks value={firstMarks}>
+  return <LevelControls value={levels}><ChartTradesFrom value={from}><HeardTrades from={from}><ChartFirstMarks value={firstMarks}>
     <ChartLevels value={visible && groups?.length ? groups : null}>{children}</ChartLevels>
-  </ChartFirstMarks></ChartHeardTrades></ChartTradesFrom></LevelControls>;
+  </ChartFirstMarks></HeardTrades></ChartTradesFrom></LevelControls>;
 }
 
 function useChartTraders(keepContext: boolean) {

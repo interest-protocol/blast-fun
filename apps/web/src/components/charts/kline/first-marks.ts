@@ -1,12 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { useIsFetching } from "@tanstack/react-query";
-import { useTradesListed } from "#web/components/launchpad/activity/wallet-trades.tsx";
+import { useTradesPending } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { LevelControls } from "#web/components/launchpad/chart/use-trade-levels.ts";
 import { tabMarketStream } from "#web/components/launchpad/market-stream-hub.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { SocialAccountContext } from "#web/components/social/use-social-account.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
-import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 import { ChartCoin } from "./chart-coin.ts";
 
 /** The longest a coin's first marks wait for the answers that place them. */
@@ -50,29 +49,35 @@ function useStreamAnswered(coin: string | null): boolean {
 function useMarkOwnersPending(): boolean {
   const { signedIn, sessionPending = false } = useSocialViewer();
   const account = useContext(SocialAccountContext);
-  const following = useIsFetching({ queryKey: queryKeys.me.followingWallets(), predicate: ({ state }) => state.status === "pending" }, useAppQueryClient());
+  const following = useSharedRead(queryKeys.me.followingWallets(account?.account?.account_id), (state) => state?.status === "pending" && state.fetchStatus === "fetching");
   const levels = useContext(LevelControls);
-  return sessionPending || (signedIn && account?.status === "loading") || following > 0
-    || (levels !== null && levels.pending && (levels.on || levels.groups.smart.on));
+  return sessionPending || (signedIn && account?.status === "loading") || following
+    || (levels !== null && ((levels.pending && (levels.on || levels.groups.smart.on)) || (levels.groups?.smart.on && levels.groups.smart.list === "loading")));
 }
 
 /**
  * Whether the coin's first marks still wait. Every answer may add trades, and each new trade can regroup the marks around
- * it, so they show once, when the last answer is in or `FIRST_MARKS_WAIT_MS` has passed. The candles never wait. `trades`:
- * how many the page's own list has brought. `reading`: another read of the marks is on its way.
+ * it, so they show once, when the last answer is in or `FIRST_MARKS_WAIT_MS` has passed. The candles never wait. `reading`:
+ * a read of the marks beside the page's trade list is on its way.
  */
-export function useFirstMarksWait(trades: number, reading: boolean): boolean {
+export function useFirstMarksWait(reading: boolean): boolean {
   const first = useContext(ChartFirstMarks);
   const coin = useContext(ChartCoin);
-  const listed = useTradesListed();
+  const list = useTradesPending();
   const owners = useMarkOwnersPending();
   const streamed = useStreamAnswered(first && first.shown !== coin ? coin : null);
-  const pending = reading || owners || !streamed || (listed && trades === 0);
+  const pending = reading || owners || !streamed || list;
   useEffect(() => {
     if (!first || coin === null || first.shown === coin) return;
     const { left, show } = first;
-    const timer = setTimeout(() => show(coin), pending ? left(coin) : 0);
-    return () => clearTimeout(timer);
+    let frame = 0;
+    // The last answer's marks take a frame to be laid out, and one more where the chart has just started.
+    const release = () => { frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => show(coin)); }); };
+    const timer = setTimeout(release, pending ? left(coin) : 0);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
   }, [first, coin, pending]);
   return first !== null && coin !== null && first.shown !== coin;
 }

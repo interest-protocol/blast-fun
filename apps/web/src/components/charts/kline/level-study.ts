@@ -13,6 +13,8 @@ export type LevelStudy = Readonly<{
   floor: number;
   top: number;
   touch: boolean;
+  /** The marks are placed but not shown yet, so no line leads to one. */
+  held?: boolean;
   publish: (marks: SignalMark[]) => void;
   colors: Readonly<{ up: string; down: string; card: string; ink: string; family: string }>;
   /** The key levels (ATH, graduation, your entry) whose names sit at the plot's right edge, read at each draw. */
@@ -184,7 +186,7 @@ export function registerLevelStudy() {
       const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch, names);
       publish(marks);
       for (const { x, y, stem, anchorX } of marks) {
-        if (stem === undefined) continue;
+        if (stem === undefined || indicator.extendData.held) continue;
         ctx.globalAlpha = .55;
         ctx.strokeStyle = colors.ink;
         ctx.beginPath();

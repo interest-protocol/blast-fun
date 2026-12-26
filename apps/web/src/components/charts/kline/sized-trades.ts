@@ -75,12 +75,19 @@ function useRereadOnNewPool(pools: string | null, refetch: (options: { cancelRef
   }, [pools, refetch]);
 }
 
-/** `held` with the trades it lacks, newest first: after a lost connection the stream may bring one again. */
+const sizeOf = ({ volumeUsd }: CoinTrade) => volumeUsd === null ? Infinity : Number(volumeUsd);
+const newestFirst = (a: CoinTrade, b: CoinTrade) => compareEventCursors(b.cursor, a.cursor);
+
+/**
+ * `held` with the trades it lacks, newest first: after a lost connection the stream may bring one again. Past twice the
+ * cap the smallest go, never a big one: the chart draws the biggest first, and nobody can read a dropped one again.
+ */
 export function addHeardTrades(held: readonly CoinTrade[], heard: readonly CoinTrade[]): readonly CoinTrade[] {
   const known = new Set(held.map(trade => trade.cursor));
-  const fresh = heard.filter(trade => !known.has(trade.cursor));
+  const fresh = [...new Map(heard.map(trade => [trade.cursor, trade])).values()].filter(trade => !known.has(trade.cursor));
   if (!fresh.length) return held;
-  return [...fresh, ...held].sort((a, b) => compareEventCursors(b.cursor, a.cursor)).slice(0, KEPT_TRADES);
+  const trades = [...fresh, ...held].sort(newestFirst);
+  return trades.length <= 2 * KEPT_TRADES ? trades : trades.sort((a, b) => sizeOf(b) - sizeOf(a) || newestFirst(a, b)).slice(0, KEPT_TRADES).sort(newestFirst);
 }
 
 /**
@@ -102,7 +109,11 @@ export function useHeardTrades(from: TradesFrom | null): readonly CoinTrade[] {
       const trades = waiting;
       waiting = [];
       frame = 0;
-      setHeard(held => ({ coin, trades: addHeardTrades(held.coin === coin ? held.trades : NONE_HEARD, trades) }));
+      setHeard(held => {
+        const before = held.coin === coin ? held.trades : NONE_HEARD;
+        const after = addHeardTrades(before, trades);
+        return after === before && held.coin === coin ? held : { coin, trades: after };
+      });
     };
     const stop = hub.observe(coin, {
       live: () => {},
