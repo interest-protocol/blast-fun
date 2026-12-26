@@ -108,7 +108,7 @@ test("another account that signs in meanwhile does not hear how a sale from befo
   t.after(async () => act(async () => { toast.dismiss(); root.unmount(); }));
   const wallet = normalizeSuiAddress("0xf4");
   const coins = ["TEN", "ELEVEN"].map((symbol) => ({ side: "sell", coin: fixtureCoinType(symbol), symbol, amount: "100%" }));
-  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([{ digest: "H".repeat(43), sentAt: Date.now(), sponsored: true, objects: [], coins }]));
+  window.localStorage.setItem(`blast:sent-trades:${wallet}`, JSON.stringify([{ digest: "H".repeat(43), sentAt: Date.now(), sponsored: true, sellAll: true, objects: [], coins }]));
   const world = batchWorld(wallet);
   const { promise: suiAnswers, resolve: answer } = Promise.withResolvers<void>();
   world.look = () => suiAnswers;
