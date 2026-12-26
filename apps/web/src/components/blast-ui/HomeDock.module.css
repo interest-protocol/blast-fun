@@ -50,6 +50,8 @@
 }
 @media (width < 880px) {
   .dock .preset.preset { min-width:11.5rem; }
+  /* A very long amount takes its room from the balance's spare space. */
+  .dock .cash.cash { flex:0 1 14rem; min-width:12rem; }
   .dock .presetPlaceholder { width:11.5rem; }
 }
 @media (pointer: coarse) {

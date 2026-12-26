@@ -972,13 +972,17 @@ test("desktop: Posts switches from a list to a multi-column grid", async (t) => 
   await page.getByRole("tab", { name: "Theses" }).click();
   const posts = page.getByRole("tabpanel", { name: "Theses" }).locator(".hp");
   await posts.nth(1).waitFor();
+  // The live list replaces the server's rows once: measure after it.
+  await assertEventually(async () => (await posts.nth(1).boundingBox()) !== null && await posts.count() === 2, "both posts are drawn");
   const firstInList = await posts.nth(0).boundingBox();
   const secondInList = await posts.nth(1).boundingBox();
   assert.ok(firstInList && secondInList && firstInList.x === secondInList.x && firstInList.y < secondInList.y);
   await page.getByRole("radio", { name: "Grid" }).click();
-  const firstInGrid = await posts.nth(0).boundingBox();
-  const secondInGrid = await posts.nth(1).boundingBox();
-  assert.ok(firstInGrid && secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y);
+  await assertEventually(async () => {
+    const firstInGrid = await posts.nth(0).boundingBox();
+    const secondInGrid = await posts.nth(1).boundingBox();
+    return !!firstInGrid && !!secondInGrid && firstInGrid.x < secondInGrid.x && firstInGrid.y === secondInGrid.y;
+  }, "the posts stand side by side in the grid");
 });
 
 test("desktop: Trending gets new holder counts from a migrated coin's live pool", async (t) => {

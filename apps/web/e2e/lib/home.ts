@@ -245,7 +245,7 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     return route.abort("blockedbyclient").catch(ignoreClosed);
   });
   // Serve the fixtures' coin pictures and curated logos entirely on loopback.
-  await context.route((url) => url.href === "https://example.com/froggy.png" || url.hostname === "pictures.test"
+  await context.route((url) => url.href === "https://example.com/froggy.png" || url.hostname === "pictures.test" || url.hostname === "i.blast.test"
     || (url.hostname === "statics.noodles.fi" && url.pathname.startsWith("/logo/")), (route) =>
     route.request().resourceType() === "image" ? route.fulfill({
       contentType: "image/svg+xml",

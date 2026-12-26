@@ -237,6 +237,8 @@ test("phone: touch-dragging the market cap handles filters the Launches lane", a
   assert.ok(boxes.every((box) => box.width >= 44 && box.height >= 44));
   await swipe(page, left, y, (right - left) * 0.22, 0);
   await swipe(page, right, y, (right - left) * -0.75, 0);
+  // Chrome drops a tap within 300 ms of a drag's end.
+  await page.waitForTimeout(400);
   await page.getByRole("button", { name: "Apply", exact: true }).tap();
   await cap.waitFor({ state: "hidden" });
   await row("MOON").waitFor({ state: "hidden" });
@@ -790,8 +792,12 @@ test("phone: the Top 10 scrolls between the wallet and tabs, then scrolls away",
     assert.ok(await first.locator(".ticker").evaluate(symbol => symbol.scrollWidth <= symbol.clientWidth + 1));
     assert.ok(await topTen.evaluate(strip => strip.scrollWidth > strip.clientWidth));
   }
-  await topTen.evaluate(strip => { strip.scrollLeft = strip.scrollWidth; });
-  assert.ok(await topTen.evaluate(strip => strip.scrollLeft > 0));
+  // The strip goes round by itself, except with reduced motion. A finger still moves it.
+  const leader = topTen.getByRole("link").first();
+  const atRest = (await leader.boundingBox())!;
+  await swipe(page, 300, atRest.y + atRest.height / 2, -160, 0);
+  const swiped = (await leader.boundingBox())!;
+  assert.ok(swiped.x <= atRest.x - 100, `the swipe moved the Top 10 from ${atRest.x} to ${swiped.x}`);
   await page.evaluate(() => window.scrollBy(0, 160));
   await page.waitForFunction(() => window.scrollY > 120);
   const pinned = await tabs.boundingBox();
