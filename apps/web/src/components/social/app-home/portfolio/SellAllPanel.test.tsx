@@ -395,6 +395,9 @@ for (const [payout, after, lost, within] of [
       stream!.state("live");
     });
     await pass(5_000);
+    const box = () => container.querySelector<HTMLElement>('[role="checkbox"]')!;
+    // A list that opened without a rate ticks nothing by itself, also once the rate is there: the trader picks the coin.
+    if (box().getAttribute("aria-checked") !== "true") await act(async () => box().click());
     assert.equal(waits(), false);
     const lapse = () => act(async () => stream!.prices?.({ checkpoint: 1, checkpoint_ms: Date.now(), prices: [], lapsed: [type] }));
     await act(async () => { if (lost !== "line") stream!.state("paused"); stream!.state("reconnecting"); });
@@ -409,7 +412,6 @@ for (const [payout, after, lost, within] of [
     for (; waits() && seconds <= within; seconds += 1) { if (lost === "tab" && seconds === 30) await lapse(); await pass(1_000); }
     assert.ok(seconds <= within, `the sale opens again within ${within} seconds`);
     t.diagnostic(`opens after ${seconds} s`);
-    const box = () => container.querySelector<HTMLElement>('[role="checkbox"]')!;
     if (box().getAttribute("aria-checked") !== "true") await act(async () => box().click());
     await pass(2_000);
     const button = container.querySelector<HTMLButtonElement>("[data-trade]")!;
