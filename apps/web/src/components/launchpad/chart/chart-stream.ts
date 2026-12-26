@@ -85,6 +85,8 @@ type Options = Readonly<{
   publish?: (run: () => void) => () => void;
   random?: () => number;
   now?: () => number;
+  /** Milliseconds that no change of the browser's clock moves. */
+  uptime?: () => number;
 }>;
 
 /** A price without live data behind it ends when a source this far behind would end it. */
@@ -159,7 +161,8 @@ export class ChartStream {
   /** The last state the hub reported. */
   private hubState: MarketStreamState | null = null;
   private stopped = false;
-  private clockBehindMs = 0;
+  /** The server's clock less `uptime`, from the freshest answer. */
+  private serverOffsetMs = -Infinity;
   private generation = 0;
   private cancelOpening: (() => void) | null = null;
   private cancelPoll: (() => void) | null = null;
@@ -483,6 +486,8 @@ export class ChartStream {
     pool.generation++;
     if (pool.loading) pool.voided = true;
     pool.loading = false;
+    // The next poll was to follow this read.
+    if (pool.inflight && !this.cancelPoll && this.options.pollMs) this.poll();
     pool.inflight = null;
     pool.cancelRetry?.();
     pool.cancelRetry = null;
@@ -693,11 +698,11 @@ export class ChartStream {
 
   /** The time on the clock that stamps history, which this browser's can run behind. */
   private chainNow(): number {
-    return this.now() + this.clockBehindMs;
+    return Math.max(this.now(), this.uptime() + this.serverOffsetMs);
   }
 
   private heardAt(provenance: ChartPriceRead["provenance"] | undefined): void {
-    this.clockBehindMs = Math.max(this.clockBehindMs, (provenance?.observedAt ?? 0) - this.now());
+    if (provenance) this.serverOffsetMs = Math.max(this.serverOffsetMs, provenance.observedAt - this.uptime());
   }
 
   private proveFrom(pool: Pool, checkpoint: number, timestampMs = 0): void {
@@ -852,6 +857,10 @@ export class ChartStream {
 
   private priceRemaining(provenance: ChartPriceRead["provenance"]): number {
     return chartPriceRemaining(provenance, this.now());
+  }
+
+  private uptime(): number {
+    return (this.options.uptime ?? (() => performance.now()))();
   }
 
   private now(): number {

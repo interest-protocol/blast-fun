@@ -39,6 +39,7 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean, lastPrices?: Map<string, KnownChartPrice>) {
   let now = NOW;
+  let uptime = NOW;
   let visible = true;
   let visibility = () => {};
   let online = true;
@@ -60,12 +61,12 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
     onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
-    hub, visible: () => visible, schedule, now: () => now, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
+    hub, visible: () => visible, schedule, now: () => now, uptime: () => uptime, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
     publish: (run) => { publications.push(run); return () => { const index = publications.indexOf(run); if (index >= 0) publications.splice(index, 1); }; }, random: () => 0,
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
   const linger = () => { const timer = timers.find(({ ms }) => ms === LINGER_MS)!; timers.splice(timers.indexOf(timer), 1); timer.run(); };
-  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
+  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; uptime += ms; }, setClock: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
 test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
@@ -1855,6 +1856,22 @@ test("a pool the relay lost marks its price until live data or newer history is 
   assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["1", true]);
   s.source().ready(12);
   s.loads.at(-1)!.resolve(answer(12));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+});
+
+// Fails if a computer that corrects its slow clock keeps a price marked for as long as the clock was behind.
+test("a corrected browser clock does not hold a price's mark", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.setClock(-600_000);
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(10);
+  s.setClock(600_000);
+  s.network(false);
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  void s.client.refresh();
+  s.loads.at(-1)!.resolve(answer(40));
   await settle();
   assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
 });
