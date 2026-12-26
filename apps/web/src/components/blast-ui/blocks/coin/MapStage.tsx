@@ -129,6 +129,10 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
   /** The zoom the map was last drawn at. While a gesture runs, that drawing is moved and scaled as one picture. */
   const drawnAt = useRef<ZoomTransform>(zoomIdentity);
   const drawnWide = useRef(0);
+  /** The frame the gesture was last told about. */
+  const fitted = useRef<Frame>({ width: 0, height: 0 });
+  /** Whether a finger or the pointer holds the map. */
+  const held = useRef(false);
   const zoomer = useRef<ZoomBehavior<HTMLDivElement, unknown> | null>(null);
   /** Where the buttons are taking the zoom, so a second press builds on the first instead of its midpoint. */
   const target = useRef<number | null>(null);
@@ -180,50 +184,64 @@ export function MapStage({ frame, shape, wide, label, transform: kept, onView, o
     if (byUser && k !== 1 && Math.abs(k - 1) < SNAP) animateTo(zoomIdentity);
   });
 
-  // The gesture counts in page pixels, the map in its own units.
+  /** The gesture counts in page pixels, the map in its own units. */
+  const pixelsPerUnit = useEffectEvent(() => wide.current / width || 1);
+
+  /** Tells the gesture how large the map is, and brings back what a smaller one would leave outside it. */
+  const fitBox = useEffectEvent(() => {
+    const behavior = zoomer.current;
+    if (!box.current || !behavior) return;
+    const pixels = pixelsPerUnit();
+    const size: [[number, number], [number, number]] = [[0, 0], [width * pixels, height * pixels]];
+    behavior.extent(size).translateExtent(size);
+    const at = inPixels(transform.current, pixels);
+    const inside = behavior.constrain()(at, size, size);
+    if (Math.abs(inside.x - at.x) > EDGE || Math.abs(inside.y - at.y) > EDGE) {
+      transform.current = zoomIdentity.translate(inside.x / pixels, inside.y / pixels).scale(inside.k);
+    }
+    select(box.current).property("__zoom", inPixels(transform.current, pixels));
+    fitted.current = { width, height };
+  });
+
+  /** A new width or frame. A gesture counts from where it began, so it waits for the gesture's end. */
+  const resize = useEffectEvent(() => {
+    const element = box.current;
+    if (held.current || !element) return;
+    const same = drawnWide.current === element.clientWidth && fitted.current.width === width && fitted.current.height === height;
+    if (same) return;
+    wide.current = element.clientWidth;
+    fitBox();
+    draw();
+  });
+
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    const pixels = () => wide.current / width || 1;
-    let held = false;
     const behavior = mapZoom({
       zoomed: () => transform.current.k > PANS,
       onGesture: (on, byUser) => {
-        held = on;
+        held.current = on;
         if (!on) resize();
         gesture(on, byUser);
       },
-      onZoom: ({ x, y, k }) => move(k === 1 && !x && !y ? zoomIdentity : zoomIdentity.translate(x / pixels(), y / pixels()).scale(k)),
+      onZoom: ({ x, y, k }) => {
+        const pixels = pixelsPerUnit();
+        move(k === 1 && !x && !y ? zoomIdentity : zoomIdentity.translate(x / pixels, y / pixels).scale(k));
+      },
     });
     zoomer.current = behavior;
     const selection = select(element).call(behavior);
-    const fitBox = () => {
-      const size: [[number, number], [number, number]] = [[0, 0], [width * pixels(), height * pixels()]];
-      behavior.extent(size).translateExtent(size);
-      const at = inPixels(transform.current, pixels());
-      // What was in view in the old box can lie outside this one.
-      const inside = behavior.constrain()(at, size, size);
-      if (Math.abs(inside.x - at.x) > EDGE || Math.abs(inside.y - at.y) > EDGE) {
-        transform.current = zoomIdentity.translate(inside.x / pixels(), inside.y / pixels()).scale(inside.k);
-      }
-      selection.property("__zoom", inPixels(transform.current, pixels()));
-    };
     fitBox();
     if (transform.current !== drawnAt.current) draw();
-    // A gesture counts from where it began, so a new width waits for its end.
-    function resize() {
-      if (held || !element || drawnWide.current === element.clientWidth) return;
-      wide.current = element.clientWidth;
-      fitBox();
-      draw();
-    }
-    const observer = new ResizeObserver(resize);
+    const observer = new ResizeObserver(() => resize());
     observer.observe(element);
     return () => {
       observer.disconnect();
+      held.current = false;
       selection.interrupt().on(".zoom", null);
     };
-  }, [transform, wide, width, height]);
+  }, [transform, wide]);
+  useEffect(() => resize(), [width, height]);
 
   // The buttons, Fit and double-click glide like a pinch does (instant with reduced motion).
   function animateTo(next: ZoomTransform | number) {

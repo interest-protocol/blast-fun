@@ -543,4 +543,6 @@ test("an open list drops a name the history has taken back, and keeps its row", 
   assert.equal(bubbleProfile(shown, new Map([[A, { profile: cat, sinceMs: 0 }]]), null), null);
   assert.deepEqual([shown.lastMs, shown.sold], [held!.lastMs, held!.sold]);
   assert.equal(heldPerson(held!, []), held, "a trade the chart no longer holds");
+  assert.equal(heldPerson(shown, now), shown, "nothing more to change");
+  assert.equal(heldPerson(shown, []), shown, "and the name stays gone");
 });

@@ -594,16 +594,21 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
 
 /**
  * A row an open list keeps in place, under the name its trades carry in the chart's `people` now: a refreshed history
- * can take a name back. A trade the chart no longer holds keeps what it had.
+ * can take a name back. `held` itself when that changes nothing, or when the chart no longer holds its trades.
  */
 export function heldPerson(held: Person, people: readonly Person[]): Person {
   const ids = new Set(held.trades.map(({ id }) => id));
-  const now = people.find(({ trades }) => trades.some(({ id }) => ids.has(id)));
+  const found = people.filter(({ trades }) => trades.some(({ id }) => ids.has(id)));
+  // A name taken back from one of the trades is taken back from the row.
+  const now = found.find(({ address }) => address !== null) ?? found[0];
   if (!now) return held;
-  const trades = new Map(now.trades.map(trade => [trade.id, trade]));
+  const current = new Map(found.flatMap(({ trades }) => trades).map(trade => [trade.id, trade]));
+  const trades = held.trades.map(trade => current.get(trade.id) ?? trade);
+  const same = now.address === held.address && now.profile?.callsign === held.profile?.callsign && now.profile?.avatarUrl === held.profile?.avatarUrl;
+  if (same && trades.every((trade, index) => trade.anonymous === held.trades[index]!.anonymous)) return held;
   // The row's place, side and figures stay as they were: only who it is comes from now.
   const { bar, side, high, low, bought, sold, buys, sells, labels, own, followed, firstMs, lastMs } = held;
-  const row = { bar, side, high, low, bought, sold, buys, sells, labels, own, followed, firstMs, lastMs, trades: held.trades.map(trade => trades.get(trade.id) ?? trade) };
+  const row = { bar, side, high, low, bought, sold, buys, sells, labels, own, followed, firstMs, lastMs, trades };
   return now.address === null ? { ...row, address: null, profile: now.profile } : { ...row, address: now.address };
 }
 

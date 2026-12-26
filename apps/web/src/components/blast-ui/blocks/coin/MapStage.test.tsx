@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { zoomIdentity } from "d3-zoom";
-import { installTestDom } from "../../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, testEvent } from "../../../../../test/fixtures/social/test-dom.ts";
 import type { Frame } from "./bubble-layout.ts";
 
 installTestDom();
@@ -51,4 +51,18 @@ test("words are sized again when only the frame changes", async t => {
   await show({ width: 50, height: 100 }, 500);
   assert.ok(before > 0);
   assert.ok(Math.abs(size() * 10 - before) < .1, "the same words take the same room on the page");
+});
+
+test("a window narrowed while the map is held leaves it in view once let go", async t => {
+  const { host, kept, show } = await mount(t, zoomIdentity.translate(-175, -50).scale(2));
+  await show({ width: 175, height: 100 }, 875);
+  const map = host.querySelector("svg")!;
+  const mouse = (type: string, clientX: number, target: EventTarget = window) => act(async () => { target.dispatchEvent(testEvent(type, { button: 0, clientX, clientY: 50, view: window })); });
+  await mouse("mousedown", 200, map);
+  await mouse("mousemove", 190);
+  await show({ width: 80, height: 100 }, 400);
+  await mouse("mousemove", 180);
+  await mouse("mouseup", 180);
+  assert.ok(kept.current.x >= -80 && kept.current.x <= 0, `${kept.current.x} is inside the narrow map`);
+  assert.equal(host.querySelector("svg > g")!.getAttribute("transform"), kept.current.toString());
 });

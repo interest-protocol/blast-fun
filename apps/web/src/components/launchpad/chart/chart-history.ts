@@ -1,7 +1,7 @@
 import { CANDLE_PAGE, candleBucketStart, candleIntervalMs, comparePrices, type Candle } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 
-import type { ChartPoolRead, ChartSnapshot, StreamChartPage } from "./chart-client.ts";
+import type { ChartPoolRead, ChartSnapshot, PoolClose, StreamChartPage } from "./chart-client.ts";
 import { sumUsd } from "./chart-live-model.ts";
 import { CHART_INTERVALS, chartKey, chartRequest, type ChartControls, type ChartInterval } from "./chart-model.ts";
 
@@ -71,14 +71,14 @@ export const splitsInto = (interval: ChartInterval, finer: ChartInterval) => can
 export class ChartHistory {
   private readonly pools = new Map<string, Map<string, Held>>();
   /** Each pool's newest close, whatever candle size brought it. */
-  private readonly closes = new Map<string, Readonly<{ checkpoint: number; close: string }>>();
+  private readonly closes = new Map<string, PoolClose>();
 
   /**
    * Keeps a pool's page. `settled`: a read brought it, so it holds all of its checkpoint; one the stream added to may hold
    * only the first of that checkpoint's trades. Delayed and failed reads, and Live's tape, are not history to draw another chart from.
    */
   keep(pool: string, controls: ChartControls, section: ChartSection, now: number, settled = true): void {
-    this.noteClose(pool, section);
+    this.noteClose(pool, section, settled);
     if (controls.range === "live" || (section.state !== "available" && section.state !== "empty")) return;
     const held = this.pools.get(pool) ?? new Map<string, Held>();
     this.pools.set(pool, held);
@@ -90,12 +90,23 @@ export class ChartHistory {
     held.set(key, { interval: controls.interval, section, whole, settled });
   }
 
-  private noteClose(pool: string, section: ChartSection): void {
+  private noteClose(pool: string, section: ChartSection, whole: boolean): void {
     if (section.state !== "available" && section.state !== "stale") return;
-    const close = section.data.candles.at(-1)?.close;
+    const price = section.data.candles.at(-1)?.close;
     const { checkpoint } = section.provenance;
-    if (close === undefined || checkpoint === null || checkpoint < (this.closes.get(pool)?.checkpoint ?? -1)) return;
-    this.closes.set(pool, { checkpoint, close });
+    const known = this.closes.get(pool);
+    if (price === undefined || checkpoint === null || checkpoint < (known?.checkpoint ?? -1)) return;
+    // A trade of a checkpoint a read already brought whole is not its last word.
+    if (known?.whole && !whole && known.checkpoint === checkpoint) return;
+    this.closes.set(pool, { price, checkpoint, provenance: section.provenance, whole });
+  }
+
+  /** The pool's price when it is newer than what `held` closes at. */
+  private newerThan({ section, settled }: Held, close: string | undefined, pool: string): PoolClose | undefined {
+    const latest = this.closes.get(pool);
+    const checkpoint = section.provenance.checkpoint ?? -1;
+    const later = latest && (latest.checkpoint > checkpoint || (latest.checkpoint === checkpoint && !settled));
+    return later && latest.price !== close ? latest : undefined;
   }
 
   /** What to draw for `controls` now, or null when a pool has no page that answers it. */
@@ -123,9 +134,8 @@ export class ChartHistory {
     const { limit } = chartRequest(controls, now);
     const candles = best.interval === controls.interval ? data.candles : joinInterval(data.candles, controls.interval);
     const page = { ...data, interval: controls.interval, candles: limit === undefined ? candles : candles.slice(-limit) };
-    const latest = this.closes.get(pool);
-    const superseded = latest !== undefined && latest.checkpoint > (provenance.checkpoint ?? -1) && latest.close !== candles.at(-1)?.close;
-    return { page, section: { state: "available", data: page, provenance }, ...(!best.settled && { unsettled: true }), ...(superseded && { superseded }) };
+    const newer = this.newerThan(best, candles.at(-1)?.close, pool);
+    return { page, section: { state: "available", data: page, provenance }, ...(!best.settled && { unsettled: true }), ...(newer && { newer }) };
   }
 
   /**
