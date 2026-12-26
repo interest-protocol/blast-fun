@@ -1,4 +1,4 @@
-import { prefersReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
+import { onMotionChange, prefersReducedMotion } from "#web/components/ui-libraries/browser-prefs.ts";
 
 import { coin3d } from "./coin3d.ts";
 import type { FeelScope } from "./feel-scope.ts";
@@ -22,8 +22,8 @@ export type MoneyFlight = Readonly<{
   coins: number;
   balance: Place;
   coin: Place;
-  /** Which coin it is: the money of several buys waits over it as one. */
-  key: string;
+  /** The box `coin` stands in: the money of several buys waits there as one. A coin can be on the page twice, and each place shows its own. */
+  box: Element;
   /** How the trade ended, and whether anybody saw the coin then: there is no late party when a tab or a coin comes back. */
   answer: Promise<Readonly<{ end: TradeEnd; seen: boolean }>>;
 }>;
@@ -58,8 +58,8 @@ function arc(from: Point, to: Point, lift: number, [small, big]: readonly [numbe
  * arrive there when the page scrolls.
  */
 class Flight {
-  /** The money that waits over each coin, the latest press last. Only that one is seen, so ten buys of a coin cost the page no more than one. */
-  static readonly #waiting = new Map<string, readonly Flight[]>();
+  /** The money that waits in each coin's box, the latest press last. Only that one is seen, so ten buys of a coin cost the page no more than one. */
+  static readonly #waiting = new Map<Element, readonly Flight[]>();
   static #begun = 0;
 
   readonly #layer = document.createElement("div");
@@ -68,8 +68,8 @@ class Flight {
   readonly #order = ++Flight.#begun;
   #goal: Place;
   #left = false;
-  /** The coin it waits over. */
-  #coin: string | null = null;
+  /** The box of the coin it waits over. */
+  #box: Element | null = null;
   #frameAsked = false;
 
   constructor(scope: FeelScope, goal: Place) {
@@ -130,20 +130,20 @@ class Flight {
   }
 
   /** Waits over a coin, under the money of any later buy there, or over none any more. */
-  #wait(coin: string | null): void {
-    const key = coin ?? this.#coin;
+  #wait(box: Element | null): void {
+    const key = box ?? this.#box;
     if (key === null) return;
-    this.#coin = coin;
+    this.#box = box;
     const others = (Flight.#waiting.get(key) ?? []).filter((each) => each !== this);
-    const flights = coin === null ? others : [...others, this].sort((one, other) => one.#order - other.#order);
+    const flights = box === null ? others : [...others, this].sort((one, other) => one.#order - other.#order);
     if (flights.length === 0) Flight.#waiting.delete(key);
     else Flight.#waiting.set(key, flights);
     for (const flight of flights) flight.putAway(flight !== flights.at(-1));
   }
 
   /** Waits over the coin for `answer`, and is in sight again after it. */
-  async waitOver<Answer>(coin: string, answer: Promise<Answer>): Promise<Answer> {
-    if (!this.over) this.#wait(coin);
+  async waitOver<Answer>(box: Element, answer: Promise<Answer>): Promise<Answer> {
+    if (!this.over) this.#wait(box);
     try {
       return await answer;
     } finally {
@@ -186,13 +186,13 @@ function seenFrom(goal: Place, place: Place): Point | null {
   return here && there && { x: there.x - here.x, y: there.y - here.y };
 }
 
-async function payIn(flight: Flight, { src, coins: most, balance, coin, key, answer }: MoneyFlight): Promise<void> {
+async function payIn(flight: Flight, { src, coins: most, balance, coin, box, answer }: MoneyFlight): Promise<void> {
   const from = seenFrom(coin, balance);
   if (!from) return;
   const coins = flight.coins(src, most);
   const count = coins.length;
   await flight.play(coins, (index) => arc(from, slot(index, count), 34 + index * 14, [0.7, 1]), { duration: FLY_MS, easing: ACROSS });
-  const { end, seen } = await flight.waitOver(key, answer);
+  const { end, seen } = await flight.waitOver(box, answer);
   if (!seen || !coin()) return;
   if (end === "confirmed") return flight.play(coins, (index) => [{ transform: at(slot(index, count)) }, { transform: at({ x: 0, y: -14 }, 1.12), offset: 0.45 }, { transform: at(MIDDLE, 0.12) }], { duration: DROP_MS, easing: "cubic-bezier(.4, 0, .6, 1)" }, 30);
   const back = end === "failed" ? seenFrom(balance, coin) : null;
@@ -214,10 +214,11 @@ async function payOut(flight: Flight, { src, coins: most, balance, coin }: Money
 /** Shows one trade's money until the trade is over. Nothing with reduced motion or when an end of the way cannot be seen. */
 export async function flyMoney(scope: FeelScope, money: MoneyFlight): Promise<void> {
   if (money.side === "sell") {
-    // Before the answer a sale has nothing to show. A page left meanwhile shows none later.
-    let left = false;
-    const release = scope.own({ remove: () => { left = true; } });
-    const pays = await money.answer.then(({ end, seen }) => end === "confirmed" && seen && !left).finally(release);
+    // Before the answer a sale has nothing to show. A page left or motion switched off meanwhile shows none later.
+    let over = prefersReducedMotion();
+    const release = scope.own({ remove: () => { over = true; } });
+    const deaf = onMotionChange(() => { over ||= prefersReducedMotion(); });
+    const pays = await money.answer.then(({ end, seen }) => end === "confirmed" && seen && !over).finally(() => { deaf(); release(); });
     if (!pays) return;
   }
   if (scope.stopped || prefersReducedMotion()) return;

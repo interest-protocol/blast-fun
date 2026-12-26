@@ -102,6 +102,28 @@ test("every trade that begins flies to its own coin, whatever was pressed since"
   for (const end of [left, dog, again, late]) end("unknown");
 });
 
+test("a coin that is on the page twice keeps its waiting money at the first place while the second shows its own", async (t) => {
+  const TWICE = `<ul><li id="row" data-trade-coin="${CAT}" data-at="0 100 400 60"></li><li id="strip" data-trade-coin="${CAT}" data-at="500 40 200 40"></li></ul>
+    <i data-balance="SUI" data-at="200 810 100 40"></i>`;
+  const page = draw(TWICE);
+  const scope = new FeelScope(dom.window as unknown as FeelScopeHost);
+  const stop = flyTrades(() => scope);
+  t.after(() => { stop(); scope.stop(); });
+  const rest = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const buyAt = async (id: string) => {
+    for (const each of ["row", "strip"]) page(each).matches = ((selector: string) => selector === ":hover" && each === id) as Element["matches"];
+    const end = showTrade({ side: "buy", coin: CAT, symbol: "CAT", wallet: "0xme", amount: "2\u00a0SUI" });
+    await rest();
+    motion.finishAll();
+    await rest();
+    return end;
+  };
+  const ends = [await buyAt("row"), await buyAt("strip"), await buyAt("strip")];
+  const inSight = [...document.querySelectorAll<HTMLElement>("[data-money-flight]:not([hidden])")].map(({ style }) => style.transform);
+  assert.deepEqual(inSight, ["translate(200px, 130px)", "translate(600px, 60px)"]);
+  for (const end of ends) end("unknown");
+});
+
 test("a trade confirmed in a hidden tab is not celebrated later, and nothing of it stays", async (t) => {
   draw(PAGE);
   const scope = new FeelScope(dom.window as unknown as FeelScopeHost);
