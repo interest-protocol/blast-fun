@@ -57,7 +57,7 @@ export type SellAllPrices = Readonly<{
 
 /**
  * What each coin brings in the payout coin, asked from the browser and only while `live`. The button asks nothing of our
- * server, and once per coin, and again when a trade changes how much of it is held: every trader who opens the
+ * server, nothing for a coin whose value is unknown, and once per other coin, and again when a trade changes how much of it is held: every trader who opens the
  * portfolio has it. The list keeps asking. A coin the browser has no route for is asked of our server there, once each
  * time the list opens: that price stands until a sale refuses it. So does the price of dust, which only the list asks
  * for: a wallet can hold hundreds of such coins.
@@ -67,6 +67,8 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
   const kit = useTradeKit();
   const { rate, pending, late } = useQuoteUsdState(SOCIAL_TRADE_BASE_COINS[payout], { live: true });
   const payoutUsd = rate === null ? null : Number(rate);
+  // A price asked for without a rate, or for a coin without a value, was never held against the coin's worth, so it does not stand once both are known. Dust sells at any loss.
+  const rated = (coin: SellAllCoin) => isDust(coin) ? "dust" : payoutUsd !== null && coin.usd !== null;
   const list = shownOn === "list";
   const [opening] = useState(() => Date.now());
   // The button may have asked hours ago: a list never opens on a price that old.
@@ -86,11 +88,11 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
     return answerInTime(() => estimateSale(pricing, coin, signal), PRICE_WITHIN_MS, "This price took too long.");
   });
   // A coin's part of its worth needs the payout coin's rate, and a current one: it decides which sales lose too much.
-  const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && !late && (list || !isDust(coin));
+  const wanted = (coin: SellAllCoin) => live && kit !== null && !pending && !late && (list || rated(coin) === true);
 
   const reads = useQueries({
     queries: coins.map((coin) => {
-      const keyOn = (where: "button" | "list") => queryKeys.me.sellAllPrice(where, payout, slippageBps, coin.coinType, coin.atoms);
+      const keyOn = (where: "button" | "list") => queryKeys.me.sellAllPrice(where, payout, rated(coin), slippageBps, coin.coinType, coin.atoms);
       const button = list && source.known(coin.coinType) ? client.getQueryState<SellAllEstimate>(keyOn("button")) : undefined;
       return queryOptions({
         queryKey: keyOn(shownOn),
@@ -115,7 +117,7 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
 
   const answers = useQueries({
     queries: coins.map((coin, index) => queryOptions({
-      queryKey: queryKeys.me.sellAllServerPrice(opening, coin.coinType, payout, slippageBps, coin.atoms),
+      queryKey: queryKeys.me.sellAllServerPrice(opening, coin.coinType, payout, rated(coin), slippageBps, coin.atoms),
       queryFn: ({ signal }): Promise<SellAllEstimate> => ask("server", coin, signal),
       enabled: wanted(coin) && leftToServer(index),
       staleTime: Infinity,
@@ -133,7 +135,7 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
     const again = new Set(coinTypes);
     for (const coinType of again) void client.resetQueries({ queryKey: queryKeys.me.sellAllServerPrices(opening, coinType) });
     // No other price of dust comes by itself.
-    for (const coin of coins) if (again.has(coin.coinType) && isDust(coin)) void client.resetQueries({ queryKey: queryKeys.me.sellAllPrice("list", payout, slippageBps, coin.coinType, coin.atoms) });
+    for (const coin of coins) if (again.has(coin.coinType) && isDust(coin)) void client.resetQueries({ queryKey: queryKeys.me.sellAllPrice("list", payout, rated(coin), slippageBps, coin.coinType, coin.atoms) });
   };
   return { estimates, payoutUsd, late, askAgain };
 }

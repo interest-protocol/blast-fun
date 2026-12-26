@@ -19,9 +19,12 @@ const HELD: readonly Held[] = [
 ];
 const KEPT: readonly Held[] = [
   { symbol: "CLOUD", name: "Cloudline", usd: 378.12, impact: 38 },
+  { symbol: "MIST", name: "Mistral", usd: 12.4, stays: "Value unknown" },
+  { symbol: "PEBBLE", name: "Pebble", usd: 0.31, stays: "Value unknown" },
   { symbol: "haSUI", name: "Staked SUI", usd: 343.45, stays: "Still staked" },
   { symbol: "FOG", name: "Fogline", usd: 0, stuck: "No market" },
 ];
+const UNKNOWN = KEPT.filter(({ stays }) => stays === "Value unknown").map(({ symbol }) => symbol);
 const SUI_USD = 3.62;
 const noop = () => {};
 
@@ -55,9 +58,9 @@ export function SellAllExample({ phone, onBack = noop, state }: Readonly<{ phone
   });
   const picked = [...HELD, ...KEPT].filter(({ symbol }) => picks.has(symbol));
   const total = picked.reduce((sum, held) => sum + brings(held), 0);
-  const onPick = (key: string, on: boolean) => setPicks((now) => {
-    const rest = [...now].filter((each) => each !== key);
-    return new Set(on ? [...rest, key] : rest);
+  const pick = (keys: readonly string[], on: boolean) => setPicks((now) => {
+    const rest = [...now].filter((each) => !keys.includes(each));
+    return new Set(on ? [...rest, ...keys] : rest);
   });
   return (
     <>
@@ -72,7 +75,7 @@ export function SellAllExample({ phone, onBack = noop, state }: Readonly<{ phone
           { label: "You get", value: loading ? null : pay === "SUI" ? `~$${figure(total, 0)} · ${inCoin(total, pay)}` : inCoin(total, pay), total: true },
           { label: "At least", value: loading ? null : inCoin(total * 0.99, pay) },
         ]}
-        kept={KEPT.map(line)} loading={loading} waiting={loading} locked={state === "signing"} onPick={onPick} phone={phone} sold={HELD.map(line)} />
+        kept={KEPT.map(line)} loading={loading} waiting={loading} locked={state === "signing"} onPick={(key, on) => pick([key], on)} unknown={{ count: UNKNOWN.length, picked: UNKNOWN.every((symbol) => picks.has(symbol)), onPick: (on) => pick(UNKNOWN, on) }} phone={phone} sold={HELD.map(line)} />
     </>
   );
 }

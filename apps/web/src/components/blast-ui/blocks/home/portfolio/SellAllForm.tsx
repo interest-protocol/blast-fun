@@ -1,9 +1,10 @@
 "use client";
 
 import clsx from "clsx";
-import { memo } from "react";
+import { memo, useRef } from "react";
 
 import { Checkbox } from "../../../kit/Checkbox.tsx";
+import { KitButton } from "../../../kit/KitButton.tsx";
 import { VerifiedMark } from "../../../kit/Tag.tsx";
 import { Tile } from "../../../kit/Tile.tsx";
 import { TransactionForm, type TransactionFormProps } from "../../../kit/TransactionForm.tsx";
@@ -36,19 +37,26 @@ export type SellAllFormProps = Readonly<{
   /** The prices that decide which coins sell are being read. */
   loading: boolean;
   onPick: (key: string, picked: boolean) => void;
+  /** The coins whose value nobody knows: none is ticked unless the trader does it, one by one or all at once. */
+  unknown?: Readonly<{ count: number; picked: boolean; onPick: (picked: boolean) => void }>;
   /** In the phone sheet, which has its own padding. */
   phone?: boolean;
 }> & Pick<TransactionFormProps, "action" | "facts" | "waiting" | "error" | "notice" | "locked">;
 
 /** Every coin the trader could sell, ticked or not, over what they get for the ticked ones. */
-export function SellAllForm({ sold, kept, loading, onPick, phone = false, facts, locked, ...form }: SellAllFormProps) {
+export function SellAllForm({ sold, kept, loading, onPick, unknown, phone = false, facts, locked, ...form }: SellAllFormProps) {
   const row = ({ key, ...line }: SellAllLine) => <Row {...line} id={key} key={key} locked={locked} onPick={onPick} />;
   return (
     <div className={clsx(styles.page, phone && styles.phone)}>
       {loading ? <SkeletonRows className={styles.list} count={Math.min(sold.length + kept.length, 8)} label="Reading prices" rowClassName={styles.waiting}><CoinWait /></SkeletonRows> : (
         <ul aria-label="Coins to sell" className={styles.list}>
           {sold.map(row)}
-          {kept.length > 0 ? <li className={styles.group}>Kept</li> : null}
+          {kept.length > 0 || unknown?.count ? (
+            <li className={styles.group}>
+              {kept.length > 0 ? "Kept" : null}
+              {unknown?.count ? <UnknownPick {...unknown} locked={locked} /> : null}
+            </li>
+          ) : null}
           {kept.map(row)}
         </ul>
       )}
@@ -56,6 +64,25 @@ export function SellAllForm({ sold, kept, loading, onPick, phone = false, facts,
         <TransactionForm aria-label="Sell all" facts={facts} locked={locked} {...form} />
       </div>
     </div>
+  );
+}
+
+/** A press does what the button said when it began: a price that comes in before it lifts can turn "Clear 1" into "Select 2". */
+function UnknownPick({ count, picked, onPick, locked }: NonNullable<SellAllFormProps["unknown"]> & Pick<SellAllFormProps, "locked">) {
+  const begun = useRef<(() => void) | null>(null);
+  const press = () => onPick(!picked);
+  const begin = () => { begun.current = press; };
+  const forget = () => { begun.current = null; };
+  return (
+    <KitButton className={styles.unknown} disabled={locked} size="xs" variant="text"
+      onPointerDown={begin} onKeyDown={({ repeat }) => { if (!repeat) begin(); }} onPointerCancel={forget} onBlur={forget}
+      onClick={() => {
+        const run = begun.current ?? press;
+        forget();
+        run();
+      }}>
+      {picked ? "Clear" : "Select"} {count} with unknown value
+    </KitButton>
   );
 }
 
