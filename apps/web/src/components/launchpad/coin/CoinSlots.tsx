@@ -161,6 +161,9 @@ function CoinChartWithSeed({ seed, ...props }: Omit<ComponentProps<typeof CoinCh
   return <CoinChart key={props.coinType} {...props} initialControls={entry?.controls ?? props.initialControls} initialSnapshot={entry?.snapshot} />;
 }
 
+/** `chartLoading` holds the chart's room until its slot streams in, so nothing under it moves. */
+export type CoinScreenSlots = TerminalSlots & Readonly<{ chartLoading?: ReactNode }>;
+
 /** The social coin screen owns its header, overview and navigation. Passing those
  * terminal slots here would serialize their unused trees and load their client code. */
 export function coinScreenSlots(
@@ -168,7 +171,7 @@ export function coinScreenSlots(
   actions: CoinActionSlots | undefined,
   market: BrowserMarket | null,
   options: CoinSlotOptions & { theses: ThesesSlot },
-): TerminalSlots {
+): CoinScreenSlots {
   const chartControls = options.chartControls ?? DEFAULT_CHART_CONTROLS;
   const activity = options.activity ?? { explorer: null, anchor: null };
   return {
@@ -176,6 +179,7 @@ export function coinScreenSlots(
     market: null,
     overview: null,
     chart: <CoinChartSlot page={page} market={market} controls={chartControls} compact={options.compact} initialSnapshot={options.initialChart} />,
+    chartLoading: typeof coinChartOptions(page, market, chartControls) === "string" ? undefined : <CompactChartLoading controls={chartControls} />,
     theses: thesesSlot(page, options.theses),
     activity: activitySlot(page, market, activity, options.quoteLabel, options.compact, options.initialActivity),
     holders: <CoinHoldersSlot page={page} market={market} holderNode={options.holderNode} initialActivity={activity.anchor ? undefined : options.initialActivity} />,
