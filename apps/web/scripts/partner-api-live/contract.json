@@ -1,6 +1,6 @@
 {
   "source": "https://docs.blast.fun/openapi/partner-api-v1.json",
-  "sourceCommit": "ca5a849c6b51540b8512227324389d7091c5feaa",
+  "sourceCommit": "b89662a8b64dcf4dadde47c1632e02b446595685",
   "operations": {
     "presales": {
       "path": "/api/v1/presales",
@@ -5276,7 +5276,7 @@
         "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{0,35}[1-9])?$"
       },
       "MarketCommonInputs": {
-        "description": "Everything a client needs to recompute price, market cap and supply (see 'Numbers' in docs/api.md).",
+        "description": "Everything a client needs to recompute the price, and the supply but for the Meme a curve can never sell (see 'Numbers' in docs/api.md).",
         "type": "object",
         "properties": {
           "virtual_quote": {

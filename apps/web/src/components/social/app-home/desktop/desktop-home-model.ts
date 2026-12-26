@@ -417,7 +417,6 @@ export function cashCoinOf(pay: QuickPay, wallet: WalletCoin, hidden: boolean): 
     name: coreCoin(type)?.name ?? symbol,
     logo: PAY_COIN_ICON[symbol],
     toneKey: type,
-    ...coinMarks(type),
     value: hidden ? HIDDEN_AMOUNT : wallet.usd === null ? "" : sheetValue(wallet.usd),
     amount: hidden ? null : `${coinUnits(wallet.units)} ${symbol}`,
     gain: null,

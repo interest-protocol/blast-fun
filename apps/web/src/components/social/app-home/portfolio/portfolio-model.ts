@@ -382,11 +382,10 @@ export function walletBalances(summary: PortfolioSummary | null, coins: readonly
   if (!wallet) return [];
   const cash = (["sui", "usdc"] as const).map((pay): PortfolioWalletBalance => {
     const coin = wallet[pay];
-    const { coinType, symbol } = quickPayCoin(pay);
+    const { symbol } = quickPayCoin(pay);
     return {
       key: symbol,
       symbol,
-      ...coinMarks(coinType),
       pay: symbol,
       amount: hidden ? HIDDEN_AMOUNT : coinUnits(coin.units),
       usd: hidden || coin.usd === null ? null : cents(coin.usd),

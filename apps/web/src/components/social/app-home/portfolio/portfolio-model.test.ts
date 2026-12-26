@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { cashCoinOf, coinGain, portfolioCoinOf } from "../desktop/desktop-home-model.ts";
+import { coinGain, portfolioCoinOf } from "../desktop/desktop-home-model.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
-import { installCoinCatalog, withSitePictures } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import type { PortfolioCoin, SocialPortfolio } from "@blast/core/modules/social/contracts/portfolio.ts";
-import { LISTED_COIN_ROWS, listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
+import { listedType } from "../../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import { holderLine } from "#web/components/blast-ui/blocks/coin/holder-line.ts";
 import type { PortfolioSummary, PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 
@@ -237,9 +236,9 @@ const WALLET: PortfolioSummary = {
 test("the wallet sheet lists cash and then every coin, so its lines add up to the total over them", () => {
   const rows = walletBalances(WALLET, [COIN, UNPRICED], false);
   assert.deepEqual(rows.map((row) => row.key), ["SUI", "USDC", STONE, "0xdef::fog::FOG"]);
-  assert.deepEqual(rows[0], { key: "SUI", symbol: "SUI", verified: false, pay: "SUI", amount: "140.1", usd: "$507.16" });
+  assert.deepEqual(rows[0], { key: "SUI", symbol: "SUI", pay: "SUI", amount: "140.1", usd: "$507.16" });
   // Dust reads as the amount it is, never 0.00, and no price means no dollar figure.
-  assert.deepEqual(rows[1], { key: "USDC", symbol: "USDC", verified: false, pay: "USDC", amount: "0.0004", usd: null });
+  assert.deepEqual(rows[1], { key: "USDC", symbol: "USDC", pay: "USDC", amount: "0.0004", usd: null });
   assert.deepEqual(rows[2], { key: STONE, symbol: "STONE", verified: false, icon: null, amount: "1,000", usd: "$1,000.00", gain: { pct: "+25.0%", dir: "up" } });
   assert.equal(rows[3]?.usd, null);
   // Hidden amounts hide every line, and there are no lines before the balances are read.
@@ -254,14 +253,6 @@ test("both wallet lists take a coin's check from our coin list or the team, neve
   const expected = [[false, true], [true, undefined], [false, undefined]];
   assert.deepEqual(held.map((coin) => marks(portfolioCoinOf(coin, false))), expected, "the drawer");
   assert.deepEqual(walletBalances(WALLET, held, false).slice(2).map(marks), expected, "the phone's sheet");
-});
-
-test("the wallet's SUI and USDC carry their check in both wallet lists", (t) => {
-  t.after(() => installCoinCatalog(withSitePictures(LISTED_COIN_ROWS)));
-  installCoinCatalog(withSitePictures(LISTED_COIN_ROWS.map((row) => (["SUI", "USDC"].includes(row.symbol) ? { ...row, verified_team: true } : row))));
-  const units = { units: 1, usd: 1 };
-  assert.deepEqual([cashCoinOf("sui", units, false).verified, cashCoinOf("usdc", units, false).verified], [true, true], "the drawer");
-  assert.deepEqual(walletBalances(WALLET, [], false).map((row) => row.verified), [true, true], "the phone's sheet");
 });
 
 test("a holder still sees a coin that Home's lists leave out for its name", () => {
