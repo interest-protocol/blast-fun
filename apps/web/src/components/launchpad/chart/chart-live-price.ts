@@ -7,7 +7,8 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 /** Raw quote atoms per meme atom; consumers apply the coin's decimals. */
 export type ChartPriceUpdate = Readonly<{ price: string; poolKey: string; cursor: string | null; quiet?: true; provenance: Provenance }>;
 
-export type KnownChartPrice = ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true }>;
+/** `retained`: the last price known before the tab was away, shown until live data replaces it. It prices no order. */
+export type KnownChartPrice = ChartPriceUpdate & Readonly<{ behindFence?: true; coveredByLive?: true; retained?: true }>;
 export type ChartPriceRead = KnownChartPrice |
   Readonly<{ price: null; provenance: Provenance; coveredByLive?: true }>;
 

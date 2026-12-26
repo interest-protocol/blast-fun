@@ -16,11 +16,26 @@ const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const COIN = "0x5::coin::COIN";
 const UNITS = { symbol: "COIN", memeDecimals: 6, quoteDecimals: 9, quoteSymbol: "SUI" };
 
-function Page() {
-  useCoinOrdersLink({ coinType: COIN, quoteType: "0x2::sui::SUI", capUsd: "20000", quotePerToken: "0.1", quoteUsd: "3", units: UNITS });
+function Page({ retained }: Readonly<{ retained?: boolean }>) {
+  useCoinOrdersLink({ coinType: COIN, quoteType: "0x2::sui::SUI", capUsd: "20000", quotePerToken: "0.1", quoteUsd: "3", units: UNITS, retained });
   const ticket = useTicketMarket(COIN);
   return <output>{`${useMarketFigures(COIN)?.cap ?? "none"}, ticket ${ticket?.cap ?? "none"}${ticket?.late ? " late" : ""}`}</output>;
 }
+
+// This fails if an order can be worked out from the price a tab shown again keeps from before it was away.
+test("while the price is one kept from before the tab was away, an open ticket waits for a live one", async () => {
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  const show = (retained: boolean) => act(async () => root.render(<CoinPositionProvider><Page retained={retained} /></CoinPositionProvider>));
+  const said = () => container.querySelector("output")?.textContent;
+  await show(false);
+  assert.equal(said(), "20000, ticket 20000");
+  await show(true);
+  assert.equal(said(), "none, ticket 20000 late");
+  await show(false);
+  assert.equal(said(), "20000, ticket 20000");
+  await act(async () => root.unmount());
+});
 
 // This fails if an order's limit or minimum can be worked out from a dollar rate that only stands in during a drop.
 test("while the dollar rate is late the page has no figures, and an open ticket's are marked late", async () => {

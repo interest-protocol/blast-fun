@@ -82,10 +82,12 @@ export function usePriceDelay(coinType: string | null, price: ChartPriceRead | n
   const stalled = late || state === "stale";
   const rateLate = useCoinPriceCurrency()?.late === true;
   const behind = !live || stalled || rateLate || shown?.behindFence === true;
-  const wait = joined ? PRICE_DELAY_MS : FIRST_JOIN_MS;
+  // A price kept from before the tab was away was live once, whatever its pool says now.
+  const known = joined || shown?.retained === true;
+  const wait = known ? PRICE_DELAY_MS : FIRST_JOIN_MS;
   // The relay itself already waited for a stalled source.
   const patience = stalled ? 0 : wait;
-  const delayed = useOverdue(behind && (rateLate || joined || !UNSERVED.has(state)), patience);
+  const delayed = useOverdue(behind && (rateLate || known || !UNSERVED.has(state)), patience);
   useServiceNotice(delayed ? PRICE_DELAY_NOTICE : null);
   return delayed;
 }

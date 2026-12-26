@@ -1130,30 +1130,43 @@ async function returned(ms: number, online: boolean) {
   return s;
 }
 
-// This fails if a tab that comes back blanks its price on the first failed read, keeps it past 5 seconds with no live
-// data, shows one more than 2 minutes old at all, or treats a return without a network differently.
-test("a tab shown again keeps its last price up to 5 seconds while live data returns, and none older than 2 minutes", async () => {
-  for (const online of [true, false]) {
-    const s = await returned(45_000, online);
-    const read = s.client.refresh();
+// This fails if a tab that comes back shows "—" for its price, however long it was away, while live data returns; if a
+// read that fails or is too old blanks it; if it passes for a current price; or if it outlives 30 seconds in view.
+test("a tab shown again keeps its last price, marked, for up to 30 seconds while live data returns", async () => {
+  for (const online of [true, false]) for (const away of [5_000, 45_000, 150_000, 8 * 3_600_000]) {
+    const s = await returned(away, online);
+    const kept = chartPriceRead(CURVE);
+    assert.deepEqual([kept?.price, kept?.price != null && kept.retained, kept?.price != null && kept.behindFence], ["1", true, true], `${away} ms away`);
+    const failed = s.client.refresh();
     s.loads.shift()!.reject(new Error("Failed to fetch"));
-    await read;
+    await failed;
     assert.equal(chartPriceRead(CURVE)?.price, "1", "a read that fails as the network wakes changes nothing");
     assert.equal(s.sections.at(-1)?.section.state, "available");
-    fire(s, 5_000);
+    if (away > 30_000) {
+      const old = s.client.refresh();
+      s.loads.shift()!.resolve(answer(11));
+      await old;
+      assert.equal(chartPriceRead(CURVE)?.price, "1", "nor does a copy of the history too old to price");
+    }
+    fire(s, 30_000);
     assert.equal(chartPriceRead(CURVE), null);
     assert.equal(s.sections.at(-1)?.section.state, "stale", "the history stays, marked delayed");
     s.client.stop();
-
-    const brief = await returned(5_000, online);
-    assert.ok(brief.timers.some(({ ms }) => ms === 22_000), "a price inside 30 seconds of its last live data keeps them");
-    brief.client.stop();
-
-    const old = await returned(121_000, online);
-    assert.equal(chartPriceRead(CURVE), null);
-    assert.equal(old.sections.at(-1)?.section.state, "stale");
-    old.client.stop();
   }
+});
+
+// This fails if the kept price's mark, which stops orders, stays on the price that live data brings.
+test("the first proven read after a return replaces the kept price and its mark", async () => {
+  const s = await returned(150_000, true);
+  const now = 153_000;
+  s.source().ready(now);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(now) });
+  s.loads.shift()!.resolve(answer(now));
+  await settle();
+  const price = chartPriceRead(CURVE);
+  assert.equal(price?.provenance.checkpoint, now);
+  assert.equal(price?.price != null && (price.retained ?? price.behindFence), undefined);
+  s.client.stop();
 });
 
 // This fails if a read lost just before the network came back holds the chart for as long as it hangs.
@@ -1198,9 +1211,9 @@ test("a curve that migrated while the stream was away loses its price at once", 
   s.client.stop();
 });
 
-// This fails if a loss noticed late, as after a computer slept, gives an old price a fresh 30 seconds.
-test("a price stays 30 seconds from the last sign of life, not from when the loss was noticed", async () => {
-  for (const [silent, kept] of [[9_000, 21_000], [60_000, 5_000], [121_000, null]] as const) {
+// This fails if a loss noticed a little late renews the 30 seconds, or if a page back from a computer's sleep blanks its price.
+test("a price stays 30 seconds from the last sign of life, and the whole 30 on a page back from a longer sleep", async () => {
+  for (const [silent, kept] of [[9_000, 21_000], [28_000, 5_000], [60_000, 30_000], [8 * 3_600_000, 30_000]] as const) {
     const s = setup([CURVE], undefined, null, false);
     s.client.start();
     s.source().ready(10);
@@ -1212,8 +1225,9 @@ test("a price stays 30 seconds from the last sign of life, not from when the los
     s.flush();
     s.advance(silent);
     s.source().emit("error");
-    assert.equal(chartPriceRead(CURVE)?.price ?? null, kept && "2");
-    if (kept) fire(s, kept);
+    const read = chartPriceRead(CURVE);
+    assert.deepEqual([read?.price, read?.price != null && read.retained === true], ["2", silent > 30_000]);
+    fire(s, kept);
     assert.equal(chartPriceRead(CURVE), null);
     s.client.stop();
   }

@@ -371,7 +371,7 @@ function MarketPrice({ units, read, tradeId = null, activity, showCurrency, chan
     timing={{ pending, asOf, maxAgeMs: WORKLOAD_ROUTES.market.maxLagMs }}
     cap={cap} change={cap ? dayPriceChange(changeBps, dayPeriod) : null} facts={facts} holder={<>
       <HolderLine coinType={coinType} capUsd={capUsd} units={units} />
-      <CoinOrdersLink coinType={coinType} quoteType={quoteType} capUsd={capUsd} units={units} currency={currency} price={price} />
+      <CoinOrdersLink coinType={coinType} quoteType={quoteType} capUsd={capUsd} units={units} currency={currency} price={price} retained={read?.price != null && read.retained} />
     </>}
     activity={activity} showCurrency={showCurrency} />;
 }

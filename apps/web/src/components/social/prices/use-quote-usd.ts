@@ -10,7 +10,7 @@ import { PRICE_MAX_POINTS } from "@blast/core/web/contracts/prices.ts";
 import { launchPriceSource, poolLaunchPrices } from "@blast/core/modules/social/launch/quote-price.ts";
 
 import { coinKey, tabMarketStream, type MarketStreamSubscription } from "#web/components/launchpad/market-stream-hub.ts";
-import type { StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
+import { MAX_PRICE_LAG_MS, type StreamPriceFrame } from "#web/components/launchpad/stream-prices.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { priceQuery } from "./price-client.ts";
 
@@ -51,7 +51,8 @@ function clear(entry: Entry, removed = false): void {
 
 /**
  * The tab went too long without live data. The last rate stands in for the read, which is out of reach too, so
- * the page keeps its dollar view, marked as delayed, until the app's limit for a price: `left` ms from now.
+ * the page keeps its dollar view, marked as delayed, until the app's limit for a price: `left` ms from now. A tab
+ * shown after longer than that still gets as long as its pool price does (`ChartStream`), so neither blanks first.
  * A removed rate stays removed.
  */
 function lapse(entry: Entry, left: number): void {
@@ -73,7 +74,7 @@ function takePrice(entry: Entry, coin: string, { prices, removed, lapsed, checkp
   }
   if (lapsed?.includes(coin)) {
     // USDC has par to fall back to.
-    lapse(entry, checkpoint_ms === undefined || coin === coinKey(CREATE_QUOTE_TYPE) ? 0 : freshFor(checkpoint_ms));
+    lapse(entry, checkpoint_ms === undefined || coin === coinKey(CREATE_QUOTE_TYPE) ? 0 : Math.max(MAX_PRICE_LAG_MS, freshFor(checkpoint_ms)));
     return;
   }
   const price = prices.find((each) => each.coin_type === coin);
