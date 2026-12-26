@@ -70,6 +70,10 @@
   .modal .body { overflow: visible; }
   .modal .scrollHint { display: none; }
 }
+@media (max-width: 400px) {
+  /* A full address takes the whole row, so it breaks once and lines up with the others. */
+  .identifier { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0.125rem; padding: 0.25rem 0; }
+}
 @media (max-width: 370px) {
   .scheduleRow { flex-direction: column; gap: 0.125rem; }
   .scheduleRow dd { text-align: left; }
