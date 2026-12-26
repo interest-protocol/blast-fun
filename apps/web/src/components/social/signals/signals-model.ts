@@ -4,6 +4,7 @@ import { ago, atomsValue, bxUsd, countWords, dollarsText, fillPct, HIDDEN_AMOUNT
 import { bondingPercent } from "#web/components/blast-ui/kit/Tile.tsx";
 import { deltaDir } from "#web/components/blast-ui/kit/Delta.tsx";
 import type { ClaimTarget } from "../claim/claims.ts";
+import { shortUsd } from "../app-home/wallet/wallet-model.ts";
 
 /**
  * The Signals page's rules, without a browser: which row a signal is, what a person's share of it is,
@@ -481,8 +482,8 @@ export function crowdToDo(buy: SignalTrade, price: string | null, now: number): 
   };
 }
 
-/** "$41", "$41+" when part of it has no price, or nothing while no price is known. */
-export const worthText = ({ usd, floor }: Pick<ToDo, "usd" | "floor">) => usd ? `${dollarsText(usd)}${floor ? "+" : ""}` : "";
+/** "$41", "$41+" when part of it has no price, "$9.88B" from a million up, or nothing while no price is known. */
+export const worthText = ({ usd, floor }: Pick<ToDo, "usd" | "floor">) => usd ? `${usd >= 1e6 ? shortUsd(usd) : dollarsText(usd)}${floor ? "+" : ""}` : "";
 
 /** What the claims add up to: "$67", or "$67+" when one of them has no price. */
 export function claimTotal(claims: readonly ToDo[]): string {

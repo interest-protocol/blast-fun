@@ -142,6 +142,7 @@ test("claims add up to a floor when one has no price", () => {
   assert.equal(claimTotal([claim, { ...claim, usd: 26 }]), "$67");
   assert.equal(claimTotal([claim, { ...claim, usd: null, floor: true }]), "$41+");
   assert.equal(claimTotal([{ ...claim, usd: null }]), "");
+  assert.equal(claimTotal([{ ...claim, usd: 9_876_543_210 }]), "$9.88B");
 });
 
 test("days follow the reader's calendar", () => {
