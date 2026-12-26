@@ -48,9 +48,12 @@ export type BatchEnd =
 export class BatchStopped extends Error {
   /** `cancelled`: the trader said no. `unused`: signed, and turned away before it was sent. */
   readonly why: "cancelled" | "failed" | "unused";
-  constructor(message: string, why: BatchStopped["why"] = "failed") {
+  /** The trader's own countdown was on screen, and ended in a no. */
+  readonly delayed: boolean;
+  constructor(message: string, why: BatchStopped["why"] = "failed", delayed = false) {
     super(message);
     this.why = why;
+    this.delayed = delayed;
   }
 }
 
@@ -141,7 +144,9 @@ function checkAge({ expires_at_ms }: BatchTransaction): void {
 export async function signBatch(deps: BatchDependencies, signer: BatchSigner, build: TradeBatchBuild & Readonly<{ transaction: BatchTransaction }>, asking: () => void, action = "Trade"): Promise<SignedBatch> {
   const { transaction, trades } = build;
   const bytes = await bytesToSign(deps, transaction, signer);
-  if (!await beforeTransaction(action, deps.api.signal)) throw new BatchStopped(TRADE_NOT_SIGNED, "cancelled");
+  const goes = beforeTransaction(action, deps.api.signal);
+  // Only a countdown that was on screen makes it wait for an answer.
+  if (!await goes) throw new BatchStopped(TRADE_NOT_SIGNED, "cancelled", typeof goes !== "boolean");
   checkAccount(deps, signer.address);
   checkAge(transaction);
   asking();

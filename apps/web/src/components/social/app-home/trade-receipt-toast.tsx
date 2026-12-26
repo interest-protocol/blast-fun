@@ -2,7 +2,7 @@
 
 import { countWords } from "@blast/core/lib/format.ts";
 import { playFeel } from "#web/components/blast-feel/feel-play.ts";
-import { ownTrades, TRADE_VERBS, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { pressedTrades, TRADE_VERBS, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
 import { CoinAmount } from "#web/components/blast-ui/CoinAmount.tsx";
 import { CoinMark } from "#web/components/blast-ui/CoinMark.tsx";
 import { dismissToast, hasActiveToast } from "#web/components/blast-ui/toast-actions.ts";
@@ -79,9 +79,12 @@ type Receipt = Readonly<{
 /** The toast of the press that began a trade. */
 const pressOf = ({ id }: OwnTrade) => `trade-press:${id}`;
 
-/** The trade of this very press, while the coin itself tells it in sight of the trader: a message would say it twice. */
+/** The trade of this very press, until its coin was read. */
+const tradeOf = (press: string) => [...pressedTrades.getState().values()].find((each) => pressOf(each) === press);
+
+/** The same, while the coin itself tells it in sight of the trader: a message would say it twice. */
 function toldByCoin(press: string): OwnTrade | undefined {
-  const trade = [...ownTrades.getState().values()].find((each) => pressOf(each) === press);
+  const trade = tradeOf(press);
   return trade && coinTellsTrade(trade.coin) ? trade : undefined;
 }
 
@@ -90,27 +93,29 @@ const untold = new Set<string>();
 
 /** Presses of a trade that no coin shows. */
 let unshown = 0;
-/** The last press on each coin and side: its toast, and whether its viewer is still here. */
-const lastPress = new Map<string, Readonly<{ id: string; isCurrentViewer: () => boolean }>>();
+/** The presses whose message may still stand, by its id: the coin and side of each, whether its viewer is still here, and whether nobody could say how it ended. */
+const presses = new Map<string, Readonly<{ key: string; isCurrentViewer: () => boolean; unsure?: true }>>();
 
 /**
  * The toast of a one-tap trade from the press on: `Buying MOON for 10 SUI`. Returns its id: the result takes its
  * place, and a trade that ends with no toast of its own closes it with `dismissToast(id)`. Each press has its own, so
- * the end of an older trade never touches a newer one; a new press clears what the last one left. While the coin tells
+ * the end of an older trade never touches a newer one; a new press clears what those that ended left on its coin. While the coin tells
  * its own trade (`showTrade`, called first) there is none, until nobody can say how it ended. It follows that trade: one
  * that stands in line says `Waiting to buy MOON for 10 SUI`.
  */
 export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coin" | "side" | "paid" | "share">, isCurrentViewer: () => boolean): string {
   const key = `${side}:${coin.coinType}`;
-  const last = lastPress.get(key);
-  if (last) {
-    dismissToast(last.id);
-    untold.delete(last.id);
+  for (const [press, { key: its, unsure }] of presses) {
+    // The coin still tells of it beside this one, or it may have been paid: what its message says is said nowhere else.
+    if (its !== key || unsure || tradeOf(press)) continue;
+    dismissToast(press);
+    untold.delete(press);
+    presses.delete(press);
   }
   const shown = coinKey(coin.coinType) ?? coin.coinType;
-  const trade = [...ownTrades.getState().values()].findLast((each) => each.coin === shown && each.side === side);
+  const trade = [...pressedTrades.getState().values()].findLast((each) => each.coin === shown && each.side === side);
   const id = trade ? pressOf(trade) : `trade-press:unshown-${++unshown}`;
-  lastPress.set(key, { id, isCurrentViewer });
+  presses.set(id, { key, isCurrentViewer });
   const show = (status: "waiting" | "pending" = "pending") => {
     const { title, titleContent } = tradeWords(side, status, coin, { paid, share });
     showToast(title, { id, titleContent, transaction: { digest: null, status: "pending", side }, life: Infinity });
@@ -124,6 +129,7 @@ export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coi
   untold.add(id);
   void told.ended.then((end) => {
     const silent = untold.delete(id) && !hasActiveToast(id);
+    if (end === "unknown" && presses.has(id)) presses.set(id, { key, isCurrentViewer, unsure: true });
     if (end === "unknown" && silent && isCurrentViewer()) show();
   });
   return id;
@@ -132,8 +138,8 @@ export function showTradeStarted({ coin, side, paid, share }: Pick<Receipt, "coi
 /** Hears when a trade on its way begins to wait in line, and when its turn comes. */
 function followTurn({ id }: OwnTrade, tell: (waiting: boolean) => void): void {
   let waits = false;
-  const stop = ownTrades.subscribe((trades) => {
-    const now = [...trades.values()].find((each) => each.id === id);
+  const stop = pressedTrades.subscribe((trades) => {
+    const now = trades.get(id);
     if (!now || now.end) return stop();
     if (Boolean(now.waiting) === waits) return;
     waits = !waits;
@@ -143,11 +149,11 @@ function followTurn({ id }: OwnTrade, tell: (waiting: boolean) => void): void {
 
 /** After a sign-out or a change of account: closes the toasts of the presses the last viewer made. */
 export function dismissLeftTrades(): void {
-  for (const [key, press] of lastPress) {
-    if (press.isCurrentViewer()) continue;
-    dismissToast(press.id);
+  for (const [press, { isCurrentViewer }] of presses) {
+    if (isCurrentViewer()) continue;
+    dismissToast(press);
     dismissToast(ALREADY);
-    lastPress.delete(key);
+    presses.delete(press);
   }
 }
 

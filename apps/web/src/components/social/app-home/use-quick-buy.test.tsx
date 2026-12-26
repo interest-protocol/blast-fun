@@ -20,9 +20,11 @@ const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { SocialAccountContext } = await import("../use-social-account");
 const { createQuickBuys } = await import("./use-home-controller");
-const { tradeRounds } = await import("../trade/trade-rounds.ts");
+const { dropWaitingBuys, tradeRounds } = await import("../trade/trade-rounds.ts");
 const { withinPress } = await import("./portfolio/exact-balance.ts");
 const { useQuickBuy } = await import("./use-quick-buy.tsx");
+const { MOST_BUYS } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
+const { setDevicePref } = await import("#web/components/blast-ui/device-prefs.ts");
 
 const NOVA = "0xc01::nova::NOVA";
 const buy = {
@@ -124,6 +126,42 @@ test("from the press to its result a buy always shows a sign: Buying at once, an
   answer(new Error("offline"));
   await waitFor(() => [...tradeRounds.getState().values()].every(({ out, next }) => out === null && next === null), "the end of that buy");
   assert.doesNotMatch(words(), /NOVA/, "and neither does its end");
+});
+
+test("each click of Blast mode is its own buy, a ⚡ meanwhile is not, and Settings can prevent the second one", async (t) => {
+  t.after(() => setDevicePref("oneBuy", false));
+  const answers: ((failed: Error) => void)[] = [];
+  const { busy, taps } = await open(t, () => new Promise((_, reject) => { answers.push(reject); }));
+  const click = () => taps.home!(buy, { ...at, again: true });
+  for (let count = 0; count < MOST_BUYS + 1; count += 1) click();
+  taps.home!(buy, at);
+  await waitFor(() => answers.length > 0, "the prices");
+  await waitFor(() => words().includes("Already buying NOVA. One press is enough."), "the ⚡ and one click too many say why");
+  assert.equal(answers.length, MOST_BUYS);
+  for (const answer of answers.splice(1)) answer(new Error("offline"));
+  await waitFor(() => [...tradeRounds.getState().values()].every(({ next }) => next?.coins.length === 1), "one of them is still on its way");
+  assert.ok(busy(), "so the ⚡ stays busy");
+
+  setDevicePref("oneBuy", true);
+  click();
+  assert.equal(answers.length, 1);
+  answers.pop()!(new Error("offline"));
+  await waitFor(() => !busy(), "all of them ended");
+  click();
+  await waitFor(() => answers.length === 1, "one at a time still buys");
+  answers.pop()!(new Error("offline"));
+  await waitFor(() => !busy(), "its end");
+});
+
+test("buys stopped together before they left say so once, and the coin takes a click again", async (t) => {
+  const { busy, taps } = await open(t, () => new Promise(() => {}));
+  for (let count = 0; count < 3; count += 1) taps.home!(buy, { ...at, again: true });
+  assert.ok(busy());
+  assert.equal(dropWaitingBuys(at.walletAddress), true);
+  assert.ok(!busy());
+  await waitFor(() => words().includes("Waiting buys canceled"), "the one message");
+  assert.equal(words().split("canceled").length, 2);
+  assert.doesNotMatch(words(), /not bought/);
 });
 
 test("a press on the page's first render waits for the session, and never asks a trader to sign in", async (t) => {

@@ -1,12 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { boughtAt, DONE_MS, LATE_MS, latestNews, LONGEST_MS, NOT_FINISHED, ownTradeOf, ownTrades, REASON_MS, showTrade } from "./trade-show.ts";
+import { boughtAt, DONE_MS, forgetTrade, LATE_MS, latestNews, LONGEST_MS, NOT_FINISHED, ownTradeOf, ownTrades, pressedTrades, REASON_MS, showTrade } from "./trade-show.ts";
 import { ownTradeView } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 
 const WALLET = "0xme";
 const CAT = { side: "buy", coin: "cat", symbol: "CAT", wallet: WALLET, amount: "2 SUI" } as const;
 const now = (coin = "cat") => ownTradeOf(ownTrades.getState(), WALLET, coin);
+/** What the coin says of its trades. */
+const says = (coin?: string, amountsHidden = false) => {
+  const trade = now(coin);
+  const view = trade && ownTradeView(trade, amountsHidden);
+  return view && ("text" in view ? view.text : view.note);
+};
 const newest = () => [...ownTrades.getState().values()].at(-1)?.symbol;
 
 test("a trade is on its coin from the press, lets the coin be read when it is slow, and leaves its answer there for a moment", (t) => {
@@ -29,10 +35,6 @@ test("a trade is on its coin from the press, lets the coin be read when it is sl
 
 test("a trade in line says so on its coin, and is slow only from its turn on", (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
-  const says = () => {
-    const view = ownTradeView(now()!, false);
-    return "text" in view ? view.text : view.note;
-  };
   const buy = showTrade(CAT);
   buy("waiting");
   t.mock.timers.tick(LATE_MS + 1);
@@ -126,4 +128,72 @@ test("a trade nobody answers for says so instead of vanishing, and its answer is
   t.mock.timers.tick(LONGEST_MS);
   sale("confirmed");
   assert.equal(boughtAt(WALLET, "slow"), 0);
+  t.mock.timers.tick(DONE_MS);
+});
+
+test("every buy of a coin counts there while it is on its way, and at the end the coin says how many were made", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const [first, second, third] = [showTrade(CAT), showTrade(CAT), showTrade(CAT)];
+  assert.equal(says(), "Buying 3 × 2 SUI");
+  third("waiting");
+  assert.equal(says(), "Buying 3 × 2 SUI", "one of them is on its way");
+  first("confirmed");
+  assert.deepEqual([says(), now()?.end], ["Buying 2 × 2 SUI", null]);
+  t.mock.timers.tick(DONE_MS);
+  second("confirmed");
+  assert.equal(says(), "Waiting");
+  third("going");
+  t.mock.timers.tick(LATE_MS);
+  assert.equal(says(), "Still buying 2 SUI");
+  third("confirmed");
+  assert.deepEqual([says(), now()?.end], ["Bought 3 × 2 SUI", "confirmed"]);
+  t.mock.timers.tick(DONE_MS);
+  assert.deepEqual([now(), pressedTrades.getState().size], [undefined, 0], "they leave together");
+  showTrade(CAT)("confirmed");
+  assert.equal(says(), "Bought 2 SUI", "the next click counts from one");
+  t.mock.timers.tick(DONE_MS);
+});
+
+test("several buys say nothing that is true of only some of them", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const [one, other] = [showTrade(CAT), showTrade({ ...CAT, amount: "4 SUI" })];
+  assert.equal(says(), "Buying 2 times", "a held click buys more than a short one");
+  one("confirmed");
+  other("confirmed");
+  assert.equal(says(), "Bought 2 times");
+  t.mock.timers.tick(DONE_MS);
+
+  const routed = [showTrade({ ...CAT, routed: true }), showTrade({ ...CAT, routed: true })];
+  for (const end of routed) end("confirmed", undefined, "3 USDC");
+  assert.deepEqual([says(), says("cat", true)], ["Bought 2 × 3 USDC", "Bought 2 times"], "paid with another coin, and hidden amounts");
+  t.mock.timers.tick(DONE_MS);
+
+  const buys = [showTrade(CAT), showTrade(CAT), showTrade(CAT)];
+  buys[0]!("failed", "Price moved");
+  assert.equal(says(), "Buying 2 × 2 SUI");
+  buys[1]!("confirmed");
+  buys[2]!("failed", "Price moved");
+  assert.deepEqual([says(), now()?.end], ["1 of 3 bought. Price moved", "failed"]);
+  forgetTrade(now()!);
+  assert.deepEqual([now(), pressedTrades.getState().size], [undefined, 0]);
+
+  const [lost, ...rest] = [showTrade(CAT), showTrade(CAT), showTrade(CAT)];
+  lost!("unknown", "See your activity");
+  for (const end of rest) end("confirmed");
+  assert.deepEqual([says(), now()?.end], ["2 of 3 bought", "confirmed"], "one in the middle is not passed over");
+  t.mock.timers.tick(DONE_MS);
+  assert.equal(now(), undefined);
+});
+
+test("only buys on their way stand together: a sale and a buy after them each stand alone", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  showTrade(CAT)("confirmed");
+  const next = showTrade(CAT);
+  assert.equal(says(), "Buying 2 SUI", "the one before it is done");
+  const sale = showTrade({ ...CAT, side: "sell", amount: "25%" });
+  next("confirmed");
+  assert.equal(says(), "Selling 25%");
+  sale("confirmed");
+  t.mock.timers.tick(DONE_MS);
+  assert.equal(now(), undefined);
 });

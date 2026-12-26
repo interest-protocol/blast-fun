@@ -386,14 +386,14 @@ test("a click made on the words does not trade when the page hears it after they
   assert.deepEqual(refused.sent, []);
 
   const sent = home();
-  sent.click(sent.cat.element, LEFT);
+  sent.click(sent.cat.element, RIGHT);
   sent.wait(SENT_MS + GONE_MS + 100);
-  sent.click(sent.cat.element, LEFT, { timeStamp: SETTLE_MS + SENT_MS - 10 });
-  assert.deepEqual(sent.sent, ["cat buy 2"], "nor on a trade just sent");
+  sent.click(sent.cat.element, RIGHT, { timeStamp: SETTLE_MS + SENT_MS - 10 });
+  assert.deepEqual(sent.sent, ["cat sell 25%"], "nor on a sale just sent");
   assert.equal(sent.cat.says(), CLICK_AGAIN);
   sent.wait(SETTLE_MS + GONE_MS);
-  sent.click(sent.cat.element, LEFT);
-  assert.deepEqual(sent.sent, ["cat buy 2", "cat buy 2"]);
+  sent.click(sent.cat.element, RIGHT);
+  assert.deepEqual(sent.sent, ["cat sell 25%", "cat sell 25%"]);
 });
 
 test("only a plain mouse press trades", () => {
@@ -547,7 +547,7 @@ test("one coin after another trades at once", () => {
   assert.deepEqual(sent, ["cat buy 2", "dog sell 25%"]);
 });
 
-test("a coin that starts over right after its trade still takes no press for the whole pause", () => {
+test("a coin that starts over right after its sale still takes no press for the whole pause", () => {
   // The page is looked at soon after the trade, so standing still alone would be enough before the pause is over.
   const { cat, dog, click, faces, sent, wait } = home({ rested: SETTLE_MS + 150 });
   click(cat.element, RIGHT);
@@ -562,31 +562,39 @@ test("a coin that starts over right after its trade still takes no press for the
   assert.deepEqual(sent, ["cat sell 25%", "dog sell 25%", "cat sell 25%"]);
 });
 
-test("a double click is one trade, however slow the system's double click is", () => {
+test("every click buys, however fast they come", () => {
   const { cat, click, sent, wait } = home();
-  click(cat.element, LEFT);
-  wait(100);
-  click(cat.element, LEFT, { detail: 2 });
-  wait(SENT_MS);
-  click(cat.element, LEFT, { detail: 3 });
-  assert.deepEqual(sent, ["cat buy 2"]);
-  wait(2_000);
-  click(cat.element, LEFT);
-  assert.deepEqual(sent, ["cat buy 2", "cat buy 2"]);
+  for (const detail of [1, 2, 3, 4]) {
+    click(cat.element, LEFT, { detail });
+    wait(40);
+  }
+  assert.deepEqual(sent, Array(4).fill("cat buy 2"));
+  assert.equal(cat.says(), null, "no word asks for the click again");
 });
 
-test("the second click of a double click never trades, whatever the first one did", () => {
+test("a double click is one sale, however slow the system's double click is", () => {
+  const { cat, click, sent, wait } = home();
+  click(cat.element, RIGHT);
+  wait(100);
+  click(cat.element, RIGHT, { detail: 2 });
+  wait(SENT_MS);
+  click(cat.element, RIGHT, { detail: 3 });
+  assert.deepEqual(sent, ["cat sell 25%"]);
+  assert.equal(cat.says(), CLICK_AGAIN);
+  wait(2_000);
+  click(cat.element, RIGHT);
+  assert.deepEqual(sent, ["cat sell 25%", "cat sell 25%"]);
+});
+
+test("a fast second click still buys nothing on a coin that just came or on words the first click left", () => {
   const refused = home({ sellBlocked: SOLD_OUT });
   refused.click(refused.cat.element, RIGHT);
-  refused.click(refused.cat.element, LEFT);
-  refused.wait(100);
   refused.click(refused.cat.element, LEFT, { detail: 2 });
   assert.deepEqual(refused.sent, []);
-  assert.equal(refused.cat.says(), CLICK_AGAIN);
 
   const early = home({ rested: SETTLE_MS / 2 });
   early.click(early.cat.element, LEFT);
-  early.wait(SETTLE_MS - 150);
+  early.wait(100);
   early.click(early.cat.element, LEFT, { detail: 2 });
   assert.deepEqual(early.sent, []);
   early.wait(2_000);

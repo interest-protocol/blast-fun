@@ -5,6 +5,7 @@ import type { PressEnd } from "../trade/trade-rounds.ts";
 import type { RowBuy } from "./phone-home-model.ts";
 import { wordsOf } from "../../../../test/fixtures/generated-picture.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { forgetTrades } from "../../../../test/fixtures/social/forget-trades.ts";
 
 const { document } = installTestDom();
 const { act } = await import("react");
@@ -18,7 +19,7 @@ const { NOBODY_KNOWS } = await import("../trade/trade-settlement.ts");
 const { setShellPref } = await import("#web/components/blast-ui/use-shell-prefs.ts");
 const { BUY_MODE_COIN } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode.ts");
 const { answerFeel } = await import("#web/components/blast-feel/feel-play.ts");
-const { LONGEST_MS, ownTrades, showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
+const { LONGEST_MS, showTrade, TRADE_COIN } = await import("#web/components/blast-feel/trade-show.ts");
 const { coinKey } = await import("#web/components/launchpad/market-stream-hub.ts");
 
 const NOVA = { coinType: "0xc01::nova::NOVA", symbol: "NOVA" };
@@ -180,7 +181,7 @@ async function coinOnPage(t: import("node:test").TestContext, inMode: boolean) {
   t.after(async () => {
     stop();
     box.remove();
-    ownTrades.setState(new Map(), true);
+    forgetTrades();
     await closeAll();
   });
   const press = (side: "buy" | "sell") => {
@@ -255,6 +256,34 @@ test("a late first buy brings its own message while a second buy of the same coi
   showTradeReceipt({ id: second.id, coin: NOVA, side: "buy", status: "confirmed", digest: "p".repeat(44), paid: "2 SUI", onShown: () => second.show("confirmed") });
   assert.deepEqual(messages(), [tradeToastId(receipt.digest, NOVA.coinType)], "the coin tells the second");
   assert.deepEqual([...new Set(heard)], [`buy ${"o".repeat(44)}`, `buy ${"p".repeat(44)}`]);
+});
+
+test("several buys of one coin are each told by the coin, and one nobody can speak for still brings its message", async (t) => {
+  const { heard, press } = await coinOnPage(t, true);
+  const buys = [press("buy"), press("buy"), press("buy")];
+  assert.equal(new Set(buys.map(({ id }) => id)).size, 3);
+  buys[0]!.show("unknown", "Not finished yet");
+  await waitFor(() => messages().length === 1, "the first one's message");
+  assert.deepEqual(messages(), [buys[0]!.id]);
+  for (const [at, { id, show }] of buys.slice(1).entries()) {
+    showTradeReceipt({ id, coin: NOVA, side: "buy", status: "confirmed", digest: "qr"[at]!.repeat(44), paid: "2 SUI", onShown: () => show("confirmed") });
+  }
+  assert.deepEqual(messages(), [buys[0]!.id], "no message for the two the coin tells");
+  assert.deepEqual(heard, [`buy ${"q".repeat(44)}`, `buy ${"r".repeat(44)}`], "each with its own ka-ching");
+});
+
+test("the next clicks on a coin never take away why a buy before them failed, or that nobody can say", async (t) => {
+  const { press } = await coinOnPage(t, true);
+  const [first, second] = [press("buy"), press("buy")];
+  showBuyResult({ key: "nova", buy: BUY, walletAddress: "0xme", isCurrentViewer: () => true, show: first.show, toast: first.id }, { kind: "failed", message: "Price moved." }, () => first.show("failed", "Price moved."));
+  await waitFor(() => says("Price moved."), "the failure");
+  press("buy").show("confirmed");
+  assert.ok(messages().includes(first.id), "the third click leaves it there");
+  second.show("unknown", "See your activity");
+  await waitFor(() => messages().includes(second.id), "the one nobody can speak for");
+  forgetTrades();
+  press("buy");
+  assert.ok(messages().includes(second.id), "it may have been paid");
 });
 
 test("a coin that shows no words keeps its messages: outside Blast mode, and in a post", async (t) => {

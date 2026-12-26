@@ -36,7 +36,7 @@ import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { clearWithdrawReceipt, rememberWithdrawDigest, withdrawAttempt, type SendReservation, type WithdrawAttempt } from "./withdraw-attempt";
+import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type WithdrawAttempt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
@@ -321,19 +321,25 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
       clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
     };
-    if (!current.digest && !await beforeTransaction("Withdraw", signal)) return false;
-    if (client.current === null) client.current = mainnet();
-    const result = await runWithdraw(
-      {
-        api: { ...api, signal: accountSwitchSignal },
-        client: client.current,
-        signer,
-        knownDigest: current.digest,
-        reservation: current.reservation,
-        onDigest: rememberDigest,
-      },
-      { requestId: current.requestId, coinType: ask.coin.coinType, atoms: ask.atoms, recipient: ask.recipient },
-    );
+    const result = await sendOnce(current, async () => {
+      if (!current.digest && !await beforeTransaction("Withdraw", signal)) return false;
+      if (client.current === null) client.current = mainnet();
+      return runWithdraw(
+        {
+          api: { ...api, signal: accountSwitchSignal },
+          client: client.current,
+          signer,
+          knownDigest: current.digest,
+          reservation: current.reservation,
+          onDigest: rememberDigest,
+        },
+        { requestId: current.requestId, coinType: ask.coin.coinType, atoms: ask.atoms, recipient: ask.recipient },
+      );
+    });
+    if (!result) {
+      if (result === null) toast(STILL_SENDING, { tone: "neutral" });
+      return false;
+    }
     if (result.status === "pending") {
       rememberDigest(result.digest);
       withdrawToast(toast, ask, result);
