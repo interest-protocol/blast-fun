@@ -30,7 +30,7 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, heldPerson, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
@@ -190,7 +190,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
     {/* Each dev event's pin sits on its candle's column at the foot of the plot; the list is the legend over the floor's left. */}
     {pins.map(pin => <span key={pin.x} className={styles.devPin} aria-hidden="true"
       style={hydrated ? { left: pin.x, top: pin.y } : undefined}>{pin.vest ? <WalletConceptIcon concept="vested" /> : "↗"}</span>)}
-    {bubbles.map((bubble) => <TraderMark key={bubble.key} bubble={bubble} size={size} profile={profile} askNames={askNames} allVenues={allVenues} />)}
+    {bubbles.map((bubble) => <TraderMark key={bubble.key} bubble={bubble} current={people} size={size} profile={profile} askNames={askNames} allVenues={allVenues} />)}
   </div>;
 }
 
@@ -401,8 +401,8 @@ function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who:
 }
 
 /** One mark on the chart: one trader's trades, or everyone's who traded close together, under the leading trader's face. */
-const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, dollars }, size, profile, askNames, allVenues }: Readonly<{
-  bubble: Bubble; size: number; profile: (person: Person) => TraderProfile | null; askNames: (people: readonly Person[]) => void; allVenues: boolean;
+const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, dollars }, current, size, profile, askNames, allVenues }: Readonly<{
+  bubble: Bubble; current: readonly Person[]; size: number; profile: (person: Person) => TraderProfile | null; askNames: (people: readonly Person[]) => void; allVenues: boolean;
 }>) {
   const person = people[0]!;
   const who = personIdentity(person.address, profile(person));
@@ -412,6 +412,9 @@ const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, doll
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly Person[] | null>(null);
+  // Kept once seen, so a name taken back stays gone when its trade later leaves the chart.
+  const named = rows?.map((held) => heldPerson(held, current));
+  if (named?.some((person, index) => person !== rows![index])) setRows(named);
   // A pointer on its way over the marks opens cards too: only one that stays open asks.
   useEffect(() => {
     if (!rows) return;
@@ -591,7 +594,7 @@ function GroupCard({ people, side, profile }: Readonly<{ people: readonly Person
     </Popover.Title>
     <p className={styles.scope}>{tradersText(people)} · {tradeCount(tradeTotals(people).trades)}</p>
     <ul className={styles.cardPeople} aria-label="Traders" tabIndex={scrollable(people.reduce((lines, { trades }) => lines + 1 + (trades.length > 1 ? trades.length : 0), 0))}>
-      {people.map((person) => ({ person, who: personIdentity(person.address, profile(person)) })).map(({ person, who }) => <li key={personKey(person)}>
+      {people.map((person) => ({ person, who: personIdentity(person.address, profile(person)) })).map(({ person, who }) => <li key={person.trades[0]!.id}>
         <div className={styles.groupLine}>
           <div className={styles.groupIdentity}>
             {!who.anonymous && <KitButtonLink className={styles.groupProfile} href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="text">
@@ -607,8 +610,8 @@ function GroupCard({ people, side, profile }: Readonly<{ people: readonly Person
         </div>
         <div className={styles.groupLine}>
           <div className={styles.groupDetails}>
-            {(person.followed || person.labels.length > 0) && <span className={styles.cardLabels}>
-              {[...person.followed && !person.own ? ["Following"] : [], ...person.labels.map(label => WALLET_LABELS[label])].join(" · ")}
+            {((person.followed && !who.anonymous) || person.labels.length > 0) && <span className={styles.cardLabels}>
+              {[...person.followed && !person.own && !who.anonymous ? ["Following"] : [], ...person.labels.map(label => WALLET_LABELS[label])].join(" · ")}
             </span>}
             {person.trades.length < 2 && <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>}
           </div>

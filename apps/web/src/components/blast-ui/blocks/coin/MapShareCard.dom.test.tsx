@@ -73,3 +73,12 @@ test("an open wallet is on its own picture, however little it holds", async () =
   assert.equal(open.wallets, whole.wallets + 1);
   assert.deepEqual([open.chosen, open.wallets - open.dimmed], [1, 1]);
 });
+
+test("the picture of an open wallet shows what came in or went out of that wallet", async () => {
+  const links = linksFixture([[0, 1]]);
+  const paid = links.links[0]!;
+  const at = (address: string, flow: "in" | "out") => picture(links, { ...NO_FILTER, flow }, { kind: "wallet", address });
+  assert.equal((await at(paid.to, "in")).payments, 1);
+  assert.equal((await at(paid.to, "out")).payments, 0, "it paid nobody");
+  assert.equal((await at(paid.from, "out")).payments, 1);
+});

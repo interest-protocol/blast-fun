@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, MOST_MARKS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, layoutBubbles, tradeMarkerInset, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, heldPerson, rememberProfiles, RING, tradeTotals, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -493,4 +493,25 @@ test("a trader who takes their name back is forgotten, and a time before their l
   assert.equal(profileAt(forgotten, A, T0 + 200), null);
   assert.equal(rememberProfiles(forgotten, [named, before, withdrawn]), forgotten, "the older cached answer does not bring the name back");
   assert.deepEqual(profileAt(rememberProfiles(forgotten, [withdrawn, named]), A, T0 + 200), cat, "a later answer names them again");
+});
+
+test("an open list drops a name the history has taken back, and keeps its row", () => {
+  const cat = { callsign: "cat", avatarUrl: null };
+  const id = "123:3:2:0";
+  const sale = { ...trade(A, 1, "sell", 5, ["deployer"]), id };
+  const [held] = barPeople([{ ...sale, address: null, profile: cat }], bars, new Set());
+  const now = barPeople([trade(B, 1, "sell"), { ...sale, anonymous: true }], bars, new Set());
+  assert.equal(bubbleProfile(held!, new Map(), null)?.callsign, "cat");
+  const shown = heldPerson(held!, now);
+  assert.equal(shown.address, A);
+  assert.equal(bubbleProfile(shown, new Map([[A, { profile: cat, sinceMs: 0 }]]), null), null);
+  assert.deepEqual([shown.lastMs, shown.sold], [held!.lastMs, held!.sold]);
+  assert.equal(heldPerson(held!, []), held, "a trade the chart no longer holds");
+  assert.equal(heldPerson(shown, now), shown, "nothing more to change");
+  assert.equal(heldPerson(shown, []), shown, "and the name stays gone");
+  const other = { ...sale, id: "123:4:0:0", address: null, profile: cat } as const;
+  const [both] = barPeople([{ ...sale, address: null, profile: cat }, other], bars, new Set());
+  const lost = heldPerson(both!, [...barPeople([other], bars, new Set()), ...now]);
+  assert.equal(lost.address, A, "one of two trades lost its name");
+  assert.equal(heldPerson(lost, barPeople([other], bars, new Set())).address, A, "also once that trade is gone");
 });

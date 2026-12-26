@@ -28,6 +28,7 @@ const row = (id: number, trader: number, bar: number, usd = 500, kind = "venue_b
 const ROWS = [row(1, 1, 4), row(2, 2, 13), row(3, 3, 22), row(4, 4, 22, 200), row(5, 5, 31), row(6, 1, 40)];
 const NAMED = new Map([[wallet(1), "mika"], [wallet(3), "rui"], [wallet(4), "kato"]]);
 
+const { TRADER_PROFILES_QUERY } = await import("#web/components/launchpad/activity/trader-profiles.ts");
 const { ShowFollowedTrades } = await import("./chart-coin.ts");
 const { SocialViewerProvider } = await import("#web/components/social/SignInGate.tsx");
 const { SocialAccountContext } = await import("#web/components/social/use-social-account.ts");
@@ -72,7 +73,7 @@ function openChart(t: TestContext, answer: (traders: Asked) => Response | Promis
   const says = () => marks().map((mark) => mark.getAttribute("aria-label")!.split(" · ").at(-1));
   const boxes = () => marks().map(({ style }) => [style.left, style.top, style.width, style.height]);
   const chart = () => init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
-  return { asked, show, pass, marks, says, boxes, chart };
+  return { client, asked, show, pass, marks, says, boxes, chart };
 }
 
 test("one read names every face in view, once the view stands still, and nothing moves as they come", async (t) => {
@@ -197,6 +198,19 @@ test("with only Following on, one read of twenty names the ten who traded last, 
   assert.equal(marks().filter((mark) => mark.getAttribute("aria-label")!.endsWith("@p211")).length, 1, "the trade before the wallet was linked shows nobody");
   await pass(700);
   assert.equal(asked.length, 1, "the marks have their faces already");
+});
+
+test("a name taken back leaves an open card at once, with the word that the viewer follows them", async (t) => {
+  const { client, show, marks } = openChart(t);
+  const rows = [row(1, 1, 22, 500), row(2, 2, 22, 400)];
+  await show(rows, { follows: [wallet(1)] });
+  await waitFor(() => marks()[0]?.dataset.traders === "2" && /@mika/.test(marks()[0]!.getAttribute("aria-label")!), "the named mark", 3_000);
+  await act(async () => marks()[0]!.click());
+  const card = await waitFor(() => dom.document.querySelector('ul[aria-label="Traders"]'), "the card", 2_000);
+  assert.match(card!.textContent!, /@mika.*Following/);
+  await act(async () => { client.setQueryData([TRADER_PROFILES_QUERY, "a later read"], { [`${wallet(1)}:${rows[0]!.timestampMs}`]: null }, { updatedAt: Date.now() + 1_000 }); });
+  await waitFor(() => !/@mika|Following/.test(card!.textContent!), "the name to go", 2_000);
+  assert.equal(card!.children.length, 2, "both rows stay");
 });
 
 test("a server that refuses leaves the icons, and is not asked again this visit", async (t) => {

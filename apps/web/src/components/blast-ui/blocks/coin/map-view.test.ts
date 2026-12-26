@@ -5,7 +5,7 @@ import { csvLine } from "#web/lib/csv.ts";
 import { evidenceFixture, LINKED_DEV, LINKED_NAMES, LINKED_UNITS } from "./linked-holders.example-data.ts";
 import { linkedDetail, mediumKey, sortedMedium } from "./linked-holders.ts";
 import {
-  connectedWallets, filterCount, findWallets, keepFlows, linksCsv, mapLink, mapSearch, movedCoins, NO_FILTER, narrowed, readMapView, shownLinks,
+  connectedWallets, filterCount, findWallets, keepFlows, linkKey, linksCsv, mapLink, mapSearch, movedCoins, NO_FILTER, narrowed, readMapView, shownLinks,
   walletsCsv, type MapFilter,
 } from "./map-view.ts";
 import { SUI } from "./wallet-activity.ts";
@@ -59,6 +59,11 @@ test("both ways is about the pair; one way leaves it out; in and out need an ope
   assert.ok(keepFlows(rows, only({ flow: "in" }), null, a).every(row => row.to === a));
   assert.ok(keepFlows(rows, only({ flow: "out" }), null, a).every(row => row.from === a));
   assert.ok(keepFlows(rows, only({ proof: "gas" }), null).every(row => row.kind === "gas" || row.kind === "sponsored"));
+  const first = full.links[0]!;
+  const back = { ...first, from: first.to, to: first.from };
+  const pair = { ...full, links: [first, back], mediumGroups: [] };
+  const [paidIn, paidOut] = (["in", "out"] as const).map(flow => [...shownLinks(pair, only({ flow }), null, first.to).links]);
+  assert.deepEqual([paidIn, paidOut], [[linkKey(first)], [linkKey(back)]], "the lists read in and out from the open wallet too");
   const coins = movedCoins(rows, full.coin);
   assert.deepEqual(coins.slice(0, 2), [full.coin, SUI]);
 });
