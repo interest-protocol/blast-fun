@@ -35,7 +35,7 @@
 .disc { stroke: transparent; stroke-width: 3; }
 .node:is(:focus-within, [data-active]) .disc { stroke: var(--ink); }
 .node:is(:focus-within, [data-active]) .label { text-decoration: underline; }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .node:hover .disc { stroke: var(--ink); }
 }
 .more { fill: var(--track); stroke: var(--muted); }

@@ -1,17 +1,41 @@
 import clsx from "clsx";
+import { Fragment } from "react";
+import { GLOSS } from "./map-drawing.ts";
 import { SERIES, seriesTone } from "./map-series.ts";
 import styles from "./MapRing.module.css";
 
 type Tones = readonly (readonly [name: string, className: string | undefined])[];
-/** The map's own: each group's hue, the smaller groups, a wallet in no group, and one of those large enough to move the price. */
-const ON_THE_MAP: Tones = [...SERIES, "rest", "none", "large"].map(name => [name, seriesTone] as const);
+/** The map's own: each group's hue, the smaller groups, and a wallet in no group. */
+const ON_THE_MAP: Tones = [...SERIES, "rest", "none"].map(name => [name, seriesTone] as const);
 
-/** The body of a bubble in each colour, lit from the upper left. The browser paints a gradient once, where a blur would repaint with everything that moves. */
+/** The body of a bubble in each colour, a tint lit from the upper left, and its glow (`<id>-<name>-glow`). The browser paints
+ * a gradient once, where a blur would repaint with everything that moves. */
 export function Bodies({ id, tones = ON_THE_MAP }: Readonly<{ id: string; tones?: Tones }>) {
-  return <>{tones.map(([name, tone]) => <radialGradient key={name} id={`${id}-${name}`} cx=".36" cy=".28" r=".85" className={clsx(styles.body, tone)} data-series={name}>
-    <stop offset="0" className={styles.near} />
-    <stop offset="1" className={styles.far} />
-  </radialGradient>)}</>;
+  return <>{tones.map(([name, tone]) => <Fragment key={name}>
+    <radialGradient id={`${id}-${name}`} fx=".34" fy=".26" className={clsx(styles.body, tone)} data-series={name}>
+      <stop offset="0" className={styles.near} />
+      <stop offset=".6" className={styles.mid} />
+      <stop offset="1" className={styles.far} />
+    </radialGradient>
+    <radialGradient id={`${id}-${name}-glow`} className={clsx(styles.body, tone)} data-series={name}>
+      <stop offset=".72" className={styles.glowNear} />
+      <stop offset=".84" className={styles.glowMid} />
+      <stop offset="1" className={styles.glowFar} />
+    </radialGradient>
+  </Fragment>)}</>;
+}
+
+/** How far a glow reaches, in the bubble's own radius. */
+const REACH = 1.36;
+
+/** The light a group's ring throws, under the bubble. `fill` is a glow of `Bodies`. */
+export function Glow({ x = 0, y = 0, r, fill }: Readonly<{ x?: number; y?: number; r: number; fill: string }>) {
+  return <circle cx={x} cy={y} r={r * REACH} fill={`url(#${fill}-glow)`} className={styles.ring} aria-hidden="true" />;
+}
+
+/** The light on a bubble, kept for the largest group. */
+export function Gloss({ x = 0, y = 0, r }: Readonly<{ x?: number; y?: number; r: number }>) {
+  return <path className={styles.gloss} transform={`translate(${x} ${y}) scale(${r})`} aria-hidden="true" d={GLOSS} />;
 }
 
 /** What a bubble's body is painted over, the same place and size. */

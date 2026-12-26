@@ -19,10 +19,12 @@
 .plot { justify-items: center; grid-template-columns: minmax(0,1fr); }
 .stage { inline-size: 100%; min-inline-size: 0; }
 .target { fill: transparent; }
-.dot { stroke: transparent; stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
-.bubble[data-series="none"] .dot { stroke: var(--ink-tint-16); }
+.dot { stroke: currentColor; stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.bubble[data-series="none"] .dot { stroke: var(--bubble-edge); }
 .bubble[data-empty] .dot { fill: none; stroke: var(--muted); }
-.bubble:hover .dot { stroke: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .bubble:hover .dot { stroke: var(--ink); }
+}
 .bubble[data-active] .dot { stroke: var(--ink); stroke-width: .1875rem; }
 .key { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; }
 .key > span { display: inline-flex; gap: .5rem; align-items: center; }

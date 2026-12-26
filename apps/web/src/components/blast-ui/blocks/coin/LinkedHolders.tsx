@@ -45,7 +45,7 @@ import {
 } from "./linked-holders.ts";
 import { share as supplyShare } from "./distribution-model.ts";
 import { RingKey, RingMark } from "./MapRing.tsx";
-import { SERIES } from "./map-series.ts";
+import { seriesByCluster } from "./map-series.ts";
 import { SupplyKey, SupplySplit } from "./SupplySplit.tsx";
 import { SERVICE_LABELS } from "./service-wallets.ts";
 import { FROM_SNIPER } from "./wallet-tags.ts";
@@ -69,12 +69,6 @@ const ReadTime = createContext<number | null>(null);
  * The map is a picture; the group list beside it is the keyboard and screen-reader path. Wallets
  * are named only by SuiNS (on-chain), from the `names` the screen resolved; each opens its wallet page.
  */
-
-/** Hue by share rank: the four largest groups get the data series in order, the rest one neutral. */
-function seriesByCluster(links: CoinLinks): ReadonlyMap<number, string> {
-  const ranked = [...links.clusters].sort((a, b) => (b.balance > a.balance ? 1 : b.balance < a.balance ? -1 : a.id - b.id));
-  return new Map(ranked.map((cluster, rank) => [cluster.id, SERIES[rank] ?? "rest"]));
-}
 
 /** Changes the last refresh brought, so only they animate. */
 type Fresh = Readonly<{ links: ReadonlySet<string>; members: ReadonlySet<string>; sold: ReadonlySet<string>; held: ReadonlySet<string> }>;

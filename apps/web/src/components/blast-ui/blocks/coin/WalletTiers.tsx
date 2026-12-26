@@ -9,7 +9,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CheckIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { holderAddress } from "./holder-address.ts";
 import { keptShare } from "./linked-holders.ts";
-import { Back, Bodies, Ring } from "./MapRing.tsx";
+import { Back, Bodies, Glow, Ring } from "./MapRing.tsx";
 import { SERIES, seriesTone } from "./map-series.ts";
 import { useBubbleDrag } from "./use-bubble-drag.ts";
 import { reciprocalPairs } from "./wallet-connections.ts";
@@ -283,9 +283,11 @@ function TierBubble({ point, index, bodies, group, series, view, size, roles, se
   const role = roles.get(address)!;
   const showDev = role.tone === "developer" && payment && (!point.single || payment.via);
   const member = group?.members.includes(address) ?? false;
+  const body = bodyOf({ group, series, point }, role.tone);
   return <g className={[styles.node, styles[role.tone]].join(" ")} data-active={selected === address || undefined}>
+    {body === "none" ? null : <Glow x={x} y={y} r={r} fill={`${bodies}-${body}`} />}
     <Back cx={x} cy={y} r={r} />
-    <circle cx={x} cy={y} r={r} className={styles.disc} fill={`url(#${bodies}-${bodyOf({ group, series, point }, role.tone)})`} />
+    <circle cx={x} cy={y} r={r} className={styles.disc} fill={`url(#${bodies}-${body})`} />
     <g className={member ? seriesTone : undefined} data-series={series}>
       <Ring x={x} y={y} r={r} kept={member ? keptShare(group!.soldBps) : null} />
     </g>

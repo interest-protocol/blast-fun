@@ -38,7 +38,7 @@
 }
 
 .figures dd small { margin-inline-start: .25rem; font-size: 1rem; letter-spacing: 0; }
-.figures > div:first-child dd { font-size: 2.75rem; line-height: 2.5rem; letter-spacing: -.04em; color: var(--series-1-ink); }
+.figures > div:first-child dd { font-size: 2.75rem; line-height: 2.5rem; letter-spacing: -.04em; color: var(--series-2-ink); }
 
 .headline {
   align-content: center;
@@ -118,7 +118,9 @@
   transition: background-color var(--t1) var(--ease-std);
 }
 
-.row:hover { background: var(--toolbar-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .row:hover { background: var(--toolbar-hover); }
+}
 /* Above the shell's button reset, so the figures line up under the header. */
 .clusters .row { padding: 0 .75rem; }
 
@@ -202,7 +204,10 @@
 .identity { display: flex; align-items: center; min-inline-size: 0; }
 .pick { flex: 1; text-align: start; display: flex; flex-direction: column; justify-content: center; align-items: start; min-block-size: 2.75rem; cursor: pointer; }
 .pick .address { max-inline-size: 100%; line-height: 1.25rem; }
-.pick:hover .address, .pick[aria-pressed="true"] .address { text-decoration: underline; }
+.pick[aria-pressed="true"] .address { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) {
+  .pick:hover .address { text-decoration: underline; }
+}
 .badgeSlot { display: flex; align-items: center; gap: .25rem; grid-column: 1 / -1; }
 @container (max-width: 21rem) {
   .members li, .columns { grid-template-columns: minmax(0, 1fr) 4rem 3.75rem; }
@@ -270,7 +275,9 @@
 
 .address[data-name] { font-family: inherit; font-weight: 550; }
 
-.address:hover { text-decoration: underline; }
+@media (hover: hover) and (pointer: fine) {
+  .address:hover { text-decoration: underline; }
+}
 
 .proof {
   align-items: center;
@@ -528,7 +535,9 @@
   text-align: start;
 }
 
-.tieRow:hover { background: var(--toolbar-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .tieRow:hover { background: var(--toolbar-hover); }
+}
 /* Above the shell's button reset, as the group rows. */
 .clusters .tieRow { padding: 0 .75rem; }
 
@@ -546,7 +555,9 @@
   min-block-size: 3.75rem;
   background: var(--toolbar-well);
 }
-.lists .clusters :is(.row, .tieRow):hover { background: var(--toolbar-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .lists .clusters :is(.row, .tieRow):hover { background: var(--toolbar-hover); }
+}
 /* With no purchase history there is no Sold column. */
 .lists:not([data-sales]) :is(.rowHead, .row) { grid-template-columns: 1rem minmax(0, 1fr) var(--t-figure, 5rem); }
 /* Under the group rows, a tie's Holds sits in their Holds column. On its own it takes the edge. */
