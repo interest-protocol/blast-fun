@@ -1130,7 +1130,7 @@
 @container coin-activity (width < 34rem) {
   .tapeBones .balanceHead.boneEnd { grid-template-rows: 1.25rem 1.25rem; gap: .25rem; align-items: center; inline-size: 4.75rem; }
   .tapeBones .balanceHead > .bone + .bone { display: block; }
-  .tapeBones .boneEntry { display: block; position: absolute; inset-inline-start: .25rem; inset-block-end: .8125rem; block-size: .8125rem; inline-size: 7rem; }
+  .tapeBones .boneEntry { display: block; position: absolute; inset-inline-start: .25rem; inset-block-end: .75rem; block-size: .8125rem; inline-size: 7rem; }
 }
 
 @media (max-width: 760px) {
