@@ -97,7 +97,7 @@ function useWalletRecord(address: string | undefined, shown: boolean, hidden: bo
   const [seen, setSeen] = useState(shown);
   if (shown && !seen) setSeen(true);
   const pnl = useWalletPnl(seen && !hidden ? address : undefined);
-  const state = seen || hidden ? recordState(pnl, hidden) : "loading";
+  const state: ReturnType<typeof recordState> = seen || hidden ? recordState(pnl, hidden) : "loading";
   const assets = new Map(state === "ready" && pnl.status === "ready" ? pnl.value.assets.map((asset) => [asset.coin_type, asset]) : []);
   return { state, assets, retry: pnl.retry };
 }
