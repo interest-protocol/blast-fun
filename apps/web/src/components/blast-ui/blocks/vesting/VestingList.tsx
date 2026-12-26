@@ -66,14 +66,14 @@ function NextUnlock({ row, now, hidden, explore, href }: RowProps) {
   if (explore) return <div className={styles.next} title={title}>
     {payout && <>
       <span><ScheduleIcon name="next" />{releaseDate(payout.time, now)}</span>
-      <b>{amount}</b>
+      {amount && <b>{amount}</b>}
     </>}
     <strong>{when}</strong>
   </div>;
   return <IntentLink href={href} className={styles.next} title={title}>
     <span><ScheduleIcon name="next" />{payout ? "Next unlock" : "Unlocks"}</span>
     <strong>{next || row.status === "active" ? when : "—"}</strong>
-    {payout && <span>{amount}</span>}
+    {amount && <span>{amount}</span>}
   </IntentLink>;
 }
 

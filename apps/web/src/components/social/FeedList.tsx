@@ -287,7 +287,7 @@ function FeedFailure({ profile, hasRows, error, retry }: Readonly<{
   }
   return <>
     <p role="alert">
-      <DiagnosticText message={diagnosticMessage(hasRows ? `Couldn’t load more ${profile ? "trades" : "theses"}.` : "Couldn’t load theses. Check your connection and try again.", details)} />
+      <DiagnosticText message={diagnosticMessage(hasRows ? `Couldn’t load more ${profile ? "trades" : "theses"}.` : `Couldn’t load ${profile ? "trades" : "theses"}. Check your connection and try again.`, details)} />
     </p>
     <KitButton size="sm" onClick={retry}>Try again</KitButton>
   </>;
