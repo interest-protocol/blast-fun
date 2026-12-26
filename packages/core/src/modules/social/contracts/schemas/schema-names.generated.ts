@@ -12,6 +12,7 @@ export const SOCIAL_SCHEMA_NAMES = [
   "callsign-availability-response",
   "claim-request",
   "claim-response",
+  "coin-logo-response",
   "commit-build-request",
   "commit-build-response",
   "create-draft",

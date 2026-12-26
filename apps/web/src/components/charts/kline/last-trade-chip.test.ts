@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { chipPlace } from "./last-trade-chip.ts";
+import { chipPlace, chipStart } from "./last-trade-chip.ts";
 
 const REM = 16;
 
@@ -20,4 +20,9 @@ test("the chip's room follows the root font size, as its CSS does", () => {
   assert.equal(chipPlace(null, 250, REM)?.x, "234px");
   assert.equal(chipPlace(null, 250, 20), null, "13rem and its gap are 267.5 px there");
   assert.equal(chipPlace({ x: 300, y: 90 }, null, 20)?.line, 12.5);
+});
+
+test("the chip over a candle starts its width before it, so a name at the plot's left edge is met only when it reaches that far", () => {
+  assert.equal(chipStart(100, REM), 0);
+  assert.equal(chipStart(300, REM), 300 - 12.75 * REM);
 });

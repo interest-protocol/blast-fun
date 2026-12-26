@@ -2,7 +2,7 @@
 
 Anyone can pay SUI to give a coin a short link, `blast.fun/coin/<name>`,
 for one year. Any coin can buy one at any stage: a presale still raising, a
-curve coin, a graduated coin. The coin's normal address keeps working.
+curve coin, a graduated coin, a coin on Blast's coin list (Jose, 2026-12-26). The coin's normal address keeps working.
 
 **Blast can revoke any name at any time, for any reason or none, without
 notice, and a revoked name is not refunded** (Jose, 2026-12-18). The docs site says so in a warning at the top of
@@ -22,13 +22,17 @@ on the [docs site](https://docs.blast.fun/launchpad/coin-names/).
   The name starts with the coin's ticker (its letters and digits), and anything
   after that is up to the buyer: `x69`, `x69army`.
 - Major coins, brands and Blast's own words are reserved
-  (`isReservedCoinName`), and so is any coin whose ticker is one of them.
+  (`isReservedCoinName`), and so is any coin whose ticker is one of them. A
+  listed coin is the real one of its ticker, so `wal` can open WAL and `sui`
+  can open SUI, while a launch called WAL still gets no name.
   Official-sounding words (`official`, `support`, `admin`, `blast`…) are
   refused anywhere in a name, and a short ticker cannot spell a reserved name
   (`isReservedCoinNameLead`).
-- Names are for coins launched on Blast: presales (keyed by presale id) and
-  curve coins (keyed by coin type, as Home keys them). A third-party coin Blast
-  only tracks a pool of cannot have one.
+- A name is for a coin with a page of its own: a presale (keyed by presale id), a
+  curve coin and a listed coin (both keyed by coin type). A launch that is on the coin list too is still
+  a launch. A coin that was not
+  launched on Blast and is not on its coin list cannot have one. SUI, coins priced
+  in USDC and listed coins without a pool have no boost, so their Promote card has only the name.
   Slurs, profanity, founder names and sexual terms are blocked
   (`isCleanCoinName`). Both checks run in the sheet as the buyer types and
   again on the server (`coinNameIssue`).
@@ -116,15 +120,18 @@ kept 10 seconds. The backend caches a coin key for 10 seconds and a
 name for 2 (so a link opens right after it is bought) through the shared public
 read cache, and the edge shares it like any public social read.
 
-- A coin page opened by its normal key makes no server-side name read. With
-  `NEXT_PUBLIC_BLAST_COIN_NAMES=1` the browser makes one edge-cached read per
+- A coin page opened by its normal key makes no server-side name read. The
+  browser makes one edge-cached read per
   page view to show the name or the Get a name button.
 - A `/coin/<name>` link costs one cached read while the page renders (shared by
-  the metadata and the page). With the flag off, a non-key path is a plain 404.
+  the metadata and the page). A name nobody
+  owns is a plain 404.
 - The availability check runs 400 ms after the buyer stops typing.
 - After paying, the buyer sees their name at once. Everyone else, and a
   removed name, catch up within about a minute (10 s backend cache plus the
-  edge's share window).
+  edge's share window). A page that
+  stays open reads its coin's name again after an hour at most, so after a revoke it can
+  still copy the old link until then.
 
 Added origin load per visible tab: at most one name read every 30 seconds
 while the page is open (React Query `staleTime`), absorbed by the edge cache.
@@ -138,13 +145,12 @@ Unmeasured.
 | `BLAST_COIN_NAME_TREASURY` | The Sui address that receives the SUI: Blast's treasury multisig, `0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2` ([addresses](https://docs.blast.fun/developers/addresses/)). Full 0x + 64 hex, checked at start. Names are closed while it is unset. |
 | `BLAST_COIN_NAME_DAYS` | Default 365. |
 | `BLAST_COIN_NAMES_PAUSED=1` | Stops selling. Names already paid for keep running. |
-| `NEXT_PUBLIC_BLAST_COIN_NAMES=1` (web) | Shows the name slot on coin pages from the first paint. Set it once the backend reads names. |
 
 Turn things on in this order: run the migration, then set
 `BLAST_COIN_NAMES_READ=1`, then set the treasury and a price on the admin
-website, then set
-`NEXT_PUBLIC_BLAST_COIN_NAMES=1` on the web app. Nothing is sold while the
-read switch is off.
+website. Nothing is sold while the
+read switch is off. The website has no switch of its own: it opens bought names
+always, and offers one only while the backend answers a price.
 
 ### Releasing the change from USDC to SUI
 

@@ -58,7 +58,7 @@ import { CreatorProfileLink } from "#web/components/social/CreatorProfileLink.ts
 import type { CoinShareModel } from "#web/components/blast-ui/blocks/coin/coin-share-card.ts";
 import { coinShareModel } from "./coin-share.ts";
 import { PoolCoinLinks } from "./PoolCoinLinks.tsx";
-import { launchLink } from "#web/lib/coin-link.ts";
+import { coinLink, launchLink } from "#web/lib/coin-link.ts";
 import { curveRisk, START_AMOUNT_NOTE } from "./curve-risk.ts";
 import { coinRiskModel, judgedChecks, type CheckStats } from "./coin-risk.ts";
 import type { CoinRiskModel } from "#web/components/blast-ui/blocks/coin/coin-risk-card.ts";
@@ -68,10 +68,12 @@ import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { bondPreviewContexts, useBondPreview, useBondPreviewState } from "#web/components/launchpad/trade/BondPreview.tsx";
 import { SectionBoundary } from "#web/components/launchpad/primitives/SectionBoundary.tsx";
 import type { TerminalSlots } from "#web/components/launchpad/LaunchpadTerminal.tsx";
+import type { CoinScreenSlots } from "#web/components/launchpad/coin/CoinSlots.tsx";
 import { formatAmountShort } from "#web/components/launchpad/coin/coin-format.ts";
 import { compactFigure, readableUsd } from "#web/lib/market-format.ts";
 import { allocationRows, coinIdentity, coinMarketOffline, feeRouteLabel, pageLifecycle, sectionData, venueMarketCatchingUp, venueRoute } from "#web/components/launchpad/coin/coin-view.ts";
 import { coinCreatorAddress, witnessVenue, type CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
+import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { poolCoinMetadata } from "@blast/core/modules/launchpad-coin/pool-coin-metadata.ts";
 import type { LaunchPageDetails } from "@blast/core/modules/launchpad-coin/transfer.ts";
 import type { LegacyCoinMarket } from "@blast/core/modules/launchpad-discovery/rows.ts";
@@ -790,7 +792,7 @@ function CoinPageHeader({ page, view, details, marks, marketCatchingUp, compact 
         iconUrl={view.identity.iconUrl || details?.iconUrl || null} />}
     </>}
     {!page.confirmed ? <EmptyState framed title="Launch could not be confirmed" role="alert" action={<KitButtonLink href={`/coin/${page.launchId}`}>Reload</KitButtonLink>}>The launch could not be read. Try again in a moment.</EmptyState> : null}
-    {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is delayed. Trading availability follows the latest chain read.</p> : null}
+    {!marketCatchingUp && (page.curve.state === "stale" || page.coin.state === "stale" || page.venue?.state === "stale") ? <p className={styles.notice} role="status">Market data is reconnecting. Trading follows the latest chain read.</p> : null}
     {page.conflict && !marketCatchingUp ? <p className={styles.notice} role="status">Live data is catching up with this launch. Trading follows the latest chain read.</p> : null}
   </>;
 }
@@ -1596,16 +1598,11 @@ function legacyCheckSlots(graduated: boolean, props: LegacyCheckProps, major: bo
   };
 }
 
-/** Home lists every tracked coin but the majors, so only those can be promoted. */
-function listedPromotions(major: boolean, coin: PromotedCoin) {
-  return major ? { link: null, card: null } : { link: <CoinPromoteLink coin={coin} />, card: <LiveCoinPromotions coin={coin} /> };
-}
-
 /** A coin whose holders are not counted reads back none, which would say nobody holds it. Its vestings keep their own tab. */
 const NO_HOLDERS = { holders: null, holderSummary: undefined };
 
-export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, postQuantum, dev = null }: Readonly<{
-  coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; decimals: number;
+export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, chartLoading, decimals, poolKey, poolKeys = [poolKey], quote = suiPoolQuote(), trade, legacy = true, major = false, postQuantum, dev = null }: Readonly<{
+  coinType: string; name: string; symbol: string; logoUrl: string; chart: ReactNode; chartLoading?: ReactNode; decimals: number;
   poolKey: VenuePoolKey; poolKeys?: readonly VenuePoolKey[]; quote?: PoolQuote; trade: ReactNode; legacy?: boolean; major?: boolean; postQuantum?: string; dev?: string | null;
 }>) {
   const graduated = legacy && !major;
@@ -1621,8 +1618,9 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const activity = usePoolActivity(coinType, symbol, { trades, units, dev });
   // Home lists every tracked pool coin, so its read gives the first volume, holders and FDV before a stats frame.
   const homeMarket = useHomeCoinMarket(major ? null : coinType, live.stats, { discovery, decimals });
-  const promotions = listedPromotions(major, { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true });
-  const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={promotions.link} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
+  const promoted: PromotedCoin = { key: coinType, symbol, coinType, iconUrl: logoUrl, quoteType: quote.coinType, quoteSymbol: quote.symbol, listed: true, offHome: major };
+  const link = coinLink(useBoughtName(promoted), coinPagePath(coinType));
+  const metadata = <PoolMetadata coinType={coinType} graduated={graduated} promote={<CoinPromoteLink coin={promoted} />} dev={dev} createdAt={homeMarket.launchedAt} pending={homeMarket.launchPending}
     links={<PoolCoinLinks coin={{ coinType, symbol, name, iconUrl: logoUrl, quoteSymbol: quote.symbol, graduated }} units={units} read={price}
       follow={<FollowCoin coinType={coinType} symbol={symbol} quoteType={quote.coinType} />} />} />;
   const marks = coinMarks(coinType, homeMarket.verifiedTeam);
@@ -1631,7 +1629,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
   const { holderMap, ...tradeChecks } = legacyCheckSlots(graduated, checkProps, major);
   const inHeader = useHeaderFactsShown(chart);
   const listed = { untracked: !holderMap, homeMarket, major, venue };
-  return <CoinOpenedAtProvider key={coinType}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
+  return <CoinOpenedAtProvider key={coinType}><CoinLink value={link}><div className={styles.page} data-legacy-coin="" data-coin-page="" data-timed-page="coin">
     <PageBack header />
     <CoinPositionProvider>
     <div className={styles.layout} data-no-trade={trade == null || undefined}>
@@ -1648,7 +1646,7 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
                   showCurrency: false }}
                 metadata={metadata} launchedMs={homeMarket.launchedAt} hour={homeMarket.hour}
                 foot={<span className={styles.byline}><CatalogDev dev={dev} /><CoinTypeTag coinType={coinType} /></span>}
-                chart={<SectionBoundary subject="chart">
+                chart={<SectionBoundary subject="chart" loading={chartLoading}>
                   <OwnTradeHistory value={false}><ChartTradeContext value={listedTradeSource(cue, quote, poolKey)}><ChartCoin value={coinType}>{chart}</ChartCoin></ChartTradeContext></OwnTradeHistory>
                 </SectionBoundary>}
                 overview={<LegacyOverview {...listed} inHeader={inHeader} />}
@@ -1664,10 +1662,10 @@ export function LegacyCoinScreen({ coinType, name, symbol, logoUrl, chart, decim
       </WalletTradesProvider>
       {trade == null ? null : <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={<SectionBoundary subject="execution">{trade}</SectionBoundary>} symbol={symbol}
         {...tradeChecks} />}
-      <LegacyMarketDetails promotions={promotions.card} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
+      <LegacyMarketDetails promotions={<LiveCoinPromotions coin={promoted} />} market={discovery.market} decimals={decimals} symbol={symbol} name={name} />
     </div>
     </CoinPositionProvider>
-  </div></CoinOpenedAtProvider>;
+  </div></CoinLink></CoinOpenedAtProvider>;
 }
 
 function CoinCreatorFees({ launchId, view, details, expected, setup }: Readonly<{
@@ -1737,7 +1735,7 @@ function TradingActivity({ page, coinType, symbol, iconUrl, decimals, expected, 
 const NO_MARKS: CoinMarks = { verified: false };
 
 export function BondingCoinScreen({ page, details, creator = null, marks = NO_MARKS, slots, expected = null, activityAnchored = false }: Readonly<{
-  page: CoinPage; details: LaunchPageDetails | null; marks?: CoinMarks; slots: TerminalSlots; expected?: ExpectedDeployment | null;
+  page: CoinPage; details: LaunchPageDetails | null; marks?: CoinMarks; slots: CoinScreenSlots; expected?: ExpectedDeployment | null;
   creator?: PoolFeeSetup | null;
   /** `?activity=<position>` names a trade: the reader followed a link to it, so open where it is. */
   activityAnchored?: boolean;
@@ -1746,7 +1744,7 @@ export function BondingCoinScreen({ page, details, creator = null, marks = NO_MA
   const visit = useListVisit<ActivityTab>();
   const { graduated, poolKey, marketKey, marketCatchingUp, marketOffline, showMarket, quoteType, showTheses, checkpoint } = coinPageMarket(page, view);
   const fees = <CoinCreatorFees setup={creator} launchId={page.launchId} view={view} details={details} expected={expected} />;
-  const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
+  const slot = (name: keyof TerminalSlots) => <SectionBoundary subject={name} loading={name === "chart" ? slots.chartLoading : undefined} key={`${page.launchId}:${name}`}>{slots[name]}</SectionBoundary>;
   const charted = showMarket && !marketOffline && slots.chart != null;
   const ticket = <CoinTradePlacement resumeWallet={graduated} sheet={TradeSheet} execution={slot("execution")} symbol={view.identity.symbol}
     verdict={<BondingCheckVerdict view={view} page={page} poolKey={poolKey} expected={expected} />}

@@ -1,10 +1,9 @@
-import { tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
-import { areCoinNamesEnabled } from "#web/lib/site.ts";
+import { coinNameIssue, tickerStem } from "@blast/core/modules/social/contracts/coin-names.ts";
 import { isTestQuoteSymbol, isTestQuoteType } from "#web/lib/test-launches.ts";
 
 /**
  * A coin whose page has a Promote card, at every stage: a raising presale, a
- * curve coin, a graduated coin, a coin listed from its pool.
+ * curve coin, a graduated coin, a listed coin.
  */
 export type PromotedCoin = Readonly<{
   /** The key Home reads the coin by: a presale's id, else the coin type. */
@@ -15,15 +14,23 @@ export type PromotedCoin = Readonly<{
   /** What it trades in: a test launch cannot be boosted. */
   quoteType?: string | null;
   quoteSymbol?: string | null;
-  /** Names are for coins launched on Blast. */
+  /** It is on Blast's coin list, so it is the real one of its ticker. */
   listed?: boolean;
+  /** Home never lists it, like SUI: there is no spot to boost. */
+  offHome?: boolean;
 }>;
 
-/** The keys to read, null for what this coin cannot have: a test launch gets neither, a listed coin or a ticker without letters no name. */
+/** The keys to read, null for what this coin cannot have: a test launch gets neither, a coin Home never lists no boost, a ticker no name can start with no name. */
 export function promotionKeys(coin: PromotedCoin) {
   if (isTestQuoteType(coin.quoteType) || isTestQuoteSymbol(coin.quoteSymbol)) return { boost: null, name: null };
   return {
-    boost: coin.key,
-    name: areCoinNamesEnabled() && !coin.listed && tickerStem(coin.symbol) !== "" ? coin.key : null,
+    boost: coin.offHome ? null : coin.key,
+    name: canStartName(coin.symbol) ? coin.key : null,
   };
+}
+
+/** False for a ticker without letters or digits, one longer than a name may be, and one like an address. */
+function canStartName(symbol: string): boolean {
+  const issue = coinNameIssue(tickerStem(symbol), symbol);
+  return issue !== "invalid" && issue !== "not_ticker";
 }

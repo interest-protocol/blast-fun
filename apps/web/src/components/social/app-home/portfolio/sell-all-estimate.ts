@@ -12,7 +12,7 @@ import { tradeEstimateReader, type EstimateCoin } from "../../trade/trade-estima
 import type { TradeKit } from "../../trade/trade-kit.ts";
 import type { QuickPay } from "../app-home-model";
 import type { SellPlan } from "./portfolio-model.ts";
-import { lossBps, payoutDollars, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
+import { isDust, lossBps, payoutDollars, type SellAllCoin, type SellAllEstimate } from "./sell-all-model.ts";
 
 export type CurveChain = Readonly<{ client: ClientWithCoreApi; manifest: BlastDeploymentInput }>;
 
@@ -32,6 +32,7 @@ export type SellAllPricing = Readonly<{
 
 type Leg = Readonly<{ out: bigint; impactBps: number | null }>;
 const NONE: SellAllEstimate = { status: "none" };
+const TOO_SMALL: SellAllEstimate = { status: "none", small: true };
 const UNREAD: SellAllEstimate = { status: "unread" };
 const NO_ROUTE_HERE: SellAllEstimate = { status: "unread", serverMay: true };
 
@@ -52,7 +53,7 @@ async function curveLeg({ client, manifest }: CurveChain, launchId: string, coin
     };
   } catch {
     // It rounds to nothing, or the curve holds too little to pay it.
-    return NONE;
+    return TOO_SMALL;
   }
 }
 
@@ -65,7 +66,7 @@ async function poolLeg({ kit, asks, slippageBps }: SellAllPricing, from: Estimat
   if (unavailable_reason === "no_pool" || unavailable_reason === "not_tradable") return NONE;
   if (unavailable_reason !== null || amount_out === null) return UNREAD;
   const out = BigInt(amount_out);
-  return out > 0n ? { out, impactBps: price_impact_bps } : NONE;
+  return out > 0n ? { out, impactBps: price_impact_bps } : TOO_SMALL;
 }
 
 /** The whole sale in the payout coin, once the coin's curve has paid `sale` in `from`. */
@@ -78,12 +79,12 @@ async function paidIn(pricing: SellAllPricing, from: EstimateCoin, to: EstimateC
 
 function priced(sale: Leg, coin: SellAllCoin, { payout, slippageBps, payoutUsd }: SellAllPricing, launchId?: string): SellAllEstimate {
   const least = minOut(sale.out, slippageBps);
-  if (least <= 0n) return NONE;
+  if (least <= 0n) return TOO_SMALL;
   const paid = payoutDollars(sale.out, payout, payoutUsd);
   const share = coin.usd && paid !== null ? paid / coin.usd : null;
   // A route's impact leaves out fees and a coin's own sell burn; what the coin is worth can be unknown.
   const losses = [sale.impactBps, lossBps(share)].filter((bps) => bps !== null);
-  return { status: "priced", out: sale.out, minOut: least, impactBps: losses.length > 0 ? Math.max(...losses) : null, share, ...(launchId ? { launchId } : {}) };
+  return { status: "priced", out: sale.out, minOut: least, impactBps: losses.length > 0 ? Math.max(...losses) : null, share, ...(isDust(coin) && coin.usd ? { dustUsd: coin.usd } : {}), ...(launchId ? { launchId } : {}) };
 }
 
 /** What selling all of one coin brings in the payout coin now: through its curve, its pools, or the first into the second. */

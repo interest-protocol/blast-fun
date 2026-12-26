@@ -13,6 +13,7 @@ const routes: readonly PrivateRouteContract[] = [
   { id: "social.create.save", method: "PUT", path: SOCIAL_DRAFT_PATH, maxBodyBytes: 65_536, resourceClass: "bulk", workBudgetMs: 60_000 },
   { id: "social.create.delete", method: "DELETE", path: SOCIAL_DRAFT_PATH, maxBodyBytes: 0 },
   { id: "social.create.logo", method: "PUT", path: SOCIAL_DRAFT_LOGO_PATH, maxBodyBytes: 2_097_152, resourceClass: "upload", workBudgetMs: 90_000 },
+  { id: "social.coin.logo", method: "PUT", path: "/api/social/me/coin-logo", maxBodyBytes: 2_097_152, resourceClass: "upload", workBudgetMs: 90_000 },
   { id: "social.create.cover.upload", method: "POST", path: SOCIAL_DRAFT_COVER_PATH, maxBodyBytes: 4_016_384, resourceClass: "upload", workBudgetMs: 90_000 },
   { id: "social.create.cover.delete", method: "DELETE", path: SOCIAL_DRAFT_COVER_PATH, maxBodyBytes: 0, resourceClass: "bulk", workBudgetMs: 60_000 },
   { id: "social.create.published", method: "POST", path: SOCIAL_DRAFT_PUBLISHED_PATH, maxBodyBytes: 1024, resourceClass: "provider-heavy", workBudgetMs: 60_000 },

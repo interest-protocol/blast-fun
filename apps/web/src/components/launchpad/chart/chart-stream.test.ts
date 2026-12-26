@@ -5,7 +5,7 @@ import type { Provenance } from "@blast/core/modules/launchpad-contract/read.ts"
 import type { MigrationMarker, PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import type { Section } from "@blast/core/modules/launchpad-contract/section.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
-import { chartPriceRead, subscribeChartPrice, type ChartPriceUpdate } from "./chart-live-price.ts";
+import { chartPriceRead, priceCoversHeader, subscribeChartPrice, type ChartPriceUpdate, type KnownChartPrice } from "./chart-live-price.ts";
 import { subscribeChartRound, type ChartRoundUpdate } from "./chart-live-round.ts";
 import { ChartStream, type ChartStreamStatus } from "./chart-stream.ts";
 import { LINGER_MS, MarketStreamHub, type MarketEventSource } from "../market-stream-hub.ts";
@@ -37,7 +37,7 @@ class Source implements MarketEventSource {
 }
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean) {
+function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean, lastPrices?: Map<string, KnownChartPrice>) {
   let now = NOW;
   let visible = true;
   let visibility = () => {};
@@ -60,7 +60,7 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
     onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
-    hub, visible: () => visible, schedule, now: () => now, ...(livePolls === undefined ? {} : { livePolls }),
+    hub, visible: () => visible, schedule, now: () => now, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
     publish: (run) => { publications.push(run); return () => { const index = publications.indexOf(run); if (index >= 0) publications.splice(index, 1); }; }, random: () => 0,
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
@@ -1363,4 +1363,92 @@ test("filling the first 64 hints cannot cancel recovery for a larger burst", asy
   assert.equal(grace.length, 1);
   grace[0]!.run();
   assert.deepEqual(s.loads.map(load => load.at), [75]);
+});
+
+test("a chart drawn from a page the stream added to reads it again, so no trade of its last checkpoint is lost", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  // The page holds the first trade of checkpoint 10; the second came while the candle size changed.
+  s.client.start([[CURVE, { ...answer(10), unsettled: true }]]);
+  assert.equal(s.sections.at(-1)?.section.state, "available", "drawn at once");
+  const price = chartPriceRead(CURVE);
+  assert.ok(price?.price && !priceCoversHeader(price, 10) && priceCoversHeader(price, 9), "its close does not stand for the whole checkpoint");
+  s.source().ready(10);
+  assert.equal(s.loads.length, 1);
+  s.source().emit("market", trade(11));
+  const both = answer(10);
+  const full = { ...both.page!, candles: [{ ...both.page!.candles[0]!, volumeQuote: 14n, trades: 2 }] };
+  s.loads[0]!.resolve({ page: full, section: { state: "available", data: full, provenance: provenance(10) } });
+  await settle();
+  s.flush();
+  const shown = s.sections.at(-1)?.section;
+  assert.equal(shown?.state === "available" && shown.data.candles[0]!.volumeQuote, 19n);
+});
+
+/** The stream of the next candle size, after one that ended on a trade at price 2 of checkpoint 12. */
+async function afterTrade(t: test.TestContext, seed: ChartPoolRead, part = 2) {
+  const lastPrices = new Map<string, KnownChartPrice>();
+  const before = setup([CURVE], undefined, null, undefined, lastPrices);
+  before.client.start([[CURVE, answer(10)]]);
+  before.source().ready(10);
+  before.source().emit("market", trade(12, part));
+  before.flush();
+  assert.equal(chartPriceRead(CURVE)?.price, "2");
+  before.client.stop();
+  assert.equal(chartPriceRead(CURVE), null);
+  const next = setup([CURVE], undefined, null, undefined, lastPrices);
+  t.after(() => next.client.stop());
+  next.client.start([[CURVE, seed]]);
+  const price = () => { const read = chartPriceRead(CURVE); return [read?.price, read?.provenance.checkpoint]; };
+  return { next, price, lastPrices };
+}
+
+test("a change of candle size keeps the newest price until its history reaches that trade", async (t) => {
+  const { next, price } = await afterTrade(t, answer(10));
+  assert.equal(next.sections.at(-1)?.section.state, "available", "drawn at once");
+  assert.deepEqual(price(), ["2", 12]);
+  assert.equal("behindFence" in chartPriceRead(CURVE)!, false, "the header shows it too");
+  assert.deepEqual(next.loads.map(({ at }) => at), [12], "the candles miss that trade, so they are read again without a stream");
+  next.loads.shift()!.resolve(answer(11));
+  await settle();
+  assert.deepEqual(price(), ["2", 12], "a read from before the trade never brings the older price back");
+  next.source().ready(12);
+  assert.deepEqual(price(), ["2", 12]);
+  next.loads.shift()!.resolve(answer(13));
+  await settle();
+  next.flush();
+  assert.deepEqual(price(), ["1", 13]);
+});
+
+test("a failed read after a change of candle size leaves the price, and candles at its close are not read again", async (t) => {
+  const failed = await afterTrade(t, answer(10));
+  failed.next.loads.shift()!.reject(new Error("offline"));
+  await settle();
+  assert.deepEqual(failed.price(), ["2", 12]);
+  failed.next.client.stop();
+  const same = answer(10);
+  const page = { ...same.page!, candles: [{ ...same.page!.candles[0]!, close: "2" }] };
+  const level = await afterTrade(t, { page, section: { state: "available", data: page, provenance: provenance(10) } });
+  assert.deepEqual(level.price(), ["2", 12], "its proof stays the later one");
+  assert.equal(level.next.loads.length, 0);
+});
+
+test("candles that hold only the first trades of the known price's checkpoint do not replace it", async (t) => {
+  const { price } = await afterTrade(t, { ...answer(12), unsettled: true });
+  assert.deepEqual(price(), ["2", 12]);
+});
+
+test("a price from before a trade without one does not come back with the next candle size", async (t) => {
+  for (const painted of [true, false]) {
+    const { next, lastPrices } = await afterTrade(t, answer(12));
+    assert.equal(lastPrices.has(CURVE), true);
+    next.source().ready(12);
+    // The second trade waits for the next paint.
+    next.source().emit("market", trade(13));
+    next.source().emit("market", { ...trade(14), trade: { ...trade(14).trade, price: null } });
+    if (painted) next.flush();
+    assert.equal(chartPriceRead(CURVE), null);
+    next.client.stop();
+    assert.equal(lastPrices.has(CURVE), false, painted ? "painted" : "before the next paint");
+  }
 });

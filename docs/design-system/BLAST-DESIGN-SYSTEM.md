@@ -61,7 +61,7 @@ Jose decided these. Change one only with a new word from Jose, and replace the r
 | Quick amounts are the trader's own three percents (25%, 50% and 75% until they edit them) and Max of what you pay with | 2026-12-23 |
 | On a phone, a screen's only list or form sits straight on the page with no card behind it | 2026-12-22 |
 | Phone controls match on every page and theme: filters, switches, quiet buttons, Swap's fields, the lane pill and the tab bar share one fill, `--home-control`, and one chosen fill, `--home-control-on` | 2026-12-22 |
-| A phone page has one left edge, `--page-gutter`: the coin page's cards, tabs and Buy start on it and only the chart bleeds past it. A sheet's words start where its title and button start | 2026-12-22 |
+| A phone page has one side margin, `--page-gutter`, 16px (12px under 375px): the header, the strip, the lane pill, the tab bar, the coin page's cards, tabs and Buy start on it and only the chart bleeds past it. A sheet's words start where its title and button start | 2026-12-22 |
 | A trade form is open: no box around what you pay or what you get ([below](#trade-ticket-composition)) | 2026-12-22 |
 | The pink helmet means launched on Blast, the check means verified, the bolt means buy | 2026-12-09 |
 | The coin chart shows people, not wallet types | 2026-11-25 |
@@ -547,7 +547,8 @@ hand-rolls them.
 - **`kit/Checkbox.tsx` and `kit/Switch.tsx`.** Checked is pink with a white
   check or knob, from the 2026-12-02 boards. Features never restyle a native
   checkbox with `accent-color`. The whole label is the 44px target. `Switch`
-  is 56 × 32 in sheets and popovers and 44 × 26 (`size="sm"`) in the bottom bar.
+  is 56 × 32 in sheets and popovers, 44 × 26 (`size="sm"`) in the bottom bar
+  and 32 × 20 (`size="xs"`) in the chart's Overlays and Indicators menus.
 
 ESLint `blast-ui/shared-patterns` enforces these for production TSX:
 - no raw `.k-seg` or `.empty` markup, and no hand-built `role="tablist"`, outside the primitives;

@@ -15,8 +15,7 @@ export async function resumeSentTrades(kit: Pick<TradeKit, "batch">): Promise<vo
   const address = (await deps.wallet())?.address;
   if (!address) return;
   for (const sent of adoptSentTrades(address)) {
-    const together = sent.coins.length > 1 && sent.coins.every(({ side }) => side === "sell");
-    const tell = (together ? shownSales : shownTrades)(address, sent, deps.canSubmit);
+    const tell = (sent.sellAll ? shownSales : shownTrades)(address, sent, deps.canSubmit);
     const check = sentTradeCheck(deps.client(), address, sent, deps.moved);
     // Most ended while the page was away.
     void check().then((now) => now === "pending" ? followTrade(check, deps.canSubmit) : now).then(tell);
@@ -46,7 +45,7 @@ const SALE_WORDS: Readonly<Record<TradeLook, readonly [end: TradeEnd, why?: stri
   pending: ["unknown"], confirmed: ["confirmed"], failed: ["failed", FAILED_ON_SUI], gone: ["unknown", NOBODY_KNOWS.message],
 };
 
-/** Coins sold together, dozens after a Sell all, have one message; each coin still has its own words. */
+/** The coins of a Sell all, dozens at times, have one message; each coin still has its own words. */
 function shownSales(wallet: string, { coins, digest }: SentTrade, isCurrentViewer: () => boolean): (now: TradeLook) => void {
   const id = tradeToastId(digest);
   const sales = coins.map((sale) => ({ show: showTrade({ ...sale, wallet }), claim: tradeToastId(digest, sale.coin), coin: sale.coin }));

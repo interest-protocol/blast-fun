@@ -514,6 +514,13 @@ test("UI-20: a logo is re-encoded into the store and set on the draft; refused i
     assert.equal(logos.size, 1);
     assert.equal((await refusal(await upload(withStore, Buffer.from("not an image")), 422, "invalid_logo")).reason, "type");
     assert.equal((await refusal(await upload(withStore, PNG, "image/jpeg"), 422, "invalid_logo")).reason, "type");
+    const coinLogo = (r: Routes, body: Uint8Array, caller: string | null = did) =>
+      r.coinLogo.PUT(request(caller, "https://blast.fun/api/social/me/coin-logo", { method: "PUT", body: Buffer.from(body), headers: { "content-type": "image/png" } }), testClient());
+    assert.deepEqual(await ok(await coinLogo(withStore, PNG), 200, "coin-logo-response"), { logo_url: withLogo.logo_url }, "a live coin's logo gets the same optimized copy");
+    await refusal(await coinLogo(routes, PNG), 503, "logo_upload_unavailable");
+    await refusal(await coinLogo(withStore, Buffer.from("not an image")), 422, "invalid_logo");
+    await refusal(await coinLogo(withStore, new Uint8Array(2 * 1_024 * 1_024 + 1)), 413, "body_too_large");
+    await refusal(await coinLogo(withStore, PNG, null), 401, "unauthorized");
     await refusal(await withStore.logo.PUT(request(ACCOUNTS.mira.did, `${path(id)}/logo`, { method: "PUT", body: Buffer.from(PNG), headers: { "content-type": "image/png" } }), testClient()), 404, "not_found");
   }));
 

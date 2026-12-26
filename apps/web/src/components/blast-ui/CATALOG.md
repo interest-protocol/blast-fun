@@ -1000,6 +1000,7 @@ The board's on/off control (`.k-sw`): a native `button` with `role="switch"` fro
 | `switch-on` | On | both |
 | `switch-settings` | Settings row (Sound mixer) | both |
 | `switch-sound-sm` | Small, on (Sound) | desktop |
+| `switch-menu-xs` | Extra small, on (chart Overlays) | both |
 | `switch-busy` | Saving | both |
 | `switch-disabled` | Unavailable | both |
 
@@ -1245,6 +1246,25 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | `boost-form-taken` | Other coins took every spot | both |
 | `boost-form-closed` | Someone else paid for the next day first | both |
 
+### BubbleMap
+
+[blocks/coin/BubbleMap.tsx](blocks/coin/BubbleMap.tsx) · examples [blocks/coin/BubbleMap.example.tsx](blocks/coin/BubbleMap.example.tsx) · `/dev/ui#blocks/coin/BubbleMap`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `bubble-map` | Wallet map: groups, a developer, services and holders in no group | both |
+
+### CardActions
+
+[blocks/coin/CardActions.tsx](blocks/coin/CardActions.tsx) · examples [blocks/coin/CardActions.example.tsx](blocks/coin/CardActions.example.tsx) · `/dev/ui#blocks/coin/CardActions`
+
+Share, Copy image and Download for the PNG as drawn, with what happened said under them.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `card-actions-drawing` | While the picture is drawn | both |
+| `card-actions-failed` | The picture could not be drawn: the link still copies | both |
+
 ### ChartIndicatorsMenu
 
 [blocks/coin/ChartIndicatorsMenu.tsx](blocks/coin/ChartIndicatorsMenu.tsx) · examples [blocks/coin/ChartIndicatorsMenu.example.tsx](blocks/coin/ChartIndicatorsMenu.example.tsx) · `/dev/ui#blocks/coin/ChartIndicatorsMenu`
@@ -1327,6 +1347,8 @@ The risk level beside Buy: "Risk" over Low, Medium or High, in the Checks card's
 | Example | Title | Frame |
 | --- | --- | --- |
 | `coin-edit` | Admin editing | both |
+| `coin-edit-logo-uploading` | Logo uploading | both |
+| `coin-edit-logo-refused` | Logo refused | both |
 | `coin-edit-busy` | Wallet approval | both |
 | `coin-edit-check` | Previous transaction | both |
 | `coin-edit-failed` | Retry changes | both |
@@ -1660,6 +1682,7 @@ The whole view: headline, map and groups.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `linked-holders-identity` | Wallet name, developer tag and copy control | both |
+| `linked-holders-crowded` | Two hundred holders and ten groups | both |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
@@ -1710,11 +1733,35 @@ Picks the day the map shows, from the coin's first day to now.
 | `map-ring-sold` | Map rings: nothing sold, a third sold, all sold, unknown | both |
 | `map-ring-marks` | Map ring marks beside a group's name, and the key | both |
 
+### MapShareCard
+
+[blocks/coin/MapShareCard.tsx](blocks/coin/MapShareCard.tsx) · examples [blocks/coin/MapShareCard.example.tsx](blocks/coin/MapShareCard.example.tsx) · `/dev/ui#blocks/coin/MapShareCard`
+
+The card as an image, for the catalog and for checks.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-share-card` | The picture of a crowded map | both |
+| `map-share-card-group` | One group open: the rest dims | both |
+| `map-share-card-tie` | Another tie open: its wallets and lines | both |
+| `map-share-card-reading` | No groups yet, while wallets are still read | both |
+| `map-share-card-none` | No linked groups, a long ticker | both |
+| `map-share-open` | Share button | both |
+
+### MapStage
+
+[blocks/coin/MapStage.tsx](blocks/coin/MapStage.tsx) · examples [blocks/coin/MapStage.example.tsx](blocks/coin/MapStage.example.tsx) · `/dev/ui#blocks/coin/MapStage`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-stage` | Map surface: bubbles, their words, zoom and pan | both |
+| `map-well` | The empty well a map is drawn into | both |
+
 ### MapTools
 
 [blocks/coin/MapTools.tsx](blocks/coin/MapTools.tsx) · examples [blocks/coin/MapTools.example.tsx](blocks/coin/MapTools.example.tsx) · `/dev/ui#blocks/coin/MapTools`
 
-Find a wallet, filter the payments, share or export: one row above the map and above an open trail.
+Find a wallet, filter the payments, share, copy or export: one row above the map and above an open trail.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -1954,7 +2001,7 @@ The one thesis, everywhere it appears: Home, a coin, a profile, its own page.
 
 [blocks/coin/TradeLevelSettings.tsx](blocks/coin/TradeLevelSettings.tsx) · examples [blocks/coin/TradeLevelSettings.example.tsx](blocks/coin/TradeLevelSettings.example.tsx) · `/dev/ui#blocks/coin/TradeLevelSettings`
 
-Trade averages and markers in the Traders popover and phone sheet.
+The trader groups in the Overlays popover and phone sheet: whose trades the chart marks.
 
 | Example | Title | Frame |
 | --- | --- | --- |
@@ -2082,6 +2129,17 @@ One Blast identity above the menu actions, independent of the selected signer.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `home-display` | Top 10 and row density | desktop |
+
+### HeldNews
+
+[blocks/home/HeldNews.tsx](blocks/home/HeldNews.tsx) · examples [blocks/home/HeldNews.example.tsx](blocks/home/HeldNews.example.tsx) · `/dev/ui#blocks/home/HeldNews`
+
+What a still touch list keeps back ("3 new coins"), docked over its first row so that it moves nothing.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `held-news-coins` | New coins wait | both |
+| `held-news-order` | A new order waits | both |
 
 ### LaunchFilterControls
 
@@ -3128,14 +3186,14 @@ One coin's PnL cards, inside its position sheet: the open trade's, then the last
 
 [blocks/profile/PositionList.tsx](blocks/profile/PositionList.tsx) · examples [blocks/profile/PositionList.example.tsx](blocks/profile/PositionList.example.tsx) · `/dev/ui#blocks/profile/PositionList`
 
-What someone holds and what they sold out of, in one frame: the switch moves nothing under it.
+Every coin they traded or hold, each with its whole PnL: what they hold first, then what they sold out of.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `positions-loading` | Loading positions | both |
 | `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
-| `positions-long-figures` | Long figures and tickers: Sell and the values hold their columns at 320 px | both |
+| `positions-long-figures` | Held coins, then the sold ones, with long figures and tickers: Sell and the values hold their columns at 320 px | both |
 | `positions-received` | Coins somebody sent, a part of a holding or all of it | both |
 | `positions-empty` | No holdings | both |
 

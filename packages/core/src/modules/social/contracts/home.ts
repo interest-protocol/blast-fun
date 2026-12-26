@@ -311,10 +311,10 @@ export function isHomeSort(value: unknown): value is HomeSort {
  * Trending with `HOME_PRESALES_PARAM`. `almost` (Graduating: the curves closest to graduating):
  * live bonding curves with a known progress, however far along, and curves
  * ready to migrate; those traded in the last 24 hours first.
- * `graduated`: coins that graduated on Blast and trade on a DEX: curves that
- * migrated, sales that migrated, and Blast V1 coins. Ecosystem (catalog)
- * coins never graduated here, so they list on Trending only (Jose,
- * 2026-11-28); a sale or a curve still filling is left out.
+ * `graduated`: coins that graduated on Blast and trade on a DEX (curves and
+ * sales that migrated), and the listed meme coins, wherever they launched
+ * (`listedMeme`; Jose, 2026-12-26). Other catalog coins, such as SUI or WAL,
+ * list on Trending only (Jose, 2026-11-28); a sale or a curve still filling is left out.
  * `new`: coins launched in the last `HOME_NEW_SPAN_MS` (14 days), newest
  * first, at most `HOME_NEW_LIMIT`: live bonding curves by their curve's
  * creation, curve coins that migrated by the same time, sales by their

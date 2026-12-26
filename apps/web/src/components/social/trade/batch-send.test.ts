@@ -8,7 +8,7 @@ import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade
 import { BATCH_COIN, batchAsk, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType, FIXTURE_SUI, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
 import { askForBatch, batchSigner, BatchStopped, sendBatch, sentTradeCheck, signBatch, type BatchAsk } from "./batch-send.ts";
-import { adoptSentTrades } from "./sent-trades.ts";
+import { adoptSentTrades, sentTrades } from "./sent-trades.ts";
 
 const WALLET = normalizeSuiAddress("0xe1");
 const OTHER = normalizeSuiAddress("0xe2");
@@ -188,7 +188,9 @@ test("a round Sui refused names the trade it stopped in", async () => {
     const world = worldOf();
     world.outcome = () => ran as ReturnType<World["outcome"]>;
     const batch = await signed(world);
-    assert.deepEqual(await sendBatch(world.deps, batch, WALLET, COINS), { status: "failed", digest: batch.digest, coin, busy });
+    const end = await sendBatch(world.deps, batch, WALLET, COINS);
+    assert.ok(end.status === "failed");
+    assert.deepEqual([end.digest, end.coin, end.busy, end.transaction?.digest], [batch.digest, coin, busy, batch.digest]);
   }
 });
 
@@ -209,6 +211,7 @@ test("a lost answer is no proof: the round stays open until Sui shows it", async
   await pass(t.mock.timers, 50_000);
   const end = await sending;
   assert.ok(end.status === "sent");
+  assert.equal(sentTrades(WALLET).some(({ sellAll }) => sellAll), false, "one-tap trades are no Sell all");
   assert.equal(await end.check(), "pending");
   world.outcome = () => RAN_WELL;
   assert.deepEqual([await end.check(), await end.check()], ["confirmed", "confirmed"]);
@@ -276,5 +279,5 @@ test("a round whose coin another transaction used up can never run, and says so 
   const batch = await signed(world);
   const sending = sendBatch(world.deps, batch, WALLET, COINS);
   await pass(t.mock.timers, 8_000);
-  assert.deepEqual(await sending, { status: "failed", digest: batch.digest, coin: null, busy: false });
+  assert.deepEqual(await sending, { status: "failed", digest: batch.digest, coin: null, busy: false, transaction: null });
 });

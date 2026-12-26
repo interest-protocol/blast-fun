@@ -7,6 +7,9 @@ const CHIP = { top: 1.5, bottom: 3.25, past: .625, width: 13, gap: .375, line: {
 /** The rows the chip covers, in px. */
 export const chipRows = (rem: number) => ({ top: CHIP.top * rem, bottom: CHIP.bottom * rem });
 
+/** Where the chip over a candle at `x` starts, in px: a name that ends left of it shares its rows without meeting it. */
+export const chipStart = (x: number, rem: number) => Math.max(0, x + (CHIP.past - CHIP.width - CHIP.gap) * rem);
+
 /** Where the chip ends (`x`, as CSS), and the px of its line to its candle; `attached` when it stands over that candle. */
 export type ChipPlace = Readonly<{ x: string; attached: boolean; line: number }>;
 

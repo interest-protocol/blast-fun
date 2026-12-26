@@ -61,12 +61,13 @@
    * 4 amber. Dark is the boards' values; light keeps each hue at 3:1 or more on
    * the card and on raised tiles.
    */
-  --series-1: #9280e5; --series-2: #fa4794; --series-3: #019cb6; --series-4: #b7851e;
+  --series-1: #9280e5; --series-2: #fa4794; --series-3: #019cb6; --series-4: #b7851e; --series-rest: #7c7c83;
+  /* The wallet maps: glossy as Blast's helmet, on ground lit from the middle. Each body runs from lit to deep. */
+  --bubble-lit: #f4f4f7; --bubble-deep: #e3e3e9; --bubble-edge: #c6c6cf;
+  --bubble-gloss: rgba(255, 255, 255, .82);
   /* The same hues as text: far enough toward the ink to read at 4.5:1 in both themes. */
   --series-1-ink: color-mix(in srgb, var(--series-1) 65%, var(--ink)); --series-2-ink: color-mix(in srgb, var(--series-2) 65%, var(--ink));
   --series-3-ink: color-mix(in srgb, var(--series-3) 65%, var(--ink)); --series-4-ink: color-mix(in srgb, var(--series-4) 65%, var(--ink));
-  /* How strong a glow in a series hue is: light needs the dark, on a light page it is only a tint. */
-  --series-glow: .55;
   /* Neutral steps between ink and the page: the linked-holders bar and the chart. */
   --ink-tint-1: #48484d; --ink-tint-2: #9a9aa0; --ink-tint-3: #c2c2c8;
   --on-pink: #ffffff; --chip: #f0f0f3;
@@ -137,7 +138,9 @@
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
   --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
-    --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063; --series-glow: .8;
+    --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063; --series-rest: #6e6e74;
+    --bubble-lit: #26262b; --bubble-deep: #17171a; --bubble-edge: #3f3f47;
+    --bubble-gloss: rgba(255, 255, 255, .62);
     --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
     --chip: #1d1d23;
     --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
@@ -174,7 +177,9 @@
   --coin-chart-up: var(--up); --coin-chart-down: var(--down);
   --up: #3fd38b; --up-soft: rgba(63, 211, 139, .12); --down: #ff6b7e; --down-soft: rgba(255, 107, 126, .12); --warn: #f4c063; --warn-soft: rgba(244, 192, 99, .12); --info: #93b4ff; --info-soft: rgba(147, 180, 255, .12);
   --c-lane-new: #6fb1ff; --c-lane-mid: #ff80b8; --c-lane-done: #f5c451;
-  --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063; --series-glow: .8;
+  --series-1: #a998ff; --series-2: #ff4c98; --series-3: #5fd6f2; --series-4: #f4c063; --series-rest: #6e6e74;
+  --bubble-lit: #26262b; --bubble-deep: #17171a; --bubble-edge: #3f3f47;
+  --bubble-gloss: rgba(255, 255, 255, .62);
   --ink-tint-1: #c8c8ce; --ink-tint-2: #6e6e74; --ink-tint-3: #4a4a50;
   --chip: #1d1d23;
   --seg-track: #151519; --seg-edge: #26262c; --thumb: #29292f;
@@ -273,8 +278,12 @@
 [data-blast-ui] [data-opening-coin] { --stick-top: 0.75rem; }
 
 @media (max-width: 760px) {
-  /* Mobile board: 16px gutters; the title sits 4px under the header and 12px above the content. */
-  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 0.75rem; --page-title-top: 0.25rem; --page-title-gap: 0.75rem; }
+  /* Mobile board: 16px gutters, which the header, the strip, the lane pill and the tab bar share; the title sits 8px under the header and 16px above the content. */
+  [data-blast-ui] { --stick-top: calc(env(safe-area-inset-top, 0px) + 4rem); --page-gutter: 1rem; --page-title-top: 0.5rem; --page-title-gap: 1rem; }
+}
+/* Under 375px a list row needs its width: at 360 Home's rows drop to their smallest layout with 4px less on a side. */
+@media (width < 23.4375rem) {
+  [data-blast-ui] { --page-gutter: 0.75rem; }
 }
 
 /*
@@ -479,8 +488,8 @@ body[data-sheet-open] { overflow: hidden; }
    so it is never clipped, cut to an ellipsis or pushed past its card. */
 [data-blast-ui] .ticker { min-width: 0; overflow-wrap: anywhere; }
 [data-blast-ui] .mono { font-family: var(--mono); font-size: max(.92em, var(--text-2xs)); letter-spacing: -.01em; }
-/* An error's code, on its own quieter line under the sentence (DiagnosticText): muted, 5.62:1 on the card, 5.15:1 on the warning tint. */
-[data-blast-ui] .err-code { display: block; margin-top: 0.125rem; font-size: 0.75rem; font-weight: 400; color: var(--muted); }
+/* An error's code and reference (DiagnosticText): in the page for support, never on screen or read out. */
+[data-blast-ui] .err-code { display: none; }
 [data-blast-ui] .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 [data-blast-ui] .up { color: var(--up); }
 [data-blast-ui] .down { color: var(--down); }
@@ -600,6 +609,9 @@ body[data-sheet-open] { overflow: hidden; }
 @media (max-width: 760px) {
   /* A second bar over the tab bar: Home's lanes, a profile's sections, a coin's trade bar. */
   html:has([data-second-bar], [data-coin-trade-dock]) { --toast-foot: 9rem; }
+  /* What a phone list keeps back floats there too (HeldNews): the toast stands over it, so both can be pressed. */
+  html:has([data-held-news]) { --toast-foot: 7.5rem; }
+  html:has([data-second-bar]):has([data-held-news]) { --toast-foot: 11.25rem; }
   /* A centred dialog (Swap) covers both bars, so the toast takes their place and leaves the dialog's button clear. */
   html:has(.k-dialog[role="dialog"]:not([aria-hidden="true"])) { --toast-foot: 1rem; }
   /* A coin opening over the page (CoinOpening.tsx): that bar floats above every page layer, and the coin has Buy and Sell in its place. */
@@ -1181,6 +1193,10 @@ html[data-blast-input="keyboard"] { scroll-behavior: auto; }
   --c-seg-edge: #26262c;
   --c-selection: #29292f;
   --c-fill: var(--c-selection);
+  /* A button's fill and a skeleton's tint are worked out at the page root, so in a light theme they were light here too. */
+  --c-btn-hi: var(--c-selection);
+  --c-btn-lo: var(--c-seg-edge);
+  --ink-tint-10: rgba(255, 255, 255, 0.1);
   --board-tint-8: rgba(255, 255, 255, 0.08);
   --board-violet-ink: #c9beff;
   --board-cyan-ink: #9be5f7;

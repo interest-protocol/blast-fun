@@ -11,6 +11,7 @@ test("draft capabilities retain reviewed method, body and lifetime boundaries wi
     ["PUT", base, "social.create.save", 65_536, 60_000],
     ["DELETE", base, "social.create.delete", 0, 30_000],
     ["PUT", base + "/logo", "social.create.logo", 2_097_152, 90_000],
+    ["PUT", "/api/social/me/coin-logo", "social.coin.logo", 2_097_152, 90_000],
     ["POST", base + "/cover", "social.create.cover.upload", 4_016_384, 90_000],
     ["DELETE", base + "/cover", "social.create.cover.delete", 0, 60_000],
     ["POST", base + "/published", "social.create.published", 1024, 60_000],

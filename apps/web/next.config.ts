@@ -22,9 +22,14 @@ const nextConfig = (phase: string): NextConfig => ({
   pageExtensions: [...withDevPages(phase)],
   ...(CATALOG_BUILD ? { distDir: ".next-catalog" } : {}),
   reactCompiler: true,
-  ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
-    turbopack: { resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" } },
-  } : {}),
+  turbopack: {
+    rules: {
+      "**/zod/v4/locales/index.js": { condition: "browser", loaders: [fileURLToPath(new URL("./scripts/english-only-zod.cjs", import.meta.url))] },
+    },
+    ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
+      resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" },
+    } : {}),
+  },
   async redirects() {
     return [
       { source: "/mission", destination: "/", permanent: true },

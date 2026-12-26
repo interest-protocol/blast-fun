@@ -7,6 +7,7 @@ import { JSDOM } from "jsdom";
 
 import { checkWithdrawal, signedWithdrawal } from "./creator-rewards.ts";
 import { BondingCoinScreen, LegacyCoinScreen } from "./BondingCoinScreen.tsx";
+import { UntrackedCoinScreen } from "../coins/UntrackedCoinScreen.tsx";
 import { CoinExecution } from "#web/components/launchpad/coin/CoinExecution.tsx";
 import type { CoinPage } from "@blast/core/modules/launchpad-coin/contracts.ts";
 import type { PromotionRead } from "@blast/core/modules/social/contracts/promotions.ts";
@@ -207,25 +208,21 @@ test("Copy link gives the coin's bought name to everybody while it is paid for, 
   const key = page.coin.data.coinType;
   const client = createTestQueryClient();
   client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(page.curve.data.launch.quoteType), window: "1h" }).queryKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
-  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; client.clear(); });
+  t.after(() => { client.clear(); });
   const own = (name: string, left: number) => client.setQueryData(["coin-name", key], { sale: null, offer: null, name: { name, coin_key: key, ends_at_ms: Date.now() + left } });
   const button = () => JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).querySelector('[data-coin-actions] button[aria-label^="Copy link"]')!;
   const site = linkTip("Copy link", SITE_ORIGIN) + "/coin/";
   own("quark", 60_000);
-  const short = button().getAttribute("aria-label")!;
-  assert.ok(short.startsWith(site) && !short.endsWith("/quark"), "a site that hides names never copies one: its page would not open");
-  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
   assert.equal(button().getAttribute("aria-label"), site + "quark");
   own("quark", 0);
-  assert.equal(button().getAttribute("aria-label"), short, "an ended name");
+  const short = button().getAttribute("aria-label")!;
+  assert.ok(short.startsWith(site) && !short.endsWith("/quark"), "an ended name");
   client.removeQueries({ queryKey: ["coin-name"] });
   assert.equal(button().getAttribute("aria-label"), short, "a name still being read");
   assert.equal(button().hasAttribute("disabled"), false);
 });
 
-test("the assigned X handle needs claimed creator rights and a fee withdrawal", (t) => {
-  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
-  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
+test("the assigned X handle needs claimed creator rights and a fee withdrawal", () => {
   const page = coinScreenFixture();
   assert.ok(page.coin.state === "available" && page.coin.data.creator);
   const coin = page.coin;
@@ -268,6 +265,7 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
     const client = createTestQueryClient();
     if (author !== "pending" && "dev" in coin) client.setQueryData(["coin-dev-profile", coin.dev, "now"], author);
     client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer });
+    client.setQueryData(["coin-name", coin.coinType], { sale: null, offer: null, name: null });
     if (home) client.setQueryData(coinsByIdsQuery([coin.coinType], "24h", undefined, "row").queryKey, {
       coins: home === "listed" ? [{ ...fixtureMarket(), coin_type: coin.coinType, launched_ms: Date.UTC(2025, 7, 13) }] : [], missing: [], clock_ms: 0, window: "24h", as_of: { checkpoint: 1, timestamp_ms: 0, lag_ms: 0 }, pool_volumes: {},
     });
@@ -287,6 +285,33 @@ for (const symbol of ["OLDIE", "BROOK"]) test(`on the pool coin ${symbol} Promot
   if (!dev) return;
   assert.doesNotMatch(date(row(offer, "listed", "pending")), /Promote/, "it waits for the dev's profile");
   assert.match(row(offer, "listed", { callsign: "nova", avatarUrl: null })[1]!, /^Dev @nova/, "the dev's Blast profile shows, whenever the wallet was linked");
+});
+
+for (const symbol of ["OLDIE", "SUI", "vaultBTC"]) test(`the listed coin ${symbol} sells its name, and a boost only where Home lists it`, () => {
+  const coin = indexedPoolCoin(listedType(symbol))!;
+  const client = createTestQueryClient();
+  const sale = { price_mist: "100000000000", price_version: "test", days: 365 };
+  client.setQueryData(["coin-promotion", coin.coinType], { ends_at_ms: null, offer: { price_mist: "25000000000", price_version: "test", hours: 24, spots: 4, taken: 1, free_at_ms: null } });
+  const named = (name: string | null) => {
+    client.setQueryData(["coin-name", coin.coinType], { sale, offer: null, name: name && { name, coin_key: coin.coinType, ends_at_ms: Date.now() + 86_400_000 } });
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <LegacyCoinScreen {...coin} chart={null} trade={null} />)));
+  };
+  const card = named(null).querySelector("#promote")!;
+  assert.ok(named(symbol.toLowerCase()).querySelector(`button[aria-label="${symbol.toLowerCase()}. Copy coin link"]`), "the header copies the bought name's link");
+  client.clear();
+  assert.match(card.textContent!, new RegExp(`/coin/${symbol.toLowerCase()} for one year.*Get a name 100`));
+  assert.equal(card.textContent!.includes("Boost on Home"), !coin.major);
+});
+
+test("a listed coin without a pool sells its name, and an outside coin sells nothing", () => {
+  const client = createTestQueryClient();
+  const card = (coinType: string, symbol: string) => {
+    client.setQueryData(["coin-name", coinType], { sale: { price_mist: "100000000000", price_version: "test", days: 365 }, offer: null, name: null });
+    return JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, <UntrackedCoinScreen coinType={coinType} name={symbol} symbol={symbol} trading={false} />))).querySelector("#promote");
+  };
+  for (const symbol of ["HARBOR", "USDC"]) assert.match(card(listedType(symbol), symbol)!.textContent!, new RegExp(`/coin/${symbol.toLowerCase()} for one year`));
+  assert.equal(card(`0x${"9".repeat(64)}::harbor::HARBOR`, "HARBOR"), null);
+  client.clear();
 });
 
 test("creator evidence reaches an older withdrawal and restarts only for a new payout", async () => {
@@ -451,7 +476,7 @@ test("last-good data during a market outage keeps launch facts and only one dela
   });
   assert.match(doc.querySelector('[aria-label="Market overview"]')!.textContent!, /Holders/);
   assert.equal(doc.body.textContent!.split("Market data is catching up").length - 1, 1);
-  assert.doesNotMatch(doc.body.textContent!, /Market data is delayed|Live data is catching up|Complete migration|Chart fixture|Recent trades fixture/);
+  assert.doesNotMatch(doc.body.textContent!, /Market data is reconnecting|Live data is catching up|Complete migration|Chart fixture|Recent trades fixture/);
 });
 
 test("missing optional price/FDV are omitted", () => {
@@ -477,11 +502,11 @@ test("missing USD conversion omits FDV without relabeling quote amounts as dolla
   assert.doesNotMatch(doc.body.textContent!, /Market cap/);
 });
 
-test("stale venue data is marked delayed without losing the graduated view", () => {
+test("stale venue data says it is reconnecting without losing the graduated view", () => {
   const page = coinScreenFixture();
   assert.ok(page.venue?.state === "available");
   const doc = render({ ...page, venue: { ...page.venue, state: "stale", reason: "lagging" } });
-  assert.match(doc.body.textContent!, /Market data is delayed/);
+  assert.match(doc.body.textContent!, /Market data is reconnecting/);
   assert.ok(doc.querySelector('[aria-label="Market overview"]'));
 });
 

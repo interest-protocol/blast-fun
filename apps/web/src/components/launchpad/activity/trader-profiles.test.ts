@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadTradeDetails, loadTraderProfiles } from "./trader-profiles.ts";
-import { traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
+import { loadTradeDetails, loadTraderOfTrade, loadTraderProfiles } from "./trader-profiles.ts";
+import { parseTraderProfilesRequest, traderProfileKey } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 const trader = { address: `0x${"a".repeat(64)}`, timestampMs: 10 };
 const key = traderProfileKey(trader);
 test("profile reads accept exact keys, omit credentials and never cache", async () => {
@@ -38,4 +38,73 @@ test("a server that rejects the cursor still supplies the identity, without a re
   };
   assert.deepEqual(await loadTradeDetails([sell], new AbortController().signal, request), { profiles, sellReturns: {} });
   assert.deepEqual(requests, [[sell], [trader]]);
+});
+
+test("a curve trade is asked for by its position, once more when the server is behind on it, and only then by its wallet", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000_000 });
+  const alice = { callsign: "alice", avatarUrl: null };
+  const asked: string[] = [];
+  let known = true;
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const url = new URL(input, "https://blast.fun");
+    asked.push(url.pathname);
+    if (url.pathname.includes("/trade/")) return known ? Response.json(alice) : new Response(null, { status: 404 });
+    return Response.json({ [key]: alice });
+  });
+  const row = { actor: trader.address, timestampMs: trader.timestampMs, position: "12:1:0:0" };
+  const own = "/api/social/home/trade/12:1:0:0/trader", shared = "/api/social/home/trader-profiles";
+  assert.deepEqual(await loadTraderOfTrade({ ...row, kind: "curve_buy" }), { [key]: alice });
+  assert.deepEqual(asked.splice(0), [own], "one address for every tab, with no wallet in it");
+  known = false;
+  /** Lets the answers land, then moves the clock. */
+  const pass = async (ms: number) => { await new Promise(setImmediate); t.mock.timers.tick(ms); await new Promise(setImmediate); };
+  const late = loadTraderOfTrade({ ...row, kind: "curve_sell" });
+  await pass(3_000);
+  assert.deepEqual(asked.splice(0), [own], "a server some seconds behind is given time");
+  known = true;
+  await pass(1_000);
+  assert.deepEqual(await late, { [key]: alice });
+  assert.deepEqual(asked.splice(0), [own], "it has the trade now, and every tab shares the answer");
+  known = false;
+  const missing = loadTraderOfTrade({ ...row, kind: "curve_sell" });
+  await pass(4_000);
+  await pass(1);
+  assert.deepEqual(await missing, { [key]: alice });
+  assert.deepEqual(asked.splice(0), [own, own, shared]);
+  for (const trade of [{ ...row, kind: "venue_buy" }, { ...row, kind: "curve_buy", position: "12:1:0:99999999999" }] as const) {
+    const answer = loadTraderOfTrade(trade);
+    await pass(1);
+    await answer;
+  }
+  assert.deepEqual(asked, [shared, shared], "a pool's swap has no row to find, nor has a position the server refuses");
+});
+
+test("a pool's swaps that have just become a minute old wait for each other, so a busy pool sends one read for four", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000_000 });
+  const reads: number[] = [];
+  t.mock.method(globalThis, "fetch", async (input: string) => {
+    const traders = parseTraderProfilesRequest(new URL(input, "https://blast.fun"), Date.now())!;
+    reads.push(traders.length);
+    return Response.json(Object.fromEntries(traders.map((one) => [traderProfileKey(one), null])));
+  });
+  const answers: Promise<unknown>[] = [];
+  const ask = (timestampMs: number) => answers.push(loadTraderOfTrade({ actor: trader.address, timestampMs, position: `${timestampMs}:0:0:0`, kind: "venue_buy" }));
+  for (let second = 0; second < 8; second++) {
+    ask(Date.now() - 60_000);
+    t.mock.timers.tick(1_000);
+  }
+  assert.deepEqual(reads, [4, 4], "a swap a second");
+  ask(Date.now() - 60_000);
+  t.mock.timers.tick(5_000);
+  assert.deepEqual(reads, [4, 4, 1], "the last one does not wait for ever");
+  ask(Date.now() - 3_600_000);
+  t.mock.timers.tick(1);
+  assert.deepEqual(reads, [4, 4, 1, 1], "an old trade a person scrolls to is asked for at once");
+  for (let swap = 0; swap < 3; swap++) {
+    ask(Date.now() - 60_000);
+    t.mock.timers.tick(2_500);
+  }
+  assert.deepEqual(reads, [4, 4, 1, 1, 2], "the 4 s count from the first swap that waits: another one does not start them again");
+  t.mock.timers.tick(4_000);
+  await Promise.all(answers);
 });

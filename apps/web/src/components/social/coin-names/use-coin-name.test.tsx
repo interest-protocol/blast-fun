@@ -5,7 +5,6 @@ import type { CoinNameRead } from "@blast/core/modules/social/contracts/coin-nam
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
-process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -301,12 +300,9 @@ test("the second tap of a double tap on a refusal never pays, and a real press d
   await waitFor(() => calls.length === 2 || null, "a real press");
 });
 
-test("the coin page copies the short link of a bought name, and a coin that was not launched on Blast has none to ask for", async (t) => {
-  const asked: string[] = [];
+test("the coin page copies the short link of a bought name", async (t) => {
   t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL) => {
-    const url = String(input);
-    if (!url.includes("/api/launchpad/coin-names/")) return Response.json({ ends_at_ms: null, offer: null });
-    asked.push(url);
+    if (!String(input).includes("/api/launchpad/coin-names/")) return Response.json({ ends_at_ms: null, offer: null });
     return Response.json({ sale: offer, offer: null, name: { name: "x69", coin_key: key, ends_at_ms: Date.now() + 86_400_000 } });
   });
   const writes = recordClipboardWrites(t);
@@ -314,20 +310,14 @@ test("the coin page copies the short link of a bought name, and a coin that was 
   const root = createRoot(host);
   t.after(async () => { await act(() => root.unmount()); host.remove(); });
   let link: string | null = null;
-  function Page({ listed }: Readonly<{ listed: boolean }>) {
-    const coin = { key, symbol: "X69", iconUrl: null, coinType: key, quoteSymbol: "SUI", listed };
+  function Page() {
+    const coin = { key, symbol: "X69", iconUrl: null, coinType: key, quoteSymbol: "SUI", listed: true };
     link = useBoughtName(coin);
     return <CoinPromoteLink coin={coin} />;
   }
   const copy = () => host.querySelector<HTMLButtonElement>('button[aria-label="x69. Copy coin link"]');
-  const open = (listed: boolean) => act(async () => { root.render(withQueryClient(createTestQueryClient(), <Page listed={listed} />)); });
+  await act(async () => { root.render(withQueryClient(createTestQueryClient(), <Page />)); });
 
-  await open(true);
-  assert.equal(link, null);
-  assert.ok(!copy());
-  assert.deepEqual(asked, [], "names are for coins launched on Blast");
-
-  await open(false);
   const button = await waitFor(copy, "the bought name");
   assert.equal(link, "x69");
   await act(async () => button.click());

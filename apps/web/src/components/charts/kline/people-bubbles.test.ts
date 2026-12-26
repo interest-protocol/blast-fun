@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { DEV_PIN, GAP, MERGE_BARS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, currentRows, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -61,7 +61,7 @@ test("the viewer's own wallets are marked whatever the address case", () => {
 const px = (price: number) => (40 - price) * 10;
 const place = (person: Person) => ({ x: (person.bar - T0) / MINUTE * 10, top: px(person.high), bottom: px(person.low) });
 const person = (address: string, minute: number, extra: Partial<Extract<Person, { address: string }>> = {}): Person =>
-  ({ address, bar: T0 + minute * MINUTE, side: "buy", high: 20, low: 10, bought: 1, sold: null, buys: 1, sells: 0, labels: [], own: false, firstMs: T0 + minute * MINUTE, lastMs: T0 + minute * MINUTE, trades: [], ...extra });
+  ({ address, bar: T0 + minute * MINUTE, side: "buy", high: 20, low: 10, bought: 1, sold: null, buys: 1, sells: 0, labels: [], own: false, followed: null, firstMs: T0 + minute * MINUTE, lastMs: T0 + minute * MINUTE, trades: [], ...extra });
 const SIZE = 24;
 /** Empty px between a bubble (ring included) and the price at y `price` under it, or over it for `under`. */
 const gapOver = (y: number, price: number) => price - (y + SIZE / 2 + RING);
@@ -186,8 +186,8 @@ const box = (bubble: Bubble, size: number) => {
 const overlaps = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 test("no two bubbles ever overlap, rings and +N included, however the trades fall", () => {
-  // x = 0, 20, 30, 40: fixed 24 px bins would put bubbles 10 px apart.
-  const few = layoutBubbles([person(A, 10), person(B, 12), person(C, 13), person(D, 14)], place, 1_000, 400, SIZE);
+  // Closer than a pitch in one place, wider in another: fixed bins would put some of them 10 px apart.
+  const few = layoutBubbles([person(A, 10), person(B, 13), person(C, 14), person(D, 16)], place, 1_000, 400, SIZE);
   assert.equal(few.length, 4);
   // Busy charts: up to 40 wallets per bar on bars 1–12 px apart, prices anywhere on the plot, both bubble sizes.
   let seed = 7;
@@ -518,4 +518,38 @@ test("a dev pin sits on the floor under its candles, lifts over candles that rea
       assert.ok(y + DEV_PIN <= span.top || y >= span.bottom, `${span.top}-${span.bottom} → ${y}`);
     }
   }
+});
+
+test("a trader who takes their name back is forgotten, and a time before their link says nothing", () => {
+  const cat = { callsign: "cat", avatarUrl: null };
+  const named = { [`${A}:${T0 + 100}`]: cat }, before = { [`${A}:${T0}`]: null }, withdrawn = { [`${A}:${T0 + 200}`]: null };
+  const seen = rememberProfiles(new Map(), [named, before]);
+  assert.deepEqual(profileAt(seen, A, T0 + 200), cat, "nobody was named before the link");
+  const forgotten = rememberProfiles(seen, [named, before, withdrawn]);
+  assert.equal(profileAt(forgotten, A, T0 + 200), null);
+  assert.equal(rememberProfiles(forgotten, [named, before, withdrawn]), forgotten, "the older cached answer does not bring the name back");
+  assert.deepEqual(profileAt(rememberProfiles(forgotten, [withdrawn, named]), A, T0 + 200), cat, "a later answer names them again");
+});
+
+test("an open list drops a name the history has taken back, and shows whose trades they are now", () => {
+  const cat = { address: null, profile: { callsign: "cat", avatarUrl: null } } as const;
+  const sale = (address: string, id: string, usd: number) => ({ ...trade(address, 1, "sell", usd), id });
+  const [first, second] = [sale(A, "1", 5), sale(B, "2", 7)];
+  const draw = (...trades: PersonTrade[]) => barPeople(trades, bars, new Set());
+  const other = draw(sale(C, "3", 1))[0]!;
+  const rows = [draw({ ...first, ...cat }, { ...second, ...cat })[0]!, other];
+  assert.equal(rows[0]!.sold, 12, "two wallets under one name");
+  assert.equal(currentRows(rows, [...draw({ ...first, ...cat }, { ...second, ...cat }), other]), rows, "nothing taken back");
+  assert.equal(currentRows(rows, []), rows, "trades the chart no longer holds");
+  const now = currentRows(rows, draw(first, second));
+  assert.deepEqual(now.map(({ address, sold }) => [address, sold]).sort(), [[A, 5], [B, 7], [C, 1]], "each wallet with its own trades");
+  assert.equal(currentRows(now, draw(second)), now, "still so once one of them is gone");
+  const third = sale(A, "4", 2);
+  const beside = currentRows([rows[0]!, draw(third)[0]!], draw(first, second, third));
+  assert.deepEqual(beside.map(({ address, sold }) => [address, sold]).sort(), [[A, 7], [B, 7]], "a wallet already listed is not counted twice");
+  // The launch's own history says it on the trade instead.
+  const named = draw(first);
+  const hidden = currentRows(named, draw({ ...first, anonymous: true }));
+  assert.equal(bubbleProfile(hidden[0]!, new Map([[A, { profile: cat.profile, sinceMs: 0 }]]), null), null);
+  assert.equal(currentRows(hidden, draw({ ...first, anonymous: true })), hidden);
 });

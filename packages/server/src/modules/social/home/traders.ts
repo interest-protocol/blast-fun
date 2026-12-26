@@ -195,7 +195,7 @@ export async function readTraderPortfolios(db: ReadableDatabase, ledger: TraderL
   // Only financial calculations are reused; identities/ranks are read afresh.
   // The accounting itself is the same for everyone, so the fleet shares one
   // pass of it (`sharedLoad`) and each process keeps that answer for its own TTL.
-  const entries = sharedLoad(ledger.shared, `home.traders.portfolios:v2:${key}`,
+  const entries = sharedLoad(ledger.shared, `home.traders.portfolios:v3:${key}`,
     async () => [...await calculateTraderPortfolios(db, ledger, shared, nowMs)]);
   const load: ReadLoad<ReadonlyMap<string, TraderPortfolioRead>> = async (readAt) => new Map(await entries(readAt));
   const values = ledger.cache ? await ledger.cache.read(key, load) : await load(() => {});
@@ -241,11 +241,12 @@ export async function priceTraderAccounts(db: ReadableDatabase, lister: SocialAc
   const wallets = new Map(await Promise.all(accountIds.map(async (id) =>
     [id, walletsByAccount?.get(id) ?? await lister.wallets(id)] as const)));
   const addresses = new Map([...wallets].map(([id, items]) => [id, items.map((wallet) => wallet.address)]));
-  // Each account's wallet checkpoint bounds both activity and receipts on the replica.
+  // Each account's wallet checkpoint bounds both activity and receipts on the replica. The receipts trail it by a few
+  // blocks, so a wallet proven unchanged since is read at the receipts' block, as its own profile is.
   const holdings = await readWalletHoldingsBatch(db, addresses);
   const histories = known
     ? new Map([...holdings].map(([id, wallet]) => [id, known(id, addresses.get(id)!, wallet)]))
-    : new Map([...await readPnlLedgers(db, addresses, holdings, "pnl", "current", rowsPerWallet)].map(([id, ledger]) => [id, pnlHistory(ledger)]));
+    : new Map([...await readPnlLedgers(db, addresses, holdings, "pnl", "as-of", rowsPerWallet)].map(([id, ledger]) => [id, pnlHistory(ledger)]));
   const assets = await readPnlAssets(db, [...new Set([...histories.values()].flatMap((history) => history.assetIds))]);
   const assetsByLaunch = new Map(assets.map((asset) => [asset.launch_id ?? asset.presale_id, asset]));
   for (const [id, history] of histories) {
