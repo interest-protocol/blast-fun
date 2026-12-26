@@ -39,8 +39,8 @@ export type Landed = SuiClientTypes.Transaction<Shown>;
 
 export type BatchEnd =
   | Readonly<{ status: "landed"; transaction: Landed }>
-  /** Sui refused it whole: nothing in it was traded. `coin`: the trade it failed on, when Sui names one. */
-  | Readonly<{ status: "failed"; digest: string; coin: string | null; busy: boolean }>
+  /** Sui refused it whole: nothing in it was traded. `transaction`: what it still cost a wallet that pays its own fee; null when it never ran. `coin`: the trade it failed on, when Sui names one. */
+  | Readonly<{ status: "failed"; digest: string; coin: string | null; busy: boolean; transaction: Landed | null }>
   /** It may still land; `check` finds out. */
   | Readonly<{ status: "sent"; digest: string; check: () => Promise<TradeLook> }>;
 
@@ -185,7 +185,7 @@ export async function sendBatch(deps: BatchDependencies, batch: SignedBatch, wal
   clearSentTrade(wallet, sent);
   if (shown !== "never" && shown.status.success) return { status: "landed", transaction: shown };
   const error = shown === "never" ? null : shown.status.error;
-  return { status: "failed", digest, coin: error && failedCoin(batch, error), busy: error?.$kind === "CongestedObjects" };
+  return { status: "failed", digest, coin: error && failedCoin(batch, error), busy: error?.$kind === "CongestedObjects", transaction: shown === "never" ? null : shown };
 }
 
 /** The coin whose trade a Move abort came from. The commands before the first trade only take money from the wallet. */
@@ -213,7 +213,7 @@ async function landing(client: ClientWithCoreApi, sent: SentTrade): Promise<Land
 }
 
 /** The objects only this transaction may use at this version: the wallet's coins, and the coins that pay the gas. */
-function ownObjects(bytes: Uint8Array): SentTrade["objects"] {
+export function ownObjects(bytes: Uint8Array): SentTrade["objects"] {
   const data = bcs.TransactionData.parse(bytes).V1;
   const inputs = data?.kind.ProgrammableTransaction?.inputs.flatMap((input) => input.Object?.ImmOrOwnedObject ?? []) ?? [];
   return [...inputs, ...(data?.gasData.payment ?? [])].map(({ objectId, version }) => ({ id: objectId, version: String(version) }));

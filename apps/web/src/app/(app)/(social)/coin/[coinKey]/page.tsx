@@ -250,10 +250,12 @@ async function renderGenericCoin(coin: Readonly<{ coinType: string; name: string
   const controls = parseChartControls(search ?? {}, DEFAULT_CHART_CONTROLS);
   const config = webConfig();
   const signing = config.signingChain ? { network: config.signingChain.network, privyAppId: config.privyAppId, nonce: requestHeaders.get("x-nonce") ?? "" } : undefined;
+  const chartLoading = <CompactChartLoading external controls={controls} />;
   return (
     <LegacyCoinScreen
       coinType={coinType} name={name} symbol={symbol} logoUrl={logoUrl} decimals={decimals} poolKey={poolKey} poolKeys={poolKeys} quote={quote} major={major}
-      chart={<Suspense fallback={<CompactChartLoading external controls={controls} />}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
+      chartLoading={chartLoading}
+      chart={<Suspense fallback={chartLoading}><PoolChart poolKey={poolKey} symbol={symbol} decimals={decimals} quote={quote} initialControls={controls} /></Suspense>}
       trade={trading ? <TradeBoundary>
         <GraduatedCoinTrade coinType={coinType} name={name} symbol={symbol} decimals={decimals} iconUrl={logoUrl} signing={signing} />
       </TradeBoundary> : null}

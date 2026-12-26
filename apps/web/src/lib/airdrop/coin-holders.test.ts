@@ -143,6 +143,11 @@ test("All is off for a coin whose other holders nobody can name", async () => {
   assert.ok(ALL_HOLDERS_MAX <= 10_000, "an airdrop pays at most 10,000 wallets");
 });
 
+test("a coin that grew past the most All pays since it was chosen fills nothing", async () => {
+  const grown = wallets(ALL_HOLDERS_MAX + 1);
+  await assert.rejects(filled({ holders: (page) => (page === 0 ? grown.slice(0, ALL_HOLDERS_MAX) : grown) }, "all"), /Too many holders/);
+});
+
 test("a coin nobody follows has no list, and an old list or a failed check fills nothing", async () => {
   assert.equal(await readCoinHolders(COIN, market({ holders: [], covered: false })), null);
   await assert.rejects(readCoinHolders(COIN, market({ holders: wallets(60), lagMs: 3_600_000 })), /unavailable/);

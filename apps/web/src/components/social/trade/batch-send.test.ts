@@ -188,7 +188,9 @@ test("a round Sui refused names the trade it stopped in", async () => {
     const world = worldOf();
     world.outcome = () => ran as ReturnType<World["outcome"]>;
     const batch = await signed(world);
-    assert.deepEqual(await sendBatch(world.deps, batch, WALLET, COINS), { status: "failed", digest: batch.digest, coin, busy });
+    const end = await sendBatch(world.deps, batch, WALLET, COINS);
+    assert.ok(end.status === "failed");
+    assert.deepEqual([end.digest, end.coin, end.busy, end.transaction?.digest], [batch.digest, coin, busy, batch.digest]);
   }
 });
 
@@ -277,5 +279,5 @@ test("a round whose coin another transaction used up can never run, and says so 
   const batch = await signed(world);
   const sending = sendBatch(world.deps, batch, WALLET, COINS);
   await pass(t.mock.timers, 8_000);
-  assert.deepEqual(await sending, { status: "failed", digest: batch.digest, coin: null, busy: false });
+  assert.deepEqual(await sending, { status: "failed", digest: batch.digest, coin: null, busy: false, transaction: null });
 });
