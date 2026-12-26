@@ -4,7 +4,8 @@ import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { Avatar } from "../Avatar.tsx";
-import { AvatarBall, personTone } from "./AvatarBall.tsx";
+import { AvatarBall } from "./AvatarBall.tsx";
+import { personTone } from "./person-tone.ts";
 
 const ADDRESS = "0x3c54" + "7b".repeat(30);
 const face = (props: Parameters<typeof AvatarBall>[0]) => {

@@ -4,7 +4,7 @@ import clsx from "clsx";
 import { useState, type ComponentProps, type ReactNode } from "react";
 
 import balls from "./kit/AvatarBall.module.css";
-import { personTone } from "./kit/AvatarBall.tsx";
+import { personTone } from "./kit/person-tone.ts";
 import { SkeletonBox } from "./Skeleton";
 
 import styles from "./Avatar.module.css";
@@ -88,7 +88,7 @@ export function Avatar({
       width={size}
     >
       <rect className={styles.tint} height="40" width="40" />
-      <text className={styles.letter} dominantBaseline="central" textAnchor="middle" x="20" y="20">{initial(accountId)}</text>
+      <text className={styles.letter} fontSize="15" dominantBaseline="central" textAnchor="middle" x="20" y="20">{initial(accountId)}</text>
     </svg>
   );
   return ring ? (

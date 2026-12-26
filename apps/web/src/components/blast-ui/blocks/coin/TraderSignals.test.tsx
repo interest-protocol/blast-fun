@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { personTone } from "../../kit/AvatarBall.tsx";
+import { personTone } from "../../kit/person-tone.ts";
 import { TraderTag } from "./wallet-concepts.tsx";
 import { onlyWallet, type SignalFill } from "./TraderSignals.tsx";
 

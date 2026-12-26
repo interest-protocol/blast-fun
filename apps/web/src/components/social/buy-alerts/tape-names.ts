@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import type { SocialFollowingWallets } from "@blast/core/modules/social/contracts/buy-alerts.ts";
 import type { SellReturn, TraderProfile, TradeTraderWithReturn } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { personTone, type PersonTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { personTone, type PersonTone } from "#web/components/blast-ui/kit/person-tone.ts";
 
 /**
  * Who the tape's trades are by, as names and faces against a wallet address.

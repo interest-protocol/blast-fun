@@ -3,7 +3,7 @@
  * read and the filter button's name. The phone and desktop trees share the coin mapper
  * (`home-coin-view.ts`) and the choices (`use-home-controller.ts`); these pieces are phone-only.
  */
-import { personTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
+import { personTone } from "#web/components/blast-ui/kit/person-tone.ts";
 import type { TapeNames } from "../buy-alerts/tape-names";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_DEFAULT_QUERY, type HomeQuery, type HomeSort } from "@blast/core/modules/social/contracts/home.ts";

@@ -79,6 +79,7 @@ function Lines<T>({ items, itemKey, row, columns }: Pick<DataListProps<T>, "item
     initialItemCount={Math.min(starts.length, FIRST_ROWS)} increaseViewportBy={480}
     computeItemKey={(_, start) => itemKey(items[start]!)}
     itemContent={(_, start) => <div className={styles.line} role="presentation">
+      {/* react-doctor-disable-next-line react-doctor/prefer-tag-over-role -- One long list: a line of its own `<ul>` would start a new list every two records. */}
       {items.slice(start, start + columns).map((item, place) => <div aria-posinset={start + place + 1} aria-setsize={items.length} data-item-index={start + place} key={itemKey(item)} role="listitem">{row(item)}</div>)}
     </div>} />;
 }

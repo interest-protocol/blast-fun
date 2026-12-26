@@ -91,7 +91,7 @@ export function KitButton({
   icon,
   hotkey,
   status,
-  loading = status === "busy",
+  loading: asked,
   loadingLabel,
   done = false,
   className,
@@ -99,6 +99,7 @@ export function KitButton({
   type = "button",
   ...props
 }: KitButtonProps) {
+  const loading = asked ?? status === "busy";
   return (
     <ActionButton
       {...props}

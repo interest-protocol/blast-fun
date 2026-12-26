@@ -32,10 +32,10 @@ export function LinkControls({ url, onCopy = noCopy, onShare }: Readonly<{ url: 
 }
 
 /** The title with the link to share. The link is a skeleton until the account's own arrives. */
-export function InvitesTop({ children = <LinkControls url={null} /> }: Readonly<{ children?: ReactNode }>) {
+export function InvitesTop({ children }: Readonly<{ children?: ReactNode }>) {
   return <div className={styles.top}>
     <PageHeader title="Invites" titleId="invites-title" />
-    {children}
+    {children === undefined ? <LinkControls url={null} /> : children}
   </div>;
 }
 
