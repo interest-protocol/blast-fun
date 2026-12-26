@@ -16,6 +16,7 @@ import { share } from "./distribution-model.ts";
 import { LinkedHolders } from "./LinkedHolders.tsx";
 import { bundleAnswered, bundleShown, linkedDetail, linkedFigure, linkedState, type LinkedUnits, type LinksRead } from "./linked-holders.ts";
 import type { MapView } from "./map-view.ts";
+import { MapWell, useMapShape } from "./MapStage.tsx";
 import { SupplySplit, type SupplyPart } from "./SupplySplit.tsx";
 import styles from "./LinkedHolders.module.css";
 
@@ -90,17 +91,27 @@ function Ownership({ read, units, initial, onShown }: BodyProps) {
   if (read.failed) {
     return <EmptyState role="alert" title="Connected wallets couldn’t load" action={<KitButton size="lg" onClick={read.retry}>Retry</KitButton>} />;
   }
-  // The answer's own frame, headline, map well and rows, so nothing moves when the read lands.
-  return <SkeletonRegion label="Loading linked wallets" className={styles.frame}><div className={styles.view} aria-hidden="true">
+  return <MapLoading />;
+}
+
+/** The answer's own frame, headline, map and rows, so nothing moves when the read lands. */
+function MapLoading() {
+  const [measure, shape] = useMapShape();
+  return <SkeletonRegion label="Loading linked wallets" className={styles.frame}><div className={styles.view} data-whole="" aria-hidden="true">
     <div className={styles.head}>
       <dl className={styles.figures}>
         <div><dt>Largest linked group</dt><dd><SkeletonText>0.00%</SkeletonText></dd></div>
         <div><dt>Sold of buys</dt><dd><SkeletonText>00.00%</SkeletonText></dd></div>
       </dl>
-      <SupplySplit parts={NO_PARTS} />
-      <div className={styles.meta}><SkeletonText>Other top 200 00.00% Services 0.00%</SkeletonText></div>
     </div>
-    <div className={styles.mapColumn}><div className={styles.well}><SkeletonBox className={styles.mapSkeleton} /></div></div>
+    <div className={styles.toolsWait} />
+    <div className={styles.mapColumn}>
+      <div ref={measure}><MapWell shape={shape}><SkeletonBox className={styles.mapSkeleton} /></MapWell></div>
+      <div className={styles.legend}>
+        <SupplySplit parts={NO_PARTS} />
+        <div className={styles.meta}><SkeletonText>Other top 200 00.00% Services 0.00%</SkeletonText></div>
+      </div>
+    </div>
     <SkeletonRows count={5} className={styles.side} rowClassName={styles.tieRow}>
       <SkeletonText>#1 0x0000…0000</SkeletonText><SkeletonText>0.00%</SkeletonText>
     </SkeletonRows>

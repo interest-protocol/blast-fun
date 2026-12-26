@@ -9,7 +9,7 @@ import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { CheckIcon, PlusIcon } from "#web/components/blast-ui/Icons.tsx";
 import { holderAddress } from "./holder-address.ts";
 import { keptShare } from "./linked-holders.ts";
-import { Ring, RingGlows } from "./MapRing.tsx";
+import { Back, Bodies, Ring } from "./MapRing.tsx";
 import { SERIES, seriesTone } from "./map-series.ts";
 import { useBubbleDrag } from "./use-bubble-drag.ts";
 import { reciprocalPairs } from "./wallet-connections.ts";
@@ -151,9 +151,10 @@ type Props = Readonly<{
   group?: HolderCluster; series?: string;
 }>;
 
-/** Every colour a wallet can take here, each with its own glow. */
-const GLOWS = (["focus", "both", "developer", "holder", "incoming", "outgoing"] as const).map(tone => [tone, styles[tone]] as const);
-const SERIES_GLOWS = SERIES.map(name => [name, seriesTone] as const);
+/** Every colour a wallet's body can take here. */
+const TONES = (["focus", "both", "developer", "holder", "incoming", "outgoing"] as const).map(tone => [tone, styles[tone]] as const);
+const PLAIN = ["none", seriesTone] as const;
+const GROUP_TONES = SERIES.map(name => [name, seriesTone] as const);
 
 /** One lane of dots per direction, so a payment back runs the other way beside the first. */
 const LANES = { one: [{ shift: 0, back: false }], both: [{ shift: -5, back: false }, { shift: 5, back: true }] } as const;
@@ -166,7 +167,7 @@ export function WalletTiers({ view, roles, selected, select, amount, size, previ
   const more = (tier: Tier) => setOffsets({ ...offsets, [tier]: (offsets[tier] ?? 0) + 2 });
   const edges = connections(view, points);
   const keys = [...points.keys()];
-  const { bubbles, bind, onPointerDownCapture } = useBubbleDrag([...points.values()], 360, height);
+  const { bubbles, grip, onPointerDownCapture } = useBubbleDrag([...points.values()], 360, height);
   const at = (point: Point) => bubbles[keys.indexOf(point.address)] ?? point;
   const headroom = edges.some(({ a, b }) => crossesMiddle(a, b) && a.y < 100) ? 64 : 0;
 
@@ -176,7 +177,7 @@ export function WalletTiers({ view, roles, selected, select, amount, size, previ
         {["incoming", "outgoing", "both"].map(color => <marker key={color} id={id + color} markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
           <path d="M0 0L11 5.5L0 11Z" className={styles[color]} fill="currentColor" />
         </marker>)}
-        <RingGlows id={id} tones={group ? SERIES_GLOWS : GLOWS} />
+        <Bodies id={`${id}-body`} tones={[PLAIN, ...group ? GROUP_TONES : TONES]} />
       </defs>
       {edges.map(edge => {
         const { a, b, strong, key, color } = edge;
@@ -188,9 +189,9 @@ export function WalletTiers({ view, roles, selected, select, amount, size, previ
           {edgeLabel(edge, [at(a), at(b)], chain, view, amount, roles)}
         </g>;
       })}
-      {bubbles.map((point, index) => point.more ? <MoreBubble key={"more" + point.tier} point={point} showMore={more} /> : <TierBubble key={point.address}
-        point={point} grip={bind(index)} view={view} size={size} roles={roles} selected={selected} select={select} group={group} series={series} glow={id}
-        payment={chain ? null : paymentLabel(view, point, amount, points)} />)}
+      <g {...grip}>{bubbles.map((point, index) => point.more ? <MoreBubble key={"more" + point.tier} point={point} showMore={more} /> : <TierBubble key={point.address}
+        point={point} index={index} view={view} size={size} roles={roles} selected={selected} select={select} group={group} series={series} bodies={`${id}-body`}
+        payment={chain ? null : paymentLabel(view, point, amount, points)} />)}</g>
     </svg>
   </div>;
 }
@@ -234,7 +235,7 @@ function hitBox(point: Point) {
 
 type BubbleProps = Omit<Props, "amount"> & {
   point: Point; payment: ReturnType<typeof paymentLabel>; showMore: (tier: Tier) => void;
-  grip: ReturnType<ReturnType<typeof useBubbleDrag>["bind"]>; glow: string;
+  index: number; bodies: string;
 };
 
 function PaymentText({ label, native, x, y, className }: Readonly<{ label: string; native?: boolean; x: number; y: number; className?: string }>) {
@@ -270,23 +271,23 @@ function MoreBubble({ point, showMore }: Pick<BubbleProps, "point" | "showMore">
     </foreignObject></g>;
 }
 
-/** Light marks what is open: the group's own wallets, or the wallet or tie. Whoever paid them or got paid stays an outline. */
-function haloOf({ group, series, point }: Pick<BubbleProps, "group" | "series" | "point">, tone: string) {
-  if (!group) return point.tier === 0 ? tone : undefined;
-  return group.members.includes(point.address) && series !== "rest" ? series : undefined;
+/** Colour marks what is open: the group's own wallets, or the wallet or tie. Whoever paid them or got paid has a plain body. */
+function bodyOf({ group, series, point }: Pick<BubbleProps, "group" | "series" | "point">, tone: string) {
+  if (!group) return point.tier === 0 ? tone : "none";
+  return group.members.includes(point.address) && series && series !== "rest" ? series : "none";
 }
 
-function TierBubble({ point, grip, glow, group, series, view, size, roles, selected, select, payment }: Omit<BubbleProps, "showMore">) {
+function TierBubble({ point, index, bodies, group, series, view, size, roles, selected, select, payment }: Omit<BubbleProps, "showMore">) {
   const { address, x, y, r } = point;
   const value = view.balances.get(address);
   const role = roles.get(address)!;
   const showDev = role.tone === "developer" && payment && (!point.single || payment.via);
   const member = group?.members.includes(address) ?? false;
-  const halo = haloOf({ group, series, point }, role.tone);
   return <g className={[styles.node, styles[role.tone]].join(" ")} data-active={selected === address || undefined}>
-    <circle cx={x} cy={y} r={r} className={styles.disc} />
+    <Back cx={x} cy={y} r={r} />
+    <circle cx={x} cy={y} r={r} className={styles.disc} fill={`url(#${bodies}-${bodyOf({ group, series, point }, role.tone)})`} />
     <g className={member ? seriesTone : undefined} data-series={series}>
-      <Ring x={x} y={y} r={r} kept={member ? keptShare(group!.soldBps) : null} glow={halo && `${glow}-${halo}`} />
+      <Ring x={x} y={y} r={r} kept={member ? keptShare(group!.soldBps) : null} />
     </g>
     {showDev && <text className={styles.role} x={x} y={y - 5}>DEV</text>}
     <BubbleLabels point={point} payment={payment} role={role.label} />
@@ -296,6 +297,6 @@ function TierBubble({ point, grip, glow, group, series, view, size, roles, selec
         aria-pressed={selected === address} onClick={() => select(address)} />
     </foreignObject>
     {/* The button above stays the keyboard and screen-reader path; this disc is what a pointer grabs. */}
-    <circle {...grip} cx={x} cy={y} r={r} className={styles.grip} onClick={() => select(address)} />
+    <circle data-wallet="" data-index={index} cx={x} cy={y} r={r} className={styles.grip} onClick={() => select(address)} />
   </g>;
 }
