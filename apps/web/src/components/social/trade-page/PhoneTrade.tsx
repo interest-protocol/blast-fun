@@ -41,7 +41,7 @@ export const COIN_LISTS = [{ value: "portfolio", label: "Portfolio" }, { value: 
 const NEW: Readonly<Record<TradeType, string>> = { swap: "Swap", limit: "New limit", dca: "New DCA" };
 const KINDS = { limit: "Limit", dca: "DCA" } as const;
 
-type PhoneTradeProps = Pick<ComponentProps<typeof OrderForm>, "view" | "retry" | "closed" | "balances"> & Omit<ComponentProps<typeof WalletCoins>, "picked" | "onPick"> & Readonly<{
+type PhoneTradeProps = Pick<ComponentProps<typeof OrderForm>, "view" | "retry" | "closed" | "balances"> & Omit<ComponentProps<typeof WalletCoins>, "picked" | "onPick" | "shown"> & Readonly<{
   state: TradePageState;
   coin: WalletCoinView | null;
   holdings: readonly WalletCoinView[];
@@ -108,7 +108,7 @@ export function PhoneTrade({ state, coin, holdings, orders, held, onHeld, onType
   };
 
   const coinList = coins === "following" ? <FollowedCoins guest={guest} nowMs={nowMs} onPick={pickFollowed} picked={null} />
-    : <WalletCoins guest={guest} onPick={pickHolding} picked={null} portfolio={portfolio} switching={switching} />;
+    : <WalletCoins guest={guest} onPick={pickHolding} picked={null} portfolio={portfolio} shown={type === "swap"} switching={switching} />;
   const lists = type === "swap" ? <Seg aria-label="Coins shown" className={styles.lists} items={COIN_LISTS} onValueChange={setCoins} touch value={coins} />
     : <Seg aria-label={`${TRADE_NAMES[type]} orders shown`} className={styles.lists} onValueChange={(next) => setShowing({ ...showing, [type]: next })} touch
       items={[{ value: "open", label: <>Open{openCount(orders, type)}</> }, { value: "past", label: "Past" }]} value={showing[type]} />;

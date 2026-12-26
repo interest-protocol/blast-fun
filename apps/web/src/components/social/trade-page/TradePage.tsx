@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { lazy, Suspense, use, useRef, useState, type ComponentProps, type ComponentType } from "react";
+import { lazy, Suspense, use, useRef, useState, useSyncExternalStore, type ComponentProps, type ComponentType } from "react";
 import { flushSync } from "react-dom";
 
 import type { ExpectedDeployment } from "@blast/core/modules/launchpad-contract/provenance.ts";
@@ -20,6 +20,7 @@ import { CurveTradeSetupContext } from "#web/components/launchpad/trade/curve-tr
 import { usePublishHeldBalance } from "#web/components/launchpad/trade/held-balance.tsx";
 import { OrdersFrame } from "#web/components/launchpad/trade/orders/OrdersFrame.tsx";
 import { useOpenOrders, type OpenOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
+import { mediaStore } from "#web/components/ui-libraries/browser-prefs.ts";
 import { usePhoneLayout } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useNow } from "#web/components/presale-pages/presales-client.ts";
 
@@ -118,10 +119,14 @@ type DesktopProps = Omit<ComponentProps<typeof TradeForm>, "onSwap"> & Pick<Comp
   onSideOpen: (side: TradeSide) => void;
 }>;
 
+/** The portfolio has a column of its own from this width (`trade-page.module.css`). */
+const columnMedia = mediaStore("(width >= 84rem)");
+
 /** The page on a computer: the types and the wallet, the coin's chart, and the form that stands beside it. */
 function DesktopTrade({ address, guest, held, nowMs, portfolio, switching, orders, expected, onMoved, onType, onCoin, onFollowed, onSideOpen, ...form }: DesktopProps) {
   const [below, setBelow] = useState<Below>("orders");
   const [coins, setCoins] = useState<CoinList>("portfolio");
+  const column = useSyncExternalStore(columnMedia.subscribe, columnMedia.snapshot, () => false);
   const place = useRef<HTMLDivElement>(null);
   /** Fills the form and sends nothing. */
   const fill = (side: TradeSide) => {
@@ -150,7 +155,7 @@ function DesktopTrade({ address, guest, held, nowMs, portfolio, switching, order
         <section aria-label="Coins" className={styles.panel}>
           <Seg aria-label="Coins shown" className={styles.coinLists} items={COIN_LISTS} onValueChange={setCoins} value={coins} />
           {coins === "following" ? <FollowedCoins guest={guest} nowMs={nowMs} onPick={onFollowed} picked={form.state.coin} />
-            : <WalletCoins guest={guest} onPick={onCoin} picked={form.state.coin} portfolio={portfolio} switching={switching} />}
+            : <WalletCoins guest={guest} onPick={onCoin} picked={form.state.coin} portfolio={portfolio} shown={column || below === "portfolio"} switching={switching} />}
         </section>
       </div>
     </div>

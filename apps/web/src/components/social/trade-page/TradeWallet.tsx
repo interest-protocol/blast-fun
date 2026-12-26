@@ -1,10 +1,11 @@
 "use client";
 
 import clsx from "clsx";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import { PositionList } from "#web/components/blast-ui/blocks/profile/PositionList.tsx";
+import { withTotal } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
 import { ActivityError } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { CoinRow } from "#web/components/blast-ui/CoinRow.tsx";
 import { DataList } from "#web/components/blast-ui/DataList.tsx";
@@ -21,6 +22,8 @@ import type { OpenOrders } from "#web/components/launchpad/trade/orders/use-orde
 import { cashCoinOf } from "../app-home/desktop/desktop-home-model.ts";
 import type { usePortfolio } from "../app-home/portfolio";
 import { position, usePositionPreferences } from "../profile/use-marked-holdings.ts";
+import { recordState, resultNotice } from "../profile/trading-record.tsx";
+import { useWalletPnl } from "../profile/use-profile-data.ts";
 import { useOpenSignIn } from "../SignInGate.tsx";
 import { coinRates, orderMoney, walletParts } from "./trade-money.ts";
 import styles from "./trade-page.module.css";
@@ -87,18 +90,31 @@ function Cash({ portfolio: { state, hidden }, picked, onPick }: Pick<WalletProps
   </section>;
 }
 
-function Coins({ portfolio, switching, picked, onPick }: WalletProps & Picking) {
+type Shown = Readonly<{ /** The list is on screen. Until it first is, the trading record is not asked for. */ shown: boolean }>;
+
+/** What each coin made in this wallet, sold and held, as on the profile. */
+function useWalletRecord(address: string | undefined, shown: boolean, hidden: boolean) {
+  const [seen, setSeen] = useState(shown);
+  if (shown && !seen) setSeen(true);
+  const pnl = useWalletPnl(seen && !hidden ? address : undefined);
+  const state = seen || hidden ? recordState(pnl, hidden) : "loading";
+  const assets = new Map(state === "ready" && pnl.status === "ready" ? pnl.value.assets.map((asset) => [asset.coin_type, asset]) : []);
+  return { state, assets, retry: pnl.retry };
+}
+
+function Coins({ portfolio, switching, picked, shown, onPick }: WalletProps & Picking & Shown) {
   const { positions, coins, hidden, holdingsMessage, retryHoldings } = portfolio;
   const preferences = usePositionPreferences();
+  const record = useWalletRecord(switching ? undefined : portfolio.address, shown, hidden);
   if (!switching && positions === "unavailable") return <ActivityError title={holdingsMessage ?? "Positions couldn’t load"} retry={retryHoldings} />;
   const pending = switching || positions === "pending" || coins === null;
-  const rows = pending ? [] : coins.map((coin) => ({ ...position(coin, hidden), coinType: coinKey(coin.coin_type) ?? coin.coin_type }));
+  const rows = pending ? [] : coins.map((coin) => ({ ...(hidden ? position(coin, hidden) : withTotal(position(coin, hidden), coin, record.assets.get(coin.coin_type))), coinType: coinKey(coin.coin_type) ?? coin.coin_type }));
   return <PositionList {...preferences} coins={rows} empty={<EmptyState compact title="No coins yet" />} onPick={(coin) => { if (coin.coinType) onPick(coin.coinType); }}
-    pending={pending} picked={picked ?? undefined} />;
+    notice={resultNotice(record.state, record.retry)} pending={pending} picked={picked ?? undefined} resultsPending={record.state === "loading"} />;
 }
 
 /** The wallet's coins, dearest first, then its cash. A press takes the coin to the chart and the form; it never trades. */
-export function WalletCoins({ guest, ...props }: WalletProps & Picking & Readonly<{ guest: boolean }>) {
+export function WalletCoins({ guest, ...props }: WalletProps & Picking & Shown & Readonly<{ guest: boolean }>) {
   return guest ? <SignInToSee what="your coins" /> : <><Coins {...props} />{props.switching ? null : <Cash {...props} />}</>;
 }
 
