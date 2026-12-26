@@ -1,8 +1,8 @@
 "use client";
 
+import { usePublicPathname } from "#web/components/ui-libraries/use-public-pathname.ts";
 import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { DateStamp } from "#web/components/blast-ui/DateStamp.tsx";
-import { usePathname } from "next/navigation";
 import { useId, useRef } from "react";
 
 import { FactRows } from "#web/components/blast-ui/kit/TransactionForm.tsx";
@@ -116,7 +116,7 @@ export function CommitDialog({
   // `Sheet` focuses whatever this names when it opens, so the box is ready to
   // type into; the panel puts the caret at the end of a restored draft.
   const amount = useRef<HTMLInputElement | null>(null);
-  const onItsPage = usePathname() === presalePath(detail.presale.presale_id);
+  const onItsPage = usePublicPathname() === presalePath(detail.presale.presale_id);
   return (
     <Sheet
       className={styles.trade}
