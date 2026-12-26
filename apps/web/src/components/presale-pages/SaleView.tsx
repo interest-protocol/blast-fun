@@ -749,7 +749,7 @@ function SaleBuyers({ detail, entry, now, linked }: Readonly<{ detail: SocialPre
   const body = useRef<HTMLDivElement>(null);
   useFeedbackReveal(tab, body);
   return <div className={cx("sale-buyers")} id={BUYERS_ID}>
-    <SegTabs aria-label="Sale details" fit items={SALE_TABS} onValueChange={setTab} size="sm" value={tab} />
+    <SegTabs aria-label="Sale details" fit items={SALE_TABS} onValueChange={setTab} value={tab} />
     <div aria-labelledby={`saleTab-${tab}`} className={cx("tabBody")} id="tabBody" ref={body} role="tabpanel">
       {tab === "thesis" ? <Theses detail={detail} /> : null}
       {tab === "activity" ? <ActivityRows detail={detail} now={now} /> : null}

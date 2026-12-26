@@ -23,6 +23,8 @@ import {
   labelCutoffs,
   isStandalonePool,
   listedTwin,
+  listedCoins,
+  listedMeme,
   trackedPoolCoins,
   withoutWrongCoins,
   type ListedCoinRow,
@@ -133,6 +135,8 @@ test("names and marks belong to the exact coin", () => {
   assert.deepEqual(curatedIdentity(listedType("OLDIE"), "OLDIE", "old name"), { symbol: "OLDIE", name: "Oldie" });
   assert.equal(blastV1Coin(listedType("OLDIE"))?.dev, `0x${"f1".padStart(64, "0")}`);
   assert.equal(blastV1Coin(listedType("LEAF")), undefined);
+  assert.deepEqual(symbols(listedCoins().filter((coin) => listedMeme(coin.coinType))), ["BELL", "MEOW", "LEAF", "CENT", "OLDIE", "Visor", "SOLO"]);
+  assert.equal(listedMeme(`0x${"5a".repeat(32)}::leaf::LEAF`), undefined, "a copy of the ticker is no listed coin");
 });
 
 for (const [reason, why, rows] of [

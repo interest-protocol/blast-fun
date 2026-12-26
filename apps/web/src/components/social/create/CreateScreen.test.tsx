@@ -216,14 +216,15 @@ test("recovered adoption waits for publish and uploads, then clears only the pre
     for (const active of [{ publishLocked: true, publishProgress: "Register currency" }, { logoPreview: "blob:pending-logo" }, { coverPreview: "blob:pending-cover" }, { allowlistUploading: true }]) {
       await act(async () => createStore.set({ ...idle, ...active }));
       const before = createStore.get();
-      assert.equal(adoptionButton().disabled, true, "active publishing or upload must disable recovered adoption");
-      await act(async () => adoptionButton().click());
+      const off = [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Finish publishing and uploads first");
+      assert.equal(off?.getAttribute("aria-disabled"), "true", "active publishing or upload must disable recovered adoption");
+      await act(async () => off!.click());
       assert.equal(createStore.get(), before);
       assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), source);
       assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), canonical);
     }
     await act(async () => createStore.set({ ...idle, reviewOpen: true, publishProgress: "Old failed step", publishError: "Old publish error", touched: new Set(["symbol"]), tried: new Set(["token"]), quoteOpen: true, flash: { section: "identity", path: "symbol", nonce: 1 } }));
-    assert.equal(adoptionButton().disabled, false);
+    assert.equal(adoptionButton().getAttribute("aria-disabled"), null);
     await act(async () => adoptionButton().click());
     const adopted = createStore.get();
     assert.notEqual(adopted.draftId, originalId);
@@ -373,13 +374,13 @@ for (const failedBeforeSwitch of [false, true]) test(`a ${failedBeforeSwitch ? "
     assert.equal(createStore.get().draftId, bId);
     assert.equal(createStore.get().draft.name, "Account B saved draft");
     const accountBUse = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open as a new draft")!;
-    assert.equal(accountBUse().disabled, false, "an aborted account A save cannot keep account B's recovery control busy");
+    assert.equal(accountBUse().getAttribute("aria-disabled"), null, "an aborted account A save cannot keep account B's recovery control busy");
     assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), source);
     assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), canonical);
     if (!failedBeforeSwitch) await act(async () => response.resolve(Response.json({ ...saved(pendingId!), version: 1, draft: { ...filledSample(), name: "Recovered guest" } })));
     assert.equal(createStore.get().draftId, bId);
     assert.equal(createStore.get().ownerId, "second-existing-account");
-    assert.equal(accountBUse().disabled, false, "a late account A response cannot change account B's recovery choice");
+    assert.equal(accountBUse().getAttribute("aria-disabled"), null, "a late account A response cannot change account B's recovery choice");
     assert.equal(dom.window.sessionStorage.getItem(RETAINED_GUEST_DRAFT_KEY), source);
     assert.equal(dom.window.sessionStorage.getItem(GUEST_DRAFT_KEY), canonical);
     assert.equal(writes.length, 1);
@@ -1981,9 +1982,9 @@ for (const path of ["separate", "changed"] as const) {
       }
       await screen.name("Irreplaceable mounted guest work");
       await screen.click(path === "separate" ? "Review browser draft" : "Check again");
-      const use = [...screen.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Open this draft");
+      const use = [...screen.container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent === "Save your current draft first");
       assert.equal(use !== undefined, true);
-      assert.equal(use!.disabled, true, "Unsaved work must be protected for guests too");
+      assert.equal(use!.getAttribute("aria-disabled"), "true", "Unsaved work must be protected for guests too");
       await act(async () => use!.click());
       assert.equal(createStore.get().draft.name, "Irreplaceable mounted guest work");
       assert.match(screen.container.textContent!, /current draft.*save|save.*current draft/i);

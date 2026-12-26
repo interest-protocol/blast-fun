@@ -36,7 +36,8 @@
   scroll-snap-align: start;
 }
 .chip[data-current] { background: var(--toolbar-selected); }
-.recent { grid-area: history; min-inline-size: 0; }
+/* Its coins scroll inside it: their whole width never widens the header they stand in. */
+.recent { grid-area: history; min-inline-size: 0; contain: inline-size; }
 .recent:empty { display: none; }
 .pending {
   display: flex;
@@ -138,6 +139,8 @@
   .recent .coins { align-self: stretch; align-items: center; padding-block: 0; }
   .recent .row .manage {
     --px: .25rem;
+    min-inline-size: 44px;
+    min-block-size: 44px;
     color: var(--ink-2);
     font-size: .75rem;
   }

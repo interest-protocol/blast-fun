@@ -1603,6 +1603,7 @@ Cumulative trading fees, excluding the separate one-off creation charge.
 | `coin-fees-curve` | Available creator fees | both |
 | `coin-fees-pool` | Two reward tokens | both |
 | `coin-fees-claimed` | Fully claimed | both |
+| `coin-fees-pending` | Fees still being read | both |
 | `coin-fee-amounts` | One party's balance in both tokens | both |
 
 ### HeaderFacts
@@ -2493,6 +2494,16 @@ A coin still raising has no market to read, so its preview answers what a backer
 | `presale-details-loading` | Presale preview: the sale is still read | desktop |
 | `presale-details-unread` | Presale preview: the read failed | desktop |
 
+### RiskLine
+
+[blocks/home/desktop/RiskLine.tsx](blocks/home/desktop/RiskLine.tsx) · examples [blocks/home/desktop/RiskLine.example.tsx](blocks/home/desktop/RiskLine.example.tsx) · `/dev/ui#blocks/home/desktop/RiskLine`
+
+The one line that says how risky a coin or a sale is.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `risk-line` | Risk: every level, with a reason, and still being read | desktop |
+
 ### LanePill
 
 [blocks/home/phone/LanePill.tsx](blocks/home/phone/LanePill.tsx) · examples [blocks/home/phone/LanePill.example.tsx](blocks/home/phone/LanePill.example.tsx) · `/dev/ui#blocks/home/phone/LanePill`
@@ -2889,6 +2900,7 @@ Home's Swap dialog: the swap's steps in the one window part.
 | `swap-failed` | Swap, a failed press | both |
 | `swap-busy` | Swap, signing | desktop |
 | `swap-done` | Swap, bought | both |
+| `swap-panel` | Swap on a page, STONE picked (Trade) | both |
 
 ### PhoneWalletFlowSheet
 

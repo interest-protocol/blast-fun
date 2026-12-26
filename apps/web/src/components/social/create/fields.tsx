@@ -15,7 +15,7 @@ import { FieldGroup, TextField } from "#web/components/blast-ui/kit/FormFields.t
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
-import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
+import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover.tsx";
 import { Ticker } from "#web/components/blast-ui/Ticker.tsx";
 
 import { AlertCircleIcon, CheckIcon, ImageIcon } from "#web/components/blast-ui/Icons.tsx";
@@ -194,13 +194,10 @@ export function CrMessage({ help, helpId, children }: Readonly<{ help?: ReactNod
 
 /** A detail that most people need once: behind a button beside what it is about, never a line on the page. */
 export function Info({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
-  return <Popover.Root>
-    <Popover.Trigger aria-label={label} className={cx(createSlots.info)}>ⓘ</Popover.Trigger>
-    <PopoverSurface
-      positioner={{ sideOffset: 8, collisionPadding: 16, className: cx("cr-info-layer") }}
-      popup={{ "aria-label": label, className: cx("cr-info-popup") }}
-    >{children}</PopoverSurface>
-  </Popover.Root>;
+  return <KitPopover>
+    <KitPopoverTrigger aria-label={label} className={cx(createSlots.info)}>ⓘ</KitPopoverTrigger>
+    <KitPopoverNote align="start" label={label} side="bottom">{children}</KitPopoverNote>
+  </KitPopover>;
 }
 
 /** Texts that take turns in one place, which stays as tall as the longest. */

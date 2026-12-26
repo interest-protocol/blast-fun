@@ -44,7 +44,6 @@ export function CoinTradeCard({ id, side, onSide, sideLocked = false, modes, cla
       <SegTabs<TradeSide>
         aria-label="Trade direction"
         className={toolbar.control}
-        size="lg"
         value={side}
         onValueChange={onSide}
         items={(["buy", "sell"] as const).map((value) => ({

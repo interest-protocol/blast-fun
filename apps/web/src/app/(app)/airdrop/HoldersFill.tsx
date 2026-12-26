@@ -173,7 +173,6 @@ export function HoldersFill({ state }: Readonly<{ state: HoldersFillState }>) {
         className={styles.holderCount}
         disabled={off || !holders}
         fit
-        size="lg"
         items={countItems(holders ?? null, coin?.symbol ?? "")}
         onRepick={pick}
         onValueChange={pick}

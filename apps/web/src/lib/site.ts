@@ -10,6 +10,9 @@ export function isHomeRankStreamEnabled(): boolean {
   return process.env.NEXT_PUBLIC_BLAST_HOME_RANK_STREAM_ENABLED === "true";
 }
 
+/** Whether this build has the trade page: `pageExtensions` in the Next config, which sets this too. */
+export const TRADE_PAGE_BUILT = process.env.NEXT_PUBLIC_TRADE_PAGE === "1";
+
 /** Limit active, distinct wallet lookups per tab while a map is open. */
 export function walletReadConcurrency(): number {
   const value = Number(process.env.NEXT_PUBLIC_WALLET_READ_CONCURRENCY);

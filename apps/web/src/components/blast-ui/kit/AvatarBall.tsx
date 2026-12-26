@@ -4,7 +4,10 @@ import { isSuiAddress } from "@blast/core/lib/sui/ids.ts";
 import { WalletIcon } from "../Icons.tsx";
 import { useAvatarImage } from "../use-avatar-image.ts";
 import styles from "./AvatarBall.module.css";
-import { personTone, type PersonTone } from "./person-tone.ts";
+import { personTone } from "./person-tone.ts";
+
+/** The five tints of people and wallets, each one easy to tell from the others. A coin's are the tile's. */
+export type PersonTone = "buyer-pink" | "buyer-green" | "buyer-cyan" | "buyer-violet" | "buyer-gold";
 
 /** An address, whole or shortened. */
 const ADDRESS_TEXT = /^(0x[0-9a-f]+)(?:…([0-9a-f]+))?$/;

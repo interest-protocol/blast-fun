@@ -75,7 +75,7 @@ function RewardsCard({ units, vault, holders, creator, hidden }: Readonly<{ unit
  */
 export function VaultRewards({ sale, vault, hidden, pending, retry }: Readonly<{ sale: Sale; vault?: Vault; hidden?: boolean; pending?: boolean; retry?: () => unknown }>) {
   if (pending) return null;
-  if (!vault) return <div className={styles.feeDelay} role="status">Pool rewards couldn’t load {retry && <RetryButton line retry={retry} />}</div>;
+  if (!vault) return <div className={styles.feeDelay} role="status">Pool rewards couldn’t load {retry && <RetryButton retry={retry} />}</div>;
   const { holders, creator } = rewardRecipients(vault);
   if (!holders && !creator) return null;
   return <RewardsCard units={saleUnits(sale)} vault={vault} holders={holders} creator={creator} hidden={hidden} />;

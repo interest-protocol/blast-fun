@@ -171,7 +171,7 @@ export function NoMatches({ what, onClear }: Readonly<{ what: string; onClear?: 
 
 /** Under rows that are there, when some could not be read: `text` says which. */
 export function MissingRows({ text = "Some rows couldn’t load.", retry }: Readonly<{ text?: string; retry: () => unknown }>) {
-  return <><span role="status">{text}</span><RetryButton line retry={retry} /></>;
+  return <><span role="status">{text}</span><RetryButton retry={retry} /></>;
 }
 
 /** The one switch beside a list's search. */
@@ -226,6 +226,9 @@ const oneColumn = (inset: boolean, amount: ReturnType<typeof howMany>) => inset 
 /** How many rows stand in while the first ones load. */
 const pendingCount = (short: number | undefined, inset: boolean) => short ?? (inset ? 1 : 5);
 
+/** Whether an empty list was never filtered or searched: there is nothing to show at all. */
+const untouched = ({ nothing, filter, search }: Pick<DataListProps<never>, "nothing" | "filter" | "search">) => nothing ?? (!filter && !search?.value);
+
 /** The frame of a list with a toolbar or a switch that has nothing in it. */
 const bareFrame = (bare: boolean, tools: boolean) => (bare && tools) || undefined;
 
@@ -244,7 +247,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
   const blank = !pending && !items.length;
-  const bare = (nothing ?? (!filter && !search?.value)) && blank;
+  const bare = blank && untouched({ nothing, filter, search });
   const list = useRef<HTMLElement>(null);
   const amount = howMany(items.length);
   const across = useColumns(list, Boolean(virtual) && !inset, amount);

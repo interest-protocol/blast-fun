@@ -2,7 +2,7 @@ import clsx from "clsx";
 
 import type { KitExample } from "#web/components/blast-ui/kit/catalog/example.ts";
 import { KitButton } from "../../kit/KitButton.tsx";
-import { FeeAmounts, FeeSummary } from "./FeeSummary.tsx";
+import { FeeAmounts, FeeSummary, FeeSummaryPending } from "./FeeSummary.tsx";
 import fade from "../../FadeCard.module.css";
 import styles from "./bonding-coin.module.css";
 
@@ -18,6 +18,7 @@ const examples: KitExample[] = [
   { id: "coin-fees-curve", title: "Available creator fees", frame: "both", render: () => <section className={card} data-coin-surface=""><FeeSummary units={units} creator={curve} /></section> },
   { id: "coin-fees-pool", title: "Two reward tokens", frame: "both", render: () => <section className={card} data-coin-surface=""><FeeSummary units={units} creator={curve} pool={pool} /></section> },
   { id: "coin-fees-claimed", title: "Fully claimed", frame: "both", render: () => <section className={card} data-coin-surface=""><FeeSummary units={units} creator={{ quote: { ...zero, accrued: 2500000000n, claimed: 2500000000n }, meme: zero }} /></section> },
+  { id: "coin-fees-pending", title: "Fees still being read", frame: "both", render: () => <section className={card} data-coin-surface=""><FeeSummaryPending /></section> },
   { id: "coin-fee-amounts", title: "One party's balance in both tokens", frame: "both", render: () => <section className={card} data-coin-surface=""><dl className={styles.feeSummary}><div><dt>To pay out</dt><dd><FeeAmounts units={units} meme={120000000n} quote={500000000n} /></dd></div></dl></section> },
 ];
 

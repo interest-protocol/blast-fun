@@ -1,5 +1,4 @@
-/** The five tints of people and wallets, each one easy to tell from the others. A coin's are the tile's. */
-export type PersonTone = "buyer-pink" | "buyer-green" | "buyer-cyan" | "buyer-violet" | "buyer-gold";
+import type { PersonTone } from "./AvatarBall.tsx";
 
 const PERSON_TONES: readonly PersonTone[] = ["buyer-pink", "buyer-green", "buyer-cyan", "buyer-violet", "buyer-gold"];
 

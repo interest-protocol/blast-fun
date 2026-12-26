@@ -34,10 +34,10 @@ test("a held coin past a lane's first twenty joins its lane, below them and full
   assert.deepEqual(lanesOf({ ...lanes, new: null }, own)[0], undefined, "a lane still loading stays so");
 });
 
-test("only coins that launched here join: a listed token and a curve with no known target stay out", () => {
-  const legacy = listedCoins().find((coin) => coin.category === "Legacy")!.coinType;
-  assert.deepEqual(lanesOf(NO_LANES, [row("0x2::sui::SUI", {}), row(legacy, { volume_usd: "5.00" }), graduated(6, "9.00"), curve(8, null)]),
-    [[], [], [type(6), legacy]]);
+test("launches and listed meme coins join: another listed token and a curve with no known target stay out", () => {
+  const typeOf = (symbol: string) => listedCoins().find((coin) => coin.symbol === symbol)!.coinType;
+  const own = [row(typeOf("SUI"), {}), row(typeOf("BROOK"), {}), row(typeOf("OLDIE"), { volume_usd: "5.00" }), row(typeOf("BELL"), { volume_usd: "4.00" }), graduated(6, "9.00"), curve(8, null)];
+  assert.deepEqual(lanesOf(NO_LANES, own), [[], [], [type(6), typeOf("OLDIE"), typeOf("BELL")]]);
 });
 
 test("Positions still shows a coin the public lanes leave out for its name", () => {

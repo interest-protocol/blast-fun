@@ -132,8 +132,8 @@ function OrderRow({ row, onCancel, open, confirming: startConfirming }: Readonly
       {confirming ? <div className={styles.confirm} role="group" aria-label={`Cancel this ${row.name}?`}>
         <p>{failed ? "Cancellation unconfirmed. Check the order before retrying." : `${row.refund} reserved. Unspent funds return to your wallet. Trades can still happen until cancellation.`}</p>
         <KitButton size="lg" variant="text" onClick={() => setConfirming(false)} disabled={cancelling}>Keep</KitButton>
-        <KitButton size="lg" variant="line" danger status={cancelling ? "busy" : "idle"} onClick={() => void cancel()}>Cancel order</KitButton>
-      </div> : <KitButton size="lg" variant="line" block onClick={() => setConfirming(true)}>Cancel {row.name}</KitButton>}
+        <KitButton size="lg" danger loading={cancelling} onClick={() => void cancel()}>Cancel order</KitButton>
+      </div> : <KitButton size="lg" block onClick={() => setConfirming(true)}>Cancel {row.name}</KitButton>}
     </div>
   </details>;
 }

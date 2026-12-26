@@ -1163,7 +1163,6 @@ function GetPanel({ facts, waiting, refreshing, toIndex, onTo, busy, blastAddres
           fit
           items={Object.values(bridgeDestinations()).map(({ logo, symbol }, index) => ({ value: String(index), label: <Named logo={logo} name={symbol} /> }))}
           onValueChange={(index) => onTo(Number(index) as 0 | 1)}
-          size="sm"
           value={String(toIndex)}
         />
       </div>

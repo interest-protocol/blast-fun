@@ -2,6 +2,7 @@
 import { divideExact, exactAtoms, exactText } from "@blast/core/lib/exact-amount.ts";
 import { atomsValue } from "@blast/core/lib/format.ts";
 import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { PortfolioCoin } from "@blast/core/web/contracts/portfolio.ts";
 import type { PortfolioSummaryState } from "#web/components/blast-ui/portfolio.ts";
 import type { KeyLevel } from "#web/components/charts/kline/key-levels.ts";
@@ -12,6 +13,7 @@ import { shortSpan } from "#web/components/launchpad/trade/orders/order-math.ts"
 import type { OpenOrders } from "#web/components/launchpad/trade/orders/use-orders.ts";
 
 import { holdingUsd } from "../app-home/desktop/desktop-home-model.ts";
+import { dollarCoin } from "../coins/swap-model.ts";
 
 /** A dollar figure in parts; null where a coin in it has no price right now. */
 export type WalletParts = Readonly<{ coins: number | null; cash: number | null; presales: number }>;
@@ -91,9 +93,15 @@ export function limitLines(limits: readonly LimitOrder[], coin: string, quote: s
   });
 }
 
+/** Whether the page may open on a coin by itself: not on a dollar, nor on a listed coin whose market Blast doesn't chart. */
+export function opensOn(coinType: string): boolean {
+  const listed = coreCoin(coinType);
+  return !dollarCoin(coinType) && (listed === undefined || listed.poolKey !== undefined);
+}
+
 /** The wallet's coins by what they are worth, for the coin the page opens on. */
 export function dearestFirst(coins: readonly PortfolioCoin[]): readonly string[] {
   return coins.map((coin) => ({ type: coinKey(coin.coin_type), usd: holdingUsd(coin) ?? 0 }))
     .sort((a, b) => b.usd - a.usd)
-    .flatMap(({ type }) => type ?? []);
+    .flatMap(({ type }) => type !== null && opensOn(type) ? type : []);
 }
