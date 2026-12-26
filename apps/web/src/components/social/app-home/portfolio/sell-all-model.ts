@@ -169,7 +169,7 @@ export function sellAllRow(coin: SellAllCoin, { estimate, pick, refused, sold }:
   if (estimate?.status === "unread") return stays("No price");
   const kind = keptKind(coin.coinType);
   // The coin or the payout coin has no dollars, so its sale was never held against its worth. Dust sells at any loss.
-  const unknown = estimate?.share === null && !isDust(coin);
+  const unknown = coin.usd === null || (estimate?.share === null && !isDust(coin));
   const risky = unknown || losesTooMuch(coin, estimate);
   const picked = pick ?? ((sold ?? kind === null) && !risky && !refused);
   const note = picked ? undefined : refused ? REASON_WORDS[refused] : kind ?? (unknown ? "Value unknown" : null);

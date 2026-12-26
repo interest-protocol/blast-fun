@@ -156,9 +156,11 @@ export function useSellAllPrices({ source, payout, curves, live, shownOn }: Read
   const estimates = new Map<string, SellAllEstimate>();
   coins.forEach((coin, index) => {
     const answer = answers[index];
+    const read = leftToServer(index) ? answer : reads[index];
     const estimate = leftToServer(index) ? answer?.data ?? (answer?.isError ? UNREAD : undefined) : browserPrice(index);
-    // None while it is read again: the coin keeps its tick, and the sale waits.
-    if (estimate && !drifted(coin, estimate)) estimates.set(coin.coinType, estimate);
+    // None while it is read again: the coin keeps its tick, and the sale waits. Once that fails, the others do not wait for it.
+    if (!drifted(coin, estimate)) { if (estimate) estimates.set(coin.coinType, estimate); }
+    else if (read?.isError) estimates.set(coin.coinType, UNREAD);
   });
   const askAgain = (coinTypes: readonly string[]) => {
     const kept = new Set(coinTypes);
