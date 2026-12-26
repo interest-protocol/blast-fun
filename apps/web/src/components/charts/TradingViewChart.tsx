@@ -178,6 +178,8 @@ function useTradingViewPlot({
   const active = useRef<ChartHandle | null>(null);
   const returnLive = useRef<(() => void) | null>(null);
   const savedView = useRef<Readonly<{ rollingWindow: boolean; view: SavedChartView | CoinChartView }> | null>(null);
+  /** The price range a reader set by hand. New colours draw the chart again, and must not put it back. */
+  const savedPrices = useRef<PricesByHand | null>(null);
   const [failed, setFailed] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [firstFramePainted, setFirstFramePainted] = useState(false);
@@ -209,6 +211,8 @@ function useTradingViewPlot({
     let viewReady = !rollingWindow && !coinViewport;
     const previousView = !compact && savedView.current?.rollingWindow === rollingWindow ? savedView.current.view : null;
     let cleanupReady: void | (() => void);
+    // Only a change of theme keeps the prices: any other redraw has its own.
+    if (savedPrices.current?.theme === theme) savedPrices.current = null;
     let times: number[] = [];
     const crosshairTone = coinAxes ? "--muted" : "--faint";
     // A pinned left edge is the library's only switch that slides the first time label inside the plot instead of clipping it.
@@ -427,6 +431,7 @@ function useTradingViewPlot({
         if (event.time !== undefined) select(Number(event.time) * 1000);
       });
       restoreView(chart, previousView, times);
+      if (savedPrices.current) chart.priceScale("right").setVisibleRange(savedPrices.current.range);
       retone(chart.timeScale().getVisibleRange());
       node!.dataset.ready = "true";
       setFailed(false);
@@ -531,6 +536,8 @@ function useTradingViewPlot({
       const scale = viewReady ? chart?.timeScale() : undefined;
       const logical = coinViewport && scale ? viewport.read() : null;
       const range = scale?.getVisibleRange();
+      // A theme left before its chart was drawn passes the range on.
+      savedPrices.current = viewReady && chart ? pricesByHand(chart, theme) : savedPrices.current && { ...savedPrices.current, theme };
       if (scale && logical && times.length) {
         savedView.current = { rollingWindow, view: { logical, times, width: scale.width() } };
       } else if (range && times.length) {
@@ -675,6 +682,14 @@ function restoreView(chart: IChartApi, previous: SavedChartView | CoinChartView 
   const range = restoredChartRange(previous, times.at(-1)! / 1000);
   if (range) scale.setVisibleRange({ from: chartTimestamp(range.from * 1000), to: chartTimestamp(range.to * 1000) });
   else scale.fitContent();
+}
+
+type PricesByHand = Readonly<{ theme: string; range: IRange<number> }>;
+
+function pricesByHand(chart: IChartApi, theme: string): PricesByHand | null {
+  const scale = chart.priceScale("right");
+  const range = scale.options().autoScale ? null : scale.getVisibleRange();
+  return range && { theme, range };
 }
 
 /** Keep fractional bar positions so an incoming bucket cannot round away the reader's zoom. */

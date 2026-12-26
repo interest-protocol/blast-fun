@@ -718,9 +718,18 @@ function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
  * panes. A pane names itself and its values at its top left; lines over the price stay unlabelled so the readout keeps
  * its corner. One colour per line: ink and muted for the first average set, the info blue for the second.
  */
+/** The heights a reader dragged the panes to. New colours draw the panes again, and must not put them back. */
+type DrawnPanes<T> = Readonly<{ of: T; heights: Readonly<Record<string, number>> }> | null;
+
+const paneHeights = (chart: Chart, ids: readonly string[]) => Object.fromEntries(ids.flatMap((id) => {
+  const height = chart.getSize(id, "main")?.height;
+  return height ? [[id, height]] : [];
+}));
+
 type IndicatorScale = Readonly<{ theme: string; precision: number; stepped: RefObject<() => number | null> }>;
 
 function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, on: readonly ChartIndicatorId[], { theme, precision, stepped }: IndicatorScale) {
+  const drawn = useRef<DrawnPanes<typeof on>>(null);
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
@@ -736,6 +745,8 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
       RSI: [line(colors.info)],
     };
     const ids: string[] = [];
+    const paneIds: string[] = [];
+    const kept = drawn.current?.of === on ? drawn.current.heights : {};
     for (const item of CHART_INDICATORS) {
       if (!on.includes(item.id)) continue;
       const pane = item.kind === "pane";
@@ -748,10 +759,14 @@ function useChartIndicators(chart: RefObject<Chart | null>, host: RefObject<HTML
         styles: { lines: lines[item.id], bars: [{ upColor: faded(colors.up, .5), downColor: faded(colors.down, .5), noChangeColor: faded(colors.muted, .5) }] },
         createTooltipDataSource: pane ? paneLegend(item, { colors: lines[item.id].map(({ color }) => color), muted: colors.muted, digits, stepped }) : emptyLegend,
       }, !pane);
-      if (pane) current.setPaneOptions({ id: `pane_${item.id}`, height: INDICATOR_PANE, minHeight: Math.round(INDICATOR_PANE * .7) });
+      if (!pane) continue;
+      const paneId = `pane_${item.id}`;
+      paneIds.push(paneId);
+      current.setPaneOptions({ id: paneId, height: kept[paneId] ?? INDICATOR_PANE, minHeight: Math.round(INDICATOR_PANE * .7) });
     }
     current.resize();
     return () => {
+      drawn.current = { of: on, heights: paneHeights(current, paneIds) };
       for (const id of ids) current.removeIndicator({ id });
       current.resize();
     };
@@ -792,6 +807,7 @@ function paneLegend(item: (typeof CHART_INDICATORS)[number], { colors, muted, di
 
 /** Put volume under the candles on wide charts and on the price pane's floor above the stacked ticket. */
 function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivElement | null>, layout: (typeof PANE_LAYOUT)[keyof typeof PANE_LAYOUT], theme: string) {
+  const drawn = useRef<DrawnPanes<typeof layout>>(null);
   useLayoutEffect(() => {
     const current = chart.current;
     const element = host.current;
@@ -804,12 +820,14 @@ function useChartVolume(chart: RefObject<Chart | null>, host: RefObject<HTMLDivE
     current.setPaneOptions({ id: "candle_pane", minHeight: Math.min(layout.price, 160) });
     if (layout.pane) {
       current.createIndicator(volumeCreate(colors), true);
-      current.setPaneOptions({ id: VOLUME_PANE, height: layout.pane, minHeight: Math.round(layout.pane * .6) });
+      const kept = drawn.current?.of === layout ? drawn.current.heights[VOLUME_PANE] : undefined;
+      current.setPaneOptions({ id: VOLUME_PANE, height: kept ?? layout.pane, minHeight: Math.round(layout.pane * .6) });
       current.overrideYAxis({ paneId: VOLUME_PANE, gap: { top: .1, bottom: .05 } });
     } else {
       current.createIndicator(floorVolumeCreate(colors), true);
     }
     current.resize();
+    return () => { drawn.current = { of: layout, heights: paneHeights(current, [VOLUME_PANE]) }; };
   }, [chart, host, layout, theme]);
 }
 

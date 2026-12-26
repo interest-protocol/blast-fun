@@ -472,3 +472,28 @@ test("the chart takes the colours of every theme picked while it is open", async
     assert.deepEqual([candle.priceMark.last.upColor, candle.priceMark.last.downColor], [colour("--coin-chart-up"), colour("--coin-chart-down")], `${theme.name}: the price now`);
   }
 });
+
+test("a theme switch leaves the panes at the heights a reader dragged them to", async (t) => {
+  for (const name of ["clientWidth", "offsetWidth"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 840);
+  for (const name of ["clientHeight", "offsetHeight"] as const) t.mock.getter(dom.window.HTMLElement.prototype, name, () => 720);
+  const { ChartIndicators } = await import("#web/components/charts/kline/chart-coin.ts");
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  container.dataset.appliedPalette = "blast";
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const on = ["RSI", "MACD"] as const;
+  await act(async () => root.render(<ChartIndicators value={on}>
+    <KLineCoinChart sources={history()} interval="1m" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+  </ChartIndicators>));
+  const chart = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  const heights = () => ["pane_VOL", "pane_RSI", "pane_MACD"].map((id) => chart.getSize(id, "main")?.height);
+  const usual = heights();
+  await act(async () => { chart.setPaneOptions({ id: "pane_VOL", height: 110 }); chart.setPaneOptions({ id: "pane_RSI", height: 150 }); });
+  const dragged = heights();
+  assert.notDeepEqual(dragged, usual);
+  for (const name of ["ethereum", "blast"]) {
+    await act(async () => { container.dataset.appliedPalette = name; });
+    assert.deepEqual(heights(), dragged, name);
+  }
+});
