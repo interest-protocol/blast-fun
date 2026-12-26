@@ -214,25 +214,21 @@ test("Copy link gives the coin's bought name to everybody while it is paid for, 
   const key = page.coin.data.coinType;
   const client = createTestQueryClient();
   client.setQueryData(priceQuery({ kind: "coin", id: quotePriceType(page.curve.data.launch.quoteType), window: "1h" }).queryKey, { price_usd: null, price_as_of_ms: Date.now() } as never);
-  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; client.clear(); });
+  t.after(() => { client.clear(); });
   const own = (name: string, left: number) => client.setQueryData(["coin-name", key], { sale: null, offer: null, name: { name, coin_key: key, ends_at_ms: Date.now() + left } });
   const button = () => JSDOM.fragment(renderToStaticMarkup(withQueryClient(client, coinScreen(page)))).querySelector('[data-coin-actions] button[aria-label^="Copy link"]')!;
   const site = linkTip("Copy link", SITE_ORIGIN) + "/coin/";
   own("quark", 60_000);
-  const short = button().getAttribute("aria-label")!;
-  assert.ok(short.startsWith(site) && !short.endsWith("/quark"), "a site that hides names never copies one: its page would not open");
-  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
   assert.equal(button().getAttribute("aria-label"), site + "quark");
   own("quark", 0);
-  assert.equal(button().getAttribute("aria-label"), short, "an ended name");
+  const short = button().getAttribute("aria-label")!;
+  assert.ok(short.startsWith(site) && !short.endsWith("/quark"), "an ended name");
   client.removeQueries({ queryKey: ["coin-name"] });
   assert.equal(button().getAttribute("aria-label"), short, "a name still being read");
   assert.equal(button().hasAttribute("disabled"), false);
 });
 
-test("the assigned X handle needs claimed creator rights and a fee withdrawal", (t) => {
-  process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
-  t.after(() => { delete process.env.NEXT_PUBLIC_BLAST_COIN_NAMES; });
+test("the assigned X handle needs claimed creator rights and a fee withdrawal", () => {
   const page = coinScreenFixture();
   assert.ok(page.coin.state === "available" && page.coin.data.creator);
   const coin = page.coin;
