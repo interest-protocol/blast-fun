@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Bar } from "./kline-model.ts";
-import { DEV_PIN, GAP, MERGE_BARS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, countRaised, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
+import { DEV_PIN, GAP, MERGE_BARS, devPinTop, pinFloor, visibleTrades, retainCreatorTrades, includeCreatorTrades, barPeople, bubbleHeadroom, bubblePitch, layoutBubbles, tradeMarkerInset, MAX_PEOPLE, moreWidth, mousePress, personIdentity, personTrades, profileAt, bubbleProfile, rememberProfiles, RING, STACK_LIMIT, tradeUsd, type Bubble, type Person, type PersonTrade } from "./people-bubbles.ts";
 
 import { isActivityTrade, parseClassifiedActivityPage } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { classifiedActivityBody } from "../../../../../../packages/core/test/fixtures/modules/launchpad-coin/activity-fixtures.ts";
@@ -529,10 +529,4 @@ test("a trader who takes their name back is forgotten, and a time before their l
   assert.equal(profileAt(forgotten, A, T0 + 200), null);
   assert.equal(rememberProfiles(forgotten, [named, before, withdrawn]), forgotten, "the older cached answer does not bring the name back");
   assert.deepEqual(profileAt(rememberProfiles(forgotten, [withdrawn, named]), A, T0 + 200), cat, "a later answer names them again");
-});
-
-test("a count hangs under its face, but stays on it at the plot's foot, where it would be cut off", () => {
-  assert.equal(countRaised(230, 20, 240), true, "the lowest place a face can take");
-  assert.equal(countRaised(225, 20, 240), true);
-  assert.equal(countRaised(224, 20, 240), false, "just enough room");
 });

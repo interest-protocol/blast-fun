@@ -29,7 +29,7 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { includeCreatorTrades, isOwnTrade, barPeople, countRaised, DEV_PIN, devPinTop, pinFloor, layoutBubbles, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, mousePress, personIdentity, personTrades, bubbleProfile, rememberProfiles, tradeUsd, traderKey, personKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
@@ -168,7 +168,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
   const { profile: ownProfile } = useOwnTrader();
   const layer = useRef<HTMLDivElement>(null);
   const hydrated = useHydrated();
-  const { bubbles, size, height, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, keyNames, tagAt, interval, signalStore);
+  const { bubbles, size, pins } = useBubbleLayout(chart, layer, people, topInset, subscribePriceRange, signals, keyNames, tagAt, interval, signalStore);
 
   const profile = useCallback((person: Person) => {
     if (allVenues && person.address !== null) return null;
@@ -179,8 +179,8 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
     {pins.map(pin => <span key={pin.x} className={styles.devPin} aria-hidden="true"
       style={hydrated ? { left: pin.x, top: pin.y } : undefined}>{pin.vest ? <WalletConceptIcon concept="vested" /> : "↗"}</span>)}
     {bubbles.map((bubble) => bubble.kind === "person"
-      ? <PersonBubble key={bubble.key} person={bubble.person} x={bubble.x} y={bubble.y} size={size} raised={countRaised(bubble.y, size, height)} profile={profile(bubble.person)} allVenues={allVenues} />
-      : <MoreBubble key={bubble.key} bubble={bubble} size={size} raised={countRaised(bubble.y, size, height)} profile={profile} />)}
+      ? <PersonBubble key={bubble.key} person={bubble.person} x={bubble.x} y={bubble.y} size={size} profile={profile(bubble.person)} allVenues={allVenues} />
+      : <MoreBubble key={bubble.key} bubble={bubble} size={size} profile={profile} />)}
   </div>;
 }
 
@@ -219,7 +219,7 @@ function legendBox(layer: HTMLElement | null, resize: ResizeObserver): LegendBox
 
 function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLElement | null>, people: readonly Person[], topInset: number, subscribePriceRange: (listener: () => void) => () => void, signals: DevEvents, keyNames: readonly KeyName[], tagAt: number | null, interval?: CandleInterval, signalStore?: SignalStore) {
   const touch = useMobileChartLayout();
-  const [layout, setLayout] = useState<{ bubbles: readonly Bubble[]; size: number; height: number; pins: { x: number; y: number; vest: boolean }[] }>({ bubbles: [], size: 20, height: 0, pins: [] });
+  const [layout, setLayout] = useState<{ bubbles: readonly Bubble[]; size: number; pins: { x: number; y: number; vest: boolean }[] }>({ bubbles: [], size: 20, pins: [] });
   const latest = useRef({ people, topInset, signals, keyNames, interval });
   const schedule = useRef<() => void>(() => {});
   useLayoutEffect(() => {
@@ -263,7 +263,7 @@ function useBubbleLayout(chart: RefObject<Chart | null>, layer: RefObject<HTMLEl
       const marks = (floored: boolean) => pins.filter(pin => (pin.y === floor) === floored).map(pin => ({ x: pin.x, y: pin.y + DEV_PIN / 2, hit: DEV_PIN }));
       const taken = [...signalStore?.getSnapshot() ?? [], ...marks(false)];
       const pixel = (value: number) => [target.convertToPixel([{ value }], { paneId: "candle_pane" })].flat()[0]?.y ?? 0;
-      setLayout({ pins, size: bubble, height: size.height, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, stackLimit: size.width < 460 || halfBar < 3 ? 1 : undefined, spans: visible, pins: taken, floorPins: marks(true), names: drawnNameBoxes(target, keyNames, pixel, size), halfBar }) });
+      setLayout({ pins, size: bubble, bubbles: layoutBubbles(people, (person) => at.get(person) ?? null, size.width, size.height, touch ? 44 : bubble, { faceSize: bubble, topInset, stackLimit: size.width < 460 || halfBar < 3 ? 1 : undefined, spans: visible, pins: taken, floorPins: marks(true), names: drawnNameBoxes(target, keyNames, pixel, size), halfBar }) });
     };
     // A drag that starts on the chart keeps following the pointer outside it, as the chart does.
     const move = () => request();
@@ -353,7 +353,7 @@ function PersonMark({ person, who, size }: Readonly<{ person: Person; who: Retur
   </>;
 }
 
-const PersonBubble = memo(function PersonBubble({ person, x, y, size, raised, profile, allVenues }: Readonly<{ person: Person; x: number; y: number; size: number; raised: boolean; profile: TraderProfile | null; allVenues: boolean }>) {
+const PersonBubble = memo(function PersonBubble({ person, x, y, size, profile, allVenues }: Readonly<{ person: Person; x: number; y: number; size: number; profile: TraderProfile | null; allVenues: boolean }>) {
   const who = personIdentity(person.address, profile);
   const explorer = useWalletExplorer(who.anonymous ? person.address : null);
   const creator = person.labels.includes("deployer");
@@ -372,7 +372,6 @@ const PersonBubble = memo(function PersonBubble({ person, x, y, size, raised, pr
       data-side={person.side}
       data-own={person.own || undefined}
       data-launcher={creator || undefined}
-      data-count-raised={raised || undefined}
       data-anonymous={who.anonymous || undefined}
       aria-label={[creator ? "Dev" : person.own ? "You" : null, direction, count > 1 ? `${tradeCount(count)} · ${dollars} total` : dollars, tradeTime(person.lastMs), who.name].filter(Boolean).join(" · ")}
       title={explorer?.label}
@@ -491,7 +490,7 @@ function overflowLabel(people: readonly Person[]) {
 }
 
 /** The people one column has no room for: the first one's face, with how many more stand behind it. Lists them all on hover or tap. */
-function MoreBubble({ bubble: { people, x, y }, size, raised, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; raised: boolean; profile: (person: Person) => TraderProfile | null }>) {
+function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubble: Extract<Bubble, { kind: "more" }>; size: number; profile: (person: Person) => TraderProfile | null }>) {
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group. Its name is read as it is drawn, so one taken back goes at once.
   const [rows, setRows] = useState<readonly Person[] | null>(null);
@@ -513,7 +512,6 @@ function MoreBubble({ bubble: { people, x, y }, size, raised, profile }: Readonl
       className={styles.more}
       data-side={side}
       data-own={lead.own || undefined}
-      data-count-raised={raised || undefined}
       aria-label={`${who.name}, ${text}${dev ? ", includes Dev" : ""}`}
       {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: size })}
     >

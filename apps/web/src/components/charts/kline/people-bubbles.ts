@@ -234,10 +234,6 @@ export const STACK_LIMIT = 3;
 export const GAP = .25;
 /** Px of the ring drawn around each bubble. */
 export const RING = 2;
-/** How far a face's count hangs below it (`.count`), in px. */
-const COUNT_DROP = 6;
-/** Whether a face stands so low that its count would be cut off by the plot's foot: the count then stays on the face. */
-export const countRaised = (y: number, size: number, height: number) => y + size / 2 + COUNT_DROP > height;
 /** Empty px between two bubbles' rings, side by side or stacked. With the ring, the 6 px a count hangs off its face. */
 const SPACING = 4;
 /** Px from one bubble's centre to the next one's: the bubble, both rings and the space between them, so no two ever touch. */
