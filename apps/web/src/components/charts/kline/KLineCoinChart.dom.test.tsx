@@ -396,12 +396,13 @@ test("each open limit has its own line, named by its side, at the price it waits
 
 test("a shared candle only shows arrows for the group on the pin", async t => {
   const { TraderSignals } = await import("#web/components/blast-ui/blocks/coin/TraderSignals.tsx");
+  const { TradeCount } = await import("./TradeCount.tsx");
   const container = dom.document.createElement("div");
   dom.document.body.append(container);
   const root = createRoot(container);
   t.after(async () => { await act(async () => root.unmount()); container.remove(); });
   const show = (group: "Smart Money" | "Whale") => act(async () => root.render(
-    <TraderSignals marks={[{ x: 48, y: 48, bucket: 120000, side: "buy", fills: [
+    <TraderSignals Count={TradeCount} marks={[{ x: 48, y: 48, bucket: 120000, side: "buy", fills: [
       { group: "Smart Money", side: "buy", timestampMs: 120001 }, { group, side: "sell", timestampMs: 120002 },
     ] }]} />,
   ));
@@ -444,6 +445,31 @@ test("the card over a mark says the side in its colour, keeps its explanation be
   await act(async () => sold!.querySelector<HTMLButtonElement>('[aria-label="What Smart Money means"]')!.click());
   assert.match(dom.document.body.textContent!, rule);
   assert.ok(sold!.isConnected, "the card stays open under its explanation");
+});
+
+/** Whale and Smart Money marks said only "+", so nobody could tell two trades from twenty. */
+test("a mark of several trades of one group says how many, and one trade says nothing", async t => {
+  const { TraderSignals } = await import("#web/components/blast-ui/blocks/coin/TraderSignals.tsx");
+  const { TradeCount } = await import("./TradeCount.tsx");
+  const container = dom.document.createElement("div");
+  dom.document.body.append(container);
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const badge = async (sides: readonly ("buy" | "sell")[]) => {
+    await act(async () => root.render(<TraderSignals Count={TradeCount} marks={[{ x: 48, y: 48, bucket: 120000, side: "buy",
+      fills: sides.map((side, index) => ({ group: "Whale", side, timestampMs: 120001 + index })) }]} />));
+    const count = container.querySelector<HTMLElement>("[data-count]");
+    return { text: count?.textContent, side: count?.dataset.side, name: container.querySelector("button")?.getAttribute("aria-label") ?? "" };
+  };
+  const four = await badge(["buy", "buy", "buy", "buy"]);
+  assert.deepEqual([four.text, four.side], ["4", "buy"]);
+  assert.match(four.name, /, 4 trades$/);
+  const both = await badge(["buy", "sell"]);
+  assert.deepEqual([both.text, both.side], ["2", "both"]);
+  assert.equal((await badge(Array.from({ length: 120 }, () => "sell" as const))).text, "99+");
+  const one = await badge(["buy"]);
+  assert.equal(one.text, undefined);
+  assert.doesNotMatch(one.name, /trades/);
 });
 
 test("the legend stands on the foot it is given, short of the price axis, and Show all clears the size filter", async t => {

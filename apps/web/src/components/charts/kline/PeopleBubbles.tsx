@@ -24,6 +24,7 @@ import { Popover, PopoverSurface } from "#web/components/blast-ui/Popover.tsx";
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { TradeSide } from "#web/components/blast-ui/blocks/coin/TradeSide.tsx";
+import { TradeCount } from "./TradeCount.tsx";
 import { ConceptCorner, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
@@ -32,7 +33,7 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
-import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, countText, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
+import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { ChartHeardTrades, ChartTradesFrom, sizedPersonTrades, useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
@@ -398,8 +399,8 @@ function UnnamedFace({ address }: Readonly<{ address: string | null }>) {
 }
 
 /** A trader's face with its side's ring, the trades it stands for, and what kind of trader it is. */
-function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who: ReturnType<typeof personIdentity>; size: number; trades: number }>) {
-  const count = countText(trades);
+function MarkFace({ person, side, who, size, trades }: Readonly<{ person: Person; side: Bubble["side"]; who: ReturnType<typeof personIdentity>; size: number; trades: number }>) {
+  const count = trades > 1;
   // The dev's tag wins the corner: it is the one a trader asks about first. A counted mark keeps its face free of the
   // other tags; its card has them.
   const badge = person.labels.includes("deployer") ? "deployer" : count ? undefined : person.labels[0];
@@ -407,7 +408,7 @@ function MarkFace({ person, who, size, trades }: Readonly<{ person: Person; who:
   return <>
     {who.anonymous ? <UnnamedFace address={person.address} />
       : <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={size} />}
-    {count ? <span className={styles.count} aria-hidden="true">{count}</span> : null}
+    <TradeCount trades={trades} side={side} />
     {corner && (count ? <span className={styles.lowCorner}>{corner}</span> : corner)}
   </>;
 }
@@ -456,7 +457,7 @@ const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, doll
         title={explorer?.label}
         {...dyn({ left: x - size / 2, top: y - size / 2, width: size, height: size })}
       >
-        <MarkFace person={person} who={who} size={size} trades={totals.trades} />
+        <MarkFace person={person} side={side} who={who} size={size} trades={totals.trades} />
       </Popover.Trigger>
       <PopoverSurface positioner={positioner} popup={{ className: alone ? styles.card : `${styles.card} ${styles.groupCard}` }}>
         {(rows?.length ?? people.length) > 1 ? <GroupCard people={rows ?? []} side={side} profile={profile} /> : <>

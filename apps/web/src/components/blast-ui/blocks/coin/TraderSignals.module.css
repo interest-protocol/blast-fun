@@ -16,15 +16,8 @@
 }
 .marker[data-dim] { opacity: .25; }
 .marker:focus-visible, .marker[data-popup-open] { outline: .125rem solid var(--focus-color); }
-.marker > b {
-  position: absolute;
-  inset: auto auto calc(50% - 1rem) calc(50% - 1rem);
-  inline-size: .75rem;
-  color: var(--ink);
-  background: var(--card);
-  border-radius: 50%;
-  font: 700 .8125rem/.75rem var(--font);
-}
+/* The group's tag has the top corner, so the count takes the one across; more figures grow over the face, never onto the next mark. */
+.marker .count { inset: auto auto calc(50% - 1rem) calc(50% - 1rem); }
 .inspector {
   /* Its scroll box reaches over the note's padding: the head's icon wears its ring and badge outside its own box. */
   margin: -.5rem;

@@ -41,6 +41,7 @@ import { ChartIndicators, ChartLevels, CoinPageRanges, EarlierCandlesFrom, Quote
 import { CHART_INDICATORS, INDICATOR_PANE, indicatorRoom, type ChartIndicatorId } from "#web/components/blast-ui/blocks/coin/chart-indicators.ts";
 import { KEY_LEVEL_LABELS, KeyLevels, type KeyLevel } from "./key-levels.ts";
 import { ChartPeopleTrades } from "./chart-people-trades.ts";
+import { TradeCount } from "./TradeCount.tsx";
 import { signalHitSize } from "./trader-marks.ts";
 import { bubbleFootroom, bubbleHeadroom, tradeMarkerInset } from "./people-bubbles.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
@@ -716,7 +717,7 @@ function SignalLayer({ store }: Readonly<{ store: SignalStore }>) {
   const inspect = useContext(ChartTouchInspection);
   const marks = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const place = useContext(LevelControls)?.place;
-  return marks.length ? <TraderSignals marks={marks} onInspect={inspect ?? undefined} wallet={traderWallet} place={place} /> : null;
+  return marks.length ? <TraderSignals marks={marks} Count={TradeCount} onInspect={inspect ?? undefined} wallet={traderWallet} place={place} /> : null;
 }
 
 /**
