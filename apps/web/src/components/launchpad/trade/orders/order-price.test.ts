@@ -59,3 +59,14 @@ test("a dollar rate that is missing or old signs nothing", async (t) => {
   assert.equal(await said(t, null, true), "Couldn’t check the price. Try again.");
   assert.equal(await said(t, "2", true, 600_000), "Couldn’t check the price. Try again.");
 });
+
+test("a node that never answers gives the button back", async (t) => {
+  const limit = new AbortController();
+  const asked = t.mock.method(AbortSignal, "timeout", () => limit.signal);
+  t.mock.method(GrpcCoreClient.prototype, "getObject", ({ signal }: { signal: AbortSignal }) =>
+    new Promise((_answer, stop) => { signal.addEventListener("abort", () => stop(signal.reason as Error)); }));
+  const check = checkOrderPrice(market, { caps: [9_000], dollars: false });
+  limit.abort(new Error("Too slow"));
+  await assert.rejects(check, { message: "Couldn’t check the price. Try again." });
+  assert.deepEqual(asked.mock.calls[0]?.arguments, [5_000]);
+});
