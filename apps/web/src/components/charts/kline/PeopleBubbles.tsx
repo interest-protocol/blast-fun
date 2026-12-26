@@ -25,7 +25,7 @@ import { dyn } from "#web/components/blast-ui/csp-style.ts";
 import { ConceptCorner, WalletConceptIcon } from "#web/components/blast-ui/blocks/coin/wallet-concepts.tsx";
 import { TraderWallet } from "#web/components/launchpad/activity/TraderWallet.tsx";
 import { useWalletExplorer } from "#web/components/blast-ui/use-wallet-explorer.ts";
-import { askTraderNames, TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
+import { askTraderNames, FRESH_TRADE_MS, TRADER_PROFILES_QUERY } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.ts";
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -203,7 +203,7 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
 /** The view must stand this long before its faces are asked for: a pan, a zoom or a burst of trades asks for nothing. */
 const STILL_MS = 300;
 
-/** Asks who the faces in view are, once the view stands still, and returns the ask for everyone in a card that opens. */
+/** Asks who the faces in view are, once the view stands still, and returns the ask for the traders in a card that stays open. */
 function useFaceNames(bubbles: readonly Bubble[], seen: ReadonlyMap<string, SeenProfile>, enabled: boolean) {
   const client = useAppQueryClient();
   const latest = useRef({ bubbles, seen });
@@ -214,12 +214,13 @@ function useFaceNames(bubbles: readonly Bubble[], seen: ReadonlyMap<string, Seen
     if (!view) return;
     const timer = setTimeout(() => {
       const { bubbles, seen } = latest.current;
-      askTraderNames(client, unnamedFaces(bubbles.map(({ people }) => people[0]!), seen).slice(0, TRADER_PROFILES_LIMIT));
+      const old = Date.now() - FRESH_TRADE_MS;
+      askTraderNames(client, unnamedFaces(bubbles.map(({ people }) => people[0]!), seen).filter(({ timestampMs }) => timestampMs <= old).slice(0, TRADER_PROFILES_LIMIT));
     }, STILL_MS);
     return () => clearTimeout(timer);
   }, [client, view]);
   return useCallback((people: readonly Person[]) => {
-    if (enabled) askTraderNames(client, unnamedFaces(people, latest.current.seen));
+    if (enabled) askTraderNames(client, unnamedFaces(people, latest.current.seen).slice(0, TRADER_PROFILES_LIMIT));
   }, [client, enabled]);
 }
 
@@ -399,12 +400,17 @@ const TraderMark = memo(function TraderMark({ bubble: { people, side, x, y, doll
   const { positioner, onOpenChange } = useCardPosition();
   // Keep the wallet under the pointer stable while live trades change the group.
   const [rows, setRows] = useState<readonly Person[] | null>(null);
+  // A pointer on its way over the marks opens cards too: only one that stays open asks.
+  useEffect(() => {
+    if (!rows) return;
+    const timer = setTimeout(() => askNames(rows), STILL_MS);
+    return () => clearTimeout(timer);
+  }, [rows, askNames]);
   const totals = tradeTotals(people);
   return <>
     <Popover.Root onOpenChange={(open) => {
       onOpenChange(open);
       setRows(open ? people : null);
-      if (open) askNames(people);
     }}>
       <Popover.Trigger
         openOnHover
@@ -574,23 +580,28 @@ function GroupCard({ people, side, profile }: Readonly<{ people: readonly Person
     <p className={styles.scope}>{tradersText(people)} · {tradeCount(tradeTotals(people).trades)}</p>
     <ul className={styles.cardPeople} aria-label="Traders" tabIndex={scrollable(people.reduce((lines, { trades }) => lines + 1 + (trades.length > 1 ? trades.length : 0), 0))}>
       {people.map((person) => ({ person, who: personIdentity(person.address, profile(person)) })).map(({ person, who }) => <li key={personKey(person)}>
-        <div className={styles.groupIdentity}>
-          {!who.anonymous && <KitButtonLink className={styles.groupProfile} href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="text">
-            <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />
-            <span className={styles.groupProfileName}>{who.name}</span>
-          </KitButtonLink>}
-          {person.own && <span className={styles.you}>You</span>}
-          {/* One place for both, so a name that arrives takes no control away from the pointer or the focus. */}
-          {person.address !== null && <TraderWallet address={person.address} named={!who.anonymous} />}
+        <div className={styles.groupLine}>
+          <div className={styles.groupIdentity}>
+            {!who.anonymous && <KitButtonLink className={styles.groupProfile} href={profilePagePath(who.callsign)} prefetch={false} size="xs" variant="text">
+              <Avatar accountId={who.callsign} avatarUrl={who.avatarUrl} size={18} />
+              <span className={styles.groupProfileName}>{who.name}</span>
+            </KitButtonLink>}
+            {who.anonymous && <span className={styles.groupFace}><UnnamedFace address={person.address} /></span>}
+            {person.own && <span className={styles.you}>You</span>}
+            {/* One place for both, so a name that arrives takes no control away from the pointer or the focus. */}
+            {person.address !== null && <TraderWallet address={person.address} named={!who.anonymous} />}
+          </div>
+          <strong className={styles.groupTotal} data-side={person.side}>{sizeText([person])}<SingleSaleReturn person={person} /></strong>
         </div>
-        <strong className={styles.groupTotal} data-side={person.side}>{sizeText([person])}<SingleSaleReturn person={person} /></strong>
-        <div className={styles.groupDetails}>
-          {(person.followed || person.labels.length > 0) && <span className={styles.cardLabels}>
-            {[...person.followed && !person.own ? ["Following"] : [], ...person.labels.map(label => WALLET_LABELS[label])].join(" · ")}
-          </span>}
-          {person.trades.length < 2 && <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>}
+        <div className={styles.groupLine}>
+          <div className={styles.groupDetails}>
+            {(person.followed || person.labels.length > 0) && <span className={styles.cardLabels}>
+              {[...person.followed && !person.own ? ["Following"] : [], ...person.labels.map(label => WALLET_LABELS[label])].join(" · ")}
+            </span>}
+            {person.trades.length < 2 && <time dateTime={new Date(person.lastMs).toISOString()}>{tradeTime(person.lastMs)}</time>}
+          </div>
+          <span className={styles.groupKind}>{person.side === "buy" ? "Bought" : "Sold"}{person.trades.length > 1 ? ` · ${tradeCount(person.trades.length)}` : ""}</span>
         </div>
-        <span className={styles.groupKind}>{person.side === "buy" ? "Bought" : "Sold"}{person.trades.length > 1 ? ` · ${tradeCount(person.trades.length)}` : ""}</span>
         {person.trades.length > 1 && <ol className={styles.groupTrades} aria-label="Trades">
           {person.trades.map((trade) => <li key={trade.id}>
             <time dateTime={new Date(trade.timestampMs).toISOString()}>{tradeTime(trade.timestampMs)}</time>

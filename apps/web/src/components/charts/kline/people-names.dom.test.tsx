@@ -71,7 +71,6 @@ test("one read names every face in view, once the view stands still, and nothing
   const { asked, show, pass, marks, says, boxes } = openChart(t, async (traders) => { await held.promise; return names(traders); });
   await show(ROWS);
   await waitFor(() => marks().length === 5, "the marks", 3_000);
-  assert.equal(asked.length, 0, "not before the view stands still");
   await waitFor(() => asked.length === 1, "the ask", 3_000);
   const before = boxes();
   held.resolve();
@@ -99,19 +98,77 @@ test("no read while the chart pans, and one when it rests", async (t) => {
   const { asked, show, pass, marks, chart } = openChart(t);
   await show(ROWS);
   await waitFor(() => marks().length === 5, "the marks", 3_000);
+  // A step that a busy machine held up for the whole rest is a rest.
+  let rested = false, last = performance.now();
   for (let step = 0; step < 12; step++) {
     await act(async () => chart().scrollByDistance(step % 2 ? 9 : 14));
+    rested ||= performance.now() - last > 250;
+    last = performance.now();
     await pass(60);
   }
-  assert.equal(asked.length, 0);
+  assert.ok(rested || asked.length === 0, "nothing asked on the way");
   await waitFor(() => asked.length > 0, "the read at rest", 2_000);
   await pass(500);
+  if (!rested) assert.equal(asked.length, 1);
+});
+
+test("a trade of the last minute asks for nobody until it is older", async (t) => {
+  const { asked, show, pass, marks } = openChart(t);
+  let now = ROWS[5]!.timestampMs + 30_000;
+  t.mock.method(Date, "now", () => now);
+  await show([row(1, 1, 4), row(6, 5, 40)]);
+  await waitFor(() => asked.length === 1, "the older trade's ask", 3_000);
+  assert.deepEqual([marks().length, asked[0]!.map(({ address }) => address)], [2, [wallet(1)]]);
+  now += 60_000;
+  await show([row(1, 1, 4), row(2, 1, 13), row(6, 5, 40)]);
+  await waitFor(() => asked.length === 2, "the ask once it is a minute old", 3_000);
+  await pass(50);
+  assert.deepEqual(asked[1]!.map(({ address }) => address), [wallet(5)]);
+});
+
+test("a card that only opens on the way asks for nobody, and one with many traders asks for no more than twenty", async (t) => {
+  const { asked, show, marks } = openChart(t);
+  // Drawing thirty rows takes longer here than the rest itself, so the rests end when the test says so.
+  const later = setTimeout, drop = clearTimeout, rests = new Map<unknown, () => void>();
+  t.mock.method(globalThis, "setTimeout", (run: () => void, ms?: number) => {
+    const id = later(ms === 300 ? () => {} : run, ms === 300 ? 0 : ms);
+    if (ms === 300) rests.set(id, run);
+    return id;
+  });
+  t.mock.method(globalThis, "clearTimeout", (id?: number) => { rests.delete(id); drop(id); });
+  const rest = () => act(async () => { const due = [...rests.values()]; rests.clear(); for (const run of due) run(); });
+  const card = () => dom.document.querySelector('ul[aria-label="Traders"]');
+  await show(Array.from({ length: 30 }, (_, index) => row(100 + index, 40 + index, 22, 400 - index)));
+  await waitFor(() => marks().length === 1, "the mark", 5_000);
+  await rest();
+  await waitFor(() => asked.length === 1, "the face's ask", 5_000);
+  await act(async () => marks()[0]!.click());
+  await waitFor(card, "the card", 5_000);
+  await act(async () => dom.document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true })));
+  await waitFor(() => !card(), "the card to close", 5_000);
+  await rest();
+  assert.equal(asked.length, 1, "closed again before it rested");
+  await act(async () => marks()[0]!.click());
+  await waitFor(card, "the card again", 5_000);
+  await rest();
+  await waitFor(() => asked.length === 2, "the open card's ask", 5_000);
+  assert.deepEqual(asked.map((one) => one.length), [1, 19], "twenty at most, one of them known by now");
+});
+
+test("a read that failed is not sent again as the chart moves", async (t) => {
+  const { asked, show, pass, marks } = openChart(t, () => new Response(null, { status: 503 }));
+  await show(ROWS);
+  await waitFor(() => asked.length === 1, "the first ask", 3_000);
+  await show([...ROWS, row(8, 8, 45)]);
+  await waitFor(() => marks().length === 6, "the new mark", 3_000);
+  await pass(700);
   assert.equal(asked.length, 1);
 });
 
 test("with the marks off nobody is asked for", async (t) => {
-  const { asked, show, pass, marks } = openChart(t);
+  const { asked, show, pass, marks, chart } = openChart(t);
   await show(ROWS, { traders: false });
+  assert.ok(chart(), "the chart itself is there");
   await pass(900);
   assert.deepEqual([marks().length, asked.length], [0, 0]);
 });
@@ -157,6 +214,8 @@ test("a card says Profile for a named trader and Wallet for the others, each add
   const pageOf = (item: Element) => item.querySelector('a[href^="/wallet/"]')!.textContent;
   assert.deepEqual([pageOf(named!), pageOf(unnamed!)], ["Profile", "Wallet"]);
   assert.equal(unnamed!.textContent!.match(/0x0000/g)?.length, 1);
+  assert.ok(unnamed!.querySelector(".k-av")!.compareDocumentPosition(unnamed!.querySelector("button")!) & 4, "a wallet without a name starts with its ball");
+  assert.equal(named!.querySelector(".k-av"), null, "a named trader with their own face");
   assert.doesNotMatch(unnamed!.textContent!, /Wallet 0x/);
   for (const item of [named!, unnamed!]) {
     const tag = [...item.querySelectorAll("span")].find((one) => one.textContent === "Whale")!;

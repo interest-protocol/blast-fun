@@ -35,7 +35,8 @@ function oneAnswer(trader: TraderProfileRequest, answers: TraderProfiles): Trade
   return { [key]: answers[key] ?? null };
 }
 
-const FRESH_TRADE_MS = 60_000;
+/** A trade this new is still on every open page at once, and an ask by wallet is one read per page: it waits. */
+export const FRESH_TRADE_MS = 60_000;
 /** On a busy coin the next trades come within this time, and go in the same read. */
 const SHARE_READ_MS = 4_000;
 const ASK_AGAIN_MS = 4_000;
@@ -58,20 +59,22 @@ const loadFace = batched(TRADER_PROFILES_LIMIT, async (traders: readonly TraderP
   return (trader) => oneAnswer(trader, answers);
 });
 
-/** The tabs' caches whose server refused a chart's read: not asked again this visit. */
-const refused = new WeakSet<QueryClient>();
+/** After a failed read a moving chart must not send it again and again. */
+const FAILED_REST_MS = 60_000;
+/** Until when each tab's cache asks no chart names: for good where the server refused, a while after any other failure. */
+const resting = new WeakMap<QueryClient, number>();
 
 /**
  * Asks who the traders on a chart are, all in one read, and leaves the answers where the trade list keeps its own, so
  * neither asks for what the other knows. A failed read changes nothing on the page.
  */
 export function askTraderNames(client: QueryClient, traders: readonly TraderProfileRequest[]): void {
-  if (refused.has(client)) return;
+  if (Date.now() < (resting.get(client) ?? 0)) return;
   const nameless = namelessWallets(client);
   for (const trader of traders) {
     if (nameless.has(trader.address.toLowerCase())) continue;
     client.fetchQuery({ queryKey: traderQueryKey(trader), queryFn: () => loadFace(trader), staleTime: Infinity, gcTime: Infinity, retry: false })
-      .catch((error: unknown) => { if (error instanceof TooManyTraders) refused.add(client); });
+      .catch((error: unknown) => { resting.set(client, error instanceof TooManyTraders ? Infinity : Date.now() + FAILED_REST_MS); });
   }
 }
 

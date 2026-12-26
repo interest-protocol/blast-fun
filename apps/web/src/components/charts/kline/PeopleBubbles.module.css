@@ -142,7 +142,7 @@
 .groupSide { white-space: nowrap; }
 .groupSide[data-side="buy"] { color: var(--coin-chart-up); }
 .groupSide[data-side="sell"] { color: var(--coin-chart-down); }
-.groupTrades { flex: 1 1 100%; display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .75rem; }
+.groupTrades { display: grid; gap: .125rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .75rem; }
 .groupTrades li { display: flex; justify-content: space-between; gap: .75rem; }
 /* One width, so a name that arrives moves nothing. */
 .groupCard { box-sizing: border-box; inline-size: 21rem; max-inline-size: var(--available-width, 100dvw); }
@@ -155,22 +155,28 @@
   padding-inline: .5rem;
   max-block-size: min(16rem, max(4.5rem, calc(var(--available-height) - 3rem)));
 }
-/* One edge for every line of a trader: who it is and the dollars, then its tags and time and the side, then its trades.
-   Each line shares its own width, so a long second line takes no room from the name. */
+/* One edge for every line of a trader: who it is and the dollars, then its tags and time and the side, then its trades. */
 .cardPeople > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 .75rem;
   padding-block: .125rem .375rem;
   border-block-start: 1px solid var(--hair);
 }
-.groupIdentity, .groupDetails { flex: 1 1 50%; }
+/* A name gives way to the dollars down to the room its controls need; a longer total goes under it, at the same edge. */
+.groupLine { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 .5rem; }
+.groupIdentity { flex: 1 1 14.75rem; }
+.groupTotal { margin-inline-start: auto; }
 .groupIdentity, .cardWallet { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; }
 /* Beside a name the wallet is its three controls: copy, page and explorer. */
 .groupIdentity:has(.groupProfile) { --address-preview: none; gap: .125rem; }
 [data-blast-ui] .groupIdentity .groupProfile.groupProfile { --px: .25rem; margin-inline-start: -.25rem; min-inline-size: 0; }
+/* The wallet's face, as big as a named trader's and in its place. */
+.groupFace { position: relative; flex: none; inline-size: 1.125rem; block-size: 1.125rem; }
+.groupFace > .unnamed > :global(.k-av) { --k-s: 100%; font-size: .6875rem; box-shadow: none; }
 .groupIdentity > .you { flex: none; }
+/* The two links stand at the line's end, so a name that arrives does not move them away from a finger. */
+.groupIdentity > :last-child:not(.you, .groupFace) { flex: 1 0 auto; }
+@media (pointer: coarse) {
+  [data-blast-ui] .groupIdentity :global(.k-btn.k-btn), [data-blast-ui] .cardWallet :global(.k-btn.k-btn) { --h: 2.75rem; }
+}
 .groupProfileName { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .groupTotal, .groupKind { text-align: end; }
 .groupDetails { display: flex; flex-wrap: wrap; gap: 0 .5rem; min-inline-size: 0; }
