@@ -14,6 +14,7 @@ import { POOL_TRADES_LOOKBACK } from "../coins/indexed-pool-live.ts";
 import { rankPoolSwaps, rankPoolTraders } from "#web/components/blast-ui/blocks/coin/pool-traders.ts";
 import { PoolTraders } from "#web/components/blast-ui/blocks/coin/PoolTraders.tsx";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
+import { WorkspaceDataUnavailable } from "#web/components/social/blast-mode/workspace/live-read.ts";
 import { hasFailed } from "#web/lib/query/failed-read.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
@@ -95,13 +96,19 @@ function HolderThesesView({ coinType, read, after = false, empty }: Readonly<{
   after?: boolean;
   empty?: string;
 }>) {
+  const none = <EmptyState title={empty ?? "No holder theses yet"} />;
   if (read.data?.coin_type !== coinType) {
     if (after) return null;
+    // Nobody counts this coin's holders (SUI and other majors), so none of them wrote one. That is no failure.
+    if (read.error instanceof WorkspaceDataUnavailable) return none;
     return read.data || hasFailed(read) ? <ThesesUnavailable read={read} /> : <PendingPanel label="Loading theses" />;
   }
   const posts = holderPosts(read.data.holders)
     .sort((a, b) => (b.why_at_ms ?? 0) - (a.why_at_ms ?? 0));
-  if (!posts.length) return after ? null : <EmptyState title={empty ?? (read.data.next_rank ? "No theses from top holders" : "No holder theses yet")} />;
+  if (!posts.length) {
+    if (after) return null;
+    return empty === undefined && read.data.next_rank ? <EmptyState title="No theses from top holders" /> : none;
+  }
   const list = { holders: read.data.holders, posts, nowMs: read.data.as_of.timestamp_ms + read.data.as_of.lag_ms };
   return <HolderThesisList {...list} stamped={after} />;
 }
