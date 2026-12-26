@@ -66,7 +66,7 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
   const linger = () => { const timer = timers.find(({ ms }) => ms === LINGER_MS)!; timers.splice(timers.indexOf(timer), 1); timer.run(); };
-  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
+  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
 test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
@@ -1116,8 +1116,8 @@ function fire(s: ReturnType<typeof setup>, ms: number) {
 }
 
 /** A streamed coin whose tab was hidden for `ms` and is shown again, on or offline. */
-async function returned(ms: number, online: boolean) {
-  const s = setup([CURVE], undefined, null, false);
+async function returned(ms: number, online: boolean, lastPrices?: Map<string, KnownChartPrice>) {
+  const s = setup([CURVE], undefined, null, false, lastPrices);
   s.client.start();
   s.source().ready(10);
   s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
@@ -1155,6 +1155,55 @@ test("a tab shown again keeps its last price, marked, for up to 30 seconds while
     assert.equal(chartPriceRead(CURVE), null);
     assert.equal(s.sections.at(-1)?.section.state, "stale", "the history stays, marked delayed");
     s.client.stop();
+  }
+});
+
+// This fails if a change of candle size right after a return blanks the kept price, passes it for a current one, or gives it more time.
+test("a price kept over a return stays for the rest of its time through a change of candle size", async (t) => {
+  for (const cached of [false, true]) {
+    const lastPrices = new Map<string, KnownChartPrice>();
+    const s = await returned(150_000, true, lastPrices);
+    s.advance(10_000);
+    s.client.stop();
+    const next = setup([CURVE], undefined, null, undefined, lastPrices);
+    t.after(() => next.client.stop());
+    next.advance(s.now() - next.now());
+    next.client.start(cached ? [[CURVE, answer(9)]] : undefined);
+    const kept = () => { const read = chartPriceRead(CURVE); return read?.price == null ? null : [read.price, read.behindFence, read.retained]; };
+    assert.deepEqual(kept(), ["1", true, true], cached ? "cached" : "not cached");
+    next.loads.shift()!.resolve(answer(9));
+    await settle();
+    assert.deepEqual(kept(), ["1", true, true], "history too old to price changes nothing");
+    fire(next, 20_000);
+    assert.equal(kept(), null, "10 of its 30 seconds were over");
+    next.client.stop();
+  }
+});
+
+// This fails if that price ends early because the new size's first read fails, or its history is from before the price.
+test("a kept price outlasts a new candle size's failed read and its older history", async (t) => {
+  for (const answered of ["failed", "stream-history-unavailable", "older", "refused:unknown-pool"]) {
+    const lastPrices = new Map<string, KnownChartPrice>();
+    const s = await returned(answered === "older" ? 5_000 : 150_000, true, lastPrices);
+    s.client.stop();
+    const next = setup([CURVE], undefined, null, undefined, lastPrices);
+    t.after(() => next.client.stop());
+    next.advance(s.now() - next.now());
+    next.client.start();
+    const load = next.loads.shift()!;
+    if (answered === "failed") load.reject(new Error("Failed to fetch"));
+    else load.resolve(answered === "older" ? answer(9) : { page: null, section: { state: "unavailable", reason: answered } } as ChartPoolRead);
+    await settle();
+    const read = chartPriceRead(CURVE);
+    if (answered.startsWith("refused:")) {
+      assert.equal(read, null, "a pool the server refuses has no price");
+      next.client.stop();
+      continue;
+    }
+    assert.deepEqual([read?.price, read?.behindFence], ["1", true], answered);
+    fire(next, 30_000);
+    assert.equal(chartPriceRead(CURVE), null, "and still ends in time");
+    next.client.stop();
   }
 });
 
