@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LOCK_SHAPE, UserIcon } from "../../Icons.tsx";
+import { LOCK_SHAPE, WalletIcon } from "../../Icons.tsx";
 import styles from "./wallet-concepts.module.css";
 
 /**
@@ -39,7 +39,7 @@ type Side = "buy" | "sell" | "both";
  */
 export function TraderTag({ side, concepts = [], face }: Readonly<{ side: Side; concepts?: readonly WalletConcept[]; face?: ReactNode }>) {
   return <span className={styles.tag} data-trade-side={side} aria-hidden="true">
-    {face ?? <span className={styles.face}><UserIcon /></span>}
+    {face ?? <span className={styles.face}><WalletIcon /></span>}
     <ConceptCorner concepts={concepts} />
   </span>;
 }

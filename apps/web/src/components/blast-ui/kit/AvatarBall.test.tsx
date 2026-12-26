@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { shortAddress } from "@blast/core/web/format.ts";
@@ -21,4 +22,16 @@ test("a wallet nobody is named for shows one sign in one tint, however its addre
 test("a person keeps their letter, also when their wallet picks the tint", () => {
   assert.equal(face({ name: "0xdead…beef", toneKey: "kai" }).wallet, false, "a name that looks like an address");
   for (const name of ["Kai", "0xDev", "0xdead", "0xdead…beef"]) assert.equal(face({ name, toneKey: ADDRESS }).wallet, false, name);
+});
+
+test("every buyer tint's ink reads on a light page", () => {
+  const board = readFileSync(new URL("../blast-ui.css", import.meta.url), "utf8");
+  const ball = readFileSync(new URL("./AvatarBall.module.css", import.meta.url), "utf8");
+  const inks = [...ball.matchAll(/buyer-\w+"\] .*--k-av-fg: var\((--[\w-]+)\)/g)].map(match => match[1]!);
+  assert.equal(inks.length, 6);
+  // The ticker's own inks carry both values; the others are page inks, which every theme sets.
+  for (const ink of inks) {
+    if (ink.startsWith("--buyer-")) assert.match(board, new RegExp(`${ink}: light-dark\\(`), ink);
+    else assert.ok(["--board-cyan-ink", "--board-violet-ink", "--warn"].includes(ink), ink);
+  }
 });

@@ -1,6 +1,6 @@
 import { AvatarBall, buyerTone } from "#web/components/blast-ui/kit/AvatarBall.tsx";
 import Link from "next/link";
-import { ChartLineIcon, UserIcon } from "#web/components/blast-ui/Icons.tsx";
+import { ChartLineIcon, WalletIcon } from "#web/components/blast-ui/Icons.tsx";
 import { tradeAge } from "./trade-age.ts";
 import { KitButton, KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { ControlChevron } from "#web/components/blast-ui/ControlChevron.tsx";
@@ -82,7 +82,7 @@ function TraderAvatar({ profile, wallet, compact, tags }: Readonly<{ profile: Tr
       <span className={styles.faceTag}><AvatarBall name={profile.callsign} src={profile.avatarUrl} tone={buyerTone(profile.callsign)} size={compact ? "xs" : "sm"} decorative />{corner}</span>
     </IconButtonLink>;
   }
-  if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><span className={styles.faceTag}>{wallet ? <AvatarBall name={wallet} size={compact ? "xs" : "sm"} decorative /> : <UserIcon />}{corner}</span></span>;
+  if (!explorer) return <span className={styles.defaultAvatar} role="img" aria-label="Wallet trader"><span className={styles.faceTag}>{wallet ? <AvatarBall name={wallet} size={compact ? "xs" : "sm"} decorative /> : <WalletIcon />}{corner}</span></span>;
   return <IconButtonLink size="lg" className={styles.traderFace} href={explorer.url} rel="noopener noreferrer" target="_blank" aria-label={explorer.label} title={explorer.label}>
     <span className={styles.faceTag}><AvatarBall name={wallet!} size={compact ? "xs" : "sm"} decorative />{corner}</span>
   </IconButtonLink>;
