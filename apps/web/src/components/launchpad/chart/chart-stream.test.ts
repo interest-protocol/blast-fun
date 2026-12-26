@@ -40,6 +40,7 @@ const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker | null = null, livePolls?: boolean, lastPrices?: Map<string, KnownChartPrice>) {
   let now = NOW;
+  let uptime = NOW;
   let visible = true;
   let visibility = () => {};
   let online = true;
@@ -61,12 +62,12 @@ function setup(pools = [CURVE], requestFrom?: number, migration: MigrationMarker
     pools, coin: COIN, expected, migration: () => migration, request: () => ({ ...chartRequest({ interval: "1s", range: "all" }, NOW), ...(requestFrom === undefined ? {} : { from: requestFrom }) }),
     load: (pool, at) => new Promise<ChartPoolRead>((resolve, reject) => loads.push({ pool, at, resolve, reject })),
     onSection: (pool, section) => sections.push({ pool, section }), onStatus: (status) => statuses.push(status),
-    hub, visible: () => visible, schedule, now: () => now, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
+    hub, visible: () => visible, schedule, now: () => now, uptime: () => uptime, ...(livePolls === undefined ? {} : { livePolls }), ...(lastPrices && { lastPrices }),
     publish: (run) => { publications.push(run); return () => { const index = publications.indexOf(run); if (index >= 0) publications.splice(index, 1); }; }, random: () => 0,
   });
   /** The hub's linger after its last screen: the socket closes when it runs. */
   const linger = () => { const timer = timers.find(({ ms }) => ms === LINGER_MS)!; timers.splice(timers.indexOf(timer), 1); timer.run(); };
-  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
+  return { client, hub, show(value: boolean) { visible = value; visibility(); }, network(value: boolean) { online = value; connection(); }, sources, urls, loads, sections, statuses, timers, publications, linger, source: () => sources.at(-1)!, now: () => now, advance: (ms: number) => { now += ms; uptime += ms; }, setClock: (ms: number) => { now += ms; }, flush: () => publications.splice(0).forEach((run) => run()) };
 }
 
 test("only fresh empty history that reaches the pool fence confirms no headline price", async (t) => {
@@ -1845,4 +1846,131 @@ test("an older read after the tab was hidden does not confirm the last price", a
   s.loads.at(-1)!.resolve(answer(11));
   await settle();
   assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+});
+
+// Fails if history that stops short of a trade the stream told of, read once the tab is back, passes the price before it for the current one.
+test("a missed trade is remembered while the tab is hidden, and by the next candle size", async (t) => {
+  const { next: s, lastPrices } = await afterTrade(t, answer(10));
+  s.source().ready(15);
+  s.show(false);
+  fire(s, 15_000);
+  s.loads.splice(0);
+  s.show(true);
+  s.loads.at(-1)!.resolve(answer(14));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  s.client.stop();
+  const next = setup([CURVE], undefined, null, undefined, lastPrices);
+  t.after(() => next.client.stop());
+  next.client.start();
+  next.loads.at(-1)!.resolve(answer(14));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true, "the next candle size waits for it too");
+  void next.client.refresh();
+  next.loads.at(-1)!.resolve(answer(60));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined, "history from after the return, which holds the trade, confirms the price with no stream");
+});
+
+// Fails if a cached copy of the history on screen confirms its price after the connection dropped, or if no read ever can on a quiet coin.
+test("after a drop only newer history confirms the price, and polls alone bring it", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(10);
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+  s.network(false);
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  const read = async (checkpoint: number) => { s.loads.splice(0); void s.client.refresh(); s.loads.at(-1)!.resolve(answer(checkpoint)); await settle(); return chartPriceRead(CURVE)?.behindFence; };
+  assert.equal(await read(10), true, "the cached copy");
+  assert.equal(await read(10), true);
+  assert.equal(await read(11), true, "newer, and still from before the drop: the server's clock is 30 ms ahead");
+  assert.equal(await read(30), undefined);
+});
+
+// Fails if a candle size loaded just before the connection dropped, newer than the one on screen, confirms its old price.
+test("after a drop only history from after it confirms the price or its absence", async (t) => {
+  for (const empty of [false, true]) {
+    const read = (checkpoint: number): ChartPoolRead => empty ? { page: { ...page(), candles: [] }, section: { state: "empty", provenance: provenance(checkpoint) } } : answer(checkpoint);
+    const lastPrices = new Map<string, KnownChartPrice>();
+    const s = setup([CURVE], undefined, null, undefined, lastPrices);
+    s.client.start([[CURVE, read(10)]]);
+    s.source().ready(10);
+    s.advance(12);
+    s.network(false);
+    s.client.stop();
+    const next = setup([CURVE], undefined, null, undefined, lastPrices);
+    t.after(() => next.client.stop());
+    next.client.start([[CURVE, read(11)]]);
+    assert.equal(chartPriceRead(CURVE)?.behindFence, true, "loaded before the drop");
+    void next.client.refresh();
+    next.loads.at(-1)!.resolve(read(42));
+    await settle();
+    assert.equal(chartPriceRead(CURVE)?.behindFence, undefined, "history from after it, with no stream");
+    next.client.stop();
+  }
+});
+
+// Fails if a trade that waits for the next paint shows as current after the stream said more trades are missing.
+test("a trade still waiting for a frame does not clear the mark of a newer fence", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(10);
+  s.source().emit("market", trade(11));
+  s.source().emit("market", trade(12));
+  s.source().ready(14);
+  s.flush();
+  assert.deepEqual([chartPriceRead(CURVE)?.provenance.checkpoint, chartPriceRead(CURVE)?.behindFence], [12, true]);
+});
+
+// Fails if a price ended by a trade without one never returns on polls alone, though a priced trade has followed.
+test("history that holds the priced trade after one without a price brings the price back with no stream", async (t) => {
+  const { next: ended, lastPrices } = await afterTrade(t, answer(10));
+  ended.client.stop();
+  const loading = setup([CURVE], undefined, null, undefined, lastPrices);
+  loading.client.start();
+  loading.source().ready(13);
+  loading.source().emit("market", { ...trade(14), trade: { ...trade(14).trade, price: null } });
+  loading.source().emit("market", trade(15));
+  loading.client.stop();
+  const next = setup([CURVE], undefined, null, undefined, lastPrices);
+  t.after(() => next.client.stop());
+  next.client.start();
+  const read = async (checkpoint: number) => { void next.client.refresh(); next.loads.splice(0).at(-1)!.resolve(answer(checkpoint)); await settle(); return chartPriceRead(CURVE); };
+  assert.equal(await read(14), null);
+  assert.deepEqual([(await read(15))?.provenance.checkpoint, chartPriceRead(CURVE)?.behindFence], [15, undefined]);
+});
+
+// Fails if a price stays confirmed while the relay, with its socket open, no longer follows the pool.
+test("a pool the relay lost marks its price until live data or newer history is back", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+  s.source().emit("status", { state: "recovering", pool_key: CURVE });
+  await settle();
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["1", true]);
+  s.source().ready(12);
+  s.loads.at(-1)!.resolve(answer(12));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+});
+
+// Fails if a computer that corrects its slow clock keeps a price marked for as long as the clock was behind.
+test("a corrected browser clock does not hold a price's mark", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.setClock(-600_000);
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(10);
+  s.setClock(600_000);
+  s.network(false);
+  assert.equal(chartPriceRead(CURVE)?.behindFence, true);
+  void s.client.refresh();
+  s.loads.at(-1)!.resolve(answer(40));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
 });

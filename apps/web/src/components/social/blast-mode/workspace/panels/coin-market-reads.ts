@@ -32,7 +32,7 @@ function readMarketJson<Body>(path: string, what: string, contract: SocialRespon
 }
 
 export function fetchCoinMarket(coinType: string, signal: AbortSignal): Promise<HomeCoinMarket> {
-  return readMarketJson<HomeCoinMarket>(socialHomeMarketPath(coinType), "The coin's market", homeMarketReadSchema, signal);
+  return readMarketJson<HomeCoinMarket>(socialHomeMarketPath(coinType, false, true), "The coin's market", homeMarketReadSchema, signal);
 }
 
 /**

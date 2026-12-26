@@ -110,7 +110,7 @@ test("a sale coin's pool, pair coin and decimals come from Home's market read", 
   const asked = home(t, () => Response.json(body));
   const sale = { kind: "pool", presaleId: SALE_ID, decimals: 6, quote: { coinType: USDC_COIN_TYPE, symbol: "USDC", decimals: 6 } } as const;
   assert.deepEqual(await read(SALE_COIN, infra({}).browser), { ...sale, poolKey: `cetus:${POOL_ID}` });
-  assert.deepEqual(asked, [`/api/social/home/market?coin=${encodeURIComponent(SALE_COIN)}`]);
+  assert.deepEqual(asked, [`/api/social/home/market?coin=${encodeURIComponent(SALE_COIN)}&pool_price=1`]);
   // A venue without price history still trades. It has no chart.
   body = pool("aftermath");
   assert.deepEqual(await read(SALE_COIN, infra({}).browser), { ...sale, poolKey: null });

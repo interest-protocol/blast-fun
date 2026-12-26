@@ -6,8 +6,8 @@ import type { Section } from "@blast/core/modules/launchpad-contract/section.ts"
 import { suiPoolQuote, type PoolQuote } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { indexedPoolPolling, readIndexedPool } from "./indexed-pool-query.ts";
 import { atCheckpoint } from "#web/components/launchpad/blast-infra-browser.ts";
-import { useChartPrice, type ChartPriceUpdate, type KnownChartPrice } from "#web/components/launchpad/chart/chart-live-price.ts";
-import { ChartStream } from "#web/components/launchpad/chart/chart-stream.ts";
+import { useChartPrice, type ChartPriceUpdate } from "#web/components/launchpad/chart/chart-live-price.ts";
+import { ChartStream, type LastPrices } from "#web/components/launchpad/chart/chart-stream.ts";
 import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type ChartPoolRead, type ChartSnapshot } from "#web/components/launchpad/chart/chart-client.ts";
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
@@ -100,7 +100,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     enabled: false,
   }, client);
   const handoff = useRef<Handoff | undefined>(undefined);
-  const [lastPrices] = useState(() => new Map<string, KnownChartPrice>());
+  const [lastPrices] = useState((): LastPrices => new Map());
   const checkpoint = useRef<{ key: string; poolKey: string; value: number } | undefined>(undefined);
   // A sale's live pool chart draws the coin's ATH line, as a bonding coin's chart does. On a listed coin's page the same
   // read only gives the first price, which the move since then compares with.
