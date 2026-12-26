@@ -207,8 +207,8 @@ export function CoinChart({
       migration: () => committed ?? known.current,
       request: () => chartTailRequest(controls, Date.now()),
       // Live builds its page from the trade tape, which names no migration: hand it the known one.
-      load: async (pool, checkpoint) => chartReadAtLeast(
-        await prefetch.first(controls, pool, checkpoint, () => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current), history),
+      load: async (pool, checkpoint, supersedes) => chartReadAtLeast(
+        await prefetch.first(controls, pool, checkpoint, () => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current), history, supersedes),
         plotted.get(pool),
       ),
       onSection: (pool, section, migration, settled = false) => {

@@ -50,9 +50,12 @@ const loadTrader = batched(RECENT_TRADES_LIMIT, async (traders: readonly TraderP
   return (trader) => oneAnswer(trader, answers);
 }, ({ timestampMs }) => Date.now() - timestampMs < FRESH_TRADE_MS + SHARE_READ_MS ? SHARE_READ_MS : 0);
 
-/** One wallet's name at one trade's time, in the shared reads. Its answer stands for the visit. */
-export function traderProfileQuery(trader: TraderProfileRequest) {
-  return { queryKey: traderQueryKey(trader), queryFn: () => loadTrader(trader), staleTime: Infinity, retry: false } as const;
+/**
+ * One wallet's name at one trade's time for the chart's Following marks, in the shared reads. Its answer stands for the
+ * visit, under its own key: a row of the trade list asks by its trade's position and must not take this one for its answer.
+ */
+export function followedProfileQuery(trader: TraderProfileRequest) {
+  return { queryKey: [TRADER_PROFILES_QUERY, "followed", traderProfileKey(trader)], queryFn: () => loadTrader(trader), staleTime: Infinity, retry: false } as const;
 }
 
 type TradeOfTrader = Pick<ActivityRow, "actor" | "timestampMs" | "kind" | "position">;

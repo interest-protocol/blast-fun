@@ -54,6 +54,7 @@ test("a stream waits for a shorter page on its way, but never on Live or for a p
   assert.equal(await prefetch.first({ range: "all", interval: "5m" }, "slow", null, async () => own, history), own, "longer candles cannot answer it");
   prefetch.warm(minute, ["targeted"], () => new Promise(() => {}), Date.now(), () => {});
   assert.equal(await prefetch.first(hour, "targeted", null, async () => own, history), own, "nor may a read that need not hold the whole history");
+  assert.equal(await prefetch.first(hour, "curve", 5, async () => own, history, true), own, "nor one the stream gave up on after a reconnect");
   const waiting = prefetch.first(hour, "curve", 5, async () => own, history);
   gate.resolve(finest);
   assert.equal((await waiting).page?.interval, "1h", "joined from the shorter page");

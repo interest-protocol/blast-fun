@@ -62,6 +62,8 @@
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
+/* At the plot's foot it stays on the face, so its digits are never cut. */
+[data-count-raised] > .count { inset-block-end: 0; }
 
 .more { padding: 0; border: 0; border-radius: 50%; background: none; font: inherit; cursor: pointer; }
 /* Buyers and sellers in one group: neither side's ring. */

@@ -3,7 +3,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import type { TraderProfile, TraderProfileRequest } from "@blast/core/modules/social/contracts/trader-profiles.ts";
-import { traderProfileQuery } from "#web/components/launchpad/activity/trader-profiles.ts";
+import { followedProfileQuery } from "#web/components/launchpad/activity/trader-profiles.ts";
 import { useFollowingWallets } from "#web/components/social/buy-alerts/use-following-wallets.ts";
 import { useSocialViewer } from "#web/components/social/SignInGate.tsx";
 import { useViewerStateStore } from "#web/components/social/ViewerState.tsx";
@@ -71,7 +71,7 @@ export function followedAsks(trades: readonly PersonTrade[], followed: Followed,
       .map(timestampMs => ({ address, timestampMs })));
 }
 
-/** Asks who made them. The answers land where the trade list's do, so `seen` picks them up. */
+/** Asks who made them. The answers land beside the trade list's, so `seen` picks them up. */
 export function useAskFollowed(asks: readonly TraderProfileRequest[]) {
-  useQueries({ queries: asks.map(traderProfileQuery) }, useAppQueryClient());
+  useQueries({ queries: asks.map(followedProfileQuery) }, useAppQueryClient());
 }

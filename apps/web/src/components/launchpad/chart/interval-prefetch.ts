@@ -47,8 +47,10 @@ export class IntervalPrefetch {
   /**
    * A stream's read of one pool: the early one while it is fresh, else longer candles from a shorter page still on its
    * way, else its own. Never one that ends before the `checkpoint` the stream must reach.
+   * `superseded`: what is on its way may never settle, so the stream reads for itself.
    */
-  async first(controls: ChartControls, pool: string, checkpoint: number | null, read: () => Promise<ChartPoolRead>, history?: ChartHistory): Promise<ChartPoolRead> {
+  async first(controls: ChartControls, pool: string, checkpoint: number | null, read: () => Promise<ChartPoolRead>, history?: ChartHistory, superseded = false): Promise<ChartPoolRead> {
+    if (superseded) return read();
     const reaches = (answer: ChartPoolRead | null | undefined) => answer && (checkpoint === null || (answer.section.provenance?.checkpoint ?? -1) >= checkpoint) ? answer : null;
     const early = reaches(await this.take(controls, pool, Date.now()));
     if (early) return early;
