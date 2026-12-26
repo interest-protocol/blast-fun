@@ -146,7 +146,7 @@ export function TradeCoin({ coin }: Readonly<{ coin: Parameters<typeof CoinMark>
   return (
     <span className={clsx(styles.fixedCoin)} data-trade-coin="">
       <CoinMark coin={coin} size={28} />
-      <span className={clsx(styles.tokSymbol, "ticker")}>{coin.symbol}</span>
+      <span data-long={coin.symbol.length > 7 || undefined} className={clsx(styles.tokSymbol, "ticker")}>{coin.symbol}</span>
     </span>
   );
 }
