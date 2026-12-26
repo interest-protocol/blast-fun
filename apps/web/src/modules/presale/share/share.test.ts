@@ -48,6 +48,26 @@ test("the shared URL is the canonical sale page; its metadata overrides the gene
   }
 });
 
+test("once the sale trades, its link shows the coin's own picture and X reads the address again", () => {
+  const trading = fixtureDetail("kstl").presale;
+  assert.equal(trading.phase, "trading");
+  const coinType = `0x${"a".repeat(64)}::kstl::KSTL`;
+  const record = { ...trading, metadata: null, coin_type: coinType };
+  const tags = presaleShareMetadata(record);
+  const image = `${SITE_ORIGIN}/coin/${encodeURIComponent(coinType)}/share-image?v=3`;
+  assert.deepEqual(tags.openGraph?.images, [{ url: image, alt: "Kestrel on Blast", width: 1200, height: 630, type: "image/png" }]);
+  assert.deepEqual(tags.twitter?.images, [{ url: image, alt: "Kestrel on Blast" }]);
+  assert.equal(tags.description, "Explore Kestrel on Blast.");
+  assert.deepEqual(tags.alternates, { canonical: `${SITE_ORIGIN}/presale/${record.presale_id}` });
+  const funded = { ...record, phase: "funded" as const };
+  for (const phase of ["pending", "open", "closed", "funded", "cancelled"] as const) {
+    const before = { ...record, phase };
+    const own = `${presaleShareUrl(record.presale_id)}/share-image?v=${presaleShareRevision(before)}`;
+    assert.deepEqual(presaleShareMetadata(before).openGraph?.images, [{ url: own, alt: "Kestrel presale on Blast", width: 1200, height: 675, type: "image/png" }]);
+  }
+  assert.notEqual(xLink(record).href, xLink(funded).href, "the same figures under a new address");
+});
+
 test("new funding figures and artwork produce fresh share and image URLs while keeping the canonical destination", () => {
   const before = presaleShareMetadata(sale);
   const changes = [

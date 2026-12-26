@@ -5,7 +5,6 @@ import type { CoinNameRead } from "@blast/core/modules/social/contracts/coin-nam
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { installTestDom, recordClipboardWrites, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
-process.env.NEXT_PUBLIC_BLAST_COIN_NAMES = "1";
 const { document } = installTestDom();
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");

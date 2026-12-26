@@ -116,15 +116,18 @@ kept 10 seconds. The backend caches a coin key for 10 seconds and a
 name for 2 (so a link opens right after it is bought) through the shared public
 read cache, and the edge shares it like any public social read.
 
-- A coin page opened by its normal key makes no server-side name read. With
-  `NEXT_PUBLIC_BLAST_COIN_NAMES=1` the browser makes one edge-cached read per
+- A coin page opened by its normal key makes no server-side name read. The
+  browser makes one edge-cached read per
   page view to show the name or the Get a name button.
 - A `/coin/<name>` link costs one cached read while the page renders (shared by
-  the metadata and the page). With the flag off, a non-key path is a plain 404.
+  the metadata and the page). A name nobody
+  owns is a plain 404.
 - The availability check runs 400 ms after the buyer stops typing.
 - After paying, the buyer sees their name at once. Everyone else, and a
   removed name, catch up within about a minute (10 s backend cache plus the
-  edge's share window).
+  edge's share window). A page that
+  stays open reads its coin's name again after an hour at most, so after a revoke it can
+  still copy the old link until then.
 
 Added origin load per visible tab: at most one name read every 30 seconds
 while the page is open (React Query `staleTime`), absorbed by the edge cache.
@@ -138,13 +141,12 @@ Unmeasured.
 | `BLAST_COIN_NAME_TREASURY` | The Sui address that receives the SUI: Blast's treasury multisig, `0x818d6d7026632f82367a9ca2413a5bb28aeec2a1b8dedca919ef812577b4d0a2` ([addresses](https://docs.blast.fun/developers/addresses/)). Full 0x + 64 hex, checked at start. Names are closed while it is unset. |
 | `BLAST_COIN_NAME_DAYS` | Default 365. |
 | `BLAST_COIN_NAMES_PAUSED=1` | Stops selling. Names already paid for keep running. |
-| `NEXT_PUBLIC_BLAST_COIN_NAMES=1` (web) | Shows the name slot on coin pages from the first paint. Set it once the backend reads names. |
 
 Turn things on in this order: run the migration, then set
 `BLAST_COIN_NAMES_READ=1`, then set the treasury and a price on the admin
-website, then set
-`NEXT_PUBLIC_BLAST_COIN_NAMES=1` on the web app. Nothing is sold while the
-read switch is off.
+website. Nothing is sold while the
+read switch is off. The website has no switch of its own: it opens bought names
+always, and offers one only while the backend answers a price.
 
 ### Releasing the change from USDC to SUI
 

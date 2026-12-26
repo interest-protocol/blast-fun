@@ -43,6 +43,8 @@ async function mountSale(t: TestContext, over: Partial<SocialPresaleDetail>) {
   draws.page = 0;
   const aside = { updates: 0 };
   const client = createTestQueryClient();
+  // No bought name: its read is answered, so it draws nothing later.
+  client.setQueryData(["coin-name", detail.presale.presale_id], { sale: null, offer: null, name: null });
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);

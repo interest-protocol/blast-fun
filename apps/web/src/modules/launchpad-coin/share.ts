@@ -3,6 +3,7 @@ import { launchCoinType } from "@blast/core/modules/launchpad-coin/contracts.ts"
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { coinTypeName } from "@blast/core/modules/social/contracts/financial-wire.ts";
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { COIN_CARD_VERSION } from "#web/lib/coin-link.ts";
 import { SITE_NAME, SITE_ORIGIN } from "#web/lib/site.ts";
 import type { readCoinRoute } from "./read.ts";
 import { coinTabTitle } from "./tab-title.ts";
@@ -32,18 +33,23 @@ export function coinShareIdentity(resolved: Awaited<ReturnType<typeof readCoinRo
   };
 }
 
+/** A coin's link picture. */
+export function coinShareImage(name: string, coinPath: string) {
+  return {
+    url: `${new URL(coinPath, SITE_ORIGIN).href}/share-image?v=${COIN_CARD_VERSION}`,
+    alt: `${name} on Blast`,
+    width: COIN_SHARE_WIDTH,
+    height: COIN_SHARE_HEIGHT,
+    type: "image/png",
+  };
+}
+
 export function coinShareMetadata(coin: { coinType: string | null; name: string; symbol: string; canonical: string }): Metadata {
   const { canonical } = coin;
   const title = `${coin.name} (${coin.symbol})`;
   const description = `Explore ${coin.name} on Blast.`;
   const pageUrl = new URL(canonical, SITE_ORIGIN).href;
-  const image = {
-    url: `${pageUrl}/share-image?v=3`,
-    alt: `${coin.name} on Blast`,
-    width: COIN_SHARE_WIDTH,
-    height: COIN_SHARE_HEIGHT,
-    type: "image/png",
-  };
+  const image = coinShareImage(coin.name, canonical);
   return {
     // The tab names the ticker (`QSUI | Blast`); the coin page adds the live market cap.
     title: { absolute: coinTabTitle(coin.symbol) },
