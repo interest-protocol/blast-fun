@@ -135,13 +135,15 @@ type SellAllTick = Readonly<{
   sold?: boolean;
 }>;
 
+const noBuyerWords = (coin: SellAllCoin, { small }: Extract<SellAllEstimate, { status: "none" }>) => small && isDust(coin) ? "Too small" : REASON_WORDS.no_market;
+
 /** Whether the trader must choose this sale. A few cents of dust are worth no such question. */
 const losesTooMuch = (coin: SellAllCoin, estimate: Extract<SellAllEstimate, { status: "priced" }> | undefined) => !isDust(coin) && (estimate?.impactBps ?? 0) > SELL_ALL_MAX_IMPACT_BPS;
 
 export function sellAllRow(coin: SellAllCoin, { estimate, pick, refused, sold }: SellAllTick): SellAllRow {
   const stays = (note: string): SellAllRow => ({ coin, picked: null, estimate, note });
   if (refused && FINAL_REASONS.has(refused)) return stays(REASON_WORDS[refused]);
-  if (estimate?.status === "none") return stays(estimate.small && isDust(coin) ? "Too small" : REASON_WORDS.no_market);
+  if (estimate?.status === "none") return stays(noBuyerWords(coin, estimate));
   if (estimate?.status === "unread") return stays("No price");
   const kind = keptKind(coin.coinType);
   // Nobody can say whether an unpriced coin sells at a fair price, so the trader decides.
