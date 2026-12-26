@@ -15,12 +15,15 @@ import { WHY_MAX_CODE_POINTS } from "@blast/core/modules/social/whys/validate.ts
 import type { FeedItem } from "@blast/core/web/contracts/items.ts";
 import { postPath } from "@blast/core/web/contracts/item-routes.ts";
 
-import { eventually, openHome, stub, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
+import { COINS, eventually, openHome, stub, waitForDesktopToolbar, type Frame, type Home, type HomeOptions } from "../lib/home.ts";
 import { STUB_URL } from "../lib/stub.ts";
+import { poolOf } from "../stub/board.ts";
 
 const FRAMES: readonly Frame[] = ["phone", "desktop"];
 /** The stub's three posts, newest first: MOON (bonding), AUG's call (graduated), SNOW (graduating). */
 const MOON_POST = "a:1003:1:0:0";
+/** The posts' coins join the live stream only after the tab opens, so a spec waits for MOON's own pool before it moves it. */
+const MOON_LIVE = `pool:${poolOf(COINS.MOON!)}` as const;
 const AUG_POST = "a:1002:1:0:0";
 const SNOW_POST = "a:1001:1:0:0";
 /** The trades and their words, under people's theses. */
@@ -98,12 +101,9 @@ for (const frame of FRAMES) {
 
     // The coin moves, so does what the thesis made of it.
     await posts.live();
-    // The posts' coins join the live stream after the tab opens, and it keeps nothing for them: said until it is heard.
-    const { cap } = await stub.tick({ symbol: "MOON", capPct: 100 });
-    await eventually(async () => {
-      await stub.tick({ symbol: "MOON", cap });
-      return /6\.8×/.test(await best.innerText());
-    }, "the live result");
+    await posts.live({ scope: MOON_LIVE });
+    await stub.tick({ symbol: "MOON", capPct: 100 });
+    await eventually(async () => /6\.8×/.test(await best.innerText()), "the live result");
 
     const rocket = best.getByRole("button", { name: /^Rocket, / });
     await rocket.click();
@@ -176,11 +176,9 @@ for (const frame of FRAMES) {
     const link = coinLink(posts.post(MOON_POST));
     await eventually(async () => marketCap(await link.getAttribute("aria-label")) !== undefined, "MOON's market cap on its post");
     const before = marketCap(await link.getAttribute("aria-label"));
-    const { cap } = await stub.tick({ symbol: "MOON", capPct: 25, change: 41.5 });
-    await eventually(async () => {
-      await stub.tick({ symbol: "MOON", cap, change: 41.5 });
-      return marketCap(await link.getAttribute("aria-label")) !== before;
-    }, "MOON's market cap to move");
+    await posts.live({ scope: MOON_LIVE });
+    await stub.tick({ symbol: "MOON", capPct: 25, change: 41.5 });
+    await eventually(async () => marketCap(await link.getAttribute("aria-label")) !== before, "MOON's market cap to move");
     assert.match((await link.getAttribute("aria-label")) ?? "", /\+41\.5%/);
   });
 

@@ -270,6 +270,15 @@ test("desktop: enlarged text keeps Home tabs and controls inside the toolbar", a
   }
 });
 
+test("desktop: enlarged text keeps the account on the screen away from Home", async (t) => {
+  const { page } = await openHome(t, { frame: "desktop", signedIn: true, path: "/settings", reducedMotion: true });
+  await page.locator('[data-header-balance="ready"]').waitFor();
+  await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+  await page.setViewportSize({ width: 768, height: 900 });
+  const account = (await page.locator("[data-shell-desk-header] button[data-header-profile]:visible").boundingBox())!;
+  assert.ok(account.x >= 0 && account.x + account.width <= 768, `the account ends at ${account.x + account.width}px`);
+});
+
 for (const frame of ["desktop", "phone"] as const) {
   test(frame + " spends a live launch exactly once and keeps the Quick Buy target still", async t => {
     const home = await openHome(t, { frame, reducedMotion: false, autoTicker: false });
