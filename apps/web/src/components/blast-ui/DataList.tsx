@@ -161,6 +161,9 @@ function ListHead({ columns: [names, figures, narrow] }: Readonly<{ columns: Non
   </div>;
 }
 
+/** A list with a height of its own, and whether it keeps that once its rows are here. */
+const shortness = (short: number | undefined, kept: boolean) => !short ? undefined : kept ? "kept" : "";
+
 /**
  * The one list of Blast's data (Jose, 2026-12-22: "a table, we should reuse as much as we can").
  * Search, one switch, two column names, then rows of one height: a mark, a name over one line, a
@@ -176,7 +179,7 @@ export function DataList<T>({ label, items, itemKey, row, columns, search, filte
   const bare = nothing && none;
   return <section aria-label={label} className={styles.list}>
     {bare ? null : <Bar filter={filter} search={search} />}
-    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={(bare && !!(search || filter)) || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
+    <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-bare={(bare && !!(search || filter)) || undefined} data-short={shortness(short, kept)} data-slot="data-list">
       {inset || !columns || none ? null : <ListHead columns={columns} />}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
