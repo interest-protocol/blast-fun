@@ -36,15 +36,17 @@ async function readPoolChart(poolKey: string, controls: ChartControls, signal: A
   return { ...read, readAt };
 }
 
-/** Candles to draw before a stream reads its own. `aged`: past their refresh time, so a newer read starts with them. */
+/** Candles to draw before a stream reads its own. `aged`: past their refresh time or behind a trade already shown, so a newer read starts with them. */
 type Handoff = Readonly<{ key: string; read: ChartPoolRead; aged?: boolean }>;
 
-/** The candles this visit already read for `controls`. None for Live, which has its own tape. */
-function savedCandles(client: QueryClient, poolKey: string, controls: ChartControls): Handoff | undefined {
+/** The candles this visit already read for `controls`, and whether they are behind `shown`, the newest checkpoint drawn. None for Live, which has its own tape. */
+function savedCandles(client: QueryClient, poolKey: string, controls: ChartControls, shown: number): Handoff | undefined {
   if (controls.range === "live") return undefined;
   const key = chartKey(controls);
   const saved = client.getQueryState<ChartPoolRead>(["pool-candles", poolKey, key]);
-  return saved?.data && { key, read: saved.data, aged: Date.now() - saved.dataUpdatedAt >= REFRESH_MS };
+  if (!saved?.data) return undefined;
+  const behind = (saved.data.section.provenance?.checkpoint ?? -1) < shown;
+  return { key, read: saved.data, aged: behind || Date.now() - saved.dataUpdatedAt >= REFRESH_MS };
 }
 
 const unframed = (chart: ReactNode) => chart;
@@ -110,7 +112,11 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   // A candle size starts loading when the trader reaches for it; the press below draws that read, or joins it on its way.
   const reach = useIntervalReach(displayed, (next) => {
     // The press may join this read, so it retries as the chart's own does.
-    for (const choice of next) void client.prefetchQuery({ ...candidateQuery(choice), retry: shouldRetry, retryDelay: polling.retryDelay });
+    // One that was refused is not asked for again until the trader does.
+    for (const choice of next) {
+      const query = candidateQuery(choice);
+      if (client.getQueryState(query.queryKey)?.status !== "error") void client.prefetchQuery({ ...query, retry: shouldRetry, retryDelay: polling.retryDelay });
+    }
   });
   const change = (choice: ChartControls) => {
     clear();
@@ -122,7 +128,8 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     stream.current = null;
     const next = commit(choice, true, displayed);
     const nextKey = chartKey(next);
-    const held = savedCandles(client, poolKey, next);
+    // The stream just stopped left the price it showed. Without one the newest trade has no price, and saved candles would name an older one.
+    const held = lastPrices.has(poolKey) ? savedCandles(client, poolKey, next, checkpoint.current?.value ?? -1) : undefined;
     handoff.current = held;
     if (held) setState(afterChartSourceRead(initialChart(nextKey, true), nextKey, "venue", held.read.section, null));
   };

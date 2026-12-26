@@ -453,3 +453,54 @@ for (const aged of [false, true]) test(aged ? "a candle size read a while ago is
   await waitFor(() => plotted()!.close === before * 2, "the newer candles", 2_000);
   assert.equal(chartPriceRead(POOL_KEY)?.price, newer);
 });
+
+for (const outcome of ["same price", "no price", "refused"] as const) test(`a saved candle size after a trade at the ${outcome === "refused" ? "same price, with early reads refused" : outcome}`, async t => {
+  const saved = window.location.href;
+  t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
+  let request: MarketStreamRequest | undefined;
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) request = next;
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  const { checkpoint } = CANDLES.provenance;
+  let known = checkpoint;
+  const reads: Record<string, number> = {};
+  const gate = Promise.withResolvers<void>();
+  const chart = await mount(t, async (path, url) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    const interval = url.searchParams.get("interval") as CandleInterval;
+    reads[interval] = (reads[interval] ?? 0) + 1;
+    if (interval === "15m" && reads[interval] > 1) await gate.promise;
+    if (interval === "4h") return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
+    return Response.json({ ...CANDLES, migration: null, interval,
+      provenance: { ...CANDLES.provenance, checkpoint: known, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
+      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", bucket_start: candleBucketStart(interval, AT), interval }],
+    });
+  }, { initialControls: { range: "all", interval: "15m" }, wait: false, gcTime: 60_000 });
+  const settle = () => act(async () => { await settleQueries(chart.client); });
+  const button = (interval: string) => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === interval)!;
+  await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
+  await settle();
+  if (outcome === "refused") {
+    await act(async () => { button("4h").dispatchEvent(Object.assign(new window.MouseEvent("pointerover", { bubbles: true }), { pointerType: "mouse" })); });
+    await waitFor(() => reads["4h"] === 1, "the early read");
+    await settle();
+    await act(async () => { button("4h").dispatchEvent(new window.MouseEvent("pointerdown", { bubbles: true })); });
+    await settle();
+    assert.equal(reads["4h"], 1, "a refused early read is not repeated by reaching again");
+    return;
+  }
+  known = checkpoint + 5;
+  await act(async () => button("1h").click());
+  await settle();
+  if (outcome === "no price") await act(async () => request!.listener.fence!(POOL_KEY, known + 1, { lastEvent: known + 1, priceMissing: true }));
+  const before = reads["15m"]!;
+  await act(async () => button("15m").click());
+  if (outcome === "no price") assert.equal(chartPriceRead(POOL_KEY)?.price ?? null, null, "the price from before that trade stays away");
+  await waitFor(() => reads["15m"] === before + 1, "a read of the trade the saved candles miss", 700);
+  await act(async () => gate.resolve());
+  await settle();
+});
