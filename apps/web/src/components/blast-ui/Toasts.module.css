@@ -232,6 +232,9 @@ ol.toasts > li.toast.rich[data-sonner-toast]:has(.retry):has(.text > b:only-chil
   ol.toasts > li.toast.rich[data-sonner-toast] { width: 100%; }
 }
 
+/* The narrowest phones: a title and its one action still share a line. */
+@media (max-width: 374px) { .rich:has(.retry) .text > b:only-child { font-size: .8125rem; } }
+
 /* Keep accessible feedback in place under reduced motion; rapid dismissals retarget smoothly. */
 @media (prefers-reduced-motion: reduce) {
   ol.toasts > li.toast[data-sonner-toast] { animation: none !important; transform: translateY(calc(var(--stack-direction) * var(--offset, 0px))) !important; transition: opacity var(--t1) linear !important; }

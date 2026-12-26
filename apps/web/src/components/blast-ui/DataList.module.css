@@ -107,3 +107,7 @@
   /* A figure is never cut: a shortened amount reads as another amount. */
   .figure { max-inline-size: 60%; }
 }
+/* On a phone a long second line gives way before the name does. */
+@container data-list (20rem <= width < 24rem) {
+  .main { min-inline-size: 5.5rem; }
+}
