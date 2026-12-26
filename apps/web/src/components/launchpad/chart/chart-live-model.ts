@@ -85,13 +85,8 @@ function sumDollars(left: string, right: string): string {
 }
 
 /** A candle has dollars only when all its trades have them: a part of the sum would draw its price too low. */
-function sumUsd(left: string | null, right: string | null): string | null {
+export function sumUsd(left: string | null, right: string | null): string | null {
   return left === null || right === null ? null : sumDollars(left, right);
-}
-
-/** Two candles' dollars as blast-infra joins them: what is missing adds nothing, null only when both are. */
-export function addUsd(left: string | null, right: string | null): string | null {
-  return left === null || right === null ? left ?? right : sumDollars(left, right);
 }
 
 function closeCandle(candles: Candle[], candle: Candle, request: ChartRequest): void {

@@ -211,7 +211,7 @@ export function CoinChart({
         await prefetch.first(controls, pool, checkpoint, () => readChartPool(pool, controls, atCheckpoint(dependencies, checkpoint), Date.now(), committed ?? known.current), history),
         plotted.get(pool),
       ),
-      onSection: (pool, section, migration) => {
+      onSection: (pool, section, migration, settled = false) => {
         if (stream.current !== client) return;
         const marker = committed ?? migration ?? known.current;
         known.current = marker;
@@ -219,7 +219,7 @@ export function CoinChart({
         if (compact && !requestedCurve && marker && pool === venuePoolKey && !pools.includes(curvePoolKey) && sparseVenue(section)) {
           void showCurveHistory(marker, section);
         }
-        history.keep(pool, controls, section, Date.now());
+        history.keep(pool, controls, section, Date.now(), settled);
         densityReads.set(pool, retainChartHistory(densityReads.get(pool), section));
         inspectDensity();
         if (seed?.pools.some(([key, read]) => key === pool && read.section === section)) return;

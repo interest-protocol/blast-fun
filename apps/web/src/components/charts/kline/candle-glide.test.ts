@@ -90,3 +90,15 @@ test("a correction, a hidden tab and Reduce Motion take the bar at once", async 
     assert.deepEqual([drawn, frames.size], [[traded], 0]);
   });
 });
+
+test("a candle still on its way lands on its trade before several newer bars are drawn", t => {
+  const { glide, drawn, step, frames } = stage(t);
+  const traded = bar({ close: 14, high: 14, volume: 6 });
+  glide.to(traded, bar());
+  step(50);
+  glide.settle();
+  assert.equal(drawn.at(-1), traded);
+  assert.equal(frames.size, 0);
+  glide.settle();
+  assert.equal(drawn.filter(shown => shown === traded).length, 1, "a candle at rest is left alone");
+});

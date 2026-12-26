@@ -186,8 +186,8 @@ const box = (bubble: Bubble, size: number) => {
 const overlaps = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
 test("no two bubbles ever overlap, rings and +N included, however the trades fall", () => {
-  // x = 0, 20, 30, 40: fixed 24 px bins would put bubbles 10 px apart.
-  const few = layoutBubbles([person(A, 10), person(B, 12), person(C, 13), person(D, 14)], place, 1_000, 400, SIZE);
+  // Closer than a pitch in one place, wider in another: fixed bins would put some of them 10 px apart.
+  const few = layoutBubbles([person(A, 10), person(B, 13), person(C, 14), person(D, 16)], place, 1_000, 400, SIZE);
   assert.equal(few.length, 4);
   // Busy charts: up to 40 wallets per bar on bars 1–12 px apart, prices anywhere on the plot, both bubble sizes.
   let seed = 7;
@@ -518,4 +518,15 @@ test("a dev pin sits on the floor under its candles, lifts over candles that rea
       assert.ok(y + DEV_PIN <= span.top || y >= span.bottom, `${span.top}-${span.bottom} → ${y}`);
     }
   }
+});
+
+test("a trader who takes their name back is forgotten, and a time before their link says nothing", () => {
+  const cat = { callsign: "cat", avatarUrl: null };
+  const named = { [`${A}:${T0 + 100}`]: cat }, before = { [`${A}:${T0}`]: null }, withdrawn = { [`${A}:${T0 + 200}`]: null };
+  const seen = rememberProfiles(new Map(), [named, before]);
+  assert.deepEqual(profileAt(seen, A, T0 + 200), cat, "nobody was named before the link");
+  const forgotten = rememberProfiles(seen, [named, before, withdrawn]);
+  assert.equal(profileAt(forgotten, A, T0 + 200), null);
+  assert.equal(rememberProfiles(forgotten, [named, before, withdrawn]), forgotten, "the older cached answer does not bring the name back");
+  assert.deepEqual(profileAt(rememberProfiles(forgotten, [withdrawn, named]), A, T0 + 200), cat, "a later answer names them again");
 });

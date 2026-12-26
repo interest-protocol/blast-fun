@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { followedAsks, followedTrader } from "./followed-traders.ts";
+import { followedAsks, followedFrom, followedTrader } from "./followed-traders.ts";
 import { barPeople, bubbleProfile, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import type { Bar } from "./kline-model.ts";
 
@@ -39,4 +39,17 @@ test("a followed trader's face comes after the viewer's and the dev's, and befor
   const people = barPeople(trades, [bar], new Set([wallet("e")]), undefined, undefined, row => followedTrader(row, followed, seenFrom(0)));
   assert.deepEqual(people.map(person => person.address), [wallet("e"), DEV, FRIEND, STRANGER]);
   assert.deepEqual(bubbleProfile(people[2]!, seenFrom(0), null), maya);
+});
+
+test("the followed wallets alone, with nobody named behind them, are enough to mark a followed trade", () => {
+  const read = followedFrom({ wallets: [FRIEND.toUpperCase().replace("0X", "0x")] });
+  assert.deepEqual(followedTrader(trade(FRIEND, 100), read, seenFrom(100)), maya);
+  assert.equal(followedAsks([trade(FRIEND, 100), trade(STRANGER, 100)], read, new Map()).length, 1);
+  assert.equal(followedFrom({}).size, 0, "the switch is off, or the read gave up");
+});
+
+test("wallets already named take none of the places", () => {
+  const many = Array.from({ length: 12 }, (_, i) => `0x${i.toString(16).padStart(64, "0")}`);
+  const seen = new Map(many.slice(4).map(address => [address, { profile: maya, sinceMs: 0 }]));
+  assert.deepEqual(followedAsks(many.map((address, i) => trade(address, i)), new Set(many), seen).map(ask => ask.timestampMs), [3, 2, 1, 0]);
 });

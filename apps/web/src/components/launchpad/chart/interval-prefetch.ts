@@ -52,11 +52,12 @@ export class IntervalPrefetch {
     const reaches = (answer: ChartPoolRead | null | undefined) => answer && (checkpoint === null || (answer.section.provenance?.checkpoint ?? -1) >= checkpoint) ? answer : null;
     const early = reaches(await this.take(controls, pool, Date.now()));
     if (early) return early;
-    const landing = this.landing.get(pool);
+    // Live is drawn from its own tape: no candles answer it.
+    const landing = controls.range === "live" ? undefined : this.landing.get(pool);
     if (landing && history) {
       await landing;
       const joined = reaches(history.snapshot(controls, [pool], Date.now())?.pools[0]?.[1]);
-      if (joined) return joined;
+      if (joined && !joined.unsettled) return joined;
     }
     return read();
   }
@@ -70,6 +71,9 @@ export class IntervalPrefetch {
   }
 }
 
+/** The controls that change the candle size. Reaching for anything else on the chart reads nothing. */
+const INTERVAL_CONTROLS = "[data-interval-choices], [data-interval-menu]";
+
 /** What the pointer is about to pick: the interval under it, or the likeliest two when it opens an interval menu. */
 function intended(target: EventTarget, controls: ChartControls, pressed: boolean): ChartControls[] {
   if (!(target instanceof Element)) return [];
@@ -82,7 +86,7 @@ function intended(target: EventTarget, controls: ChartControls, pressed: boolean
 }
 
 /**
- * Reads candles when the trader reaches for the chart, so the press that follows plots at once. The first touch or
+ * Reads candles when the trader reaches for its candle sizes, so the press that follows plots at once. The first touch or
  * hover reads the shortest candles that hold the coin's whole history (`ChartHistory.finest`): every other choice is
  * drawn from them. An interval they cannot answer, on a coin with more trades than a page, is read when the pointer
  * rests on its button. Nothing is read until then. `reach` sits on the chart's host: React passes it the events of the
@@ -100,6 +104,7 @@ export function useIntervalPrefetch({ controls, pools, read, history }: Readonly
   const load = (next: ChartControls, now: number) => prefetch.warm(next, pools(next, now), (pool) => read(pool, next), now,
     (pool, answer) => history.keep(pool, next, answer.section, now));
   const warm = (target: EventTarget, pressed: boolean) => {
+    if (!(target instanceof Element) || !target.closest(INTERVAL_CONTROLS)) return;
     const now = Date.now();
     const finest = history.finest(pools({ range: "all", interval: controls.interval }, now), now);
     if (finest) return load(finest, now);

@@ -193,7 +193,7 @@ function useSeenTraderProfiles(enabled: boolean): ReadonlyMap<string, SeenProfil
   useEffect(() => {
     if (!enabled) return;
     const cache = client.getQueryCache();
-    const read = (queries: readonly Query[]) => setSeen((held) => rememberProfiles(held, queries.map((query) => query.state.data)));
+    const read = (queries: readonly Query[]) => setSeen((held) => rememberProfiles(held, queries.map(({ state }) => state).sort((a, b) => a.dataUpdatedAt - b.dataUpdatedAt).map(({ data }) => data)));
     read(cache.findAll({ queryKey: [TRADER_PROFILES_QUERY] }));
     return cache.subscribe((event) => {
       if (event.type === "updated" && event.query.queryKey[0] === TRADER_PROFILES_QUERY) read([event.query]);
@@ -497,7 +497,9 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
   const lead = people[0]!;
   const who = personIdentity(lead.address, profile(lead));
   const dev = people.some(person => person.labels.includes("deployer"));
-  const text = overflowLabel(people);
+  // A side's ring only when all of them are on that side.
+  const side = people.every(person => person.side === lead.side) ? lead.side : undefined;
+  const text = `${overflowLabel(people)}${side ? `, all ${side === "buy" ? "buys" : "sells"}` : ", buys and sells"}`;
   const others = Math.min(total - 1, 99);
   return <Popover.Root onOpenChange={(open) => {
     onOpenChange(open);
@@ -507,17 +509,17 @@ function MoreBubble({ bubble: { people, x, y }, size, profile }: Readonly<{ bubb
       openOnHover
       delay={80}
       className={styles.more}
-      data-side={lead.side}
+      data-side={side}
       data-own={lead.own || undefined}
       aria-label={`${who.name}, ${text}${dev ? ", includes Dev" : ""}`}
       {...dyn({ left: x - size / 2, top: y - size / 2, height: size, width: size })}
     >
       <PersonFace who={who} size={size} />
       {others > 0 && <span className={styles.count} aria-hidden="true">+{others}</span>}
-      {dev && <ConceptCorner concepts={["deployer"]} />}
+      {lead.labels.includes("deployer") && <ConceptCorner concepts={["deployer"]} />}
     </Popover.Trigger>
     <PopoverSurface positioner={positioner} popup={{ className: `${styles.card} ${styles.groupCard}` }}>
-      <Popover.Title className={styles.cardName}>{rows ? overflowLabel(rows.map(row => row.person)) : text}</Popover.Title>
+      <Popover.Title className={styles.cardName}>{overflowLabel(rows ? rows.map(row => row.person) : people)}</Popover.Title>
       <ul className={styles.cardPeople} aria-label="Traders">
         {rows?.map(({ person, who }) => {
           const count = person.buys + person.sells;

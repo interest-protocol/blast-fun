@@ -277,11 +277,11 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   const wallets = () => [...list.querySelectorAll("a[target=_blank]")].map((link) => link.getAttribute("href"));
   const initialWallets = wallets();
   const initialLabel = group.getAttribute("aria-label");
-  assert.match(initialLabel ?? "", /, 10 traders$/);
+  assert.match(initialLabel ?? "", /, 10 traders, all buys$/);
   assert.equal(list.querySelectorAll("time[datetime]").length, 10);
   copy.focus();
   await show(trades.slice(0, -1));
-  await waitFor(() => group.getAttribute("aria-label")?.endsWith("9 traders"), "the live group count", 2_000);
+  await waitFor(() => group.getAttribute("aria-label")?.includes("9 traders"), "the live group count", 2_000);
   assert.deepEqual(wallets(), initialWallets, "the open wallet list stays stable when the marker shrinks");
   assert.equal(document.activeElement, copy);
   assert.match(list.closest('[role="dialog"]')?.textContent ?? "", /10 traders/);

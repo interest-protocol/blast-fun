@@ -61,7 +61,7 @@ async function openTraderCard(container: HTMLElement, crowded: boolean) {
   if (toggle?.getAttribute("aria-checked") === "false") await act(async () => toggle.click());
   await act(async () => trigger.click());
   await waitFor(() => !document.querySelector('[role="dialog"]') || null, "trader controls closed");
-  const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? 'button[aria-label$=" traders"]' : "[data-anonymous]"), "trader marker", 3_000);
+  const marker = await waitFor(() => container.querySelector<HTMLElement>(crowded ? 'button[aria-label*=" traders"]' : "[data-anonymous]"), "trader marker", 3_000);
   await act(async () => { marker.focus(); marker.click(); });
   const card = await waitFor(() => document.querySelector('[role="dialog"]'), "open trader card", 2_000);
   assert.equal(card.querySelector('[data-result="gain"]')?.textContent, "Return on tokens sold 3×");
@@ -369,7 +369,9 @@ for (const { title, quiet } of reaches) test(title, async t => {
   const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>('[aria-label="Candle interval"] button')].find(one => one.textContent === label)!;
   const shown = () => container.querySelector('[aria-label="Candle interval"] [aria-checked="true"]')?.textContent;
   const read = quiet ? "1m" : "5m";
-  assert.equal(reads("1m") + reads("1h") + reads("5m"), 0, "nothing is read before the trader reaches for it");
+  const plot = container.querySelector("[data-kline-plot]")!;
+  await act(async () => plot.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" })));
+  assert.equal(reads("1m") + reads("1h") + reads("5m"), 0, "nothing is read before the trader reaches for a candle size");
   const before = answered;
   await act(async () => button("5m").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
   await waitFor(() => reads(read) === 1, "the read starts before the press", 1_000);

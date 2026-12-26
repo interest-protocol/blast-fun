@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { ChartHistory } from "./chart-history.ts";
 import { IntervalPrefetch, neighbourControls, PREFETCH_FRESH_MS } from "./interval-prefetch.ts";
 import type { ChartPoolRead } from "./chart-client.ts";
 
@@ -37,4 +38,23 @@ test("an old, failed or refused early read never stands in for the press's own",
   prefetch.warm(hour, ["refused"], async () => refused, 0);
   assert.equal(await prefetch.take(hour, "down", 1), null);
   assert.equal(await prefetch.take(hour, "refused", 1), null);
+});
+
+test("a stream waits for a shorter page on its way, but never on Live or for a page only the stream brought up to date", async () => {
+  const candle = { bucketStart: 0, open: "1", close: "1", high: "1", low: "1", volumeQuote: 1n, volumeMeme: 1n, volumeUsd: "1", buys: 1, sells: 0, trades: 1 };
+  const data = { poolKey: "curve", venue: "blast_curve", source: "curve", interval: "1m", candles: [candle], migration: null } as const;
+  const finest = { page: data, section: { state: "available", data, provenance: { checkpoint: 5 } } } as unknown as ChartPoolRead;
+  const own = page("own");
+  const minute = { range: "all", interval: "1m" } as const;
+  const prefetch = new IntervalPrefetch(), history = new ChartHistory();
+  const gate = Promise.withResolvers<ChartPoolRead>();
+  prefetch.warm(minute, ["curve"], () => gate.promise, Date.now(), (pool, answer) => history.keep(pool, minute, answer.section, Date.now()));
+  assert.equal(await prefetch.first({ range: "live", interval: "1s" }, "curve", null, async () => own, history), own, "Live reads its own tape at once");
+  const waiting = prefetch.first(hour, "curve", 5, async () => own, history);
+  gate.resolve(finest);
+  assert.equal((await waiting).page?.interval, "1h", "joined from the shorter page");
+
+  const touched = new ChartHistory();
+  prefetch.warm({ range: "all", interval: "5m" }, ["curve"], async () => finest, Date.now(), (pool, answer) => touched.keep(pool, minute, answer.section, Date.now(), false));
+  assert.equal(await prefetch.first(hour, "curve", 5, async () => own, touched), own, "it may lack trades: the stream reads for itself");
 });

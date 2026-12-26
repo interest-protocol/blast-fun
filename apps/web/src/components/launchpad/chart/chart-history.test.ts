@@ -19,19 +19,19 @@ const trades: Trade[] = Array.from({ length: 400 }, (_, index) => ({
   side: index % 3 ? "buy" : "sell",
 }));
 
-/** Candles straight from the trades, as blast-infra builds them: each opens at the close before it. */
+/** Candles straight from the trades, as blast-infra builds them: each opens at the close before it. Dollars only when every trade has them. */
 function built(interval: ChartInterval): Candle[] {
   const candles: Candle[] = [];
   for (const { at, price, usd, side } of trades) {
     const bucketStart = candleBucketStart(interval, at);
     const last = candles.at(-1);
     const open = last?.bucketStart === bucketStart ? last.open : last?.close ?? String(price);
-    const base = last?.bucketStart === bucketStart ? last : { high: open, low: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: null, buys: 0, sells: 0, trades: 0 };
+    const base = last?.bucketStart === bucketStart ? last : { high: open, low: open, volumeQuote: 0n, volumeMeme: 0n, volumeUsd: "0", buys: 0, sells: 0, trades: 0 };
     const candle: Candle = {
       bucketStart, open, close: String(price),
       high: String(Math.max(Number(base.high), price)), low: String(Math.min(Number(base.low), price)),
       volumeQuote: base.volumeQuote + 7n, volumeMeme: base.volumeMeme + 3n,
-      volumeUsd: usd === null ? base.volumeUsd : String(Number(base.volumeUsd ?? 0) + Number(usd)),
+      volumeUsd: usd === null || base.volumeUsd === null ? null : String(Number(base.volumeUsd) + Number(usd)),
       buys: base.buys + Number(side === "buy"), sells: base.sells + Number(side === "sell"), trades: base.trades + 1,
     };
     if (last?.bucketStart === bucketStart) candles[candles.length - 1] = candle;
@@ -102,4 +102,24 @@ test("one read of the shortest candles that surely fit a page is worth making, o
   const busy = new ChartHistory();
   busy.keep("curve", all("4h"), section("4h", 5, built("4h").map((candle) => ({ ...candle, trades: candle.trades * 225 }))), now);
   assert.deepEqual(busy.finest(["curve"], now), all("15m"));
+});
+
+test("a longer candle has dollars only when all its parts do", () => {
+  const [first, ...rest] = built("1m").filter(({ bucketStart }) => bucketStart < candleBucketStart("1d", start) + 24 * 60 * MINUTE);
+  const priced = [first!, ...rest].map((candle): Candle => ({ ...candle, volumeUsd: "2" }));
+  assert.equal(joinInterval(priced, "1d")[0]!.volumeUsd, String(2 * priced.length));
+  assert.equal(joinInterval(priced.with(0, { ...priced[0]!, volumeUsd: null }), "1d")[0]!.volumeUsd, null);
+  const quiet = { ...priced[0]!, volumeUsd: null, volumeQuote: 0n };
+  assert.equal(joinInterval(priced.with(0, quiet), "1d")[0]!.volumeUsd, String(2 * (priced.length - 1)), "a candle nobody paid into has none to miss");
+});
+
+test("a page the stream added to is drawn as one a read must confirm; a read as new as it wins", () => {
+  const history = new ChartHistory();
+  const read = () => history.snapshot(all("1h"), ["curve"], now)?.pools[0]![1].unsettled;
+  history.keep("curve", all("15m"), section("15m", 5), now);
+  assert.equal(read(), undefined);
+  history.keep("curve", all("15m"), section("15m", 6), now, false);
+  assert.equal(read(), true);
+  history.keep("curve", all("5m"), section("5m", 6), now);
+  assert.equal(read(), undefined);
 });

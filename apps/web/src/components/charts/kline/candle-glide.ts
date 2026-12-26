@@ -21,6 +21,7 @@ export type CandleGlide = ReturnType<typeof candleGlide>;
 export function candleGlide(draw: (bar: Bar) => void, settled: () => void) {
   let frame = 0;
   let shown: Bar | null = null;
+  let target: Bar | null = null;
   function stop() {
     cancelAnimationFrame(frame);
     frame = 0;
@@ -29,14 +30,22 @@ export function candleGlide(draw: (bar: Bar) => void, settled: () => void) {
     shown = bar;
     draw(bar);
   }
+  /** Ends a glide where its trade put the candle: call it before a newer bar is drawn. */
+  function settle() {
+    if (!frame) return;
+    stop();
+    if (target) paint(target);
+  }
   return {
+    settle,
     /** Draws `bar`, the newest one, over the next frames. `before` is the newest bar the chart held until now. */
     to(bar: Bar, before: Bar | undefined) {
       const same = before?.timestamp === bar.timestamp;
       const from = !same ? { ...bar, close: bar.open, high: bar.open, low: bar.open } : frame && shown ? shown : before;
       // The candle before it closed: leave it where it ended, not where it was on the way.
-      if (frame && before && !same) paint(before);
-      stop();
+      if (same) stop();
+      else settle();
+      target = bar;
       // A correction or another rate is no trade: it is right at once.
       const traded = bar.volume > (same ? before.volume : 0);
       if (!traded || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return paint(bar);

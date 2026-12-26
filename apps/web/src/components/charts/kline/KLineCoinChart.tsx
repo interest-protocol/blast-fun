@@ -173,6 +173,8 @@ const rootFontSize = () => parseFloat(getComputedStyle(document.documentElement)
 /** Draws the changed bars: the newest one glides to its price from where `before`, the last bar drawn, left it. */
 function drawBars(changed: readonly Bar[], before: Bar | undefined, push: (bar: KLineData) => void, glide: CandleGlide | null) {
   const newest = changed.at(-1);
+  // Bars drawn before the newest one must not overtake a candle still on its way.
+  if (changed.length > 1) glide?.settle();
   for (const bar of changed.slice(0, -1)) push({ ...bar });
   if (newest) glide?.to(newest, changed.at(-2) ?? before);
 }
