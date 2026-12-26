@@ -115,10 +115,14 @@ async function inMigrationLock<Result>(
 }
 
 /**
- * One change under two names: main numbered it 0174, dev 0175. A database that ran dev's cannot run main's, which
- * adds the same column again, so main's is recorded without running. Delete once no database has dev's history.
+ * One change under two names: main numbered it 0174, dev 0175. A database that has either records the other without
+ * running it: main's would add the same column again, and dev's would put back an intent list from before
+ * `promote` and `coin_name`, which reservations already use. Delete once every database has recorded both.
  */
-const SAME_CHANGE: Readonly<Record<string, string>> = { "0174_mayan_bridge_out": "0175_mayan_bridge_out" };
+const SAME_CHANGE: Readonly<Record<string, string>> = {
+  "0174_mayan_bridge_out": "0175_mayan_bridge_out",
+  "0175_mayan_bridge_out": "0174_mayan_bridge_out",
+};
 
 /** `through` stops after that migration, so a rehearsal can change privileges where production's history did. */
 export async function migrateDatabase(
@@ -161,6 +165,7 @@ export async function migrateDatabase(
           [migration.name, migration.checksum],
         );
         await client.query("COMMIT");
+        appliedByName.set(migration.name, migration.checksum);
         newlyApplied.push(migration.name);
       } catch (error) {
         await client.query("ROLLBACK");

@@ -19,12 +19,18 @@ redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 return redis.call('HGET', KEYS[2], 'revision') or '0'
 `);
 
-// Unchanged lanes only extend the key; changed lanes take the next revision.
+// Unchanged lanes only extend the key; changed lanes take the next revision. Dev's own source (ARGV[7] and up) must
+// also not go back in time, and its whole board (KEYS[4]) lives as long as the lanes.
 const publish = redisScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 'lost_lease' end
-local previous = redis.call('HMGET', KEYS[2], 'revision', 'digest')
+local previous = redis.call('HMGET', KEYS[2], 'revision', 'digest', 'checkpoint', 'clock')
 if (previous[1] or '0') ~= ARGV[2] then return 'lost_lease' end
-if KEYS[4] then redis.call('SET', KEYS[4], ARGV[7], 'PX', ARGV[8]) end
+if ARGV[7] then
+  if previous[3] and tonumber(previous[3]) > tonumber(ARGV[7]) then return 'regressed' end
+  if previous[4] and tonumber(previous[4]) > tonumber(ARGV[8]) then return 'regressed' end
+  redis.call('HSET', KEYS[2], 'checkpoint', ARGV[7], 'clock', ARGV[8])
+end
+if KEYS[4] then redis.call('SET', KEYS[4], ARGV[9], 'PX', ARGV[6]) end
 if previous[2] == ARGV[4] and redis.call('PEXPIRE', KEYS[3], ARGV[6]) == 1 then return 'unchanged' end
 redis.call('HSET', KEYS[2], 'revision', ARGV[3], 'digest', ARGV[4])
 redis.call('SET', KEYS[3], ARGV[5], 'PX', ARGV[6])
@@ -36,14 +42,17 @@ if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) 
 return 0
 `);
 
-/** The board as Dev's key holds it, for no longer than its data stays current; null when it is late, invalid or too large. */
-function devBoardOf(board: AppHome, now: number): readonly [wire: string, ttlMs: string] | null {
-  const lag = Math.max(board.as_of.lag_ms, now - board.as_of.timestamp_ms);
-  const ttl = Math.min(HOME_LANES_FRESH_MS, SOCIAL_FEED_DELAYED_LAG_MS - lag + 1);
+/** How long Dev may keep a board: no longer than its data stays current. */
+function devTtlOf({ as_of }: AppHome, now: number): number {
+  const lag = Math.max(as_of.lag_ms, now - as_of.timestamp_ms);
+  return Math.min(HOME_LANES_FRESH_MS, SOCIAL_FEED_DELAYED_LAG_MS - lag + 1);
+}
+
+/** The board as Dev's key holds it; null when it is invalid or too large. */
+function devBoardOf(board: AppHome): string | null {
   const parsed = appHomeSchema.safeParse(board);
-  if (!Number.isSafeInteger(ttl) || ttl <= 0 || !parsed.success) return null;
-  const wire = JSON.stringify(parsed.data);
-  return Buffer.byteLength(wire) <= DEV_HOME_BOARD_MAX_BYTES ? [wire, String(ttl)] : null;
+  const wire = parsed.success ? JSON.stringify(parsed.data) : null;
+  return wire !== null && Buffer.byteLength(wire) <= DEV_HOME_BOARD_MAX_BYTES ? wire : null;
 }
 
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -67,7 +76,7 @@ export function createHomeLanesPublisher(options: Readonly<{
   visible: () => boolean;
   /** The app Home for `APP_HOME_LAUNCHES_WINDOW`. */
   read: () => Promise<AppHome>;
-  /** Also keep the whole board under `devHomeBoardKey`. */
+  /** Dev's own source, read straight from its replica: also keep the whole board under `devHomeBoardKey`. */
   publishDevBoard?: boolean;
   now?: () => number;
 }>) {
@@ -86,6 +95,7 @@ export function createHomeLanesPublisher(options: Readonly<{
     const signal = AbortSignal.any([shutdown.signal, AbortSignal.timeout(READ_BUDGET_MS)]);
     signal.throwIfAborted(); // stopped while claiming: no read may start, nobody would handle its failure
     if (previous === null) {
+      if (publishDevBoard) return "standby"; // Dev's read is no visitor's cache: a second one is only load
       // Each process answers Home from its own copy, so each keeps one: without this read, the first visitor
       // after a quiet spell waits for a whole build. The fleet's shared read lets the processes use one build.
       await untilAborted(read(), signal);
@@ -100,6 +110,8 @@ export function createHomeLanesPublisher(options: Readonly<{
     // (`DATABASE_STATEMENT_TIMEOUT_MS`, 8 s by default), well inside the budget.
     const board = await untilAborted(read(), signal);
     if (!visible()) return "disabled";
+    const ttl = publishDevBoard ? devTtlOf(board, now()) : HOME_LANES_FRESH_MS;
+    if (!Number.isSafeInteger(ttl) || ttl <= 0) return "delayed";
     const clockMs = board.clock_ms;
     const lanes = homeLanesOf({ [APP_HOME_LAUNCHES_WINDOW]: board }, clockMs);
     // Validate what crosses to the hints processes: they refuse anything else.
@@ -108,13 +120,16 @@ export function createHomeLanesPublisher(options: Readonly<{
     if (Buffer.byteLength(wire) > HOME_LANES_SNAPSHOT_MAX_BYTES) throw new RangeError("Home lanes exceed their bound.");
     // Numbers' times (`t`, the pass's clock for an unpriced coin) stay out, so unchanged lanes are unchanged.
     const digest = createHash("sha256").update(JSON.stringify(lanes, (name, value: unknown) => name === "t" && typeof value === "number" ? undefined : value)).digest("hex");
-    const devBoard = publishDevBoard ? devBoardOf(board, now()) : null;
+    const devBoard = publishDevBoard ? devBoardOf(board) : null;
     const result = await publish(
       redis,
-      [lease, state, key, ...(devBoard ? [devHomeBoardKey(namespace)] : [])],
-      [holder, previous, String(revision), digest, wire, String(HOME_LANES_FRESH_MS), ...(devBoard ?? [])],
+      [lease, state, key, ...(devBoard === null ? [] : [devHomeBoardKey(namespace)])],
+      [
+        holder, previous, String(revision), digest, wire, String(ttl),
+        ...(publishDevBoard ? [String(board.as_of.checkpoint), String(clockMs)] : []), ...(devBoard === null ? [] : [devBoard]),
+      ],
     );
-    if (result === "published" || result === "unchanged" || result === "lost_lease") return result;
+    if (result === "published" || result === "unchanged" || result === "lost_lease" || result === "regressed") return result;
     throw new Error("Invalid lanes publication outcome.");
   }
 

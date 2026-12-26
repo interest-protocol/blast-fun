@@ -166,15 +166,12 @@ From then on do not roll the API back past this change, not even with names
 paused: the old one shows a refund of 1 SUI as 1,000 USDC. Pause names and fix
 forward instead.
 
-### Before the next dev-to-main release
+### The bridge-out migration's two names
 
 Production recorded the Mayan bridge-out change as main's
 `0174_mayan_bridge_out`; dev carries the same change as
-`0175_mayan_bridge_out`, which production has never recorded. Once names
-(or promoted spots) are sold, running dev's 0175 on production fails: its
-reservation constraints end at `bridge_out` and Postgres checks them against
-the `coin_name` and `promote` rows. The release must reconcile the two before
-it migrates production, for example by recording 0175 in production's
-`mission_control_schema_migrations` with dev's checksum, with the owner's
-sign-off. `0221_sponsor_intents_restate` (dev) restores the full intent list
-after 0175 wherever 0175 does run.
+`0175_mayan_bridge_out`. `migrateDatabase` runs it once and records the
+other name without running it, so production never puts back dev's older
+intent list, which would refuse the sold `coin_name` and `promote` rows.
+`0221_sponsor_intents_restate` (dev) restates the full list on every
+database.

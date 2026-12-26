@@ -525,6 +525,36 @@ test("presale release gate records are append-only, even for the table owner: a 
   }
 });
 
+test("the bridge-out change runs once under either of its names, and keeps the reservations sold since", { skip }, async () => {
+  assert.ok(databaseUrl);
+  const owner = createPool(databaseUrl);
+  try {
+    await migrateDatabase(owner);
+    await owner.query(`INSERT INTO presale_sponsor_reservations (privy_did, sender, presale_id, intent, gas_budget, expires_at, pool_deadline)
+      SELECT 'did:privy:both-names', '0x' || repeat('74', 32), NULL, intent, 2000000, now() + interval '2 minutes', now() + interval '5 seconds'
+      FROM unnest(ARRAY['promote', 'coin_name']) AS intent`);
+    // main's history: 0174 ran, dev's 0175 and 0221 did not. Then dev's: only main's 0174 is missing.
+    for (const missing of [["0175_mayan_bridge_out", "0221_sponsor_intents_restate"], ["0174_mayan_bridge_out"]]) {
+      await owner.query("DELETE FROM mission_control_schema_migrations WHERE name = ANY($1)", [missing]);
+      assert.deepEqual(await migrateDatabase(owner), missing);
+    }
+    const kept = await owner.query("SELECT intent FROM presale_sponsor_reservations WHERE privy_did = 'did:privy:both-names' ORDER BY 1");
+    assert.deepEqual(kept.rows, [{ intent: "coin_name" }, { intent: "promote" }]);
+  } finally {
+    await owner.end();
+  }
+});
+
+test("a read-only pool refuses a write from the connection's start", { skip }, async () => {
+  assert.ok(databaseUrl);
+  const pool = createRuntimePool(databaseUrl, { ...settings, readOnly: true });
+  try {
+    await assert.rejects(pool.query("CREATE TABLE refused (id int)"), { code: "25006" });
+  } finally {
+    await pool.end();
+  }
+});
+
 test("prepared autocommit reads reuse plans, isolate parameters, and retain timeout/read-only guards", { skip }, async () => {
   assert.ok(databaseUrl);
   const pool = createRuntimePool(databaseUrl, { ...settings, max: 1, statementTimeoutMs: 100 });

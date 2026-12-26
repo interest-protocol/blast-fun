@@ -126,6 +126,8 @@ export function createRuntimePool(
     // Neon's pooler has no free server connection it queues the query first,
     // so a client-side limit keeps a queued request from hanging for minutes.
     query_timeout: settings.queryTimeoutMs ?? settings.statementTimeoutMs + 2_000,
+    // Applied as the connection starts, before any work. Not in the URL: a Render URL may only carry `sslmode`.
+    ...(settings.readOnly && { options: "-c default_transaction_read_only=on" }),
   });
   transactionTimeouts.set(pool, {
     idleInTransactionMs: settings.idleInTransactionMs,

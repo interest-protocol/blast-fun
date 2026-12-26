@@ -50,6 +50,7 @@ import { promotionEligibility } from "@blast/server/modules/social/promotions/el
 import { compareDecimal } from "@blast/core/modules/social/items/decimal.ts";
 import { homeRankSnapshotKey, homeRankSnapshotSchema } from "@blast/core/modules/social/contracts/home-rank.ts";
 import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { homeLanesSnapshotKey } from "@blast/core/modules/social/contracts/home-lanes-wire.ts";
 import { SOCIAL_FEED_DELAYED_LAG_MS } from "@blast/core/modules/social/contracts/feed.ts";
 import { boundedTransactionRead } from "./bounded-read.ts";
 import { createHomeLanesPublisher, devHomeBoardKey } from "./lanes-publisher.ts";
@@ -589,7 +590,9 @@ test("the publishers also keep Dev's whole Launches board and first Trending pag
     await withFixture(async ({ replicaPool, publishedHome, now }) => {
       const board = await publishedHome("24h");
       let wall = board.clock_ms;
-      const lanes = createHomeLanesPublisher({ redis, namespace, visible: () => true, publishDevBoard: true, now: () => wall, read: async () => board });
+      let source = board;
+      const lanesKey = homeLanesSnapshotKey(namespace);
+      const lanes = createHomeLanesPublisher({ redis, namespace, visible: () => true, publishDevBoard: true, now: () => wall, read: async () => source });
       let withSeed = true;
       const rank = createHomeRankPublisher({ redis, namespace, visible: () => true, now: () => now, read: () =>
         withTransaction(replicaPool, async (tx) => {
@@ -610,10 +613,17 @@ test("the publishers also keep Dev's whole Launches board and first Trending pag
         assert.equal(await lanes.tick(), "published");
         const wire = await redis.execute(["GET", boardKey]);
         assert.deepEqual(JSON.parse(String(wire)), JSON.parse(JSON.stringify(appHomeSchema.parse(board))));
-        await redis.execute(["PEXPIRE", boardKey, "500"]);
+        const other = createHomeLanesPublisher({ redis, namespace, visible: () => true, publishDevBoard: true, read: () => assert.fail("a standby reads nothing") });
+        assert.equal(await other.tick(), "standby");
+        await other.stop();
+        const shorten = () => Promise.all([boardKey, lanesKey].map((key) => redis.execute(["PEXPIRE", key, "500"])));
+        await shorten();
+        source = { ...board, as_of: { ...board.as_of, checkpoint: board.as_of.checkpoint - 1 } };
+        assert.equal(await lanes.tick(), "regressed");
+        source = board;
         wall = board.as_of.timestamp_ms + SOCIAL_FEED_DELAYED_LAG_MS + 1;
-        await lanes.tick();
-        assert.ok(await ttlOf(boardKey) <= 500, "a late board is not renewed");
+        assert.equal(await lanes.tick(), "delayed");
+        for (const key of [boardKey, lanesKey]) assert.ok(await ttlOf(key) <= 500, "an older or late board renews nothing");
 
         assert.equal(await rank.tick(), "published");
         const seed = async (withVolume: boolean) =>

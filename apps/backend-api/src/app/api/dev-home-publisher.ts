@@ -140,8 +140,6 @@ export function devHomePublisherUrl(environment: Environment): URL | undefined {
   ) {
     throw new Error("The Dev Home publisher requires a TLS-verified blast_reader URL.");
   }
-  // The driver applies this default at connection startup, before any work.
-  url.searchParams.set("options", "-c default_transaction_read_only=on");
   return url;
 }
 
@@ -230,6 +228,7 @@ export function onePassAtATime(
 
 const PUBLISHER_POOL_SETTINGS = {
   max: 1,
+  readOnly: true,
   connectionTimeoutMs: 1_500,
   idleTimeoutMs: 8_000,
   idleInTransactionMs: 4_000,
@@ -250,6 +249,9 @@ export function openDevTrendingSeedReader(url: URL, createPool = createRuntimePo
       includeTraderStats: true,
       includePastLine: true,
       includeRecentVolume: true,
+      includeDexHour: true,
+      includePoolLiquidity: true,
+      includeCurveLiquidity: true,
       boundedRead,
       holderHealth,
     }),

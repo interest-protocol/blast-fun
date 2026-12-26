@@ -16,7 +16,11 @@ import {
   socialHomePath,
   withHomeDiscoverDetails,
 } from "@blast/core/modules/social/contracts/home.ts";
-import { HOME_TRENDING_SEED_QUERY } from "@blast/core/modules/social/contracts/home-trending-seed.ts";
+import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
+import {
+  HOME_TRENDING_SEED_QUERY,
+  isLiveTrendingSeed,
+} from "@blast/core/modules/social/contracts/home-trending-seed.ts";
 import {
   onePassAtATime,
   PublisherBusyError,
@@ -184,6 +188,41 @@ test("the published board answers the exact live Launches read, from a server re
   // Trending's browser reads keep Dev's own read; only its server render takes the seed.
   assert.equal(servesDevHomeSnapshot("trending", trending, proof("ssr-read"), "dev"), true);
   assert.equal(servesDevHomeSnapshot("trending", trending, proof("browser"), "dev"), false);
+  // Each copy answers its own request, and no other filter takes either.
+  assert.equal(
+    isLiveTrendingSeed(trending, true),
+    true,
+    "the site asks for the five-minute volume",
+  );
+  assert.equal(isLiveTrendingSeed(trending), false);
+  const plain = new URL(trending);
+  plain.searchParams.delete("recent_volume");
+  assert.deepEqual([isLiveTrendingSeed(plain), isLiveTrendingSeed(plain, true)], [true, false]);
+  for (const base of [trending, plain]) {
+    for (const [name, value] of [
+      ["community_only", "1"],
+      ["sort", "trending"],
+      ["unknown", "1"],
+    ] as const) {
+      const other = new URL(base);
+      other.searchParams.append(name, value);
+      assert.equal(servesDevHomeSnapshot("trending", other, proof("ssr-read"), "dev"), false, name);
+    }
+  }
+});
+
+test("the publisher's real pools accept a Render URL and stay read-only", async () => {
+  const url = new URL(
+    "postgresql://blast_reader:fixture@dpg-test-a.virginia-postgres.render.com:5432/market?sslmode=verify-full",
+  );
+  const options: unknown[] = [];
+  const source = openDevHomePublisherSource(url, (...args) => {
+    const pool = createRuntimePool(...args);
+    options.push(pool.options.options);
+    return pool;
+  });
+  await source?.close();
+  assert.deepEqual(options, Array(2).fill("-c default_transaction_read_only=on"));
 });
 
 const publisherUrl = new URL("postgresql://publisher.invalid/published");

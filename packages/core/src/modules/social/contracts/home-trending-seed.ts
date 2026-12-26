@@ -11,6 +11,8 @@ const trendingPath = new URL(
   withHomeDiscoverDetails(socialHomePath(HOME_TRENDING_SEED_QUERY)),
   "https://dev.blast.fun",
 );
+// Each copy of the page is matched by whether the request asks for the five-minute volume.
+trendingPath.searchParams.delete(HOME_RECENT_VOLUME_PARAM);
 
 /** Match the exact 24-hour document request. Opt-ins must have their own publisher keys. */
 export function isLiveTrendingSeed(url: URL, recentVolume = false, hideZeroTrades = false): boolean {

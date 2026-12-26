@@ -580,12 +580,11 @@ const devPublisherEnvironment = {
   BLAST_DEV_HOME_PUBLISHER_DATABASE_URL: devPublisherSource,
 };
 
-test("the optional publisher source opens only in Dev and requires a read-only session", () => {
+test("the optional publisher source opens only in Dev, with its URL unchanged", () => {
   assert.equal(devHomePublisherUrl({}), undefined);
   const url = devHomePublisherUrl(devPublisherEnvironment);
   assert.equal(url?.username, "blast_reader");
-  assert.equal(url?.searchParams.get("sslmode"), "verify-full");
-  assert.equal(url?.searchParams.get("options"), "-c default_transaction_read_only=on");
+  assert.equal(url?.href, devPublisherSource);
   assert.throws(
     () =>
       devHomePublisherUrl({ ...devPublisherEnvironment, BLAST_DEPLOYMENT_TARGET: "production" }),
