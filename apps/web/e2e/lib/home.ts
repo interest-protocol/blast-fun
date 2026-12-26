@@ -500,11 +500,15 @@ export async function waitForDesktopToolbar(page: Page) {
 }
 
 /** Waits until `check` holds; `what` names it when it never does. */
-/** Swap from the computer's menu, or by its key in a build whose menu holds the trade page instead. */
-export async function openDesktopSwap(page: Page): Promise<void> {
-  const button = page.getByRole("navigation", { name: "Primary" }).getByRole("button", { name: /^Swap/ });
-  if (await button.isVisible()) return button.click();
-  await page.locator("body").press("s");
+/** Swap from the menu. In a build whose menus hold the trade page instead, a computer has its key and a phone its Portfolio. */
+export async function openSwap(page: Page): Promise<void> {
+  const desktop = await page.getByRole("navigation", { name: "Primary" }).isVisible();
+  const inMenu = page.getByRole("navigation", { name: desktop ? "Primary" : "Main" }).getByRole("button", { name: /^Swap/ }).filter({ visible: true });
+  if (await inMenu.count()) return inMenu.click();
+  if (desktop) return page.locator("body").press("s");
+  await page.locator(".mp").first().click();
+  await page.locator("#wl-sheet").getByRole("button", { name: "Swap", exact: true }).click();
+  await page.locator("#wl-sheet").waitFor({ state: "hidden" });
 }
 
 export async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {

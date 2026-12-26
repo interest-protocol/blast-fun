@@ -7,26 +7,23 @@ import { test } from "node:test";
 
 import type { Locator, Page } from "playwright-core";
 
-import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openDesktopSwap, openHome, passDoubleTap, readLeastOut, swipe, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
+import { CURVE_COIN, eventually, expectTradeReceipt, leastOut, openSwap, openHome, passDoubleTap, readLeastOut, swipe, typeSlippage, waitForPress, type Home } from "../lib/home.ts";
 import { STUB_URL, stub } from "../lib/stub.ts";
 import { COINS, launchIdOf, POOL_COIN } from "../stub/board.ts";
 
-const swapTab = (page: import("playwright-core").Page) => page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Swap" });
-
-test("phone: the tab bar's Swap opens the swap sheet on V2 Home", async (t) => {
+test("phone: Swap opens the swap sheet on V2 Home", async (t) => {
   const home = await openHome(t, { frame: "phone", signedIn: true });
   await home.row("MOON").waitFor();
   await home.expectNoDialog();
 
   await waitForPress(home.page);
-  await swapTab(home.page).click();
+  await openSwap(home.page);
   const sheet = home.page.getByRole("dialog").filter({ visible: true }).first();
   await sheet.waitFor({ timeout: 15_000 });
   assert.match(await sheet.innerText(), /SUI/, "the sheet opens on the plain SUI swap");
 });
 
 const SUI = "0x2::sui::SUI";
-const rail = (page: Page) => page.getByRole("navigation", { name: "Primary" });
 const swapDialog = (page: Page) => page.getByRole("dialog").filter({ visible: true }).first();
 const sameType = (a: string, b: string) => a.replace(/^0x0*/, "") === b.replace(/^0x0*/, "");
 
@@ -35,8 +32,7 @@ async function swapFor(home: Home, symbol: string, beforeReceive?: (dialog: Retu
   const { page } = home;
   await home.row(symbol).waitFor();
   await waitForPress(page);
-  if (await rail(page).isVisible()) await openDesktopSwap(page);
-  else await swapTab(page).click();
+  await openSwap(page);
   const dialog = swapDialog(page);
   await dialog.getByRole("heading", { name: "Swap" }).waitFor({ timeout: 15_000 });
   await beforeReceive?.(dialog);
@@ -65,7 +61,7 @@ test("desktop: Swap opens from the rail, a cash row in the portfolio and key S",
     await page.locator("[role=dialog]").filter({ visible: true }).first().waitFor({ state: "hidden" });
     await home.expectNoDialog();
   };
-  await openDesktopSwap(page);
+  await openSwap(page);
   await heading().waitFor({ timeout: 15_000 });
   await closed();
 
@@ -441,7 +437,7 @@ test("desktop: a curve Swap receipt arrives after closing and reopening the dial
     ]);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
-    await openDesktopSwap(page);
+    await openSwap(page);
     await dialog.getByRole("heading", { name: "Swap" }).waitFor();
   } finally {
     resume.resolve();
@@ -469,7 +465,7 @@ test("desktop: signed out, Swap opens sign-in", async (t) => {
   // Before the session is known, Swap opens its window: a trader who is signed in does not wait for that.
   await waitForPress(home.page);
   await home.page.locator('[data-header-account="guest"]').waitFor({ timeout: 30_000 });
-  await openDesktopSwap(home.page);
+  await openSwap(home.page);
   // The sign-in sheet with a Privy session, else the sign-in page: both head "Join Blast".
   await home.page.getByRole("heading", { name: "Join Blast" }).waitFor();
   assert.deepEqual(home.wallet.requests(), []);

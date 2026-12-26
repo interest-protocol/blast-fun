@@ -12,7 +12,7 @@ import type { Locator, Page, Request } from "playwright-core";
 
 import { FEEL_SOUND_KEY } from "../../src/components/blast-feel/feel-sound-pref.ts";
 import { APP_HOME_PREFS_COOKIE } from "../../src/components/social/app-home/app-home-model.ts";
-import { COINS, openDesktopSwap, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
+import { COINS, openSwap, openHome, waitForDesktopToolbar, waitForPress } from "../lib/home.ts";
 import { stub } from "../lib/stub.ts";
 import { poolOf } from "../stub/board.ts";
 
@@ -454,7 +454,7 @@ test("desktop: a huge ⚡ amount keeps the header in the window at the desktop b
   await assertEventually(() => actions.evaluate((box) => box.getBoundingClientRect().right <= window.innerWidth
     && document.documentElement.scrollWidth <= window.innerWidth), "the narrow header fits");
   assert.ok(await page.locator("[data-shell-dock]").evaluate(box => box.scrollWidth <= box.clientWidth), "the long preset fits the dock");
-  await openDesktopSwap(page);
+  await openSwap(page);
   await page.getByRole("dialog", { name: "Swap", exact: true }).waitFor();
 });
 
