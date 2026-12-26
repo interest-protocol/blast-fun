@@ -2,17 +2,17 @@
 
 import { useMemo, useState, type ReactNode } from "react";
 import { NO_VALUE } from "@blast/core/web/format.ts";
-import type { SocialPnl } from "@blast/core/web/contracts/pnl.ts";
+import type { PnlAsset } from "@blast/core/web/contracts/pnl.ts";
 import { CoinRow } from "../../CoinRow.tsx";
-import { DataList, ListSwitch, NoMatches, RowGain } from "../../DataList.tsx";
-import { EmptyState } from "../../EmptyState.tsx";
+import { DataList, NoMatches, type DataRowProps } from "../../DataList.tsx";
+import { SkeletonText } from "../../Skeleton.tsx";
 import { useListContent } from "../../list-restoration.ts";
 import { Delta, type DeltaDir } from "../../kit/Delta.tsx";
 import { KitButton } from "../../kit/KitButton.tsx";
 import type { DesktopPortfolioCoin } from "../home/desktop/DesktopPortfolio.tsx";
 import { amountWithReceived } from "../coin/holder-line.ts";
 import { rowFigure } from "./pnl-model.ts";
-import { assetPath, assetReturn, byResult } from "./trade-result.ts";
+import { assetPath, assetReturn, byResult, INCOMPLETE } from "./trade-result.ts";
 
 export type Position = DesktopPortfolioCoin & {
   usd: number | null;
@@ -23,12 +23,8 @@ export type Position = DesktopPortfolioCoin & {
   coinType?: string;
 };
 
-type Asset = SocialPnl["assets"][number];
-
 const PAGE = 20;
-const VIEWS = [{ value: "open", label: "Open" }, { value: "closed", label: "Closed" }] as const;
-type View = (typeof VIEWS)[number]["value"];
-const COLUMNS = { open: ["Coin", "Value · PnL"], closed: ["Coin", "PnL"] } as const;
+const COLUMNS = ["Coin", "Value · PnL", "PnL"] as const;
 const SIGN: Readonly<Record<DeltaDir, string>> = { up: "+", down: "−", flat: "" };
 
 function matching<T extends Readonly<{ symbol: string; name?: string }>>(rows: readonly T[], query: string) {
@@ -42,120 +38,108 @@ function split(coins: readonly Position[]) {
   return { big, small: coins.filter(coin => coin.small) };
 }
 
-/**
- * A coin they no longer hold. A tracked amount is capped at the current holding, so a zero needs a
- * reconciled coin before it proves an exit, even when another coin has missing history.
- */
-function sold(asset: Asset) {
-  return asset.tracked_balance === "0" && asset.unrealized_usd === "0.00" && asset.total_usd !== null;
+/** The coin's whole PnL. A dash keeps its line when it is not known. */
+function gainOf({ gain, gainMissing, ...coin }: Position, pending: boolean): NonNullable<DataRowProps["result"]> {
+  const under = coin.value || quantity(coin);
+  if (gain) return { under, usd: <Delta digits dir={gain.dir} text={SIGN[gain.dir] + gain.amount} />, pct: gain.pct ? <Delta digits dir={gain.dir} text={gain.pct} /> : undefined };
+  if (pending && !gainMissing?.text) return { under, usd: <SkeletonText>+00.0%</SkeletonText> };
+  return { under, missing: true, usd: <span title={gainMissing?.note}>{gainMissing?.text ?? NO_VALUE}</span> };
 }
 
-/** The gain under the value, moving with the price. A dash keeps its line when the cost is not known. */
-function Gain({ coin }: Readonly<{ coin: Position }>) {
-  const { gain } = coin;
-  const usd = gain ? SIGN[gain.dir] + gain.amount : null;
-  if (gain && usd) {
-    return <RowGain usd={<Delta digits dir={gain.dir} text={usd} />} pct={gain.pct ? <Delta digits dir={gain.dir} text={gain.pct} /> : null} />;
-  }
-  return <span title={coin.gainMissing?.note}>{coin.gainMissing?.text ?? NO_VALUE}</span>;
-}
-
-function OpenRow({ coin, action, onOpen }: Readonly<{ coin: Position; action?: ReactNode; onOpen?: (coin: Position) => void }>) {
+function HeldRow({ coin, action, card, onOpen, pending }: Readonly<{ coin: Position; action?: ReactNode; card?: ReactNode; onOpen?: (coin: Position) => void; pending: boolean }>) {
   return <CoinRow
     action={action}
+    beside={card}
     coin={{ type: coin.coinType, symbol: coin.symbol, icon: coin.logo, name: coin.name, verified: coin.verified, key: coin.toneKey ?? coin.key }}
     href={coin.href}
-    note={<Gain coin={coin} />}
     onOpen={onOpen && (() => onOpen(coin))}
+    result={gainOf(coin, pending)}
     sub={quantity(coin)}
     value={coin.value || NO_VALUE}
   />;
 }
 
 /** How much they hold and how much of it was sent, without the ticker the row already leads with. */
-function quantity({ amount, received, symbol }: Position) {
+function quantity({ amount, received, symbol }: Pick<Position, "amount" | "received" | "symbol">) {
   const count = (held: string) => held.endsWith(symbol) ? held.slice(0, -symbol.length).trim() : held;
   return amount && amountWithReceived(count(amount), received && count(received));
 }
 
-function ClosedRow({ asset, action }: Readonly<{ asset: Asset; action?: ReactNode }>) {
+/** A coin they no longer hold: the same columns, with "Sold" where a held coin has its value, once the record proves it. */
+function SoldRow({ asset, card }: Readonly<{ asset: PnlAsset; card?: ReactNode }>) {
   const { text, tone } = rowFigure(asset.total_usd);
-  const change = assetReturn(asset);
+  const known = asset.total_usd !== null;
   return <CoinRow
-    action={action}
+    beside={card}
     coin={{ type: asset.coin_type, symbol: asset.symbol, icon: asset.icon_url }}
     href={assetPath(asset)}
-    note={change}
     noteTone={tone}
-    sub={asset.invested_usd ? "Cost " + rowFigure(asset.invested_usd).text.replace("+", "") : "Sold out"}
-    tone={tone}
-    value={text}
+    result={known ? { under: "Sold", usd: text, pct: assetReturn(asset) ?? undefined } : { under: "Not held", missing: true, usd: <span title={INCOMPLETE.note}>{INCOMPLETE.text}</span> }}
+    sub={asset.invested_usd ? "Cost " + rowFigure(asset.invested_usd).text.replace("+", "") : undefined}
+    value={known ? "Sold" : "Not held"}
   />;
 }
 
-const NO_EXITS = <EmptyState compact title="No closed positions" />;
-
-type ListState = Readonly<{ view: View; query: string; shown: number }>;
-const START: ListState = { view: "open", query: "", shown: PAGE };
+type ListState = Readonly<{ query: string; shown: number }>;
+const START: ListState = { query: "", shown: PAGE };
+type Row = Readonly<{ key: string; held: Position; sold?: never } | { key: string; sold: PnlAsset; held?: never }>;
 
 type ListProps = Readonly<{
   coins: readonly Position[];
-  /** Every coin traded since launch with its result: the ones no longer held are the Closed rows. */
-  closed?: readonly Asset[];
+  /** The coins they sold out of, with what each made. They follow the held ones, best first. */
+  sold?: readonly PnlAsset[];
   pending?: boolean;
-  /** Sell on your rows, the PnL card on someone else's. */
+  /** The trading record is still being read: the held coins stand, their PnL is on its way. */
+  resultsPending?: boolean;
+  /** Sell, on your rows. */
   action?: (coin: Position) => ReactNode;
-  closedAction?: (asset: Asset) => ReactNode;
-  /** The trading record is still being read, which is all that Closed waits for. */
-  closedPending?: boolean;
-  closedEmpty?: ReactNode;
+  /** The coin's PnL card, one press from its row. */
+  card?: (coinType: string) => ReactNode;
   /** Opens a position's sheet from its row (yours). */
   onOpen?: (coin: Position) => void;
   empty: ReactNode;
+  /** Under the rows, when their PnL could not be read. */
+  notice?: ReactNode;
   hideSmallBalances: boolean;
   onHideSmallBalancesChange: (hidden: boolean) => void;
 }>;
 
 /** "Show more", and the small balances kept out of the way. */
-function End({ more, dust, folded, onFold }: Readonly<{ more?: () => void; dust: number; folded: boolean; onFold: (hidden: boolean) => void }>) {
+function End({ more, dust, folded, onFold, notice }: Readonly<{ more?: () => void; dust: number; folded: boolean; onFold: (hidden: boolean) => void; notice?: ReactNode }>) {
   return <>
+    {notice}
     {more ? <KitButton onClick={more} size="sm" variant="line">Show more</KitButton> : null}
     {dust ? <KitButton onClick={() => onFold(!folded)} size="sm" variant="text">{folded ? "Show" : "Hide"} {dust} small</KitButton> : null}
   </>;
 }
 
-/** What someone holds and what they sold out of, in one frame: the switch moves nothing under it. */
-export function PositionList({ coins, closed = [], pending = false, action, closedAction, closedPending = false, closedEmpty = NO_EXITS, onOpen, empty, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
-  const [{ view, query, shown }, set] = useState(START);
-  const change = (next: Partial<ListState>) => set(current => ({ ...current, shown: PAGE, ...next }));
-  useListContent("profile:positions", { view, shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
+/** Every coin they traded or hold, each with its whole PnL: what they hold first, then what they sold out of. */
+export function PositionList({ coins, sold = [], pending = false, resultsPending = false, action, card, onOpen, empty, notice, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
+  const [{ query, shown }, set] = useState(START);
+  useListContent("profile:positions", { shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
   const searching = Boolean(query.trim());
   const { big, small } = useMemo(() => split(matching(coins, query)), [coins, query]);
-  const gone = useMemo(() => closed.filter(sold), [closed]);
-  const exits = useMemo(() => byResult(matching(gone, query)), [gone, query]);
-  /** `all` is what a search looks through. With nothing there, the reason stands, whatever was typed. */
-  const list = (all: readonly unknown[], total: number, dust: number, none: ReactNode, pending: boolean) => ({
-    label: "Positions",
-    columns: COLUMNS[view],
-    // Kept whether or not a row has one, so no figure moves between Open and Closed, or as rows arrive.
-    action: Boolean(action),
-    pending,
-    search: { placeholder: "Search positions", value: query, onChange: pending ? undefined : (text: string) => change({ query: text }) },
-    filter: <ListSwitch aria-label="Positions shown" items={VIEWS} value={view} onValueChange={next => change({ view: next })} />,
-    empty: searching && all.length ? <NoMatches what="positions" onClear={() => change({ query: "" })} /> : none,
-    end: total > shown || dust ? <End dust={dust} folded={folded} more={total > shown ? () => set({ view, query, shown: shown + PAGE }) : undefined} onFold={onHideSmallBalancesChange} /> : undefined,
-  });
-  if (view === "closed") return <DataList {...list(gone, exits.length, 0, closedEmpty, closedPending)}
-    items={exits.slice(0, shown)} itemKey={asset => asset.coin_type} row={asset => <ClosedRow action={closedAction?.(asset)} asset={asset} />} />;
-  // A search looks through everything held, small balances too.
+  const exits = useMemo(() => { const found = matching(sold, query); return [...byResult(found), ...found.filter(asset => asset.total_usd === null)]; }, [sold, query]);
+  // A search looks through everything, small balances too.
   const held = folded && !searching ? big : [...big, ...small];
-  return <DataList {...list(coins, held.length, searching ? 0 : small.length, empty, pending)}
-    items={held.slice(0, shown)} itemKey={coin => coin.key} row={coin => <OpenRow action={action?.(coin)} coin={coin} onOpen={onOpen} />} />;
+  const rows: Row[] = [...held.map(coin => ({ key: coin.key, held: coin })), ...exits.map(asset => ({ key: asset.coin_type, sold: asset }))];
+  const dust = searching ? 0 : small.length;
+  const more = rows.length > shown ? () => set({ query, shown: shown + PAGE }) : undefined;
+  return <DataList
+    action={Boolean(action)}
+    columns={COLUMNS}
+    empty={searching && (coins.length || sold.length) ? <NoMatches what="positions" onClear={() => set(START)} /> : empty}
+    end={more || dust || (notice && rows.length) ? <End dust={dust} folded={folded} more={more} notice={notice} onFold={onHideSmallBalancesChange} /> : undefined}
+    itemKey={row => row.key}
+    items={rows.slice(0, shown)}
+    label="Positions"
+    pending={pending}
+    row={row => row.held ? <HeldRow action={action?.(row.held)} card={card?.(row.key)} coin={row.held} onOpen={onOpen} pending={resultsPending} /> : <SoldRow asset={row.sold} card={card?.(row.key)} />}
+    search={{ placeholder: "Search positions", value: query, onChange: pending ? undefined : text => set({ query: text, shown: PAGE }) }}
+  />;
 }
 
 /** The same frame before the first read. */
 export function PositionListSkeleton({ action = false }: Readonly<{ action?: boolean }>) {
-  return <DataList action={action} columns={COLUMNS.open} items={[]} itemKey={String} label="Positions" pending row={() => null}
-    search={{ placeholder: "Search positions" }}
-    filter={<ListSwitch aria-label="Positions shown" disabled items={VIEWS} value="open" onValueChange={() => {}} />} />;
+  return <DataList action={action} columns={COLUMNS} items={[]} itemKey={String} label="Positions" pending row={() => null} search={{ placeholder: "Search positions" }} />;
 }

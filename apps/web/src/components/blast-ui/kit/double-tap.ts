@@ -19,3 +19,28 @@ export function isSecondTap(beganAt: number): boolean {
 export function guardDoubleTap({ nativeEvent }: Pick<MouseEvent, "nativeEvent">): void {
   lastClickAt = nativeEvent.timeStamp;
 }
+
+/** A finger lands this close to where it was a moment ago, in px. */
+const SAME_PLACE_PX = 24;
+
+/**
+ * For a sheet of rows that opens under the finger: the second tap of the double tap that opened it chooses no row. A tap
+ * anywhere else on it counts at once, and so do keys and a screen reader (`detail` 0). Returns the way to stop.
+ */
+export function ignoreSecondTapIn(sheet: string): () => void {
+  let first: Readonly<{ x: number; y: number; at: number }> | null = null;
+  const onClick = (event: globalThis.MouseEvent) => {
+    if (event.detail === 0 || !(event.target instanceof Element)) return;
+    const { clientX: x, clientY: y, timeStamp: at } = event;
+    if (!event.target.closest(sheet)) {
+      first = { x, y, at };
+      return;
+    }
+    if (first && at - first.at < DOUBLE_TAP_MS && Math.hypot(x - first.x, y - first.y) <= SAME_PLACE_PX) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  document.addEventListener("click", onClick, true);
+  return () => document.removeEventListener("click", onClick, true);
+}

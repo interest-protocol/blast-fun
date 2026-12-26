@@ -159,6 +159,7 @@ function CrStandardIn(props: CrInProps) {
         onChange={(event) => changeField(event.currentTarget, props, textual ? event.currentTarget.value : decimalText(event), raw => { if (!textual) setTyping(raw); })}
         {...(textual ? {} : amountTransfers(props, setTyping))}
         {...fieldTypingAttributes(textual, props.placeholder)}
+        {...(type === "sym" ? { autoCapitalize: "characters", autoCorrect: "off", spellCheck: false } : {})}
         size={props.size}
         value={text}
       />

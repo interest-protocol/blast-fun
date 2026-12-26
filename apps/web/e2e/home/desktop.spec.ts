@@ -597,7 +597,7 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   assert.equal(await page.getByRole("link", { name: "Launch", exact: true }).getAttribute("href"), "/launch");
   // A guest ends on Sign in in the header, never on the account skeleton.
   const account = page.locator('[data-header-account="guest"]:visible');
-  await account.getByRole("button", { name: "Sign in", exact: true }).waitFor({ timeout: 30_000 });
+  await account.getByRole("link", { name: "Sign in", exact: true }).waitFor({ timeout: 30_000 });
   assert.equal(await account.getAttribute("data-header-account"), "guest");
   assert.equal(await account.locator("[data-header-wallet], [data-header-profile]").count(), 0, "no account skeleton is left beside Sign in");
 
@@ -606,7 +606,7 @@ test("desktop: guests can use Hotkeys and Theme from settings and Feedback from 
   await page.getByRole("menuitem", { name: "Theme", exact: true }).click();
   await page.getByRole("button", { name: "Night Owl", exact: true }).click();
   await page.keyboard.press("Escape");
-  const signIn = account.getByRole("button", { name: "Sign in", exact: true });
+  const signIn = account.getByRole("link", { name: "Sign in", exact: true });
   const launch = dock.getByRole("link", { name: "Launch", exact: true });
   const paint = (button: Locator) => button.evaluate((element) => {
     const css = getComputedStyle(element);

@@ -196,5 +196,12 @@
 }
 
 .lead a[aria-label="Blast home"] { display:inline-flex; align-items:center; height:44px; color:var(--pink); }
-.lead a[aria-label="Blast home"] svg { width:2rem; height:1.5rem; }
+.lead a[aria-label="Blast home"] svg { width:2rem; height:1.5rem; overflow:visible; }
+/* Blast mode takes the helmet off its bolt, and puts it back on. Both stay in the logo's own box, and a change halfway
+   turns round from where it is. Under reduced motion the kit's rule keeps only the fades. */
+.lead a[aria-label="Blast home"] [data-part] { transform-box: fill-box; transform-origin: center; }
+.lead a[aria-label="Blast home"] [data-part="helmet"] { transition: transform .32s cubic-bezier(.34, 1.4, .64, 1), opacity .16s var(--ease-std); }
+.lead a[aria-label="Blast home"] [data-part="bolt"] { opacity: 0; transition: transform .26s var(--ease-std), opacity .12s linear .1s; }
+.lead a[data-blast-mode] [data-part="helmet"] { opacity: 0; transform: translateY(-60%) rotate(-14deg); transition: transform .36s var(--ease-std), opacity .2s linear; }
+.lead a[data-blast-mode] [data-part="bolt"] { opacity: 1; transform: scale(2.1); transition: transform .42s cubic-bezier(.34, 1.56, .64, 1), opacity .06s linear; }
 .bar .in { padding-top:.5rem; }

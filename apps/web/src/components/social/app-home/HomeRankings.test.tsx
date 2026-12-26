@@ -110,6 +110,27 @@ test("a press on a Top 10 card held under the mouse hands its coin, with the fig
   assert.equal(document.querySelector("output")?.textContent, "Sudeng 0x5::c::HIPPO 27");
 });
 
+test("an update draws only the Top 10 card whose words changed, in Blast mode too", async (t) => {
+  const { card, draw, read, settle } = await strip(t, [moved("BLUB", 160, 141), moved("HIPPO", 150, 9)]);
+  // React hands an element new props each time its component draws, changed or not.
+  const link = (rank: number) => {
+    const element = card(rank).querySelector("a")!;
+    return (element as unknown as Record<string, unknown>)[Object.keys(element).find((name) => name.startsWith("__reactProps$"))!];
+  };
+  for (const ctx of [undefined, trades().ctx]) {
+    read([moved("BLUB", 160, 141), moved("HIPPO", 150, 9)]);
+    await settle();
+    await draw(ctx);
+    const before = [link(1), link(2)];
+    await draw(ctx && { ...ctx, quickSell: (row) => ctx.quickSell(row) });
+    read([moved("BLUB", 160, 141), moved("HIPPO", 150, 10)]);
+    await settle();
+    assert.match(card(2).textContent ?? "", /10 trades/);
+    assert.equal(link(1), before[0], "the same words");
+    assert.notEqual(link(2), before[1]);
+  }
+});
+
 /** What a press on a card trades with: 2 SUI from a wallet that has them, and a wallet that holds every coin. */
 function trades() {
   const sent: string[] = [];

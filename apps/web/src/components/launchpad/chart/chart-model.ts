@@ -243,9 +243,12 @@ export function candleGaps(page: ChartCandlePage): CandleGap[] {
   });
 }
 
-/** The chart can render venue candles whose read only supplies total trade counts. */
+/**
+ * The chart can render venue candles whose read only supplies total trade counts. `lastTrade` is the trade the candle
+ * closed at, when it came live.
+ */
 export type ChartCandle = Pick<Candle, "bucketStart" | "open" | "high" | "low" | "close" | "volumeQuote" | "trades"> &
-  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd">>;
+  Partial<Pick<Candle, "buys" | "sells" | "volumeUsd">> & Readonly<{ lastTrade?: Pick<PoolTrade, "volumeUsd" | "quoteAmount"> }>;
 export type ChartCandlePage = Omit<PoolCandlePage, "candles" | "venue"> & Readonly<{ venue: string; candles: readonly ChartCandle[]; truncated?: boolean; liveTrades?: readonly PoolTrade[] }>;
 
 /** One source's chart: blast-infra's section, or loading before its first answer. */

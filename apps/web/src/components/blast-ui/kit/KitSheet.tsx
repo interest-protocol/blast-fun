@@ -18,6 +18,7 @@ import { BackButton } from "../PageBack.tsx";
 import { CloseIcon } from "../Icons.tsx";
 import { pressMenuOnce } from "../menu-keys.ts";
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
+import { ignoreSecondTapIn } from "./double-tap.ts";
 import styles from "./KitSheet.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
 
@@ -186,6 +187,8 @@ function followVisualViewport(node: HTMLDivElement | null) {
   if (node && window.visualViewport) return bindSheetViewport(node, window.visualViewport);
 }
 
+const MENU_SHEET = ".k-sheet.menu[role=menu]";
+
 /**
  * A phone menu drawn as the bottom sheet, for a list of places and settings: the scrim, handle and
  * pull-down of {@link KitSheet} with a menu's roles and arrow keys. Takes Base UI `Menu.Root` props; open
@@ -194,6 +197,8 @@ function followVisualViewport(node: HTMLDivElement | null) {
 export function KitMenuSheet({ actionsRef, ...props }: ComponentProps<typeof Menu.Root>) {
   const own = useRef<Menu.Root.Actions | null>(null);
   const actions = actionsRef ?? own;
+  // The sheet rises over whatever opened it: the bottom bar's tab, or Back in a sheet of its own.
+  useEffect(() => ignoreSecondTapIn(MENU_SHEET), []);
   return (
     <SheetActions value={actions}>
       <Menu.Root actionsRef={actions} {...props} />

@@ -347,3 +347,15 @@ test("hidden vesting balances never expose numeric text, titles or exact-balance
   await act(async () => row.click());
   assert.equal(picks[0]?.atoms, UNLISTED.atoms, "privacy changes presentation, not the selected coin balance");
 });
+
+test("the holders picker offers only the coins its list answers, with how many hold each, and says plainly when it has none", async (t) => {
+  const held = { ...publicPreferredCoins()[0]!, key: "pip", coinType: `0x${"c".repeat(64)}::pip::PIP`, symbol: "PIP", name: "Pip", holders: 1_204 };
+  const container = await mount(t, { current: null, wallet: [], pins: [], hidden: false, purpose: "holders", onPick: () => {}, listCoins: async (query) => (query === null ? [held] : []) });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  const options = [...container.querySelectorAll('[role="option"]')].map((option) => option.textContent);
+  assert.equal(options.length, 1);
+  assert.match(options[0]!, /PIP.*1,204holders/);
+  assert.equal(container.querySelector('[aria-label="Quick choices"]'), null, "no SUI or USDC to choose");
+  await search(container, `0x${"d".repeat(64)}::x::X`);
+  assert.match(container.textContent!, /We don’t have this coin’s holders\./);
+});

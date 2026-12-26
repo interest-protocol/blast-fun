@@ -55,7 +55,7 @@
     .wrap .phoneMenu nav:first-child {
       position: fixed;
       z-index: 35;
-      inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
+      inset-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px));
       bottom: calc(var(--shell-phone-nav-height, 0px) + .5rem);
       border-radius: var(--rd-toolbar);
       background: var(--home-control);

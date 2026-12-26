@@ -21,7 +21,6 @@
   "apps/web/src/components/social/commit/CommitPanel.swap.test.tsx",
   "apps/web/src/components/social/commit/CommitPending.test.tsx",
   "apps/web/src/components/social/commit/InlineCommit.test.tsx",
-  "apps/web/src/components/social/competitions/swap-competitions.test.tsx",
   "apps/web/src/components/social/create/CreateScreen.test.tsx",
   "apps/web/src/components/social/feed-query.test.tsx",
   "apps/web/src/components/social/launch-rewards/LaunchRewards.test.tsx",

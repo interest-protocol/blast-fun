@@ -13,7 +13,7 @@ import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.share
 import type { ReactElement } from "react";
 import type { ToastT } from "sonner";
 
-import { answers, DIGEST, presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { answers, DIGEST, early, presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
 import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("https://dev.blast.fun/");
@@ -281,6 +281,35 @@ for (const [late, checks] of [["by the next press", 0], ["only by a second check
     const next = await press();
     assert.equal(next.knownDigest, null);
     assert.notEqual(next.requestId, first.requestId);
+    await close();
+  });
+}
+
+for (const [how, result] of [["landed", sent()], ["failed", { status: "failed", message: "Withdrawals are paused.", digest: null }]] as const satisfies readonly (readonly [string, WithdrawResult])[]) {
+  test(`a withdrawal still on its way when its window closed is not sent beside itself, and once it has ${how} the next one goes`, async (t) => {
+    const answer = Promise.withResolvers<WithdrawResult>();
+    answers.push(() => answer.promise, sent, sent);
+    const { button, close, fill, press, text } = await withdrawal(t);
+    t.after(() => { early.on = false; });
+    early.on = true;
+    const first = await press();
+    early.on = false;
+    await close();
+    await fill();
+    const before = presses.length;
+    await waitFor(() => !isOff(button()), "the button");
+    await act(async () => button().click());
+    await waitFor(() => presses.length > before || /Your earlier withdrawal is still being sent, so nothing new was sent\./.test(text()), "an answer to the second press");
+    assert.equal(presses.length, before, "nothing was sent beside the first");
+    const amount = document.getElementById("ws-wd-amt") as HTMLInputElement;
+    const type = (value: string) => act(async () => { setInputValue(amount, value); amount.dispatchEvent(testEvent("input")); });
+    await type("2");
+    assert.notEqual((await press()).requestId, first.requestId, "another amount is another withdrawal");
+    await close();
+    await fill();
+    await act(async () => answer.resolve(result));
+    const next = await press();
+    assert.deepEqual([next.knownDigest, next.requestId === first.requestId], [null, false], "once it has ended, the next press is a new one");
     await close();
   });
 }

@@ -9,9 +9,9 @@
 
 /* The height is held so nothing jumps; the button of Swap and Withdraw stands on the bottom edge, as Trade's does, and the room goes above it.
    It is docked there (`TradeDock`), so it stays put when the form is taller than the sheet and a message comes with it. The dock brings the
-   sheet's bottom room and ground; what stands under it, a live competition or a wallet that did not load, brings its own. */
+   sheet's bottom room and ground; what stands under it, a wallet that did not load, brings its own. */
 [data-blast-ui] .sheet.sheet:has(> :is([data-coin-screen="trade"], [data-coin-screen="wd"]):not(.flow)) { padding-block-end: 0; background-color: var(--card); scroll-padding-block-end: 6rem; }
-.sheet > :is([data-coin-screen="trade"], [data-coin-screen="wd"]):not(.flow) > :is(aside, [role="alert"]):last-child { margin-block-end: 1rem; }
+.sheet > :is([data-coin-screen="trade"], [data-coin-screen="wd"]):not(.flow) > [role="alert"]:last-child { margin-block-end: 1rem; }
 .sheet > :is([data-coin-screen="trade"], [data-coin-screen="wd"]):not(.flow) { flex: 1 0 auto; }
 .sheet > [data-coin-screen="trade"] > :has(> [data-transaction-form]) { flex: 1 0 auto; display: grid; }
 .sheet > [data-coin-screen="wd"] > dl { margin-block-end: auto; }
@@ -344,45 +344,6 @@ button.tpChip.on { background: var(--chip); box-shadow: none; }
 .swapLoading > [aria-hidden="true"] { animation: coinsWait var(--t4) step-end; }
 @keyframes coinsWait { from { visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .swapLoading > [aria-hidden="true"] { animation: coinsWait var(--t4) step-end !important; } }
-
-.tpChip[data-competition], .swapDialog .tpChip[data-competition] {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  min-height: max(44px, 2.75rem);
-  height: auto;
-  max-width: 100%;
-  padding-block: 0.3125rem;
-  border: 1px solid var(--pink-line);
-  background: var(--pink-soft);
-  overflow-wrap: anywhere;
-}
-.tpChip[data-competition]::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  inset: -35% auto -35% -70%;
-  width: 70%;
-  border-radius: 50%;
-  background: linear-gradient(110deg, transparent, color-mix(in srgb, var(--pink) 24%, transparent), transparent);
-  opacity: 0;
-}
-@keyframes competitionWave {
-  0%, 8% { transform: translateX(0) rotate(-18deg); opacity: 0; }
-  20% { opacity: 1; }
-  72% { transform: translateX(260%) rotate(-18deg); opacity: 1; }
-  85%, 100% { transform: translateX(260%) rotate(-18deg); opacity: 0; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  /* Two discovery sweeps, then rest; never move the label or transaction data. */
-  .tpChip[data-competition]::before {
-    animation: competitionWave calc(var(--t2) * 12) linear 2;
-  }
-}
-:global(html[data-blast-input="keyboard"]) .tpChip[data-competition]::before {
-  animation: none;
-}
 
 /* Every step uses the same dialog viewport; scrolling owns long selectors. */
 @media (max-width:760px) { [data-blast-ui] .sheet.sheet { height:min(40rem, calc(var(--sheet-viewport-height, 100dvh) * .92)); } }
