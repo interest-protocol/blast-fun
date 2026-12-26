@@ -73,7 +73,7 @@ function Backed({ nowMs }: Readonly<{ nowMs: number }>) {
   else if (backing.none) empty = <EmptyState title="Connect a wallet to see your backed presales" />;
   else if (me.status === "error") empty = <ReadError title="Backed presales couldn’t load" message={me.message} retry={me.retry} />;
   else if (searching && positions.length) empty = <NoMatches what="presales" onClear={clear} />;
-  return <DataList action columns={PRESALE_COLUMNS.backed} empty={empty} filter={picker} label="Backed presales" pending={pending} search={field(!pending)}
+  return <DataList action columns={PRESALE_COLUMNS.backed} empty={empty} filter={picker} label="Backed presales" pending={pending} search={pending || positions.length ? field(!pending) : undefined}
     items={positions.filter(({ presale }) => matches(...wordsOf(presale)))} itemKey={({ presale }) => presale.presale_id}
     row={position => <PositionRow claims={claims} hidden={hidden} nowMs={nowMs} position={position} />} />;
 }

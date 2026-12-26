@@ -25,7 +25,7 @@ const PAGES = [
   ["Signals", "/notifications", "reading", "[aria-label=Bonding] [data-item-index]"],
   ["Invites", "/invites", "reading", "text=People you invited"],
   ["Airdrop", "/airdrop", "reading", "text=Same amount"],
-  ["Vestings", "/vesting", "reading", "h1:has-text('Explore vestings')"],
+  ["Vestings", "/vesting", "reading", "h1:has-text('All vestings')"],
   ["Create vesting", "/vesting/new", "reading", "text=Amount to lock"],
   ["Profile", `/@${VIEWER.callsign}`, "reading", `h1:has-text('${VIEWER.displayName}')`],
 ] as const;

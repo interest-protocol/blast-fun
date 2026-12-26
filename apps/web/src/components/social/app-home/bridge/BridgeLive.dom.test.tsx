@@ -502,6 +502,8 @@ async function outbound(t: TestContext, options: Parameters<typeof mockBridgeOut
   t.after(() => FetchRequest.registerGetUrl(FetchRequest.createGetUrlFunc()));
   const panel = await mount({ signedIn: true, reverse: true, evm: [evmWallet("MetaMask", SOURCE, signatures)] });
   t.after(panel.unmount);
+  // These quotes pay out the network's own coin.
+  await payWithEth(panel);
   await panel.click(await waitFor(() => panel.q(".sw-flip"), "flip to outbound"));
   return { panel, signatures, ...asked };
 }
@@ -850,6 +852,22 @@ test("Recent keeps a Base arrival and its receipt when the next quote goes out o
   assert.equal(panel.q(".ws-st")?.textContent?.match(/1\.8663/g)?.length, 1);
   assert.equal(panel.q(".ws-st")?.textContent?.match(/0\.00072895/g)?.length, 1);
   assert.match(panel.q(".ws-ex")?.getAttribute("href") ?? "", /tx\/0xabc$/);
+});
+
+test("turning the bridge round keeps both coins, there and back", async (t) => {
+  await mayan(t);
+  const panel = await mount({ signedIn: true, reverse: true });
+  t.after(panel.unmount);
+  const coins = () => [panel.coin("From"), panel.coin("Send"), panel.coin("Get")].flatMap((coin) => coin?.getAttribute("aria-label") ?? []);
+  await waitFor(() => coins().length === 2, "the form");
+  await panel.click(panel.q(".sw-flip"));
+  await waitFor(() => coins()[0]?.startsWith("Send"), "outbound");
+  assert.deepEqual(coins(), ["Send SUI on Sui. Change", "Get USDC on Base. Change"]);
+  await panel.click(panel.coin("Get"));
+  await panel.click(await waitFor(() => panel.rows("Coins on Base").find((row) => row.getAttribute("aria-label") === "ETH on Base"), "ETH"));
+  await panel.click(await waitFor(() => panel.q(".sw-flip"), "the form again"));
+  await waitFor(() => coins()[0]?.startsWith("From"), "inbound");
+  assert.deepEqual(coins(), ["From ETH on Base. Change", "Get SUI on Sui. Change"]);
 });
 
 test("opening moves nothing: the waiting panel is the live one, and the room for a rate opens once", async (t) => {
