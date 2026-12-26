@@ -1148,7 +1148,7 @@
   .tradeDock {
     position: fixed;
     z-index: 39; /* Below the profile menu and its backdrop. */
-    inset-inline: max(.75rem, env(safe-area-inset-left, 0px)) max(.75rem, env(safe-area-inset-right, 0px));
+    inset-inline: max(var(--page-gutter), env(safe-area-inset-left, 0px)) max(var(--page-gutter), env(safe-area-inset-right, 0px));
     bottom: calc(var(--shell-phone-nav-height, 4.5rem) + .5rem);
   }
   .page[data-coin-page] .tradeDock {
@@ -1465,7 +1465,7 @@
     content: "";
     position: absolute;
     z-index: -1;
-    inset: -.5rem -.75rem calc(-1 * var(--shell-phone-nav-height, 4.5rem) - .5rem);
+    inset: -.5rem calc(-1 * var(--page-gutter)) calc(-1 * var(--shell-phone-nav-height, 4.5rem) - .5rem);
     background: linear-gradient(transparent, var(--bg) .5rem);
     pointer-events: none;
   }
