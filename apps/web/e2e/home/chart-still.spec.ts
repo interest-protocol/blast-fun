@@ -89,7 +89,9 @@ for (const frame of ["desktop", "phone"] as const) {
     const { page } = await openBusyCoin(t, frame);
     const marks = page.locator("[data-traders]");
     const card = page.getByRole("dialog");
-    assert.ok(await marks.count() <= (frame === "phone" ? 10 : 20), "a busy chart stays calm");
+    const most = frame === "phone" ? 10 : 20;
+    const labels = () => marks.evaluateAll((all) => all.map((mark) => mark.getAttribute("aria-label") ?? ""));
+    assert.ok(await marks.count() <= most, "a busy chart stays calm");
     let before = await settled(page);
     const still = async (step: string) => assert.deepEqual(await chartPlace(page), before, step);
     await still("nothing pressed");
@@ -142,18 +144,25 @@ for (const frame of ["desktop", "phone"] as const) {
     const size = (name: string) => card.getByRole("radio", { name, exact: true }).or(card.getByRole("button", { name, exact: true })).first().click();
     const all = await marks.count();
     await change("all traders off", () => flip("All traders"));
-    assert.ok(await marks.count() < all, "only followed people are left");
-    assert.ok(await marks.count() > 0);
+    const followed = await labels();
+    assert.ok(followed.length > 0 && followed.length < all, "some marks are left");
+    for (const label of followed) assert.match(label, new RegExp(`(^| )0x\\S*${FRIEND.slice(-4)}$`), "each of the one person the viewer follows");
     await change("Following off", () => flip("Following"));
     assert.equal(await marks.count(), 0);
     await change("both on", async () => { await flip("Following"); await flip("All traders"); });
     await change("overlays hidden", () => card.getByRole("button", { name: "Hide overlays" }).click());
     await change("overlays shown", () => card.getByRole("button", { name: "Show overlays" }).click());
     await change("every size", () => size("All"));
+    assert.ok(await marks.count() <= most, "and stays calm with every trade on it");
     await change("only the biggest", () => size("$500"));
     await change("back to $100", () => size("$100"));
 
+    const earlier = await labels();
     await stub.emitTrade({ symbol: "AUG", side: "buy", sui: .000001, usd: 1_500, actor: wallet(200) });
+    await page.waitForFunction((old) => {
+      const now = [...document.querySelectorAll("[data-traders]")].map((mark) => mark.getAttribute("aria-label") ?? "");
+      return now.length !== old.length || now.some((label, index) => label !== old[index]);
+    }, earlier, { timeout: 20_000 });
     await still("a trade arrives");
 
     assert.notDeepEqual(await chartPlace(page, 1), before, "one px of movement fails the checks above");
