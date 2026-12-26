@@ -7,7 +7,7 @@ import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { HOME_CHART_TRADES_MAX, type HomeChartTrade } from "@blast/core/web/contracts/coin-market.ts";
 import type { Bar } from "./kline-model.ts";
-import type { NameBox } from "./trader-marks.ts";
+import { SIDESTEP, type NameBox } from "./trader-marks.ts";
 
 type TraderIdentity = Readonly<{ address: string; profile?: never } | { address: null; profile: TraderProfile }>;
 
@@ -410,7 +410,7 @@ export function layoutBubbles(people: readonly Person[], place: (person: Person)
     return { ...group, ...columns[0]!, columns };
   };
 
-  const plot = new Plot(height, size, face, drawn);
+  const plot = new Plot(width, height, size, face, drawn);
   // The viewer's and the dev's marks take the place nearest the candle, then the biggest ones.
   for (const group of [own, dev, crowd].flatMap((kind) => kind.toSorted((a, b) => b.usd - a.usd))) plot.add(standing(group), 2 * reach);
   return plot.marks(width);
@@ -482,6 +482,7 @@ const pinBox = ({ x, y, hit = DEV_PIN }: Pin): NameBox => ({ left: x - hit / 2, 
 
 /** The price pane as the marks fill it. */
 class Plot {
+  readonly #width: number;
   readonly #height: number;
   readonly #face: number;
   readonly #placed: (Group & Spot)[] = [];
@@ -496,7 +497,8 @@ class Plot {
   readonly #half: number;
   readonly #up: number;
 
-  constructor(height: number, size: number, face: number, { topInset = 0, spans = [], pins = [], floorPins = [], names = [], prices = [], halfBar = 0 }: DrawnPrice) {
+  constructor(width: number, height: number, size: number, face: number, { topInset = 0, spans = [], pins = [], floorPins = [], names = [], prices = [], halfBar = 0 }: DrawnPrice) {
+    this.#width = width;
     this.#height = height;
     this.#face = face;
     this.#top = topInset;
@@ -511,7 +513,7 @@ class Plot {
 
   /** Places a group, or adds its trades to a mark that stands nearby when the plot has no room for one more. */
   add(group: Group, near: number) {
-    const spot = this.#beside(group);
+    const spot = this.#beside(group, [...this.#figures(group), ...this.#soft]) ?? this.#aside(group) ?? this.#beside(group);
     if (spot) { this.#placed.push({ ...group, ...spot }); return; }
     const alike = this.#placed.filter((mark) => mark.kind === group.kind && mark.side === group.side);
     const neighbour = nearest(alike.filter((mark) => Math.abs(mark.x - group.x) <= near), group.x);
@@ -562,20 +564,25 @@ class Plot {
     return { left: x - half, right: x + half + mark.count, top: y - half - BADGE, bottom: y + half };
   }
 
-  /**
-   * Next to its candle: on its own side, there or at another candle its trades stand on, then on the other side; words
-   * and event pins give way before a trade does.
-   */
-  #beside(group: Group, figures = this.#figures(group)): Spot | null {
+  /** Next to its candle, clear of the marks and of `words`: on its own side, there or at another candle its trades stand on, then on the other side. */
+  #beside(group: Group, words = this.#figures(group)): Spot | null {
     const home: Way = group.side === "buy" ? 1 : -1;
-    const taken = [...this.#pins, ...figures, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
-    for (const blocked of this.#soft.length ? [[...taken, ...this.#soft], taken] : [taken]) {
-      for (const [way, columns] of [[home, group.columns], [-home as Way, group.columns.slice(0, 1)]] as const) for (const column of columns) {
-        const y = this.#slide({ ...group, ...column }, way, blocked);
-        if (y !== null) return { ...column, y, way };
-      }
+    const blocked = [...this.#pins, ...words, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
+    for (const [way, columns] of [[home, group.columns], [-home as Way, group.columns.slice(0, 1)]] as const) for (const column of columns) {
+      const y = this.#slide({ ...group, ...column }, way, blocked);
+      if (y !== null) return { ...column, y, way };
     }
     return null;
+  }
+
+  /** Beside the words that leave no place past them, the nearest first: a mark covers one only when that is full too. */
+  #aside(group: Group): Spot | null {
+    const words = [...this.#figures(group), ...this.#soft], past = Math.max(this.#half, this.#face / 2 + RING + group.count);
+    const columns = group.columns.flatMap(({ candle, x }) => words.filter((box) => x + past > box.left && x - this.#half < box.right)
+      .flatMap((box) => [box.left - past - SPACING, box.right + this.#half + SPACING])
+      .filter((at) => at >= this.#half && at <= this.#width - past && Math.abs(at - x) <= SIDESTEP).map((at) => ({ candle, x: at, step: Math.abs(at - x) })));
+    if (!columns.length) return null;
+    return this.#beside({ ...group, columns: columns.sort((a, b) => a.step - b.step).map(({ candle, x }) => ({ candle, x })) }, words);
   }
 
   /** Out from the candle until nothing is in the way; null when that leaves the plot or strays from the candle. */

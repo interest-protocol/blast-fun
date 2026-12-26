@@ -2,6 +2,7 @@ import type { CandleInterval } from "@blast/core/modules/launchpad-contract/venu
 import { positionSignals, traderMarks, type SignalMark, type NameBox } from "./trader-marks.ts";
 import { registerIndicator, utils, type Chart } from "klinecharts";
 import { drawnTag, PRICE_TAG_PX, ticksUnderRow, ticksUnderTag, tickScale } from "./kline-model.ts";
+import { edgePriceBoxes, type EdgePriceWidths } from "./people-bubbles.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
 export const BLAST_LEVELS = "blastLargeTrades";
@@ -153,6 +154,16 @@ export function drawnNameBoxes(chart: Chart, names: readonly KeyName[], pixel: (
   return boxes.map(box => clearOfCandles(box, bars));
 }
 
+/** How wide the chart library writes the highest and the lowest price of `bars`. */
+export function edgePriceWidths(chart: Chart, bars: readonly Readonly<{ high: number; low: number }>[]): EdgePriceWidths {
+  const { high, low } = chart.getStyles().candle.priceMark;
+  const wide = (price: number, { textSize, textWeight, textFamily }: typeof high) => {
+    const text = chart.getThousandsSeparator().format(utils.formatPrecision(price, chart.getSymbol()?.pricePrecision));
+    return Math.ceil(utils.calcTextWidth(chart.getDecimalFold().format(text), textSize, textWeight, textFamily));
+  };
+  return { high: wide(Math.max(...bars.map((bar) => bar.high)), high), low: wide(Math.min(...bars.map((bar) => bar.low)), low) };
+}
+
 /** The left end of the names in the rows from `top` to `bottom`, or null when there are none: what stands there ends before it. */
 export function namesFrom(boxes: readonly NameBox[], top: number, bottom: number): number | null {
   const met = boxes.filter(box => box.bottom > top && box.top < bottom);
@@ -174,8 +185,9 @@ export function registerLevelStudy() {
       const { realFrom, realTo } = chart.getVisibleRange();
       const positions = new Map<number, number>();
       const visible = [];
-      for (let i = Math.max(0, realFrom); i < Math.min(realTo, bars.length); i++) {
-        const bar = bars[i];
+      const seen = bars.slice(Math.max(0, realFrom), Math.max(0, realTo));
+      for (const [index, bar] of seen.entries()) {
+        const i = Math.max(0, realFrom) + index;
         const x = xAxis.convertToPixel(i);
         if ((bar.volume ?? 0) > 0) positions.set(bar.timestamp, x);
         visible.push({ x, high: yAxis.convertToPixel(bar.high), low: yAxis.convertToPixel(bar.low) });
@@ -183,7 +195,8 @@ export function registerLevelStudy() {
       const fills = traderMarks(levels, interval, positions, price => yAxis.convertToPixel(price), bottom, bounding.width);
       ctx.save();
       const names = drawnNameBoxes(chart, indicator.extendData.keyNames?.() ?? [], value => yAxis.convertToPixel(value), bounding);
-      const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch, names);
+      const prices = fills.length ? edgePriceBoxes(visible.map(({ x, high, low }) => ({ x, top: high, bottom: low })), bounding.width, edgePriceWidths(chart, seen)) : [];
+      const marks = positionSignals(fills, visible, top, bottom, bounding.width, indicator.extendData.touch, [...names, ...prices], chart.getBarSpace().halfGapBar);
       publish(marks);
       for (const { x, y, stem, anchorX } of marks) {
         if (stem === undefined || indicator.extendData.held) continue;

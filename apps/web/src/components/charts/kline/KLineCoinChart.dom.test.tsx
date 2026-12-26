@@ -303,7 +303,8 @@ test("returning from a suspended coin load restores volume, trader levels and gr
   act(() => {
     study.draw!({
       indicator: { extendData: { ...study.extendData as object, interval: "1m", floor: 0, levels: [{ ...levels[0], group: "Whale", marks: [point] }, { ...levels[0], marks: [point] }] } },
-      chart: { getDataList: () => [{ timestamp: 120000, volume: 1 }], getVisibleRange: () => ({ realFrom: 0, realTo: 1 }), getBarSpace: () => ({ halfGapBar: 2 }) },
+      chart: { getDataList: () => [{ timestamp: 120000, volume: 1 }], getVisibleRange: () => ({ realFrom: 0, realTo: 1 }), getBarSpace: () => ({ halfGapBar: 2 }),
+        getStyles: () => chart.getStyles(), getSymbol: () => chart.getSymbol(), getThousandsSeparator: () => chart.getThousandsSeparator(), getDecimalFold: () => chart.getDecimalFold() },
       ctx: canvas, bounding: { width: 320, height: 160 }, xAxis: { convertToPixel: () => 310 }, yAxis: { convertToPixel: () => 80 },
     } as unknown as Parameters<NonNullable<typeof study.draw>>[0]);
   });

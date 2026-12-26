@@ -353,6 +353,21 @@ test("no mark covers a key level's name, a signal pin or an event pin while ther
   assert.ok(pinned.y - 22 >= 144 && pinned.y + 22 <= 286, String(pinned.y));
 });
 
+test("a mark with no room past a line's name stands beside it, clear of the candles there, and covers it only when that is full", () => {
+  // The all-time high's name and the chart high's, a row each, at the highest candle near the right edge.
+  const names = [{ left: 740, right: 831, top: 49, bottom: 65 }, { left: 750, right: 831, top: 67, bottom: 83 }];
+  const spans = [{ x: 700, top: 120, bottom: 200 }, { x: 760, top: 75, bottom: 390 }, { x: 800, top: 100, bottom: 200 }];
+  const seller = person(A, 0, { ...sell, sold: 900, sells: 3 });
+  const options = { topInset: 28, spans, halfBar: 4 };
+  const drawn = (mark: { x: number; y: number }) => ({ left: mark.x - SIZE / 2 - RING, right: mark.x + SIZE / 2 + RING, top: mark.y - SIZE / 2 - RING, bottom: mark.y + SIZE / 2 + RING });
+  const [mark] = layoutBubbles([seller], () => spans[1]!, 833, 400, SIZE, { ...options, names });
+  for (const name of names) assert.ok(!overlaps(drawn(mark!), name), JSON.stringify(mark));
+  assert.ok(Math.abs(mark!.x - 760) <= 132);
+  for (const { x, top, bottom } of spans) assert.ok(!overlaps(drawn(mark!), { left: x - 4, right: x + 4, top, bottom }), "no candle under it");
+  const wall = { left: 0, right: 833, top: 0, bottom: 400 };
+  assert.equal(everyone(layoutBubbles([seller], () => spans[1]!, 833, 400, SIZE, { ...options, names: [wall] })), 1, "no room at all: the trades show");
+});
+
 test("a name over the newest candles sends a group's sell to another of its candles, not to the other side", () => {
   const crowd = [person(A, 97, { ...sell, sold: 900 }), person(B, 94, { ...sell, sold: 300 })];
   const [free] = layoutBubbles(crowd, place, 1_000, 400, SIZE, { topInset: 150 });

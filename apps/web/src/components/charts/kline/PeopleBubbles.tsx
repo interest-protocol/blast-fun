@@ -6,7 +6,7 @@ import { PortalHost } from "#web/components/ui-libraries/portal.ts";
 import { ChartCoin, CreatorMarks, ShowDevTrades, ShowFollowedTrades, ShowOwnTrades } from "./chart-coin.ts";
 import { MinTrade, clearsMinimum, filterPersonTrades, type MinTradeSize } from "./marker-filter.ts";
 import Link from "next/link";
-import { utils, type Chart } from "klinecharts";
+import type { Chart } from "klinecharts";
 import type { BaseUIEvent } from "@base-ui/react/types";
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
 import { profilePagePath } from "@blast/core/modules/social/contracts/profiles.ts";
@@ -38,7 +38,7 @@ import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, d
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
 import { ChartHeardTrades, ChartTradesFrom, sizedPersonTrades, useRereadAfterGap, useWiderTrades } from "./sized-trades.ts";
-import { drawnNameBoxes, type KeyName } from "./level-study.ts";
+import { drawnNameBoxes, edgePriceWidths, type KeyName } from "./level-study.ts";
 import { useMobileChartLayout } from "../use-mobile-chart-layout.ts";
 import { ChartTouchInspection } from "./chart-inspection.ts";
 import { MarkerUnitsContext, tradeFigures } from "./trade-detail.ts";
@@ -389,14 +389,7 @@ function barsInView(chart: Chart, arriving: Bar | null): readonly PricedBar[] {
 function edgePrices(chart: Chart, arriving: Bar | null, width: number) {
   const { realFrom, realTo } = chart.getVisibleRange();
   const bars = chart.getDataList().slice(Math.max(0, realFrom), Math.max(0, realTo)).map((bar) => bar.timestamp === arriving?.timestamp ? arriving : bar);
-  const { high, low } = chart.getStyles().candle.priceMark;
-  const wide = (price: number, { textSize, textWeight, textFamily }: typeof high) => {
-    const text = chart.getThousandsSeparator().format(utils.formatPrecision(price, chart.getSymbol()?.pricePrecision));
-    return Math.ceil(utils.calcTextWidth(chart.getDecimalFold().format(text), textSize, textWeight, textFamily));
-  };
-  return edgePriceBoxes(barSpans(chart, bars).filter((span) => span !== null), width, {
-    high: wide(Math.max(...bars.map((bar) => bar.high)), high), low: wide(Math.min(...bars.map((bar) => bar.low)), low),
-  });
+  return edgePriceBoxes(barSpans(chart, bars).filter((span) => span !== null), width, edgePriceWidths(chart, bars));
 }
 
 /** A trader without a name wears the face of their wallet, whose address the card shows too; without an address, a plain icon. */
