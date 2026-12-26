@@ -432,7 +432,8 @@ for (const aged of [false, true]) test(aged ? "a candle size read a while ago is
   }, { initialControls: { range: "all", interval: "15m" }, wait: false, gcTime: 60_000 });
   const settle = () => act(async () => { await settleQueries(chart.client); });
   const press = (interval: string) => act(async () => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === interval)!.click());
-  const plotted = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getDataList().at(-1);
+  const drawn = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  const plotted = () => drawn().getDataList().at(-1);
   await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
   await settle();
   const before = plotted()!.close;
@@ -446,11 +447,11 @@ for (const aged of [false, true]) test(aged ? "a candle size read a while ago is
   await press("15m");
   if (!aged) assert.notEqual(chartPriceRead(POOL_KEY)?.price, older);
   // Sooner than the poll, which waits a second at least.
-  assert.equal(plotted()?.timestamp, candleBucketStart("1h", AT), "the shown candles stay until then");
+  assert.deepEqual(drawn().getPeriod(), { type: "hour", span: 1 }, "the shown candles stay until then");
   await waitFor(() => quarters === 2, "the newer read", 700);
   await act(async () => gate.resolve());
   await settle();
-  await waitFor(() => plotted()!.close === before * 2, "the newer candles", 2_000);
+  await waitFor(() => drawn().getPeriod()?.type === "minute" && plotted()!.close === before * 2, "the newer candles", 2_000);
   assert.equal(chartPriceRead(POOL_KEY)?.price, newer);
 });
 
@@ -475,9 +476,11 @@ for (const outcome of ["same price", "no price", "refused"] as const) test(`a sa
     reads[interval] = (reads[interval] ?? 0) + 1;
     if (interval === "15m" && reads[interval] > 1) await gate.promise;
     if (interval === "4h") return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
+    // A read that names no trade can be answered from a cache as old as the page.
+    const at = interval === "15m" && !url.searchParams.has("at") ? checkpoint : known;
     return Response.json({ ...CANDLES, migration: null, interval,
-      provenance: { ...CANDLES.provenance, checkpoint: known, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
-      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", volume_quote: String(known), bucket_start: candleBucketStart(interval, AT), interval }],
+      provenance: { ...CANDLES.provenance, checkpoint: at, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
+      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", volume_quote: String(at + (interval === "15m" ? 0 : 1_000)), bucket_start: candleBucketStart(interval, AT), interval }],
     });
   }, { initialControls: { range: "all", interval: "15m" }, wait: false, gcTime: 60_000 });
   const settle = () => act(async () => { await settleQueries(chart.client); });
