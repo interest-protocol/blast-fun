@@ -78,7 +78,7 @@ test("the order-type row is one thumb high, drawn or not", () => {
     return found;
   };
   assert.equal(decl("./coin-trade-card.module.css", ".modes", "min-block-size"), "2.75rem");
-  assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(" ")[1], "2.75rem");
+  assert.equal(decl("./CoinLoading.module.css", ".ticket", "grid-template-rows").split(/ (?![^(]*\))/)[1], "2.75rem");
 });
 
 /** On 2026-12-23 a coin with no volume or high spread its three figures over the width another coin gave to five. */
@@ -189,9 +189,9 @@ test("a tablet's plot leaves room for what stands around it, and no more", () =>
   css.walkRules(".marketChart", (rule) => {
     if (mediaOf(rule) === "(761px <= width <= 1024px)") rule.walkDecls("--coin-plot-estimate", ({ value }) => { estimates.push(value); });
   });
-  // The header 3.25rem, the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
+  // The header 3.25rem, the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 3rem with .25rem under them, and .5rem.
   assert.equal(estimates.length, 1);
-  assert.match(estimates[0]!, new RegExp(` - ${3.25 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
+  assert.match(estimates[0]!, new RegExp(` - ${3.25 + 1.5 + 2 + 3 + 3 + .25 + .5}rem - `));
 });
 
 /** Only a stylesheet knows the width on the first frame, so it is what hides the figures the desktop header shows. */
