@@ -301,8 +301,11 @@ function orderDesk(t: test.TestContext, answer: (path: string) => Promise<Respon
   const asked: Record<string, unknown>[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init?: RequestInit) => {
     const path = String(url);
-    // Nothing prices the quote coin, so a dollar coin is a dollar.
-    if (path.includes("/api/social/prices")) return Response.json({ window: "1h", clock_ms: 1, prices: [], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
+    if (path.includes("/market/clock")) return new Response(String(Date.now()));
+    if (path.includes("/api/social/prices")) {
+      const history = { presale_id: null, coin_type: page.quote.coinType, tier: "5m", from_ms: 0, points: [], price_usd: String(page.quote.price), price_24h_usd: null, change_24h_bps: null, day_open_usd: null, day_open_ms: null, price_as_of_ms: Date.now() };
+      return Response.json({ window: "1h", clock_ms: 1, prices: [history], as_of: { checkpoint: 1, timestamp_ms: 1, lag_ms: 0 } });
+    }
     if (!path.includes("/transactions/create-order")) return new Response("{}", { status: 500 });
     asked.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
     return answer(path);
