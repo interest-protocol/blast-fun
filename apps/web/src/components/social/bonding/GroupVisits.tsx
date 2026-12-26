@@ -161,7 +161,7 @@ function ActivityEvidence({ units, until, activity, about, children }: Pick<Visi
     <Until at={until} />
     <ReadProgress {...activity} />
     {(!read.isError || last) && <ActivityResult pending={read.isPending || (read.isRefetching && !report.events.length)} last={last} report={report} units={units} about={about} />}
-    {read.isError && <p role="alert">Some activity couldn’t load <RetryButton line retry={() => read.isFetchNextPageError ? read.fetchNextPage() : read.refetch()} /></p>}
+    {read.isError && <p role="alert">Some activity couldn’t load <RetryButton retry={() => read.isFetchNextPageError ? read.fetchNextPage() : read.refetch()} /></p>}
     {children}
   </div>;
 }
@@ -191,7 +191,7 @@ function ActivityDialog({ label, name, pending = false, open, onOpenChange, chil
 }>) {
   return <section className={styles.visit} aria-label="Group activity">
     <KitWindow open={open} onOpenChange={onOpenChange}>
-      <KitWindowTrigger disabled={pending} render={<KitButton variant="line" size="xl" block aria-label={name} />}>{label}</KitWindowTrigger>
+      <KitWindowTrigger disabled={pending} render={<KitButton size="xl" block aria-label={name} />}>{label}</KitWindowTrigger>
       <KitWindowPopup title="What linked groups did" wide>{children}</KitWindowPopup>
     </KitWindow>
   </section>;

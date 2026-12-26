@@ -171,7 +171,7 @@ export function NoMatches({ what, onClear }: Readonly<{ what: string; onClear?: 
 
 /** Under rows that are there, when some could not be read: `text` says which. */
 export function MissingRows({ text = "Some rows couldn’t load.", retry }: Readonly<{ text?: string; retry: () => unknown }>) {
-  return <><span role="status">{text}</span><RetryButton line retry={retry} /></>;
+  return <><span role="status">{text}</span><RetryButton retry={retry} /></>;
 }
 
 /** The one switch beside a list's search. */

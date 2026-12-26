@@ -152,7 +152,7 @@ function endOf({ more, waiting, next }: ReturnType<typeof receiptWindow>, gap: G
   if (waiting || !(gap || more)) return undefined;
   return <>
     {gap ? <span>{gap.text}</span> : null}
-    {gap?.retry ? <RetryButton line retry={gap.retry} /> : null}
+    {gap?.retry ? <RetryButton retry={gap.retry} /> : null}
     {more ? <MoreRows query={next} onGrow={pin} /> : null}
   </>;
 }

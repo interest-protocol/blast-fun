@@ -13,10 +13,9 @@ import styles from "./KitButton.module.css";
 type KitButtonLook = {
   /**
    * `default`: grey, for every action that is not the main one. `primary`: pink (`.pri`), one on a screen.
-   * `text`: no fill (`.txt`), for a small action inside a line. `line` is the default until the trade and
-   * presale pages stop passing it.
+   * `text`: no fill (`.txt`), for a small action inside a line.
    */
-  variant?: "default" | "primary" | "text" | "line";
+  variant?: "default" | "primary" | "text";
   /** Red text (`.danger`) for a destructive action. */
   danger?: boolean;
   /** Two heights: 36 px, and `lg` 48 for the action that ends a form or a sheet. The other names draw one of the two. */
@@ -64,13 +63,11 @@ export type KitButtonProps = Omit<
   ComponentPropsWithRef<"button">,
   "style" | "children"
 > &
-  KitButtonLook & ActionButtonPresses & {
+  KitButtonLook & Pick<ActionButtonPresses, "onOffClick" | "onUnavailablePress" | "steps"> & {
     /** Working: a ring takes the words' place and the button keeps its size. Presses wait. */
     loading?: boolean;
     /** What it is doing, read out and named while it works ("Claiming"). */
     loadingLabel?: string;
-    /** Leaves with the trade page's files, which still pass it: `busy` is `loading`. */
-    status?: "idle" | "busy";
     /** It worked: a check before the words. Presses do nothing. */
     done?: boolean;
   };
@@ -90,8 +87,7 @@ export function KitButton({
   start,
   icon,
   hotkey,
-  status,
-  loading: asked,
+  loading = false,
   loadingLabel,
   done = false,
   className,
@@ -99,7 +95,6 @@ export function KitButton({
   type = "button",
   ...props
 }: KitButtonProps) {
-  const loading = asked ?? status === "busy";
   return (
     <ActionButton
       {...props}

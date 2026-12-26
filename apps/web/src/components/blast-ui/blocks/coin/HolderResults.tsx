@@ -89,7 +89,7 @@ function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsP
 }
 
 function Ranking({ symbol, own, tags, smartRule, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed, counting }: HolderResultsProps) {
-  const recovery = retry && <RetryButton line retry={retry} />;
+  const recovery = retry && <RetryButton retry={retry} />;
   if (isPending) return <HoldersSkeleton />;
   const ending = (isError || changed) && <div className={styles.historyEnd}>
     {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{holderWarning(moreFailed, changed)} {recovery}</p>}

@@ -48,7 +48,7 @@ function Figures({ portfolio, switching, orders }: WalletProps & Readonly<{ orde
   const { state, hidden, coins, suiPrice, retryHoldings } = portfolio;
   if (switching || state.status === "loading") return <span className={styles.total}><SkeletonText>$0,000</SkeletonText></span>;
   const { value, today, hasUnpricedAssets } = headerWallet(state, hidden);
-  if (value === null) return <p className={styles.unread}>Your wallet couldn’t load <RetryButton line retry={retryHoldings} /></p>;
+  if (value === null) return <p className={styles.unread}>Your wallet couldn’t load <RetryButton retry={retryHoldings} /></p>;
   const parts = walletParts(state);
   const waiting = orders && orderMoney(orders, coinRates(coins ?? [], suiPrice));
   return <>

@@ -486,7 +486,7 @@ function PhoneChartFilters({ view }: Readonly<{ view: ChartViewControls }>) {
         </fieldset>
         {unitChoice && <fieldset>
           <legend>Show</legend>
-          <Seg aria-label="Chart unit" className={toolbar.control} size="lg" items={[{ value: "market-cap", label: "Market cap" }, { value: "price", label: "Price" }]}
+          <Seg aria-label="Chart unit" className={toolbar.control} items={[{ value: "market-cap", label: "Market cap" }, { value: "price", label: "Price" }]}
             value={unitChoice.value} onValueChange={unitChoice.onChange} />
         </fieldset>}
         <ChartLegend view={view} inFilters />
@@ -965,7 +965,7 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
     </HoverTip>}
     <IntervalButtons controls={view.controls} onControls={view.onControls} every />
     <IntervalSelect controls={view.controls} onControls={view.onControls} />
-    {unitChoice && <Seg aria-label="Chart unit" className={styles.unitChoice} size="sm"
+    {unitChoice && <Seg aria-label="Chart unit" className={styles.unitChoice}
       items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]} value={unitChoice.value} onValueChange={unitChoice.onChange} />}
   </>;
   // Intervals and the unit sit on the toolbar, one click each; the picker keeps the range and Live.
@@ -975,7 +975,6 @@ function CompactFilters({ view, ranges, phone }: Readonly<{
     {unitChoice && <Seg
       aria-label="Chart unit"
       className={styles.unitChoice}
-      size="lg"
       items={[{ value: "market-cap", label: "MCap" }, { value: "price", label: "Price" }]}
       value={unitChoice.value}
       onValueChange={unitChoice.onChange}
@@ -1190,7 +1189,7 @@ function IntervalButtons({ controls, onControls, every = false }: Readonly<{ con
   });
   // In Live no interval is chosen, so no segment shows as picked.
   return <span className={styles.intervalPicker} data-interval-choices="" data-every={every || undefined} data-unset={live || undefined}>
-    <Seg aria-label="Candle interval" size={every ? "sm" : "lg"} tight items={items} value={controls.interval}
+    <Seg aria-label="Candle interval" tight items={items} value={controls.interval}
       onValueChange={(interval) => onControls?.(live ? { range: "all", interval } : { ...controls, interval }, true)} disabled={!onControls} />
   </span>;
 }

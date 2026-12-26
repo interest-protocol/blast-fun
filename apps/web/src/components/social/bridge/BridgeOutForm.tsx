@@ -690,7 +690,6 @@ function BridgeOutSource({ amountWarning, form, goId, id }: Readonly<{ amountWar
           fit
           items={[{ value: "SUI", label: coin("SUI", bridgeDestinations().SUI.logo) }, { value: "USDC", label: coin("USDC", bridgeDestinations().USDC.logo) }]}
           onValueChange={(next) => edit(() => { setFrom(next); setAmount(""); })}
-          size="sm"
           value={from}
         />
       </div>
@@ -751,7 +750,6 @@ function BridgeOutDestination({ action, chooseChain, form, wallets }: {
           fit
           items={[{ value: "native", label: coin(native.symbol, native.logo) }, { value: "USDC", label: coin(usdc.symbol, usdc.logo) }]}
           onValueChange={(next) => edit(() => setTo(next))}
-          size="sm"
           value={to}
         />
       </div>

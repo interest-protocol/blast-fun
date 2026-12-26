@@ -23,7 +23,7 @@ export function LayerControls({ layers, change }: Readonly<{ layers: Layers; cha
   return <div className={styles.controls}>
     {(["funding", "sent"] as const).map(key => {
       const active = layers[key] === "1";
-      return <KitButton key={key} size="lg" variant={active ? "default" : "line"} aria-pressed={active}
+      return <KitButton key={key} size="lg" aria-pressed={active}
         onClick={() => change({ ...layers, [key]: active ? "0" : "1" })}>
         {active ? <CheckIcon /> : <PlusIcon />}
         <span className={active ? key === "funding" ? styles.incoming : styles.outgoing : undefined}>

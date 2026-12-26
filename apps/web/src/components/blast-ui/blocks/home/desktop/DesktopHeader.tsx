@@ -21,7 +21,7 @@ import { HeaderPendingProfile, HeaderWalletFeedback, HeaderWalletSkeleton, useWa
 import { SkeletonBox, SkeletonRegion } from "../../../Skeleton.tsx";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { AvatarBall } from "../../../kit/AvatarBall.tsx";
-import type { PersonTone } from "../../../kit/person-tone.ts";
+import type { PersonTone } from "../../../kit/AvatarBall.tsx";
 import type { SellReturn as Result } from "@blast/core/modules/social/contracts/trader-profiles.ts";
 import { SellReturn } from "../../../SellReturn.tsx";
 import { sellReturnLabel } from "../../../sell-return.ts";

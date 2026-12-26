@@ -151,7 +151,7 @@ function strings(type, tree) {
 }
 
 // Our words for a look: neither an HTML element nor a Base UI part takes one of these.
-const ownWords = new Set(['variant', 'tone', 'surface', 'look']);
+const ownWords = new Set(['variant', 'tone', 'surface', 'look', 'status']);
 
 // The props of a native element or of a Base UI part, taken over whole or without a few.
 function borrowedProps(type, tree) {
@@ -175,8 +175,15 @@ function memberStrings(type, field, tree) {
 function referred(type, tree) {
   const name = type.typeName.getText();
   if (SAME_FIELDS.has(name)) return type.typeArguments[0];
-  const local = type.typeArguments ? null : localType(tree, name);
+  // A type parameter has no declaration of its own, so a field written with one stays unknown.
+  const local = localType(tree, name);
   return local && ts.isTypeAliasDeclaration(local) ? local.type : local ?? null;
+}
+
+// Whether a `Pick` names the fields it takes over and this one is not among them.
+function leftOut(type, field, tree) {
+  const keys = type.typeName.getText() === 'Pick' && strings(type.typeArguments[1], tree);
+  return Boolean(keys) && !keys.includes(field);
 }
 
 // What a props type allows for one field: a list of strings, null when that cannot be told, undefined when the field is not in it.
@@ -185,6 +192,7 @@ function allowed(type, field, tree) {
   if (ts.isParenthesizedTypeNode(type)) return allowed(type.type, field, tree);
   if (ts.isTypeLiteralNode(type) || ts.isInterfaceDeclaration(type)) return memberStrings(type, field, tree);
   if (ts.isTypeReferenceNode(type) && ownWords.has(field) && borrowedProps(type, tree)) return undefined;
+  if (ts.isTypeReferenceNode(type) && leftOut(type, field, tree)) return undefined;
   if (ts.isTypeReferenceNode(type)) return allowed(referred(type, tree), field, tree);
   if (!ts.isIntersectionTypeNode(type) && !ts.isUnionTypeNode(type)) return null;
   const parts = type.types.map(part => allowed(part, field, tree)).filter(part => part !== undefined);

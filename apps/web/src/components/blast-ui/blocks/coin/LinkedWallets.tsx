@@ -49,7 +49,7 @@ type MapProps = BodyProps & Readonly<{ sources: NonNullable<LinksRead["distribut
 function DistributionBody({ read, units, sources }: MapProps) {
   const { snapshot, pending, failed, retry } = sources;
   if (snapshot) return <>
-    {failed && <div role="alert">Newer distributions couldn’t load <RetryButton line retry={retry} /></div>}
+    {failed && <div role="alert">Newer distributions couldn’t load <RetryButton retry={retry} /></div>}
     <DistributionMap namesActive={sources.active} snapshot={snapshot} units={units} dev={read.dev ?? null} />
   </>;
   if (failed) return <EmptyState role="alert" title="Distribution history couldn’t load" action={<RetryButton retry={retry} />} />;
@@ -70,7 +70,7 @@ function MapViews({ read, units, sources, initial, onShown }: MapProps) {
   const held = snapshot?.positions.reduce((total, wallet) => wallet.service ? total : total + wallet.balance, ZERO) ?? ZERO;
   return <div className={sourceStyles.frame}>
     {offer && <div className={sourceStyles.switch}>
-      <Seg aria-label="Wallet evidence" value={view} onValueChange={change} size="sm"
+      <Seg aria-label="Wallet evidence" value={view} onValueChange={change}
         items={[{ value: "links", label: "Links" }, { value: "sources", label: "Distributions" }]} />
       {view === "links" && snapshot && snapshot.positions.length > 0 && !failed &&
         <span className={sourceStyles.summary} data-past={onPastDay(read) || undefined}>Recipients hold {share(held, snapshot.originalSupply)} of launch supply · {snapshot.coverage.status === "partial" ? "Partial history" : "Sample"}</span>}
@@ -196,7 +196,7 @@ export function HoldersMapSwitch({ view, onView, read, units, children, balances
   const balancesOnly = balances && (counting || missing);
   return <>
     <div ref={ref} className={styles.mapNav} data-past={onPastDay(read) || undefined}>
-      <Seg aria-label="Holders view" size="lg" tight items={VIEWS} value={view} onValueChange={onView} />
+      <Seg aria-label="Holders view" tight items={VIEWS} value={view} onValueChange={onView} />
       {view === "map" && activity}
     </div>
     {view === "map" ? <div className={styles.holdersBody} data-holders-map="">{balancesOnly ? balances : <LinksBody key={arrival?.id} read={read} units={units} initial={arrival?.view ?? undefined} onShown={onShown} />}</div> : null}
