@@ -12,6 +12,7 @@ import { canWidenPool, chartReadAtLeast, chartTailRequest, readChartPool, type C
 import { afterChartSourceRead, chartKey, chartRequest, initialChart, retainChartHistory, type ChartCandlePage, type ChartControls } from "#web/components/launchpad/chart/chart-model.ts";
 import { useChartOverview } from "#web/components/launchpad/chart/use-chart-overview.ts";
 import { useCoinChartControls, useEntryRange } from "#web/components/launchpad/chart/chart-preferences.ts";
+import { useIntervalReach } from "#web/components/launchpad/chart/interval-prefetch.ts";
 import { contextImproves } from "#web/components/launchpad/chart/chart-context.ts";
 import { ContextRetry, openingHistory, sectionTrades, snapshotTrades } from "#web/components/launchpad/chart/chart-context-read.ts";
 import { ChartTouchInspection, useChartInspection } from "#web/components/charts/kline/chart-inspection.ts";
@@ -87,6 +88,15 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   const checked = useRef(false);
   const [contextRetry] = useState(() => new ContextRetry());
   const pendingRange = useRef<ChartControls | null>(null);
+  const candidateQuery = (choice: ChartControls) => ({
+    queryKey: ["pool-candles", poolKey, chartKey(choice)],
+    queryFn: ({ signal }: { signal: AbortSignal }) => readPoolChart(poolKey, choice, signal, null),
+    staleTime: REFRESH_MS, retry: false,
+  });
+  // A candle size starts loading when the trader reaches for it; the press below draws that read, or joins it on its way.
+  const reach = useIntervalReach(overview ?? controls, (next) => {
+    for (const choice of next) void client.prefetchQuery(candidateQuery(choice));
+  });
   const change = (choice: ChartControls) => {
     clear();
     entryRange.picked();
@@ -95,16 +105,16 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
     pendingRange.current = null;
     stream.current?.stop();
     stream.current = null;
-    handoff.current = undefined;
-    commit(choice, true, overview ?? controls);
+    const next = commit(choice, true, overview ?? controls);
+    const nextKey = chartKey(next);
+    // Candles already read answer at once; the stream's fence then says whether trades landed since. Live has its own tape.
+    const held = next.range === "live" ? undefined : client.getQueryData<ChartPoolRead>(["pool-candles", poolKey, nextKey]);
+    handoff.current = held && { key: nextKey, read: held };
+    if (held) setState(afterChartSourceRead(initialChart(nextKey, true), nextKey, "venue", held.section, null));
   };
   const readCandidate = (choice: ChartControls): Promise<ChartSnapshot> => {
-    const key = chartKey(choice);
-    return client.fetchQuery({
-      queryKey: ["pool-candles", poolKey, key],
-      queryFn: ({ signal }) => readPoolChart(poolKey, choice, signal, null),
-      staleTime: REFRESH_MS, retry: false,
-    }).then(read => ({ key, readAt: read.readAt, pools: [[poolKey, read]] }));
+    return client.fetchQuery(candidateQuery(choice))
+      .then(read => ({ key: chartKey(choice), readAt: read.readAt, pools: [[poolKey, read]] }));
   };
   const fitOpening = (section: Section<ChartCandlePage>) => {
     const history = openingHistory([section]);
@@ -197,7 +207,7 @@ export function PoolChart({ poolKey, coinType, symbol, decimals, quote = suiPool
   }, [poolKey, coinType, controls, key, ready, live, unknown, liveScreen, contextRetry]);
 
   if (unknown) return frame(uncovered);
-  const view = <div ref={host} className={styles.chartHost} {...gestures}><ChartView
+  const view = <div ref={host} className={styles.chartHost} {...gestures} {...reach}><ChartView
     compact
     keepContext={coinPage}
     source={{ curvePoolKey: null, venuePoolKey: poolKey, migration: null, expected: null, symbol, memeDecimals: decimals, quoteDecimals: quote.decimals, quoteType: quote.coinType, quoteSymbol: quote.symbol }}
