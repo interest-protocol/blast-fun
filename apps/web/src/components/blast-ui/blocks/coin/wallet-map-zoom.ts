@@ -1,6 +1,6 @@
+import type { Frame } from "./bubble-layout.ts";
 import { zoom as d3Zoom, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 
-export const SIZE = 100;
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 6;
 /** Zoomed in enough that one finger pans the map instead of scrolling the page. */
@@ -18,11 +18,12 @@ export function canPullWallet(target: EventTarget | null) {
  * Zoom and pan for the map. The wheel zooms only with Ctrl or Cmd (a trackpad pinch sends Ctrl), so
  * the page still scrolls over it; one finger pans only once zoomed in, so a phone sheet still scrolls.
  */
-export function mapZoom({ zoomed, onGesture, onZoom }: Readonly<{
+export function mapZoom({ frame, zoomed, onGesture, onZoom }: Readonly<{
+  frame: Frame;
   /** `byUser` is false for the buttons' own transitions, which have no pointer or wheel behind them. */
   zoomed: () => boolean; onGesture: (on: boolean, byUser: boolean) => void; onZoom: (transform: ZoomTransform) => void;
 }>): ZoomBehavior<SVGSVGElement, unknown> {
-  return d3Zoom<SVGSVGElement, unknown>().scaleExtent([MIN_ZOOM, MAX_ZOOM]).translateExtent([[0, 0], [SIZE, SIZE]])
+  return d3Zoom<SVGSVGElement, unknown>().scaleExtent([MIN_ZOOM, MAX_ZOOM]).extent([[0, 0], [frame.width, frame.height]]).translateExtent([[0, 0], [frame.width, frame.height]])
     .filter((event: MouseEvent & TouchEvent & WheelEvent) => {
       if (event.type === "dblclick") return false; // the map's own double-click resets instead
       if (event.type === "wheel") return event.ctrlKey || event.metaKey;

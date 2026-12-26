@@ -1223,6 +1223,14 @@ Paying for a coin's boost on Home (`contracts/promotions.ts`).
 | `boost-form-closed` | Someone else paid for the next day first | both |
 | `boost-form-paid` | Paid | both |
 
+### BubbleMap
+
+[blocks/coin/BubbleMap.tsx](blocks/coin/BubbleMap.tsx) · examples [blocks/coin/BubbleMap.example.tsx](blocks/coin/BubbleMap.example.tsx) · `/dev/ui#blocks/coin/BubbleMap`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `bubble-map` | Wallet map: groups, a developer, services and holders in no group | both |
+
 ### ChartIndicatorsMenu
 
 [blocks/coin/ChartIndicatorsMenu.tsx](blocks/coin/ChartIndicatorsMenu.tsx) · examples [blocks/coin/ChartIndicatorsMenu.example.tsx](blocks/coin/ChartIndicatorsMenu.example.tsx) · `/dev/ui#blocks/coin/ChartIndicatorsMenu`
@@ -1635,6 +1643,7 @@ The whole view: headline, map and groups.
 | Example | Title | Frame |
 | --- | --- | --- |
 | `linked-holders-identity` | Wallet name, developer tag and copy control | both |
+| `linked-holders-crowded` | Two hundred holders and ten groups | both |
 | `linked-holders-clusters` | Three clusters of possibly linked wallets | both |
 | `linked-holders-small` | One small cluster | both |
 | `linked-holders-evidence` | Groups, weaker ties, services, funders and transfers in | both |
@@ -1684,6 +1693,15 @@ Picks the day the map shows, from the coin's first day to now.
 | --- | --- | --- |
 | `map-ring-sold` | Map rings: nothing sold, a third sold, all sold, unknown | both |
 | `map-ring-marks` | Map ring marks beside a group's name, and the key | both |
+
+### MapStage
+
+[blocks/coin/MapStage.tsx](blocks/coin/MapStage.tsx) · examples [blocks/coin/MapStage.example.tsx](blocks/coin/MapStage.example.tsx) · `/dev/ui#blocks/coin/MapStage`
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `map-stage` | Map surface: bubbles, their words, zoom and pan | both |
+| `map-well` | The empty well a map is drawn into | both |
 
 ### MapTools
 

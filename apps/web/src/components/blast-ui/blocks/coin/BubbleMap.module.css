@@ -1,0 +1,117 @@
+/* The wallet map. One meaning per colour: a hue says which group, amber the dev, no hue nobody in particular. */
+
+/* Dimming is at once: a fade would restyle two hundred bubbles on every frame of it. */
+.node { transition: transform var(--t4) var(--ease-io); }
+/* A bubble under a finger goes where the finger goes. */
+[data-pulling] .node { transition: none; }
+.node[data-dim] { opacity: .25; }
+/* Pointing at a group, on the map or in the list, leaves only that group lit. */
+.map[data-focus] :is(.node, .edge):not([data-lit]) { opacity: .28; }
+
+.bubble { stroke: transparent; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.node[data-series="none"] .bubble { stroke: var(--ink-tint-16); }
+.node .bubble:hover { stroke: var(--ink); stroke-width: .125rem; }
+.node .bubble[data-service] { fill: var(--toolbar-well); stroke: var(--muted); stroke-dasharray: .3125rem .25rem; }
+.node .bubble[data-dev] { stroke: var(--wallet-dev); stroke-width: .1875rem; }
+.node .bubble[data-selected] { stroke: var(--ink); stroke-width: .1875rem; }
+.node .bubble[data-new] { animation: pulse .6s var(--ease-std) 2; }
+
+
+/* Drawn as one flat shape, then thinned, so where a line meets a bubble nothing shows twice. */
+.ground { opacity: .16; fill: currentColor; stroke: currentColor; pointer-events: none; }
+.ground line { stroke-width: 4.4; stroke-linecap: round; }
+.ground circle { stroke: none; }
+.map[data-focus] .ground[data-lit] { opacity: .3; }
+.map[data-focus] .ground:not([data-lit]) { opacity: .05; }
+
+/* What is drawn between bubbles waits for them to arrive. */
+.links { animation: appear var(--t4) var(--ease-std) both; animation-delay: var(--t2); }
+
+.edge { cursor: var(--blast-cursor-hand, pointer); }
+.edge[data-new] { animation: appear var(--t4) var(--ease-std) both; }
+.hit { fill: none; stroke: transparent; stroke-width: .75rem; vector-effect: non-scaling-stroke; }
+
+/* A payment: an arrow to whoever received it. While its group is lit it breaks into dots that run that way, so a map at rest costs nothing. */
+.flow {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-opacity: .8;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.arrow { fill: currentColor; pointer-events: none; }
+.edge:is(:hover, [data-lit]) .flow { stroke-opacity: 1; stroke-width: .15625rem; stroke-dasharray: 0 .3125rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .edge:is(:hover, [data-lit]) .flow { animation: run 1.1s linear infinite; }
+}
+
+/* Another tie never joins a group, so its line is broken, quiet and still. */
+.tie { stroke: var(--muted); stroke-width: 1px; stroke-dasharray: 3 3; stroke-opacity: .5; vector-effect: non-scaling-stroke; pointer-events: none; }
+.edge:hover .tie { stroke-width: 1.5px; stroke-opacity: .8; }
+
+/* The wallet two holders share: outside the top holders, often empty, so it has no size to show. */
+.shared { fill: var(--toolbar-well); stroke: var(--ink-2); stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: var(--blast-cursor-hand, pointer); }
+.shared:hover { stroke: var(--ink); }
+
+@keyframes run { to { stroke-dashoffset: -.3125rem; } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes pulse { 50% { stroke: var(--ink); stroke-width: .1875rem; } }
+
+/* HTML over the map at its own size, whatever the zoom. Each is moved to its bubble with `translate`. */
+.over { position: absolute; inset: 0; overflow: hidden; border-radius: var(--rd-l); pointer-events: none; }
+.tag, .tip { position: absolute; inset-block-start: 0; inset-inline-start: 0; }
+.tag {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 0 .375rem;
+  border-radius: var(--rd-xs);
+  background: var(--raised);
+  color: var(--hue-ink, var(--ink));
+  font-size: .8125rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translate(-50%, calc(-100% - .25rem));
+  transition: opacity var(--t2) var(--ease-std);
+}
+.over .tag[data-series] { color: var(--hue-ink); }
+.tag[data-below] { transform: translate(-50%, .25rem); }
+/* On the rim of its bubble, clear of the share inside. */
+.over .tag[data-dev-tag] { z-index: 1; background: var(--wallet-dev); color: var(--bg); font-size: .75rem; line-height: 1rem; transform: translate(-50%, -50%); }
+.tag:focus-visible { box-shadow: var(--focus); }
+.tag[data-dim], .tag[inert], .tip[inert], .tip:not([data-shown]) { visibility: hidden; }
+/* The figure is small; a finger gets the full target. It grows up more than down, so its bubble can still be dragged. */
+@media (pointer: coarse) {
+  .tag::after { content: ""; position: absolute; inset: -.875rem -.25rem -.5rem; }
+}
+
+.tip {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .25rem .5rem;
+  border-radius: var(--rd-s);
+  background: var(--raised);
+  box-shadow: var(--sh-1);
+  color: var(--ink);
+  font-size: .8125rem;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - .5rem));
+}
+.tip b { font-variant-numeric: tabular-nums; }
+.tipRank { color: var(--muted); font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+.badge { padding: 0 .5rem; border-radius: var(--rd-xs); background: var(--chip); color: var(--muted); font-size: .75rem; }
+.badge:empty { display: none; }
+.badge[data-dev] { background: var(--warn-soft); color: var(--wallet-dev); font-weight: 650; }
+@media (hover: none) { .tip { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .node, .tag { transition: none; }
+  .links, .edge[data-new], .node .bubble[data-new] { animation: none; }
+}

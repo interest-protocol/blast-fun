@@ -29,8 +29,12 @@ export function pullBubbles<T extends Disc>(nodes: readonly T[], width: number, 
   });
 }
 
-/** D3 zoom owns the background and pinch. Measure a bubble pull in its parent's
- * SVG space so screen pixels track the pointer even after zooming or resizing. */
+/** The bubble under the pointer: an element with `data-wallet` and its place in the list as `data-index`. */
+const walletOf = (target: EventTarget) => target instanceof Element ? target.closest<SVGElement>("[data-wallet]") : null;
+
+/** D3 zoom owns the background and pinch. `grip` goes on the group that holds every bubble, so a map of two
+ * hundred has one set of handlers. A pull is measured in that group's SVG space, so screen pixels track the
+ * pointer even after zooming or resizing. */
 export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number, height = width) {
   const grip = useRef<Grip | null>(null);
   const frame = useRef(0);
@@ -47,14 +51,14 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     setPull(null);
   }
 
-  function start(event: PointerEvent<SVGElement>, index: number) {
-    if (!event.isPrimary || event.button !== 0) return;
+  function start(event: PointerEvent<SVGGElement>) {
+    const wallet = walletOf(event.target);
+    if (!wallet || !event.isPrimary || event.button !== 0) return;
     suppressClick.current = false;
-    if (!canPullWallet(event.currentTarget)) return;
-    const parent = event.currentTarget.parentNode;
-    if (!(parent instanceof SVGGraphicsElement)) return;
-    const [x, y] = pointer(event, parent);
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if (!canPullWallet(wallet)) return;
+    const index = Number(wallet.dataset.index);
+    const [x, y] = pointer(event, event.currentTarget);
+    wallet.setPointerCapture(event.pointerId);
     const offset = pull?.index === index ? pull : null;
     grip.current = {
       id: event.pointerId, index, x: x - (offset?.dx ?? 0), y: y - (offset?.dy ?? 0),
@@ -62,12 +66,10 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     };
   }
 
-  function move(event: PointerEvent<SVGElement>) {
+  function move(event: PointerEvent<SVGGElement>) {
     const held = grip.current;
     if (!held || held.id !== event.pointerId) return;
-    const parent = event.currentTarget.parentNode;
-    if (!(parent instanceof SVGGraphicsElement)) return;
-    const [x, y] = pointer(event, parent);
+    const [x, y] = pointer(event, event.currentTarget);
     held.dx = x - held.x;
     held.dy = y - held.y;
     if (!held.moved && Math.hypot(event.clientX - held.clientX, event.clientY - held.clientY) < 5) return;
@@ -76,7 +78,7 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     frame.current = requestAnimationFrame(() => setPull({ index: held.index, dx: held.dx, dy: held.dy }));
   }
 
-  function end(event: PointerEvent<SVGElement>) {
+  function end(event: PointerEvent<SVGGElement>) {
     const held = grip.current;
     if (!held || held.id !== event.pointerId) return;
     grip.current = null;
@@ -94,17 +96,14 @@ export function useBubbleDrag<T extends Disc>(nodes: readonly T[], width: number
     frame.current = requestAnimationFrame(settle);
   }
 
-  function click(event: MouseEvent<SVGElement>) {
-    if (suppressClick.current) event.stopPropagation();
+  function click(event: MouseEvent<SVGGElement>) {
+    if (suppressClick.current && walletOf(event.target)) event.stopPropagation();
   }
 
   return {
     onPointerDownCapture,
     bubbles: pullBubbles(nodes, width, pull, height),
-    bind: (index: number) => ({
-      "data-wallet": "",
-      onPointerDown: (event: PointerEvent<SVGElement>) => start(event, index),
-      onPointerMove: move, onLostPointerCapture: end, onClickCapture: click,
-    }),
+    pulling: pull !== null,
+    grip: { onPointerDown: start, onPointerMove: move, onLostPointerCapture: end, onClickCapture: click },
   };
 }
