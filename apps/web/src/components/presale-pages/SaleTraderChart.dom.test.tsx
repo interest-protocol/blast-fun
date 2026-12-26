@@ -307,6 +307,8 @@ test("the grouped trader marker opens wallet actions and public profiles", async
 
   await act(async () => group.click());
   await waitFor(() => !document.querySelector('ul[aria-label="Traders"]'), "the trader list to close", 2_000);
+  // An open list keeps its people, so it is opened again only once the marker has the new one.
+  await waitFor(() => group.getAttribute("aria-label")?.startsWith("Buy · 11 traders"), "the marker with the new trader", 2_000);
   await act(async () => group.click());
   await waitFor(() => document.querySelector(`ul[aria-label="Traders"] a[href="https://suiscan.xyz/mainnet/account/${recent}"]`), "the refreshed trader list", 2_000);
 
