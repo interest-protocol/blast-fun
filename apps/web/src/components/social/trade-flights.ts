@@ -25,10 +25,15 @@ function pictureIn(box: Element): Place {
   return () => middleOf(picture, box);
 }
 
-/** The picture of a coin that shows its trades. Of two, the one under the mouse. */
-export function coinPlace(coin: string): Place | null {
+/** The box of a coin that shows its trades. Of two, the one under the mouse. */
+function boxOf(coin: string): Element | undefined {
   const boxes = boxesOf(coin);
-  const box = boxes.find((each) => each.matches(":hover")) ?? boxes.at(-1);
+  return boxes.find((each) => each.matches(":hover")) ?? boxes.at(-1);
+}
+
+/** The picture in it. */
+export function coinPlace(coin: string): Place | null {
+  const box = boxOf(coin);
   return box ? pictureIn(box) : null;
 }
 
@@ -67,9 +72,10 @@ export function moneyOf({ side, amount, into, routed }: Pick<OwnTrade, "side" | 
 }
 
 async function fly(scope: FeelScope, trade: OwnTrade): Promise<void> {
-  const [money, coin] = [moneyOf(trade), coinPlace(trade.coin)];
-  if (!money || !coin) return;
-  const flight: MoneyFlight = { side: trade.side, src: PAY_COIN_ICON[money.coin], coins: money.pieces, balance: balancePlace(money.coin), coin, key: trade.coin, answer: trade.ended.then((end) => ({ end, seen: coin() !== null })) };
+  const [money, box] = [moneyOf(trade), boxOf(trade.coin)];
+  if (!money || !box) return;
+  const coin = pictureIn(box);
+  const flight: MoneyFlight = { side: trade.side, src: PAY_COIN_ICON[money.coin], coins: money.pieces, balance: balancePlace(money.coin), coin, box, answer: trade.ended.then((end) => ({ end, seen: coin() !== null })) };
   let left = false;
   const arrived = scope.own({ remove: () => { left = true; } });
   try {

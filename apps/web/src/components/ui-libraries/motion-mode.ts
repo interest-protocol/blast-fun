@@ -17,6 +17,7 @@ function read(fallback: Mode = "Full"): Mode {
 
 const mode = deviceStore<Mode>(read);
 export const motionMode = () => typeof window === "undefined" ? "Full" : mode.get();
+export const subscribeMotionMode = mode.subscribe;
 export const useMotionMode = () => useSyncExternalStore(mode.subscribe, motionMode, () => "Full" as const);
 export function setMotionMode(value: Mode) {
   try { localStorage.setItem(KEY, JSON.stringify(value)); } catch { /* Page only. */ }

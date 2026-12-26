@@ -15,6 +15,8 @@ const scope = new FeelScope(dom.window as unknown as FeelScopeHost);
 const BALANCE: Point = { x: 500, y: 700 };
 const COIN: Point = { x: 100, y: 200 };
 const layers = () => document.querySelectorAll("[data-money-flight]").length;
+const boxes = new Map<string, Element>();
+const boxOf = (name: string) => boxes.get(name) ?? boxes.set(name, document.createElement("li")).get(name)!;
 const aFrame = () => new Promise((resolve) => setTimeout(resolve, 40));
 const inSight = () => [...document.querySelectorAll<HTMLElement>("[data-money-flight]:not([hidden])")];
 
@@ -25,7 +27,7 @@ function trade(t: TestContext, given: Partial<MoneyFlight> = {}) {
   let seen = motion.all.length;
   const coin = given.coin ?? (() => COIN);
   const answer = ended.then((how) => ({ end: how, seen: coin() !== null }));
-  const over = flyMoney(scope, { side: "buy", src: "/sui.svg", coins: 3, balance: () => BALANCE, coin, key: "cat", answer, ...given });
+  const over = flyMoney(scope, { side: "buy", src: "/sui.svg", coins: 3, balance: () => BALANCE, coin, box: boxOf("cat"), answer, ...given });
   t.after(async () => {
     end("unknown");
     for (let round = 0; layers() > 0 && round < 10; round += 1) { motion.finishAll(); await breath(); }
@@ -139,7 +141,7 @@ test("a sale pays into the balance, wherever the coin goes meanwhile", async (t)
 });
 
 test("every one of many quick buys sends its money, waits over its coin as one, and goes in at its own answer", async (t) => {
-  const buys = ["cat", "cat", "cat", "dog", "dog", "cow", "pig"].map((key) => trade(t, { key }));
+  const buys = ["cat", "cat", "cat", "dog", "dog", "cow", "pig"].map((key) => trade(t, { box: boxOf(key) }));
   await breath();
   // The first three send all of it, and with those in sight each other one a single piece.
   assert.equal((await buys[0]!.moves()).length, 3 * 3 + 4);
@@ -189,6 +191,16 @@ test("less motion shows no money", async (t) => {
   assert.equal((await still.moves()).length, 0);
   await still.over;
   assert.equal(layers(), 0);
+});
+
+test("a sale that waits while motion is switched off and on again shows no money", async (t) => {
+  t.after(() => setMotionMode("Full"));
+  const sale = trade(t, { side: "sell" });
+  setMotionMode("Off");
+  setMotionMode("Full");
+  sale.end("confirmed");
+  assert.equal((await sale.moves()).length, 0);
+  await sale.over;
 });
 
 test("motion that is switched off stops what flies, and what would still begin", async (t) => {
