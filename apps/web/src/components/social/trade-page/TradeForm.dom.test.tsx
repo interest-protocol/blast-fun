@@ -177,7 +177,8 @@ test("a limit on a coin still in presale says so and leads to its form, which is
 });
 
 test("a buy into a presale that went in leaves an empty form on the page, so a second press sends nothing", async (t) => {
-  const detail = { ...ALON_READ, presale: { ...ALON_READ.presale, start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000 } };
+  // A sale that takes the coin the form pays with, so no price is needed first.
+  const detail = { ...ALON_READ, presale: { ...ALON_READ.presale, quote_symbol: SUI.symbol, quote_type: SUI.coinType, start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000 } };
   const facts = commitSaleOf(detail, { suiUsd: null })!;
   const quotesClient = createTestQueryClient();
   const quotes = createCommitQuotes<CommitFacts>({ client: quotesClient, read: async () => ({
@@ -193,7 +194,7 @@ test("a buy into a presale that went in leaves an empty form on the page, so a s
   await page.back(`coin=${ALON.coinType}`);
   const go = () => page.container.querySelector<HTMLButtonElement>('[id^="go-"]');
   await waitFor(go, "the presale's form", 5_000);
-  await page.type("2");
+  await page.type("12");
   await waitFor(() => go()!.getAttribute("aria-disabled") !== "true", "a ready button", 5_000);
   await act(async () => go()!.click());
   await waitFor(() => sends === 1 && page.pays() === "", "an empty form after the buy", 5_000);

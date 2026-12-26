@@ -58,6 +58,12 @@ export function TradePage(props: PageProps) {
   return <CoinTradeSignerProvider network={config.network} nonce={nonce} privyAppId={privyAppId}><TradeScreen {...props} closed={false} /></CoinTradeSignerProvider>;
 }
 
+/** A page whose address names no coin starts on one the wallet holds. */
+function useStart({ state, start }: Pick<ReturnType<typeof useTradePage>, "state" | "start">, held: Parameters<typeof useOpeningCoin>[1]) {
+  const opening = useOpeningCoin(state.coin === null, held);
+  if (state.coin === null && opening !== null) start(opening);
+}
+
 function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** No order can be signed here. */ closed: boolean }>) {
   const { signedIn, sessionPending } = useSocialViewer();
   const guest = !signedIn && !sessionPending;
@@ -69,8 +75,7 @@ function TradeScreen({ trading, expected, closed }: PageProps & Readonly<{ /** N
   const [held, setHeld] = useState(false);
   const page = useTradePage({ owner: guest ? null : address, held });
   const { state } = page;
-  const opening = useOpeningCoin(state.coin === null, guest ? null : heldCoins(portfolio, address !== undefined));
-  if (state.coin === null && opening !== null) page.start(opening);
+  useStart(page, guest ? null : heldCoins(portfolio, address !== undefined));
 
   // The coin the form itself went to: no list on the page has to know it.
   const [picked, setPicked] = useState<WalletCoinView | null>(null);

@@ -559,10 +559,12 @@ test("Standalone coin Buy and Sell use the existing swap with coin identity and 
   }
 });
 
-test("amounts stay on one line while coin tickers can wrap", () => {
+test("amounts and coin tickers stay on one line, and ten letters stand whole in a smaller size", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
   assert.match(css.match(/^\.amtVal \{[^}]*\}/m)![0], /white-space: nowrap/);
-  assert.doesNotMatch(css.match(/^\.tokSymbol \{[^}]*\}/m)![0], /ellipsis|nowrap|overflow: hidden/, "a chip's ticker wraps, never cut");
+  const ticker = css.match(/^\[data-blast-ui\] \.tokSymbol\.tokSymbol \{[^}]*\}/m)![0];
+  for (const rule of [/white-space: nowrap/, /text-overflow: ellipsis/, /max-width: 8\.5rem/]) assert.match(ticker, rule);
+  assert.match(css.match(/^\[data-blast-ui\] \.tokSymbol\.tokSymbol\[data-long\] \{[^}]*\}/m)![0], /font-size: 0\.75rem/);
 });
 
 test("a Home curve Buy keeps its launch through the shell action and opens the curve sheet; a Sell or a plain coin does not", () => {
