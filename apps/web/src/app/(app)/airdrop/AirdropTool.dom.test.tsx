@@ -336,6 +336,24 @@ test("an answer about one wallet's airdrop never shows beside another wallet", a
   assert.ok(readSavedRun(SENDER), "the first wallet's airdrop is kept");
 });
 
+test("a payment refused after a switch of wallets says nothing beside the other wallet", async (t) => {
+  keep(1, { batches: [{}, {}] });
+  const page = await open(t);
+  const answer = Promise.withResolvers<object>();
+  air.server = () => answer.promise;
+  air.signs = false;
+  await page.press("Resume");
+  await waitFor(() => air.asks.length === 1, "the server asked");
+  const before = page.container.querySelectorAll('[role="alert"]').length;
+  air.wallet = { address: wallet(7), signer: "wallet" };
+  await page.render();
+  await act(async () => { answer.resolve({ status: "go" }); await answer.promise; });
+  await waitFor(() => page.button("Choose a coin"), "the other wallet's own, empty form");
+  assert.equal(page.container.querySelectorAll('[role="alert"]').length, before);
+  assert.doesNotMatch(page.container.textContent!, /cancel|declin|refus|not sent|stopped/i);
+  assert.deepEqual(air.paid, []);
+});
+
 test("a browser that saw its last airdrop paid is not asked about it", async (t) => {
   const paid = keep(1, { batches: [{ digest: "d", outcome: "success" }, { digest: "e", outcome: "success" }] });
   const page = await open(t);

@@ -211,13 +211,12 @@ export function useAirdrop(concurrency: number) {
             forgetRun(owner);
             setRun((shown) => (shown?.id === current.id ? null : shown));
           }
-          // It is about the other wallet's airdrops, and Resume there asks again.
-          if (!shown) return "";
         }
         return failure instanceof AirdropStopped ? failure.message : buildError(failure);
       });
     });
-    setError(typeof outcome === "string" ? outcome || null : runProblem(outcome));
+    // An outcome is about the wallet it began with, and Resume there says it again.
+    if (shownSender.current === owner) setError(typeof outcome === "string" ? outcome : runProblem(outcome));
     setRunning(false);
     // Every wallet paid: their list clears itself. The run stays kept as paid, so a stale tab's Resume finds
     // nothing to send; the next airdrop overwrites it.
