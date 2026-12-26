@@ -49,6 +49,24 @@ async function answered(read: Promise<RewardsPage<PendingCreatorClaim>>): Promis
 
 const pages = { initialPageParam: null as string | null, getNextPageParam: (last: ClaimsPage) => last.next } as const;
 
+/** The account's own read, or the rights assigned to it, did not answer. */
+function accountUnread(account: ReturnType<typeof useCreatorInbox>) {
+  return account.status === "failed" || (account.status === "ready" && account.assigned?.state.status === "error");
+}
+
+/** Reads the next page of every list that has one. */
+function morePages(account: ReturnType<typeof useCreatorInbox>, queries: readonly (ClaimsQuery | null)[]) {
+  const assigned = account.status === "ready" ? account.assigned : undefined;
+  const next = [
+    ...queries.flatMap(query => query?.hasNextPage ? [() => void query.fetchNextPage()] : []),
+    ...(assigned?.state.next ? [assigned.more] : []),
+  ];
+  return {
+    more: next.length ? () => { for (const read of next) read(); } : null,
+    loadingMore: queries.some(query => query?.isFetchingNextPage) || !!assigned?.state.loadingMore,
+  };
+}
+
 // An empty history is inconclusive while a live reminder can still arrive.
 function checkingReminders(account: ReturnType<typeof useCreatorInbox>, wallet: ClaimsQuery | null, commitment: ClaimsQuery | null) {
   return account.checkingOnOpen || account.status === "loading" ||
@@ -97,20 +115,13 @@ export function useCreatorCapNotices(accountId: string | null, inbox: boolean) {
     .filter(row => claims.view("creator-caps:" + row.launchId).state !== "done");
   const pending = checkingReminders(account, walletQuery, accountQuery);
   // A read that failed is never "no creator rights": the page says so and asks again.
-  const failed = account.status === "failed" || (account.status === "ready" && account.assigned?.state.status === "error") || [walletQuery, accountQuery].some(unanswered);
+  const failed = accountUnread(account) || [walletQuery, accountQuery].some(unanswered);
   const retry = () => {
     if (account.status === "failed") account.retry();
     if (account.status === "ready" && account.assigned?.state.status === "error") account.assigned.retry();
     for (const query of [walletQuery, accountQuery]) if (unanswered(query)) void (query!.isFetchNextPageError ? query!.fetchNextPage() : query!.refetch());
   };
-  const assigned = account.status === "ready" ? account.assigned : undefined;
-  const next = [
-    ...[walletQuery, accountQuery].flatMap(query => query?.hasNextPage ? [() => void query.fetchNextPage()] : []),
-    ...(assigned?.state.next ? [assigned.more] : []),
-  ];
-  const more = next.length ? () => { for (const read of next) read(); } : null;
-  const loadingMore = [walletQuery, accountQuery].some(query => query?.isFetchingNextPage) || !!assigned?.state.loadingMore;
-  return { coins, scope, setup: !wallet, pending, failed, retry, more, loadingMore };
+  return { coins, scope, setup: !wallet, pending, failed, retry, ...morePages(account, [walletQuery, accountQuery]) };
 }
 
 /** Like vesting, this is a live entitlement, not an unread event that can outlive its claim. */

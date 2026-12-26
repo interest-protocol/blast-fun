@@ -98,6 +98,16 @@ function useShownRun(sender: string | null, draftRows: AirdropRows["rows"]) {
   return { run, setRun, phases, setPhases, running, setRunning, error, setError, finished, unfinished: finished ? null : run, listed: cleared ? null : run, show };
 }
 
+/** The wallet that sends, as far as it is read. */
+function senderWallet(viewer: ReturnType<typeof useSocialViewer>, active: ReturnType<typeof useActiveWallet>, sender: string | null) {
+  return {
+    walletKind: active.wallet?.signer ?? null,
+    walletError: viewer.signedIn && active.isError && !sender,
+    retryWallet: active.refetch,
+    walletLoading: viewer.sessionPending || (viewer.signedIn && active.isPending),
+  };
+}
+
 /** `concurrency`: batches in flight at once after the first (`BLAST_AIRDROP_CONCURRENCY`). */
 export function useAirdrop(concurrency: number) {
   const viewer = useSocialViewer();
@@ -248,10 +258,7 @@ export function useAirdrop(concurrency: number) {
     ...draft,
     viewer,
     sender,
-    walletKind: active.wallet?.signer ?? null,
-    walletError: viewer.signedIn && active.isError && !sender,
-    retryWallet: active.refetch,
-    walletLoading: viewer.sessionPending || (viewer.signedIn && active.isPending),
+    ...senderWallet(viewer, active, sender),
     chooseCoin: (next: WalletCoinView) => {
       draft.setCoin(next);
       setError(null);

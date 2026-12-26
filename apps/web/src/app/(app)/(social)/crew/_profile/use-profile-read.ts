@@ -191,6 +191,11 @@ export function usePublicRead(callsign: string, sharing: boolean, wallets: Profi
   if (!sharing) return PRIVATE_READ;
   if (selected) return { ...one, period };
   if (recount || wallets.choosing) return LOADING_READ;
+  return sharedRead(portfolio, pnl, held, hidden);
+}
+
+/** What an account shares of all its wallets. */
+function sharedRead(portfolio: ReturnType<typeof usePublicPortfolio>, pnl: ReturnType<typeof usePublicPnl>, held: ReturnType<typeof useMarkedHoldings>, hidden: boolean): ProfileRead {
   const retry = () => { portfolio.retry(); pnl.retry(); };
   // One refusal covers both: a profile that stopped sharing shows neither.
   const failure = portfolio.status === "error" ? portfolio : pnl.status === "error" ? pnl : null;
