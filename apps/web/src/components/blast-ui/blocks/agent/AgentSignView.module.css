@@ -4,7 +4,7 @@
 
 .facts { display: grid; margin: 0; font-size: 0.875rem; line-height: 1.25rem; }
 .facts > div { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; }
-.facts > div + div { border-block-start: 1px solid var(--hair); }
+.facts > div:not(:first-child) { border-block-start: 1px solid var(--hair); }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; min-width: 0; font-weight: 500; text-align: end; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 
