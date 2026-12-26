@@ -361,7 +361,8 @@ export function ticksUnderTag(ticks: readonly AxisTick[], value: number | null, 
 
 /** The axis's numbers, and so the grid's lines: without the `covered` ones, and none under zero, where only volume and overlays stand. */
 export function shownTicks<T extends Readonly<{ value: number | string }>>(ticks: readonly T[], covered: readonly number[]): T[] {
-  return ticks.filter((tick, index) => !covered.includes(index) && Number(tick.value) >= 0);
+  const hidden = new Set(covered);
+  return ticks.filter((tick, index) => !hidden.has(index) && Number(tick.value) >= 0);
 }
 
 /** Px from one axis number to the next at least. */

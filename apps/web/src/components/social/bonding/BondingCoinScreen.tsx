@@ -754,7 +754,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   // newer than the page means the curve has left its opening price.
   const traded = useTradedSince(snapshot.identity.coinType, poolKey, checkpoint);
   const priceRead = useChartPriceRead(poolKey, null, page.launchId, openingCurvePrice(page, traded));
-  const price = priceRead?.price != null ? priceRead : null;
+  const price = readWithPrice(priceRead);
   const units = priceUnits(view);
   const displayedFdv = useDisplayedFdv(view, price);
   const { changeBps, dayPeriod, day } = useHeaderMove(snapshot.identity.coinType, live.stats, units, price, live.joining);
@@ -766,7 +766,7 @@ function CoinMarket({ snapshot, page, details, identity, chart, activity, poolKe
   // While the quote rate is read the card would freeze a quote-coin snapshot; it waits for the rate.
   const sharePrice = useSharePrice(page.launchId, view, checkpoint, priceRead, poolKey !== null);
   const boughtName = useBoughtName(promotedLaunch({ page, view, details }));
-  const share = currency?.reading ? null : shareModel(page, view, details, sharePrice, currency?.late ? null : currency?.rate, boughtName);
+  const share = shareInCurrency(currency, { page, view, details, price: sharePrice, boughtName });
   const risk = useCoinRisk(share, page, view, live, graduated, expected);
   const graduation = curveGraduation(graduated, lifecycle, view);
   const inHeader = useHeaderFactsShown(chart);
@@ -817,6 +817,16 @@ function useSharePrice(launchId: string, view: View, checkpoint: number | null, 
   const beforeOwnTrade = ownTrade !== null && (checkpoint === null || checkpoint < ownTrade);
   const curvePrice = view.lifecycle === "migrated" || beforeOwnTrade ? null : view.economics?.price;
   return { price: read?.price ?? curvePrice, capPending: priced && (read === null || late), capLate: priced && late, ownTrade };
+}
+
+const readWithPrice = (read: ChartPriceRead | null) => (read?.price != null ? read : null);
+
+type ShareFacts = Readonly<{ page: CoinPage; view: View; details: LaunchPageDetails | null; price: ReturnType<typeof useSharePrice>; boughtName: string | null }>;
+
+/** No card while the quote rate is read, and no dollars at a late rate. */
+function shareInCurrency(currency: ReturnType<typeof useCoinPriceCurrency>, { page, view, details, price, boughtName }: ShareFacts) {
+  if (currency?.reading) return null;
+  return shareModel(page, view, details, price, currency?.late ? null : currency?.rate, boughtName);
 }
 
 /** The share card's facts, from the figures the page already shows. */

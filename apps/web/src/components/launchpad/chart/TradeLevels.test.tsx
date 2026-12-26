@@ -622,7 +622,7 @@ test("on a wide plot a name covering the newest of a thousand candles moves left
 });
 
 test("the Overlays panel stands beside the chart, or over its oldest candles where the chart ends at the window's edge", async () => {
-  const { panelAnchor } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
+  const { panelAnchor } = await import("../../blast-ui/blocks/coin/overlays-anchor.ts");
   const button = { x: 700, y: 200, width: 100, height: 32 };
   assert.deepEqual(panelAnchor(button, { x: 0 }, 1_290), button);
   // A tablet: 13 px in from the chart's left once the popover adds its 64 px, under the button's row.

@@ -42,6 +42,17 @@ function plotForControls(state: ReturnType<typeof initialChart>, source: ChartSo
   return { shown, plotCurve: plotCurve || curveContext };
 }
 
+/** The page's graduation, the same object while its facts are the same. */
+function useCommittedMigration(migration: ChartSource["migration"]) {
+  const cursor = migration?.cursor ?? null;
+  const timestampMs = migration?.timestampMs ?? null;
+  const curvePoolKey = migration?.curvePoolKey ?? null;
+  const venuePoolKey = migration?.venuePoolKey ?? null;
+  return useMemo(() => cursor !== null && timestampMs !== null && curvePoolKey !== null
+    ? { cursor, timestampMs, curvePoolKey, venuePoolKey }
+    : null, [cursor, timestampMs, curvePoolKey, venuePoolKey]);
+}
+
 /** HTTP history plus the tab's bounded same-origin market stream. */
 export function CoinChart({
   source,
@@ -74,13 +85,7 @@ export function CoinChart({
   const venuePoolKey = source.venuePoolKey ?? state.migration?.venuePoolKey ?? null;
   const curvePoolKey = source.curvePoolKey;
   const currentPrice = useShownPrice(venuePoolKey ?? curvePoolKey, compact);
-  const migrationCursor = source.migration?.cursor ?? null;
-  const migrationTimestamp = source.migration?.timestampMs ?? null;
-  const migrationCurve = source.migration?.curvePoolKey ?? null;
-  const migrationVenue = source.migration?.venuePoolKey ?? null;
-  const committed = useMemo(() => migrationCursor !== null && migrationTimestamp !== null && migrationCurve !== null
-    ? { cursor: migrationCursor, timestampMs: migrationTimestamp, curvePoolKey: migrationCurve, venuePoolKey: migrationVenue }
-    : null, [migrationCursor, migrationTimestamp, migrationCurve, migrationVenue]);
+  const committed = useCommittedMigration(source.migration);
 
   // A saved range this coin barely traded in opens on all history instead, once, as the server does.
   const entryRange = useEntryRange();

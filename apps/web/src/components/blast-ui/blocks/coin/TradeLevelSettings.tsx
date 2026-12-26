@@ -18,6 +18,7 @@ import { TraderTag } from "./wallet-concepts.tsx";
 import { MIN_TRADE_SIZES, minTradeLabel, type MinTradeChoice } from "./overlay-choices.ts";
 import { SIGNAL_CONCEPTS, signalDetail, type SignalName, type TradePlace } from "./wallet-tags.ts";
 import styles from "./TradeLevelSettings.module.css";
+import { overlaysAnchor, PANEL_OFFSET } from "./overlays-anchor.ts";
 
 type Average = Readonly<{ side: "buy" | "sell"; count: number; label: string; group?: string }>;
 /**
@@ -240,34 +241,13 @@ function OverlayFooter({ visibility, reset }: Pick<Overlays, "visibility" | "res
   </div>;
 }
 
-/** Px between the Overlays button and its panel: past the price axis. The panel's own width, and its room to the window's edge. */
-const PANEL_OFFSET = 64, PANEL_WIDTH = 320, PANEL_EDGE = 13;
-
-/**
- * Where the panel hangs. It stands beside the chart where there is room; on a tablet the chart ends at the window's edge,
- * so it opens over the chart's oldest candles, under the button's row, and the newest ones stay in view.
- */
-export function panelAnchor(button: Pick<DOMRect, "x" | "y" | "width" | "height">, chart: Pick<DOMRect, "x"> | undefined, windowWidth: number) {
-  const { x, y, width, height } = button;
-  if (!chart || x + width + PANEL_OFFSET + PANEL_WIDTH + PANEL_EDGE <= windowWidth) return { x, y, width, height };
-  return { x: Math.max(0, chart.x) + PANEL_EDGE - PANEL_OFFSET, y: y + height + 8, width: 0, height: 0 };
-}
-
 /** One panel for the trade size, whose trades the chart marks, and its reference lines. Opening it never changes the chart. */
 export function TradersMenu({ phone, className, allVenues, ...overlays }: Overlays & Readonly<{ phone: boolean; allVenues?: boolean; className?: string }>) {
   const { reset, visibility } = overlays;
   const [info, setInfo] = useState(false);
   const turn = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const [anchor] = useState(() => ({
-    // The panel follows the button's own moves too, as when a notice comes in over the chart.
-    get contextElement() { return opener.current ?? undefined; },
-    getBoundingClientRect: () => {
-      const button = opener.current;
-      const { x = 0, y = 0, width = 0, height = 0 } = button ? panelAnchor(button.getBoundingClientRect(), button.closest("[data-compact-chart]")?.getBoundingClientRect(), window.innerWidth) : {};
-      return { x, y, width, height, left: x, top: y, right: x + width, bottom: y + height };
-    },
-  }));
+  const [anchor] = useState(() => overlaysAnchor(() => opener.current));
   /** The guide's button and its way back stand in one place, so the keyboard stays on whichever is there. */
   function show(next: boolean) {
     flushSync(() => setInfo(next));
