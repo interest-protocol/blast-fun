@@ -404,9 +404,13 @@ for (const landed of [true, false]) test(`a pool's candle size is read when the 
   assert.equal(loading(), !landed, "candles that landed are drawn with the press");
   await act(async () => { slow.resolve(); await settleQueries(chart.client); });
   await waitFor(plot, "the picked size", 3_000);
+  const period = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getPeriod();
+  await waitFor(() => period()?.type === "hour", "the hour's candles", 2_000);
   assert.equal(hours(), 1, "the press starts no second read");
   const quarter = [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === "15m");
-  await act(async () => quarter?.click());
+  assert.ok(quarter);
+  await act(async () => quarter.click());
+  await waitFor(() => period()?.type === "minute", "the quarter hour's candles", 2_000);
   assert.equal(loading(), false, "a size already seen is back at once");
 });
 
@@ -508,4 +512,45 @@ for (const outcome of ["same price", "no price", "refused"] as const) test(`a sa
   await settle();
   const volume = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getDataList().at(-1)!.volume! * 10 ** usdcPoolQuote().decimals;
   await waitFor(() => Math.round(volume()) === known, "that trade's volume", 2_000);
+  if (outcome === "no price") assert.equal(chartPriceRead(POOL_KEY)?.price ?? null, null, "nor does the read that landed bring it back");
+});
+
+test("a new candle size the server is behind on draws what it has, waits as long as a refusal says, and still asks for the trade it misses", async t => {
+  const saved = window.location.href;
+  t.after(() => { window.history.replaceState(null, "", saved); window.localStorage.removeItem("blast.coin-chart.controls"); });
+  t.mock.getter(dom.window.HTMLElement.prototype, "clientWidth", () => 1414);
+  let request: MarketStreamRequest | undefined;
+  const socket = installLiveSocket();
+  t.after(() => socket.restore());
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (next: MarketStreamRequest) => {
+    if (next.listener.fence) request = next;
+    return { state: () => "connecting", ready: () => false, stop: () => {} };
+  });
+  const { checkpoint } = CANDLES.provenance;
+  const known = checkpoint + 5;
+  const asked: string[] = [];
+  const chart = await mount(t, async (path, url) => {
+    if (path !== CANDLE_PATH) return Response.json({}, { status: 404 });
+    const interval = url.searchParams.get("interval") as CandleInterval;
+    const at = url.searchParams.get("at");
+    asked.push(`${interval} ${at ?? "any"}`);
+    if (interval === "15m" && at) return Response.json({ error: { code: "rate_limited" } }, { status: 429, headers: { "retry-after": "60" } });
+    return Response.json({ ...CANDLES, migration: null, interval,
+      provenance: { ...CANDLES.provenance, checkpoint: interval === "1h" || at ? known : checkpoint, timestamp_ms: AT - 400, observed_ms: AT, lag_ms: 400 },
+      candles: [{ ...CANDLES.candles[0], open: "1", low: "1", high: "1", close: "1", bucket_start: candleBucketStart(interval, AT), interval }],
+    });
+  }, { initialControls: { range: "all", interval: "1h" }, wait: false, gcTime: 60_000 });
+  const period = () => init(chart.container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getPeriod();
+  const press = (interval: string) => act(async () => [...chart.container.querySelectorAll<HTMLButtonElement>("[data-interval-choices] button")].find(({ textContent }) => textContent === interval)!.click());
+  await waitFor(() => chart.container.querySelector("[data-kline-plot]"), "pool plot", 3_000);
+  await act(async () => { await settleQueries(chart.client); });
+  await press("15m");
+  await act(async () => request!.listener.fence!(POOL_KEY, known, { lastEvent: known }));
+  await waitFor(() => period()?.type === "minute", "the older candles rather than an error", 2_000);
+  // The stream would ask again within three seconds; it must let that time pass.
+  const refused = performance.now();
+  await waitFor(() => performance.now() - refused > 3_300, "the stream's own retry time", 6_000);
+  assert.deepEqual(asked.filter(read => read.startsWith("15m")), ["15m any", `15m ${known}`]);
+  await press("4h");
+  await waitFor(() => asked.includes(`4h ${known}`), "the next size still reaches the newest trade seen", 2_000);
 });

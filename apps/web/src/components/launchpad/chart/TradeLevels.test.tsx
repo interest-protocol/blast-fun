@@ -597,6 +597,8 @@ test("a level's name leaves the newest candles for the left edge, when that is f
   assert.deepEqual(clearOfCandles(box, [candle(300, 90, 140)]), { ...box, left: 2, right: 60 });
   assert.equal(clearOfCandles(box, [candle(300, 90, 140), candle(30, 90, 140)]), box, "both sides are taken: it keeps its place by its value");
   assert.equal(clearOfCandles(box, [candle(300, 20, 60)]), box, "no candle in its row");
+  const top = { ...box, top: 20, bottom: 36 };
+  assert.equal(clearOfCandles(top, [candle(300, 10, 60)]), top, "the \"Last candle\" note stands at the top left");
 });
 
 test("on a wide plot a name covering the newest of a thousand candles moves left, reading only the candles near an edge", async t => {
