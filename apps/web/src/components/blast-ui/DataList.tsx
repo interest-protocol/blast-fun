@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { agoText, localTime } from "@blast/core/web/format.ts";
 import { Virtuoso, type Components } from "react-virtuoso";
 
@@ -40,8 +40,49 @@ const rows: Components<unknown, number, HTMLUListElement> = {
   },
 };
 
-function Rows<T>({ items, itemKey, row, virtual }: Pick<DataListProps<T>, "items" | "itemKey" | "row" | "virtual">) {
+/** On a wide screen a virtual list draws lines of two or three rows. The line is layout only: each record is still one item of the list. */
+const lines: Components<unknown, number, HTMLUListElement> = {
+  List: function Lined({ children, style, ref }) {
+    const hydrated = useHydrated();
+    return <ul className={styles.lines} style={hydrated ? style : undefined} ref={ref}>{children}</ul>;
+  },
+  Item: function Line({ children, style, "data-index": index, "data-item-index": itemIndex, "data-known-size": size }) {
+    const hydrated = useHydrated();
+    return <li role="presentation" style={hydrated ? style : undefined} data-index={index} data-item-index={itemIndex} data-known-size={size}>{children}</li>;
+  },
+};
+
+/** How many rows stand side by side, as the stylesheet decides it (`--list-columns`). */
+function useColumns(list: RefObject<HTMLElement | null>, measure: boolean): number {
+  const [columns, setColumns] = useState(1);
+  useLayoutEffect(() => {
+    const element = list.current;
+    if (!measure || !element || typeof ResizeObserver === "undefined") return;
+    const read = () => {
+      const frame = element.querySelector("[data-slot=data-list]");
+      setColumns(frame ? Number(getComputedStyle(frame).getPropertyValue("--list-columns")) || 1 : 1);
+    };
+    read();
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [list, measure]);
+  return columns;
+}
+
+function Lines<T>({ items, itemKey, row, columns }: Pick<DataListProps<T>, "items" | "itemKey" | "row"> & { columns: number }) {
+  const starts = Array.from({ length: Math.ceil(items.length / columns) }, (_, line) => line * columns);
+  return <Virtuoso data={starts} useWindowScroll components={lines as Components<number, number>} context={items.length}
+    initialItemCount={Math.min(starts.length, FIRST_ROWS)} increaseViewportBy={480}
+    computeItemKey={(_, start) => itemKey(items[start]!)}
+    itemContent={(_, start) => <div className={styles.line} role="presentation">
+      {items.slice(start, start + columns).map((item, place) => <div aria-posinset={start + place + 1} aria-setsize={items.length} key={itemKey(item)} role="listitem">{row(item)}</div>)}
+    </div>} />;
+}
+
+function Rows<T>({ items, itemKey, row, virtual, columns }: Pick<DataListProps<T>, "items" | "itemKey" | "row" | "virtual"> & { columns: number }) {
   const hydrated = useHydrated();
+  if (virtual && hydrated && columns > 1) return <Lines columns={columns} itemKey={itemKey} items={items} row={row} />;
   if (virtual && hydrated && typeof ResizeObserver !== "undefined") {
     return <Virtuoso data={items} useWindowScroll components={rows as Components<T, number>} context={items.length}
       initialItemCount={Math.min(items.length, FIRST_ROWS)} increaseViewportBy={480}
@@ -169,12 +210,14 @@ function PendingRows({ label, count, figures, button }: Readonly<{ label: string
 export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false }: DataListProps<T>) {
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
-  return <section aria-label={label} className={styles.list} data-one-column={virtual || inset || undefined}>
+  const list = useRef<HTMLElement>(null);
+  const across = useColumns(list, Boolean(virtual) && !inset);
+  return <section aria-label={label} className={styles.list} data-one-column={inset || undefined} ref={list}>
     <Bar filter={filter} search={search} />
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
       {inset || !columns ? null : <Head columns={columns} />}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
-        : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
+        : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} columns={across} />
         : <div className={styles.empty}>{empty}</div>}
       {end ? <RowKeys value={keys}><div className={styles.end}>{end}</div></RowKeys> : null}
     </div>
