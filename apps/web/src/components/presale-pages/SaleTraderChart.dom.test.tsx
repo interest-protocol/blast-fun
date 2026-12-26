@@ -305,6 +305,8 @@ test("the grouped trader marker opens wallet actions and public profiles", async
   assert.ok(dialog);
   assert.doesNotMatch(dialog.textContent ?? "", /Coin trades across all venues/);
 
+  // The mark takes a new trade in on its next frame; the card lists whom the mark holds when it opens.
+  await waitFor(() => group.getAttribute("aria-label")?.startsWith("Buy · 11 traders"), "the new trader in the mark", 2_000);
   await act(async () => group.click());
   await waitFor(() => !document.querySelector('ul[aria-label="Traders"]'), "the trader list to close", 2_000);
   await act(async () => group.click());
