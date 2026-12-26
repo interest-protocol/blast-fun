@@ -7,12 +7,13 @@ import { BALANCE_FAILED } from "#web/components/social/trade/trade-ticket.ts";
 import { decimalFieldProps } from "#web/lib/decimal-input.ts";
 
 import { DisclosureButton, DisclosureSummary } from "#web/components/blast-ui/kit/DisclosureButton.tsx";
+import { SmoothHeight, useStateReveal } from "#web/components/blast-ui/kit/form-motion.tsx";
 import { FieldGroup, SelectField, TextField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { Seg } from "#web/components/blast-ui/kit/Seg.tsx";
 import { AnimatePresence, domAnimation, LazyMotion, m, useIsPresent } from "motion/react";
 import { Collapse } from "#web/components/blast-ui/Collapse.tsx";
 import { T1 } from "#web/components/blast-ui/motion-tokens.ts";
-import { instantFeedback, useFeedbackReveal } from "#web/components/blast-ui/feedback-motion.ts";
+import { instantFeedback } from "#web/components/blast-ui/feedback-motion.ts";
 import { useRouter } from "next/navigation";
 import { PageHeader } from "#web/components/blast-ui/PageHeader.tsx";
 import { SkeletonLine } from "#web/components/blast-ui/Skeleton.tsx";
@@ -497,7 +498,7 @@ function CoinAmountFields({ form }: Readonly<{ form: CreationForm }>) {
         onClick={() => setOpen(true)}
         type="button"
       >
-        {coin ? <CoinIdentity showInitial coin={coin} /> : form.linking ? <SkeletonLine label="Resolving coin details" /> : <span>Select coin</span>}
+        {coin ? <CoinIdentity coin={coin} /> : form.linking ? <SkeletonLine label="Resolving coin details" /> : <span>Select coin</span>}
 
       </DisclosureButton>
       <FieldError form={form} field="coin" />
@@ -653,7 +654,7 @@ function ScheduleFields({ form }: Readonly<{ form: CreationForm }>) {
   const { draft, update } = form;
   const region = useRef<HTMLDivElement>(null);
   const kinds = useRef<HTMLDivElement>(null);
-  useFeedbackReveal(draft.kind, region, { duration: 180, offset: 4 });
+  useStateReveal(draft.kind, region, 4);
   return (
     <section
       className={createStyles.section}
@@ -677,7 +678,7 @@ function ScheduleFields({ form }: Readonly<{ form: CreationForm }>) {
           value={draft.kind}
         />
       </div>
-      <div ref={region}>
+      <SmoothHeight><div ref={region}>
         {draft.kind === "linear" ? (
           <div className={createStyles.regularFields}>
             <ScheduleField
@@ -720,7 +721,7 @@ function ScheduleFields({ form }: Readonly<{ form: CreationForm }>) {
       ) : (
         <CustomReleases form={form} />
       )}
-      </div>
+      </div></SmoothHeight>
       <FieldError form={form} field="releases" />
     </section>
   );
@@ -998,10 +999,7 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
       aria-labelledby="vesting-cancellation-title"
     >
       <div className={createStyles.cancellationRow}>
-        <div>
-          <h2 id="vesting-cancellation-title">Allow cancellation</h2>
-          {draft.cancelable ? <p>Accrued funds go to the recipient. Unvested funds return to the refund wallet.</p> : null}
-        </div>
+        <h2 id="vesting-cancellation-title">Allow cancellation</h2>
         <Switch
           busy={false}
           aria-label="Allow cancellation"
@@ -1009,47 +1007,51 @@ function CancellationFields({ form }: Readonly<{ form: CreationForm }>) {
           onCheckedChange={(cancelable) => update({ cancelable })}
         />
       </div>
-      {draft.cancelable ? null : (
-        <PermanentNotice title="Irrevocable">
-          Nobody can stop this schedule, including you. Every coin goes to the recipient on schedule.
-        </PermanentNotice>
-      )}
-      <Collapse open={draft.cancelable} className={createStyles.cancellationReveal}
-        focusOnClose={() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Allow cancellation"]')}>
-        <div className={createStyles.conditionalFields}>
-          <KitButton
-            className={createStyles.bothWallets} variant="line" size="sm"
-            disabled={!form.wallet.wallet}
-            type="button"
-            onClick={() =>
-              update({
-                refund: form.wallet.wallet!,
-                capRecipient: form.wallet.wallet!,
-              })
-            }
-          >
-            <WalletIcon /> Use my wallet for both
-          </KitButton>
-          <WalletAddressField
-            form={form}
-            field="refund"
-            label="Refund wallet"
-            help="Receives unvested funds if cancelled."
-          />
-          <WalletAddressField
-            form={form}
-            field="capRecipient"
-            label="Who can cancel"
-            help="Receives the transferable authority to cancel this schedule."
-          />
-          <details className={createStyles.disclosure}>
-            <DisclosureSummary inline>How cancellation authority works</DisclosureSummary>
-            <p>
-              Cancellation authority transfers with the CancelCap. Claimed funds stay with the recipient.
-            </p>
-          </details>
-        </div>
-      </Collapse>
+      {/* One closes as the other opens, in one place, so what stands below moves once. */}
+      <div>
+        <Collapse open={!draft.cancelable} keepMounted={false}>
+          <PermanentNotice title="Irrevocable">
+            Nobody can stop this schedule, including you. Every coin goes to the recipient on schedule.
+          </PermanentNotice>
+        </Collapse>
+        <Collapse open={draft.cancelable} className={createStyles.conditional}
+          focusOnClose={() => document.querySelector<HTMLElement>('[role="switch"][aria-label="Allow cancellation"]')}>
+          <div className={createStyles.conditionalFields}>
+            <p>Accrued funds go to the recipient. Unvested funds return to the refund wallet.</p>
+            <KitButton
+              className={createStyles.bothWallets} variant="line" size="sm"
+              disabled={!form.wallet.wallet}
+              type="button"
+              onClick={() =>
+                update({
+                  refund: form.wallet.wallet!,
+                  capRecipient: form.wallet.wallet!,
+                })
+              }
+            >
+              <WalletIcon /> Use my wallet for both
+            </KitButton>
+            <WalletAddressField
+              form={form}
+              field="refund"
+              label="Refund wallet"
+              help="Receives unvested funds if cancelled."
+            />
+            <WalletAddressField
+              form={form}
+              field="capRecipient"
+              label="Who can cancel"
+              help="Receives the transferable authority to cancel this schedule."
+            />
+            <details className={createStyles.disclosure}>
+              <DisclosureSummary inline>How cancellation authority works</DisclosureSummary>
+              <p>
+                Cancellation authority transfers with the CancelCap. Claimed funds stay with the recipient.
+              </p>
+            </details>
+          </div>
+        </Collapse>
+      </div>
     </section>
   );
 }

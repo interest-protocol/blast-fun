@@ -58,6 +58,7 @@ import {
   VESTING_SCHEDULE,
   WALLETLESS_DID,
 } from "../../../test/fixtures/modules/sponsor/route-fixtures.ts";
+import { PAYMENT_SETTLES_WITHIN_MS } from "./unanswered-buys.ts";
 import { requireSponsorConfig, SPONSOR_MAX_NET_STORAGE_MIST, sponsorConfigFromEnvironment } from "./service.ts";
 import { linearVestingClaim } from "@blast/core/modules/sponsor/linear-vesting.ts";
 
@@ -428,6 +429,29 @@ test("AC-3: ten executed transactions today are 429 budget_exceeded until the ne
   );
 });
 
+test("row 249: while a buy of this sale may still land, the wallet cannot be handed a second one; other sales and claims can", async () => {
+  const onSui = new Set<string>();
+  const h = harness({
+    transactions: { effects: async (digest) => (onSui.has(digest) ? { digest, status: "success", gasUsed: 1n } : null) },
+  });
+  const ask = async (body: Record<string, unknown> = {}) => h.route(post(await sponsorBody(body)), testClient());
+  assert.equal((await ask()).status, 200);
+  const [first] = h.reservations.rows;
+  assert.ok(first);
+  Object.assign(first, { state: "unconfirmed" });
+  await assertError(await ask(), "payment_pending");
+  assert.equal(h.reservations.rows.length, 1, "nothing was reserved");
+  assert.equal(h.chain.state.simulated.length, 1, "and nothing was simulated");
+  assert.equal((await ask({ intent: "claim", transaction_kind_bytes: await intentKind("claim") })).status, 200, "a claim pays nothing");
+
+  onSui.add(first.digest!);
+  assert.equal((await ask()).status, 200, "Sui has the first one, so this is a second buy the trader wants");
+  onSui.clear();
+  Object.assign(first, { expiresAt: new Date(CLOCK.getTime() - PAYMENT_SETTLES_WITHIN_MS) });
+  Object.assign(h.reservations.rows[2]!, { state: "executed" });
+  assert.equal((await ask()).status, 200, "it can never land any more");
+});
+
 test("AC-3: a third open reservation is 429 budget_exceeded until the first one expires", async () => {
   const h = harness();
   for (let index = 0; index < 2; index += 1)
@@ -689,24 +713,19 @@ test("the sponsor settings: a sponsor address, a cap of at least 2,000,000 MIST 
   assert.equal(sponsorConfigFromEnvironment({ PRESALE_SPONSOR_ADDRESS: SPONSOR }, fee)!.tradeFee(), fee);
   const configured = sponsorConfigFromEnvironment({
     PRESALE_SPONSOR_ADDRESS: ` ${SPONSOR.toUpperCase().replace("0X", "0x")} `,
-    SPONSOR_MAX_GAS_MIST: "2000000",
+    PRESALE_SPONSOR_MAX_GAS_MIST: "2000000",
     PRESALE_SPONSOR_SWAP_TARGETS: CETUS_SWAP_TARGETS,
   }, null)!;
   assert.deepEqual(
     [configured.sponsorAddress, configured.maxGasMist, configured.swapTargets.length],
     [SPONSOR, 2_000_000n, 3],
   );
-  // The presale-era name still configures the cap, and the general name wins over it.
-  const legacy = { PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_MAX_GAS_MIST: "3000000" };
-  assert.equal(sponsorConfigFromEnvironment(legacy, null)!.maxGasMist, 3_000_000n);
-  assert.equal(sponsorConfigFromEnvironment({ ...legacy, SPONSOR_MAX_GAS_MIST: "4000000" }, null)!.maxGasMist, 4_000_000n);
   // This fails if an unset sponsor stops boot instead of leaving sponsoring off.
   assert.equal(sponsorConfigFromEnvironment({ PRESALE_SPONSOR_ADDRESS: " " }, null), null);
   // This fails if a set but invalid value is accepted, or its message repeats the value.
   for (const [environment, message] of [
     [{ PRESALE_SPONSOR_ADDRESS: "sponsor" }, /^Error: PRESALE_SPONSOR_ADDRESS must be a Sui address\.$/],
     [{ PRESALE_SPONSOR_ADDRESS: "0x5b" }, /^Error: PRESALE_SPONSOR_ADDRESS must be a Sui address\.$/],
-    [{ PRESALE_SPONSOR_ADDRESS: SPONSOR, SPONSOR_MAX_GAS_MIST: "1999999" }, /^Error: SPONSOR_MAX_GAS_MIST must be a whole number of MIST from 2000000 to 9007199254740991\.$/],
     [{ PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_MAX_GAS_MIST: "1999999" }, /^Error: PRESALE_SPONSOR_MAX_GAS_MIST must be a whole number of MIST from 2000000 to 9007199254740991\.$/],
     [{ PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_MAX_GAS_MIST: "5e7" }, /^Error: PRESALE_SPONSOR_MAX_GAS_MIST must be/],
     [{ PRESALE_SPONSOR_ADDRESS: SPONSOR, PRESALE_SPONSOR_SWAP_TARGETS: "0x2::coin" }, /^Error: PRESALE_SPONSOR_SWAP_TARGETS must list valid swap targets\.$/],

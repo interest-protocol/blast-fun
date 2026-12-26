@@ -1,8 +1,5 @@
 import { SUI_TRANSACTION_DIGEST_PATTERN } from "@blast/core/lib/sui/digest.ts";
-import {
-  socialCoinTypeSchema,
-  socialPositiveAtomsSchema,
-} from "./primitives.ts";
+import { socialCoinTypeSchema, socialPositiveAtomsSchema } from "./primitives.ts";
 import {
   financialAddressSchema,
   financialUuidSchema,
@@ -20,30 +17,11 @@ import {
   type FinancialReadonly,
 } from "./financial-wire.ts";
 import { z } from "zod";
+import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
+import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, SOCIAL_TRADE_MIN_SLIPPAGE_BPS, SOCIAL_TRADE_MAX_SLIPPAGE_BPS } from "./trade-slippage.ts";
 
 export { SOCIAL_TRADE_DEFAULT_SLIPPAGE_BPS, SOCIAL_TRADE_MIN_SLIPPAGE_BPS, SOCIAL_TRADE_MAX_SLIPPAGE_BPS };
-
-/**
- * Trading (social feed R3-30; FEATURE-MAP-R3 §14.1 the coins sheet's swap and
- * transaction detail, §15.7.5 Blast mode's trade composer).
- *
- * Swaps are routed by the **Cetus aggregator** (`@cetusprotocol/aggregator-sdk`,
- * OA-25 Q1/Q11), which routes across every Cetus and Bluefin pool, the venues
- * Blast sales migrate to; a sale in an Aftermath DAO-fee pool is swapped in
- * that pool directly (`SOCIAL_TRADE_VENUES`). Every quote figure — route,
- * amounts, minimum, fees, price impact — is the aggregator's, or for a
- * DAO-fee leg the pool's own state on the fullnode (OA-27; a sale coin's
- * impact is its route dry-run twice, OA-29); blast-infra publishes no pool
- * data, and only the displayed USD prices are R3-20's. A quote shown is the aggregator's route; a quote
- * **offered** (one with a `quote_id`, which R3-31's swap path executes) has
- * also been dry-run on Sui mainnet from the caller's own Blast wallet first.
- *
- * Amounts are atoms, exact integers as decimal strings, end to end.
- */
-
-import { isValidStructTag, normalizeStructTag } from "@mysten/sui/utils";
-import { SUI_COIN_TYPE, USDC_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 
 /** `POST /api/social/trades/quote`: what a trade would get, and, signed in, an executable quote. */
 export const SOCIAL_TRADE_QUOTE_ROUTE = "POST /api/social/trades/quote";
@@ -488,7 +466,7 @@ export const socialTradeCoinSchema = z.strictObject({
     .optional(),
   in_presale: z
     .boolean()
-    .describe("An open presale, purchased through the commit flow.")
+    .describe("True for an open presale, purchased through the commit flow. False for one that has not opened yet or is over: its coin has no market. Left out for every coin that can trade.")
     .optional(),
   quote_symbol: financialTextSchema({ minLength: 1, maxLength: 64 }).optional(),
   quote_type: financialCoinTypeSchema.optional(),

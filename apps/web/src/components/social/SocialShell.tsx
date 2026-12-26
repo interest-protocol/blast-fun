@@ -46,7 +46,7 @@ import { CelebrationHost } from "./celebration/CelebrationHost";
 import { LiveQueries } from "./LiveQueries";
 import { TapeNames } from "./buy-alerts/TapeNames";
 import { ShellPortfolioProvider } from "./shell-portfolio-context";
-import { signInHref, viewerStoreKey } from "./sign-in-gate";
+import { viewerStoreKey } from "./sign-in-gate";
 import { LinkWalletSheet } from "./settings/LinkWalletSheet";
 import { useWalletLink } from "./settings/use-wallet-link";
 import { WalletUnlinkHost } from "./settings/WalletUnlinkHost";
@@ -63,6 +63,7 @@ import { UnreadNotificationsProvider, useUnreadNotificationsState } from "./noti
 import { useNotificationArrivals } from "./notifications/use-notification-arrivals";
 import { SearchSheet } from "./search/SearchSheet";
 import { AfterBuy } from "./theses/AfterBuy.tsx";
+import { ThesisWindow } from "./theses/ThesisWindow.tsx";
 import { WatchlistProvider } from "./watchlist/Watchlist";
 import { useRefreshPortfolio } from "./use-shell-portfolio";
 
@@ -243,7 +244,6 @@ function SocialShellContent({
           session={desktopSession}
           accountFailure={accountFailure}
           onAccountMenuOpen={warmSettings}
-          signInHref={signInHref(pathname)}
           profileHref={shellViewer?.callsign ? profilePath(shellViewer.callsign) : null}
           trading={trading}
         />
@@ -261,9 +261,10 @@ function SocialShellContent({
           <SearchSheet trading={trading} />
           {panel && <BoardSettings panel={panel} close={closePanel}
             walletReady={desktopSession.accountState === "signed-in" && !desktopSession.switchingWallet} />}
-          {!home && <ShellSwap key={`swap-${watchlistViewerKey}`} />}
+          <ShellSwap home={home} key={home ? "home-swap" : "page-swap"} />
           <CoinsOverlay />
           <CelebrationHost />
+          <ThesisWindow />
           <LiveQueries />
           <TapeNames account={shellViewer && viewer.getAccessToken ? { accountId: shellViewer.accountId, getAccessToken: viewer.getAccessToken } : null} />
           {commit.node}

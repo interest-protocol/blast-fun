@@ -472,17 +472,15 @@ test("desktop: a sale from the drawer lands its toast above the drawer and its s
     await home.wallet.approve();
     await home.page.locator("[data-sonner-toast]").filter({ hasText: /Sold .*AUG/ }).filter({ visible: true }).last().waitFor({ timeout: 15_000 });
     if (process.env.E2E_SHOTS) await home.page.screenshot({ path: `${process.env.E2E_SHOTS}/${width}-6-drawer-sale-toast.png` });
-    // The receipt is the trader's result: it paints over the scrim, clear of the drawer, and its link takes a click.
+    // The receipt is the trader's result: it keeps its corner over the scrim and the drawer (Jose, 2026-12-24), and its link takes a click.
     const toast = await expectTradeReceipt(home.page, /Sold .*AUG/, request);
     await sheet(home.page).waitFor({ state: "visible" });
-    const placement = await toast.evaluate((card) => {
+    const onTop = await toast.evaluate((card) => {
       const box = card.getBoundingClientRect();
-      const drawer = document.querySelector("#pf-sheet")!.getBoundingClientRect();
       const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-      return { onTop: Boolean(hit && card.contains(hit)), clear: box.right <= drawer.left };
+      return Boolean(hit && card.contains(hit));
     });
-    assert.ok(placement.onTop, `at ${width}px the toast paints above the scrim`);
-    assert.ok(placement.clear, `at ${width}px the drawer does not cover the toast`);
+    assert.ok(onTop, `at ${width}px the toast paints above the scrim and the drawer`);
     await toast.waitFor({ state: "hidden", timeout: 15_000 }).catch(() => undefined);
   }
 });

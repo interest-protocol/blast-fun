@@ -179,6 +179,8 @@ export const queryKeys = {
     /** `POST /api/social/presales/viewer`: the viewer's position in each sale, by sorted presale ids. */
     presaleViewer: (presaleIds: readonly string[]) => [ROOT, "me", "presale-viewer", sortedIds(presaleIds)] as const,
     presaleViewerAll: [ROOT, "me", "presale-viewer"] as const,
+    /** Buys that went in and that no server read counts yet (`landed-buys.ts`); nothing fetches it. */
+    landedBuys: [ROOT, "me", "landed-buys"] as const,
     /** `GET /api/presale/presales/{id}/proof?wallet=`: the wallet's allowlist leaf for one sale. */
     allowlistLeaf: (presaleId: string, wallet: string) => [ROOT, "me", "allowlist-leaf", presaleId, wallet] as const,
     /**
@@ -212,6 +214,12 @@ export const queryKeys = {
     walletIdentity: (viewer: string) => [ROOT, "me", "wallet", "identity", viewer] as const,
     /** `GET /api/social/me/portfolio`: the gold card, positions, P&L. */
     portfolio: () => [ROOT, "me", "portfolio"] as const,
+    /** Sell all: how a held coin trades, and what all of it sells for now. */
+    sellAllPlan: (coinType: string) => [ROOT, "me", "sell-all", "plan", coinType] as const,
+    sellAllPrices: () => [ROOT, "me", "sell-all", "price"] as const,
+    sellAllPrice: (shownOn: "button" | "list", payout: string, slippageBps: number, coinType: string, atoms: string) => [ROOT, "me", "sell-all", "price", shownOn, payout, slippageBps, coinType, atoms] as const,
+    sellAllServerPrices: (opening: number, coinType: string) => [ROOT, "me", "sell-all", "server-price", opening, coinType] as const,
+    sellAllServerPrice: (opening: number, coinType: string, payout: string, slippageBps: number, atoms: string) => [ROOT, "me", "sell-all", "server-price", opening, coinType, payout, slippageBps, atoms] as const,
     /** PnL since launch shares the portfolio prefix so completed transactions invalidate it. */
     portfolioRead: (workspaceScope?: string, summary = true) => [ROOT, "me", "portfolio", ...(workspaceScope ? ["workspace", workspaceScope] : []), ...(summary ? [] : ["holdings"])] as const,
     accountHistory: (scope: string) => [ROOT, "me", "portfolio", "activity", scope] as const,
@@ -239,6 +247,8 @@ export const queryKeys = {
     thesesFollowing: { all: [ROOT, "me", "theses-following"] as const, list: (scope: string) => [ROOT, "me", "theses-following", scope] as const },
     /** `GET /api/social/me/home/theses/eligibility`: when the account may post its next thesis. A post writes it, so it is read once a visit. */
     thesisTurn: (scope: string) => [ROOT, "me", "thesis-turn", scope] as const,
+    /** The account's own thesis on its way out, a mutation: every box of the coin waits for it, not only the one it was sent from. */
+    thesisPost: (scope: string, coin: string) => [ROOT, "me", "thesis-post", scope, coin] as const,
     /** What the account posted and deleted on this visit, written here and never fetched: laid over the lists, which can be older. */
     ownTheses: (scope: string) => [ROOT, "me", "own-theses", scope] as const,
     portfolioCoins: (page: number, search: string, hideSmall = false) => [ROOT, "me", "portfolio", "coins", page, search, hideSmall] as const,
@@ -265,6 +275,8 @@ export const queryKeys = {
       unread: () => [ROOT, "me", "notifications", "unread"] as const,
       arrivals: () => [ROOT, "me", "notifications", "arrivals"] as const,
       signals: (accountId: string) => [ROOT, "me", "notifications", "signals", accountId] as const,
+      /** What a visit read past them, for one group (null: of every one). */
+      olderSignals: (accountId: string, group: string | null = null) => [ROOT, "me", "notifications", "older-signals", accountId, ...group === null ? [] : [group]] as const,
     },
     /** The watchlist: the saved keys and the saved sales' page. */
     watchlist: {

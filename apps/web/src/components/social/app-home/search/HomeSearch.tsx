@@ -9,7 +9,7 @@ import { DesktopSearch } from "#web/components/blast-ui/blocks/home/desktop/Desk
 import { SEARCH_TOPICS, SearchPanel, searchOptionId, type HotCoinCard, type SearchPanelRow, type SearchTopic } from "#web/components/blast-ui/blocks/home/search/index.ts";
 import { moveHighlight } from "../../search/search-model.ts";
 import type { HomeCoinView } from "../home-coin-view.ts";
-import { panelRowIds, readPicks, rememberPick, topicKey } from "./search-panel-model.ts";
+import { namesTickerBetter, panelRowIds, readPicks, rememberPick, searchTerm, topicKey } from "./search-panel-model.ts";
 import { useHomeSearch } from "./use-home-search.ts";
 
 export type HomeSearchProps = Readonly<{
@@ -17,8 +17,8 @@ export type HomeSearchProps = Readonly<{
   external?: { opener: HTMLElement | null; onClosed: () => void };
   /** The key that jumps to the field ("/"); its chip sits in the field. */
   hotkey?: string;
-  /** Home's coin views with live figures (every lane and Trending). */
-  coins: readonly HomeCoinView[];
+  /** Reads Home's coin views with live figures (every lane and Trending), asked only while the panel is open. */
+  coins: () => readonly HomeCoinView[];
   /** The page clock, for post ages. */
   nowMs: number;
 }>;
@@ -56,9 +56,10 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
   const [picks, setPicks] = useState<readonly SearchPanelRow[]>(() => external ? readPicks(storage()) : []);
   const mac = useHasCommandKey();
   const { groups, hot, hotPending, hotRetry, loading, typed, settled, coinsFailed, error, retry } = useHomeSearch({ raw, open, topic, coins, picks, nowMs });
-  // Enter pressed before the answer for the typed term is in: the row it was pressed on opens once the answer lands
-  // (null: the top row, whichever that becomes), not the old term's row and not one the pointer crosses meanwhile.
-  const enterHeld = useRef<Readonly<{ rowId: string | null }>>(undefined);
+  // Enter pressed before the answer for the typed term is in: the row that was lit opens once the answer lands (null:
+  // none was on screen yet, so the top one), not the old term's row and not one the pointer crosses meanwhile.
+  // `chosen`: the trader had moved to it.
+  const enterHeld = useRef<Readonly<{ rowId: string | null; chosen: boolean }>>(undefined);
   const helpRequested = useRef(false);
   // The Hot cards are the listbox's first options, so they lead the sequence the arrow keys walk.
   const rowIds = panelRowIds(groups, hot);
@@ -69,11 +70,14 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
 
   // As a press on the row: the link navigates and the row is remembered.
   const openRow = (index: number) => document.getElementById(searchOptionId(listId, index))?.click();
-  const openHeld = useEffectEvent((rowId: string | null) => {
-    // A failed coins read can leave only a copy of the coin asked for, and the answer can push out the row the
-    // trader had moved to. Either way they pick from what is shown.
+  const openHeld = useEffectEvent(({ rowId, chosen }: NonNullable<typeof enterHeld.current>) => {
+    // A failed coins read can leave only a copy of the coin asked for: they pick from what is shown.
+    if (coinsFailed) return;
+    const found = groups.find((group) => group.id === "coins")?.rows ?? [];
+    const pressed = found.find((row) => `coins/${row.key}` === rowId);
+    if (!chosen && pressed && namesTickerBetter(found, pressed, searchTerm(raw))) return;
     const index = rowId === null ? 0 : rowIds.indexOf(rowId);
-    if (!coinsFailed && index >= 0) openRow(index);
+    if (index >= 0) openRow(index);
   });
   useEffect(() => {
     // A closed panel drops the held Enter: reopening later must not open a row on its own.
@@ -82,9 +86,9 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
       return;
     }
     if (!settled || !enterHeld.current) return;
-    const { rowId } = enterHeld.current;
+    const held = enterHeld.current;
     enterHeld.current = undefined;
-    openHeld(rowId);
+    openHeld(held);
   }, [settled, open]);
 
   const openChange = (next: boolean) => {
@@ -120,7 +124,7 @@ export function HomeSearch({ external, hotkey = "/", coins, nowMs }: HomeSearchP
       if (event.repeat) return;
       // With nothing typed the rows on screen are the answer; a list that lands later must not take the press.
       if (settled || (!typed && count > 0)) openRow(lit);
-      else enterHeld.current = { rowId: litId };
+      else enterHeld.current = { rowId: rowIds[lit] ?? null, chosen: litId !== null };
     }
   };
 

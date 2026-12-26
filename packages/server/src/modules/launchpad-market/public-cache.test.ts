@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PUBLIC_READ_OPTIONS } from "@blast/server/modules/public-reads/shared-runtime.ts";
 import { cachedMarketUpstream, LINKS_SHARED_MS } from "@blast/server/modules/launchpad-market/public-cache.ts";
 import { createMarketRoutes } from "@blast/server/modules/launchpad-market/routes.ts";
 import { createPublicPresaleReader } from "@blast/server/modules/social/presales/public-reads.ts";
@@ -156,6 +157,37 @@ test("a hint's read past the shared answer reads blast-infra again, once per che
   assert.deepEqual(hinted.map((reply) => reply.checkpoint), [6, 6], "an older shared answer is read again");
   assert.match(hinted[0].cache ?? "", /^public/);
   assert.equal(reads, 2, "viewers of one hint share that read");
+});
+
+test("a map that is not from the day asked for is refused and never kept, so the next reader gets that day's", async () => {
+  const end = Date.UTC(2026, 10, 11) - 1;
+  let reads = 0;
+  const shared = cachedMarketUpstream({ origin, fetch: async () => {
+    reads++;
+    return Response.json({ timestamp_ms: end, coverage: { balance_history: "full", past_from_ms: reads === 1 ? null : 0 }, provenance: { timestamp_ms: end } });
+  } }, createPublicPresaleReader(() => 0));
+  const routes = createMarketRoutes({ limiter: null, upstream: () => shared });
+  const read = () => routes.handle(new Request(`https://blast.test/api/launchpad/market/coins/0x${"a".repeat(64)}::meme::MEME/links?day=2026-11-10`), testClient());
+  const statuses = [await read(), await read(), await read()].map((response) => response.status);
+  assert.deepEqual([statuses, reads], [[503, 200, 200], 2]);
+});
+
+test("a slow read of a coin's holder history is given longer than blast-infra's own six seconds, every other read three", async (t) => {
+  const waits: number[] = [];
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    waits.push(ms);
+    return new AbortController().signal;
+  });
+  const routes = createMarketRoutes({ limiter: null, upstream: () => ({ origin, fetch: async () => Response.json({}) }) });
+  const coin = `coins/0x${"a".repeat(64)}::meme::MEME`;
+  for (const path of [`${coin}/links`, `${coin}/distributions`, coin, `${coin}/holders?view=snapshot`]) {
+    const response = await routes.handle(new Request(`https://blast.test/api/launchpad/market/${path}`), testClient());
+    assert.equal(response.status, 200, path);
+  }
+  assert.deepEqual(waits, [7_000, 7_000, 3_000, 3_000]);
+  const { waitMs } = PUBLIC_READ_OPTIONS.market!;
+  assert.ok(typeof waitMs === "function");
+  assert.deepEqual([`${coin}/links`, `${coin}/links?day=2026-12-01`, `${coin}/distributions`, coin].map(path => waitMs(`${origin}/v1/${path}`)), [7_000, 7_000, 7_000, undefined], "and one replica waits as long for another's read");
 });
 
 test("linked holders and distributions share for the public cache's ceiling, which the Redis cache accepts", async () => {

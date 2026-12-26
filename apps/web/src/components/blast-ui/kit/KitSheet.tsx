@@ -4,19 +4,21 @@ import { focusModal } from "#web/components/ui-libraries/modal-focus.ts";
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
 import clsx from "clsx";
-import { createContext, use, useEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode, type RefObject } from "react";
 
 import { usePortalContainer } from "#web/components/ui-libraries/portal.ts";
 
 import { instantFeedback } from "../feedback-motion.ts";
 import { springHome } from "../sheet-gesture-model.ts";
 import { bindSheetGesture, springSheetHome } from "../sheet-gesture.ts";
+import { isTopSheet, openSheetLayer, privyDialogOwnsKey, removeSheetLayer } from "../sheet-layers.ts";
 import { bindSheetViewport } from "../sheet-viewport.ts";
 import { liveTranslateY } from "../sheet-motion.ts";
 import { BackButton } from "../PageBack.tsx";
 import { CloseIcon } from "../Icons.tsx";
 import { pressMenuOnce } from "../menu-keys.ts";
 import { dialogClasses, hiddenWhile } from "./dialog-parts.ts";
+import { ignoreSecondTapIn } from "./double-tap.ts";
 import styles from "./KitSheet.module.css";
 import scrimStyles from "./overlay-scrim.module.css";
 
@@ -27,11 +29,13 @@ function isPhone() {
   return window.matchMedia(PHONE).matches;
 }
 
+type SheetActionsRef = RefObject<Readonly<{ close: () => void }> | null> | null;
+
 /** Pull a phone sheet down to close it. */
 function useSheetPull({ sheet, scrim, actions, disabled = false }: Readonly<{
   sheet: HTMLElement | null;
   scrim: HTMLElement | null;
-  actions: RefObject<Readonly<{ close: () => void }> | null> | null;
+  actions: SheetActionsRef;
   disabled?: boolean;
 }>) {
   useEffect(() => {
@@ -60,8 +64,34 @@ function useSheetPull({ sheet, scrim, actions, disabled = false }: Readonly<{
   }, [disabled, sheet, scrim, actions]);
 }
 
+/** The window joins the stack of the page's sheets while it is open: drawn on top, with Escape and Tab its own. */
+function OnTop({ open, sheet, backdrop, actions }: Readonly<{
+  open: boolean;
+  sheet: HTMLElement | null;
+  backdrop: HTMLElement | null;
+  actions: SheetActionsRef;
+}>) {
+  useLayoutEffect(() => {
+    if (!open || !sheet?.parentElement || !backdrop) return;
+    openSheetLayer({ scrim: sheet.parentElement, backdrop, sheet, returns: [] });
+    // With the focus on a message, or gone with a field that went busy, every open window would hear the key.
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || sheet.contains(event.target as Node) || !isTopSheet(sheet) || privyDialogOwnsKey(event)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      actions?.current?.close();
+    };
+    document.addEventListener("keydown", onEscape, true);
+    return () => {
+      document.removeEventListener("keydown", onEscape, true);
+      removeSheetLayer(sheet);
+    };
+  }, [open, sheet, backdrop, actions]);
+  return null;
+}
+
 /** The root's actions, so the pull-down closes through Base UI and `onOpenChange` hears it like any dismissal. */
-const SheetActions = createContext<RefObject<Readonly<{ close: () => void }> | null> | null>(null);
+const SheetActions = createContext<SheetActionsRef>(null);
 
 /** A phone bottom sheet: modal, focus-trapped, closes on the scrim, Escape or a pull down. Takes Base UI `Dialog.Root` props. */
 export function KitSheet({ actionsRef, ...props }: ComponentProps<typeof Dialog.Root>) {
@@ -91,6 +121,8 @@ type KitSheetPopupProps = Readonly<{
   layout?: "sheet" | "dialog";
   /** The dialog at 520 px instead of 420 px. */
   wide?: boolean;
+  /** For a window that a message opens: it stands over whatever window is open already (the phone's Trade, Swap). */
+  onTop?: boolean;
   className?: string;
   /** The sheet's content after the handle: usually {@link KitSheetHeader}, a body and `.k-actions`. */
   children: ReactNode;
@@ -106,7 +138,7 @@ type KitSheetPopupProps = Readonly<{
  * `sheet-gesture.ts`); a pull past half its height closes it and the kit's
  * own transition carries it out from where the finger left it.
  */
-export function KitSheetPopup({ variant, layout, wide, className, children, container: own, ...popup }: KitSheetPopupProps) {
+export function KitSheetPopup({ variant, layout, wide, onTop = false, className, children, container: own, ...popup }: KitSheetPopupProps) {
   const desktop = layout === "dialog";
   const root = usePortalContainer();
   const container = own ?? root;
@@ -138,7 +170,10 @@ export function KitSheetPopup({ variant, layout, wide, className, children, cont
             ? dialogClasses({ wide, className: clsx(styles.dialog, className) })
             : clsx("k-glass-thick k-sheet", variant, className)}
           ref={setSheet}
-          render={(attrs, state) => <div {...attrs} aria-hidden={hiddenWhile(state)} />}
+          render={({ children: content, ...attrs }, state) => <div {...attrs} aria-hidden={hiddenWhile(state)}>
+            {content}
+            {onTop ? <OnTop actions={actions} backdrop={scrim} open={state.open} sheet={sheet} /> : null}
+          </div>}
         >
           {!desktop && <span aria-hidden="true" className="k-grab" />}
           {children}
@@ -152,6 +187,8 @@ function followVisualViewport(node: HTMLDivElement | null) {
   if (node && window.visualViewport) return bindSheetViewport(node, window.visualViewport);
 }
 
+const MENU_SHEET = ".k-sheet.menu[role=menu]";
+
 /**
  * A phone menu drawn as the bottom sheet, for a list of places and settings: the scrim, handle and
  * pull-down of {@link KitSheet} with a menu's roles and arrow keys. Takes Base UI `Menu.Root` props; open
@@ -160,6 +197,8 @@ function followVisualViewport(node: HTMLDivElement | null) {
 export function KitMenuSheet({ actionsRef, ...props }: ComponentProps<typeof Menu.Root>) {
   const own = useRef<Menu.Root.Actions | null>(null);
   const actions = actionsRef ?? own;
+  // The sheet rises over whatever opened it: the bottom bar's tab, or Back in a sheet of its own.
+  useEffect(() => ignoreSecondTapIn(MENU_SHEET), []);
   return (
     <SheetActions value={actions}>
       <Menu.Root actionsRef={actions} {...props} />

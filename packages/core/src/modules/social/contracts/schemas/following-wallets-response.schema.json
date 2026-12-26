@@ -12,6 +12,7 @@
       "uniqueItems": true
     },
     "people": {
+      "description": "The person behind each wallet in `wallets`, by the same naming rule. Absent from servers that send the wallets alone.",
       "maxItems": 5000,
       "type": "array",
       "items": {
@@ -92,16 +93,14 @@
           "actor"
         ],
         "additionalProperties": false
-      },
-      "description": "The person behind each wallet in `wallets`, by the same naming rule: who a trade from it is by. One entry per wallet."
+      }
     }
   },
   "required": [
-    "wallets",
-    "people"
+    "wallets"
   ],
   "additionalProperties": false,
   "title": "Following wallets",
-  "description": "GET /api/social/me/following/wallets 200: the wallets the naming rule names now for the accounts the caller follows, and the person behind each (private, never cached).",
+  "description": "GET /api/social/me/following/wallets 200: the wallets the naming rule names now for the accounts the caller follows (private, never cached).",
   "$id": "https://blast-v2.invalid/social/contracts/following-wallets-response.schema.json"
 }

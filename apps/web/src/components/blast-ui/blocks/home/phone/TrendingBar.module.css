@@ -48,8 +48,8 @@
   align-items: center;
 }
 
-[data-blast-ui] .row:has(.personal) > :global(.tr-bar),
+[data-blast-ui] .row.split > :global(.tr-bar),
 [data-blast-ui] .row .personal { flex: 1 0 100%; }
-[data-blast-ui] .row:has(.personal) :global(.tr-tf),
-[data-blast-ui] .row:has(.personal) :global(.tr-tf) > button,
+[data-blast-ui] .row.split :global(.tr-tf),
+[data-blast-ui] .row.split :global(.tr-tf) > button,
 [data-blast-ui] .row .personal > button { flex: 1 1 0; justify-content: center; }

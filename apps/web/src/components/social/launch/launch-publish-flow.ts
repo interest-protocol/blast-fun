@@ -282,6 +282,13 @@ export async function registeredOrSigned(
 
 type RecoveryInput = Pick<LaunchPublishInput, "api" | "creator" | "draftId" | "storage" | "recorded">;
 
+/** Every launch this browser remembers besides `current`. The one it signed counts too: another device may have replaced it. */
+function replacedHere(checkpoint: Pick<Checkpoint, "superseded" | "transactions"> | null | undefined, current?: string): NonNullable<Checkpoint["superseded"]> {
+  const signed = checkpoint?.transactions.create_launch;
+  const others = signed && signed.digest !== current ? [{ digest: signed.digest, package: signed.package }] : [];
+  return [...checkpoint?.superseded ?? [], ...others];
+}
+
 /** A saved plan alone cannot prove the wallet paid for a step. */
 export async function launchReceipt(
   input: Pick<LaunchPublishInput, "client" | "creator" | "draftId" | "storage" | "version">,
@@ -313,7 +320,7 @@ export async function launchReceipt(
     return { launchId: readLaunchCreation(creation, creationStep.package).launch.objectId };
   }
   // A replaced `create_launch` that landed after all is the launch: it is recorded, never refused.
-  const replaced = await landedSuperseded(input.client, localCheckpoint);
+  const replaced = await landedSuperseded(input.client, { superseded: replacedHere(localCheckpoint, creationStep?.digest) });
   if (replaced) return { launchId: replaced };
   const publication = progress?.publish_coin ?? local?.publish_coin;
   if (publication?.corePackage) {
@@ -520,7 +527,9 @@ export function refusalMessage(code: string, error: Readonly<Record<string, unkn
       ? "You’ve reached today’s launch limit. Try again after 00:00 UTC."
       : "Launching is limited right now. Try again shortly.";
   }
-  if (code === "service_unavailable") return "Blast couldn’t prepare this launch step. Try again.";
+  if (code === "service_unavailable") {
+    return error.reason === "step_saved" ? "This step is taking longer than usual. Resume to go on." : "Blast couldn’t prepare this launch step. Try again.";
+  }
   return "Launching was refused.";
 }
 

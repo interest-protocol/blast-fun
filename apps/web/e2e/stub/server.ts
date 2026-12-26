@@ -21,6 +21,7 @@ import { advanceCurve } from "./chain.ts";
 import { Board } from "./home-read.ts";
 import { coinMarketRoutes } from "./coin-market.ts";
 import { coinPageRoutes } from "./coin-page.ts";
+import { createRoutes } from "./create.ts";
 import { launchRoutes, resetLaunch } from "./launch.ts";
 import { socialRoutes } from "./social.ts";
 import { readRoutes, resetReads, setPortfolioEmpty } from "./reads.ts";
@@ -204,8 +205,8 @@ setInterval(() => {
 let admissionOffsetMs = 0;
 let homeHttpUnavailable = false;
 const homeRank = new HomeRankFeed({ execute: async (args: string[]) =>
-  args[1] === homeRankSnapshotKey("stub", "24h") ? rankWire : null,
-}, "stub", 100, "24h");
+  args[1] === homeRankSnapshotKey("stub") ? rankWire : null,
+}, "stub", 100);
 const socket = createLiveSocket({
   host: "127.0.0.1", siteOrigin: ORIGIN, gatewaySecret: SECRET, namespace: "stub",
   ingress: ingressTrust({ BLAST_BACKEND_INGRESS_MODE: "direct" }),
@@ -236,7 +237,7 @@ const socket = createLiveSocket({
 const websocket = { ...socket.websocket, open(ws: unknown) { socket.websocket.open?.(ws); if (autoTicker) setTimeout(tickerBuy, 1_500); } };
 
 const sessions = new Set<string>([VIEWER.sessionToken]);
-const routes: Route[] = [...socialRoutes(), ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes()];
+const routes: Route[] = [...socialRoutes(), ...createRoutes, ...launchRoutes, ...readRoutes(), ...tradeRoutes(), ...coinPageRoutes(), ...coinMarketRoutes(), ...thesisRoutes()];
 
 function setLaneMode(next: StubLaneMode) {
   laneMode = next;

@@ -10,7 +10,7 @@ import {
 
 /**
  * `operator`: the transport requires the `PRESALE_ADMIN_TOKEN` bearer before admission.
- * `login-admission`: a separate credential its owner checks; the operator token never opens it.
+ * `login-admission`: a separate credential checked before admission and by the login owner; the operator token never opens it.
  */
 type OperatorAuth = "operator" | "login-admission";
 
@@ -67,6 +67,18 @@ export const OPERATOR_ROUTES = Object.freeze([
   {
     id: "coin-names",
     path: "/api/admin/coin-names",
+    methods: ["GET", "POST"],
+    auth: "operator",
+  },
+  {
+    id: "quantum-mark",
+    path: "/api/admin/quantum-mark",
+    methods: ["GET", "POST"],
+    auth: "operator",
+  },
+  {
+    id: "prices",
+    path: "/api/admin/prices",
     methods: ["GET", "POST"],
     auth: "operator",
   },

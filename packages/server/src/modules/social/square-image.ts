@@ -100,8 +100,7 @@ export async function sanitizeSquareImage(bytes: Uint8Array, declared: string | 
 }
 
 /**
- * Writes a sanitized square to the public store at `<folder>/<sha256>.webp`
- * (its content address: the same picture stored twice is one object) and
+ * Writes a sanitized image at its content address by default, or at an explicit key, and
  * answers its https URL, or null when the store failed or answered anything
  * else (the caller's `…_upload_unavailable`).
  */
@@ -109,20 +108,36 @@ export async function storeSquareImage(
   store: Pick<LaunchAssetStore, "write">,
   folder: string,
   image: Readonly<{ bytes: Buffer; motion?: Buffer; contentType: "image/webp" }>,
+  key = squareImageContentKey(folder, image.bytes, image.motion),
+  retirePartial?: (poster: string) => Promise<void>,
 ): Promise<string | null> {
   let url: string;
   try {
-    const hash = createHash("sha256").update(image.bytes);
-    if (image.motion) hash.update(image.motion);
-    const id = hash.digest("hex");
-    // Include both encodings in the address so two loops with the same first frame never collide.
-    if (image.motion) await store.write(squareImagePath(folder, id + ".motion"), image.motion, image.contentType);
-    const path = squareImagePath(folder, image.motion ? id + ".poster" : id);
-    url = (await store.write(path, image.bytes, image.contentType)).url;
+    const poster = image.motion ? key.replace(/\.webp$/, ".poster.webp") : key;
+    url = (await store.write(poster, image.bytes, image.contentType)).url;
+    if (image.motion) {
+      try {
+        await store.write(key.replace(/\.webp$/, ".motion.webp"), image.motion, image.contentType);
+      } catch {
+        // Only draft-owned uploads have unique keys. Shared content addresses may already be live.
+        await retirePartial?.(url);
+        return null;
+      }
+    }
   } catch {
     return null;
   }
   return /^https:\/\/[^\s]{1,2040}$/.test(url) ? url : null;
+}
+
+export function imageFingerprint(bytes: Buffer, motion?: Buffer): string {
+  const hash = createHash("sha256").update(bytes);
+  if (motion) hash.update(motion);
+  return hash.digest("hex");
+}
+
+export function squareImageContentKey(folder: string, bytes: Buffer, motion?: Buffer): string {
+  return squareImagePath(folder, imageFingerprint(bytes, motion));
 }
 
 /** A stored square's path in the public store: its content address under `folder`. */

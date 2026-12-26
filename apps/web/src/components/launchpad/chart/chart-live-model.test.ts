@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { parsePoolCandlePage, type Candle, type PoolCandlePage } from "@blast/core/modules/launchpad-contract/venue-history.ts";
 import { applyChartFrame, candlesFromTrades, ChartBackfillRequired, liveTrace, parseChartFrame } from "./chart-live-model.ts";
-import { chartRequest, parseChartControls, parseLiveChartControls } from "./chart-model.ts";
+import { chartRequest, parseChartControls, parseLiveChartControls, type ChartCandle } from "./chart-model.ts";
 
 const POOL = `blast_curve:0x${"11".repeat(32)}`;
 const DEPLOYMENT = "ab".repeat(32);
@@ -40,15 +40,33 @@ test("1s updates keep exact prices, u64 volumes, nullable USD sums and separate 
   const frame = parseChartFrame(wire(), POOL, expected, null);
   assert.equal(frame.cursor, "11:1:0:2");
   assert.equal(frame.type === "trade" && frame.trade.cursor, "11:1:0:0");
-  const first = applyChartFrame(page(), frame, request);
-  assert.deepEqual(first.candles[0], { bucketStart: NOW, open: "1", high: "2", low: "1", close: "2", volumeQuote: 18446744073709551622n, volumeMeme: 12n, volumeUsd: "0.000000000000000001", buys: 2, sells: 0, trades: 2 });
+  const priced = { ...page(), candles: page().candles.map((held) => ({ ...held, volumeUsd: "1.5" })) };
+  const first = applyChartFrame(priced, frame, request);
+  assert.deepEqual(first.candles[0], { bucketStart: NOW, open: "1", high: "2", low: "1", close: "2", volumeQuote: 18446744073709551622n, volumeMeme: 12n, volumeUsd: "1.500000000000000001", buys: 2, sells: 0, trades: 2,
+    lastTrade: { volumeUsd: "0.000000000000000001", quoteAmount: 18446744073709551615n } });
   const raw = wire(12, NOW + 200, "0.000000000000000000000000000000000001");
   raw.trade.side = "sell";
   const next = applyChartFrame(first, parseChartFrame(raw, POOL, expected, null), request);
-  assert.equal(next.candles[0].volumeUsd, "0.000000000000000002");
+  assert.equal(next.candles[0].volumeUsd, "1.500000000000000002");
   assert.equal(next.candles[0].low, raw.trade.price);
   assert.equal(next.candles[0].sells, 1);
   assert.equal(page().candles[0].volumeQuote, 7n, "the durable baseline is immutable");
+});
+
+// This fails if the open candle keeps the dollars of a part of its trades: its price would be drawn too low.
+test("the open candle has dollars only while every one of its trades has them", () => {
+  const trade = (checkpoint: number, at: number, usd: string | null) => {
+    const raw = wire(checkpoint, at);
+    return parseChartFrame({ ...raw, trade: { ...raw.trade, volume_usd: usd } }, POOL, expected, null);
+  };
+  const dollars = (held: string | null, ...trades: (string | null)[]) =>
+    trades.reduce((shown, usd, at) => applyChartFrame(shown, trade(11 + at, NOW + 100 + at, usd), request), page([{ ...candle(NOW), volumeUsd: held }])).candles[0].volumeUsd;
+  assert.equal(dollars("4", "2", "1.5"), "7.5");
+  assert.equal(dollars(null, "2", "1.5"), null, "a graduated presale's stored candle has none");
+  assert.equal(dollars("4", null, "1.5"), null, "one trade without a price");
+  const second = applyChartFrame(page(), trade(11, NOW + 1_000, "2"), request);
+  assert.equal(second.candles[1].volumeUsd, "2", "a new candle starts with its first trade's");
+  assert.deepEqual((second.candles[1] as ChartCandle).lastTrade, { volumeUsd: "2", quoteAmount: 18446744073709551615n }, "what its close was worth when it traded");
 });
 
 test("a new second opens at the previous close across gaps and never fills empty seconds", () => {

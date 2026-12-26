@@ -63,7 +63,14 @@ test("schedule mode, cancellation, and checkpoint removal preserve the live draf
   await click("Release dates");
   assert.equal((document.getElementById(second.id) as HTMLInputElement).value, "12");
   const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Allow cancellation"]')!;
+  // What the switch changes stands under its row: a line that came and went in it moved the switch under the finger.
+  const row = toggle.parentElement!;
+  const said = row.innerHTML.replace(toggle.outerHTML, "");
+  const notice = () => container.querySelector('[role="note"]:not([id])')?.textContent ?? "";
+  assert.match(notice(), /Irrevocable/);
   await act(async () => toggle.click());
+  assert.equal(row.innerHTML.replace(toggle.outerHTML, ""), said);
+  assert.equal(notice(), "");
   await fill("vesting-refund", "0x123");
   const refund = document.getElementById("vesting-refund") as HTMLInputElement;
   refund.focus();

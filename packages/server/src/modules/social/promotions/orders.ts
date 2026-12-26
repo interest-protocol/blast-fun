@@ -2,6 +2,7 @@ import type { ModuleTransaction, ReadableDatabase } from "@blast/core/modules/da
 import type { PromotionSettings } from "@blast/server/config/runtime-config.ts";
 import type { SponsorExecutionOutcome } from "@blast/server/modules/sponsor/executions.ts";
 import type { SponsorReservationState } from "@blast/server/modules/sponsor/reservations.ts";
+import { PAYMENT_SETTLES_WITHIN_MS } from "@blast/server/modules/sponsor/unanswered-buys.ts";
 import {
   PROMOTION_HOLD_MS,
   PROMOTION_HOLDS_PER_BUYER,
@@ -282,6 +283,8 @@ type PromotionClaimRefusal = Extract<PromotionRefusal, "already_promoted" | "cha
 
 export type PromotionClaim =
   | Readonly<{ status: "held"; order: PromotionRecord; created: boolean }>
+  /** This buyer's last hold on the coin lapsed with a payment that landed or still may: settle that one, sell nothing. */
+  | Readonly<{ status: "owed" }>
   | Readonly<{ status: "refused"; reason: PromotionClaimRefusal; opening: PromotionOpening }>;
 
 /**
@@ -305,9 +308,26 @@ export async function claimPromotionSpot(
   // two asks from one buyer can both see no hold, and only one of them makes
   // it. The other must not treat that shared hold as its own to give up.
   if (opening.ownHold && !boostedSince(opening, request.shownEndMs)) return { status: "held", order: opening.ownHold, created: false };
+  // The buying route looked for such a payment before the lock, and that hold may have lapsed since.
+  if (await lastOrderMayBePaid(orders, request)) return { status: "owed" };
   const reason = openingRefusal(opening, request.spots, request.shownEndMs, request.now);
   if (reason !== null) return { status: "refused", reason, opening };
   return { status: "held", order: await holdPromotion(orders, request), created: true };
+}
+
+/** For the order `readOwnLapsedOrder` answers with: a payment `recordedPayment` calls `paid`, or `unknown` while it can still show up. */
+async function lastOrderMayBePaid(orders: PromotedOrders, request: Readonly<{ coinKey: string; buyer: string; now: Date }>): Promise<boolean> {
+  const { rows } = await orders.read(
+    `SELECT 1
+       FROM (SELECT id FROM mission_control_promoted_coin
+              WHERE coin_key = $1 AND buyer_address = $2 AND state = 'expired'
+              ORDER BY created_at DESC LIMIT 1) last
+       JOIN presale_sponsor_reservations r ON r.id = last.id AND r.intent = 'promote'
+      WHERE (r.state IN ('submitted', 'unconfirmed') AND r.expires_at > $3::timestamptz)
+         OR (r.state = 'executed' AND r.effects_status = 'success')`,
+    [request.coinKey, request.buyer, new Date(request.now.getTime() - PAYMENT_SETTLES_WITHIN_MS)],
+  );
+  return rows.length > 0;
 }
 
 /**
@@ -382,7 +402,8 @@ export async function releasePromotionHold(orders: PromotedOrders, id: string, n
  * back for it. A coin that holds a spot by then gets this day after the last one
  * paid for it.
  *
- * Returns null when the order is already paid, pulled or gone.
+ * An order this very payment already settled comes back as `paid`: the buyer and
+ * the job that settles unanswered payments may both get here.
  */
 export async function settlePromotion(
   orders: PromotedOrders,
@@ -411,6 +432,7 @@ async function settled(
   const row = rows[0];
   if (row) return { status: "paid", order: promotionRecordOf(row) };
   const current = await readPromotion(orders, request.id);
+  if (current?.state === "paid" && current.digest === request.digest) return { status: "paid", order: current };
   return current?.state === "expired" || current?.state === "held" ? { status: "no_spot" } : { status: "unchanged" };
 }
 

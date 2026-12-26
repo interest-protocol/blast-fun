@@ -19,7 +19,8 @@ import { QuickBuy } from "../../../kit/QuickBuy.tsx";
 import { Sparkline } from "../../../kit/Sparkline.tsx";
 import { hasSpark } from "../../../kit/sparkline-data.ts";
 import { HotTag, VerifiedMark } from "../../../kit/Tag.tsx";
-import { bondingPercent, tileTone } from "../../../kit/Tile.tsx";
+import { coinInitial } from "../../../coin-artwork-identity.ts";
+import { bondingPercent, tileFace, tileTone } from "../../../kit/Tile.tsx";
 import { CardBonding, CardHeadline, SaleHeadline } from "../CardFigures.tsx";
 import { PaidMark, usePaidCoin } from "../PaidMark.tsx";
 import { PresaleTag } from "../PresaleTag.tsx";
@@ -102,7 +103,7 @@ function CardIdentity({ coin }: { coin: PhoneCoin }) {
 
 function Headline({ coin, before, explained }: Readonly<{ coin: PhoneCoin; before: ReturnType<typeof useBefore>; explained: boolean }>) {
   if (coin.presale) return <SaleHeadline presale={coin.presale} />;
-  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={leadFigure(coin)?.text ?? null} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={coin.tick ?? 0} />;
+  return <CardHeadline before={before} change={coin.change} explain={explained} marketCap={leadFigure(coin)?.text ?? null} missing={missingMarketCap(coin)} missingChange={missingChange(coin)} period={coin.changePeriod} tick={before.tick} />;
 }
 
 function CardActivity({ coin }: { coin: PhoneCoin }) {
@@ -145,19 +146,21 @@ function CardActions({ expanded, coin, quickBuy, sell, busy, onQuickBuy }: Reado
 /** The artwork, its price line, the HOT pill and the trade pop. */
 function CardPicture({ coin, pop }: Readonly<{ coin: PhoneCoin; pop?: TradePop | null }>) {
   const images = useCoinImages();
-  const logo = coinLogoUrl(coin.logo, coin.key, images.failed);
+  const identity = coin.address ?? coin.key;
+  const logo = coinLogoUrl(coin.logo, identity, images.failed);
+  const face = logo || coin.tone ? null : tileFace(identity);
   return (
-    <span aria-hidden="true" className={clsx("lg-img", styles.img)} data-tone={coin.tone ?? tileTone(coin.key)}>
+    <span aria-hidden="true" className={clsx("lg-img", styles.img, face?.className)} data-face={face?.["data-face"]} data-tone={face ? undefined : (coin.tone ?? tileTone(identity))}>
       {logo ? (
         // Public metadata can use any HTTPS host; the picture's ratio reserves the size.
         <CoinMedia alt="" className={styles.logo} data-coin-img="" decoding="async" loading="lazy" key={logo} referrerPolicy="no-referrer" src={logo}
           onError={() => images.fail(logo)} onLoad={({ currentTarget }) => { currentTarget.dataset.ready = ""; }}
           ref={(image) => settledImage(image, logo, images.fail)} />
-      ) : <span className="lg-l">{[...coin.symbol][0] ?? ""}</span>}
+      ) : <span className="lg-l">{coinInitial(coin.symbol)}</span>}
       {logo && hasSpark(coin.spark) ? <span aria-hidden="true" className="k-art-fade" /> : null}
       {hasSpark(coin.spark) ? <Sparkline form="image" trend={coin.sparkTrend ?? changeTrend(coin.change)} values={coin.spark} /> : null}
       {coin.hot ? <HotTag form="image" /> : null}
-      {coin.presale ? <span className={styles.presale}><PresaleTag /></span> : null}
+      {coin.presale ? <span className={styles.presale}><PresaleTag allowlisted={coin.presale.allowlisted} /></span> : null}
       <TradeBubble pop={pop} />
     </span>
   );

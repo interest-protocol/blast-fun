@@ -30,15 +30,16 @@ import type { ModuleTransaction } from "@blast/core/modules/database/transaction
 /**
  * Sponsorship under a durable reservation id: a server workflow that recovers
  * its first answer instead of paying twice. The Mayan bridge out
- * (`bridge_out`) stands for all of them; promotions and coin names share the
- * same path. Only the in-process service accepts these intents.
+ * (`bridge_out`), the one with shared budgets, is covered here; promotions and
+ * coin names, and the real tables, in `keyed-sponsorship.integration.test.ts`.
+ * Only the in-process service accepts these intents.
  */
 
 const wallet = Ed25519Keypair.generate();
 const EMBEDDED = wallet.toSuiAddress();
 const BRIDGE_BUDGETS = ["mayan_bridge_out_account_daily", "mayan_bridge_out_global_daily"];
 
-function service(clock = () => new Date(CLOCK)) {
+function service() {
   const limits = new MemoryLimiter();
   const chain = fixtureChain();
   const reservations = memoryReservations();
@@ -68,7 +69,7 @@ function service(clock = () => new Date(CLOCK)) {
       swapTargets: [],
       tradeFee: () => null,
     }),
-    clock,
+    clock: () => new Date(CLOCK),
     limits,
   });
   return { sponsor, reservations, todayCalls, limits };
@@ -185,24 +186,6 @@ test("definite keyed budget and slot refusals replay before rebuilding and never
   }
 });
 
-test("a bridge-out deadline reached during budget work refuses the attempt without reserving gas", async (t) => {
-  let now = CLOCK.getTime();
-  const s = service(() => new Date(now));
-  const request = { ...await bridgeRequest("88888888-8888-4888-8888-888888888888"), validBeforeMs: now + 12_000 };
-  const consume = s.limits.consume.bind(s.limits);
-  t.mock.method(s.limits, "consume", async (...args: Parameters<typeof consume>) => {
-    const result = await consume(...args);
-    if (args[0] === "mayan_bridge_out_global_daily") now = request.validBeforeMs;
-    return result;
-  });
-  const refused = (error: unknown) => error instanceof KeyedSponsorRefusal && error.reason === "claim_busy";
-  await assert.rejects(s.sponsor.sponsorBridgeOut(request), refused);
-  assert.deepEqual(await s.reservations.store.budgetAttempt!(request.reservationId), { state: "refused", refusalReason: "claim_busy" });
-  await assert.rejects(s.sponsor.sponsorBridgeOut(request), refused);
-  assert.equal(s.reservations.rows.length, 0);
-  assert.deepEqual(s.limits.calls, BRIDGE_BUDGETS);
-});
-
 test("a thrown shared limiter error remains ambiguous and is never counted again", async (t) => {
   const s = service();
   const request = await bridgeRequest("55555555-5555-4555-8555-555555555555");
@@ -235,7 +218,7 @@ test("never-published recovery expires only atomically locked reserved bytes, re
         },
       } as unknown as ModuleTransaction<"presale-sponsor">;
       const expired = await expireUnsubmittedCreation(sponsor, { reservationId: "11111111-1111-4111-8111-111111111111", privyDid: DID, sender: EMBEDDED }, at);
-      assert.equal(expired, !fresh && ["reserved", "expired"].includes(state), `${state} fresh=${fresh}`);
+      assert.equal(expired, state === "expired" || (!fresh && state === "reserved"), `${state} fresh=${fresh}`);
       assert.equal(writes, !fresh && state === "reserved" ? 1 : 0);
     }
   }

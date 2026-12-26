@@ -702,6 +702,7 @@
   .lists :is(.rowHead, .row), .lists[data-sales]:has(.rowHead) :is(.tieHead, .tieRow) { gap: .5rem; }
   .diagram button[aria-pressed] { padding-inline: .5rem; gap: .25rem; }
   .trailHead { grid-template-columns: 2.75rem repeat(2, minmax(0, 1fr)); }
+  .trailHead .back { --back-alone: 1; }
   .trailHead .back span { display: none; }
 }
 .trailShare b {

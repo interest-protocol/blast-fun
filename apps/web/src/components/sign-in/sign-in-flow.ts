@@ -50,6 +50,8 @@ export const SIGN_IN_ATTEMPT_STORAGE_KEY = "blast.signIn";
 export type SignInState =
   | Readonly<{ status: "idle" }>
   | Readonly<{ status: "waiting"; method: SignInMethod }>
+  /** The wallet shares several addresses: the visitor picks the one that signs in. */
+  | Readonly<{ status: "choose-address"; method: SuiSignInMethod; addresses: readonly string[] }>
   | Readonly<{ status: "cancelled"; method: SignInMethod }>
   | Readonly<{ status: "failed"; method: SignInMethod }>
   | Readonly<{ status: "rate-limited"; method: SignInMethod }>

@@ -18,7 +18,6 @@ import { DEFAULT_SWAP_MODE, FIXTURE_WALLET_ADDRESS } from "../../../../test/fixt
 import { FIXTURE_COINS, FIXTURE_MORE_COINS } from "../../../../test/fixtures/social/coins/coins-fixture-model.ts";
 import { fixtureQuote } from "../../../../test/fixtures/social/coins/swap-fixture.ts";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
-import { PLAIN_SWAP_PAIR } from "./swap-model";
 import { AmountPresets } from "#web/components/blast-ui/blocks/coin/AmountPresets.tsx";
 import { TokenPickerBody } from "./TokenPicker";
 
@@ -82,7 +81,7 @@ test("visitors can find ecosystem coins by ticker, and Swap shows no market pane
   });
   const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({ competitions: [], as_of_ms: Date.now() }));
   await act(async () => root.render(withQueryClient(client, <CoinSheet
-    first={{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }}
+    first={{ kind: "trade", key: "usdc", out: "sui" }}
     inline open session={1} trading={trading({ signedIn: false })} wallet={{ status: "visitor" }}
     onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
   />)));
@@ -128,7 +127,7 @@ test("Swap's More coins reaches every curated coin and every server page, and a 
   });
   const listCoins: CoinSheetTrading["listCoins"] = async (_term, _signal, cursor) => cursor ? { coins: blast.slice(25), nextCursor: null } : { coins: blast.slice(0, 25), nextCursor: "p2" };
   await act(async () => root.render(withQueryClient(client, <CoinSheet
-    first={{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }}
+    first={{ kind: "trade", key: "usdc", out: "sui" }}
     inline open session={1} trading={trading({ signedIn: false, listCoins })} wallet={{ status: "visitor" }}
     onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
   />)));
@@ -284,8 +283,8 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
   // The route's coins arrive after the first render; held coins are listed at once.
   const rows = [...container.querySelectorAll('[role="option"]')];
   assert.deepEqual(rows.map((row) => [
-    row.querySelector(".identityText b")?.textContent,
-    row.querySelector(".identityText > span")?.textContent,
+    row.querySelector(".text > b")?.textContent,
+    row.querySelector(".text > span")?.textContent,
     row.querySelector(".v b")?.textContent,
     row.querySelector(".v > span")?.textContent,
   ]), [
@@ -296,21 +295,14 @@ test("R3-33-AC-3: the picker — search, the three preferred chips, Your coins w
   ]);
   assert.equal(container.querySelector(".srH")?.textContent, "Your coins");
   for (const row of rows) {
-    const symbol = row.querySelector(".identityText b")?.textContent;
+    const symbol = row.querySelector(".text > b")?.textContent;
     const coin = FIXTURE_COINS.find((entry) => entry.symbol === symbol)!;
-    const descriptor = row.querySelector(".pickerIdentity > span:not(.identity)");
-    if (symbol === "SUI" || symbol === "USDC") {
-      assert.equal(descriptor?.textContent, symbol === "SUI" ? "Sui ecosystem" : "Stablecoin");
-    } else {
-      // Shortened on screen (no hover title on a phone), on its own line across the row; the copy control carries the full type.
-      const typeLine = row.querySelector(":scope > .pickerType");
-      assert.equal(descriptor, null, "the name column holds no coin type");
-      const copy = typeLine?.querySelector<HTMLButtonElement>('button[aria-label$="Copy full coin address"]');
-      assert.equal(copy?.textContent, symbol === "KSTL" ? "Address 0x5555…5551::coin::KSTL" : "Address 0x5555…5552::coin::LUMN");
-      assert.equal(copy?.tabIndex, -1);
-      assert.equal(copy?.querySelectorAll("code wbr").length, 2, "a long type wraps before a `::`, not inside the address");
-      assert.equal(typeLine?.hasAttribute("title"), false);
-    }
+    // One shape: the core coins carry the same copy as every other coin, and no row has a line of its own under the name.
+    const copies = row.querySelectorAll("button");
+    assert.equal(copies.length, 1);
+    assert.equal(copies[0]!.title, coin.coinType);
+    assert.equal(copies[0]!.tabIndex, -1);
+    assert.deepEqual([...row.children].map((part) => part.className), ["line", "v", "qtick"]);
     assert.equal(row.getAttribute("aria-selected"), String(coin.coinType === USDC.coinType));
   }
   assert.equal(container.querySelectorAll(".qtick svg").length, 1);
@@ -324,8 +316,8 @@ test("the swap coin list marks the selected coin with a neutral check", () => {
   assert.doesNotMatch(css, /\.qtick[^{]*\{[^}]*background/, "no circle behind the check, chosen or not");
 });
 
-test("the dock's Swap opens the trade screen on the plain swap's pair: sell USDC, get SUI (the gate's `bxDrawerCoin('trade')`)", () => {
-  const html = render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }]);
+test("the trade screen names both sides with what the wallet holds of each", () => {
+  const html = render([{ kind: "trade", key: "usdc", out: "sui" }]);
   assert.match(text(html), /You pay Balance 860 USDC USDC .*You get Balance 412\.38 SUI — SUI/);
   assert.match(button(html), />Enter an amount<\/span><\/button>$/);
 });
@@ -335,13 +327,13 @@ test("the picker labels a presale allocation and allows buying it only on the ou
   const coin: WalletCoinView = { ...HLCN, atoms: 1000000000n, presale: { ...HLCN.presale!, trading: false, inPresale: true, quoteSymbol: "SUI", quoteType: CREATE_SUI_QUOTE_TYPE } };
   const picker = (allowPresales: boolean) => renderToStaticMarkup(<TokenPickerBody current={USDC} wallet={[coin]} pins={[]} hidden={false} listCoins={async () => []} onPick={() => undefined} allowPresales={allowPresales} />);
   const buy = picker(true);
-  assert.match(text(buy), /In presale · Pay with SUI/);
+  assert.match(text(buy), /Pay with SUI · /);
   assert.match(text(buy), /Presale/);
   assert.doesNotMatch(text(buy), /swap another coin/);
   assert.doesNotMatch(buy, /aria-disabled="true"/);
   const sell = picker(false);
   assert.match(sell, /aria-disabled="true"/);
-  assert.match(text(sell), /Unavailable.*In presale · Selling unavailable/);
+  assert.match(text(sell), /Unavailable.*Presale.*Selling unavailable · /);
   assert.doesNotMatch(text(sell), /Pay with|Buy with/);
 });
 
@@ -385,7 +377,7 @@ test("Swap board: the flip and the action keep the board's geometry", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
   assert.match(css, /\.swapDialog\.screen \{ gap: 16px; \}/);
   assert.match(css, /\.swapFlip \{[^}]*width: 36px; height: 36px; border-radius: 12px; background: var\(--chip\); color: var\(--muted\);/);
-  assert.match(button(render([{ kind: "trade", key: PLAIN_SWAP_PAIR.in, out: PLAIN_SWAP_PAIR.out }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");
+  assert.match(button(render([{ kind: "trade", key: "usdc", out: "sui" }])), /class="k-btn xl block/, "the kit’s largest action, quiet while it asks for an amount");
 });
 
 test("typing is priced from the browser's route; a press asks the server once", async (t) => {

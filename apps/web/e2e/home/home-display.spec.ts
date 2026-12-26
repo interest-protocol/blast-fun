@@ -369,3 +369,20 @@ for (const [frame, view] of [["desktop", "list"], ["desktop", "grid"], ["phone",
     assert.equal(await page.getByRole("button", { name: /^Boosted/ }).filter({ visible: true }).count(), 1);
   });
 }
+
+test("phone: a boost that starts while the list is open marks its coin at once, and its place waits for New order", async (t) => {
+  const { page, row } = await openHome(t, { frame: "phone", reducedMotion: true });
+  const above = async (one: string, other: string) => (await row(one).boundingBox())!.y < (await row(other).boundingBox())!.y;
+  const waits = page.getByRole("button", { name: "New order" });
+  await row("HALO").waitFor();
+  assert.equal(await above("QUILL", "HALO"), true);
+  assert.equal(await waits.count(), 0);
+
+  await stub.boost("HALO");
+  // The next board read brings it.
+  await Promise.all([row("HALO").getByRole("button", { name: /^Boosted/ }).waitFor({ timeout: 40_000 }), waits.waitFor({ timeout: 40_000 })]);
+  assert.equal(await above("QUILL", "HALO"), true, "no row moves by itself");
+  await waits.tap();
+  await waits.waitFor({ state: "detached" });
+  assert.equal(await above("HALO", "QUILL"), true);
+});

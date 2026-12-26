@@ -53,6 +53,31 @@
 [data-blast-ui] .action > .button { inline-size: 100%; block-size: 2.25rem; border-radius: var(--rd-m); }
 [data-blast-ui] [data-action="word"] .action > .button { block-size: 2.75rem; }
 
+/* A button before the figures. The figures after it keep one width, so the buttons stand in one column down the list. */
+.figures { display: contents; }
+.beside { flex: none; position: relative; z-index: 1; display: flex; }
+.beside + .figure { min-inline-size: 8.5rem; }
+.list .tight { display: none; }
+/* No room for a value, a result and a button side by side: the value goes under the name, the result is the figure,
+   and the whole figure is the button, as tall as the row. Its pill says so. */
+@container data-list (width < 34rem) {
+  .list .tight { display: revert; }
+  .list .roomy, .figure[data-result] > .value { display: none; }
+  .list .sub.tight { display: block; }
+  .figures:has(.beside) { flex: none; position: relative; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; min-inline-size: 3.5rem; }
+  .figures > .beside { position: absolute; inset: 0 -.25rem 0 -.5rem; }
+  .figures > .beside + .figure { min-inline-size: 0; max-inline-size: none; }
+  [data-blast-ui] .list .beside > button { inline-size: 100%; block-size: 100%; padding: 0; background: none; box-shadow: none; }
+  [data-blast-ui] .list .beside > button::before { display: none; }
+  .beside > button > * { display: none; }
+  .list .figure[data-result] { max-inline-size: none; flex: none; }
+  .figure[data-result] .note { display: flex; flex-direction: column; align-items: flex-end; }
+  .usd { font-size: 1rem; line-height: 1.5rem; font-weight: 600; }
+  .pill { display: inline-flex; align-items: center; gap: .25rem; padding-inline: .5rem; border-radius: var(--rd-s); background: var(--board-tint-10); }
+  .pill > svg { inline-size: .75rem; block-size: .75rem; color: var(--muted); }
+  .figures:has(button:active) .pill { background: var(--board-tint-6); }
+}
+
 /* The first rows of a section are as tall as they are: nothing under them is waiting to line up. */
 [data-blast-ui] .frame.frame[data-short] { min-block-size: 0; }
 /* Rows that came after the page opened stand in the place it kept for them. */
@@ -92,6 +117,7 @@
 }
 /* Beside a long name the percent speaks alone, never a cut figure. */
 @container data-list (width < 22rem) {
+  [data-blast-ui] .rows:has([data-result]) .copy { display: none; }
   .wide { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 /* The smallest phones keep every action; the address is on the page the row opens. */

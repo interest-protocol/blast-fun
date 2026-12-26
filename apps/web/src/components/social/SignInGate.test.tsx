@@ -90,7 +90,7 @@ test("the shell: a visitor gets the top bar's Sign in, the page in <main>, the s
   assert.match(html, /<nav[^>]*data-shell-tabbar=""[^>]*aria-label="Main"/);
   // The shared profile menu hydrates in place. Sign-in now opens the same sheet as Home.
   assert.match(html, /<nav[^>]*data-shell-tabbar=""[^>]*>.*aria-label="Loading profile"[^>]*data-header-profile="".*<\/nav>/s);
-  assert.match(html, /<button[^>]*data-header-sign-in=""[^>]*>Sign in<\/button>/);
+  assert.match(html, /<a[^>]*data-header-sign-in=""[^>]*href="\/sign-in\?next=%2F%40kai"[^>]*>Sign in<\/a>/);
   // A profile takes the whole column (the 2026-12-11 board): no right column, and nothing it was given for one.
   assert.match(html, /<div class="shell"[^>]*data-no-aside="true"/);
   assert.ok(!html.includes("What&#x27;s happening"));
@@ -128,5 +128,5 @@ test("OA-2: a signed-in viewer's shell offers no Sign in (the account menu holds
   assert.doesNotMatch(html, /role="menu"/);
   const visitor = shellAt("/crew/kai", <SocialShell>main</SocialShell>);
   assert.ok(!visitor.includes("Log out"));
-  assert.match(visitor, /<button[^>]*data-header-sign-in=""[^>]*>Sign in<\/button>/);
+  assert.match(visitor, /<a[^>]*data-header-sign-in=""[^>]*href="\/sign-in\?next=%2F%40kai"[^>]*>Sign in<\/a>/);
 });

@@ -1,3 +1,4 @@
+import { loginAdmissionGuard } from "@blast/server/operators/login-admission.ts";
 import { deploymentIdentity } from "@blast/core/lib/config/deployment-identity.ts";
 import { PRIVATE_ROUTES, privateRoute } from "@blast/core/modules/backend-api/private-routes.ts";
 import assert from "node:assert/strict";
@@ -7,6 +8,7 @@ import { quotaNamespace } from "@blast/core/lib/web-security/redis-rate-limits.t
 import { privateBackendRelay } from "@blast/server/private/relay.ts";
 import { parseRelayConfig } from "@blast/server/private/relay-config.ts";
 import { trackRequestWork } from "@blast/server/lib/request-work.ts";
+import { TRANSPORT_LIMITS } from "../src/transport/contracts.ts";
 import { createBackendHttp, type BackendHttpOptions } from "../src/app/server.ts";
 import { deferred } from "../../../packages/core/test/kit.ts";
 
@@ -43,6 +45,136 @@ function fixture(overrides: Partial<BackendHttpOptions> = {}) {
 async function consumed(response: Response) {
   await response.arrayBuffer();
   return response.status;
+}
+
+test("gateway refusals hold ordinary capacity until their response body settles", async () => {
+  const { backend } = fixture({ maxInflight: 1 });
+  const denied = () =>
+    backend.fetch(
+      new Request("https://backend.test/api/v1/prices", {
+        headers: { "x-blast-gateway-signature": "invalid" },
+      }),
+      "127.0.0.1",
+    );
+  try {
+    const first = await denied();
+    assert.equal(first.status, 403);
+    assert.equal(await consumed(await denied()), 503);
+    assert.equal(await consumed(first), 403);
+    assert.equal(await consumed(await denied()), 403);
+  } finally {
+    await backend.drain();
+  }
+});
+
+test("login admission checks its own bearer before reading or reserving an upload", async () => {
+  const adminToken = "synthetic-operator-token-0123456789";
+  const loginAdmissionToken = "synthetic-login-admission-token-0123456789";
+  const { backend } = fixture({
+    maxInflight: 1,
+    adminToken,
+    authorizeLoginAdmission: loginAdmissionGuard(loginAdmissionToken),
+    handle: async () => new Response("admitted"),
+  });
+  const request = (token: string, body: string) =>
+    new Request("https://backend.test/api/admin/login-admission", {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}` },
+      body,
+    });
+  try {
+    const upload = request(adminToken, "x".repeat(TRANSPORT_LIMITS.adminBodyBytes + 1));
+    const denied = await backend.fetch(upload, "127.0.0.1");
+    assert.equal(denied.status, 401);
+    assert.equal(upload.bodyUsed, false);
+    const valid = await backend.fetch(request(loginAdmissionToken, "{}"), "127.0.0.1");
+    try {
+      const signed = request(loginAdmissionToken, "{}");
+      signed.headers.set("x-blast-gateway-signature", "fixture");
+      const refused = await backend.fetch(signed, "127.0.0.1");
+      assert.equal(refused.status, 403);
+      assert.equal((await refused.json()).error.code, "gateway_forbidden");
+      assert.equal(signed.bodyUsed, false);
+    } finally {
+      assert.equal(await consumed(valid), 200);
+    }
+    assert.deepEqual(await denied.json(), { error: "Login admission refused" });
+  } finally {
+    await backend.drain();
+  }
+});
+
+test("an unreadable owner refusal returns 503 and releases admission", async () => {
+  const refusal = new Response("unavailable");
+  const reader = refusal.body!.getReader();
+  let calls = 0;
+  const { backend } = fixture({
+    maxInflight: 1,
+    handle: async () => {
+      calls++;
+      if (calls === 1) {
+        throw refusal;
+      }
+      return new Response("ok");
+    },
+  });
+  const request = () =>
+    backend.fetch(new Request("https://backend.test/api/v1/prices"), "127.0.0.1");
+  try {
+    assert.equal(await consumed(await request()), 503);
+    assert.equal(await consumed(await request()), 200);
+    assert.equal(calls, 2);
+  } finally {
+    reader.releaseLock();
+    await backend.drain();
+  }
+});
+
+for (const first of ["response", "upload"] as const) {
+  test(`operator refusals retain admission when the ${first} settles first`, async () => {
+    const cleanup = deferred();
+    const token = "test-operator-token-for-resource-admission";
+    const { backend } = fixture({
+      maxInflight: 1,
+      adminToken: token,
+      handle: async () => new Response("ok"),
+    });
+    const request = (body?: ReadableStream<Uint8Array>) =>
+      backend.fetch(
+        new Request("https://backend.test/api/admin/partner-keys", {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}` },
+          body,
+        }),
+        "127.0.0.1",
+      );
+    try {
+      const upload = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array(TRANSPORT_LIMITS.adminBodyBytes + 1));
+        },
+        cancel: () => cleanup.promise,
+      });
+      const refusal = await request(upload);
+      assert.equal(refusal.status, 413);
+      if (first === "response") {
+        await consumed(refusal);
+      } else {
+        cleanup.resolve();
+        await pause(0);
+      }
+      assert.equal(await consumed(await request()), 503);
+      cleanup.resolve();
+      if (first === "upload") {
+        await consumed(refusal);
+      }
+      await pause(0);
+      assert.equal(await consumed(await request()), 200);
+    } finally {
+      cleanup.resolve();
+      await backend.drain();
+    }
+  });
 }
 
 test("coalesced readiness has bounded reserved capacity and retains dependency/draining failures", async () => {
@@ -155,6 +287,84 @@ for (const [name, maximum, path, method] of [
     }
   });
 }
+
+test("a picture that finds no place waits for one, sixteen at a time, and a visitor who leaves makes room", async () => {
+  let work = deferred();
+  let owners = 0;
+  const { backend, relay } = fixture({
+    privateApi: {
+      siteOrigin,
+      async handle(request) {
+        if (new URL(request.url).pathname.endsWith("/share-image")) {
+          owners++;
+          trackRequestWork(work.promise);
+        }
+        return new Response("accepted");
+      },
+    },
+  });
+  const picture = async (signal?: AbortSignal) =>
+    consumed(await relay(new Request(siteOrigin + "/presale/synthetic/share-image", { signal })));
+  try {
+    assert.deepEqual([await picture(), await picture()], [200, 200]);
+    const visitor = new AbortController();
+    const gone = picture(visitor.signal).catch(() => "gone");
+    const waiting = Array.from({ length: 15 }, () => picture());
+    await pause(50);
+    const asked = performance.now();
+    assert.equal(await picture(), 503, "one more than may wait is refused");
+    assert.ok(performance.now() - asked < 1_000, "at once");
+    for (const [path, method] of [
+      ["/api/social/me", "GET"],
+      ["/api/social/trades/quote", "POST"],
+      ["/api/social/trades", "POST"],
+    ]) {
+      const response = await relay(new Request(siteOrigin + path, { method }));
+      assert.equal(await consumed(response), 200, `${path} is served while pictures wait`);
+    }
+    assert.equal(owners, 2, "a waiting picture is not drawn");
+    visitor.abort();
+    await gone;
+    waiting.push(picture());
+    work.resolve();
+    assert.deepEqual(new Set(await Promise.all(waiting)), new Set([200]));
+    assert.equal(owners, 18, "nothing is drawn for the visitor who left");
+    work = deferred();
+    assert.deepEqual([await picture(), await picture()], [200, 200], "both places are free again");
+  } finally {
+    work.resolve();
+    await backend.drain();
+  }
+});
+
+test("a quarter of a small copy's places may hold waiting pictures", async () => {
+  const work = deferred();
+  const { backend, relay } = fixture({
+    maxInflight: 16,
+    privateApi: {
+      siteOrigin,
+      async handle() {
+        trackRequestWork(work.promise);
+        return new Response("picture");
+      },
+    },
+  });
+  const picture = async () =>
+    consumed(await relay(new Request(siteOrigin + "/presale/synthetic/share-image")));
+  try {
+    assert.deepEqual([await picture(), await picture()], [200, 200]);
+    const answers: number[] = [];
+    const waiting = Array.from({ length: 5 }, async () => answers.push(await picture()));
+    await pause(50);
+    assert.deepEqual(answers, [503], "the fifth is refused at once");
+    work.resolve();
+    await Promise.all(waiting);
+    assert.deepEqual(answers, [503, 200, 200, 200, 200]);
+  } finally {
+    work.resolve();
+    await backend.drain();
+  }
+});
 
 test("private replay uses its own Redis connection while retaining the exact nonce identity", async () => {
   const keys: string[] = [];

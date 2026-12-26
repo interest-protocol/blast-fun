@@ -1,16 +1,18 @@
+import { z } from "zod";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import type { Pool } from "pg";
 import { autocommitRead, autocommitWrite, type ModuleTransaction } from "@blast/core/modules/database/transaction.ts";
 import {
+  SOCIAL_WALLET_HINT_COOKIE,
+  SOCIAL_WALLET_SESSION_COOKIE,
   SOCIAL_WALLET_SESSION_IDLE_MS,
   SOCIAL_WALLET_SESSION_TTL_MS,
 } from "../contracts/wallet-sign-in.ts";
 
-export { clearedWalletSessionCookies, readWalletSessionToken, walletSessionCookies } from "./session-cookies.ts";
-
 type Social = ModuleTransaction<"social">;
 
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 /** A live session records its use at most this often (one write per page load at most). */
 const TOUCH_INTERVAL_MS = 10 * 60_000;
 /** Expired rows a new session sweeps, oldest first. */
@@ -24,6 +26,43 @@ export function createWalletSessionToken(): string {
 /** The token as stored: its SHA-256, lowercase hex. The token itself is never stored or logged. */
 export function walletSessionTokenHash(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
+}
+
+/** The session token from a request's cookies; null when absent, malformed or sent twice. */
+export function readWalletSessionToken(request: Request): string | null {
+  const header = request.headers.get("cookie");
+  if (!header) return null;
+  let token: string | null = null;
+  for (const part of header.split(";")) {
+    const separator = part.indexOf("=");
+    if (separator < 1 || part.slice(0, separator).trim() !== SOCIAL_WALLET_SESSION_COOKIE) continue;
+    if (token !== null) return null;
+    token = part.slice(separator + 1).trim();
+  }
+  return z.string().regex(TOKEN).safeParse(token).success ? token : null;
+}
+
+/**
+ * The two cookies of a new session: the HttpOnly token and the readable hint.
+ * Both are `__Host-` (Secure, Path=/, no Domain) and `SameSite=Strict`: only
+ * same-site requests carry them, and the routes that read them are fetches.
+ */
+export function walletSessionCookies(token: string, maxAgeSeconds: number): readonly string[] {
+  if (!z.tuple([z.string().regex(TOKEN), z.number().int().min(1)]).safeParse([token, maxAgeSeconds]).success) {
+    throw new TypeError("Invalid wallet session cookie.");
+  }
+  return [
+    `${SOCIAL_WALLET_SESSION_COOKIE}=${token}; Path=/; Max-Age=${maxAgeSeconds}; HttpOnly; Secure; SameSite=Strict`,
+    `${SOCIAL_WALLET_HINT_COOKIE}=1; Path=/; Max-Age=${maxAgeSeconds}; Secure; SameSite=Strict`,
+  ];
+}
+
+/** Clears both cookies. */
+export function clearedWalletSessionCookies(): readonly string[] {
+  return [
+    `${SOCIAL_WALLET_SESSION_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`,
+    `${SOCIAL_WALLET_HINT_COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Strict`,
+  ];
 }
 
 export type WalletSession = Readonly<{ sessionId: string; address: string; expiresAt: Date }>;
@@ -45,11 +84,8 @@ export const WALLET_SESSION_ACTIVE_SQL = `(
  */
 export async function createWalletSession(
   social: Social,
-  input: Readonly<{ token: string; address: string; challengeId: string; now: Date; sessionId?: string; previousToken?: string | null }>,
+  input: Readonly<{ token: string; address: string; challengeId: string; now: Date; sessionId?: string }>,
 ): Promise<WalletSession> {
-  // Revoke only the cookie being replaced, in the same transaction as the insert.
-  // A refused proof or failed insert leaves the original browser session intact.
-  if (input.previousToken) await revokeWalletSession(social, input.previousToken, input.now);
   const sessionId = input.sessionId ?? randomUUID();
   const expiresAt = new Date(input.now.getTime() + SOCIAL_WALLET_SESSION_TTL_MS);
   await social.write(

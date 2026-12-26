@@ -1,35 +1,62 @@
 import { z } from "zod";
-
 import { POOL_KEY } from "../../launchpad-contract/venues.ts";
-
 import { feedItemDefinitions, socialAsOfSchema } from "./items.ts";
-import { homeActivitySchema, homeCoinSchema, homeDexSidesSchema, homeRecentVolumeSchema, homePastLineSchema, type HomeWire } from "./home-schemas.ts";
+import {
+  poolLiquiditySchema,
+  homeActivitySchema,
+  homeCoinSchema,
+  homeDexSidesSchema,
+  homeIntegerSchema,
+  homeRecentVolumeSchema,
+  homePastLineSchema,
+  type HomeWire,
+} from "./home-schemas.ts";
 import { PROMOTION_SPOTS } from "./promotions.ts";
-import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS, HOME_WINDOWS, type HomeWindow } from "./home.ts";
+import { HOME_WINDOWS, type HomeWindow, HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HOME_WINDOW_MS } from "./home.ts";
 
 /**
  * The app Home (`GET /api/app/home?window=5m|1h|6h|24h`, default `1h`): three
- * columns of Blast coins, at most `APP_HOME_COLUMN_ROWS` each.
+ * columns of Blast coins picked by bonding progress (Jose's ruling,
+ * 2026-12-01), at most `APP_HOME_COLUMN_ROWS` each, whatever a coin's age.
  *
- * - `new`: live curves below 50%, fullest first, then newest launch. No age cutoff.
- * - `graduating` (Bonding): curves at or above 50% and those ready
- *   to migrate, fullest first. Sells can return a live curve to New.
- *   Membership is exclusive, before filtering or limiting any column.
+ * - `new`: open presales first, at most `APP_HOME_NEW_PRESALES` (Jose,
+ *   2026-12-24), then every coin under `APP_HOME_BONDING_MIN_BPS`; each part
+ *   fullest first, then newest launch (`appHomeNewRows`).
+ * - `graduating` (Bonding): live curves from that line, and curves ready to
+ *   migrate, fullest first (`compareBondingProgress`).
  * - `graduated`: coins that graduated on Blast and trade on a DEX, by the
  *   Trending score (`sort=relevant`) for the window.
  *
- * The curve lanes exclude opening rounds, unknown targets, test-SUI curves,
- * and coins that already migrated. Bonding also applies the existing dust
- * checks. Its default source reads 40 candidates before the market-cap dust check and shows up to 20.
+ * Curves in neither curve column: a curve in its opening round (its price is
+ * not public until the round closes), a curve whose graduation target is
+ * unknown (no progress), a test-SUI curve, and in Bonding a dust curve
+ * (target or FDV under the dust line, as Discover's Graduating).
+ * Each curve column reads the 40 fullest curves on its side of the line, so
+ * Bonding ends short of 20 only when fewer than 20 of its 40 pass the dust test.
  *
  * A presale raising now is a lane row too (Jose, 2026-12-17): open and
- * started, or past its end with its target reached, waiting for its pool. Its
- * `progress_bps` is its fill (raised over target, at most 10000), so it sits
- * in `new` under the cut and in `graduating` from it, always on its lane
- * (`APP_HOME_SALE_SEATS`); its `sale` carries the raise and `curve` is null. An upcoming, pending, failed or cancelled sale is
- * on no lane; a coin whose presale finished and
+ * started, or funded and waiting for its pool; one that ended short of its
+ * target is not. Its `progress_bps` is its fill (raised over target, at most
+ * 10000), so it sits in `new` under the line and in `graduating` from it;
+ * its `sale` carries the raise and `curve` is null. A column keeps
+ * `APP_HOME_SALE_SEATS` of its rows for them. An
+ * upcoming, pending or cancelled sale is on no lane; a coin whose presale
  * migrated is a normal coin in `graduated`. Each row is a Discover
  * `HomeCoin` (with `curve` and the live inputs) plus the row facts below.
+ *
+ * On `window=24h` the lanes also take filters (`app-home-filters.ts`, one
+ * lane-prefixed parameter each, such as `new_min_holders`). A read with any
+ * filter picks from every coin of the lane before the 20-row cut. The rules
+ * and the order are the same with and without a filter.
+ *
+ * `live_metrics=1` adds indexed five-minute volume, holder observations or
+ * baselines, and liquidity for a matched DEX pool when available. Missing
+ * history, projection coverage or prices never imply a zero measurement.
+ * When an observation or baseline is present, `holders` and `holders_as_of_ms`
+ * refer to the last count committed by that market checkpoint. This can be
+ * older than the ordinary row, or null if the only count is ahead of the cut.
+ * Without either field the row retains its ordinary, unaligned holder read.
+ * A saturated filtered read returns a retryable 503 with no cached error.
  *
  * `hot` is the HOT flame, and the server alone decides it: a coin is hot when
  * its last five minutes carry enough separate buyers, dollars and trades, at
@@ -51,11 +78,6 @@ import { HOME_DEX_SIDES_PARAM, HOME_DEX_SWAPS_PARAM, HOME_LIVE_METRICS_PARAM, HO
  * the columns. Each column is built from its own read, so a newer column can
  * hold activity after `clock_ms`; the stamp is not a common cutoff.
  *
- * The 24h Launches read also accepts lane-prefixed predicates (see
- * `app-home-filters.ts`). The server selects from eligible candidates before
- * the response limits, including outside the unfiltered New and Bonding
- * previews, and caches each normalized set of predicates independently.
- *
  * Public and the same for every caller: a 200 is cached
  * (`public, s-maxage=10, stale-while-revalidate=20`). The column order is
  * as of the read; the browser reads again when the tab opens or the window
@@ -65,37 +87,53 @@ export const APP_HOME_ROUTE = "GET /api/app/home";
 export const APP_HOME_PATH = "/api/app/home";
 export const DEV_HOME_BOARD_MAX_BYTES = 524_288;
 export const APP_HOME_DEFAULT_WINDOW: HomeWindow = "1h";
+/** The window the Launches board is read for, and the one its live lanes follow (`home-lanes.ts`). */
 export const APP_HOME_LAUNCHES_WINDOW = "24h" satisfies HomeWindow;
-export const APP_HOME_COLUMN_ROWS = 20;
+/** The bonding progress (basis points) that moves a live curve from New to Bonding: 50 %. */
 export const APP_HOME_BONDING_MIN_BPS = 5_000;
+export const APP_HOME_COLUMN_ROWS = 20;
 export const APP_HOME_COLUMNS = ["new", "graduating", "graduated"] as const;
 export type AppHomeColumn = (typeof APP_HOME_COLUMNS)[number];
 
-type BondingPosition = Readonly<{ coinType: string; progressBps?: number | null }>;
+type LanePosition = Readonly<{ coinType: string; progressBps?: number | null; launchedMs: number | null }>;
 
-type NewPosition = BondingPosition & Readonly<{ launchedMs: number | null }>;
-
-/** New ranks by fill, then newest launch, then coin type, matching appNewCurveSources. */
-export function compareNewProgress(a: NewPosition, b: NewPosition): number {
+/** New's order: by fill, then newest launch, then coin type. */
+export function compareNewProgress(a: LanePosition, b: LanePosition): number {
   return (b.progressBps ?? -1) - (a.progressBps ?? -1)
     || (b.launchedMs ?? -1) - (a.launchedMs ?? -1)
     || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
 }
 
-/** Rank by fill, then coin type. Shared by the read, hints, and browser. */
-export function compareBondingProgress(a: BondingPosition, b: BondingPosition): number {
+/** Bonding's order: by fill, then coin type. */
+export function compareBondingProgress(a: Omit<LanePosition, "launchedMs">, b: Omit<LanePosition, "launchedMs">): number {
   return (b.progressBps ?? -1) - (a.progressBps ?? -1)
     || (a.coinType < b.coinType ? -1 : a.coinType > b.coinType ? 1 : 0);
 }
 
-/** Seats New and Bonding keep for presales. Only Home lists them, and one that nobody has backed yet ranks last. */
+/** Seats New and Bonding keep for presales: only Home lists them, and one that nobody has backed yet ranks last. */
 export const APP_HOME_SALE_SEATS = 5;
 
-/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales among them. Shared by the read, hints, and browser. */
+/** The rows a ranked lane shows: its first ones, always with its best `APP_HOME_SALE_SEATS` presales among them. */
 export function appHomeLaneRows<Row>(ranked: readonly Row[], isSale: (row: Row) => boolean): Row[] {
   const seated = ranked.filter(isSale).slice(0, APP_HOME_SALE_SEATS);
   const shown = new Set([...new Set([...seated, ...ranked])].slice(0, APP_HOME_COLUMN_ROWS));
   return ranked.filter((row) => shown.has(row));
+}
+
+/** The open presales that stand first in New: a fresh one is the emptiest coin of the lane, and only Home lists it. */
+export const APP_HOME_NEW_PRESALES = 3;
+
+/** New's rows from its ranked ones (`compareNewProgress`): its fullest open presales first, then every other row in its order. */
+export function appHomeNewRows<Row>(ranked: readonly Row[], isOpenSale: (row: Row) => boolean): Row[] {
+  const first = ranked.filter(isOpenSale).slice(0, APP_HOME_NEW_PRESALES);
+  return appHomeLaneRows([...new Set([...first, ...ranked])], isOpenSale);
+}
+
+/** The column a row belongs to, by its own read. */
+export function appHomeColumnOf({ curve, lifecycle, progress_bps }: Pick<AppHomeCoin, "curve" | "lifecycle" | "progress_bps">): AppHomeColumn {
+  const stage = curve?.lifecycle ?? lifecycle;
+  if (stage === "migrated") return "graduated";
+  return stage === "migration_ready" || (progress_bps ?? 0) >= APP_HOME_BONDING_MIN_BPS ? "graduating" : "new";
 }
 
 /** The app Home path for a window; the default window is left out so equal views share one URL. */
@@ -175,14 +213,28 @@ export const appHomeActivitySchema = homeActivitySchema;
 
 // Home readers accept added row fields and still validate every field they use.
 export const appHomeCoinSchema = z.looseObject(homeCoinSchema.shape).extend({
+  pool_liquidity: poolLiquiditySchema,
+  holder_observation: z.strictObject({
+    holders: homeIntegerSchema.nonnegative().nullable(),
+    market_checkpoint: homeIntegerSchema.nonnegative(),
+    as_of_ms: feedItemDefinitions.millis,
+  }).optional().describe("The indexed holder count at this market checkpoint before a five-minute comparison is available. Null means no holder snapshot."),
+  holder_baseline_5m: z.strictObject({
+    holders: homeIntegerSchema.min(0),
+    holders_at_start: homeIntegerSchema.min(0),
+    market_checkpoint: homeIntegerSchema.min(0),
+    as_of_ms: feedItemDefinitions.millis,
+    valid_until_ms: feedItemDefinitions.millis,
+  }).optional().describe("Indexed holder count and its five-minute baseline. A newer dated holder count can reuse the starting count strictly before valid_until_ms. App Home returns it with live_metrics=1 where indexed history covers the window."),
+  volume_5m: homeRecentVolumeSchema.optional().describe("Trading volume from the first whole minute in the last five minutes through the committed market checkpoint. Check usd_complete before treating a partial sum as a total."),
   activity: appHomeActivitySchema,
   curve_trades: homeDexSidesSchema.optional().describe("Buys and sells in the activity window of a coin still on its Blast curve, tiny ones included, as its live feed counts them. Returned with dex_swaps=1&dex_sides=1. Absent without a trade on record in the window, for any other coin (dex_swaps has its split) and from older servers."),
   market_cap_usd: z.xor([z.null(), usdSchema]).describe("Market cap now (circulating supply at the settled price), to the cent; null when unknown."),
   volume_usd: usdSchema.describe("Priced trade volume in the window (curve trades for a filling curve, DEX swaps for a graduated coin)."),
-  volume_5m: homeRecentVolumeSchema.optional().describe("Covered trading volume from the first whole minute in the last five minutes through the committed market checkpoint."),
   last_trade_ms: z.xor([z.null(), feedItemDefinitions.millis]).describe("The coin's newest visible buy or sell, in the window or before it; null without one, or when none is in the window and the coin's newest 50 trades are all tiny."),
-  progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, at most 10000); null for any other coin without a curve or with an unknown target."),
+  progress_bps: z.xor([z.null(), z.number().int().min(0).max(10_000)]).describe("Bonding progress; 10000 once ready to migrate or migrated; a raising presale's fill (raised over target, capped at 10000); null for any other coin without a curve or with an unknown target."),
   known_deployer: z.boolean(),
+  allowlisted: z.boolean().optional().describe("A presale: whether it has an allowlist, whose wallets alone can join, or join before anyone else. Absent for any other coin and from older servers."),
   hot: z.boolean().optional().describe("The coin is getting attention right now: `HOT_GATE` passed on its last five minutes (buyers, dollars, trades, pace against its own hour, and trades per buyer). Absent from older servers, and then no row is hot."),
   links: appHomeLinksSchema,
   creator: z.xor([z.null(), appHomeCreatorSchema]).optional().describe("Who launched the coin; null for a coin with no indexed creator (a sale). Absent from older servers."),
@@ -225,5 +277,4 @@ export function quietForDay(coin: Pick<AppHomeCoin, "last_trade_ms" | "venue" | 
   }
   return coin.activity.window === "24h" && coin.dex_swaps?.count === 0;
 }
-
 export type AppHome = HomeWire<z.infer<typeof appHomeSchema>>;

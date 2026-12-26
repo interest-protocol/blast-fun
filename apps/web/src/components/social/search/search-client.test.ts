@@ -70,3 +70,20 @@ test("an already cancelled search does not start either endpoint", async () => {
     cache.clear();
   }
 });
+
+test("a read that never answers fails at its limit, so it can be asked again", { timeout: 10_000 }, async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const cache = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  const client = createSearchClient(() => new Promise(() => {}), Date.now, cache);
+  try {
+    const reads = Promise.all([client.search("nim"), client.coins("nim")]);
+    const swapList = assert.rejects(cache.fetchQuery(client.coinsQuery("sui")), /too long/);
+    t.mock.timers.tick(10_000);
+    assert.deepEqual(await reads, [null, []]);
+    await swapList;
+    assert.match(String(client.failure("nim", "people")), /too long/);
+    assert.match(String(client.failure("nim", "coins")), /too long/);
+  } finally {
+    cache.clear();
+  }
+});

@@ -482,7 +482,7 @@ test("AC-107: proofs count in presale_proof (120 a minute per IP); binds count i
   await refused(await bindings.bind(...bindRequest(listed.id, { presale_id: sale }, { did })), "rate_limited");
 });
 
-test("T-014-AC-5: following the agent skill with an API key ends with a bound manifest and a verifying proof", { skip }, async () => {
+test("T-014-AC-5: an agent with an API key runs create, sale, bind and proof, ending with a bound manifest and a verifying proof", { skip }, async () => {
   const pool = await database();
   const { node, allowlists, bindings } = routes(pool);
   // Step 0: an operator issues the agent's key.

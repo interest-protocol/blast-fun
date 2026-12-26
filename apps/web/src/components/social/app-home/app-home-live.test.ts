@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 import type { AppHomeCoin } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_NEW_SPAN_MS } from "@blast/core/modules/social/contracts/home.ts";
 import type { CoinStatsFrame } from "@blast/core/modules/launchpad-contract/market-stream.ts";
@@ -362,12 +363,28 @@ test("a presale's lane row takes the lane's raise, moves New to Bonding by its f
   assert.deepEqual([done.graduating.length, done.graduated.map((each) => each.lifecycle)], [0, ["migrated"]]);
 });
 
-test("a full New lane still shows a presale nobody has backed yet, last", () => {
+test("New starts with an open presale nobody has backed yet, and a paid coin never takes its first place", () => {
   const sale = { start_ms: NOW - 5_000, end_ms: NOW + 60_000, raise_target: "100", raised: "0", participants: 0 };
   const presale = coin(99, { presale_id: ID(5), launch_id: null, lifecycle: "open", curve: null, pool_key: null, progress_bps: 0, price_as_of_ms: null, sale });
   const launches = Array.from({ length: 21 }, (_, n) => coin(n + 1, { progress_bps: 1_000 }));
   const rows = liveBoard({ new: [presale], graduating: [], graduated: [] }, launches, new Map(), NOW).new;
-  assert.deepEqual([rows.length, rows.at(-1)?.presale_id], [20, ID(5)]);
+  assert.deepEqual([rows.length, rows[0]?.presale_id], [20, ID(5)]);
+  const paid = seatPaidCoins({ new: rows, graduating: [], graduated: [] }, paidCoins([launches[4]!, launches[5]!], new Map(), NOW), () => true).lanes.new!;
+  assert.deepEqual(paid.slice(0, 3).map((row) => row.coin_type), [presale, launches[4]!, launches[5]!].map((row) => row.coin_type));
+});
+
+test("of four open presales the three fullest lead New and the fourth goes by fill; paid coins stand between the first and the others", () => {
+  const presale = (n: number, fill: number) => coin(n, { presale_id: ID(n), launch_id: null, lifecycle: "open", curve: null, pool_key: null, progress_bps: fill * 100, price_as_of_ms: null,
+    sale: { start_ms: NOW - 5_000, end_ms: NOW + 60_000, raise_target: "100", raised: String(fill), participants: 1 } });
+  const [least, most, second, third] = [presale(96, 1), presale(97, 30), presale(98, 5), presale(99, 2)];
+  const [fullest, ...launches] = Array.from({ length: 21 }, (_, n) => coin(n + 1, { progress_bps: n === 0 ? 4_000 : 1_000 }));
+  const rows = liveBoard({ new: [least, most, second, third], graduating: [], graduated: [] }, [fullest!, ...launches], new Map(), NOW).new;
+  const types = (shown: readonly AppHomeCoin[]) => shown.map((row) => row.coin_type);
+  assert.deepEqual([rows.length, types(rows.slice(0, 4)), rows.at(-1)?.coin_type], [20, types([most, second, third, fullest!]), least.coin_type]);
+
+  const boosted = launches.slice(0, 4);
+  const paid = seatPaidCoins({ new: rows, graduating: [], graduated: [] }, paidCoins(boosted, new Map(), NOW), () => true).lanes.new!;
+  assert.deepEqual(types(paid.slice(0, 8)), types([most, ...boosted, second, third, fullest!]));
 });
 
 test("a presale's furthest raise wins between a filtered read and the live lanes, and a missed target leaves on the clock", () => {
@@ -419,6 +436,8 @@ test("lane board: each lane in the window's order, the read's full row when it h
   assert.equal(laneRowOf(laneCoin(4, 0, { s: stat() }), "1h")!.price_as_of_ms, null, "a streamed stat is newer than the row");
   assert.equal(laneRowOf(laneCoin(4, 0, { q: 99 }), "1h"), null, "a quote this build does not know waits for the read");
   assert.equal(laneRowOf(laneCoin(4, 0, { sale: ID(5), x: "open", cl: null }), "1h"), null, "a raising presale without its raise waits for the read");
+  const allowlisted = (al?: 0 | 1) => laneRowOf(laneCoin(4, 0, { sale: ID(5), x: "open", cl: null, r: ["1", "2", 1, NOW - 1, NOW + 1], ...(al === undefined ? {} : { al }) }), "1h")!.allowlisted;
+  assert.deepEqual([allowlisted(1), allowlisted(0), allowlisted()], [true, false, undefined], "a sale says so at once, where the server does");
 });
 
 test("lane board: a coin the read left out for its slur does not come back from the lane, and the boosted coin keeps place 2", () => {
@@ -699,6 +718,13 @@ test("a sell from Bonding cannot displace a matching coin from a full filtered N
   const board = liveBoard(read, [], stats([[21, live({ progressBps: 4_999 })]]), NOW, { new: { verified: 1 } });
   assert.deepEqual(board.new, rows.toReversed());
   assert.deepEqual(board.graduating, []);
+});
+
+test("a New filtered to verified coins keeps the coin that only our list verifies", () => {
+  const listed = coin(1, { coin_type: listedType("OLDIE"), verified_team: undefined, progress_bps: 5_100 });
+  const read = { new: [], graduating: [listed, coin(2, { progress_bps: 5_100 })], graduated: [] };
+  const sold = stats([[2, live({ progressBps: 4_900 })]]).set(statKey(listed.coin_type), live({ progressBps: 4_900 }));
+  assert.deepEqual(liveBoard(read, [], sold, NOW, { new: { verified: 1 } }).new, [listed]);
 });
 
 test("a verified coin that a sell moves from Bonding stays in a New filtered to verified coins", () => {

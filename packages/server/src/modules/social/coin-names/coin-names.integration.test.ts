@@ -1,15 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import { createRuntimePool } from "@blast/core/modules/database/pool.ts";
 import { urlAs } from "../../../../../core/test/fixtures/modules/database/role-fixtures.ts";
 import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/database/template.ts";
 import { autocommitReader, withTransaction } from "@blast/core/modules/database/transaction.ts";
-import { COIN_NAME_DEFAULT_PRICE_UNITS, COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
+import { COIN_NAME_HOLD_MS } from "@blast/core/modules/social/contracts/coin-names.ts";
 
+import { createAdminCoinNamesRoute } from "./admin-route.ts";
 import {
   assignCoinName,
+  banCoinName,
   claimCoinName,
+  extendCoinNameHold,
   markCoinNameRefunded,
   readBuyerCoinNames,
   readLiveCoinName,
@@ -45,7 +49,7 @@ test("coin names: first paid wins, one coin per name, and the clock ends the yea
   const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-test" });
   const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-test" });
-  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  const price = { priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365 };
   try {
     const t0 = new Date("2026-12-18T12:00:00.000Z");
     const first = await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now: t0 }));
@@ -87,7 +91,6 @@ test("coin names: first paid wins, one coin per name, and the clock ends the yea
     // arrived late is still owed the name, unless it was sold since.
     const late = new Date(paidAt.getTime() + COIN_NAME_HOLD_MS * 3);
     await run((orders) => sweepCoinNames(orders, late));
-    assert.equal((await readOwnLapsedCoinNames(reader, { buyer: OTHER, now: late }))[0]?.order_id, rivalId);
     const owed = await run((orders) => settleCoinName(orders, { id: rivalId, digest: SECOND_DIGEST, now: late }));
     assert.equal(owed.status, "paid");
 
@@ -119,7 +122,7 @@ test("coin names: anyone can buy one coin several names, and the shortest stands
   const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-many-test" });
   const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-many-test" });
-  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  const price = { priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365 };
   const hold = async (name: string, buyer: string, now: Date) => {
     const claim = await run((orders) => claimCoinName(orders, { name, coinKey: CURVE, buyer, ...price, now }));
     assert.equal(claim.status, "held", name);
@@ -152,6 +155,10 @@ test("coin names: anyone can buy one coin several names, and the shortest stands
     const again = (name: string) => run((orders) => claimCoinName(orders, { name, coinKey: CURVE, buyer: BUYER, ...price, now: lapsed }));
     assert.deepEqual(await again("x69slow"), { status: "refused", reason: "payment_pending" });
     assert.deepEqual(await again("x69other"), { status: "refused", reason: "payment_pending" });
+    // The buying route asks the chain about it, before any sweep relabels it and however late the buyer returns.
+    for (const at of [lapsed, new Date(lapsed.getTime() + 30 * 86_400_000)]) {
+      assert.deepEqual((await readOwnLapsedCoinNames(reader, { buyer: BUYER, now: at })).map((order) => order.order_id), [slow]);
+    }
     // Refused before anything lapsed: the hold is still there, and it settles once the payment lands.
     await web.query("UPDATE presale_sponsor_reservations SET state = 'executed', effects_status = 'success', gas_used = 1 WHERE id = $1::uuid", [slow]);
     const landed = await again("x69slow");
@@ -206,12 +213,168 @@ test("coin names: an operator grants a name without payment and can remove it", 
 
     // Same rule as a sale: the name is taken now.
     assert.deepEqual(await run((orders) => assignCoinName(orders, { name: "sui", coinKey: RIVAL, owner: OTHER, days: 365, assignedBy: "0xop", now })), { status: "refused", reason: "name_taken" });
-    assert.deepEqual(await run((orders) => claimCoinName(orders, { name: "sui", coinKey: RIVAL, buyer: OTHER, amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365, now })), { status: "refused", reason: "name_taken" });
+    assert.deepEqual(await run((orders) => claimCoinName(orders, { name: "sui", coinKey: RIVAL, buyer: OTHER, priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365, now })), { status: "refused", reason: "name_taken" });
 
     // Removing it frees the name at once.
     const removed = await run((orders) => revokeCoinName(orders, { id: order?.order_id ?? "", reason: "Partner deal ended", now }));
     assert.equal(removed?.state, "revoked");
     assert.equal(await readLiveCoinName(reader, { name: "sui" }, now), null);
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** A banned name (Jose 2026-12-22) can be neither bought nor granted, and money on its way for one is owed back. */
+test("coin names: a banned name is gone for everyone until an operator allows it again", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-ban-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-ban-test" });
+  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-ban-test" });
+  const route = createAdminCoinNamesRoute(() => web);
+  const act = async (body: unknown) => {
+    const response = await route(new Request("https://backend.test/api/admin/coin-names", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }));
+    return { status: response.status, body: await response.json() as { changed?: boolean; error?: { message: string } } };
+  };
+  const now = new Date();
+  const claim = (name: string, buyer = BUYER) => run((orders) => claimCoinName(orders, {
+    name, coinKey: CURVE, buyer, priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365, now,
+  }));
+  const grant = (name: string) => run((orders) => assignCoinName(orders, { name, coinKey: CURVE, owner: OTHER, days: 30, assignedBy: "0xop", now }));
+  try {
+    // Banned before anyone has it.
+    assert.equal((await act({ action: "ban", name: "x69scam", reason: "Impersonates X69" })).body.changed, true);
+    assert.equal((await act({ action: "ban", name: "x69scam", reason: "again" })).body.changed, false);
+    assert.deepEqual(await claim("x69scam"), { status: "refused", reason: "reserved" });
+    assert.deepEqual(await grant("x69scam"), { status: "refused", reason: "name_banned" });
+
+    // A live name cannot be banned on its own; removing it can ban it in the same press.
+    const live = await grant("x69army");
+    assert.equal((await act({ action: "ban", name: "x69army", reason: "stolen" })).status, 409);
+    assert.ok(await readLiveCoinName(reader, { name: "x69army" }, now));
+    const order_id = live.status === "granted" ? live.order.order_id : "";
+    assert.equal((await act({ action: "revoke", order_id, reason: "Stolen name", ban: true })).status, 200);
+    assert.equal(await readLiveCoinName(reader, { name: "x69army" }, new Date()), null);
+    assert.deepEqual(await claim("x69army"), { status: "refused", reason: "reserved" });
+
+    // Banned while a buyer was signing: the payment lands, the name never opens, and the order is not "paid".
+    const held = await claim("x69moon");
+    const id = held.status === "held" ? held.order.order_id : "";
+    const extend = () => run((orders) => extendCoinNameHold(orders, id, new Date(now.getTime() + COIN_NAME_HOLD_MS * 2), now));
+    // The ban is still being saved when the payment is asked for: the payment waits, then is not handed out.
+    let extending: Promise<boolean> | undefined;
+    await run(async (orders) => {
+      await banCoinName(orders, { name: "x69moon", reason: "Impersonates", now: new Date() });
+      extending = extend();
+      await setTimeout(200);
+    });
+    assert.equal(await extending, false, "nobody is asked to pay for a banned name");
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state, effects_status, gas_used)
+       VALUES ($1::uuid, 'did:privy:coin-names-test', $2, NULL, 'coin_name', '9', '\\x01'::bytea, $3, 1000, $4, $4, 'executed', 'success', 1)`,
+      [id, BUYER, DIGEST, now],
+    );
+    assert.deepEqual(await run((orders) => settleCoinName(orders, { id, digest: DIGEST, now })), { status: "taken" });
+    const later = new Date(now.getTime() + COIN_NAME_HOLD_MS * 3);
+    await run((orders) => sweepCoinNames(orders, later));
+    assert.equal(await readLiveCoinName(reader, { name: "x69moon" }, now), null);
+    const owed = async () => (await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { order_id: string; owes_attention: boolean }[] })
+      .orders.find((order) => order.order_id === id)?.owes_attention;
+    assert.equal(await owed(), true, "the payment is owed a refund");
+
+    // A name the code already reserves needs no ban.
+    assert.equal((await act({ action: "ban", name: "bitcoin", reason: "x" })).status, 400);
+
+    const listed = await (await route(new Request("https://backend.test/api/admin/coin-names"))).json() as { banned: { name: string; reason: string }[] };
+    assert.deepEqual(listed.banned.map(({ name, reason }) => [name, reason]), [
+      ["x69moon", "Impersonates"], ["x69army", "Stolen name"], ["x69scam", "Impersonates X69"],
+    ]);
+    assert.equal((await act({ action: "unban", name: "x69scam", reason: "Mistake" })).body.changed, true);
+    assert.equal((await claim("x69scam")).status, "held");
+    // Allowed again before the refund: the buyer gets the name they paid for, and nothing is owed.
+    assert.equal((await act({ action: "unban", name: "x69moon", reason: "Not a scam" })).body.changed, true);
+    await run((orders) => sweepCoinNames(orders, later));
+    assert.equal((await readLiveCoinName(reader, { name: "x69moon" }, later))?.name, "x69moon");
+    assert.equal(await owed(), false);
+    const { rows } = await web.query<{ action: string; target: string; reason: string }>("SELECT action, target, reason FROM social_operator_log ORDER BY acted_at");
+    assert.deepEqual(rows.map((row) => [row.action, row.target]), [
+      ["coin_name.ban", "x69scam"], ["coin_name.ban", "x69army"], ["coin_name.unban", "x69scam"], ["coin_name.unban", "x69moon"],
+    ]);
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** Two asks can share a hold: one hands its payment over while the other fails, and the name must not go back on sale under it. */
+test("coin names: a hold whose payment is out is never released", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-release-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-release-test" });
+  const now = new Date("2026-12-18T12:00:00.000Z");
+  const claim = (buyer: string) => run((orders) => claimCoinName(orders, {
+    name: "x69", coinKey: CURVE, buyer, priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365, now,
+  }));
+  try {
+    const held = await claim(BUYER);
+    assert.ok(held.status === "held");
+    const id = held.order.order_id;
+    // Even a payment that ends before the hold does counts as out.
+    assert.equal(await run((orders) => extendCoinNameHold(orders, id, now, now)), true);
+    await run((orders) => releaseCoinNameHold(orders, id, now));
+    const again = await claim(BUYER);
+    assert.ok(again.status === "held" && !again.created && again.order.order_id === id);
+    assert.deepEqual(await claim(OTHER), { status: "refused", reason: "name_taken" });
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** Jose 2026-12-23: the operator's list shows names someone paid for or was given, and orders that owe or returned money. */
+test("coin names: the operator's list leaves out an order nobody paid", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-list-test");
+  try {
+    await withTransaction(web, (transaction) => assignCoinName(transaction.forModule("launchpad-coin-names"), {
+      name: "given", coinKey: CURVE, owner: OTHER, days: 30, assignedBy: "0xop", now: new Date(),
+    }), { label: "coin-names-list-test" });
+    await web.query(
+      `INSERT INTO mission_control_coin_name (name, coin_key, buyer_address, amount_units, currency, price_version, days, state, holds_until, refunded_at, refund_note)
+       VALUES ('waiting', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'held', now() + interval '2 minutes', NULL, NULL),
+              ('walkedaway', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, NULL, NULL),
+              ('failed', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, NULL, NULL),
+              ('noanswer', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, NULL, NULL),
+              ('onitsway', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, NULL, NULL),
+              ('refunded', $1, $2, 1000000000, 'SUI', 'admin-3', 365, 'expired', NULL, now(), 'returned 1 SUI')`,
+      [CURVE, BUYER],
+    );
+    await web.query(
+      `INSERT INTO presale_sponsor_reservations
+         (id, privy_did, sender, presale_id, intent, pool_reservation_id, tx_bytes, digest, gas_budget, expires_at, pool_deadline, state, effects_status, gas_used)
+       SELECT o.id, 'did:privy:coin-names-test', $1, NULL, 'coin_name', p.pool, '\\x01'::bytea, p.digest, 1000, now(), now(), p.state, p.effects, p.gas
+         FROM mission_control_coin_name o
+         JOIN (VALUES ('onitsway', '7', $2, 'executed', 'success', 1), ('failed', '8', $3, 'failed_execution', 'failure', 1),
+                      ('noanswer', '9', $4, 'unconfirmed', NULL, NULL)) p (name, pool, digest, state, effects, gas) ON p.name = o.name`,
+      [BUYER, DIGEST, SECOND_DIGEST, THIRD_DIGEST],
+    );
+    const response = await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"));
+    const { orders } = await response.json() as { orders: { name: string }[] };
+    assert.deepEqual(orders.map(({ name }) => name).sort(), ["given", "noanswer", "onitsway", "refunded"]);
   } finally {
     await web.end();
     await database.drop();
@@ -227,8 +390,7 @@ test("coin names: released holds are free, and a buyer who keeps walking away fr
   }, "coin-names-holds-test");
   const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
     withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-holds-test" });
-  const reader = autocommitReader(web, "launchpad-coin-names", { label: "coin-names-holds-test" });
-  const price = { amountUnits: COIN_NAME_DEFAULT_PRICE_UNITS, priceVersion: "2026-12-18", days: 365 };
+  const price = { priceMist: 1_000_000_000n, priceVersion: "2026-12-18", days: 365 };
   try {
     let now = new Date("2026-12-18T12:00:00.000Z");
     // Five "not enough USDC" answers in a row: each hold is released, none counts.
@@ -237,7 +399,6 @@ test("coin names: released holds are free, and a buyer who keeps walking away fr
       assert.equal(held.status, "held");
       await run((orders) => releaseCoinNameHold(orders, held.status === "held" ? held.order.order_id : "", now));
     }
-    assert.equal((await readOwnLapsedCoinNames(reader, { buyer: BUYER, now })).length, 0);
     assert.equal((await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: BUYER, ...price, now }))).status, "held");
     now = new Date(now.getTime() + COIN_NAME_HOLD_MS * 2);
     await run((orders) => sweepCoinNames(orders, now));
@@ -258,6 +419,48 @@ test("coin names: released holds are free, and a buyer who keeps walking away fr
     assert.equal((await run((orders) => claimCoinName(orders, { name: "x69", coinKey: CURVE, buyer: OTHER, ...price, now }))).status, "held");
     // The same buyer can still try another coin, and this one again an hour later.
     assert.equal((await run((orders) => claimCoinName(orders, { name: "x69army", coinKey: RIVAL, buyer: BUYER, ...price, now }))).status, "held");
+  } finally {
+    await web.end();
+    await database.drop();
+  }
+});
+
+/** Jose 2026-12-23: names cost SUI. A server from before that writes no coin, and it charges USDC. */
+test("coin names: an order opened in USDC still becomes its name, and is never handed out again as SUI", { skip: !url }, async () => {
+  const database = await freshTestDatabase();
+  const web = createRuntimePool(urlAs(database.url, "blast_web"), {
+    connectionTimeoutMs: 5_000, idleInTransactionMs: 5_000, idleTimeoutMs: 1_000,
+    lockTimeoutMs: 2_000, max: 4, statementTimeoutMs: 5_000,
+  }, "coin-names-usdc-test");
+  const run = <Result>(operation: (orders: CoinNameOrders) => Promise<Result>) =>
+    withTransaction(web, (transaction) => operation(transaction.forModule("launchpad-coin-names")), { label: "coin-names-usdc-test" });
+  const now = new Date("2026-12-23T12:00:00.000Z");
+  const ask = (name: string) => run((orders) => claimCoinName(orders, {
+    name, coinKey: CURVE, buyer: BUYER, priceMist: 1_000_000_000n, priceVersion: "admin-3", days: 365, now,
+  }));
+  try {
+    const { rows: [old] } = await web.query<{ id: string }>(
+      `INSERT INTO mission_control_coin_name (name, coin_key, buyer_address, amount_units, price_version, days, state, holds_until, created_at, updated_at)
+       VALUES ('x69', $1, $2, 1000000, 'admin-2', 365, 'held', $3::timestamptz + interval '2 minutes', $3, $3) RETURNING id`,
+      [CURVE, BUYER, now],
+    );
+    assert.ok(old);
+    assert.deepEqual(await ask("x69"), { status: "refused", reason: "payment_pending" });
+    const next = await ask("x69army");
+    assert.ok(next.status === "held", "another name is a new order, in SUI");
+    assert.deepEqual([next.order.price_units, next.order.currency], ["1000000000", "SUI"]);
+
+    const settled = await run((orders) => settleCoinName(orders, { id: old.id, digest: DIGEST, now }));
+    assert.ok(settled.status === "paid");
+    assert.equal(settled.order.price_units, "1000000");
+    assert.ok(!("currency" in settled.order), "the page that paid in USDC refuses a field it does not know");
+
+    assert.equal((await run((orders) => settleCoinName(orders, { id: next.order.order_id, digest: SECOND_DIGEST, now }))).status, "paid");
+    const listed = await (await createAdminCoinNamesRoute(() => web)(new Request("https://backend.test/api/admin/coin-names"))).json() as { orders: { name: string; price_units?: string; price_mist?: string }[] };
+    assert.deepEqual(
+      listed.orders.map(({ name, price_units, price_mist }) => [name, price_units, price_mist]).sort(),
+      [["x69", "1000000", undefined], ["x69army", undefined, "1000000000"]],
+    );
   } finally {
     await web.end();
     await database.drop();

@@ -22,18 +22,29 @@ const nextConfig = (phase: string): NextConfig => ({
   pageExtensions: [...withDevPages(phase)],
   ...(CATALOG_BUILD ? { distDir: ".next-catalog" } : {}),
   reactCompiler: true,
-  ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
-    turbopack: { resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" } },
-  } : {}),
+  turbopack: {
+    rules: {
+      "**/zod/v4/locales/index.js": { condition: "browser", loaders: [fileURLToPath(new URL("./scripts/english-only-zod.cjs", import.meta.url))] },
+    },
+    ...(phase === PHASE_DEVELOPMENT_SERVER && process.env.E2E_HEADER_SIGN_IN === "1" ? {
+      resolveAlias: { "#web/components/presale/providers/PrivySessionRuntime.tsx": "./e2e/stub/header-privy.tsx" },
+    } : {}),
+  },
   async redirects() {
     return [
       { source: "/mission", destination: "/", permanent: true },
       { source: "/closed", destination: "/", permanent: true },
       // Presales have no list page: each is a row on Home until it trades (Jose, 2026-12-22).
       { source: "/presale", destination: "/", permanent: false },
+      // Competitions are off the site for now (Jose, 2026-12-25); the pages are kept on the branch keep/competitions.
+      { source: "/competitions/:path*", destination: "/", permanent: false },
       // The previous site's coin addresses: a coin type opens its coin page, a retired ID gets its not-found page.
       { source: "/token/:key", destination: "/coin/:key", permanent: true },
       { source: "/meme/:key", destination: "/coin/:key", permanent: true },
+      // Pages of the site before the 2026-12-24 release, still in bookmarks and shared links.
+      { source: "/bonding", destination: "/", permanent: false },
+      { source: "/portfolio/:page(claims|rewards|vestings)", destination: "/claims", permanent: false },
+      { source: "/portfolio/:path*", destination: "/", permanent: false },
     ];
   },
   async rewrites() {

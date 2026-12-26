@@ -10,9 +10,9 @@ function deployment(baseUrl: string, environment: "production" | "non-production
 }
 
 test("production links open on the viewer's explorer; non-production keeps the configured base", () => {
-  assert.equal(explorerTransactionUrl(deployment("https://suiscan.xyz/mainnet"), DIGEST, "tide"), `https://tide.ad/tx/${DIGEST}`);
+  assert.equal(explorerTransactionUrl(deployment("https://suiscan.xyz/mainnet"), DIGEST, "suivision"), `https://suivision.xyz/txblock/${DIGEST}`);
   assert.equal(
-    explorerTransactionUrl(deployment("https://explorer.example/testnet", "non-production"), DIGEST, "tide"),
+    explorerTransactionUrl(deployment("https://explorer.example/testnet", "non-production"), DIGEST, "suivision"),
     `https://explorer.example/testnet/tx/${DIGEST}`,
   );
 });

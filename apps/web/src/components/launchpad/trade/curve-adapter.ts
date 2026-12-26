@@ -10,10 +10,10 @@ import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { launchpadDeployment } from "@interest-protocol/blast-sdk/deployments";
 import { LaunchpadTransactions, previewBuy, previewSell } from "@interest-protocol/blast-sdk/launchpad";
 import { Transaction } from "@mysten/sui/transactions";
-import type { CurvePaymentBuild, CurvePayoutBuild, CurvePayoutRequest } from "@blast/core/modules/launchpad-coin/curve-payment.ts";
-import { CurveSponsorshipUnavailable, requestCurveSponsorship, requestCurvePayment, requestCurvePayout } from "./curve-payment-client.ts";
+import type { CurvePaymentBuild } from "@blast/core/modules/launchpad-coin/curve-payment.ts";
+import { CurveSponsorshipUnavailable, requestCurveSponsorship, requestCurvePayment } from "./curve-payment-client.ts";
 import { readSponsoredBytes } from "#web/lib/sponsored-bytes.ts";
-import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import type { MaterialFact } from "../transaction/action-machine.ts";
 import type { ActionContext, Eligibility, LaunchpadActionAdapter } from "../transaction/preflight.ts";
@@ -22,31 +22,27 @@ import { AMOUNT_REFUSALS, parseTradeAmount } from "./amount.ts";
 import { curveFeeValue, quoteAmount } from "./quote-asset.ts";
 import { readCurve, type Curve } from "./curve-read.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
-import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/modules/social/contracts/trades.ts";
 import { bpsPercent, isSlippageBps, minimumOut } from "@blast/core/lib/bps.ts";
+import { NotSent, PRICE_MOVED } from "#web/components/social/trade/trade-turns.ts";
 
 export type TradeDirection = "buy" | "sell";
 
 export type CurveTradeInput = Readonly<{
   launchId: string;
   direction: TradeDirection;
-  /** Quick trades can start balances with the launch read. Verify both types against the fresh launch. */
-  /** A Home Quick Buy never displays the existing balance of its output coin. */
-  quickBuy?: true;
-  balanceTypes?: Pick<Curve["launch"], "quoteType" | "memeType">;
   /** The amount as typed: Quote to spend for a buy, the coin to sell for a sell. */
   amount: string;
   /** How far below the previewed amount the creator still accepts, in basis points. */
   slippageBps: bigint;
   /** Minimum shown when Buy/Sell was clicked; fresh reads must never lower it. */
   minimumOut?: bigint;
-  /** Home pays out in this currency even when the curve quotes in another. */
-  payout?: CurvePayoutRequest["payout"];
   /** A sealed, wallet-bound swap funds this buy in the same transaction. */
   payment?: Readonly<{ coinType: string; symbol: string; decimals: number; quoteId: string; quoteAmount: string; expiresAtMs: number }>;
 }>;
 
-type CurveFresh = Readonly<{ curve: Curve; quote: bigint; meme: bigint | null; paymentBalance: bigint | null; routed: CurvePaymentBuild | null; payout: CurvePayoutBuild | null }>;
+const NO_PRICE = "Could not read the price of your press. Nothing was sent. Try again.";
+
+type CurveFresh = Readonly<{ curve: Curve; quote: bigint; meme: bigint; paymentBalance: bigint | null; routed: CurvePaymentBuild | null }>;
 
 /** The atomic decimals of the amount each direction takes. */
 export function inputDecimals(direction: TradeDirection, curve: Pick<Curve, "decimals" | "quote">): number {
@@ -85,18 +81,19 @@ function lifecycleFact(curve: Curve): string {
   return curve.launch.lifecycle === "Live" ? "Live: the bonding curve is open" : curve.launch.lifecycle;
 }
 
-function acceptsOutput(input: CurveTradeInput, curve: Curve, amount: bigint, direction: TradeDirection): boolean {
-  if (input.minimumOut === undefined) return true;
-  const expected = direction === "buy"
-    ? previewBuy(curve.launch, amount).memeOutNet
-    : previewSell(curve.launch, amount, curve.launch.sellBurnBps).quoteOutNet;
-  return input.minimumOut > 0n && expected >= input.minimumOut;
+/** What a trade of `amount` brings at the curve's price as it was read. */
+function expectedOut({ launch }: Curve, amount: bigint, direction: TradeDirection): bigint {
+  return direction === "buy" ? previewBuy(launch, amount).memeOutNet : previewSell(launch, amount, launch.sellBurnBps).quoteOutNet;
 }
 
-function routedPayoutType(input: CurveTradeInput, curve: Curve) {
-  if (input.direction !== "sell" || !input.payout) return null;
-  const type = SOCIAL_TRADE_BASE_COINS[input.payout];
-  return normalizeStructTag(type) === normalizeStructTag(curve.launch.quoteType) ? null : type;
+/** False once the price is worse than the one the trade is held to. */
+function acceptsOutput({ minimumOut: least }: CurveTradeInput, curve: Curve, amount: bigint, direction: TradeDirection): boolean {
+  return least === undefined || (least > 0n && expectedOut(curve, amount, direction) >= least);
+}
+
+/** The least a trade of `amount` accepts: what the trader was shown, or the curve's price as it was read less the slippage. */
+function leastOut(input: CurveTradeInput, curve: Curve, amount: bigint, direction: TradeDirection): bigint {
+  return input.minimumOut ?? minimumOut(expectedOut(curve, amount, direction), input.slippageBps);
 }
 
 function sellFacts(fresh: CurveFresh, input: CurveTradeInput, amount: bigint): MaterialFact[] {
@@ -105,15 +102,11 @@ function sellFacts(fresh: CurveFresh, input: CurveTradeInput, amount: bigint): M
   const coin = (atoms: bigint) => `${atomsGrouped(atoms, curve.decimals)} ${curve.symbol}`;
   const preview = previewSell(curve.launch, amount, curve.launch.sellBurnBps);
   const fees = curveFeeValue(preview.quoteFee, preview.memeFee, formatQuote, coin);
-  const payoutSymbol = input.payout?.toUpperCase() ?? curve.quote.symbol;
-  const minimumPayout = fresh.payout
-    ? `${atomsGrouped(BigInt(fresh.payout.minimum_payout), input.payout === "sui" ? 9 : 6)} ${payoutSymbol}`
-    : formatQuote(input.minimumOut ?? minimumOut(preview.quoteOutNet, input.slippageBps));
   return [
-    { key: "trade", label: "Trade", value: `Sell ${curve.symbol} for ${payoutSymbol}` },
+    { key: "trade", label: "Trade", value: `Sell ${curve.symbol} for ${curve.quote.symbol}` },
     { key: "meme-in", label: "You sell", value: coin(preview.memeInGross) },
-    { key: "quote-out", label: fresh.payout ? "Curve proceeds before conversion" : "You receive about", value: formatQuote(preview.quoteOutNet) },
-    { key: "minimum-out", label: "Fewest you accept", value: minimumPayout },
+    { key: "quote-out", label: "You receive about", value: formatQuote(preview.quoteOutNet) },
+    { key: "minimum-out", label: "Fewest you accept", value: formatQuote(input.minimumOut ?? minimumOut(preview.quoteOutNet, input.slippageBps)) },
     ...(preview.pendingBurnDelta > 0n ? [{ key: "burn", label: "Burned", value: coin(preview.pendingBurnDelta) }, { key: "burn-rate", label: "Burn rate", value: `${bpsPercent(preview.burnBps)} of the sale, after fee` }] : []),
     ...(fees ? [{ key: "fees", label: "Fee", value: fees }] : []),
   ];
@@ -127,15 +120,8 @@ function checkedSponsorship(response: Awaited<ReturnType<typeof requestCurveSpon
   return { transaction: Transaction.from(bytes), reservationId: response.reservation_id, expiresAtMs: response.expires_at_ms };
 }
 
-async function preparePayout(transaction: Transaction, payout: CurvePayoutBuild, { client, signer }: ActionContext<CurveTradeInput>) {
-  if (!payout.sponsored) return { transaction };
-  transaction.setSender(signer.address);
-  const kind = await transaction.build({ client, onlyTransactionKind: true });
-  return checkedSponsorship(payout.sponsored, kind, signer.address);
-}
-
 /** One adapter per direction: each completes only on its own event. */
-export function curveTradeAdapter(direction: TradeDirection, routePayment = requestCurvePayment, sponsorTrade = requestCurveSponsorship, routePayout = requestCurvePayout): LaunchpadActionAdapter<CurveTradeInput, CurveFresh> {
+export function curveTradeAdapter(direction: TradeDirection, routePayment = requestCurvePayment, sponsorTrade = requestCurveSponsorship): LaunchpadActionAdapter<CurveTradeInput, CurveFresh> {
   let sponsored: Readonly<{ key: string; transaction: Transaction; reservationId: string; expiresAtMs: number }> | null = null;
   const amountOf = (input: CurveTradeInput, curve: Curve) => parseTradeAmount(direction === "buy" && input.payment ? atomsGrouped(BigInt(input.payment.quoteAmount), curve.quote.decimals) : input.amount, inputDecimals(direction, curve));
 
@@ -149,37 +135,9 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
     return routed;
   }
 
-  async function readRoutedPayout({ input, signer }: ActionContext<CurveTradeInput>, curve: Curve, held: bigint) {
-    const type = routedPayoutType(input, curve);
-    if (!type || !input.payout) return null;
-    const amount = amountOf(input, curve);
-    if (!amount.ok || amount.atomic > held || !isSlippageBps(input.slippageBps) || lifecycleProblem(curve)) return null;
-    const body = {
-      launch_id: input.launchId, direction: "sell", meme_type: curve.launch.memeType,
-      payout: input.payout, amount: amount.atomic.toString(), slippage_bps: Number(input.slippageBps),
-    } as const;
-    const sponsored = blastPaysGas(signer);
-    let payout: CurvePayoutBuild;
-    try {
-      payout = await routePayout(signer, sponsored ? { ...body, sponsor: true } : body);
-      if (sponsored && !payout.sponsored) throw new Error("The sponsored payout could not be verified.");
-    } catch (error) {
-      if (signer.kind !== "wallet" || !(error instanceof CurveSponsorshipUnavailable)) throw error;
-      payout = await routePayout(signer, body);
-    }
-    if (payout.sender !== normalizeSuiAddress(signer.address) || payout.launch_id !== input.launchId
-      || normalizeStructTag(payout.meme_type) !== normalizeStructTag(body.meme_type)
-      || normalizeStructTag(payout.payout_type) !== normalizeStructTag(type)
-      || payout.amount !== body.amount || payout.slippage_bps !== body.slippage_bps || payout.expires_at_ms <= Date.now()) {
-      throw new Error("The payout route does not match this sale. Nothing was signed.");
-    }
-    return payout;
-  }
-
   /** The trade; `payGas` lets a buy's SUI come from the wallet's gas coin when the wallet pays its own gas. */
   function buildTrade(fresh: CurveFresh, { deployment, input, signer }: ActionContext<CurveTradeInput>, payGas: boolean): Transaction {
     const { curve } = fresh;
-    if (fresh.payout) return Transaction.fromKind(fresh.payout.transaction_kind_bytes);
     if (direction === "buy" && fresh.routed) return Transaction.fromKind(fresh.routed.transaction_kind_bytes);
     const amount = amountOf(input, curve);
     if (!amount.ok) throw new RangeError(AMOUNT_REFUSALS[amount.reason]);
@@ -187,44 +145,42 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
     const transactions = new LaunchpadTransactions(launchpadDeployment(deployment));
     const types = { memeType: curve.launch.memeType, quoteType: curve.launch.quoteType };
     const recipient = normalizeSuiAddress(signer.address);
-    if (direction === "buy") {
-      const expected = previewBuy(curve.launch, amount.atomic).memeOutNet;
-      return transactions.buy({ ...types, launch, quoteAmount: amount.atomic, minMemeOut: input.minimumOut ?? minimumOut(expected, input.slippageBps), recipient, useGasCoin: payGas });
-    }
-    const expected = previewSell(curve.launch, amount.atomic, curve.launch.sellBurnBps).quoteOutNet;
-    return transactions.sell({ ...types, launch, memeAmount: amount.atomic, minQuoteOut: input.minimumOut ?? minimumOut(expected, input.slippageBps), recipient });
+    const least = leastOut(input, curve, amount.atomic, direction);
+    if (direction === "buy") return transactions.buy({ ...types, launch, quoteAmount: amount.atomic, minMemeOut: least, recipient, useGasCoin: payGas });
+    return transactions.sell({ ...types, launch, memeAmount: amount.atomic, minQuoteOut: least, recipient });
   }
 
   return {
     action: direction === "buy" ? "curve-buy" : "curve-sell",
+    spends({ payment }, signer) {
+      if (direction !== "buy" || !payment) return null;
+      // An outside wallet pays the network fee itself when Blast cannot.
+      return signer.kind === "wallet" ? [payment.coinType, SUI_COIN_TYPE] : [payment.coinType];
+    },
+    async hold({ client, deployment, input }) {
+      if (input.minimumOut !== undefined) return input;
+      const read = await readCurve(client, deployment, input.launchId, Date.now());
+      const amount = read.status === "ok" ? amountOf(input, read.curve) : null;
+      if (read.status !== "ok" || !amount?.ok || !isSlippageBps(input.slippageBps)) throw new NotSent(NO_PRICE);
+      const problem = lifecycleProblem(read.curve);
+      if (problem && !problem.eligible) throw new NotSent(problem.message);
+      return { ...input, minimumOut: leastOut(input, read.curve, amount.atomic, direction) };
+    },
     async readFresh(context: ActionContext<CurveTradeInput>) {
       const { client, deployment, signer, input } = context;
       const payment = direction === "buy" ? input.payment : undefined;
-      const balances = ({ quoteType, memeType }: NonNullable<CurveTradeInput["balanceTypes"]>) => Promise.all([
-        client.core.getBalance({ owner: signer.address, coinType: quoteType }),
-        direction === "buy" && input.quickBuy ? null : client.core.getBalance({ owner: signer.address, coinType: memeType }),
-        payment ? client.core.getBalance({ owner: signer.address, coinType: payment.coinType }) : null,
-      ]);
-      const types = input.balanceTypes;
-      const [read, early] = await Promise.all([
-        readCurve(client, deployment, input.launchId, Date.now()),
-        types ? balances(types) : null,
-      ]);
+      const read = await readCurve(client, deployment, input.launchId, Date.now());
       if (read.status !== "ok") {
         return { objects: [{ role: "The launch", objectId: input.launchId, type: null, lineage: "launchpad" }], value: null };
       }
       const { curve } = read;
-      if (types && (normalizeStructTag(types.quoteType) !== normalizeStructTag(curve.launch.quoteType) || normalizeStructTag(types.memeType) !== normalizeStructTag(curve.launch.memeType))) {
-        throw new Error("The launch’s coins changed. Nothing was signed.");
-      }
-      const [quote, coin, paid] = early ?? await balances(curve.launch);
+      const { quoteType, memeType } = curve.launch;
+      const balance = async (coinType: string) => BigInt((await client.core.getBalance({ owner: signer.address, coinType })).balance.balance);
+      const [quote, meme, paymentBalance] = await Promise.all([balance(quoteType), balance(memeType), payment ? balance(payment.coinType) : null]);
       const routed = payment ? await readRoutedPayment(context, curve, payment, !blastPaysGas(signer)) : null;
-      const paymentBalance = paid ? BigInt(paid.balance.balance) : null;
-      const meme = coin ? BigInt(coin.balance.balance) : null;
-      const payout = meme === null ? null : await readRoutedPayout(context, curve, meme);
       return {
         objects: [{ role: "The launch", objectId: curve.launch.objectId, type: curve.objectType, lineage: "launchpad" }],
-        value: { curve, quote: BigInt(quote.balance.balance), meme, paymentBalance, routed, payout },
+        value: { curve, quote, meme, paymentBalance, routed },
       };
     },
     eligibility(fresh, { input }) {
@@ -238,17 +194,13 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       if (direction === "buy" && !input.payment && amount.atomic > fresh.quote) {
         return blocked("insufficient-balance", `Your wallet holds ${ownAmount(quoteAmount(fresh.quote, fresh.curve.quote))}, less than this buy.`);
       }
-      if (direction === "sell" && fresh.meme === null) return blocked("ineligible", "Refresh your balance before selling.");
-      if (direction === "sell" && fresh.meme !== null && amount.atomic > fresh.meme) {
+      if (direction === "sell" && amount.atomic > fresh.meme) {
         return blocked(
           "insufficient-balance",
           `Your wallet holds ${ownAmount(atomsGrouped(fresh.meme, fresh.curve.decimals))} ${fresh.curve.symbol}, less than this sale.`,
         );
       }
-      if (routedPayoutType(input, fresh.curve) && !fresh.payout) {
-        return blocked("ineligible", "The selected payout is unavailable. Nothing was signed.");
-      }
-      if (!acceptsOutput(input, fresh.curve, amount.atomic, direction)) return blocked("ineligible", "The price moved beyond your slippage tolerance. Check the updated estimate and try again. Nothing was signed.");
+      if (!acceptsOutput(input, fresh.curve, amount.atomic, direction)) return blocked("ineligible", PRICE_MOVED);
       return { eligible: true };
     },
     preview(fresh, { input }) {
@@ -266,7 +218,7 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
           value: `Blast bonding curve, launch ${shortId(curve.launch.objectId)} at version ${curve.observation.version}`,
         },
         { key: "balance-quote", label: `Your ${curve.quote.symbol} balance`, value: quoteAmount(fresh.quote, fresh.curve.quote) },
-        ...(fresh.meme === null ? [] : [{ key: "balance-meme", label: `Your ${curve.symbol} balance`, value: coin(fresh.meme) }]),
+        { key: "balance-meme", label: `Your ${curve.symbol} balance`, value: coin(fresh.meme) },
       ];
       if (direction === "buy") {
         const preview = previewBuy(curve.launch, amount.atomic);
@@ -293,7 +245,6 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
     build: (fresh, context) => buildTrade(fresh, context, !blastPaysGas(context.signer)),
     async prepare(transaction, fresh, context) {
       const { signer, client, input } = context;
-      if (fresh.payout) return preparePayout(transaction, fresh.payout, context);
       if (!blastPaysGas(signer)) return { transaction };
       transaction.setSender(signer.address);
       const kind = await transaction.build({ client, onlyTransactionKind: true });
@@ -301,9 +252,7 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       if (sponsored?.key === key && sponsored.expiresAtMs > Date.now() + 5_000) return sponsored;
       const amount = amountOf(input, fresh.curve);
       if (!amount.ok) throw new RangeError(AMOUNT_REFUSALS[amount.reason]);
-      const minimum = input.minimumOut ?? (direction === "buy"
-        ? minimumOut(previewBuy(fresh.curve.launch, amount.atomic).memeOutNet, input.slippageBps)
-        : minimumOut(previewSell(fresh.curve.launch, amount.atomic, fresh.curve.launch.sellBurnBps).quoteOutNet, input.slippageBps));
+      const minimum = leastOut(input, fresh.curve, amount.atomic, direction);
       let response: Awaited<ReturnType<typeof sponsorTrade>>;
       try {
         response = await sponsorTrade(signer, {
@@ -323,7 +272,7 @@ export function curveTradeAdapter(direction: TradeDirection, routePayment = requ
       sponsored = { key, ...checkedSponsorship(response, kind, signer.address) };
       return sponsored;
     },
-    expiresAtMs: (fresh) => fresh.payout?.expires_at_ms ?? fresh.routed?.expires_at_ms,
+    expiresAtMs: (fresh) => fresh.routed?.expires_at_ms,
     completion: { kind: "event", source: "launchpad", event: direction === "buy" ? "Bought" : "Sold" },
     affectedReads: (input) => [
       `launch:${input.launchId}`,

@@ -9,21 +9,34 @@ export function idleCode(load: () => void) {
   if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
   let task = scheduled.get(load);
   if (!task) {
+    let timer: number | undefined;
+    let idle: number | undefined;
+    const stop = () => {
+      window.clearTimeout(timer);
+      if (idle !== undefined) window.cancelIdleCallback(idle);
+    };
+    const cancel = () => {
+      stop();
+      document.removeEventListener("visibilitychange", start);
+    };
     const run = () => {
+      cancel();
       scheduled.delete(load);
-      if (document.visibilityState !== "visible") return;
       warmed.add(load);
       load();
     };
-    let idle: number | undefined;
-    const timer = window.setTimeout(() => {
-      if (window.requestIdleCallback) idle = window.requestIdleCallback(run);
-      else run();
-    }, 400);
-    task = { users: 0, cancel() {
-      window.clearTimeout(timer);
-      if (idle !== undefined) window.cancelIdleCallback(idle);
-    } };
+    // A tab behind another one loads nothing. It starts again when it comes to the front.
+    const start = () => {
+      stop();
+      if (document.visibilityState !== "visible") return;
+      timer = window.setTimeout(() => {
+        if (window.requestIdleCallback) idle = window.requestIdleCallback(run);
+        else run();
+      }, 400);
+    };
+    document.addEventListener("visibilitychange", start);
+    start();
+    task = { users: 0, cancel };
     scheduled.set(load, task);
   }
   const shared = task;

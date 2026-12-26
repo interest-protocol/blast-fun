@@ -125,7 +125,7 @@ function routedInvalid(error: Readonly<Record<string, unknown>>, plan: LaunchPay
     case "blast_wallet_only":
       return new PublicError(`Only your Blast wallet can pay ${directWords(route)} from another coin. Nothing was sent.`, diagnostic);
     case "plan_already_built":
-      return new PublicError(`This step was already prepared to pay ${directWords(route)} from your wallet directly. Add funds to pay it directly. Nothing was sent.`, diagnostic);
+      return new PublicError(`This launch was already prepared to pay ${directWords(route)} another way. Add funds to pay it directly, or try again later. Nothing was sent.`, diagnostic);
     default:
       return new PublicError(`Creator fees that go to an X account need ${directWords(route)} paid directly. Add funds to continue. Nothing was sent.`, diagnostic);
   }

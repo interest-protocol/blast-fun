@@ -123,3 +123,39 @@ test("disabling a list and re-enabling it cannot revive a detached mark", async 
   await act(() => root.render(<List enabled />));
   assert.equal(container.textContent, "none");
 });
+
+test("a row whose place other coins took keeps its last price, and a lost stream clears it", async t => {
+  const { MarketStreamHub } = await import("#web/components/launchpad/market-stream-hub.ts");
+  const { useHomePrices, newerHomePrice } = await import("./use-home-prices");
+  const original = Object.getOwnPropertyDescriptor(globalThis, "WebSocket");
+  Object.defineProperty(globalThis, "WebSocket", { value: class {}, configurable: true, writable: true });
+  let listener!: MarketStreamListener;
+  t.mock.method(MarketStreamHub.prototype, "subscribe", (request: { listener: MarketStreamListener }) => {
+    listener = request.listener;
+    return { stop() {} };
+  });
+  const coin_type = "0x" + "1".repeat(64) + "::coin::HELD";
+  const coins = [{ ...standalone("HELD", "cetus"), coin_type }];
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  t.after(async () => {
+    await act(() => root.unmount());
+    if (original) Object.defineProperty(globalThis, "WebSocket", original);
+    else Reflect.deleteProperty(globalThis, "WebSocket");
+  });
+  function List({ readAt }: Readonly<{ readAt: number }>) {
+    const price = newerHomePrice(useHomePrices(coins, true), coins[0]!, readAt);
+    return <output>{price === undefined ? "the list's own read" : price?.usd_price ?? "none"}</output>;
+  }
+  await act(() => root.render(<List readAt={9} />));
+  await act(() => listener.prices?.({ checkpoint: 10, prices: [{ coin_type, as_of_ms: 10, usd_price: "3", fresh_until_ms: 15 }] }));
+  await act(() => listener.state("over_budget"));
+  await act(() => listener.prices?.({ checkpoint: 12, prices: [], lapsed: [coin_type] }));
+  assert.equal(container.textContent, "3");
+  await act(() => root.render(<List readAt={13} />));
+  assert.equal(container.textContent, "the list's own read");
+  await act(() => root.render(<List readAt={9} />));
+  await act(() => listener.state("reconnecting"));
+  await act(() => listener.prices?.({ checkpoint: 12, prices: [], lapsed: [coin_type] }));
+  assert.equal(container.textContent, "none");
+});

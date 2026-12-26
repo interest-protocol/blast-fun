@@ -77,7 +77,7 @@
 /* The dollar line and, on the pay side, the shares of the balance. It keeps its height with no dollar value. */
 .amtFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--blast-space-2); min-block-size: 1.25rem; font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* The dollars claim one width, so a new figure never moves the percents. One too long for it sends them to the next line. */
-.amtFoot > span { flex: 1 0 4rem; min-width: max-content; }
+.amtFoot > span { flex: 1 0 var(--dollars-basis, 4rem); min-width: max-content; }
 
 /* The balance beside its label: the figure on one line, held to its ticker. */
 .balance { min-width: 0; text-align: right; }

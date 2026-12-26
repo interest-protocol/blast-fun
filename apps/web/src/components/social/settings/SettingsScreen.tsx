@@ -53,7 +53,7 @@ export function SettingsScreen() {
     stored,
     getAccessToken: viewer.getAccessToken,
     onStored: setStored,
-    onFailed: (message) => toast(message),
+    onFailed: (message) => toast(message, { id: "settings-save", tone: "error", life: 7000 }),
   });
   const settings = saver.shown;
 
@@ -68,7 +68,7 @@ export function SettingsScreen() {
       },
       (error) => {
         setLoggingOut(false);
-        toast(publicErrorMessage(error, TOASTS.logOutFailed));
+        toast(publicErrorMessage(error, TOASTS.logOutFailed), { id: "sign-out", tone: "error", life: 7000 });
       },
     );
   };
@@ -83,6 +83,7 @@ export function SettingsScreen() {
       celebrate={device.celebrate}
       buyAlerts={device.buyAlerts}
       cursorGlow={device.cursorGlow}
+      oneBuy={device.oneBuy}
       explorer={explorer}
       loggingOut={loggingOut}
       mode={mode}
@@ -94,6 +95,9 @@ export function SettingsScreen() {
       }}
       onCursorGlow={(on) => {
         setDevicePref("cursorGlow", on);
+      }}
+      onOneBuy={(on) => {
+        setDevicePref("oneBuy", on);
       }}
       onTransactionDelay={(on) => saver.change({ patch: { withdrawal_undo: on } })}
       onExplorer={(next) => {

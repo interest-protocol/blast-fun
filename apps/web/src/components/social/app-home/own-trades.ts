@@ -18,10 +18,13 @@ import { coinKey } from "#web/components/launchpad/market-stream-hub.ts";
 const OWN_TRADE_MS = 60_000;
 
 /** A receipt: the coin and side it is for, when it was shown, and the transaction it turned out to be. */
-type OwnTrade = Readonly<{ coinType: string; key: string; atMs: number; tx?: string }>;
+type OwnTrade = Readonly<{ key: string; atMs: number; tx?: string }>;
 
-/** One toast and one claim per transaction: its fill, or how a sent trade ended, updates the toast already up. */
-export const tradeToastId = (digest: string) => `trade:${digest}`;
+/**
+ * One toast and one claim per trade: its fill, or how a sent trade ended, updates the toast already up. One-tap trades
+ * leave together, so theirs also names the coin.
+ */
+export const tradeToastId = (digest: string, coinType?: string) => coinType ? `trade:${digest}:${coinKey(coinType) ?? coinType}` : `trade:${digest}`;
 
 /** By receipt id, so a trade whose receipt shows twice (pending, then confirmed) is still one trade. */
 const claims = new Map<string, OwnTrade>();
@@ -35,12 +38,7 @@ const tradeKey = (coinType: string, side: string) => `${coinKey(coinType) ?? coi
 export function claimOwnTrade(receiptId: string, coinType: string, side: "buy" | "sell", atMs = Date.now()) {
   const key = tradeKey(coinType, side);
   if (claims.get(receiptId)?.key === key) return;
-  claims.set(receiptId, { coinType, key, atMs });
-}
-
-/** The coin the trade of this receipt was for. */
-export function ownTradeCoin(receiptId: string): string | null {
-  return claims.get(receiptId)?.coinType ?? null;
+  claims.set(receiptId, { key, atMs });
 }
 
 /** The trade failed on Sui: no fill of the viewer's is coming, so its receipt answers for no report. */
@@ -67,7 +65,26 @@ export function takeOwnTrade(coinType: string, side: string, tx: string, atMs = 
   return true;
 }
 
+/** A presale's live report names no wallet, so this long after the viewer's own commitment any on that sale may be theirs. */
+const OWN_COMMIT_MS = 30_000;
+const commitments = new Map<string, number>();
+
+/** Sends the viewer's commitment; until it is answered, and for the moment its report takes, `mayBeOwnCommitment` says yes. */
+export async function sendOwnCommitment<Result>(presaleId: string, send: () => Promise<Result>): Promise<Result> {
+  commitments.set(presaleId, Number.POSITIVE_INFINITY);
+  try {
+    return await send();
+  } finally {
+    commitments.set(presaleId, Date.now() + OWN_COMMIT_MS);
+  }
+}
+
+export function mayBeOwnCommitment(presaleId: string, atMs = Date.now()): boolean {
+  return atMs < (commitments.get(presaleId) ?? 0);
+}
+
 /** Tests only: no claim outlives its test. */
 export function forgetOwnTrades() {
   claims.clear();
+  commitments.clear();
 }

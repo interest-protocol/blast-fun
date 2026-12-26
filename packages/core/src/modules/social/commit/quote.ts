@@ -1,8 +1,9 @@
-import type { CommitBlocker } from "@blast/core/modules/social/contracts/commit.ts";
+import { commitOffLine, type CommitBlocker } from "@blast/core/modules/social/contracts/commit.ts";
 
 /**
  * The commit panel's arithmetic and copy (FEATURE-MAP §4, with R3's changes:
- * SUI as an input unit and the minimum in the sale's own quote coin). Pure: no React, no fetch, no clock of its own.
+ * SUI as an input unit, the minimum in the sale's own quote coin, and the
+ * primary button's SUI label). Pure: no React, no fetch, no clock of its own.
  * The dialog renders what this returns, and the tests drive it directly.
  *
  * Three amounts, never confused:
@@ -107,6 +108,10 @@ export function coinMoney(value: number, coin: CommitPayCoin, digits?: number): 
  */
 export const QUICK_COMMIT_MAX_IMPACT_BPS = 300;
 
+/** The ladder in each pay coin (R3: `SUI_PRESETS = [10, 25, 100]`, USDC unchanged). */
+export const COMMIT_PRESETS_USDC = [50, 100, 500] as const;
+export const COMMIT_PRESETS_SUI = [10, 25, 100] as const;
+
 /** Digits and one dot, bounded by the payment coin’s decimals. */
 export function sanitizeAmount(raw: string, decimals = 2): string {
   return raw
@@ -115,7 +120,8 @@ export function sanitizeAmount(raw: string, decimals = 2): string {
     .replace(new RegExp(`^(\\d*\\.\\d{0,${decimals}}).*`), "$1");
 }
 
-/** A coin amount rounded up to two decimals. */
+/** The two decimals a coin amount is rounded down to, for a Max that is always payable. */
+const floor2 = (value: number) => Math.floor(value * 100) / 100;
 const ceil2 = (value: number) => Math.ceil(value * 100) / 100;
 
 export type CommitAmounts = Readonly<{
@@ -165,6 +171,36 @@ export function payBalance(input: Pick<CommitInput, "viewer" | "payWith">): Read
   return payWith === "USDC" ? { coin: viewer.usdc, usd: viewer.usdc } : { coin: 0, usd: 0 };
 }
 
+export type CommitPreset = Readonly<{
+  /** The preset's own value (`data-v`): a number, or "Max". */
+  value: string;
+  label: string;
+  /** Set only when it differs from the label, as the reference's apple pass left it. */
+  ariaLabel: string | null;
+  pressed: boolean;
+}>;
+
+/** The ladder, with the one that matches what is typed pressed. */
+export function commitPresets(input: Pick<CommitInput, "sale" | "viewer" | "payWith" | "typed">): readonly CommitPreset[] {
+  const sui = input.payWith !== "USDC";
+  const typed = commitAmounts(input).typed;
+  const top = floor2(payBalance(input).coin);
+  const rungs = (sui ? COMMIT_PRESETS_SUI : COMMIT_PRESETS_USDC).map((rung) => ({
+    value: String(rung),
+    label: sui ? String(rung) : coinMoney(rung, "USDC", 0),
+    ariaLabel: sui ? `${rung} ${input.payWith}` : null,
+    pressed: typed === rung,
+  }));
+  return [...rungs, { value: "Max", label: "Max", ariaLabel: null, pressed: typed !== 0 && typed === top }];
+}
+
+/** What a preset puts in the box, in the pay coin. */
+export function presetAmount(value: string, input: Pick<CommitInput, "viewer" | "payWith">): number {
+  if (value !== "Max") return Number(value);
+  const balance = payBalance(input);
+  return input.payWith === "SUI" ? floor2(balance.coin) : Math.floor(balance.coin);
+}
+
 export type CommitTerms = Readonly<{
   /** Sale tokens the commitment buys if the sale closed now; null without a price. */
   tokens: number | null;
@@ -192,11 +228,16 @@ export function commitTerms(sale: CommitSale, quote: number): CommitTerms {
  * button is pressed (`closed` and `cap`) and one it has no copy for at all
  * (`allowlist`). See `COMMIT_REFUSALS` for each one's words.
  */
-export type CommitRefusal = "blocked" | "closed" | "allowlist" | "allocation_used" | "empty" | "min" | "cap" | "insufficient" | "why" | null;
+export type CommitRefusal = "blocked" | "closed" | "full" | "allowlist" | "allocation_used" | "empty" | "min" | "cap" | "insufficient" | "why" | null;
 
 /** The sale is taking commitments right now. */
 export function saleIsOpen(sale: CommitSale, nowMs: number): boolean {
   return sale.lifecycle === "open" && nowMs < sale.endMs;
+}
+
+/** A hard-capped raise that has all it can take. Any other raise takes more than its target and refunds the rest. */
+export function raiseIsFull(sale: CommitSale): boolean {
+  return sale.hardCapped === true && sale.remainingAtoms !== undefined && BigInt(sale.remainingAtoms) <= 0n;
 }
 
 /** The smallest commitment, in the pay coin, as the button prints it. */
@@ -262,6 +303,7 @@ export function commitRefusal(input: CommitInput): CommitRefusal {
   const { sale, viewer } = input;
   if (input.blockers.length > 0) return "blocked";
   if (!saleIsOpen(sale, input.nowMs)) return "closed";
+  if (raiseIsFull(sale)) return "full";
   if (sale.allowlisted && viewer.allowlist !== null && !viewer.allowlist.on) return "allowlist";
   const room = walletRoom(sale, viewer, input.nowMs);
   if (room === 0 && viewer.committed > 0) return "allocation_used";
@@ -274,7 +316,72 @@ export function commitRefusal(input: CommitInput): CommitRefusal {
   return null;
 }
 
+export type CommitPrimary = Readonly<{
+  label: string;
+  disabled: boolean;
+  /** `deposit` opens the Deposit sheet; `commit` signs. A disabled button does neither. */
+  action: "commit" | "deposit" | "none";
+}>;
+
 export const USED_ALLOCATION_MESSAGE = "You’ve already committed your full allocation.";
+
+/** The primary button, in the reference's own words. */
+export function commitPrimary(input: CommitInput): CommitPrimary {
+  const refusal = commitRefusal(input);
+  const amounts = commitAmounts(input);
+  switch (refusal) {
+    case "closed":
+      return { label: `${input.sale.name} isn’t taking commitments`, disabled: true, action: "none" };
+    case "full":
+      return { label: "Raise is full", disabled: true, action: "none" };
+    case "allowlist":
+      return { label: "You’re not on the allowlist", disabled: true, action: "none" };
+    case "allocation_used":
+      return { label: "Wallet limit reached", disabled: true, action: "none" };
+    case "empty":
+      return { label: "Enter an amount", disabled: true, action: "none" };
+    case "min": {
+      const minimum = minimumLabel(input);
+      return { label: minimum ? `Minimum is ${minimum}` : "Enter a larger amount", disabled: true, action: "none" };
+    }
+    case "cap": {
+      const cap = capLabel(input);
+      return {
+        label: cap ? `The most one wallet can put in is ${cap}` : "That is more than one wallet can put in",
+        disabled: true,
+        action: "none",
+      };
+    }
+    case "insufficient":
+      return { label: `Add ${input.payWith}`, disabled: false, action: "deposit" };
+    case "why":
+      return { label: "Fix your why to continue", disabled: true, action: "none" };
+    case "blocked":
+    case null:
+    default:
+      return {
+        label: `Blast ${coinMoney(amounts.pay, input.payWith)}`,
+        disabled: refusal === "blocked",
+        action: refusal === "blocked" ? "none" : "commit",
+      };
+  }
+}
+
+/**
+ * Why a commitment with no panel around it (hold to blast) is refused, in one
+ * sentence, or null when it may be sent. The same refusal as the panel's, so
+ * the gesture can never send what the dialog would have refused; only the
+ * words differ where the panel's are a button ("Add USDC" is an action, not a
+ * reason) or a line above it (blasting off).
+ */
+export function commitRefusalText(input: CommitInput): string | null {
+  const refusal = commitRefusal(input);
+  if (refusal === null) return null;
+  if (refusal === "blocked") return commitOffLine(input.blockers);
+  if (refusal === "insufficient") return "Not enough to cover it";
+  if (refusal === "allocation_used") return USED_ALLOCATION_MESSAGE;
+  return commitPrimary(input).label;
+}
 
 /**
  * The foot's left line: `Paid in USDC` when the pay coin is the sale's own,

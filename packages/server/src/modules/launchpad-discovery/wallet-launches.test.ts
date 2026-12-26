@@ -1,3 +1,6 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
+import { visibleMarketPage } from "../launchpad-market/visible-page.ts";
+import { parseWalletLaunchesPage } from "@blast/core/modules/launchpad-contract/discovery.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -74,4 +77,22 @@ test("an answer about another wallet, or out of creation order, is Unavailable, 
   const reversed = await get(WALLET, "", blastInfra(() => Response.json({ ...page, launches: [...(page.launches as unknown[])].reverse() })));
   assert.equal(reversed.status, 503);
   assert.equal((await reversed.json()).section.state, "unavailable");
+});
+
+test("wallet launch pages skip hidden rows, including a hidden page boundary", async () => {
+  const original = walletPage();
+  const [first, second] = original.launches as Record<string, unknown>[];
+  const hidden = { ...second, quote: TEST_SUI_COIN_TYPES[0] };
+  const page = { ...original, launches: [first, hidden] };
+  const response = await get(WALLET, "?limit=10", blastInfra(() => Response.json(page)));
+  const body = parseWalletLaunchesResponse(await response.json());
+  assert.ok(body.section.state === "available" && body.section.data.rows.length === 1);
+  const url = new URL(`/v1/wallets/${WALLET}/launches?limit=2`, ORIGIN);
+  const reply = await visibleMarketPage("wallet_launches", url, async input => ({
+    status: 200,
+    text: JSON.stringify({ ...page, launches: input.searchParams.has("cursor") ? page.launches : [hidden], next_cursor: "another" }),
+  }));
+  const parsed = parseWalletLaunchesPage(WALLET, JSON.parse(reply.text));
+  assert.equal(parsed.launches.length, 1);
+  assert.ok(parsed.nextCursor);
 });

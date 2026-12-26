@@ -1,6 +1,7 @@
 /**
  * Local fleet rehearsal using a committed blast-infra reader, PostgreSQL and
- * Valkey. See live-discovery-load.sql and the runbook in live-data-delivery.md.
+ * Valkey. See live-discovery-load.sql and the runbook in
+ * docs/architecture/live-data-delivery.md ("Local 10,000-tab rehearsal").
  */
 import assert from "node:assert/strict";
 import { SQL } from "bun";

@@ -9,6 +9,8 @@ import { useRef, type ReactNode, type Ref } from "react";
 import { useFeedbackReveal } from "../../../feedback-motion.ts";
 import type { HeaderAccountState } from "#web/components/blast-ui/header-account-state.ts";
 import { walletLabel } from "./wallet-label.ts";
+import { totalNote } from "../../../portfolio.ts";
+import { NO_VALUE } from "@blast/core/lib/format.ts";
 import { PendingStatus } from "../../../Skeleton.tsx";
 import { HeaderWalletSkeleton } from "../../../HeaderAccountSlots.tsx";
 import { ChevronDownIcon, HelmetMark } from "../../../Icons.tsx";
@@ -21,6 +23,7 @@ export type PhoneWallet = Readonly<{
   /** The portfolio value in dollars, e.g. "$14,251"; null until it is known. */
   value: string | null;
   hasUnpricedAssets?: boolean;
+  outdated?: boolean;
   /** Today's move, e.g. { text: "+1%", dir: "up" }; null until it is known (the pill shows the total alone). */
   today: Readonly<{ text: string; dir: "up" | "down" | "flat" }> | null;
 }>;
@@ -98,10 +101,10 @@ function WalletButton({ wallet, walletOpen, onWallet }: Readonly<{
 }>) {
   const amount = useRef<HTMLSpanElement>(null);
   useFeedbackReveal(wallet.value?.split(".")[0] ?? "", amount);
-  const length = (wallet.value?.length ?? 0) + (wallet.today?.text.length ?? 0) + Number(!!wallet.hasUnpricedAssets);
+  const length = (wallet.value?.length ?? 0) + (wallet.today?.text.length ?? 0) + Number(totalNote(wallet) !== null);
   return (
     <BoardAction data-balance="" data-long-pair={length > 10 || undefined} surface="balance" {...touchPress} aria-expanded={walletOpen} aria-haspopup="dialog" aria-label={walletLabel(wallet)} onClick={onWallet}>
-      <span ref={amount} className="mp-v">{wallet.value ?? "—"}{wallet.hasUnpricedAssets ? "*" : null}</span>
+      <span ref={amount} className="mp-v">{wallet.value ?? NO_VALUE}{totalNote(wallet) ? "*" : null}</span>
       {wallet.today ? <Delta className={kitSlots.portfolioDelta} dir={wallet.today.dir} text={wallet.today.text} /> : null}
       <ChevronDownIcon className={styles.chevron} />
     </BoardAction>

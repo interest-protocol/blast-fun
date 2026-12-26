@@ -7,7 +7,7 @@
   top: 0;
   z-index: 20;
   height: var(--shell-header-height, 3rem);
-  padding: 0 .75rem;
+  padding: 0 var(--page-gutter);
   background: var(--bg);
   display: flex;
   align-items: center;
@@ -30,10 +30,6 @@
 }
 
 @media (max-width: 360px) {
-  [data-blast-ui] .bar.bar {
-    padding-inline: 0.5rem;
-  }
-
   [data-blast-ui] .bar.bar :global(.mp.num) {
     gap: 0.25rem;
     padding-inline: 0.25rem;
@@ -93,6 +89,19 @@
   justify-content: center;
 }
 [data-blast-ui] .bar .account > [data-header-sign-in] > :global(.mp-v) { min-width: 0; }
+
+/* Sign in and Retry are drawn as a small button. The ::after keeps the slot's full tap target, so nothing beside them moves. */
+[data-blast-ui] .bar.bar .account > :global(.mp):not(:global(.num)) {
+  position: relative;
+  block-size: 2rem;
+  min-block-size: 0;
+  overflow: visible;
+}
+[data-blast-ui] .bar.bar .account > :global(.mp):not(:global(.num))::after {
+  content: "";
+  position: absolute;
+  inset: calc((2rem - var(--header-action-height)) / 2) 0;
+}
 
 /* One portfolio button on every page: bare figures on the right edge, filled only while pressed or open. */
 [data-blast-ui] .bar.bar .account > :global(.mp.num) {

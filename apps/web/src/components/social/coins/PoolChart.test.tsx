@@ -241,7 +241,7 @@ for (const [kind, outcome] of [["coin", "displaced"], ["pool", "displaced"], ["c
       assert.ok(request?.listener.fence);
       const checkpoint = wide.provenance.checkpoint + 1;
       await act(async () => request?.listener.fence?.(request.pools[0], checkpoint, { lastEvent: checkpoint }));
-      await waitFor(() => /Prices delayed · Reconnecting/i.test(chart.text()), "the failed refresh", 2000);
+      await waitFor(() => /Reconnecting…/.test(chart.text()), "the failed refresh", 2000);
       assert.ok(recoveryReads > 0);
       wide.provenance.checkpoint--;
     }
@@ -281,7 +281,7 @@ for (const [kind, outcome] of [["coin", "displaced"], ["pool", "displaced"], ["c
       restarted = true;
       await chart.render(true);
       await waitFor(() => restartedReads, "a fresh read after restarting the stream", 2000);
-      await waitFor(() => /Prices delayed · Reconnecting/i.test(chart.text()), "the older read rejected", 2000);
+      await waitFor(() => /Reconnecting…/.test(chart.text()), "the older read rejected", 2000);
       assert.equal(chart.container.querySelector("[data-kline-plot]"), widePlot);
     }
     if (outcome === "fresh" || outcome === "venue" || outcome === "restart" || outcome === "displaced") assert.match(range() ?? "", /All/);

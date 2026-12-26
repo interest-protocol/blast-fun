@@ -12,6 +12,7 @@
 //   (virtual plus real Quote over the Meme reserve), then as its Quote. After
 //   migration it needs a price row of its own.
 
+import { PRICE_TIP_READY } from "@blast/core/modules/social/prices/keyed.ts";
 import { SUI_COIN_TYPE as SUI_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { normalizeStructTag } from "@mysten/sui/utils";
 import type { Pool } from "pg";
@@ -24,10 +25,16 @@ export { SUI_COIN_TYPE as SUI_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 /** A USD price per whole coin as an exact fraction, and the coin's decimals. */
 export type CoinPrice = Readonly<{ numerator: bigint; scale: bigint; decimals: number }>;
 
+// Deploy before the reader changes. The legacy four-column view has neither field.
+// Once the deadline or flag exists, every conversion (including its SUI denominator)
+// needs an explicit false. A peg or pinned fallback can also be behind a pool.
 const PRICES = `SELECT p.coin_type, p.usd_price::text AS usd_price, m.decimals
   FROM chain_read_v1.prices p
   JOIN chain_read_v1.coin_metadata m ON m.coin_type = p.coin_type
   WHERE p.coin_type = ANY($1::text[]) AND p.usd_price > 0 AND m.decimals IS NOT NULL
+    AND ${PRICE_TIP_READY} AND p.source IN ('pyth', 'pool')
+    AND (to_jsonb(p)->'display_fallback' = 'false'::jsonb
+      OR NOT (to_jsonb(p) ?| ARRAY['display_fallback', 'fresh_until_ms']))
   ORDER BY p.coin_type, (p.source = 'pyth') DESC, p.as_of_ms DESC`;
 assertChainReadThroughViews(PRICES);
 

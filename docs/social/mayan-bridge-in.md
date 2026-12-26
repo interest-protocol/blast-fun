@@ -532,7 +532,7 @@ wherever Bridge is on.
 
 ### Where we differ from Mayan's docs
 
-Checked against all of `docs.mayan.finance/llms-full.txt` on 2026-11-28. Each
+Checked against all of `https://docs.mayan.finance/llms-full.txt` on 2026-11-28. Each
 item here is our choice, not Mayan's rule.
 
 - **RPC.** The SDK's pages ask for your own RPC for `options.evmProvider`, and

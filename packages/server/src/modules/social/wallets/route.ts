@@ -30,7 +30,6 @@ import { SOCIAL_WALLET_SESSION_TTL_MS } from "@blast/core/modules/social/contrac
 import {
   createWalletSession,
   createWalletSessionToken,
-  readWalletSessionToken,
   walletSessionCookies,
 } from "@blast/core/modules/social/wallet-sign-in/sessions.ts";
 import { SocialRouteError } from "@blast/core/modules/social/route-kit/errors.ts";
@@ -83,11 +82,12 @@ function fromChallengeError(error: unknown): never {
  * `wallet` limit. Every read and the write run on the primary in the kit's
  * transactions.
  *
- * Linking order: closed body, ownership (`wallet_taken` before the
- * signature is checked), the signature (which consumes the challenge, so a
- * signature never links twice), then one transaction that inserts the proven
- * wallet and re-checks every source, so a concurrent link of the same
- * address by another account is `wallet_taken` and writes nothing.
+ * Linking order: closed body, the signature (which consumes the challenge,
+ * so a signature never links twice), then one transaction that checks every
+ * source, inserts the proven wallet and checks again, so an address another
+ * account holds is `wallet_taken` and writes nothing. Ownership is answered
+ * only to a caller who proved the address: until then every address gets the
+ * same challenge and the same refusals.
  *
  * Unlinking order: closed body, the account, a fresh signature over an
  * `unlink_wallet` challenge (consumed, so it never unlinks twice), then the
@@ -132,14 +132,6 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
           signer = found.signer;
         } else if (body.signer) {
           throw new SocialRouteError("invalid_request");
-        } else {
-          const owners = await context.transaction((social) => holders(social, address, accountId), {
-            label: "social.wallet_holders",
-          });
-          if (owners.taken) {
-            recordMetric(metric, { step: "challenge", outcome: "taken" });
-            throw new SocialRouteError("wallet_taken");
-          }
         }
         let issued: IssuedWalletChallenge;
         try {
@@ -241,7 +233,7 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
               recordMetric("social.wallet_sign_in", { step: "switch", outcome: "not_linked" });
               throw new SocialRouteError("wallet_unlink_changed");
             }
-            return createWalletSession(social, { token, previousToken: readWalletSessionToken(context.request), address, challengeId: randomUUID(), now: new Date() });
+            return createWalletSession(social, { token, address, challengeId: randomUUID(), now: new Date() });
           }, { label: "social.wallet_switch" });
           recordMetric("social.wallet_sign_in", { step: "switch", outcome: "created" });
           const answer: SocialWalletSwitched = { expires_at_ms: session.expiresAt.getTime() };
@@ -260,10 +252,6 @@ export function createSocialWalletRoutes(dependencies: SocialWalletRoutesDepende
         const accountId = context.account!.account_id;
 
         return timed("social.wallet_link", async () => {
-          const before = await context.transaction((social) => holders(social, address, accountId), {
-            label: "social.wallet_holders",
-          });
-          if (before.taken) throw new SocialRouteError("wallet_taken");
           try {
             await challenges().verify(
               { action: "link_wallet", address, origin, context: contextFor(accountId), challengeId, message, signature },

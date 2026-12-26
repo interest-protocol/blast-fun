@@ -119,6 +119,17 @@ const APP_ORIGIN = new URL(BASE_URL).origin;
  */
 const FULLNODE_HOST = "fullnode.mainnet.sui.io";
 
+/** Waits for a coin that just came. A phone keeps it behind the pill until a tap, unless its list was drawn after it came. */
+export async function showNewCoin(page: Page, coin: Locator) {
+  const pill = page.getByRole("button", { name: /^\d+ new coins?$/ });
+  await pill.or(coin).first().waitFor();
+  if (await pill.isVisible()) await pill.click();
+  await coin.waitFor();
+}
+
+/** A phone keeps its rows in place when they rank anew, until a tap. */
+export const showNewOrder = (page: Page) => page.getByRole("button", { name: "New order", exact: true }).click();
+
 let browser: Promise<Browser> | null = null;
 const getBrowser = () => (browser ??= chromium.launch({ executablePath: chromePath(), headless: process.env.E2E_HEADED !== "1", args: ["--no-first-run", "--disable-features=Translate"] }));
 
@@ -244,8 +255,8 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     refuse(route.request().url());
     return route.abort("blockedbyclient").catch(ignoreClosed);
   });
-  // Serve the coin-page fixture's icon and curated logos entirely on loopback.
-  await context.route((url) => url.href === "https://example.com/froggy.png"
+  // Serve the fixtures' coin pictures and curated logos entirely on loopback.
+  await context.route((url) => url.href === "https://example.com/froggy.png" || url.hostname === "pictures.test"
     || (url.hostname === "statics.noodles.fi" && url.pathname.startsWith("/logo/")), (route) =>
     route.request().resourceType() === "image" ? route.fulfill({
       contentType: "image/svg+xml",
@@ -431,6 +442,10 @@ export async function openHome(t: TestContext, options: HomeOptions = {}): Promi
     buyButton: (symbol) => buyButtonOf(page, symbol),
     async quickBuy(symbol) {
       const pill = buyButtonOf(page, symbol);
+      // The server paints a ready pill, so it can look ready before the page knows the session. Home drops the other
+      // layout in the same commit that puts the wait on the pill: from there its state is true.
+      await page.locator(frame === "desktop" ? "[data-phone-home]" : "[data-desktop-home]").waitFor({ state: "detached" });
+      if (frame === "desktop") await waitForDesktopToolbar(page);
       // A ready desktop pill still describes its Shift-click shortcut. Only the wallet wait blocks this press.
       await pill.and(page.locator(':not([aria-disabled="true"]):not([data-wallet-pending])')).waitFor();
       if (frame === "desktop") await rowOf(page, symbol).hover();
@@ -468,28 +483,76 @@ export async function expectNoDialog(page: Page): Promise<void> {
   assert.deepEqual(labels, [], "no dialog should be open");
 }
 
+/** The server draws Home for both frames; once the page runs it keeps one of them. A press before that does nothing. */
+export async function waitForPress(page: Page) {
+  await page.waitForFunction(() => document.querySelectorAll("[data-phone-home], [data-desktop-home]").length === 1, undefined, { timeout: 30_000 });
+}
+
+/** The site takes a press on a main button within half a second of another for the second tap of a double tap, and ignores it. */
+export const passDoubleTap = (page: Page) => page.waitForTimeout(600);
+
 /** The server paints the toolbar before it handles input. Its ref measures the row on mount. */
 export async function waitForDesktopToolbar(page: Page) {
   await page.locator('[data-desktop-home][style*="--home-tabs-height"]').waitFor({ timeout: 30_000 });
 }
 
-/** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. */
-export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
-  const toast = page.locator("[data-sonner-toast]").filter({ hasText: text }).last();
-  try {
-    await toast.waitFor({ state: "visible", timeout });
-  } catch {
-    const shown = await page.locator("[data-sonner-toast]").allInnerTexts();
-    assert.fail(`no toast matched ${text}; toasts shown: ${JSON.stringify(shown.map((line) => line.replace(/\s+/g, " ").trim()))}`);
+/** Waits until `check` holds; `what` names it when it never does. */
+export async function eventually(check: () => boolean | Promise<boolean>, what: string | (() => string | Promise<string>), timeout = 10_000) {
+  const end = Date.now() + timeout;
+  while (!(await check())) {
+    if (Date.now() > end) assert.fail(`timed out waiting for ${typeof what === "string" ? what : await what()}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
   }
+}
+
+/** The newest visible toast's text, waiting up to `timeout` ms for one matching `text`. A miss names every toast that came by. */
+export async function waitForToast(page: Page, text: RegExp, timeout = 10_000): Promise<{ text: string; type: string | null }> {
+  const toasts = page.locator("[data-sonner-toast]");
+  const toast = toasts.filter({ hasText: text }).last();
+  const seen = new Set<string>();
+  await eventually(async () => {
+    for (const line of await toasts.allInnerTexts()) seen.add(line.replace(/\s+/g, " ").trim());
+    return toast.isVisible();
+  }, () => `a toast like ${text}; toasts seen: ${JSON.stringify([...seen])}`, timeout);
   return { text: (await toast.innerText()).trim(), type: await toast.getAttribute("data-type") };
+}
+
+/**
+ * STUB (ours): the swap's browser estimate asks the Cetus aggregator, which the loopback harness does not serve.
+ * It answers "unavailable", and the dialog quotes from the backend as it does when the aggregator is down.
+ */
+export async function aggregatorDown(page: Page): Promise<void> {
+  await page.route((url) => url.hostname === "api-sui.cetus.zone", (route) => route.fulfill({ status: 503, body: "" }));
+}
+
+/** The least a quote brings, every digit of it: the "You get at least" row's figure, which a press copies. */
+export const leastOut = (form: Locator, symbol: string) => form.getByRole("button", { name: new RegExp(`^Copy full the least you get: [\\d.,]+\\s${symbol}$`) });
+
+/** `leastOut` as a number's text, "212266.5", once the quote is in. */
+export async function readLeastOut(form: Locator, symbol: string): Promise<string> {
+  const row = leastOut(form, symbol);
+  await row.waitFor({ timeout: 15_000 });
+  return /: ([\d.,]+)\s/.exec((await row.getAttribute("aria-label"))!)![1]!.replaceAll(",", "");
+}
+
+/** Opens Details and types a slippage of the trader's own; gives its field. */
+export async function typeSlippage(form: Locator, percent: string): Promise<Locator> {
+  const field = form.getByRole("textbox", { name: "Max slippage" });
+  if (await field.count() === 0) {
+    const details = form.getByRole("button", { name: "Details", exact: true });
+    if (await details.getAttribute("aria-expanded") !== "true") await details.click();
+    await form.getByRole("button", { name: /^Edit max slippage/ }).click();
+  }
+  await field.fill(percent);
+  return field;
 }
 
 /** Check the signed bytes against the explorer selected by the stub profile. */
 export async function expectTradeReceipt(page: Page, text: RegExp, signed: SignRequest, explorer: SocialExplorer = SOCIAL_EXPLORERS[0]) {
   const toast = page.locator("[data-sonner-toast]").filter({ hasText: text }).filter({ visible: true }).last();
   await toast.waitFor({ timeout: 15_000 });
-  await toast.locator("[data-coin-mark]").waitFor();
+  // A sale draws a picture only for a coin that has one; the pretend coins have none.
+  if (!text.source.startsWith("Sold")) await toast.locator("[data-coin-mark]").waitFor();
   const link = toast.getByRole("link", { name: "View transaction" });
   const digest = TransactionDataBuilder.getDigestFromBytes(Buffer.from(signed.bytes, "base64"));
   const expected = explorerTransactionUrl(explorer, digest);

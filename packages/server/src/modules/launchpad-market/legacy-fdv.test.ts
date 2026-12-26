@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { legacyCoinMarket, legacyFdvUsd, publishTimes, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
+import { legacyCoinMarket, legacyFdvUsd, newestSupplies, publishTimes, supplyOf, trackedPoolLiquidity, trackedPoolMarketOf, trackedPoolPriceUsd } from "./legacy-fdv.ts";
 
 test("values Wheels at the on-chain Bluefin close and rounds once after converting to USD", () => {
   const wheelsSupply = 981840660133807896n;
@@ -58,6 +58,18 @@ test("tracked snapshots keep the older price observation and retain supply on pr
   assert.equal(trackedPoolMarketOf({}, 6, null, undefined), undefined);
 });
 
+test("an eight-decimal coin paired with USDC uses six quote decimals for price, FDV and market cap", () => {
+  const pool = { current_sqrt_price: (20n << 64n).toString() };
+  const supply = { supply: 10_000_000_000n, description: undefined };
+  const { market, fdv } = legacyCoinMarket(pool, supply, "1000000000", "1", 6);
+  assert.equal(fdv, "4000000.00");
+  assert.equal(market.marketCapUsd, "3600000");
+  assert.deepEqual(trackedPoolMarketOf(market, 8, { priceUsd: "1", asOfMs: 1_000 }, 2_000, 6)?.price, {
+    priceUsd: "40000",
+    asOfMs: 1_000,
+  });
+});
+
 test("reads each coin's publish time once, shares a read in flight and retries a miss after ten minutes", async () => {
   let clock = 0;
   const reads: string[] = [];
@@ -81,4 +93,38 @@ test("reads each coin's publish time once, shares a read in flight and retries a
   clock = 600_000;
   assert.deepEqual([...await times(["A", "B"])], [["A", 1_700_000_000_000], ["B", 1_600_000_000_000]]);
   assert.deepEqual(reads, ["A", "B", "C", "B"]);
+});
+
+test("a coin keeps its last whole supply for ten minutes while Sui answers late or in part", () => {
+  const last = { total: "100", burned: "10", asOfMs: 1_000 };
+
+  assert.deepEqual(supplyOf(100n, "10", 1_000, undefined), last);
+  assert.deepEqual(supplyOf(undefined, undefined, 2_000, last), last);
+  // Fifty minted straight to 0x0: the new burn balance never goes with the old total.
+  assert.deepEqual(supplyOf(undefined, "60", 2_000, last), last);
+  assert.deepEqual(supplyOf(150n, undefined, 2_000, last), last);
+  assert.deepEqual(supplyOf(150n, "60", 2_000, last), { total: "150", burned: "60", asOfMs: 2_000 });
+  assert.deepEqual(supplyOf(0n, "0", 2_000, last), { total: "0", burned: "0", asOfMs: 2_000 });
+  assert.deepEqual(supplyOf(undefined, undefined, 600_999, last), last);
+  assert.equal(supplyOf(undefined, undefined, 601_000, last), undefined);
+  assert.equal(supplyOf(150n, undefined, 2_000, undefined), undefined);
+  // More burned than was ever minted is two answers that do not belong together.
+  assert.deepEqual(supplyOf(100n, "101", 2_000, last), last);
+});
+
+test("another process's answer never replaces a coin's newer supply or drops a coin", () => {
+  const at = (asOfMs: number) => ({ total: "100", burned: "10", asOfMs });
+  assert.deepEqual(newestSupplies({ A: at(3), B: at(3), C: at(3) }, { A: at(2), B: at(4) }), { A: at(3), B: at(4), C: at(3) });
+  assert.deepEqual(newestSupplies({}, { A: at(2) }), { A: at(2) });
+});
+
+test("a tracked pool's liquidity is both of its balances in dollars, or nothing", () => {
+  const coin = { poolKey: "cetus:0x1", decimals: 9, quote: { decimals: 9 } } as Parameters<typeof trackedPoolLiquidity>[1];
+  const fields = { coin_a: "2000000000000", coin_b: "30000000000" };
+  // 2,000 coins at $0.005 and 30 SUI at $0.50.
+  assert.deepEqual(trackedPoolLiquidity(fields, coin, "0.005", "0.5", 7), { poolKey: "cetus:0x1", usd: "25.00", asOfMs: 7 });
+  assert.equal(trackedPoolLiquidity({ coin_a: "1" }, coin, "0.005", "0.5", 7), undefined);
+  assert.equal(trackedPoolLiquidity(fields, coin, undefined, "0.5", 7), undefined, "never half a pool");
+  assert.equal(trackedPoolLiquidity(fields, coin, "0.005", undefined, 7), undefined);
+  assert.equal(trackedPoolLiquidity(null, coin, "0.005", "0.5", 7), undefined);
 });

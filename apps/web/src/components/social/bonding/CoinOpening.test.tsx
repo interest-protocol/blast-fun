@@ -4,9 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { HeaderExtrasProvider, usePublishHeaderExtras } from "#web/components/blast-ui/header-extras.tsx";
 import type { OpeningCoin } from "#web/components/blast-ui/opening-coin.ts";
+import { Publish } from "#web/components/blast-ui/service-notices.ts";
+import { PRICE_DELAY_NOTICE } from "#web/components/launchpad/coin/price-delay.ts";
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { CoinOpening } from "./CoinOpening.tsx";
-import { warmCoinPage } from "./coin-frame-code.ts";
+import { coinFrame, warmCoinPage } from "./coin-frame-code.ts";
 import { OpenedCoinLoading, PressedCoin } from "./coin-opening.tsx";
 
 const MOON: OpeningCoin = {
@@ -19,17 +21,13 @@ const text = (coin: OpeningCoin) => renderToStaticMarkup(<CoinOpening coin={coin
 test("the frame shows the row's own figures under the coin page's labels, and a skeleton for one the row does not know", () => {
   const shown = text(MOON);
   assert.match(shown, /Moonshot \$MOON \$MOON/);
-  assert.match(shown, /Market cap \$9\.4K .*Liquidity 00\.0K .*24h volume \$900 .*Holders 1,234 /);
-  assert.doesNotMatch(shown, /\+5%/, "a launch coin's page has no move beside its cap");
+  assert.match(shown, /Market cap \$9\.4K Price \$0\.0₅94 \+5% 24h 24h volume \$900 Holders 1,234 USD high 00\.0K /);
 });
 
-test("a coin on its curve has no pool, so its frame promises no liquidity", () => {
-  assert.doesNotMatch(text({ ...MOON, kind: "bonding" }), /Liquidity/);
-  assert.match(text({ ...MOON, kind: "graduated" }), /Liquidity 00\.0K/);
-});
-
-test("a row on another window never lends its volume to the day's figure", () => {
-  assert.match(text({ ...MOON, activity: { volume: { window: "1h", text: "$900" } } }), /24h volume 00\.0K /);
+test("a row on another window never lends its volume or its move to the day's figures", () => {
+  const shown = text({ ...MOON, activity: { volume: { window: "1h", text: "$900" } } });
+  assert.match(shown, /24h volume 00\.0K /);
+  assert.doesNotMatch(shown, /\+5%/);
 });
 
 test("a volume of followed trades is not the coin's own", () => {
@@ -82,14 +80,51 @@ test("figures that were late at the press stay marked, though their list recover
   assert.equal(host.childElementCount, 0, "no frame before its code");
   await act(async () => warmCoinPage());
   await waitFor(() => host.querySelector("[data-opening-coin]"), "the frame");
-  assert.ok(host.querySelector("[data-delayed]"));
+  assert.match(host.textContent, /Prices delayed/);
   await act(async () => root.render(<OpenedCoinLoading coin={MOON} />));
-  assert.ok(host.querySelector('[data-coin-page=""] [data-delayed]'), "and on the page's own loading screen");
+  assert.match(host.querySelector('[data-coin-page=""]')!.textContent, /Prices delayed/, "and on the page's own loading screen");
+});
+
+test("the frame waits for the next paint, and a coin given up by then draws none", async (t) => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  await act(async () => warmCoinPage());
+  await waitFor(() => coinFrame(), "the frame's code");
+  const paints = new Map<number, FrameRequestCallback>();
+  t.mock.method(globalThis, "requestAnimationFrame", (paint: FrameRequestCallback) => { paints.set(paints.size + 1, paint); return paints.size; });
+  t.mock.method(globalThis, "cancelAnimationFrame", (id: number) => { paints.delete(id); });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  t.after(() => act(async () => root.unmount()));
+  const press = (coin: OpeningCoin | null) => act(async () => root.render(<HeaderExtrasProvider>{coin && <PressedCoin coin={coin} />}</HeaderExtrasProvider>));
+  await press(MOON);
+  assert.equal(host.childElementCount, 0);
+  await press(null);
+  assert.equal(paints.size, 0);
+  await press(MOON);
+  await act(async () => { for (const paint of paints.values()) paint(0); });
+  assert.ok(host.querySelector("[data-opening-coin]"));
+});
+
+test("a frame with old figures turns the status icon yellow until it goes", async () => {
+  const { document } = installTestDom();
+  const { act } = await import("react");
+  const { createRoot } = await import("react-dom/client");
+  const notices = new Map<string, string | null>();
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const show = (coin: OpeningCoin) => act(async () => root.render(<Publish.Provider value={(id, message) => { notices.set(id, message); }}><CoinOpening coin={coin} /></Publish.Provider>));
+  await show(MOON);
+  assert.deepEqual([...notices.values()], []);
+  await show({ ...MOON, stats: { top10: { text: "12%", old: true } } as OpeningCoin["stats"] });
+  assert.deepEqual([...notices.values()], [PRICE_DELAY_NOTICE]);
+  await act(async () => root.unmount());
+  assert.deepEqual([...notices.values()], [null]);
 });
 
 test("a row that calls its figures old opens a frame that does too", () => {
-  assert.match(renderToStaticMarkup(<CoinOpening coin={{ ...MOON, stats: { top10: { text: "12%", old: true } } as OpeningCoin["stats"] }} />), /data-delayed/);
-  assert.doesNotMatch(renderToStaticMarkup(<CoinOpening coin={MOON} />), /data-delayed/);
+  assert.match(renderToStaticMarkup(<CoinOpening coin={{ ...MOON, stats: { top10: { text: "12%", old: true } } as OpeningCoin["stats"] }} />), /Prices delayed/);
+  assert.doesNotMatch(renderToStaticMarkup(<CoinOpening coin={MOON} />), /Prices delayed/);
 });
 
 test("only the picture is inert: the cover itself takes a second tap, so the row under it cannot", () => {

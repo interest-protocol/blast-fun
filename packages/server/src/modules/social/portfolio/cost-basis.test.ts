@@ -4,6 +4,7 @@ import test from "node:test";
 import { NO_COST_BASIS } from "@blast/core/modules/social/contracts/portfolio.ts";
 import {
   coinBasisFigures,
+  coinBoughtUsd,
   coinExitFigures,
   costBasisBook,
   costBasisFiguresOf,
@@ -88,13 +89,13 @@ test("R3-32-AC-3: a full sell leaves a zero basis and no P&L or multiple, never 
   assert.equal(costBasisBook(all).coins.get(COIN)?.realised, 500n * 10n ** 18n);
 });
 
-test("R3-32-AC-4: a transferred-in balance is an unknown component: basis_complete false and no multiple", () => {
-  // Nothing in the ledger at all: the whole balance arrived by transfer.
-  assert.deepEqual(figures(ledger(), holding("5000000000")), UNKNOWN_BASIS);
-  // Bought 1,000 for $300, holds 1,500: the known part is shown, flagged, with no P&L.
-  assert.deepEqual(figures(ledger(buy("1000000000000", "300")), holding("1500000000000")), {
-    basis_usd: "300.00", basis_complete: false, pnl_usd: null, pnl_multiple: null,
-  });
+test("R3-32-AC-4: coins somebody sent are left out of the cost and the P&L; an unpriced buy leaves both unknown", () => {
+  // Nothing in the ledger at all: the whole balance arrived by transfer, so there is no cost to measure.
+  assert.deepEqual(figures(ledger(), holding("5000000000")), NO_COST_BASIS);
+  // Bought 1,000 for $300 and was sent 500: the same figures as holding the 1,000 alone.
+  const bought = ledger(buy("1000000000000", "300"));
+  assert.deepEqual(figures(bought, holding("1500000000000", "0.6")), { basis_usd: "300.00", basis_complete: true, pnl_usd: "300.00", pnl_multiple: "2.0000" });
+  assert.deepEqual(figures(bought, holding("1500000000000", "0.6")), figures(bought, holding("1000000000000", "0.6")));
   // An unpriced buy or commitment is unknown too, until everything is sold.
   const unpriced = [buy("1000000000000", "300"), buy("1000000000000", null)];
   assert.equal(figures(ledger(...unpriced), holding("2000000000000")).basis_complete, false);
@@ -105,8 +106,53 @@ test("R3-32-AC-4: a transferred-in balance is an unknown component: basis_comple
   assert.deepEqual(figures(ledger(commit("100000000", null), claim("1000000000000", "0")), holding("1000000000000")), UNKNOWN_BASIS);
   // A claim the ledger has no commitment for (its wallet committed elsewhere).
   assert.deepEqual(figures(ledger(claim("1000000000000", "0")), holding("1000000000000")), UNKNOWN_BASIS);
-  // Selling tokens the ledger never saw arrive: the realised part is unknown.
-  assert.equal(costBasisBook(ledger(sell("10", "1"))).coins.get(COIN)?.realised, null);
+  // A buy or claim that does not say how many coins came is no gift: what is held and what a sale gained are unknown.
+  const sizeless = buy(null as unknown as string, "100");
+  for (const rows of [[sizeless, sell("10", "50")], [buy("10", "10"), sizeless, sell("20", "200")], [claim(null as unknown as string, "0"), sell("10", "50")]]) {
+    assert.equal(costBasisBook(ledger(...rows)).coins.get(COIN)?.realised, null);
+  }
+  assert.equal(figures(ledger(buy("10", "10"), sizeless), holding("20")).basis_complete, false);
+  // Selling only tokens the ledger never saw arrive gains and loses nothing the holder bought.
+  assert.equal(costBasisBook(ledger(sell("10", "1"))).coins.get(COIN)?.realised, 0n);
+});
+
+test("a stranger's coins change no figure: a sale takes the bought coins first, a transfer out the sent ones", () => {
+  const state = (...rows: CostBasisRow[]) => costBasisBook(ledger(...rows)).coins.get(COIN)!;
+  const sent = row("pnl_transfer_in", { coin_amount: "40" });
+  const out = (atoms: string) => row("pnl_transfer_out", { coin_amount: atoms });
+  const alone = state(buy("60", "60"), sell("50", "100"));
+  for (const rows of [[sent, buy("60", "60"), sell("50", "100")], [buy("60", "60"), sent, sell("50", "100")], [buy("60", "60"), sent, out("40"), sell("50", "100")]]) {
+    const { tracked, basis, realised, unknown } = state(...rows);
+    assert.deepEqual({ tracked, basis, realised, unknown }, { tracked: alone.tracked, basis: alone.basis, realised: alone.realised, unknown: false });
+  }
+  // All 100 sold for $200: the 60 bought ones brought $120 of it.
+  const both = state(buy("60", "60"), sent, sell("100", "200"));
+  assert.deepEqual([both.tracked, both.received, both.realised, both.exits], [0n, 0n, 60n * 10n ** 18n, { sold: 100n, proceeds: 200n * 10n ** 18n }]);
+  // Bought coins that leave and come back (a pool deposit, another wallet) keep their cost; more than left is a gift.
+  const back = state(buy("60", "60"), out("60"), row("pnl_transfer_in", { coin_amount: "70" }));
+  assert.deepEqual([back.tracked, back.basis, back.received, back.away.atoms], [60n, 60n * 10n ** 18n, 10n, 0n]);
+  const unpriced = state(buy("60", null), out("60"), row("pnl_transfer_in", { coin_amount: "20" }));
+  assert.deepEqual([unpriced.tracked, unpriced.unknown, unpriced.away.atoms], [20n, true, 40n]);
+  // After a movement nobody can order, bought coins that come back have an unknown cost: still no gift.
+  const lost = state(buy("60", "60"), out("60"), row("pnl_unordered_balance", { coin_amount: "0" }), row("pnl_transfer_in", { coin_amount: "70" }), sell("70", "90"));
+  assert.equal(lost.realised, null);
+});
+
+test("coins somebody sent keep the basis incomplete for a reader that does not ask how many there are", () => {
+  const held = (balance: string) => [{ coin_type: CURVE, presale_id: null, ...holding(balance, "0.6") }] as Parameters<typeof costBasisFiguresOf>[1];
+  const bought = ledger(buy("1000000000000", "300", { asset_id: CURVE, presale_id: null }));
+  const read = (balance: string, includeReceived?: boolean) => costBasisFiguresOf(bought, held(balance), NOW, { includeReceived })(CURVE);
+  const alone = read("1000000000000");
+  assert.equal(alone.pnl_usd, "300.00");
+  assert.deepEqual(read("1500000000000"), { ...UNKNOWN_BASIS, basis_usd: "300.00" });
+  assert.deepEqual(read("1500000000000", true), { ...alone, received_atoms: "500000000000" });
+  assert.deepEqual(read("1000000000000", true), { ...alone, received_atoms: "0" });
+});
+
+test("a holder reward joins the holding at no cost", () => {
+  const rows = [buy("1000000000000", "300"), row("reward_paid", { coin_amount: "200000000000" })];
+  assert.deepEqual(figures(ledger(...rows), holding("1200000000000", "0.5")), { basis_usd: "300.00", basis_complete: true, pnl_usd: "300.00", pnl_multiple: "2.0000" });
+  assert.equal(coinBoughtUsd(costBasisBook(ledger(...rows)), SALE), "300.00");
 });
 
 test("R3-32-AC-6: atom amounts and prices chosen to break a float give the exact answer", () => {
@@ -236,6 +282,17 @@ test("R3-32: costBasisFiguresOf answers every coin from the ledger and the holdi
   assert.deepEqual(costBasisFiguresOf(book, null, NOW)(SALE), UNKNOWN_BASIS);
 });
 
+test("R3-32: a position asked by its presale finds the coin's basis when only untagged trades of the coin are in the ledger", () => {
+  const held = [{ coin_type: COIN, presale_id: SALE, balance: "1000000000000", decimals: 9, price: { usd_price: "0.5", as_of_ms: NOW } }];
+  const untagged = ledger(buy("1000000000000", "300", { presale_id: null }));
+  const of = costBasisFiguresOf(untagged, held, NOW);
+  assert.deepEqual(of(SALE), { basis_usd: "300.00", basis_complete: true, pnl_usd: "200.00", pnl_multiple: "1.6667" });
+  assert.deepEqual(of(SALE), of(COIN));
+  // An incomplete untagged row withholds the position's figures as it does the coin's.
+  const incomplete = ledger(buy("1000000000000", "300", { presale_id: null, accounting_complete: false }));
+  assert.deepEqual(costBasisFiguresOf(incomplete, held, NOW)(SALE), UNKNOWN_BASIS);
+});
+
 test("missing synthetic classification is reported per asset only when the ledger and holdings are complete", () => {
   const unknown = buy("1", "3", { accounting_complete: null });
   const classified = sell("1", "3", { accounting_complete: false });
@@ -281,9 +338,9 @@ test("exits: every sale's tokens and dollars, known apart from what the tokens c
   const never = { sold_atoms: "0", proceeds_usd: "0.00" };
   assert.deepEqual(exits(bought), never);
   assert.deepEqual(exits(), never);
-  // Tokens that came at no known cost leave the realised part unknown, not what they sold for.
+  // Tokens nobody bought realise nothing; what they sold for still counts here.
   const transferredIn = costBasisBook(ledger(sell("10", "7")));
-  assert.equal(transferredIn.coins.get(COIN)?.realised, null);
+  assert.equal(transferredIn.coins.get(COIN)?.realised, 0n);
   assert.deepEqual(coinExitFigures(transferredIn, SALE), { sold_atoms: "10", proceeds_usd: "7.00" });
   assert.deepEqual(exits(buy("10", null), sell("10", "7")), { sold_atoms: "10", proceeds_usd: "7.00" });
   // One unpriced sale, whichever comes first, leaves the whole unknown: never a low total.
@@ -297,6 +354,22 @@ test("exits: every sale's tokens and dollars, known apart from what the tokens c
   // No ledger, or one cut short.
   assert.deepEqual(coinExitFigures(null, SALE), UNKNOWN_EXITS);
   assert.deepEqual(coinExitFigures({ ...costBasisBook(ledger(bought)), truncated: true }, SALE), UNKNOWN_EXITS);
+});
+
+test("bought dollars sum every priced claim and buy, and are unknown once any acquisition is", () => {
+  const bought = (...rows: CostBasisRow[]) => coinBoughtUsd(costBasisBook(ledger(...rows)), SALE);
+  // $40 committed, a quarter refunded: the claim cost $30. Then $12.345 of buys, and a sale that changes nothing.
+  assert.equal(bought(commit("400", "40"), claim("1000", "100"), buy("10", "12.345"), sell("5", "9")), "42.35");
+  assert.equal(bought(), "0.00", "never bought");
+  assert.equal(bought(row("pnl_transfer_in", { coin_amount: "10" })), "0.00", "a transfer in was not bought");
+  assert.equal(bought(buy("10", "1"), buy("10", null)), null, "an unpriced buy");
+  assert.equal(bought(commit("400", null), claim("1000", "0")), null, "an unpriced commitment");
+  assert.equal(bought(buy("10", "1"), row("trade_unresolved")), null, "an unresolved trade may have been a buy");
+  assert.equal(bought(buy("10", "1"), buy(null as unknown as string, "5")), null, "a buy of unknown size still spent money");
+  assert.equal(bought(row("presale_claim", { coin_amount: null, quote_refund: "0" })), null, "a claim that names no tokens");
+  assert.equal(bought(commit("400", "40"), claim("0", "400")), "0.00", "a refund-only claim delivered nothing");
+  assert.equal(coinBoughtUsd(null, SALE), null);
+  assert.equal(coinBoughtUsd(costBasisBook({ rows: [buy("10", "1")], truncated: true }), SALE), null, "a cut history");
 });
 
 test("the exact cost is sent only when asked, and only for a complete basis", () => {
@@ -315,6 +388,6 @@ test("the exact cost is sent only when asked, and only for a complete basis", ()
   assert.deepEqual(read("0", true), { basis_usd: "0.00", basis_usd_exact: "0", basis_complete: true, pnl_usd: null, pnl_multiple: null });
   assert.deepEqual(read(null, true), UNKNOWN_BASIS);
   // Part of the cost is known: the read says so in cents, and gives no exact figure to take a percent from.
-  const part = costBasisFiguresOf(ledger(buy("1000000000", "0.17357", { asset_id: CURVE, presale_id: null })), held, NOW, { includeExactBasis: true })(CURVE);
+  const part = read("0.17357", true, [buy("1000000000", null, { asset_id: CURVE, presale_id: null })]);
   assert.deepEqual(part, { ...UNKNOWN_BASIS, basis_usd: "0.17" });
 });

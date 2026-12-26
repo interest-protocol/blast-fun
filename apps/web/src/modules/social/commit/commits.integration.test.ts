@@ -1,6 +1,6 @@
+import { TEST_SUI_COIN_TYPES } from "@blast/core/modules/social/contracts/create.ts";
 import { createTestQueryClient } from "#web/lib/query/test-client.ts";
 import { testClient } from "../../../../../../packages/core/test/fixtures/lib/web-security/client-address.ts";
-import { frozenClock } from "../../../../../../packages/core/test/fixtures/lib/web-security/frozen-clock.ts";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
@@ -49,6 +49,7 @@ import { balanceKey, offlineTradeChain, replayRouter, TEST_BLAST_FEE } from "../
 import { minOut } from "@blast/core/modules/social/trades/amounts.ts";
 import { sealTradeQuote, tradeQuoteKey } from "@blast/server/modules/social/trades/quote-token.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { listedType } from "../../../../../../packages/core/test/fixtures/modules/social/listed-coins.ts";
 
 /**
  * The server-built commit over the real route: `POST /api/social/me/commits`
@@ -133,7 +134,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
   const web = createRuntimePool(urlAs(url, "blast_web"), POOL, "social-commits-web");
   try {
     const accounts = new PostgresSocialAccounts(() => web);
-    const limiter = new PostgresRateLimitEnforcer({ clock: frozenClock(), pool: web, subjectPepper: PEPPER });
+    const limiter = new PostgresRateLimitEnforcer({ pool: web, subjectPepper: PEPPER });
     const kit = createSocialRouteKit({
       tradingVisible: () => true,
       expectedOrigin: ORIGIN,
@@ -599,10 +600,20 @@ test("R3-41 end to end: a sponsored SUI commit through the real route and the pr
   });
 });
 
-test("QUOTE pays a TSUI presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
+test("commit refuses test quotes even if the chain accepts them", { skip }, async () => {
+  await withFixture(async ({ build, story, core }) => {
+    const id = story.presaleIds.MRDN!;
+    for (const quote of TEST_SUI_COIN_TYPES) {
+      core.presales.set(id, { ...core.presales.get(id)!, quote });
+      await refused(await build({ presale_id: id, pay_with: "QUOTE", amount: "25000000001" }, { authorization: KAI }), 404, "not_found");
+    }
+  });
+});
+
+test("QUOTE pays a LEAF presale using the chain's type and exact atoms, direct and swapped, sponsored", { skip }, async () => {
   await withFixture(async ({ build, story, core, swapQuote, fetch, executed, admin }) => {
     const id = story.presaleIds.MRDN!;
-    const quote = "0x963331df9a26c8674c33eb97655fe44807d5ff1aa4092bcbe2bdbe044b17b03d::test_sui::TEST_SUI";
+    const quote = listedType("LEAF");
     core.presales.set(id, { ...core.presales.get(id)!, quote });
     holdCoins(core, KAI_WALLET, quote, [stubCoin(11, 50_000_000_001n)]);
     const body = { presale_id: id, pay_with: "QUOTE", amount: "25000000001" };
@@ -624,8 +635,8 @@ test("QUOTE pays a TSUI presale using the chain's type and exact atoms, direct a
       const sent = await runCommitFor({
         api: { getAccessToken: async () => KAI_TOKEN, fetch },
         signer: sponsoredSigner(KAI_WALLET, { signed }), blockers: [],
-        sale: { ...MERIDIAN_SALE(id), quoteCoin: "TSUI", quoteType: quote, quoteDecimals: 9 },
-        input: { payWith: "TSUI", pay: swap ? 1 : 25.000000001, usd: 0, quote: Number(atoms) / 1e9, quoteAtoms: atoms,
+        sale: { ...MERIDIAN_SALE(id), quoteCoin: "LEAF", quoteType: quote, quoteDecimals: 9 },
+        input: { payWith: "LEAF", pay: swap ? 1 : 25.000000001, usd: 0, quote: Number(atoms) / 1e9, quoteAtoms: atoms,
           ...(swap ? { swapQuoteId: routed.id, paymentSymbol: "SUI" } : {}), why: "" },
         sourceEntryId: null, allowlist: null,
       });

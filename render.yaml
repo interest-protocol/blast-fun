@@ -352,48 +352,6 @@ projects:
                 sync: false
               - key: REWARDS_PRICE_MAX_CONFIDENCE_BPS
                 sync: false
-          # Blast Live is provisioned separately. Keep automatic deploys off.
-          - type: worker
-            name: blast-telegram
-            runtime: docker
-            branch: main
-            region: virginia
-            plan: 0.5c-512mb
-            numInstances: 1
-            autoDeployTrigger: "off"
-            maxShutdownDelaySeconds: 60
-            dockerfilePath: ./apps/workers/Dockerfile
-            dockerContext: .
-            dockerCommand: /app/apps/workers/start.sh telegram
-            envVars:
-              - key: BLAST_NETWORK
-                sync: false
-              - key: BLAST_DEPLOYMENT_FINGERPRINT
-                sync: false
-              - key: BLAST_RENDER_POSTGRES_HOST
-                sync: false
-              - key: BLAST_RENDER_APP_DATABASE
-                sync: false
-              - key: TELEGRAM_MODE
-                sync: false
-              - key: TELEGRAM_DATABASE_URL
-                sync: false
-              - key: TELEGRAM_BOT_TOKEN
-                sync: false
-              - key: TELEGRAM_COMMUNITY_CHAT_ID
-                sync: false
-              - key: TELEGRAM_PUBLIC_TOPIC_ONLY
-                sync: false
-              - key: TELEGRAM_GENERAL_THREAD_ID
-                sync: false
-              - key: TELEGRAM_GENERAL_CHAT_ID
-                sync: false
-              - key: TELEGRAM_CHAT_ID
-                sync: false
-              - key: TELEGRAM_LOGO_HOST
-                sync: false
-              - key: TELEGRAM_THREAD_ID
-                sync: false
           - type: worker
             name: social-worker
             runtime: docker
@@ -439,6 +397,8 @@ projects:
                 sync: false
               - key: DEFILLAMA_PROFILE
                 sync: false
+              - key: DEFILLAMA_SOURCE_ALLOW_PRIMARY
+                sync: false
               - key: DEFILLAMA_SOURCE_DATABASE_URL
                 sync: false
               - key: DEFILLAMA_SUI_ARCHIVE_GRAPHQL_URL
@@ -450,6 +410,38 @@ projects:
               - key: NODE_VERSION
                 sync: false
               - key: TZ
+                sync: false
+          - type: cron
+            name: blast-public-backup
+            runtime: docker
+            branch: main
+            region: virginia
+            # Cron jobs are billed by the second of running time, at
+            # $0.00058/minute for 1c-2g, with a $1 minimum per cron service per
+            # month. A nightly run of a few minutes costs well under that
+            # minimum on any plan, so the larger plan is free in practice and
+            # buys headroom for a 342 MiB archive.
+            plan: 1c-2g
+            autoDeployTrigger: "off"
+            schedule: 40 6 * * *
+            dockerfilePath: ./apps/db-backup/Dockerfile
+            dockerContext: .
+            envVars:
+              - key: AWS_ACCESS_KEY_ID
+                sync: false
+              - key: AWS_ENDPOINT_URL_S3
+                sync: false
+              - key: AWS_SECRET_ACCESS_KEY
+                sync: false
+              - key: BACKUP_ALERT_WEBHOOK_URL
+                sync: false
+              - key: BACKUP_DATABASE_PASSWORD
+                sync: false
+              - key: BACKUP_DATABASE_URL
+                sync: false
+              - key: BACKUP_MIN_BYTES
+                sync: false
+              - key: BACKUP_R2_BUCKET
                 sync: false
           - type: keyvalue
             name: blast-read-cache

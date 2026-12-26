@@ -2,7 +2,7 @@
 
 Every presale web route and worker builds on four shared parts. They come from T-008 of the presale backend workflow. The published payloads and error codes are in `packages/core/src/modules/presale/contracts/`. Gas sponsorship and its reservation table are in [`sponsor.md`](sponsor.md).
 
-The presale worker processes, their configuration, job API, alerts, metrics and release gate are in [worker.md](worker.md) (T-009).
+The worker processes, their configuration, alerts and release gates are in the [worker contract](../deploy/workers.md).
 
 ## Deployment identity
 
@@ -27,7 +27,7 @@ Without `--manifest`, it reads the identity from `PRESALE_DEPLOYMENT_MANIFEST`. 
 
 1. The SDK worktree's `HEAD` is the identity's `sdkCommit`, with no uncommitted or untracked content.
 2. The contracts worktree's `HEAD` is the identity's `contractsCommit`, with no uncommitted or untracked content.
-3. The SDK's `abi/production-presale-v1.json` is pinned to that `contractsCommit`.
+3. The SDK's production presale ABI is pinned to that `contractsCommit`.
 4. The SDK's `npm run check:abi`, given the contracts worktree, exits 0. This needs the Sui CLI version that the artifacts record. It is not run in a dirty SDK worktree.
 
 Any failure exits 1. A usage error exits 2.
@@ -36,7 +36,7 @@ Use detached worktrees or clones at the two commits. Set `SUI_CONFIG_DIR` to a s
 
 ## Route kit
 
-`packages/core/src/modules/presale/route-kit/` provides `createPresaleRouteKit`. Production uses `presaleRouteKit()` from `apps/web/src/modules/presale/route-kit/runtime.ts`. Each route is declared with its published name, so it can only answer codes from that route's `PRESALE_ROUTES` error list.
+`packages/core/src/modules/presale/route-kit/` provides `createPresaleRouteKit`. Production uses `presaleRouteKit()` from `packages/server/src/modules/presale/route-kit/runtime.ts`. Each route is declared with its published name, so it can only answer codes from that route's `PRESALE_ROUTES` error list.
 
 A request goes through these steps in order:
 

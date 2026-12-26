@@ -107,10 +107,10 @@ function connectionPageSql(tab: ConnectionTab, before: Position | null, indexedS
       AND (position($3 IN lower(a.callsign)) > 0 OR position($3 IN lower(COALESCE(a.display_name, ''))) > 0)
     UNION ALL
     SELECT a.account_id FROM mission_control_profiles p
-    JOIN LATERAL (SELECT account_id, privacy, display_name FROM social_accounts WHERE profile_id = p.profile_id LIMIT 1) a ON TRUE
+    JOIN LATERAL (SELECT account_id, privacy, callsign, display_name FROM social_accounts WHERE profile_id = p.profile_id LIMIT 1) a ON TRUE
     CROSS JOIN target t
     WHERE lower(p.callsign || ' ' || COALESCE(p.display_name, '')) LIKE $7 AND ${privacy}
-      AND (position($3 IN lower(p.callsign)) > 0 OR position($3 IN lower(COALESCE(a.display_name, p.display_name, ''))) > 0)
+      AND (position($3 IN lower(COALESCE(a.callsign, p.callsign))) > 0 OR position($3 IN lower(COALESCE(a.display_name, p.display_name, ''))) > 0)
     LIMIT 257
   ) SELECT CASE WHEN EXISTS (SELECT 1 FROM matches OFFSET 256)
     THEN ${ordered} ELSE ${sparse} END AS accounts FROM target t) result`;

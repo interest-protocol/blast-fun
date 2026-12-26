@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test, { after, beforeEach } from "node:test";
 import { liftCetusPauseForTest } from "#web/lib/cetus-paused.ts";
 import { SuiGrpcClient } from "@mysten/sui/grpc";
-import { installTestDom, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
+import { installTestDom, pageHeld, recordAnimations, setInputValue, testEvent } from "../../../../test/fixtures/social/test-dom.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
 import { SOCIAL_WALLET_PATH } from "@blast/core/modules/social/contracts/coins.ts";
 import type { SocialMeAccount } from "@blast/core/modules/social/contracts/me.ts";
@@ -26,8 +26,10 @@ const { CreateScreen } = await import("./CreateScreen");
 const { CreateView } = await import("./CreateView");
 const { filledSample } = await import("../../../../../../packages/core/test/fixtures/social/create/create-fixtures.ts");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const pushed: string[] = [];
+beforeEach(() => { pushed.length = 0; });
 const router = {
-  push() {},
+  push(href: string) { pushed.push(href); },
   replace() {},
   refresh() {},
   back() {},
@@ -48,6 +50,8 @@ const account: SocialMeAccount = {
 // The list producer always includes this saved-draft summary beside its ID.
 const draftSummaryFields = { version: 1, name: "Saved draft", symbol: "SAVE", target: 1000, logo_url: null, updated_at_ms: 2 };
 const publish = { available: false, reasons: ["presale_not_deployed"] } as const;
+/** A wallet of an uploaded list. */
+const listed = (tag: string) => `0x${tag.padStart(64, "0")}`;
 const SIGNED_IN_WALLET = `0x${"e1".padStart(64, "0")}`;
 // The signed-in wallet is answered here, so each test's own fetch sees the draft's requests only.
 let testFetch = globalThis.fetch;
@@ -83,7 +87,7 @@ test("Create updates the target check when the selected coin’s price arrives",
         </SocialViewerProvider>
       </SocialAccountContext>
     </AppRouterContext>)));
-    assert.match(message() ?? "", /Wait for a price or choose another raise coin/);
+    assert.match(message() ?? "", /No price yet. Wait, or pick another coin/);
     const now = Date.now();
     await act(async () => {
       price.resolve(Response.json({
@@ -506,8 +510,7 @@ test("launch timing can be changed independently of wallet limits", async () => 
     assert.deepEqual(createStore.get().draft, { ...draft, launch_when_filled: true });
     await render();
     assert.equal(buttons[0]!.getAttribute("aria-checked"), "true");
-    const helpers = container.querySelectorAll(".cr-timing-help");
-    assert.equal(helpers.length, 3);
+    const helpers = ["Runs for", "Launch timing"].map((name) => container.querySelector(`[aria-label="${name}"]`)!.closest(".cr-field")!.querySelector(".cr-either")!);
     for (const helper of helpers) {
       assert.equal(helper.children[0]!.getAttribute("aria-hidden"), "false");
       assert.equal(helper.children[1]!.getAttribute("aria-hidden"), "true");
@@ -558,7 +561,7 @@ test("Review's Publish starts on one press for a ready draft, waits for uploads 
   try {
     await render();
     await act(async () => settleQueries(getQueryClient()));
-    const button = () => container.querySelector<HTMLButtonElement>('section[aria-label="Publishing"] button')!;
+    const button = () => container.querySelector<HTMLButtonElement>('section[aria-label="Publish presale"] [data-trade]')!;
     const off = () => button().getAttribute("aria-disabled") === "true";
     assert.equal(container.querySelector('input[type="checkbox"]'), null, "no acknowledgement box");
     assert.equal(button().textContent, "Publish for 10 SUI");
@@ -1106,7 +1109,7 @@ test("a completed presale shows success once, then Create opens a fresh editable
     assert.equal(state.allowlist, null);
     assert.equal(container.querySelector<HTMLInputElement>('[aria-label="Name"]')!.value, "");
     assert.equal(container.querySelector<HTMLFieldSetElement>("fieldset")!.disabled, false);
-    assert.doesNotMatch(container.textContent ?? "", /Your presale is published\./);
+    assert.doesNotMatch(container.textContent ?? "", /Your presale is live\./);
     assert.equal(dom.document.querySelector("canvas"), null);
   };
   const complete = () => createStore.set({ draft: filledSample(), version: 7, publishedPresaleId: `0x${"1".repeat(64)}`, publishLocked: true, reviewOpen: true });
@@ -1114,17 +1117,15 @@ test("a completed presale shows success once, then Create opens a fresh editable
     await act(async () => root.render(page()));
     assertFresh();
     await act(async () => complete());
-    assert.match(dom.document.body.textContent ?? "", /Your presale is published\./);
+    assert.deepEqual(pushed, [`/presale/0x${"1".repeat(64)}?new=1`], "the creator lands on the new presale's own page");
+    assert.equal(createStore.get().draft.name, filledSample().name, "the form is not emptied behind it");
+    assert.equal(dom.document.querySelector('[aria-label="Close"]'), null, "there is no form to go back to");
     const completedId = createStore.get().draftId;
     await act(async () => root.render(null));
     await act(async () => root.render(page()));
     assertFresh();
     assert.notEqual(createStore.get().draftId, completedId);
     assert.deepEqual(reads, [`${SOCIAL_CREATE_DRAFTS_PATH}?catalog_quotes=1&limit=1&resume=true`], "the completed draft is never fetched again");
-    await act(async () => complete());
-    assert.match(dom.document.body.textContent ?? "", /Your presale is published\./);
-    await act(async () => dom.document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
-    assertFresh();
     await act(async () => root.render(null));
     await act(async () => root.render(page("loading")));
     await act(async () => root.render(page()));
@@ -1150,7 +1151,7 @@ test("a completed presale shows success once, then Create opens a fresh editable
 });
 
 
-test("Create resumes unfinished publishing but replaces a draft published in another tab", async () => {
+test("Create resumes unfinished publishing, and opens the presale its draft became meanwhile", async () => {
   const originalFetch = globalThis.fetch;
   const draftId = "00000000-0000-4000-8000-000000000002";
   const container = dom.document.createElement("div");
@@ -1172,12 +1173,14 @@ test("Create resumes unfinished publishing but replaces a draft published in ano
           </SocialViewerProvider>
         </SocialAccountContext>
       </AppRouterContext>));
-      assert.equal(createStore.get().publishedPresaleId, null);
-      assert.equal(createStore.get().publishLocked, !publishedElsewhere);
-      assert.equal(createStore.get().reviewOpen, !publishedElsewhere);
-      assert.equal(createStore.get().draft.name, publishedElsewhere ? "" : filledSample().name);
-      assert.equal(createStore.get().draftId === draftId, !publishedElsewhere);
-      assert.equal(createStore.get().version, publishedElsewhere ? 0 : 7);
+      // Published meanwhile: in another tab, or here while the sign-in was refreshed. Never an empty form.
+      const presaleId = `0x${"2".repeat(64)}`;
+      assert.equal(createStore.get().publishedPresaleId, publishedElsewhere ? presaleId : null);
+      assert.deepEqual(pushed, publishedElsewhere ? [`/presale/${presaleId}?new=1`] : []);
+      assert.equal(createStore.get().publishLocked, true);
+      assert.equal(createStore.get().reviewOpen, true);
+      assert.equal(createStore.get().draft.name, filledSample().name);
+      assert.equal(createStore.get().draftId, draftId);
       assert.equal(dom.document.querySelector("canvas"), null);
       await act(async () => root.render(null));
     }
@@ -1255,7 +1258,7 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     bluefin_options: { status: "ready", min_tick: -443_636, max_tick: 443_636 },
   };
   const uploads: { quote: string; csv: string }[] = [];
-  let response: () => Promise<Response> = async () => Response.json({ error: { code: "invalid_allowlist", rows: [{ row: 2, reason: "invalid address" }, { row: 2, reason: "cap must be at least 1" }, { row: 2, reason: "duplicate wallet (first on row 1)" }, { row: 2, reason: "__proto__" }] } }, { status: 400 });
+  let response: () => Promise<Response> = async () => Response.json({ error: { code: "invalid_allowlist", rows: [{ row: 2, reason: "invalid address" }, { row: 2, reason: "invalid address: 2 characters missing" }, { row: 2, reason: "cap must be at least 1" }, { row: 2, reason: "duplicate wallet (first on row 1)" }, { row: 2, reason: "__proto__" }] } }, { status: 400 });
   globalThis.fetch = async (input, init) => {
     if (String(input) === "/api/presale/allowlists") {
       const body = init!.body as FormData;
@@ -1288,7 +1291,7 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     await act(async () => motion.finishAll());
     assert.equal(dom.document.activeElement, container.querySelector('[data-f="allowlist"][data-cr-upload]'));
     assert.equal(dom.document.querySelector('[role="dialog"]'), null);
-    assert.equal(dom.document.body.style.overflow, "");
+    assert.ok(!pageHeld());
     unchanged();
   };
   try {
@@ -1303,20 +1306,20 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     ));
     await act(async () => container.querySelector<HTMLButtonElement>('#cr-join button[aria-controls]')!.click());
     assert.ok(button("Download CSV"));
-    await pick("address,amount\n0x1,100\nno-wallet,50\n0x2,100abc\n0x3,1.0000001");
-    assert.match(dom.document.body.textContent ?? "", /Line 3Addressno-walletInvalid Sui address/);
+    await pick(`address,amount\n${listed("1")},100\nno-wallet,50\n${listed("2")},100abc\n${listed("3")},1.0000001`);
+    assert.match(dom.document.body.textContent ?? "", /Line 3Addressno-walletNot a Sui address/);
     assert.match(dom.document.body.textContent ?? "", /Line 4Amount100abcInvalid number/);
     assert.match(dom.document.body.textContent ?? "", /Line 5Amount1.0000001Maximum 6 decimal places/);
     assert.equal(button("Accept allowlist"), undefined);
     assert.equal(uploads.length, 0);
     unchanged();
     await close("Back to upload");
-    await pick("0x1,0");
+    await pick(`${listed("1")},0`);
     await act(async () => dom.document.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
     await act(async () => motion.finishAll());
     assert.equal(dom.document.activeElement, container.querySelector('[data-f="allowlist"][data-cr-upload]'));
     unchanged();
-    await pick("0x1,0");
+    await pick(`${listed("1")},0`);
     await act(async () => dom.document.activeElement!.dispatchEvent(testEvent("keydown", { key: "Escape" })));
     await act(async () => motion.finishAll());
     assert.equal(dom.document.querySelector('[role="dialog"]'), null);
@@ -1327,27 +1330,28 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     await act(async () => input.dispatchEvent(testEvent("change")));
     assert.equal(dom.document.querySelector('[role="dialog"]'), null);
     unchanged();
-    await pick("address,amount\n\n0x1,1.000001\n\n0x2,0.000001");
+    await pick(`address,amount\n\n${listed("1")},1.000001\n\n${listed("2")},0.000001`);
     assert.match(dom.document.body.textContent ?? "", /Review your allowlist/);
     assert.match(dom.document.body.textContent ?? "", /1\.000001/);
     assert.equal(uploads.length, 0, "review must not send the file");
     unchanged();
     await close("Cancel");
     unchanged();
-    await pick("address,amount\n\n0x1,1.000001\n\n0x2,0.000001");
+    await pick(`address,amount\n\n${listed("1")},1.000001\n\n${listed("2")},0.000001`);
     await act(async () => button("Accept allowlist").click());
     assert.equal(uploads.length, 1);
     assert.equal(uploads[0].quote, draft.quote_type);
     assert.equal(uploads[0].csv, `wallet,cap\n0x${"1".padStart(64, "0")},1000001\n0x${"2".padStart(64, "0")},1\n`);
-    assert.match(dom.document.body.textContent ?? "", /Line 5Address0x2Invalid Sui address/, "server row numbers map back to original file lines and supplied values");
-    assert.match(dom.document.querySelector('[role="alert"]')!.textContent!, /Reported: 1 row needs attention out of 2.*4 issues reported/);
+    assert.match(dom.document.body.textContent ?? "", /Line 5Address0x0{63}2Not a Sui address/, "server row numbers map back to original file lines and supplied values");
+    assert.match(dom.document.querySelector('[role="alert"]')!.textContent!, /Reported: 1 row needs attention out of 2.*5 issues reported/);
+    assert.match(dom.document.body.textContent ?? "", /Line 5Address0x0{63}22 characters missing/);
     assert.match(dom.document.body.textContent ?? "", /Duplicate wallet; first on line 3/);
     assert.match(dom.document.body.textContent ?? "", /Check this address and contribution limit/);
     assert.doesNotMatch(dom.document.body.textContent ?? "", /__proto__/);
     unchanged();
     await close("Back to upload");
     response = async () => { throw new Error("offline"); };
-    await pick("0x1,1.000001");
+    await pick(`${listed("1")},1.000001`);
     await act(async () => button("Accept allowlist").click());
     assert.match(dom.document.body.textContent ?? "", /Your current list is unchanged/);
     unchanged();
@@ -1372,7 +1376,7 @@ test("CSV validation, review and acceptance preserve the old list until a succes
     assert.equal(button("Accept allowlist"), undefined);
     assert.equal(createStore.get().allowlistUploading, false);
     assert.equal(createStore.get().dirty, true);
-    const hundredRows = "address,amount\n" + Array.from({ length: 100 }, (_, i) => `0x${(i + 1).toString(16)},${i === 99 ? "12649.75" : "250.00"}`).join("\n");
+    const hundredRows = "address,amount\n" + Array.from({ length: 100 }, (_, i) => `${listed((i + 1).toString(16))},${i === 99 ? "12649.75" : "250.00"}`).join("\n");
     const uploadedBeforePaging = uploads.length;
     await pick(hundredRows);
     await act(async () => dom.document.querySelector<HTMLButtonElement>('button[aria-label="Next page"]')!.click());

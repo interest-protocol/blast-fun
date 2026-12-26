@@ -17,7 +17,7 @@ import {
 import { bluefinDraftIssue, bluefinTierSupported, type BluefinCreateOptions } from "@blast/core/modules/social/create/bluefin-options.ts";
 import { cetusDraftIssue, cetusTiersForQuote, type CreateCetusTiers } from "@blast/core/modules/social/create/cetus-options.ts";
 import { minimumRaiseIssue } from "@blast/core/modules/social/create/minimum-raise.ts";
-import { blankDraft, CREATE_DEFAULT_FEE_POLICY, venueTiers } from "@blast/core/modules/social/create/model.ts";
+import { allowlistReachIssue, blankDraft, CREATE_DEFAULT_FEE_POLICY, venueTiers } from "@blast/core/modules/social/create/model.ts";
 import { createIssues } from "@blast/core/modules/social/create/presale-args.ts";
 
 import { coinTextIssues } from "@blast/core/modules/social/create/coin-text-policy.ts";
@@ -245,10 +245,14 @@ export const createStore = Object.freeze({
       nowMs: Date.now(),
     });
   },
+  /** This page's draft is a presale now: the page opens it (`CreateScreen`), and keeps the form as it was until it has. */
+  published(presaleId: string): void {
+    createStore.set({ phase: "ready", publishedPresaleId: presaleId, publishLocked: true, publishProgress: null, publishError: null, reviewOpen: true });
+  },
   /** Takes a server answer as the saved state; edits typed since it went out stay. */
   adopt(response: CreateDraftResponse, keepEdits: boolean): void {
     if (state.draftId !== null && response.draft_id !== state.draftId) return;
-    if (response.published_presale_id) return createStore.startNewDraft();
+    if (response.published_presale_id) return createStore.published(response.published_presale_id);
     state = {
       ...state,
       phase: "ready",
@@ -341,6 +345,8 @@ export function issuesOf(current: CreateState): CreateIssue[] {
   // The check time, so a scheduled start already past (or too far ahead) shows here as it does on the server.
   const issues = createIssues(current.draft, { fees: current.fees, allowlist: allowlistForChecks(current), creator: current.selfAddress, nowMs: Date.now() });
   if (!current.publishLocked) {
+    const reach = allowlistReachIssue(current.draft, allowlistForChecks(current));
+    if (reach) issues.push(reach);
     for (const issue of coinTextIssues(current.draft)) {
       issues.push({ ...issue, section: issue.path === "tagline" ? "links" : "token" });
     }

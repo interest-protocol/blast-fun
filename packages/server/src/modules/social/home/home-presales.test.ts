@@ -16,7 +16,7 @@ import {
   type SaleTraction,
 } from "@blast/server/modules/social/home/rank.ts";
 
-// The legacy relevance order with `presales=1`: a presale not trading yet ranks on the same 0–100 score as a coin.
+// Trending with `presales=1`: a presale not trading yet ranks on the same 0–100 score as a coin.
 const HOUR = 3_600_000;
 const NOW = 1_000 * 24 * HOUR;
 const sale = (over: Partial<SaleTraction>): SaleTraction => ({
@@ -102,12 +102,13 @@ test("a sale that opens soon is active with no window activity; paging across it
 });
 
 test("dust: a sale not trading yet reads its target (a target of 0 is no target); a trading sale reads what it raised", () => {
-  const facts = { tracked_pool_only: false, presale_id: "0xsale", quote_decimals: 9, quote_price_usd: "2", raised: "0", graduation_target: null };
+  const facts = { tracked_pool_only: false, presale_id: "0xsale", curve_lifecycle: null, quote_decimals: 9, quote_price_usd: "2", raised: "0", graduation_target: null };
+  const dust = (lifecycle: string, raise_target: string) => isBlastDust({ facts: { ...facts, lifecycle, raise_target }, marketCapUsd: null, fdvUsd: null });
   // 400 SUI target at $2: $800, dust before it opens, though it has raised nothing yet either way.
   assert.equal(raiseUsdOf({ ...facts, lifecycle: "open", raise_target: "400000000000" }), 800);
-  assert.equal(isBlastDust({ ...facts, lifecycle: "pending", raise_target: "400000000000" }, null), true);
-  assert.equal(isBlastDust({ ...facts, lifecycle: "open", raise_target: "5000000000000" }, null), false, "a $10,000 target is kept before a coin is committed");
-  assert.equal(isBlastDust({ ...facts, lifecycle: "funded", raise_target: "0" }, null), false, "no target is unknown, not small");
+  assert.equal(dust("pending", "400000000000"), true);
+  assert.equal(dust("open", "5000000000000"), false, "a $10,000 target is kept before a coin is committed");
+  assert.equal(dust("funded", "0"), false, "no target is unknown, not small");
   // Trading: what it raised, as before.
   assert.equal(raiseUsdOf({ ...facts, lifecycle: "migrated", raise_target: "5000000000000", raised: "100000000000" }), 200);
 });

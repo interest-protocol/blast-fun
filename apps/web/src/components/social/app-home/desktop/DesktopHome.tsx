@@ -17,7 +17,7 @@ import { TopCoins } from "#web/components/blast-ui/blocks/home/Display.tsx";
 import { initialListContent, useListContent } from "#web/components/blast-ui/list-restoration.ts";
 import fadeCard from "#web/components/blast-ui/FadeCard.module.css";
 import clsx from "clsx";
-import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useContext, useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import { APP_HOME_COLUMNS, type AppHome as AppHomeRead } from "@blast/core/modules/social/contracts/app-home.ts";
 import { useShellAction, useShellActions } from "#web/components/blast-ui/shell-actions.tsx";
@@ -51,6 +51,7 @@ import { SwapHost, useSwap, useSwapActions } from "../swap";
 import { useLaunchFilters, useLaunchSwitches } from "../LaunchFilters";
 import { useTrendingFilters } from "../use-trending-filters";
 import { useTapeNames } from "../../buy-alerts/tape-names";
+import { AddThesis } from "../../theses/AddThesis.tsx";
 import { useHomeBoard, useHomeMarketTicker, useHomeTradeHistory } from "../use-home-board";
 import { useAnnounceTickerHint, useTickerHint } from "../use-ticker-hint.ts";
 import type { HomeController } from "../use-home-controller";
@@ -102,6 +103,11 @@ function hiddenWalletActions(walletReady: boolean, canOpenPortfolio: boolean): H
   return canOpenPortfolio ? [] : ["portfolio"];
 }
 
+/** What the open tab lets you do, next to the tabs. */
+function tabAction(tab: DesktopHomeTab) {
+  return tab === "posts" ? <AddThesis /> : null;
+}
+
 export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, trading, live: streaming, unreadPosts, tap }: DesktopHomeProps) {
   const nowMs = useNow(serverNowMs, 30_000);
   const { guest, walletReady, sheetOpen, setSheetOpen } = useWalletSheet();
@@ -143,7 +149,9 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
     presetTrigger.ref.current?.focus({ preventScroll: true });
     presetTrigger.ref.current?.click();
   };
-  const { views: searchCoins, markets } = useMemo(() => boardCoins(board, figuresOf, nowMs), [board, figuresOf, nowMs]);
+  // Read by Search and the Swap dialog while they are open.
+  const searchCoins = useCallback(() => boardCoins(board, figuresOf, nowMs).views, [board, figuresOf, nowMs]);
+  const markets = useCallback(() => boardCoins(board, figuresOf, nowMs).markets, [board, figuresOf, nowMs]);
   const traded = useTradedRefresh();
   const display = useContext(HomeDisplay);
   const openDisplay = () => display?.setOpen(true);
@@ -242,6 +250,7 @@ export function DesktopHome({ home, initial, topSeed, nowMs: serverNowMs, tradin
               keys={keys.tabs} onTab={home.openTab} onView={home.setView} tab={tab} tabs={tabs} unread={{ posts: unreadPosts }}
               view={home.view} viewKey={keys.actions.view}
               launchFilters={launches && personal.controls}
+              beside={tabAction(tab)}
               search={<HomeSearch coins={searchCoins} hotkey={keys.actions.search} nowMs={nowMs} />}
               order={tabOrderControls({ keys, tabs })}
             />

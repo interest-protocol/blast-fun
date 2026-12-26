@@ -12,6 +12,7 @@ import { PublicError } from "#web/lib/errors.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
+import { useReadWhileOpen } from "#web/lib/use-read-while-open.ts";
 import { HOME_FEED_ENDPOINT } from "../../feed-client.ts";
 import { feedItems, feedQuery } from "../../feed-query.ts";
 import { postView, type PostView } from "../../post/post-model.ts";
@@ -24,7 +25,7 @@ import { liveFigures } from "../app-home-model.ts";
 import { homeCoinView, type HomeCoinView } from "../home-coin-view.ts";
 import { trendingPageOptions } from "../use-trending-page.ts";
 import { useTrendingRead } from "../use-trending-read.ts";
-import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, searchTerm, showsHot } from "./search-panel-model.ts";
+import { coinMatches, coinRowLimit, coinSearchQuery, homeCoinRow, hotCoinCards, listedCoinRow, livePicks, panelGroups, personRow, pickedListing, postMatches, postRow, recentRows, sameCoins, searchTerm, showsHot, standingCoins, type CoinMatch } from "./search-panel-model.ts";
 
 const HOT_WINDOW = "24h";
 /** What the strip watches until Search first opens. An entry without data on the real key would keep the Top 10's streamed seed out (`fillSeeds`). */
@@ -34,14 +35,15 @@ const NO_HOT_KEY = queryKeys.home.discover("search-closed");
 const DEBOUNCE_MS = 90;
 
 type Read = Readonly<{ key: string; error: unknown; coinsFailed: boolean; answer: SocialSearchResponse | null; coins: readonly SocialTradeCoin[] }>;
+const NO_COINS: readonly HomeCoinView[] = [];
 const EMPTY_READ: Read = { key: "", error: null, coinsFailed: false, answer: null, coins: [] };
 
 export type HomeSearchInput = Readonly<{
   raw: string;
   open: boolean;
   topic: SearchTopic;
-  /** Home's coins with their live figures: the first matches for a typed term. */
-  coins: readonly HomeCoinView[];
+  /** Reads Home's coins with their live figures: the first matches for a typed term. */
+  coins: () => readonly HomeCoinView[];
   picks: readonly SearchPanelRow[];
   nowMs: number;
 }>;
@@ -102,18 +104,29 @@ function useSearchReads(raw: string, open: boolean, topic: SearchTopic) {
   return { term, coinQuery, wants, read: read.key === key ? read : EMPTY_READ, settled, failed, retry: () => setAttempt(n => n + 1) } as const;
 }
 
+/** The coins on screen for a topic's `term`, kept where they stand until something else is asked (`standingCoins`). */
+function useStandingCoins(topic: SearchTopic, term: string, ranked: readonly CoinMatch[]): readonly CoinMatch[] {
+  const asked = `${topic}|${term}`;
+  const [last, setLast] = useState<Readonly<{ asked: string; coins: readonly CoinMatch[] }>>({ asked, coins: [] });
+  const coins = useMemo(() => standingCoins(last.asked === asked ? last.coins : [], ranked, coinRowLimit(topic), term.toLowerCase()), [last, asked, ranked, topic, term]);
+  if (last.asked !== asked || !sameCoins(last.coins, coins)) setLast({ asked, coins });
+  return coins;
+}
+
 /**
  * The coin rows: ranked first, then cut to what the topic shows, so figures are read only for rows on screen. A
  * coin on Home has live ones and needs no request. A pasted coin type matches in its canonical form (zero-padded,
  * `0x2` → `0x…02`), as Home's addresses are.
  */
-function useCoinResults(coins: readonly HomeCoinView[], coinQuery: string, found: readonly SocialTradeCoin[], topic: SearchTopic, wantCoins: boolean, enabled: boolean, coinsFailed: boolean) {
-  const shown = useMemo(
-    () => coinMatches(coins, wantCoins ? listedCoins(coinQuery, found, SEARCH_COINS_ASKED) : [], coinQuery, enabled && !coinsFailed).slice(0, coinRowLimit(topic)),
-    [coins, wantCoins, coinQuery, found, topic, enabled, coinsFailed],
+function useCoinResults(coins: readonly HomeCoinView[], { coinQuery, wants, read, settled }: ReturnType<typeof useSearchReads>, topic: SearchTopic, open: boolean) {
+  const answered = settled && !read.coinsFailed;
+  const ranked = useMemo(
+    () => wants.coins ? coinMatches(coins, listedCoins(coinQuery, read.coins, SEARCH_COINS_ASKED, answered), coinQuery, answered) : [],
+    [coins, wants.coins, coinQuery, read.coins, answered],
   );
+  const shown = useStandingCoins(topic, coinQuery, ranked);
   const listed = useMemo(() => shown.flatMap((match) => ("found" in match ? [match.found] : [])), [shown]);
-  const { marketFor } = useListedMarkets(listed, enabled);
+  const { marketFor } = useListedMarkets(listed, open && settled);
   return shown.map((match) => ("home" in match ? homeCoinRow(match.home) : listedCoinRow(match.found, match.href, marketFor(match.found))));
 }
 
@@ -167,12 +180,14 @@ function usePostResults(open: boolean, wantPosts: boolean, term: string, nowMs: 
 }
 
 /** Reuse Home's figures and batch market reads for matches outside Home. */
-export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; hotPending: boolean; hotRetry?: SearchPanelProps["hotRetry"]; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
+export function useHomeSearch({ raw, open, topic, coins: readCoins, picks, nowMs }: HomeSearchInput): Readonly<{ groups: SearchPanelGroup[]; hot: readonly HotCoinCard[]; hotPending: boolean; hotRetry?: SearchPanelProps["hotRetry"]; loading: boolean; typed: boolean; settled: boolean; coinsFailed: boolean; error?: string; retry?: () => void }> {
   const viewer = useSocialViewer();
-  const { term, coinQuery, wants, read, settled, failed, retry } = useSearchReads(raw, open, topic);
-  const { people: wantPeople, coins: wantCoins, posts: wantPosts } = wants;
+  const search = useSearchReads(raw, open, topic);
+  const { term, wants, read, settled, failed, retry } = search;
+  const { people: wantPeople, posts: wantPosts } = wants;
+  const coins = useReadWhileOpen(open, readCoins) ?? NO_COINS;
 
-  const coinRows = useCoinResults(coins, coinQuery, read.coins, topic, wantCoins, open && settled, read.coinsFailed);
+  const coinRows = useCoinResults(coins, search, topic, open);
 
   const posts = usePostResults(open, wantPosts, term, nowMs);
   const people = read.answer ? peopleForViewer(read.answer.people, viewer.callsign).map(personRow) : [];
@@ -185,6 +200,7 @@ export function useHomeSearch({ raw, open, topic, coins, picks, nowMs }: HomeSea
     coins: coinRows,
     people: wantPeople ? people : [],
     posts: posts.rows,
+    answered: settled,
   });
   const waiting = !settled || posts.waiting;
   const retrySearch = searchRecovery(failed, retry, posts.failed, posts.refetch);

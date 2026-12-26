@@ -25,36 +25,39 @@ export const LIFECYCLE_LABEL: Readonly<Record<LaunchLifecycle, string>> = {
   migrated: "Migrated",
 };
 
-/** Why blast-infra could not answer, as the end of a sentence. */
+/** Why live data could not answer, as the end of a sentence. */
 const REASONS: Readonly<Record<string, string>> = {
-  unreachable: "blast-infra did not respond",
-  not_ready: "blast-infra is starting or catching up",
-  lagging: "blast-infra is behind the chain",
-  "contract-violation": "blast-infra's answer did not match the contract",
-  "provenance-invalid": "blast-infra's answer had no valid provenance",
-  "network-mismatch": "blast-infra indexes another Sui network",
-  "deployment-mismatch": "blast-infra indexes another Blast deployment",
-  no_checkpoint: "blast-infra has not applied a checkpoint yet",
-  "status-unavailable": "blast-infra's status could not be read",
-  not_found: "blast-infra has not indexed this launch yet",
-  unconfigured: "this app has no blast-infra origin configured",
+  unreachable: "live data did not answer",
+  not_ready: "live data is still starting up",
+  lagging: "live data is behind the chain",
+  "contract-violation": "live data did not match the contract",
+  "provenance-invalid": "live data did not name its source",
+  "network-mismatch": "live data is for another Sui network",
+  "deployment-mismatch": "live data is for another Blast deployment",
+  no_checkpoint: "live data is still catching up",
+  "status-unavailable": "live data status could not be read",
+  not_found: "Blast does not have this launch yet",
+  unconfigured: "this app has no live data source configured",
   "coin type unknown": "the coin type is not known yet",
   "no venue pool recorded": "no venue pool is recorded for the migration",
-  "route-mismatch": "blast-infra's answer named another migration than this launch's",
+  "route-mismatch": "live data named another migration than this launch's",
 };
 
 /** A reason code in words; a reason that is already a sentence stays, without its final period. */
 export function describeReason(reason: string): string {
   if (REASONS[reason]) return REASONS[reason];
-  return /\s/.test(reason) ? reason.replace(/\.$/, "") : `blast-infra could not answer (${reason})`;
+  // The live servers send this one as a sentence that names our own system.
+  if (reason.startsWith("The launch object names a different coin")) return "the chain and our live data name different coins for this launch";
+  // A bare code is our plumbing, not the trader's business, so it never reaches the screen.
+  return /\s/.test(reason) ? reason.replace(/\.$/, "") : "live data could not answer";
 }
 
 export function sectionState<T>(section: Section<T>): SectionState<T> {
   return mapSectionState(section, describeReason, capitalized);
 }
 
-function capitalized(text: string): string {
-  return text.startsWith("blast-infra") ? text : text.charAt(0).toUpperCase() + text.slice(1);
+export function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** The data a section holds now, current or stale. */
@@ -94,7 +97,7 @@ export function feeRouteLabel(destination: Destination): string {
 }
 
 /** The coin's names and units, from the indexed curve or else the launch object. */
-export function coinIdentity(page: CoinPage) {
+export function coinIdentity(page: Pick<CoinPage, "curve" | "coin" | "fresh">) {
   const curve = sectionData(page.curve);
   const fresh = page.fresh.status === "read" ? page.fresh.launch : null;
   const coinType = launchCoinType(page);
@@ -116,7 +119,7 @@ export function coinIdentity(page: CoinPage) {
 }
 
 /** The lifecycle that decides actions (the launch object's), else blast-infra's. */
-export function pageLifecycle(page: CoinPage) {
+export function pageLifecycle(page: Pick<CoinPage, "curve" | "fresh">) {
   if (page.fresh.status === "read") return LIFECYCLE_FROM_SDK[page.fresh.launch.lifecycle];
   return sectionData(page.curve)?.launch.lifecycle ?? null;
 }

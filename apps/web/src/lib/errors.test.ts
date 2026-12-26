@@ -36,6 +36,11 @@ test("a diagnostic message splits into its sentence and the code line it keeps v
     detail: "Code: service_unavailable. Reference: ref-1.",
   });
   assert.deepEqual(splitDiagnostic("Add native SUI to pay the network fee."), { text: "Add native SUI to pay the network fee.", detail: null });
+  // A cancel, an unanswered send and too small a balance are said in full by their sentence; with a server's reference the line stays, for support.
+  for (const code of ["rejected", "wallet_rejected", "request_cancelled", "execution_unconfirmed", "insufficient_balance", "insufficient-balance"]) {
+    assert.deepEqual(splitDiagnostic(diagnosticMessage("Nothing was sent.", { code })), { text: "Nothing was sent.", detail: null });
+  }
+  assert.equal(splitDiagnostic(diagnosticMessage("Not confirmed yet.", { code: "execution_unconfirmed", requestId: "ref-1" })).detail, "Code: execution_unconfirmed. Reference: ref-1.");
   // Signing preflight codes are kebab-case; a toast drops them like any other code.
   assert.equal(withoutDiagnostic("Nothing was signed. Try again shortly. Code: fresh-read-unavailable."), "Nothing was signed. Try again shortly.");
 });

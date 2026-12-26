@@ -15,7 +15,7 @@ const creatorFeeAssignment = z.strictObject({
 export type LaunchPageDetails = Readonly<{
   tagline: string;
   iconUrl?: string;
-  /** Digest of the transaction that published the coin package with post-quantum signing. */
+  /** Digest of the wallet-signed launch for a post-quantum publication. */
   postQuantum?: string;
   /** The original assignment, including after claim or reassignment. The handle is historical. */
   creatorFeeAssignment?: Readonly<z.infer<typeof creatorFeeAssignment>>;

@@ -170,9 +170,9 @@ test("an Aftermath venue carries the vendor, its PoolCreation binding and its po
   assertInvalid("presale-list", { ...list, presales: [{ ...list.presales[0], venue: { kind: "aftermath", pool_id: null } }] }, "a summary Aftermath venue without its vendor");
 });
 
-test("Retry-After goes with every 503, rate_limited, and budget_exceeded, and nothing else (CL-23)", () => {
+test("Retry-After goes with every 503, rate_limited, budget_exceeded and payment_pending, and nothing else (CL-23)", () => {
   for (const [code, { status, retryAfter }] of Object.entries(PRESALE_ERRORS)) {
-    const expected = status === 503 || code === "rate_limited" || code === "budget_exceeded";
+    const expected = status === 503 || ["rate_limited", "budget_exceeded", "payment_pending"].includes(code);
     assert.equal(retryAfter, expected, `${code} retryAfter`);
     const schema = JSON.parse(readFileSync(new URL(`./schemas/errors/${code}.schema.json`, import.meta.url), "utf8")) as {
       description: string;

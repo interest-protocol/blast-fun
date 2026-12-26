@@ -36,11 +36,6 @@ export const COIN_NAME_SETTLE_PATH = "/api/social/me/coin-names/:order_id/settle
 /** Public: a name's coin, or a coin's name. `:key` is either one. */
 export const COIN_NAME_READ_PATH = "/api/launchpad/coin-names/:key" satisfies RoutePath;
 
-/** The old USDC price. Only this branch's own copy of the server still reads these three; it sells no name. */
-export const COIN_NAME_DEFAULT_PRICE_UNITS = 50_000_000n;
-export const COIN_NAME_USDC_DECIMALS = 6;
-export const COIN_NAME_PRICE_VERSION = "2026-12-18";
-
 /** How long a name lasts, before configuration. */
 export const COIN_NAME_DEFAULT_DAYS = 365;
 

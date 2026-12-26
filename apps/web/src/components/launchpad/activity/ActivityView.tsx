@@ -19,7 +19,8 @@ import { executionUsd, recordedTradeUsd } from "../chart/last-trade-usd";
 import { TradeListRequested } from "./trade-list-requested";
 import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { tradeWalletLabels } from "./wallet-labels";
-import { useTraderProfiles } from "./trader-profiles";
+import { useTraderProfile, useTraderProfiles } from "./trader-profiles";
+import { useRowsInView } from "#web/lib/use-rows-in-view.ts";
 import { divideExact, exactAtoms, exactDecimal, exactText, multiplyExact, type Exact } from "@blast/core/web/exact-amount.ts";
 import { readableUsd, readableUsdPrice } from "#web/lib/market-format.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
@@ -154,8 +155,8 @@ function Amounts({ row, units }: Readonly<{ row: ActivityRow; units: ActivityUni
     <dl className={styles.amounts}>
       {entries.map(({ key, label, unit, hideLabel, direction }) => {
         const asset = unitOf(units, unit);
-        const { coinType, iconUrl, decimals } = asset;
-        const mark = !received && coinType ? <CoinMark coin={{ key: coinType, coinType, iconUrl: iconUrl ?? null }} size={16} /> : null;
+        const { coinType, iconUrl, decimals, symbol } = asset;
+        const mark = !received && coinType ? <CoinMark coin={{ key: coinType, coinType, symbol, iconUrl: iconUrl ?? null }} size={16} /> : null;
         const fee = received && (unit === "quote" || unit === "meme") ? row.fees?.[unit] : undefined;
         return (
           <div key={key}>
@@ -530,6 +531,8 @@ type TradeListProps = Readonly<{
   next: string | null;
 }>;
 
+/** A row flung past is not read. */
+const SEEN_MS = 150;
 const NO_CONFIRMED_ACTIVITY = initialList<ActivityRow>();
 
 function tradeUnits(units: ActivityUnits, quote?: TradeQuoteUnits): ActivityUnits {
@@ -562,7 +565,10 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
     },
     filter ?? ownFilter,
   );
-  const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, visibility.rows.slice(0, RECENT_TRADES_LIMIT), leaving);
+  // The newest trades are read together and kept fresh. An older one is read once, when its row is seen.
+  const newest = visibility.rows.slice(0, RECENT_TRADES_LIMIT);
+  const { profiles, sellReturns } = useTraderProfiles(profileSource?.launchId ?? "", profileSource?.activity ?? NO_CONFIRMED_ACTIVITY, profileSource !== undefined, newest, leaving);
+  const [seen, observe] = useRowsInView(profileSource !== undefined, SEEN_MS);
   usePublishWalletSellReturns(sellReturns);
   // Keep the chart's return markers current even before the first visit to Trades.
   const requested = useContext(TradeListRequested);
@@ -580,7 +586,9 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
     <CompactTradeList page={page} visibility={visibility} marketSide={tradeSide} worth={worth} entering={entering} leaving={leaving} slide={slide} hold={hold}>
     {(row, state) => <LaunchTradeRow launchId={launchId} key={row.position} {...state} row={row} units={tradeUnits(units, quotes?.get(row.position))} explorer={explorer}
       sellReturn={row.kind === "curve_sell" ? sellReturns[row.position] : undefined}
-      profile={row.actor ? profiles[traderProfileKey({ address: row.actor, timestampMs: row.timestampMs })] ?? null : null}
+      observe={observe}
+      seen={seen?.has(row.position) ?? false}
+      profile={newest.includes(row) || row === leaving ? profiles[traderProfileKey({ address: row.actor ?? "", timestampMs: row.timestampMs })] ?? null : undefined}
     />}
     </CompactTradeList>}
     {!rows.length && page?.footer(0)}
@@ -645,14 +653,20 @@ function tradeWorth(supply: MarketCapSupply | null | undefined): TradeWorthUnit 
   return supply === undefined || coinsInCirculation(supply) ? "MC" : "Price";
 }
 
-const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, explorer, profile, sellReturn, ...state }: TradeRowState & Readonly<{
+const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, explorer, profile: given, seen, observe, sellReturn, ...state }: TradeRowState & Readonly<{
   launchId?: string;
   row: ActivityRow;
   units: ActivityUnits;
   explorer: TradeExplorer;
-  profile: TraderProfile | null;
+  /** Who made one of the newest trades, null when nobody is named. Undefined for an older one: its row asks. */
+  profile: TraderProfile | null | undefined;
+  /** The row is on screen. */
+  seen: boolean;
+  observe: (row: HTMLElement | null) => (() => void) | undefined;
   sellReturn?: SellReturn;
 }>) {
+  const asked = useTraderProfile(row, seen && given === undefined);
+  const profile = given === undefined ? asked : given;
   const supply = useContext(ChartMarketCapSupply);
   const deployer = useLaunchWallet();
   const labels = tradeWalletLabels(row, deployer);
@@ -663,6 +677,8 @@ const LaunchTradeRow = memo(function LaunchTradeRow({ launchId, row, units, expl
       ...executionFigures(row, units, supply),
     }}
     {...state}
+    position={row.position}
+    observe={observe}
     side={tradeSide(row)}
     trader={row.actor ? <WalletAddress address={row.actor} row={row} label="trader address" tagWords
       copyName={profile ? `@${profile.callsign}` : shortId(row.actor)} /> : <span className={styles.tradeWallet}>Unknown trader</span>}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
-import { barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
+import { axisWith, barChanges, barFit, chartBarFit, initialBarEnd, barTone, blankTicks, priceMarks, steadyAxisRange, ticksUnderTag, capLabels, capText, capTickLabels, fillGaps, foldTrade, foldTrades, MAX_FILLED_BARS, klineBars, pricePrecision, priceParts, volumeText, chartDate, graduationLabelX, ticksInside, plotHeightFor, paneGaps, floorBarHeight, type Bar } from "./kline-model.ts";
 import { barReader } from "./candle-bars.ts";
 
 const MINUTE = 60_000;
@@ -178,6 +178,15 @@ test("a quiet coin's price axis spans 2% of its level, never ten-dollar steps on
   assert.deepEqual(steadyAxisRange(wide), wide, "a range that moved is kept");
 });
 
+test("the price axis reaches the price now when the candles in view closed elsewhere", () => {
+  const candles = { from: 100, to: 120, range: 20, realFrom: 100, realTo: 120, realRange: 20, displayFrom: 100, displayTo: 120, displayRange: 20 };
+  const fallen = { from: 70, to: 120, range: 50, realFrom: 70, realTo: 120, realRange: 50, displayFrom: 70, displayTo: 120, displayRange: 50 };
+  assert.deepEqual(axisWith(candles, 70), fallen);
+  assert.equal(axisWith(candles, 150).to, 150);
+  assert.equal(axisWith(candles, 110), candles, "a price already on it moves nothing");
+  assert.equal(axisWith(candles, null), candles, "nor does an unknown one");
+});
+
 test("price padding keeps its grid without negative market caps", () => {
   const ticks = ["-8000", 0, 8000, 16000].map(value => ({ value, text: String(value) }));
   assert.deepEqual(blankTicks(ticks, [2]).map(tick => tick.text), ["", "0", "", "16000"]);
@@ -221,8 +230,8 @@ test("a held bar is faint only when nothing traded in it", () => {
 });
 
 test("a few bars widen and sit mid-plot; many fill it from the right", () => {
-  assert.deepEqual(barFit(612, 2), { space: 64, offset: 242 }, "two weekly candles");
-  assert.deepEqual(barFit(612, 1), { space: 64, offset: 274 });
+  assert.deepEqual(barFit(612, 2), { space: 48, offset: 258 }, "two weekly candles");
+  assert.deepEqual(barFit(612, 1), { space: 48, offset: 282 });
   assert.deepEqual(barFit(612, 100), { space: 6, offset: 12 });
   assert.deepEqual(barFit(612, 1_000), { space: 5, offset: 12 }, "dense histories keep readable candles and scroll");
 });
@@ -245,7 +254,7 @@ test("a four-hour overview retains the first trade when all bars fit on a split 
 test("narrow plots retain readable candles without stretching sparse histories", () => {
   assert.deepEqual(barFit(280, 134), { space: 2, offset: 12 }, "show the launch as well as the latest close");
   assert.deepEqual(barFit(280, 1000), { space: 4, offset: 12 });
-  assert.deepEqual(barFit(280, 2), { space: 64, offset: 76 });
+  assert.deepEqual(barFit(280, 2), { space: 48, offset: 92 });
 });
 
 

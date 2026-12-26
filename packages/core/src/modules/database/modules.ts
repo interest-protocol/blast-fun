@@ -20,13 +20,14 @@ export const MISSION_CONTROL_MODULES = [
   "launchpad-discovery",
   // Paid promotions: the orders that bought Trending's paid spots, and what was paid.
   "launchpad-promoted",
-  // Coin names: the orders that bought a coin's `blast.fun/coin/<name>` for a year.
+  // Coin names: the orders that bought a coin's `blast.fun/coin/<name>` for a year, and the names nobody may have.
   "launchpad-coin-names",
+  // The price of a coin name and of a boost, as the admin website set it.
+  "launchpad-sale-prices",
   // Read-only: chain joins over blast-infra's `chain_read_v1` views and the replica lag probe.
   "chain-read",
   // Shared worker runtime (`blast_watcher`): leases, job state, open submissions.
   "worker-runtime",
-  "telegram",
   "presale-outbox",
   "presale-planner",
   // The worker's Coin Registry registration job (`blast_watcher` only).
@@ -135,7 +136,8 @@ export const TABLE_OWNERSHIP = {
   "launchpad-identity": ["mission_control_launchpad_wallet_challenges"],
   "launchpad-discovery": ["mission_control_bonding_feature"],
   "launchpad-promoted": ["mission_control_promoted_coin"],
-  "launchpad-coin-names": ["mission_control_coin_name"],
+  "launchpad-coin-names": ["mission_control_coin_name", "mission_control_banned_coin_name"],
+  "launchpad-sale-prices": ["mission_control_sale_price"],
   "chain-read": [],
   "worker-runtime": [
     "mission_control_worker_leases",
@@ -144,7 +146,6 @@ export const TABLE_OWNERSHIP = {
     "blast_worker_alerts",
     "blast_worker_release_gate_checks",
   ],
-  telegram: ["telegram_feeds", "telegram_launches", "telegram_posts"],
   "presale-outbox": ["presale_outbox_actions", "presale_outbox_attempts", "presale_outbox_prepared_inputs", "presale_outbox_input_objects", "presale_outbox_input_reservations", "presale_daily_deliveries", "presale_daily_gas_effects", "presale_daily_round_status"],
   "presale-planner": ["presale_daily_vaults", "presale_daily_periods", "presale_daily_plans", "presale_daily_allocations", "presale_daily_hashes", "presale_quote_reservations", "presale_daily_executions", "presale_daily_gas_prices"],
   "coin-registration": ["mission_control_coin_registrations"],
@@ -195,6 +196,7 @@ export const TABLE_OWNERSHIP = {
     "social_telegram_signal_rules",
     "social_telegram_signal_jobs",
     "social_telegram_wallet_projection",
+    "social_telegram_owner_buy",
     "social_blast_workspaces",
     "social_blast_workspace_writers",
     "social_presale_pins",
@@ -215,8 +217,11 @@ export const TABLE_OWNERSHIP = {
     "social_smart_positions",
     "social_smart_trades",
     "social_smart_progress",
+    // 0215: each account's last complete all-time PnL, the leaderboard's ranking.
+    "social_trader_pnl",
     // 0217: theses on listed coins, each with the position it was written from.
     "social_coin_theses",
+    "social_coin_thesis_reports",
     "social_wallet_balance_requests",
     // 0058 (UI-08 sign-in): wallet sign-in sessions.
     "social_wallet_sessions",
@@ -231,6 +236,10 @@ export const TABLE_OWNERSHIP = {
     "social_presale_raise_floor_rollout",
     // 0146 (/launch): each account's bonding-curve launch drafts and the published launch's details.
     "social_launch_drafts",
+    "social_launch_post_quantum_quota",
+    "social_launch_retired_media",
+    // 0218: every publication digest a launch draft let go of while it could still land.
+    "social_launch_superseded_plans",
     // 0072 (UI-12 search and watchlist): each account's starred presales.
     "social_history",
     "social_watchlist",
@@ -243,6 +252,8 @@ export const TABLE_OWNERSHIP = {
     "social_sale_trust",
     // 0164 (R3-23): a bonding-curve coin's verified-team flag, written only by the admin website (0165).
     "social_coin_trust",
+    // 0229: a coin launched outside Blast whose publish the chain shows was signed with a quantum-safe key.
+    "social_coin_quantum_proof",
     // 0089 (R3-31): each trade an account sends, from its pinned quote to its outcome.
     "social_swap_intents",
     "social_swap_receipts",
@@ -271,12 +282,18 @@ export const TABLE_OWNERSHIP = {
     "social_account_identities",
     "social_account_callsigns",
     "social_callsign_aliases",
+    // 0216: who owns which wallet (0224: and whether it is shown by name), and a revision that moves when that may
+    // change, for blast-infra's rankings.
+    "social_account_wallet_links",
+    "social_account_wallet_links_revision",
     // 0072: who search may find (public accounts and members), with their public identity.
     "social_account_search",
     // 0168: how many verified accounts saved each presale (counts only), for Home Trending.
     "social_presale_savers",
     // 0180: a published launch's public links (site, X, Telegram), for the replica role.
     "social_launch_draft_links",
+    // Every coin with the quantum mark and its publication digest: Blast's own launches and `social_coin_quantum_proof`.
+    "social_post_quantum_launches",
   ],
 } as const satisfies Record<MissionControlModule, readonly string[]>;
 
@@ -398,6 +415,8 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.coin_balances",
   "chain_read_v1.wallet_balances",
   "chain_read_v1.wallet_sync",
+  "chain_read_v1.wallet_route_history",
+  "chain_read_v1.wallet_route_live",
   "chain_read_v1.coin_holder_history",
   "chain_read_v1.prices",
   "chain_read_v1.vesting_schedules",
@@ -412,8 +431,20 @@ export const CHAIN_READ_VIEWS = [
   "chain_read_v1.presale_pool_price_history",
   // Redesign data gap 8: each tracked sale pool's reserves.
   "chain_read_v1.pool_reserves",
+  // blast-infra #330: each pool minute's quote volume and its buy side, for Home's net.
+  "chain_read_v1.pool_activity_sides",
+  // blast-infra's wallet services list (deploy/wallet-link-services.mainnet.toml): wallets that hold no position,
+  // left out of the Top 10 figure; holder lists keep them, tagged with their kind and name.
+  // Not published yet: blast-infra's slice 2 reader work
+  // (feat/coin-wallet-links-slice2-read, table wallet_link_services) is asked to publish it as
+  // (owner text '0x' + 64 lowercase hex, kind, name), SELECT to blast_web, blast_watcher, blast_social, blast_replica.
+  // Read only once the reader may (`readHomeBounds`), so it is safe to ship first.
+  "chain_read_v1.wallet_services",
   "chain_read_v1.utility_vesting_schedules",
   "chain_read_v1.utility_vesting_events",
+  // blast-infra Release C: every account's all-time PnL rank, for the Home board. Read only behind
+  // BLAST_HOME_TRADERS_INFRA_RANK, which keeps the web's own ranking while it is missing (`home/account-pnl-rank.ts`).
+  "chain_read_v1.account_pnl_rank",
 ] as const;
 
 /** An optional alias: any word but the keywords that can follow a relation. */

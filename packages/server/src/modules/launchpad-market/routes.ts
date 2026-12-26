@@ -1,11 +1,14 @@
+import { visibleMarketPage } from "./visible-page.ts";
 import { z } from "zod";
 import { publicJson } from "@blast/core/lib/http-errors.ts";
 import { observeMetric, recordMetric } from "@blast/core/lib/metrics.ts";
 import type { ClientAddress } from "@blast/core/lib/web-security/client-address.ts";
 import type { LaunchpadMarketRateBucket, RateBucket, RateLimitPort } from "@blast/core/lib/web-security/rate-limits.ts";
+import { HOLDER_HISTORY_WAIT_MS, readsHolderHistory } from "@blast/core/modules/backend-api/holder-history.ts";
 import { classifiedActivityPath } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { CursorError } from "@blast/core/modules/launchpad-contract/cursor.ts";
-import { coinCandlesPath, poolCandlesPath, poolTradesPath, CANDLE_INTERVALS, type CandleInterval, type CandleRequest } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { coinCandlesPath, coinTradesPath, poolCandlesPath, poolTradesPath, CANDLE_INTERVALS, type CandleInterval, type CandleRequest, type TradeRequest } from "@blast/core/modules/launchpad-contract/venue-history.ts";
+import { SIZED_TRADES, TRADE_MIN_USD, type TradeMinUsd } from "@blast/core/modules/launchpad-contract/trade-sizes.ts";
 import { UNAVAILABLE_RETRY_AFTER_SECONDS } from "@blast/core/modules/database/availability.ts";
 import { PRIVATE_NO_STORE } from "@blast/server/modules/read-routing/cache-policy.ts";
 import { readBoundedText } from "@blast/server/lib/web-security/request-body.ts";
@@ -36,8 +39,9 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * | --------------------------------------------- | ------------------------------------------ | --------------------------- |
  * | `GET /coins/{coin_type}`                      | `/v1/coins/{coin_type}`                    | `launchpad_market_coin`     |
  * | `GET /coins/{coin_type}/candles`              | `/v1/coins/{coin_type}/candles`            | `launchpad_market_candles`  |
+ * | `GET /coins/{coin_type}/trades`               | `/v1/coins/{coin_type}/trades`             | `launchpad_market_trades`   |
  * | `GET /coins/{coin_type}/holders`              | `/v1/coins/{coin_type}/holders`            | `launchpad_market_holders`  |
- * | `GET /coins/{coin_type}/links`                | `/v1/coins/{coin_type}/links`              | `launchpad_market_links`    |
+ * | `GET /coins/{coin_type}/links` or `?day=YYYY-MM-DD` | `/v1/coins/{coin_type}/links`       | `launchpad_market_links`    |
  * | `GET /coins/{coin_type}/distributions`        | `/v1/coins/{coin_type}/distributions`      | `launchpad_market_distributions` |
  * | `GET /launches/{launch_id}/activity`          | `/v1/launches/{launch_id}/activity`        | `launchpad_market_activity` |
  * | `GET /pools/{blast_curve, cetus or bluefin}/{pool_id}` | `/v1/pools/{venue}/{pool_id}`     | `launchpad_market_pool`     |
@@ -65,7 +69,7 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * parameters (a canonical ID or coin type, only the query keys the page
  * sends, each at most once, through the same path builders the validated
  * client uses; otherwise 400 `invalid_parameter`); then one keyed read of
- * blast-infra (3 s). Its answer is relayed as it is, status and JSON body
+ * blast-infra (3 s; a coin's holder history 7 s). Its answer is relayed as it is, status and JSON body
  * (except `/status`, which keeps only its published fields: the engine's host
  * name `engine_id` and a committed reader's diagnostics are dropped),
  * so the browser's validated `/v1` client parses it unchanged (provenance,
@@ -75,7 +79,8 @@ import { isVenue, type Venue } from "@blast/core/modules/launchpad-contract/venu
  * public on the CDN briefly (`MARKET_CACHE_CONTROL`), a candle page wholly
  * before blast-infra's committed checkpoint longer
  * (`SETTLED_CANDLES_CACHE_CONTROL`), a coin's linked holders a minute
- * (`LINKS_CACHE_CONTROL`: blast-infra's heaviest read, at most two at once there), and a wallet's reads and a recipient's
+ * (`LINKS_CACHE_CONTROL`: blast-infra's heaviest read, at most two at once there) and an hour as of a past `day`
+ * (`PAST_LINKS_CACHE_CONTROL`), and a wallet's reads and a recipient's
  * creator claims never: they are a reader's own page. Everything else is `private, no-store`.
  *
  * A read a live hint caused names the hint's checkpoint (`at`, every route
@@ -97,6 +102,9 @@ export const MARKET_CACHE_CONTROL = "public, max-age=0, s-maxage=5, stale-while-
 export const SETTLED_CANDLES_CACHE_CONTROL = "public, max-age=0, s-maxage=300, stale-while-revalidate=3600";
 /** A coin's linked holders: the CDN serves one read a minute per coin, stale a minute more while it refreshes. */
 export const LINKS_CACHE_CONTROL = "public, max-age=0, s-maxage=60, stale-while-revalidate=60";
+/** The same as of a past day: it changes only as more of its holders' older history is read. One key per coin and day. */
+export const PAST_LINKS_CACHE_CONTROL = "public, max-age=0, s-maxage=3600, stale-while-revalidate=86400";
+const DAY_MS = 86_400_000;
 
 /** The most a relayed body may hold: a full candle page is well under it. */
 export const MARKET_BODY_LIMIT_BYTES = 4 * 1_024 * 1_024;
@@ -149,8 +157,12 @@ export type MarketTextResponse = Readonly<{ status: number; text: string }>;
 export type MarketUpstream = Readonly<{
   origin: string;
   fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
-  /** Already bounded text, avoiding a synthetic Response stream on cache hits. `at`: the checkpoint a hint's read must reach. */
-  readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number) => Promise<MarketTextResponse>;
+  visible?: (url: URL) => Promise<boolean>;
+  /**
+   * Already bounded text, avoiding a synthetic Response stream on cache hits. `at`: the checkpoint a hint's read must
+   * reach. `answers`: whether a 200's body is what was asked; one that is not is never kept.
+   */
+  readText?: (input: RequestInfo | URL, init?: RequestInit, at?: number, answers?: (body: unknown) => boolean) => Promise<MarketTextResponse>;
 }>;
 
 export type MarketRoutesDependencies = Readonly<{
@@ -198,12 +210,12 @@ function upstreamFailure(status: number): Response {
 
 /** The query, refused when it repeats a key or holds one `allowed` does not name. */
 function query(params: URLSearchParams, allowed: readonly string[]): ReadonlyMap<string, string> {
-  const keys = [...params.keys()];
-  if (keys.length !== new Set(keys).size) throw new InvalidParameter("a query parameter is repeated");
-  const allowedKeys = new Set(allowed);
-  const unknown = keys.find((key) => !z.string().refine((value) => allowedKeys.has(value)).safeParse(key).success);
-  if (unknown !== undefined) throw new InvalidParameter(`${unknown} is not a parameter of this route`);
-  return new Map(params);
+  const values = new Map(params);
+  if (values.size !== params.size) throw new InvalidParameter("a query parameter is repeated");
+  for (const key of values.keys()) {
+    if (!allowed.includes(key)) throw new InvalidParameter(`${key} is not a parameter of this route`);
+  }
+  return values;
 }
 
 function number(value: string | undefined, pattern: RegExp, name: string): number | undefined {
@@ -218,6 +230,8 @@ type Matched = Readonly<{
   path: () => string;
   /** The 200's `Cache-Control`, from its body. */
   cache: (body: unknown) => string;
+  /** Whether a 200's body is what was asked; one that is not is refused, never relayed. */
+  answers?: (body: unknown) => boolean;
   /** The hint's checkpoint (`at`) once `path` accepted it. */
   at?: () => number | undefined;
 }>;
@@ -321,21 +335,19 @@ function reachedCheckpoint(body: unknown, at: number | undefined): boolean {
   return at === undefined || (answeredAt(body) ?? -1) >= at;
 }
 
-export function checkpointCache(at: number | undefined): (body: unknown) => string {
-  return (body) => reachedCheckpoint(body, at) ? MARKET_CACHE_CONTROL : PRIVATE_NO_STORE;
-}
-
 /**
  * The route `segments` name, read for a hint when `params` holds `at`: the
  * route's own parameters without it, and its 200 public only when the body
  * reaches `at`.
  */
-function match(segments: readonly string[], params: URLSearchParams): Matched | null {
+type CheckpointScope = "public-reads" | "all-reads";
+
+function match(segments: readonly string[], params: URLSearchParams, checkpoints: CheckpointScope): Matched | null {
   if (!params.has("at")) return route(segments, params);
   const own = new URLSearchParams(params);
   own.delete("at");
   const matched = route(segments, own);
-  if (!matched) return null;
+  if (!matched || (checkpoints === "public-reads" && matched.cache === privateCache)) return matched;
   let at = Number.POSITIVE_INFINITY;
   return {
     route: matched.route,
@@ -348,6 +360,7 @@ function match(segments: readonly string[], params: URLSearchParams): Matched | 
       return matched.path();
     },
     cache: (body) => (reachedCheckpoint(body, at) ? matched.cache(body) : PRIVATE_NO_STORE),
+    answers: matched.answers,
     at: () => (Number.isFinite(at) ? at : undefined),
   };
 }
@@ -357,8 +370,44 @@ export function marketCoinPath(coinType: string): string {
   return `/v1/coins/${coinType}`;
 }
 
-export function marketLinksPath(coinType: string): string {
-  return `${marketCoinPath(coinType)}/links`;
+export function marketLinksPath(coinType: string, atMs?: number): string {
+  return `${marketCoinPath(coinType)}/links${atMs === undefined ? "" : `?at_ms=${atMs}`}`;
+}
+
+/** The last millisecond of a past UTC day (`YYYY-MM-DD`). Whole days, so every viewer shares a few answers per coin. */
+function endOfDay(day: string): number {
+  if (!z.iso.date().safeParse(day).success) throw new InvalidParameter("day must be a date (YYYY-MM-DD)");
+  const end = Date.parse(day) + DAY_MS - 1;
+  if (end < 0 || end >= Date.now()) throw new InvalidParameter("day must be over");
+  return end;
+}
+
+/**
+ * What a map as of `atMs` says of itself: every balance change is kept from before then, its last checkpoint is not after
+ * then, and the engine had read past then. One from before past maps ignores the time, names no past and answers for now.
+ */
+function mapAsOf(atMs: number) {
+  const before = z.number().int().nonnegative().max(atMs);
+  return z.object({
+    timestamp_ms: before,
+    coverage: z.object({ balance_history: z.literal("full"), past_from_ms: before }),
+    provenance: z.object({ timestamp_ms: z.number().min(atMs) }),
+  });
+}
+
+/** A coin's linked holders, now or as they were when `day` ended. */
+function linksRoute(coinType: string, params: URLSearchParams): Matched {
+  let atMs: number | undefined;
+  return {
+    route: "links",
+    path: () => {
+      const day = query(params, ["day"]).get("day");
+      atMs = day === undefined ? undefined : endOfDay(day);
+      return marketLinksPath(coinType, atMs);
+    },
+    cache: () => (atMs === undefined ? LINKS_CACHE_CONTROL : PAST_LINKS_CACHE_CONTROL),
+    answers: (body) => atMs === undefined || mapAsOf(atMs).safeParse(body).success,
+  };
 }
 
 export function marketDistributionsPath(coinType: string): string {
@@ -377,13 +426,14 @@ export function marketHoldersPath(coinType: string, limitValue: string | undefin
   return `${path}/holders?${search.toString()}`;
 }
 
-/** A coin's routes: its summary (the page's live market cap, volume and holder count), its holder snapshot and its linked holders. */
+/** A coin's routes: its summary (the page's live market cap, volume and holder count), its candles and trades on every pool, its holder snapshot and its linked holders. */
 function coinRoute(coinType: string, sub: string | undefined, params: URLSearchParams): Matched | null {
   if (sub === undefined) {
     return { route: "coin", path: () => (query(params, []), marketCoinPath(coinType)), cache: shortCache };
   }
   if (sub === "candles") return candleRoute(params, (request) => coinCandlesPath(coinType, request));
-  if (sub === "links") return { route: "links", path: () => (query(params, []), marketLinksPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
+  if (sub === "trades") return tradesRoute(params, (request) => coinTradesPath(coinType, request));
+  if (sub === "links") return linksRoute(coinType, params);
   if (sub === "distributions") return { route: "distributions", path: () => (query(params, []), marketDistributionsPath(coinType)), cache: () => LINKS_CACHE_CONTROL };
   if (sub !== "holders") return null;
   return {
@@ -417,6 +467,34 @@ function candleRoute(params: URLSearchParams, path: (request: CandleRequest) => 
   };
 }
 
+/**
+ * A trades list. `min_usd` makes the indexer look through many trades, so it has one CDN key per size: one of the chart
+ * menu's sizes in its one spelling, always the same `limit` and never another page.
+ */
+function tradesRoute(params: URLSearchParams, path: (request: TradeRequest) => string): Matched {
+  return {
+    route: "trades",
+    path: () => {
+      const q = query(params, ["before", "limit", "min_usd"]);
+      const before = q.get("before");
+      const limit = number(q.get("limit"), LIMIT, "limit");
+      const minUsd = tradeMinUsd(q.get("min_usd"));
+      if (minUsd !== undefined && (before !== undefined || limit !== SIZED_TRADES)) {
+        throw new InvalidParameter(`min_usd takes limit=${SIZED_TRADES} and no before`);
+      }
+      return path({ before, limit, minUsd });
+    },
+    cache: shortCache,
+  };
+}
+
+function tradeMinUsd(value: string | undefined): TradeMinUsd | undefined {
+  if (value === undefined) return undefined;
+  const size = TRADE_MIN_USD.find((usd) => String(usd) === value);
+  if (size === undefined) throw new InvalidParameter(`min_usd must be one of ${TRADE_MIN_USD.join(", ")}`);
+  return size;
+}
+
 export function marketPoolPath(venue: Venue, poolId: string): string {
   if (!SUI_OBJECT_ID_PATTERN.test(poolId)) throw new InvalidParameter("pool_id must be a canonical object id");
   return `/v1/pools/${venue}/${poolId}`;
@@ -437,15 +515,7 @@ function poolRoute(venue: string, poolId: string, sub: string | undefined, param
     return candleRoute(params, (request) => poolCandlesPath(`${venue}:${poolId}`, request));
   case "trades":
     // Live's trace reads a pool's raw executions, on the curve and on a venue.
-    if (!isVenue(venue)) return null;
-    return {
-      route: "trades",
-      path: () => {
-        const q = query(params, ["before", "limit"]);
-        return poolTradesPath(`${venue}:${poolId}`, { before: q.get("before"), limit: number(q.get("limit"), LIMIT, "limit") });
-      },
-      cache: shortCache,
-    };
+    return isVenue(venue) ? tradesRoute(params, (request) => poolTradesPath(`${venue}:${poolId}`, request)) : null;
   default:
     return null;
   }
@@ -465,9 +535,8 @@ function route(segments: readonly string[], params: URLSearchParams): Matched | 
     return {
       route: "activity",
       path: () => {
-        const q = query(params, ["view", "limit", "cursor", "wallet_labels", "trade_fees", "label_reasons", "volume_usd"]);
+        const q = query(params, ["view", "limit", "cursor", "wallet_labels", "label_reasons", "volume_usd"]);
         if (q.has("wallet_labels") && q.get("wallet_labels") !== "true") throw new InvalidParameter("wallet_labels must be true");
-        if (q.has("trade_fees") && q.get("trade_fees") !== "true") throw new InvalidParameter("trade_fees must be true");
         if (q.has("label_reasons") && q.get("label_reasons") !== "true") throw new InvalidParameter("label_reasons must be true");
         if (q.has("volume_usd") && q.get("volume_usd") !== "true") throw new InvalidParameter("volume_usd must be true");
         if (q.has("label_reasons") && !q.has("wallet_labels")) throw new InvalidParameter("label_reasons requires wallet_labels");
@@ -475,7 +544,6 @@ function route(segments: readonly string[], params: URLSearchParams): Matched | 
         if (!z.string().regex(SUI_OBJECT_ID_PATTERN).safeParse(second).success) throw new InvalidParameter("launch_id must be a canonical object id");
         return classifiedActivityPath(second, {
           walletLabels: q.has("wallet_labels"),
-          tradeFees: q.has("trade_fees"),
           labelReasons: q.has("label_reasons"),
           volumeUsd: q.has("volume_usd"),
           limit: q.get("limit") ?? null,
@@ -504,10 +572,10 @@ function metric(route: MarketRouteName, outcome: string, fields: Record<string, 
 /** One in ten answered market reads logs its time; a failed one always logs as `launchpad.market_route`. */
 const MARKET_READ_SAMPLE_RATE = 0.1;
 
-export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
-  const timeoutMs = dependencies.timeoutMs ?? 3_000;
+const TIMEOUT_MS = 3_000;
 
-  return async function relay(route: MarketRouteName, path: string, cache: (body: unknown) => string, at?: number): Promise<Response> {
+export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">) {
+  return async function relay(path: string, { route, cache, answers, at }: Matched): Promise<Response> {
     let upstream: MarketUpstream;
     try {
       upstream = dependencies.upstream();
@@ -520,20 +588,19 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
     const startedMs = performance.now();
     try {
       const input = new URL(path, upstream.origin);
+      if (upstream.visible && !(await upstream.visible(input))) return upstreamFailure(404);
       const init: RequestInit = {
         cache: "no-store",
         headers: { accept: "application/json" },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(dependencies.timeoutMs ?? (readsHolderHistory(path) ? HOLDER_HISTORY_WAIT_MS.server : TIMEOUT_MS)),
       };
-      if (upstream.readText) {
-        ({ status, text } = await upstream.readText(input, init, at));
-      } else {
-        const response = await upstream.fetch(input, init);
-        status = response.status;
+      ({ status, text } = await visibleMarketPage(route, input, async (url) => {
+        if (upstream.readText) return upstream.readText(url, init, at?.(), answers);
+        const response = await upstream.fetch(url, init);
         const bounded = await readBoundedText(response, MARKET_BODY_LIMIT_BYTES);
         if (bounded === null) throw new RangeError("Market body exceeds the read limit");
-        text = bounded;
-      }
+        return { status: response.status, text: bounded };
+      }));
     } catch {
       metric(route, "unreachable");
       return refusal(502, "unreachable", "Market data could not be read.");
@@ -555,6 +622,10 @@ export function createMarketRelay(dependencies: Pick<MarketRoutesDependencies, "
       return refusal(502, "bad_gateway", "Market data could not be read.");
     }
     if (status >= 400) return upstreamFailure(status);
+    if (answers && !answers(body)) {
+      metric(route, "not_answered");
+      return refusal(503, "unavailable", "This is not available yet.", { "Retry-After": String(UNAVAILABLE_RETRY_AFTER_SECONDS) });
+    }
     if (route === "status" && body !== null && typeof body === "object" && !Array.isArray(body)) {
       // The published status is the writer's fields only. Review L13:
       // `engine_id` names the engine's host (its default is the hostname); no
@@ -606,26 +677,30 @@ export function createAdmittedMarketRead(
   };
 }
 
-/** Fetch implementation used by standalone consumers without the backend HttpApi. */
-export function createMarketRoutes(dependencies: MarketRoutesDependencies) {
+/** Resolve an admitted market read to its upstream path, checkpoint and cache policy. */
+export function createMarketRead(dependencies: Pick<MarketRoutesDependencies, "upstream" | "timeoutMs">, checkpoints: CheckpointScope) {
   const relay = createMarketRelay(dependencies);
+  return async (url: URL, authorize?: (route: MarketRouteName) => Promise<Response | null>): Promise<Response> => {
+    const segments = segmentsOf(url.pathname);
+    const matched = segments && match(segments, url.searchParams, checkpoints);
+    if (!matched) return refusal(404, "not_found", "Not found.");
+    const refused = await authorize?.(matched.route);
+    if (refused) return refused;
+    let path: string;
+    try {
+      path = matched.path();
+    } catch (error) {
+      return marketParameterFailure(error);
+    }
+    return relay(path, matched);
+  };
+}
 
+export function createMarketRoutes(dependencies: MarketRoutesDependencies) {
+  const read = createMarketRead(dependencies, "all-reads");
   return Object.freeze({
-    async handle(request: Request, client: ClientAddress): Promise<Response> {
-      const url = new URL(request.url);
-      const segments = segmentsOf(url.pathname);
-      const matched = segments && match(segments, url.searchParams);
-      if (!matched) return refusal(404, "not_found", "Not found.");
-      const refused = await marketQuotaRefusal(dependencies.limiter, matched.route, client);
-      if (refused) return refused;
-      let path: string;
-      try {
-        path = matched.path();
-      } catch (error) {
-        return marketParameterFailure(error);
-      }
-      return relay(matched.route, path, matched.cache, matched.at?.());
-    },
+    handle: (request: Request, client: ClientAddress) =>
+      read(new URL(request.url), (route) => marketQuotaRefusal(dependencies.limiter, route, client)),
   });
 }
 

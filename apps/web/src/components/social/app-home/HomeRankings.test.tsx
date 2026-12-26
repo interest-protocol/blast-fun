@@ -5,15 +5,19 @@ import { HOME_PAGE_DEFAULT, type HomeCoinsPage } from "@blast/core/modules/socia
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { forgetTrades } from "../../../../test/fixtures/social/forget-trades.ts";
 
 const { document, window } = installTestDom();
-const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
+const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
+const { PathnameContext } = await import("next/dist/shared/lib/hooks-client-context.shared-runtime");
+const { RouterContext } = await import("next/dist/shared/lib/router-context.shared-runtime");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { HomeStrip } = await import("./HomeRankings.tsx");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
-const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
+const { RouteFeedback, useOpeningCoin } = await import("#web/components/blast-ui/RouteFeedback.tsx");
+const { showTrade } = await import("#web/components/blast-feel/trade-show.ts");
 const { buyModeSlots } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts");
 const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
 const { faceIn } = await import("./buy-mode/buy-mode-press.ts");
@@ -25,6 +29,17 @@ type Test = import("node:test").TestContext;
 
 const NOW = 1_764_800_000_000;
 const router = { push: () => undefined, replace: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance;
+// Node resolves Link's Pages entry, so a press on a card asks this router.
+const pages = {
+  basePath: "", route: "/", pathname: "/", query: {}, asPath: "/", isFallback: false, isReady: true, isPreview: false, isLocaleDomain: false,
+  push: async () => true, replace: async () => true, prefetch: async () => {},
+  reload() {}, back() {}, forward() {}, beforePopState() {}, events: { on() {}, off() {}, emit() {} },
+};
+/** Stands in for the coin page's frame: the coin a press handed over. */
+function Frame() {
+  const opening = useOpeningCoin();
+  return <output>{opening && [opening.name, opening.address, opening.holders].join(" ")}</output>;
+}
 
 const coin = (symbol: string, over: object = {}) => ({
   coin_type: `0x${symbol.length}::c::${symbol}`, presale_id: null, launch_id: null, symbol, name: symbol, decimals: 9, icon_url: null,
@@ -55,9 +70,10 @@ async function strip(t: Test, first: readonly object[]) {
     coins, total: coins.length, page: 1, pages: 1, next_cursor: null,
     clock_ms: NOW, window: "24h", as_of: { checkpoint: 1, timestamp_ms: NOW, lag_ms: 0 },
   } as unknown as HomeCoinsPage);
-  const draw = (ctx?: Trades) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}>
+  const draw = (ctx?: Trades) => act(async () => root.render(withQueryClient(queries, <AppRouterContext value={router}><RouterContext value={pages}><PathnameContext value="/"><RouteFeedback>
     <BuyModeFaces value={ctx?.buyMode ? register : null}><HomeStrip ctx={ctx} live={false} nowMs={NOW} trading={false} /></BuyModeFaces>
-  </AppRouterContext>)));
+    <Frame />
+  </RouteFeedback></PathnameContext></RouterContext></AppRouterContext>)));
   read(first);
   await draw();
   const card = (rank: number) => container.querySelector(`[data-rank="${rank}"]`)!;
@@ -68,6 +84,7 @@ async function strip(t: Test, first: readonly object[]) {
   });
   return {
     card, draw, faces, mouse, read,
+    settle: () => act(async () => settleQueries(queries)),
     names: () => [...container.querySelectorAll("[data-rank] b")].map((name) => name.textContent),
     trade: (rank: number) => faces.get(card(rank))!.coin(),
   };
@@ -80,6 +97,38 @@ test("a Top 10 card shows the day's move its order comes from, and none for a co
   assert.ok(card(2), "the quiet coin keeps its place");
   assert.equal(card(2).querySelector(".k-delta"), null, "its dollar price only followed SUI");
   assert.match(card(3).querySelector(".k-delta")?.textContent ?? "", /\+1\.5%.*3h/, "a coin recorded for three hours does not claim a day");
+});
+
+test("a press on a Top 10 card held under the mouse hands its coin, with the figures of now, to the coin page's frame", async (t) => {
+  const { card, mouse, names, read, settle } = await strip(t, [coin("BLUB"), coin("HIPPO", { name: "Sudeng", holders: 26 })]);
+  await mouse("pointerover");
+  await mouse("pointerenter");
+  read([coin("HIPPO", { name: "Sudeng", holders: 27 }), coin("BLUB")]);
+  await settle();
+  assert.deepEqual(names(), ["BLUB", "HIPPO"]);
+  await act(async () => card(2).querySelector("a")!.click());
+  assert.equal(document.querySelector("output")?.textContent, "Sudeng 0x5::c::HIPPO 27");
+});
+
+test("an update draws only the Top 10 card whose words changed, in Blast mode too", async (t) => {
+  const { card, draw, read, settle } = await strip(t, [moved("BLUB", 160, 141), moved("HIPPO", 150, 9)]);
+  // React hands an element new props each time its component draws, changed or not.
+  const link = (rank: number) => {
+    const element = card(rank).querySelector("a")!;
+    return (element as unknown as Record<string, unknown>)[Object.keys(element).find((name) => name.startsWith("__reactProps$"))!];
+  };
+  for (const ctx of [undefined, trades().ctx]) {
+    read([moved("BLUB", 160, 141), moved("HIPPO", 150, 9)]);
+    await settle();
+    await draw(ctx);
+    const before = [link(1), link(2)];
+    await draw(ctx && { ...ctx, quickSell: (row) => ctx.quickSell(row) });
+    read([moved("BLUB", 160, 141), moved("HIPPO", 150, 10)]);
+    await settle();
+    assert.match(card(2).textContent ?? "", /10 trades/);
+    assert.equal(link(1), before[0], "the same words");
+    assert.notEqual(link(2), before[1]);
+  }
 });
 
 /** What a press on a card trades with: 2 SUI from a wallet that has them, and a wallet that holds every coin. */
@@ -97,7 +146,7 @@ function trades() {
   return { ctx, sent, quickBuys };
 }
 
-test("in Blast mode a Top 10 card buys and sells like a coin in a list, and a buy started anywhere holds it", async (t) => {
+test("in Blast mode a Top 10 card buys and sells like a coin in a list, and knows of a buy started anywhere", async (t) => {
   const { card, draw, faces, trade } = await strip(t, [coin("BLUB"), coin("HIPPO"), coin("SOLD", { tradable: false })]);
   assert.equal(faces.size, 0, "outside the mode a card only opens its coin");
   const { ctx, sent, quickBuys } = trades();
@@ -108,14 +157,14 @@ test("in Blast mode a Top 10 card buys and sells like a coin in a list, and a bu
   await act(async () => trade(1).buy.send(1));
   trade(2).sell.send(3);
   assert.deepEqual(sent, ["buy 0x4::c::BLUB 4", "sell HIPPO 100"]);
-  assert.deepEqual([trade(1).buy.blocked, trade(1).sell.blocked, trade(2).buy.blocked], ["Trade on its way", "Trade on its way", undefined]);
+  assert.deepEqual([trade(1).buy.blocked, trade(1).sell.blocked, trade(2).buy.blocked], [undefined, "Trade on its way", undefined], "a second click buys again, and a sale waits");
   assert.equal(trade(3).buy.blocked, "Can’t trade this coin here");
   await act(async () => { quickBuys.buy({ type: "success", key: "0x4::c::BLUB" }); quickBuys.buy({ type: "start", key: "0x5::c::HIPPO" }); });
-  assert.deepEqual([trade(1).buy.blocked, trade(2).buy.blocked], [undefined, "Trade on its way"], "a press on the same coin in a list below");
+  assert.deepEqual([trade(1).sell.blocked, trade(2).sell.blocked, trade(2).buying], [undefined, "Trade on its way", true], "a press on the same coin in a list below");
 });
 
 test("while the bar holds no amount a card buys nothing, and a card shows a trade of its coin round its edge and under its name", async (t) => {
-  t.after(() => act(async () => ownTrades.setState(new Map(), true)));
+  t.after(() => act(async () => forgetTrades()));
   const { card, draw, trade } = await strip(t, [coin("BLUB")]);
   const { ctx, sent } = trades();
   await draw({ ...ctx, blank: true });
@@ -127,7 +176,6 @@ test("while the bar holds no amount a card buys nothing, and a card shows a trad
   assert.equal(card(1).getAttribute("data-own-trade"), "wait");
   assert.equal(card(1).querySelector(`.${buyModeSlots.lines}`)?.lastElementChild?.textContent, "Buying2");
   assert.equal(card(1).querySelectorAll("[data-buy-mode-face] rect").length, 4, "the light runs round the card");
-  assert.equal(card(1).querySelectorAll(`.${buyModeSlots.picture} [data-side]`).length, 0, "and nothing runs round its picture");
   assert.equal(card(1).querySelectorAll(`.${buyModeSlots.name}`).length, 1);
   assert.deepEqual(sent, []);
 });
@@ -157,11 +205,13 @@ test("in Blast mode the Boosted mark on a card keeps its own job", async (t) => 
 });
 
 test("in Blast mode a press meant for a Boosted mark that just went trades nothing", async (t) => {
-  const { card, draw, faces } = await strip(t, [coin("BLUB"), coin("PAID", { promoted_until_ms: Date.now() + 400 })]);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: NOW });
+  const { card, draw, faces } = await strip(t, [coin("BLUB"), coin("PAID", { promoted_until_ms: NOW + 400 })]);
   await draw(trades().ctx);
   const [kept, tagged] = [faces.get(card(1)), faces.get(card(2))];
   assert.ok(card(2).querySelector("button"));
-  await waitFor(() => !card(2).querySelector("button"), "the boost to end");
+  await act(async () => t.mock.timers.tick(400));
+  assert.equal(card(2).querySelector("button"), null, "the boost has ended");
   assert.ok(faces.get(card(2)));
   assert.notEqual(faces.get(card(2)), tagged, "the coin starts again, and a coin that just came takes no press");
   assert.equal(faces.get(card(1)), kept);

@@ -153,13 +153,13 @@ test("a missing X recipient can be retried unchanged and clears only when the re
 
 test("the one page asks for the picture, the name, the ticker, the links, the pair and the first buy", () => {
   const html = card(ready());
-  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap", "Graduates at", "Pool opens at", "Pool price Same · 21% burned", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
+  for (const label of ["Name", "Ticker", "X handle", "Telegram", "Website", "Docs URL", "Audit URL", "Start MCap", "Graduates at", "Pool opens at", "Pool price Same", "Trading pair", "First buy", "Launch \\$PIP", "Advanced"]) {
     assert.match(text(html), new RegExp(label), label);
   }
   // Supply is always a billion, so it is a fact and never a setting (owner ruling 2026-12-11).
   const supply = card(ready({ advancedOpen: true, advancedTab: "supply" }));
   assert.match(text(supply), /Token supply 1B/);
-  assert.match(supply, /<dt>Blast<\/dt><dd><span>2\.5%<\/span>/);
+  assert.match(supply, /Blast<\/dt><dd>2\.5%<\/dd>/);
   assert.doesNotMatch(text(html), /Coins made|progressbar|Starts at/);
 });
 
@@ -185,6 +185,14 @@ test("one trading pair selector names the current coin", () => {
 test("with the raise coin's rate, market caps read in dollars and keep the coin amount on hover", () => {
   assert.equal(renderToStaticMarkup(<>{valuation(4_518_000 / 0.8194, "MANIFEST", "0.000235")}</>), '<span title="5.5M MANIFEST">$1.3K</span>');
   assert.match(renderToStaticMarkup(<>{valuation(6_102, "SUI", null)}</>), /^6\.1K .*SUI/, "no rate, the coin amount");
+});
+
+test("the pool price warns only when the pool opens below the curve's last price", () => {
+  const poolPrice = (split: { curve_bps: number; pool_bps: number }) =>
+    /<dt>Pool price<\/dt>(<dd[^>]*>)<span>([^<]+)/.exec(card(ready({ draft: { ...ready().draft, ...split } })))!.slice(1);
+  assert.deepEqual(poolPrice({ curve_bps: 8_194, pool_bps: 1_556 }), ["<dd>", "Same"]);
+  assert.deepEqual(poolPrice({ curve_bps: 8_194, pool_bps: 1_400 }), ["<dd>", "11% higher"]);
+  assert.deepEqual(poolPrice({ curve_bps: 8_000, pool_bps: 1_750 }), ['<dd data-tone="warn">', "13% lower"]);
 });
 
 test("post-quantum is a toggle on the card, and names what launching costs either way", () => {
@@ -230,7 +238,7 @@ test("waiting for default amounts never asks for a graduation correction", () =>
   assert.ok(issuesOf(pending).length > 0, "publishing still requires valid amounts");
 });
 
-test("a failed allocation name lookup on blur stays quiet until validation", async t => {
+test("a failed allocation name lookup on blur stays quiet until validation, and a name with an @ is never looked up", async t => {
   const { installTestDom } = await import("../../../../test/fixtures/social/test-dom.ts");
   const { document } = installTestDom();
   const { act } = await import("react");
@@ -242,8 +250,8 @@ test("a failed allocation name lookup on blur stays quiet until validation", asy
   const root = createRoot(host);
   t.after(async () => { await act(async () => root.unmount()); host.remove(); });
   const base = ready({ recipientOpen: true });
-  const draft = { ...base.draft, fee_recipients: [{ label: "Team", address: "missing.sui", bps: 100 }] };
-  const render = (reviewed: boolean) => act(async () => {
+  const render = (reviewed: boolean, address = "missing.sui") => act(async () => {
+    const draft = { ...base.draft, fee_recipients: [{ label: "Team", address, bps: 100 }] };
     const state = { ...base, draft, reviewed };
     root.render(<LaunchFixture state={state} onLogo={() => undefined} />);
   });
@@ -256,6 +264,12 @@ test("a failed allocation name lookup on blur stays quiet until validation", asy
   await render(true);
   assert.equal(input.getAttribute("aria-invalid"), "true");
   assert.match(host.textContent!, /no wallet address/);
+
+  await render(true, "@missing");
+  await act(async () => { input.focus(); input.blur(); });
+  assert.equal(input.getAttribute("aria-invalid"), "true");
+  assert.match(host.textContent!, /Use a 0x address or name\.sui/);
+  assert.equal(lookup.mock.calls.length, 1, "a name with an @ is never looked up");
 });
 
 test("a fee split over the whole fee is marked, not silently accepted", () => {
@@ -408,6 +422,9 @@ test("first-buy progress is only shown for a positive buy and valid target", () 
   const base = ready({ logoUrl: null });
   const draft = { ...base.draft, first_buy: 1 };
   assert.match(text(card({ ...base, draft })), /0\.1% of target/);
+  const share = (first_buy: number) => text(card({ ...base, draft: { ...draft, first_buy, graduation_target: 1_000 } })).match(/First buy (.*?target)/)?.[1];
+  assert.deepEqual([0.5, 25, 999.9, 1_000, 10_603].map(share), ["&lt;0.1% of target", "2.5% of target", "99% of target", "100% of target", "Over target"],
+    "short enough for half a line on a phone, and never rounded up to a full raise");
   assert.doesNotMatch(text(card({ ...base, draft: { ...draft, graduation_target: 0 } })), /% of target/);
   assert.doesNotMatch(text(card(base)), /% of target/);
 });
@@ -416,7 +433,7 @@ test("a fee error does not invent a first-buy error", () => {
   const broken = ready({ draft: { ...ready().draft, creator_fee_bps: 9_000, first_buy: 1 }, reviewed: true });
   const messages = issuesOf(broken).map((issue) => issue.message);
   assert.ok(messages.some((message) => /Make the shares add up to 100%/.test(message)), "the fees are wrong");
-  assert.ok(!messages.some((message) => /first buy cannot execute/.test(message)), "and the first buy is not");
+  assert.ok(!messages.some((message) => /first buy can't go through/.test(message)), "and the first buy is not");
   assert.match(text(card(broken)), /Fix the fees to launch/);
 });
 

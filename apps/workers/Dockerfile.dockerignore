@@ -8,8 +8,6 @@
 !apps/workers/
 !packages/core/package.json
 !packages/core/src/
-!packages/server/assets/mission-control/fonts/
-!packages/server/assets/telegram/
 !vendor/next-eslint-glob/
 !vendor/zod-v3/
 !scripts/register-runtime-types.mjs

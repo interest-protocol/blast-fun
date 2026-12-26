@@ -13,10 +13,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import {
-  KitButton,
-  KitButtonLink,
-} from "#web/components/blast-ui/kit/KitButton";
+import { KitButton } from "#web/components/blast-ui/kit/KitButton";
 import { DisclosureButton } from "#web/components/blast-ui/kit/DisclosureButton";
 import { FieldBox, FieldBoxInput } from "#web/components/blast-ui/kit/Field";
 import { KitPopover, KitPopoverNote, KitPopoverTrigger } from "#web/components/blast-ui/kit/KitPopover";
@@ -34,23 +31,26 @@ import type {
   HomeTraderHolding,
   HomeTradersPage,
 } from "@blast/core/modules/social/contracts/home.ts";
-import type { SmartMoneyPage } from "@blast/core/modules/social/contracts/smart-money.ts";
-import { FIRST_BOARD, traders, accountScores, boardInterval, type BoardQuery } from "./feed";
-import { accountPage } from "./trade-cache";
+import type { HomeTraderResults } from "@blast/core/modules/social/contracts/trader-results.ts";
+import { FIRST_BOARD, traders, accountResults, boardInterval, type BoardQuery } from "./feed";
 import {
   SCORE_LABEL,
   accountOf,
   accountPlayer,
   noHoldings,
+  resultsNow,
   shownHoldings,
   pnlAsOf,
   leaderOf,
   tied,
   money,
   compactPnl,
+  type CoinNow,
+  type ResultsNow,
 } from "./scores";
 import { Helmet, StageLights } from "./art";
-import { History, HistorySkeleton } from "./trades";
+import { CantLoad, History, HistorySkeleton } from "./trades";
+import { tone } from "./tone.ts";
 import { Effects, Fireworks } from "./effects";
 import { Collapse } from "#web/components/blast-ui/Collapse";
 import {
@@ -77,21 +77,25 @@ const SEARCH_DEBOUNCE_MS = 300;
 const SEARCH_MAX_LENGTH = 128;
 const PILE = 3;
 
-type LoadAccount = typeof accountScores;
+type LoadAccount = typeof accountResults;
+/** The prices of the coins the opened account holds. The page that draws the board reads them. */
+export type LiveCoins = Readonly<{
+  watch: (coins: readonly Readonly<{ coinType: string; symbol: string }>[]) => void;
+  now: (coinType: string) => CoinNow | undefined;
+  pending: boolean;
+}>;
+const NO_PRICES: LiveCoins = { watch: () => {}, now: () => undefined, pending: false };
+
 type Actions = {
   select: (t: HomeTrader) => void;
   warm: (t: HomeTrader) => void;
 };
 type Select = Actions & { selected?: HomeTrader };
+/** The opened account's figure at the prices now; the board's own until its results are read. */
+type OpenedFigure = { openedPnl?: string };
 
 const count = (n: number) => n.toLocaleString("en-US");
 const holdingKey = (h: HomeTraderHolding) => h.launch_id ?? h.presale_id!;
-function tone(value: string | null) {
-  if (value === null) return styles.unknown;
-  const n = Number(value);
-  return n > 0 ? styles.gain : n < 0 ? styles.loss : undefined;
-}
-
 function Pnl({ value }: { value: string | null }) {
   return (
     <strong
@@ -142,7 +146,7 @@ function RankText({
   );
 }
 
-function HoldingMark({ h, size }: { h: HomeTraderHolding; size: 18 | 28 }) {
+function HoldingMark({ h }: { h: HomeTraderHolding }) {
   return (
     <CoinMark
       coin={{
@@ -151,7 +155,7 @@ function HoldingMark({ h, size }: { h: HomeTraderHolding; size: 18 | 28 }) {
         symbol: h.symbol,
         coinType: h.coin_type,
       }}
-      size={size}
+      size={18}
     />
   );
 }
@@ -165,7 +169,7 @@ function TopHoldings({ t }: { t: HomeTrader }) {
     <span className={styles.holdings}>
       <span className={styles.pile} aria-hidden="true">
         {held.slice(0, PILE).map((h) => (
-          <HoldingMark key={holdingKey(h)} h={h} size={18} />
+          <HoldingMark key={holdingKey(h)} h={h} />
         ))}
       </span>
       <Ticker symbol={held[0]!.symbol} />
@@ -200,9 +204,10 @@ function Podium({
   rows,
   clockMs,
   selected,
+  openedPnl,
   select,
   warm,
-}: Select & {
+}: Select & OpenedFigure & {
   top: readonly HomeTrader[];
   rows: readonly HomeTrader[];
   clockMs: number;
@@ -242,6 +247,7 @@ function Podium({
                   </span>
                   <div className={styles.podiumName}>
                     <Face
+                      name={account.name}
                       callsign={account.callsign}
                       avatarUrl={account.avatarUrl}
                     />
@@ -249,7 +255,7 @@ function Podium({
                       {account.name}
                     </b>
                   </div>
-                  <Pnl value={t.portfolio.pnl_usd} />
+                  <Pnl value={(open && openedPnl) || t.portfolio.pnl_usd} />
                   <span className={styles.count}>
                     <AsOf t={t} clockMs={clockMs} />
                   </span>
@@ -300,141 +306,78 @@ function FollowHeight({
   );
 }
 
-type AccountRead =
-  | { status: "loading" }
-  | { status: "failed" }
-  | { status: "ready"; page: SmartMoneyPage };
+/** An opened account's results. Null while no lists are kept for it, undefined when the read failed. */
+type AccountRead = Readonly<{ callsign: string; results: HomeTraderResults | null | undefined }>;
 
-/**
- * An account's closed trades, wins first, across the wallets it shares. The
- * read that opens it is the first page of wins. Without closed trades, the
- * account's holdings and a link to its profile.
- */
-function AccountDetail({
-  t,
-  load,
-  clockMs,
-}: {
-  t: HomeTrader;
-  load: LoadAccount;
-  clockMs: number;
-}) {
-  const callsign = accountOf(t).callsign;
-  const [read, update] = useState<AccountRead>({ status: "loading" });
+/** Reads the opened account's results, and again with each refresh of the board. A refresh without an answer or without lists keeps the last ones. */
+function useAccountResults(callsign: string | null | undefined, clockMs: number, load: LoadAccount) {
+  const [read, set] = useState<AccountRead>();
   const [attempt, retry] = useState(0);
-  const [gone, drop] = useState(false);
-  const withdrawn = useCallback(() => drop(true), []);
   useEffect(() => {
     if (!callsign) return;
     const ctrl = new AbortController();
-    load(callsign, ctrl.signal)
-      .then((page) => {
-        if (!ctrl.signal.aborted)
-          update({ status: "ready", page: accountPage(callsign, page) });
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted) update({ status: "failed" });
-      });
+    const show = (results: AccountRead["results"]) => {
+      if (!ctrl.signal.aborted)
+        set((prev) => (!results && prev?.callsign === callsign && prev.results ? prev : { callsign, results }));
+    };
+    load(callsign, ctrl.signal).then(show, () => show(undefined));
     return () => ctrl.abort();
-  }, [callsign, attempt, load]);
-  const page = read.status === "ready" ? read.page : undefined;
-  const player = useMemo(
-    () =>
-      page && !gone ? accountPlayer(t, page.wallets, clockMs) : undefined,
-    [page, gone, t, clockMs],
-  );
-
-  let body: ReactNode;
-  if (callsign && read.status === "loading") {
-    body = <HistorySkeleton />;
-  } else if (callsign && read.status === "failed") {
-    body = (
-      <EmptyState
-        role="alert"
-        title="Can’t load trades"
-        compact
-        action={
-          <KitButton
-            onClick={() => {
-              update({ status: "loading" });
-              retry((i) => i + 1);
-            }}
-          >
-            Try again
-          </KitButton>
-        }
-      />
-    );
-  } else {
-    body =
-      page && player && player.wins + player.losses > 0 ? (
-        <History
-          key={player.callsign}
-          p={player}
-          checkpoint={page.checkpoint}
-          initial={{ wins: page }}
-          onWithdrawn={withdrawn}
-        />
-      ) : (
-        <AccountHoldings t={t} />
-      );
-  }
-  return (
-    <div className={styles.account}>
-      {body}
-      {/* The list leaves out a coin that also paid the account rewards, or that it sent on. The total counts it. */}
-      <p className={styles.listNote}>
-        The total counts every sale. Some may not be listed here.
-      </p>
-    </div>
-  );
+  }, [callsign, clockMs, attempt, load]);
+  const again = useCallback(() => {
+    set(undefined);
+    retry((i) => i + 1);
+  }, []);
+  return { read, again };
 }
 
-function AccountHoldings({ t }: { t: HomeTrader }) {
-  const account = accountOf(t);
-  const held = shownHoldings(t);
-  return (
-    <section
-      className={styles.accountHoldings}
-      aria-label={"Holdings of " + account.name}
-    >
-      {held.length > 0 && (
-        <>
-          <h2>Top holdings</h2>
-          <ul>
-            {held.map((h) => (
-              <li key={holdingKey(h)}>
-                <HoldingMark h={h} size={28} />
-                <Ticker symbol={h.symbol} />
-                <span className={styles.value}>
-                  {money(h.value_usd, false)}
-                </span>
-                <Pnl value={h.pnl_usd} />
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <p className={styles.note}>
-        <span>No closed trades to show</span>
-        {account.path && (
-          <KitButtonLink size="sm" href={account.path}>
-            View profile
-          </KitButtonLink>
-        )}
-      </p>
-    </section>
-  );
+/** What an account's figure is made of: its wins, its losses and the coins it still holds. */
+function AccountDetail({
+  t,
+  read,
+  now,
+  live,
+  again,
+  clockMs,
+}: {
+  t: HomeTrader;
+  read: AccountRead | undefined;
+  now: ResultsNow | null | undefined;
+  live: LiveCoins;
+  again: () => void;
+  clockMs: number;
+}) {
+  const player = useMemo(() => accountPlayer(t, clockMs), [t, clockMs]);
+  const held = read?.results?.holding.coins;
+  const { watch, pending } = live;
+  useEffect(() => {
+    if (!held) return;
+    watch(held.map((coin) => ({ coinType: coin.coin_type, symbol: coin.symbol })));
+    return () => watch([]);
+  }, [held, watch]);
+
+  let body: ReactNode;
+  if (player && !read) body = <HistorySkeleton />;
+  else if (player && read?.results === undefined) body = <CantLoad again={again} />;
+  else if (player && now) body = <History key={player.callsign} p={player} results={now} pending={pending} />;
+  else {
+    body = (
+      <EmptyState compact title="Trades aren’t ready yet">
+        They show here once this account’s total is up to date.
+      </EmptyState>
+    );
+  }
+  return <div className={styles.account}>{body}</div>;
 }
 
 function Row({
   t,
   tie,
   open,
+  openedPnl,
   clockMs,
   select,
   warm,
-}: Actions & { t: HomeTrader; tie: boolean; open: boolean; clockMs: number }) {
+}: Actions & OpenedFigure & { t: HomeTrader; tie: boolean; open: boolean; clockMs: number }) {
   const account = accountOf(t);
   return (
     <li
@@ -446,7 +389,7 @@ function Row({
         <RankText rank={t.rank} tie={tie} />
       </b>
       <div className={styles.identity}>
-        <Face callsign={account.callsign} avatarUrl={account.avatarUrl} />
+        <Face name={account.name} callsign={account.callsign} avatarUrl={account.avatarUrl} />
         <div>
           <b title={account.name}>{account.name}</b>
           {account.handle && (
@@ -458,7 +401,7 @@ function Row({
         <TopHoldings t={t} />
       </div>
       <div className={styles.score}>
-        <Pnl value={t.portfolio.pnl_usd} />
+        <Pnl value={(open && openedPnl) || t.portfolio.pnl_usd} />
         <AsOf t={t} clockMs={clockMs} />
       </div>
       <DisclosureButton
@@ -490,10 +433,11 @@ function AccountList({
   shown,
   panel,
   selected,
+  openedPnl,
   select,
   warm,
   clockMs,
-}: Select & {
+}: Select & OpenedFigure & {
   table: readonly HomeTrader[];
   rows: readonly HomeTrader[];
   shown: HomeTrader | undefined;
@@ -513,6 +457,7 @@ function AccountList({
         t={t}
         tie={tied(t, rows)}
         open={selected === t}
+        openedPnl={openedPnl}
         clockMs={clockMs}
         select={select}
         warm={warm}
@@ -549,10 +494,12 @@ function Standings({
   select,
   warm,
   loadAccount,
+  live,
 }: Select & {
   data: HomeTradersPage;
   podium: boolean;
   loadAccount: LoadAccount;
+  live: LiveCoins;
 }) {
   const rows = data.traders;
   const places = podiumPlaces(rows, podium);
@@ -563,6 +510,10 @@ function Standings({
   const [lastKey, remember] = useState(selected?.key);
   if (selected && selected.key !== lastKey) remember(selected.key);
   const shown = selected ?? rows.find((t) => t.key === lastKey);
+  const { read, again } = useAccountResults(selected && accountOf(selected).callsign, data.clock_ms, loadAccount);
+  const own = shown && read?.callsign === accountOf(shown).callsign ? read : undefined;
+  const now = own?.results && resultsNow(own.results, live.now);
+  const openedPnl = now?.pnlUsd;
   // Keep the same disclosure mounted across podium switches and rank changes;
   // a list item itself inside the list, so the list holds only items.
   const panel = (As: "li" | "div") => (
@@ -573,7 +524,10 @@ function Standings({
             <AccountDetail
               key={shown.key}
               t={shown}
-              load={loadAccount}
+              read={own}
+              now={now}
+              live={live}
+              again={again}
               clockMs={data.clock_ms}
             />
           </FollowHeight>
@@ -585,14 +539,14 @@ function Standings({
     <div className={styles.board}>
       {top.length > 0 && (
         <Podium
-          {...{ top, rows, selected, select, warm }}
+          {...{ top, rows, selected, openedPnl, select, warm }}
           clockMs={data.clock_ms}
         />
       )}
       {(table.length > 0 || shown) && (
         <div className={styles.split}>
           <AccountList
-            {...{ table, rows, shown, panel, selected, select, warm }}
+            {...{ table, rows, shown, panel, selected, openedPnl, select, warm }}
             clockMs={data.clock_ms}
           />
         </div>
@@ -734,6 +688,7 @@ function Body({
   turn: (page: number) => void;
   podium: boolean;
   loadAccount: LoadAccount;
+  live: LiveCoins;
 }) {
   if (error)
     return (
@@ -786,11 +741,13 @@ function boardView(draft: string, query: BoardQuery, loaded?: Loaded, failedQuer
 
 export function Leaderboard({
   load = traders,
-  loadAccount = accountScores,
+  loadAccount = accountResults,
+  live = NO_PRICES,
   last,
 }: {
   load?: typeof traders;
   loadAccount?: LoadAccount;
+  live?: LiveCoins;
   /** The first page as last read. It stays on screen, with its own time, while the page is read again. */
   last?: HomeTradersPage;
 }) {
@@ -921,7 +878,7 @@ export function Leaderboard({
         )}
         <Body
           {...{ data, current, error, clearSearch, turn }}
-          {...{ podium, selected, select, warm, loadAccount }}
+          {...{ podium, selected, select, warm, loadAccount, live }}
           retry={again}
         />
       </div>

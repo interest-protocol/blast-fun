@@ -17,8 +17,8 @@
 .board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1rem; }
 /* Do now with nothing beside it takes the whole line, and so does a last group with nothing beside it. */
 .board > :last-child:nth-child(odd), .board > [data-group="do"]:not(:has(+ [data-group="you"])) { grid-column: 1 / -1; }
-.board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ :last-child { grid-column: auto; }
-.board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ :last-child:nth-child(even) { grid-column: 1 / -1; }
+.board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ [data-group]:last-child { grid-column: auto; }
+.board > [data-group="do"]:not(:has(+ [data-group="you"])) ~ [data-group]:last-child:nth-child(even) { grid-column: 1 / -1; }
 .opened { margin-block-end: 1.75rem; }
 
 .heading { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-block-size: 2rem; margin-block-end: .5rem; }
@@ -29,7 +29,11 @@
 [data-blast-ui] .all.all { margin-inline-end: -.5rem; padding-inline: .5rem; gap: .25rem; font-size: .875rem; color: var(--ink-2); }
 .all::after { content: ""; position: absolute; inset: -.375rem 0; }
 
-[data-blast-ui] .do.do { inline-size: 5rem; padding-inline: 0; gap: .25rem; }
+/* The button stands where it stood when a line comes under it. */
+.older { display: grid; justify-items: center; gap: .25rem; padding-block: .5rem; }
+.older > p { margin: 0; font-size: .8125rem; line-height: 1.25rem; color: var(--muted); }
+
+[data-blast-ui] .do.do { inline-size: 4.5rem; padding-inline: 0; gap: .25rem; }
 [data-blast-ui] .bolt.bolt { color: var(--pink-ink); }
 .bolt[data-short] { opacity: .6; }
 .invites { display: grid; place-items: center; border-radius: var(--rd-m); background: var(--board-tint-8); color: var(--ink-2); }

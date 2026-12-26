@@ -2,7 +2,8 @@ import { createContext } from "react";
 import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
 import { compactFigure, numberDecimal, readableUsd } from "#web/lib/market-format.ts";
 import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
-import { clearsMinimum, hiddenKey, type MinTradeSize } from "./marker-filter.ts";
+import { clearsMinimum, type MinTradeSize } from "./marker-filter.ts";
+import { dollarsNow } from "./people-bubbles.ts";
 import type { TradeLevel } from "./trade-levels.ts";
 
 /** What a marker's card needs to print a fill: the quote coin, both coins' decimals, and USD rates. */
@@ -30,11 +31,7 @@ export type TradeFigures = Readonly<{ usd: number | null; quote: string | null; 
 export function tradeFigures(quote: bigint | null | undefined, meme: bigint | null | undefined, usd: number | null | undefined, units: MarkerUnits): TradeFigures {
   const { quoteDecimals, memeDecimals, tradeUsd, circulating, quoteSymbol } = units;
   const amount = quote != null && quote > 0n && quoteDecimals !== null ? compactFigure(quote.toString(), quoteDecimals) : null;
-  let dollars = usd ?? null;
-  if (dollars === null && quote != null && quoteDecimals !== null && tradeUsd) {
-    const value = Number(shiftDecimal(quote.toString(), -quoteDecimals)) * Number(tradeUsd);
-    dollars = Number.isFinite(value) ? value : null;
-  }
+  const dollars = usd ?? dollarsNow(quote, quoteDecimals, tradeUsd);
   const cap = dollars && meme && memeDecimals !== null && circulating
     ? readableUsd(numberDecimal(dollars / Number(shiftDecimal(meme.toString(), -memeDecimals)) * circulating)) : null;
   return { usd: dollars, quote: amount ? `${amount} ${quoteSymbol}`.trim() : null, cap };
@@ -67,17 +64,17 @@ export function attachTraders(levels: readonly TradeLevel[], rows: readonly Acti
 }
 
 /**
- * The marks that clear the size filter, each with its card figures, and the keys of the fills left off. A level whose
- * marks were all hidden keeps its average line: the size filter thins markers, not averages.
+ * The marks that clear the size filter, each with its card figures, and whether any fill was left off. A level whose
+ * marks were all hidden keeps its average: the size filter thins markers, not what the menu says.
  */
 export function sizedLevels(levels: readonly TradeLevel[], min: MinTradeSize, units: MarkerUnits) {
-  const hidden: string[] = [];
+  let hidden = false;
   const shown = levels.map(level => !level.marks?.length ? level : {
     ...level,
     marks: level.marks.flatMap((mark): Mark[] => {
       const detail = tradeFigures(mark.quote, mark.meme, mark.usd, units);
       if (clearsMinimum({ usd: detail.usd, side: level.side }, min)) return [{ ...mark, detail }];
-      hidden.push(hiddenKey(mark.timestampMs, level.side, mark.meme));
+      hidden = true;
       return [];
     }),
   });

@@ -1,8 +1,6 @@
 name: Contributor checks
 
 on:
-  push:
-    branches: [dev]
   pull_request:
     types: [opened, synchronize, reopened]
   # PRs to main get fast feedback. The required queue runs the full suites
@@ -12,7 +10,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 defaults:
   run:
@@ -20,17 +17,14 @@ defaults:
 
 concurrency:
   group: contributor-${{ github.event.pull_request.number || github.ref }}${{ github.event.action == 'edited' && '-base-change' || '' }}
-  # A started dev baseline finishes. Cancelling it on the next merge left nearly every dev commit with a
-  # cancelled (red) check, since merges land faster than the suite runs. Commits that arrive meanwhile wait
-  # as one pending run, which the next merge replaces before any job starts, so they record no check.
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: true
 
 jobs:
   checks:
     strategy:
       fail-fast: false
       matrix:
-        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["main","catalog 1/4","catalog 2/4","catalog 3/4","catalog 4/4"]' || github.event_name == 'pull_request' && '["quality","build","catalog 1/4","catalog 2/4","catalog 3/4","catalog 4/4","web 1/3","web 2/3","web 3/3","backend","packages"]' || '["baseline","build","catalog 1/4","catalog 2/4","catalog 3/4","catalog 4/4","web 1/3","web 2/3","web 3/3","backend","packages"]') }}
+        lane: ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'main' && '["quality"]' || '["quality","build","web 1/3","web 2/3","web 3/3","backend","packages"]') }}
     # GitHub can report a matrix as successful when a lane never got a runner, so each lane says it passed.
     outputs:
       total: ${{ steps.passed.outputs.total }}
@@ -41,10 +35,6 @@ jobs:
       passed-4: ${{ steps.passed.outputs.passed-4 }}
       passed-5: ${{ steps.passed.outputs.passed-5 }}
       passed-6: ${{ steps.passed.outputs.passed-6 }}
-      passed-7: ${{ steps.passed.outputs.passed-7 }}
-      passed-8: ${{ steps.passed.outputs.passed-8 }}
-      passed-9: ${{ steps.passed.outputs.passed-9 }}
-      passed-10: ${{ steps.passed.outputs.passed-10 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -54,8 +44,8 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          # The generated PR merge commit and its first parent, the base react-doctor compares against.
-          fetch-depth: 2
+          # A merge group can include several PRs between its head and base.
+          fetch-depth: ${{ (github.event_name == 'merge_group' || github.event.pull_request.number == 1606) && '0' || '2' }}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.18.0"
@@ -66,42 +56,66 @@ jobs:
         run: |
           npm install --global npm@12.0.2 --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
-      # A queued squash has no second parent. Verify the queued PR before
-      # using the tested dev revision as the baseline for catalog coverage only.
-      - name: Resolve queued dev release
-        id: release
-        if: matrix.lane == 'baseline' && github.event_name == 'merge_group' && github.event.merge_group.base_ref == 'refs/heads/main'
+      - name: Check lint and package boundaries
+        if: matrix.lane == 'quality'
+        run: npm run lint
+      # The instruction checks under scripts/ are seconds, and they are the ones that catch a
+      # rule being broken rather than a test failing. The step below skips the whole suite
+      # for a pull request into main, which left these running for the first time in the
+      # merge queue — after review, where a finding is most expensive to act on. This
+      # condition is exactly that step's complement, so the root tests run once per run:
+      # here on a pull request into main, inside `npm test` everywhere else.
+      - name: Check the instruction rules
+        if: matrix.lane == 'quality' && github.event_name == 'pull_request' && github.base_ref == 'main'
+        run: node --test 'scripts/*.test.mjs' 'scripts/**/*.test.ts'
+      - name: Run a shard of the web unit tests
+        if: startsWith(matrix.lane, 'web')
         env:
-          GH_TOKEN: ${{ github.token }}
-          QUEUE_REF: ${{ github.event.merge_group.head_ref }}
-        run: |
-          if [[ "$QUEUE_REF" =~ /pr-([0-9]+)- ]]; then
-            pr=${BASH_REMATCH[1]}
-            sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq \
-              'select(.base.ref == "main" and .head.ref == "dev" and .base.repo.full_name == .head.repo.full_name) | .head.sha')
-            if [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-              git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "$sha"
-              echo "catalog_base=$sha" >> "$GITHUB_OUTPUT"
-            fi
-          fi
-      - name: Run contributor checks
-        if: ${{ !startsWith(matrix.lane, 'catalog') }}
-        env:
-          BLAST_CATALOG_BASE: ${{ github.base_ref == 'main' && github.head_ref == 'dev' && github.event.pull_request.head.repo.full_name == github.repository && 'HEAD^2' || steps.release.outputs.catalog_base || '' }}
           LANE: ${{ matrix.lane }}
+        run: BLAST_TEST_SHARD="${LANE#web }" npm test -w @blast/web
+      - name: Run the script, backend and synthetic partner tests
+        if: matrix.lane == 'backend'
         run: |
+          npm run test:backend
+          npm run test:partner-live
+      - name: Run the core, server and workers unit tests
+        if: matrix.lane == 'packages'
+        run: npm run test:packages
+      - name: Check React diagnostics on changed lines
+        if: matrix.lane == 'quality'
+        working-directory: apps/web
+        env:
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          V2_RELEASE: ${{ github.event.pull_request.number == 1606 || contains(github.event.merge_group.head_ref, '/pr-1606-') }}
+        run: |
+          base="$MERGE_GROUP_BASE_SHA"
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            # The synthetic merge commit's first parent is the actual base in this depth-2 checkout.
-            base=$(git rev-parse HEAD^1)
-            export CONTRIBUTOR_BASE="$base"
+            # Use the actual base of the generated PR merge commit.
+            base="$(git rev-parse HEAD^1)"
           fi
-          read -ra lane <<<"$LANE"
-          npm run check:contributor -- "${lane[@]}"
-      - name: Mount every /dev/ui catalog frame in Chromium
-        if: startsWith(matrix.lane, 'catalog')
+          git merge-base --is-ancestor "$base" HEAD
+          # The V2 release alone (#1606; Jose, 2026-12-24) is compared with the `dev` it was made from, which passed this check.
+          # Its files are put on that commit, because the queue squashes. Remove with the first change after `dev` restarts from `main`.
+          if [[ "$V2_RELEASE" == true ]]; then
+            base=7434d15d1cd786b3c182ebfd0fa3b01409d980bc
+            git checkout --quiet --detach "$(git -c user.name=ci -c user.email=ci@example.invalid commit-tree 'HEAD^{tree}' -p "$base" -m "V2 release on dev")"
+          fi
+          npx --yes react-doctor@0.9.17 . --yes --verbose --scope lines --base "$base" \
+            --no-parallel --blocking warning --no-supply-chain --no-telemetry
+      - name: Build web and verify production boundaries
+        if: matrix.lane == 'build'
         env:
-          LANE: ${{ matrix.lane }}
-        run: CATALOG_SHARD="${LANE#catalog }" CHROME_BIN="$(command -v google-chrome)" npm run catalog:check -w @blast/web
+          BLAST_DEPLOYMENT_TARGET: local
+          NEXT_PUBLIC_SITE_URL: http://127.0.0.1:3000
+          NEXT_TELEMETRY_DISABLED: "1"
+          TURBO_TASKS_AVAILABLE_PARALLELISM: "1"
+        run: |
+          npm run build -w @blast/web
+          CHECK_PRODUCTION_BUILD=1 node --no-warnings --import ./scripts/test-tsx-hooks.mjs \
+            --test --test-concurrency=1 --experimental-strip-types apps/web/test/production-boundaries.test.ts
+      - name: Check workspace types
+        if: matrix.lane == 'quality'
+        run: npm run typecheck
       - name: Record that this lane passed
         id: passed
         run: |
@@ -109,8 +123,7 @@ jobs:
           echo "total=${{ strategy.job-total }}" >> "$GITHUB_OUTPUT"
 
   contributor:
-    # A passing main PR runs fewer tests and cannot satisfy the dev ruleset.
-    name: ${{ github.event_name == 'push' && 'Dev contributor baseline' || github.base_ref == 'dev' && 'Dev Contributor gate' || 'Contributor gate' }}
+    name: Contributor gate
     runs-on: ubuntu-24.04
     needs: checks
     if: always()

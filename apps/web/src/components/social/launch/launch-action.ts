@@ -66,8 +66,8 @@ export function launchWait(state: LaunchState, payment: LaunchPayment, issues: r
   return visibleIssues(state, issues).length < issues.length ? "Loading starting amounts" : "Updating draft";
 }
 
-/** What the button's short reason leaves out: why no swap covers the payment, or the code of a balance that did not load. */
+/** What the button's short reason leaves out: why no swap covers the payment, or whose fault a balance that did not load is. */
 export function paymentDetail({ failed, refusal, refusalWhy }: LaunchPayment, amountsHidden: boolean): string | null {
   if (refusal) return amountsHidden ? refusalWhy : refusal;
-  return failed?.retry ? diagnosticMessage("", { code: failed.code, requestId: failed.requestId }) : null;
+  return failed?.retry ? diagnosticMessage("Something went wrong on our side.", { code: failed.code, requestId: failed.requestId }) : null;
 }

@@ -2,7 +2,7 @@
  * The Home read plus its live state, as the Home blocks draw a coin. Phone and desktop share the
  * field names (`PhoneCoin`, `DesktopCoin`); the desktop row also copies the full `address`.
  */
-import { communityMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import type { AppHomeCoin, AppHomeColumn } from "@blast/core/modules/social/contracts/app-home.ts";
 import { HOME_WINDOW_MS as WINDOW_MS, volumeWindowStartMs, type HomeTrendingWindow } from "@blast/core/modules/social/contracts/home.ts";
 import { isMigratorVenue } from "@blast/core/modules/launchpad-contract/venues.ts";
@@ -19,11 +19,14 @@ import type { RecentHolderChange } from "#web/components/blast-ui/blocks/home/ho
 import type { CoinActivityView } from "#web/components/blast-ui/blocks/home/CoinActivity.tsx";
 import type { CoinCreator, CoinStats } from "#web/components/blast-ui/blocks/home/coin-stats.ts";
 import type { Standouts } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
+import type { QuickSellControl } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
+import { sameCoin, writtenCoin } from "#web/components/blast-ui/blocks/home/same-coin.ts";
 
 import { homeCoinHref, homeCoinKey, raiseFigures, rankVolume, SPOKEN_WINDOW, usdText, usdVolumeText } from "../coin-home/home-model.ts";
 import type { CompactCoin } from "../coin-home/use-home-rank.ts";
 import { recentVolumeOf, type TapeTrades, type Trail } from "./app-home-live.ts";
 import { changeText, PHONE_FILTER_KEYS, type LaneChoice, type LiveFigures } from "./app-home-model.ts";
+import type { RowBuy } from "./phone-home-model.ts";
 import type { RankedTrendingCoin } from "./use-trending-page.ts";
 import { coinStatsOf, creatorView, type WindowTrades } from "./trader-stats.ts";
 
@@ -453,7 +456,9 @@ function tradeSidesView(row: AppHomeCoin, figures: LiveFigures): CoinActivityVie
   return { buys: shortQty(sides.buys), sells: shortQty(sides.sells), label: tradeSidesLabel(sides, window) };
 }
 
-function recentVolumeView(volume: LiveFigures["recentVolume"], nowMs: number): CoinActivityView["recentVolume"] {
+function recentVolumeView(volume: LiveFigures["recentVolume"], window: HomeTrendingWindow, nowMs: number): CoinActivityView["recentVolume"] {
+  // On the 5m window the coin's volume is this figure already.
+  if (window === "5m") return undefined;
   // The writer uses whole-minute buckets. A quiet or disconnected feed cannot refresh the observation.
   if (!volume?.usd || Number(volume.usd) < 0 || Math.abs(nowMs - volume.atMs) >= 60_000) return undefined;
   // A complete count of nothing is a reading, not a gap: a quiet five minutes shows $0, never "no reading yet".
@@ -555,7 +560,7 @@ function activityView(row: AppHomeCoin, figures: LiveFigures, nowMs: number, fir
   if (firstBuy) return { volume: figures.volume, firstBuy: true };
   return {
     volume: figures.volume,
-    recentVolume: recentVolumeView(figures.recentVolume, nowMs),
+    recentVolume: recentVolumeView(figures.recentVolume, figures.volume.window, nowMs),
     liquidity: poolLiquidityView(row),
     tradeSides: tradeSidesView(row, figures),
     ...previewStats(row, figures.volume.window),
@@ -576,6 +581,39 @@ function shownMarketCap(row: AppHomeCoin, figures: LiveFigures): string | null {
   const cap = marketCapOf(row, figures);
   const shown = cap === null ? null : readableUsdWhole(cap);
   return shown === null || shown === "\u2014" ? null : shown;
+}
+
+/** The live figures by what a row writes of them, as `writtenCoin` does for a drawn coin. */
+function writtenFigures(row: AppHomeCoin, figures: LiveFigures) {
+  return {
+    ...figures, asOfMs: null, priceUsd: figures.priceUsd && readableUsdPrice(figures.priceUsd),
+    marketCapUsd: shownMarketCap(row, figures),
+    changeBps: changeText(figures.changeBps), readChangeBps: changeText(figures.readChangeBps),
+  };
+}
+
+type LiveRow = Readonly<{ row: AppHomeCoin; figures: LiveFigures; quickSell?: QuickSellControl }>;
+
+/** Whether a live update leaves a row as it is drawn now, with the same press. */
+export function sameRow<Props extends LiveRow>(before: Props, after: Props): boolean {
+  return sameCoin({ ...before, figures: writtenFigures(before.row, before.figures) }, { ...after, figures: writtenFigures(after.row, after.figures) });
+}
+
+type WrittenRow = LiveRow & HomeCoinViewContext & Readonly<{ buy: RowBuy | null }>;
+
+/** What a row draws and does, without the data behind it: Home's clock and each new read carry newer times that no row writes. */
+function written<Props extends WrittenRow>({ row, figures, nowMs, trail, buy, ...props }: Props) {
+  const coin = homeCoinView(row, figures, { column: props.column, hot: props.hot, standout: props.standout, nowMs, trail });
+  const priced = buy?.action.coin;
+  return {
+    ...props, coin: writtenCoin(coin),
+    buy: buy && priced && { ...buy, action: { ...buy.action, coin: { ...priced, usd_price: priced.usd_price && readableUsdPrice(priced.usd_price) } } },
+  };
+}
+
+/** `sameRow` for a row that draws only its `homeCoinView` and its buy, and hands its data to nothing else. */
+export function sameWrittenRow<Props extends WrittenRow>(before: Props, after: Props): boolean {
+  return sameRow(before, after) || sameCoin(written(before), written(after));
 }
 
 /** A saved coin with a kept price and no market here (SUI): the read names no venue, so it has no cap, volume or trades. */
@@ -655,8 +693,7 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
     age: row.launched_ms === null ? null : ago(row.launched_ms, nowMs),
     links: linksView(row.links),
     hot,
-    ...communityMarks(row.coin_type),
-    verified: row.verified_team === true,
+    ...coinMarks(row.coin_type, row.verified_team),
     ...(row.post_quantum ? { postQuantum: row.post_quantum } : {}),
     ...(presale ? { presale } : {}),
     // Commits are not trades: a sale has no volume or trade count until its pool opens.
@@ -674,13 +711,16 @@ export function homeCoinView(row: AppHomeCoin, figures: LiveFigures, { column, h
  * coin ("$7.3K" of "$10K" for USDC, "1.2K SUI" for SUI; short of its target it never reads as there),
  * its backers and its clock. Null for any other coin, and for a sale once it migrated (then it is a coin).
  */
-export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "sale" | "quote">, nowMs: number): SaleRaise | null {
+export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "sale" | "quote" | "allowlisted">, nowMs: number): SaleRaise | null {
   if (row.presale_id === null || row.lifecycle === "migrated" || !row.sale) return null;
   const { raised, target } = raiseFigures(row);
   if (raised === null || target === null) return null;
   // The amount and its coin stay on one line.
   const joined = (figure: string) => figure.replace(" ", "\u00a0");
-  return { raised: joined(raised), target: joined(target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs) };
+  return {
+    raised: joined(raised), target: joined(target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs),
+    ...(row.allowlisted === undefined ? {} : { allowlisted: row.allowlisted }),
+  };
 }
 
 /** Where a presale is in time, in the place of a coin's age: "Upcoming", "Opens in 3h", "6h left", "Funded", "Ended". */
@@ -733,11 +773,10 @@ export function rankedHomeCoinView(row: RankedTrendingCoin, nowMs: number): Home
     young: false,
     links: {},
     hot: false,
-    ...communityMarks(row.coin_type),
-    verified: false,
+    ...coinMarks(row.coin_type),
     activity: {
       volume: rankVolume(row.metrics, window),
-      recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), nowMs),
+      recentVolume: recentVolumeView(recentVolumeOf(row.metrics.volume_5m), window, nowMs),
       trades: trades === null ? undefined : { text: shortQty(trades), label: tradeCountLabel(trades, window) },
       tradeSides: sides && {
         buys: shortQty(sides.buys),

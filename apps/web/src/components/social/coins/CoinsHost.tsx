@@ -36,7 +36,7 @@ import { walletSessionSigner } from "./signers-model";
 import { blastWalletSigner } from "../commit/commit-signers";
 import { fetchListedTradeCoins, fetchTradeCoins, presaleCoinView } from "./swap-client";
 import { encodeTradeAction, tradableCoinView, tradeOpening, type TradeAction } from "./swap-model";
-import { clearWithdrawReceipt, saveWithdrawReceipt, withdrawAttempt, type WithdrawAttempt } from "./withdraw-attempt";
+import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, withdrawAttempt, type SendReservation, type WithdrawAttempt } from "./withdraw-attempt";
 import { runWithdraw } from "./withdraw-flow";
 import { refreshWalletCoinBalance } from "./use-wallet-coin-balance";
 import { readWalletOnce, rereadCancelled } from "./wallet-read";
@@ -64,7 +64,7 @@ function initialCoinState(sale: SocialPresaleDetail["presale"] | undefined, trad
     inline: sale !== undefined || trade !== undefined,
     draftOwner: sale?.presale_id ?? trade?.coin.coin_type,
     first: opening?.screen ?? { kind: "dep" } as const,
-    coins: opening?.action ? [tradableCoinView(opening.action.coin)] : [],
+    coins: opening ? [tradableCoinView(opening.action.coin)] : [],
   };
 }
 
@@ -316,26 +316,30 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     const key = `${viewer.sessionIdentity ?? ""}|${signer.address}|${ask.coin.coinType}|${ask.atoms}|${ask.recipient}`;
     const current = withdrawAttempt(key, attempt.current);
     attempt.current = current;
-    const rememberDigest = (digest: string) => {
-      current.digest = digest;
-      saveWithdrawReceipt(key, { requestId: current.requestId, digest });
-    };
+    const rememberDigest = (digest: string | null, reservation?: SendReservation) => rememberWithdrawDigest(current, digest, reservation);
     const releaseAttempt = () => {
       clearWithdrawReceipt(key);
       if (attempt.current === current) attempt.current = null;
     };
-    if (!current.digest && !await beforeTransaction("Withdraw", signal)) return false;
-    if (client.current === null) client.current = mainnet();
-    const result = await runWithdraw(
-      {
-        api: { ...api, signal: accountSwitchSignal },
-        client: client.current,
-        signer,
-        knownDigest: current.digest,
-        onDigest: rememberDigest,
-      },
-      { requestId: current.requestId, coinType: ask.coin.coinType, atoms: ask.atoms, recipient: ask.recipient },
-    );
+    const result = await sendOnce(current, async () => {
+      if (!current.digest && !await beforeTransaction("Withdraw", signal)) return false;
+      if (client.current === null) client.current = mainnet();
+      return runWithdraw(
+        {
+          api: { ...api, signal: accountSwitchSignal },
+          client: client.current,
+          signer,
+          knownDigest: current.digest,
+          reservation: current.reservation,
+          onDigest: rememberDigest,
+        },
+        { requestId: current.requestId, coinType: ask.coin.coinType, atoms: ask.atoms, recipient: ask.recipient },
+      );
+    });
+    if (!result) {
+      if (result === null) toast(STILL_SENDING, { tone: "neutral" });
+      return false;
+    }
     if (result.status === "pending") {
       rememberDigest(result.digest);
       withdrawToast(toast, ask, result);
@@ -344,8 +348,8 @@ export function CoinsHost({ inlineSale, inlineTrade, opening, active = true }: R
     }
     if (result.status === "failed") {
       withdrawToast(toast, ask, result);
-      if (result.digest) {
-        // It reached Sui: whatever happened, the balances may have changed.
+      if (result.digest || result.neverSent) {
+        // It reached Sui, so the balances may have changed, or it never will: the next press is a new withdrawal.
         balances.changed();
         releaseAttempt();
       } else if (result.balanceChanged) {

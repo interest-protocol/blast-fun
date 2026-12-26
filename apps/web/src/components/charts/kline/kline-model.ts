@@ -14,7 +14,7 @@ export type { Bar } from "./candle-bars.ts";
  */
 export function klineBars(sources: readonly DrawnSeries[], memeDecimals: number | null, quoteDecimals: number | null, quoteUsd: string | null, interval?: CandleInterval): readonly Bar[] {
   const bars = barReader(memeDecimals, quoteDecimals, interval)(sources);
-  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1) : bars;
+  return quoteUsd ? dollarBars(bars, Number(quoteUsd), 1, interval ?? "1m") : bars;
 }
 
 /** The chart fills at most this many of the newest buckets; older quiet buckets stay out. */
@@ -131,7 +131,7 @@ export function foldTrade(bars: readonly Bar[], interval: CandleInterval, { time
   const start = candleBucketStart(interval, timestampMs);
   const last = bars.at(-1);
   if (last && start < last.timestamp) return null;
-  const dollars = rate && { rate, trades: 1 };
+  const dollars = rate && { rate, trades: 1, closing: rate };
   if (last && start === last.timestamp) return joinBars(last, { ...flatBar(start, price), volume, ...dollars });
   const open = last?.close ?? price;
   return { timestamp: start, open, high: Math.max(open, price), low: Math.min(open, price), close: price, volume, ...dollars };
@@ -244,13 +244,26 @@ type AxisSpan = Readonly<{ from: number; to: number; range: number; realFrom: nu
 export function steadyAxisRange<T extends AxisSpan>(range: T): T {
   const middle = (range.from + range.to) / 2;
   const least = Math.abs(middle) * MIN_AXIS_SHARE;
-  if (!(least > 0) || range.range >= least) return range;
-  const from = middle - least / 2, to = middle + least / 2;
-  return { ...range, from, to, range: least, realFrom: from, realTo: to, realRange: least, displayFrom: from, displayTo: to, displayRange: least };
+  return !(least > 0) || range.range >= least ? range : spanFrom(range, middle - least / 2, middle + least / 2);
 }
 
-/** Bars may widen to this px when few, so a coin only hours old still spreads across the plot. */
-const FEW_BARS_SPACE = 64;
+function spanFrom<T extends AxisSpan>(axis: T, from: number, to: number): T {
+  const range = to - from;
+  return { ...axis, from, to, range, realFrom: from, realTo: to, realRange: range, displayFrom: from, displayTo: to, displayRange: range };
+}
+
+/** The price axis over `range`, widened to hold the price now when no bar in view reaches it. */
+export function axisWith<T extends AxisSpan>(range: T, now: number | null): T {
+  return now === null || onAxis(range, now) ? range : spanFrom(range, Math.min(range.from, now), Math.max(range.to, now));
+}
+
+export const onAxis = (range: Pick<AxisSpan, "from" | "to">, value: number) => value >= range.from && value <= range.to;
+
+/**
+ * Bars may widen to this px when few, so a coin only hours old still spreads across the plot. KLineCharts takes at most
+ * 50 (`barSpaceLimit.max`) and ignores more, which would leave its own 10 px and a young coin's candles in a corner.
+ */
+export const FEW_BARS_SPACE = 48;
 
 /**
  * Bar spacing and right offset (px) that show `count` bars in a `plot` px wide price pane. Many bars fill it, newest

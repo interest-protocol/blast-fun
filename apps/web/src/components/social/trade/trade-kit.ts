@@ -2,6 +2,7 @@ import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { SocialTradeQuote, SocialTradeQuoteRequest, TradeFeeRequired } from "@blast/core/web/contracts/trades.ts";
 
 import type { TradePhase } from "../trades/trade-flow";
+import type { BatchDependencies } from "./batch-send";
 import type { TradeRouteFinder } from "./trade-estimate";
 import type { TradeQuoteAnswer } from "./trade-quotes";
 
@@ -41,11 +42,11 @@ export type TradeSendInput = Readonly<{
   canSubmit?: () => boolean;
   /** Keep a status read available to the caller if the submitted transaction is still pending. */
   trackPending?: boolean;
-  /** Home presents its own receipt after send returns. */
-  receiptToast?: "caller";
 }>;
 
 export type TradeSettlement = "confirmed" | "failed" | "pending";
+/** `gone`: its time is over and Sui does not know it, so nobody can say more. */
+export type TradeLook = TradeSettlement | "gone";
 
 export type TradeSendResult =
   /** Filled: the toast is up; `title` is its words, for the surface's live region. */
@@ -69,4 +70,6 @@ export type TradeKit = Readonly<{
   wallet: () => Promise<SocialWallet | null>;
   /** One trade, through the one trade path. */
   send: (input: TradeSendInput) => Promise<TradeSendResult>;
+  /** What sends many trades as one transaction (`batch-send.ts`), for the account signed in now, or why it may not. */
+  batch: () => Promise<BatchDependencies | Readonly<{ refused: string }>>;
 }>;

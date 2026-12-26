@@ -2,6 +2,7 @@
 
 import { uiSlots } from "#web/components/blast-ui/control-classes.ts";
 import { ButtonBase } from "#web/components/blast-ui/ButtonBase.tsx";
+import { idleCode } from "#web/components/blast-ui/idle-code.ts";
 import { isEnterSubmit } from "#web/lib/ime-enter.ts";
 import { scheduleDelay } from "#web/lib/schedule-delay.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
@@ -22,7 +23,7 @@ import { useQueries } from "@tanstack/react-query";
 
 import { px, signPct, personName, shortAddress } from "@blast/core/web/format.ts";
 import { ClockIcon, CloseIcon, HelmetMark, SearchIcon, VerifiedBadge } from "#web/components/blast-ui/Icons.tsx";
-import { VERIFIED_MARK_LABEL } from "#web/components/blast-ui/kit/Tag.tsx";
+import { verifiedText } from "#web/components/blast-ui/verified-text.ts";
 import { CoinVerifiedMark } from "#web/components/blast-ui/CoinVerifiedMark.tsx";
 import { Sheet, SheetClose, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
 import { isSearchShortcut } from "#web/components/blast-ui/nav.ts";
@@ -33,6 +34,7 @@ import { PersonAvatar } from "#web/components/social/PersonAvatar.tsx";
 import { ArtworkMark } from "#web/components/blast-ui/ArtworkMark.tsx";
 import { PHASE_LABEL } from "@blast/core/modules/presale/presentation.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
+import { coinMarks } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { normalizeSearchQuery, type SocialSearchResponse } from "@blast/core/web/contracts/search.ts";
 import type { SocialTradeCoin } from "@blast/core/web/contracts/trades.ts";
 import type { SocialPriceHistory } from "@blast/core/web/contracts/prices.ts";
@@ -56,7 +58,6 @@ import {
   searchEmptyTitle,
   searchGroups,
   searchHref,
-  isVerifiedCommunity,
   type SearchCoin,
   type SearchGroup,
   type SearchRow,
@@ -147,29 +148,32 @@ function coinSearchDetails(coin: SearchCoin) {
   return coin.price === null ? coin.symbol : `${coin.symbol} · ${px(coin.price)}`;
 }
 
+const searchMarks = (coin: SearchCoin) => coinMarks(coin.coinType ?? "", coin.verifiedTeam);
+
 function postQuantumCoinOptionLabel(coin: SearchCoin) {
   return [
     coin.name,
     coinSearchDetails(coin),
     coin.marketCap ? `Market cap ${coin.marketCap}` : null,
-    isVerifiedCommunity(coin.coinType) ? "Verified community" : coin.verifiedTeam ? VERIFIED_MARK_LABEL : null,
+    verifiedText(searchMarks(coin)),
     COIN_POST_QUANTUM_LABEL,
     coin.changePct === null ? null : signPct(coin.changePct),
   ].filter(Boolean).join(", ");
 }
 
 function CoinRowBody({ coin }: Readonly<{ coin: SearchCoin }>) {
+  const marks = searchMarks(coin);
   return (
     <>
       {coin.presaleId ? (
-        <ArtworkMark coinType={coin.coinType} src={coin.iconUrl} fallbackId={coin.presaleId} size={34} />
+        <ArtworkMark coinType={coin.coinType} symbol={coin.symbol} src={coin.iconUrl} fallbackId={coin.presaleId} size={34} />
       ) : (
-        <CoinMark coin={{ key: coin.key, coinType: coin.coinType, iconUrl: coin.iconUrl, round: true }} />
+        <CoinMark coin={{ key: coin.key, coinType: coin.coinType, symbol: coin.symbol, iconUrl: coin.iconUrl, round: true }} />
       )}
       <span className={styles.t}>
         <b>
           <span className="nm">{coin.name}</span>
-          <CoinIdentityMarks coinName={coin.name} verified={coin.verifiedTeam} community={isVerifiedCommunity(coin.coinType)} postQuantum={coin.postQuantum} />
+          <CoinIdentityMarks coinName={coin.name} verified={marks.verified} community={marks.verifiedCommunity} postQuantum={coin.postQuantum} />
         </b>
         <span>{coinSearchDetails(coin)}</span>
       </span>
@@ -247,10 +251,14 @@ function searchLabels(topic: string | undefined) {
   return { title: "Search", placeholder: "Coins, presales, people" };
 }
 
-const RailSearch = lazy(() => import("../app-home/search/RailSearch.tsx"));
+const loadRailSearch = () => import("../app-home/search/RailSearch.tsx");
+const LateRailSearch = lazy(loadRailSearch);
+let loadedRailSearch: Awaited<ReturnType<typeof loadRailSearch>>["default"] | undefined;
+/** Its code only, ahead of the first press. A failed load is asked for again by the press. */
+const warmRailSearch = () => void loadRailSearch().then((code) => { loadedRailSearch = code.default; }, () => undefined);
 
 export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
-  const [rail, setRail] = useState<{ opener: HTMLElement | null } | null>(null);
+  const [rail, setRail] = useState<{ opener: HTMLElement | null; RailSearch: typeof LateRailSearch | NonNullable<typeof loadedRailSearch> } | null>(null);
   const viewer = useSocialViewer();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -265,13 +273,16 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   const results = useRef<HTMLDivElement>(null);
   const ids = useId();
 
+  useEffect(() => trading === undefined ? undefined : idleCode(warmRailSearch), [trading]);
+
   const [topic, setTopic] = useState<string>();
   const peopleOnly = topic === "people";
   const markets = topic === "markets";
   const labels = searchLabels(topic);
   useShellAction("openSearch", (next) => {
     if (!next && trading !== undefined) {
-      setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null });
+      // Loaded code skips `lazy`: React holds back what a lazy part draws late for 300 ms, even when its code is here.
+      setRail({ opener: document.activeElement instanceof HTMLElement ? document.activeElement : null, RailSearch: loadedRailSearch ?? LateRailSearch });
       return;
     }
     setTopic(next);
@@ -400,7 +411,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
     if (row.kind === "presale") {
       return (
         <Link key={row.key} {...common} href={searchHref(row)} onClick={() => pick(row)}>
-          <ArtworkMark coinType={row.presale.coin_type} src={row.presale.icon_url} fallbackId={row.presale.presale_id} size={34} />
+          <ArtworkMark coinType={row.presale.coin_type} symbol={row.presale.symbol} src={row.presale.icon_url} fallbackId={row.presale.presale_id} size={34} />
           <span className={styles.t}>
             <b>
               <span className="nm">{row.presale.name}</span>
@@ -447,7 +458,7 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
   );
 
   if (rail) return <Suspense fallback={<span className="sr" role="status">Opening search…</span>}>
-    <RailSearch trading={!!trading} opener={rail.opener} onClosed={() => setRail(null)} />
+    <rail.RailSearch trading={!!trading} opener={rail.opener} onClosed={() => setRail(null)} />
   </Suspense>;
   return (
     <Sheet
@@ -473,7 +484,9 @@ export function SearchSheet({ trading }: Readonly<{ trading?: boolean }>) {
           aria-expanded={groups.length > 0}
           aria-keyshortcuts="/"
           aria-label="Search"
+          autoCapitalize="none"
           autoComplete="off"
+          autoCorrect="off"
           className={styles.field}
           enterKeyHint="go"
           onChange={(event) => {

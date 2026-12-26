@@ -1,7 +1,7 @@
 import type { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 import type { MoneyFlight, Place, Point } from "#web/components/blast-feel/money-flight.ts";
-import { ownTrades, TRADE_COIN, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
-import { tradeWords } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { pressedTrades, TRADE_COIN, type OwnTrade } from "#web/components/blast-feel/trade-show.ts";
+import { BUY_MODE_COIN, tradeWords } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
 import { PAY_COIN_ICON, type PayCoin } from "#web/components/blast-ui/coin-brand.ts";
 
 /** Whatever draws a coin's picture: a tile, the art of a card or a post, a mark. */
@@ -16,14 +16,25 @@ function middleOf(element: Element, box: Element): Point | null {
   return seen && (box.contains(seen) || seen.contains(box)) ? middle : null;
 }
 
-/** The picture of a coin that shows its trades, or its whole box where it has none. Of two, the one under the mouse. */
-export function coinPlace(coin: string): Place | null {
-  const boxes = [...document.querySelectorAll(`[${TRADE_COIN}="${CSS.escape(coin)}"]`)];
-  const box = boxes.find((each) => each.matches(":hover")) ?? boxes.at(-1);
-  if (!box) return null;
+const boxesOf = (coin: string) => [...document.querySelectorAll(`[${TRADE_COIN}="${CSS.escape(coin)}"]`)];
+
+/** The picture in a coin's box, or the whole box where it has none. */
+function pictureIn(box: Element): Place {
   // The words over the coin bring a picture of their own, and leave with it.
   const picture = [...box.querySelectorAll(PICTURE)].find((each) => !each.closest("[data-buy-mode-face]")) ?? box;
   return () => middleOf(picture, box);
+}
+
+/** The picture of a coin that shows its trades. Of two, the one under the mouse. */
+export function coinPlace(coin: string): Place | null {
+  const boxes = boxesOf(coin);
+  const box = boxes.find((each) => each.matches(":hover")) ?? boxes.at(-1);
+  return box ? pictureIn(box) : null;
+}
+
+/** Whether the trader can read a trade of this coin on the coin itself now, as in Blast mode: "Buying 2 SUI", "Bought 2 SUI". */
+export function coinTellsTrade(coin: string): boolean {
+  return boxesOf(coin).some((box) => box.hasAttribute(BUY_MODE_COIN) && pictureIn(box)() !== null);
 }
 
 /**
@@ -72,12 +83,12 @@ async function fly(scope: FeelScope, trade: OwnTrade): Promise<void> {
 
 /** Shows the money of every trade that begins, between the balance and the coin, until the returned function is called. */
 export function flyTrades(scopeNow: () => FeelScope | null): () => void {
-  return ownTrades.subscribe((trades, before) => {
+  return pressedTrades.subscribe((trades, before) => {
     const scope = scopeNow();
     if (!scope) return;
-    for (const [key, trade] of trades) {
+    for (const [id, trade] of trades) {
       // Without its picture show a trade is still a trade.
-      if (trade.id !== before.get(key)?.id) fly(scope, trade).catch(() => undefined);
+      if (!before.has(id)) fly(scope, trade).catch(() => undefined);
     }
   });
 }

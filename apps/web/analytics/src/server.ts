@@ -6,7 +6,7 @@ try {
   const port = Number(rawPort);
   if (!/^[0-9]+$/.test(rawPort) || port < 1 || port > 65535)
     throw new Error("Invalid port");
-  const { handler, close } = createDashboard(process.env);
+  const { handler } = createDashboard(process.env);
   const server = createServer(
     { maxHeaderSize: 8192, requestTimeout: 10_000, headersTimeout: 5000 },
     handler,
@@ -15,7 +15,6 @@ try {
   server.maxConnections = 64;
   server.on("error", () => {
     console.error("Analytics dashboard could not start");
-    void close();
     process.exitCode = 1;
   });
   server.listen(
@@ -25,11 +24,11 @@ try {
   for (const signal of ["SIGTERM", "SIGINT"])
     process.once(signal, () => {
       server.close(() => {
-        void close().finally(() => process.exit(0));
+        process.exit(0);
       });
       setTimeout(() => {
         server.closeAllConnections();
-        void close().finally(() => process.exit(0));
+        process.exit(0);
       }, 5000).unref();
     });
 } catch {

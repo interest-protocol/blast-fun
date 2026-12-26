@@ -4,12 +4,18 @@ import test, { type TestContext } from "node:test";
 
 import { CoinTradeRequest, CoinTradeResume, type TradeSideRequest } from "./coin-trade-visibility.ts";
 import { queryKeys } from "#web/lib/query/keys.ts";
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import { answers, early, presses } from "../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import type { WithdrawResult } from "./withdraw-flow.ts";
+import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
+import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
 import { installTestDom, isOff, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 
 const { document, window } = installTestDom();
 window.reducedMotion = true;
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { ToastRoute } = await import("#web/components/blast-ui/Toasts.tsx");
 const { ShellActionsProvider, useShellActions } = await import("#web/components/blast-ui/shell-actions.tsx");
 const { SocialViewerProvider } = await import("../SignInGate.tsx");
 const { FeedOverlaysProvider } = await import("../feed-ui/shell-bridge.tsx");
@@ -18,20 +24,28 @@ const { fixtureDetail } = await import("../../../../../../packages/core/test/fix
 const { saveSignInDraft } = await import("../sign-in-draft.ts");
 const { CoinsHost, DEPOSIT_POLL_MS } = await import("./CoinsHost.tsx");
 const { CoinsOverlay } = await import("./CoinsOverlay.tsx");
+const { BridgeProvider } = await import("../bridge/bridge-context.tsx");
+const { SocialAccountContext } = await import("../use-social-account.ts");
+const { WalletHost } = await import("../app-home/wallet/WalletHost.tsx");
+const { closeWallet, openWallet } = await import("../app-home/wallet/wallet-store.ts");
 const { FIXTURE_COINS, FIXTURE_WALLET_ADDRESS, DEFAULT_SWAP_MODE } = await import("../../../../test/fixtures/social/coins/coins-fixture-model.ts");
 const { fixtureQuote } = await import("../../../../test/fixtures/social/coins/swap-fixture.ts");
 const { SWAP_SUCCESS_MS } = await import("./SwapForm.tsx");
+const { encodeTradeAction } = await import("./swap-model.ts");
 
 const detail = fixtureDetail("kstl");
 const sale = detail.presale;
 
 const WAL = { coin_type: "0x356a26eb9e012a68958082340d4c4116e7f55615cf27affcff209cf0ae544f59::wal::WAL", symbol: "WAL", name: "Walrus", decimals: 9, icon_url: null, usd_price: null, presale_id: null };
 
+/** Pays with USDC, as every Buy opened from the shell does. */
+const BUY_SUI = encodeTradeAction({ side: "buy", coin: { coin_type: SUI_COIN_TYPE, symbol: "SUI", name: "Sui", decimals: 9, icon_url: null, usd_price: null, presale_id: null } });
+
 const graduated = { side: "buy" as const, coin: { coin_type: "0x123::graduated::GRAD", name: "Graduated", symbol: "GRAD", decimals: 9, icon_url: null, usd_price: null, presale_id: null } };
 
 function EntryPoints({ inline = false, resume }: Readonly<{ resume?: () => void; inline?: boolean | "graduated" }>) {
   const run = useShellActions();
-  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade")}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><ButtonBase onClick={() => run("openCoin", sale.presale_id)}>{sale.symbol}</ButtonBase><CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
+  return <><ButtonBase onClick={() => run("openFund")}>Header Fund</ButtonBase><ButtonBase onClick={() => run("openTrade", BUY_SUI)}>Header Swap</ButtonBase><ButtonBase onClick={() => run("openCoin", WAL.coin_type)}>Search WAL</ButtonBase><ButtonBase onClick={() => run("openCoin", sale.presale_id)}>{sale.symbol}</ButtonBase><CoinsOverlay />{inline ? <section data-inline-trade=""><CoinsHost active={!resume} {...(inline === "graduated" ? { inlineTrade: graduated } : { inlineSale: sale })} /></section> : null}</>;
 }
 
 function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getInputAtoms: () => bigint | undefined) {
@@ -53,8 +67,9 @@ function walletResponse(walletCardCoins: typeof FIXTURE_COINS | undefined, getIn
 }
 
 async function mount(t: TestContext, {
-  resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token",
+  resume, failCoin = false, tradeStatus = "traded", inline = false, walletCardCoins, inputAtoms, getAccessToken = async () => "test-access-token", onToast = () => undefined,
 }: Readonly<{
+  onToast?: (title: string) => void;
   getAccessToken?: () => Promise<string | null>;
   resume?: () => void;
   failCoin?: boolean;
@@ -89,8 +104,8 @@ async function mount(t: TestContext, {
     container.remove();
     globalThis.fetch = originalFetch;
   });
-  const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }) };
-  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><EntryPoints inline={inline} resume={request ? undefined : resume} /></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
+  const tradeKit = { signedIn: true, signIn: () => undefined, wallet: async () => null, quote: async () => ({ status: "error" as const }), send: async () => ({ status: tradeStatus, title: "Trade result", digest: null }), batch: async () => ({ refused: "fixture" }) };
+  const render = (request: TradeSideRequest | null) => act(async () => root.render(withQueryClient(client, <CoinTradeRequest value={request}><ShellActionsProvider><SocialViewerProvider signedIn getAccessToken={getAccessToken}><FeedOverlaysProvider value={{ tradeKit }}><CoinTradeResume value={request ? null : resume ?? null}><ToastRoute show={onToast}><EntryPoints inline={inline} resume={request ? undefined : resume} /></ToastRoute></CoinTradeResume></FeedOverlaysProvider></SocialViewerProvider></ShellActionsProvider></CoinTradeRequest>)));
   await render(null);
   const click = async (label: string, selector = "button") => {
     const button = [...document.querySelectorAll<HTMLButtonElement>(selector)].find((element) => element.textContent.startsWith(label) || element.getAttribute("aria-label")?.startsWith(label));
@@ -136,9 +151,8 @@ for (const status of ["traded", "pending"] as const) {
     await h.click("Header Swap");
     const input = document.querySelector<HTMLInputElement>('[data-coin-focus]')!;
     await act(async () => { setInputValue(input, "100"); input.dispatchEvent(testEvent("input")); });
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 320)); });
     const button = document.querySelector<HTMLButtonElement>("[data-trade]")!;
-    assert.equal(isOff(button), false);
+    await waitFor(() => !isOff(button), "the quote turns the button on");
     await act(async () => button.click());
     await act(async () => settleQueries(h.client));
     if (status === "traded") {
@@ -375,3 +389,131 @@ test("a graduated page's wallet read that the sign-in clear cancels reads again 
   assert.doesNotMatch(panel(), /could not load/);
   assert.equal(document.querySelector('[data-inline-trade] [role="alert"]'), null);
 });
+
+const dialogButton = '[role="dialog"] button';
+
+/** The wallet sheet's own Withdraw: "1 SUI to a friend" typed. */
+async function sheetWithdrawal(t: TestContext) {
+  const toasts: string[] = [];
+  const { click } = await mount(t, { walletCardCoins: FIXTURE_COINS.slice(0, 2), onToast: (title) => { toasts.push(title); } });
+  const type = async (selector: string, text: string) => {
+    const input = document.querySelector<HTMLInputElement>(`[role="dialog"] ${selector}`)!;
+    await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
+  };
+  const fill = async () => {
+    await click("Header Fund");
+    await click("Withdraw", dialogButton);
+    await waitFor(() => [...document.querySelectorAll(dialogButton)].some((button) => button.textContent.startsWith("SUI")), "SUI in the withdrawal picker", 3_000);
+    await click("SUI", dialogButton);
+    await type('input[inputmode="decimal"]', "1");
+    await type('input[id$="-to"]', `0x${"b".repeat(64)}`);
+  };
+  const button = () => [...document.querySelectorAll<HTMLButtonElement>(dialogButton)].findLast((each) => each.textContent.startsWith("Withdraw")) ?? null;
+  const press = async () => {
+    await waitFor(() => !isOff(button()), "the Withdraw button");
+    await act(async () => button()!.click());
+  };
+  const said = () => toasts.join(" ");
+  return { fill, press, said, close: () => click("Close", dialogButton) };
+}
+
+test("a withdrawal that was never sent is let go, so the next press is a new one", async (t) => {
+  const { fill, press } = await sheetWithdrawal(t);
+  await fill();
+  const before = presses.length;
+  for (const count of [1, 2]) {
+    await press();
+    await waitFor(() => presses.length === before + count, `press ${count}`);
+  }
+  const [first, second] = presses.slice(before);
+  assert.equal(second!.knownDigest, null);
+  assert.notEqual(second!.requestId, first!.requestId);
+});
+
+const STILL_SENDING = /Your earlier withdrawal is still being sent, so nothing new was sent\./;
+const SENT: WithdrawResult = { status: "sent", digest: "4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi", transfer: null };
+
+/** The next send hangs before it has a digest, until the returned function ends it. */
+function hangNextSend(t: TestContext) {
+  const answer = Promise.withResolvers<WithdrawResult>();
+  answers.push(() => answer.promise);
+  early.on = true;
+  t.after(() => { early.on = false; });
+  return () => act(async () => answer.resolve(SENT));
+}
+
+test("the wallet sheet never sends a withdrawal beside itself, also closed and opened again", async (t) => {
+  const { close, fill, press, said } = await sheetWithdrawal(t);
+  const end = hangNextSend(t);
+  await fill();
+  const before = presses.length;
+  await press();
+  await waitFor(() => presses.length === before + 1, "the first one");
+  await close();
+  await fill();
+  await press();
+  await waitFor(() => presses.length > before + 1 || STILL_SENDING.test(said()), "an answer to the second press");
+  assert.equal(presses.length, before + 1, "nothing was sent beside the first");
+  await end();
+  answers.push(() => SENT);
+  await fill();
+  await press();
+  await waitFor(() => presses.length === before + 2, "a new one, once the first has ended");
+});
+
+for (const from of ["the wallet sheet", "the wallet window"] as const) {
+  test(`a withdrawal on its way from ${from} is not sent beside itself from the other`, async (t) => {
+    const host = document.createElement("div");
+    host.setAttribute("data-blast-ui", "");
+    const root = createRoot(host);
+    // Before the sheet's own clean-up: the window opens in the sheet's page, so it has to leave first.
+    t.after(async () => {
+      await act(async () => closeWallet("sheet"));
+      await act(async () => root.unmount());
+      host.remove();
+    });
+    const sheet = await sheetWithdrawal(t);
+    document.body.appendChild(host);
+    await act(async () => root.render(withQueryClient(createTestQueryClient(),
+      <AppRouterContext value={{ push: () => undefined, prefetch: () => undefined } as unknown as AppRouterInstance}><PathnameContext value="/">
+        <SocialViewerProvider signedIn getAccessToken={async () => "test-access-token"}>
+          <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
+            <BridgeProvider enabled={false}><WalletHost frame="desktop" /></BridgeProvider>
+          </SocialAccountContext>
+        </SocialViewerProvider>
+      </PathnameContext></AppRouterContext>,
+    )));
+    const go = () => document.getElementById("ws-wd-go");
+    const window = {
+      fill: async () => {
+        await act(async () => openWallet("withdraw"));
+        const row = () => [...document.querySelectorAll<HTMLButtonElement>('ul[aria-label="Your coins"] button')].find((each) => each.getAttribute("aria-label")?.startsWith("SUI"));
+        await waitFor(row, "SUI in the wallet window");
+        await act(async () => row()!.click());
+        for (const [id, text] of [["ws-wd-amt", "1"], ["ws-wd-to", `0x${"b".repeat(64)}`]] as const) {
+          const input = document.getElementById(id) as HTMLInputElement;
+          await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
+        }
+      },
+      press: async () => {
+        await waitFor(() => go() && !isOff(go()), "the window's button");
+        await act(async () => go()!.click());
+      },
+      close: () => act(async () => closeWallet("sheet")),
+      said: () => document.getElementById("ws-wd-line")?.textContent ?? "",
+    };
+    const [first, second] = from === "the wallet sheet" ? [sheet, window] : [window, sheet];
+    const end = hangNextSend(t);
+    await first.fill();
+    const before = presses.length;
+    await first.press();
+    await waitFor(() => presses.length === before + 1, "the first one");
+    await first.close();
+    await second.fill();
+    await second.press();
+    await waitFor(() => presses.length > before + 1 || STILL_SENDING.test(second.said()), "an answer to the second press");
+    assert.equal(presses.length, before + 1, "nothing was sent beside the first");
+    await end();
+    await second.close();
+  });
+}

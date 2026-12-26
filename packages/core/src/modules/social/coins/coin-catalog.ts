@@ -23,6 +23,17 @@ const iconUrl = z.string().max(512).regex(/^(https:\/\/|\/blast-ui\/)/);
 const objectId = z.string().regex(/^0x[0-9a-f]{64}$/);
 const orderNumber = z.number().int().min(0).max(10_000);
 
+const usdCutoff = z.string().regex(/^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$/);
+
+/** What blast-infra's `whale` label means now: the settings its writer runs with. */
+const labelCutoffsSchema = z.object({
+  /** One trade of at least this many dollars, on a coin's curve. */
+  whale_curve_trade_usd: usdCutoff,
+  /** The same in a pool: a graduated or a listed coin. */
+  whale_pool_trade_usd: usdCutoff,
+}).readonly();
+export type LabelCutoffs = z.infer<typeof labelCutoffsSchema>;
+
 const listedPoolSchema = z.object({
   key: z.string().regex(MIGRATOR_POOL_KEY),
   quote_type: coinType,
@@ -63,6 +74,8 @@ export const listedCoinSchema = z.object({
   holders_tracked: z.boolean(),
   tracking_started_at_ms: z.number().int().positive().safe().nullable(),
   pools: z.array(listedPoolSchema).max(16).readonly(),
+  /** The same on every row. Only hints read it, so a value we cannot read is left out and never costs the list. */
+  label_cutoffs: labelCutoffsSchema.nullish().catch(undefined),
 }).readonly();
 export type ListedCoinRow = z.infer<typeof listedCoinSchema>;
 
@@ -365,6 +378,11 @@ export function installedCoinCatalog(): CoinCatalog | null {
   return rows === null ? null : installCoinCatalog(rows);
 }
 
+/** The sizes behind the Whale label, or undefined where the list does not say them. */
+export function labelCutoffs(): LabelCutoffs | undefined {
+  return installedCoinCatalog()?.rows[0]?.label_cutoffs ?? undefined;
+}
+
 /** Whether wrong coins were left out of this process's list. Such a list is never kept as a copy. */
 export const coinCatalogIsPartial = (): boolean => coinCatalogSlot.held?.partial ?? false;
 
@@ -412,6 +430,12 @@ export function indexedPoolCoin(coinType: string): ListedPoolCoin | undefined {
   return byWrittenType(coinCatalog().poolCoins, coinType);
 }
 
+/** Whether blast-infra counts this listed coin's holders. It answers none until it has read them all once. */
+export function countsHolders(coinType: string): boolean {
+  const coin = coreCoin(coinType);
+  return coin?.poolKey !== undefined && coin.holderCoverage === undefined;
+}
+
 function byWrittenType<Coin>(coins: ReadonlyMap<string, Coin>, type: string): Coin | undefined {
   const exact = coins.get(type);
   if (exact) return exact;
@@ -448,11 +472,20 @@ export function coinPriority(coinType: string): number {
 /** Pools with no Blast launch behind them: their chart names no V2 migration. */
 export const isStandalonePool = (poolKey: string): boolean => coinCatalog().poolKeys.has(poolKey);
 
-/** Community checks and external publication proofs belong to the exact mainnet type. */
-export function communityMarks(coinType: string) {
+/** What a screen shows beside a coin's name. An optional mark is left out, never set to a false value. */
+export type CoinMarks = Readonly<{ verified: boolean; verifiedCommunity?: true; postQuantum?: string }>;
+
+/**
+ * The one answer to "does this coin wear a check": our coin list's mark, or `verifiedTeam`, the server's word on a
+ * coin launched on Blast. Marks belong to the exact coin type, so a coin launched as "SUI" gets none of SUI's.
+ */
+export function coinMarks(coinType: string, verifiedTeam = false): CoinMarks {
   const coin = coreCoin(coinType);
-  if (!coin?.verifiedCommunity) return undefined;
-  return { verifiedCommunity: true as const, ...(coin.postQuantum !== undefined && { postQuantum: coin.postQuantum }) };
+  return {
+    verified: verifiedTeam || coin?.verifiedTeam === true,
+    ...(coin?.verifiedCommunity && { verifiedCommunity: true as const }),
+    ...(coin?.postQuantum !== undefined && { postQuantum: coin.postQuantum }),
+  };
 }
 
 /** Only a listed coin with a different on-chain spelling overrides supplied metadata. */
@@ -465,6 +498,40 @@ export function coinDisplayAlias(coinType: string): (ListedCoin & Readonly<{ onC
 export function coinNameMatches(coinType: string, name: string, lowerQuery: string): boolean {
   return name.toLowerCase().includes(lowerQuery) || !!coinDisplayAlias(coinType)?.onChainName.toLowerCase().includes(lowerQuery);
 }
+
+/** What each character reads as at a glance. A `$` reads both ways (`tickerReadings`). */
+const READS_AS: Readonly<Record<string, string>> = { l: "i", 1: "i", "|": "i", 0: "o", 5: "s", 3: "e", 4: "a", "@": "a", 8: "b", 7: "t" };
+
+/** `usdc`, `USDC.` and `U5DC` read as one ticker; a ticker with no letter or digit stays itself. */
+const tickerKey = (symbol: string) =>
+  symbol.normalize("NFKD").toLowerCase().replaceAll("vv", "w").replace(/[l1|053478@]/g, (character) => READS_AS[character]!).replace(/[^\p{L}\p{N}]/gu, "") || symbol;
+const byTicker = fromCatalog(({ coins }) => new Map(coins.map((coin) => [tickerKey(coin.symbol), coin])));
+
+/**
+ * `$` is a sign before a ticker (`$USDC`) or an S inside one (`$UI`, `U$DC`), and both in `$U$DC`, `$$UI` and `U$$DC`,
+ * also behind a dot or an emoji. No ticker starts with more than two S.
+ */
+const tickerReadings = (symbol: string) => {
+  const plain = symbol.normalize("NFKD").replace(/[^\p{L}\p{N}$]/gu, "");
+  const rest = plain.replace(/^\$+/, "").replaceAll("$", "s");
+  const signs = plain.length - rest.length;
+  const firstIsSign = plain.replace("$", "").replaceAll("$", "s");
+  return [symbol, firstIsSign, ...["", "s", "ss"].slice(0, signs + 1).map((start) => start + rest)];
+};
+
+/** The listed coin whose ticker an unlisted one wears: anybody can send a wallet a fake of it. */
+export const listedTwin = (coinType: string, symbol: string): ListedCoin | undefined =>
+  coreCoin(coinType) ? undefined : tickerReadings(symbol).map((reading) => byTicker().get(tickerKey(reading))).find(Boolean);
+
+/** An emoji, but not a boxed letter or a flag's (🆂, 🇸) or a sign made of letters (™): those read as a ticker. */
+const EMOJI = String.raw`(?![\u00a9\u00ae\u2122\u2139\u24c2\u{1f100}-\u{1f1ff}])\p{Extended_Pictographic}[\ufe0f\p{Emoji_Modifier}]?`;
+const PLAIN_TICKER = new RegExp(String.raw`^(?:[A-Za-z0-9$.\- ]|${EMOJI}(?:\u200d${EMOJI})*)*$`, "u");
+
+/**
+ * A character outside A to Z and 0 to 9, which no launch on Blast can have: a Cyrillic С, a boxed letter or a hidden one
+ * that turns the text around. No list of look-alikes is ever complete, so everything but an emoji and `$`, `.`, `-` counts.
+ */
+export const hasOddCharacter = (symbol: string): boolean => !PLAIN_TICKER.test(symbol);
 
 export function blastV1Coin(coinType: string): ListedCoin | undefined {
   const coin = coreCoin(coinType);

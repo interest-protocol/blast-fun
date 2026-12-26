@@ -73,6 +73,11 @@
     --quick-trade-height: 2.75rem;
   }
 
+  /* The height of a Buy on every row, so one that comes with a row's details moves no other Buy. */
+  .withBuy .coinTitle {
+    min-block-size: 2.75rem;
+  }
+
   :global([data-blast-ui]) .buyDock > :is(:global(.k-qbuy), [data-compact]) {
     min-block-size: 2.75rem;
     min-inline-size: 2.75rem;
@@ -266,14 +271,15 @@
 
 /* Rank, identity, trend, cap, selected change, second change, volume, holders,
    price, liquidity, trades and three trader stats. Give extra width to the
-   line and figures as well as the name. Empty variables remove a whole track. */
+   line and figures as well as the name. Empty variables remove a whole track.
+   Net is the widest stat: it holds an amount to the cent, as in +$156.65. */
 :global([data-blast-ui]) .withStats {
   --t-sp: minmax(6.5rem, 1.5fr);
   --t-c2: minmax(4.25rem, .8fr);
   --t-hold: minmax(4.5rem, .9fr);
   --t-price: minmax(6rem, 1fr);
   --t-liq: minmax(5rem, 1fr);
-  --t-st: repeat(3, minmax(3.75rem, .75fr));
+  --t-st: minmax(4.25rem, .85fr) minmax(3.75rem, .75fr) minmax(3.25rem, .65fr);
 }
 :global([data-blast-ui]) .withStats.noLiq { --t-liq: ; }
 
@@ -297,7 +303,8 @@
   :global([data-blast-ui]) .withStats.byPrice { --t-liq: ; }
   :global([data-blast-ui]) .withStats.byPrice :global(.tr-liq) { display: none; }
 }
-@container (740px < width <= 1120px) {
+/* The second change gives a coin its name back on a 1280 px laptop, which showed four letters of it. */
+@container (740px < width <= 1180px) {
   :global([data-blast-ui]) .withStats { --t-c2: ; }
   :global([data-blast-ui]) .withStats.withStats.withStats :global(.tr-c2) { display: none; }
 }
@@ -326,8 +333,8 @@
 /* Net and Dev give the coin its name and ticker back, which a 900 px window cut to a letter. They stay while
    the list is sorted by one of them, so its arrow is there to see and to undo. */
 @container (740px < width <= 860px) {
-  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) { --t-st: minmax(3.75rem, .75fr); }
-  :global([data-blast-ui]) .withStats:not(:has(.sideStat[aria-sort$="scending"])) :is(.sideStat, .old[data-side]) { display: none; }
+  :global([data-blast-ui]) .withStats:not(.bySideStat) { --t-st: minmax(3.75rem, .75fr); }
+  :global([data-blast-ui]) .withStats:not(.bySideStat) :is(.sideStat, .old[data-side]) { display: none; }
 }
 /* A narrow desktop list keeps the selected change beside the cap. */
 @container (640px < width <= 740px) {
@@ -359,6 +366,9 @@
 .old { flex: none; color: var(--muted); font-size: .75rem; font-weight: 400; }
 .old::before { content: "· "; }
 
+/* The ticker says which coin it is, so the byline count's "+7 in 5m" gives way to it. */
+.withStats .inlineHolders [data-holder-change] { display: none; }
+
 /* The creator on the row's second line, as on the card: ball, name, and the copy control for a wallet. */
 .withStats .coinSub { display: flex; align-items: center; gap: .5rem; min-inline-size: 0; white-space: nowrap; }
 .withStats .identity { flex: 0 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -369,8 +379,8 @@
 @container (width <= 840px) {
   .otherMove { display: inline; }
 }
-/* The trader-stat table hides that column from 1120px down (above), so it speaks the move there too. */
-@container (width <= 1120px) {
+/* The trader-stat table hides that column from 1180px down (above), so it speaks the move there too. */
+@container (width <= 1180px) {
   .withStats .otherMove { display: inline; }
 }
 

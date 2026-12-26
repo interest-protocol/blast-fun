@@ -1,10 +1,10 @@
 // Web files no route can open. A screen that is unhooked but left behind still passes lint and tests, so it gets
 // copied from, restyled and reviewed as if traders saw it. `node scripts/unreachable-ui.mjs` lists them.
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { git } from "./eslint/git-env.mjs";
 
 const NEXT_FILE = /^src\/app\/(?!(?:.*\/)?_)(?:.*\/)?(?:(?:page|layout|route|template|default|error|global-error|not-found|loading|sitemap|robots|manifest)|(?:opengraph-image|twitter-image|icon|apple-icon)\d*)\.[jt]sx?$/;
 const OTHER_ENTRY = /^(?:src\/(?:proxy|instrumentation|instrumentation-client)\.ts|next\.config\.[mc]?[jt]s|(?:scripts|analytics|loadtest)\/.*)$/;
@@ -22,6 +22,10 @@ export const KEPT = new Set([
   "src/components/blast-ui/spacing-scale.ts",
   // The saved-layout route still validates old Blast mode layouts; its codec's tests drive it through this store.
   "src/components/social/blast-mode/workspace/model.ts",
+  // The Trade page's market read, proven by its test for every kind of coin; the page that opens it is the next pull request, which removes this line.
+  "src/components/launchpad/trade/trade-market.ts",
+  // Only the Competitions pages drew it. They are off the site for now (Jose, 2026-12-25) and come back from keep/competitions.
+  "src/components/blast-ui/ShellAvatar.tsx",
 ]);
 
 const isEntry = (file) => (NEXT_FILE.test(file) || OTHER_ENTRY.test(file)) && !TEST.test(file) && !CATALOG.test(file);
@@ -147,7 +151,7 @@ export function inspectUi(sources, kept = KEPT) {
 
 export function webSources() {
   const web = fileURLToPath(new URL("../apps/web/", import.meta.url));
-  const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "--deduplicate"], { cwd: web, encoding: "utf8", maxBuffer: 1 << 28 }).split("\n");
+  const files = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"], { cwd: web, maxBuffer: 1 << 28 }).split("\0");
   const sources = new Map();
   for (const file of files) {
     if (!isSource(file)) continue;

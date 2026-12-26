@@ -1,3 +1,4 @@
+import { visibleSaleSql } from "@blast/core/modules/social/read-model/test-markets.ts";
 import { tinyTradeSql } from "@blast/core/modules/social/read-model/trade-size.ts";
 import type { ReadableDatabase } from "@blast/core/modules/database/transaction.ts";
 import type { FeedItemBacker } from "@blast/core/modules/social/contracts/items.ts";
@@ -16,13 +17,13 @@ const REACTIONS = `
   WHERE account_id = $1 AND entry_id = ANY($2::text[])
   GROUP BY entry_id`;
 
-/** Followed accounts by their current callsign (a member's callsign is its profile's). */
+/** Followed accounts by any callsign of theirs. */
 const FOLLOWED_CALLSIGNS = `
-  SELECT i.callsign
-  FROM social_account_identities i
+  SELECT c.callsign
+  FROM social_account_callsigns c
   JOIN social_follows f
-    ON f.follower_account_id = $1 AND f.target_kind = 'account' AND f.target_id = i.account_id::text
-  WHERE i.callsign = ANY($2::text[])`;
+    ON f.follower_account_id = $1 AND f.target_kind = 'account' AND f.target_id = c.account_id::text
+  WHERE c.callsign = ANY($2::text[])`;
 
 /**
  * Which of these accounts (by current callsign) follow the caller: one key lookup each.
@@ -37,10 +38,16 @@ export const FOLLOWERS_OF_CALLER = `
     ON f.follower_account_id = c.account_id AND f.target_kind = 'account' AND f.target_id = $1::text
   WHERE c.callsign = ANY($2::text[]) AND c.account_id <> $1::uuid`;
 
+/** A followed sale is a row of either list (`watchlist/store.ts`). */
 const FOLLOWED_PRESALES = `
-  SELECT target_id
-  FROM social_follows
-  WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = ANY($2::text[])`;
+  SELECT f.target_id
+  FROM (
+    SELECT target_id FROM social_follows
+    WHERE follower_account_id = $1 AND target_kind = 'presale' AND target_id = ANY($2::text[])
+    UNION
+    SELECT presale_id FROM social_watchlist WHERE account_id = $1 AND presale_id = ANY($2::text[])
+  ) AS f
+  WHERE ${visibleSaleSql("f.target_id")}`;
 
 /**
  * The named backers of each presale that the caller follows: the same rule

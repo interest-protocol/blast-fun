@@ -8,23 +8,25 @@ export async function assertLeaderboardLayout(page: Page) {
   await fourth.waitFor();
   // React swaps the shell after the media query changes on a resize.
   if (await page.evaluate(() => window.matchMedia("(min-width: 761px)").matches)) {
-    await page.locator("[data-shell-desk-header] .gut").waitFor();
+    await page.locator("[data-shell-dock]").waitFor();
   }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
-  const gutters = await fourth.evaluate((node) => {
-    const header = document.querySelector("[data-shell-desk-header] .gut");
-    const expected = window.matchMedia("(max-width: 760px)").matches
-      ? 0.75 * parseFloat(getComputedStyle(document.documentElement).fontSize)
-      : header!.getBoundingClientRect().left + parseFloat(getComputedStyle(header!).paddingLeft);
+  // A phone's list keeps the page gutter on both sides: 1rem, or .75rem under 375px. A wider one is a reading page's column, 67.5rem at most,
+  // centred over the trading dock.
+  const edges = await fourth.evaluate((node) => {
     const row = node.getBoundingClientRect();
-    return {
-      expected, left: row.left,
-      right: document.documentElement.clientWidth - row.right,
-    };
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const gutter = (innerWidth < 375 ? 0.75 : 1) * rem;
+    const dock = document.querySelector("[data-shell-dock]")?.getBoundingClientRect();
+    const space = window.matchMedia("(max-width: 760px)").matches
+      ? { left: gutter, right: document.documentElement.clientWidth - gutter }
+      : { left: dock!.left, right: dock!.right };
+    const spare = Math.max(0, space.right - space.left - 67.5 * rem) / 2;
+    return { left: row.left - space.left - spare, right: row.right - space.right + spare };
   });
   assert.ok(
-    Math.abs(gutters.left - gutters.expected) < 2 && gutters.right > 0,
-    `Standings aligned with Home at ${page.viewportSize()?.width}px: ${gutters.left}px left, ${gutters.right}px right`,
+    Math.abs(edges.left) < 2 && Math.abs(edges.right) < 2,
+    `Standings keep their lane at ${page.viewportSize()?.width}px: ${edges.left}px off on the left, ${edges.right}px on the right`,
   );
   const header = await title.evaluate((node) => {
     const range = document.createRange();

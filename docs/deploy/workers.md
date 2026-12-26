@@ -17,7 +17,7 @@ Run `/app/apps/workers/start.sh <process>` or `npm run worker -w @blast/workers 
 
 Migration 0154 binds new sponsored presale reservations to a deployment fingerprint so prepared transactions cannot cross a cutover. Submitted attempts remain available for reconciliation. Migration 0153 is additive to account data. It preserves account/profile/wallet/referral/social/settings/invitation and blacklist data and human release-gate evidence. It adds `blast_keeper_actions`, the `vault_reward_*` journal and `mission_control_vault_buybacks`, renames alerts and the buyback gate without deleting their rows. Retained old database journals are custody evidence, with no worker runtime reading them. Do not truncate them or perform a web database reset as part of rollout. Resolve any unknown signed attempts before changing signer ownership.
 
-New rounds pay eligible holders the Meme and Quote available in the vault’s holder-rewards balance using the same time-weighted balance for both assets. A JOEY round pays JOEY and SUI to holders. Rounding leftovers stay in the vault for later rounds. The planner values both assets at the period's closing prices and excludes the gas reserve from the budget. The combined value must cover at least $100 and $1 per qualifying holder. Every round still requires a positive holder Quote payout. `REWARDS_GAS_RESERVE_BPS` defaults to zero. A nonzero setting is at most 909 bps of gross Quote, and the reserve cannot exceed 10% of allocated holder Quote.
+New rounds pay eligible holders the Meme and Quote available in the vault’s holder-rewards balance using the same time-weighted balance for both assets. A JOEY round pays JOEY and SUI to holders. Rounding leftovers stay in the vault for later rounds. The planner values both assets at the period's closing prices and excludes the gas reserve from the budget. Each vault pays at the first daily cut with at least $100 combined or seven days elapsed, whichever comes first. Either asset alone can fund a round. A zero allocation stays in the vault. `REWARDS_GAS_RESERVE_BPS` defaults to zero. A nonzero setting is at most 909 bps of gross Quote, and the reserve cannot exceed 10% of allocated holder Quote.
 
 Deploy the updated vault-rewards worker before the planner so it can read the new budget policy. To retry a vault’s latest period skipped under the Quote-only budget check, use the planner’s environment and run the following command from the repository root. It reuses the frozen holder set and requires an untouched plan whose combined budget passes. The planner and relay then use the normal scheduling and publication flow.
 
@@ -29,7 +29,7 @@ node --import ./scripts/register-runtime-types.mjs --experimental-strip-types \
 For plans that evaluate holder eligibility, frozen exclusions include the per-coin blacklist, launch and presale team allocations, evidenced treasury destinations, protocol objects, and `REWARDS_EXCLUSIONS`. Cuts, holders, allocations, and custody survive restart. The planner and signer require a recorded payout policy for unpublished plans. The treasury remains the destination for gas reimbursement.
 
 Every new plan requires a daily average holding worth at least US$10 at the
-closing price, including vaults with no minimum payout budget. Plans already
+closing price. Plans already
 frozen without a recorded holding minimum keep their US$5 rule. Deploy the
 updated vault-rewards worker before the planner so it can verify commitments
 for plans with a recorded holding minimum. Keep both updated until those plans
@@ -50,6 +50,8 @@ The web app and workers use the published Blast deployment and umbrella SDK pack
 ## Release gates
 
 The keyless `worker:release-gate` command records, revokes or shows the checks of each signing worker: `npm run worker:release-gate -w @blast/workers -- <blast-keeper|vault-rewards|vault-buyback> status | record <check> <evidence> | revoke <check> <evidence>`. Each record binds to `BLAST_NETWORK=mainnet`, `BLAST_DEPLOYMENT_FINGERPRINT` and the role's public signer address: `BLAST_WORKER_SIGNER_ADDRESS` (keeper), `VAULT_REWARDS_SIGNER_ADDRESS` with `VAULT_REWARDS_ADMIN_CAP_ID` (rewards), `BLAST_BUYBACK_SIGNER_ADDRESS` with `BLAST_BUYBACK_ADMIN_CAP_ID` (buyback). Checks: keeper `indexer-coverage`, `service-isolation`, `gas-pool-rehearsal`, `alerts`; rewards the same plus `core-role`; buyback `buyback-key`, `buyback-admin-grant`, `buyback-alerts`. Keeper and rewards are gated in production; buyback is gated everywhere. All records live in `blast_worker_release_gate_checks` (append-only; migration 0158 moved the buyback records there). Evidence is redacted, then must be 1 to 1000 characters. Use a migration login only for authorized gate writes; the command refuses any `*_SIGNER_KEY` in its environment.
+
+Revoking a check to pause a worker needs no approval. Recording a check, any other service change and any contract unpause need explicit owner approval.
 
 ## Auto-LP compounding
 
@@ -79,26 +81,11 @@ process. Store credentials in service-scoped configuration. Verify
 deployment identity, reader provenance, permissions and custody before a
 signed worker pass. Require fresh release evidence for each enabled process.
 
-### Catch-up and daily holder payouts
+### Holder payout timing
 
-Set `REWARDS_NO_MINIMUM_VAULTS` on the planner to a JSON array of the approved
-vault IDs. Their newly frozen plans use any positive holder allocation, including
-rounds funded with a single asset. Holder eligibility and integer rounding
-continue to apply. A round's gas stays with the worker signer, with no reserve
-deducted from these vaults.
+All launch and presale vaults use the same rule. Count seven days from the end of the last funded period. With no previous payout, count from the start of the first period evaluated under this policy. Skipped periods carry the clock and balances forward. The planner still measures holder weights over the latest day. Publication follows the vault's on-chain notice period.
 
-To catch up, also set `REWARDS_CATCH_UP_AT_MS` to a fixed epoch millisecond cut
-after each selected vault's latest period end. Check that each vault has no open
-plan or pending publication and that the cut's preceding 24 hours start at or
-after its most recent paid window. Check the indexed holder price for each vault
-at the planned cut. Complete the planner handover before the old planner could
-open another window for these vaults, or stop and drain the old planner first.
-The planner uses the cut for the catch-up balances and the next 24-hour boundary.
-Remove the catch-up variable once those periods exist. Keep the vault list to
-retain the policy.
-Deploy the executor that understands the policy before setting it on the planner.
-On rollback, remove the planner opt-in first and let any already frozen no-minimum
-plans complete with the supporting executor before rolling that executor back.
+A missing Meme price prevents holder qualification. An unavailable Quote price cannot establish a combined USD value. The weekly path still requires a priced holding and a positive allocation. Remove the retired `REWARDS_NO_MINIMUM_VAULTS` and `REWARDS_CATCH_UP_AT_MS` settings. They have no effect.
 
 ### Incompatible holder reward policy cutovers
 

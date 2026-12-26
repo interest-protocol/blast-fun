@@ -21,7 +21,7 @@ export function PostsRail({ traded }: Readonly<{ traded: readonly RailCoin[] }>)
           <h3 className="hp-rh">Most traded</h3>
           {traded.map((coin) => (
             <Link destinationCoin={{ ...coin, address: coin.toneKey }} aria-label={coin.label} className={kitSlots.railCoin} href={coin.href} key={coin.key}>
-              <PostArt logo={coin.logo} small symbol={coin.symbol} />
+              <PostArt logo={coin.logo} small symbol={coin.symbol} toneKey={coin.toneKey} />
               <span aria-hidden="true" className="hp-rn">
                 <b>{`$${coin.symbol}`}</b>
                 <small>{tradesWords(coin.trades, coin.window)}</small>

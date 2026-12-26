@@ -3,9 +3,18 @@ import type { Pool } from "pg";
 import {
   autocommitRead,
   autocommitWrite,
+  withTransaction,
 } from "@blast/core/modules/database/transaction.ts";
 import type { SponsorIntent } from "@blast/core/modules/sponsor/intents.ts";
 import type { SponsorReservationState } from "./reservations.ts";
+import {
+  readUnansweredBuys,
+  refuseWhileUnanswered,
+  unansweredBuysIn,
+  type AnsweredBuy,
+  type UnansweredBuy,
+  type UnansweredBuysStore,
+} from "./unanswered-buys.ts";
 
 /** The states execute reads: every state that carries a pool reservation and bytes. */
 export type SponsorExecutionState = Exclude<
@@ -39,16 +48,22 @@ export type SponsorExecutionRow = Readonly<{
 
 /**
  * Execute's view of `presale_sponsor_reservations` (migration 0042). Every
- * transition is one conditional autocommit UPDATE whose row count says
+ * transition is one conditional UPDATE whose row count says
  * whether this caller made it, so exactly one caller submits a reservation
  * and exactly one settles it. Times are the route's clock, never the
  * database's `now()` (Q-022).
  */
-export type SponsorExecutionStore = Readonly<{
+export type SponsorExecutionStore = UnansweredBuysStore & Readonly<{
   /** The DID's reservation, or null for another account's, an unknown id, or a `reserving` or `reservation_failed` row. */
   find(id: string, privyDid: string): Promise<SponsorExecutionRow | null>;
-  /** `reserved` → `submitted` while `expires_at` is after `now`; true when this call moved it. */
-  submit(id: string, privyDid: string, now: Date): Promise<boolean>;
+  /**
+   * `reserved` → `submitted` while `expires_at` is after `now`; true when this call moved it. Presale buys of one
+   * wallet and sale take turns here and are refused (`payment_pending`) behind one Sui did not answer for, so of two
+   * pressed in the same moment only one goes.
+   */
+  submit(id: string, privyDid: string, now: Date, buy?: AnsweredBuy): Promise<boolean>;
+  /** `submitted` → `reserved`: the pool was never reached, so nothing was sent. True when this call moved it. */
+  putBack(id: string): Promise<boolean>;
   /**
    * `reserved` → `expired` once `expires_at` is at or before `now`; true when
    * this call moved it. False means another request changed the row first
@@ -94,7 +109,10 @@ type Row = {
 const MODULE = "presale-sponsor";
 const TABLE = "presale_sponsor_reservations";
 
-/** Execute's store over the reservation table; each method is one short autocommit statement. */
+const SUBMIT = `UPDATE ${TABLE} SET state = 'submitted', submitted_at = $3, updated_at = now()
+       WHERE id = $1 AND privy_did = $2 AND state = 'reserved' AND expires_at > $3`;
+
+/** Execute's store over the reservation table; each method is one short autocommit statement, but for a buy's `submit`. */
 export class PostgresSponsorExecutions implements SponsorExecutionStore {
   readonly #pool: Pool;
 
@@ -106,14 +124,18 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
     id: string,
     privyDid: string,
   ): Promise<SponsorExecutionRow | null> {
+    return this.#find(id, "privy_did", privyDid);
+  }
+
+  async #find(id: string, column: "privy_did" | "sender", owner: string): Promise<SponsorExecutionRow | null> {
     const result = await autocommitRead<Row>(
       this.#pool,
       MODULE,
       `SELECT id::text AS id, privy_did, sender, presale_id, intent, deployment_fingerprint, tx_bytes, digest, state,
               expires_at, submitted_at, effects_status, gas_used::text AS gas_used
        FROM ${TABLE}
-       WHERE id = $1 AND privy_did = $2 AND state NOT IN ('reserving', 'reservation_failed')`,
-      [id, privyDid],
+       WHERE id = $1 AND ${column} = $2 AND state NOT IN ('reserving', 'reservation_failed')`,
+      [id, owner],
       { label: "presale.sponsor_execute_find" },
     );
     const row = result.rows[0];
@@ -137,14 +159,44 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
     };
   }
 
-  async submit(id: string, privyDid: string, now: Date): Promise<boolean> {
+  /** The row as its paying wallet's owner sees it, whichever sign-in reserved it: one wallet can sign in as an account and as itself. */
+  async findForSender(id: string, sender: string): Promise<SponsorExecutionRow | null> {
+    return this.#find(id, "sender", sender);
+  }
+
+  unansweredBuys(sender: string, presaleId: string, now: Date): Promise<readonly UnansweredBuy[]> {
+    return readUnansweredBuys(this.#pool, sender, presaleId, now);
+  }
+
+  async submit(id: string, privyDid: string, now: Date, buy?: AnsweredBuy): Promise<boolean> {
+    if (!buy) {
+      const result = await autocommitWrite(this.#pool, MODULE, TABLE, SUBMIT, [id, privyDid, now]);
+      return result.rowCount === 1;
+    }
+    return withTransaction(
+      this.#pool,
+      async (transaction) => {
+        await transaction.read(
+          "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+          [`presale_buy:${buy.sender}:${buy.presaleId}`],
+        );
+        const sent = await unansweredBuysIn((text, values) => transaction.read(text, values), buy.sender, buy.presaleId, now);
+        refuseWhileUnanswered(sent, buy.answered, now);
+        const result = await transaction.forModule(MODULE).write(TABLE, SUBMIT, [id, privyDid, now]);
+        return result.rowCount === 1;
+      },
+      { label: "presale.sponsor_submit_buy" },
+    );
+  }
+
+  async putBack(id: string): Promise<boolean> {
     const result = await autocommitWrite(
       this.#pool,
       MODULE,
       TABLE,
-      `UPDATE ${TABLE} SET state = 'submitted', submitted_at = $3, updated_at = now()
-       WHERE id = $1 AND privy_did = $2 AND state = 'reserved' AND expires_at > $3`,
-      [id, privyDid, now],
+      `UPDATE ${TABLE} SET state = 'reserved', submitted_at = NULL, updated_at = now()
+       WHERE id = $1 AND state = 'submitted'`,
+      [id],
     );
     return result.rowCount === 1;
   }
@@ -198,6 +250,19 @@ export class PostgresSponsorExecutions implements SponsorExecutionStore {
       TABLE,
       `UPDATE ${TABLE} SET state = 'unconfirmed', completed_at = $2, updated_at = now()
        WHERE id = $1 AND state = 'submitted'`,
+      [id, now],
+    );
+    return result.rowCount === 1;
+  }
+
+  /** `submitted` or `unconfirmed` → `expired`: Sui does not have it and never will. True when this call moved it. */
+  async abandon(id: string, now: Date): Promise<boolean> {
+    const result = await autocommitWrite(
+      this.#pool,
+      MODULE,
+      TABLE,
+      `UPDATE ${TABLE} SET state = 'expired', completed_at = $2, updated_at = now()
+       WHERE id = $1 AND state IN ('submitted', 'unconfirmed')`,
       [id, now],
     );
     return result.rowCount === 1;

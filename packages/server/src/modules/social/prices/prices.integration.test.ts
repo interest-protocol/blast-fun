@@ -14,9 +14,12 @@ import { freshTestDatabase } from "../../../../../core/test/fixtures/modules/dat
 import { autocommitReader } from "@blast/core/modules/database/transaction.ts";
 import { PostgresSocialAccounts } from "@blast/server/modules/social/accounts/repository.ts";
 import { PRICE_TIER_SPAN_MS, type PricePoint, type SocialPriceHistory, type SocialPricesResponse } from "@blast/core/modules/social/contracts/prices.ts";
+import { indexedPoolCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
+import { listedType } from "../../../../../core/test/fixtures/modules/social/listed-coins.ts";
 import { createSocialValidator } from "@blast/core/modules/social/contracts/validate.ts";
 import { createSocialRouteKit } from "@blast/server/modules/social/route-kit/route.ts";
 import { v1Prices } from "@blast/server/modules/partner-api/v1/presales.ts";
+import { PRICE_OPENS_SQL } from "@blast/server/modules/social/prices/opens.ts";
 import { PRICE_FIGURES_SQL, PRICE_SERIES_SQL } from "@blast/server/modules/social/prices/history.ts";
 import { createSocialPricesRoute } from "@blast/server/modules/social/prices/route.ts";
 import { hex } from "../../../../../core/test/kit.ts";
@@ -128,7 +131,7 @@ const suiAfter = (after: number) =>
 
 type Fixture = Readonly<{ admin: Pool; replica: Pool; get(query: string): Promise<Response> }>;
 
-async function withFixture(run: (fixture: Fixture) => Promise<void>, history: readonly ChainPriceHistoryRow[] = HISTORY): Promise<void> {
+async function withFixture(run: (fixture: Fixture) => Promise<void>, history: readonly ChainPriceHistoryRow[] = HISTORY, timedOutSql?: string): Promise<void> {
   const database = await freshTestDatabase();
   const { url } = database;
   const admin = createPool(url, { max: 4 });
@@ -173,7 +176,9 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>, history: re
       accounts: new PostgresSocialAccounts(() => webPool),
       primary: () => webPool,
     });
-    const route = createSocialPricesRoute({ kit, database: () => autocommitReader(replicaPool, "social"), now: () => CLOCK });
+    const reader = autocommitReader(replicaPool, "social");
+    const database: typeof reader = { read: (sql, values) => sql === timedOutSql ? Promise.reject(Object.assign(new Error("timeout"), { code: "57014" })) : reader.read(sql, values) };
+    const route = createSocialPricesRoute({ kit, database: () => database, now: () => CLOCK });
     await run({
       admin,
       replica: replicaPool,
@@ -311,6 +316,51 @@ test("R3-20 web read: empty states — no entry without a price, no line without
   assert.equal(((await refused.json()) as { error: { parameter: string } }).error.parameter, "presale");
 }, []));
 
+const opensOf = async (response: Response) => (await pricesOf(response)).prices[0]?.opens;
+const hourAt = (at: number) => Math.floor(at / HOUR) * HOUR;
+const TRD = coinOf(P.trading, "TRD");
+
+test("opening prices of a graduated sale: each period it is old enough for", { skip }, () => withFixture(async ({ get }) => {
+  const opens = await opensOf(await get(`coin=${encodeURIComponent(TRD)}&opens=1`));
+  const hourly = (ago: number) => String(Number(TRADING_HOURS.findLast((row) => row.as_of_ms <= CLOCK - ago)!.usd_price));
+  assert.deepEqual(opens, { "1h": hourly(HOUR), "6h": hourly(6 * HOUR), "24h": hourly(DAY), "7d": null, "30d": null });
+}));
+
+test("opening prices of a listed coin are its pool's last whole minute, and its hours where the pool has none", { skip }, async () => {
+  // Six decimals, paid in SUI (nine) at $2.50: a close of 0.004 is 0.004 / 1000 * 2.5 dollars.
+  const listed = indexedPoolCoin(listedType("BROOK"))!;
+  const week = CLOCK - 7 * DAY;
+  const starts = [week, CLOCK - DAY, CLOCK - 6 * HOUR, CLOCK - HOUR];
+  await withFixture(async ({ admin, get }) => {
+    await seedChainRead(admin, { prices: [{ coin_type: listed.coinType, usd_price: "0.02", as_of_ms: CLOCK - MINUTE, source: "pool" }] });
+    // The last whole minute before the week began, then the minute that ran past it.
+    await admin.query("INSERT INTO blast_infra_fixture.candles_1m (pool_key, bucket_start, close) VALUES ($1,$2,0.004), ($1,$3,0.009)",
+      [listed.poolKey, week - 2 * MINUTE, week - MINUTE + 1]);
+    const opens = await opensOf(await get(`coin=${encodeURIComponent(listed.coinType)}&opens=1`));
+    // The month predates the pool's minutes: the price a day before it still stands.
+    assert.deepEqual(opens, { "1h": "0.0000225", "6h": "0.0000225", "24h": "0.0000225", "7d": "0.00001", "30d": "0.011" });
+    // Priced by its oracle now, its past is the oracle's as well: a pool's price beside it would show a move that never was.
+    await admin.query("UPDATE blast_infra_fixture.prices SET source = 'pyth' WHERE coin_type = $1", [listed.coinType]);
+    assert.deepEqual(await opensOf(await get(`coin=${encodeURIComponent(listed.coinType)}&opens=1`)), { "1h": "0.019", "6h": "0.012", "24h": "0.012", "7d": "0.012", "30d": "0.011" });
+  }, [
+    // A nearer history row never outranks the pool's own minutes.
+    bucket(listed.coinType, "5m", Math.floor((CLOCK - HOUR) / M5) * M5 - M5, "0.019", MINUTE),
+    bucket(listed.coinType, "1h", hourAt(week) - HOUR, "0.012", MINUTE),
+    bucket(listed.coinType, "1h", hourAt(CLOCK - 31 * DAY), "0.011", MINUTE),
+    ...starts.map((at) => bucket(listed.quote.coinType, "1h", hourAt(at) - HOUR, "2.5", MINUTE)),
+  ]);
+});
+
+test("opening prices that time out are left out, and one coin is asked for at a time", { skip }, () => withFixture(async ({ get }) => {
+  const coin = `coin=${encodeURIComponent(TRD)}`;
+  const answer = await pricesOf(await get(`${coin}&opens=1`));
+  assert.equal(answer.prices.length, 1);
+  assert.equal(answer.prices[0]!.opens, undefined);
+  for (const query of [`${coin}&coin=${encodeURIComponent(SUI)}&opens=1`, `presale=${P.trading}&opens=1`, `${coin}&opens=2`]) {
+    assert.equal((await get(query)).status, 400, query);
+  }
+}, HISTORY, PRICE_OPENS_SQL));
+
 test("R3-20 web read: every statement is an index range on the view's key", { skip }, () => withFixture(async ({ replica }) => {
   const client = await replica.connect();
   try {
@@ -320,6 +370,7 @@ test("R3-20 web read: every statement is an index range on the view's key", { sk
     const plans = [
       [PRICE_FIGURES_SQL, [[SUI, DEEP], T, D]],
       [PRICE_SERIES_SQL, [[SUI], ["5m"], [T - M5], [CLOCK], [M5], [T], [T]]],
+      [PRICE_OPENS_SQL, [SUI, CLOCK, 40_000, null, null, null]],
     ] as const;
     for (const [text, values] of plans) {
       const plan = (await client.query<{ "QUERY PLAN": string }>(`EXPLAIN ${text}`, [...values])).rows.map((row) => row["QUERY PLAN"]).join("\n");

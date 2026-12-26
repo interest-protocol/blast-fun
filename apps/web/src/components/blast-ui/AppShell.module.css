@@ -2,8 +2,10 @@
 
 /* ---------- frame ---------- */
 /* One rail and header on a 160rem workspace. A page is one of two widths inside it: a reading page
-   (forms, lists, records) stops at 67.5rem and centres; Home and a coin's terminal use the whole workspace.
+   (forms, lists, records) stops at 67.5rem and centres; Home, a coin's terminal and a presale use the whole workspace.
    A page with one short column can be narrower still. A new page is a reading page until it says otherwise. */
+/* What the shell learns from the page inside it, it says as a custom property on itself, or the part asks `:has()` about
+   itself. Never `.shell:has(…) .part`: the browser then restyles the whole page each time anything is added to it. */
 .shell {
   --rail-track: calc(var(--rail) + .75rem);
   --lead: 0px;
@@ -32,6 +34,14 @@
 }
 .shell[data-no-aside] .main { padding-right: var(--page-gutter); }
 
+/* A right column with nothing in it is not kept, so a missing presale or a receipt stands in the middle.
+   A presale's own page keeps it: its side box is on its way. */
+@media (min-width: 1220px) {
+  .shell:has(> .aside > .asideCards:empty):not(:has(:global([data-sale-page]))) { --aside: 0px; --aside-display: none; }
+  /* The grid's last column is the gutter on this side. */
+  .main:has(~ .aside > .asideCards:empty):not(:has(:global([data-sale-page]))) { padding-right: 0; }
+}
+
 /* The view fills the page column; the column decides the width. */
 .view { min-width: 0; margin: 0; }
 
@@ -42,14 +52,14 @@
 
 @media not all and (max-width: 760px) {
   .shell[data-home-header] > .homeHeaderFallback { display: contents; }
-  .shell:has(:global([data-desktop-home]:not([hidden], [hidden] *))) > .homeHeaderFallback,
+  .shell > .homeHeaderFallback:has(~ .main :global([data-desktop-home]:not([hidden], [hidden] *))),
   .shell[data-home-header][data-home-board] > .homeHeaderFallback { display:none; }
 }
 
 @media (max-width: 760px) {
   .shell.shell[data-home-header] { padding-inline: 0; }
   .homeHeaderPhone { display: block; }
-  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) > .homeHeaderFallback { display: none; }
+  .shell > .homeHeaderFallback:has(~ .main :global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) { display: none; }
   .homeFallbackTabs {
     position: fixed;
     inset: 0 0 env(safe-area-inset-bottom, 0px);
@@ -86,19 +96,17 @@
 
 /* Presale navigation owns a row above both cards; other routes keep their alignment. */
 @media (min-width: 1220px) {
-  .shell:has(:global([data-sale-page])) { grid-template-rows: var(--shell-header-height) auto auto 1fr; }
-  .shell:has(:global([data-sale-page])) .rail { grid-row: 1 / -1; }
-  .shell:has(:global([data-sale-page])) .main { grid-row: 2 / 5; display: grid; grid-template-rows: subgrid; }
-  .shell:has(:global([data-sale-page])) .main :is(:has(:global([data-sale-page])), :global([data-sale-page])) {
+  .shell:has(:global([data-sale-page])) { grid-template-rows: var(--shell-header-height) auto auto 1fr; --aside-row: 4; --aside-top: 0; }
+  .rail:has(~ .main :global([data-sale-page])) { grid-row: 1 / -1; }
+  .shell .main:has(:global([data-sale-page])) { grid-row: 2 / 5; display: grid; grid-template-rows: subgrid; }
+  .shell.shell .main :is(:has(:global([data-sale-page])), :global([data-sale-page])) {
     display: grid;
     grid-template-rows: subgrid;
     grid-row: 1 / -1;
     min-width: 0;
   }
-  .shell:has(:global([data-sale-page])) .main .view { width: 100%; grid-row: 2 / 4; }
-  .shell:has(:global([data-sale-page])) .aside { grid-row: 4; }
-  .shell:has(:global([data-sale-page])) .asideCards { padding-top: 0; }
-  .shell:has(:global([data-sale-page])) .asideCards :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
+  .shell .main .view:has(:global([data-sale-page])) { width: 100%; grid-row: 2 / 4; }
+  .shell.shell .asideCards :global(.sale-transition-content) > :global(.card):first-child { margin-top: 0; }
 }
 
 /* The page centres in the space beside the rail; the rail and the header stay where Home has them. */
@@ -136,7 +144,7 @@
     height: calc(var(--shell-phone-nav-height) + 4.5rem);
     background: var(--home-phone-lanes-fade);
   }
-  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .shell::after { transform: translateY(var(--shell-phone-nav-height)); }
+  :global(html[data-tabbar="hidden"]) .shell:not(:has(:global([data-shell-tabbar] :focus-visible)))::after { transform: translateY(var(--shell-phone-nav-height)); }
   /* Forced colours drop the gradient; a row under it must still look as covered as it is. */
   @media (forced-colors: active) { .shell::after, .shell:has(:global([data-second-bar]))::after { background: Canvas; } }
 }
@@ -147,9 +155,8 @@
  * starts under it (AppShell places it). A sale page's column starts beside its title.
  */
 @media (min-width: 1220px) {
-  .shell:not([data-no-aside]):has(.asideCards > *):not(:has(:global([data-sale-page]))) .view :global([data-page-head]) {
-    margin-right: calc(-1 * (var(--gap) + var(--aside)));
-  }
+  .shell:not([data-no-aside]):has(.asideCards > *):not(:has(:global([data-sale-page]))) { --page-head-end: calc(-1 * (var(--gap) + var(--aside))); }
+  .shell .view :global([data-page-head]) { margin-right: var(--page-head-end, 0); }
 }
 
 /* ---------- left rail ---------- */
@@ -193,17 +200,16 @@
   transition: background var(--t1) var(--ease-std), color var(--t1) var(--ease-std);
 }
 .navItem svg { width: 1.125rem; height: 1.125rem; flex: none; transition: color var(--t2) var(--ease-std), transform var(--t1) var(--ease-std); }
+.navItem > svg { color: var(--nav-pressed, inherit); }
 .navItem:is([aria-current="page"], [data-current]) { background: var(--nav-on); }
-.navItem:is([aria-current="page"], [data-current]) > svg { color: var(--ink); stroke-width: 2.2; }
+.navItem:is([aria-current="page"], [data-current]) > svg { color: var(--nav-left, var(--ink)); stroke-width: var(--nav-stroke, 2.2); }
 .navItem:focus-visible { outline: 0.125rem solid var(--focus-color, var(--ink)); outline-offset: 0; }
 
 /* Pending (`NavPending`): a pressed item reads as current while its page loads, and the item it leaves lets go. */
 .rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])),
-.shell:has([data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; }
-.rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])) > svg,
-.shell:has([data-missing-page]) .navItem:is([aria-current="page"], [data-current]) > svg { color: inherit; stroke-width: inherit; }
-.rail .navItem:has([data-pending]) { background: var(--nav-on); }
-.rail .navItem:has([data-pending]) > svg { color: var(--ink); }
+.rail:has(~ :where(.main) [data-missing-page]) .navItem:is([aria-current="page"], [data-current]) { background: none; --nav-stroke: 1; }
+.rail:has([data-pending]) .navItem:is([aria-current="page"], [data-current]):not(:has([data-pending])) { --nav-left: currentColor; }
+.rail .navItem:has([data-pending]) { background: var(--nav-on); --nav-pressed: var(--ink); }
 .navItem:active svg { transform: scale(.94); transition-duration: 0s; }
 
 .rail .places { display:flex; flex-direction:column; gap:inherit; }
@@ -242,8 +248,9 @@
 
 /* ---------- right column ---------- */
 .aside {
+  display: var(--aside-display, block);
   grid-column: 3;
-  grid-row: 2;
+  grid-row: var(--aside-row, 2);
   position: sticky;
   top: 0;
   align-self: start;
@@ -256,7 +263,8 @@
 /* A full trading form must remain reachable in short windows. */
 .aside:has(:global(.sale-trade-panel)) { position: static; }
 /* Under a page title the shell lines the column up with the page's first card. Until it has, the column is not drawn, so it never drops into place. */
-.shell:has(.view :global([data-page-head])):not(:has(:global([data-sale-page]))) .aside:not([data-placed]) { visibility: hidden; }
+.shell:has(.view :global([data-page-head])):not(:has(:global([data-sale-page]))) { --aside-waiting: hidden; }
+.aside:not([data-placed]) { visibility: var(--aside-waiting, inherit); }
 
 /* The column's cards sit 16px apart (the Portfolio and Profile boards); pages hand the shell their cards, not a wrapper. */
 .asideCards {
@@ -264,7 +272,7 @@
   display: flex;
   flex-direction: column;
   gap: 1rem;
-  padding: 1rem 0 2rem;
+  padding: var(--aside-top, 1rem) 0 2rem;
 }
 
 /* ---------- the bell ---------- */
@@ -364,7 +372,7 @@
     margin-inline: calc(-1 * var(--page-gutter));
   }
   /* A coin page has its own row of recent coins, also at a graduated sale's address. */
-  .shell:has(:global([data-coin-page=""])) > .phoneChrome > :global([data-shell-strip]) { display: none; }
+  .shell > .phoneChrome:has(~ .main :global([data-coin-page=""])) > :global([data-shell-strip]) { display: none; }
   /* The header's soft edge comes with the scroll. At rest it would dim and blur the page's first line. */
   @supports (animation-timeline: scroll()) {
     .shell > .phoneChrome > :global([data-shell-topbar])::before {
@@ -381,12 +389,12 @@
 
   /* The phone Home draws its own header and tab bar (blocks/home/phone) edge to edge: the shell's step aside. */
   .shell.shell.shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) { padding-inline: 0; }
-  .shell:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) .main { padding-bottom: 0; }
+  .shell .main:has(:global([data-phone-home] [data-header-launch]:not([hidden], [hidden] *))) { padding-bottom: 0; }
 
   /* A page that reads long (useTabBarAutoHide) slides the bar away while the reader scrolls down; focus brings it back. */
   /* Keyboard focus in the bar brings it back, and docked page bars follow the same selector. */
   .phoneChrome :global([data-shell-tabbar]) { transition: transform var(--t3) var(--ease-drawer); }
-  :global(html[data-tabbar="hidden"]:not(:has([data-shell-tabbar] :focus-visible))) .shell :global([data-shell-tabbar]) {
+  :global(html[data-tabbar="hidden"]) .shell.shell :global([data-shell-tabbar]:not(:has(:focus-visible))) {
     transform: translateY(calc(100% + 1.5rem + env(safe-area-inset-bottom, 0px)));
   }
 }
@@ -406,10 +414,9 @@
     grid-template-columns: calc(var(--rail-track) + var(--lead)) minmax(0, var(--page-max)) minmax(0, 1fr);
   }
   /* One gutter for the page column and the bar above it, so the two edges are the same edge. */
-  .shell:has(:global([data-coin-page=""])) { --shell-page-inline: var(--home-gutter-left); }
-  .shell:has(:global([data-coin-page=""])) .main { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
   /* A graduated coin at its sale's address: the raise's side box, still loading, has no column here. */
-  .shell:has(:global([data-coin-page=""])) .aside { display: none; }
+  .shell:has(:global([data-coin-page=""])) { --shell-page-inline: var(--home-gutter-left); --aside-display: none; }
+  .shell .main:has(:global([data-coin-page=""])) { padding-inline: var(--shell-page-inline) var(--home-gutter-right); }
 }
 
 /* The rail and the account controls stay put while routes stream in. */
@@ -445,7 +452,7 @@
     backdrop-filter: var(--home-glass-filter);
     color: var(--ink-2);
   }
-  .shell .rail .navItem:is([aria-current="page"], [data-current]) > svg { color:var(--pink-text); }
+  .shell .rail .navItem:is([aria-current="page"], [data-current]) > svg { color:var(--nav-left, var(--pink-text)); }
   .shell .rail .navItem:is([aria-current="page"], [data-current]) {
     color: var(--ink); background: var(--ink-tint-10); border-radius: var(--rd-toolbar);
     box-shadow: inset 0 1px var(--ink-tint-10);

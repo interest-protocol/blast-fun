@@ -8,9 +8,21 @@
 .section h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; letter-spacing: -0.02em; }
 .heading { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.25rem; }
 .number { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: var(--rd-s); background: var(--raised); color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.amounts { display: grid; gap: 0.75rem; min-width: 0; }
 .label { display: grid; gap: 0.5rem; min-width: 0; color: var(--ink-2); font-size: 0.8125rem; font-weight: 550; }
 .amount input { height: 3rem; font: 550 1.125rem var(--display); }
 .amount > span { flex-shrink: 0; max-width: 6rem; overflow: hidden; color: var(--muted); font-size: 0.8125rem; text-overflow: ellipsis; }
+
+/* A coin's holders: the coin, how many of them, and a line only when something stands in the way. */
+.holders { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.5rem; min-width: 0; }
+.holdersCoin { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.holdersCoin > :last-child { color: var(--muted); }
+.holdersNote { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.25rem; min-height: 1.5rem; margin: 0; color: var(--warn); font-size: 0.75rem; line-height: 1.25rem; }
+.holdersNote[data-idle] { min-height: 0; margin-top: -0.5rem; }
+.holdersNote svg { flex: none; width: 0.875rem; height: 0.875rem; }
+@media (max-width: 560px) { .holders { grid-template-columns: minmax(0, 1fr); } .holderCount { width: 100%; } }
+
+.leftOut { margin: 0; color: var(--ink-2); font-size: 0.8125rem; line-height: 1.25rem; }
 
 .listFoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
 .listFoot b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -28,6 +40,8 @@
 .rowViews { flex: none; margin-inline-start: auto; }
 .rowSearch > svg { flex: none; width: 1rem; height: 1rem; margin-inline-start: 0.75rem; color: var(--muted); }
 .rows { display: grid; gap: 0.5rem; min-width: 0; }
+/* Their gap goes with them, so the list slides once as they come and go. */
+.rowTools, .rowHead { margin-bottom: 0.5rem; }
 .rowHead, .row { display: grid; grid-template-columns: 2rem minmax(0, 1fr) 2.25rem; column-gap: 0.5rem; align-items: center; }
 .rows[data-amounts] :is(.rowHead, .row) { grid-template-columns: 2rem minmax(0, 1fr) minmax(7rem, 9rem) 2.25rem; }
 .rowHead { color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
@@ -42,14 +56,17 @@
 /* A row to fix is amber like its note; red stays for what failed. */
 .row input[aria-invalid="true"] { background: var(--warn-soft); box-shadow: inset 0 0 0 1px var(--warn); }
 .rowNote { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 0.25rem; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1rem; }
-.rowNote[data-kind="issue"] { color: var(--warn); }
+.rowNote:is([data-kind="issue"], [data-kind="caution"]), .caution { color: var(--warn); }
 .rowNote svg { flex: none; width: 0.875rem; height: 0.875rem; transform: translateY(0.125rem); color: var(--warn); }
+.rowFullAddress { display: block; color: var(--ink); font-family: var(--mono); overflow-wrap: anywhere; }
 .rowsMore { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.25rem; }
 .pager { display: flex; align-items: center; justify-content: center; gap: 0.75rem; font-size: 0.8125rem; font-weight: 600; }
 .pager span span { color: var(--muted); font-weight: 500; }
-/* Add wallet and Clear all centred under the list, set apart from the last row; Undo on its own line below. */
+/* Add wallet and Clear all centred under the list, set apart from the last row; Undo on its own line below. A long list has them above it too. */
 .rowActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.5rem 0.75rem; margin-top: 0.5rem; }
+.rowTools > .rowActions { justify-content: flex-end; margin: 0 0 0 auto; }
 .undo { display: flex; flex-basis: 100%; align-items: center; justify-content: center; gap: 0.25rem; color: var(--muted); font-size: 0.75rem; }
+@media (min-width: 561px) { .rowTools .undo { flex-basis: auto; order: -1; } }
 @media (max-width: 560px) {
   .rowHead, .row { grid-template-columns: minmax(0, 1fr) 2.25rem; }
   .rows[data-amounts="typed"] :is(.rowHead, .row) { grid-template-columns: minmax(0, 1fr) 6.5rem 2.25rem; }
@@ -57,6 +74,8 @@
   .rows[data-amounts="same"] :is(.rowHead, .row) { grid-template-columns: minmax(0, 1fr) 2.25rem; }
   .rows[data-amounts="same"] :is(.rowHead, .rowEach) { display: none; }
   .rowIndex { display: none; }
+  .rowSearch { flex-basis: 100%; max-width: none; }
+  .rowTools .undo { justify-content: flex-end; }
   .rowNote { grid-column: 1 / -1; }
 }
 
@@ -86,9 +105,10 @@
 .action { display: grid; grid-template-rows: minmax(1.25rem, auto) auto; gap: 0.75rem; margin-top: 1.5rem; }
 /* Start over takes the row under it. */
 .action > button:not(.secondary) { grid-row: 2; }
-/* The line above Send: an error, or who pays the gas. Send itself says what it waits for. One line kept in every state. */
+/* The line above Send: an error, or to keep the tab open. Send itself says what it waits for. One line kept in every state. */
 .reason { display: flex; align-items: center; justify-content: flex-start; gap: 0.5rem; min-height: 1.25rem; margin: 0; padding: 0; color: var(--muted); font-size: 0.75rem; font-weight: 400; line-height: 1.25rem; text-align: left; }
 .reason svg { flex: none; width: 0.875rem; height: 0.875rem; }
+.reason[data-tone="warn"] { color: var(--warn); }
 .reason[data-tone="down"] { color: var(--down); }
 .secondary { justify-self: center; }
 /* The All transactions row, kept empty before sending so Send and the facts never move when it appears. */

@@ -42,24 +42,24 @@ export function SaleLoading({ presaleId: knownId }: Readonly<{ presaleId?: strin
   return <><PageBack header /><SaleSkeleton coin={pressed} listed={raising ? false : undefined} /></>;
 }
 
-/** The terms cards with their usual row counts; phones fold the allocations below the rules. */
+/** The terms cards with their usual row counts. */
 const SKELETON_CARDS = [
-  { title: "Tokenomics", rows: 5, folded: true },
-  { title: "Where the money goes", rows: 5, folded: true },
-  { title: "Rules", rows: 5, folded: false },
-  { title: "Terms", rows: 3, folded: false },
+  { title: "Tokenomics", rows: 4 },
+  { title: "Where the money goes", rows: 4 },
+  { title: "Rules", rows: 6 },
+  { title: "Terms", rows: 6 },
 ];
 
 /**
  * The Sale board's frame while the sale reads: the head (mark, name, pills, metadata), the main card and the terms.
- * `coin` is what the pressed row already showed of it.
+ * `coin` is what the pressed row already showed of it; `note` says why it takes longer than a read.
  */
-export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin?: OpeningCoin }>) {
+export function SaleSkeleton({ listed, coin, note }: Readonly<{ listed?: boolean; coin?: OpeningCoin; note?: string }>) {
   if (listed) return <CoinLoading />;
   return (
     <div
       aria-busy="true"
-      role="status" aria-label="Loading presale"
+      role="status" aria-label={note ?? "Loading presale"}
       className={cx("sale-page")}
       data-route-loading="sale"
       data-sale-page=""
@@ -76,7 +76,7 @@ export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin
             </div>}
             <span aria-hidden="true" className={cx("sale-pills")}>{["Live", coin?.verified ? "Audited" : "Project team status"].map((pill) => <span className={cx("sale-pill")} key={pill}><Text>{pill}</Text></span>)}</span>
           </div>
-          <div aria-hidden="true" className={coinStyles.headerMetadata}><Text>Coin Promote Dev account</Text></div>
+          <div aria-hidden="true" className={coinStyles.headerMetadata}>{note ?? <Text>Coin Promote Dev account</Text>}</div>
         </div>
         {listed === false ? <div className={cx("sale-body")} data-sale-content="">
           <section aria-hidden="true" className={clsx(cx("card sale-raise"), fade.surface)}>
@@ -90,13 +90,13 @@ export function SaleSkeleton({ listed, coin }: Readonly<{ listed?: boolean; coin
             </div>
             <div className={cx("sale-raise-foot")}>
               <span className={cx("sale-facts")}>
-                {["Backers", "Launches on", "Total supply"].map((label) => <span data-raise-fact={label} key={label}><span>{label}</span><b><Text>Figure</Text></b></span>)}
+                {["Backers", "Launches on"].map((label) => <span data-raise-fact={label} key={label}><span>{label}</span><b><Text>Figure</Text></b></span>)}
               </span>
             </div>
           </section>
           <div aria-hidden="true" className={cx("sale-grid")}>
-            {SKELETON_CARDS.map(({ title, rows, folded }) => (
-              <section className={clsx(cx("card sale-card", folded && "skeleton-folded"), fade.surface)} key={title}>
+            {SKELETON_CARDS.map(({ title, rows }) => (
+              <section className={clsx(cx("card sale-card"), fade.surface)} key={title}>
                 <div className={cx("sec-title")}><h2>{title}</h2></div>
                 <dl className={cx("kv")}>
                   {Array.from({ length: rows }, (_, key) => <div key={key}><dt><Text>Details</Text></dt><dd><Text>Details</Text></dd></div>)}

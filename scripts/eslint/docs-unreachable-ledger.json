@@ -1,0 +1,12 @@
+[
+  "apps/backend-api/verification.md",
+  "apps/web/public/blast-ui/dex/README.md",
+  "apps/web/scripts/live-probe/README.md",
+  "apps/web/scripts/partner-api-live/README.md",
+  "apps/web/test/fixtures/analytics/activity-client/README.md",
+  "packages/core/src/lib/LOGGING.md",
+  "packages/core/src/modules/presale/contracts/README.md",
+  "packages/server/assets/mission-control/fonts/README.md",
+  "packages/server/src/modules/presale/allowlists/README.md",
+  "scripts/migrations/recipient-draft-v1/README.md"
+]

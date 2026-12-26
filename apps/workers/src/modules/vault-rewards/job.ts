@@ -11,6 +11,7 @@ import { sendOnce } from "#workers/modules/worker-runtime/attempt.ts";
 import { readDigestOutcome } from "#workers/modules/worker-runtime/outcome.ts";
 import { ProviderUnavailable } from "#workers/modules/worker-runtime/provider.ts";
 import { frozenSchema, hasHolderAllocation, json, planCommitment, readPlan, type Frozen, type Plan, type Cut, PAGE_SIZE, CLAIM_WINDOW_MS } from "#workers/modules/reward-plan/plan.ts";
+import { canPublish } from "#workers/modules/reward-plan/budget.ts";
 import { completeCut, MissingRewardHistory } from "#workers/modules/reward-plan/evidence.ts";
 import { manifestReader } from "#workers/modules/reward-plan/manifest-store.ts";
 import { assertAccountLeaves, ObjectBeneficiary, objectAddresses, type CheckIdentities } from "#workers/modules/reward-plan/beneficiaries.ts";
@@ -41,7 +42,7 @@ async function validatePlan(pool: Pool, intent: RewardIntent): Promise<void> {
   if (!p.storage_verified_at || p.storage_hash !== intent.storageHash || commitment !== expected || f.fingerprint !== intent.fingerprint || f.vaultId !== intent.vault.objectId || f.memeType !== intent.memeType || f.quoteType !== intent.quoteType || f.treasury !== intent.treasury || f.reserve !== intent.reserve || json(m) !== json(intent.manifest)) throw new Error("Reward action differs from its reserved immutable plan.");
   if (intent.kind === "schedule_round" || intent.kind === "publish_round") {
     if (!hasHolderAllocation(f.payoutPolicy, m.memeAmount, m.quoteAmount)) throw new Error("Reward publication requires a holder Quote payout.");
-    if (!f.payoutPolicy) throw new Error("Reward publication requires a plan under the current payout policy.");
+    if (!canPublish(f)) throw new Error("Reward publication requires a due payout under the current policy.");
     if (BigInt(m.memeAmount) > BigInt(f.grossMeme)) throw new Error("Reward publication exceeds its frozen Meme budget.");
     const treasuryLeaf = await autocommitRead(pool, "vault-rewards",
       "SELECT 1 FROM vault_reward_allocations WHERE plan_id=$1 AND beneficiary=$2", [p.plan_id, f.treasury]);

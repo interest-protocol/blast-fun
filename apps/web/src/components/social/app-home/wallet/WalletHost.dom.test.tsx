@@ -5,15 +5,22 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
+import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
+import type { WithdrawResult } from "#web/components/social/coins/withdraw-flow.ts";
 import type { PrivyRuntime, PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime.js";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime.js";
+import type { ReactElement } from "react";
+import type { ToastT } from "sonner";
 
-import { installTestDom, isOff, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
+import { answers, DIGEST, early, presses } from "../../../../../test/fixtures/social/coins/never-sent-withdraw.ts";
+import { installTestDom, isOff, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 
 const { document } = installTestDom("https://dev.blast.fun/");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
+const { toast: sonner } = await import("sonner");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { PrivySessionContext, PrivySourceWalletsContext, privySessionValue } = await import("#web/components/auth/privy-session.ts");
 const { PrivySourceWalletsStore } = await import("#web/components/presale/providers/privy-start.ts");
@@ -34,7 +41,7 @@ type Page = "bridge" | "deposit";
 type Server = { made: boolean; reads: number; hangs: "wallet" | "privy" | null };
 
 /** A signed-in account without a wallet. `create` is Privy's answer; `made` is whether the server finds a wallet now. */
-async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs: Server["hangs"] = null) {
+async function newAccount(t: TestContext, page: Page, create: (server: Server) => Promise<unknown>, hangs: Server["hangs"] = null, bridge = true) {
   const server: Server = { made: false, reads: 0, hangs };
   const native = globalThis.setTimeout;
   const timers = new Map<number | undefined, () => void>();
@@ -67,7 +74,7 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
           <PrivySourceWalletsContext value={store}>
             <SocialViewerProvider getAccessToken={runtime.getAccessToken} sessionIdentity={user.id} signedIn>
               <SocialAccountContext value={{ status: "ready", account: null, refresh: () => undefined } as never}>
-                <BridgeProvider enabled><WalletHost frame="desktop" /></BridgeProvider>
+                <BridgeProvider enabled={bridge}><WalletHost frame="desktop" /></BridgeProvider>
               </SocialAccountContext>
             </SocialViewerProvider>
           </PrivySourceWalletsContext>
@@ -94,6 +101,15 @@ async function newAccount(t: TestContext, page: Page, create: (server: Server) =
     /** The page can be used: Bridge asks for the other wallet, Deposit shows the address. */
     ready: () => page === "bridge" ? isOff(button("Connect Base wallet") ?? null) === false : document.body.textContent?.includes(ADDRESS),
   };
+}
+
+for (const bridge of [true, false]) {
+  test(`where Bridge is ${bridge ? "on, the wallet offers it" : "off, the wallet offers no way to it"}`, async (t) => {
+    const wallet = await newAccount(t, "deposit", async (server) => { server.made = true; }, null, bridge);
+    await waitFor(wallet.ready, "the page with its wallet");
+    assert.equal(document.querySelectorAll('[role="tab"]').length, bridge ? 3 : 2);
+    assert.equal(/Bridge/.test(wallet.text()), bridge);
+  });
 }
 
 for (const page of ["bridge", "deposit"] as const) {
@@ -172,5 +188,128 @@ for (const page of ["bridge", "deposit"] as const) {
     await act(async () => answer.resolve());
     await waitFor(wallet.ready, "the page with its wallet");
     assert.equal(wallet.createWallet.mock.callCount(), 1);
+  });
+}
+
+/** An account that holds 5 SUI, with Withdraw open and "1 SUI to a friend" typed. */
+async function withdrawal(t: TestContext) {
+  t.after(() => { sonner.dismiss(); });
+  const sui = { coin_type: SUI_COIN_TYPE, name: "Sui", symbol: "SUI", decimals: 9, atoms: "5000000000", usd_price: "3", value_usd: "15.00", icon_url: null, presale: null };
+  const wallet = await newAccount(t, "deposit", async () => undefined);
+  await waitFor(wallet.retry, "the way to read the wallet again");
+  t.mock.method(globalThis, "fetch", async () => Response.json({ address: ADDRESS, signer: "wallet", fee: "sponsored", coins: [sui], as_of_ms: 1 }));
+  await act(async () => wallet.retry()?.click());
+  await waitFor(wallet.ready, "the page with its wallet");
+  // The window focuses its picked tab a frame after it opens, and a focused tab is picked: before that, Deposit would come back.
+  await waitFor(() => document.activeElement?.id === "ws-tab-deposit", "the window's first focus");
+  const fill = async () => {
+    await act(async () => openWallet("withdraw"));
+    const row = () => document.querySelector<HTMLButtonElement>('ul[aria-label="Your coins"] button');
+    await waitFor(row, "the coin");
+    await act(async () => row()!.click());
+    for (const [id, text] of [["ws-wd-amt", "1"], ["ws-wd-to", `0x${"b".repeat(64)}`]] as const) {
+      const input = document.getElementById(id) as HTMLInputElement;
+      await act(async () => { setInputValue(input, text); input.dispatchEvent(testEvent("input")); });
+    }
+  };
+  await fill();
+  const button = () => document.getElementById("ws-wd-go")!;
+  /** Presses the button once it can be pressed, and answers what that press asked for. */
+  const press = async () => {
+    const before = presses.length;
+    await waitFor(() => !isOff(button()), "the button");
+    await act(async () => button().click());
+    await waitFor(() => presses.length === before + 1, "the press");
+    return presses.at(-1)!;
+  };
+  return { ...wallet, button, fill, press };
+}
+
+const toasts = () => sonner.getToasts() as ToastT[];
+const pending = (): WithdrawResult => ({ status: "pending", digest: DIGEST, transfer: null });
+const sent = (): WithdrawResult => ({ status: "sent", digest: DIGEST, transfer: null });
+
+test("a withdrawal that was never sent is let go, so the next press is a new one", async (t) => {
+  const { close, press } = await withdrawal(t);
+  const [first, second] = [await press(), await press()];
+  assert.equal(second.knownDigest, null);
+  assert.notEqual(second.requestId, first.requestId);
+  await close();
+});
+
+for (const [how, result, words] of [
+  ["is not confirmed yet", pending(), /Sending 1 SUI.*Not confirmed yet.*View transaction/],
+  ["failed on Sui", { status: "failed", message: "It failed on Sui.", digest: DIGEST }, /It failed on Sui\..*View transaction/],
+  ["was refused", { status: "failed", message: "Withdrawals are paused.", digest: null }, /Withdrawals are paused\./],
+  ["was cancelled by the trader", { status: "failed", message: "Cancelled.", digest: null, cancelled: true }, null],
+] as const satisfies readonly (readonly [string, WithdrawResult, RegExp | null])[]) {
+  test(`a withdrawal that ${how} after its window closed ${words ? "says so until it is read" : "stays quiet"}`, async (t) => {
+    const answer = Promise.withResolvers<WithdrawResult>();
+    answers.push(() => answer.promise);
+    const { close, press } = await withdrawal(t);
+    await press();
+    await close();
+    const before = new Set(toasts().map(({ id }) => id));
+    await act(async () => answer.resolve(result));
+    if (words === null) {
+      assert.deepEqual(toasts().filter(({ id }) => !before.has(id)), []);
+      return;
+    }
+    const said = await waitFor(() => toasts().find(({ id }) => !before.has(id)), "the message");
+    assert.match(renderToString(said.jsx as ReactElement).replace(/<[^>]*>/g, " ").replace(/\s+/g, " "), words);
+    assert.equal(said.duration, Infinity);
+  });
+}
+
+for (const [late, checks] of [["by the next press", 0], ["only by a second check", 1]] as const) {
+  test(`an equal withdrawal says that nothing new was sent, once the first has landed ${late}`, async (t) => {
+    answers.push(...Array.from({ length: 1 + checks }, () => pending), sent, sent);
+    const { button, close, fill, press, text } = await withdrawal(t);
+    const first = await press();
+    await waitFor(() => button().textContent === "Check withdrawal", "the way to check it");
+    await close();
+    await fill();
+    assert.equal(button().textContent, "Withdraw 1 SUI");
+    const asked = { requestId: first.requestId, knownDigest: DIGEST };
+    for (let check = 0; check < checks; check += 1) {
+      assert.deepEqual(await press(), asked);
+      await waitFor(() => /Your earlier withdrawal is still confirming, so nothing new was sent\./.test(text()), "that it is the first one");
+      assert.equal(button().textContent, "Check withdrawal");
+    }
+    assert.deepEqual(await press(), asked, "it asks after the first one");
+    await waitFor(() => /Your earlier withdrawal of 1 SUI went through, and nothing new was sent\./.test(text()), "what became of the first one");
+    const next = await press();
+    assert.equal(next.knownDigest, null);
+    assert.notEqual(next.requestId, first.requestId);
+    await close();
+  });
+}
+
+for (const [how, result] of [["landed", sent()], ["failed", { status: "failed", message: "Withdrawals are paused.", digest: null }]] as const satisfies readonly (readonly [string, WithdrawResult])[]) {
+  test(`a withdrawal still on its way when its window closed is not sent beside itself, and once it has ${how} the next one goes`, async (t) => {
+    const answer = Promise.withResolvers<WithdrawResult>();
+    answers.push(() => answer.promise, sent, sent);
+    const { button, close, fill, press, text } = await withdrawal(t);
+    t.after(() => { early.on = false; });
+    early.on = true;
+    const first = await press();
+    early.on = false;
+    await close();
+    await fill();
+    const before = presses.length;
+    await waitFor(() => !isOff(button()), "the button");
+    await act(async () => button().click());
+    await waitFor(() => presses.length > before || /Your earlier withdrawal is still being sent, so nothing new was sent\./.test(text()), "an answer to the second press");
+    assert.equal(presses.length, before, "nothing was sent beside the first");
+    const amount = document.getElementById("ws-wd-amt") as HTMLInputElement;
+    const type = (value: string) => act(async () => { setInputValue(amount, value); amount.dispatchEvent(testEvent("input")); });
+    await type("2");
+    assert.notEqual((await press()).requestId, first.requestId, "another amount is another withdrawal");
+    await close();
+    await fill();
+    await act(async () => answer.resolve(result));
+    const next = await press();
+    assert.deepEqual([next.knownDigest, next.requestId === first.requestId], [null, false], "once it has ended, the next press is a new one");
+    await close();
   });
 }

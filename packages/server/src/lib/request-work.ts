@@ -51,23 +51,29 @@ function workOwner() {
 }
 
 type Reservation = AfterResponseReservation & { start(): void };
+type AfterResponseLane = "standard" | "launch-media";
 
-/** Two reserved-or-running jobs, no queue. Accepted work survives stop(). */
-export function createAfterResponseScheduler(onFailure: () => void = () => {}) {
+/** Bounded reserved-or-running jobs per lane, no queue. Accepted work survives stop(). */
+export function createAfterResponseScheduler(
+  onFailure: () => void = () => {},
+  maxLaunchMediaJobs = 2,
+) {
   let accepting = true;
-  let occupied = 0;
+  const capacity: Record<AfterResponseLane, number> = { standard: 2, "launch-media": maxLaunchMediaJobs };
+  const occupied: Record<AfterResponseLane, number> = { standard: 0, "launch-media": 0 };
+  const active = () => occupied.standard + occupied["launch-media"];
   const idle = new Set<() => void>();
-  function relinquish() {
-    occupied--;
-    if (!occupied) {
+  function relinquish(lane: AfterResponseLane) {
+    occupied[lane]--;
+    if (!active()) {
       for (const resolve of idle) resolve();
       idle.clear();
     }
   }
   return {
-    reserve(): Reservation | null {
-      if (!accepting || occupied === 2) return null;
-      occupied++;
+    reserve(lane: AfterResponseLane = "standard"): Reservation | null {
+      if (!accepting || occupied[lane] >= capacity[lane]) return null;
+      occupied[lane]++;
       let state: "reserved" | "attached" | "running" | "released" = "reserved";
       let task: (() => Promise<unknown>) | undefined;
       return {
@@ -82,12 +88,12 @@ export function createAfterResponseScheduler(onFailure: () => void = () => {}) {
           if (state !== "reserved")
             throw new Error("Attached background work cannot be discarded.");
           state = "released";
-          relinquish();
+          relinquish(lane);
         },
         start() {
           if (state === "reserved") {
             state = "released";
-            relinquish();
+            relinquish(lane);
             return;
           }
           if (state !== "attached") return;
@@ -106,7 +112,7 @@ export function createAfterResponseScheduler(onFailure: () => void = () => {}) {
             } finally {
               await owner.finish();
               state = "released";
-              relinquish();
+              relinquish(lane);
             }
           });
         },
@@ -117,12 +123,12 @@ export function createAfterResponseScheduler(onFailure: () => void = () => {}) {
     },
     drain(): Promise<void> {
       accepting = false;
-      return occupied === 0
+      return active() === 0
         ? Promise.resolve()
         : new Promise((resolve) => idle.add(resolve));
     },
     get active() {
-      return occupied;
+      return active();
     },
   };
 }
@@ -139,9 +145,9 @@ export function createRequestWork(scheduler: AfterResponseScheduler) {
   let completion: Promise<void> | undefined;
   return {
     track: owner.track,
-    reserveAfterResponse(): AfterResponseReservation | null {
+    reserveAfterResponse(lane?: AfterResponseLane): AfterResponseReservation | null {
       if (completing) throw new Error("Request work ownership is completing.");
-      const reservation = scheduler.reserve();
+      const reservation = scheduler.reserve(lane);
       if (reservation) reservations.add(reservation);
       return reservation;
     },
@@ -166,12 +172,12 @@ export function runWithRequestWork<T>(
   return owners.run({ ...scope, signal }, callback);
 }
 
-export function reserveAfterResponse(): AfterResponseReservation | null {
+export function reserveAfterResponse(lane?: AfterResponseLane): AfterResponseReservation | null {
   const owner = owners.getStore();
   if (!owner || !("reserveAfterResponse" in owner)) {
     throw new Error("After-response work requires an active request.");
   }
-  return (owner as RequestWork).reserveAfterResponse();
+  return (owner as RequestWork).reserveAfterResponse(lane);
 }
 
 /** Read at provider invocation time; fresh background owners have no request signal. */

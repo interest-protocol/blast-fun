@@ -8,6 +8,10 @@
 }
 
 /* Launches: the lanes take the height the screen has left, down to the lane pill. */
+.paged {
+  --held-news-foot: 8.625rem;
+}
+
 .paged,
 .paged .section {
   display: flex;
@@ -26,7 +30,7 @@
 
 /* Home's list section pins under the shared phone header. */
 .section {
-  --phone-gutter: .75rem;
+  --phone-gutter: var(--page-gutter);
   margin-top: 0;
   padding: 0 var(--phone-gutter);
 }
@@ -49,8 +53,11 @@
   display: grid;
 }
 
-.retry {
-  margin-top: 12px;
+/* Under the centred message it belongs to, or under the last row. */
+:global([data-blast-ui]) .retry:global(.k-btn) {
+  display: flex;
+  width: fit-content;
+  margin: .75rem auto 0;
 }
 
 /* The viewport layer the tab bar, lane pill and profile menu float in (they place themselves inside it). */
@@ -86,8 +93,5 @@
 }
 
 .screen .deferredRow { block-size:var(--launch-height); }
-@media (width < 360px) {
-  .screen .section { --phone-gutter:0.5rem; }
-}
 
 .screen .lanes :global(.ln-page.lg-on) { gap:.5rem; }

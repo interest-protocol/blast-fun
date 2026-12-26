@@ -11,6 +11,7 @@ import { shortcutBlocked } from "#web/components/blast-ui/nav.ts";
 import { isMac } from "#web/components/blast-ui/platform.ts";
 import { FeelScope } from "#web/components/blast-feel/feel-scope.ts";
 
+import { dropWaitingBuys } from "../../trade/trade-rounds.ts";
 import { BuyModePress } from "./buy-mode-press.ts";
 
 /** A focused toast closes on its own Escape. */
@@ -32,7 +33,8 @@ function startBuyMode(faces: ReadonlyMap<Element, BuyModeFaceHandle>, news: Stor
       news.setState(now, true);
     },
     aim: (held) => aim.setState(held, true),
-    leave: turnOffBlastMode,
+    // Escape first stops the buys that have not left, and then the mode.
+    leave: () => { if (!dropWaitingBuys(blastModeSwitch.getState().wallet)) turnOffBlastMode(); },
   });
   scope.on(document, "visibilitychange", () => press.rest());
   return () => {
