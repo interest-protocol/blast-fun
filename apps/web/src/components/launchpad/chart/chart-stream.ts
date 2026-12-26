@@ -159,6 +159,7 @@ export class ChartStream {
   /** The last state the hub reported. */
   private hubState: MarketStreamState | null = null;
   private stopped = false;
+  private clockBehindMs = 0;
   private generation = 0;
   private cancelOpening: (() => void) | null = null;
   private cancelPoll: (() => void) | null = null;
@@ -322,7 +323,15 @@ export class ChartStream {
     if (lostSocket) this.unfence(key, silentMs);
     // The relay re-fences the pool, does not know it, or serves other pools: the polls carry it,
     // and the history and price on screen stay.
-    else this.dropFence(pool);
+    else this.unfollow(key, pool);
+  }
+
+  /** The socket is open and the relay does not follow the pool: nobody tells of a trade meanwhile, so what is shown is marked. */
+  private unfollow(key: string, pool: Pool): void {
+    this.publishPool(key);
+    this.dropFence(pool);
+    const read = chartPriceRead(key);
+    if (read) publishChartPrice(key, read.price === null ? { ...read, behindFence: true } : { ...read, behindFence: true, quiet: true });
   }
 
   /**
@@ -418,6 +427,7 @@ export class ChartStream {
   private frame(frame: ChartFrame, chars: number): void {
     const pool = this.pools.get(frame.poolKey);
     if (this.stopped || !pool) return;
+    this.heardAt(frame.provenance);
     // A frame after the pool lost its fence: the next fence and its read cover it.
     if (pool.fence === null) return;
     if (frame.type === "trade" && frame.trade.kind !== "opening_round_fill") {
@@ -614,6 +624,7 @@ export class ChartStream {
     const pool = this.pools.get(key)!;
     this.pending.delete(key);
     this.pendingPrices.delete(key);
+    this.heardAt(section.provenance);
     pool.page = page;
     const close = latestClose(page);
     // REST cache age and the upstream lag at the time of the read are independent.
@@ -680,6 +691,15 @@ export class ChartStream {
     return null;
   }
 
+  /** The time on the clock that stamps history, which this browser's can run behind. */
+  private chainNow(): number {
+    return this.now() + this.clockBehindMs;
+  }
+
+  private heardAt(provenance: ChartPriceRead["provenance"] | undefined): void {
+    this.clockBehindMs = Math.max(this.clockBehindMs, (provenance?.observedAt ?? 0) - this.now());
+  }
+
   private proveFrom(pool: Pool, checkpoint: number, timestampMs = 0): void {
     pool.proof = { checkpoint: Math.max(pool.proof.checkpoint, checkpoint), timestampMs: Math.max(pool.proof.timestampMs, timestampMs) };
   }
@@ -688,7 +708,7 @@ export class ChartStream {
   private doubt(key: string, pool: Pool): void {
     const read = this.pendingPrices.get(key) ?? chartPriceRead(key);
     const known = Math.max(read?.provenance.checkpoint ?? -1, pool.newer?.provenance.checkpoint ?? -1, pool.section?.provenance?.checkpoint ?? -1);
-    this.proveFrom(pool, known + 1, this.now());
+    this.proveFrom(pool, known + 1, this.chainNow());
   }
 
   /** The history shown ends at another price than the one known since. */

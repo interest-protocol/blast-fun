@@ -1767,9 +1767,9 @@ test("a missed trade is remembered while the tab is hidden, and by the next cand
   await settle();
   assert.equal(chartPriceRead(CURVE)?.behindFence, true, "the next candle size waits for it too");
   void next.client.refresh();
-  next.loads.at(-1)!.resolve(answer(15));
+  next.loads.at(-1)!.resolve(answer(60));
   await settle();
-  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined, "history that holds the trade confirms the price with no stream");
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined, "history from after the return, which holds the trade, confirms the price with no stream");
 });
 
 // Fails if a cached copy of the history on screen confirms its price after the connection dropped, or if no read ever can on a quiet coin.
@@ -1784,7 +1784,8 @@ test("after a drop only newer history confirms the price, and polls alone bring 
   const read = async (checkpoint: number) => { s.loads.splice(0); void s.client.refresh(); s.loads.at(-1)!.resolve(answer(checkpoint)); await settle(); return chartPriceRead(CURVE)?.behindFence; };
   assert.equal(await read(10), true, "the cached copy");
   assert.equal(await read(10), true);
-  assert.equal(await read(11), undefined);
+  assert.equal(await read(11), true, "newer, and still from before the drop: the server's clock is 30 ms ahead");
+  assert.equal(await read(30), undefined);
 });
 
 // Fails if a candle size loaded just before the connection dropped, newer than the one on screen, confirms its old price.
@@ -1803,7 +1804,7 @@ test("after a drop only history from after it confirms the price or its absence"
     next.client.start([[CURVE, read(11)]]);
     assert.equal(chartPriceRead(CURVE)?.behindFence, true, "loaded before the drop");
     void next.client.refresh();
-    next.loads.at(-1)!.resolve(read(12));
+    next.loads.at(-1)!.resolve(read(42));
     await settle();
     assert.equal(chartPriceRead(CURVE)?.behindFence, undefined, "history from after it, with no stream");
     next.client.stop();
@@ -1839,4 +1840,21 @@ test("history that holds the priced trade after one without a price brings the p
   const read = async (checkpoint: number) => { void next.client.refresh(); next.loads.splice(0).at(-1)!.resolve(answer(checkpoint)); await settle(); return chartPriceRead(CURVE); };
   assert.equal(await read(14), null);
   assert.deepEqual([(await read(15))?.provenance.checkpoint, chartPriceRead(CURVE)?.behindFence], [15, undefined]);
+});
+
+// Fails if a price stays confirmed while the relay, with its socket open, no longer follows the pool.
+test("a pool the relay lost marks its price until live data or newer history is back", async (t) => {
+  const s = setup();
+  t.after(() => s.client.stop());
+  s.client.start([[CURVE, answer(10)]]);
+  s.source().ready(10);
+  s.source().emit("hint", { type: "hello", provenance: wireProvenance(10) });
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
+  s.source().emit("status", { state: "recovering", pool_key: CURVE });
+  await settle();
+  assert.deepEqual([chartPriceRead(CURVE)?.price, chartPriceRead(CURVE)?.behindFence], ["1", true]);
+  s.source().ready(12);
+  s.loads.at(-1)!.resolve(answer(12));
+  await settle();
+  assert.equal(chartPriceRead(CURVE)?.behindFence, undefined);
 });
