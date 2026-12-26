@@ -10,9 +10,6 @@ import { holdersLabel } from "./holder-count-text.ts";
  */
 export type SaleRaise = Readonly<{ raised: string; target: string; backers: number; clock: string; allowlisted?: boolean; over?: true }>;
 
-/** The word that marks a presale: "Allowlist" for one with a list, so a trader who is not on it learns that before opening it. */
-export const presaleWord = (allowlisted?: boolean) => (allowlisted ? "Allowlist" : "Presale");
-
 /**
  * What a presale row says to assistive tech after its name: "presale, 42% raised, $4.2K of $10K, 12 backers, 6h left".
  * `withBackers` is false where the row's own meta line already says them (it says nothing for none).

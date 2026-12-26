@@ -27,6 +27,12 @@ function Opening({ start }: Readonly<{ start: number }>) {
   return open === null ? NOT_OPEN_YET : <DateStamp at={open} plain />;
 }
 
+/** The line under the ticker: what a coin that trades has made, or that this is still a presale. */
+function rowNote(item: WatchlistRow, nowMs: number): string {
+  if (item.phase !== "trading") return `Presale · ${item.name}`;
+  return item.multiple === null ? item.name : watchlistLine(item, nowMs);
+}
+
 /** The figure and the line under it, by where the presale stands. */
 function figures(item: WatchlistRow, nowMs: number, change: number | null | undefined) {
   const coin = watchedCoin(item, change);
@@ -51,7 +57,7 @@ export function FollowingList({ items, status, changes, nowMs, onRetry, errorMes
   return <DataList columns={PRESALE_COLUMNS.saved} empty={empty} label="Followed presales" pending={pending} search={field(!pending)}
     items={watchlistOrder(items).filter(item => matches(item.symbol, item.name))} itemKey={item => item.presale_id}
     row={item => <CoinRow {...presaleCoin({ ...item, verified_team: item.verifiedTeam })} {...figures(item, nowMs, changes ? changes.get(item.presale_id) : null)}
-      sub={item.phase === "trading" && item.multiple !== null ? watchlistLine(item, nowMs) : item.name} />} />;
+      sub={rowNote(item, nowMs)} />} />;
 }
 
 /** The presales this account follows, in the rail's order, with live prices. */

@@ -20,17 +20,21 @@ test("the people the viewer follows come first, then the newest backers", () => 
   ]);
 });
 
-// Fails if the line starts at the first commit instead of at nothing, or an allowlist still shows after its public window opened.
-test("the raise line runs from nothing to the raise now, and an allowlist opens to everyone on time", () => {
-  const facts = (from_ms: number) => saleFacts({ ...detail, terms: { ...detail.terms!, public_buy: { from_ms, min_atoms: "1", hard_cap_from_ms: null } } }, null, FIXTURE_NOW);
-  const { line } = facts(FIXTURE_NOW);
-  assert.equal(line![0], 0);
-  assert.equal(line!.at(-1), Number(detail.raise.points.at(-1)![1]));
-  assert.deepEqual([facts(FIXTURE_NOW).openToAll, facts(FIXTURE_NOW + 1).openToAll], [true, false]);
+// Fails if an allowlist still shows after its public window opened.
+test("an allowlist opens to everyone on time", () => {
+  const opens = (from_ms: number) => saleFacts({ ...detail, terms: { ...detail.terms!, public_buy: { from_ms, min_atoms: "1", hard_cap_from_ms: null } } }, null, FIXTURE_NOW).openToAll;
+  assert.deepEqual([opens(FIXTURE_NOW), opens(FIXTURE_NOW + 1)], [true, false]);
 });
 
 // Fails if a lock on the backers' own coins that nobody read looks like coins paid at once.
-test("the backers' own lock is named, unknown, or not there", () => {
+test("the backers' own lock is named, unknown, or none", () => {
   const yours = (buyer_vesting?: { cliff_ms: string; duration_ms: string } | null) => saleFacts({ ...detail, terms: { ...detail.terms!, buyer_vesting } }, null, FIXTURE_NOW).yours;
-  assert.deepEqual([yours({ cliff_ms: "0", duration_ms: "15552000000" }), yours(), yours(null)], ["You vest 6 mo", "Your lock unknown", null]);
+  assert.deepEqual([yours({ cliff_ms: "0", duration_ms: "15552000000" }), yours({ cliff_ms: "7776000000", duration_ms: "15552000000" }), yours(), yours(null)], ["Vest 6 mo", "Vest 6 mo, cliff 3 mo", "Lock unknown", "At launch"]);
+});
+
+// Fails if the website reads an API without the lock field as "unlocked".
+test("a team lock the server does not send is unknown", () => {
+  const recipients = detail.terms!.supply.recipients.map((recipient) => { const old = { ...recipient }; Reflect.deleteProperty(old, "lock"); return old; });
+  const { team } = saleFacts({ ...detail, terms: { ...detail.terms!, supply: { ...detail.terms!.supply, recipients } } }, null, FIXTURE_NOW);
+  assert.match(team!, /lock unknown$/);
 });

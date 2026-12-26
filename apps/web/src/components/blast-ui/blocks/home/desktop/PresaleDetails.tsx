@@ -1,8 +1,7 @@
 import { useState } from "react";
 
 import { AvatarBall, buyerTone } from "../../../kit/AvatarBall.tsx";
-import { Sparkline } from "../../../kit/Sparkline.tsx";
-import { CheckIcon, PeopleIcon, RocketIcon, ScheduleIcon } from "../../../Icons.tsx";
+import { CheckIcon, PeopleIcon, ScheduleIcon } from "../../../Icons.tsx";
 import { ProgressBar } from "../../../ProgressBar.tsx";
 import { SkeletonText } from "../../../Skeleton.tsx";
 import { holdersLabel } from "../holder-count-text.ts";
@@ -11,23 +10,17 @@ import type { DesktopCoin } from "./coin.ts";
 import { RiskLine } from "./RiskLine.tsx";
 import styles from "./DesktopCoinRow.module.css";
 
-/** A figure of the sale's launch. `warning` is the level it raises the Risk to, which paints it. */
-export type SaleFigure = Readonly<{ text: string; warning?: string }>;
-
 export type SaleBackerLine = Readonly<{ key: string; name: string; avatar: string | null; followed: boolean; amount: string; when: string }>;
 
 /** What the sale's own read adds to its row, every figure already written. Null for one the read did not answer. */
 export type SaleFacts = Readonly<{
-  /** The raise from the opening to now, evenly spaced. */
-  line: readonly number[] | null;
   /** A sale with an allowlist that has since opened to everyone. */
   openToAll: boolean;
-  price: SaleFigure | null;
-  pool: SaleFigure | null;
-  team: SaleFigure | null;
-  /** How long a backer's own coins take to unlock: "You vest 12 mo", or that it is unknown. Null when they are paid at once, and when nothing was read. */
+  /** What the coin starts trading at, against what backers pay. */
+  price: string | null;
+  team: string | null;
+  /** When a backer gets their own coins. */
   yours: string | null;
-  top10: SaleFigure | null;
   /** Null while the people the viewer follows are still read. */
   backers: readonly SaleBackerLine[] | null;
   level: string;
@@ -37,8 +30,8 @@ export type SaleFacts = Readonly<{
 const BACKER_LINES = 3;
 
 /**
- * A coin still raising has no market to read, so its preview answers what a backer asks: will it fill, is the price
- * good, and who can sell on me. `facts` is null while the sale is read, and absent where nobody reads it.
+ * A coin still raising has no market to read, so its preview answers what a backer asks: will it fill, what will I
+ * hold, and who is in. The Risk names the worst of the sale's checks; the presale page has them all. `facts` is null while the sale is read, and absent where nobody reads it.
  */
 export function PresaleDetails({ presale, progress, facts }: Readonly<{
   presale: SaleRaise;
@@ -50,16 +43,13 @@ export function PresaleDetails({ presale, progress, facts }: Readonly<{
   return <>
     <section className={styles.details}>
       <h3><ScheduleIcon name="next" />Presale</h3>
-      {facts !== undefined && backed > 0 && <div className={styles.raiseLine}>
-        {facts?.line && <Sparkline values={facts.line} trend="up" form="table" />}
-      </div>}
       {progress != null && <ProgressBar pct={progress} small />}
       <div>Raised<b>{raisedText(presale, progress)}</b></div>
       <div>{joinText(presale, facts?.openToAll)}<b>{presale.clock}</b></div>
       {facts === undefined && <div>Backers<b>{presale.backers.toLocaleString("en-US")}</b></div>}
     </section>
     {facts !== undefined && <>
-      <LaunchDetails facts={facts} backed={backed > 0} />
+      <LaunchDetails facts={facts} />
       <BackerDetails count={presale.backers} lines={Math.min(backed, BACKER_LINES)} backers={facts?.backers} />
     </>}
   </>;
@@ -79,19 +69,14 @@ function joinText({ allowlisted, over }: SaleRaise, openToAll = false) {
   return allowlisted && !openToAll ? "Allowlist only" : "Anyone can join";
 }
 
-function LaunchDetails({ facts, backed }: Readonly<{ facts: SaleFacts | null; backed: boolean }>) {
-  const figure = (key: "price" | "pool" | "team" | "top10", size: string) => {
-    if (!facts) return <b><SkeletonText>{size}</SkeletonText></b>;
-    const known = facts[key];
-    // Home never draws a dash: a figure the read did not answer says so.
-    return <b className={styles.risk} data-level={known ? known.warning : "Unrated"}>{known?.text ?? "Unknown"}</b>;
-  };
+const LAUNCH_ROWS = [["Price at launch", "price", "+63%"], ["Team", "team", "19.0% · unlocked"], ["Your coins", "yours", "At launch"]] as const;
+
+function LaunchDetails({ facts }: Readonly<{ facts: SaleFacts | null }>) {
   return <section className={styles.details}>
-    <h3><RocketIcon />At launch{facts?.yours && <b className={styles.yours}>{facts.yours}</b>}</h3>
-    <div>Trading starts{figure("price", "+63%")}</div>
-    <div>Pool{figure("pool", "$13.1K")}</div>
-    <div>Team{figure("team", "19.0% · unlocked")}</div>
-    {backed && <div>Top 10 backers{figure("top10", "12.3%")}</div>}
+    {LAUNCH_ROWS.map(([name, key, size]) => <div key={key}>{name}
+      {/* Home never draws a dash: a figure the read did not answer says so. */}
+      {facts ? <b className={styles.risk} data-level={facts[key] === null ? "Unrated" : undefined}>{facts[key] ?? "Unknown"}</b> : <b><SkeletonText>{size}</SkeletonText></b>}
+    </div>)}
     <RiskLine level={facts && facts.level} reason={facts?.reason} />
   </section>;
 }

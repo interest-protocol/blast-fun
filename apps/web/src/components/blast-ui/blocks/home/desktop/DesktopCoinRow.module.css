@@ -245,15 +245,13 @@
 .details h3 svg { width:1rem; height:1rem; color:var(--ink-2); }
 .details > div { display:flex; justify-content:space-between; gap:.5rem; }
 .details .risk { flex:none; white-space:nowrap; }
+.risk > svg { display:inline-block; inline-size:.875rem; block-size:.875rem; margin-inline-end:.25rem; vertical-align:-.125rem; }
 [data-blast-ui] .details > svg { width:100%; height:3rem; margin-block-end:.25rem; }
 
 /* A presale's preview. Its read fills room kept from the first frame, so nothing moves when it lands. */
 [data-blast-ui] .sale { display:grid; grid-template-columns:minmax(0, 1fr); gap:.5rem; }
 .sale > .details { overflow-wrap:break-word; }
 .sale > .details b { text-align:end; }
-.yours { margin-inline-start:auto; font-size:.8125rem; white-space:nowrap; }
-.details > .raiseLine { display:block; block-size:2.5rem; margin-block-end:.25rem; }
-[data-blast-ui] .raiseLine > svg { inline-size:100%; block-size:100%; }
 .details > .backer { align-items:center; block-size:1.5rem; gap:.5rem; white-space:nowrap; }
 .backer > svg { flex:none; color:var(--ink-2); }
 .backer > b { margin-inline-start:auto; }

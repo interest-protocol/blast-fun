@@ -110,5 +110,5 @@
 }
 .preview > div { display:flex; justify-content:space-between; gap:.5rem; overflow-wrap:anywhere; }
 .preview b, .preview strong { color:var(--ink); font-weight:600; }
-.preview strong { font-size:1rem; min-width:0; }
+.preview strong { font-size:1rem; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 [data-blast-ui] .preview > svg { width:100%; height:4rem; }
