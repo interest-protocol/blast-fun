@@ -11,15 +11,34 @@ import type { Locator } from "playwright-core";
 import { eventually, openHome, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 
 const HELD = ["AUG", "MOON", "SNOW"];
+const POOL = `0x${"1".repeat(64)}`;
 const executed = async () => (await stub.trades()).flatMap((each) => each.kind === "execute" ? [each.symbol!] : []).sort();
 
 async function picture(home: Home, name: string) {
   if (process.env.E2E_ARTIFACTS) await home.page.screenshot({ path: join(process.env.E2E_ARTIFACTS, `sell-all-${name}.png`) });
 }
 
+/**
+ * Cetus' route finder, answering with one pool that pays AUG's price in the stub (its $148K cap at $3.20 a SUI),
+ * rounded down so the server never finds less. The harness has it away (`lib/home.ts`), and then the button names no
+ * amount: it asks nothing of our server.
+ */
+async function findRoutes({ page }: Home) {
+  await page.route((url) => url.hostname === "api-sui.cetus.zone", async (route) => {
+    const ask = new URL(route.request().url()).searchParams;
+    const from = ask.get("from"), target = ask.get("target"), amount = ask.get("amount") ?? "0";
+    const amounts = { amount_in: amount, amount_out: String(BigInt(amount) * 46n / 1_000_000n) };
+    await route.fulfill({ json: { code: 200, msg: "", data: {
+      request_id: "sell-all", ...amounts,
+      paths: [{ id: POOL, provider: "CETUS", from, target, direction: true, fee_rate: "0.0025", published_at: POOL, ...amounts }],
+    } } });
+  });
+}
+
 /** The signed-in Home with its coins open, and the part of the page Sell all shows in. */
-async function openCoins(t: TestContext, frame: Frame): Promise<Readonly<{ home: Home; coins: Locator; page: Locator }>> {
+async function openCoins(t: TestContext, frame: Frame, { routes = false } = {}): Promise<Readonly<{ home: Home; coins: Locator; page: Locator }>> {
   const home = await openHome(t, { frame, signedIn: true });
+  if (routes) await findRoutes(home);
   await home.live();
   if (frame === "desktop") {
     await home.page.locator('[data-header-balance="ready"]').waitFor();
@@ -36,7 +55,7 @@ async function openCoins(t: TestContext, frame: Frame): Promise<Readonly<{ home:
 
 for (const frame of ["desktop", "phone"] as const) {
   test(`${frame}: Sell all sells every ticked coin with one wallet window, and says it once`, async (t) => {
-    const { home, coins, page } = await openCoins(t, frame);
+    const { home, coins, page } = await openCoins(t, frame, { routes: true });
     await coins.getByRole("button", { name: /^Sell all for ~\$[\d,.]+[KM]?$/ }).waitFor();
     await picture(home, `${frame}-button`);
     await coins.getByRole("button", { name: /^Sell all/ }).click();
