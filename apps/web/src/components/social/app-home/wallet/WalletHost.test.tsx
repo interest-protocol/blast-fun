@@ -62,6 +62,6 @@ for (const frame of ["phone", "desktop"] as const) {
     assert.equal(openWindows().length, 1);
     assert.match(openWindows()[0]!.textContent!, /Deposit.*Withdraw.*Bridge/);
     act(() => openWallet("deposit"));
-    await waitFor(() => document.querySelector('[role="status"]')?.textContent?.includes("Loading your address"), "the deposit form's own wait");
+    await waitFor(() => [...document.querySelectorAll('[role="status"]')].some(({ textContent }) => textContent?.includes("Loading your address")), "the deposit form's own wait");
   });
 }

@@ -24,7 +24,7 @@ import { FeedbackSheet } from "./FeedbackSheet";
 import { BellIcon, DocIcon, DotsIcon, HomeIcon, LeaderboardIcon, MapIcon, PencilIcon, PlusIcon, SearchIcon, SwapIcon, TelegramIcon, XLogo } from "./Icons";
 import { MissingPageProvider } from "./shell-missing-page";
 import { isMoreTool, MORE_TOOLS } from "./more-tools.ts";
-import { HOME_PATH, isHomePath, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
+import { HOME_PATH, isHomePath, isListPage, LAUNCH_PATH, LEADERBOARD_PATH, shellNavKeyFor, shortcutBlocked, shortcutFor, type ShellNavKey } from "./nav";
 import { PrimaryLink as Link } from "./NavigationLink";
 import { ShellActionsProvider, useShellAction, useShellActions } from "./shell-actions";
 import type { ShellViewer } from "./shell-viewer";
@@ -291,11 +291,12 @@ function activeNavItem(missing: boolean, override: AppShellProps["currentItem"],
   return override !== undefined ? override : shellNavKeyFor(pathname, viewer?.callsign ?? null);
 }
 
-function shellRouteAttributes(home: boolean, homeHeader: boolean, noAside: boolean) {
+function shellRouteAttributes(pathname: string | null, home: boolean, homeHeader: boolean, noAside: boolean) {
   return {
     "data-home": home || undefined,
     "data-home-header": homeHeader || undefined,
     "data-no-aside": noAside || undefined,
+    "data-list-page": isListPage(pathname) || undefined,
   };
 }
 
@@ -356,7 +357,7 @@ function ShellFrame({
         href={notificationsHref}
       />
     }>
-      <div className={styles.shell} data-app-shell="" data-navigated={navigated || undefined} {...shellRouteAttributes(home, homeHeader, noAside)}>
+      <div className={styles.shell} data-app-shell="" data-navigated={navigated || undefined} {...shellRouteAttributes(pathname, home, homeHeader, noAside)}>
         <nav aria-label="Primary" className={styles.rail} data-shell-rail="">
           <RailPlaces moreRef={moreRef} onFeedback={() => setFeedbackOpen(true)} current={current} onSearch={onSearch} onSwap={onSwap} />
         </nav>

@@ -291,7 +291,7 @@ export function pageHeld(): boolean {
 /** Whether a press on the main button would not run its action: it is off, or it says what is in the way. */
 export function isOff(button: Element | null): boolean {
   if (button === null) throw new Error("no button to read");
-  return button.getAttribute("aria-disabled") === "true" || !button.classList.contains("pri");
+  return button.getAttribute("aria-disabled") === "true" || (button as HTMLElement).dataset.look === "fix" || !button.classList.contains("pri");
 }
 
 let lastEventAt = 0;

@@ -145,10 +145,10 @@ test("§3.2 rocket: a visitor's links to sign-in; a signed-in viewer's is a togg
   const visitor = card(feedItem());
   assert.match(visitor, /<a class="rocket" data-gated="sign-in" aria-label="Rocket, 41\. Sign in to react" href="\/sign-in\?next=%2F">|<a[^>]*aria-label="Rocket, 41\. Sign in to react"[^>]*href="\/sign-in\?next=%2F"/);
   const member = card(feedItem(), "kai");
-  assert.match(member, /<button aria-label="Rocket, 41" aria-pressed="false" class="rocket" type="button"><svg[^>]*>.*<\/svg><span aria-hidden="true" class="roll"><span>41<\/span><\/span><\/button>/s);
+  assert.match(member, /<button aria-label="Rocket, 41" aria-pressed="false" class="plain rocket" type="button"><svg[^>]*>.*<\/svg><span aria-hidden="true" class="roll"><span>41<\/span><\/span><\/button>/s);
   // No rockets: a centered icon-only target for both visitors and members.
   const empty = feedItem({ reactions: { rocket: 0 } });
-  assert.match(card(empty, "kai"), /<button aria-label="Rocket" aria-pressed="false" class="rocket iconOnly" type="button">/);
+  assert.match(card(empty, "kai"), /<button aria-label="Rocket" aria-pressed="false" class="plain rocket iconOnly" type="button">/);
   assert.match(card(empty), /<a[^>]*class="rocket iconOnly"[^>]*aria-label="Rocket\. Sign in to react"/);
   // The count with the viewer's own rocket: as read, then after a tap here.
   assert.equal(rocketCount(41, false, true), 42);
@@ -173,7 +173,7 @@ test("unknown kinds render nothing; the permalink page shows the one card with a
 test("T-021: the author's own item without words offers Add thesis (collapsed to the one button); nobody else sees it", () => {
   const item = feedItem({ why: null });
   const own = card(item, "mirachen");
-  assert.match(own, /<button class="k-btn xs add" type="button">Add thesis<\/button>/);
+  assert.match(own, /<button class="k-btn add" type="button">Add thesis<\/button>/);
   assert.doesNotMatch(own, /textarea/);
   assert.doesNotMatch(card(item, "kaimoreno"), /Add thesis/);
   assert.doesNotMatch(card(item), /Add thesis/);

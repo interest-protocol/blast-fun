@@ -429,7 +429,7 @@ test("Deposit waits in its final frame, and nothing can be copied before the add
     assert.ok(container.querySelector("[role=img] path"));
     assert.equal(copy()?.disabled, false);
     assert.equal(bridge()?.disabled, false);
-    assert.equal(container.querySelector("[role=status]")?.textContent, "Your address is ready");
+    assert.equal(container.querySelector(".vh[role=status]")?.textContent, "Your address is ready");
   } finally {
     await dispose();
   }

@@ -176,6 +176,7 @@ export function MainAction({ verb, block, waiting, working, done, onPress, buys 
       aria-busy={busy}
       aria-disabled={act === null}
       block
+      data-look={look}
       data-cursor={buys && act?.kind === "trade" ? "buy" : undefined}
       className={clsx(styles.main, (look === "blocked" || look === "wrong" || look === "waiting") && styles.blocked, look === "waiting" && styles.waiting, className)}
       size="xl"

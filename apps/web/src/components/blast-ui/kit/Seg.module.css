@@ -83,7 +83,7 @@
 .seg.seg.tight > button { padding-inline: .5rem; }
 .seg.seg.tight:not(:global(.fit)) > button { padding-inline: .25rem; }
 .tight > :global(.k-thumb) { display: none; }
-[data-blast-ui] .seg.seg.tight > button:is([aria-checked="true"], [aria-selected="true"]) { background: var(--c-selection, #29292F); }
+[data-blast-ui] .seg.seg.tight > button:is([aria-checked="true"], [aria-selected="true"]) { background: var(--c-selection); }
 
 @media (max-width: 760px), (pointer: coarse) {
   [data-blast-ui] .seg.seg:not(.plain) {

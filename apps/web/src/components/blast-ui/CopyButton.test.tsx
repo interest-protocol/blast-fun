@@ -50,13 +50,13 @@ test("variants and sizes: a quiet glyph by default, the filled Copy chip without
     <CopyButton label="Copy address" onCopy={copy} size="sm" variant="default" />
   </>));
   const [quiet, secondary, primary, iconChip] = [...container.querySelectorAll("button")];
-  assert.ok(["k-ib", "xs", "muted"].every((name) => quiet!.classList.contains(name)), quiet!.className);
-  assert.ok(["k-btn", "xs"].every((name) => secondary!.classList.contains(name)), secondary!.className);
+  assert.ok(quiet!.classList.contains("lr2-cp"), quiet!.className);
+  assert.ok(["k-btn"].every((name) => secondary!.classList.contains(name)), secondary!.className);
   assert.equal(secondary!.querySelector("svg"), null, "the filled chip reads Copy with no glyph");
   assert.equal(secondary!.textContent, "Copy");
   assert.ok(["k-btn", "pri"].every((name) => primary!.classList.contains(name)), primary!.className);
   assert.equal(primary!.querySelectorAll("svg").length, 2, "copy and check glyphs, one shown at a time");
-  assert.ok(["k-ib", "sm", "raised"].every((name) => iconChip!.classList.contains(name)), "without a label the filled chip keeps its glyph");
+  assert.ok(iconChip!.classList.contains("lr2-cp"), "without a label it is the one copy sign");
   assert.ok(iconChip!.querySelector("svg"));
   await act(async () => { secondary!.click(); });
   assert.equal(secondary!.getAttribute("aria-label"), "Copied");

@@ -274,7 +274,7 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
   // Keep the tap guide for the phone sheet and wide touchscreens without hover.
   const action = info
     ? <BackButton ref={turn} aria-label="Back to switches" className={styles.back} label="Back" onClick={() => show(false)} />
-    : <KitButton ref={turn} variant="text" size="lg" className={styles.info} data-touch-guide={!phone || undefined}
+    : <KitButton ref={turn} variant="text" className={styles.info} data-touch-guide={!phone || undefined}
       aria-label="Overlay info" onClick={() => show(true)}><InfoIcon /></KitButton>;
   function onOpenChange(open: boolean) {
     if (open) setInfo(false);

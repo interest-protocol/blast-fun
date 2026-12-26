@@ -99,7 +99,7 @@ for (const outcome of ["success", "error"] as const) {
     const busy = container.querySelector<HTMLButtonElement>('[aria-busy="true"]');
     assert.ok(busy, "a retry with cached data exposes pending feedback");
     assert.equal(busy.getAttribute("aria-label"), "Retrying price history");
-    assert.equal(busy.disabled, true);
+    assert.equal(busy.getAttribute("aria-disabled"), "true");
     assert.ok(busy.querySelector('[role="status"][aria-label="Retrying price history"]'));
     await act(async () => { busy.click(); busy.click(); await tick(); });
     assert.equal(pending.length, 2, "busy activation cannot restart the held retry");

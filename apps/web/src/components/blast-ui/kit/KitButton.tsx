@@ -78,8 +78,8 @@ export type KitButtonProps = Omit<
 /**
  * The board's labelled action (`.k-btn`). A native button; an unavailable
  * action that must stay focusable takes `aria-disabled`, which the kit
- * greys and this component keeps from firing. Passed as true or false, it also
- * keeps the focus while the button loads.
+ * greys and this component keeps from firing. A loading button keeps the focus
+ * the same way, so a keyboard does not lose its place.
  */
 export function KitButton({
   variant,
@@ -102,7 +102,7 @@ export function KitButton({
   return (
     <ActionButton
       {...props}
-      focusableDisabled={!props.disabled && (!loading || props["aria-disabled"] !== undefined)}
+      focusableDisabled={!props.disabled}
       aria-busy={loading || props["aria-busy"] || undefined}
       aria-disabled={done || props["aria-disabled"] || undefined}
       aria-label={loading && loadingLabel ? loadingLabel : props["aria-label"]}

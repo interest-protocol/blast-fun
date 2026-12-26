@@ -132,9 +132,16 @@ export function ListSwitch<V extends string>(props: Readonly<Pick<SegProps<V>, "
   return <Seg className={toolbar.control} fit tight {...props} />;
 }
 
+/** The two names, said again over each further column of rows on a wide screen. */
+function Head({ columns: [name, figure] }: Readonly<{ columns: readonly [string, string] }>) {
+  return <div className={styles.heads}>
+    {[0, 1, 2].map(column => <div aria-hidden={column > 0 || undefined} className={styles.head} key={column}><span>{name}</span><span>{figure}</span></div>)}
+  </div>;
+}
+
 function PendingRows({ label, count, figures, button }: Readonly<{ label: string; count: number; figures: boolean; button: boolean }>) {
   return <SkeletonRegion label={"Loading " + label.toLowerCase()}>
-    <div aria-hidden="true" className="k-sk-visual">
+    <div aria-hidden="true" className={clsx("k-sk-visual", styles.rows)}>
       {Array.from({ length: count }, (_, index) => <div className={styles.row} key={index}>
         <SkeletonBox />
         <span className={styles.main}>
@@ -162,10 +169,10 @@ function PendingRows({ label, count, figures, button }: Readonly<{ label: string
 export function DataList<T>({ label, items, itemKey, row, columns, search, filter, action = false, pending = false, empty, end, virtual, inset = false, short, kept = false }: DataListProps<T>) {
   const keys = useRef<() => readonly string[]>(() => []);
   useLayoutEffect(() => { keys.current = () => items.map(itemKey); }, [items, itemKey]);
-  return <section aria-label={label} className={styles.list}>
+  return <section aria-label={label} className={styles.list} data-one-column={virtual || inset || undefined}>
     <Bar filter={filter} search={search} />
     <div className={inset ? styles.inset : clsx("k-card", fade.surface, styles.frame)} data-action={action || undefined} data-short={short ? (kept ? "kept" : "") : undefined} data-slot="data-list">
-      {inset || !columns ? null : <div className={styles.head}><span>{columns[0]}</span><span>{columns[1]}</span></div>}
+      {inset || !columns ? null : <Head columns={columns} />}
       {pending ? <PendingRows button={typeof action === "string"} count={short ?? (inset ? 1 : 5)} figures={columns?.[1] !== ""} label={label} />
         : items.length ? <Rows items={items} itemKey={itemKey} row={row} virtual={virtual} />
         : <div className={styles.empty}>{empty}</div>}

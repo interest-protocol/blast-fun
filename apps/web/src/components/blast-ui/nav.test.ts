@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isHomePath, pageLabel, profileCallsignOf, profilePath, shellNavKeyFor } from "./nav.ts";
+import { isHomePath, isListPage, pageLabel, profileCallsignOf, profilePath, shellNavKeyFor } from "./nav.ts";
 
 test("UI-01: the current rail item, from the browser's path or the server's rewrite target", () => {
   assert.equal(shellNavKeyFor("/", null), "home");
@@ -40,6 +40,10 @@ test("UI-01 (OA-4): profile links are /@<callsign>; only a callsign-shaped segme
   assert.equal(isHomePath("/settings"), false);
 });
 
+test("a page that is a list gets the wide column, a form or a text keeps the narrow one", () => {
+  for (const path of ["/claims", "/invites", "/history", "/vesting", "/@kai", "/crew/kai", "/wallet/0x1"]) assert.equal(isListPage(path), true, path);
+  for (const path of [null, "/", "/settings", "/leaderboard", "/vesting/new", "/vesting/0x1", "/airdrop", "/launch", "/coin/0x1"]) assert.equal(isListPage(path), false, String(path));
+});
 
 test("the removed posts route is not a Home destination", () => {
   assert.equal(shellNavKeyFor("/posts", null), null);

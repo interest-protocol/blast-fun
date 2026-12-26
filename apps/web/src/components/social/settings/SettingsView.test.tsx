@@ -181,7 +181,7 @@ test("UI-07 (§14.3): the link sheet is a named modal dialog with every Sui wall
   const titleId = /aria-labelledby="([^"]+)"/.exec(idle)![1];
   // OA-28 M2: the shared `Sheet`'s heading (`SheetHeading`), as every other sheet's.
   assert.match(idle, new RegExp(`<h2 class="k-title title" id="${titleId}">Link a Sui wallet</h2><p class="lead">You&#x27;ll sign one message\\. Nothing is sent and it costs no gas\\.</p>`));
-  assert.deepEqual([...idle.matchAll(/<button class="k-btn xl block start" type="button">.*?(?:<\/span>|<img[^>]+\/>)([A-Za-z ]+)<\/button>/g)].map((match) => match[1]), ["Slush", "OKX Wallet", "Remote"]);
+  assert.deepEqual([...idle.matchAll(/<button class="k-btn lg block start" type="button">.*?(?:<\/span>|<img[^>]+\/>)([A-Za-z ]+)<\/button>/g)].map((match) => match[1]), ["Slush", "OKX Wallet", "Remote"]);
   // The wallet's own Wallet Standard icon (a data URL); anything else gets a neutral monogram, never a remote image.
   assert.ok(idle.includes(`src="${icon}"`));
   assert.doesNotMatch(idle, /example\.invalid/);
