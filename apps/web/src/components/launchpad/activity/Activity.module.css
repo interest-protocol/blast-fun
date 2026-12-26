@@ -178,6 +178,8 @@
   .traderFace:hover > * { outline-color: var(--ink); }
 }
 .traderWallet { display: flex; align-items: center; justify-content: space-between; gap: .25rem; min-width: 0; }
+/* The address starts at its line's left edge; only its hover fill reaches past it. */
+[data-blast-ui] .traderWallet .traderAddress.traderAddress { --px: .25rem; margin-inline-start: -.25rem; }
 
 .walletIcons {
   display: inline-flex;

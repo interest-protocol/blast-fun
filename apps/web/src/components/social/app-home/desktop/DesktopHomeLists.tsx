@@ -20,6 +20,7 @@ import { FollowingChip } from "#web/components/blast-ui/blocks/home/FollowingChi
 import type { DesktopCoin, Standouts, TradePop } from "#web/components/blast-ui/blocks/home/desktop/coin.ts";
 import { DesktopCoinCard, DesktopCoinGrid } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinCard.tsx";
 import { PreviewRisk } from "./PreviewRisk.tsx";
+import { PreviewSale } from "./PreviewSale.tsx";
 import { DesktopCoinRow } from "#web/components/blast-ui/blocks/home/desktop/DesktopCoinRow.tsx";
 import { DesktopLane } from "#web/components/blast-ui/blocks/home/desktop/DesktopLane.tsx";
 import { DesktopTrending, type DesktopTrendingRow, type TrendingColumn } from "#web/components/blast-ui/blocks/home/desktop/DesktopTrending.tsx";
@@ -121,6 +122,11 @@ function RowRisk({ coin, row, figures }: Readonly<{ coin: DesktopCoin; row: AppH
   return <PreviewRisk key={coin.address} coin={coin} row={read ?? row} health={live.health} live={live} />;
 }
 
+function RowSale({ coin, row, nowMs }: ComponentProps<typeof PreviewSale>) {
+  const read = useContext(NewestRows)?.rows.find((one) => homeCoinKey(one) === coin.key);
+  return <PreviewSale key={coin.key} coin={coin} row={read ?? row} nowMs={nowMs} />;
+}
+
 /** The row's own ⚡ stands for its Buy mode too: the same route and coin, with other amounts. */
 function rowWithBuy(props: BuyCoinProps) {
   return { ...props, hot: props.hot ?? false, buy: rowBuy(props.row, props.home.quick, props.nowMs, props.trading, props.balances) };
@@ -144,7 +150,7 @@ const DesktopBuyCoin = memo(function DesktopBuyCoin({ row, view, home, nowMs, tr
     ? <DesktopCoinCard arrival={arrival} inactive={inactive} pinned={pinned} key={coin.key} pop={pop} variant={inLane && column === "graduating" ? "graduating" : "trending"}
       watch={(inLane || observe) && !inactive ? { key: statKey(row.coin_type), ref: observe, lane: inLane ? column : undefined } : undefined} {...shared} />
     : <DesktopCoinRow arrival={arrival} key={coin.key} lane={column} pop={pop} {...shared}
-      holderRisk={<RowRisk coin={coin} row={row} figures={figures} />} />;
+      holderRisk={<RowRisk coin={coin} row={row} figures={figures} />} sale={<RowSale coin={coin} row={row} nowMs={nowMs} />} />;
 }, (before, after) => sameWrittenRow(rowWithBuy(before), rowWithBuy(after)));
 
 type BuyModeRow = Pick<Parameters<typeof buyModeCoin>[0], "key" | "coinType" | "symbol" | "logo" | "href" | "row" | "buying" | "tap"> & Readonly<{ inactive?: boolean }>;

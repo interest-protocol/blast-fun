@@ -127,7 +127,7 @@ export function CreateView({
   return (
     <div className={cx("createPage")} data-create-page="" data-step={state.step} ref={page}>
       <PageBack header />
-      <PageHeader title={state.step === "review" ? "Review and publish" : "Create a presale"} />
+      <PageHeader title={state.step === "review" ? "Review" : "Create a presale"} />
       <StepBar step={state.step} issues={issues} />
       <div aria-label={STEP_LABEL[state.step]} className={cx("cr-body")} data-create-step={state.step} role="group" tabIndex={-1}>
         {/* A draft that couldn’t load replaces the step (as Launch does): no blank form to fill and nothing to continue. */}
@@ -135,12 +135,15 @@ export function CreateView({
           <EmptyState action={<KitButton size="sm" onClick={onRetry}>Try again</KitButton>} framed role="alert" title="Your draft couldn’t load">
             <DiagnosticCode generic={DRAFT_NOT_LOADED} message={state.errorMessage ?? diagnosticMessage(DRAFT_NOT_LOADED)} />
           </EmptyState>
+        ) : state.phase === "gone" ? (
+          <EmptyState action={<KitButton onClick={() => createStore.replaceGoneDraft()} size="xs">{state.dirty ? "Save as a new draft" : "Start a new one"}</KitButton>} framed role="alert" title="This draft no longer exists" />
         ) : (
           <div className={clsx(kitSlots.card, styles.panel)}>
             <CreateForm allowlistActions={allowlistActions} issues={issues} onCover={onCover} onCoverRemove={onCoverRemove} onList={onList} onLogo={onLogo} state={state} />
             {state.step === "review" ? <CreateReviewForm issues={issues} onPublish={onPublish} state={state} /> : null}
           </div>
         )}
+        {/* It comes once the account is read, so it stands under the form and moves nothing. */}
         {state.phase === "visitor" ? <EmptyState action={signIn} framed title="Sign in to save your draft" /> : null}
       </div>
       <CreateReview onPublish={onPublish} state={state} />

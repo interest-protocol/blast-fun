@@ -334,7 +334,7 @@ function Chart(execution: Execution) {
     {market.isPending ? <SkeletonRows count={4} label="Loading market prices" /> :
       <Plot order={order} prices={prices} selected={selected} select={select} market={points} current={current} now={now} figure={figure}
         measure={inCap ? "Market cap" : `${asset.symbol} price in ${quote.symbol}`} />}
-    {market.isError && !market.data && <div className={styles.note}>The price chart couldn’t load <KitButton onClick={() => void market.refetch()}>Try again</KitButton></div>}
+    {market.isError && !market.data && <div className={styles.note}>Price chart couldn’t load <KitButton onClick={() => void market.refetch()}>Try again</KitButton></div>}
     <SelectedTrade {...execution} />
   </>;
 }
@@ -366,11 +366,11 @@ function Now(execution: Execution) {
 }
 
 function Market(execution: Execution) {
-  const { order, limit, buy, waiting, inCap } = execution;
+  const { order, limit, waiting, inCap } = execution;
   return <>
     {limit?.finished && <div className={styles.axis}>{order.status} · {stamp(limit.finished.timestamp)}<Tx digest={limit.finished.txnDigest} /></div>}
     <Now {...execution} />
-    {waiting && <small>{`You can ${buy ? "buy" : "sell"} at this ${inCap ? "market cap" : "price"} or ${buy ? "lower" : "higher"}.`} Reaching it doesn’t guarantee a trade.{limit?.outputToInputStopLossExchangeRate ? " A stop loss can also trigger a sale." : ""}</small>}
+    {waiting && <small>Reaching {inCap ? "this market cap" : "this price"} doesn’t guarantee a trade</small>}
   </>;
 }
 
@@ -410,8 +410,10 @@ function Result(props: DetailProps) {
 export function OrderDetail({ order, address }: Readonly<{ order: Order; address: string }>) {
   const asset = useAsset(order.asset);
   const quote = useAsset(order.quote);
-  if (asset.isError || quote.isError) return <><div className={styles.note}>Coin units unavailable
-    <KitButton onClick={() => { void asset.refetch(); void quote.refetch(); }}>Try again</KitButton></div>
+  const reads = [asset, quote];
+  // A failed read is asked again by itself: the note stays until the answer is there.
+  if (reads.some(read => !read.data && read.isFetched)) return <><div className={styles.note}>This order couldn’t load
+    <KitButton loading={reads.some(read => read.isFetching)} loadingLabel="Loading order" onClick={() => { for (const read of reads) void read.refetch(); }}>Try again</KitButton></div>
     {order.active && <Cancel order={order} address={address} reserved="Funds" />}</>;
   if (!asset.data || !quote.data) return <SkeletonRows count={6} label="Loading order" />;
   return <Result address={address} order={order} asset={asset.data} quote={quote.data} />;

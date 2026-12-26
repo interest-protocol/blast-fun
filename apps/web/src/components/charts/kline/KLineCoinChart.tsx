@@ -25,7 +25,7 @@ import {
 import { atPeaks, barReader, dollarBars, keepClosings, opensAtTrade, preciseDollars, provenHigh, withClosings, type DollarPeak, type KeptClosings } from "./candle-bars.ts";
 import { BLAST_CONTINUITY, BLAST_FLOOR_VOLUME, BLAST_GRADUATION, BLAST_KEY_LEVEL, BLAST_MARKET_CAP_AXIS, BLAST_USD_PRICE_AXIS, longCapText, marketCapLabel, registerPriceAxes, registerStudies, type FloorVolumeColors } from "./kline-studies.ts";
 import { subscriptZeros } from "#web/lib/market-format.ts";
-import { BUBBLE_SIZE, BubbleStage, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
+import { BUBBLE_SIZE, BubbleStage, PHONE_BUBBLE_SIZE, PeopleBubbles, useBarPeople } from "./PeopleBubbles.tsx";
 import { TradeFloats } from "./TradeFloats.tsx";
 import { createSignalStore, type SignalStore } from "./signal-store.ts";
 import { chipPlace, chipRows } from "./last-trade-chip.ts";
@@ -138,17 +138,19 @@ function chartScale(bars: readonly Bar[], marketCap: boolean, dollar: boolean) {
   return { precision, axisName };
 }
 
-function chartSpacing({ phone, volumePane, priceHeight, showReadout, showPrint }: Readonly<{
-  phone: boolean; volumePane: boolean; priceHeight: number; showReadout: boolean; showPrint: boolean;
+function chartSpacing({ phone, touch, volumePane, priceHeight, showReadout, showPrint }: Readonly<{
+  phone: boolean; touch: boolean; volumePane: boolean; priceHeight: number; showReadout: boolean; showPrint: boolean;
 }>) {
   // Room at both ends of the prices for a trader's bubble and its gap, held whether or not one is drawn: turning an
-  // overlay on, or a trade arriving, never moves a candle (Jose, 2026-12-23). A phone holds only the high and low
-  // labels' clearance, and a bubble with no room beyond its candle takes the candle's other side (`stackColumn`).
-  // On a phone, also room under the lowest price for the floor volume bars, so they never sit on a candle.
+  // overlay on, or a trade arriving, never moves a candle (Jose, 2026-12-23). So a sell stands over its candle and a buy
+  // under it; only a dragged or zoomed price axis leaves a bubble its candle's other side (`layoutBubbles`).
+  // A phone's floor volume bars keep their own room under the lowest price, and its buys stand in it.
   const floor = volumePane ? 16 : Math.ceil(priceHeight * FLOOR_VOLUME_SHARE) + FLOOR_CLEARANCE;
   const { readoutSpace, bubbleInset } = readoutLayout(showReadout, showPrint);
-  const traderRoom = phone ? 10 : bubbleHeadroom(BUBBLE_SIZE);
-  return { floor, readoutSpace, bubbleInset, traderRoom };
+  const face = phone ? PHONE_BUBBLE_SIZE : BUBBLE_SIZE;
+  const traderRoom = bubbleHeadroom(face, touch ? 44 : face);
+  const under = phone ? Math.max(floor + 10, traderRoom) : floor + traderRoom;
+  return { floor, under, readoutSpace, bubbleInset, traderRoom };
 }
 
 /** Where the last trade's chip points: the newest traded bar in view. A flat gap candle has no execution. */
@@ -455,14 +457,14 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
   }, [stepping, indicators, view]);
 
   const showReadout = coinTrades === null;
-  const { floor, readoutSpace, bubbleInset, traderRoom } = chartSpacing({
-    phone, volumePane: Boolean(layout.pane), priceHeight, showReadout, showPrint,
+  const { floor, under, readoutSpace, bubbleInset, traderRoom } = chartSpacing({
+    phone, touch: mobile, volumePane: Boolean(layout.pane), priceHeight, showReadout, showPrint,
   });
   const axisGap = useEffectEvent(() => {
     // Manual bounds already include the margins from the axis the gesture began on.
     if (view.priceRange.get()) return { top: 0, bottom: 0 };
     // Buys sit under their candle and sells over it: room for a marker at both ends.
-    return paneGaps(readoutSpace + traderRoom, floor + traderRoom, priceHeight);
+    return paneGaps(readoutSpace + traderRoom, under, priceHeight);
   });
   useLayoutEffect(() => {
     const current = chart.current;
@@ -616,7 +618,7 @@ export default function KLineCoinChart({ sources, interval, memeDecimals, quoteD
         <div ref={host} className={styles.plot} role="group" aria-label={`${label}. Arrow keys step through the bars.`} tabIndex={0} data-kline-plot="" data-timing-state="pending"
           onKeyDown={step} onPointerMove={() => setStepping(false)} onBlur={() => { setStepping(false); view.hovered.set(null); }} {...dyn({ "--kline-base": plotBase } as CSSProperties)} />
         <SignalLayer store={signalStore} />
-        {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} keyNames={keyNames} tagAt={tagAt} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
+        {hasMarkers && <PeopleBubbles signalStore={signalStore} signals={signals} keyNames={keyNames} lowPrice={marks.low} tagAt={tagAt} interval={interval} chart={chart} people={people} allVenues={coinTrades !== null} topInset={bubbleInset} subscribePriceRange={view.priceRange.subscribe} />}
         {legendFoot !== null && <ChartLegend signals={signals} note={note} onShowAll={() => minTrade.set(0)}
           // On the price pane's floor, over the faint volume, where candles, labels and marks never go; with volume in
           // its own pane, over that pane's foot. Never over an indicator pane or the time axis, short of the price axis.
@@ -669,11 +671,11 @@ function linesOf(levels: readonly KeyLevel[], barsHigh: number, { memeDecimals, 
   if (memeDecimals === null) return [];
   const scale = poolPrices(memeDecimals, quoteDecimals, quoteUsd);
   const format = (value: number) => marketCap ? marketCapLabel(value) : foldZeros(`${dollar ? "$" : ""}${value.toFixed(precision)}`);
-  return levels.flatMap(({ id, price, usd, note }) => {
+  return levels.flatMap(({ id, price, usd, note, label: own = KEY_LEVEL_LABELS[id] }) => {
     let value = usd && scale.usd && coins ? usd * 10 ** memeDecimals * coins : Number(scale.price(price));
     // A daily read can be minutes behind the candles on screen; a higher candle since is the new high.
     if (id === "ath") value = Math.max(value, barsHigh);
-    const label = note ? `${KEY_LEVEL_LABELS[id]} · ${note}` : KEY_LEVEL_LABELS[id];
+    const label = note ? `${own} · ${note}` : own;
     return Number.isFinite(value) && value > 0 ? [{ value, text: { label, value: format(value) } }] : [];
   });
 }

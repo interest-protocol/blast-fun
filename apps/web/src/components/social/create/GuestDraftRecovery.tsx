@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import { useId, useRef, type ChangeEvent, type RefObject } from "react";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
+import { AlertCircleIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { FileField } from "#web/components/blast-ui/kit/FormFields.tsx";
 import { LoadingIndicator } from "#web/components/blast-ui/LoadingIndicator.tsx";
@@ -23,6 +24,7 @@ export function GuestDraftRecovery({
   onKeepCurrent,
   onContinueSeparate,
   activeOperation = false,
+  signedIn,
 }: Readonly<{
   restored: GuestDraftRestore;
   busy: boolean;
@@ -36,6 +38,7 @@ export function GuestDraftRecovery({
   onKeepCurrent?: () => void;
   onContinueSeparate?: () => void;
   activeOperation?: boolean;
+  signedIn: boolean;
 }>) {
   const inputId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -44,66 +47,35 @@ export function GuestDraftRecovery({
     event.currentTarget.value = "";
     if (file) void importAndRestoreFocus(file, onImport, heading);
   };
-  const snapshot =
-    restored.status === "storage_error" ? null : restored.snapshot;
+  const snapshot = restored.status === "storage_error" ? null : restored.snapshot;
   const recovered = restored.status === "canonical";
   const canImport = restored.status !== "acknowledged" && snapshot !== null && snapshot.canonicalRaw === null;
   const copy = recoveryCopy(restored);
+  const main = (press: () => void, words: string, first: boolean) =>
+    <KitButton block disabled={busy} onClick={press} size="xl" variant={first ? "primary" : "default"}>{words}</KitButton>;
   return (
-    <section
-      className={clsx(cx("card"), styles.recovery)}
-      aria-labelledby={`${inputId}-title`}
-      data-guest-recovery=""
-    >
+    <section aria-labelledby={`${inputId}-title`} className={clsx(cx("card"), styles.recovery)} data-guest-recovery="">
       <h1 id={`${inputId}-title`} ref={heading} tabIndex={-1}>{copy.title}</h1>
       <p role={recovered ? "status" : undefined}>{copy.description}</p>
-      <GuestDraftExports snapshot={snapshot} recovered={recovered} onExport={onExport} />
-      {canImport ? (
-        <>
-          <p>
-            If you have a recovered draft file, choose it here. You can also
-            export your copies and continue with a separate draft.
-          </p>
-          <label htmlFor={inputId}>Recovered draft file</label>
-          <FileField
-            accept="application/json,.json"
-            disabled={busy}
-            id={inputId}
-            onChange={importFile}
-          />
-        </>
-      ) : null}
+      {onContinueSeparate ? <p>All browser copies are kept. {signedIn ? "A new draft saves to your account, not in this browser." : "A new draft isn’t saved until you sign in."}</p> : null}
       {busy ? <LoadingIndicator label="Checking recovered draft" /> : null}
-      {restored.status === "canonical" ? <RecoveredDraftAction
-        name={restored.draft.name}
-        busy={busy}
-        unsavedDraft={unsavedDraft}
-        activeOperation={activeOperation}
-        separateDraft={separateDraft}
-        descriptionId={`${inputId}-adoption`}
-        onUse={onUse}
-      /> : null}
-      {error ? <p role="alert"><DiagnosticText message={error} /></p> : null}
-      <KitButton
-        size="xs"
-        disabled={busy}
-        onClick={onRetry}
-      >
-        Check browser storage again
-      </KitButton>
-      {onContinueSeparate ? <>
-        <p>Continuing keeps all browser copies intact. This separate draft will not be saved in this browser while those copies are retained or storage is unavailable. Save it to your account to keep your work.</p>
-        <KitButton size="xs" disabled={busy} onClick={onContinueSeparate}>Continue with a separate draft</KitButton>
-      </> : null}
-      {onKeepCurrent ? (
-        <KitButton
-          size="xs"
-          disabled={busy}
-          onClick={onKeepCurrent}
-        >
-          Keep editing my account draft
-        </KitButton>
-      ) : null}
+      {error ? <p className={styles.error} role="alert"><AlertCircleIcon /><span><DiagnosticText message={error} /></span></p> : null}
+      <div className={styles.main}>
+        {recovered ? <RecoveredDraftAction
+          activeOperation={activeOperation} busy={busy} descriptionId={`${inputId}-adoption`} onUse={onUse}
+          separateDraft={separateDraft} unsavedDraft={unsavedDraft}
+        /> : null}
+        {onKeepCurrent ? main(onKeepCurrent, "Keep my account draft", !recovered) : null}
+        {onContinueSeparate ? main(onContinueSeparate, "Start a new draft", !recovered && !onKeepCurrent) : null}
+      </div>
+      <div className={styles.more}>
+        <GuestDraftExports onExport={onExport} snapshot={snapshot} />
+        {canImport ? <span className={styles.file}>
+          <FileField accept="application/json,.json" disabled={busy} id={inputId} onChange={importFile} />
+          <label htmlFor={inputId}>Open a draft file</label>
+        </span> : null}
+        <KitButton disabled={busy} onClick={onRetry} size="xs">Check again</KitButton>
+      </div>
     </section>
   );
 }
@@ -121,32 +93,32 @@ async function importAndRestoreFocus(file: File, onImport: (file: File) => Promi
 function recoveryCopy(restored: GuestDraftRestore): Readonly<{ title: string; description: string }> {
   if (restored.status === "storage_error") return {
     title: "Your browser draft is unavailable",
-    description: "Browser storage could not be read or saved. Your current draft is unchanged. You can retry storage or continue without changing any browser copies.",
+    description: "This browser can’t read or save it right now.",
   };
   if (restored.status === "acknowledged") return {
     title: "This browser draft was already saved",
-    description: "Your account saved this copy, but browser cleanup did not finish. The remaining backup is kept for export and will not be offered as another draft.",
+    description: "It is in your account. This is only the old copy.",
   };
   if (restored.status === "canonical") return {
-    title: "Your recovered draft is ready",
-    description: "Review this recovered copy before using it. The retained source stays safe until your account saves the adopted draft.",
+    title: restored.draft.name || "Untitled presale",
+    description: "Recovered copy from this browser. It is kept until your account has it.",
   };
-  if (restored.status === "recovery_required" && restored.reason === "changed") return {
+  const reason = restored.status === "recovery_required" ? restored.reason : null;
+  if (reason === "changed") return {
     title: "Your browser copies changed",
-    description: "Browser copies changed since the last check. They have been kept intact. Export them for review, check again, or continue with a separate draft.",
+    description: "Another tab may have edited them.",
   };
-  if (restored.status === "recovery_required" && restored.reason === "conflict") return {
-    title: "Keep both browser draft copies",
-    description: "These copies cannot be safely combined. Export both before reviewing them. You can continue with a separate draft without overwriting either copy.",
+  if (reason === "conflict") return {
+    title: "Two copies of your draft",
+    description: "They differ and can’t be joined. Download both to compare them.",
   };
   return {
-    title: "Keep your browser draft safe",
-    description: "This browser copy cannot be opened as a current draft. Its original bytes have been kept. Export it for recovery, or continue with a separate draft.",
+    title: "Your old draft can’t open",
+    description: "Download it to keep what you wrote.",
   };
 }
 
-function RecoveredDraftAction({ name, busy, unsavedDraft, activeOperation, separateDraft, descriptionId, onUse }: Readonly<{
-  name: string;
+function RecoveredDraftAction({ busy, unsavedDraft, activeOperation, separateDraft, descriptionId, onUse }: Readonly<{
   busy: boolean;
   unsavedDraft: boolean;
   activeOperation: boolean;
@@ -155,41 +127,22 @@ function RecoveredDraftAction({ name, busy, unsavedDraft, activeOperation, separ
   onUse: () => void;
 }>) {
   const explanation = activeOperation
-    ? "Finish publishing and uploads before using a recovered draft."
-    : unsavedDraft
-      ? "Keep editing your current draft and save its changes to your account before using a recovered copy."
-      : null;
+    ? "Finish publishing and uploads first."
+    : unsavedDraft ? "Save your current draft to your account first." : null;
   return <>
-    <p>Recovered presale: <strong>{name || "Untitled presale"}</strong></p>
-    <KitButton variant="primary" size="xs" disabled={busy || unsavedDraft || activeOperation} aria-describedby={explanation ? descriptionId : undefined} onClick={onUse}>
-      {separateDraft ? "Use as a separate draft" : "Use recovered draft"}
+    <KitButton aria-describedby={explanation ? descriptionId : undefined} block disabled={busy || unsavedDraft || activeOperation} onClick={onUse} size="xl" variant="primary">
+      {separateDraft ? "Open as a new draft" : "Open this draft"}
     </KitButton>
     {explanation ? <p id={descriptionId}>{explanation}</p> : null}
   </>;
 }
 
-function GuestDraftExports({ snapshot, recovered, onExport }: Readonly<{
-  snapshot: GuestDraftSnapshot | null;
-  recovered: boolean;
-  onExport: (raw: string, name: string) => void;
-}>) {
+/** Each copy as a file, byte for byte. Two copies say which is which. */
+function GuestDraftExports({ snapshot, onExport }: Readonly<{ snapshot: GuestDraftSnapshot | null; onExport: (raw: string, name: string) => void }>) {
   if (snapshot === null) return null;
+  const { retainedRaw, canonicalRaw } = snapshot;
   return <>
-    <DraftCopyExport raw={snapshot.retainedRaw} name="blast-retained-draft.json" label="Export retained draft" onExport={onExport} />
-    <DraftCopyExport raw={snapshot.canonicalRaw} name="blast-versioned-draft.json" label="Export versioned draft" onExport={onExport} />
-    {!recovered && snapshot.canonicalRaw !== null ? <p>
-      Export the versioned copy for review. Existing copies will not be
-      overwritten. If both copies exist, export both.
-    </p> : null}
+    {retainedRaw === null ? null : <KitButton onClick={() => onExport(retainedRaw, "blast-retained-draft.json")} size="xs">Download old copy</KitButton>}
+    {canonicalRaw === null ? null : <KitButton onClick={() => onExport(canonicalRaw, "blast-versioned-draft.json")} size="xs">Download new copy</KitButton>}
   </>;
-}
-
-function DraftCopyExport({ raw, name, label, onExport }: Readonly<{
-  raw: string | null;
-  name: string;
-  label: string;
-  onExport: (raw: string, name: string) => void;
-}>) {
-  if (raw === null) return null;
-  return <KitButton size="xs" onClick={() => onExport(raw, name)}>{label}</KitButton>;
 }

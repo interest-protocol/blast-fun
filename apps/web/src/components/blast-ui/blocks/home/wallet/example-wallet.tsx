@@ -113,7 +113,7 @@ const FORM_ACTION: Readonly<Partial<Record<FormDemo, Partial<FormView["action"]>
   address: { block: { reason: "Use a 0x address or name.sui", tone: "wrong", goTo: noop } },
   lookup: { waiting: "Looking up pal.sui" },
   checking: { waiting: "Checking your settings" },
-  retry: { block: { reason: "Settings didn’t load. Try again", fix: noop } },
+  retry: { block: { reason: "Settings couldn’t load. Try again", fix: noop } },
   counting: { working: "Sending in 3" },
   sending: { working: "Sending…" },
 };

@@ -81,7 +81,31 @@ test("a coin that pays by route pays only with the price for what was typed", as
   assert.ok(payment().payment?.quoteId);
 });
 
-test("a wallet that did not load keeps its code and reference above the button that reads it again", async (t) => {
+/** On 2026-12-25 these rows came and went with every new price and moved the form under the trader's finger. */
+test("what a payment by route does keeps its rows under Details while the price is not there", async (t) => {
+  const { reads, payment, press } = await payWithUsdc(t, () => Response.json({ ...fixtureWallet("sponsored", { usdc: 9_000_000n, kstl: 0n, lumn: 0n }), address: ADDRESS }));
+  const rows = (fee: string | null) => [
+    { label: "Payment", value: "USDC → SUI → TOAD" },
+    { label: "Swap and buy", value: "Complete together" },
+    { label: "Routing fee", value: fee },
+    { label: "Extra SUI", value: "Comes back" },
+  ];
+  reads.usdc = 9_000_000n;
+  reads.change = { amount_in: "4000000" };
+  await press(payment().reread!);
+  await waitFor(() => payment().block?.fix, "a price for 4 USDC, when 5 was typed");
+  assert.deepEqual(payment().details, rows(null));
+  reads.change = { blast_fee_amount: "20000000" };
+  await press(payment().block!.fix!);
+  await waitFor(() => payment().ready, "the price for 5 USDC");
+  assert.deepEqual(payment().details, rows("0.02 SUI"));
+  reads.change = { blast_fee_amount: "0" };
+  await press(payment().reread!);
+  await waitFor(() => payment().details[2]!.value !== "0.02 SUI", "a price without a fee");
+  assert.deepEqual(payment().details, rows("0 SUI"));
+});
+
+test("a wallet that couldn’t load keeps its code and reference above the button that reads it again", async (t) => {
   let asked = 0;
   const { payment, press } = await payWithUsdc(t, () => {
     asked += 1;

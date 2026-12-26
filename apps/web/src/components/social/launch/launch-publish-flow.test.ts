@@ -8,6 +8,8 @@ import { toBase64 } from "@mysten/sui/utils";
 import { launchGasReserve } from "@blast/core/web/contracts/launch.ts";
 import { blankLaunchDraft } from "@blast/core/modules/social/launch/model.ts";
 
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
+import { fromPress } from "../transaction-delay.ts";
 import { LaunchFundingError } from "./launch-funding.ts";
 import { assertGasCovered, launchReceipt, publishLaunch, recordConfirmedLaunch, refusalMessage } from "./launch-publish-flow.ts";
 
@@ -307,6 +309,20 @@ test("a recorded launch leaves unlanded create_launch bytes unsigned and unsaved
   assert.equal(launched, launchId);
   assert.equal(removed.length, 1, "the progress holding those bytes is dropped once the launch is recorded");
   assert.ok(lookups.every((digest) => digest === saved.digest), "nothing else is looked up");
+});
+
+test("once the launch is on Sui, Escape is the form's again", async (t) => {
+  const { escape } = countdownOn(t);
+  const heard: boolean[] = [];
+  await assert.rejects(fromPress((press) => recordConfirmedLaunch({
+    api: { getAccessToken: async () => "token", fetch: async () => {
+      heard.push(escape());
+      return Response.json({});
+    } },
+    storage: { getItem: () => null, setItem: () => assert.fail(), removeItem: () => assert.fail() },
+    draftId: "00000000-0000-4000-8000-000000000604", creator: CREATOR, press,
+  }, `0x${"d4".repeat(32)}`)), /couldn’t save yet/);
+  assert.deepEqual(heard, [true]);
 });
 
 test("a record naming another launch is refused, never taken as this one", async () => {

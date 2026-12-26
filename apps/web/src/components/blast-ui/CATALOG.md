@@ -180,6 +180,7 @@ A compact date or time label; hover shows the exact UTC timestamp and a press co
 | `disclosure-mounted` | Keep content mounted | both |
 | `disclosure-flush` | Flush with the card's rows | both |
 | `disclosure-quiet` | Secondary facts in a card | both |
+| `disclosure-value` | A fact and what is behind it | both |
 | `disclosure-inline` | Quiet line among text | both |
 
 ### DockSkeleton
@@ -847,6 +848,7 @@ The one main button of a form or sheet: full width, 48px, pink when a press acts
 | `mainaction-ready` | Ready | both |
 | `mainaction-fill` | Something is missing: a press goes to the field | both |
 | `mainaction-wrong` | What was entered cannot go through | both |
+| `mainaction-locked` | Only time opens it | both |
 | `mainaction-fix` | A press solves it | both |
 | `mainaction-long` | A long reason takes a second line | both |
 | `mainaction-waiting` | Waiting for a balance | both |
@@ -1614,7 +1616,7 @@ The press under a coin's list that brings rows the page does not have yet.
 | --- | --- | --- |
 | `coin-history-more` | More rows available | both |
 | `coin-history-loading` | Loading another page | both |
-| `coin-history-retry` | Retry older trades | both |
+| `coin-history-retry` | Try older trades again | both |
 
 ### HolderResults
 
@@ -2437,6 +2439,20 @@ Home's Search launcher and centered results dialog.
 | `desktop-trending-worst` | Worst case: a coin with no reads, the largest figures, longest name, RTL and emoji | desktop |
 | `desktop-trending-worst-no-liquidity` | Worst case without Liquidity | desktop |
 
+### PresaleDetails
+
+[blocks/home/desktop/PresaleDetails.tsx](blocks/home/desktop/PresaleDetails.tsx) · examples [blocks/home/desktop/PresaleDetails.example.tsx](blocks/home/desktop/PresaleDetails.example.tsx) · `/dev/ui#blocks/home/desktop/PresaleDetails`
+
+A coin still raising has no market to read, so its preview answers what a backer asks: will it fill, what will I hold, and who is in.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `presale-details` | Presale preview: nearly full, low risk, a followed backer first | desktop |
+| `presale-details-empty` | Presale preview: no backers yet, the team's share sets High | desktop |
+| `presale-details-worst` | Presale preview: worst case, longest names and figures, the coins locked | desktop |
+| `presale-details-loading` | Presale preview: the sale is still read | desktop |
+| `presale-details-unread` | Presale preview: the read failed | desktop |
+
 ### LanePill
 
 [blocks/home/phone/LanePill.tsx](blocks/home/phone/LanePill.tsx) · examples [blocks/home/phone/LanePill.example.tsx](blocks/home/phone/LanePill.example.tsx) · `/dev/ui#blocks/home/phone/LanePill`
@@ -2908,19 +2924,6 @@ The desktop wallet (Main.dc.html `#wal-sheet`): one dialog with Deposit, Withdra
 | `wallet-phone-withdraw-retry` | Wallet, Withdraw: retry the account preference | phone |
 | `wallet-phone-withdraw-counting` | Phone wallet, Withdraw flow sheet: Undo enabled | phone |
 | `wallet-phone-withdraw-done` | Phone wallet, Withdraw flow sheet: Sent | phone |
-
-### CreatorStepCard
-
-[blocks/launch/CreatorStepCard.tsx](blocks/launch/CreatorStepCard.tsx) · examples [blocks/launch/CreatorStepCard.example.tsx](blocks/launch/CreatorStepCard.example.tsx) · `/dev/ui#blocks/launch/CreatorStepCard`
-
-The creator's own card on their presale: the stage as a status chip, one line on what happens next, and Share while it raises.
-
-| Example | Title | Frame |
-| --- | --- | --- |
-| `creator-step-live` | Raising: share to fill it | both |
-| `creator-step-upcoming` | Before it opens | both |
-| `creator-step-funded` | Funded: the keeper launches | both |
-| `creator-step-closed` | Closed: settling | both |
 
 ### LaunchBalance
 

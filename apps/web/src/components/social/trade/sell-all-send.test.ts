@@ -6,8 +6,10 @@ import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 import type { TradeBatchBuild } from "@blast/core/modules/social/contracts/trade-batch.ts";
 import { SOCIAL_TRADE_BASE_COINS } from "@blast/core/web/contracts/trades.ts";
 
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
 import { BATCH_COIN, batchBytes, batchWorld, onOwnGas, pass, RAN_WELL, stoppedAt } from "../../../../test/fixtures/social/trade/batch-fixtures.ts";
 import { fixtureCoinType } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import { TRADE_NOT_SIGNED } from "../trades/trade-flow.ts";
 import { sellAllCoins, type SellAllEnd, type SellAllInput, type SellAllStep } from "./sell-all-send.ts";
 import { saveSentTrade, sentTrades } from "./sent-trades.ts";
 import { inTurn } from "./trade-turns.ts";
@@ -77,6 +79,32 @@ test("a no in the wallet sends nothing and says so calmly", async () => {
   assert.deepEqual([end.stopped?.kind, end.sold, world.sent], ["cancelled", [], []]);
 });
 
+test("Escape while a sale is built stops it before its countdown, and what an earlier one sold stays sold", async (t) => {
+  const { counted, escape } = countdownOn(t);
+  const { world, sell } = seller("0xe5");
+  world.answer = (build) => {
+    if (world.requests.length === 1) return without(build, { later: [KITE] });
+    escape();
+    return build;
+  };
+  const end = await sell();
+  assert.deepEqual([end.sold, end.stopped], [[MOON, NOVA], { kind: "cancelled", message: TRADE_NOT_SIGNED }]);
+  assert.deepEqual([counted, world.signed.length], [["Sell all"], 1]);
+});
+
+test("Escape takes a sale out of the line behind another trade", async (t) => {
+  const { escape } = countdownOn(t);
+  const { address, world, sell } = seller("0xe6");
+  const before = Promise.withResolvers<void>();
+  t.after(() => before.resolve());
+  void inTurn(address, null, () => before.promise);
+  const sale = sell();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  escape();
+  const end = await Promise.race([sale, new Promise<null>((resolve) => setTimeout(() => resolve(null), 1_000))]);
+  assert.deepEqual([end?.stopped, world.requests], [{ kind: "cancelled", message: TRADE_NOT_SIGNED }, []]);
+});
+
 test("a coin that fails on Sui stays, and the others are sold without it", async () => {
   const { address, world, steps, sell } = seller("0xe0");
   world.answer = (build) => world.requests.length === 1 ? without(build, { later: [KITE] }) : build;
@@ -90,6 +118,26 @@ test("a coin that fails on Sui stays, and the others are sold without it", async
   assert.deepEqual([end.sold, end.received, end.kept, end.stopped], [[MOON, KITE], 86n, new Map([[NOVA, "try_again"]]), null]);
   assert.deepEqual(world.requests, [[MOON, NOVA, KITE], [MOON, KITE]]);
   assert.deepEqual(steps.map(({ sold }) => sold), [0, 0, 0, 0, 0, 0], "the failed transaction sold nothing");
+});
+
+test("a no after a sale that failed on Sui still says that it failed, with its digest", async (t) => {
+  const { escape } = countdownOn(t);
+  for (const [seed, no] of [["0xe7", "escape"], ["0xe8", "wallet"]] as const) {
+    const { world, sell } = seller(seed);
+    world.outcome = () => stoppedAt(1);
+    const sign = world.sign;
+    world.answer = (build) => {
+      if (world.requests.length === 1) return build;
+      if (no === "escape") escape();
+      else world.sign = async () => { throw new Error("User rejected the request"); };
+      return build;
+    };
+    const { sold, kept, stopped } = await sell();
+    world.sign = sign;
+    assert.ok(stopped?.kind === "failed" && stopped.digest === world.sent[0], `${no}: ${JSON.stringify(stopped)}`);
+    assert.match(stopped.message, /failed on Sui/);
+    assert.deepEqual([sold, [...kept], world.sent.length], [[], [[NOVA, "try_again"]], 1]);
+  }
 });
 
 test("200 coins go out sixteen at a time, and each step says how many are sold", async () => {

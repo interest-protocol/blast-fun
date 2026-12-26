@@ -223,7 +223,7 @@ function recipientBlock({ typed, mine, isHex, lookup }: Recipient, { focus, retr
   if (typed && !isHex && lookup === null) return wrong(SUI_ADDRESS_WANTED);
   if (mine) return wrong("That is your own address");
   if (lookup === "missing") return wrong("No wallet uses that name");
-  if (lookup === "error") return { reason: "That name didn’t load. Try again", fix: retryName };
+  if (lookup === "error") return { reason: "That name couldn’t load. Try again", fix: retryName };
   return null;
 }
 

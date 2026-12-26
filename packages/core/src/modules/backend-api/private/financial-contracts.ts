@@ -1,4 +1,5 @@
 import { MAYAN_BRIDGE_OUT_PATH, MAYAN_BRIDGE_OUT_SETTLE_PATH } from "../../social/contracts/mayan-bridge-out.ts";
+import { AIRDROP_SEND_PATH } from "../../social/contracts/airdrops.ts";
 import { PROMOTIONS_PATH, PROMOTION_SETTLE_PATH } from "../../social/contracts/promotions.ts";
 import { COIN_NAMES_PATH, COIN_NAME_SETTLE_PATH } from "../../social/contracts/coin-names.ts";
 import type { PrivateRouteContract } from "../private-routes.ts";
@@ -52,6 +53,12 @@ const routes: readonly PrivateRouteContract[] = [
     method: "POST",
     path: MAYAN_BRIDGE_OUT_SETTLE_PATH,
     maxBodyBytes: 0,
+  },
+  {
+    id: "social.airdrops.send",
+    method: "POST",
+    path: AIRDROP_SEND_PATH,
+    maxBodyBytes: 1024,
   },
   {
     id: "social.promotions.mine",

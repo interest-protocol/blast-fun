@@ -27,6 +27,7 @@ import {
   type CommitRequest,
 } from "./commit-flow";
 import type { SponsoredSigner } from "#web/components/social/sponsored-transaction.ts";
+import { sessionChanged } from "#web/lib/browser-session.ts";
 import { sponsoredWalletSigner } from "#web/lib/sui-signing.ts";
 import { fetchViewerEntry, isSocialCommitBuild, registerIntentWithin } from "./commit-client";
 import { runCommitFor } from "./commit-run";
@@ -367,6 +368,51 @@ test("T-028-AC-5 (AC-092): a refused signature executes nothing, and nothing is 
   assert.equal(signed, 0);
 });
 
+for (const [when, wantSigned, wantExecuted, status] of [["build", 0, 0, "refused"], ["register", 0, 0, "refused"], ["sign", 1, 0, "refused"], ["execute", 1, 1, "sent"], ["never", 1, 1, "sent"]] as const) test(`row 258: another wallet that comes in during "${when}" ends a buy only when it was not sent yet`, async () => {
+  const { kind, full } = await offlineCommit();
+  const digest = TransactionDataBuilder.getDigestFromBytes(full);
+  let same = true;
+  let signed = 0;
+  const during = (step: string) => { if (step === when) same = false; };
+  const { fetcher, paths } = transport({
+    [COMMITS]: () => { during("build"); return json(built(kind)); },
+    [`${SPONSOR}/`]: () => { during("execute"); return json({ digest, effects: { status: "success", gas_used: "1" } }); },
+    [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), sponsor_signature: "", expires_at_ms: 1, gas_budget: "1" }),
+    [INTENT]: () => { during("register"); return json({ status: "recorded", why: null }, 201); },
+  });
+  const result = await runCommit({
+    api: { getAccessToken: async () => null, fetch: fetcher },
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => { signed += 1; during("sign"); return "sig"; } },
+    canSubmit: () => same,
+  }, { presaleId: PRESALE, order: ORDER });
+  assert.equal(result.status, status);
+  if (result.status === "refused") assert.match(result.message, /^Your account changed\. Nothing was sent\./);
+  assert.equal(signed, wantSigned);
+  assert.equal(paths().includes(INTENT), when !== "build", "a buy stopped before it was registered leaves no row in the account's log");
+  assert.equal(paths().filter((path) => path.endsWith("/execute")).length, wantExecuted);
+});
+
+test("row 258: an account switched in another tab while the wallet is open sends nothing", async (t) => {
+  const { kind, full } = await offlineCommit();
+  const page = { cookie: "blast_session_version=one" };
+  const before = Object.getOwnPropertyDescriptor(globalThis, "document");
+  Object.defineProperty(globalThis, "document", { configurable: true, value: page });
+  t.after(() => { if (before) Object.defineProperty(globalThis, "document", before); else Reflect.deleteProperty(globalThis, "document"); });
+  assert.equal(sessionChanged(), false);
+  const { fetcher, paths } = transport({
+    [COMMITS]: () => json(built(kind)),
+    [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), sponsor_signature: "", expires_at_ms: 1, gas_budget: "1" }),
+    [INTENT]: () => json({ status: "recorded", why: null }, 201),
+  });
+  const result = await runCommit({
+    api: { getAccessToken: async () => null, fetch: fetcher },
+    signer: { fee: "sponsored", address: SENDER, signTransaction: async () => { page.cookie = "blast_session_version=two"; return "sig"; } },
+  }, { presaleId: PRESALE, order: ORDER });
+  assert.equal(result.status, "refused");
+  assert.match(result.status === "refused" ? result.message : "", /^Your account changed\. Nothing was sent\./);
+  assert.equal(paths().some((path) => path.endsWith("/execute")), false);
+});
+
 test("the server builds: every refusal of the commit route is a named line, and nothing is sponsored, signed or executed after it", async () => {
   const cases: [() => Promise<Response>, string][] = [
     // No PRESALE_DEPLOYMENT_MANIFEST naming a mainnet package on the server: the dialog's own off line, no crash.
@@ -530,7 +576,8 @@ test("the server builds: the panel's blast asks for its quote-coin atoms and the
     [SPONSOR]: () => json({ reservation_id: "r1", transaction_bytes: toBase64(full), sponsor_signature: "", expires_at_ms: 1, gas_budget: "1" }),
     [INTENT]: () => json({ status: "recorded", why: null }, 201),
   });
-  const result = await runCommitFor({
+  const send = (canSubmit?: () => boolean) => runCommitFor({
+    canSubmit,
     api: { getAccessToken: async () => null, fetch: fetcher },
     signer: { fee: "sponsored", address: SENDER, signTransaction: async () => "sig" },
     blockers: [],
@@ -539,6 +586,7 @@ test("the server builds: the panel's blast asks for its quote-coin atoms and the
     sourceEntryId: "a:12:0:0:0",
     allowlist: { index: 7n, wallet: SENDER, walletCap: 5_000_000_000n, proof: ["01".repeat(32)] },
   });
+  const result = await send();
   assert.equal(result.status, "sent");
   // Atoms in the sale's quote coin (USDC: 6 decimals), and the leaf as the proof route answered it.
   assert.deepEqual(calls[0]!.body, {
@@ -549,6 +597,10 @@ test("the server builds: the panel's blast asks for its quote-coin atoms and the
   });
   const intent = calls.find((call) => call.path === INTENT)!.body as Record<string, unknown>;
   assert.deepEqual([intent.quote_amount, intent.usd_value, intent.source_entry_id], ["12345678", "12.35", "a:12:0:0:0"]);
+  const sends = () => calls.filter((call) => call.path.endsWith("/execute")).length;
+  assert.equal(sends(), 1);
+  assert.equal((await send(() => false)).status, "refused", "row 258: the panel's check reaches the flow");
+  assert.equal(sends(), 1);
 });
 
 test("T-028: the viewer's own position is the sale page's personal read, through the session helper", async () => {

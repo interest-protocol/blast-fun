@@ -32,5 +32,5 @@ test("personal position exposes pending, error, retry, successful empty and fail
   fail = true;
   globalThis.fetch = async () => Response.json({ error: { code: "service_unavailable" } }, { status: 503 });
   await act(async () => client.refetchQueries({ queryKey: presaleViewerQuery(token, [id]).queryKey, exact: true }));
-  await waitFor(() => /couldn’t refresh. Showing previous details/.test(host.textContent!), "the failed refresh over cached details");
+  await waitFor(() => /couldn’t refresh. These are the last figures we have/.test(host.textContent!), "the failed refresh over cached details");
 });

@@ -12,7 +12,7 @@ import { FIXTURE_NOW, fixtureDetail, fixtureViewerEntry } from "../../../../../p
 import { fixtureCoinMarket } from "../../../test/fixtures/presale-pages/market-fixtures.ts";
 
 import { SalePriceChart, SalePriceChartView } from "./SalePriceChart";
-import { SaleView, TokenomicsCard } from "./SaleView";
+import { SaleView } from "./SaleView";
 import { SideBox } from "./SaleAside";
 
 const sale = fixtureDetail("kstl");
@@ -219,7 +219,7 @@ test("missing market prices remain empty and settled allocations are clearly cla
   assert.doesNotMatch(html, /data-claim="claim_tokens"/);
 });
 
-test("the coin's identity carries its essential facts and actions; the supply is the column's Tokenomics", () => {
+test("the coin's identity carries its essential facts and actions", () => {
   const client = createTestQueryClient();
   client.setQueryData(queryKeys.prices.history(`presale:${sale.presale.presale_id}`, "launch"), history);
   const detail = { ...sale, presale: { ...sale.presale, metadata: { ...sale.presale.metadata!, tagline: "A token description", cover: { url: "https://blob.example/nogas-cover.webp", width: 1536, height: 512 } } } };
@@ -238,8 +238,6 @@ test("the coin's identity carries its essential facts and actions; the supply is
   assert.ok(!document.querySelector("[data-coin-identity] [data-coin-cover]"));
   assert.ok(html.indexOf("data-coin-chart-header") < html.indexOf("A token description"));
   assert.ok(html.indexOf('id="coin-details"') < html.indexOf('A token description'));
-  const tokenomics = renderToStaticMarkup(<TokenomicsCard sale={sale.presale} terms={sale.terms!} />);
-  assert.match(tokenomics.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "), /Tokenomics 1B KSTL, fixed supply 45% Buyers Presale buyers 45%/);
   client.clear();
 });
 

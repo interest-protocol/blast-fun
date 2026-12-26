@@ -183,6 +183,16 @@ test("a field in use stays in view when the keyboard opens and when the part und
   }
 });
 
+/** On 2026-12-25 the first letter moved the sheet 40 px on an iPhone: Safari keeps the sheet's own room round a field it types in. */
+async function typeFirstLetter(page: Page) {
+  const top = () => page.evaluate(() => document.querySelector('[role="dialog"]')!.scrollTop);
+  const before = await top();
+  await page.keyboard.type("1");
+  // Chrome keeps less room as it types, and Safari's at any call to show the field.
+  await page.evaluate(() => document.activeElement!.scrollIntoView({ block: "nearest" }));
+  return { before, after: await top() };
+}
+
 type Typing = Readonly<{ name: string; field: number; height: number; keyboard: number; /** The form once its address is found. */ found: string | null }>;
 
 async function typeOverKeyboard(page: Page, { name, field, height, keyboard, found }: Typing) {
@@ -190,6 +200,11 @@ async function typeOverKeyboard(page: Page, { name, field, height, keyboard, fou
   await page.addScriptTag({ content: `delete Element.prototype.checkVisibility;\n${keyboardCode}\n${inUse.toString()}` });
   const open = await page.evaluate(openKeyboard, { field, height, keyboard });
   assert.ok(open.top >= 0 && open.bottom >= 0, `the ${name} is in view: ${JSON.stringify(open)}`);
+  // Lower than this the sheet has no room for the field and all the browser keeps clear under it.
+  if (keyboard >= 270) {
+    const typed = await typeFirstLetter(page);
+    assert.equal(typed.after, typed.before, `the first typed letter moves nothing with the ${name}`);
+  }
   if (found === null) return;
   const grown = await page.evaluate(growFoot, found);
   assert.ok(grown.top >= 0 && grown.bottom >= 0, `the ${name} stays in view once the address is found: ${JSON.stringify(grown)}`);
@@ -343,8 +358,13 @@ function openKeyboard({ field, height, keyboard }: Readonly<{ field: number; hei
   const page = window as unknown as { bindSheetViewport: (layer: Element, viewport: unknown) => void; inUse: typeof inUse };
   page.bindSheetViewport(document.querySelector('[role="dialog"]')!.parentElement!, viewport);
   [...document.querySelectorAll<HTMLElement>('[role="dialog"] input')].at(field)!.focus({ preventScroll: true });
+  // An iPhone pans the page first, and tells of the new height once, at the end.
+  viewport.offsetTop = 120;
+  viewport.dispatchEvent(new Event("scroll"));
   viewport.height = keyboard;
   viewport.dispatchEvent(new Event("resize"));
+  viewport.offsetTop = 0;
+  viewport.dispatchEvent(new Event("scroll"));
   return page.inUse();
 }
 

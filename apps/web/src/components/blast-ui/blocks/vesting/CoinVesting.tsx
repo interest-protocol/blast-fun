@@ -7,6 +7,7 @@ import { VestedWallets } from "../coin/vested-wallets.ts";
 import { lockedRecipients, coinSummary, type DirectoryRow } from "#web/lib/vesting/directory.ts";
 import { LiveFigureCue } from "../../LiveFigureCue.tsx";
 import { KitButton, KitButtonLink } from "../../kit/KitButton.tsx";
+import { RetryButton } from "../../kit/RetryButton.tsx";
 import { LockIcon, ScheduleIcon } from "../../Icons.tsx";
 import { VestingList } from "./VestingList.tsx";
 import styles from "./CoinVesting.module.css";
@@ -99,7 +100,7 @@ export function VestingPanel({ open, children, vestCoin, wallet, error, pending,
     {!error && <CoinVestingSummary {...figures} open={open} />}
     {children}
   </VestedWallets.Provider>;
-  if (error && !moreFailed) return <EmptyState role="alert" title="Vestings couldn’t load" action={<KitButton size="sm" onClick={retry}>Try again</KitButton>} />;
+  if (error && !moreFailed) return <EmptyState role="alert" title="Vestings couldn’t load" action={retry && <RetryButton retry={retry} />} />;
   if (pending) return <SkeletonRows count={3} label="Loading vestings" />;
   if (!rows.length) return <EmptyState title="No Blast vestings" action={vestCoin &&
     <KitButtonLink variant="primary" prefetch={false} href={"/vesting/new?coin=" + encodeURIComponent(vestCoin.coinType)}>

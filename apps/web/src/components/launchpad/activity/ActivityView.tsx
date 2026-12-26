@@ -16,7 +16,7 @@ import { useEndReached } from "#web/lib/use-end-reached.ts";
 import { compactTradeValue } from "#web/components/blast-ui/blocks/coin/trade-value.ts";
 import { dustQuoteUsd, isTradeUnderDollar, type SmallTradeFilter } from "./small-trades";
 import { executionUsd, recordedTradeUsd } from "../chart/last-trade-usd";
-import { TradeListRequested } from "./trade-list-requested";
+import { useTradeListRequested } from "./trade-list-requested";
 import { useLaunchWallet, usePublishWalletSellReturns } from "./wallet-trades";
 import { tradeWalletLabels } from "./wallet-labels";
 import { useTraderProfile, useTraderProfiles } from "./trader-profiles";
@@ -357,7 +357,7 @@ function LaunchActivity({ props }: Readonly<{ props: ActivityViewProps }>) {
   const { launchId, units, explorer, anchor, pending, compact } = props;
   const labels = compact ? {
     column: "Trade", link: "Link to trade", heading: "Trades", subject: "trades", caption: "Trades",
-    state: { subject: "trades", loading: "Loading trades", empty: "No trades here.", recovery: "Retry to load trades." },
+    state: { subject: "trades", loading: "Loading trades", empty: "No trades here.", recovery: "Try again to load trades." },
   } : {
     column: "Event", link: "Link to event", heading: "Launch activity", subject: "activity", caption: "Launch activity, newest first",
     state: { subject: "launch activity", loading: "Loading launch activity", empty: "No completed launch activity yet.", recovery: "Use Refresh activity to try again." },
@@ -488,7 +488,7 @@ function CompactTrades({ props }: Readonly<{ props: ActivityViewProps }>) {
       units={props.units} explorer={props.explorer} profileSource={profileSource} next={cursor ?? null}
       entering={tape?.recent.entering} slide={tape?.recent.slide} hold={hold} filter={props.smallTradeFilter ?? filter} />
     {!reading && <HistoryMore load={cursor ? load : undefined} disabled={!!props.pending}
-      loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Retry older trades" : undefined} />}
+      loading={props.pending === "more-activity"} label="Loading trades" retry={failed ? "Try older trades again" : undefined} />}
   </>;
 }
 
@@ -571,7 +571,7 @@ export const TradeList = memo(function TradeList({ launchId, rows, availableRows
   const [seen, observe] = useRowsInView(profileSource !== undefined, SEEN_MS);
   usePublishWalletSellReturns(sellReturns);
   // Keep the chart's return markers current even before the first visit to Trades.
-  const requested = useContext(TradeListRequested);
+  const requested = useTradeListRequested();
   // A page can include protocol records and filtered trades. Fill the first 25 visible
   // trades, then leave all older pages to Show more.
   // Bound automatic reads when almost the whole history is under the selected floor.
@@ -612,7 +612,7 @@ function PoolHistoryMore({ history, visible, held, limit, reveal }: Readonly<{
     if (buffered || !failed) reveal();
   }
   return <HistoryMore load={showMore} disabled={held && !buffered} loading={!buffered && pending}
-    retry={!buffered && failed ? "Retry older trades" : undefined} label="Loading more trades" />;
+    retry={!buffered && failed ? "Try older trades again" : undefined} label="Loading more trades" />;
 }
 
 function tradeSide(row: ActivityRow) {

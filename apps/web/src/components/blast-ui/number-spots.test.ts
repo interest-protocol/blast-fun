@@ -41,23 +41,7 @@ const NUMBER_SPOTS: readonly Spot[] = [
   // ---- count (tweenNum) ----
   // `.gold-val[data-bal]`, the own portfolio card's count: the card left the own profile (R3-76, oa41 `showPf = !own`);
   // someone else's public card never moved.
-  {
-    gate: "`.sstrip [data-raised0]`, sale page: `paintRaise` → `tweenNum(el, fromR, s.raised, qm)`, .7 s",
-    app: "SaleView's Strip, Raised",
-    file: "src/components/presale-pages/SaleView.tsx",
-    kind: "count",
-    seconds: "default",
-    // R3-40: a coin-quoted sale's raise counts in its coin (`qm`); a USDC raise reads `184,221 USDC` (owner, 2026-10-27).
-    marks: [/<TweenNum format=\{usdc\} value=\{servedUsd\(raised\.usd, raised\.atoms\)\} \/>/, /<CoinTweenNum count=\{count\} \/>/],
-  },
-  {
-    gate: "`.sstrip [data-ppl]`, sale page Backers: `paintRaise` → `tweenNum(…, Math.round(v).toLocaleString)`, .7 s",
-    app: "SaleView's Strip, Backers",
-    file: "src/components/presale-pages/SaleView.tsx",
-    kind: "count",
-    seconds: "default",
-    marks: [/<TweenNum format=\{wholeCount\} value=\{sale\.participants\} \/>/],
-  },
+  // The sale page's Raised and Backers: its first screen (2026-12-25) moves the bar instead of counting.
   {
     gate: "`.mraise [data-raised0]` and `[data-ppl]`, the sale dialog (`saleHead`): `paintRaise`, .7 s",
     app: "The presale windows' SaleRaise, raised and backers",

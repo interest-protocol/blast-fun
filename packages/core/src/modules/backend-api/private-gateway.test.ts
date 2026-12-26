@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { privateBodyDeadlineMs } from "./private-body.ts";
 import { signGatewayRequest } from "./gateway.ts";
 import {
   PRIVATE_PROOF_TTL_SECONDS,
@@ -140,8 +141,8 @@ test("private proof cannot cross public/operator namespaces, route methods, purp
   assert.ok(verify(signed(), body, now + 15000));
   assert.ok(verify(signed(), body, now - 2000));
   assert.ok(
-    PRIVATE_PROOF_TTL_SECONDS * 1000 >= 17000,
-    "Nonce cannot expire while future-skew proof remains valid",
+    PRIVATE_PROOF_TTL_SECONDS * 1000 >= 17000 + privateBodyDeadlineMs(Infinity) + 8000,
+    "Nonce cannot expire while a proof can still be claimed: skew, upload, and a claim sent twice",
   );
   assert.throws(() =>
     signPrivateRequest(

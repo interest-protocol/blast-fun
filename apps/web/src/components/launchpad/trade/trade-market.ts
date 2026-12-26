@@ -35,15 +35,17 @@ export async function readTradeMarket(coinType: string, market: MarketDataDepend
   if (listed) return { kind: "pool", presaleId: null, poolKey: listed.poolKey, decimals: listed.decimals, quote: listed.quote };
   const read = await readCoinMarketSummary(coinType, market);
   if (read.status !== "unavailable" && read.data.kind === "refused" && read.data.httpStatus === 404) return readSale(coinType, signal);
-  return readLaunch(coinType, answerSection(read), market);
+  const coin = answerSection(read);
+  const summary = sectionData(coin);
+  if (!summary) throw unread();
+  const launchId = summary.pools.find((pool) => pool.startsWith(CURVE_POOL))?.slice(CURVE_POOL.length);
+  // A coin that is known and was on no curve is a sale's, or one that only trades on a venue.
+  return launchId ? readLaunch(coinType, launchId, summary, coin, market) : readSale(coinType, signal);
 }
 
 const unread = () => new Error("Where this coin trades couldn’t load.");
 
-async function readLaunch(coinType: string, coin: Section<CoinSummary>, market: MarketDataDependencies): Promise<TradeMarket> {
-  const summary = sectionData(coin);
-  const launchId = summary?.pools.find((pool) => pool.startsWith(CURVE_POOL))?.slice(CURVE_POOL.length);
-  if (!summary || !launchId) throw unread();
+async function readLaunch(coinType: string, launchId: string, summary: CoinSummary, coin: Section<CoinSummary>, market: MarketDataDependencies): Promise<TradeMarket> {
   const curve = answerSection(await readV1("market", `/v1/pools/blast_curve/${launchId}`, (body) => parseCurveBody(body, launchId), market));
   const launch = sectionData(curve)?.launch;
   if (launch?.coinType !== coinType) throw unread();

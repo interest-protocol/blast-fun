@@ -27,7 +27,7 @@ export function CoinWell({ coin, frame, named = false }: Readonly<{ coin: PostCo
     sub: frame === "phone" ? undefined : <span className={styles.name}>{coin.name}</span>,
   };
   return (
-    <PositionWell compact href={coin.href} label={wellWords(coin)}
+    <PositionWell compact destinationCoin={coin} href={coin.href} label={wellWords(coin)}
         foot={coin.curve === null ? null : <Curve percent={coin.curve} />}
         position={{
           ...identity,

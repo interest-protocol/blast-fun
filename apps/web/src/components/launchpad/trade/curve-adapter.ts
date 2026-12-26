@@ -19,7 +19,7 @@ import type { MaterialFact } from "../transaction/action-machine.ts";
 import type { ActionContext, Eligibility, LaunchpadActionAdapter } from "../transaction/preflight.ts";
 import { blastPaysGas } from "../transaction/signer.ts";
 import { AMOUNT_REFUSALS, parseTradeAmount } from "./amount.ts";
-import { curveFeeValue, quoteAmount } from "./quote-asset.ts";
+import { curveBurnRate, curveFeeValue, quoteAmount } from "./quote-asset.ts";
 import { readCurve, type Curve } from "./curve-read.ts";
 import { atomsGrouped } from "@blast/core/web/format.ts";
 import { bpsPercent, isSlippageBps, minimumOut } from "@blast/core/lib/bps.ts";
@@ -102,12 +102,13 @@ function sellFacts(fresh: CurveFresh, input: CurveTradeInput, amount: bigint): M
   const coin = (atoms: bigint) => `${atomsGrouped(atoms, curve.decimals)} ${curve.symbol}`;
   const preview = previewSell(curve.launch, amount, curve.launch.sellBurnBps);
   const fees = curveFeeValue(preview.quoteFee, preview.memeFee, formatQuote, coin);
+  const burnRate = curveBurnRate(preview.burnBps);
   return [
     { key: "trade", label: "Trade", value: `Sell ${curve.symbol} for ${curve.quote.symbol}` },
     { key: "meme-in", label: "You sell", value: coin(preview.memeInGross) },
     { key: "quote-out", label: "You receive about", value: formatQuote(preview.quoteOutNet) },
     { key: "minimum-out", label: "Fewest you accept", value: formatQuote(input.minimumOut ?? minimumOut(preview.quoteOutNet, input.slippageBps)) },
-    ...(preview.pendingBurnDelta > 0n ? [{ key: "burn", label: "Burned", value: coin(preview.pendingBurnDelta) }, { key: "burn-rate", label: "Burn rate", value: `${bpsPercent(preview.burnBps)} of the sale, after fee` }] : []),
+    ...(preview.pendingBurnDelta > 0n && burnRate ? [{ key: "burn", label: "Burned", value: coin(preview.pendingBurnDelta) }, { key: "burn-rate", label: "Burn rate", value: burnRate }] : []),
     ...(fees ? [{ key: "fees", label: "Fee", value: fees }] : []),
   ];
 }

@@ -31,7 +31,8 @@ export { restoreGuestDraft } from "./guest-draft-storage.ts";
  * The Create page's state: an external store, one per browser tab. The page
  * loads and saves the draft; its steps, sheets and fixes all read this one.
  */
-export type CreatePhase = "loading" | "ready" | "error" | "visitor";
+/** `gone`: the draft this page was on no longer exists, so reading it again cannot help. */
+export type CreatePhase = "loading" | "ready" | "error" | "gone" | "visitor";
 export type GuestDisposition = "review" | "adopted" | "keep_current" | "separate";
 export type GuestChoice = Readonly<{ ownerId: string | null; disposition: GuestDisposition }>;
 export function guestDispositionForOwner(choice: GuestChoice, ownerId: string | null): GuestDisposition {
@@ -80,9 +81,10 @@ export type CreateState = Readonly<{
   agreedFeeMist: bigint | null;
   /** The creator's own wallet, shown on the "You" fee row. */
   selfAddress: string | null;
-  /** Fields left once (their errors show), and whether Review was pressed with issues (every error shows). */
+  /** Fields left once: their errors show. */
   touched: ReadonlySet<string>;
-  tried: boolean;
+  /** Steps the creator was sent to for what is missing: every error on them shows. The others wait to be filled in. */
+  tried: ReadonlySet<CreateStep>;
   /** A section to flash and scroll to, and the field to focus. */
   flash: Readonly<{ section: string; path: string; nonce: number }> | null;
   reviewOpen: boolean;
@@ -128,7 +130,7 @@ export const INITIAL_CREATE_STATE: CreateState = {
   agreedFeeMist: null,
   selfAddress: null,
   touched: new Set(),
-  tried: false,
+  tried: new Set(),
   flash: null,
   reviewOpen: false,
   publishLocked: false,
@@ -244,6 +246,12 @@ export const createStore = Object.freeze({
       draftId: ownerId === null ? null : crypto.randomUUID(),
       nowMs: Date.now(),
     });
+  },
+  /** A new draft in the place of one that is gone, with what was typed and not saved. Its pictures and list went with the old one. */
+  replaceGoneDraft(): void {
+    const { draft, dirty, step } = state;
+    createStore.startNewDraft();
+    if (dirty) createStore.set({ draft: { ...draft, allowlist_id: null }, dirty, step });
   },
   /** This page's draft is a presale now: the page opens it (`CreateScreen`), and keeps the form as it was until it has. */
   published(presaleId: string): void {

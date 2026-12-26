@@ -75,7 +75,7 @@ export function AllowlistReview({ parsed, fileName, symbol, busy, errors, upload
             <table aria-label="Wallet contribution limits" className={cx("cr-list-table")}>
               <thead><tr><th scope="col">Wallet</th><th scope="col">Maximum ({symbol})</th></tr></thead>
               <tbody>
-                {parsed.entries.slice(start, start + PAGE_SIZE).map((entry) => <tr key={entry.wallet}><td><code>{entry.wallet}</code><span className={cx("cr-list-line")}>{saved ? "Saved row" : "CSV line"} {saved ? entry.line - 1 : entry.line}</span></td><td>{formatAmount(entry.amount)}</td></tr>)}
+                {parsed.entries.slice(start, start + PAGE_SIZE).map((entry) => <tr key={entry.wallet}><td><code title={entry.wallet}><span>{entry.wallet.slice(0, -8)}</span>{entry.wallet.slice(-8)}</code><span className={cx("cr-list-line")}>{saved ? "Saved row" : "CSV line"} {saved ? entry.line - 1 : entry.line}</span></td><td>{formatAmount(entry.amount)}</td></tr>)}
               </tbody>
             </table>
           </div>

@@ -74,6 +74,8 @@ type InlineCommitPurchase = Readonly<{
   initialPaymentCoin?: WalletCoinView;
   draft?: CommitPanelProps["draft"];
   onDraftChange?: CommitPanelProps["onDraftChange"];
+  /** Instead of the kit's own Deposit. */
+  onDeposit?: () => void;
   onDetails?: () => void;
   /** The coin being bought, and the way to another: both stay when the sale's read fails. */
   coin?: SaleCoinMark;
@@ -99,7 +101,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
 }>) {
   const purchase = purchaseState !== undefined;
   const { initialPayCoin, initialPaymentCoin, draft, onDraftChange,
-    onDetails, coin, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
+    onDeposit = kit.deposit, onDetails, coin, onChangeCoin, onPendingChange, active = true, onConfirmed } = purchaseState ?? {};
   const place = placeOf(purchaseState);
   const frame = place === "window" ? styles.windowRead : undefined;
   const surface = useRef<HTMLDivElement>(null);
@@ -168,7 +170,7 @@ export function InlineCommit({ kit, presaleId, fallback, held, purchase: purchas
         key={`${presaleId}:${round}`}
         nowMs={nowMs}
         onBlast={blast}
-        onDeposit={kit.deposit}
+        onDeposit={onDeposit}
         onReadAgain={() => { setPressedFor(presaleId); void quotes.refresh(presaleId); }}
         readingAgain={snapshot.loading}
         sale={sale}

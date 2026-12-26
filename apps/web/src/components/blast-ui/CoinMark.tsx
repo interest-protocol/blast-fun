@@ -1,19 +1,16 @@
 "use client";
 
-import type { CSSProperties } from "react";
-
-import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
-
 import { coreCoin } from "@blast/core/modules/social/coins/coin-catalog.ts";
 import { CREATE_TEST_SUI_QUOTE_TYPE, CREATE_SUI_QUOTE_TYPE, CREATE_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 
 import { CoinArtwork } from "./CoinArtwork";
-import { coinFacePaint } from "./artwork-colors.ts";
-import { coinArtworkIdentity, coinHue } from "./coin-artwork-identity";
+import { coinArtworkIdentity } from "./coin-artwork-identity";
 
 type CoinMarkIdentity = Readonly<{
   key: string;
   iconUrl: string | null;
+  /** The icon is still being read. */
+  iconPending?: boolean;
   round?: boolean;
   symbol?: string;
   coinType?: string;
@@ -31,9 +28,5 @@ export function CoinMark({ coin, detail, lazy, size = 34 }: Readonly<{ detail?: 
   const type = coin.coinType ?? (coin.key === "sui" ? CREATE_SUI_QUOTE_TYPE : coin.key === "usdc" ? CREATE_QUOTE_TYPE : coin.key);
   const network = coin.network ?? "mainnet";
   const round = network === "mainnet" && (!!coreCoin(type) || coinArtworkIdentity(type, "") === coinArtworkIdentity(CREATE_TEST_SUI_QUOTE_TYPE, ""));
-  // The generated mark shows behind a logo until it decodes, so a slow or silently failed image is never a blank slot.
-  const fallback = { "--coin-fallback": `linear-gradient(150deg, ${coinFacePaint(coinHue(type, coin.key, network)).join(", ")})` } as CSSProperties;
-  // Set after hydration, through the CSSOM: the site's CSP blocks (and logs) a server-written style attribute.
-  const hydrated = useHydrated();
-  return <span aria-hidden="true" className={"mk-" + coin.key} data-coin-mark="" data-coin-size={size} data-coin-round={round || undefined} style={hydrated ? fallback : undefined}><CoinArtwork symbol={coin.symbol} detail={detail} lazy={lazy} coinType={type} network={network} fallbackId={coin.key} src={coin.iconUrl} size={size} /></span>;
+  return <span aria-hidden="true" className={"mk-" + coin.key} data-coin-mark="" data-coin-size={size} data-coin-round={round || undefined}><CoinArtwork symbol={coin.symbol} detail={detail} lazy={lazy} coinType={type} network={network} fallbackId={coin.key} src={coin.iconUrl} pending={coin.iconPending} size={size} /></span>;
 }

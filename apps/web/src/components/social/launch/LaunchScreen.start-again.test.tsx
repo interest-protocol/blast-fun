@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import postcss from "postcss";
 
 import { CREATE_SUI_QUOTE_TYPE } from "@blast/core/modules/social/contracts/create.ts";
 import { launchDefaultAmounts, type LaunchRules } from "@blast/core/modules/social/launch/model.ts";
@@ -1418,6 +1420,17 @@ test("Reset draft stays away from a coin the creator has not started", async (t)
 
   const launched = await mountPage(t, typed({ publishedLaunchId: "00000000-0000-4000-8000-0000000002aa", step: "review" }));
   assert.ok(launched.action(), "the creator can start another draft after launching");
+});
+
+/** On 2026-12-25 it stood 4 px too wide at 320, took a line of its own at the first change and pushed every field down 40. */
+test("Reset draft ends its words on the page's edge, which is the room it has beside the title on the narrowest phone", async (t) => {
+  const page = await mountPage(t, typed());
+  const reset = page.action()!;
+  const margins: string[] = [];
+  postcss.parse(readFileSync(new URL("./launch.module.css", import.meta.url), "utf8")).walkDecls("margin-inline-end", ({ parent, value }) => {
+    if (reset.matches((parent as postcss.Rule).selector.replace(/:global\(\[data-blast-ui\]\) /g, ""))) margins.push(value);
+  });
+  assert.deepEqual(margins, ["calc(-1 * var(--px))"], "the button's own side padding");
 });
 
 test("Leaving a raise amount is not typing one", async (t) => {

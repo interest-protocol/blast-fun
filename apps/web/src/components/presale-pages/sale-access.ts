@@ -1,5 +1,5 @@
 import { NO_VALUE, qp, qty, quoteOf, readsInCoin, shortAddress } from "@blast/core/web/format.ts";
-import { n, perWalletText, saleMoney } from "@blast/core/modules/presale/presentation.ts";
+import { listOnly, n, perWalletText, saleMoney, walletLimits } from "@blast/core/modules/presale/presentation.ts";
 import type { SocialPresaleDetail } from "@blast/core/web/contracts/presales.ts";
 
 import type { AllowlistLeaf } from "#web/components/social/commit/commit-client.ts";
@@ -15,10 +15,11 @@ type Sale = SocialPresaleDetail["presale"];
  * list could not be read.
  */
 export type SaleAccess =
-  | Readonly<{ kind: "listed"; wallet: string; cap: string; tokens: string | null }>
+  | Readonly<{ kind: "listed"; wallet: string; cap: string; capAtoms: string; tokens: string | null }>
   | Readonly<{ kind: "not_listed"; wallet: string; publicFrom: number | null }>
   | Readonly<{ kind: "signed_out"; wallets: number | null; publicFrom: number | null }>
-  | Readonly<{ kind: "open"; range: string | null; tokens: string | null }>
+  /** `afterList`: only its allowlist could buy before. */
+  | Readonly<{ kind: "open"; range: string | null; tokens: string | null; afterList: boolean }>
   | Readonly<{ kind: "checking" }>
   | Readonly<{ kind: "unknown"; wallet: string | null; code: string | null }>;
 
@@ -53,10 +54,12 @@ function listedTokens(sale: Sale, cap: number): string | null {
   return price === null || each === null ? null : `≈\u00a0${tokensOf(cap, price)}\u00a0${sale.symbol} at ${unbroken(each)} each`;
 }
 
-function openTokens(sale: Sale): string | null {
+function openTokens(detail: SocialPresaleDetail, nowMs: number): string | null {
+  const sale = detail.presale;
   const price = presalePrice(sale);
-  const min = inCoin(sale, sale.min_commitment_usd, sale.min_commitment_atoms);
-  const cap = inCoin(sale, sale.wallet_cap_usd, sale.wallet_cap_atoms);
+  const { least, most } = walletLimits(detail, nowMs);
+  const min = least && inCoin(sale, least.usd, least.atoms);
+  const cap = most && inCoin(sale, most.usd, most.atoms);
   if (price === null || min === null) return null;
   const from = tokensOf(min, price);
   if (cap === null) return `≈\u00a0${from}\u00a0${sale.symbol} or more`;
@@ -64,9 +67,10 @@ function openTokens(sale: Sale): string | null {
   return `≈\u00a0${from === to ? from : `${from} to ${to}`}\u00a0${sale.symbol}`;
 }
 
-function openAccess(sale: Sale): SaleAccess {
-  const range = perWalletText(sale);
-  return range === NO_VALUE ? { kind: "open", range: null, tokens: null } : { kind: "open", range: unbroken(range), tokens: openTokens(sale) };
+function openAccess(detail: SocialPresaleDetail, nowMs: number): SaleAccess {
+  const range = perWalletText(detail, nowMs);
+  const known = range !== NO_VALUE;
+  return { kind: "open", range: known ? unbroken(range) : null, tokens: known ? openTokens(detail, nowMs) : null, afterList: detail.presale.allowlisted };
 }
 
 /** A read leaf: listed up to its cap, refused as not listed, or anything else (an error, an unreadable leaf) as not checkable, with its code. */
@@ -78,13 +82,13 @@ function leafAccess(sale: Sale, address: string, leaf: ApiResult<AllowlistLeaf>,
   const parsed = quoteCoin ? allowlistLeafOf(leaf.body, address, quoteCoin, sale.quote_decimals) : null;
   if (!parsed) return { kind: "unknown", wallet, code: "invalid_response" };
   // A USDC sale's money reads from dollars (one per coin), a SUI sale's from its atoms.
-  return { kind: "listed", wallet, cap: unbroken(saleMoney(sale, String(parsed.cap), leaf.body.wallet_cap)), tokens: listedTokens(sale, parsed.cap) };
+  return { kind: "listed", wallet, cap: unbroken(saleMoney(sale, String(parsed.cap), leaf.body.wallet_cap)), capAtoms: leaf.body.wallet_cap, tokens: listedTokens(sale, parsed.cap) };
 }
 
 /** The box's state from the sale and the viewer's reads. */
-export function saleAccess(detail: SocialPresaleDetail, reads: SaleAccessReads): SaleAccess {
+export function saleAccess(detail: SocialPresaleDetail, reads: SaleAccessReads, nowMs: number): SaleAccess {
   const sale = detail.presale;
-  if (!sale.allowlisted) return openAccess(sale);
+  if (!listOnly(detail, nowMs)) return openAccess(detail, nowMs);
   // A sale with a public window lets any wallet buy from that time, after the allowlist goes first.
   const publicFrom = detail.terms?.public_buy?.from_ms ?? null;
   if (reads.viewer === "signed_out") {

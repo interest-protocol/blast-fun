@@ -25,6 +25,8 @@ export async function still(page: Page): Promise<void> {
 
 /** Remembers where everything in `root` stands, then names what no longer stands there, down to `until`. The text of a message itself is free to change. */
 async function places(root: Locator, compare: boolean, until = Infinity): Promise<string[]> {
+  // The pointer waits in the corner: what grows under it, as the logo's badge does, is no message moving the page.
+  await root.page().mouse.move(0, 0);
   await still(root.page());
   return root.evaluate((form, { compare, until }) => {
     window.scrollTo(0, 0);

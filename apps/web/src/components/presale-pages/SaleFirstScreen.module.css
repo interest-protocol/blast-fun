@@ -1,0 +1,77 @@
+/* A presale's first screen: one answer, one line with a dot, one bar. Nothing stands in a box. */
+.screen { container-type: inline-size; min-inline-size: 0; }
+.screen > :not(:first-child) { margin-block-start: 1.875rem; }
+.screen p, .screen h2, .screen dl, .screen dd { margin: 0; }
+
+.answer h2 { color: var(--ink); font-family: var(--display); font-size: clamp(1.75rem, 10cqi, 2.25rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.05; text-wrap: balance; }
+.answer p { min-block-size: 1.5rem; margin-block-start: .375rem; color: var(--ink-2); font-size: 1.0625rem; line-height: 1.5rem; }
+/* On the smallest phones what you put in takes its own line, kept for it, so nothing moves when it comes. */
+@container (max-width: 21.999rem) { .answer p[data-own] { min-block-size: 3rem; } }
+.answer p[data-warns] { color: var(--warn); }
+
+/* --at: where the presale ends and trading starts, for the figures and the drawing under them. */
+.line { --at: 48%; --stroke: .15625rem; --label: clamp(.75rem, 3.9cqi, .875rem); }
+.line dl { --size: 7.8cqi; display: grid; grid-template-columns: var(--at) minmax(0, 1fr); font-size: clamp(1rem, var(--size), 1.75rem); }
+.line dl[data-length="medium"] { --size: 6cqi; }
+.line dl[data-length="long"] { --size: 4.8cqi; }
+.line dl > div:not(:first-child) { padding-inline-start: .5rem; }
+.line dt { color: var(--muted); font-size: var(--label); line-height: 1.25rem; }
+.line dd { color: var(--ink); font-weight: 640; font-variant-numeric: tabular-nums; letter-spacing: -.02em; line-height: 1.3; white-space: nowrap; }
+.line [data-dir="up"] { color: var(--up); }
+.line [data-dir="down"] { color: var(--down); }
+.line [data-dir="flat"] { color: var(--muted); }
+
+/* As tall for a small step as for a usual one, so what stands under it keeps its place while the sale is read. */
+.drawing { display: grid; grid-template-columns: var(--at) minmax(0, 1fr); align-content: center; align-items: start; min-block-size: 2.5rem; margin-block-start: .75rem; }
+.drawing > * { display: grid; min-inline-size: 0; }
+.drawing .step { display: block; max-inline-size: none; stroke: currentColor; }
+/* The step stands over the lower line: over the sale's end when trading starts higher, over trading's start when lower. */
+.step[data-dir="up"] { justify-self: end; margin-inline-end: -.375rem; }
+.step[data-dir="down"] { margin-inline-start: -.375rem; }
+.step + * { margin-block-start: calc(-1 * var(--stroke)); }
+.track { position: relative; display: flex; gap: .75rem; margin-inline-end: .375rem; }
+.drawing[data-level] :is(.track, .trading) { margin-inline: 0; }
+.track > i { flex: 1; block-size: var(--stroke); background: var(--ink); }
+.track > i[data-turn="go"] { background: var(--up); }
+.track > i[data-turn="off"] { background: var(--faint); }
+.track > svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
+.track circle { fill: var(--ink); stroke: var(--bg); stroke-width: .25rem; }
+[data-tone="go"] > .drawing circle { fill: var(--up); }
+[data-tone="wait"] > .drawing circle { fill: var(--warn); }
+.trading { position: relative; block-size: var(--stroke); margin-inline-start: .375rem; background: var(--ink); }
+.trading > svg { position: absolute; inset-block-start: 50%; inset-inline-end: .75rem; inline-size: 1.125rem; block-size: 1.125rem; padding-inline: .25rem; box-sizing: content-box; background: var(--bg); color: var(--warn); translate: 0 -50%; }
+.names { display: flex; gap: .75rem; min-block-size: 1lh; padding-block-start: .75rem; box-sizing: content-box; color: var(--muted); font-size: var(--label); line-height: 1.25rem; }
+.names > span { flex: 1; min-inline-size: 0; }
+.names > [data-turn="off"] { color: var(--warn); font-weight: 600; }
+.line .lock { margin-block-start: .75rem; color: var(--warn); font-size: .875rem; font-weight: 600; line-height: 1.25rem; text-align: end; }
+
+.fill { font-size: .9375rem; line-height: 1.25rem; }
+.amounts { display: flex; gap: .5rem; }
+.amounts > :last-child { margin-inline-start: auto; }
+.fill b { color: var(--ink); font-weight: 650; }
+.amounts > :last-child, .fill > p { color: var(--muted); }
+.bar { padding-block: .6875rem; }
+.bar > .go, .bar > .rest { block-size: .25rem; }
+.bar > .go > i { background: var(--up); }
+.bar > .rest > i { background: var(--ink-2); }
+.fill > p { min-block-size: 1.25rem; font-size: .875rem; }
+.fill > p > span { color: var(--ink); }
+.screen p > .own { color: var(--muted); white-space: nowrap; }
+.own b { color: var(--ink); font-weight: 600; }
+/* The buy box beside the page says it from here on. */
+@media (min-width: 1220px) { .own { display: none; } }
+
+@container (min-width: 40rem) {
+  .screen > :not(:first-child) { margin-block-start: 2.5rem; }
+  .answer h2 { font-size: 3.25rem; }
+  .answer p { margin-block-start: .5rem; font-size: 1.25rem; line-height: 1.75rem; }
+  .line { --at: 58.8%; --label: 1rem; }
+  .line dl { --size: 6.2cqi; font-size: min(var(--size), 2.75rem); }
+  .line dl[data-length="medium"] { --size: 5cqi; }
+  .line dl[data-length="long"] { --size: 4cqi; }
+  .line .lock { font-size: 1rem; }
+  .line dt, .names, .line .lock { line-height: 1.5rem; }
+  .track circle { r: .625rem; }
+  .fill { font-size: 1.0625rem; line-height: 1.5rem; }
+  .fill > p { font-size: .9375rem; }
+}

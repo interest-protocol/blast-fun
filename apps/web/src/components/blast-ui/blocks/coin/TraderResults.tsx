@@ -8,7 +8,6 @@ import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
 import { walletPagePath } from "@blast/core/web/contracts/wallet-page.ts";
 import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { SkeletonLine, SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { useBoundaryClock } from "../../use-boundary-clock.ts";
@@ -40,7 +39,7 @@ export function BuyerShare({ data, pending = false }: Readonly<{ data: Insights 
   const midnight = buyers ? buyers.since_ms + 86_400_000 : null;
   const clock = useBoundaryClock(midnight, data?.through_ms ?? 0);
   if (!buyers || midnight === null || clock >= midnight) {
-    return pending ? <SkeletonLine label="Loading" /> : <><span aria-hidden="true">—</span><span className="sr">Unavailable</span></>;
+    return pending ? <SkeletonLine label="Loading" /> : <><span aria-hidden="true">—</span><span className="sr">No figure</span></>;
   }
   // No buyers yet today is an answer, not a gap: it is written, never a dash.
   if (!buyers.wallets) return <span>No buyers today</span>;
@@ -58,7 +57,7 @@ export function TraderPanel({ data, pending, fetching, message, retry, names, ow
   </SkeletonRegion>;
   if (data?.public_traders) return <TraderResults data={data} hidden={amountsHidden ? own : undefined} names={names} />;
   return <div className={styles.retry} role="status">
-    <DiagnosticText message={message} />
+    {message}
     <KitButton size="lg" disabled={fetching} onClick={retry}>Try again</KitButton>
   </div>;
 }

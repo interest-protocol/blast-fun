@@ -28,7 +28,7 @@ import type { ReceiptSeed } from "#web/components/social/profile/wallet-snapshot
 import { useHydrated } from "#web/components/ui-libraries/use-hydrated.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { loadableOf, type Loadable } from "#web/lib/query/seed.ts";
-import { ActivityTabs, walletSections, type Section } from "./ActivityTabs.tsx";
+import { ActivityTabs, type Section } from "./ActivityTabs.tsx";
 import { ProfileLaunches } from "./ProfileLaunches.tsx";
 import { ProfilePositions } from "./ProfilePositions.tsx";
 import { AMOUNTS_HIDDEN, TradesFrame } from "./ProfileTrades.tsx";
@@ -71,7 +71,7 @@ function WalletRecord({ address, nowMs, page, retry, month, receipts, readAt = n
   const scope: ProfileWallets = { addresses: [address], selected: "", choose: () => {}, scope: [address], pending: false, failed: false, retry };
   return <div className={styles.overview} hidden={!!receipts && !hydrated} data-wallet-preview={receipts ? "" : undefined}>
     <ProfileRecordCard hidden={hidden} period={period} pnl={read.pnl} retry={retry} worth={read.worth} />
-    <ActivityTabs label="Wallet sections" tabs={walletSections} section={section} select={select}>
+    <ActivityTabs wallet section={section} select={select}>
       {section === "positions" ? <ProfilePositions hidden={hidden} read={read} /> : null}
       {section === "trades" ? hidden ? <TradesFrame empty={AMOUNTS_HIDDEN} />
         : pnl || page.status === "error" ? <WalletHistory address={address} icons={assetIcons(pnl)} nowMs={nowMs} seed={receipts} sync={pnl?.wallet_sync} />

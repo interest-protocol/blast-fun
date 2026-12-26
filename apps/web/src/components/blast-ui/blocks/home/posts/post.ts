@@ -30,6 +30,9 @@ export type PostCoin = Readonly<{
   toneKey: string;
   tone?: TileTone;
   href: string;
+  /** The full coin type and where the coin is in its life, for its page's loading picture (`OpeningCoin`). */
+  address?: string;
+  kind?: OpeningCoin["kind"];
   /** Market cap as shown ("$48.2K"); null hides it. */
   marketCap: string | null;
   /** Price as shown, only when the market cap is unknown (a coin without a known supply). */

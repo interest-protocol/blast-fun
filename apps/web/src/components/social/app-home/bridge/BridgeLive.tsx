@@ -12,6 +12,7 @@ import {
 } from "#web/components/blast-ui/blocks/home/bridge/BridgeView.tsx";
 import { focusBridgeField } from "#web/components/blast-ui/blocks/home/bridge/bridge-fields.ts";
 import type { AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
+import { changeStep } from "#web/components/blast-ui/kit/dialog-parts.ts";
 import type { PrivySourceWallets } from "#web/components/auth/privy-session.ts";
 import { useSharedRead } from "#web/lib/query/use-shared-read.ts";
 
@@ -357,14 +358,14 @@ function Inbound({ panel, card, pair, setPair, flippedRef, blast, onDone, addres
       panel.setQuery("");
     },
     onQuery: panel.setQuery,
-    onPick: (key) => {
+    onPick: (key) => changeStep(() => {
       if (panel.screen.kind === "pick" && panel.screen.side === "get") form.changed(form.setToIndex)(key === "USDC" ? 1 : 0);
       else {
         const next = (tokens.data ?? info.tokens).find((option) => option.mayan === key);
         if (next) form.changed(form.chooseToken)(next);
       }
       panel.go(FORM);
-    },
+    }, focusAmount),
     onAmount: (text) => {
       panel.setTyped(true);
       form.changed(form.setAmount)(text);
@@ -384,10 +385,13 @@ function Inbound({ panel, card, pair, setPair, flippedRef, blast, onDone, addres
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {
       const done = shownRow && panel.watched[shownRow.hash]?.state === "done";
-      send.clearTransfer();
-      panel.go(FORM);
-      if (done) onDone?.();
-      else focusAmount();
+      const toForm = () => {
+        send.clearTransfer();
+        panel.go(FORM);
+      };
+      if (!done) return changeStep(toForm, focusAmount);
+      toForm();
+      onDone?.();
     },
   };
 
@@ -606,7 +610,7 @@ function Outbound({ panel, card, pair, setPair, flippedRef, blast, coins, onDone
       panel.setQuery("");
     },
     onQuery: panel.setQuery,
-    onPick: (key) => {
+    onPick: (key) => changeStep(() => {
       if (panel.screen.kind === "pick" && panel.screen.side === "get") form.edit(() => form.setTo(key === "USDC" ? "USDC" : "native"));
       else
         form.edit(() => {
@@ -614,7 +618,7 @@ function Outbound({ panel, card, pair, setPair, flippedRef, blast, coins, onDone
           form.setAmount("");
         });
       panel.go(FORM);
-    },
+    }, focusAmount),
     onAmount: (text) => {
       panel.setTyped(true);
       form.edit(() => form.setAmount(text));
@@ -632,9 +636,10 @@ function Outbound({ panel, card, pair, setPair, flippedRef, blast, coins, onDone
     onRecent: (hash) => panel.go({ kind: "status", hash }),
     onStatusButton: () => {
       const done = shownRow && panel.watched[shownRow.hash]?.state === "done";
-      panel.go(FORM);
-      if (done) onDone?.();
-      else focusAmount();
+      const toForm = () => panel.go(FORM);
+      if (!done) return changeStep(toForm, focusAmount);
+      toForm();
+      onDone?.();
     },
   };
 

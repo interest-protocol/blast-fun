@@ -46,13 +46,16 @@ function gainOf({ gain, gainMissing, ...coin }: Position, pending: boolean): Non
   return { under, missing: true, usd: <span title={gainMissing?.note}>{gainMissing?.text ?? NO_VALUE}</span> };
 }
 
-function HeldRow({ coin, action, card, onOpen, pending }: Readonly<{ coin: Position; action?: ReactNode; card?: ReactNode; onOpen?: (coin: Position) => void; pending: boolean }>) {
+/** `onPick`: the row takes its coin to the page's chart and form in place of its own page. */
+function HeldRow({ coin, action, card, onOpen, onPick, picked, pending }: Readonly<{ coin: Position; action?: ReactNode; card?: ReactNode; pending: boolean; picked: boolean }> & Pick<ListProps, "onOpen" | "onPick">) {
   return <CoinRow
     action={action}
     beside={card}
     coin={{ type: coin.coinType, symbol: coin.symbol, icon: coin.logo, name: coin.name, verified: coin.verified, key: coin.toneKey ?? coin.key }}
-    href={coin.href}
+    href={onPick ? undefined : coin.href}
     onOpen={onOpen && (() => onOpen(coin))}
+    onSelect={onPick && (() => onPick(coin))}
+    selected={onPick && picked}
     result={gainOf(coin, pending)}
     sub={quantity(coin)}
     value={coin.value || NO_VALUE}
@@ -97,6 +100,10 @@ type ListProps = Readonly<{
   card?: (coinType: string) => ReactNode;
   /** Opens a position's sheet from its row (yours). */
   onOpen?: (coin: Position) => void;
+  /** On a page with a chart and a form of its own: a row takes its coin there, and the list keeps to what is held. */
+  onPick?: (coin: Position) => void;
+  /** The coin type that page is on. */
+  picked?: string;
   empty: ReactNode;
   /** Under the rows, when their PnL could not be read. */
   notice?: ReactNode;
@@ -114,9 +121,9 @@ function End({ more, dust, folded, onFold, notice }: Readonly<{ more?: () => voi
 }
 
 /** Every coin they traded or hold, each with its whole PnL: what they hold first, then what they sold out of. */
-export function PositionList({ coins, sold = [], pending = false, resultsPending = false, action, card, onOpen, empty, notice, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
+export function PositionList({ coins, sold = [], pending = false, resultsPending = false, action, card, onOpen, onPick, picked, empty, notice, hideSmallBalances: folded, onHideSmallBalancesChange }: ListProps) {
   const [{ query, shown }, set] = useState(START);
-  useListContent("profile:positions", { shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
+  useListContent(onPick ? null : "profile:positions", { shown, query }, saved => set({ ...START, ...saved }), { restoreOnMount: true });
   const searching = Boolean(query.trim());
   const { big, small } = useMemo(() => split(matching(coins, query)), [coins, query]);
   const exits = useMemo(() => { const found = matching(sold, query); return [...byResult(found), ...found.filter(asset => asset.total_usd === null)]; }, [sold, query]);
@@ -134,7 +141,9 @@ export function PositionList({ coins, sold = [], pending = false, resultsPending
     items={rows.slice(0, shown)}
     label="Positions"
     pending={pending}
-    row={row => row.held ? <HeldRow action={action?.(row.held)} card={card?.(row.key)} coin={row.held} onOpen={onOpen} pending={resultsPending} /> : <SoldRow asset={row.sold} card={card?.(row.key)} />}
+    // Such a page puts the cash right under these rows.
+    short={onPick ? 5 : undefined}
+    row={row => row.held ? <HeldRow action={action?.(row.held)} card={card?.(row.key)} coin={row.held} onOpen={onOpen} onPick={onPick} picked={row.held.coinType !== undefined && row.held.coinType === picked} pending={resultsPending} /> : <SoldRow asset={row.sold} card={card?.(row.key)} />}
     search={{ placeholder: "Search positions", value: query, onChange: pending ? undefined : text => set({ query: text, shown: PAGE }) }}
   />;
 }

@@ -63,7 +63,7 @@
 }
 
 /* The dots sit between parts that are present, so a hidden part leaves no stray dot. */
-.parts > * + *::before { content: "·"; content: "·" / ""; margin-inline-end: .375rem; }
+.parts > :where(:not(:first-child))::before { content: "·"; content: "·" / ""; margin-inline-end: .375rem; }
 
 /* The holder figures never clip: the creator gives way first (keeping a visible start, then
    clipped off the line's end), then the ticker down to 4 characters. */

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
 import { APP_HOME_LAUNCHES_WINDOW, APP_HOME_PATH } from "@blast/core/modules/social/contracts/app-home.ts";
+import { slowCode } from "../../../../../test/fixtures/social/slow-code.ts";
 import { installTestDom, recordAnimations, setInputValue, testEvent, waitFor } from "../../../../../test/fixtures/social/test-dom.ts";
 import { SHELL_PHONE_QUERY } from "#web/components/blast-ui/nav.ts";
 import { SUI_COIN_TYPE } from "@blast/core/lib/sui/coin-types.ts";
@@ -10,6 +11,8 @@ import { ALON_READ, TSUI } from "../../../../../test/fixtures/social/commit/alon
 import { ACCESS_TOKEN, WALLET_FACTS, walletReads } from "../../../../../test/fixtures/social/commit/wallet-reads.ts";
 import type { CommitSale, CommitViewer } from "@blast/core/modules/social/commit/quote.ts";
 import type { CommitFacts, CommitKit } from "../../commit/commit-kit.ts";
+
+const tradingCode = slowCode({ loader: "swap-aggregator-code.ts", load: "loadAggregator", warm: "warmAggregator", code: new URL("./SwapAggregator.tsx", import.meta.url) });
 
 const { document, window } = installTestDom();
 const { act, useLayoutEffect } = await import("react");
@@ -94,6 +97,40 @@ async function mount(t: TestContext, signedIn: boolean, phone = false, surface =
 function findButton(label: string) {
   return [...document.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent.includes(label));
 }
+
+const amountField = () => document.querySelector<HTMLInputElement>('[role="dialog"] input[inputmode="decimal"]');
+
+function SwapButton() {
+  const run = useShellActions();
+  return <button onClick={() => run("openHomeSwap")} type="button">Swap</button>;
+}
+
+// First in this file: afterwards the trading code is here.
+test("opened by its key before its code is here, Swap keeps what is typed and the keyboard, and gives the keyboard back once, on closing", async t => {
+  const code = Promise.withResolvers<void>();
+  tradingCode.arrives = code.promise;
+  t.after(() => code.resolve());
+  const { byKey, close } = await mount(t, true, false, <><ShellSwap home={false} /><SwapButton /></>);
+  const opener = findButton("Swap")!;
+  opener.focus();
+  let returned = 0;
+  opener.addEventListener("focus", () => { returned += 1; });
+  await byKey();
+  await waitFor(() => document.activeElement === amountField(), "the keyboard in the amount while the trading code is on its way");
+  const early = amountField()!;
+  assert.equal(early.readOnly, false, "a digit typed at once is not lost");
+  assert.deepEqual([early.selectionStart, early.selectionEnd], [0, early.value.length], "the first digit replaces the amount Swap opens with");
+  await act(async () => { setInputValue(early, "25"); early.dispatchEvent(testEvent("input")); });
+  code.resolve();
+  const amount = await waitFor(() => { const now = amountField(); return now !== early && now; }, "the trading code");
+  await waitFor(() => document.activeElement === amount, "the keyboard in the amount");
+  assert.equal(amount.value, "25");
+  assert.deepEqual([amount.selectionStart, amount.selectionEnd], [2, 2], "the next digit goes after it");
+  assert.equal(returned, 0, "the button behind the window never got the keyboard");
+  await close();
+  await waitFor(() => document.activeElement === opener, "the keyboard back on the button");
+  assert.equal(returned, 1);
+});
 
 test("desktop guests use Home's sign-in gate without mounting a second trade surface", async t => {
   const { open, signIn, reads, trade, explicit } = await mount(t, false);
@@ -255,14 +292,14 @@ test("picking a coin still in presale leaves Swap's quote for that presale", asy
   assert.ok(!reads.some(url => url.includes("/trades/quote")), "a presale is never asked for a quote");
 });
 
-type PresaleCase = Readonly<{ phone?: boolean; presale?: Partial<typeof ALON_READ.presale>; sale?: Partial<CommitSale>; viewer?: Partial<CommitViewer> }>;
+type PresaleCase = Readonly<{ phone?: boolean; presale?: Partial<typeof ALON_READ.presale>; terms?: Partial<NonNullable<typeof ALON_READ.terms>>; sale?: Partial<CommitSale>; viewer?: Partial<CommitViewer> }>;
 
 /** Swap with RAISE picked, a presale paid in SUI, over a kit that records its sends and answers when the test says. */
 async function mountPresale(t: TestContext, { phone = true, ...given }: PresaleCase = {}) {
   const presaleId = `0x${"7a".repeat(32)}`;
   const sale = { ...ALON_READ.presale, presale_id: presaleId, symbol: "RAISE", name: "Raise", price_usd: null, quote_symbol: "SUI", quote_type: SUI_COIN_TYPE,
     start_ms: Date.now() - 3_600_000, end_ms: Date.now() + 3_600_000, wallet_cap_atoms: null, min_commitment_atoms: null, ...given.presale };
-  const detail = { ...ALON_READ, presale: sale };
+  const detail = { ...ALON_READ, presale: sale, terms: { ...ALON_READ.terms!, ...given.terms } };
   const sui = { ...TSUI, key: "sui", coinType: SUI_COIN_TYPE, symbol: "SUI", name: "Sui" };
   const quotesClient = createTestQueryClient();
   const quotes = createCommitQuotes<CommitFacts>({ client: quotesClient, read: async () => {
@@ -305,6 +342,13 @@ async function mountPresale(t: TestContext, { phone = true, ...given }: PresaleC
   return { ...swap, form, go, buy, launch, sends, toasts, swapAmount };
 }
 
+test("a presale picked in Swap has the keyboard at its own form, not on the window or its Close", async t => {
+  const { form } = await mountPresale(t, { phone: false });
+  await waitFor(form, "the presale's form");
+  await waitFor(() => document.activeElement?.closest('[role="dialog"]') && document.activeElement !== document.querySelector('[role="dialog"]'), "the keyboard in the window");
+  assert.ok(document.activeElement!.contains(form()), `on ${document.activeElement!.getAttribute("aria-label")}`);
+});
+
 test("a presale is bought from Swap's own window, once, and a confirmed buy closes it", async t => {
   const { buy, go, sends } = await mountPresale(t);
   await buy("10");
@@ -320,7 +364,7 @@ const coinList = () => document.querySelector('[aria-label="Search coins"]');
 /** On 2026-12-25 a wallet off the allowlist could not pick another coin: the refusal had turned the whole form off. */
 const REFUSED: Readonly<Record<string, PresaleCase & Readonly<{ says: string }>>> = {
   "not on the allowlist": { presale: { allowlisted: true }, viewer: { allowlist: { on: false, cap: null } }, says: "You’re not on the allowlist" },
-  "a full raise": { sale: { hardCapped: true, remainingAtoms: "0" }, says: "Raise is full" },
+  "a full raise": { presale: { raised_atoms: ALON_READ.presale.target_atoms }, terms: { hard_cap_from_ms: 0 }, says: "Sale is full" },
   "a spent wallet limit": { sale: { walletCap: 5 }, viewer: { committed: 5 }, says: "Wallet limit reached" },
   "an ended sale": { presale: { end_ms: Date.now() - 1000 }, says: "This presale has ended." },
 };

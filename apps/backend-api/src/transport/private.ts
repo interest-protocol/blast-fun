@@ -58,7 +58,7 @@ export async function privateRequest(
   if (!verifyPrivateBody(body, proof)) {
     return refuse(403, "private_gateway_forbidden");
   }
-  const accepted = await options.redis.execute([
+  const claim = [
     "SET",
     // The verified proof's namespace is its site's own: one site's nonces never touch another's.
     `${proof.namespace}:{partner-quota}:private-replay:${proof.nonce}`,
@@ -66,7 +66,9 @@ export async function privateRequest(
     "NX",
     "EX",
     String(PRIVATE_PROOF_TTL_SECONDS),
-  ]);
+  ];
+  // NX accepts a proof once however often it is sent: if the lost claim did run, the second one is refused.
+  const accepted = await options.redis.execute(claim, { repeatable: true });
   if (accepted !== "OK") {
     return refuse(403, "private_gateway_replayed");
   }

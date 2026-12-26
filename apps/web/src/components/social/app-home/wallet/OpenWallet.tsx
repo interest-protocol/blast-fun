@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { SocialWallet } from "@blast/core/web/contracts/coins.ts";
 import type { WalletTab } from "#web/components/blast-ui/blocks/home/wallet/wallet-icons.tsx";
 import { WalletDeposit, type AddressProblem } from "#web/components/blast-ui/blocks/home/wallet/WalletDeposit.tsx";
+import type { WalletReturnFocus } from "#web/components/blast-ui/blocks/home/wallet/WalletDialog.tsx";
 import { WalletWithdraw } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { usePrivySessionMounted } from "#web/components/presale/providers/PrivySessionProvider.tsx";
@@ -23,6 +24,7 @@ import { walletCoinViews, type WalletCoinView } from "../../coins/coin-model.ts"
 import { qrMatrix } from "#web/lib/qr.ts";
 import { PrivyCoinSignerBridge, type PrivyCoinSigner } from "../../coins/signers.tsx";
 import { walletSessionSigner } from "../../coins/signers-model.ts";
+import { useDepositWatch } from "../../coins/use-deposit-watch.ts";
 import { refreshWalletCoinBalance } from "../../coins/use-wallet-coin-balance.ts";
 import { clearWithdrawReceipt, rememberWithdrawDigest, sendOnce, STILL_SENDING, type WithdrawAttempt, withdrawAttempt } from "../../coins/withdraw-attempt.ts";
 import type { WithdrawResult } from "../../coins/withdraw-flow.ts";
@@ -162,7 +164,13 @@ function needsWalletAddress(view: MoneyView, frame: WalletHostProps["frame"]) {
 }
 
 /** One opening of the wallet. Its code is loaded apart from the shell (`WalletHost`), on first use. */
-export function OpenWallet({ active, frame, place, view }: Readonly<{ active: boolean; frame: WalletHostProps["frame"]; place: WalletPlace; view: MoneyView }>): ReactNode {
+export function OpenWallet({ active, finalFocus, frame, place, view }: Readonly<{
+  active: boolean;
+  finalFocus: WalletReturnFocus;
+  frame: WalletHostProps["frame"];
+  place: WalletPlace;
+  view: MoneyView;
+}>): ReactNode {
   const viewer = useSocialViewer();
   const { account, status: accountStatus, refresh: refreshAccount } = useSocialAccount();
   const queries = useAppQueryClient();
@@ -190,6 +198,14 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
     await queries.cancelQueries({ queryKey: queryKeys.me.wallet(), exact: true });
     return refetch();
   }, [refetch, refreshAccount, queries, walletScope]);
+
+  // The desktop shows Deposit for "wallet" (`WalletFrame`).
+  const depositing = active && address !== null && (view === "deposit" || (frame === "desktop" && view === "wallet"));
+  const readDeposits = useCallback(async () => {
+    const { data, isSuccess } = await refetch({ cancelRefetch: false });
+    return isSuccess && data.coins ? walletCoinViews(data) : null;
+  }, [refetch]);
+  useDepositWatch(depositing, coins, readDeposits);
 
   const addressProblem = useMissingAddress(read, readsWallet, privy, refreshWallet);
 
@@ -284,7 +300,7 @@ export function OpenWallet({ active, frame, place, view }: Readonly<{ active: bo
   return (
     <>
       {bridge}
-      <WalletFrame activeWallet={activeWallet} frame={frame} panel={panel} place={place} view={view} />
+      <WalletFrame activeWallet={activeWallet} finalFocus={finalFocus} frame={frame} panel={panel} place={place} view={view} />
     </>
   );
 }

@@ -1,7 +1,8 @@
 import { holderAddress } from "./holder-address.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bundles, burnAddress, groupWays } from "./wallet-connections.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
+import { bundles, groupWays } from "./wallet-connections.ts";
 import type { CoinLinks, HolderCluster } from "@blast/core/modules/launchpad-contract/links.ts";
 import { evidenceFixture, linksFixture, presaleNoHistoryFixture } from "./linked-holders.example-data.ts";
 import {
@@ -232,7 +233,7 @@ test("listed wallets show coverage gaps without scoring an unknown history", () 
   assert.equal(bundleFact(read), null);
   assert.equal(historyLine(snapshot), "4 of 200 wallets read", "said the same way as on a launched coin");
   assert.equal(linkedHeadline(snapshot), "No links found in available receipts");
-  assert.equal(linkedHeadline({ ...snapshot, history: null }), "Wallet history unavailable");
+  assert.equal(linkedHeadline({ ...snapshot, history: null }), "No wallet history yet");
   const grouped = { ...snapshot, clusters: [cluster(0, 100n)] };
   assert.equal(linkedHeadline(grouped), "2 wallets in the largest linked group");
   for (const bad of [undefined, "0", "199", "1.25", "18446744073709551616"]) assert.equal(withMapSupply(grouped, bad), grouped);
@@ -346,12 +347,12 @@ test("burn and service wallets cannot join repeated payments or become ordinary 
   const listed = full.holders.map(h => h.address === repeat.from ? { ...h, service: { name: "Exchange", kind: "exchange" as const } } : h);
   assert.deepEqual(bundles({ ...full, links: [repeat], holders: listed }), []);
   for (const address of ["0x0", "0x" + "0".repeat(64), "0x" + "0".repeat(60) + "dead"]) {
-    assert.equal(burnAddress(address), true);
+    assert.equal(isBurnAddress(address), true);
     const funder = { address, amount: 1n, coinType: full.coin, isHolder: false, service: null, digest: "tx", timestampMs: 1, checkpoint: 1 };
     const holders = full.holders.map(h => h.address === repeat.to ? { ...h, funder } : h);
     assert.deepEqual(outsideFunding({ ...full, holders }, full.clusters[0]!.members), []);
   }
-  assert.equal(burnAddress("0x00008ecd" + "0".repeat(56)), false);
+  assert.equal(isBurnAddress("0x00008ecd" + "0".repeat(56)), false);
 });
 
 test("an omitted receipt elsewhere cannot promote a visible weak connection", () => {

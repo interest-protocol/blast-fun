@@ -33,7 +33,7 @@ for (const viewport of SIZES) {
     await page.setViewportSize(viewport);
     const form = page.locator("#cr");
     const go = (name: string) => form.getByRole("button", { name, exact: true }).click();
-    // Asking for the review with nothing filled in shows every error from here on.
+    // Asking for the review opens the first step with something missing, and shows every error there from here on.
     await go("Continue to raise");
     await go("Continue to details");
     await go("Continue to review");
@@ -47,6 +47,8 @@ for (const viewport of SIZES) {
     for (const name of ["Burn only", "Fixed", "6", "9"]) await pressStays(form, name, form.getByRole("radio", { name, exact: true }));
 
     await go("Continue to raise");
+    await go("Continue to details");
+    await go("Continue to review");
     await openFolds(form);
     // A new draft brings the team and the treasury, with the team's vesting on.
     await form.locator("#cr-fees").getByRole("button", { name: "Add recipient" }).click();

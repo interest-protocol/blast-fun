@@ -115,6 +115,12 @@ test("USD text keeps cents, rounded down, and rejects anything that is not a pla
   assert.equal(usdText("1e9"), "—");
 });
 
+test("an amount's dollars are short from a million up, so they never push the presets to a second line", () => {
+  assert.equal(usdText("999999.999"), "$999,999.99");
+  assert.equal(usdText("1000000"), "$1M");
+  assert.equal(usdText("3199999996.80"), "$3.19B", "rounded down, as the cents are");
+});
+
 test("R3-33-AC-4 (defect 8): Max is an explicit whole-balance mode with the exact atoms; a keystroke visibly leaves it", () => {
   const max = sellPresetAmount("max", SUI);
   assert.deepEqual(max, { typed: "412.38", mode: "all", unit: "token" });
@@ -559,10 +565,12 @@ test("Standalone coin Buy and Sell use the existing swap with coin identity and 
   }
 });
 
-test("amounts stay on one line while coin tickers can wrap", () => {
+test("amounts and coin tickers stay on one line, and ten letters stand whole in a smaller size", () => {
   const css = readFileSync(new URL("./coins.module.css", import.meta.url), "utf8");
   assert.match(css.match(/^\.amtVal \{[^}]*\}/m)![0], /white-space: nowrap/);
-  assert.doesNotMatch(css.match(/^\.tokSymbol \{[^}]*\}/m)![0], /ellipsis|nowrap|overflow: hidden/, "a chip's ticker wraps, never cut");
+  const ticker = css.match(/^\[data-blast-ui\] \.tokSymbol\.tokSymbol \{[^}]*\}/m)![0];
+  for (const rule of [/white-space: nowrap/, /text-overflow: ellipsis/, /max-width: 8\.5rem/]) assert.match(ticker, rule);
+  assert.match(css.match(/^\[data-blast-ui\] \.tokSymbol\.tokSymbol\[data-long\] \{[^}]*\}/m)![0], /font-size: 0\.75rem/);
 });
 
 test("a Home curve Buy keeps its launch through the shell action and opens the curve sheet; a Sell or a plain coin does not", () => {

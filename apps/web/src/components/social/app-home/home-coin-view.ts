@@ -720,20 +720,26 @@ export function saleRaise(row: Pick<AppHomeCoin, "presale_id" | "lifecycle" | "s
   return {
     raised: joined(raised), target: joined(target), backers: row.sale.participants, clock: saleClock(row.lifecycle, row.sale, nowMs),
     ...(row.allowlisted === undefined ? {} : { allowlisted: row.allowlisted }),
+    ...(saleOver(row.lifecycle, row.sale, nowMs) && { over: true as const }),
   };
 }
 
-/** Where a presale is in time, in the place of a coin's age: "Upcoming", "Opens in 3h", "6h left", "Funded", "Ended". */
+function saleOver(lifecycle: string, sale: NonNullable<AppHomeCoin["sale"]>, nowMs: number): boolean {
+  return lifecycle === "funded" || lifecycle === "cancelled" || lifecycle === "closed" || sale.end_ms <= nowMs;
+}
+
+/** Where a presale is in time, in the place of a coin's age: "Upcoming", "Opens in 3h", "6h left", "Funded", "Target missed", "Refunds open" once it is settled, or "Ended" for one nobody backed. */
 function saleClock(lifecycle: string, sale: NonNullable<AppHomeCoin["sale"]>, nowMs: number): string {
   // One unit, rounded down: a sale never reads as open for longer than it is.
   const until = (ms: number) => (ms - nowMs < 60_000 ? "<1m" : timeUntil(ms, nowMs).split(" ")[0]);
   if (lifecycle === "funded") return "Funded";
-  if (lifecycle === "cancelled") return "Cancelled";
+  const missed = (words: string) => (sale.participants > 0 ? words : "Ended");
+  if (lifecycle === "cancelled") return missed("Refunds open");
   // Not scheduled yet: its creator still has to open it.
   if (lifecycle === "pending" && sale.start_ms <= nowMs) return "Upcoming";
   if (sale.start_ms > nowMs) return `Opens in ${until(sale.start_ms)}`;
-  if (sale.end_ms > nowMs) return `${until(sale.end_ms)} left`;
-  return BigInt(sale.raised) >= BigInt(sale.raise_target) ? "Funded" : "Ended";
+  if (sale.end_ms > nowMs && lifecycle !== "closed") return `${until(sale.end_ms)} left`;
+  return BigInt(sale.raised) >= BigInt(sale.raise_target) ? "Funded" : missed("Target missed");
 }
 
 /**

@@ -2,6 +2,7 @@ import { fromBase64, normalizeSuiAddress } from "@mysten/sui/utils";
 
 import type { CreatorCapsClaim } from "@blast/core/web/contracts/creator-claims.ts";
 
+import { stoppable } from "../transaction-delay.ts";
 import { CLAIM_UNREACHABLE, type ClaimOutcome, type CreatorCapsClaimTarget } from "./claims";
 import { executedOutcome, failed, refusalCode, signClaim, type ClaimFlowDependencies, type ClaimSigner } from "./claim-flow";
 import { requestCreatorCaps } from "./creator-caps-client";
@@ -45,6 +46,7 @@ export async function runCreatorCapsClaim(deps: CreatorCapsFlowDependencies, tar
   }
 
   for (let request = 0; request < CREATOR_CAPS_MAX_REQUESTS; request += 1) {
+    stoppable(deps.press);
     const answer = await requestCreatorCaps(deps.api, target.launchId);
     if (answer.status !== "ok") {
       return failed(refusalCode(answer), answer);

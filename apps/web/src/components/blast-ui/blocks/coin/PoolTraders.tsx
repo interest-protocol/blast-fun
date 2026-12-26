@@ -8,7 +8,7 @@ import { HIDDEN_AMOUNT } from "@blast/core/web/format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { EmptyState } from "../../EmptyState.tsx";
 import { SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
-import { KitButton } from "../../kit/KitButton.tsx";
+import { RetryButton } from "../../kit/RetryButton.tsx";
 import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { useWalletExplorer } from "../../use-wallet-explorer.ts";
 import styles from "./coin-top-traders.module.css";
@@ -49,11 +49,11 @@ function PendingTraders() {
 
 /** `own`: the viewer's own rows (`ownKeys`), whose money hides with their balances. */
 export function PoolTraders({ rows, own, partial, pending, retry, swapCount }: Readonly<{
-  rows?: Ranked; own?: OwnKeys; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => void;
+  rows?: Ranked; own?: OwnKeys; swapCount?: number; partial?: boolean; pending?: boolean; retry?: () => unknown;
 }>) {
   const { amountsHidden } = useShellPrefs();
   if (pending) return <PendingTraders />;
-  if (!rows) return <EmptyState title="Traders unavailable" action={<KitButton onClick={retry}>Try again</KitButton>} />;
+  if (!rows) return <EmptyState role="alert" title="Traders couldn’t load" action={retry && <RetryButton retry={retry} />} />;
   if (!rows.length && swapCount !== undefined) return <EmptyState title={swapCount ? "No fully priced wallets in recent swaps" : "No swaps available to rank"} />;
   if (!rows.length) return <EmptyState title={partial ? "No recent traders with fully priced volume" : "No traders with fully priced volume in 24h"} />;
   const amount = (row: Ranked[number], leg: "bought" | "sold" | "total") => amountsHidden && isOwnRow(own, row.actor) ? HIDDEN_AMOUNT : readableUsd(exactText(row[leg]));

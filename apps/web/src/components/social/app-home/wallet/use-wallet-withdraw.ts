@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { HIDDEN_AMOUNT } from "@blast/core/lib/format.ts";
 import type { SocialTransferFee } from "@blast/core/web/contracts/coins.ts";
 import { focusWithdrawField, type WalletWithdrawView, type WithdrawPreset } from "#web/components/blast-ui/blocks/home/wallet/WalletWithdraw.tsx";
+import { changeStep } from "#web/components/blast-ui/kit/dialog-parts.ts";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import { dotSuiName, resolveSuiName } from "#web/lib/sui-address-input.ts";
@@ -86,7 +87,7 @@ function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): Walle
 /** A form that is ready still waits for the account's Undo choice: sending without it would skip an Undo the trader asked for. */
 function withdrawAction({ verb, block, waiting, working, ready }: WithdrawFormView, preference: WithdrawalPreference) {
   if (ready === null || preference.status === "ready") return { verb, block, waiting, working };
-  if (preference.status === "error") return { verb, block: { reason: "Settings didn’t load. Try again", fix: preference.retry }, working };
+  if (preference.status === "error") return { verb, block: { reason: "Settings couldn’t load. Try again", fix: preference.retry }, working };
   return { verb, waiting: "Checking your settings", working };
 }
 
@@ -118,6 +119,7 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const [failure, setFailure] = useState<WithdrawFailure | null>(null);
   const [sent, setSent] = useState<Unconfirmed | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  const [wasActive, setWasActive] = useState(active);
   const timer = useRef<number | null>(null);
   const mounted = useRef(true);
   /** True from Withdraw's press until its send ends: a clipboard read that lands then changes nothing. */
@@ -154,6 +156,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, [active, own, undoAccount, undo]);
 
+  // Closing Withdraw while one waits to be confirmed: its form goes, so its toast stays until it is read.
+  const left = useRef({ sent, onResult });
+  useLayoutEffect(() => { left.current = { sent, onResult }; });
+  useLayoutEffect(() => {
+    if (!active) return;
+    return () => {
+      const { sent: waiting, onResult: tell } = left.current;
+      // A check that is still out tells its own answer.
+      if (waiting && !held.current) tell(waiting.result, waiting.ready.amountText, false);
+    };
+  }, [active]);
+
   const name = dotSuiName(to);
   useEffect(() => {
     if (name === null) return;
@@ -170,6 +184,18 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
     };
   }, [name, lookups]);
 
+  // Sent stays while the wallet closes; coming back to Withdraw starts a new one.
+  if (active !== wasActive) {
+    setWasActive(active);
+    if (active && done) {
+      setDone(null);
+      setCoinKey(null);
+      setAmount("");
+      setPreset(null);
+      setTo("");
+    }
+  }
+
   if (done) return doneView(done, fee, onDone);
 
   // Only the wallet that sent it can ask after it. Another one fills in its own form meanwhile.
@@ -184,13 +210,12 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       query,
       onQuery: setQuery,
       rows: rows?.map((coin) => heldCoinRow(coin, amountsHidden, "Withdraw")) ?? null,
-      onPick: (key) => {
+      onPick: (key) => changeStep(() => {
         setCoinKey(key);
         setAmount("");
         setPreset(null);
         setFailure(null);
-        focusWithdrawField("amount");
-      },
+      }, () => focusWithdrawField("amount")),
       note: heldCoinNote(rows, held, "No coins yet"),
     };
   }
@@ -312,12 +337,13 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
       if (busy) return;
       // It is no longer on this form: its toast keeps the link, and an equal withdrawal still only asks after it.
       if (unconfirmed) onResult(unconfirmed.result, unconfirmed.ready.amountText, false);
-      setSent(null);
-      setCoinKey(null);
-      setAmount("");
-      setPreset(null);
-      setFailure(null);
-      focusWithdrawField("query");
+      changeStep(() => {
+        setSent(null);
+        setCoinKey(null);
+        setAmount("");
+        setPreset(null);
+        setFailure(null);
+      }, () => focusWithdrawField("query"));
     },
     announce: form.announce,
   };

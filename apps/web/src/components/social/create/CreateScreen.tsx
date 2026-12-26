@@ -202,7 +202,8 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
     session.current = controller;
     const guest = createStore.get();
     createStore.set({ ownerId: accountId, fees, publish, nowMs: Date.now() });
-    const unsavedDraft = guest.version === 0 && guest.draftId !== null && guest.phase !== "error";
+    const unread = guest.phase === "error" || guest.phase === "gone";
+    const unsavedDraft = guest.version === 0 && guest.draftId !== null && !unread;
     if ((guest.ownerId === null && guest.dirty && guest.draftId === null) || unsavedDraft) {
       const draftId = guest.draftId ?? crypto.randomUUID();
       if (guestDispositionRef.current === "adopted") adoptedIdentity.current = guestIdentity(guestRef.current, accountId, draftId);
@@ -214,16 +215,16 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
         if (draftId === null) {
           const latest = await fetchLatestDraftId(api(controller.signal));
           if (controller.signal.aborted) return;
-          if (latest.status !== "ok") return createStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code, "Your drafts couldn’t load. Try again."), latest) });
+          if (latest.status !== "ok") return createStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(latest.code === "not_found" ? null : latest.code, DRAFT_NOT_LOADED), latest) });
           draftId = latest.body;
         }
         if (draftId === null) return createStore.set({ phase: "ready", draftId: crypto.randomUUID(), version: 0 });
         const loaded = await fetchDraft(api(controller.signal), draftId);
         if (controller.signal.aborted) return;
-        if (loaded.status !== "ok") return createStore.set({ phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(loaded.code, DRAFT_NOT_LOADED), loaded), draftId });
+        if (loaded.status !== "ok") return createStore.set({ ...unreadDraft(loaded), draftId });
         // The account's last draft is a presale: this visit starts a new one. The draft this page was on opens as its presale.
         if (loaded.body.published_presale_id && guest.draftId === null) return createStore.startNewDraft();
-        createStore.adopt(loaded.body, guest.phase !== "error" && createStore.get().dirty);
+        createStore.adopt(loaded.body, !unread && createStore.get().dirty);
       })();
     }
     return () => endSession(controller);
@@ -315,7 +316,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
       logoUrl: null, cover: null, allowlist: null, localAllowlist: null, publishedPresaleId: null,
       logoPreview: null, coverPreview: null, allowlistUploading: false, reviewOpen: false,
       publishLocked: false, publishProgress: null, publishError: null, touched: new Set(),
-      tried: false, quoteOpen: false, flash: null, errorMessage: undefined });
+      tried: new Set(), quoteOpen: false, flash: null, errorMessage: undefined });
     setRecoveryError(null);
     setGeneration((value) => value + 1);
   }, [closeList, updateGuest, updateGuestDisposition, setRecoveryError, resetRetries]);
@@ -339,7 +340,7 @@ export function CreateScreen({ fees, publish, presaleFeeMist = null, quotes, sui
       {privyMounted ? <PrivyCoinSignerBridge onChange={onSignerChange} /> : null}
       <VenueMovedNotice moved={state.venueMoved} />
       <SeparateDraftNotice disposition={guestDisposition} error={recoveryError} accountId={accountId} activeOperation={activeDraftOperation(state)} onReview={checkGuestStorage} />
-      {blocked && guestRestore ? <GuestDraftRecovery restored={guestRestore} busy={recoveryBusy} error={recoveryError}
+      {blocked && guestRestore ? <GuestDraftRecovery signedIn={state.ownerId !== null} restored={guestRestore} busy={recoveryBusy} error={recoveryError}
         unsavedDraft={state.dirty || accountSavePending} separateDraft={state.ownerId !== null && state.draftId !== null}
         onExport={exportCopy} onImport={importRecovered} onUse={onUseRecovered} onRetry={checkGuestStorage}
         activeOperation={activeDraftOperation(state)} onContinueSeparate={() => {
@@ -385,6 +386,12 @@ function SeparateDraftNotice({ disposition, error, accountId, activeOperation, o
     {error ?? copy}
     {" "}<KitButton size="xs" disabled={activeOperation} onClick={onReview}>Review browser draft</KitButton>
   </p>;
+}
+
+/** A draft that is gone is not read again: the page offers a new one. */
+function unreadDraft(failure: Parameters<typeof diagnosticMessage>[1] & Readonly<{ code?: string }>) {
+  return failure.code === "not_found" ? { phase: "gone" } as const
+    : { phase: "error", errorMessage: diagnosticMessage(publicErrorCopy(failure.code, DRAFT_NOT_LOADED), failure) } as const;
 }
 
 type CreateApi = (signal?: AbortSignal) => CreateApiOptions;

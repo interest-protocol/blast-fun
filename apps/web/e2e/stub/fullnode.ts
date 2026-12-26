@@ -13,7 +13,8 @@
  *   GetObject and BatchGetObjects (the manifest's shared objects and each curve coin's `Launch`, chain.ts),
  *   GetTransaction (what the chain executed, checkpointed).
  * - TransactionExecutionService/SimulateTransaction (BCS bytes: the chain's dry run, with effects and the trade
- *   event) and ExecuteTransaction (signed bytes: the chain lands them). Nothing reaches a real node.
+ *   event) and ExecuteTransaction (signed bytes: the chain lands them). Nothing reaches a real node. A wallet that pays its
+ *   own gas (a limit or a DCA) builds its bytes here too: an unbuilt transaction comes back with the viewer's SUI as its gas.
  * Any other method answers UNIMPLEMENTED and is listed in `unanswered`, so a spec sees what its flow asked for.
  */
 import { createHash } from "node:crypto";
@@ -100,7 +101,19 @@ function executedMessage(ran: Ran) {
   };
 }
 
-/** The bytes of a request's `Transaction` (BCS only: the stub does not resolve unbuilt transactions). */
+const GAS_BUDGET = 10_000_000n;
+
+/** A transaction the wallet pays for itself, as the node completes it before it is signed: gas from the sender's SUI. */
+function withGas(transaction: { sender?: string; kind?: unknown } | undefined, live: StubLive) {
+  const gas = coinObjects(live, transaction?.sender ?? "", SUI_TYPE);
+  if (!transaction?.kind || !gas.length) throw new GrpcStatus(STATUS.INVALID_ARGUMENT, "no transaction, or no SUI for its gas");
+  return {
+    transaction: { ...transaction, gasPayment: { owner: transaction.sender, price: REFERENCE_GAS_PRICE, budget: GAS_BUDGET, objects: gas.map(({ objectId, version, digest }) => ({ objectId, version, digest })) } },
+    effects: { status: { success: true }, epoch: EPOCH },
+  };
+}
+
+/** The bytes of a request's `Transaction`: what is signed is always built. */
 function transactionBytes(input: { transaction?: { bcs?: { value?: Uint8Array } } }): Uint8Array {
   const bytes = input.transaction?.bcs?.value;
   if (!bytes?.length) throw new GrpcStatus(STATUS.UNIMPLEMENTED, "the e2e fullnode takes built transaction bytes only");
@@ -113,6 +126,15 @@ function coinsOf(live: StubLive, owner: string) {
   if (!owner || normalizeSuiAddress(owner) !== VIEWER.address) return [];
   return walletCoins(live.board).map((coin) => ({ coinType: coin.coin_type, atoms: BigInt(coin.atoms) }));
 }
+/** The viewer's coin objects of one type; a coin in the address balance has none. */
+const coinObjects = (live: StubLive, owner: string, wanted: string) => coinsOf(live, owner).filter((c) => sameType(c.coinType, wanted) && c.atoms > 0n && !inAddressBalance(c.coinType)).map((c) => ({
+  objectId: idOf(c.coinType),
+  version: 1_000n,
+  digest: digestOf(c.coinType),
+  owner: { kind: 1, address: VIEWER.address },
+  objectType: `0x2::coin::Coin<${c.coinType}>`,
+  balance: c.atoms,
+}));
 const balanceOf = (live: StubLive) => (owner: string, coinType: string) => heldAtoms(live.board, owner, coinType);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- requests are the SDK's decoded messages
@@ -138,15 +160,7 @@ const handlers: Record<string, Handler> = {
   "sui.rpc.v2.StateService/ListOwnedObjects"(input: { owner?: string; objectType?: string }, live) {
     const wanted = /^0x2::coin::Coin<(.+)>$/.exec(input.objectType ?? "")?.[1];
     if (!wanted) throw new GrpcStatus(STATUS.UNIMPLEMENTED, "the stub lists coins only");
-    const objects = coinsOf(live, input.owner ?? "").filter((c) => sameType(c.coinType, wanted) && c.atoms > 0n && !inAddressBalance(c.coinType)).map((c) => ({
-      objectId: idOf(c.coinType),
-      version: 1_000n,
-      digest: digestOf(c.coinType),
-      owner: { kind: 1, address: VIEWER.address },
-      objectType: `0x2::coin::Coin<${c.coinType}>`,
-      balance: c.atoms,
-    }));
-    return { objects };
+    return { objects: coinObjects(live, input.owner ?? "", wanted) };
   },
   "sui.rpc.v2.StateService/GetCoinInfo"(input: { coinType?: string }, live) {
     const type = input.coinType ?? "";
@@ -188,6 +202,7 @@ const handlers: Record<string, Handler> = {
     return { transaction: executedMessage(ran) };
   },
   "sui.rpc.v2.TransactionExecutionService/SimulateTransaction"(input, live) {
+    if (!input.transaction?.bcs?.value?.length) return { transaction: withGas(input.transaction, live) };
     return { transaction: executedMessage(simulate(live.board, transactionBytes(input), balanceOf(live))) };
   },
   async "sui.rpc.v2.TransactionExecutionService/ExecuteTransaction"(input: { transaction?: { bcs?: { value?: Uint8Array } }; signatures?: { bcs?: { value?: Uint8Array } }[] }, live) {

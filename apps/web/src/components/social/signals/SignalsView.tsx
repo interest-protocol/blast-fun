@@ -88,7 +88,7 @@ export function BuyBolt({ label, tip, busy = false, short = false, onPress, onIn
 
 function Mark({ mark, ring, ringed }: Pick<SignalRow, "mark"> & Readonly<{ ring?: number | null; /** Every coin of the list stands in a ring's place, filled or not. */ ringed?: boolean }>) {
   if (mark.key === "invites") return <span aria-hidden="true" className={styles.invites}><BellIcon /></span>;
-  const tile = { symbol: mark.symbol, src: mark.icon, toneKey: mark.coinType ?? mark.key };
+  const tile = { symbol: mark.symbol, src: mark.icon, pending: mark.iconPending, toneKey: mark.coinType ?? mark.key };
   return ringed ? <TileRing {...tile} form="rich" progress={ring ?? null} /> : <Tile {...tile} decorative loading="lazy" />;
 }
 

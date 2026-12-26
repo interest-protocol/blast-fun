@@ -9,8 +9,8 @@ import { CoinFace } from "./CoinFace.tsx";
 import { coinLogoUrl, useCoinImages } from "./coin-images";
 
 /** One image policy and deterministic fallback across every coin surface. */
-export function CoinArtwork({ coinType, fallbackId, symbol, network = "mainnet", src, detail, lazy, size = 34 }: Readonly<{
-  coinType?: string; fallbackId: string; /** Its first letter stands on the generated picture. */ symbol?: string; network?: string; src: string | null; size?: number; detail?: boolean; lazy?: boolean;
+export function CoinArtwork({ coinType, fallbackId, symbol, network = "mainnet", src, pending, detail, lazy, size = 34 }: Readonly<{
+  coinType?: string; fallbackId: string; /** Its first letter stands on the generated picture. */ symbol?: string; network?: string; src: string | null; /** Its logo is still being read: nothing is drawn, not the picture of a coin without one. */ pending?: boolean; size?: number; detail?: boolean; lazy?: boolean;
 }>) {
   const images = useCoinImages();
   const brand = coinBrand(coinType ?? fallbackId, network);
@@ -30,6 +30,7 @@ export function CoinArtwork({ coinType, fallbackId, symbol, network = "mainnet",
     <CoinMedia alt="" detail={detail} data-coin-img="" decoding="async" height={size} key={url} loading={lazy ? "lazy" : undefined} width={size} src={url} referrerPolicy="no-referrer"
       onError={() => images.fail(url)} onLoad={event => { event.currentTarget.dataset.ready = ""; }} ref={image => { if (image?.complete) imageSettled(image, url, images.fail); }} />
   );
+  if (pending) return null;
   if (identity === coinArtworkIdentity(CREATE_TEST_SUI_QUOTE_TYPE, "", "mainnet"))
     return <span data-coin-monogram="">T</span>;
   return <svg aria-hidden="true" data-generated="" height={size} width={size} viewBox="0 0 1 1">

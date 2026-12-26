@@ -123,13 +123,9 @@
     position: relative;
   }
   .chip a > :first-child { grid-row: 1 / -1; }
-  .chip a > svg {
-    position: absolute;
-    inset-inline-start: 1rem;
-    inset-block-end: .25rem;
-    background: var(--card);
-    border-radius: 50%;
-  }
+  /* The pin stands under the coin's picture, beside the change, and covers neither. */
+  .chip a > :first-child:has(~ svg) { grid-area: 1 / 1; }
+  .chip a > svg { grid-area: 2 / 1; place-self: center; }
   .chip b { align-self: end; }
   .chip a > span:last-child { align-self: start; text-align: start; }
 }

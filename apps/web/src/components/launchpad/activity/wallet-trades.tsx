@@ -9,6 +9,7 @@ const EMPTY: readonly ActivityRow[] = [];
 const LaunchWallet = createContext<string | null>(null);
 const WalletTrades = createContext(EMPTY);
 const NewestTrades = createContext(EMPTY);
+const TradesListed = createContext(true);
 type SellReturns = TraderProfilesWithReturns["sellReturns"];
 const NO_RETURNS: SellReturns = {};
 const WalletSellReturns = createContext(NO_RETURNS);
@@ -18,7 +19,8 @@ type PublishedTrades = Readonly<{ rows: readonly ActivityRow[]; latestTrade: Act
 const EMPTY_TRADES: PublishedTrades = { rows: EMPTY, latestTrade: null, newest: false };
 const Publish = createContext<((trades: PublishedTrades) => void) | null>(null);
 
-export function WalletTradesProvider({ deployer, children }: Readonly<{ deployer: string | null; children: ReactNode }>) {
+/** `listed`: a trade list under it publishes its rows. The Trade page draws the chart without one. */
+export function WalletTradesProvider({ deployer, listed = true, children }: Readonly<{ deployer: string | null; listed?: boolean; children: ReactNode }>) {
   const [trades, setTrades] = useState(EMPTY_TRADES);
   const [returns, setReturns] = useState(NO_RETURNS);
   return <LaunchWallet.Provider value={deployer}>
@@ -27,7 +29,9 @@ export function WalletTradesProvider({ deployer, children }: Readonly<{ deployer
         <PublishReturns.Provider value={setReturns}>
           <WalletSellReturns.Provider value={returns}>
             <WalletTrades.Provider value={trades.rows}>
-              <NewestTrades.Provider value={trades.newest ? trades.rows : EMPTY}>{children}</NewestTrades.Provider>
+              <NewestTrades.Provider value={trades.newest ? trades.rows : EMPTY}>
+                <TradesListed.Provider value={listed}>{children}</TradesListed.Provider>
+              </NewestTrades.Provider>
             </WalletTrades.Provider>
           </WalletSellReturns.Provider>
         </PublishReturns.Provider>
@@ -49,6 +53,8 @@ export const useLaunchWallet = () => useContext(LaunchWallet);
 export const useWalletTrades = () => useContext(WalletTrades);
 /** The same trades where they start at the coin's newest, and none where they do not. */
 export const useNewestTrades = () => useContext(NewestTrades);
+/** Whether a trade list will come at all, so a chart knows if it is worth a wait. */
+export const useTradesListed = () => useContext(TradesListed);
 export const useLatestActivityTrade = () => useContext(LatestActivityTrade);
 
 /** The chart card follows the same visible results as Trades, with no lookup per marker. */

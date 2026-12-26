@@ -31,7 +31,7 @@ type Filter = Toggle & Readonly<{ paused?: boolean; pause?: () => void }>;
 type SmartList = Readonly<{ list?: "loading" | "ready" | "failed"; rule?: SmartMoneyRule }>;
 type Groups = Readonly<{ smart: Filter & SmartList; marks: Toggle }>;
 
-type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "Traders per candle" | "Your trades";
+type ChoiceTitle = SignalName | "Trade markers" | "Average entry & exit" | "All traders" | "Following" | "Your trades";
 /** A reference line's switch: the chart draws it across the plot with its value on the price axis. */
 export type KeyLine = Toggle & Readonly<{ id: string; label: string; hint: string }>;
 
@@ -39,7 +39,8 @@ const keyNames: Record<ChoiceTitle, readonly [string, string]> = {
   Dev: ["Dev buy", "Dev sell"],
   "Smart Money": ["Smart Money buy", "Smart Money sell"],
   Whale: ["Whale buy", "Whale sell"],
-  "Traders per candle": ["Buying wallet", "Selling wallet"],
+  Following: ["Someone you follow buys", "Someone you follow sells"],
+  "All traders": ["Buying wallet", "Selling wallet"],
   "Trade markers": ["Buy marker", "Sell marker"],
   "Average entry & exit": ["Average entry", "Average exit"],
   "Your trades": ["Your buy", "Your sell"],
@@ -61,9 +62,8 @@ function KeySymbol({ title, side }: Readonly<{ title: ChoiceTitle; side: "buy" |
   </svg>;
   // Your trades are drawn as your own bubble is: a wallet ringed in ink. The dashed line is the "Your entry" level.
   if (title === "Your trades") return <span className={styles.wallet} data-own="" />;
-  if (title === "Traders per candle" || title === "Average entry & exit") {
-    return <span className={title === "Traders per candle" ? styles.wallet : styles.line} />;
-  }
+  if (title === "All traders" || title === "Following") return <span className={styles.wallet} />;
+  if (title === "Average entry & exit") return <span className={styles.line} />;
   return <TraderTag concepts={[SIGNAL_CONCEPTS[title]]} side={side} />;
 }
 
@@ -206,7 +206,7 @@ export function TradeLevelSettings({ on, toggle, result, pending, groups, place,
   </div>;
 }
 
-// A selected group always needs an output. Traders per candle and developer trades are independent.
+// A selected group always needs an output. Traders and developer trades are independent.
 function linkedDisplays(levels: Levels | null): Levels | null {
   if (!levels) return null;
   const { groups, averages } = levels;
@@ -242,7 +242,7 @@ function linkedDisplays(levels: Levels | null): Levels | null {
 
 /** Everything the chart can draw over its candles beyond the candles themselves. */
 export type Overlays = Readonly<{
-  dev?: Toggle; wallets: Toggle; levels: Levels | null;
+  dev?: Toggle; wallets: Toggle; following?: Toggle; levels: Levels | null;
   /** The smallest trade drawn as a marker. */
   size?: MinTradeChoice;
   own?: Toggle;
@@ -260,7 +260,7 @@ function OverlayFooter({ visibility, reset }: Pick<Overlays, "visibility" | "res
   </div>;
 }
 
-/** One panel for trade markers, traders per candle, reference lines and averages. Opening it never changes the chart. */
+/** One panel for trade size, traders, reference lines and averages. Opening it never changes the chart. */
 export function TradersMenu({ phone, className, allVenues, ...overlays }: Overlays & Readonly<{ phone: boolean; allVenues?: boolean; className?: string }>) {
   const { levels, reset, visibility } = overlays;
   const [info, setInfo] = useState(false);
@@ -306,18 +306,20 @@ export function TradersMenu({ phone, className, allVenues, ...overlays }: Overla
 function TradeSize({ info, size }: Readonly<{ info: boolean; size: MinTradeChoice }>) {
   return <>
     <h3>Trade size</h3>
-    {info ? <div className={styles.definition}><span>Markers show trades at least this size. Dev sells and your own trades always show.</span></div>
+    {info ? <div className={styles.definition}><span>The chart marks trades of at least this size. Dev sells, your own trades and trades of unknown size always show.</span></div>
       : <Seg aria-label="Smallest trade shown" fit items={MIN_TRADE_SIZES.map(value => ({ value: String(value), label: minTradeLabel(value) }))}
         value={String(size.value)} onValueChange={value => size.set(Number(value) as MinTradeChoice["value"])} />}
   </>;
 }
 
-function TraderChoices({ info, visibility, dev, levels, wallets, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; allVenues?: boolean }>) {
+function TraderChoices({ info, visibility, dev, levels, wallets, following, allVenues, size, own, lines }: Overlays & Readonly<{ info: boolean; allVenues?: boolean }>) {
   return <div className={styles.controls} inert={!info && visibility?.on === false}>
     {size ? <TradeSize info={info} size={size} /> : null}
     <h3>Who{!info && <span className={styles.key} aria-hidden="true"><span>Buy</span><span>Sell</span></span>}</h3>
     {own && <Choice info={info} title="Your trades" hint="Your linked wallets' buys and sells" setting={own} />}
     {dev && <Choice info={info} title="Dev" hint="Dev buys and sells, vesting and transfers" setting={dev} />}
+    {following && <Choice info={info} title="Following" hint="Buys and sells by people you follow" setting={following} />}
+    <Choice info={info} title="All traders" hint={allVenues ? "Wallets across all venues" : "Every wallet's trades. A number counts the trades in one mark: open it to see them all."} setting={wallets} />
     {levels && <TradeLevelSettings {...levels} info={info} />}
     {!!lines?.length && <>
       <h3>Lines</h3>
@@ -327,6 +329,5 @@ function TraderChoices({ info, visibility, dev, levels, wallets, allVenues, size
     {info && levels && <div className={styles.definition}><span>Choose a group to show its trades. Switch between markers and averages to see the same groups.</span></div>}
     {levels?.averages && <Choice info={info} title="Average entry & exit" setting={levels.averages} hint="Volume-weighted buys and sells for the selected groups and venues. The chart range does not change the sample." />}
     {levels?.groups && <TradeLevelSettings {...levels} info={info} display />}
-    <Choice info={info} title="Traders per candle" hint={allVenues ? "Wallets across all venues" : "Wallets on each candle. Open a count to see the wallets."} setting={wallets} />
   </div>;
 }

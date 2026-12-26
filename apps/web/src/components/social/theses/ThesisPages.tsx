@@ -87,7 +87,7 @@ export function ThesesUnavailable({ read }: Readonly<{ read: FailingRead }>) {
 function EarlierFailed({ read }: Readonly<{ read: FailingRead }>) {
   return (
     <div className={styles.failed} role="status">
-      <span>Couldn’t load earlier theses</span>
+      <span>Earlier theses couldn’t load</span>
       <RetryTheses read={read} size="sm" />
     </div>
   );

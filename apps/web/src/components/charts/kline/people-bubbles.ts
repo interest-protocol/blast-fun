@@ -7,7 +7,7 @@ import { shiftDecimal } from "#web/components/launchpad/coin/coin-format.ts";
 import { readableUsd } from "#web/lib/market-format.ts";
 import { HOME_CHART_TRADES_MAX, type HomeChartTrade } from "@blast/core/web/contracts/coin-market.ts";
 import type { Bar } from "./kline-model.ts";
-import { pastNames, type MarkSpace, type NameBox } from "./trader-marks.ts";
+import type { NameBox } from "./trader-marks.ts";
 
 type TraderIdentity = Readonly<{ address: string; profile?: never } | { address: null; profile: TraderProfile }>;
 
@@ -35,6 +35,8 @@ export type Person = TraderIdentity & Readonly<{
   sells: number;
   labels: readonly WalletLabel[];
   own: boolean;
+  /** Someone the viewer follows. */
+  followed: boolean;
   firstMs: number;
   lastMs: number;
   /** Every trade merged into this marker, newest first. */
@@ -104,8 +106,6 @@ export function tradeUsd(value: number | null): string {
 }
 
 const LABEL_ORDER = Object.keys(WALLET_LABELS) as WalletLabel[];
-/** Bubbles drawn at most, newest visible first; the viewer's own always stay. */
-export const MAX_PEOPLE = 200;
 
 /** The bar each trade fell in (the newest bar starting at or before it), or null before the first bar. */
 function barIndex(bars: readonly Bar[], timestampMs: number): number | null {
@@ -127,6 +127,13 @@ export function isOwnTrade(trader: TraderIdentity, wallets: ReadonlySet<string>,
   return trader.address === null ? trader.profile.callsign === callsign : wallets.has(trader.address.toLowerCase());
 }
 
+const NOBODY: ReadonlySet<string> = new Set();
+
+/** Whether the viewer follows a trader: `followed` holds wallets and callsigns, in lower case. */
+export function isFollowed(trader: TraderIdentity, followed: ReadonlySet<string>): boolean {
+  return followed.has(traderKey(trader).toLowerCase());
+}
+
 export function traderKey(trader: TraderIdentity) {
   return trader.address ?? trader.profile.callsign;
 }
@@ -139,7 +146,7 @@ export const MERGE_BARS = 3;
  * run started on join that marker, with a count and a total; its sells form their own. Coin-wide trades land only on
  * the bar for their own time bucket.
  */
-export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval): Person[] {
+export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], own: ReadonlySet<string>, callsign?: string, interval?: CandleInterval, followed: ReadonlySet<string> = NOBODY): Person[] {
   type Held = { identity: TraderIdentity; index: number; side: Person["side"]; total: number | null; count: number; labels: Set<WalletLabel>; firstMs: number; lastMs: number; trades: PersonTrade[] };
   const held: Held[] = [];
   const open = new Map<string, Held>();
@@ -173,6 +180,7 @@ export function barPeople(trades: readonly PersonTrade[], bars: readonly Bar[], 
       bought: buy ? person.total : null, sold: buy ? null : person.total, buys: buy ? person.count : 0, sells: buy ? 0 : person.count,
       labels: LABEL_ORDER.filter((label) => person.labels.has(label)),
       own: isOwnTrade(person.identity, own, callsign),
+      followed: isFollowed(person.identity, followed),
       firstMs: person.firstMs,
       lastMs: person.lastMs,
       trades: [...person.trades].sort((a, b) => b.timestampMs - a.timestampMs),
@@ -218,311 +226,395 @@ export type LegendBox = Readonly<{ right: number; top: number }>;
 export function pinFloor(legend: LegendBox | null, x: number, height: number): number {
   return legend && legend.top < height && x < legend.right + DEV_PIN / 2 ? legend.top + 2 : height;
 }
-type Placed = Readonly<{ person: Person; point: BarSpan }>;
-export type Bubble =
-  | Readonly<{ kind: "person"; key: string; person: Person; x: number; y: number }>
-  | Readonly<{ kind: "more"; key: string; people: readonly Person[]; x: number; y: number }>;
-
-/** Bubbles one column holds before the rest fold into "+N". */
-export const STACK_LIMIT = 3;
-/** Empty space between a bubble's edge and the candle it belongs to, in bubbles: a quarter, so a marker sits right beside its candle. */
+/** Space between a mark's face and the candle it belongs to, in faces: a quarter, so a mark sits right beside its candle. */
 export const GAP = .25;
-/** Px of the ring drawn around each bubble. */
+/** Px of the ring drawn around each face. */
 export const RING = 2;
-/** Empty px between two bubbles' rings, side by side or stacked. */
+/** Empty px between two marks. */
 const SPACING = 2;
-/** Px from one bubble's centre to the next one's: the bubble, both rings and the space between them, so no two ever touch. */
-export const bubblePitch = (size: number) => size + 2 * RING + SPACING;
-/** Px wide a "+N" bubble is (no ring): `size` for "+9", wider for "+99", so the layout knows where the next column may start. */
-export const moreWidth = (count: number, size: number) => Math.max(size, Math.ceil(8 + 7.5 * `+${Math.min(count, 99)}`.length));
-/** Px from a bubble's centre to the price it floats over: the gap, the ring and half the bubble. */
-const clearance = (size: number) => size * GAP + RING + size / 2;
-/** Px above the highest price the chart keeps free, so one bubble and its gap fit over the top bar. */
-export const bubbleHeadroom = (size: number) => Math.ceil(clearance(size) + size / 2) + 4;
+/** Px the trade count reaches past the ring, up and to the right; each figure after the first adds its own width. */
+const BADGE = 4;
+const FIGURE = 7;
+/** The trade count as a mark shows it; null for a single trade. */
+export const countText = (trades: number) => trades < 2 ? null : trades > 99 ? "99+" : String(trades);
+/** Marks in view at most: past this the smallest groups join their neighbours, so the chart shows the big trades and not a crowd. */
+export const MOST_MARKS = { wide: 20, narrow: 10 } as const;
+/** A mark's dollars stand beside it from this total on. */
+export const DOLLARS_FROM = 1_000;
+/** The dollars' box in px: a 12 px bold line, and the empty px between it and its mark on every side. */
+const LABEL = { height: 14, gap: 4 } as const;
+/** Px the dollars take, no less than any font draws: a figure or "$" 8, a point 4, "K" 9, "M" and "B" 11. */
+const labelWidth = (text: string) => [...text].reduce((sum, sign) => sum + (sign === "." ? 4 : sign === "K" ? 9 : /[A-Z]/.test(sign) ? 11 : 8), 0);
+
+/** Px the chart keeps free over its highest price, so one mark fits there: its gap, its face, and its count or the touch target around it. */
+export const bubbleHeadroom = (face: number, hit = face) => Math.ceil(face * GAP + RING + face / 2 + Math.max(hit / 2, face / 2 + BADGE));
 
 /** Protect the 44px developer control and, where space allows, its row of event pins. */
 export function tradeMarkerInset(top: number, events: number, bottom: number, hit: number) {
   return events ? top + Math.min(68, Math.max(48, bottom - top - hit)) : top;
 }
 
-/** What the chart draws under the bubbles: candles, each bar's high to low. */
 type Pin = Readonly<{ x: number; y: number; hit?: number }>;
 
+/** What the chart draws around the marks. */
 export type DrawnPrice = Readonly<{
-  /** Px at the top of the price pane that bubbles keep clear of. */
+  /** Px at the top of the price pane that marks keep clear of. */
   topInset?: number;
-  stackLimit?: number;
-  /** Keep the visual gap independent of an enlarged touch target. */
+  /** The drawn face in px, where the touch target around it is larger. */
   faceSize?: number;
+  /** Marks in view at most. */
+  most?: number;
   /** The bars on screen, in px: candles' high and low. */
   spans?: readonly BarSpan[];
   /** Interactive signal targets stay reachable even when a candle fills the pane. */
   pins?: readonly Pin[];
-  /** Event pins on the plot's floor: a stack under its candle ends over them. */
+  /** Event pins on the plot's floor. */
   floorPins?: readonly Pin[];
-  /** The key levels' names at the plot's right edge: a stack slides past one it would cover. */
+  /** Words on the plot: the key levels' names at its right edge, and the legend. */
   names?: readonly NameBox[];
-  /** Half a drawn candle's width in px, so a wide candle beside a column counts as under it. */
+  /** Half a drawn candle's width in px, so a wide candle beside a mark counts as under it. */
   halfBar?: number;
 }>;
 
+/** `usd`: the person's known dollars, counted once for the whole layout. */
+type Placed = Readonly<{ person: Person; point: BarSpan; usd: number }>;
+/** Whose mark it is: the viewer's and the dev's trades never hide in another trader's mark. */
+type Kind = "own" | "dev" | "crowd";
+/** `candle` is where the mark's own candle stands; `x` where the mark does, moved in at the plot's edges. */
+type Column = Readonly<{ candle: number; x: number }>;
+type Group = {
+  candle: number; x: number; kind: Kind; side: Person["side"]; members: Placed[];
+  /** The known dollars of its members, and px its count reaches past its ring to the right. */
+  usd: number; count: number;
+  /** The candles it may stand at, its own first. */
+  columns: readonly Column[];
+};
+type Spot = Column & Readonly<{ y: number; way: Way }>;
+/** Down the plot is 1, up is -1. */
+type Way = 1 | -1;
+
+/** Where a mark's dollars stand: right or left of its face, or past it, away from the candle. */
+type LabelSide = "right" | "left" | "past";
+
 /**
- * Where each bubble goes. Bubbles `size` px wide share a column when their bars are
- * closer than one `bubblePitch` (zoomed out), and no two bubbles, rings included,
- * overlap: columns keep a pitch apart, a column moves just clear of a wide "+N" before it
- * while it stays over its own traders and otherwise joins that column, and a column
- * stacks one pitch per bubble (overflow folds into one group on a short plot). Each column sits over its own traders. A column shows up to `STACK_LIMIT` people, the
- * viewer’s own first, then tagged wallets, then the newest, and folds the
- * rest into one "+N". Buys and sells take separate columns: a sell column floats `GAP`
- * bubbles over the highest price drawn under it, its own bars' and any of `drawn.spans`
- * within reach, and stacks up; a buy column sits the same gap under the lowest price and
- * stacks down. Either takes the other side when the plot leaves no room. Nothing goes
- * above `drawn.topInset` px.
+ * One mark: a face, its count of trades and, for a big total, its dollars. `people` holds one entry per trader and
+ * side, the one whose face it wears first.
+ */
+export type Bubble = Readonly<{
+  key: string;
+  side: Person["side"];
+  people: readonly Person[];
+  x: number;
+  y: number;
+  /** Where its dollars stand; null when the total is small or no free room is left beside it. */
+  dollars: Readonly<{ text: string; at: LabelSide; left: number; top: number; width: number }> | null;
+}>;
+
+/** Trades, known dollars and trades of unknown size, over any number of traders. */
+export function tradeTotals(people: readonly Person[]) {
+  let trades = 0, usd = 0, unsized = 0;
+  for (const person of people) {
+    trades += person.buys + person.sells;
+    const total = person.side === "buy" ? person.bought : person.sold;
+    if (total !== null) usd += total;
+    else for (const trade of person.trades) {
+      if (trade.usd === null) unsized++;
+      else usd += trade.usd;
+    }
+  }
+  return { trades, usd, unsized };
+}
+
+/** Whose face a mark wears: the viewer's or the dev's own, else the trader with the most dollars there, followed or not. */
+function leads(a: Leader, b: Leader) {
+  return priority(b.person) - priority(a.person) || b.usd - a.usd || b.person.lastMs - a.person.lastMs;
+}
+
+type Leader = Readonly<{ person: Person; usd: number }>;
+const leader = (person: Person): Leader => ({ person, usd: tradeTotals([person]).usd });
+
+/** The trader a mark counts a trade under: the dev is one trader, whatever the wallet. */
+const whose = (person: Person) => isDev(person) ? "@launcher" : traderKey(person);
+
+/** One entry per trader and side, the leading trader first. */
+export function mergeTraders(people: readonly Person[]): readonly Person[] {
+  // Safari has had `Map.groupBy` only since 17.4.
+  const traders = new Map<string, Person[]>();
+  for (const person of people) {
+    const key = `${whose(person)}:${person.side}`;
+    const runs = traders.get(key);
+    if (runs) runs.push(person);
+    else traders.set(key, [person]);
+  }
+  return [...traders.values()].map((runs) => leader(mergeRuns(runs))).sort(leads).map(({ person }) => person);
+}
+
+/** One trader's runs on one side as a single entry, named by its wallet when any run has one. */
+function mergeRuns(runs: readonly Person[]): Person {
+  if (runs.length === 1) return runs[0]!;
+  const total = (side: "bought" | "sold") => runs.map((run) => run[side]).reduce(addUsd, 0);
+  const buy = runs[0]!.side === "buy";
+  return {
+    ...runs.find((run) => run.address !== null) ?? runs[0]!,
+    bar: Math.min(...runs.map((run) => run.bar)),
+    high: Math.max(...runs.map((run) => run.high)), low: Math.min(...runs.map((run) => run.low)),
+    bought: buy ? total("bought") : null, sold: buy ? null : total("sold"),
+    buys: runs.reduce((sum, run) => sum + run.buys, 0), sells: runs.reduce((sum, run) => sum + run.sells, 0),
+    labels: LABEL_ORDER.filter((label) => runs.some((run) => run.labels.includes(label))),
+    firstMs: Math.min(...runs.map((run) => run.firstMs)), lastMs: Math.max(...runs.map((run) => run.lastMs)),
+    trades: runs.flatMap((run) => run.trades).sort((a, b) => b.timestampMs - a.timestampMs),
+  };
+}
+
+const isDev = (person: Person) => person.labels.includes("deployer");
+const kindOf = (person: Person): Kind => person.own ? "own" : isDev(person) ? "dev" : "crowd";
+const KINDS = ["own", "dev", "crowd"] as const satisfies readonly Kind[];
+const SIDES = ["buy", "sell"] as const;
+
+/**
+ * Where each mark goes. Trades on one side whose bars stand closer than two faces are one mark, led by the biggest
+ * trade there, so faces never touch and scrolling regroups none. Only past `most` marks in view does it matter which
+ * are in view: the smallest of those join their nearest neighbour. A buy sits under its candle and a sell over it, clear of the
+ * candles, the words on the plot, the signal pins and every other mark; it takes the candle's other side when its own
+ * has no room, and joins a neighbour when neither has. No trade is left out while any mark is drawn.
  */
 export function layoutBubbles(people: readonly Person[], place: (person: Person) => BarSpan | null, width: number, height: number, size: number, drawn: DrawnPrice = {}): Bubble[] {
-  if (width <= 0 || height <= 0 || size <= 0) return [];
-  const visible: Placed[] = [];
-  for (const person of people) {
+  const { faceSize: face = size, topInset = 0, most = MOST_MARKS.wide } = drawn;
+  const edge = size / 2 + 4;
+  if (size <= 0 || width < 2 * edge || height < topInset + size) return [];
+  const placed = people.flatMap((person): Placed[] => {
     const point = place(person);
-    if (point && [point.x, point.top, point.bottom].every(Number.isFinite) && point.x >= 0 && point.x < width) visible.push({ person, point });
-  }
-  // People arrive own first, then newest: keep the viewer's own and the newest visible ones.
-  const ownCount = visible.filter((placed) => placed.person.own).length;
-  const kept = visible.slice(0, Math.max(ownCount, MAX_PEOPLE));
-  // Reserve the widest possible group and its focus ring before resolving collisions.
-  // Only marker placement moves inward; its timestamp and actual candle stay unchanged.
-  const left = size / 2 + 4;
-  const right = width - moreWidth(kept.length, size) + size / 2 - 4;
-  if (right < left) return [];
-  const anchored = kept.map(entry => ({ ...entry, point: { ...entry.point, x: clamp(entry.point.x, left, right) } }));
-  const clear = arrangeSides(anchored, height, size, drawn);
-  if (!drawn.names?.length) return clear;
-  // Keeping off the names never costs a trade its bubble, nor puts a bubble on another one or on an event pin.
-  const given = faults(clear, kept.length, size, drawn.floorPins);
-  if (!given) return clear;
-  const plain = arrangeSides(anchored, height, size, { ...drawn, names: [] });
-  return given > faults(plain, kept.length, size, drawn.floorPins) ? plain : clear;
-}
-
-/** What a layout gave up: trades left without a bubble, each worse than any number of bubbles that touch another one or an event pin on the floor. */
-function faults(bubbles: readonly Bubble[], trades: number, size: number, floorPins: readonly Pin[] = []): number {
-  const half = size / 2 + RING;
-  const boxes = bubbles.map((bubble) => ({ left: bubble.x - half, right: rightEdge([bubble], size) + RING, top: bubble.y - half, bottom: bubble.y + half }));
-  const pins = floorPins.map(({ x, y, hit = DEV_PIN }) => ({ left: x - hit / 2, right: x + hit / 2, top: y - hit / 2, bottom: y + hit / 2 }));
-  const touching = boxes.reduce((count, one, index) => count + [...boxes.slice(index + 1), ...pins]
-    .filter((other) => one.left < other.right && other.left < one.right && one.top < other.bottom && other.top < one.bottom).length, 0);
-  return (trades - bubbles.flatMap(peopleIn).length) * 1_000 + Math.min(touching, 999);
-}
-
-/** Buys sit under their candle and sells over it, so each side lays out its own columns. */
-function arrangeSides(anchored: readonly Placed[], height: number, size: number, drawn: DrawnPrice): Bubble[] {
-  const lay = (side: Person["side"], price: DrawnPrice) => placeColumns(
-    columnsOf(anchored.filter((entry) => entry.person.side === side), bubblePitch(size)), size,
-    (column, least) => {
-      const stack = stackColumn(column, height, size, least, price, side);
-      // A trade matters more than the floor pins' own row.
-      return stack.length || !price.floorPins?.length ? stack : stackColumn(column, height, size, least, { ...price, floorPins: [] }, side);
-    },
-  );
-  // A side without room crosses over, so the sells keep clear of the placed buys.
-  const buys = lay("buy", drawn);
-  const sells = lay("sell", { ...drawn, pins: [...drawn.pins ?? [], ...buys.flatMap((bubble) => bubblePins(bubble, size))] });
-  const drawnPeople = new Set(sells.flatMap(peopleIn));
-  const stranded = anchored.filter(({ person }) => person.side === "sell" && !drawnPeople.has(person));
-  return [...sells, ...withOverflow(buys, stranded, sells, size)];
-}
-
-const peopleIn = (bubble: Bubble) => bubble.kind === "more" ? bubble.people : [bubble.person];
-
-/** Buys with the sells they left no spot for: each joins the nearest buys' "+N" within two bubbles, so no trade goes missing. */
-function withOverflow(buys: readonly Bubble[], stranded: readonly Placed[], sells: readonly Bubble[], size: number): readonly Bubble[] {
-  const pitch = bubblePitch(size), joining = new Map<Bubble, Person[]>();
-  // A longer number makes a wider "+N": it may not reach the bubble on its right.
-  const hasRoom = (host: Bubble) => {
-    const grown = moreWidth(peopleIn(host).length + (joining.get(host)?.length ?? 0) + 1, size) - size;
-    return ![...buys, ...sells].some((other) => other.x > host.x && other.x - host.x < pitch + grown && Math.abs(other.y - host.y) < pitch);
-  };
-  for (const { person, point } of stranded) {
-    const away = (bubble: Bubble) => Math.abs(bubble.x - point.x);
-    const near = buys.filter((bubble) => away(bubble) <= 2 * pitch), roomy = near.filter(hasRoom);
-    // In a column, its "+N" comes last, and so does the bubble to turn into one.
-    const host = (roomy.length ? roomy : near).reduce<Bubble | null>((best, bubble) => !best || away(bubble) <= away(best) ? bubble : best, null);
-    if (host) joining.set(host, [...joining.get(host) ?? [], person]);
-  }
-  return buys.map((bubble) => {
-    const joined = joining.get(bubble);
-    if (!joined) return bubble;
-    const people = [...peopleIn(bubble), ...joined];
-    return { kind: "more", key: bubble.kind === "more" ? bubble.key : `more:buy:${people[0]!.bar}`, people, x: bubble.x, y: bubble.y };
+    return point && [point.x, point.top, point.bottom].every(Number.isFinite) ? [{ ...leader(person), point }] : [];
   });
+  const reach = Math.max(2 * face, size);
+  const groups = KINDS.map((kind) => SIDES.flatMap((side) =>
+    gather(placed.filter(({ person }) => person.side === side && kindOf(person) === kind), kind, side, reach)
+      .filter((group) => group.members.some(({ point }) => point.x >= 0 && point.x < width))));
+  const [own, dev, crowd] = groups as [Group[], Group[], Group[]];
+  foldSmallest(own, Math.floor(most / 2));
+  foldSmallest(dev, Math.max(2, Math.min(Math.floor(most / 4), most - own.length)));
+  foldSmallest(crowd, Math.max(2, most - own.length - dev.length));
+  // Only the mark moves in from the plot's edge; its trades and their candle stay where they are.
+  const standing = (group: Group): Group => {
+    const right = width - Math.max(edge, face / 2 + RING + group.count);
+    const candles = new Set(group.members.map(({ point }) => point.x).filter((x) => Math.abs(x - group.candle) < reach));
+    // Zoomed out, candles a few px apart are one place to stand.
+    const columns = [...candles].sort((a, b) => Math.abs(a - group.candle) - Math.abs(b - group.candle))
+      .reduce<number[]>((apart, x) => apart.some((other) => Math.abs(other - x) < COLUMN) ? apart : [...apart, x], [group.candle])
+      .map((candle) => ({ candle, x: clamp(candle, edge, right) }));
+    return { ...group, ...columns[0]!, columns };
+  };
+
+  const plot = new Plot(height, size, face, drawn);
+  // The viewer's and the dev's marks take the place nearest the candle, then the biggest ones.
+  for (const group of [own, dev, crowd].flatMap((kind) => kind.toSorted((a, b) => b.usd - a.usd))) plot.add(standing(group), 2 * reach);
+  return plot.marks(width);
 }
 
-/** The space a placed bubble takes, ring included, as marks to keep clear of: a wide "+N" is marked at both ends. */
-function bubblePins(bubble: Bubble, size: number): Pin[] {
-  const extra = bubble.kind === "more" ? moreWidth(bubble.people.length, size) - size : 0;
-  return (extra ? [0, extra] : [0]).map((dx) => ({ x: bubble.x + dx, y: bubble.y, hit: size + 2 * RING }));
+/** Px between two candles that count as different places for a mark. */
+const COLUMN = 4;
+
+/** Puts `members` in the group and counts it anew. */
+function join(group: Group, members: readonly Placed[]) {
+  group.members.push(...members);
+  group.usd = group.members.reduce((sum, { usd }) => sum + usd, 0);
+  const count = countText(group.members.reduce((sum, { person }) => sum + person.buys + person.sells, 0));
+  group.count = count ? BADGE + (count.length - 1) * FIGURE : 0;
 }
 
-/** People in columns at least one pitch apart: a new one starts once a person sits a pitch past the last one's start. */
-function columnsOf(people: readonly Placed[], pitch: number): Placed[][] {
-  const columns: Placed[][] = [];
-  for (const placed of [...people].sort((a, b) => a.point.x - b.point.x)) {
-    const last = columns.at(-1);
-    if (last && placed.point.x - last[0]!.point.x < pitch) last.push(placed);
-    else columns.push([placed]);
+/** Everyone closer than `reach` to the one at `index`, from a list in order of x: a chart holds hundreds of trades, a mark a few. */
+function around(across: readonly Placed[], index: number, reach: number): readonly Placed[] {
+  const { x } = across[index]!.point;
+  let from = index, to = index + 1;
+  while (from > 0 && x - across[from - 1]!.point.x < reach) from--;
+  while (to < across.length && across[to]!.point.x - x < reach) to++;
+  return across.slice(from, to);
+}
+
+/** People on one side as groups at least `reach` px apart: the biggest trade left takes everyone closer than that. */
+function gather(people: readonly Placed[], kind: Kind, side: Person["side"], reach: number): Group[] {
+  const groups: Group[] = [], taken = new Set<Placed>();
+  const across = people.toSorted((a, b) => a.point.x - b.point.x);
+  const at = new Map(across.map((placed, index) => [placed, index]));
+  for (const first of people.toSorted(leads)) {
+    if (taken.has(first)) continue;
+    const { x } = first.point, near = around(across, at.get(first)!, reach).filter((placed) => !taken.has(placed));
+    for (const placed of near) taken.add(placed);
+    const group: Group = { kind, side, candle: x, x, members: [], usd: 0, count: 0, columns: [] };
+    join(group, near);
+    groups.push(group);
   }
-  return columns;
+  return groups;
 }
-
-type PlacedColumn = Readonly<{ people: readonly Placed[]; bubbles: readonly Bubble[]; least: number }>;
 
 /**
- * The columns' bubbles, left to right. A column moves right just clear of the one before (a wide "+N"
- * reaches past a pitch) while it still sits over its own traders; past them it joins that column, its
- * people folding into the "+N", so nothing drifts off its bars.
+ * Joins the smallest group to its nearest neighbour on the same side until at most `most` are left. The mark stands
+ * at a candle of the trader whose face it wears, also when that trader came with the smaller group.
  */
-function placeColumns(columns: readonly (readonly Placed[])[], size: number, stack: (people: readonly Placed[], least: number) => Bubble[]): Bubble[] {
-  const placed: PlacedColumn[] = [];
-  for (const people of columns) {
-    const previous = placed.at(-1);
-    const least = previous ? rightEdge(previous.bubbles, size) + 2 * RING + SPACING + size / 2 : -Infinity;
-    if (previous && least > people.at(-1)!.point.x) {
-      const joined = [...previous.people, ...people], bubbles = stack(joined, previous.least);
-      // Where the wider column has no spot, the one already drawn stays.
-      if (bubbles.length || !previous.bubbles.length) placed[placed.length - 1] = { people: joined, bubbles, least: previous.least };
-    } else placed.push({ people, bubbles: stack(people, least), least });
+function foldSmallest(groups: Group[], most: number) {
+  const ranked = groups.sort((a, b) => b.usd - a.usd), hosts = new Set<Group>();
+  while (ranked.length > most) {
+    const index = ranked.findLastIndex((group) => ranked.some((other) => other !== group && other.side === group.side));
+    if (index < 0) break;
+    const [small] = ranked.splice(index, 1);
+    const host = nearest(ranked.filter((other) => other.side === small!.side), small!.x)!;
+    join(host, small!.members);
+    hosts.delete(small!);
+    hosts.add(host);
   }
-  return placed.flatMap((column) => column.bubbles);
+  for (const host of hosts) {
+    const [face] = mergeTraders(host.members.map(({ person }) => person));
+    const [first] = host.members.filter(({ person }) => whose(person) === whose(face!)).sort(leads);
+    host.candle = host.x = first!.point.x;
+  }
 }
 
-/** Px of a column's right edge, rings aside: its widest bubble, a "+N" counted at its full width. */
-const rightEdge = (stack: readonly Bubble[], size: number) =>
-  Math.max(...stack.map((bubble) => bubble.x - size / 2 + (bubble.kind === "more" ? moreWidth(bubble.people.length, size) : size)));
+const nearest = <T extends Readonly<{ x: number }>>(marks: readonly T[], x: number): T | undefined =>
+  marks.reduce<T | undefined>((best, mark) => !best || Math.abs(mark.x - x) < Math.abs(best.x - x) ? mark : best, undefined);
 
-function signalSpace(pins: readonly Pin[], x: number, size: number, count: number) {
-  const left = x - size / 2 - RING;
-  const right = left + (count > 1 ? moreWidth(count, size) : size) + 2 * RING;
-  const bands = pins.map(pin => ({ ...pin, r: (pin.hit ?? 28) / 2 }))
-    .filter(pin => pin.x + pin.r > left && pin.x - pin.r < right);
-  const gap = size / 2 + RING + SPACING;
-  const edges = bands.map(p => ({ above: p.y - p.r - gap, below: p.y + p.r + gap })).sort((a, b) => a.above - b.above);
-  return {
-    above: Math.min(...edges.map(p => p.above)),
-    below: Math.max(...edges.map(p => p.below)),
-    firstFree(top: number, bottom: number, stack: number) {
-      let start = top;
-      for (const edge of edges) {
-        if (start + stack <= edge.above) break;
-        start = Math.max(start, edge.below);
+const boxesTouch = (a: NameBox, b: NameBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const pinBox = ({ x, y, hit = DEV_PIN }: Pin): NameBox => ({ left: x - hit / 2, right: x + hit / 2, top: y - hit / 2, bottom: y + hit / 2 });
+
+/** The price pane as the marks fill it. */
+class Plot {
+  readonly #height: number;
+  readonly #face: number;
+  readonly #placed: (Group & Spot)[] = [];
+  readonly #pins: readonly NameBox[];
+  /** What a trade may cover when it has no other place: words, and the event pins' row. */
+  readonly #soft: readonly NameBox[];
+  readonly #spans: readonly BarSpan[];
+  readonly #halfBar: number;
+  readonly #top: number;
+  /** Px from a mark's centre to the end of its space: sideways and down, then up, past its count. */
+  readonly #half: number;
+  readonly #up: number;
+
+  constructor(height: number, size: number, face: number, { topInset = 0, spans = [], pins = [], floorPins = [], names = [], halfBar = 0 }: DrawnPrice) {
+    this.#height = height;
+    this.#face = face;
+    this.#top = topInset;
+    this.#spans = spans;
+    this.#halfBar = halfBar;
+    this.#pins = pins.map(pinBox);
+    this.#soft = [...names, ...floorPins.map(pinBox)];
+    this.#half = Math.max(size / 2, face / 2 + RING);
+    this.#up = Math.max(size / 2, face / 2 + RING + BADGE);
+  }
+
+  /** Places a group, or adds its trades to a mark that stands nearby when the plot has no room for one more. */
+  add(group: Group, near: number) {
+    const spot = this.#beside(group);
+    if (spot) { this.#placed.push({ ...group, ...spot }); return; }
+    const alike = this.#placed.filter((mark) => mark.kind === group.kind && mark.side === group.side);
+    const neighbour = nearest(alike.filter((mark) => Math.abs(mark.x - group.x) <= near), group.x);
+    // A candle that fills the plot leaves no place beside it: the trade matters more than the px of candle under it.
+    const over = neighbour ? null : this.#anywhere(group);
+    if (over) { this.#placed.push({ ...group, ...over }); return; }
+    const host = neighbour ?? nearest(alike, group.x) ?? nearest(this.#placed.filter((mark) => mark.side === group.side), group.x) ?? nearest(this.#placed, group.x);
+    if (host) join(host, group.members);
+  }
+
+  marks(width: number): Bubble[] {
+    const boxes = this.#placed.map((mark) => this.#drawn(mark));
+    const dollars = new Map<Group, Bubble["dollars"]>();
+    for (const mark of this.#placed.toSorted((a, b) => b.usd - a.usd)) {
+      const { usd } = mark;
+      if (usd < DOLLARS_FROM) break;
+      const text = tradeUsd(usd);
+      const box = this.#labelSpot(mark, labelWidth(text), width, boxes);
+      if (!box) continue;
+      boxes.push(box);
+      dollars.set(mark, { text, at: box.at, left: box.left, top: box.top, width: box.right - box.left });
+    }
+    // Left to right, the order the Tab key walks them.
+    return this.#placed.toSorted((a, b) => a.x - b.x).map((mark) => ({
+      key: `${mark.kind}:${mark.side}:${Math.min(...mark.members.map(({ person }) => person.bar))}`,
+      side: mark.side, people: mergeTraders(mark.members.map(({ person }) => person)), x: mark.x, y: mark.y, dollars: dollars.get(mark) ?? null,
+    }));
+  }
+
+  /** The space a mark holds at `y`: its touch target, ring and count. */
+  #box(group: Group, y: number): NameBox {
+    const { x } = group;
+    return { left: x - this.#half, right: x + Math.max(this.#half, this.#face / 2 + RING + group.count), top: y - this.#up, bottom: y + this.#half };
+  }
+
+  /** What is drawn of a mark, for the words beside it. */
+  #drawn(mark: Group & Spot): NameBox {
+    const { x, y } = mark, half = this.#face / 2 + RING;
+    return { left: x - half, right: x + half + mark.count, top: y - half - BADGE, bottom: y + half };
+  }
+
+  /**
+   * Next to its candle: on its own side, there or at another candle its trades stand on, then on the other side; words
+   * and event pins give way before a trade does.
+   */
+  #beside(group: Group): Spot | null {
+    const home: Way = group.side === "buy" ? 1 : -1;
+    const taken = [...this.#pins, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
+    for (const blocked of this.#soft.length ? [[...taken, ...this.#soft], taken] : [taken]) {
+      for (const [way, columns] of [[home, group.columns], [-home as Way, group.columns.slice(0, 1)]] as const) for (const column of columns) {
+        const y = this.#slide({ ...group, ...column }, way, blocked);
+        if (y !== null) return { ...column, y, way };
       }
-      if (start + stack <= bottom) return start;
-      return null;
-    },
-  };
-}
-
-/**
- * One column's bubbles: the ranked people that fit, then a "+N" for the rest. Where the
- * whole stack has no room over or under the price, more of it folds into the "+N" until
- * it fits with its gap; the viewer’s own bubbles have priority when the column fits.
- */
-function stackColumn(placed: readonly Placed[], height: number, size: number, least: number, { topInset = 0, stackLimit = STACK_LIMIT, faceSize = size, spans = [], pins = [], floorPins = [], names = [], halfBar = 0 }: DrawnPrice, side: Person["side"]): Bubble[] {
-  const ranked = [...placed].sort((a, b) => priority(b.person) - priority(a.person) || b.person.labels.length - a.person.labels.length || b.person.lastMs - a.person.lastMs);
-  const own = ranked.filter((entry) => entry.person.own).length;
-  const roomFor = (limit: number) => Math.max(own, ranked.length > limit ? limit - 1 : limit);
-  // Centred on the people a full stack shows, but no further left than `least`, where it clears the column before.
-  const centred = ranked.slice(0, Math.max(1, roomFor(stackLimit)));
-  const x = Math.max(centred.reduce((sum, entry) => sum + entry.point.x, 0) / centred.length, least);
-  // Every price the bubbles could cover: the column's own bars, and whatever is drawn under the bubble or its ring.
-  const under = [...placed.map((entry) => entry.point), ...drawnUnder(spans, x, size / 2 + RING, halfBar)];
-  const ceiling = Math.min(...under.map((span) => span.top));
-  const floor = Math.max(...under.map((span) => span.bottom));
-  const step = bubblePitch(size);
-  const top = topInset + size / 2, lowest = height - size / 2;
-  if (top > lowest) return [];
-  // An event pin on the plot's floor keeps its own row, where the plot has one to spare.
-  const overPins = Math.min(lowest, signalSpace(floorPins, x, size, ranked.length).above);
-  const bottom = overPins >= top ? overPins : lowest;
-  const space = signalSpace(pins, x, size, ranked.length);
-  const distance = Math.max(clearance(faceSize), size / 2 + RING);
-  const above = Math.min(ceiling - distance, bottom, space.above);
-  const below = Math.max(floor + distance, top, space.below);
-  // Slots that fit over the price or under it, whichever holds more.
-  const fit = Math.max(above >= top ? Math.floor((above - top) / step) + 1 : 0, below <= bottom ? Math.floor((bottom - below) / step) + 1 : 0);
-  const limit = Number.isFinite(space.above) && !fit ? 1 : stackLimit;
-  // Leave one reachable group button for overflow, even if every trade is ours.
-  const capacity = Math.floor((bottom - top) / step) + 1;
-  const individual = ranked.length > capacity ? capacity - 1 : capacity;
-  let room = Math.min(ranked.length, individual, roomFor(fit > own ? Math.min(stackLimit, fit) : limit));
-  const stackOf = (shown: number) => (shown < ranked.length ? shown : shown - 1) * step;
-  // Where the marks leave no gap for the whole stack, more of it folds rather than disappear.
-  while (room > 0 && space.firstFree(top, bottom, stackOf(room)) === null) room--;
-  const stack = stackOf(room);
-  // Over the price first, stacking up; under it, stacking down, when the top bar leaves no room;
-  // otherwise from the top edge down, so the bubbles still never pile on one spot. A bar dragged
-  // off the plot anchors at the edge it left by.
-  // A full-height candle can leave no margin. Keep the fallback clear of the signal.
-  const start = space.firstFree(top, bottom, stack);
-  // Sample the column again after zooming rather than create a hidden tap target.
-  if (start === null) return [];
-  const track = { above, below, top, bottom, step }, reach = faceSize / 2 + RING + SPACING;
-  const spaceOf = (count: number): MarkSpace => {
-    const extra = count < ranked.length ? moreWidth(ranked.length - count, faceSize) - faceSize : 0;
-    return { left: x - reach, right: x + reach + extra, near: reach, far: reach + stackOf(count) };
-  };
-  // A single trade never folds, and the viewer keeps a face of their own.
-  const beside = foldBeside(track, side, { most: room, least: Math.min(room, own || ranked.length === 1 ? 1 : 0) }, spaceOf, names);
-  const at: Slots = beside?.at ?? ((slot) => clamp(start + stack - slot * step, top, bottom));
-  const shown = ranked.slice(0, beside?.count ?? room);
-  const folded = ranked.slice(shown.length).map((entry) => entry.person);
-  const bubbles: Bubble[] = shown.map(({ person }, slot) => ({ kind: "person", key: personKey(person), person, x, y: at(slot) }));
-  if (folded.length) bubbles.push({ kind: "more", key: `more:${side}:${placed[0]!.person.bar}`, people: folded, x, y: at(shown.length) });
-  return bubbles;
-}
-
-/** The height of each bubble in a stack, counted out from its candle. */
-type Slots = (slot: number) => number;
-type Track = Readonly<{ above: number; below: number; top: number; bottom: number; step: number }>;
-type Place = "over" | "under";
-
-/** Where a stack stands over its candle or under it, clear of the names. Null where that side has no room. */
-function slotsOn(place: Place, { above, below, top, bottom, step }: Track, space: MarkSpace, names: readonly NameBox[]): Slots | null {
-  const stack = space.far - space.near;
-  if (place === "over") {
-    const up = pastNames(above, -1, space, names);
-    return up - stack >= top ? (slot) => up - slot * step : null;
+    }
+    return null;
   }
-  const down = pastNames(below, 1, space, names);
-  return down + stack <= bottom ? (slot) => down + slot * step : null;
-}
 
-/**
- * How many faces a stack shows beside its candle, and where: a buy under it and a sell over it. What does not fit there,
- * or stands on a name, folds more of the stack before it changes sides. Where both sides stand on a name, the shortest
- * stack covers the least of it. Null where neither side holds the whole stack, names aside.
- */
-function foldBeside(track: Track, side: Person["side"], { most, least }: Readonly<{ most: number; least: number }>, spaceOf: (count: number) => MarkSpace, names: readonly NameBox[]) {
-  const [home, away] = side === "buy" ? ["under", "over"] as const : ["over", "under"] as const;
-  const plain = slotsOn(home, track, spaceOf(most), []) ?? slotsOn(away, track, spaceOf(most), []);
-  if (!plain) return null;
-  const clearOn = (place: Place) => mostFaces(most, least, (count) => slotsOn(place, track, spaceOf(count), names));
-  return clearOn(home) ?? clearOn(away) ?? { count: least, at: plain };
-}
-
-/** The most faces, from `most` down to `least`, whose stack has slots; null when none has. */
-function mostFaces(most: number, least: number, slots: (count: number) => Slots | null): Readonly<{ count: number; at: Slots }> | null {
-  for (let count = most; count >= least; count--) {
-    const at = slots(count);
-    if (at) return { count, at };
+  /** Out from the candle until nothing is in the way; null when that leaves the plot or strays from the candle. */
+  #slide(group: Group, way: Way, blocked: readonly NameBox[]): number | null {
+    const { x } = group, half = this.#face / 2 + RING;
+    const own = group.members.map(({ point }) => point);
+    const under = [...drawnUnder(own, group.candle, half, this.#halfBar), ...drawnUnder([...own, ...this.#spans], x, half, this.#halfBar, group.count)];
+    const clear = this.#face * GAP + half;
+    const highest = this.#top + this.#half, lowest = this.#height - this.#half;
+    const start = way > 0 ? Math.max(highest, ...under.map(({ bottom }) => bottom + clear)) : Math.min(lowest, ...under.map(({ top }) => top - clear));
+    let y = start;
+    for (const box of blocked.toSorted((a, b) => way > 0 ? a.top - b.top : b.bottom - a.bottom)) {
+      if (boxesTouch(this.#box(group, y), box)) y = way > 0 ? box.bottom + this.#up + SPACING : box.top - this.#half - SPACING;
+    }
+    // Two more marks may stand between this one and its candle: the viewer's and the dev's.
+    const strayed = Math.abs(y - start) > 2 * (this.#half + this.#up + SPACING) + LABEL.height;
+    return y >= highest && y <= lowest && !strayed ? y : null;
   }
-  return null;
+
+  /** A free place far from the candle, clear of the others where one is left, else over them. */
+  #anywhere(group: Group): Spot | null {
+    const way: Way = group.side === "buy" ? 1 : -1;
+    const taken = [...this.#pins, ...this.#placed.map((mark) => this.#box(mark, mark.y))];
+    const highest = this.#top + this.#half, lowest = this.#height - this.#half;
+    const places = [highest, lowest, ...taken.flatMap((box) => [box.bottom + this.#up + SPACING, box.top - this.#half - SPACING])]
+      .filter((y) => y >= highest && y <= lowest && !taken.some((box) => boxesTouch(this.#box(group, y), box)));
+    const candles = this.#candles();
+    const clear = places.filter((y) => !candles.some((box) => boxesTouch(this.#drawn({ ...group, y, way }), box)));
+    const free = clear.length ? clear : places;
+    if (!free.length) return null;
+    return { candle: group.candle, x: group.x, y: way > 0 ? Math.max(...free) : Math.min(...free), way };
+  }
+
+  /** The candles on screen, a px of air around each. */
+  #candles(): NameBox[] {
+    return this.#spans.map((span) => ({ left: span.x - this.#halfBar - 1, right: span.x + this.#halfBar + 1, top: span.top - 1, bottom: span.bottom + 1 }));
+  }
+
+  /** Room for a mark's dollars: right of it, left of it, then past it, away from the candle. */
+  #labelSpot(placed: Group & Spot, text: number, width: number, taken: readonly NameBox[]): NameBox & { at: LabelSide } | null {
+    const { x, y, way } = placed, mark = this.#drawn(placed);
+    const middle = y - LABEL.height / 2, outside = way > 0 ? mark.bottom + LABEL.gap : mark.top - LABEL.gap - LABEL.height;
+    const spots = [["right", mark.right + LABEL.gap, middle], ["left", mark.left - LABEL.gap - text, middle], ["past", x - text / 2, outside]] as const;
+    const blocked = [...taken, ...this.#pins, ...this.#soft, ...this.#candles()];
+    return spots.map(([at, left, top]) => ({ at, left, right: left + text, top, bottom: top + LABEL.height }))
+      .find((box) => box.left >= 2 && box.right <= width - 2 && box.top >= this.#top && box.bottom <= this.#height - 2
+        && !blocked.some((other) => boxesTouch(box, other))) ?? null;
+  }
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
 
-/** The candles within `reach` px either side of `x`, counting each body (`halfBar` px either side of the bar). */
-function drawnUnder(spans: readonly BarSpan[], x: number, reach: number, halfBar: number): BarSpan[] {
-  const from = x - reach - halfBar, to = x + reach + halfBar;
+/** The candles within `reach` px either side of `x` and `past` px more to the right, counting each body (`halfBar` px either side of the bar). */
+function drawnUnder(spans: readonly BarSpan[], x: number, reach: number, halfBar: number, past = 0): BarSpan[] {
+  const from = x - reach - halfBar, to = x + reach + past + halfBar;
   return spans.filter((span) => span.x >= from && span.x <= to);
 }
 
@@ -582,6 +674,20 @@ export function bubbleProfile(person: Person, seen: ReadonlyMap<string, SeenProf
   const first = person.trades.at(-1);
   if (!first || person.trades.some(trade => trade.anonymous)) return null;
   return person.own ? own : profileAt(seen, person.address, first.timestampMs);
+}
+
+/**
+ * Who to ask a name for, given the people whose faces show: each wallet once, at its earliest trade there, which a name
+ * must cover. Not the viewer, nor a trade the page already keeps anonymous, nor a wallet named for that time.
+ */
+export function unnamedFaces(faces: readonly Person[], seen: ReadonlyMap<string, SeenProfile>): readonly { address: string; timestampMs: number }[] {
+  const asks = new Map<string, number>();
+  for (const { address, own, trades } of faces) {
+    const first = trades.at(-1);
+    if (address === null || own || !first || trades.some((trade) => trade.anonymous) || profileAt(seen, address, first.timestampMs)) continue;
+    asks.set(address, Math.min(asks.get(address) ?? Infinity, first.timestampMs));
+  }
+  return [...asks].map(([address, timestampMs]) => ({ address, timestampMs }));
 }
 
 /** The profile to show for a wallet's trade at `timestampMs`, if one is known for that time. */

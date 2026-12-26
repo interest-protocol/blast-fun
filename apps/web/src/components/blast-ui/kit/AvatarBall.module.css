@@ -12,4 +12,4 @@
 .ball[data-tone="buyer-gold"] { --k-av-bg: var(--gold-22); --k-av-fg: var(--warn); }
 
 .stack { display: inline-flex; vertical-align: top; margin-inline-end: .5rem; }
-.stack > * + * { margin-inline-start: -.25rem; }
+.stack > :not(:first-child) { margin-inline-start: -.25rem; }

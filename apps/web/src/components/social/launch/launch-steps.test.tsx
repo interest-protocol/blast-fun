@@ -62,7 +62,7 @@ test("bonding-curve creation flags slurs before signing and keeps saved launches
   assert.deepEqual(issues.map(({ path }) => path), ["name", "symbol", "description", "tagline"]);
   const coin = launchCard({ ...state, descriptionOpen: true });
   assert.match(coin, /<textarea(?=[^>]*aria-describedby="cr-error-description")(?=[^>]*aria-invalid="true")/);
-  assert.match(coin, /id="cr-error-description" role="status">Remove the slur from the description\./);
+  assert.match(coin, /id="cr-error-description" role="status"><svg.*?<\/svg>Remove the slur from the description\./);
   assert.match(text(launchCard(state)), /Fix the name, the ticker, the description and the tagline to launch/, "the card says what to fix, and Launch answers rather than going dead");
   const glued = { ...start, draft: { ...start.draft, name: "Mysten Faggots" } };
   assert.equal(launchBlockedReason(glued, issuesOf(glued)), "Fix the name to launch", "the button names the field and never repeats the word");

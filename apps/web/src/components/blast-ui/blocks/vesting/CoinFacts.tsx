@@ -46,7 +46,7 @@ function Balance({ fact, unit }: Readonly<{ fact: BalanceFact; unit: string }>) 
     case "loading": return <span role="status" aria-label="Loading your balance"><SkeletonText>0.000000 {unit}</SkeletonText></span>;
     case "signed-out": return <span className={styles.muted}>Sign in to see it</span>;
     case "unavailable": return <span role="alert" className={styles.muted}>
-      Unavailable{" "}
+      Couldn’t load{" "}
       <KitButton size="sm" type="button" disabled={!fact.retry} onClick={fact.retry ?? undefined}>Try again</KitButton>
     </span>;
   }

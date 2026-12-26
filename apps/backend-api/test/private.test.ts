@@ -96,7 +96,7 @@ function fixture() {
     ready: async () => true,
     redis: {
       async execute(args) {
-        assert.deepEqual([args[0], args[3], args[4], args[5]], ["SET", "NX", "EX", "30"]);
+        assert.deepEqual([args[0], args[3], args[4], args[5]], ["SET", "NX", "EX", "60"]);
         assert.match(args[1]!, /:private-replay:/);
         if (seenNonces.has(args[1]!)) {
           return null;

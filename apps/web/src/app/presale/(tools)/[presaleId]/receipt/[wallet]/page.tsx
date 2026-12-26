@@ -1,20 +1,10 @@
-import { KitButtonLink } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { isPresaleId } from "@blast/core/modules/presale/presale-id.ts";
 import { presalePath } from "@blast/core/modules/social/items/do-the-same.ts";
-import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
-import { ListIcon } from "#web/components/blast-ui/Icons.tsx";
 
+/** Old receipt links: the presale's own page shows what the wallet put in and what it can claim. */
 export default async function PresaleReceiptPage({ params }: { params: Promise<{ presaleId: string; wallet: string }> }) {
   const { presaleId } = await params;
   if (!isPresaleId(presaleId)) notFound();
-  return (
-    <EmptyState
-      page
-      heading={1}
-      icon={<ListIcon />}
-      title="Receipt unavailable"
-      action={<KitButtonLink href={presalePath(presaleId)} variant="primary">View presale</KitButtonLink>}
-    />
-  );
+  redirect(presalePath(presaleId));
 }

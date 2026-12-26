@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import postcss from "postcss";
 
 const read = (path: string) => postcss.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -63,7 +64,7 @@ test("a dev's late profile has its room from the start, with and without its nam
     kept.push(`${(rule.parent as postcss.AtRule).params} ${prop}: ${value}`);
   }));
   // An empty picture where only the label shows; the byline's widest where the name shows too.
-  assert.deepEqual(kept, ["coin-actions (width < 32rem) inline-size: 2rem", "coin-actions (width >= 32rem) inline-size: 11rem"]);
+  assert.deepEqual(kept, ["(width < 60rem) inline-size: 2rem", "(width >= 60rem) inline-size: 11rem"]);
   const picture: string[] = [];
   css.walkRules(/\.headerMetadata \.creator > a$/, (rule) => rule.walkDecls("--s", ({ value }) => { picture.push(value); }));
   assert.deepEqual(picture, ["2rem"], "the picture's button is as wide as the room kept for it");
@@ -152,8 +153,99 @@ test("a presale's picture and name stand where a coin's do", () => {
     assert.equal(value(css, `${header} .identity h1`, "font-size", phone), value(css, ".presaleHead .identity h1", "font-size", phone), phone);
   }
   // A long name is cut, never a second line: the page arrives at the height its loading frame held.
-  const wider = "not all and (max-width: 760px)";
-  assert.equal(value(css, ".presaleTitle", "flex-wrap", wider), "nowrap");
-  assert.equal(value(css, ".presaleHead .identity .coinName", "flex-wrap", wider), "nowrap");
-  assert.equal(value(css, ".presaleHead .identity .coinNameText", "text-overflow", wider), "ellipsis");
+  assert.equal(value(css, ".presaleHead .identity .coinName", "flex-wrap", ""), "nowrap");
+  assert.equal(value(css, ".presaleHead .identity .coinName > :global(.ticker)", "text-overflow", ""), "ellipsis");
+  assert.equal(value(css, ".madeBy", "white-space", ""), "nowrap");
+});
+
+/** On 2026-12-25 a Smart Money tag stood before the copy icon and pushed it 33px aside, and a wide figure moved it too. */
+test("a phone's copy icons stand in one column, with or without a tag", () => {
+  const columns: string[] = [];
+  const copy: string[] = [];
+  const phone = ({ parent }: postcss.Rule) => (parent as postcss.AtRule).params?.startsWith("coin-activity (width < ");
+  css.walkRules((rule) => {
+    if (!phone(rule)) return;
+    if (rule.selector === ".holderGrid.tapeRow") rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+    if (/\.holderCopy$/.test(rule.selector)) rule.walkDecls((decl) => { copy.push(`${rule.selector} ${decl.prop}: ${decl.value}`); });
+  });
+  assert.equal(columns.length, 3);
+  for (const value of columns) assert.doesNotMatch(value, /auto|content/, "a row's own figures never size its columns");
+  // Last in the name's column and against its end, so whatever stands before it takes its room from the name.
+  assert.deepEqual(copy, ["[data-blast-ui] .holderGrid .holderCopy order: 1", "[data-blast-ui] .holderGrid .holderCopy margin-inline-start: auto"]);
+});
+
+const mediaOf = (rule: postcss.Rule) => (rule.parent as postcss.AtRule).params;
+
+/** On 2026-12-25 the 24h move beside the price made the header 1px taller, "Delayed" 4px, and the chart under it moved. */
+test("the price's line has one height, whatever stands beside the price", () => {
+  const lines: string[] = [];
+  css.walkRules(/\.capPrice:not\(:empty\)$/, (rule) => rule.walkDecls(/^(grid-template|block-size)$/, ({ prop, value }) => { lines.push(`${mediaOf(rule)} ${prop}: ${value}`); }));
+  assert.deepEqual(lines, ["(min-width: 761px) grid-template: 1rem 1.5rem / auto 1fr", "(max-width: 760px) block-size: 1.25rem"]);
+});
+
+/** The server's page sizes a tablet's plot before anything is measured: 1rem too much below it, and the plot grew 15px on waking. */
+test("a tablet's plot leaves room for what stands around it, and no more", () => {
+  const estimates: string[] = [];
+  css.walkRules(".marketChart", (rule) => {
+    if (mediaOf(rule) === "(761px <= width <= 1024px)") rule.walkDecls("--coin-plot-estimate", ({ value }) => { estimates.push(value); });
+  });
+  // The header 3.25rem, the price status 1.5rem, the returns 2rem, the actions 3rem, Buy and Sell 2.75rem with .25rem under them, and .5rem.
+  assert.equal(estimates.length, 1);
+  assert.match(estimates[0]!, new RegExp(` - ${3.25 + 1.5 + 2 + 3 + 2.75 + .25 + .5}rem - `));
+});
+
+/** Only a stylesheet knows the width on the first frame, so it is what hides the figures the desktop header shows. */
+test("the row under the chart hides the header's figures on a desktop only", () => {
+  const hidden: string[] = [];
+  css.walkRules(/\[data-in-header\]$/, (rule) => rule.walkDecls("display", ({ value }) => { hidden.push(`${mediaOf(rule)} ${value}`); }));
+  assert.deepEqual(hidden, ["(width > 1024px) none"]);
+});
+
+/** On 2026-12-25 the Risk card outgrew its place by 20px while a check was on its way, and pushed Holders and Trades down and back. */
+test("on a phone the Risk card and the place kept for it have one height, with room for its usual checks", () => {
+  const heights: string[] = [];
+  css.walkRules((rule) => {
+    if (!rule.selectors.includes(".market .phoneChecksPreview") || rule.selectors.length !== 2) return;
+    assert.equal(rule.selectors[1], ".page[data-coin-page] .market .checks");
+    rule.walkDecls("min-block-size", ({ value }) => { heights.push(`${mediaOf(rule)} ${value}`); });
+  });
+  assert.deepEqual(heights, ["(max-width: 760px) 19.5rem", "(width < 23rem) 21rem"]);
+});
+
+/** Without a chart history the DEX moves up beside the price. On a desktop the header's figures stand hidden in the row, and left a 32px empty card. */
+test("a coin without a chart history has no figures' card when nothing but its DEX is left to show", () => {
+  const shown = (width: "desktop" | "phone", ...cells: string[]): boolean => {
+    const facts = cells.map((cell) => `<div data-market-fact="${cell.replace("*", "")}"${cell.endsWith("*") ? " data-in-header" : ""}></div>`).join("");
+    const card = JSDOM.fragment(`<div class="marketChart"><i data-empty-history></i><i class="emptyVenue"></i><section class="marketStats"><dl class="stats">${facts}</dl></section></div>`).querySelector("section")!;
+    let hidden = false;
+    css.walkDecls("display", ({ value, parent }) => {
+      const rule = parent as postcss.Rule;
+      const media = rule.parent?.type === "atrule" ? mediaOf(rule) : null;
+      if (value !== "none" || (media !== null && !(media === "(width > 1024px)" && width === "desktop"))) return;
+      hidden ||= rule.selectors.some((selector) => selector.includes(".marketStats") && card.matches(selector));
+    });
+    return !hidden;
+  };
+  assert.equal(shown("desktop", "DEX"), false);
+  assert.equal(shown("phone", "DEX"), false);
+  for (const inHeader of [["Holders*"], ["24h volume*"], ["24h volume*", "Holders*"]]) assert.equal(shown("desktop", ...inHeader, "DEX"), false, inHeader.join());
+  assert.equal(shown("desktop", "Holders*", "FDV", "DEX"), true);
+  assert.equal(shown("desktop", "Holders*", "FDV"), true);
+  assert.equal(shown("phone", "Holders", "DEX"), true, "a phone's row shows them");
+});
+
+/** Jose, 2026-12-26: between 1025 and 1440px the links split into two crooked rows, and empty strips stood beside the page. */
+test("at in-between widths the header's links keep one line and the page fills its room", () => {
+  const columns: string[] = [];
+  const widths: string[] = [];
+  css.walkRules((rule) => {
+    const params = (rule.parent as postcss.AtRule).params;
+    if (params === "(min-width: 761px)" && /^\.page\[data-coin-page\] \.terminalHeader(:has\(.+\))?$/.test(rule.selector))
+      rule.walkDecls("grid-template-columns", ({ value }) => { columns.push(value); });
+    if (params === "(760px < width < 80rem)" && /\.page|\.tradeDock$/.test(rule.selector))
+      rule.walkDecls("max-inline-size", ({ value }) => { widths.push(value); });
+  });
+  assert.equal(columns.length, 2);
+  for (const value of columns) assert.match(value, /minmax\(0, max-content\).* minmax\(max-content, 1fr\)$/, "the name shortens before a link leaves the line");
+  assert.deepEqual(widths, ["none"]);
 });

@@ -126,17 +126,9 @@ export function personOf(row: PersonColumns) {
   };
 }
 
-/**
- * The addresses of `accounts` (a uuid[] parameter) as `social_wallet_owners`
- * lists them, without computing that view for every wallet: candidates from
- * each source by the accounts' keys, kept only when no other account reaches
- * the address (each checked by address), with the earliest link timestamp.
- * The same rule as the public portfolio's `ADDRESSES_OF_ACCOUNT`, for many accounts.
- */
-export function addressesOfAccountsSql(accounts: string): string {
-  return `SELECT mine.account_id, mine.address, min(mine.linked_at) AS linked_at
-  FROM (
-    SELECT a.account_id, w.sui_address AS address, w.verified_at AS linked_at
+/** Every wallet link of `accounts` (a uuid[] parameter), each source read by the accounts' keys: an address linked twice comes twice. */
+export function linksOfAccountsSql(accounts: string): string {
+  return `SELECT a.account_id, w.sui_address AS address, w.verified_at AS linked_at
     FROM social_accounts a JOIN mission_control_account_wallets w ON w.profile_id = a.profile_id
     WHERE a.account_id = ANY(${accounts})
     UNION ALL
@@ -150,22 +142,40 @@ export function addressesOfAccountsSql(accounts: string): string {
     JOIN presale_embedded_wallets e ON e.privy_did = mi.provider_subject
     WHERE a.account_id = ANY(${accounts})
     UNION ALL
-    SELECT s.account_id, s.address, s.verified_at FROM social_account_wallets s WHERE s.account_id = ANY(${accounts})
-  ) AS mine
-  WHERE NOT EXISTS (
+    SELECT s.account_id, s.address, s.verified_at FROM social_account_wallets s WHERE s.account_id = ANY(${accounts})`;
+}
+
+/** No other account than `account` reaches `address`: a wallet two accounts claim belongs to neither. */
+export function soleOwnerSql(address: string, account: string): string {
+  return `NOT EXISTS (
     SELECT 1 FROM mission_control_account_wallets w JOIN social_accounts o ON o.profile_id = w.profile_id
-    WHERE w.sui_address = mine.address AND o.account_id <> mine.account_id
+    WHERE w.sui_address = ${address} AND o.account_id <> ${account}
     UNION ALL
     SELECT 1 FROM presale_embedded_wallets e JOIN social_accounts o ON o.privy_did = e.privy_did
-    WHERE e.address = mine.address AND o.account_id <> mine.account_id
+    WHERE e.address = ${address} AND o.account_id <> ${account}
     UNION ALL
     SELECT 1
     FROM presale_embedded_wallets e
     JOIN mission_control_account_identities mi ON mi.provider = 'privy' AND mi.provider_subject = e.privy_did
     JOIN social_accounts o ON o.profile_id = mi.profile_id
-    WHERE e.address = mine.address AND o.account_id <> mine.account_id
+    WHERE e.address = ${address} AND o.account_id <> ${account}
     UNION ALL
-    SELECT 1 FROM social_account_wallets s WHERE s.address = mine.address AND s.account_id <> mine.account_id
-  )
+    SELECT 1 FROM social_account_wallets s WHERE s.address = ${address} AND s.account_id <> ${account}
+  )`;
+}
+
+/**
+ * The addresses of `accounts` (a uuid[] parameter) as `social_wallet_owners`
+ * lists them, without computing that view for every wallet: candidates from
+ * each source by the accounts' keys, kept only when no other account reaches
+ * the address (each checked by address), with the earliest link timestamp.
+ * The same rule as the public portfolio's `ADDRESSES_OF_ACCOUNT`, for many accounts.
+ */
+export function addressesOfAccountsSql(accounts: string): string {
+  return `SELECT mine.account_id, mine.address, min(mine.linked_at) AS linked_at
+  FROM (
+    ${linksOfAccountsSql(accounts)}
+  ) AS mine
+  WHERE ${soleOwnerSql("mine.address", "mine.account_id")}
   GROUP BY mine.account_id, mine.address`;
 }

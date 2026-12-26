@@ -44,7 +44,7 @@ function IndexedPoolTraders({ trades, units }: IndexedActivityProps) {
   const { recent, unavailable, pending, retry } = trades;
   const own = ownKeys(useContext(SocialAccountContext));
   const swaps = trades.rankable.slice(0, POOL_TRADES_LOOKBACK);
-  if (unavailable) return <PoolTraders retry={() => void retry()} />;
+  if (unavailable) return <PoolTraders retry={retry} />;
   if (pending) return <PoolTraders pending />;
   const ranked = rankPoolSwaps(swaps.map(row => {
     const quote = recent.quotes?.get(row.position) ?? units;

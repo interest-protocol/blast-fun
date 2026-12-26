@@ -11,7 +11,7 @@ import type { FormFact } from "#web/components/blast-ui/kit/TransactionForm.tsx"
 
 import { SignLabelText } from "./fields";
 import { CoinAmount, RaiseAmount } from "./amounts.tsx";
-import { feePortions, raisePortions, tokenPortions } from "./create-splits.ts";
+import { feePortions, feeSplitValue, raisePortions, raiseSplitValue, tokenPortions, tokenSplitValue } from "./create-splits.ts";
 import { liftsFromStart, walletLabel } from "./create-field-model";
 import { PRESALE_WALLET_STEPS, presaleFeeText, presaleSignLabel, reviewLinks } from "./create-review-model";
 import type { CreateState } from "./create-store";
@@ -144,7 +144,7 @@ function raiseGroup({ draft, allowlistWallets }: ReviewInput): Group {
 function tokenGroup({ draft, fees }: ReviewInput): Group {
   const { buyer_vesting: buyers } = draft;
   return {
-    title: "Token split", value: `Buyers ${pctText(draft.buyers_bps)} · pool ${pctText(draft.pool_bps)}`, sections: ["split"], payees: recipients(draft.token_recipients),
+    title: "Token split", value: tokenSplitValue({ draft, fees }), sections: ["split"], payees: recipients(draft.token_recipients),
     split: { portions: tokenPortions({ draft, fees }) },
     rows: [
       ...(buyers.vest ? [...vesting(buyers, "Buyers vest", "Buyers’ cliff"), { label: "Vesting starts", value: "At each buyer’s claim" }] : [{ label: "Buyers vest", value: "No" }]),
@@ -154,9 +154,8 @@ function tokenGroup({ draft, fees }: ReviewInput): Group {
 }
 
 function raiseSplitGroup({ draft, fees }: ReviewInput): Group {
-  const pool = pctText(Math.max(0, draftTerms(draft, fees).lpBps));
   return {
-    title: "Raise split", value: `Pool ${pool}`, sections: ["rsplit"], payees: recipients(draft.raise_recipients),
+    title: "Raise split", value: raiseSplitValue({ draft, fees }), sections: ["rsplit"], payees: recipients(draft.raise_recipients),
     split: { portions: raisePortions({ draft, fees }) }, rows: walletVesting(draft.raise_recipients),
   };
 }
@@ -181,9 +180,8 @@ function launchGroup(input: ReviewInput): Group {
 
 function feesGroup({ draft, fees, selfAddress }: ReviewInput): Group {
   const symbol = quoteDisplaySymbol(draftQuote(draft).symbol);
-  const self = draft.fee_recipients.find((row) => row.self);
   return {
-    title: "Trading fees", value: `Holders ${pctText(draft.holders_bps)}${self ? ` · you ${pctText(self.bps)}` : ""}`, sections: ["fees"],
+    title: "Trading fees", value: feeSplitValue({ draft }), sections: ["fees"],
     split: { portions: feePortions({ draft }), note: fees.lp_fee_meme_bps === fees.lp_fee_quote_bps ? `Of the other ${pctText(10_000 - fees.lp_fee_quote_bps)}` : "Of what Blast leaves" },
     rows: [
       ...(fees.lp_fee_meme_bps === fees.lp_fee_quote_bps

@@ -7,7 +7,7 @@
 .head[data-sheet]:not(:has(> img)) { padding-inline-end: 2.75rem; }
 .head > img { display: block; inline-size: 100%; block-size: auto; aspect-ratio: 3 / 1; object-fit: cover; border-radius: var(--rd-l); }
 /* The coin stands on its banner's fading foot, as on its page. */
-.head > img + .coin { margin-block-start: -6rem; padding-block-start: 2.5rem; background: linear-gradient(to bottom, transparent, var(--card) 45%); }
+.head > .coin:not(:first-child) { margin-block-start: -6rem; padding-block-start: 2.5rem; background: linear-gradient(to bottom, transparent, var(--card) 45%); }
 .coin { display: flex; align-items: center; gap: var(--blast-space-3); min-inline-size: 0; }
 .coin > div { min-inline-size: 0; color: var(--muted); font-size: .875rem; line-height: 1.25rem; overflow-wrap: anywhere; }
 .coin h2 { margin: 0; color: var(--ink); font-size: 1.25rem; font-weight: 650; line-height: 1.5rem; outline: none; }

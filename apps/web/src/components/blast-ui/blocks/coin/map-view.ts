@@ -1,10 +1,11 @@
 import { MEDIUM_RELATIONS, type CoinLinks, type HolderCluster, type HolderLink, type LinkedHolder, type LinkProof, type MediumGroup } from "@blast/core/modules/launchpad-contract/links.ts";
+import { isBurnAddress } from "@blast/core/lib/sui/burn-address.ts";
 import { isWholeSuiAddressInput } from "@blast/core/lib/sui/ids.ts";
 import { compareExact, exactDecimal, unitsAt } from "@blast/core/web/exact-amount.ts";
 import { csvLine } from "#web/lib/csv.ts";
 import { groupEvidence, sortedMedium, type LinkedUnits } from "./linked-holders.ts";
 import { SERVICE_LABELS } from "./service-wallets.ts";
-import { burnAddress, reciprocalPairs } from "./wallet-connections.ts";
+import { reciprocalPairs } from "./wallet-connections.ts";
 import { SUI } from "./wallet-activity.ts";
 import { sends, transfer, withFunding, type Flow } from "./wallet-layers.ts";
 
@@ -141,7 +142,7 @@ export function connectedWallets(links: CoinLinks): ReadonlyMap<string, Readonly
   const mapped = new Set(links.holders.map(holder => holder.address));
   const found = new Map<string, Set<string>>();
   const add = (address: string, holder: string) => {
-    if (mapped.has(address) || burnAddress(address)) return;
+    if (mapped.has(address) || isBurnAddress(address)) return;
     const holders = found.get(address) ?? new Set();
     holders.add(holder);
     found.set(address, holders);

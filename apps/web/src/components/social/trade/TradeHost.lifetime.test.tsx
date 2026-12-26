@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { bcs } from "@mysten/sui/bcs";
 import { TransactionDataBuilder } from "@mysten/sui/transactions";
-import { normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
+import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
 import { fixtureTradeQuote, fixtureWallet, fixtureCoinType, FIXTURE_USDC } from "../../../../test/fixtures/social/trade/trade-fixtures.ts";
+import type { SocialTradeQuote } from "@blast/core/web/contracts/trades.ts";
 import type { TradeKit } from "./trade-kit";
 
 // The wallet itself is faked: it signs when the test says so.
@@ -25,6 +26,7 @@ const { createRoot } = await import("react-dom/client");
 const { AppRouterContext } = await import("next/dist/shared/lib/app-router-context.shared-runtime");
 const { SocialViewerProvider } = await import("../SignInGate");
 const { setAccountSwitchVerifying } = await import("../account-selection.ts");
+const { installTransactionDelay } = await import("../transaction-delay.ts");
 const { useTradeHost } = await import("./TradeHost");
 const { walletIdentityQuery, walletIdentityScope } = await import("../queries");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -122,6 +124,19 @@ test("the shell looks for a trade that is still on its way after its panel is do
   assert.equal(moved, 1);
 });
 
+/** The server's answer to a Buy: a real transaction of the wallet's, paid by Blast, for it to sign. */
+function builtTrade(quote: SocialTradeQuote) {
+  const bytes = bcs.TransactionData.serialize({ V1: {
+    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender: normalizeSuiAddress(fixtureWallet("wallet").address!),
+    gasData: { payment: [], owner: normalizeSuiAddress("0x5b"), price: 750n, budget: 2_000_000n }, expiration: { None: true },
+  } }).toBytes();
+  return {
+    trade_id: "00000000-0000-4000-8000-000000000017", status: "built", side: quote.side, in_coin: quote.in_coin, out_coin: quote.out_coin, amount_in: quote.amount_in, amount_out: quote.amount_out, min_out: quote.min_out,
+    amount_out_filled: null, route_label: quote.route_label, network_fee: { payer: "blast", label: "Paid by Blast" }, reservation_id: "00000000-0000-4000-8000-0000000000aa", transaction_bytes: toBase64(bytes),
+    digest: TransactionDataBuilder.getDigestFromBytes(bytes), expires_at_ms: Date.now() + 60_000, failure_code: null, created_at_ms: Date.now(), settled_at_ms: null,
+  };
+}
+
 const OTHER_WALLET = normalizeSuiAddress("0xb0b");
 
 test("a round hears when the account trades with another wallet, and a wallet that drops out for a moment stays the same one", async (t) => {
@@ -150,18 +165,9 @@ for (const [what, during, callsign, address, end, balancesRead] of [
   ["signed while its wallet drops out for a moment is sent", "signing", "kai", null, "traded", 1],
   ["sent before another wallet of the account came in still says it went through", "sending", "kai", OTHER_WALLET, "traded", 1],
 ] as const) test(`a trade ${what}`, async (t) => {
-  const sender = normalizeSuiAddress(fixtureWallet("wallet").address!);
   let active: string | null = fixtureWallet("wallet").address;
   const quote = fixtureTradeQuote({ side: "buy", in_coin: FIXTURE_USDC, out_coin: fixtureCoinType("KSTL"), amount_in: "100000000" }, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet("wallet") });
-  const bytes = bcs.TransactionData.serialize({ V1: {
-    kind: { ProgrammableTransaction: { inputs: [], commands: [] } }, sender,
-    gasData: { payment: [], owner: normalizeSuiAddress("0x5b"), price: 750n, budget: 2_000_000n }, expiration: { None: true },
-  } }).toBytes();
-  const built = {
-    trade_id: "00000000-0000-4000-8000-000000000017", status: "built", side: quote.side, in_coin: quote.in_coin, out_coin: quote.out_coin, amount_in: quote.amount_in, amount_out: quote.amount_out, min_out: quote.min_out,
-    amount_out_filled: null, route_label: quote.route_label, network_fee: { payer: "blast", label: "Paid by Blast" }, reservation_id: "00000000-0000-4000-8000-0000000000aa", transaction_bytes: toBase64(bytes),
-    digest: TransactionDataBuilder.getDigestFromBytes(bytes), expires_at_ms: Date.now() + 60_000, failure_code: null, created_at_ms: Date.now(), settled_at_ms: null,
-  };
+  const built = builtTrade(quote);
   const steps = { signing: Promise.withResolvers<void>(), sending: Promise.withResolvers<void>() };
   const answers = { signing: Promise.withResolvers<void>(), sending: Promise.withResolvers<void>() };
   const reach = async (step: keyof typeof steps) => { steps[step].resolve(); await answers[step].promise; };
@@ -201,4 +207,83 @@ for (const [what, during, callsign, address, end, balancesRead] of [
   assert.equal(result.status === "refused" ? result.code : result.status, end);
   assert.equal(sent, end === "traded");
   assert.equal(moved, balancesRead);
+});
+
+/** A Buy with the countdown on, whose server answers with `answer`. `hold` keeps an answer back until `go`, and `held` says it has begun. */
+function countedBuy(t: TestContext, answer: (url: string, quote: SocialTradeQuote, hold: () => Promise<void>) => Promise<Response> | Response) {
+  const quote = fixtureTradeQuote({ side: "buy", in_coin: FIXTURE_USDC, out_coin: fixtureCoinType("KSTL"), amount_in: "100000000" }, { signedIn: true, nowMs: Date.now(), wallet: fixtureWallet("wallet") });
+  const held = Promise.withResolvers<void>();
+  const go = Promise.withResolvers<void>();
+  const hold = () => { held.resolve(); return go.promise; };
+  t.mock.method(globalThis, "fetch", async (url: RequestInfo | URL) => String(url) === "/api/social/me/wallet?identity=1"
+    ? Response.json({ ...fixtureWallet("wallet"), signer: "wallet", coins: null })
+    : answer(String(url), quote, hold));
+  const sign = t.mock.method(wallet, "sign");
+  const counted: string[] = [];
+  t.after(installTransactionDelay(true, (request) => {
+    if (!request) return;
+    counted.push(request.action);
+    request.proceed();
+  }, () => undefined, new AbortController().signal));
+  const client = createTestQueryClient();
+  let kit: TradeKit;
+  function Host() { kit = useTradeHost({ balances: { version: 0, changed() {} } }).tradeKit; return null; }
+  const root = createRoot(dom.document.createElement("div"));
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); });
+  return {
+    counted,
+    held: held.promise,
+    go: go.resolve,
+    signed: () => sign.mock.callCount(),
+    async send() {
+      await act(async () => root.render(withQueryClient(client, <AppRouterContext value={router}><SocialViewerProvider signedIn callsign="kai"><Host /></SocialViewerProvider></AppRouterContext>)));
+      return { result: kit.send({ quote, coins: { in: { symbol: "USDC", decimals: 6 }, out: { symbol: "KSTL", decimals: 9 } } }) };
+    },
+    /** Whether the Buy window behind hears the key. */
+    escape: () => dom.document.body.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })),
+  };
+}
+
+test("Escape between the Buy press and its countdown stops the trade: no countdown, and the wallet is never asked", async (t) => {
+  const buy = countedBuy(t, async (url, quote, hold) => {
+    if (url !== "/api/social/trades") return Response.json({});
+    await hold();
+    return Response.json(builtTrade(quote), { status: 201 });
+  });
+  const { result } = await buy.send();
+  await buy.held;
+  assert.equal(buy.escape(), false, "the Buy window does not close on it");
+  buy.go();
+  const end = await result;
+  assert.equal(end.status === "refused" && end.code, "rejected");
+  assert.deepEqual([buy.counted, buy.signed()], [[], 0]);
+});
+
+test("Escape is the Buy window's while the wallet's SUI is read for the fee, and the offer still comes", async (t) => {
+  const buy = countedBuy(t, async (url, _quote, hold) => {
+    if (url === "/api/social/trades") return Response.json({ error: { code: "sponsorship_unavailable", message: "x", fee_mist: "3120000" } }, { status: 409 });
+    if (!url.startsWith("/api/social/me/wallet?balance_coin=")) return Response.json({});
+    await hold();
+    return Response.json({ address: fixtureWallet("wallet").address, coin_type: normalizeStructTag("0x2::sui::SUI"), atoms: "9000000000", as_of_ms: Date.now() });
+  });
+  const { result } = await buy.send();
+  await buy.held;
+  assert.equal(buy.escape(), true);
+  buy.go();
+  assert.equal((await result).status, "fee_required");
+});
+
+test("Escape is the Buy window's while a trade that was already sent is looked up, and its end is told", async (t) => {
+  const buy = countedBuy(t, async (url, quote, hold) => {
+    if (url === "/api/social/trades") return Response.json({ ...builtTrade(quote), transaction_bytes: null }, { status: 200 });
+    if (!url.endsWith("/settle")) return Response.json({});
+    await hold();
+    return Response.json({ ...builtTrade(quote), status: "confirmed", amount_out_filled: quote.amount_out, transaction_bytes: null });
+  });
+  const { result } = await buy.send();
+  await buy.held;
+  assert.equal(buy.escape(), true);
+  buy.go();
+  assert.equal((await result).status, "traded");
+  assert.deepEqual([buy.counted, buy.signed()], [[], 0]);
 });

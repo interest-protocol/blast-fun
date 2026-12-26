@@ -35,7 +35,7 @@ export function historyQuote(coin: HomeCoin, price: Parameters<typeof coinAtPric
   const cap = row.mobile_market?.market_cap_usd ?? fdvOf(row.price_usd, row.live_inputs?.circulating_supply ?? null, row.decimals);
   // Quiet pools keep their last trade. Show its age even when the page itself just refreshed.
   const quiet = now - row.price_as_of_ms > PORTFOLIO_PRICE_MAX_AGE_MS ? ago(row.price_as_of_ms, now) : null;
-  return { price: row.price_usd, cap, icon: row.icon_url, quiet };
+  return { price: row.price_usd, cap, quiet };
 }
 
 /** A pool's price can run past a hundred digits, more than a saved visit takes. Keeps the 17 a number holds, written out, so a tiny price stays itself. */

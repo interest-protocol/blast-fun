@@ -382,9 +382,9 @@ test("a tab's Filters keep rows inside each set range; an unknown figure fails a
   assert.deepEqual(withRange(filter, "mc", "min", "").ranges.mc, {});
 });
 
-test("a list grows by the board's step from each tab's first rows", () => {
+test("a list grows by its step from each tab's first rows", () => {
   assert.equal(shownRows("launches", 0), 9);
-  assert.equal(shownRows("launches", 2), 17);
+  assert.equal(shownRows("launches", 2), 13, "three lanes grow at once, so each takes two rows: twelve new rows in one go stop the scroll");
   assert.equal(shownRows("trending", 1), 22);
   assert.ok(shownRows("trending", 4) >= 50, "four reads can reach the last rows");
 });
@@ -431,15 +431,15 @@ test("board coins: every lane's row as a search view and a swap market; a curve 
   }) as unknown as AppHomeCoin;
   const curve = row("a", { launch_id: "0xlaunch" });
   const done = row("b", { lifecycle: "migrated", curve: null });
-  const unsupported = row("c", { launch_id: "0xother", quote: { symbol: "OTHER", type: "0x3::other::OTHER" } });
+  const paidInAnother = row("c", { launch_id: "0xother", quote: { symbol: "OTHER", type: "0x3::other::OTHER" } });
   const unlisted = row("d", { lifecycle: "migrated", tradable: false, curve: null });
-  const { views, markets } = boardCoins({ new: [curve, unsupported], graduating: [], graduated: [done, unlisted] }, liveFigures, now);
+  const { views, markets } = boardCoins({ new: [curve, paidInAnother], graduating: [], graduated: [done, unlisted] }, liveFigures, now);
   assert.deepEqual(views.map((view) => [view.symbol, view.kind]), [["A", "bonding"], ["C", "bonding"], ["B", "graduated"], ["D", "graduated"]]);
-  assert.deepEqual(markets.map((market) => [market.coin.symbol, market.column]), [["A", "new"], ["B", "graduated"]]);
-  const ranked = [done, unlisted, curve, unsupported, done] as unknown as readonly HomeCoin[];
-  assert.deepEqual(trendingSwapMarkets(ranked, now).map(({ coin }) => coin.symbol), ["B", "A"], "keeps Home's ranking after removing ineligible markets");
+  assert.deepEqual(markets.map((market) => [market.coin.symbol, market.column]), [["A", "new"], ["C", "new"], ["B", "graduated"]], "a curve may be paid in any coin");
+  const ranked = [done, unlisted, curve, paidInAnother, done] as unknown as readonly HomeCoin[];
+  assert.deepEqual(trendingSwapMarkets(ranked, now).map(({ coin }) => coin.symbol), ["B", "A", "C"], "keeps Home's ranking after removing ineligible markets");
   assert.equal(markets[0]?.coin.launch_id, "0xlaunch", "the dialog routes a curve coin to its curve");
-  assert.equal(markets[1]?.coin.launch_id, undefined);
+  assert.equal(markets[2]?.coin.launch_id, undefined);
   assert.deepEqual(markets[0]?.change, { text: "+1.8%", dir: "up", bps: 180 });
   assert.equal(markets[0]?.marketCap, views[0]?.marketCap);
   assert.equal(markets[0]?.verified, true);

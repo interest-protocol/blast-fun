@@ -367,6 +367,20 @@ test("on a dollar chart of days, a trade or a tick of the quote coin draws no li
   assert.equal(reloads.mock.callCount(), 0, "nothing reloads the chart");
 });
 
+test("each open limit has its own line, named by its side, at the price it waits for", async t => {
+  const { KeyLevels } = await import("./key-levels.ts");
+  const container = dom.document.body.appendChild(dom.document.createElement("div"));
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); container.remove(); });
+  const candles = [{ bucketStart: NOW, open: "2", high: "3", low: "1", close: "2", volumeQuote: 1_000_000_000n, volumeUsd: "2", trades: 1 }];
+  await act(async () => root.render(<KeyLevels value={[{ id: "orders", price: "1.5", label: "Buy" }, { id: "orders", price: "2.5", label: "Sell" }]}>
+    <KLineCoinChart sources={[{ source: "venue", page: { poolKey: "cetus:0x1", source: "venue", venue: "cetus", interval: "1d", migration: null, candles } }] as DrawnSeries[]}
+      interval="1d" memeDecimals={9} quoteDecimals={9} quoteUsd={null} quoteSymbol="SUI" latestAvailable label="test" traders={false} />
+  </KeyLevels>));
+  const lines = init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!.getOverlays({ groupId: "key-levels" });
+  assert.deepEqual(lines.map(({ points, extendData }) => [points[0]!.value, (extendData as { label: string }).label]), [[1.5, "Buy"], [2.5, "Sell"]]);
+});
+
 test("a shared candle only shows arrows for the group on the pin", async t => {
   const { TraderSignals } = await import("#web/components/blast-ui/blocks/coin/TraderSignals.tsx");
   const container = dom.document.createElement("div");

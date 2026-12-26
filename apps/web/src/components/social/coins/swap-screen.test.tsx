@@ -83,7 +83,7 @@ test("visitors can find ecosystem coins by ticker, and Swap shows no market pane
   await act(async () => root.render(withQueryClient(client, <CoinSheet
     first={{ kind: "trade", key: "usdc", out: "sui" }}
     inline open session={1} trading={trading({ signedIn: false })} wallet={{ status: "visitor" }}
-    onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
+    onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined}
   />)));
   for (const symbol of ["HARBOR", "LEAF"]) {
     await act(async () => container.querySelector<HTMLButtonElement>('[data-coin-pick="out"]')!.click());
@@ -129,7 +129,7 @@ test("Swap's More coins reaches every curated coin and every server page, and a 
   await act(async () => root.render(withQueryClient(client, <CoinSheet
     first={{ kind: "trade", key: "usdc", out: "sui" }}
     inline open session={1} trading={trading({ signedIn: false, listCoins })} wallet={{ status: "visitor" }}
-    onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined} onWithdraw={async () => false}
+    onClose={() => undefined} onCopy={() => undefined} onRetry={() => undefined}
   />)));
   await act(async () => container.querySelector<HTMLButtonElement>('[data-coin-pick="out"]')!.click());
   await act(async () => settleQueries(client));
@@ -161,7 +161,6 @@ function render(stack: readonly CoinScreen[], extra: Partial<CoinSheetTrading> =
       onClose={() => undefined}
       onCopy={() => undefined}
       onRetry={() => undefined}
-      onWithdraw={async () => false}
       open
       session={1}
       trading={trading(extra)}

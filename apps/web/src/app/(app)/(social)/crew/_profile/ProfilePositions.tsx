@@ -5,7 +5,6 @@ import type { PnlAsset, SocialPnl } from "@blast/core/web/contracts/pnl.ts";
 import { shortAddress } from "@blast/core/web/format.ts";
 import { coinPagePath } from "@blast/core/modules/launchpad-coin/page-key.ts";
 import { DiagnosticCode } from "#web/components/blast-ui/DiagnosticText.tsx";
-import { MissingRows } from "#web/components/blast-ui/DataList.tsx";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
 import { ActivityError, EmptyActivity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { PnlCardButton } from "#web/components/blast-ui/blocks/profile/PnlCardButton.tsx";
@@ -16,6 +15,7 @@ import { PositionSheet } from "#web/components/blast-ui/blocks/profile/PositionS
 import { assetReturn, soldOut, withTotal } from "#web/components/blast-ui/blocks/profile/trade-result.ts";
 import { PortfolioSell } from "#web/components/blast-ui/blocks/home/portfolio/PortfolioSell.tsx";
 import { position, usePositionPreferences } from "#web/components/social/profile/use-marked-holdings.ts";
+import { recordState, resultNotice } from "#web/components/social/profile/trading-record.tsx";
 import { diagnosticMessage } from "#web/lib/errors.ts";
 import type { Holdings, OwnPortfolio, ProfileRead } from "./use-profile-read.ts";
 
@@ -53,13 +53,6 @@ function sheetCards({ pnl, holdings }: PositionsRead, coinType: string, signer: 
 
 type PositionsRead = Pick<ProfileRead, "pnl" | "holdings" | "retry" | "withheld">;
 
-/** Whether the trading record can be used, and if not, why. */
-function recordState({ pnl, withheld }: PositionsRead, hidden: boolean) {
-  if (withheld || hidden || pnl.status === "none") return "none";
-  if (pnl.status !== "ready") return pnl.status;
-  return pnl.value.wallet_sync.status === "ready" ? "ready" : "syncing";
-}
-
 /** Why the list is empty. Only a record that is read to its end proves nothing was traded. */
 function emptyPositions(read: PositionsRead, state: ReturnType<typeof recordState>, own: boolean) {
   const { holdings, pnl, retry } = read;
@@ -67,12 +60,6 @@ function emptyPositions(read: PositionsRead, state: ReturnType<typeof recordStat
   if (state === "error") return <ActivityError title={FAILED} retry={retry} />;
   if (state === "syncing") return <EmptyState role="status" title="Syncing positions…" />;
   return <EmptyActivity title={pnl.status === "ready" && !pnl.value.history_complete ? "No positions found yet" : "No positions"} />;
-}
-
-/** Under coins whose PnL is not there yet, or could not be read. */
-function resultNotice(state: ReturnType<typeof recordState>, retry?: () => void) {
-  if (state === "error") return <MissingRows text="PnL couldn’t load." retry={retry ?? (() => {})} />;
-  return state === "syncing" ? <span role="status">PnL is still syncing…</span> : undefined;
 }
 
 /** Your own page: the header wallet that can sell, whether it is among the wallets shown, and whether others are too. */
@@ -122,7 +109,7 @@ export function ProfilePositions({ read, callsign, wallet, hidden, trade }: Read
   // The sheet keeps its coin through the closing motion; `open` drops first.
   const [opened, setOpened] = useState<{ key: string; open: boolean } | null>(null);
   const { holdings } = read;
-  const state = recordState(read, hidden);
+  const state = recordState(read.pnl, read.withheld || hidden);
   const record = state === "ready" && read.pnl.status === "ready" ? read.pnl.value : undefined;
   const assets = new Map(record?.assets.map(asset => [asset.coin_type, asset]));
   const { rows, sold } = positionsOf(holdings, assets, hidden);

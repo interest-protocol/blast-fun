@@ -1,0 +1,165 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import type { ActivityRow } from "@blast/core/modules/launchpad-contract/activity.ts";
+import type { DrawnSeries } from "#web/components/launchpad/chart/chart-geometry.ts";
+import { createTestQueryClient, withQueryClient } from "#web/lib/query/test-client.ts";
+import { installNoopCanvas, installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { FIXTURE_NOW } from "../../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts";
+
+const dom = installTestDom();
+installNoopCanvas(dom);
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { init } = await import("klinecharts");
+const { default: KLineCoinChart } = await import("./KLineCoinChart.tsx");
+const { MinTrade } = await import("./marker-filter.ts");
+const { WalletTradesProvider, usePublishWalletTrades } = await import("#web/components/launchpad/activity/wallet-trades.tsx");
+
+const HOUR = 3_600_000;
+const START = Math.floor(FIXTURE_NOW / HOUR) * HOUR - 47 * HOUR;
+const wallet = (index: number) => `0x${index.toString(16).padStart(64, "0")}`;
+const SOURCES: DrawnSeries[] = [{ source: "venue", page: { poolKey: `cetus:0x${"f".repeat(64)}`, venue: "cetus", source: "venue", interval: "1h", migration: null,
+  candles: Array.from({ length: 48 }, (_, bar) => ({ bucketStart: START + bar * HOUR, open: "100", high: "104", low: "96", close: "101", volumeQuote: 10n, volumeMeme: 10n, volumeUsd: null, buys: 1, sells: 1, trades: 2 })) } }];
+const row = (id: number, trader: number, bar: number, usd = 500, kind = "venue_buy") => ({
+  position: `${id}:0:0:0`, actor: wallet(trader), timestampMs: START + bar * HOUR + 60_000, kind, volumeUsd: String(usd), labels: [],
+  amounts: { quote: BigInt(usd) * 1_000_000_000n, meme: 1_000_000_000n },
+}) as unknown as ActivityRow;
+/** Five faces along the view; the third mark holds a second, smaller trader. */
+const ROWS = [row(1, 1, 4), row(2, 2, 13), row(3, 3, 22), row(4, 4, 22, 200), row(5, 5, 31), row(6, 1, 40)];
+const NAMED = new Map([[wallet(1), "mika"], [wallet(3), "rui"], [wallet(4), "kato"]]);
+
+type Asked = readonly { address: string; timestampMs: number }[];
+const names = (traders: Asked) => Response.json(Object.fromEntries(traders.map(({ address, timestampMs }) => [`${address}:${timestampMs}`, NAMED.has(address) ? { callsign: NAMED.get(address), avatarUrl: null } : null])));
+
+function Published({ rows }: Readonly<{ rows: readonly ActivityRow[] }>) {
+  usePublishWalletTrades(rows);
+  return null;
+}
+
+function openChart(t: TestContext, answer: (traders: Asked) => Response | Promise<Response> = names) {
+  const { window, document } = dom;
+  t.mock.method(Date, "now", () => FIXTURE_NOW);
+  for (const [side, size] of [["clientWidth", 1_000], ["offsetWidth", 1_000], ["clientHeight", 460], ["offsetHeight", 460]] as const) t.mock.getter(window.HTMLElement.prototype, side, () => size);
+  const asked: Asked[] = [];
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo) => {
+    const url = new URL(String(input), "https://blast.fun");
+    if (url.pathname !== "/api/social/home/trader-profiles") return new Response(null, { status: 404 });
+    const traders = JSON.parse(url.searchParams.get("traders")!) as Asked;
+    asked.push(traders);
+    return answer(traders);
+  });
+  const client = createTestQueryClient();
+  const container = document.body.appendChild(document.createElement("div"));
+  container.setAttribute("data-blast-ui", "");
+  const root = createRoot(container);
+  t.after(async () => { await act(async () => root.unmount()); client.clear(); container.remove(); });
+  const show = (rows: readonly ActivityRow[], { traders = true, coin = "a" } = {}) => act(async () => root.render(withQueryClient(client,
+    <WalletTradesProvider key={coin} deployer={null}><Published rows={rows} /><MinTrade value={{ value: 100, set() {} }}>
+      <KLineCoinChart sources={SOURCES} interval="1h" memeDecimals={9} quoteDecimals={9} quoteUsd="1" quoteSymbol="SUI" latestAvailable label="Price" traders={traders} />
+    </MinTrade></WalletTradesProvider>)));
+  /** Real time in which nothing may be asked: the chart counts 300 ms of rest. */
+  const pass = async (ms: number) => { const until = performance.now() + ms; await waitFor(() => performance.now() >= until, "time to pass"); };
+  const marks = () => [...container.querySelectorAll<HTMLElement>("[data-traders]")];
+  const says = () => marks().map((mark) => mark.getAttribute("aria-label")!.split(" · ").at(-1));
+  const boxes = () => marks().map(({ style }) => [style.left, style.top, style.width, style.height]);
+  const chart = () => init(container.querySelector<HTMLElement>("[data-kline-plot]")!)!;
+  return { asked, show, pass, marks, says, boxes, chart };
+}
+
+test("one read names every face in view, once the view stands still, and nothing moves as they come", async (t) => {
+  const held = Promise.withResolvers<void>();
+  const { asked, show, pass, marks, says, boxes } = openChart(t, async (traders) => { await held.promise; return names(traders); });
+  await show(ROWS);
+  await waitFor(() => marks().length === 5, "the marks", 3_000);
+  assert.equal(asked.length, 0, "not before the view stands still");
+  await waitFor(() => asked.length === 1, "the ask", 3_000);
+  const before = boxes();
+  held.resolve();
+  await waitFor(() => says()[0] === "@mika", "the first face", 3_000);
+  assert.deepEqual(asked, [[
+    { address: wallet(1), timestampMs: ROWS[0]!.timestampMs }, { address: wallet(2), timestampMs: ROWS[1]!.timestampMs },
+    { address: wallet(3), timestampMs: ROWS[2]!.timestampMs }, { address: wallet(5), timestampMs: ROWS[4]!.timestampMs },
+  ]], "each wallet once, at its first trade there, and not the trader behind another's face");
+  assert.deepEqual(says(), ["@mika", "0x0000…0002", "led by @rui", "0x0000…0005", "@mika"]);
+  assert.deepEqual(boxes(), before);
+
+  // A trade that joins a mark, a new mark by someone known, and wallets known to have no name: nothing more to ask.
+  await show([...ROWS, row(7, 5, 31, 300), row(8, 2, 45)]);
+  await pass(700);
+  assert.equal(asked.length, 1, "no repeat, also for the wallets without a name");
+
+  await act(async () => marks()[2]!.click());
+  await waitFor(() => asked.length === 2, "the ask for the rest of an open card", 2_000);
+  assert.deepEqual(asked[1], [{ address: wallet(4), timestampMs: ROWS[3]!.timestampMs }]);
+  const card = await waitFor(() => dom.document.querySelector('ul[aria-label="Traders"]'), "the card", 2_000);
+  await waitFor(() => /@kato/.test(card!.textContent ?? ""), "the second trader's name", 2_000);
+});
+
+test("no read while the chart pans, and one when it rests", async (t) => {
+  const { asked, show, pass, marks, chart } = openChart(t);
+  await show(ROWS);
+  await waitFor(() => marks().length === 5, "the marks", 3_000);
+  for (let step = 0; step < 12; step++) {
+    await act(async () => chart().scrollByDistance(step % 2 ? 9 : 14));
+    await pass(60);
+  }
+  assert.equal(asked.length, 0);
+  await waitFor(() => asked.length > 0, "the read at rest", 2_000);
+  await pass(500);
+  assert.equal(asked.length, 1);
+});
+
+test("with the marks off nobody is asked for", async (t) => {
+  const { asked, show, pass, marks } = openChart(t);
+  await show(ROWS, { traders: false });
+  await pass(900);
+  assert.deepEqual([marks().length, asked.length], [0, 0]);
+});
+
+test("a server that refuses leaves the icons, and is not asked again this visit", async (t) => {
+  const { asked, show, pass, marks, says } = openChart(t, () => Response.json({ error: { code: "invalid_parameter" } }, { status: 400 }));
+  // An older server names four at a time, so only a longer ask tells one.
+  await show([...ROWS, row(8, 8, 45)]);
+  await waitFor(() => asked.length === 1, "the first ask", 3_000);
+  await pass(50);
+  assert.equal(marks().length, 6);
+  assert.ok(says().every((name) => name!.includes("0x")));
+  await show([...ROWS, row(8, 8, 45), row(9, 9, 36)]);
+  await pass(700);
+  await show([row(10, 10, 10)], { coin: "b" });
+  await pass(900);
+  assert.equal(asked.length, 1);
+});
+
+test("names that come after the reader went to another coin change nothing there", async (t) => {
+  let finish: (response: Response) => void = () => {};
+  const held: Asked[] = [];
+  const { asked, show, marks, says } = openChart(t, (traders) => held.length ? names(traders) : (held.push(traders), new Promise<Response>((done) => { finish = done; })));
+  await show(ROWS);
+  await waitFor(() => asked.length === 1, "the first coin's ask", 3_000);
+  await show([row(20, 3, 20), row(21, 2, 30)].map((one) => ({ ...one, timestampMs: one.timestampMs - 1 })), { coin: "b" });
+  await waitFor(() => marks().length === 2, "the second coin's marks", 3_000);
+  await act(async () => finish(names(held[0]!)));
+  assert.equal(says().length, 2, "the second coin keeps its own marks");
+  await waitFor(() => says()[0] === "@rui", "the second coin's own answer", 3_000);
+  assert.deepEqual(says(), ["@rui", "0x0000…0002"]);
+  assert.deepEqual(asked[1]!.map(({ address }) => address), [wallet(3)], "the wallet without a name is known from the first coin");
+});
+
+test("a card says Profile for a named trader and Wallet for the others, each address once, and tags before times", async (t) => {
+  const { show, marks, says } = openChart(t);
+  const whale = { labels: ["whale"] } as unknown as Partial<ActivityRow>;
+  await show([{ ...ROWS[2]!, ...whale }, { ...row(30, 2, 22, 300), ...whale }, { ...row(31, 2, 23, 150), ...whale }]);
+  await waitFor(() => says()[0] === "led by @rui", "the face's name", 3_000);
+  await act(async () => marks()[0]!.click());
+  const list = await waitFor(() => dom.document.querySelector('ul[aria-label="Traders"]'), "the card", 2_000);
+  const [named, unnamed] = [...list!.querySelectorAll(":scope > li")];
+  const pageOf = (item: Element) => item.querySelector('a[href^="/wallet/"]')!.textContent;
+  assert.deepEqual([pageOf(named!), pageOf(unnamed!)], ["Profile", "Wallet"]);
+  assert.equal(unnamed!.textContent!.match(/0x0000/g)?.length, 1);
+  assert.doesNotMatch(unnamed!.textContent!, /Wallet 0x/);
+  for (const item of [named!, unnamed!]) {
+    const tag = [...item.querySelectorAll("span")].find((one) => one.textContent === "Whale")!;
+    for (const time of item.querySelectorAll("time")) assert.ok(tag.compareDocumentPosition(time) & 4, "the tag stands before every time");
+  }
+});

@@ -63,7 +63,8 @@ async function seed() {
     CREATE INDEX activity_presale_time ON blast_infra_fixture.activity (presale_id, timestamp_ms DESC);
     CREATE INDEX activity_coin_time ON blast_infra_fixture.activity (coin_type, timestamp_ms DESC);`);
   await admin.query(
-    `INSERT INTO blast_infra_fixture.presales
+    `INSERT INTO blast_infra_fixture.presales (presale_id, sale_token, quote_type, sale_symbol, sale_name, sale_icon_url, sale_decimals, quote_symbol, quote_decimals, lifecycle,
+       start_ms, end_ms, raise_target, min_commitment, wallet_cap, total_commitments, participants, venue, pool_id, updated_checkpoint)
      SELECT ${presaleId("n")}, ${presaleId("n")} || '::coin::S' || n, '0x' || lpad('dba3', 64, '0') || '::usdc::USDC',
        'S' || n, 'Sale ' || n, 'https://cdn.blast.fun/s' || n || '.png', 9, 'USDC', 6, l.lifecycle,
        CASE l.lifecycle WHEN 'pending' THEN $1::bigint + (1 + n % 14)::bigint * ${DAY} WHEN 'open' THEN $1::bigint - 60::bigint * ${DAY} ELSE $1::bigint - (10 + n % 300)::bigint * ${DAY} END,

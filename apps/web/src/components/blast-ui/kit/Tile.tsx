@@ -47,6 +47,8 @@ export type TileProps = Readonly<{
   symbol: string;
   /** The coin's own logo, when it has one. */
   src?: string | null;
+  /** The logo is still being read: the tile stays empty, without the letter of a coin that has none. */
+  pending?: boolean;
   /** Picks the colour; defaults to the symbol. Pass the coin type so the coin has one picture everywhere, and so a curated coin draws our own mark. */
   toneKey?: string;
   /** A fixed tint, overriding `toneKey`. */
@@ -101,10 +103,10 @@ function settleTileImage(image: HTMLImageElement | null, url: string, fail: (url
 /**
  * The board's coin tile (`k-tile`): a rounded square holding the coin's logo, filling the
  * square, or else the ticker's first letter on the coin's generated art. The logo goes through the
- * site's image policy (`coinLogoUrl`), stays transparent until it decodes and falls back to the
- * letter after a failure.
+ * site's image policy (`coinLogoUrl`), leaves the tile quiet and empty until it decodes and falls
+ * back to the letter after a failure.
  */
-export function Tile({ symbol, src, toneKey, tone, face, unframed, loading, size = "default", cut, className, decorative }: TileProps) {
+export function Tile({ symbol, src, pending, toneKey, tone, face, unframed, loading, size = "default", cut, className, decorative }: TileProps) {
   const images = useCoinImages();
   const { url, brandShape } = tileArtwork({ toneKey, src }, images.failed);
   const { className: art = "", ...paint } = tilePaint(toneKey ?? symbol, { face, tone, url });
@@ -117,7 +119,7 @@ export function Tile({ symbol, src, toneKey, tone, face, unframed, loading, size
           onError={() => images.fail(url)}
           onLoad={({ currentTarget: image }) => showTileImage(image, () => images.fail(url))}
           ref={(image) => settleTileImage(image, url, images.fail)} />
-      ) : (
+      ) : !pending && (
         // The board wraps each interpolated text in a span; keeping it keeps the letter's box identical.
         <span>{coinInitial(symbol)}</span>
       )}

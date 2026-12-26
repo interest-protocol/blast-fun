@@ -11,7 +11,7 @@ import { WellMark, type PostFrame } from "#web/components/blast-ui/blocks/home/p
 import { RocketButton } from "../post/RocketButton.tsx";
 import { useSignInGate, useSocialViewer } from "../SignInGate.tsx";
 import { thesisAuthor } from "./thesis-author.tsx";
-import { postedThesisView, thesisCoinHref, type CoinFigures } from "./thesis-view.ts";
+import { postedThesisView, thesisCoinHref, type CoinFigures, type ThesisCoin } from "./thesis-view.ts";
 import { useThesisActions } from "./use-theses.ts";
 
 const NO_FIGURES: CoinFigures = { priceUsd: null, marketCapUsd: null };
@@ -22,8 +22,8 @@ export function ThesisRow({ card, figures, nowMs, coin, dev, press, buy }: Reado
   /** The coin's live price and market cap. Until the first ones the card shows those it was read with, and never again after. */
   figures: CoinFigures | undefined;
   nowMs: number;
-  /** Names the coin, where the list is not about one: its art as `frame` draws it, and its page. */
-  coin?: Readonly<{ frame: PostFrame; href?: string }>;
+  /** Names the coin, where the list is not about one: its art as `frame` draws it, and the coin its well opens. */
+  coin?: Readonly<{ frame: PostFrame; opens: ThesisCoin }>;
   /** The author launched the coin. */
   dev?: boolean;
   press?: ThesisOpen;
@@ -39,7 +39,7 @@ export function ThesisRow({ card, figures, nowMs, coin, dev, press, buy }: Reado
   const mine = viewer.callsign === author.callsign;
   const others = gate.signedIn ? { onReport: () => report(id) } : { signInHref: gate.signInHref, onSignIn: gate.openSignIn };
   return (
-    <PostedThesis thesis={postedThesisView(card, figures ?? (live ? NO_FIGURES : undefined), nowMs)} {...thesisAuthor(author)} role={dev ? "Dev" : undefined} coin={coin && { href: coin.href ?? thesisCoinHref(card.coin), mark: <WellMark coin={{ logo, symbol, toneKey }} frame={coin.frame} /> }} press={press} buy={buy}
+    <PostedThesis thesis={postedThesisView(card, figures ?? (live ? NO_FIGURES : undefined), nowMs)} {...thesisAuthor(author)} role={dev ? "Dev" : undefined} coin={coin && { href: coin.opens.href, destinationCoin: coin.opens, mark: <WellMark coin={{ logo, symbol, toneKey }} frame={coin.frame} /> }} press={press} buy={buy}
       actions={<>
         <RocketButton count={likes} entryId={thesisEntryId(id)} />
         <ThesisActions onCopyLink={() => share(card.coin, thesisCoinHref(card.coin))} {...(mine ? { onDelete: () => remove(id) } : { report: others })} />

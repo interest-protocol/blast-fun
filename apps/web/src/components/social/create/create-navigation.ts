@@ -35,8 +35,8 @@ export function goToStep(step: CreateStep): void {
 
 /**
  * "Continue to review" and Publish (the design's `crReview`): with issues,
- * every error shows and the page opens the first one's step and field;
- * without, Review opens.
+ * the page opens the first one's step and field, and every error on that
+ * step shows; without, Review opens.
  */
 export function review(issues: readonly CreateIssue[]): void {
   const first = issues[0];
@@ -44,9 +44,10 @@ export function review(issues: readonly CreateIssue[]): void {
     goToStep("review");
     return;
   }
+  const step = issueStep(first);
   createStore.set((current) => ({
-    tried: true,
-    step: issueStep(first),
+    tried: new Set([...current.tried, step]),
+    step,
     flash: { section: first.section, path: first.path, nonce: (current.flash?.nonce ?? 0) + 1 },
   }));
 }

@@ -40,7 +40,7 @@
 
   /* Held at its top, where its usual height puts it in the middle: a message or an open row grows it downward, and the
      button stays under the pointer. `translate` takes back the kit's own centering. Named three times to outrank the sheet's height. */
-  [data-blast-ui] .dialog.dialog.dialog {
+  [data-blast-ui] .dialog.dialog.dialog:not(.panel) {
     --dialog-top: max(var(--blast-space-4), 50% - 17.75rem);
     top: var(--dialog-top);
     translate: 0 50%;
@@ -54,6 +54,17 @@
     min-block-size: 1.25rem;
   }
 }
+
+/* In a card on a page, the card holds the sides, and the button's ground covers them: nothing shows under the button. */
+[data-blast-ui] .dialog.dialog.panel {
+  --sheet-px: 1rem;
+  display: flex;
+  flex-direction: column;
+  inline-size: auto;
+  padding: 0;
+}
+.panelHead { display: flex; align-items: center; min-block-size: 2.75rem; }
+.panelHead h2 { margin: 0; font-size: 1.0625rem; font-weight: 650; }
 
 .form { flex: none; outline: none; }
 

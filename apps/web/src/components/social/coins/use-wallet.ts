@@ -11,8 +11,7 @@ import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { useShellPrefs } from "#web/components/blast-ui/use-shell-prefs.ts";
 import { walletQuery } from "../queries";
 import { useSocialViewer } from "../SignInGate";
-import { coinView, walletCoinViews, type WalletCoinView } from "./coin-model";
-import type { HoldingsLoader } from "./CoinBrowser";
+import { coinView, walletCoinViews, type HoldingsLoader, type WalletCoinView } from "./coin-model";
 
 /**
  * The Blast wallet's coins for a surface outside the coins sheet: Home's

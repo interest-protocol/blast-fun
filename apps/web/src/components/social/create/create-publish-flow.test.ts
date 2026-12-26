@@ -7,6 +7,8 @@ import { deriveObjectID, fromBase64, toBase64 } from "@mysten/sui/utils";
 
 import { EMPTY_SALE_METADATA } from "@blast/core/modules/social/contracts/sales.ts";
 
+import { countdownOn } from "../../../../test/fixtures/social/escape-key.ts";
+import { fromPress } from "../transaction-delay.ts";
 import { publishPresale } from "./create-publish-flow.ts";
 
 const address = (suffix: string) => `0x${suffix.padStart(64, "0")}`;
@@ -267,6 +269,56 @@ test("publishing hands the derived shared currency to the presale and resumes a 
     currency: { object_id: SHARED_CURRENCY_ID, initial_shared_version: "13" },
   });
   assert.ok(![...flow.stored.values()].some((value) => value.includes("test-signature")));
+});
+
+test("Escape while a later step is built stops the publish before its countdown, and resuming goes on from there", async (context) => {
+  const { counted, escape } = countdownOn(context);
+  const flow = fixture(context);
+  const heard: boolean[] = [];
+  const publish = () => fromPress((press) => publishPresale({
+    ...flow.input,
+    press,
+    api: {
+      ...flow.input.api,
+      async fetch(url, init) {
+        if (flow.requested.length === 1 || String(url).includes("/published")) heard.push(escape());
+        return flow.input.api.fetch(url, init);
+      },
+    },
+  }));
+  await assert.rejects(publish(), /cancelled/);
+  assert.deepEqual([flow.signed, counted], [[1], ["Publish"]]);
+  await publish();
+  assert.deepEqual([flow.executed, counted.length], [[1, 2, 3], 3]);
+  assert.deepEqual(heard, [true, false, true], "a signed step, and a publish with all its steps on Sui, leave Escape to the form");
+});
+
+test("Escape on the countdown of the registration ends the publish, also when Blast's worker registered the coin meanwhile", async (context) => {
+  const flow = fixture(context);
+  const { counted, escape } = countdownOn(context, (nth) => {
+    if (nth !== 2) return;
+    flow.registerExternally();
+    escape();
+  });
+  await assert.rejects(fromPress((press) => publishPresale({ ...flow.input, press })), /cancelled/);
+  assert.deepEqual([counted, flow.signed, flow.executed], [["Publish", "Publish"], [1], [1]]);
+  assert.deepEqual(flow.requested.map((body) => body.step), ["publish_coin", "register_currency"], "no plan of the next step is asked for");
+  assert.equal(flow.progress.at(-1), "2 of 4 · Register currency");
+});
+
+test("Escape while the coin's registration is looked up asks for no further step", async (context) => {
+  const flow = fixture(context);
+  const { escape } = countdownOn(context);
+  const { core } = flow.input.client;
+  const client = { core: { ...core, async getObjects(ask: Parameters<typeof core.getObjects>[0]) {
+    if (ask.objectIds[0] === SHARED_CURRENCY_ID) {
+      flow.registerExternally();
+      escape();
+    }
+    return core.getObjects(ask);
+  } } } as ClientWithCoreApi;
+  await assert.rejects(fromPress((press) => publishPresale({ ...flow.input, client, press })), /cancelled/);
+  assert.deepEqual([flow.signed, flow.requested.map((body) => body.step)], [[1], ["publish_coin"]]);
 });
 
 test("leaving after broadcast still confirms the submitted step and stops the next one", async (context) => {

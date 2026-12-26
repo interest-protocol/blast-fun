@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query";
 
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
-import { MainAction, type MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
+import type { MainActionProps } from "#web/components/blast-ui/kit/MainAction.tsx";
 import { CopyAddress } from "#web/components/blast-ui/CopyAddress.tsx";
 import { DiagnosticText } from "#web/components/blast-ui/DiagnosticText.tsx";
 import { Sheet, SheetCta, SheetHeading } from "#web/components/blast-ui/Sheet.tsx";
@@ -38,7 +38,7 @@ function linkedFundingAddress(
 }
 
 /** Read just the asset the other signer would spend. Blast sponsors both sign-in types. */
-export function useOtherWalletFunds(activeAddress: string | null | undefined, coinType: string, check: boolean) {
+function useOtherWalletFunds(activeAddress: string | null | undefined, coinType: string, check: boolean) {
   const client = useAppQueryClient();
   const wallets = useAccountWallets();
   const wantsCheck = !!activeAddress && check && wallets.hasOther;
@@ -150,9 +150,3 @@ export function useWalletFundingSwitch(input: FundingSwitch | null): Readonly<{ 
 
 const offeredFunds = (input: FundingSwitch | null) =>
   !!input?.surface && input.draft !== null && input.funding.funds !== null && input.qualifies(input.funding.funds);
-
-/** The same where the form does not take an action yet; `fallback` is its own button. */
-export function WalletFundingSwitch({ fallback, ...input }: FundingSwitch & Readonly<{ fallback: ReactNode }>) {
-  const { action, sheet } = useWalletFundingSwitch(input);
-  return <>{action ? <MainAction {...action} /> : fallback}{sheet}</>;
-}

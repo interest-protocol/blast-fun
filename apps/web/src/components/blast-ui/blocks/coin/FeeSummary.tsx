@@ -3,6 +3,7 @@
 import type { VaultParty } from "@blast/core/modules/launchpad-contract/rewards.ts";
 import { HIDDEN_AMOUNT, NO_VALUE } from "@blast/core/web/format.ts";
 import { CoinMark } from "../../CoinMark.tsx";
+import { SkeletonRegion, SkeletonText } from "../../Skeleton.tsx";
 import { formatAmountShort, type FeeUnits } from "./fee-amount.ts";
 import styles from "./bonding-coin.module.css";
 
@@ -30,18 +31,32 @@ export function FeeAmounts({ units, meme, quote, hidden }: Readonly<{ hidden?: b
   </>;
 }
 
+const LABELS = { outstanding: "Available", claimed: "Total claimed" } as const;
+
+/** The summary's two rows while its first read runs, so the cards under it stay where they are. */
+export function FeeSummaryPending() {
+  return <SkeletonRegion label="Checking fees">
+    <dl className={styles.feeSummary} aria-hidden="true">
+      {Object.values(LABELS).map(label => <div key={label}>
+        <dt>{label}</dt>
+        <dd><span className={styles.feeToken}><strong><SkeletonText>0.00 COIN</SkeletonText></strong></span></dd>
+      </div>)}
+    </dl>
+  </SkeletonRegion>;
+}
+
 export function FeeSummary({ units, creator, pool, hidden }: FeeTotals) {
   // Combine sources in atomic units before rounding. Never add unlike tokens.
-  function total(field: "outstanding" | "claimed", label: string) {
+  function total(field: keyof typeof LABELS) {
     const meme = creator.meme[field] + (pool?.meme[field] ?? ZERO);
     const quote = creator.quote[field] + (pool?.quote[field] ?? ZERO);
     return <div>
-      <dt>{label}</dt>
+      <dt>{LABELS[field]}</dt>
       <dd><FeeAmounts units={units} meme={meme} quote={quote} hidden={hidden} /></dd>
     </div>;
   }
   return <dl className={styles.feeSummary}>
-    {total("outstanding", "Available")}
-    {total("claimed", "Total claimed")}
+    {total("outstanding")}
+    {total("claimed")}
   </dl>;
 }

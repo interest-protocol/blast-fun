@@ -41,7 +41,8 @@ import { useCardSell, type QuickSellControl } from "../portfolio/PortfolioSell.t
 import tradeStyles from "../../../kit/QuickTrade.module.css";
 import { CreatorLaunches, CreatorLine } from "../CoinCreatorLine.tsx";
 import type { CoinStat } from "../coin-stats.ts";
-import { presaleWord, saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
+import { PresaleTag } from "../PresaleTag.tsx";
+import { saleRaiseWords, type SaleRaise } from "../sale-raise.ts";
 
 /**
  * `trending` (the default): the 3 × 2 trader stats. `graduating`: the bonding curve's fill, then
@@ -408,14 +409,14 @@ function GraduatingFigures({ coin, onFirstBuy }: Readonly<{ coin: DesktopCoin; o
 function SaleStats({ coin, presale }: Readonly<{ coin: DesktopCoin; presale: SaleRaise }>) {
   return (
     <>
-      {coin.progress === null ? null : <BondingCurve progress={coin.progress} word={presaleWord(presale.allowlisted)} />}
+      {coin.progress === null ? null : <BondingCurve progress={coin.progress} word={<PresaleTag allowlisted={presale.allowlisted} />} />}
       <StatCells cells={[{ key: "backers", label: "Backers", value: figure(holdersText(presale.backers), false) }]} old={false} />
     </>
   );
 }
 
 /** "Bonding curve 42%" over a 6 px pink bar, gold from 90% as the graduation ring is. */
-function BondingCurve({ progress, word = "Bonding curve" }: Readonly<{ progress: number; word?: string }>) {
+function BondingCurve({ progress, word = "Bonding curve" }: Readonly<{ progress: number; word?: ReactNode }>) {
   const percent = bondingPercent(progress);
   return (
     <span aria-hidden="true" className={styles.bonding} data-gold={percent >= 90 || undefined}>

@@ -38,6 +38,8 @@ export async function runCommitFor(input: Readonly<{
   allowlist: AllowlistProof | null;
   /** Reported as the flow moves (`runCommit`'s own steps), so a button can say what is happening. */
   onPhase?: (phase: CommitPhase) => void;
+  /** Whether the account that pressed still trades with the signer's wallet. */
+  canSubmit?: () => boolean;
 }>): Promise<CommitResult> {
   if (input.blockers.length > 0) return { status: "blocked", reasons: input.blockers };
   // The time is read here: a screen's clock pauses in a hidden tab, so it can still show an ended sale as open.
@@ -57,7 +59,7 @@ export async function runCommitFor(input: Readonly<{
     : BigInt(input.input.quoteAtoms);
   const leaf = input.sale.allowlisted ? input.allowlist : null;
   return runCommit(
-    { api: input.api, signer: input.signer, blockers: input.blockers, onPhase: input.onPhase },
+    { api: input.api, signer: input.signer, blockers: input.blockers, onPhase: input.onPhase, canSubmit: input.canSubmit },
     {
       presaleId: input.sale.presaleId,
       order: {

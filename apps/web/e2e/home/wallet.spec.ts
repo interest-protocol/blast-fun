@@ -168,6 +168,7 @@ for (const frame of ["desktop", "phone"] as const) {
     const root = panel(home.page, frame);
     // The address keeps its room, unseen, while the wallet is read.
     await root.locator(".ws-av").filter({ hasText: VIEWER.address }).waitFor({ timeout: 10_000 });
+    assert.equal(await root.locator(".ws-av").textContent(), VIEWER.address);
     assert.equal(await root.getByRole("img", { name: "QR code of your Sui address" }).count(), 1);
     await root.getByRole("button", { name: "Copy your Sui address" }).click();
     await root.getByRole("button", { name: "Address copied" }).waitFor();

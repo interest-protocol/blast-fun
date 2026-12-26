@@ -22,11 +22,13 @@ const { Profiler, act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createTestQueryClient, withQueryClient } = await import("#web/lib/query/test-client.ts");
 const { fixtureDetail, FIXTURE_NOW } = await import("../../../../../packages/core/test/fixtures/presale-pages/presale-fixtures.ts");
+const { inApp } = await import("../../../test/fixtures/presale-pages/sale-page.ts");
 const { SaleView } = await import("./SaleView");
 const { SaleAside } = await import("./SaleAside");
 hooks.deregister();
 
 const SECOND = 1_000;
+const HOUR = 3_600 * SECOND;
 
 /** Meridian (open), ending `endsInMs` after the fixture's clock. */
 function openSale(endsInMs: number): SocialPresaleDetail {
@@ -34,7 +36,8 @@ function openSale(endsInMs: number): SocialPresaleDetail {
   return { ...detail, presale: { ...detail.presale, end_ms: FIXTURE_NOW + endsInMs } };
 }
 
-async function mountSale(t: TestContext, detail: SocialPresaleDetail) {
+async function mountSale(t: TestContext, over: Partial<SocialPresaleDetail>) {
+  const detail = { ...fixtureDetail("mrdn"), ...over };
   t.mock.timers.enable({ apis: ["setInterval", "setTimeout", "Date"], now: FIXTURE_NOW });
   t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 503 }));
   draws.page = 0;
@@ -48,15 +51,17 @@ async function mountSale(t: TestContext, detail: SocialPresaleDetail) {
     client.clear();
     container.remove();
   });
-  await act(async () => root.render(withQueryClient(client, <>
+  await act(async () => root.render(withQueryClient(client, inApp(<>
     <SaleView detail={detail} nowMs={FIXTURE_NOW} viewerEntry={null} />
     <Profiler id="aside" onRender={(_id, phase) => { if (phase !== "mount") aside.updates += 1; }}>
       <SaleAside detail={detail} kit={null} nowMs={FIXTURE_NOW} />
     </Profiler>
-  </>)));
+  </>))));
   const pass = (ms: number) => act(async () => { t.mock.timers.tick(ms); });
   const text = (selector: string) => container.querySelector(selector)?.textContent ?? "";
-  return { aside, pass, text };
+  /** The first screen's two answers: may I buy, and until when. */
+  const says = () => [text(".answer h2"), text(".answer p")];
+  return { aside, pass, says, text };
 }
 
 test("on a quiet open sale, a second redraws the countdown and not the page", async (t) => {
@@ -64,11 +69,11 @@ test("on a quiet open sale, a second redraws the countdown and not the page", as
   const mounted = draws.page;
   // Its closed Details names its panel once, while the page is put together.
   const placed = page.aside.updates;
-  assert.equal(page.text("[data-raise-fact='Closes'] b"), "5m 30s left");
+  assert.equal(page.says()[1], "5m 30s left");
   const shown: string[] = [];
   for (let second = 1; second <= 10; second++) {
     await page.pass(SECOND);
-    shown.push(page.text("[data-raise-fact='Closes'] b"));
+    shown.push(page.says()[1]!);
   }
   assert.deepEqual(shown, [29, 28, 27, 26, 25, 24, 23, 22, 21, 20].map((second) => `5m ${second}s left`));
   t.diagnostic(`SaleView renders in 10 s: ${draws.page - mounted}; SaleAside commits: ${page.aside.updates - placed}`);
@@ -78,24 +83,35 @@ test("on a quiet open sale, a second redraws the countdown and not the page", as
 
 test("the page and its side box close within a second of the sale's end", async (t) => {
   const page = await mountSale(t, openSale(3 * SECOND));
-  const status = () => page.text(".sale-status");
   const box = () => page.text(".side-box h2");
-  assert.equal(status(), "Live");
-  assert.equal(box(), "Commit USDC");
+  assert.deepEqual([page.says(), box()], [["Anyone can buy", "0m 3s left"], "Buy MRDN"]);
   await page.pass(3 * SECOND - 1);
-  assert.equal(status(), "Live", "still open a moment before the end");
+  assert.equal(page.says()[0], "Anyone can buy", "still open a moment before the end");
   await page.pass(1);
-  assert.equal(status(), "Closed");
-  assert.equal(box(), "Did you back this sale?");
+  assert.deepEqual([page.says(), box()], [["Sale ended", "Checking the final total"], "Did you buy?"], "its read is from before the end, so a last buy may be missing");
   assert.doesNotMatch(page.text("[data-sale-page]"), / left/);
+});
+
+test("a list sale opens to everyone on the page by itself, in one redraw, at the moment its second phase comes", async (t) => {
+  const { presale, terms } = openSale(HOUR);
+  const list = { allowlisted: true, min_commitment_usd: null, min_commitment_atoms: null, wallet_cap_usd: null, wallet_cap_atoms: null };
+  const page = await mountSale(t, { presale: { ...presale, ...list }, terms: { ...terms!, eligibility: { kind: "allowlisted", wallets: 10_001 },
+    public_buy: { from_ms: FIXTURE_NOW + 3 * SECOND, min_atoms: "10000000", hard_cap_from_ms: null } } });
+  await page.pass(3 * SECOND - 1);
+  assert.deepEqual(page.says(), ["Allowlist first", "Opens to everyone in 0m 0s"]);
+  const before = draws.page;
+  await page.pass(1);
+  assert.deepEqual(page.says(), ["Anyone can buy", "59m 57s left"]);
+  assert.equal(draws.page - before, 1);
+  await page.pass(HOUR);
+  assert.equal(page.says()[0], "Sale ended", "the page still closes after its second phase");
 });
 
 test("an upcoming sale keeps waiting for the server after its start time passes", async (t) => {
   const detail = fixtureDetail("mrdn");
   const pending: SocialPresaleDetail = { ...detail, presale: { ...detail.presale, phase: "pending", start_ms: FIXTURE_NOW + 2 * SECOND, opened_ms: null } };
   const page = await mountSale(t, pending);
-  const before = page.text(".sale-status");
+  assert.deepEqual(page.says(), ["Opens soon", "For everyone"]);
   await page.pass(10 * SECOND);
-  assert.equal(page.text(".sale-status"), before);
-  assert.doesNotMatch(page.text(".side-box h2"), /Closed/);
+  assert.deepEqual(page.says(), ["Opens soon", "For everyone"]);
 });

@@ -17,13 +17,14 @@ export type WalletView = MoneyView | WalletPage;
 /** Where the open wallet shows: its own sheet or dialog, or (desktop) as a page inside the portfolio drawer. */
 export type WalletPlace = "sheet" | "drawer";
 
-type WalletState = Readonly<{ view: WalletView; place: WalletPlace }>;
+/** `alone`: opened on a page of its own, as from a payment, so closing it leaves no wallet sheet behind. */
+type WalletState = Readonly<{ view: WalletView; place: WalletPlace; alone: boolean }>;
 
-let state: WalletState = { view: null, place: "sheet" };
+let state: WalletState = { view: null, place: "sheet", alone: false };
 const listeners = new Set<() => void>();
 
 function set(next: WalletState) {
-  if (next.view === state.view && next.place === state.place) return;
+  if (next.view === state.view && next.place === state.place && next.alone === state.alone) return;
   state = next;
   for (const listener of listeners) listener();
 }
@@ -34,7 +35,7 @@ function subscribe(listener: () => void) {
 }
 
 const read = () => state;
-const CLOSED: WalletState = { view: null, place: "sheet" };
+const CLOSED: WalletState = { view: null, place: "sheet", alone: false };
 const readServer = (): WalletState => CLOSED;
 
 /**
@@ -42,17 +43,22 @@ const readServer = (): WalletState => CLOSED;
  * sheet or, with `place` "drawer", as a page inside the portfolio drawer. Signed out, it opens sign-in.
  */
 export function openWallet(page?: WalletPage, place: WalletPlace = "sheet"): void {
-  set({ view: page ?? "wallet", place });
+  set({ view: page ?? "wallet", place, alone: page !== undefined });
 }
 
-/** Shows another part of the open wallet, where it already is, or closes it (`null`). */
+/** Shows another part of the open wallet, where it already is, or closes it (`null`). A closing window keeps its header. */
 export function showWallet(next: WalletView): void {
-  set({ view: next, place: next === null ? "sheet" : state.place });
+  set(next === null ? CLOSED : { ...state, view: next });
+}
+
+/** Leaves the phone's flow sheet: back to the wallet sheet it came from, or to the page that opened it. */
+export function leaveFlow(): void {
+  showWallet(state.alone ? null : "wallet");
 }
 
 /** Close a wallet only if it still belongs to the surface that is closing. */
 export function closeWallet(place: WalletPlace): void {
-  if (state.place === place) set(CLOSED);
+  if (state.place === place) showWallet(null);
 }
 
 /** The open part of the wallet and where it shows. */

@@ -20,6 +20,8 @@ e2e/
   stub/trades.ts  wallet, quote, trade create, batch, curve-buy, sponsor (withdraw) and execute, settle, transfers
   stub/fullnode.ts  the Sui node the browser calls (gRPC-web): names, balances, coins, objects, simulate, execute
   home/*.spec.ts  one file per area
+  lib/orders.ts   openOrderService(): the limit and DCA service (Aftermath) answered in the spec
+  trade/orders.spec.ts  the Trade page with a wallet that signs: buy, sale, limit, cancel, DCA
 ```
 
 ## Start the stack

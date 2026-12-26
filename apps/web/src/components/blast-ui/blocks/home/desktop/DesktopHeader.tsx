@@ -188,7 +188,7 @@ function KeptBlastMode() {
   if (!on || here) return null;
   return <HoverTip belowQuote hint="Press to turn it off" say="Clicks trade on Home only">
     <KitButton aria-label="Turn off Blast mode" className={styles.kept} onClick={turnOffBlastMode} size="sm">
-      <BoltIcon />Blast mode
+      <BoltIcon /><span className={styles.keptWords}>Blast mode</span>
     </KitButton>
   </HoverTip>;
 }

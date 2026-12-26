@@ -29,7 +29,7 @@ export function MapDay({ first, last, day, failed, retry, pick }: Pick<MapDays, 
     retry();
   };
   return <div ref={row} className={styles.row}>
-    {failed && held === null && <p role="alert" className={styles.failed}>{date} couldn’t load <KitButton size="sm" variant="line" onClick={again}>Retry</KitButton></p>}
+    {failed && held === null && <p role="alert" className={styles.failed}>{date} couldn’t load <KitButton size="sm" variant="line" onClick={again}>Try again</KitButton></p>}
     <span className={styles.label} title={live ? undefined : `The end of ${label}`}>{live ? "Past days" : label}</span>
     <RangeSlider aria-label="Map date" aria-valuetext={live ? "Now" : `End of ${label}`} min={first} max={now} step={1} value={at}
       onFocus={() => focus(true)} onBlur={() => focus(false)} onPointerDown={event => press(event.pointerId)}

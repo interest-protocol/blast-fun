@@ -213,7 +213,7 @@ test("Follow coin retries a failed read, updates immediately, rolls back and cle
   </AppRouterContext></QueryProvider>;
   await act(async () => root.render(view("first")));
   const button = () => container.querySelector("button")!;
-  assert.equal(button().getAttribute("aria-label"), "Couldn’t load followed coins. Retry");
+  assert.equal(button().getAttribute("aria-label"), "Followed coins couldn’t load. Try again");
   await act(async () => button().click());
   assert.equal(writes, 0);
   assert.equal(button().getAttribute("aria-label"), "Follow $C");

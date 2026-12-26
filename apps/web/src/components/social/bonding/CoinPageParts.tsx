@@ -2,7 +2,7 @@
 
 import clsx from "clsx";
 import { UnderlineTabs } from "#web/components/blast-ui/kit/UnderlineTabs.tsx";
-import { Activity, Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { Activity, Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { WHOLE_MAP } from "#web/components/blast-ui/blocks/coin/map-view.ts";
 import { useMapLocation } from "./map-location.ts";
 import { GroupVisits } from "./GroupVisits.tsx";
@@ -45,18 +45,24 @@ export function CoinCover({ cover }: Readonly<{ cover: Readonly<{ url: string; w
   </a>;
 }
 
-export function Fact({ label, children, timing, linkHolders, note }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean; note?: string }>) {
+export function Fact({ label, children, timing, linkHolders, note, inHeader }: Readonly<{ label: string; children: ReactNode; timing?: NumberTiming; linkHolders?: boolean; note?: string; inHeader?: boolean }>) {
   const holders = linkHolders && label === "Holders" && typeof children === "string";
   const explained = note ?? (label === "Top 10" ? TOP10_NOTE : undefined);
   const ruled = label === TOP10_SERVICES_WORD;
   const name = explained ? <Explained note={explained} rule={ruled ? SERVICES_RULE : undefined}>{ruled ? STAT_WORD.top10 : label}</Explained> : label;
-  return <div data-market-fact={label} {...numberTiming(timing)}><dt>{name}</dt><dd>
+  return <div data-market-fact={label} data-in-header={inHeader || undefined} {...numberTiming(timing)}><dt>{name}</dt><dd>
     {holders ? <HoldersShortcut count={children} /> : children}
   </dd></div>;
 }
 
 /** One cell of the row: what it is called, what it reads, and when its number last moved. */
-export type MarketFact = Readonly<{ label: string; value: ReactNode; timing?: NumberTiming; /** What the label means, opened from it. */ note?: string }>;
+export type MarketFact = Readonly<{
+  label: string; value: ReactNode; timing?: NumberTiming;
+  /** What the label means, opened from it. */
+  note?: string;
+  /** A desktop coin header shows this one, so the row hides it there (`rowFacts`). */
+  inHeader?: boolean;
+}>;
 
 /** A fact whose figure has not arrived: the cell keeps its place without a number in it. */
 export const ABSENT = <><span aria-hidden="true">&mdash;</span><span className="sr">No figure</span></>;
@@ -76,7 +82,7 @@ export function MarketOverview({
    * the two screens cannot drift apart in how a figure is drawn -- only in which figures they show.
    */
   facts?: readonly MarketFact[];
-  /** The desktop header shows some of `facts` (`HEADER_FACT_LABELS`), so they leave the row. */
+  /** The desktop header shows some of `facts` (`HEADER_FACT_LABELS`), so the row hides them there. */
   inHeader?: boolean;
 }>) {
   const fdvLabel = fdv == null ? null : readableUsd(fdv);
@@ -95,11 +101,11 @@ export function MarketOverview({
   // read lands and the chart under it never moves. Only a cell this coin can never fill (`null`)
   // goes. The default row keeps dropping both, which is what a sale's row has always done with a
   // DEX it has no venue for, and what the screens built on it are written against.
-  const { cells, moved } = rowFacts(given ?? facts.filter(({ value }) => value != null), inHeader);
-  if (cells.length === 0) return null;
+  const cells = rowFacts(given ?? facts.filter(({ value }) => value != null), inHeader);
+  if (cells.every((fact) => fact.inHeader)) return null;
   return <section className={clsx(styles.card, styles.marketStats)} aria-label="Market overview" {...numberTiming(timing)}>
-    <dl className={styles.stats} data-moved-facts={moved}>
-      {cells.map(({ label, value, timing: factTiming, note }) => <Fact key={label} label={label} note={note} timing={factTiming} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
+    <dl className={styles.stats}>
+      {cells.map(({ value, ...fact }) => <Fact key={fact.label} {...fact} linkHolders={!!given}>{value ?? (given ? ABSENT : null)}</Fact>)}
     </dl>
   </section>;
 }
@@ -225,7 +231,7 @@ function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckSta
             ? <RecipientAddress address={address} label={name === "Dev" || name === "Launcher" ? name : undefined} />
             : name}{vested && " · vested"}</th><td>{tokens}</td><td>{share}</td></tr>)}</tbody>
       </table>}
-      {curve.incomplete && <p>Some launch terms are unavailable.</p>}
+      {curve.incomplete && <p>Some launch terms are missing.</p>}
     </CurveSplit>
   </div>;
 }
@@ -240,10 +246,12 @@ function CurveChecks({ curve, coinType }: Readonly<{ curve: NonNullable<CheckSta
  * the checks that have a figure.
  *
  * Top 10 leads across the panel with a bar of the supply under it, so how much the biggest wallets
- * hold reads before anything else.
+ * hold reads before anything else. A sale has no holders yet: its figures stand side by side, one row on a wide page.
  */
-export function ChecksPanel({ stats, coinType, linked }: Readonly<{
+export function ChecksPanel({ stats, surface = styles.card, coinType, linked }: Readonly<{
   stats: CheckStats;
+  /** The card of a page that does not draw a coin page's. */
+  surface?: string;
   /** The coin whose buyers new to Blast the last row reads; without it that row is not drawn. */
   coinType?: string;
   /**
@@ -260,17 +268,18 @@ export function ChecksPanel({ stats, coinType, linked }: Readonly<{
   if (!checks) return null;
   // The linked read polls while the card is in view, not only its row: a failed or uncovered read
   // draws no row, and a row that never mounts would never come into view to ask again.
-  return <section ref={linked?.rowRef} className={clsx(styles.card, styles.checks)} data-coin-surface="" aria-labelledby="coin-checks">
-    <h2 id="coin-checks" className={styles.riskTitle} data-state={level ?? undefined}>
+  return <section ref={linked?.rowRef} className={clsx(surface, styles.checks)} data-coin-surface="" data-sale-checks={checks.sale && ""} aria-labelledby="coin-checks">
+    {/* A sale's page says the level on the row that opens this. */}
+    <h2 id="coin-checks" className={checks.sale ? "sr-only" : styles.riskTitle} data-state={level ?? undefined}>
       {level ? RISK_WORD[level] + " risk" : "Risk"}
     </h2>
     {checks.curve && <CurveChecks curve={checks.curve} coinType={coinType} />}
     <dl ref={rowsRef} className={styles.checkRows}>
       {checks.rows.map(({ key, stat, state }) => <div key={key} data-state={state ?? "none"} data-check={key}>
-        <dt><CheckName name={checkLabel(key, stat)} note={checkNote(key, stat)} /></dt>
+        <dt><CheckName name={checkLabel(key, stat, checks.sale)} note={checkNote(key, stat, checks.sale)} /></dt>
         {/* Every row here has a figure: `coinChecks` leaves out a check nobody could answer. */}
         <dd><CheckValue text={stat.text} /><span className={styles.said}>{stat.say}</span></dd>
-        {key === "top10" && <dd className={styles.supplyCell}>
+        {key === "top10" && !checks.sale && <dd className={styles.supplyCell}>
           <SupplyBar bps={stat.value} wider={stats.top25?.value} state={state} />
           {stats.top25 && <Top25 stat={stats.top25} />}
         </dd>}
@@ -376,6 +385,8 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const { arrival } = location;
   const [arrived, setArrived] = useState(0);
   const mapNamed = Boolean(arrival.view && holderMap);
+  const listed = !coin || visited.has("trades"), served = !coin || defaultTab === "trades";
+  const requested = useMemo(() => ({ now: listed, served }), [listed, served]);
   function activate(key: ActivityTab) {
     if (coin) setVisited(previous => previous.has(key) ? previous : new Set(previous).add(key));
     setTab(key);
@@ -397,7 +408,7 @@ export function CoinTradingActivity({ trades, holders, holderMap, posts, top, ve
   const panels = {
     holders: holderMap ? <HoldersWithMap {...holderMap} active={tab === "holders"} location={location}>{holders}</HoldersWithMap> : holders,
     posts, top, vestings,
-    trades: <TradeListRequested value={!coin || visited.has("trades")}>{trades}</TradeListRequested>,
+    trades: <TradeListRequested value={requested}>{trades}</TradeListRequested>,
   };
   const tabs = ACTIVITY_TABS.filter(([key]) => key === "trades" || panels[key] != null);
   // The tab the address asked for is this visit's choice, saved before the last one or the route's default is put back.

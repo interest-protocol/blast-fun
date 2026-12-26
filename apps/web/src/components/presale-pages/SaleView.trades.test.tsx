@@ -365,7 +365,8 @@ async function mountSale(t: TestContext, answer: (path: string) => Response | Pr
     settle: () => act(async () => settleQueries(client)),
     panel: () => container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden])')?.textContent ?? "",
     filter: () => container.querySelector<HTMLButtonElement>('button[role="switch"]'),
-    button: (name: string) => [...container.querySelectorAll("button")].find((button) => button.textContent === name),
+    /** In the open panel: the hidden ones can have a button of the same name. */
+    button: (name: string) => [...container.querySelectorAll<HTMLButtonElement>('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) button')].find((button) => button.textContent === name),
     async emit(checkpoint: number, usd: string, actor = address) {
       await act(async () => socket.emit("presale", {
         type: "presale_trade", presale_id: ID, cursor: `${checkpoint}:0:4294967295:0`, kind: "trade_buy",
@@ -472,7 +473,8 @@ test("Try again after a failed first read keeps the switch while it reads", asyn
   again.focus();
   await act(async () => again.click());
   assert.ok(sale.filter(), "the switch stays while the read runs again");
-  assert.equal(document.activeElement, sale.filter(), "focus moves to the switch, not the page body");
+  // Compared here: a failed `equal` would print both whole trees and run out of memory.
+  assert.ok(document.activeElement === sale.filter(), "focus moves to the switch, not the page body");
   assert.match(sale.panel(), /Reading trades/, "the read holds its place under the switch");
   assert.match(sale.container.querySelector('section[aria-label="Trading activity"] [role="tabpanel"]:not([hidden]) [role="status"] .heldBody[aria-hidden="true"] [data-diagnostic]')?.getAttribute("data-diagnostic") ?? "", /Code: /,
     "the pending box keeps the failure's body, unseen, so the panel holds its height");

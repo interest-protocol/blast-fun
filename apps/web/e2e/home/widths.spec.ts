@@ -20,7 +20,7 @@ const PAGES = [
   ["Coin", `/coin/${encodeURIComponent(COINS.AUG!.coinType)}`, "board", "[data-coin-identity]"],
   ["Launch", "/launch", "reading", "button[aria-label^='Trading pair']"],
   ["Leaderboard", "/leaderboard", "reading", "h1:has-text('PnL Leaderboard')"],
-  ["Claims", "/claims", "board", "[aria-label='Creator rights'], h1:has-text('Claims')"],
+  ["Claims", "/claims", "board", "[aria-label='Creator rights'], [role=alert]:has-text('Your claims')"],
   ["Settings", "/settings", "reading", "text=Appearance"],
   ["Signals", "/notifications", "board", "[aria-label=Bonding] [data-item-index]"],
   ["Invites", "/invites", "board", "text=People you invited"],

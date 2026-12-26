@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { commitAmounts, commitRefusal } from "@blast/core/modules/social/commit/quote.ts";
+import { commitAmounts, commitRefusal, raiseIsFull } from "@blast/core/modules/social/commit/quote.ts";
 import type { SocialWallet } from "@blast/core/modules/social/contracts/coins.ts";
 import type { FeedItem } from "@blast/core/modules/social/contracts/items.ts";
 
@@ -106,6 +106,8 @@ test("§4: a USDC sale is quoted in dollars, and the reads' USD becomes the sale
     minCommitment: 10,
     walletCap: 25_000,
     allowlisted: false,
+    hardCapped: false,
+    remainingAtoms: "65779000000",
     raised: 184_221,
     target: 250_000,
     presalePrice: 0.000_556,
@@ -216,13 +218,21 @@ test("§4: the viewer's balances and own commitment come from the reads, in the 
   assert.deepEqual(walletCoin(wallet([{ ...coins[0]!, decimals: null }]), COMMIT_COIN_TYPES.USDC), { amount: 0, usdPrice: null });
 });
 
-test("a sale's two market caps read in dollars, and are unknown while its terms are unread", () => {
+test("a sale's two market caps read in dollars, whatever coin it raises, and are unknown while its terms are unread", () => {
   assert.deepEqual(saleMcaps(sale()), { entry: "$556K", launch: "$625K" });
+  assert.deepEqual(saleMcaps(suiRead()), { entry: "$760K", launch: "$855K" });
   assert.deepEqual(saleMcaps(sale({}, { terms: null })), { entry: null, launch: null });
 });
 
-test("R3-40: a SUI-quoted sale's dialog reads in SUI — market caps and the target a pending sale needs — with no price needed", () => {
-  assert.deepEqual(saleMcaps(suiRead()), { entry: "222K SUI", launch: "250K SUI" });
+test("without a price both market caps read in the sale's coin, never one in dollars beside one in SUI", () => {
+  const terms = suiRead().terms!;
+  assert.deepEqual(saleMcaps(suiRead({ terms: { ...terms, presale_price_usd: null, launch_price_usd: null } })), { entry: "222K SUI", launch: "250K SUI" });
+  assert.deepEqual(saleMcaps(suiRead({ terms: { ...terms, launch_price_usd: null } })), { entry: "222K SUI", launch: "250K SUI" });
+  // A launch price nobody knows is unknown in both: the entry keeps its dollars.
+  assert.deepEqual(saleMcaps(suiRead({ terms: { ...terms, launch_price_usd: null, launch_price_quote: null } })), { entry: "$760K", launch: null });
+});
+
+test("R3-40: the target a pending SUI-quoted sale needs reads in SUI, with no price needed", () => {
   assert.match(saleDialogLine(sale({ phase: "pending", quote_type: "0x0000000000000000000000000000000000000000000000000000000000000002::sui::SUI", quote_symbol: "SUI", quote_decimals: 9, target_atoms: "100000000000000" }), START), /Needs 100,000 SUI to succeed\./);
 });
 
@@ -237,6 +247,7 @@ test("§11: each lifecycle's line is the reference's words", () => {
   assert.equal(saleDialogLine(sale({ phase: "trading", multiple: "4.2000" }), now), "Trading on Cetus at 4.2× the presale price.");
   assert.equal(saleDialogLine(sale({ phase: "trading", multiple: null }), now), "Trading on Cetus.");
   assert.equal(saleDialogLine(sale({ phase: "cancelled" }), now), "The target was missed, so everyone can claim a full refund.");
+  assert.equal(saleDialogLine(sale({ phase: "cancelled", raised_atoms: sale().presale.target_atoms }), now), "The sale was cancelled, so everyone can claim a full refund.");
   // `closed` is this app's phase, which the reference has no state for.
   assert.equal(saleDialogLine(sale({ phase: "closed" }), now), "It closed. Blast is settling it on Sui; claims open once it has.");
 });
@@ -318,6 +329,29 @@ test("an open dialog drops the leaf cap on day five and uses the public minimum"
   assert.equal(opened.viewer.allowlist, null);
   assert.deepEqual(opened.blockers, ["wallet_missing"]);
   assert.equal(commitFactsAt(opened, from_ms + 1), opened);
+});
+
+test("a sale is capped from its own moment, with or without a phase for everyone", () => {
+  const from = START + 1_000;
+  const full = sale({ raised_atoms: "250000000000" });
+  const capped = (terms: Partial<NonNullable<CommitSaleRead["terms"]>>, nowMs: number, over: Partial<CommitSaleRead["presale"]> = {}) => {
+    const read = commitSaleOf({ ...full, presale: { ...full.presale, ...over }, terms: { ...full.terms!, ...terms } }, { suiUsd: null }, nowMs)!;
+    return [read.hardCapped, raiseIsFull(read)];
+  };
+  assert.deepEqual([capped({ hard_cap_from_ms: from }, from - 1), capped({ hard_cap_from_ms: from }, from)], [[false, false], [true, true]]);
+  assert.deepEqual(capped({ hard_cap_from_ms: from }, from, { allowlisted: true, raised_atoms: "249999999999" }), [true, false], "one atom left");
+  assert.deepEqual(capped({ public_buy: { from_ms: from + 9, min_atoms: "1", hard_cap_from_ms: from } }, from), [true, true], "a server that says it only in the public phase");
+  assert.deepEqual(capped({}, from), [false, false]);
+
+  // An open form turns at that moment, and keeps the wallet's place on the list.
+  const detail = { ...full, presale: { ...full.presale, allowlisted: true }, terms: { ...full.terms!, hard_cap_from_ms: from } };
+  const allowlist = { on: true, cap: 25 };
+  const before = commitSaleOf(detail, { suiUsd: null }, from - 1)!;
+  const cached = { detail, sale: before, wallet: null, proof: null, viewer: commitViewerOf({ wallet: null, sale: before, entry: null, allowlist }), blockers: [] };
+  assert.equal(commitFactsAt(cached, from - 1), cached);
+  const turned = commitFactsAt(cached, from);
+  assert.deepEqual([raiseIsFull(turned.sale!), turned.sale!.allowlisted, turned.viewer.allowlist], [true, true, allowlist]);
+  assert.equal(commitFactsAt(turned, from + 1), turned);
 });
 
 test("a full wallet can commit again when the eligible-only cap lifts", () => {

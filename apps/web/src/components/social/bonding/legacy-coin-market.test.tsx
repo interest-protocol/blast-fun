@@ -739,7 +739,7 @@ test("the shared tape keeps canonical fills and quietly recovers a pinned fill b
   const activityTab = (name: string) => [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(tab => tab.textContent === name)!;
   await act(async () => activityTab("Top traders").click());
   const ranking = container.querySelector('[data-activity-panel="top"]');
-  assert.match(ranking?.textContent ?? "", /Traders unavailable/);
+  assert.match(ranking?.textContent ?? "", /Traders couldn’t load/);
   const retryTraders = [...ranking!.querySelectorAll("button")].find(button => button.textContent === "Try again");
   assert.ok(retryTraders);
   refuseGapRead = false;
@@ -942,7 +942,7 @@ test("a listed coin's desktop header names its volume and holders once, and no h
     const header = labels("[data-header-facts]");
     assert.deepEqual(header, ["24h volume", "Holders"]);
     assert.match(container.querySelector("[data-header-facts]")!.textContent!, /24h volume\$443.*Holders3,263/);
-    assert.deepEqual(labels('[aria-label="Market overview"]').filter((label) => header.includes(label)), [], "the row under the chart does not repeat them");
+    assert.deepEqual(labels('[aria-label="Market overview"] [data-in-header]'), header, "the row under the chart hides them on a desktop");
     await act(async () => root.unmount());
     client.clear();
   }

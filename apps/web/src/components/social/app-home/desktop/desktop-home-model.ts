@@ -131,9 +131,9 @@ export function passesTabFilter(filter: TabFilter, figures: RangeFigures): boole
   return true;
 }
 
-/** A tab's list: the rows shown first, and how many each growth adds (the board's). */
+/** A tab's list: the rows shown first, and how many each growth adds. All three lanes grow at once: two rows each fit one picture's work. */
 export const SHOW_MORE = {
-  launches: { first: 9, step: 4 },
+  launches: { first: 9, step: 2 },
   trending: { first: HOME_TRENDING_SEED_QUERY.limit, step: 10 },
 } as const satisfies Readonly<Record<string, Readonly<{ first: number; step: number }>>>;
 

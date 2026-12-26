@@ -252,6 +252,39 @@ test("a trade behind a wallet window left open is not sent after 45 seconds, and
   await before;
 });
 
+test("a trade stopped with Escape while it waits for the one before ends at once, unbuilt and without an error sound", async () => {
+  const open = Promise.withResolvers<void>();
+  const before = inTurn(ADDRESS, [FIXTURE_USDC], () => open.promise);
+  const h = setup({ fee: "sponsored", create: () => assert.fail("nothing is built") });
+  const press = new AbortController();
+  const waiting = sendTrade({ ...h.deps, press }, { quote: buyQuote("blast"), coins: COINS_BUY });
+  for (let turn = 0; turn < 50; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+  press.abort();
+  const end = await Promise.race([waiting, new Promise<null>((resolve) => { setTimeout(resolve, 1_000, null); })]);
+  open.resolve();
+  assert.equal(end?.status === "refused" && end.code, "rejected");
+  await before;
+  const stoppedEarly = await sendTrade({ ...h.deps, press }, { quote: buyQuote("blast"), coins: COINS_BUY });
+  assert.equal(stoppedEarly.status === "refused" && stoppedEarly.code, "rejected", "stopped before it stood in line");
+  assert.deepEqual([h.calls, h.signed, h.played], [[], [], []]);
+});
+
+test("a trade stopped with Escape while its fee was worked out is not asked for the fee", async () => {
+  const press = new AbortController();
+  const h = setup({ fee: "sponsored", create: () => { press.abort(); return { status: 409, body: { error: { code: "sponsorship_unavailable", message: "x", fee_mist: "3120000" } } }; } });
+  const stopped = await sendTrade({ ...h.deps, press }, { quote: buyQuote("blast"), coins: COINS_BUY });
+  assert.equal(stopped.status === "refused" && stopped.code, "rejected");
+  assert.deepEqual([h.signed, h.played], [[], []]);
+});
+
+test("Escape came too late for a trade that was sent: when its check breaks, nobody says that nothing was sent", async () => {
+  const press = new AbortController();
+  const h = setup({ fee: "sponsored", create: () => assert.fail("the trade is there already") });
+  const lost = new Error("connection lost");
+  const flow = async () => ({ runTrade: async () => { press.abort(); throw lost; } });
+  await assert.rejects(sendTrade({ ...h.deps, press, flow }, { quote: buyQuote("blast"), coins: COINS_BUY }), lost);
+});
+
 test("a trade whose person signed out or changed wallet while it waited is not built", async () => {
   const landed = Promise.withResolvers<void>();
   const before = inTurn(ADDRESS, [FIXTURE_USDC], () => landed.promise);

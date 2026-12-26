@@ -41,6 +41,8 @@
 /* What a panel moves as it opens never holds the page's scroll. */
 .settings, .rows { overflow-anchor: none; }
 
+.note { margin: 0; padding-inline: var(--amount-inset); color: var(--muted); font-size: .875rem; line-height: 1.25rem; text-wrap: pretty; }
+
 .facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--blast-space-1); margin: 0; padding-inline: var(--amount-inset); font-size: .8125rem; line-height: 1.25rem; }
 /* One line a row, always. Only a coin's own name can be too long for it, and that alone is cut. */
 .facts > div { display: flex; justify-content: space-between; column-gap: var(--blast-space-3); min-block-size: 1.5rem; align-items: center; }

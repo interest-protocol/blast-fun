@@ -1,6 +1,6 @@
 "use client";
 
-import { ActivityTabs, walletSections } from "#web/app/(app)/(social)/crew/_profile/ActivityTabs.tsx";
+import { ActivityTabs } from "#web/app/(app)/(social)/crew/_profile/ActivityTabs.tsx";
 import { TradesFrame } from "#web/app/(app)/(social)/crew/_profile/ProfileTrades.tsx";
 import { ProfileBoard, ProfileIdentity } from "#web/components/blast-ui/blocks/profile/ProfileBoard.tsx";
 import { ProfileRecordCard } from "#web/components/blast-ui/blocks/profile/ProfileRecordCard.tsx";
@@ -27,7 +27,7 @@ export default function WalletLoading() {
     />}>
       <div className={styles.overview}>
         <ProfileRecordCard hidden={false} period={month} pnl={loading} />
-        <ActivityTabs label="Wallet sections" tabs={walletSections} section="trades" select={() => {}}><TradesFrame pending /></ActivityTabs>
+        <ActivityTabs wallet section="trades" select={() => {}}><TradesFrame pending /></ActivityTabs>
       </div>
     </ProfileBoard>
   </>;

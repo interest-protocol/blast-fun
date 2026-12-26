@@ -49,7 +49,7 @@ test("a failed presale price read retries into a confirmed empty period without 
   await until(() => container.querySelector('[role="alert"]') !== null);
   assert.match(container.querySelector('[role="alert"]')?.textContent ?? "", /Price history couldn’t load/);
   assert.doesNotMatch(container.textContent!, /0\.00%/);
-  const retry = container.querySelector<HTMLButtonElement>('[aria-label="Retry price history"]');
+  const retry = container.querySelector<HTMLButtonElement>('[aria-label="Try again to load price history"]');
   assert.ok(retry);
   failed = false;
   await act(async () => retry.click());
@@ -93,14 +93,14 @@ for (const outcome of ["success", "error"] as const) {
     assert.equal(container.querySelector('[aria-label="Loading price history"]'), null);
     assert.match(container.textContent!, /Price—/);
     await act(async () => { pending[0]!(new Response(null, { status: 503 })); await settleQueries(client); });
-    const retry = container.querySelector<HTMLButtonElement>('[aria-label="Retry price history"]');
+    const retry = container.querySelector<HTMLButtonElement>('[aria-label="Try again to load price history"]');
     assert.ok(retry);
     await act(async () => { retry.click(); await tick(); });
     const busy = container.querySelector<HTMLButtonElement>('[aria-busy="true"]');
     assert.ok(busy, "a retry with cached data exposes pending feedback");
-    assert.equal(busy.getAttribute("aria-label"), "Retrying price history");
+    assert.equal(busy.getAttribute("aria-label"), "Loading price history");
     assert.equal(busy.getAttribute("aria-disabled"), "true");
-    assert.ok(busy.querySelector('[role="status"][aria-label="Retrying price history"]'));
+    assert.ok(busy.querySelector('[role="status"][aria-label="Loading price history"]'));
     await act(async () => { busy.click(); busy.click(); await tick(); });
     assert.equal(pending.length, 2, "busy activation cannot restart the held retry");
     await act(async () => {
@@ -112,7 +112,7 @@ for (const outcome of ["success", "error"] as const) {
       assert.equal(container.querySelector('[role="alert"]'), null);
       assert.equal(container.querySelector('[data-price-history]')?.getAttribute("data-price-history"), "available");
     } else {
-      const settled = container.querySelector<HTMLButtonElement>('[aria-label="Retry price history"]');
+      const settled = container.querySelector<HTMLButtonElement>('[aria-label="Try again to load price history"]');
       assert.ok(settled);
       assert.equal(settled.disabled, false);
       assert.match(container.querySelector('[role="alert"]')!.textContent!, /Price history couldn’t load/);
