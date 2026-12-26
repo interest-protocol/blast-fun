@@ -59,8 +59,12 @@ export function SellAllExample({ phone, onBack = noop, state }: Readonly<{ phone
   const picked = [...HELD, ...KEPT].filter(({ symbol }) => picks.has(symbol));
   const total = picked.reduce((sum, held) => sum + brings(held), 0);
   const pick = (keys: readonly string[], on: boolean) => setPicks((now) => {
-    const rest = [...now].filter((each) => !keys.includes(each));
-    return new Set(on ? [...rest, ...keys] : rest);
+    const next = new Set(now);
+    for (const key of keys) {
+      if (on) next.add(key);
+      else next.delete(key);
+    }
+    return next;
   });
   return (
     <>
