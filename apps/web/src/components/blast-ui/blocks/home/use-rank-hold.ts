@@ -40,6 +40,8 @@ const touchFirst = {
   server: () => false,
 };
 
+export const useTouchScreen = () => useSyncExternalStore(touchFirst.subscribe, touchFirst.get, touchFirst.server);
+
 /** What a still list keeps back until its reader asks for it: new coins, or only a new order (none). */
 export type RankNews<T> = Readonly<{ waiting: readonly T[]; show: () => void }>;
 
@@ -65,14 +67,14 @@ function useStillRows<T>(rows: readonly T[], keyOf: (row: T) => string, group: s
   }
   const last = new Set(kept?.map(keyOf));
   const end = rows.findLastIndex((row) => last.has(keyOf(row)));
-  // A touch list with none of its coins left has no place to keep.
-  const before = kept && !(waits && end < 0) ? kept : start;
+  const before = kept ?? start;
   const known = new Set(before.map(keyOf));
   const fresh = rows.filter((row) => !known.has(keyOf(row)));
-  const waiting = waits ? rows.slice(0, end + 1).filter((row) => !known.has(keyOf(row))) : [];
+  // With none of its coins left, a touch list has no last known row: every new coin waits.
+  const waiting = waits ? rows.slice(0, kept && end < 0 ? undefined : end + 1).filter((row) => !known.has(keyOf(row))) : [];
   const joining = fresh.slice(waiting.length);
   const order = [...before, ...joining];
-  if (before !== kept || joining.length) setHeld({ group, rows: order });
+  if (!kept || joining.length) setHeld({ group, rows: order });
   const live = new Map(rows.map((row) => [keyOf(row), row]));
   const news: RankNews<T> | null = waits && (waiting.length || !sameOrder(before, rows, keyOf)) ? { waiting, show: () => setHeld(null) } : null;
   return {
@@ -85,7 +87,7 @@ function useStillRows<T>(rows: readonly T[], keyOf: (row: T) => string, group: s
 /** `shown` is false for a list off screen (a phone lane beside the open one), which has nothing to press. */
 export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, group: string, shown = true) {
   const still = use(BuyModeFaces) !== null;
-  const touchScreen = useSyncExternalStore(touchFirst.subscribe, touchFirst.get, touchFirst.server);
+  const touchScreen = useTouchScreen();
   // A laptop or tablet with both: the list follows whichever was used last.
   const [finger, setFinger] = useState<boolean | null>(null);
   const touch = (finger ?? touchScreen) && shown;
@@ -109,10 +111,10 @@ export function useRankHold<T>(rows: readonly T[], keyOf: (row: T) => string, gr
     }
     if (active.focus && !active.focus.element.contains(document.activeElement)) update("focus", null);
   });
-  // On touch every place is held, so there is no single one to pin.
-  const pinned = !touch && slot?.group === group ? slot : null;
+  const pinned = slot?.group === group ? slot : null;
   const ordered = orderedRows(rows, keyOf, pinned);
-  const start = touch ? (rows.length ? rows : null) : still && pinned ? ordered.rows : null;
+  // Touch starts from the places on screen, so the first press after a mouse moves nothing either.
+  const start = (touch ? rows.length > 0 : still && pinned) ? ordered.rows : null;
   const list = useStillRows(rows, keyOf, group, start, touch) ?? { ...ordered, news: null };
   const endPress = () => {
     if (!interaction.current.press) return;
