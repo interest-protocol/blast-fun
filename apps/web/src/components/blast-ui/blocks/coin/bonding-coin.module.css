@@ -316,7 +316,7 @@
 .stats > div { padding: 1rem; border-radius: var(--rd-l); background: var(--raised); min-width: 0; }
 .stats dt, .facts dt { font-size: .75rem; color: var(--muted); }
 .stats dd { overflow-wrap: anywhere; margin: .5rem 0 0; font-size: 1.0625rem; font-weight: 600; }
-.facts { margin: 0; display: grid; gap: .75rem; }
+.facts { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
 .facts > div { display: flex; justify-content: space-between; align-items: center; gap: .75rem; }
 .facts dd { margin: 0; text-align: right; font-size: .8125rem; font-weight: 550; overflow-wrap: anywhere; }
 .detailPanel > .card { padding: 1rem 0 0; }
@@ -2083,7 +2083,8 @@
 .supplyAmount { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 /* Total burned: the amount, then its share of the initial supply in a quieter voice. */
 .burnedFigure { display: inline-flex; align-items: baseline; gap: .5rem; min-inline-size: 0; max-inline-size: 100%; }
-.burnedShare { color: var(--muted); font-weight: 500; white-space: nowrap; }
+.burnedFigure > button { min-inline-size: 0; }
+.burnedShare { flex: none; color: var(--muted); font-weight: 500; white-space: nowrap; }
 .burnedIcon { inline-size: 1em; block-size: 1em; flex: none; align-self: center; margin-inline-end: -.125rem; }
 .detailPanel .facts dd > button { max-inline-size: 100%; }
 
