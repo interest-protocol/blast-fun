@@ -261,10 +261,10 @@ function usePair({ request, held, known, active, amounts, onPair, ...trader }: P
     kept(pair)?.write(pair.pay, next);
   };
   /** `opens`: the amount is the board's, not the trader's. */
-  const changePair = (next: SwapPair, amount: TradeAmount, opens = suggested && amount === field) => {
+  const changePair = (next: SwapPair, amount: TradeAmount, opens?: boolean) => {
     setPair(next);
     showField(amount);
-    setSuggested(opens);
+    setSuggested(opens ?? (suggested && amount === field));
     kept(next)?.write(next.pay, amount);
     onPair?.(next);
   };
