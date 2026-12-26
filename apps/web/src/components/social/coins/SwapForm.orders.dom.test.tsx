@@ -1100,10 +1100,10 @@ test("a swap is not sent for an order whose price is old", async (t) => {
   assert.match(alert, /^Market cap is now/);
 });
 
-test("a price that moves while the swap lands stops the order, and says what the swap left in the wallet", async (t) => {
-  const { signed, toasts, alert } = await routed(t, "Limit", "39000000n", () => { onChain = 1_280_000; }, () => assert.fail("no order"));
+for (const [what, cap, words] of [["moves", 1_280_000, /^Market cap is now/], ["cannot be read", null, /^Couldn’t check the price/]] as const) test(`a price that ${what} once the swap has landed stops the order, and says what the swap left in the wallet`, async (t) => {
+  const { signed, toasts, alert } = await routed(t, "Limit", "39000000n", () => { onChain = cap; }, () => assert.fail("no order"));
   assert.deepEqual([signed.length, toasts], [1, ["Second transaction failed: order not placed"]]);
-  assert.match(alert, /^Market cap is now/);
+  assert.match(alert, words);
 });
 
 /** A DCA's switch to stay within a market cap: without one it signs no price. */
