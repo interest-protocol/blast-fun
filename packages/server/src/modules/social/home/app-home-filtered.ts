@@ -122,7 +122,7 @@ export function appHomeColumns(
     lastTradeMs: lastTrades?.get(candidate.coinType) ?? null,
   }, bounds.clockMs));
   return {
-    new: appHomeNewRows(lanes.new.toSorted(compareNewProgress), isSale),
+    new: appHomeNewRows(lanes.new.toSorted(compareNewProgress), isSale, ({ launchedMs }) => launchedMs),
     graduating: appHomeLaneRows(lanes.graduating.toSorted(compareBondingProgress), isSale),
     graduated: selectHomeDiscoverPage({ ...bases.all, candidates: lanes.graduated }, {
       ...HOME_DEFAULT_QUERY, window, stage: "graduated", sort: "relevant", limit: APP_HOME_COLUMN_ROWS, page: 1,
