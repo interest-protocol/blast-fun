@@ -147,6 +147,8 @@
 /* One width, so a name that arrives moves nothing. */
 .groupCard { box-sizing: border-box; inline-size: 21rem; max-inline-size: var(--available-width, 100dvw); }
 .cardPeople {
+  /* As wide as the card, so a long name gives way to the dollars. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0;
   /* Room for a control's hover fill and focus ring, which reach past the text's edge. */
   margin-inline: -.5rem;
