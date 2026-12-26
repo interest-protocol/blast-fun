@@ -69,6 +69,7 @@ import { CHART_INTERVALS, CHART_RANGES, LIVE_CHART_CONTROLS, fitControls, interv
 import { useChartClock } from "./use-chart-clock.ts";
 import styles from "./Chart.module.css";
 import { useFollowedTraders } from "#web/components/charts/kline/followed-traders.ts";
+import { ChartFirstMarks, useFirstMarksOnce } from "#web/components/charts/kline/first-marks.ts";
 import { ChartHeardTrades, ChartTradesFrom, useHeardTrades, type TradesFrom } from "#web/components/charts/kline/sized-trades.ts";
 import { ChartPeopleTrades } from "#web/components/charts/kline/chart-people-trades.ts";
 import klineStyles from "#web/components/charts/kline/KLineCoinChart.module.css";
@@ -836,9 +837,10 @@ function ChartStudies({ view, visible, children }: Readonly<{ view: ChartViewCon
     memeDecimals: source.memeDecimals, quoteDecimals: source.quoteDecimals, marketCap: view.marketCap });
   const groups = levels?.result?.levels;
   const heard = useHeardTrades(from);
-  return <LevelControls value={levels}><ChartTradesFrom value={from}><ChartHeardTrades value={heard}>
+  const firstMarks = useFirstMarksOnce();
+  return <LevelControls value={levels}><ChartTradesFrom value={from}><ChartHeardTrades value={heard}><ChartFirstMarks value={firstMarks}>
     <ChartLevels value={visible && groups?.length ? groups : null}>{children}</ChartLevels>
-  </ChartHeardTrades></ChartTradesFrom></LevelControls>;
+  </ChartFirstMarks></ChartHeardTrades></ChartTradesFrom></LevelControls>;
 }
 
 function useChartTraders(keepContext: boolean) {

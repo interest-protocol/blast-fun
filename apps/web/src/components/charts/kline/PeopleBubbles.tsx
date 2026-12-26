@@ -33,6 +33,7 @@ import { WALLET_LABELS } from "#web/components/launchpad/activity/wallet-labels.
 import { useLaunchWallet, useWalletSellReturns, useWalletTrades } from "#web/components/launchpad/activity/wallet-trades.tsx";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import type { Bar } from "./kline-model.ts";
+import { useFirstMarksWait } from "./first-marks.ts";
 import { edgePriceBoxes, includeCreatorTrades, isOwnTrade, barPeople, DEV_PIN, devPinTop, pinFloor, layoutBubbles, MOST_MARKS, mousePress, personIdentity, personTrades, bubbleProfile, currentRows, unnamedFaces, rememberProfiles, tradeTotals, tradeUsd, traderKey, type BarSpan, type Bubble, type LegendBox, type Person, type PersonTrade, type SeenProfile } from "./people-bubbles.ts";
 import { followedAsks, followedTrader, useAskFollowed, useFollowedNames, useFollowedTraders } from "./followed-traders.ts";
 import { useOwnTrader, useWithOwnTrades } from "./own-chart-trades.ts";
@@ -87,7 +88,7 @@ async function loadCreatorTrades(coin: string, signal: AbortSignal) {
 const creatorSignals = (on: boolean, history: Readonly<{ signals?: DevEvents }> | null | undefined) => on ? history?.signals ?? NO_EVENTS : NO_EVENTS;
 
 function useCreatorHistory(coin: string | null) {
-  const { data, isStale, refetch } = useQuery({
+  const { data, isLoading, isStale, refetch } = useQuery({
     queryKey: [...queryKeys.home.all, "creator-trades", coin],
     enabled: !!coin,
     queryFn: ({ signal }) => loadCreatorTrades(coin!, signal),
@@ -98,7 +99,7 @@ function useCreatorHistory(coin: string | null) {
     retry: false,
   }, useAppQueryClient());
   useRereadAfterGap(coin, isStale, refetch);
-  return data;
+  return { history: data, reading: isLoading };
 }
 
 /** Tells whether someone the viewer follows made a trade, by the names answered so far, and asks for the ones still missing once no earlier trade is on its way (`waiting`). */
@@ -107,7 +108,8 @@ function useFollowedTrades(following: boolean, wallets: ReturnType<typeof useFol
   const seen = useSeenTraderProfiles(following);
   const asks = useMemo(() => following && !waiting ? followedAsks(recent, followed, seen) : [], [following, waiting, recent, followed, seen]);
   useAskFollowed(asks);
-  return useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, seen) !== null, [following, followed, seen]);
+  const isFollowed = useCallback((trade: PersonTrade) => following && followedTrader(trade, followed, seen) !== null, [following, followed, seen]);
+  return { isFollowed, asking: asks.length > 0 };
 }
 
 /** Whether the layer a trade belongs to is on: the viewer's own first, then people they follow, the dev, and everyone. */
@@ -119,7 +121,7 @@ function layerShown(trade: PersonTrade, mine: boolean, followed: boolean, on: Re
 /**
  * The eligible trades: each layer the viewer switched on (every trader, the people they follow, dev trades, their own trades), cut to the
  * size filter. `hidden`: the filter left some off. `unsized`: it kept some whose size nobody knows. `sinceMs`: where
- * the wallet bubbles begin (`useWiderTrades`).
+ * the wallet bubbles begin (`useWiderTrades`). `held`: the coin's first marks wait to show at once (`useFirstMarksWait`).
  */
 export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: CandleInterval | undefined, coinTrades: readonly PersonTrade[] | null, quoteDecimals: number | null, quoteUsd: string | null) {
   const activity = useWalletTrades();
@@ -132,7 +134,7 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   const following = followed.size > 0;
   const wider = enabled || following;
   const min = useContext(MinTrade).value;
-  const history = useCreatorHistory(showDev ? launch : null);
+  const { history, reading: readingCreator } = useCreatorHistory(showDev ? launch : null);
   const { wallets: own, profile } = useOwnTrader();
   const callsign = profile?.callsign;
   const mine = showOwn && own.size > 0;
@@ -146,9 +148,10 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
     return personTrades(activity, deployer, quoteDecimals, quoteUsd);
   }, [activity, heard, pools, deployer, quoteDecimals, quoteUsd, any, coinTrades]);
   const { trades: wide, sinceMs, waiting } = useWiderTrades(coinTrades ?? tape, min, wider, { decimals: quoteDecimals, usd: quoteUsd });
-  const recent = useWithOwnTrades(wide, coinTrades !== null, mine);
+  const { trades: recent, reading: readingOwn } = useWithOwnTrades(wide, coinTrades !== null, mine);
   const kept = useContext(CreatorMarks);
-  const isFollowed = useFollowedTrades(following, followed, recent, waiting);
+  const { isFollowed, asking } = useFollowedTrades(following, followed, recent, waiting);
+  const held = useFirstMarksWait((coinTrades ?? activity).length, waiting || readingCreator || readingOwn || asking);
   const sized = useMemo(() => {
     if (!any) return null;
     const merged = coinTrades ? recent : includeCreatorTrades(recent, history?.trades, deployer, kept);
@@ -157,14 +160,14 @@ export function useBarPeople(enabled: boolean, bars: readonly Bar[], interval: C
   }, [any, enabled, showDev, showOwn, isFollowed, coinTrades, recent, deployer, history, kept, min, own, callsign]);
   const signals = creatorSignals(showDev && !!launch, history);
   const people = useMemo(() => sized ? barPeople(sized.shown, bars, own, callsign, interval, isFollowed) : NO_PEOPLE, [sized, bars, own, callsign, interval, isFollowed]);
-  return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, hasMarkers: people.length > 0 || signals.length > 0 };
+  return { people, signals, hidden: sized?.hidden ?? false, unsized: sized?.unsized ?? false, sinceMs, held, hasMarkers: people.length > 0 || signals.length > 0 };
 }
 
 /**
  * The chart shares activity and identity reads with the tape. Launch charts keep up to 200 recent
  * creator trades visible even when the wider Traders overlay is off.
  */
-export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, keyNames = NO_KEY_NAMES, tagAt = null, priceHeight, interval, allVenues, subscribePriceRange, arriving, topInset = 0 }: Readonly<{
+export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS, keyNames = NO_KEY_NAMES, tagAt = null, priceHeight, interval, allVenues, subscribePriceRange, arriving, topInset = 0, held = false }: Readonly<{
   chart: RefObject<Chart | null>;
   people: readonly Person[];
   signalStore?: SignalStore;
@@ -182,6 +185,8 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
   arriving: () => Bar | null;
   /** Px at the top of the price pane that bubbles keep clear of. */
   topInset?: number;
+  /** Laid out but not shown yet: their names are asked for meanwhile. */
+  held?: boolean;
 }>) {
   const seen = useSeenTraderProfiles(!allVenues);
   const { profile: ownProfile } = useOwnTrader();
@@ -194,7 +199,7 @@ export function PeopleBubbles({ chart, signalStore, people, signals = NO_EVENTS,
     return bubbleProfile(person, seen, ownProfile);
   }, [allVenues, ownProfile, seen]);
   const askNames = useFaceNames(bubbles, seen, !allVenues);
-  return <div ref={layer} className={styles.layer}>
+  return <div ref={layer} className={styles.layer} data-held={held || undefined}>
     {/* Each dev event's pin sits on its candle's column at the foot of the plot; the list is the legend over the floor's left. */}
     {pins.map(pin => <span key={pin.x} className={styles.devPin} aria-hidden="true"
       style={hydrated ? { left: pin.x, top: pin.y } : undefined}>{pin.vest ? <WalletConceptIcon concept="vested" /> : "↗"}</span>)}

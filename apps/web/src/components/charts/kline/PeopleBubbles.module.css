@@ -3,6 +3,7 @@
 
 /* Fills the plot over the canvas; only the bubbles take the pointer, so the chart still pans and zooms. */
 .layer { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.layer[data-held] { visibility: hidden; }
 
 .bubble {
   min-inline-size: 0;
