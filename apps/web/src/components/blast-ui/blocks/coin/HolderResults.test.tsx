@@ -50,6 +50,9 @@ test("a Blast coin that nobody holds says only that, as its map does", () => {
   const held = draw({ balance: 1_000n, decimals: 0, share: 500 });
   assert.match(held, /Dev holding.*1K/);
   assert.doesNotMatch(held, /No holders/);
+  const accounts = renderToStaticMarkup(<HolderResults launched data={none} launcher={{ ...dev, balance: 30n, decimals: 0, share: 160 }} isError={false} isPending={false}
+    mode={{ accounts: true, setAccounts: () => {} }} retry={undefined} />);
+  assert.match(accounts, /Launcher holding.*>30<.*Wallets/, "a launcher who holds some stays, and so does the way back from Accounts");
 });
 
 test("the dev's line keeps its place whether the balance is unknown, held or sold", () => {

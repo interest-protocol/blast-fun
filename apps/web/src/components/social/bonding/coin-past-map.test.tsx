@@ -226,6 +226,12 @@ test("a closed group takes focus back once, and new figures leave it where the r
   await act(async () => slider()!.focus());
   await render(screen(NOW_MS + 15_000));
   assert.ok(document.activeElement === slider(), "a live update takes no focus");
+  await render(<LinkedHolders links={{ ...grouped(NOW_MS, []), holders: [] }} units={units} updatedAt={NOW_MS}
+    days={{ first: LAST - 9, last: LAST, day: null, choose: () => {}, links: null, pending: false, failed: false, retry: () => {} }} />);
+  assert.equal(row(), null);
+  await render(screen(NOW_MS + 30_000));
+  assert.ok(row());
+  assert.ok(document.activeElement !== row(), "nor does the list that comes back after an empty day");
 });
 
 test("one finger holds the slider, and a drag cut short leaves it working", async t => {

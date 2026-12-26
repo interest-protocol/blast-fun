@@ -802,6 +802,10 @@ function useLinkedSelection(shown: CoinLinks, side: RefObject<HTMLDivElement | n
       if (sortedMedium(shown).findIndex((group) => mediumKey(group) === tie) >= MEDIUM_SHOWN) setAllTies(true);
     }
     flushSync(() => setSelection(null));
+    // Its row has focus by now. A list that mounts again, after a day without groups or a look at the other list,
+    // must not take it from where the reader is by then.
+    setReturnTo(null);
+    setReturnTie(null);
     side.current?.scrollTo({ top: listScroll.current, behavior: "instant" });
   };
   /** Open on another day, but not on this one: it comes back with a day that has it. */

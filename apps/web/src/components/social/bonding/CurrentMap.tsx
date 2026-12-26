@@ -7,6 +7,7 @@ import { CurrentHolderMap } from "#web/components/blast-ui/blocks/coin/Distribut
 import { COUNTING_HOLDERS } from "#web/components/blast-ui/blocks/coin/holders-tape.ts";
 import type { LinkedUnits } from "#web/components/blast-ui/blocks/coin/linked-holders.ts";
 import { EmptyState } from "#web/components/blast-ui/EmptyState.tsx";
+import { MapIcon } from "#web/components/blast-ui/Icons.tsx";
 import { KitButton } from "#web/components/blast-ui/kit/KitButton.tsx";
 import { SkeletonRegion, SkeletonText } from "#web/components/blast-ui/Skeleton.tsx";
 import { fetchCoinHolders } from "#web/components/social/blast-mode/workspace/panels/coin-market-reads.ts";
@@ -48,5 +49,7 @@ export function CurrentMap({ coinType, units }: Readonly<{ coinType: string; uni
     action={<KitButton onClick={() => void read.refetch()}>Retry</KitButton>} />;
   if (!read.data) return <SkeletonRegion label="Loading holders"><SkeletonText>Top holders</SkeletonText></SkeletonRegion>;
   if (!read.data.holders.length && countsHolders(coinType)) return <EmptyState title={COUNTING_HOLDERS} />;
+  // As the list says it: for a coin that we do not follow, an empty answer may only be ours.
+  if (!read.data.holders.length) return <EmptyState icon={<MapIcon />} title="No holders found" />;
   return <CurrentHolderMap holders={read.data.holders} units={{ ...units, decimals: read.data.decimals ?? units.decimals }} />;
 }
