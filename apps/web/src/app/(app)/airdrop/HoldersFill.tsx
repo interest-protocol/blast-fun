@@ -16,7 +16,7 @@ import { CoinIdentity } from "#web/components/social/coins/CoinIdentity.tsx";
 import type { WalletCoinView } from "#web/components/social/coins/coin-model.ts";
 import { createMainnetClient } from "#web/components/social/sponsored-transaction.ts";
 import type { HoldersHold } from "#web/components/airdrop/send-action.ts";
-import type { DraftRow } from "#web/lib/airdrop/airdrop-model.ts";
+import { walletOf, type AirdropMode, type DraftRow } from "#web/lib/airdrop/airdrop-model.ts";
 import { ALL_HOLDERS_MAX, holderWallets, readCoinHolders, type CoinHolders, type HolderCount } from "#web/lib/airdrop/coin-holders.ts";
 import { useAppQueryClient } from "#web/lib/query/provider.tsx";
 import { HolderCoinPicker } from "./HolderCoinPicker.tsx";
@@ -24,15 +24,18 @@ import { HolderCoinPicker } from "./HolderCoinPicker.tsx";
 /** Holders older than this are read again before they fill the list. */
 const FRESH_MS = 60_000;
 
+/** `sender`: the wallet the list was made for and leaves out. One filled signed out is for the first wallet that signs in. */
 type Filled = Readonly<{ coinType: string; count: HolderCount; sender: string | null; wallets: readonly string[] }>;
+type MadeRow = Readonly<{ coinType: string; sender: string | null; address: string }>;
 
 /** The chosen coin's holders, the list they last filled, and what Send waits for. */
-export function useHoldersFill({ sender, off, rows, onFill, onRemove }: Readonly<{
+export function useHoldersFill({ sender, off, rows, mode, onFill, onRemove }: Readonly<{
   /** The wallet that sends, left out of the list; null while signed out. */
   sender: string | null;
   /** The list is being paid, or the sending wallet is not known yet. */
   off: boolean;
   rows: readonly DraftRow[];
+  mode: AirdropMode;
   /** One address to a line, as a file brings them; false when the list took none. */
   onFill: (list: string) => boolean;
   onRemove: (id: number) => void;
@@ -40,22 +43,32 @@ export function useHoldersFill({ sender, off, rows, onFill, onRemove }: Readonly
   const queries = useAppQueryClient();
   const [coin, setCoin] = useState<WalletCoinView | null>(null);
   const [filled, setFilled] = useState<Filled | null>(null);
-  const [filling, setFilling] = useState<Pick<Filled, "count" | "sender"> & Readonly<{ rows: readonly DraftRow[] }> | null>(null);
+  const [filling, setFilling] = useState<Pick<Filled, "count" | "sender"> & Readonly<{ rows: readonly DraftRow[]; mode: AirdropMode }> | null>(null);
   const [failed, setFailed] = useState<HolderCount | null>(null);
   /** Everyone who holds it is left out. */
   const [nobody, setNobody] = useState(false);
   // The wallets of the last press only, and never over a list changed since, one that is being paid or for another sender.
   const press = useRef(0);
-  useLayoutEffect(() => () => { press.current += 1; }, [off, rows, sender]);
-  /** The rows any fill made: whose holder each is, for as long as it keeps its address. Undo brings a row back as itself. */
-  const [made, setMade] = useState<ReadonlyMap<number, Readonly<{ coinType: string; address: string }>>>(new Map());
-  const madeFor = (row: DraftRow) => (made.get(row.id)?.address === row.address ? made.get(row.id)!.coinType : null);
+  useLayoutEffect(() => () => { press.current += 1; }, [mode, off, rows, sender]);
+  /** The file read last. A fill pressed after it was chosen wins over it, and it over a fill still on its way. */
+  const file = useRef(0);
+  /** The rows any fill made: whose holder each is and who it was made for, for as long as it pays that address. Undo brings a row back as itself. */
+  const [made, setMade] = useState<ReadonlyMap<number, MadeRow>>(new Map());
+  const [unclaimed, setUnclaimed] = useState(false);
+  if (sender && unclaimed) {
+    setUnclaimed(false);
+    setFilled((last) => last && { ...last, sender: last.sender ?? sender });
+    setMade((before) => new Map([...before].map(([id, row]) => [id, { ...row, sender: row.sender ?? sender }])));
+  }
   const latest = useRef(rows);
-  // A list filled before sign-in, or for another wallet, can hold the wallet that sends now: it goes, once, so Undo can bring it back.
+  // A list filled before sign-in can hold the wallet that signed in: it goes, once, so Undo can bring it back.
   const dropped = useRef(new Set<number>());
   useLayoutEffect(() => {
     latest.current = rows;
-    const own = off || !sender ? undefined : rows.find((row) => row.address === sender && made.get(row.id)?.address === sender && !dropped.current.has(row.id));
+    const own = off || !sender ? undefined : rows.find((row) => {
+      const mine = madeRow(made, row);
+      return mine?.address === sender && mine.sender === sender && !dropped.current.has(row.id);
+    });
     if (!own) return;
     dropped.current.add(own.id);
     onRemove(own.id);
@@ -71,7 +84,8 @@ export function useHoldersFill({ sender, off, rows, onFill, onRemove }: Readonly
   async function fill(count: HolderCount) {
     const mine = (press.current += 1);
     const coinType = coin!.coinType;
-    const now = { count, sender, rows };
+    const now = { count, sender, rows, mode };
+    file.current += 1;
     setFilling(now);
     setFailed(null);
     setNobody(false);
@@ -83,8 +97,9 @@ export function useHoldersFill({ sender, off, rows, onFill, onRemove }: Readonly
         else if (onFill(wallets.join("\n"))) {
           setFilled({ coinType, count, sender, wallets });
           // `onFill` has drawn the list, so these are its rows.
-          const now = latest.current.map((row) => [row.id, { coinType, address: row.address }] as const);
+          const now = latest.current.map((row) => [row.id, { coinType, sender, address: walletOf(row.address) }] as const);
           setMade((before) => new Map([...before, ...now]));
+          setUnclaimed(sender === null);
         }
         else setFailed(count);
       }
@@ -92,6 +107,14 @@ export function useHoldersFill({ sender, off, rows, onFill, onRemove }: Readonly
       if (press.current === mine) setFailed(count);
     }
     setFilling((last) => (last === now ? null : last));
+  }
+  function loadFile(text: Promise<string>) {
+    const mine = (file.current += 1);
+    press.current += 1;
+    setFilling(null);
+    setFailed(null);
+    setNobody(false);
+    void text.then((list) => { if (file.current === mine) onFill(list); });
   }
   function choose(next: WalletCoinView) {
     press.current += 1;
@@ -101,15 +124,16 @@ export function useHoldersFill({ sender, off, rows, onFill, onRemove }: Readonly
     setNobody(false);
   }
   // A change of the list by hand ends a fill, so Send waits only for one that can still replace the list.
-  const pending = filling?.rows === rows && filling.sender === sender ? filling.count : null;
-  // Another coin was chosen since: its name stands over wallets that are not its holders.
+  const pending = filling?.rows === rows && filling.sender === sender && filling.mode === mode ? filling.count : null;
+  // Another coin was chosen since: its name stands over wallets that are not its holders. Or another wallet sends now: the
+  // list leaves out the one before, who may hold the coin too.
   const others = rows.some((row) => {
-    const holds = madeFor(row);
-    return holds !== null && holds !== coin?.coinType;
+    const from = madeRow(made, row);
+    return from !== null && (from.coinType !== coin?.coinType || (sender !== null && from.sender !== sender));
   });
-  const hold: HoldersHold = pending ? "filling" : others ? "other-coin" : null;
+  const hold: HoldersHold = pending ? "filling" : others ? "other-list" : null;
   return {
-    coin, choose, fill, pending, hold, off,
+    coin, choose, fill, loadFile, pending, hold, off,
     signedIn: sender !== null,
     listed: rows.some((row) => row.address !== ""),
     holders: holders.data,
@@ -121,9 +145,15 @@ export function useHoldersFill({ sender, off, rows, onFill, onRemove }: Readonly
   };
 }
 
+/** What a fill made of this row, while it still pays the wallet the fill put there. */
+function madeRow(made: ReadonlyMap<number, MadeRow>, row: DraftRow): MadeRow | null {
+  const from = made.get(row.id);
+  return from && from.address === walletOf(row.address) ? from : null;
+}
+
 /** The last fill, only while the list is still the one it filled. */
 function keptFill(filled: Filled | null, sender: string | null, rows: readonly DraftRow[]): Filled | null {
-  if (!filled || (filled.sender !== null && filled.sender !== sender)) return null;
+  if (!filled || filled.sender !== sender) return null;
   const wallets = filled.wallets.filter((address) => address !== sender);
   return rows.length === wallets.length && rows.every((row, at) => row.address === wallets[at]) ? { ...filled, wallets } : null;
 }

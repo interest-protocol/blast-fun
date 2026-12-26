@@ -52,7 +52,7 @@ Object.assign(air, { AirdropStopped });
 const STUBS: Readonly<Record<string, string>> = {
   "./airdrop-chain.ts": "export const airdropChain = () => globalThis.air.chain; export const estimateAirdropGas = async () => ({ atoms: 1n, budget: 1n, key: '' });",
   "#web/components/social/SignInGate.tsx": "const viewer = { signedIn: true, sessionPending: false }; export const useSocialViewer = () => viewer; export const useOpenSignIn = () => () => {}; export const useCaptureViewerScope = () => () => () => globalThis.air.sameViewer;",
-  "#web/components/social/use-active-wallet.ts": `const wallet = { address: "${SENDER}", signer: "wallet" }; const query = { queryKey: ["wallet"] }; export const useActiveWallet = () => { const [, again] = globalThis.air.useReducer((n) => n + 1, 0); globalThis.air.switched = again; return { wallet: globalThis.air.sender ? wallet : null, isError: false, isPending: false, refetch: async () => {} }; }; export const useActiveWalletQuery = () => query;`,
+  "#web/components/social/use-active-wallet.ts": `const wallets = {}; const query = { queryKey: ["wallet"] }; export const useActiveWallet = () => { const [, again] = globalThis.air.useReducer((n) => n + 1, 0); globalThis.air.switched = again; return { wallet: globalThis.air.sender ? wallets[globalThis.air.sender] ??= { address: globalThis.air.sender, signer: "wallet" } : null, isError: false, isPending: false, refetch: async () => {} }; }; export const useActiveWalletQuery = () => query;`,
   "#web/components/social/commit/commit-signers.ts": `export const blastWalletSigner = () => ({ address: "${SENDER}" });`,
   "#web/components/social/sponsored-transaction.ts": "export const createMainnetClient = () => ({}); export const signExactly = async () => globalThis.air.signs ? { status: 'signed', signature: 'signature' } : { status: 'refused', reason: 'rejected' };",
   "#web/components/social/coins/use-wallet-coin-balance.ts": "const balance = { status: 'ready', atoms: 1000n }; export const useWalletCoinBalance = () => balance; export const refreshWalletCoinBalance = async () => {};",
@@ -323,6 +323,73 @@ test("a long list can be added to, cleared and restored from above it", async (t
   assert.deepEqual(page.shown(), [""]);
   await page.press("Undo");
   assert.equal(page.shown().length, 11, "all 61 rows are back, on the page they were left at");
+});
+
+test("a list made for one wallet waits for a new fill when another sends, so no holder is missed", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  const count = await chooseHolders(page);
+  const [first, second] = [SENDER, `0x${"6".repeat(64)}`];
+  const holders = [first, second, wallet(3)];
+  t.mock.method(air, "holders", (async (...asked: unknown[]) => holders.filter((address) => address !== asked[2])) as typeof air.holders);
+  const switchTo = async (sender: string | null) => { air.sender = sender; await act(async () => air.switched!()); };
+  await switchTo(null);
+  await act(async () => count("Top 50").click());
+  await waitFor(() => page.shown().length === 3, "the holders, filled signed out");
+  await switchTo(first);
+  assert.deepEqual(page.shown(), [second, wallet(3)]);
+  assert.ok(page.button("Send airdrop"));
+  await switchTo(second);
+  await page.press("Choose how many holders");
+  assert.equal(air.paid.length, 0);
+  await act(async () => count("Top 50").click());
+  await waitFor(() => page.shown().join() === [first, wallet(3)].join(), "the list for the wallet that sends now");
+  assert.ok(page.button("Send airdrop"));
+});
+
+test("a holder's address with a space, a capital or its zeros left out is still that holder", async (t) => {
+  for (const typed of [`${wallet(2)} `, wallet(2).toUpperCase().replace("0X", "0x")]) {
+    const page = await open(t);
+    await fillThenChooseAnother(t, page);
+    await act(async () => page.container.querySelector<HTMLElement>('[aria-label="Remove wallet 2"]')!.click());
+    await page.type('input[aria-label="Wallet address 1"]', typed);
+    assert.ok(page.button("Choose how many holders"), JSON.stringify(typed));
+    t.mock.restoreAll();
+  }
+});
+
+test("of a file and a fill, the one asked for last fills the list, whichever arrives last", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  const count = await chooseHolders(page);
+  const holders = t.mock.method(air, "holders", async () => [wallet(2), wallet(3)]);
+  const slowFile = await page.upload(wallet(7));
+  await act(async () => count("Top 50").click());
+  await waitFor(() => page.shown().length === 2, "the holders");
+  await slowFile();
+  assert.deepEqual(page.shown(), [wallet(2), wallet(3)]);
+  const read = Promise.withResolvers<string[]>();
+  holders.mock.mockImplementation(() => read.promise);
+  await act(async () => count("Top 50").click());
+  const file = await page.upload(wallet(8));
+  await act(async () => { read.resolve([wallet(4)]); await read.promise; });
+  assert.deepEqual(page.shown(), [wallet(2), wallet(3)]);
+  await file();
+  assert.deepEqual(page.shown(), [wallet(8)]);
+  assert.ok(page.button("Send airdrop"));
+});
+
+test("choosing an amount per wallet ends a fill still on its way", async (t) => {
+  const page = await open(t);
+  await page.draft(wallet(1));
+  const count = await chooseHolders(page);
+  const read = Promise.withResolvers<string[]>();
+  t.mock.method(air, "holders", () => read.promise);
+  await act(async () => count("Top 50").click());
+  const perWallet = [...page.container.querySelectorAll<HTMLElement>('[aria-label="Amounts"] [role="radio"]')].find((item) => item.textContent === "Amount per wallet")!;
+  await act(async () => perWallet.click());
+  await act(async () => { read.resolve([wallet(2)]); await read.promise; });
+  assert.deepEqual([page.shown(), perWallet.getAttribute("aria-checked")], [[wallet(1)], "true"]);
 });
 
 test("holders that arrive after the list was changed by hand leave it alone", async (t) => {

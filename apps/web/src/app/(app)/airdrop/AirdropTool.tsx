@@ -45,7 +45,7 @@ export function AirdropTool({ concurrency }: Readonly<{ concurrency: number }>) 
   const form = useAirdrop(concurrency);
   // Sending, or stopped part-way: the list is the airdrop's and stays as it is.
   const locked = form.running || !!form.listed;
-  const holders = useHoldersFill({ sender: form.sender, off: locked || form.walletLoading, rows: form.list.rows, onFill: form.rows.load, onRemove: form.rows.remove });
+  const holders = useHoldersFill({ sender: form.sender, off: locked || form.walletLoading, rows: form.list.rows, mode: form.list.mode, onFill: form.rows.load, onRemove: form.rows.remove });
   const [request, setRequest] = useState<RowsRequest | null>(null);
   /** Takes the trader to what Send waits for. */
   function goTo(target: IssueTarget) {
@@ -139,11 +139,11 @@ function RecipientsSection({ form, holders, locked, request, onFix }: Readonly<{
   useStateReveal(list.mode, each);
   const { parsed } = list;
   const unit = listed ? runUnit(listed) : coinUnit(coin);
-  const drop = useListDrop(locked, rows.paste, rows.load);
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
+  const drop = useListDrop(locked, rows.paste, holders.loadFile);
+  function upload(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
-    if (chosen) rows.load(await chosen.text());
+    if (chosen) holders.loadFile(chosen.text());
   }
   const count = parsed.recipients.length;
   return (
@@ -180,7 +180,7 @@ function RecipientsSection({ form, holders, locked, request, onFix }: Readonly<{
           {parsed.repeated ? <span>{parsed.repeated.toLocaleString("en-US")} {parsed.repeated === 1 ? "repeat" : "repeats"} merged</span> : null}
         </span>
         <KitButton disabled={locked} size="sm" type="button" variant="line" onClick={() => file.current?.click()}>Upload CSV</KitButton>
-        <FileField accept=".csv,.txt,text/csv,text/plain" aria-hidden="true" hidden onChange={(event) => void upload(event)} ref={file} tabIndex={-1} />
+        <FileField accept=".csv,.txt,text/csv,text/plain" aria-hidden="true" hidden onChange={upload} ref={file} tabIndex={-1} />
       </div>
       <WalletRows
         amounts={list.mode === "listed"}

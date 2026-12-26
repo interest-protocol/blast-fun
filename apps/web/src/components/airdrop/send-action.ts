@@ -7,8 +7,8 @@ import type { AirdropForm } from "./use-airdrop.tsx";
 /** What Send waits for: the coin, the amount, the first wallet, the rows to fix, or the short addresses to read in full. */
 export type IssueTarget = "coin" | "amount" | "rows" | "fix" | "check" | "holders";
 
-/** A coin's holders are on their way into the list, or it still holds those of a coin chosen before. */
-export type HoldersHold = "filling" | "other-coin" | null;
+/** A coin's holders are on their way into the list, or it was filled for another coin or another sending wallet. */
+export type HoldersHold = "filling" | "other-list" | null;
 
 const counted = (verb: string, { length }: readonly unknown[], one: string, many: string) => `${verb} ${length.toLocaleString("en-US")} ${length === 1 ? one : many}`;
 
@@ -54,6 +54,6 @@ export function sendAction(form: AirdropForm, goTo: GoTo, signIn: () => void, ho
   if (form.unfinished) return { action: { verb: "Resume", block: noWallet, terms: form.unfinished.id, onPress: start }, note: null };
   const terms = [form.sender, form.coin?.coinType, form.listKey].join(" ");
   if (hold === "filling") return { action: { verb: "Send airdrop", waiting: "Filling the wallets", onPress: start }, note: null };
-  if (hold === "other-coin") return { action: { verb: "Send airdrop", block: { reason: "Choose how many holders", goTo: () => goTo("holders") }, onPress: start }, note: null };
+  if (hold === "other-list") return { action: { verb: "Send airdrop", block: { reason: "Choose how many holders", goTo: () => goTo("holders") }, onPress: start }, note: null };
   return { action: { verb: "Send airdrop", block: noWallet ?? draftBlock(form, goTo), terms, onPress: start }, note: null };
 }
