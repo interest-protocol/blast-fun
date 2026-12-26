@@ -127,6 +127,9 @@ export async function showNewCoin(page: Page, coin: Locator) {
   await coin.waitFor();
 }
 
+/** A phone keeps its rows in place when they rank anew, until a tap. */
+export const showNewOrder = (page: Page) => page.getByRole("button", { name: "New order", exact: true }).click();
+
 let browser: Promise<Browser> | null = null;
 const getBrowser = () => (browser ??= chromium.launch({ executablePath: chromePath(), headless: process.env.E2E_HEADED !== "1", args: ["--no-first-run", "--disable-features=Translate"] }));
 
