@@ -13,6 +13,7 @@ import {
   followAddress, followForm, followWallet, openCoin, openingCoin, openSide, openTradePage, pickType, readTradeAddress, TRADE_PATH, writeTradeAddress,
   type TradePageState, type TradeSide, type TradeType,
 } from "./trade-page-model.ts";
+import { opensOn } from "./trade-money.ts";
 
 const LAST_COIN = "blast.trade.last";
 
@@ -73,7 +74,11 @@ export function useTradePage({ owner, held }: Readonly<{ /** Null signed out; un
   } as const;
 }
 
-const lastCoin = () => coinKey(readBrowserStorage("local", LAST_COIN));
+function lastCoin() {
+  const coin = coinKey(readBrowserStorage("local", LAST_COIN));
+  return coin !== null && opensOn(coin) ? coin : null;
+}
+
 const noChange = () => () => undefined;
 
 /**
