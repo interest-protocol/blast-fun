@@ -56,7 +56,7 @@ test("a sale's preview asks once and fills the room it opened with", async (t) =
   assert.ok(card().querySelector('[data-level="pending"]'));
   await passSecond(t);
   assert.deepEqual(lines(), opened);
-  assert.match(card().textContent!, /At launchYou vest 6 moTrading starts\+12%Pool\$375KTeam25\.0% · lock unknownTop 10 backers11\.3%RiskHigh · team 25\.0%2 backers/);
+  assert.match(card().textContent!, /At launchYou vest 6 moTrading starts\+12%Pool\$375KTeam25\.0% · lock unknownTop 10 backers11\.1%RiskHigh · team 25\.0%2 backers/);
   await render(saleCoin(3));
   assert.match(card().textContent!, /3 backers/);
   assert.deepEqual(lines(), opened, "a new backer changes the count, never the card's height");

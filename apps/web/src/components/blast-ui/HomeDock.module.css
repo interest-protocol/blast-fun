@@ -6,6 +6,7 @@
   position:fixed; z-index:25; inset:auto calc(var(--home-gutter-right) + var(--dock-lead)) .75rem calc(var(--rail-track) + var(--home-gutter-left) + var(--dock-lead));
 }
 .dock {
+  composes: place;
   display:flex; align-items:center; min-height:3.25rem; gap:1rem; padding-inline:.5rem;
   border-radius: var(--rd-toolbar);
   background: var(--raised);

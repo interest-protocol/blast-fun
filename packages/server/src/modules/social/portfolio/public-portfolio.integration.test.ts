@@ -434,17 +434,20 @@ test("coins bought in one transaction, and sold in one, each keep their own cost
     }), [["250.00", "30.00", true], ["250.00", "70.00", true]]);
   }));
 
-test("receipt lag uses an earlier verified balance for every linked wallet or withholds basis", { skip }, () =>
+test("a cost proven by slightly earlier receipts keeps the wallet's own checkpoint; without that proof the cost is withheld", { skip }, () =>
   withFixture(async ({ admin, own }) => {
     await seedTradeReceipts(admin, 80001);
     await admin.query("UPDATE public.watermarks SET checkpoint_hi_inclusive=80002 WHERE pipeline IN ('market','presale')");
     await admin.query("UPDATE blast_infra_fixture.wallet_sync SET checkpoint=80002");
     const result = async () => (await portfolio(await own(KAI), "private, no-store")).coins?.find(c => c.coin_type === AGED_COIN);
     assert.equal((await result())?.basis_usd, null);
+    // Home reads the summary first, then the full wallet until that is as new as the summary.
+    const summary = await portfolio(await own(KAI, "?view=summary"), "private, no-store");
+    assert.equal(summary.wallet_sync?.checkpoint, "80002");
     await admin.query(`INSERT INTO blast_infra_fixture.pnl_receipt_wallets
       SELECT owner, 80001, timestamp_ms - 1000 FROM blast_infra_fixture.wallet_sync`);
     const aligned = await portfolio(await own(KAI), "private, no-store");
-    assert.equal(aligned.wallet_sync?.checkpoint, "80001");
+    assert.deepEqual(aligned.wallet_sync, summary.wallet_sync);
     assert.equal(aligned.coins?.find(c => c.coin_type === AGED_COIN)?.basis_usd, "300.00");
     await admin.query("UPDATE blast_infra_fixture.pnl_receipt_wallets SET timestamp_ms=$1", [Date.now() - 121000]);
     assert.equal((await result())?.basis_usd, null);

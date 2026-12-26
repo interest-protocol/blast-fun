@@ -10,23 +10,27 @@ import { withPresetPay, withPresetQuick } from "#web/components/blast-ui/preset-
 
 import type { AppHomePrefs, AppHomeTab, AppHomeView, FilterTab, LaneChoice, QuickBuy, QuickPay, TabFilter, ThesisOrder, TrendingWindow } from "./app-home-model";
 
-/** One-tap quick buys in flight (by coin key), and how many landed per coin this visit. */
-export type QuickBuyState = Readonly<{ busy: ReadonlySet<string>; bought: ReadonlyMap<string, number> }>;
+/** How many one-tap quick buys of each coin (by its key) are in flight, and how many landed this visit. */
+export type QuickBuyState = Readonly<{ busy: ReadonlyMap<string, number>; bought: ReadonlyMap<string, number> }>;
+/** `counts` with that many of `key`, which is gone at none. */
+function withCount(counts: ReadonlyMap<string, number>, key: string, count: number): ReadonlyMap<string, number> {
+  const next = new Map(counts);
+  if (count > 0) next.set(key, count);
+  else next.delete(key);
+  return next;
+}
+
 export type QuickBuyEvent = Readonly<{ type: "start" | "submitted" | "success" | "failure"; key: string }>;
-export const NO_QUICK_BUYS: QuickBuyState = { busy: new Set(), bought: new Map() };
+export const NO_QUICK_BUYS: QuickBuyState = { busy: new Map(), bought: new Map() };
 
 /**
- * One coin's quick buy: `start` marks it busy (a second tap while busy changes nothing), and the
- * wallet's answer frees it; a landed buy counts once.
+ * One coin's quick buys: each `start` keeps it busy until the wallet answered every one; a landed buy counts once.
  */
 export function quickBuyReducer(state: QuickBuyState, { type, key }: QuickBuyEvent): QuickBuyState {
-  if (type === "start") {
-    if (state.busy.has(key)) return state;
-    return { ...state, busy: new Set(state.busy).add(key) };
-  }
-  if (!state.busy.has(key)) return state;
-  const busy = new Set(state.busy);
-  busy.delete(key);
+  const going = state.busy.get(key) ?? 0;
+  if (type === "start") return { ...state, busy: withCount(state.busy, key, going + 1) };
+  if (going === 0) return state;
+  const busy = withCount(state.busy, key, going - 1);
   if (type !== "success") return { ...state, busy };
   return { busy, bought: new Map(state.bought).set(key, (state.bought.get(key) ?? 0) + 1) };
 }

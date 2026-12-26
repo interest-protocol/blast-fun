@@ -51,6 +51,9 @@ export function writtenOut(address: string): string {
   return SYSTEM_ADDRESS.test(text) ? normalizeSuiAddress(text) : address;
 }
 
+/** The wallet a row's text pays, however it is typed: spaces, capitals and left-out zeros are no other wallet. */
+export const walletOf = (address: string): string => normalizeSuiAddress(address.trim());
+
 /**
  * Turns pasted or uploaded text into rows: one wallet per line, optionally followed by an
  * amount (comma, semicolon, tab or space between). Blank lines, `#` comments and a header
@@ -183,7 +186,7 @@ function readRow(row: DraftRow, mode: AirdropMode, decimals: number | null, same
   if (address.toLowerCase().endsWith(".sui")) return { reason: "Use the 0x address, not a .sui name", field: "address" };
   const problem = payeeProblem(writtenOut(address));
   if (problem) return { reason: problem, field: "address" };
-  const wallet = normalizeSuiAddress(address);
+  const wallet = walletOf(address);
   if (mode === "same") return { address: wallet, atoms: sameAtoms ?? 0n };
   const amount = row.amount.trim();
   if (!amount) return { reason: "Add an amount", field: "amount" };

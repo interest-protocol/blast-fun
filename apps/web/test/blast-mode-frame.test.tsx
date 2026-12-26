@@ -80,7 +80,7 @@ test("the bar takes the dock's own place, so nothing moves when the mode begins 
   const home = await open(t);
   if (!home) return;
   const { page, Bar, shell, toasts, dock, styles } = home;
-  const [off, on] = [<div className={clsx(dock.place, dock.dock)} data-place="" data-shell-dock="" key="dock" />, <Bar amount="1000" key="bar" pay="USDC" />].map((bar) => renderToStaticMarkup(<div className={shell.shell}><main className={shell.main}>
+  const [off, on] = [<div className={dock.dock} data-place="" data-shell-dock="" key="dock" />, <Bar amount="1000" key="bar" pay="USDC" />].map((bar) => renderToStaticMarkup(<div className={shell.shell}><main className={shell.main}>
     {bar}
     <ol className={toasts.toasts} data-sonner-toaster=""><li className={clsx(toasts.toast, toasts.rich)} data-mounted="true" data-sonner-toast="">Bought CAT</li></ol>
   </main></div>)) as [string, string];

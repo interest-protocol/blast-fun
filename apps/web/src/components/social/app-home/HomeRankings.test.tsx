@@ -5,6 +5,7 @@ import { HOME_PAGE_DEFAULT, type HomeCoinsPage } from "@blast/core/modules/socia
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
 import { installTestDom, waitFor } from "../../../../test/fixtures/social/test-dom.ts";
+import { forgetTrades } from "../../../../test/fixtures/social/forget-trades.ts";
 
 const { document, window } = installTestDom();
 const { createTestQueryClient, settleQueries, withQueryClient } = await import("#web/lib/query/test-client.ts");
@@ -16,7 +17,7 @@ const { createRoot } = await import("react-dom/client");
 const { HomeStrip } = await import("./HomeRankings.tsx");
 const { trendingPageOptions } = await import("./use-trending-page.ts");
 const { RouteFeedback, useOpeningCoin } = await import("#web/components/blast-ui/RouteFeedback.tsx");
-const { ownTrades, showTrade } = await import("#web/components/blast-feel/trade-show.ts");
+const { showTrade } = await import("#web/components/blast-feel/trade-show.ts");
 const { buyModeSlots } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-slots.ts");
 const { BuyModeFaces } = await import("#web/components/blast-ui/blocks/home/desktop/buy-mode-faces.ts");
 const { faceIn } = await import("./buy-mode/buy-mode-press.ts");
@@ -109,6 +110,27 @@ test("a press on a Top 10 card held under the mouse hands its coin, with the fig
   assert.equal(document.querySelector("output")?.textContent, "Sudeng 0x5::c::HIPPO 27");
 });
 
+test("an update draws only the Top 10 card whose words changed, in Blast mode too", async (t) => {
+  const { card, draw, read, settle } = await strip(t, [moved("BLUB", 160, 141), moved("HIPPO", 150, 9)]);
+  // React hands an element new props each time its component draws, changed or not.
+  const link = (rank: number) => {
+    const element = card(rank).querySelector("a")!;
+    return (element as unknown as Record<string, unknown>)[Object.keys(element).find((name) => name.startsWith("__reactProps$"))!];
+  };
+  for (const ctx of [undefined, trades().ctx]) {
+    read([moved("BLUB", 160, 141), moved("HIPPO", 150, 9)]);
+    await settle();
+    await draw(ctx);
+    const before = [link(1), link(2)];
+    await draw(ctx && { ...ctx, quickSell: (row) => ctx.quickSell(row) });
+    read([moved("BLUB", 160, 141), moved("HIPPO", 150, 10)]);
+    await settle();
+    assert.match(card(2).textContent ?? "", /10 trades/);
+    assert.equal(link(1), before[0], "the same words");
+    assert.notEqual(link(2), before[1]);
+  }
+});
+
 /** What a press on a card trades with: 2 SUI from a wallet that has them, and a wallet that holds every coin. */
 function trades() {
   const sent: string[] = [];
@@ -124,7 +146,7 @@ function trades() {
   return { ctx, sent, quickBuys };
 }
 
-test("in Blast mode a Top 10 card buys and sells like a coin in a list, and a buy started anywhere holds it", async (t) => {
+test("in Blast mode a Top 10 card buys and sells like a coin in a list, and knows of a buy started anywhere", async (t) => {
   const { card, draw, faces, trade } = await strip(t, [coin("BLUB"), coin("HIPPO"), coin("SOLD", { tradable: false })]);
   assert.equal(faces.size, 0, "outside the mode a card only opens its coin");
   const { ctx, sent, quickBuys } = trades();
@@ -135,14 +157,14 @@ test("in Blast mode a Top 10 card buys and sells like a coin in a list, and a bu
   await act(async () => trade(1).buy.send(1));
   trade(2).sell.send(3);
   assert.deepEqual(sent, ["buy 0x4::c::BLUB 4", "sell HIPPO 100"]);
-  assert.deepEqual([trade(1).buy.blocked, trade(1).sell.blocked, trade(2).buy.blocked], ["Trade on its way", "Trade on its way", undefined]);
+  assert.deepEqual([trade(1).buy.blocked, trade(1).sell.blocked, trade(2).buy.blocked], [undefined, "Trade on its way", undefined], "a second click buys again, and a sale waits");
   assert.equal(trade(3).buy.blocked, "Can’t trade this coin here");
   await act(async () => { quickBuys.buy({ type: "success", key: "0x4::c::BLUB" }); quickBuys.buy({ type: "start", key: "0x5::c::HIPPO" }); });
-  assert.deepEqual([trade(1).buy.blocked, trade(2).buy.blocked], [undefined, "Trade on its way"], "a press on the same coin in a list below");
+  assert.deepEqual([trade(1).sell.blocked, trade(2).sell.blocked, trade(2).buying], [undefined, "Trade on its way", true], "a press on the same coin in a list below");
 });
 
 test("while the bar holds no amount a card buys nothing, and a card shows a trade of its coin round its edge and under its name", async (t) => {
-  t.after(() => act(async () => ownTrades.setState(new Map(), true)));
+  t.after(() => act(async () => forgetTrades()));
   const { card, draw, trade } = await strip(t, [coin("BLUB")]);
   const { ctx, sent } = trades();
   await draw({ ...ctx, blank: true });

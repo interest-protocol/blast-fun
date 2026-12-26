@@ -35,10 +35,10 @@ export type HomeHotkeys = Readonly<{
   tabs: Readonly<Record<DesktopHomeTab, string>>;
 }>;
 
-/** The board's keys; Reset goes back to them. */
+/** The board's keys; Reset goes back to them. B is for Blast mode (Jose, 2026-12-25), so the buy preset has T. */
 export const DEFAULT_HOTKEYS: HomeHotkeys = {
   // Three tabs, three keys: Q W E. The Following chip is a press, not a key.
-  actions: { search: "/", account: "A", notifications: "N", leaderboard: "R", launch: "L", more: "O", buyMode: "T", preset: "B", swap: "S", portfolio: "P", sound: "M", service: "H", pay: "U", view: "G", display: "D", help: "?" },
+  actions: { search: "/", account: "A", notifications: "N", leaderboard: "R", launch: "L", more: "O", buyMode: "B", preset: "T", swap: "S", portfolio: "P", sound: "M", service: "H", pay: "U", view: "G", display: "D", help: "?" },
   tabs: DESKTOP_TAB_KEYS,
 };
 

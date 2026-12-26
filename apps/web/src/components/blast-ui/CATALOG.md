@@ -2085,6 +2085,17 @@ One Blast identity above the menu actions, independent of the selected signer.
 | --- | --- | --- |
 | `home-display` | Top 10 and row density | desktop |
 
+### HeldNews
+
+[blocks/home/HeldNews.tsx](blocks/home/HeldNews.tsx) · examples [blocks/home/HeldNews.example.tsx](blocks/home/HeldNews.example.tsx) · `/dev/ui#blocks/home/HeldNews`
+
+What a still touch list keeps back ("3 new coins"), docked over its first row so that it moves nothing.
+
+| Example | Title | Frame |
+| --- | --- | --- |
+| `held-news-coins` | New coins wait | both |
+| `held-news-order` | A new order waits | both |
+
 ### LaunchFilterControls
 
 [blocks/home/LaunchFilterControls.tsx](blocks/home/LaunchFilterControls.tsx) · examples [blocks/home/LaunchFilterControls.example.tsx](blocks/home/LaunchFilterControls.example.tsx) · `/dev/ui#blocks/home/LaunchFilterControls`
@@ -3131,14 +3142,14 @@ One coin's PnL cards, inside its position sheet: the open trade's, then the last
 
 [blocks/profile/PositionList.tsx](blocks/profile/PositionList.tsx) · examples [blocks/profile/PositionList.example.tsx](blocks/profile/PositionList.example.tsx) · `/dev/ui#blocks/profile/PositionList`
 
-What someone holds and what they sold out of, in one frame: the switch moves nothing under it.
+Every coin they traded or hold, each with its whole PnL: what they hold first, then what they sold out of.
 
 | Example | Title | Frame |
 | --- | --- | --- |
 | `positions-loading` | Loading positions | both |
 | `positions-search` | Search, small holdings, verified checks and coin addresses | both |
 | `positions-owner` | Your rows: press one to open the position | both |
-| `positions-long-figures` | Long figures and tickers: Sell and the values hold their columns at 320 px | both |
+| `positions-long-figures` | Held coins, then the sold ones, with long figures and tickers: Sell and the values hold their columns at 320 px | both |
 | `positions-received` | Coins somebody sent, a part of a holding or all of it | both |
 | `positions-empty` | No holdings | both |
 

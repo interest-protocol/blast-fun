@@ -12,7 +12,7 @@ import { DESKTOP_TAB_ORDER } from "#web/components/blast-ui/blocks/home/desktop/
 import { TRENDING_SORTS } from "#web/components/blast-ui/blocks/home/desktop/home-filter-options.ts";
 import { CAP_BOX_CHARS, capNumber, capText } from "#web/components/blast-ui/blocks/home/dollar-text.ts";
 
-import { keysFrom, tabsFrom } from "./desktop-prefs.ts";
+import { KEYS_KEY, keysFrom, saveDesktopPrefs, tabsFrom } from "./desktop-prefs.ts";
 import { liveFigures, NO_TAB_FILTER } from "../app-home-model.ts";
 import { TRENDING_ORDER } from "../phone-home-model.ts";
 import {
@@ -63,7 +63,7 @@ test("a key does nothing while typing, with a modifier, on a repeat or once take
 test("saved keys hold only when every key is one and unique", () => {
   const saved = JSON.parse(JSON.stringify({ ...DEFAULT_HOTKEYS, actions: { ...DEFAULT_HOTKEYS.actions, launch: "K" } }));
   assert.equal(keysFrom(saved).actions.launch, "K");
-  assert.deepEqual(keysFrom({ ...saved, actions: { ...saved.actions, launch: "B" } }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ ...saved, actions: { ...saved.actions, launch: "T" } }), DEFAULT_HOTKEYS);
   assert.deepEqual(keysFrom({ ...saved, actions: { ...saved.actions, launch: "KK" } }), DEFAULT_HOTKEYS);
   assert.deepEqual(keysFrom({ actions: saved.actions }), DEFAULT_HOTKEYS);
   assert.deepEqual(keysFrom("nope"), DEFAULT_HOTKEYS);
@@ -96,11 +96,27 @@ test("adding shortcuts preserves earlier bindings, including O and B", () => {
   assert.deepEqual(keysFrom(updated), updated);
 });
 
-test("keys saved before Buy mode keep every key they had, and it takes T only when T is free", () => {
-  const before = Object.fromEntries(Object.entries(DEFAULT_HOTKEYS.actions).filter(([action]) => action !== "buyMode"));
-  assert.deepEqual(keysFrom({ actions: before, tabs: DEFAULT_HOTKEYS.tabs }), DEFAULT_HOTKEYS);
-  const mine = keysFrom({ actions: { ...before, launch: "T" }, tabs: DEFAULT_HOTKEYS.tabs });
-  assert.deepEqual(mine.actions, { ...before, launch: "T", buyMode: "F" });
+test("B turns Blast mode on, also with keys saved while it had T or before there was one; a key the reader set stays", () => {
+  const { tabs } = DEFAULT_HOTKEYS;
+  const rest = Object.fromEntries(Object.entries(DEFAULT_HOTKEYS.actions).filter(([action]) => action !== "buyMode"));
+  const before = { ...rest, preset: "B" };
+  assert.deepEqual(hotkeyTarget(press("b"), DEFAULT_HOTKEYS, false), { kind: "action", action: "buyMode" });
+  assert.deepEqual(keysFrom({ actions: before, tabs }), DEFAULT_HOTKEYS);
+  assert.deepEqual(keysFrom({ actions: { ...before, buyMode: "T" }, tabs }), DEFAULT_HOTKEYS);
+  for (const [name, own] of Object.entries({
+    "Blast mode": { ...before, buyMode: "Z" },
+    "the preset": { ...before, buyMode: "T", preset: "Z" },
+    "another action": { ...before, buyMode: "Z", launch: "T" },
+  })) assert.deepEqual(keysFrom({ actions: own, tabs }).actions, own, name);
+  assert.deepEqual(keysFrom({ actions: { ...before, launch: "T" }, tabs }).actions, { ...before, launch: "T", buyMode: "F" });
+
+  // Whoever sets T for it from here on keeps T.
+  const chosen = { actions: { ...before, buyMode: "T" }, tabs } as typeof DEFAULT_HOTKEYS;
+  const kept = new Map<string, string>();
+  const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
+  Object.assign(globalThis, { window: { localStorage: storage } });
+  try { saveDesktopPrefs({ keys: chosen }); } finally { Reflect.deleteProperty(globalThis, "window"); }
+  assert.deepEqual(keysFrom(JSON.parse(kept.get(KEYS_KEY)!)), chosen);
 });
 
 test("keys saved while Following held one deal the three tabs Q W E again", () => {
@@ -280,7 +296,11 @@ test("an unpriced asset keeps the priced subtotal and the reported 24-hour move"
   });
   const zero = { ...summary, known_value_usd: 0, today: null };
   assert.deepEqual(balanceFigures({ status: "ready", summary: zero }, false), {
-    total: "$0.00", hasUnpricedAssets: true, today: null, todayUsd: null, empty: false,
+    total: null, hasUnpricedAssets: true, today: null, todayUsd: null, empty: false,
+  }, "nothing priced yet is unknown, not zero");
+  const older = { total_usd: 303.26, outdated: true as const, today: { usd: 3, pct: 1 } };
+  assert.deepEqual(balanceFigures({ status: "ready", summary: older }, false), {
+    total: "$303.26", outdated: true, today: null, todayUsd: null, empty: false,
   });
   const unknown = { total_usd: null, unpriced_assets: true as const, today: null };
   assert.deepEqual(balanceFigures({ status: "ready", summary: unknown }, false), {

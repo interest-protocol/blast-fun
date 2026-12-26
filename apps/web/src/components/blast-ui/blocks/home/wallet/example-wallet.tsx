@@ -240,7 +240,7 @@ export function PhoneWalletExample({ flow }: Readonly<{ flow?: WalletPage }>) {
   const back = () => setPage(null);
   return (
     <>
-      <PhoneWalletSheet onAction={setPage} onOpenChange={noop} open={page === null} wallet={{ ...PHONE_WALLET, sellAll: { value: <SellAllFor value="$10,266" /> } }} />
+      <PhoneWalletSheet onAction={setPage} onOpenChange={noop} open={page === null} wallet={{ ...PHONE_WALLET, sellAll: { value: <SellAllFor value="~$10,266" /> } }} />
       <PhoneWalletFlowSheet done={tab === "deposit"} onOpenChange={(open) => { if (!open) back(); }} open={tab !== null} tab={tab ?? "deposit"}>
         {tab === null ? null : <WalletPanelExample onBridge={() => setPage("bridge")} tab={tab} withdraw="list" />}
       </PhoneWalletFlowSheet>

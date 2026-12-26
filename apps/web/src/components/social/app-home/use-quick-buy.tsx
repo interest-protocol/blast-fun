@@ -7,6 +7,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { normalizeStructTag } from "@mysten/sui/utils";
 
 import { showTrade, type ShownTrade } from "#web/components/blast-feel/trade-show.ts";
+import { MOST_BUYS } from "#web/components/blast-ui/blocks/home/desktop/buy-mode.ts";
+import { currentDevicePrefs } from "#web/components/blast-ui/device-prefs.ts";
 import { dismissToast } from "#web/components/blast-ui/toast-actions.ts";
 import { showToast } from "#web/components/blast-ui/show-toast.tsx";
 import { quickBuyWaitText, showQuickBuyWalletPending } from "#web/components/blast-ui/kit/quick-buy-wallet.ts";
@@ -21,7 +23,7 @@ import { useWarmThesisTurn } from "../theses/use-theses";
 import { useTradeKit } from "../feed-ui/shell-bridge";
 import { encodeTradeAction } from "../coins/swap-model";
 import { useCaptureViewerScope, useOpenSignIn, useSocialViewer } from "../SignInGate";
-import type { RowBuy } from "./phone-home-model";
+import { payAtoms, type RowBuy } from "./phone-home-model";
 import { showBuyResult, type QuickBuyJob } from "./quick-buy-result";
 import { showTapEnd } from "../trade/trade-settlement";
 import { quickBuyPress, type QuickBuys } from "./use-home-controller";
@@ -53,10 +55,17 @@ type TapCoin = Readonly<{
   key: string; href: string; symbol: string; walletAddress?: string;
   /** How the coin trades is still being read: the press shows and holds its lock at once, and buys with this answer. */
   route?: Promise<RowBuy | null>;
+  /** A click of Blast mode, where every click buys: it goes beside the buys of the coin on their way, unless the trader prevents double buys in Settings. */
+  again?: true;
 }>;
 
-/** The buys on their way, by wallet and coin: a second press on the same coin buys nothing, wherever it is made. */
-const buying = new Set<string>();
+/** How many buys are on their way, by wallet and coin: a second press on the same coin buys nothing, wherever it is made, unless it comes `again`. */
+const buying = new Map<string, number>();
+function countBuying(lock: string, by: 1 | -1): void {
+  const count = (buying.get(lock) ?? 0) + by;
+  if (count > 0) buying.set(lock, count);
+  else buying.delete(lock);
+}
 const buyLock = (wallet: string, buy: RowBuy) => `${wallet} ${lockKey(buy)}`;
 
 /** A Home buy button, including the desktop shortcut for choosing a different amount. */
@@ -109,7 +118,7 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   const onSettled = useCallback((job: QuickBuyJob, outcome: PressEnd) => {
     const currentViewer = job.isCurrentViewer();
     // The lock against a second buy waits for no toast.
-    buying.delete(buyLock(job.walletAddress, job.buy));
+    countBuying(buyLock(job.walletAddress, job.buy), -1);
     const free = () => {
       dispatch({ type: outcome.kind === "ok" ? (outcome.sent ? "submitted" : "success") : "failure", key: job.key });
       showTapEnd(job.show, outcome, currentViewer, NOT_IN_ONE_TAP);
@@ -117,6 +126,13 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
     if (!currentViewer) {
       dismissToast(job.toast);
       free();
+      return;
+    }
+    if (outcome.kind === "cancelled" && outcome.together) {
+      dismissToast(job.toast);
+      showToast(outcome.message, { tone: "neutral", id: "quick-buy-canceled" });
+      dispatch({ type: "failure", key: job.key });
+      job.show("failed");
       return;
     }
     if (outcome.kind === "fallback") {
@@ -190,7 +206,9 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
   const tap: QuickBuyTap = (buy, coin) => {
     const walletAddress = coin.walletAddress ?? address;
     const lock = buyLock(walletAddress ?? "", buy);
-    const busy = quickBuys.read().busy.has(coin.key) || buying.has(lock);
+    const before = buying.get(lock) ?? 0;
+    const again = coin.again === true && before < MOST_BUYS && !currentDevicePrefs().oneBuy;
+    const busy = !again && (quickBuys.read().busy.has(coin.key) || before > 0);
     const press = accountSwitchPending() ? "walletPending" : quickBuyPress({
       signedIn: viewer.signedIn,
       busy,
@@ -239,10 +257,11 @@ export function useQuickBuy(quickBuys: QuickBuys): Readonly<{ tap: QuickBuyTap; 
         break;
     }
     if (!walletAddress) return;
-    buying.add(lock);
+    countBuying(lock, 1);
     const { pill } = buy;
     const isCurrentViewer = captureViewer();
-    const shown: ShownTrade = { side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, iconUrl: buy.action.coin.icon_url };
+    const atoms = pill.routes ? null : payAtoms(buy.amount, buy.pay);
+    const shown: ShownTrade = { side: "buy", coin: lockKey(buy), symbol: coin.symbol, wallet: walletAddress, amount: `${pill.amount} ${pill.coin}`, routed: pill.routes === true, ...(atoms === null ? {} : { pays: { coin: pill.coin, atoms } }), iconUrl: buy.action.coin.icon_url };
     const show = showTrade(shown);
     const toast = showTradeStarted(buyReceipt(buy), isCurrentViewer);
     const job: QuickBuyJob = { key: coin.key, buy, walletAddress, isCurrentViewer, href: coin.href, toast, show };
