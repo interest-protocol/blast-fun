@@ -71,6 +71,20 @@ type Unconfirmed = Readonly<{ ready: Ready; result: WithdrawWaiting }>;
 const earlierWords = (amountText: string) => `Your earlier withdrawal of ${amountText} went through, and nothing new was sent. Press again to send another ${amountText}.`;
 
 /** The sent screen: what went where, and Done hands it back. */
+/** The first step: the coins the wallet holds. */
+function coinList(coins: readonly WalletCoinView[] | null, query: string, hidden: boolean, onQuery: (query: string) => void, onPick: (key: string) => void): WalletWithdrawView {
+  const rows = coins === null ? null : heldCoins(coins, query);
+  const held = coins !== null && coins.some((each) => each.atoms > 0n);
+  return {
+    step: "list",
+    query,
+    onQuery,
+    rows: rows?.map((coin) => heldCoinRow(coin, hidden, "Withdraw")) ?? null,
+    onPick,
+    note: heldCoinNote(rows, held, "No coins yet"),
+  };
+}
+
 function doneView(done: Done, fee: SocialTransferFee, onDone: () => void): WalletWithdrawView {
   return {
     step: "done",
@@ -203,21 +217,12 @@ export function useWalletWithdraw({ active, coins, fee, own, send, onResult, onD
   const typed = unconfirmed?.ready ?? { coin: { key: coinKey }, amount, to };
   const coin = formCoin(own, coins, typed.coin.key, sending, unconfirmed);
   if (coin === null) {
-    const rows = coins === null ? null : heldCoins(coins, query);
-    const held = coins !== null && coins.some((each) => each.atoms > 0n);
-    return {
-      step: "list",
-      query,
-      onQuery: setQuery,
-      rows: rows?.map((coin) => heldCoinRow(coin, amountsHidden, "Withdraw")) ?? null,
-      onPick: (key) => changeStep(() => {
-        setCoinKey(key);
-        setAmount("");
-        setPreset(null);
-        setFailure(null);
-      }, () => focusWithdrawField("amount")),
-      note: heldCoinNote(rows, held, "No coins yet"),
-    };
+    return coinList(coins, query, amountsHidden, setQuery, (key) => changeStep(() => {
+      setCoinKey(key);
+      setAmount("");
+      setPreset(null);
+      setFailure(null);
+    }, () => focusWithdrawField("amount")));
   }
 
   const lookUpAgain = () => {
