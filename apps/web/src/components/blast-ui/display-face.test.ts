@@ -78,6 +78,8 @@ const REDESIGN_FIGURES = [
   'components/blast-ui/blocks/coin/LinkedHolders.module.css .figures dd',
   // The boost and coin name forms: what is being bought is the form's first read (2026-12-22).
   'components/blast-ui/blocks/coin/purchase-form.module.css .value',
+  // The Trade page's top line: what the wallet is worth is the page's first read (2026-12-26).
+  'components/social/trade-page/trade-page.module.css .total',
 ];
 
 function assertRoleFont(body: string, role: (typeof ROLES)[number][2], selector: string) {

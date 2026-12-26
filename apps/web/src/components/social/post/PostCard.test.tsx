@@ -83,10 +83,10 @@ test("§3.1 own thesis: the You tag, no Follow, no call to action", () => {
   assert.doesNotMatch(html, /<(?:a|button)\b[^>]*>Blast<|View presale|>Follow</);
 });
 
-test("§3.8 big commit: Big blast, the wallet's gradient and short address, no name link", () => {
+test("§3.8 big commit: Big blast, the wallet sign and short address, no name link", () => {
   const html = card(feedItem({ actor: { type: "address", address: FIXTURE_ADDRESS, short: "0x1a2b…9f0e" }, why: null }));
   assert.match(html, /<span class="tag up">Big blast<\/span>/);
-  assert.match(html, /<span class="lead"><span aria-hidden="true" class="wav"><svg[^>]*><defs><linearGradient id="wav-\d+"[^>]*><stop offset="0" stop-color="hsl\(\d+ 70% 66%\)"/);
+  assert.match(html, /<span class="lead"><span aria-hidden="true" class="k-av ball" data-tone="buyer-[a-z]+"><svg/);
   // No inline style anywhere: the page's CSP allows none.
   assert.doesNotMatch(html, / style="/);
   assert.match(html, /<span class="name"><span class="mono">0x1a2b…9f0e<\/span><\/span>/);

@@ -133,7 +133,7 @@ test("missing, loading, genuine zero, tiny ownership, and failed refresh remain 
   const missing = renderToStaticMarkup(
     view(coin, { coin: null, failed: true }),
   );
-  assert.match(missing, /Holder data is unavailable|Retry market data/);
+  assert.match(missing, /Holders couldn’t load.*Try again/);
   const hidden = renderToStaticMarkup(view(coin, { volume: null }));
   assert.doesNotMatch(hidden, /Volume 24h|Unavailable/, "an unread volume is left out with its label");
   const delayed = renderToStaticMarkup(
@@ -167,7 +167,7 @@ test("missing, loading, genuine zero, tiny ownership, and failed refresh remain 
   assert.match(tiny, /&lt;0\.01%/);
   assert.match(tiny, /0\.000000001 KSTL/);
   assert.match(tiny, /Updates delayed/);
-  assert.match(tiny, /Retry market data/);
+  assert.match(tiny, /Try again/);
 });
 
 test("only a migrated sale mounts market data, with a separate query key from Home's ten holders", () => {

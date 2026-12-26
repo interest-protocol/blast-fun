@@ -148,13 +148,13 @@ test("a balance that does not answer says nothing; payments that do not answer s
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Group 1,"]')!.click());
     const detail = host.querySelector('[aria-label="Wallet balances"]')!.parentElement!;
     await waitFor(() => mock.mock.callCount() > 0 && !detail.querySelector('[role="status"][aria-label^="Checking"]'), what + " settle", 12_000);
-    return { text: detail.textContent!, retry: [...detail.querySelectorAll("button")].some(button => button.textContent === "Retry") };
+    return { text: detail.textContent!, retry: [...detail.querySelectorAll("button")].some(button => button.textContent === "Try again") };
   };
   const balances = await open("balances");
-  assert.doesNotMatch(balances.text, /unavailable/);
+  assert.doesNotMatch(balances.text, /payments couldn’t load/);
   assert.equal(balances.retry, false);
   const payments = await open("payments");
-  assert.match(payments.text, /Some payments unavailable/);
+  assert.match(payments.text, /Some payments couldn’t load/);
   assert.equal(payments.retry, true);
 });
 

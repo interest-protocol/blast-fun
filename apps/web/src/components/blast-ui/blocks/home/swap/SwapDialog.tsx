@@ -15,6 +15,7 @@ import { CoinLine } from "../../../CoinLine.tsx";
 import { DiagnosticText } from "../../../DiagnosticText.tsx";
 import { Chip, ChipGroup } from "../../../kit/Chip.tsx";
 import { Delta, type Move } from "../../../kit/Delta.tsx";
+import { noReturn } from "../../../kit/dialog-parts.ts";
 import { AmountField, AmountOutput, FieldBox, FieldBoxIcon, FieldBoxInput } from "../../../kit/Field.tsx";
 import { ClockIcon, CoinCaretIcon, SearchIcon, TrendIcon, WalletIcon } from "../../../Icons.tsx";
 import { FlipButton } from "../../../kit/IconButton.tsx";
@@ -30,6 +31,7 @@ import type { AmountPick, QuickPercents } from "../../../preset-prefs.ts";
 import { AmountPresets } from "../../coin/AmountPresets.tsx";
 import { SlippageChoices, TradeBalance } from "../../coin/CoinTradeCard.tsx";
 import { quoteRows, type QuoteRows } from "../../coin/quote-rows.tsx";
+import { BackButton } from "../../../PageBack.tsx";
 import { HotCoins, type HotCoinCard } from "../search/HotCoins.tsx";
 import retryStyles from "../HomeRetry.module.css";
 import { swapDock } from "./swap-dock.tsx";
@@ -120,6 +122,8 @@ export type SwapDialogView = Readonly<{
   }>;
   flip: Readonly<{ off: boolean }>;
   locked: boolean;
+  /** The amount can be typed although the rest is locked: the trading code is on its way. */
+  typing?: boolean;
   /** The pick the amount equals, among the trader's own percents. */
   picked: (percents: QuickPercents) => AmountPick | null;
   /** The wallet holds none of what is paid, so no share of it can be picked. */
@@ -174,14 +178,23 @@ export type SwapSteps = Readonly<{
 }>;
 
 export type SwapDialogProps = SwapSteps & Readonly<{
+  /** The amount takes the keyboard at once: selected (true), or with the caret after what was typed (false). */
   selectAmountOnOpen?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }>;
 
+/** A form of its own can be taller than a short phone: scrolled to, it would leave its title behind. */
+function focusOwnForm(form: HTMLElement) {
+  form.focus({ preventScroll: true });
+  return false;
+}
+
 /** Where the form's focus opens: a mouse or a keyboard goes to the amount; a finger does not, so no keyboard covers the form. */
-function formFocus(type: string, amount: HTMLInputElement | null, select: boolean | undefined) {
-  if (select) return focusForTyping(amount, true);
+function formFocus(type: string, amount: HTMLInputElement | null, ownForm: HTMLElement | null, select: boolean | undefined) {
+  if (ownForm) return focusOwnForm(ownForm);
+  if (select === false) amount?.setSelectionRange(amount.value.length, amount.value.length);
+  if (select !== undefined) return focusForTyping(amount, select);
   if (type === "touch" || window.matchMedia?.("(pointer: coarse)").matches) return true;
   return amount ?? true;
 }
@@ -198,20 +211,36 @@ function PriceLine({ price }: Pick<SwapDialogView, "price">) {
 export function SwapDialog({ open, onOpenChange, selectAmountOnOpen, ...steps }: SwapDialogProps) {
   const payRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
   const { view, onBack } = steps;
   const picking = view.picker !== null;
   return (
     <KitWindow onOpenChange={onOpenChange} open={open}>
       <KitWindowPopup
         className={clsx(kitSlots.swapDialog, styles.dialog, picking && styles.picking)}
-        initialFocus={picking ? queryRef : (type) => formFocus(type, payRef.current, selectAmountOnOpen)}
+        finalFocus={open ? noReturn : undefined}
+        initialFocus={picking ? queryRef : (type) => formFocus(type, payRef.current, formRef.current, selectAmountOnOpen)}
         onBack={picking ? onBack : undefined}
         sub={picking ? undefined : <PriceLine price={view.price} />}
         title={view.title}
       >
-        <SwapStep {...steps} payRef={payRef} queryRef={queryRef} />
+        <SwapStep {...steps} formRef={formRef} payRef={payRef} queryRef={queryRef} />
       </KitWindowPopup>
     </KitWindow>
+  );
+}
+
+/** The same steps in a card that stands on a page: no window, no close button, and the first field takes no focus by itself. */
+export function SwapPanel(steps: SwapSteps) {
+  const payRef = useRef<HTMLInputElement>(null);
+  const queryRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  const picking = steps.view.picker !== null;
+  return (
+    <section aria-label={steps.view.title} className={clsx(kitSlots.swapDialog, styles.dialog, styles.panel, picking && styles.picking)}>
+      {picking ? <header className={styles.panelHead}><BackButton onClick={steps.onBack} /><h2>{steps.view.title}</h2></header> : null}
+      <SwapStep {...steps} formRef={formRef} payRef={payRef} queryRef={queryRef} />
+    </section>
   );
 }
 
@@ -219,8 +248,11 @@ export function SwapDialog({ open, onOpenChange, selectAmountOnOpen, ...steps }:
  * The step in front, with no window of its own: the form holds the amounts and trade controls; the
  * picker offers search, base coins and groups of eligible markets.
  */
-function SwapStep({ payRef, queryRef, view, form, ...on }: SwapSteps & Readonly<{ payRef: RefObject<HTMLInputElement | null>; queryRef: RefObject<HTMLInputElement | null> }>) {
-  const formRef = useRef<HTMLDivElement>(null);
+function SwapStep({ formRef, payRef, queryRef, view, form, ...on }: SwapSteps & Readonly<{
+  formRef: RefObject<HTMLDivElement | null>;
+  payRef: RefObject<HTMLInputElement | null>;
+  queryRef: RefObject<HTMLInputElement | null>;
+}>) {
   const payId = useId();
   const picking = view.picker !== null;
   const first = useRef(true);
@@ -232,9 +264,8 @@ function SwapStep({ payRef, queryRef, view, form, ...on }: SwapSteps & Readonly<
     }
     const field = picking ? queryRef.current : payRef.current;
     if (field) field.focus();
-    // A form of its own can be taller than a short phone: scrolled to, it would leave its title behind.
-    else formRef.current?.focus({ preventScroll: true });
-  }, [picking, payRef, queryRef]);
+    else if (formRef.current) focusOwnForm(formRef.current);
+  }, [picking, formRef, payRef, queryRef]);
   if (view.picker) return <PickerStep feedback={on.pickerFeedback} onChoose={on.onChoose} onQuery={on.onQuery} onQueryEnter={on.onQueryEnter} onTrendingRetry={on.onTrendingRetry} picker={view.picker} queryRef={queryRef} />;
   if (form) return <div className={styles.form} ref={formRef} tabIndex={-1}>{form}</div>;
   return <FormStep on={on} payId={payId} payRef={payRef} view={view} />;
@@ -255,14 +286,15 @@ function FormStep({ view, on, payId, payRef }: Readonly<{
     flushSync(() => on.onDetailsOpen(true));
     slippageRef.current?.focus();
   };
+  const amountLocked = view.locked && !view.typing;
   const goTo = { pay: () => payRef.current?.focus(), get: () => on.onPick("get"), slippage: toSlippage };
   const inputs = <>
     <AmountField
       id={payId}
       label={view.payLabel}
       aria-invalid={action.block?.tone === "wrong" && action.block.field === "pay"}
-      {...decimalFieldProps(on.onAmount, { locked: view.locked })}
-      readOnly={view.locked}
+      {...decimalFieldProps(on.onAmount, { locked: amountLocked })}
+      readOnly={amountLocked}
       ref={payRef}
       sub={<>
         <Dollars usd={pay.usd} />

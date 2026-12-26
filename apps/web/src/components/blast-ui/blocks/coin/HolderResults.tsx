@@ -7,9 +7,10 @@ import { useShellPrefs } from "../../use-shell-prefs.ts";
 import { CopyValue } from "../../kit/CopyValue.tsx";
 import { compactBalance, COUNTING_HOLDERS, holderShare, mayBeOwn } from "./holders-tape.ts";
 import { CheckIcon } from "../../Icons.tsx";
+import { EmptyState } from "../../EmptyState.tsx";
 import { Seg } from "../../kit/Seg.tsx";
 import { HistoryMore } from "./HistoryMore.tsx";
-import { KitButton } from "../../kit/KitButton.tsx";
+import { RetryButton } from "../../kit/RetryButton.tsx";
 import { SpinnerRow } from "../../kit/Spinner.tsx";
 import styles from "./bonding-coin.module.css";
 import type { HomeHoldersPage } from "@blast/core/web/contracts/coin-market.ts";
@@ -75,14 +76,14 @@ function RankingNote({ rankLimit, spans, isError, changed }: Pick<HolderResultsP
 }
 
 function Ranking({ symbol, own, tags, smartRule, theses, spans, changed, data, supply, suiNames, isPending, isError, observe, refreshing, more, retry, rankLimit, loadingMore, moreFailed, counting }: HolderResultsProps) {
-  const recovery = retry && <KitButton variant="text" onClick={retry}>Retry</KitButton>;
+  const recovery = retry && <RetryButton line retry={retry} />;
   if (isPending) return <HoldersSkeleton />;
   const ending = (isError || changed) && <div className={styles.historyEnd}>
     {loadingMore ? <SpinnerRow label="Loading more holders" /> : <p role="status">{holderWarning(moreFailed, changed)} {recovery}</p>}
   </div>;
   if (counting) return <><HoldersSkeleton /><p className={styles.tapeEmpty}>{COUNTING_HOLDERS}.</p>{ending}</>;
   // Only a first-read failure replaces the table. Preserve a previous snapshot across retries.
-  if (!data) return <p role="status">Holders could not load. {recovery}</p>;
+  if (!data) return <EmptyState role="alert" title="Holders couldn’t load" action={retry && <RetryButton retry={retry} />} />;
   return <>
     <HoldersTape symbol={symbol} own={own} tags={tags} smartRule={smartRule} decimals={data.decimals} observe={observe} holders={data.holders} suiNames={suiNames} supply={supply} theses={theses} stale={isError}
     emptyNote="No holders reported." />
@@ -112,7 +113,7 @@ type HolderResultsProps = Readonly<{
   observe?: (node: HTMLElement | null) => void;
   refreshing?: boolean;
   more?: () => void;
-  retry?: () => void;
+  retry?: () => unknown;
   rankLimit?: number;
   loadingMore?: boolean;
   moreFailed?: boolean;

@@ -1,5 +1,5 @@
-/* A long ticker in the title breaks inside itself instead of pushing the close button off the sheet (rule 25). */
-.sheet > :first-child > h2 { min-width: 0; overflow-wrap: anywhere; }
+/* The title keeps to one line: a very long ticker ends in dots here, and stands whole beside its amount. */
+.sheet.sheet.sheet > :first-child > h2 { display: block; min-width: 0; line-height: 2.25rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (width > 760px) {
   /* Held at its top, where its usual height and a message put it in the middle: a message or an open row grows it
      downward, and the button stays under the pointer. */

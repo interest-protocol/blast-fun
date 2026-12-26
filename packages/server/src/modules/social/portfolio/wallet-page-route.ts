@@ -84,6 +84,8 @@ export function walletAddressParameter(request: Request): string {
   return value;
 }
 
+const ownerOnly = (params: URLSearchParams) => params.size === 1 && params.get("research") === "owner";
+
 /** `GET /api/social/wallets/{address}` (contract in `contracts/wallet-page.ts`). */
 export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, replay, now = Date.now }: SocialWalletPageRouteDependencies) {
   const research = walletResearch(chain, now);
@@ -96,6 +98,9 @@ export function createSocialWalletPageRoute({ kit, identity, chain, fullnode, re
         const address = walletAddressParameter(context.request);
         const params = new URL(context.request.url).searchParams;
         if (params.has("replay")) return context.json(await replay([address], params));
+        if (ownerOnly(params)) {
+          return context.json({ address, callsign: await readWalletCallsign(identity(), address) });
+        }
         const withCost = params.get(PORTFOLIO_RECEIVED_PARAM) === "1";
         const publicPage = params.get("research") === "page" && params.size === (withCost ? 2 : 1);
         if (params.has("research") && !publicPage) {

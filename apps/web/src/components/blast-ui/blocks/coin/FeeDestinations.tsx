@@ -92,8 +92,8 @@ function LaunchAmounts({ rewards, quote, meme }: Totals) {
 export function FeeDestinations({ rewards, units, graduated, hidden, retry, fetching }: Readonly<{
   rewards?: LaunchRewards; units: FeeUnits; graduated: boolean; hidden?: boolean; retry?: () => void; fetching?: boolean;
 }>) {
-  if (retry) return <p role="status">Fee totals unavailable. <KitButton variant="text" loading={!!fetching}
-    loadingLabel="Checking totals" onClick={retry}>Retry</KitButton></p>;
+  if (retry) return <p role="status">Fee totals couldn’t load <KitButton variant="text" loading={!!fetching}
+    loadingLabel="Checking totals" onClick={retry}>Try again</KitButton></p>;
   if (!rewards) return <SpinnerRow label="Loading fee totals" />;
   const { migrated, notice, quoteSplit, memeSplit, quoteUnit, memeUnit } = feeView(rewards, units, graduated, hidden);
   return <section className={styles.totals} aria-label="Fee allocation">

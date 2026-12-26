@@ -8,6 +8,7 @@
  * - Curve coins (lanes "new" and "graduating") open Live at their board progress; a graduated coin's launch is
  *   Migrated. Buys and sells abort as the contract does: lifecycle (15), slippage (16).
  * - A gasless `0x2::balance::send_funds` (the USDC withdrawal) moves the viewer's address balance.
+ * - A limit or a DCA (`order::create_order`) takes what it spends and its keeper's gas out of the viewer's wallet. Nothing fills it.
  * - Executed transactions land in a checkpoint at once, so a wait for one finds it.
  */
 import { createHash } from "node:crypto";
@@ -275,11 +276,27 @@ function sendFunds(data: Data, balance: Balances, commit: boolean): Outcome | nu
   return { error: null };
 }
 
+/** Aftermath's `order::create_order<Pay, Get>(pay, gas, …)`: both coins leave the wallet until the order fills or ends. */
+function createOrder(data: Data, balance: Balances, commit: boolean): Outcome | null {
+  const call = data.commands.map((c) => c.MoveCall).find((c) => c?.module === "order" && c.function === "create_order");
+  if (!call) return null;
+  const coinType = call.typeArguments[0] ?? "";
+  const spent = amountOf(data, call.arguments[0], balance, coinType);
+  const gas = amountOf(data, call.arguments[1], balance, SUI_TYPE);
+  if (spent === null || gas === null) return failure("The order's coins could not be read.");
+  if (balance(coinType) < spent || balance(SUI_TYPE) < gas) return failure("InsufficientCoinBalance: the wallet cannot cover this order.");
+  if (commit) {
+    move(coinType, -spent);
+    move(SUI_TYPE, -gas);
+  }
+  return { error: null };
+}
+
 function run(board: Board, bytes: Uint8Array, sender: string, balanceOf: (owner: string, coinType: string) => bigint, commit: boolean): Ran {
   const data = Transaction.from(bytes).getData();
   const balance: Balances = (coinType) => balanceOf(sender, coinType);
-  const outcome = curveTrade(board, data, sender, balance, commit) ?? sendFunds(data, balance, commit)
-    ?? failure("The e2e chain runs curve buys and sells and gasless balance transfers only.");
+  const outcome = curveTrade(board, data, sender, balance, commit) ?? sendFunds(data, balance, commit) ?? createOrder(data, balance, commit)
+    ?? failure("The e2e chain runs curve buys and sells, new orders and gasless balance transfers only.");
   return {
     digest: TransactionDataBuilder.getDigestFromBytes(bytes), sender, bytes, error: outcome.error,
     events: outcome.error ? [] : outcome.events ?? [], changed: outcome.error ? [] : outcome.changed ?? [],

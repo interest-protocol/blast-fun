@@ -50,7 +50,7 @@ type Wick = { x: number; high: number; low: number };
 export type NameBox = Readonly<{ top: number; bottom: number; left: number; right: number }>;
 
 /** The space a mark takes, with a little air: its sides on the plot, and its reach from its centre toward the candle (`near`) and away from it (`far`). */
-export type MarkSpace = Readonly<{ left: number; right: number; near: number; far: number }>;
+type MarkSpace = Readonly<{ left: number; right: number; near: number; far: number }>;
 
 /** Whether a mark centred at `y` covers a name; `step` is the way from its candle: 1 down, -1 up. */
 function covers(y: number, step: 1 | -1, { left, right, near, far }: MarkSpace, box: NameBox): boolean {
