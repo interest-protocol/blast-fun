@@ -143,7 +143,7 @@ function signedTrades(movement: Movement, held: bigint): readonly CostBasisRow[]
 
 function appendCustody(result: CostBasisRow[], movement: Movement, after: bigint, bought: bigint, sold: bigint): void {
   const { activity: rows, received, sent, ambiguous } = movement;
-  // Every trade has a row, also one nobody could work out. Without one, coins that leave and come back are the same coins,
+  // A trade the indexer saw has a row, also one it could not work out. Without one, coins that leave and come back are the same coins,
   // and only the difference moved: what somebody sends in never touches the cost of what is held.
   if (rows.length === 0) {
     if (received > sent) result.push(custodyRow(movement, "pnl_transfer_in", received - sent));

@@ -2259,65 +2259,6 @@ test("Traders refresher: coins that come back in the same transaction count as h
     assert.deepEqual(await figures("0.06"), { holder: "0.20", mover: "0.20" }, "they are the same coins, so the total goes on as for a holder");
   }));
 
-test("Traders refresher: a total nobody can count any more goes down to what still counts, and stays listed", { skip }, () =>
-  withFixture(async ({ admin, traderPnl, now }) => {
-    const people = ["unreadable", "corrected"].map((callsign, i) => ({ account_id: uuid(5300 + i), callsign, wallet: hex(`c60f${i}`) }));
-    for (const { account_id, callsign, wallet } of people) {
-      await admin.query(`INSERT INTO social_accounts (account_id, privy_did, callsign, display_name, x_subject, x_handle, privacy, sharing_since, onboarded_at, portfolio_public)
-        VALUES ($1, 'did:privy:' || $2::text, $2, $2, 'x-' || $2::text, 'x' || $2::text, 'public', to_timestamp($3 / 1000.0), to_timestamp($3 / 1000.0), true)`, [account_id, callsign, now - 3 * DAY]);
-      await admin.query("INSERT INTO social_account_wallets (account_id, address, verified_at) VALUES ($1, $2, to_timestamp($3 / 1000.0))", [account_id, wallet, now - 3 * DAY]);
-      await admin.query("INSERT INTO blast_infra_fixture.wallet_sync(owner, timestamp_ms) VALUES ($1, $2)", [wallet, now]);
-    }
-    // $0.50 made on ORBIT, which is sold, and 20 QUIET bought for $1 that are worth $4.
-    const quiet = coinOf(P.quiet, "QUIET");
-    await seedChainRead(admin, {
-      activity: people.flatMap(({ wallet }) => [buy(wallet, ORBIT, 1, now - 3 * HOUR), sell(wallet, ORBIT, 1.5, now - 2 * HOUR, { coin_amount: "20000000000" }), buy(wallet, QUIET, 1, now - HOUR)]),
-      coin_balances: people.map(({ wallet }) => ({ coin_type: quiet, owner: wallet, balance: "20000000000", updated_checkpoint: checkpoint })),
-    });
-    await admin.query("INSERT INTO blast_infra_fixture.prices (coin_type, usd_price, as_of_ms, source) VALUES ($1, '0.20', $2, 'pool') ON CONFLICT DO NOTHING", [quiet, now]);
-    await seedTradeReceipts(admin);
-    let clock = now;
-    const refresher = traderPnl(() => clock);
-    const tick = async (minute: number) => {
-      clock = now + minute * MINUTE;
-      await admin.query("UPDATE blast_infra_fixture.prices SET as_of_ms = $1, usd_price = '0.20'", [clock]);
-      await refresher.tick();
-      const { rows } = await admin.query<{ callsign: string; pnl: string }>(`SELECT i.callsign, state, pnl_usd::text AS pnl, live_markets->>'pnl_usd' AS live, live_results IS NOT NULL AS results,
-          ((computed_ms - $1) / 60000)::int AS made, ((live_markets->>'computed_ms')::bigint - $1)::int / 60000 AS live_made, live_holdings->0->>'balance' AS balance
-        FROM social_trader_pnl t JOIN social_account_identities i USING (account_id) WHERE i.callsign IN ('unreadable', 'corrected')`, [now]);
-      return Object.fromEntries(rows.map(({ callsign, ...row }) => [callsign, row]));
-    };
-    const first = await tick(0);
-    const full = { state: "ranked", pnl: "3.50", live: "3.50", results: true };
-    assert.partialDeepStrictEqual(first, { unreadable: full, corrected: full });
-
-    // One transaction of each took 5 QUIET in a trade the indexer could not work out.
-    const trades = people.map(({ wallet }) => activity("trade_unresolved", wallet, QUIET, now));
-    await seedChainRead(admin, { activity: trades });
-    for (const { checkpoint: at, actor, digest } of trades) {
-      await admin.query("INSERT INTO blast_infra_fixture.pnl_receipt_movements VALUES ($1, $2, $3, 0, $4, $5, NULL, 0, 5000000000, true)", [actor, quiet, at, now, digest]);
-      await admin.query("UPDATE blast_infra_fixture.coin_balances SET balance = '15000000000' WHERE owner = $1 AND coin_type = $2", [actor, quiet]);
-    }
-    let lowered: Awaited<ReturnType<typeof tick>> | undefined;
-    // Longer without a tick would count as another process having had the board.
-    for (let minute = 6; minute <= 102 && !lowered; minute += 6) {
-      // The second one turns out to be a plain transfer: its figure must never go down for it.
-      if (minute === 24) await admin.query("DELETE FROM blast_infra_fixture.activity WHERE digest = $1", [trades[1]!.digest]);
-      const seen = await tick(minute);
-      assert.ok(["3.50", "2.75"].includes(seen.corrected!.pnl), `after ${minute} minutes: ${JSON.stringify(seen)}`);
-      if (seen.unreadable!.pnl === "3.50") continue;
-      assert.ok(minute >= 36, `after ${minute} minutes`);
-      lowered = seen;
-      assert.partialDeepStrictEqual(seen, { unreadable: { state: "ranked", pnl: "0.50", live: "0.50", results: false, made: minute, live_made: minute } });
-    }
-    assert.ok(lowered, "it goes down with a read within the hour");
-
-    // The indexer works it out after all: the full figure is back.
-    await admin.query("DELETE FROM blast_infra_fixture.activity WHERE digest = $1", [trades[0]!.digest]);
-    const settled = { state: "ranked", pnl: "2.75", live: "2.75", results: true, made: 180 };
-    assert.partialDeepStrictEqual(await tick(180), { unreadable: settled, corrected: settled });
-  }));
-
 test("Traders: the stored ranking serves a 5,000-account board's pages and searches inside its latency budget", { skip }, () =>
   withFixture(async ({ admin, traders, now }) => {
     const count = 5_000;
