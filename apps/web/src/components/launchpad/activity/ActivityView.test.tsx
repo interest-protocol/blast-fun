@@ -743,7 +743,7 @@ test("recent trades show only a matched curve sell’s return, including two fil
   assert.deepEqual(badges(), [], "a stale activity page cannot keep a cached return");
 });
 
-for (const defaultTab of ["holders", "trades"] as const) test(`a reload that puts Trades back keeps what the server sent, on a page that opens on ${defaultTab}`, async (t) => {
+for (const defaultTab of ["holders", "trades"] as const) test(`Trades put back while the list still loads shows its rows in the panel the server sent, on a page that opens on ${defaultTab}`, async (t) => {
   t.mock.method(globalThis, "fetch", async () => Response.json({}, { status: 503 }));
   const { CoinTradingActivity } = await import("#web/components/social/bonding/CoinPageParts.tsx");
   const { document, window } = installTestDom();

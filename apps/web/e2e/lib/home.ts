@@ -216,7 +216,7 @@ after(async () => {
 });
 
 /** A request still in flight when the test closes its context: its response is gone, and nobody is waiting for it. */
-function ignoreClosed(error: unknown): void {
+export function ignoreClosed(error: unknown): void {
   if (error instanceof Error && /disposed|has been closed|Target closed|Route is already handled/i.test(error.message)) return;
   throw error;
 }

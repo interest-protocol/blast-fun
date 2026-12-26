@@ -8,7 +8,7 @@ import { test, type TestContext } from "node:test";
 
 import type { Locator } from "playwright-core";
 
-import { eventually, openHome, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
+import { eventually, ignoreClosed, openHome, stub, waitForToast, type Frame, type Home } from "../lib/home.ts";
 
 const HELD = ["AUG", "MOON", "SNOW"];
 const POOL = `0x${"1".repeat(64)}`;
@@ -31,7 +31,7 @@ async function findRoutes({ page }: Home) {
     await route.fulfill({ json: { code: 200, msg: "", data: {
       request_id: "sell-all", ...amounts,
       paths: [{ id: POOL, provider: "CETUS", from, target, direction: true, fee_rate: "0.0025", published_at: POOL, ...amounts }],
-    } } });
+    } } }).catch(ignoreClosed);
   });
 }
 
