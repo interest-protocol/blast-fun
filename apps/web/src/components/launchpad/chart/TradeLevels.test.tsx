@@ -622,6 +622,15 @@ test("on a wide plot a name covering the newest of a thousand candles moves left
   assert.ok(converted < bars.length / 5, `${converted} candles converted for two draws`);
 });
 
+test("the Overlays panel stands beside the chart, or over its oldest candles where the chart ends at the window's edge", async () => {
+  const { panelAnchor } = await import("../../blast-ui/blocks/coin/TradeLevelSettings.tsx");
+  const button = { x: 700, y: 200, width: 100, height: 32 };
+  assert.deepEqual(panelAnchor(button, { x: 0 }, 1_290), button);
+  // A tablet: 12 px in from the chart's left once the popover adds its 64 px, under the button's row.
+  assert.deepEqual(panelAnchor(button, { x: 16 }, 820), { x: 16 + 12 - 64, y: 240, width: 0, height: 0 });
+  assert.deepEqual(panelAnchor(button, undefined, 820), button, "a chart it cannot find");
+});
+
 test("no axis number shows from under a line's value, nor from under the price now", () => {
   const ticks = [22_000, 20_000, 18_000, 16_000].map((value, index) => ({ value, coord: 40 + index * 60 }));
   assert.deepEqual(ticksUnderTags(ticks, null, [], 300), []);
